@@ -233,7 +233,17 @@ function intElementCodes(name: string): { format: string; value: string } {
   return { format: formatCode(name), value: valueCode(name) };
 }
 
-// Brackets convert (variant.cpp:780-793). Only they allow a trailing comma (variant_parser.cpp:562-571).
+/** @canonical The element texts of an INT array value, or null for text that none of `forms` matches */
+export function intArrayElements(forms: readonly RegExp[], value: string): string[] | null {
+  const parsed = packedArrayBody(forms, value);
+  if (parsed === null) return null;
+  if (parsed.body === '') return [];
+  const elements = parsed.body.split(',');
+  // Only brackets allow a trailing comma (variant_parser.cpp:562-571).
+  return parsed.flat ? elements : dropTrailingComma(elements);
+}
+
+// Brackets convert (variant.cpp:780-793).
 function packedIntArray(
   name: string,
   wrapper: 'PackedInt32Array' | 'PackedInt64Array',
@@ -243,8 +253,8 @@ function packedIntArray(
   const codes = intElementCodes(name);
   return markIntSlot(
     shape((key, value, line) => {
-      const parsed = packedArrayBody(forms, value);
-      if (parsed === null) {
+      const elements = intArrayElements(forms, value);
+      if (elements === null) {
         return propertyError(
           key,
           line,
@@ -252,16 +262,7 @@ function packedIntArray(
           formatCode(name)
         );
       }
-      if (parsed.body === '') return null;
-      const elements = parsed.body.split(',');
-      const bad = badIntElement(
-        name,
-        key,
-        line,
-        parsed.flat ? elements : dropTrailingComma(elements),
-        codes,
-        width
-      );
+      const bad = badIntElement(name, key, line, elements, codes, width);
       return bad.error ?? bad.truncated;
     }, `int array (${wrapper}(…), Array[int]([…]) or […])`),
     width

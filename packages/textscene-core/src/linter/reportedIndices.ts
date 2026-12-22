@@ -4,7 +4,7 @@
  */
 import { IS_VALID_INT_RE, stringToInt } from '../godot/string/string.js';
 import { ruleCount } from '../godot/variant/intSlots.js';
-import { visitIndexedKeys, type IndexParse } from '../godot/classdb/indexedKey.js';
+import { visitIndexedKeys } from '../godot/classdb/indexedKey.js';
 import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import type { Diagnostic, ParseError, RuleArm } from './types.js';
 import type { RawNode } from '../parser/types.js';
@@ -140,39 +140,34 @@ export function listWrittenIndices(
   return listIndices(shown, written.size);
 }
 
-/**
- * Each index text a family's keys write at or past `count`, mapped to the index it resolves to:
- * the writes an array of that length drops. `visitIndexedKeys` visits no negative index, which is
- * the family dispatcher's report in phase 1, so one refusal is reported once.
- */
-function indicesPastCount(
-  properties: Readonly<Record<string, string>>,
-  prefix: string,
-  indexParse: IndexParse,
-  count: number
-): Map<string, number> {
-  const past = new Map<string, number>();
-  visitIndexedKeys(properties, prefix, indexParse, (_key, indexText, index) => {
-    if (index >= count) past.set(indexText, index);
-  });
-  return past;
+/** The writes an array of `count` drops: each index text, with the index it resolves to. */
+export interface PastCountWrites {
+  readonly count: number;
+  readonly offending: ReadonlyMap<string, number>;
 }
 
-/**
- * The writes a `PropertyListHelper` family makes past its own count, with the count they are
- * measured against. Null when the family drops nothing (it assigns past its length, or serialises
- * no count), or when the count is malformed or non-finite, which its own validator reports and no
- * message can name. An absent count is 0, the empty array the serialiser omits.
- */
+/** Null where the array holds each write. A negative index is left to the family validator. */
+export function writesPastCount(
+  properties: Readonly<Record<string, string>>,
+  family: IndexedFamily,
+  count: number
+): PastCountWrites | null {
+  const offending = new Map<string, number>();
+  visitIndexedKeys(properties, family.prefix, family.indexParse, (_key, indexText, index) => {
+    if (index >= count) offending.set(indexText, index);
+  });
+  return offending.size === 0 ? null : { count, offending };
+}
+
+/** Null too where the family assigns past its length, has no count key, or has a malformed count. */
 function writesPastFamilyCount(
   properties: Readonly<Record<string, string>>,
   family: IndexedFamily
-): { count: number; offending: Map<string, number> } | null {
+): PastCountWrites | null {
   const { countKey, outOfBounds } = family;
   if (countKey.key === null || outOfBounds.policy === 'assigned') return null;
   const count = ruleCount(properties[countKey.key]);
-  if (count === null) return null;
-  return { count, offending: indicesPastCount(properties, family.prefix, family.indexParse, count) };
+  return count === null ? null : writesPastCount(properties, family, count);
 }
 
 const HELPER_DROPS_PAST_LENGTH =
@@ -207,7 +202,7 @@ export function pastCountDiagnostic(
   dropReason = droppedPastLength(family)
 ): Diagnostic[] {
   const pastCount = writesPastFamilyCount(node.rawProperties, family);
-  if (pastCount === null || pastCount.offending.size === 0) return [];
+  if (pastCount === null) return [];
   const indices = listWrittenIndices(pastCount.offending);
   return [armDiagnostic(arm, node, `${firstSentence(indices, pastCount.count)} ${dropReason}`)];
 }

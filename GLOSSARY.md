@@ -413,7 +413,7 @@ A rule reports only through its arms (`reportArm`, `armDiagnostic`), and `armEmi
 _Avoid_: a hand-written diagnostic object in a rule.
 
 **Indexed family** (`IndexedFamily` in `godot/classdb/indexedFamily.ts`):
-The `PropertyListHelper` array a class serialises as `<prefix><N>/<leaf>`, declared once with its prefix, index parse, count key, leaves and out-of-bounds policy. The family validator, the past-count **Lint rule** and the parser grouping all derive from that declaration.
+The array a class serialises as `<prefix><N>/<leaf>`, declared once with its prefix, index parse, count key and out-of-bounds policy. The family validator, the past-count **Lint rule** or **Resource rule** and the parser grouping all derive from that declaration.
 _Avoid_: restating a prefix, a count key or a policy beside a validator or a rule.
 
 **Range advisory** (`linter/rangeAdvisory.ts`):
