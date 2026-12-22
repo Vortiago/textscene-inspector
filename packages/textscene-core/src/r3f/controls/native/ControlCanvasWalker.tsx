@@ -1,9 +1,3 @@
-/**
- * Solves `tree` against `viewport` and `theme`, and emits one named `<group>` per
- * Control at its solved rect, Y negated per axis (`rect.ts`): a Control's own rect
- * never shears. A registered painter draws the chrome, `<ControlFallback>` otherwise.
- * Children render beside the painter, since the solve has already placed them.
- */
 import { useId, useLayoutEffect, useMemo } from 'react';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import { controlProps, type SolveNode } from './solveTree';

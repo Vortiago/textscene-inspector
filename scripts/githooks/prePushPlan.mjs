@@ -43,8 +43,8 @@ const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${
 /** The scenes and what lints or parses them, for the tests that run over every stored scene. */
 const SCENE_CORPUS_INPUT = new RegExp(`^scenes/.*\\.(?:tscn|tres)$|${CORE_SOURCE.source}`);
 const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
-/** Every document, and every file whose name a document can cite. */
-const CITE_INPUT = /\.(?:md|tsx?|mjs)$/;
+/** Every document and code file: each can cite a file, and each can be the file that another cites. */
+const CITE_INPUT = /\.(?:md|[cm]?js|[jt]sx?)$/;
 
 /** The scans of a tree `readSourceSweeps` cannot tell. `readsTests`: a change to a test file picks it too. */
 export const TREE_SCANS = [

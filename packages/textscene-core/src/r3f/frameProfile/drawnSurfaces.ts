@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { isEngineDraw } from '../../shaders/pipeline/engineDraw.js';
 import { repeatedDrawOf } from '../../shaders/pipeline/repeats/repeatedDraw.js';
 
-/** A geometry group: three's typings name it a `Group` (r187 `WebGLRenderLists.d.ts`). */
+/** A geometry group: three's typings name it a `Group` (r187 `three:WebGLRenderLists.d.ts`). */
 export interface DrawGroup {
   start: number;
   count: number;

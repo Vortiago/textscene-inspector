@@ -34,7 +34,7 @@ scans of a narrower or another tree:
 | A `.tscn` or `.tres` file under `scenes/`, or a source file of core | The fixture lint, the parse of every scene and the paint order of the 2D fixtures |
 | A `.glb` fixture, or an `.import` file under `scenes/` | The scan of the GLB node order, or of the import parameters |
 | An ADR, or a document of the root or of `docs/` | The scan of the ADR numbers, and of the scope cuts |
-| A document, or a TypeScript or `.mjs` file that a document can name | `scripts/deadFileCites.test.mjs` |
+| A document or a code file, each of which can name a file | `scripts/deadFileCites.test.mjs` |
 | A workflow file | `scripts/ci/godotTemplatesWorkflow.test.mjs` |
 
 A change to a test file runs the code scans of the first two rows, and the decoupling,

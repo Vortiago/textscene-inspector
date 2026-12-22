@@ -194,11 +194,12 @@ describe('planChecks', () => {
     'packages/textscene-core/src/r3f/ySort.ts',
     'packages/textscene-core/src/r3f/ySort.test.tsx',
     'scripts/sceneSettings.mjs',
-  ])('runs the scan of the file names in documents when %s goes', (path) => {
+    'apps/textscene-linter/bin/tscn-lint.js',
+  ])('runs the scan of the file names when %s goes', (path) => {
     expect(testRunOf(plan([], [path], undefined, undefined, false, TREE_SCANS))).toContain(FILE_CITES);
   });
 
-  it('runs the scan of the file names in documents for a change to a guide beside its code', () => {
+  it('runs the scan of the file names for a change to a guide beside its code', () => {
     expect(testRunOf(planWithEveryScan(['packages/textscene-core/src/r3f/sort.md']))).toContain(FILE_CITES);
   });
 

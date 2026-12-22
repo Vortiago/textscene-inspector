@@ -17,11 +17,7 @@ import { DirectionalCasterCull } from './casterPlanes.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './shadowAtlas.js';
 
-/**
- * Every shadow on the sun path holds this many slots, because the shader finds a light's slots at
- * `shadowIndex * SUN_LIGHT_CASCADES` (`splitShadowChunk.ts`). A light with fewer splits leaves the
- * slots past its last split undrawn.
- */
+/** The volumetric fog reads this many slots of each sun, and the slots past the last split stay undrawn. */
 const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 
 /** A plane that every point lies behind. */
@@ -200,7 +196,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     return false;
   }
 
-  /** The world-to-atlas matrix of `slot`, which `sunShadowUniforms.ts` hands the lookup as rows. */
+  /** The world-to-atlas matrix of `slot`, which the volumetric fog looks up through. */
   getMatrix(slot = 0): THREE.Matrix4 {
     return this.splitMatrices[slot]!;
   }

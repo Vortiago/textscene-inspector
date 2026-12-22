@@ -1,16 +1,3 @@
-/**
- * A material's `next_pass` chain: one extra surface draw per resolved link, in chain
- * order after its base, as `_geometry_instance_add_surface_with_material_chain` adds
- * the surface once for the start material and once per link of its
- * `while (material->next_pass.is_valid())` walk
- * (`render_forward_clustered.cpp:4183-4201`), starting from the effective surface
- * material and appending a valid overlay's chain after the whole surface chain
- * (`:4202-4241`). A link that reads the stencil draws nothing, because this canvas
- * requests no stencil buffer, and the walk continues past it; Godot refuses cycles at
- * the setter (`material.cpp:39-42`), so only a hand-written file can produce one, and
- * the visited set draws each material once.
- */
-
 import {
   useCallback,
   useMemo,
@@ -171,13 +158,7 @@ export type ChainDrawFactory = (spec: ChainDrawSpec) => ReactNode;
 
 const drawAtOnePlace: ChainDrawFactory = (spec) => <ChainDraw {...spec} />;
 
-/**
- * One pass of a chain, recursive. The starting pass draws nothing of its own; every
- * deeper pass draws itself and resolves its own continuation, so the arrival mounts
- * the link when its file lands. A stencil-reading pass draws nothing and the walk
- * continues past it; a pass whose material already drew is cut, drawing each material
- * of a hand-written cycle once.
- */
+/** Godot's setter refuses a cycle (material.cpp:39-42), so a hand-written one draws each material once. */
 function NextPassLink(props: PassProps) {
   const { source, ordinal, drawsSelf, visited, geometry, onOrdinal, draw } = props;
   const loaded = useMaterial(source);

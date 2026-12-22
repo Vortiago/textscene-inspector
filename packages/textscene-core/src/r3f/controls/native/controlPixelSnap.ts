@@ -1,9 +1,4 @@
 /**
- * Godot's whole-pixel snap for a Control's drawn transform, from `_update_canvas_item_transform`
- * (`controlPixelSnap.md` quotes it). It lands on the canvas item, never on the rect, so the layout
- * never reads a rounded number. Each CanvasItem snaps its own parent-relative transform, as the
- * nested groups here do. Godot pixels, +Y down: the caller negates Y (`rect.ts`).
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.

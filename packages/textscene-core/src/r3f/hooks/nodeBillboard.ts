@@ -54,11 +54,7 @@ export function applyBillboard(object: THREE.Object3D, camera: THREE.Camera, mod
   object.matrixWorld.copyPosition(model);
 }
 
-/**
- * `normalize(cross(up, camZ))`, `up`, `normalize(cross(camX, up))` (`material.cpp:1291-1295`).
- * A camera looking along world Y gives a zero cross product, which GLSL cannot normalise, so the
- * node keeps its model basis there, as a surface's billboard does (`surfaceBillboard.ts`).
- */
+/** False for a camera along world Y, whose cross products are zero (material.cpp:1291-1295). */
 function fixedYBasis(camera: THREE.Matrix4): boolean {
   cameraX.setFromMatrixColumn(camera, 0);
   cameraZ.setFromMatrixColumn(camera, 2);

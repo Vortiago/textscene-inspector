@@ -1,10 +1,5 @@
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels.js';
 
-/**
- * Where each part of a decal sits in its row of the scene rows, in texels. `decalRows.ts` writes the
- * row and `decalShaderChunk.ts` reads it, both through this table.
- */
-
 /** The texel of each map's atlas rectangle in a decal's row. */
 export const RECT_TEXEL = { albedo: 4, normal: 5, orm: 6, emission: 7 } as const;
 

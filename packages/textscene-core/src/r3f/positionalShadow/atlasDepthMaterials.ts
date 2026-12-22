@@ -1,10 +1,3 @@
-/**
- * The depth materials the positional shadows draw their casters into the atlas with: three's depth
- * program, which also writes the depth into the atlas's colour for the blocker search. A spot light
- * draws with it as three projects, and an area light bends each vertex onto one paraboloid facing
- * the light's -Z, as Godot's depth pass does (4.7.2 `scene_forward_clustered.glsl:503-518`, `:3127`).
- */
-
 import * as THREE from 'three';
 import {
   DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS,
@@ -14,11 +7,7 @@ import { composeInjections, injectProgram, type ProgramInjection } from '../mate
 import { editedProgram } from '../programEdit/chunkPatch.js';
 import { sunCasterBias, type AtlasDepthKind } from '../../shaders/shadows/positional/atlasDepthKinds.js';
 
-/**
- * The window depth as the atlas's 16-bit depth stores it, clamped as the depth buffer clamps it,
- * high byte in red and low byte in green. A lit draw compares the depth texture, so it reads the
- * raw depth for its blocker search from this colour (`positionalShadowLookup.ts`).
- */
+/** The 16-bit depth as a colour, because a lit draw compares the depth texture and cannot read it raw. */
 const PACK_ATLAS_DEPTH = /* glsl */ `
 vec2 packAtlasDepth( float depth ) {
 	float bits = floor( clamp( depth, 0.0, 1.0 ) * 65535.0 + 0.5 );
@@ -122,7 +111,7 @@ const FLATTEN_NEAR_CASTERS: ProgramInjection = {
   },
 };
 
-/** Godot's bend, z turned over for the +Z half (`scene_forward_clustered.glsl:503-521`). */
+/** Godot's bend, z turned over for the +Z half (`scene_forward_clustered.glsl:503-521`, `:3020`). */
 const paraboloidVertex = (side: ParaboloidSide) => /* glsl */ `#include <project_vertex>
 vec3 paraboloidVertex = mvPosition.xyz;${side < 0 ? '\nparaboloidVertex.z = - paraboloidVertex.z;' : ''}
 paraboloidSide = paraboloidVertex.z;
@@ -155,9 +144,8 @@ const paraboloidBend = (side: ParaboloidSide): ProgramInjection => ({
   },
 });
 
-/** A depth material whose program an alpha-cut copy keeps (`surfaceDepthMaterial.ts`). */
 abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
-  constructor(readonly depthInjection: ProgramInjection) {
+  constructor(depthInjection: ProgramInjection) {
     super();
     injectProgram(this, depthInjection);
   }

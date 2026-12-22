@@ -1,9 +1,3 @@
-/**
- * What every program reads of the decals (`decalShaderChunk.ts`): the decal atlas, and their count and
- * gradient scale. The decals' rows are in the scene rows (`sceneRows.ts`). Each scene with decals shows
- * its own before each of its renders, and none after, so a scene without decals reads none.
- */
-
 import * as THREE from 'three';
 import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 

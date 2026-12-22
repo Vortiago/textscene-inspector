@@ -190,11 +190,7 @@ function writeViewAxis(
   writeVec4(row, texel, axis.x * length, axis.y * length, axis.z * length, w);
 }
 
-/**
- * A light in Godot's shadow list casts through its split sun (`../directionalShadow/splitSun.ts`).
- * Each slot maps view space into the atlas, and a slot past the last split repeats it, as its
- * matrix does. A depth range is its split's box, near to far (`light_storage.cpp:726`).
- */
+/** A slot past the last split repeats it. A depth range is the split's box (light_storage.cpp:726). */
 function writeDirectionalShadow(light: THREE.DirectionalLight, camera: THREE.Camera): void {
   const sun = splitSunOf(light);
   if (!sun) return;
@@ -209,10 +205,7 @@ function writeDirectionalShadow(light: THREE.DirectionalLight, camera: THREE.Cam
   writeVec4(row, FogLightTexel.SHADOW_FADE, shadow.fade.from, shadow.fade.to, 0);
 }
 
-/**
- * An omni or area light with a slot looks up from its own space into its paraboloids' slot
- * (`../positionalShadow/atlasOmniShadow.ts`, `atlasAreaShadow.ts`).
- */
+/** An omni or area light with a slot looks up from its own space into the slot of its paraboloids. */
 function writeParaboloidShadow(light: THREE.Light, camera: THREE.Camera): void {
   const { shadow } = light as { shadow?: unknown };
   if (!light.castShadow || !(shadow instanceof AtlasOmniShadow || shadow instanceof AtlasAreaShadow)) return;
@@ -222,7 +215,7 @@ function writeParaboloidShadow(light: THREE.Light, camera: THREE.Camera): void {
   writePositionalShadow(shadow, light, camera);
 }
 
-/** A spot light with a slot looks up through its matrix into the slot (`../positionalShadow/atlasSpotShadow.ts`). */
+/** A spot light with a slot looks up through its matrix into the slot. */
 function writeSpotShadow(light: THREE.SpotLight, camera: THREE.Camera): void {
   const { shadow } = light;
   if (!light.castShadow || !(shadow instanceof AtlasSpotShadow)) return;

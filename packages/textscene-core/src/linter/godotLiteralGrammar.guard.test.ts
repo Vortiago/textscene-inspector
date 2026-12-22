@@ -125,10 +125,7 @@ const RAW_INT_PARSE = /\bparseInt\(/;
  * `ExtResource ("id")` loads and `dataStr.includes('ExtResource(')` misses it.
  */
 const REFERENCE_LITERAL_NAME = /(?:SubResource|ExtResource|NodePath)\s*\(/;
-/**
- * Scoped to reference literals: `bbcode.tsx` tests a `Color(` prefix and `intSlotProbe.ts`
- * reads an `accepts` description legitimately, and this family carries no exemptions.
- */
+/** Only a reference literal, since `intSlotProbe.ts` tests how a description such as `Vector2i` starts. */
 const MEMBERSHIP_TEST =
   /\.(?:includes|startsWith|endsWith|indexOf|lastIndexOf)\(\s*(['"`])((?:[^\\]|\\.)*?)\1/g;
 

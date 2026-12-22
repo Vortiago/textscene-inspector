@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { workingTreeFiles } from '../packages/textscene-dev-kit/src/repoFiles.ts';
 import { REPO_ROOT } from './repoRoot.mjs';
-import { deadFileCites, namesPresentFiles } from './deadFileCites.mjs';
+import { isCheckedSource } from './comments/touchedFindings.mjs';
+import { commentsOf, deadFileCites, namesPresentFiles } from './deadFileCites.mjs';
 
 const FILES = ['docs/adr/0001-a.md', 'packages/core/src/shaders/key.ts', 'packages/core/src/shaders/key.md'];
 const nothingIgnored = () => [];
@@ -45,6 +46,8 @@ describe('deadFileCites', () => {
     '`WebGLPrograms.js`',
     '`material.cpp:685`',
     '`thirdparty/README.md`',
+    '`vscode:src/vs/base/common/uri.ts`',
+    '`.test.ts`',
     'key2.ts',
   ])('leaves a pattern, a file of another project and plain prose alone: %s', (text) => {
     expect(deadIn(text)).toEqual([]);
@@ -54,6 +57,22 @@ describe('deadFileCites', () => {
     expect(deadIn('```js\nconst file = `gone.ts`;\n```\n`gone.ts`')).toEqual([
       'docs/adr/0001-a.md:4: gone.ts',
     ]);
+  });
+});
+
+describe('commentsOf', () => {
+  it('keeps each comment on its line and drops the code', () => {
+    const source =
+      "import { a } from './a.js';\n\n/** Reads `a.ts`. */\nconst b = `gone.ts`; // As `b.ts`.\n";
+    expect(commentsOf(source)).toBe('\n\n/** Reads `a.ts`. */\n// As `b.ts`.');
+  });
+
+  it('keeps the lines of a string that holds a comment marker (edge case)', () => {
+    expect(commentsOf('const glsl = `\n// `;\n// The end.')).toBe('\n\n// The end.');
+  });
+
+  it('is empty for code without a comment (edge case)', () => {
+    expect(commentsOf('const a = 1;\n')).toBe('');
   });
 });
 
@@ -82,14 +101,22 @@ describe('namesPresentFiles', () => {
   );
 });
 
-describe('the documents of the repository', () => {
-  it('name only source files and documents that exist', () => {
-    const files = workingTreeFiles();
+describe('the repository', () => {
+  const files = workingTreeFiles();
+  const read = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
+
+  it('names only source files and documents that exist in its documents', () => {
     const documents = files
       .filter((path) => path.endsWith('.md'))
-      .map((path) => [path, readFileSync(join(REPO_ROOT, path), 'utf8')])
+      .map((path) => [path, read(path)])
       .filter(([path, text]) => namesPresentFiles(path, text));
 
     expect(deadFileCites(new Map(documents), files)).toEqual([]);
+  });
+
+  it('names only source files and documents that exist in its code comments', () => {
+    const comments = files.filter(isCheckedSource).map((path) => [path, commentsOf(read(path))]);
+
+    expect(deadFileCites(new Map(comments), files)).toEqual([]);
   });
 });

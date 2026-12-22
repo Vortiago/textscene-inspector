@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
 import { posix } from 'node:path';
+import { commentSpans } from '../packages/textscene-dev-kit/src/commentSpans.ts';
 import { REPO_ROOT } from './repoRoot.mjs';
 
-/** A code span that opens with a path. Of Godot's files, only those of `thirdparty/` have these endings. */
-const FILE_CITE = /`(?!thirdparty\/)((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mjs|md))(?=[`:])/g;
+/** A path that opens a code span. `vscode:glob.ts` and a path in `thirdparty/` are of another tree. */
+const FILE_CITE = /`(?!thirdparty\/|\.[\w.]+[`:])((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mjs|md))(?=[`:])/g;
 
 const FENCED_BLOCK = /^ *(```|~~~)[^]*?^ *\1/gm;
 
@@ -25,6 +26,14 @@ export function namesPresentFiles(path, text) {
 }
 
 const blankLines = (block) => block.replace(/[^\n]+/g, '');
+
+/** The comments of `source`, each on its own lines, so a cite keeps its line number. */
+export function commentsOf(source) {
+  const spans = commentSpans(source);
+  const codeBefore = (at) =>
+    source.slice(at === 0 ? 0 : spans[at - 1].index + spans[at - 1].text.length, spans[at].index);
+  return spans.map(({ text }, at) => blankLines(codeBefore(at)) + text).join('');
+}
 
 /** Each file that `text` names in a code span outside a fenced block, with its line. */
 function fileCites(text) {

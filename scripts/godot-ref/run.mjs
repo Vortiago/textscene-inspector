@@ -997,9 +997,7 @@ func _render_kind(target: Node) -> String:
 	var two_d := MODE == "2d" or MODE == "${ROOT_WINDOW_MODE}" or (MODE == "auto" and _is_canvas_scene(target))
 	return "2d" if two_d else "3d"
 
-# Godot's CanvasItemEditor claims a CanvasItem root, which is the rule
-# workspaceForScene.ts mirrors — plus CanvasLayer, which is a plain Node that
-# exists only to host CanvasItems, and which the previewer counts as 2D too.
+# A CanvasLayer is a plain Node, and it draws only the CanvasItems below it.
 func _is_canvas_scene(target: Node) -> bool:
 	return target is CanvasItem or target is CanvasLayer
 

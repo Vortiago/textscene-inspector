@@ -1,10 +1,3 @@
-/**
- * Asserts that every file transcribed from Godot source (such as `skyShaders.ts`) or from bcdec or FastLZ is
- * listed in `THIRD-PARTY-NOTICES.md`: the bundle strips the inline MIT notice, and the notices file
- * travels with the VSIX. Detection keys on each copyright line, not a path allowlist, so copying
- * the notice into a new port is what gets it caught.
- */
-
 import { afterAll, describe, expect, it } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

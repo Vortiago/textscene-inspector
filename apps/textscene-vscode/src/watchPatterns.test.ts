@@ -28,10 +28,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/**
- * The paths under a fresh directory holding `files` that `pattern` matches, sorted. VS Code's `*` matches a name that
- * starts with a dot (`[^/\\]*?`, `glob.ts:48`, `:56` in VS Code), and `dot` asks `glob` to do the same.
- */
+/** `dot` matches a name that starts with a dot, as the `*` of VS Code does (`vscode:glob.ts:48`, `:56`). */
 function matched(pattern: string, files: readonly string[], { dot = false } = {}): string[] {
   for (const file of files) {
     mkdirSync(join(root, dirname(file)), { recursive: true });

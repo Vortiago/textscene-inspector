@@ -126,11 +126,7 @@ async function probesIn(scene: THREE.Scene, ...probes: ReflectionProbeObject[]) 
   return { renderer, scene, sceneProbes, facesDrawn, settle };
 }
 
-/**
- * The exposure normalisation of the first probe in a render of `scene`, as the shader reads it: the
- * render's exposure in the shown slot over the captured one in the probe's row, 1 for a render
- * with no exposure (`probeShaderChunk.ts`).
- */
+/** The first probe's exposure normalisation in a render of `scene`, 1 for a render with no exposure. */
 function shownNormalisation(renderer: THREE.WebGLRenderer, scene: THREE.Scene): number {
   fireSceneRender(scene, new THREE.PerspectiveCamera());
   const packs = vi.mocked(renderer.initTexture).mock.calls;
