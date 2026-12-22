@@ -49,6 +49,7 @@ import {
   SECTION_READING,
   type ReadTag,
   type TagField,
+  type TagFields,
 } from '../godot/variant/tagReader.js';
 import { firstTokenRefusal, readVariant, strToVar, ValueReader } from '../godot/variant/strToVar.js';
 import { EXPECTED_TAG_OPEN, Tokens, VALUE_AT_END } from '../godot/variant/tokens.js';
@@ -70,6 +71,13 @@ import * as logger from '@textscene/utils/logger';
 import { nodeOrigin } from './rawNode.js';
 import { simplifiedNodePath } from '../godot/string/nodePath.js';
 import { GodotError, refusalOf } from '../godot/variant/parseError.js';
+
+/** Where the loader reads a heading's fields. */
+type FieldPlace = Pick<FileValue, 'place' | 'isOpeningTag'>;
+
+const HEADER_FIELD: FieldPlace = { place: 'header', isOpeningTag: false };
+
+const NO_FIELDS: TagFields = { fields: [] };
 
 /** A line as the loop reads it: its text from `column`, its number, and the line Godot counts. */
 interface LineRead {
@@ -369,30 +377,31 @@ export class TscnParserCore {
       });
     };
 
-    const addFieldValues = (
-      fields: readonly TagField[],
-      place: FileValue['place'],
-      isOpeningTag: boolean,
-      destination = fileValues
-    ) => {
-      for (const { start, end, line } of fields) {
+    const addFieldValue = (text: string, line: number, place: FieldPlace, destination = fileValues) =>
+      addFileValue(
+        { ...place, text, line, isHeadingField: true, skippedNewlines: escapedNewlinesIn(text) },
+        internalResources.length,
+        destination
+      );
+
+    const addFieldValues = (tag: TagFields, place: FieldPlace, destination?: FileValue[]) => {
+      for (const { start, end, line } of tag.fields) {
         // A field is one value, so one that opens with a quote is a string and holds no read.
-        if (content[start] !== '"') {
-          const text = withoutComments(content.slice(start, end));
-          const skippedNewlines = escapedNewlinesIn(text);
-          addFileValue(
-            { text, line, place, isOpeningTag, isHeadingField: true, skippedNewlines },
-            internalResources.length,
-            destination
-          );
-        }
+        if (content[start] === '"') continue;
+        addFieldValue(withoutComments(content.slice(start, end)), line, place, destination);
       }
+      if (!tag.unfinished) return;
+      const { start, end, line } = tag.unfinished;
+      // Godot loads a reference before its `)` (variant_parser.cpp:1169, resource_format_text.cpp:147).
+      addFieldValue(`${withoutComments(content.slice(start, end))})`, line, place, destination);
     };
 
-    const addSectionFields = (fields: readonly TagField[], type: string) => {
+    const addSectionFields = (tag: TagFields, type: string) => {
       const previous = headings.previous();
-      const place = type === 'connection' ? 'binds' : previous === 'node' ? 'node' : 'section';
-      addFieldValues(fields, place, previous === null || isTextResourceHeader(previous));
+      addFieldValues(tag, {
+        place: type === 'connection' ? 'binds' : previous === 'node' ? 'node' : 'section',
+        isOpeningTag: previous === null || isTextResourceHeader(previous),
+      });
     };
 
     const reportInvalidHeader = (message: string, line: number, column: number) =>
@@ -408,7 +417,7 @@ export class TscnParserCore {
       line: number,
       columns: HeadingColumns,
       endLine: number,
-      fields: readonly TagField[],
+      tag: TagFields,
       opening?: { name: string; format: number | null }
     ) => {
       currentHeading = heading;
@@ -418,12 +427,12 @@ export class TscnParserCore {
       if (heading.type === 'gd_resource') headerResourceType = heading.attributes.type;
       const editablePath = heading.type === 'editable' ? heading.attributes.path : undefined;
       if (editablePath !== undefined) editableInstances.push(simplifiedNodePath(editablePath));
-      if (opening && isTextResourceHeader(opening.name)) addFieldValues(fields, 'header', false);
-      else addSectionFields(fields, heading.type);
+      if (opening && isTextResourceHeader(opening.name)) addFieldValues(tag, HEADER_FIELD);
+      else addSectionFields(tag, heading.type);
       // Godot judges a tag once it has read the `]`, so a refusal names the line it ends on.
       const missing = missingField(
         heading.type,
-        fields.map(({ key }) => key)
+        tag.fields.map(({ key }) => key)
       );
       const stop = headings.read(opening?.name ?? heading.type, endLine, missing, opening?.format);
       if (stop && 'headerReason' in stop) {
@@ -611,7 +620,7 @@ export class TscnParserCore {
       const sectionTag = headerless ? readTag(content, start, godotLine, SECTION_READING) : tag;
       if (headerless) {
         openingValues = [];
-        addFieldValues(tag.fields, 'header', false, openingValues);
+        addFieldValues(tag, HEADER_FIELD, openingValues);
       }
       if (tag && !('error' in tag)) {
         const end = lineAndColumnOf(lineStarts, tag.end, i);
@@ -622,7 +631,7 @@ export class TscnParserCore {
           lineNumber,
           columns,
           tag.endLine,
-          sectionTag?.fields ?? [],
+          sectionTag ?? NO_FIELDS,
           readsHeader ? { name: tag.name, format: readTagFormat(content, tag.fields) } : undefined
         );
         refuseEndAfterHeading(tag);
@@ -634,8 +643,8 @@ export class TscnParserCore {
       const errorColumn = column + indent + 1;
       if (tag) {
         const refusal = { error: tag.error, code: tag.code, line: tag.line };
-        if (readsHeader && !headerless) addFieldValues(tag.fields, 'header', false);
-        else addSectionFields(sectionTag?.fields ?? [], sectionTag?.name ?? '');
+        if (readsHeader && !headerless) addFieldValues(tag, HEADER_FIELD);
+        else addSectionFields(sectionTag ?? NO_FIELDS, sectionTag?.name ?? '');
         // Lint uses the section read for a headerless fragment, while the load failure uses the header read.
         if (headerless && sectionTag && !('error' in sectionTag)) {
           headings.refuseHeaderReading(refusal);
@@ -679,7 +688,7 @@ export class TscnParserCore {
           lineNumber,
           { start: column + indent, end: column + line.length },
           godotLine,
-          []
+          NO_FIELDS
         );
         return;
       }
