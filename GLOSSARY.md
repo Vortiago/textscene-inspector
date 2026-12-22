@@ -704,7 +704,7 @@ One thing a host did to an open **scene** since its text, as data: a new source,
 _Avoid_: "patch", "diff" (a command names the act, not a text change).
 
 **Undrawn node** (`UndrawnNode` in `r3f/viewStatus/undrawnNodes.ts`):
-A node the view holds and does not draw: a mesh of a type no slice draws, or a CSG shape whose brush is empty, which Godot warns of (`csg_shape.cpp:982`). The node's details name each reason. The path is absolute, as a node handle gives it.
+A node of the scene that the view does not draw as authored. The reason is a mesh of a type no slice draws, an empty CSG brush, which Godot warns of (`csg_shape.cpp:982`), a failed shader, or a type with no component. The view reads the types from the live scene tree, so it reports one whether or not it mounts the node. The node's details name each reason. The path is absolute, as a node handle gives it.
 
 **Root window** (`rootWindow`, `r3f/gameView/rootWindow.ts`, ADR-0087):
 The window the project opens: its size from `display/window/size/*`, and how `display/window/stretch/*` maps the root viewport into it, with the black bars around it. The pane is not the root window: a pane resize changes only the fit.

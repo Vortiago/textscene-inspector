@@ -1,4 +1,3 @@
-import { useNoComponentReport } from './viewStatus/useNoComponentReport.js';
 import { ControlCanvasSpace } from './ControlCanvasSpace.js';
 import { Fragment, memo, useCallback, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
@@ -265,7 +264,6 @@ function PlainNode({ node: authored, path, groups, children: extraChildren }: Pl
   // A viewport takes its place in the pass order from here: a Control-only one mounts its pass
   // outside this walk.
   usePlaceViewport(isViewportBoundary(node.type) ? path : null);
-  useNoComponentReport(path, componentNode.type);
 
   if (!drawsInWorkspace(componentNode.type, workspace))
     return <UndrawnNodeChildren node={node} path={path} frames={childFrames} />;
