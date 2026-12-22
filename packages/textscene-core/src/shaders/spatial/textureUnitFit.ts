@@ -118,7 +118,7 @@ export function shownFeatures(render: SpecialisedRender): number {
 
 /**
  * The next shown features that free `unitsOver` samplers, or nothing once every shown feature is dropped.
- * @notPerFrame a program over the limit refits once for each build
+ * @notPerFrame a program past the limit refits once for each build
  */
 export function featuresToDrop(render: SpecialisedRender, dropped: number, unitsOver: number): number {
   let freed = 0;

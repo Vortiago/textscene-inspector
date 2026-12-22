@@ -300,7 +300,8 @@ A Forward+ program of a StandardMaterial3D with no map reads 8 units in a scene 
 | Reflection probes | 1 |
 | Soft shadows of omni and spot lights | 1 |
 | Soft shadows of suns | 1 |
-| Lightmap | 2 |
+
+A lightmapped draw reads 2 more units: the lightmap and its shadowmask. No program drops them. A skinned or MultiMesh draw reads 1 more in its vertex stage, and three counts the samplers of both stages against the one limit.
 
 A program that declares more samplers than the device has drops scene features for its material in the order of the table, until it fits. The lightmap, the shadow atlases, the sky radiance, the DFG table and the material's own maps stay, so hard shadows remain. The previewer logs one warning for each material, which names the dropped features and the device's limit. A program that fits drops nothing. ADR-0125 holds the decision.
 
