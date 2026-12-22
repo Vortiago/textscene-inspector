@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { CollisionShape3D } from './Component';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
-import { linePositions } from '../../../../r3f/testing/GizmoScene';
+import { lineOpacities, linePositions } from '../../../../r3f/testing/GizmoScene';
 import { ViewShowProvider } from '../../../../r3f/viewShow/ViewShowContext';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
 import type { CollisionShape3DProperties } from './types';
@@ -11,6 +11,7 @@ import { settlePendingLoads } from '../../../../r3f/testing/settleLoads';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 
 const boxShape: TscnInternalResource = {
   id: 'BoxShape3D_1',
@@ -56,6 +57,31 @@ async function render(
   );
 }
 
+/** A convex shape's gizmo once the hull's lazy chunk has landed. */
+async function renderConvexHull(properties: Partial<CollisionShape3DProperties> = {}) {
+  const { loader } = createFakeResourceLoader();
+  const probe = createPendingProbe();
+  const tree = (
+    <ResourceLoaderProvider loader={loader}>
+      <probe.Probe />
+      <ViewShowProvider show={{ collisions: true }}>
+        <SceneResourcesProvider internalResources={[convexShape]}>
+          <CollisionShape3D
+            node={makeNode({ shape: 'SubResource("ConvexPolygonShape3D_1")', ...properties })}
+          />
+        </SceneResourcesProvider>
+      </ViewShowProvider>
+    </ResourceLoaderProvider>
+  );
+  const renderer = await ReactThreeTestRenderer.create(tree);
+  // The test renderer's fiber snapshot takes the hull's commit only on a second flush.
+  await settlePendingLoads(probe);
+  await renderer.update(tree);
+  return renderer;
+}
+
+const HALF_RED = { r: 1, g: 0, b: 0, a: 0.5 };
+
 describe('<CollisionShape3D> gizmo', () => {
   it('renders NO geometry when showCollisions is off (default)', async () => {
     const renderer = await render(false);
@@ -71,25 +97,7 @@ describe('<CollisionShape3D> gizmo', () => {
   });
 
   it('renders the 12 hull edges of a cube for ConvexPolygonShape3D (lazy ConvexGeometry)', async () => {
-    const { loader } = createFakeResourceLoader();
-    const probe = createPendingProbe();
-    const tree = (
-      <ResourceLoaderProvider loader={loader}>
-        <probe.Probe />
-        <ViewShowProvider show={{ collisions: true }}>
-          <SceneResourcesProvider internalResources={[convexShape]}>
-            <CollisionShape3D node={makeNode({ shape: 'SubResource("ConvexPolygonShape3D_1")' })} />
-          </SceneResourcesProvider>
-        </ViewShowProvider>
-      </ResourceLoaderProvider>
-    );
-    const renderer = await ReactThreeTestRenderer.create(tree);
-
-    // Lets the hull's lazy chunk land, then re-flushes so the test renderer's fiber snapshot picks
-    // up the commit.
-    await settlePendingLoads(probe);
-    await renderer.update(tree);
-
+    const renderer = await renderConvexHull();
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
     expect(linePositions(renderer)).toHaveLength(12 * 2 * 3);
   });
@@ -115,6 +123,21 @@ describe('<CollisionShape3D> gizmo', () => {
   it('still renders the gizmo when disabled=true and showCollisions is on', async () => {
     const renderer = await render(true, { disabled: true });
     expect(renderer.scene.findAllByType('LineSegments')).toHaveLength(1);
+  });
+
+  it('draws its lines at the alpha of the project collision colour by default', async () => {
+    const renderer = await render(true);
+    expect(lineOpacities(renderer)).toEqual([DEFAULT_COLLISION_DEBUG_COLOR.a]);
+  });
+
+  it('draws its lines at the alpha of its debug_color', async () => {
+    const renderer = await render(true, { debugColor: HALF_RED });
+    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
+  });
+
+  it('draws the hull edges of a convex shape at the alpha of its debug_color', async () => {
+    const renderer = await renderConvexHull({ debugColor: HALF_RED });
+    expect(lineOpacities(renderer)).toEqual([HALF_RED.a]);
   });
 
   it('applies the node transform to the gizmo group', async () => {

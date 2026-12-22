@@ -40,6 +40,9 @@ Strict parsing format-checks these `CollisionShape3D` properties, plus 17 inheri
 
 A `shape` reads the same from the scene, from a `.tres` and from a sub-resource of a `.tres`. A resource that is no Shape3D leaves the slot empty and draws no wireframe, as in Godot.
 
+The wireframe draws in the node's `debug_color` and blends at its alpha, as Godot's collision material does (`shape_3d.cpp:112`, `scene_tree.cpp:1028`).
+
 ## Known limitations
 
 - **Editor only** The shape wireframe draws only while the collision-shape toggle is on.
+- **Not supported** The previewer draws no fill, where Godot fills each face at a sixteenth of the `debug_color` alpha while `debug_fill` is on (#2066).
