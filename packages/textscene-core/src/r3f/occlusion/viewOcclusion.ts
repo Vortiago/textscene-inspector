@@ -109,8 +109,9 @@ function runCull(args: typeof cull): void {
 function occludeInstance(_state: unknown, instance: OccludedInstance): void {
   instance.isOccluded = false;
   if (!castBuffer || !instance.isVisible || instance.ignoresOcclusionCulling) return;
-  if (instance.bounds?.inView === false || !instance.isPlaced || !instance.isIndexed) return;
-  if (instance.bounds?.inView) box.copy(instance.bounds.world);
+  // A box outside the frustum keeps its occlusion timeout (renderer_scene_cull.cpp:2853).
+  if (instance.bounds?.isInView === false || !instance.isPlaced || !instance.isIndexed) return;
+  if (instance.bounds?.isInView) box.copy(instance.bounds.world);
   else {
     instance.worldBox(box);
     if (!frustum.intersectsBox(box)) return;

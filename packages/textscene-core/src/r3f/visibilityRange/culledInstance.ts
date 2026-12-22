@@ -60,7 +60,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   placement = UNPLACED;
   readonly lod = new InstanceLod(this);
   private readonly surfaces = new Set<FadedSurface>();
-  private unfaded = false;
+  private isUnfaded = false;
 
   private get hasGeometryBase(): boolean {
     return this.resolvedBase ?? this.hasBase;
@@ -128,13 +128,13 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   apply(isVisible: boolean, rangeFade: number): void {
     this.isVisible = isVisible;
     const fade = geometryFade(this.transparency, rangeFade);
-    if (fade === 1 && this.unfaded) return;
-    this.unfaded = fade === 1;
+    if (fade === 1 && this.isUnfaded) return;
+    this.isUnfaded = fade === 1;
     for (const surface of this.surfaces) surface.applyFade(fade);
   }
 
   add(surface: FadedSurface): () => void {
-    this.unfaded = false;
+    this.isUnfaded = false;
     this.surfaces.add(surface);
     return () => this.surfaces.delete(surface);
   }

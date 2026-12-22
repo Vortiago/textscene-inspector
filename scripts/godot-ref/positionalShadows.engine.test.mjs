@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SPAWN_BACKSTOP_MS } from './run.mjs';
@@ -19,6 +20,60 @@ const timedShaders = {
   discard_helper: 'float sway() { return sin(TIME); } void fragment() { if (sway() < 0.0) discard; }',
   colour: 'void fragment() { ALBEDO = vec3(sin(TIME)); }',
 };
+
+async function runForwardPlus(script, files = {}) {
+  const output = await runGodotScript(script, files, {
+    arguments: ['--rendering-method', 'forward_plus', '--disable-vsync'],
+  });
+  requireGodotVersion(printedField(output, 'VERSION '));
+  expect(printedField(output, 'RENDERER ')).toBe('forward_plus');
+  return output;
+}
+
+const sharedWorld = `extends Node
+
+func sample(views):
+    var frames = []
+    for i in 5:
+        await RenderingServer.frame_post_draw
+        var counts = []
+        for view in views:
+            counts.append(view.get_render_info(Viewport.RENDER_INFO_TYPE_SHADOW, Viewport.RENDER_INFO_OBJECTS_IN_FRAME))
+        frames.append(counts)
+    return frames
+
+func _ready():
+    print("VERSION ", Engine.get_version_info().string)
+    print("RENDERER ", RenderingServer.get_current_rendering_method())
+    var scene = load("res://shared.tscn").instantiate()
+    add_child(scene)
+    var views = [scene.get_node("Left/View"), scene.get_node("Right/View")]
+    var box = views[0].get_node("Box")
+    var result = {}
+    result.initial = await sample(views)
+    result.idle = await sample(views)
+    box.position.x = 22
+    result.crossing = await sample(views)
+    result.settled = await sample(views)
+    print("VIEWS ", JSON.stringify(result))
+    get_tree().quit()
+`;
+
+it(
+  'keeps both Forward+ maps at rest in the shared-world budget scene and updates the new light on entry',
+  async () => {
+    const scene = new URL('../../scenes/fixtures/perf-sub-viewport-shared-shadows.tscn', import.meta.url);
+    const output = await runForwardPlus(sharedWorld, { 'shared.tscn': await readFile(scene, 'utf8') });
+    const { initial, idle, crossing, settled } = JSON.parse(printedField(output, 'VIEWS '));
+    for (const view of [0, 1]) expect(initial.some((counts) => counts[view] > 0)).toBe(true);
+    expect(crossing.some(([, right]) => right > 0)).toBe(true);
+    for (const quiet of [idle, settled]) {
+      expect(quiet).toHaveLength(5);
+      for (const counts of quiet) expect(counts).toEqual([0, 0]);
+    }
+  },
+  2 * SPAWN_BACKSTOP_MS
+);
 
 // One box in the view and one outside, both wholly inside a single face of all three lights.
 const probe = `extends Node
@@ -195,13 +250,7 @@ function preview(kind) {
 it(
   'matches the Forward+ update frames and caster counts for a moving caster, camera, light and timed shader',
   async () => {
-    const output = await runGodotScript(
-      probe,
-      {},
-      { arguments: ['--rendering-method', 'forward_plus', '--disable-vsync'] }
-    );
-    requireGodotVersion(printedField(output, 'VERSION '));
-    expect(printedField(output, 'RENDERER ')).toBe('forward_plus');
+    const output = await runForwardPlus(probe);
     for (const kind of ['spot', 'cube', 'dual']) {
       const reference = JSON.parse(printedField(output, kind + ' '));
       expect(reference.caster).toEqual([1, 2, 0, 0, 0]);

@@ -15,6 +15,16 @@ describe('3D scene cull guard', () => {
     expect(await reportedByRule(rule, "import fs from 'node:fs';", pass)).toEqual([rule]);
   });
 
+  it.each(['../../shaders', '../../shaders/index', '../../shaders/index.js'])(
+    'checks the public shader entry %s too',
+    async (entry) => {
+      const draw = `import { renderInGodotRows as draw } from '${entry}';`;
+      const safe = `import { createDepthPrepass } from '${entry}';`;
+      expect(await reportedByRule(rule, draw, pass)).toEqual([rule]);
+      expect(await reportedByRule(rule, safe, pass)).toEqual([]);
+    }
+  );
+
   it('allows the owning function and other projection helpers', async () => {
     expect(await reportedByRule(rule, raw, `${folder}/sceneCull/renderScene3D.ts`)).toEqual([]);
     const draw = "import { renderScene3D } from '../sceneCull/renderScene3D';";

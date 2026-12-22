@@ -47,27 +47,48 @@ function updateScene({ renderer, scene }: Projection): void {
 }
 
 /**
- * @canonical Draw a 3D scene through a viewport or a reflection probe
+ * @canonical Draw a 3D scene through a viewport
  * @perFrame
  */
-export function renderScene3D(
+export function renderScene3D(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+  renderView(renderer, scene, camera, renderInGodotRows);
+}
+
+/**
+ * @canonical Draw a reflection probe face in three's cube orientation
+ * @perFrame
+ */
+export function renderProbeFace3D(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  renderView(renderer, scene, camera, drawCubeFace);
+}
+
+/** @perFrame */
+function drawCubeFace(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+  renderer.render(scene, camera);
+}
+
+/** @perFrame */
+function renderView(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
-  godotRows = true
+  draw: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void
 ): void {
-  const automatic = scene.matrixWorldAutoUpdate;
+  const updatesWorld = scene.matrixWorldAutoUpdate;
   let projection = projections(renderer)(scene);
   while (projection.isOpen) projection = nested(projection);
-  if (automatic) withFrameStep(renderer, 'World transforms', updateScene, projection);
-  projection.begin(camera, renderer.renderLists, automatic ? transformsOf(scene) : null);
+  if (updatesWorld) withFrameStep(renderer, 'World transforms', updateScene, projection);
+  projection.begin(camera, renderer.renderLists, updatesWorld ? transformsOf(scene) : null);
   // WebGLRenderer.js:1667 would otherwise update every object again before the camera.
   scene.matrixWorldAutoUpdate = false;
   try {
-    if (godotRows) renderInGodotRows(renderer, scene, camera);
-    else renderer.render(scene, camera);
+    draw(renderer, scene, camera);
   } finally {
-    scene.matrixWorldAutoUpdate = automatic;
+    scene.matrixWorldAutoUpdate = updatesWorld;
     projection.end();
   }
 }

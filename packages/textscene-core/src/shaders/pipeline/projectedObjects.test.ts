@@ -64,12 +64,12 @@ describe('ProjectedObjects', () => {
         inner.begin(camera, context);
         try {
           context.get(scene, 1).init();
-          expect(ProjectedObjects.collectingView).toBe(true);
+          expect(ProjectedObjects.isCollectingView).toBe(true);
           expect(ProjectedObjects.viewId).not.toBe(id);
         } finally {
           inner.end();
         }
-        expect(ProjectedObjects.collectingView).toBe(false);
+        expect(ProjectedObjects.isCollectingView).toBe(false);
         expect(ProjectedObjects.viewId).toBe(id);
         expect(ProjectedObjects.forView(scene, camera)).toBe(outer);
       }

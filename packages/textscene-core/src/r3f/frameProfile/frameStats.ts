@@ -100,7 +100,7 @@ export interface FrameTimings {
   uniformBufferBytesPerFrame: number;
   /** World matrices refreshed by the 3D scene update across all views. */
   worldTransformsPerFrame: number;
-  /** World boxes rebuilt after a placement or local bounds change. */
+  /** Rows written or cleared in the packed world bounds, including changes measured before the scan. */
   boundsUpdatesPerFrame: number;
   /** Geometry instances tested against a camera, once per view. */
   boundsTestedPerFrame: number;

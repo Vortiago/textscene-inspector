@@ -5,6 +5,7 @@ import {
   countSceneRender,
   countWorldTransforms,
   countCameraBounds,
+  withBoundsScan,
   beginCameraCull,
   endCameraCull,
   countPositionalShadows,
@@ -254,7 +255,7 @@ describe('scene work', () => {
           countWorldTransforms(renderer, frame++ % 2 === 0 ? 3 : 0);
           clock.advance(2);
         });
-        withFrameStep(renderer, 'Camera cull', () => clock.advance(1));
+        withBoundsScan(renderer, (ms) => clock.advance(ms), 1);
         countCameraBounds(renderer, 1, 4, 3);
         const outer = beginCameraCull(renderer);
         clock.advance(4);
@@ -269,6 +270,7 @@ describe('scene work', () => {
       boundsTestedPerFrame: 4,
       boundsInViewPerFrame: 3,
     });
+    expect(timingsOf(stats).steps.find((s) => s.step === 'Camera cull')?.runsPerFrame).toBe(1);
     expect(stepCpuMs(stats)).toEqual(
       expect.arrayContaining([
         ['World transforms', 2],
@@ -276,6 +278,37 @@ describe('scene work', () => {
         ['Scene draw', 3],
       ])
     );
+  });
+
+  it('counts both views even when only one camera has packed bounds to scan', () => {
+    const { renderer, clock, window } = cpuOnly();
+    const stats = window(() => {
+      withBoundsScan(renderer, (ms) => clock.advance(ms), 1);
+      for (let i = 0; i < 2; i++) {
+        const outer = beginCameraCull(renderer);
+        clock.advance(2);
+        endCameraCull(renderer, outer);
+      }
+    });
+    expect(timingsOf(stats).steps.find((s) => s.step === 'Camera cull')).toMatchObject({
+      cpuMs: 5,
+      runsPerFrame: 2,
+    });
+  });
+
+  it('restores the enclosing step after a failed scan and scans without a profile', () => {
+    const renderer = cpuOnlyRenderer();
+    const fail = () => {
+      throw new Error('interrupted scan');
+    };
+    expect(() => withBoundsScan(renderer, fail, undefined)).toThrow('interrupted scan');
+    const profile = startFrameCount(renderer, () => {});
+    profile.beginFrame(0);
+    withFrameStep(renderer, 'Scene draw', () => {
+      expect(() => withBoundsScan(renderer, fail, undefined)).toThrow('interrupted scan');
+      expect(innermostStep(renderer)).toBe('Scene draw');
+    });
+    profile.stop();
   });
 });
 
@@ -396,6 +429,19 @@ describe('innermostStep', () => {
         expect(innermostStep(renderer)).toBe('Scene draw');
       });
     });
+  });
+
+  it('also enters the camera list with timings off', () => {
+    const renderer = cpuOnlyRenderer();
+    const profile = startFrameCount(renderer, () => {});
+    profile.beginFrame(0);
+    withFrameStep(renderer, 'Scene draw', () => {
+      const outer = beginCameraCull(renderer);
+      expect(innermostStep(renderer)).toBe('Camera cull');
+      endCameraCull(renderer, outer);
+      expect(innermostStep(renderer)).toBe('Scene draw');
+    });
+    profile.stop();
   });
 
   it('is null in a frame with no step open', () => {

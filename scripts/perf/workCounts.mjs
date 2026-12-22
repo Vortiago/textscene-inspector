@@ -53,11 +53,14 @@ export function staticSceneMismatch(views, frames, boxes) {
   });
   if (mismatch) return mismatch;
   // The canvas can update the whole scene before the world pass and leave its counters at zero.
-  const updates = views.reduce(
-    (sum, view) => sum + (view.timings.steps?.find((s) => s.step === 'World transforms')?.runsPerFrame ?? 0),
-    0
-  );
-  return updates === 1 ? null : `expected one World transforms pass per frame, got ${updates}`;
+  for (const step of ['World transforms', 'Camera cull']) {
+    const runs = views.reduce(
+      (sum, view) => sum + (view.timings.steps?.find((s) => s.step === step)?.runsPerFrame ?? 0),
+      0
+    );
+    if (runs !== 1) return `expected one ${step} pass per frame, got ${runs}`;
+  }
+  return null;
 }
 
 // Async advances can fall between timed steps. Check the unrounded counts even on a budget update.

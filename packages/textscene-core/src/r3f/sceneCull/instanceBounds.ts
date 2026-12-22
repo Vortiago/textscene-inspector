@@ -4,8 +4,9 @@ import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { copyAabb, type InstancePlacement } from '../visibilityRange/placements.js';
 
-const pose = new THREE.Matrix4();
-const local = new THREE.Box3();
+/** Written by InstanceBounds.measure and valid until the next measurement. */
+const scratchPose = new THREE.Matrix4();
+const scratchLocal = new THREE.Box3();
 
 interface Source {
   readonly placement: InstancePlacement;
@@ -20,18 +21,18 @@ export class InstanceBounds {
   readonly world = new THREE.Box3();
   version = 0;
   view = 0;
-  inView: boolean | undefined;
+  isInView: boolean | undefined;
 
   get hasSurface(): boolean {
     return !this.local.min.equals(this.local.max);
   }
 
-  get custom(): boolean {
+  get hasCustomAabb(): boolean {
     return this.source.customAabb !== null;
   }
 
   get currentWorldBox(): THREE.Box3 | null {
-    return this.view && this.view === ProjectedObjects.viewId && this.inView !== undefined
+    return this.view && this.view === ProjectedObjects.viewId && this.isInView !== undefined
       ? this.world
       : null;
   }
@@ -44,9 +45,9 @@ export class InstanceBounds {
       this.update(rigid.node.matrixWorld, rigid.box);
       return;
     }
-    if (custom) copyAabb(local, custom);
-    else if (!placement.ownAabb(local)) local.makeEmpty();
-    if (local.isEmpty() || !placement.nodeMatrixWorld(pose)) {
+    if (custom) copyAabb(scratchLocal, custom);
+    else if (!placement.ownAabb(scratchLocal)) scratchLocal.makeEmpty();
+    if (scratchLocal.isEmpty() || !placement.nodeMatrixWorld(scratchPose)) {
       if (!this.world.isEmpty()) {
         this.world.makeEmpty();
         this.version++;
@@ -54,8 +55,8 @@ export class InstanceBounds {
       return;
     }
     // renderer_scene_cull.cpp:1988-1992,2046
-    if (margin) local.expandByScalar(margin);
-    this.update(pose, local);
+    if (margin) scratchLocal.expandByScalar(margin);
+    this.update(scratchPose, scratchLocal);
   }
 
   /** @perFrame */

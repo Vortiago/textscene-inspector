@@ -6,7 +6,12 @@ import { ShadowCastingSetting } from '../../godot/rendering/rendering.js';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { CasterVolume, measuredCasterBox } from '../../shaders/shadows/casterVolume.js';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
 import { CasterChanges } from '../../shaders/shadows/positional/casterChanges.js';
+import { positionalShadowUserData } from '../../shaders/shadows/positional/declaration.js';
+import { fitScenePositionalShadows } from '../../shaders/shadows/positional/fitScenePositionalShadows.js';
+import { PositionalUpdates } from '../../shaders/shadows/positional/positionalUpdates.js';
+import { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting.js';
 import { CulledInstance } from '../visibilityRange/culledInstance.js';
 import { livePlacement, UNPLACED } from '../visibilityRange/placements.js';
@@ -30,11 +35,11 @@ function sceneWithBox() {
   const world = new WorldTransforms(scene);
   const projection = new ProjectedObjects(scene);
   const lists = new WebGLRenderLists(new WebGLProperties());
-  function render(check: () => void) {
+  function render(check: () => void, view: THREE.Camera = camera) {
     world.update();
-    projection.begin(camera, lists, world);
+    projection.begin(view, lists, world);
     try {
-      cameraFrustum(camera, frustum);
+      cameraFrustum(view, frustum);
       packed.cull(frustum);
       const list = lists.get(scene, 0);
       list.init();
@@ -63,7 +68,8 @@ describe('PackedBounds', () => {
     render(() => expect(packed).toMatchObject({ tested: 41, inside: 1 }));
     remove();
     for (const drop of drops.slice(0, -1)) drop();
-    render(() => expect(packed).toMatchObject({ tested: 1, inside: 0, updates: 0 }));
+    render(() => expect(packed).toMatchObject({ tested: 1, inside: 0, updates: 1 }));
+    render(() => expect(packed.updates).toBe(0));
     outside.position.x = 0;
     outside.updateMatrixWorld();
     render(() => expect(packed).toMatchObject({ tested: 1, inside: 1, updates: 1 }));
@@ -84,10 +90,76 @@ describe('PackedBounds', () => {
     remove();
     render(() => expect(packed.tested).toBe(0));
     packed.add(instance.bounds);
-    expect(render(updates(0))).toBe(true);
+    expect(render(updates(1))).toBe(true);
     instance.placement = UNPLACED;
-    render(() => expect(packed.tested).toBe(0));
+    render(updates(1));
+    render(updates(0));
+    expect(packed.tested).toBe(0);
     expect(instance.bounds.world.isEmpty()).toBe(true);
+  });
+
+  it('counts a box a different pass measured before the camera packed it', () => {
+    const { mesh, instance, packed, render } = sceneWithBox();
+    const box = new THREE.Box3();
+    render(() => expect(packed.updates).toBe(1));
+    mesh.position.x = 8;
+    mesh.updateMatrixWorld();
+    instance.worldBox(box);
+    expect(box.min.x).toBe(7.5);
+    expect(render(() => expect(packed.updates).toBe(1))).toBe(false);
+    expect(render(() => expect(packed.updates).toBe(0))).toBe(false);
+  });
+
+  it('keeps each settled shadow when two viewports see disjoint light volumes', () => {
+    const { scene, camera, mesh, render } = sceneWithBox();
+    const right = camera.clone();
+    right.position.x = 24;
+    right.updateMatrixWorld();
+    const lights = [camera, right].map((view) => {
+      const light = new THREE.PointLight(0xffffff, 1, 4);
+      light.castShadow = true;
+      light.position.set(view.position.x, 0, 1);
+      light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+      scene.add(light);
+      return light;
+    });
+    const atlas = () => new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
+    const leftAtlas = atlas();
+    const rightAtlas = atlas();
+    const updates = new PositionalUpdates();
+    let frame = 0;
+    function draw(view: THREE.Camera, target: ViewportShadowAtlas) {
+      render(() => {
+        fitScenePositionalShadows(sceneLights(scene), view, target, frame * 16);
+        expect(target.ownerCount).toBe(1);
+        updates.select(lights, scene, view, frame);
+      }, view);
+      const counts = { redraws: updates.redraws, reused: updates.reused };
+      updates.completePass(true);
+      return counts;
+    }
+    function pair() {
+      frame++;
+      return [draw(camera, leftAtlas), draw(right, rightAtlas)];
+    }
+    const cached = { redraws: 0, reused: 1 };
+    const dirty = { redraws: 1, reused: 0 };
+    try {
+      pair();
+      pair();
+      expect(pair()).toEqual([cached, cached]);
+      for (const view of [right, camera]) {
+        expect(pair()).toEqual([cached, cached]);
+        mesh.position.x = view.position.x;
+        expect(pair()).toEqual([dirty, dirty]);
+        pair();
+        pair();
+        expect(pair()).toEqual([cached, cached]);
+      }
+    } finally {
+      leftAtlas.dispose();
+      rightAtlas.dispose();
+    }
   });
 
   it('uses the authored custom box and margin and respects colour-only exclusions', () => {

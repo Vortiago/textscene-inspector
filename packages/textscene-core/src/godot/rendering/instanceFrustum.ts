@@ -3,30 +3,36 @@ interface Plane {
   readonly constant: number;
 }
 
-// renderer_scene_cull.h:157-226
+// Four sides plus near and far, each with an extreme corner (renderer_scene_cull.h:157-226).
+const CAMERA_PLANES = 6;
+const PLANE_COMPONENTS = 4;
+const CORNER_AXES = 3;
+
 export class InstanceFrustum {
-  private readonly planes = new Float64Array(6 * 4);
-  private readonly corners = new Uint8Array(6 * 3);
+  private readonly planes = new Float64Array(CAMERA_PLANES * PLANE_COMPONENTS);
+  private readonly corners = new Uint8Array(CAMERA_PLANES * CORNER_AXES);
 
   /** @perFrame */
   set(planes: readonly Plane[]): void {
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < CAMERA_PLANES; i++) {
       const { normal, constant } = planes[i]!;
-      this.planes[4 * i] = normal.x;
-      this.planes[4 * i + 1] = normal.y;
-      this.planes[4 * i + 2] = normal.z;
-      this.planes[4 * i + 3] = constant;
+      const plane = PLANE_COMPONENTS * i;
+      const corner = CORNER_AXES * i;
+      this.planes[plane] = normal.x;
+      this.planes[plane + 1] = normal.y;
+      this.planes[plane + 2] = normal.z;
+      this.planes[plane + 3] = constant;
       // The view planes face inward here.
-      this.corners[3 * i] = normal.x < 0 ? 0 : 3;
-      this.corners[3 * i + 1] = normal.y < 0 ? 1 : 4;
-      this.corners[3 * i + 2] = normal.z < 0 ? 2 : 5;
+      this.corners[corner] = normal.x < 0 ? 0 : 3;
+      this.corners[corner + 1] = normal.y < 0 ? 1 : 4;
+      this.corners[corner + 2] = normal.z < 0 ? 2 : 5;
     }
   }
 
   /** @perFrame */
   intersects(bounds: Float64Array, offset: number): boolean {
     const { planes, corners } = this;
-    for (let i = 0, j = 0; i < 24; i += 4, j += 3) {
+    for (let i = 0, j = 0; i < planes.length; i += PLANE_COMPONENTS, j += CORNER_AXES) {
       const distance =
         planes[i]! * bounds[offset + corners[j]!]! +
         planes[i + 1]! * bounds[offset + corners[j + 1]!]! +

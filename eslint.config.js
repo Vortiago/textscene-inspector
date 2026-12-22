@@ -864,7 +864,13 @@ export default [
         [
           ...NODE_ONLY_PATTERNS,
           {
-            group: ['**/pipeline/godotRows', '**/pipeline/godotRows.js'],
+            group: [
+              '**/pipeline/godotRows',
+              '**/pipeline/godotRows.js',
+              '**/shaders',
+              '**/shaders/index',
+              '**/shaders/index.js',
+            ],
             importNames: ['renderInGodotRows'],
             message:
               'Draw the 3D world through renderScene3D so still frames reuse world transforms and bounds.',

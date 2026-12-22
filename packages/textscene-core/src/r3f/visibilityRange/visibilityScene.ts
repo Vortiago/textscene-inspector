@@ -13,7 +13,7 @@ import {
 import { NO_VISIBILITY_RANGE, type VisibilityRange } from '../../godot/rendering/visibilityRange';
 import { observeSceneCull, observeSceneRenderEnd } from '../sceneRenderCamera';
 import { PackedBounds } from '../sceneCull/packedBounds';
-import { countCameraBounds, withFrameStep } from '../frameProfile/frameProfile';
+import { countCameraBounds, withBoundsScan, withFrameStep } from '../frameProfile/frameProfile';
 import { SceneLodViews } from '../meshLod/sceneLodViews';
 import type { InstanceLod } from '../meshLod/instanceLod';
 import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
@@ -119,7 +119,7 @@ function createRegistry(scene: THREE.Scene): SceneInstances {
   const applyRanges = (camera: THREE.Camera) => cullScene(scene, registry, camera);
   const stopCulling = observeSceneCull(scene, (camera, target, renderer) => {
     registry.lodViews.open(camera, target);
-    withFrameStep(renderer, 'Camera cull', testView, camera);
+    withBoundsScan(renderer, testView, camera);
     withFrameStep(renderer, 'Visibility ranges', applyRanges, camera);
     const { updates, tested, inside } = registry.bounds;
     countCameraBounds(renderer, updates, tested, inside);
@@ -191,7 +191,7 @@ function measuredInput(
     isIndexed: instance.isIndexed,
     parent,
     distance: cameraPosition.distanceTo(box.getCenter(boxCentre)),
-    isInView: (instance.bounds?.inView ?? frustum.intersectsBox(box)) || sceneSplitsHold(scene, box),
+    isInView: (instance.bounds?.isInView ?? frustum.intersectsBox(box)) || sceneSplitsHold(scene, box),
     wasVisible: state.wasVisible.get(camera) ?? false,
   };
 }

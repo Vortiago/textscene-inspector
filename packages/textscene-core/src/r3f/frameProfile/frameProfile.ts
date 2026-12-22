@@ -73,14 +73,23 @@ export function withFrameStep<A>(
   arg?: A
 ): void {
   const profile = profiles.get(renderer);
-  if (profile && step !== null) profile.runStep(step, draw, arg as A);
+  if (profile && step !== null) profile.runSegment(profile.beginStep(step), draw, arg as A);
   else draw(arg as A);
+}
+
+/**
+ * Count the camera once at its render list, which runs even when the view has no registered bounds.
+ * @perFrame
+ */
+export function withBoundsScan<A>(renderer: THREE.WebGLRenderer, scan: (arg: A) => void, arg: A): void {
+  const profile = profiles.get(renderer);
+  if (profile) profile.runSegment(profile.beginSegment('Camera cull'), scan, arg);
+  else scan(arg);
 }
 
 /** @perFrame */
 export function beginCameraCull(renderer: THREE.WebGLRenderer): StepKey | null {
-  const profile = profiles.get(renderer);
-  return profile?.isTimed ? profile.beginStep('Camera cull') : null;
+  return profiles.get(renderer)?.beginStep('Camera cull') ?? null;
 }
 
 /** @perFrame */
@@ -524,8 +533,7 @@ class Profile implements FrameProfile {
   };
 
   /** @perFrame */
-  runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
-    const outer = this.beginStep(step);
+  runSegment<A>(outer: StepKey | null, draw: (arg: A) => void, arg: A): void {
     try {
       draw(arg);
     } finally {
@@ -535,8 +543,14 @@ class Profile implements FrameProfile {
 
   /** @perFrame */
   beginStep(step: RenderStep): StepKey | null {
+    if (this.isFrameOpen && this.isTimed)
+      for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
+    return this.beginSegment(step);
+  }
+
+  /** @perFrame */
+  beginSegment(step: RenderStep): StepKey | null {
     if (!this.isFrameOpen) return null;
-    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
     const outer = this.current;
     this.switchTo(step);
     return outer;

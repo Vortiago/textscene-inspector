@@ -9,17 +9,19 @@ interface SceneDrawables {
   visibleInTree(object: THREE.Object3D): boolean;
 }
 
+/** Advanced by begin across all renderers so a later camera never inherits an earlier cull. */
 let nextView = 0;
 
 /** The camera's objects in traversal order, before three sorts, splits or combines their draws. */
 export class ProjectedObjects {
+  /** Pushed by begin and restored by end, including nested views and failed draws. */
   private static active: ProjectedObjects | null = null;
   private outer: ProjectedObjects | null = null;
   private camera: THREE.Camera | null = null;
   private sources: SceneDrawables | null = null;
   private view = 0;
-  private collecting = false;
-  private ready = false;
+  private isCollecting = false;
+  private isReady = false;
   private count = 0;
   readonly objects: Drawable[] = [];
 
@@ -37,33 +39,33 @@ export class ProjectedObjects {
     this.view = ++nextView;
     this.camera = camera;
     this.sources = sources;
-    this.ready = false;
-    this.collecting = false;
+    this.isReady = false;
+    this.isCollecting = false;
   }
 
   /** @perFrame */
   startList(): void {
     this.count = 0;
-    this.ready = false;
-    this.collecting = true;
+    this.isReady = false;
+    this.isCollecting = true;
   }
 
   /** @perFrame */
   push(object: THREE.Object3D): void {
-    if (!this.collecting || !isDrawable(object) || this.objects[this.count - 1] === object) return;
+    if (!this.isCollecting || !isDrawable(object) || this.objects[this.count - 1] === object) return;
     this.objects[this.count++] = object;
   }
 
   /** @perFrame */
   finishList(): void {
-    this.collecting = false;
+    this.isCollecting = false;
     truncate(this.objects, this.count);
-    this.ready = true;
+    this.isReady = true;
   }
 
   /** @perFrame */
   end(): void {
-    if (this.collecting) this.finishList();
+    if (this.isCollecting) this.finishList();
     ProjectedObjects.active = this.outer;
     this.outer = this.camera = this.sources = null;
     truncate(this.objects, 0);
@@ -72,7 +74,7 @@ export class ProjectedObjects {
   /** @perFrame */
   static forView(scene: THREE.Scene, camera: THREE.Camera): ProjectedObjects | null {
     const active = ProjectedObjects.active;
-    return active?.scene === scene && active.camera === camera && active.ready ? active : null;
+    return active?.scene === scene && active.camera === camera && active.isReady ? active : null;
   }
 
   /** @perFrame */
@@ -86,8 +88,8 @@ export class ProjectedObjects {
     return ProjectedObjects.forScene(scene)?.sources ?? null;
   }
 
-  static get collectingView(): boolean {
-    return ProjectedObjects.active?.collecting ?? false;
+  static get isCollectingView(): boolean {
+    return ProjectedObjects.active?.isCollecting ?? false;
   }
 
   static get viewId(): number {

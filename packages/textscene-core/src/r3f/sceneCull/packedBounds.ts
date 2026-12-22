@@ -3,6 +3,12 @@ import { InstanceFrustum } from '../../godot/rendering/instanceFrustum.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import type { InstanceBounds } from './instanceBounds.js';
 
+/** One xyz minimum and one xyz maximum (renderer_scene_cull.h:196-209). */
+const FLOATS_PER_ROW = 6;
+/** Reserve a small block on first use so mounting a handful of meshes takes one allocation. */
+const MIN_ROWS = 16;
+const MIN_CAPACITY = FLOATS_PER_ROW * MIN_ROWS;
+
 interface Row {
   index: number;
   bounds: InstanceBounds;
@@ -21,8 +27,8 @@ export class PackedBounds {
   add(bounds: InstanceBounds): () => void {
     const row = { index: this.rows.length, bounds, version: -1 };
     this.rows.push(row);
-    if (this.rows.length * 6 > this.data.length) {
-      const larger = new Float64Array(Math.max(this.data.length * 2, 6 * 16));
+    if (this.rows.length * FLOATS_PER_ROW > this.data.length) {
+      const larger = new Float64Array(Math.max(this.data.length * 2, MIN_CAPACITY));
       larger.set(this.data);
       this.data = larger;
     }
@@ -39,8 +45,8 @@ export class PackedBounds {
       this.rows[row.index] = last;
     }
     row.index = -1;
-    row.bounds.inView = undefined;
-    if (this.data.length > 6 * 16 && this.rows.length * 6 <= this.data.length / 4)
+    row.bounds.isInView = undefined;
+    if (this.data.length > MIN_CAPACITY && this.rows.length * FLOATS_PER_ROW <= this.data.length / 4)
       this.data = this.data.slice(0, this.data.length / 2);
   }
 
@@ -55,22 +61,27 @@ export class PackedBounds {
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i]!;
       const { bounds } = row;
-      const version = bounds.version;
       bounds.measure();
       bounds.view = viewId;
-      if (version !== bounds.version) this.updates++;
       if (bounds.world.isEmpty()) {
-        bounds.inView = undefined;
+        if (row.version !== -1) {
+          row.version = -1;
+          this.updates++;
+        }
+        bounds.isInView = undefined;
         continue;
       }
+      const offset = FLOATS_PER_ROW * i;
+      // A shadow or LOD query may have measured this change before the camera scan.
       if (row.version !== bounds.version) {
-        bounds.world.min.toArray(data, 6 * i);
-        bounds.world.max.toArray(data, 6 * i + 3);
+        bounds.world.min.toArray(data, offset);
+        bounds.world.max.toArray(data, offset + 3);
         row.version = bounds.version;
+        this.updates++;
       }
       this.tested++;
-      bounds.inView = frustum.intersects(data, 6 * i);
-      if (bounds.inView) this.inside++;
+      bounds.isInView = frustum.intersects(data, offset);
+      if (bounds.isInView) this.inside++;
     }
   }
 }

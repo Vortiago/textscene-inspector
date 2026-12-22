@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { BillboardMode } from '../../godot/rendering/materials/billboardMode.js';
 import { placeSkinnedMeshInSkeletonSpace } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { applyBillboard } from '../hooks/nodeBillboard.js';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
 import { WorldTransforms } from './worldTransforms.js';
 
@@ -110,6 +112,30 @@ describe('WorldTransforms', () => {
     transforms.update();
     expect(position(mesh)[1]).toBeCloseTo(2);
     expect(transforms.update()).toBe(0);
+  });
+
+  it('updates a camera-facing gizmo and its child only when its world pose changes', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const circle = new THREE.Group();
+    const line = new THREE.LineSegments();
+    line.position.x = 1;
+    circle.add(line);
+    const transforms = new WorldTransforms(new THREE.Scene().add(circle));
+    const frame = (mode: number = BillboardMode.BILLBOARD_ENABLED) => {
+      applyBillboard(circle, camera, mode);
+      return transforms.update();
+    };
+    frame();
+    expect(frame()).toBe(0);
+    camera.rotation.y = Math.PI / 2;
+    expect(frame()).toBe(2);
+    expect(position(line)[2]).toBeCloseTo(-1);
+    expect(frame()).toBe(0);
+    circle.matrixWorldNeedsUpdate = true;
+    expect(frame()).toBe(2);
+    expect(frame()).toBe(0);
+    expect(frame(BillboardMode.BILLBOARD_DISABLED)).toBe(2);
+    expect(position(line)).toEqual([1, 0, 0]);
   });
 
   it('preserves camera inverse and child updates on a camera branch', () => {

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { isDrawable, type Drawable } from '../../pipeline/drawable.js';
 import { ProjectedObjects } from '../../pipeline/projectedObjects.js';
@@ -16,7 +15,8 @@ class Caster {
 
 /** One scene walk for all positional lights (renderer_scene_cull.cpp:190,315,1705,4189). */
 export class CasterChanges {
-  private readonly casterOf = perObject<Drawable, Caster>(() => new Caster());
+  // An out-of-range lookup must not allocate a record for every drawable in the scene.
+  private readonly records = new WeakMap<Drawable, Caster>();
   private readonly present: Caster[] = [];
   private readonly layers: number[] = [];
   private readonly boxes: THREE.Box3[] = [];
@@ -37,9 +37,13 @@ export class CasterChanges {
       for (let i = 0; i < objects.length; i++) {
         const object = objects[i]!;
         if (!object.castShadow) continue;
-        // A caster leaving all volumes is removed by the same sweep as a detached caster.
         const box = measuredCasterBox(object);
-        if (box && volume && !volume.intersectsBox(box)) continue;
+        if (box && volume && !volume.intersectsBox(box)) {
+          // Another viewport can still see this caster. Only an exit from this volume dirties its old map.
+          const caster = this.records.get(object);
+          if (caster?.seen && !volume.intersectsBox(caster.bounds)) caster.seen = this.pass;
+          continue;
+        }
         if (sources.visibleInTree(object)) this.check(object, box);
       }
     } else {
@@ -80,7 +84,11 @@ export class CasterChanges {
   private check(object: Drawable, measured: THREE.Box3 | null): void {
     const version = casterVersionOf(object);
     if (!version) return;
-    const caster = this.casterOf(object);
+    let caster = this.records.get(object);
+    if (!caster) {
+      caster = new Caster();
+      this.records.set(object, caster);
+    }
     const added = caster.seen === 0;
     if (added) this.present.push(caster);
     caster.seen = this.pass;

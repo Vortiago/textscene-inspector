@@ -29,6 +29,11 @@ export const BUDGET_SCENES = [
   { name: 'ssil', file: 'unit-environment-ssil.tscn', pointSteps: ['Scene draw'] },
   { name: 'ssr', file: 'unit-environment-ssr.tscn', pointSteps: ['Back buffer copy'] },
   { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn', retainedShadows: 8 },
+  {
+    name: 'shared-viewport-shadows',
+    file: 'perf-sub-viewport-shared-shadows.tscn',
+    retainedShadows: 2,
+  },
   // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },

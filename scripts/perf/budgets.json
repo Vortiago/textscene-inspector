@@ -14,7 +14,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -58,7 +58,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -102,7 +102,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 11,
@@ -142,7 +142,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 11,
@@ -182,7 +182,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 27,
@@ -222,7 +222,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Sky radiance": {
         "drawCalls": 0,
@@ -262,7 +262,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Sky radiance": {
         "drawCalls": 0,
@@ -342,7 +342,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 5,
@@ -390,7 +390,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 5,
@@ -438,7 +438,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 5,
@@ -486,7 +486,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 11,
@@ -534,7 +534,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 6,
@@ -582,7 +582,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Sky radiance": {
         "drawCalls": 0,
@@ -611,6 +611,50 @@
     },
     "reactCommits": 0
   },
+  "shared-viewport-shadows": {
+    "drawCalls": 17,
+    "sceneRenders": 0,
+    "programs": 10,
+    "steps": {
+      "SubViewports": {
+        "drawCalls": 10,
+        "runs": 1
+      },
+      "World transforms": {
+        "drawCalls": 0,
+        "runs": 2
+      },
+      "Visibility ranges": {
+        "drawCalls": 0,
+        "runs": 2
+      },
+      "Camera cull": {
+        "drawCalls": 0,
+        "runs": 2
+      },
+      "Scene draw": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 2
+      },
+      "Shadows": {
+        "drawCalls": 0,
+        "runs": 2
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    },
+    "reactCommits": 0
+  },
   "spatial-shader-unshaded": {
     "drawCalls": 8,
     "sceneRenders": 0,
@@ -626,7 +670,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -662,7 +706,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 2,
@@ -746,7 +790,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Sky radiance": {
         "drawCalls": 0,
@@ -799,7 +843,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Sky radiance": {
         "drawCalls": 0,
@@ -1172,7 +1216,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -1216,7 +1260,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -1260,7 +1304,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -1304,7 +1348,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -1348,7 +1392,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Scene draw": {
         "drawCalls": 4,
@@ -1392,7 +1436,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "SubViewports": {
         "drawCalls": 4,
@@ -1424,7 +1468,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "Particles": {
         "drawCalls": 0,
@@ -1460,7 +1504,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "SubViewports": {
         "drawCalls": 6,
@@ -1496,7 +1540,7 @@
       },
       "Camera cull": {
         "drawCalls": 0,
-        "runs": 2
+        "runs": 1
       },
       "SubViewports": {
         "drawCalls": 5,

@@ -13,9 +13,9 @@ class Pose {
   parent: Pose | null = null;
   branch: Pose | null = null;
   end = 0;
-  dirty = true;
+  isDirty = true;
   worldMethod = plain.updateMatrixWorld;
-  private automatic = true;
+  private updatesLocalMatrix = true;
   private localMethod = plain.updateMatrix;
   private px = NaN;
   private py = NaN;
@@ -35,12 +35,12 @@ class Pose {
   constructor(readonly object: THREE.Object3D & { skew?: number }) {}
 
   /** @perFrame */
-  changed(): boolean {
+  hasChanged(): boolean {
     const o = this.object;
     if (
-      this.dirty ||
+      this.isDirty ||
       o.matrixWorldNeedsUpdate ||
-      o.matrixAutoUpdate !== this.automatic ||
+      o.matrixAutoUpdate !== this.updatesLocalMatrix ||
       o.updateMatrix !== this.localMethod ||
       o.skew !== this.skew
     )
@@ -68,8 +68,8 @@ class Pose {
   /** @perFrame */
   remember(): void {
     const o = this.object;
-    this.dirty = false;
-    this.automatic = o.matrixAutoUpdate;
+    this.isDirty = false;
+    this.updatesLocalMatrix = o.matrixAutoUpdate;
     this.localMethod = o.updateMatrix;
     const { position: p, quaternion: q, scale: s } = o;
     this.px = p.x;
@@ -108,7 +108,7 @@ export class WorldTransforms {
 
   constructor(private readonly scene: THREE.Scene) {
     this.tree = new TrackedObjects(scene, (object): object is THREE.Object3D => {
-      this.poseOf(object).dirty = true;
+      this.poseOf(object).isDirty = true;
       return true;
     });
   }
@@ -118,12 +118,12 @@ export class WorldTransforms {
     const pose = this.poseOf(object);
     this.poses[index++] = pose;
     if (isDrawable(object)) this.surfaces.push(object);
-    const anchor = object instanceof SpaceAnchoredObject;
-    pose.parent = anchor ? object.space && this.poseOf(object.space) : parent;
-    if (pose.worldMethod !== object.updateMatrixWorld) pose.dirty = true;
+    const isAnchor = object instanceof SpaceAnchoredObject;
+    pose.parent = isAnchor ? object.space && this.poseOf(object.space) : parent;
+    if (pose.worldMethod !== object.updateMatrixWorld) pose.isDirty = true;
     pose.worldMethod = object.updateMatrixWorld;
     // A camera applies its offsets after its children have taken their transforms.
-    pose.branch = branch ?? (!anchor && pose.worldMethod !== plain.updateMatrixWorld ? pose : null);
+    pose.branch = branch ?? (!isAnchor && pose.worldMethod !== plain.updateMatrixWorld ? pose : null);
     const frame = placedMeshFrame(object);
     if (frame) this.skins.push({ frame: this.poseOf(frame), branch: pose.branch ?? pose });
     for (const child of object.children) index = this.place(child, pose, pose.branch, index);
@@ -144,34 +144,34 @@ export class WorldTransforms {
     const { poses, tree } = this;
     tree.current();
     if (this.version !== tree.version) this.rebuild();
-    let changed = false;
+    let hasChanges = false;
     // three exposes mutable local components, including writes without a React commit.
     for (let i = 0; i < poses.length; i++) {
       const pose = poses[i]!;
       if (pose.worldMethod !== pose.object.updateMatrixWorld) this.rebuild();
-      if (pose.changed()) {
-        (pose.branch ?? pose).dirty = true;
-        changed = true;
+      if (pose.hasChanged()) {
+        (pose.branch ?? pose).isDirty = true;
+        hasChanges = true;
       }
     }
-    if (!changed) return 0;
+    if (!hasChanges) return 0;
     if (this.skins.length) this.markSkins();
     let writes = 0;
     for (let i = 0; i < poses.length; i++) {
       const pose = poses[i]!;
-      if (pose.parent?.dirty) pose.dirty = true;
-      if (!pose.dirty) continue;
+      if (pose.parent?.isDirty) pose.isDirty = true;
+      if (!pose.isDirty) continue;
       if (pose.branch === pose) {
         pose.object.updateMatrixWorld(true);
         writes += pose.end - i;
-        for (; i + 1 < pose.end; i++) poses[i + 1]!.dirty = true;
+        for (; i + 1 < pose.end; i++) poses[i + 1]!.isDirty = true;
       } else {
         pose.object.updateWorldMatrix(false, false, true);
         pose.object.matrixWorldNeedsUpdate = false;
         writes++;
       }
     }
-    for (let i = 0; i < poses.length; i++) if (poses[i]!.dirty) poses[i]!.remember();
+    for (let i = 0; i < poses.length; i++) if (poses[i]!.isDirty) poses[i]!.remember();
     return writes;
   }
 
@@ -180,8 +180,8 @@ export class WorldTransforms {
     for (let i = 0; i < this.skins.length; i++) {
       const { frame, branch } = this.skins[i]!;
       for (let at: Pose | null = frame; at; at = at.parent) {
-        if (at.dirty) {
-          branch.dirty = true;
+        if (at.isDirty) {
+          branch.isDirty = true;
           break;
         }
       }

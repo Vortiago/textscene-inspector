@@ -95,16 +95,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
   const hooks: SurfaceDrawHooks = {
     /** @perFrame */
     intersectsFrustum(this: THREE.Object3D, frustum) {
-      if (ProjectedObjects.collectingView) {
+      if (ProjectedObjects.isCollectingView) {
         if (!rule.drawsColour || !instance.isVisible || instance.isOccluded) return false;
         const { bounds } = instance;
         if (
           bounds?.view === ProjectedObjects.viewId &&
-          bounds.inView !== undefined &&
-          (bounds.custom || !(this as THREE.SkinnedMesh).isSkinnedMesh) &&
+          bounds.isInView !== undefined &&
+          (bounds.hasCustomAabb || !(this as THREE.SkinnedMesh).isSkinnedMesh) &&
           frustum instanceof THREE.Frustum
         )
-          return bounds.inView;
+          return bounds.isInView;
       }
       return frustum.intersectsObject(this);
     },

@@ -233,8 +233,10 @@ parameter, nested include and box visibility edits in order. The mesh sequence c
 restores and repeats one saved material colour in the same preview. The box sequence changes
 the custom bounds, cull margin, parent transform and top-level flag, then removes and restores
 the mesh. Each save must match the pixels of a cold launch with the original box visible or
-explicitly hidden. The individual launch reports and images sit beside the report. A later run
-replaces the files in that folder.
+explicitly hidden. `pnpm test:godot-ref instanceCull` renders the same six saved scenes and
+both controls in Godot Forward+ and checks which control matches each image exactly.
+The individual launch reports and images sit beside the report. A later run replaces the files
+in that folder.
 
 Check `passed` first. Each save must deliver an update, change the image and reach a stable,
 ready preview. The gate checks for those events without enforcing a latency threshold.
@@ -509,12 +511,13 @@ pnpm perf:record unit-depth-fog.tscn --frames 90 --out /tmp/still.json
 pnpm test:perf --scene depth-fog
 pnpm test:perf --scene depth-fog-orbit
 pnpm test:perf --scene in-game-camera3d
+pnpm test:perf --scene shared-viewport-shadows
 ```
 
 The Performance panel and `textscene.profile()` time **World transforms** separately from
 **Camera cull**. The first includes checking three.js transform inputs and updating dirty
-branches. The second sums two intervals in a normal 3D view, testing the packed boxes and
-building three's render list. **Visibility ranges** and **Occlusion culling** have their
+branches. The second counts one run per camera and sums the time to test the packed
+boxes and build three's render list. **Visibility ranges** and **Occlusion culling** have their
 own rows. Compare CPU time per frame in each row. A scene with several viewports can
 visit the same object through several cameras in one frame.
 
@@ -524,17 +527,23 @@ them in `recording.timings`. `pnpm perf:compare` compares them when both builds 
 | Field | Work per frame |
 | --- | --- |
 | `worldTransformsPerFrame` | Objects refreshed by the 3D world update, including descendants of a moved node |
-| `boundsUpdatesPerFrame` | World boxes changed or cleared when preparing a camera view |
+| `boundsUpdatesPerFrame` | Packed box rows written or cleared, including moves and changes measured by an earlier pass |
 | `boundsTestedPerFrame` | Placed geometry instances tested against a camera frustum |
 | `boundsInViewPerFrame` | Boxes inside or crossing the frustum before visibility ranges and occlusion |
 
 Both depth-fog checks test three boxes every frame. The in-game camera checks one. Each
-requires one world update pass with zero transform or bounds rewrites in the settled
-recording. They use unrounded counts, so one stray update fails the check.
+requires one world update pass and one camera cull per frame, with zero transform or
+bounds rewrites in the settled recording. They use unrounded counts, so one stray update
+fails the check.
 Use `--render-thread page` to check the same work on the page. For edits, [replay a
 sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
 
 ### Check shadow and particle work
+
+The shared viewport scene shows two cameras in one world. Each sees a different light.
+Both shadow maps must be reused on all 30 settled frames. Moving a box across the
+two volumes also exercises invalidation in `packedBounds.test.ts`. Run
+`pnpm test:godot-ref positionalShadows` for the same scene and move in Godot Forward+.
 
 In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
 maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`

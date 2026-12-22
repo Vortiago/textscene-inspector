@@ -31,7 +31,10 @@ export function applyBillboard(object: THREE.Object3D, camera: THREE.Camera, mod
   object.matrixWorldAutoUpdate = !billboards;
   if (!billboards) return;
 
+  // Keep earlier invalidations. We supply the world pose that updateMatrix dirties (Object3D.js:1171).
+  const needsWorldUpdate = object.matrixWorldNeedsUpdate;
   object.updateMatrix();
+  object.matrixWorldNeedsUpdate = needsWorldUpdate;
   if (object.parent) {
     object.parent.updateWorldMatrix(true, false);
     model.multiplyMatrices(object.parent.matrixWorld, object.matrix);

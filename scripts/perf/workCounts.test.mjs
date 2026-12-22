@@ -13,7 +13,10 @@ describe('static scene budgets', () => {
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: 3,
-    steps: [{ step: 'World transforms', runsPerFrame: 1 }],
+    steps: [
+      { step: 'World transforms', runsPerFrame: 1 },
+      { step: 'Camera cull', runsPerFrame: 1 },
+    ],
   };
   const check = (changes) => staticSceneMismatch([{ frames: 30, timings: { ...still, ...changes } }], 30, 3);
 
@@ -24,6 +27,10 @@ describe('static scene budgets', () => {
     expect(check({ boundsTestedPerFrame: 0 })).toMatch(/boundsTested/);
     expect(check({ steps: [] })).toMatch(/World transforms/);
     expect(check({ steps: [{ step: 'World transforms', runsPerFrame: 2 }] })).toMatch(/World transforms/);
+    expect(check({ steps: still.steps.slice(0, 1) })).toMatch(/Camera cull/);
+    expect(check({ steps: [still.steps[0], { step: 'Camera cull', runsPerFrame: 2 }] })).toMatch(
+      /Camera cull/
+    );
     expect(staticSceneMismatch([{ frames: 29, timings: still }], 30, 3)).toMatch(/incomplete/);
     expect(staticSceneMismatch([{ frames: 30 }], 30, 3)).toMatch(/worldTransforms/);
   });
