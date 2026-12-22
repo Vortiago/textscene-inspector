@@ -29,14 +29,51 @@ describe('the log relay', () => {
     }
   );
 
-  it('sends an Error as its stack, and a value with a function as text, as neither need clone', async () => {
+  it.each([
+    [
+      'a stack that names it, as Chrome writes one',
+      'Error: refused\n    at draw (a.js:1:1)',
+      'Error: refused\n    at draw (a.js:1:1)',
+    ],
+    [
+      'a stack without its name and message, as Firefox and Safari write one',
+      'draw@a.js:1:1',
+      'Error: refused\ndraw@a.js:1:1',
+    ],
+    ['no stack (edge case)', undefined, 'Error: refused'],
+  ])("sends an Error's name, message and stack for %s", async (_case, stack, sent) => {
     const { page, worker } = relayed();
-    const refused = new Error('refused');
+    const refused = Object.assign(new Error('refused'), { stack });
 
-    worker.warn('[material] a line', refused, { run: () => {} });
+    worker.warn('[material] a line', refused);
     await delivered();
 
-    expect(page.warn).toHaveBeenCalledWith('[material] a line', refused.stack, '[object Object]');
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', sent);
+  });
+
+  it('sends an array or a plain object as JSON, as a clone refuses one that holds a function', async () => {
+    const { page, worker } = relayed();
+
+    worker.warn('[material] a line', [1, 'two'], { units: 16, run: () => {} });
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', '[1,"two"]', '{"units":16}');
+  });
+
+  it('sends a value that JSON or String refuses as its type, so the line still reaches the page (edge case)', async () => {
+    const { page, worker } = relayed();
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    const refusesText = new (class {
+      toString(): string {
+        throw new Error('no text');
+      }
+    })();
+
+    worker.warn('[material] a line', cycle, refusesText);
+    await delivered();
+
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', '[object Object]', '[object Object]');
   });
 
   it('drops a line the worker logs after its channel closes (edge case)', async () => {
