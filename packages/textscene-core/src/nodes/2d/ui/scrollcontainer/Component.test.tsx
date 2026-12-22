@@ -43,9 +43,13 @@ function leaf(name: string, props: Partial<ScrollContainerProperties> = {}): Sol
   });
 }
 
-function scrollNode(props: Partial<ScrollContainerProperties> = {}, children: SolveNode[] = []): SolveNode {
+function scrollNode(
+  props: Partial<ScrollContainerProperties> = {},
+  children: SolveNode[] = [],
+  colors: SolveNode['colors'] = {}
+): SolveNode {
   const node: TscnNode = controlNode('Scroll', 'ScrollContainer', { name: 'Scroll', ...props });
-  return withThemeItems({ ...solveNode(), path: 'Scroll', node, children });
+  return withThemeItems({ ...solveNode(), path: 'Scroll', node, children, colors });
 }
 
 /** World-space bounding box of a mesh's geometry, through its fresh matrixWorld. */
@@ -399,20 +403,23 @@ describe('<ScrollContainer> — clip planes', () => {
   });
 });
 
-/**
- * The `scroll_hint_*` TextureRects (`scroll_container.cpp:606-658,905-915`)
- * paint over the content and under the bars, modulated by `Color(0, 0, 0)`
- * (`default_theme.cpp:669-670`).
- */
+/** The hints are TextureRects over the content, under the bars (`scroll_container.cpp:606-658,905-915`). */
 describe('<ScrollContainer> — scroll hints', () => {
   const HINT_RECT: Rect2 = { x: 0, y: 0, w: 300, h: 200 };
+  const TALL_CONTENT = { x: 100, y: 500 };
 
-  async function mount(props: Partial<ScrollContainerProperties>, minSize: { x: number; y: number }) {
+  async function mount(
+    props: Partial<ScrollContainerProperties>,
+    minSize: { x: number; y: number },
+    colors?: SolveNode['colors'],
+    tints?: Partial<ReturnType<typeof painterEnv>>
+  ) {
     const content = leaf('Scroll/Content', { customMinimumSize: minSize });
     return ReactThreeTestRenderer.create(
       <ScrollContainer
         {...painterEnv()}
-        solveNode={scrollNode(props, [content])}
+        {...tints}
+        solveNode={scrollNode(props, [content], colors)}
         rect={HINT_RECT}
         renderOrder={10}
       />
@@ -428,11 +435,11 @@ describe('<ScrollContainer> — scroll hints', () => {
   }
 
   it('draws no hint quad at the default SCROLL_HINT_MODE_DISABLED', async () => {
-    expect(hintMeshes(await mount({}, { x: 100, y: 500 }))).toHaveLength(0);
+    expect(hintMeshes(await mount({}, TALL_CONTENT))).toHaveLength(0);
   });
 
   it('draws one hint quad spanning the bottom 24px band when the content overflows downward', async () => {
-    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, { x: 100, y: 500 }));
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT));
     expect(meshes).toHaveLength(1);
     const box = worldBounds(meshes[0]!);
     expect(box.min.x).toBeCloseTo(0, 3);
@@ -444,20 +451,43 @@ describe('<ScrollContainer> — scroll hints', () => {
   });
 
   it('modulates the hint by scroll_hint_vertical_color — black (default_theme.cpp:669)', async () => {
-    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, { x: 100, y: 500 }));
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT));
     const material = meshes[0]!.material as THREE.MeshBasicMaterial;
     expect(material.color.getHex()).toBe(0x000000);
   });
 
+  it.each([
+    ['vertical', TALL_CONTENT, 'scroll_hint_vertical_color'],
+    ['horizontal', { x: 900, y: 50 }, 'scroll_hint_horizontal_color'],
+  ])('takes the colour and the alpha of the %s hint from its own item', async (_axis, minSize, item) => {
+    const colors = { [item]: { r: 1, g: 0.5, b: 0, a: 0.25 } };
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, minSize, colors));
+    const material = meshes[0]!.material as THREE.MeshBasicMaterial;
+    expect(material.color).toEqual(new THREE.Color().setRGB(1, 0.5, 0, THREE.SRGBColorSpace));
+    expect(material.opacity).toBe(0.25);
+  });
+
+  it("multiplies the hint colour in sRGB with the child tint, which leaves out the container's self_modulate", async () => {
+    const colors = { scroll_hint_vertical_color: { r: 1, g: 0.5, b: 1, a: 0.5 } };
+    const tints = {
+      tint: painterTint({ r: 1, g: 0, b: 0, a: 1 }),
+      childTint: painterTint({ r: 0.5, g: 0.5, b: 1, a: 0.5 }),
+    };
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT, colors, tints));
+    const material = meshes[0]!.material as THREE.MeshBasicMaterial;
+    expect(material.color).toEqual(new THREE.Color().setRGB(0.5, 0.25, 1, THREE.SRGBColorSpace));
+    expect(material.opacity).toBe(0.25);
+  });
+
   it('flips the bottom-right hint vertically so the fade is densest at the edge (scroll_container.cpp:630)', async () => {
-    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, { x: 100, y: 500 }));
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT));
     const map = (meshes[0]!.material as THREE.MeshBasicMaterial).map!;
     expect(map.repeat.y).toBe(-1);
     expect(map.offset.y).toBe(1);
   });
 
   it('leaves the top-left hint unflipped (scroll_container.cpp:621-627)', async () => {
-    const meshes = hintMeshes(await mount({ scrollHintMode: 2, scrollVertical: 100 }, { x: 100, y: 500 }));
+    const meshes = hintMeshes(await mount({ scrollHintMode: 2, scrollVertical: 100 }, TALL_CONTENT));
     expect(meshes).toHaveLength(1);
     const map = (meshes[0]!.material as THREE.MeshBasicMaterial).map!;
     expect(map.repeat.y).toBe(1);
@@ -468,7 +498,7 @@ describe('<ScrollContainer> — scroll hints', () => {
   it("carries the chrome key on the enclosing GROUP, which three consults before the mesh's own order", async () => {
     // `projectObject` sorts by `groupOrder`, the nearest Group's `renderOrder`,
     // first, so a hint group on this node's key paints behind its content.
-    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, { x: 100, y: 500 }));
+    const meshes = hintMeshes(await mount({ scrollHintMode: 1 }, TALL_CONTENT));
     expect(nearestGroupOrder(meshes[0]!)).toBe(meshes[0]!.renderOrder);
   });
 

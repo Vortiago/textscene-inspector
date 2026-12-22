@@ -10,7 +10,7 @@ import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
+import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import { decodeStyleBox } from '../../../../resources/styles/stylebox/decode';
 import {
@@ -25,7 +25,7 @@ import { useControlClipPlanes } from '../../../../r3f/controls/native/controlCli
 import { shapedTextSizeWidthPx } from '../../../../r3f/controls/native/text/textLayout';
 import { ItemList } from './Component';
 import { countTintSplit, splitTints } from '../../../../r3f/controls/native/testing/tintSplit';
-import { ItemListIconMode } from '../../../../godot/scene/gui';
+import { ItemListIconMode, ItemListScrollHintMode } from '../../../../godot/scene/gui';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { shapeItemListText } from './itemText';
 
@@ -563,6 +563,42 @@ describe('<ItemList> — scrollbars', () => {
     const withBar = await guideLineWidths({ items: sixRows });
     expect(withoutBar.length).toBeGreaterThan(0);
     expect(withBar[0]).toBe(withoutBar[0]! - 8);
+  });
+});
+
+/** The list draws the hint itself, with its own `self_modulate` (`item_list.cpp:1708-1721`). */
+describe('<ItemList> — scroll hint', () => {
+  const HINTED = {
+    items: Array.from({ length: 12 }, () => ({ text: 'Sword' })),
+    scrollHintMode: ItemListScrollHintMode.SCROLL_HINT_MODE_BOTH,
+  };
+
+  /** The hint is the only mesh with a texture in a list without icons. */
+  async function hintMaterial(colors: SolveNode['colors']): Promise<THREE.MeshBasicMaterial> {
+    const renderer = await ReactThreeTestRenderer.create(
+      <ItemList
+        {...painterEnv()}
+        tint={painterTint({ r: 0.5, g: 1, b: 1, a: 0.5 })}
+        solveNode={{ ...solveNode(HINTED), colors: { ...solveNode(HINTED).colors, ...colors } }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const hints = findIconMeshes(renderer.scene)
+      .map((m) => m.material as THREE.MeshBasicMaterial)
+      .filter((m) => m.map !== null);
+    expect(hints).toHaveLength(1);
+    return hints[0]!;
+  }
+
+  it('is black by default (default_theme.cpp:960)', async () => {
+    expect((await hintMaterial({})).color.getHex()).toBe(0x000000);
+  });
+
+  it('takes scroll_hint_color times the own tint, multiplied in sRGB', async () => {
+    const material = await hintMaterial({ scroll_hint_color: { r: 1, g: 0.5, b: 0, a: 0.5 } });
+    expect(material.color).toEqual(new THREE.Color().setRGB(0.5, 0.5, 0, THREE.SRGBColorSpace));
+    expect(material.opacity).toBe(0.25);
   });
 });
 

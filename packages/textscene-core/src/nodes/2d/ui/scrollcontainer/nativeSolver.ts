@@ -34,10 +34,7 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { ScrollContainerScrollHintMode, ScrollMode } from '../../../../godot/scene/gui';
 import { clampRangeValue } from '../shared/range';
-import {
-  SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT,
-  SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-} from '../../../../godot/scene/scrollContainer';
+import { SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT } from '../../../../godot/scene/scrollContainer';
 
 /** The four content insets `_get_margins` returns, spelled by side rather than as Godot's `Rect2(left, top, right, bottom)` packing. */
 interface ScrollContainerMargins {
@@ -67,6 +64,11 @@ function scrollContainerMargins(n: SolveNode): ScrollContainerMargins {
 
 function props(n: SolveNode): ScrollContainerProperties {
   return n.node.properties as ScrollContainerProperties;
+}
+
+/** What a reserved bar adds to its thickness. The default theme sets neither one (`theme.cpp:858-864`). */
+function scrollBarSeparation({ constants }: Pick<SolveNode, 'constants'>): Vector2 {
+  return { x: constants.scrollbar_h_separation ?? 0, y: constants.scrollbar_v_separation ?? 0 };
 }
 
 /** `ScrollContainer::get_minimum_size`'s own child loop (`scroll_container.cpp:44-52`):
@@ -101,17 +103,13 @@ export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
     if (vMode === ScrollMode.SHOW_ALWAYS || vMode === ScrollMode.RESERVE) {
-      x +=
-        scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth +
-        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
+      x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + scrollBarSeparation(n).x;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
     if (hMode === ScrollMode.SHOW_ALWAYS || hMode === ScrollMode.RESERVE) {
-      y +=
-        scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight +
-        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
+      y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + scrollBarSeparation(n).y;
     }
   }
 
@@ -281,9 +279,10 @@ export function scrollContainerScrollBars(
   const hReserved = hVisible || hMode === ScrollMode.RESERVE;
   const vReserved = vVisible || vMode === ScrollMode.RESERVE;
 
+  const separation = scrollBarSeparation(n);
   const contentSize: Vector2 = {
-    x: innerW - (vReserved ? vThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
-    y: innerH - (hReserved ? hThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
+    x: innerW - (vReserved ? vThickness + separation.x : 0),
+    y: innerH - (hReserved ? hThickness + separation.y : 0),
   };
 
   // _update_scrollbar_position (scroll_container.cpp:284-308): each bar dodges the other bar

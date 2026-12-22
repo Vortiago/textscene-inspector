@@ -30,8 +30,7 @@ function layoutRects(...args: Parameters<typeof scrollContainerLayout>): Readonl
 }
 
 const THEME = nativeTheme(1);
-// A scrollbar's thickness is 2 * contentMargin = 8 at scale 1
-// (scroll_bar.cpp::get_minimum_size, scroll_container.h:104-105 default 0 separation).
+// A scrollbar's thickness is 2 * contentMargin = 8 at scale 1 (scroll_bar.cpp::get_minimum_size).
 const THICKNESS = 8;
 
 function ctx() {
@@ -46,12 +45,17 @@ function leaf(name: string, props: Partial<ControlProperties> = {}): SolveNode {
   });
 }
 
-function scrollContainer(props: Partial<ScrollContainerProperties>, children: SolveNode[]): SolveNode {
+function scrollContainer(
+  props: Partial<ScrollContainerProperties>,
+  children: SolveNode[],
+  overrides: Partial<SolveNode> = {}
+): SolveNode {
   return withThemeItems({
     ...solveNode(),
     path: 'Scroll',
     node: controlNode('Scroll', 'ScrollContainer', { name: 'Scroll', ...props }),
     children,
+    ...overrides,
   });
 }
 
@@ -396,6 +400,65 @@ describe('ScrollContainer under RTL', () => {
     // EXPAND stretches the rect to the 300-wide content viewport (no bar
     // shows), then fit_child_in_rect drops it back to 40 at 300 - 40.
     expect(out.get('Scroll/Child')).toEqual({ x: 260, y: 0, w: 40, h: 20 });
+  });
+});
+
+describe('ScrollContainer scrollbar_h_separation and scrollbar_v_separation', () => {
+  const OWN_RECT: Rect2 = { x: 0, y: 0, w: 300, h: 200 };
+  const SHOW_BOTH = { horizontalScrollMode: 2, verticalScrollMode: 2 };
+  const separated = (h: number, v: number) => ({
+    constants: { scrollbar_h_separation: h, scrollbar_v_separation: v },
+  });
+
+  /** The rect of a child that fills and expands beside both bars. */
+  function filledRect(overrides: Partial<SolveNode>): Rect2 {
+    const child = leaf('Scroll/Child', { sizeFlagsHorizontal: 3, sizeFlagsVertical: 3 });
+    const n = scrollContainer(SHOW_BOTH, [child], overrides);
+    const children = [{ node: child, minSize: { x: 0, y: 0 } }];
+    return layoutRects(n, children, OWN_RECT, ctx()).get('Scroll/Child')!;
+  }
+
+  it.each([
+    [10, 20],
+    [-4, -6],
+  ])(
+    'keeps h %i beside the vertical bar and v %i above the horizontal one (scroll_container.cpp:354,358)',
+    (h, v) => {
+      const size = { w: 300 - THICKNESS - h, h: 200 - THICKNESS - v };
+      expect(filledRect(separated(h, v))).toEqual({ x: 0, y: 0, ...size });
+    }
+  );
+
+  it('moves the child past the bar and its separation under RTL (scroll_container.cpp:357-363)', () => {
+    expect(filledRect({ ...separated(10, 20), rtl: true }).x).toBe(THICKNESS + 10);
+  });
+
+  it('moves neither bar (scroll_container.cpp:284-308)', () => {
+    const bars = (overrides: Partial<SolveNode>) => {
+      const { horizontal, vertical } = scrollContainerScrollBars(
+        scrollContainer(SHOW_BOTH, [], overrides),
+        ctx(),
+        OWN_RECT
+      );
+      return [horizontal.rect, vertical.rect];
+    };
+    expect(bars(separated(10, 20))).toEqual(bars({}));
+  });
+
+  it('adds the separation of a reserved bar to the minimum size (scroll_container.cpp:61,69)', () => {
+    const child = leaf('Scroll/Child', { customMinimumSize: { x: 120, y: 90 } });
+    const wide = scrollContainer(
+      { horizontalScrollMode: 0, verticalScrollMode: 2 },
+      [child],
+      separated(10, 20)
+    );
+    const tall = scrollContainer(
+      { horizontalScrollMode: 2, verticalScrollMode: 0 },
+      [child],
+      separated(10, 20)
+    );
+    expect(scrollContainerMinimumSize(wide, ctx())).toEqual({ x: 120 + THICKNESS + 10, y: 0 });
+    expect(scrollContainerMinimumSize(tall, ctx())).toEqual({ x: 0, y: 90 + THICKNESS + 20 });
   });
 });
 

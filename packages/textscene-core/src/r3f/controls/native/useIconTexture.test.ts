@@ -13,7 +13,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { canvasMapProps } from '../../canvas2DTextureDecode';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
-import { useIconTexture, useOptionalIconTexture, useNodeIcon } from './useIconTexture';
+import { useIconTexture, useNodeIcon } from './useIconTexture';
 import { fakeCanvasRenderer } from '../../testing/fakeCanvasRenderer';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
@@ -26,15 +26,6 @@ const ICON = 'data:image/svg+xml;base64,PHN2Zy8+';
 afterEach(() => vi.restoreAllMocks());
 
 describe('useIconTexture', () => {
-  it('loads nothing at all for a null url — no decode, no GPU texture', () => {
-    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
-
-    const { result } = renderHook(() => useOptionalIconTexture(null));
-
-    expect(result.current).toBeNull();
-    expect(load).not.toHaveBeenCalled();
-  });
-
   it('loads once for a url and hands back a texture the 2D canvas samples undecoded', () => {
     const { result } = renderHook(() => useIconTexture(ICON));
 
@@ -59,8 +50,8 @@ describe('useIconTexture', () => {
   it('memoises on the url, so a re-render with the same icon does not reload', () => {
     const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
 
-    const { result, rerender } = renderHook(({ url }) => useOptionalIconTexture(url), {
-      initialProps: { url: ICON as string | null },
+    const { result, rerender } = renderHook(({ url }) => useIconTexture(url), {
+      initialProps: { url: ICON },
     });
     const first = result.current;
     rerender({ url: ICON });
@@ -115,12 +106,23 @@ describe('useIconTexture', () => {
 
     expect(canvas.gl.texParameterf).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('useNodeIcon', () => {
+  it('loads nothing at all for a null url — no decode, no GPU texture', () => {
+    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+
+    const { result } = renderHook(() => useNodeIcon(undefined, null));
+
+    expect(result.current).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
 
   it('disposes the texture when the icon turns off, rather than leaking it', async () => {
-    const { result, rerender } = renderHook(({ url }) => useOptionalIconTexture(url), {
+    const { result, rerender } = renderHook(({ url }) => useNodeIcon(undefined, url), {
       initialProps: { url: ICON as string | null },
     });
-    const texture = result.current!;
+    const texture = result.current!.texture;
     const dispose = vi.spyOn(texture, 'dispose');
 
     rerender({ url: null });
@@ -129,9 +131,7 @@ describe('useIconTexture', () => {
     expect(result.current).toBeNull();
     expect(dispose).toHaveBeenCalled();
   });
-});
 
-describe('useNodeIcon', () => {
   it.each(['null', 'nil', '  '])('draws the theme fallback for an empty %j override', (ref) => {
     const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
     const icon = { ref, resources: OWN_ICON_SCOPE, isHeldLocally: true };

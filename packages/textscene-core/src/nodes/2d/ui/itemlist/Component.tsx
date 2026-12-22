@@ -20,6 +20,7 @@ import {
   useWorldClipPlanes,
 } from '../../../../r3f/controls/native/controlClipping';
 import { tintColor } from '../../../../r3f/controls/native/buttonBase';
+import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import {
   OutlinedTextRun,
@@ -29,7 +30,7 @@ import {
 import type { TextOutlineTheme } from '../../../../r3f/controls/native/textTheme';
 import type { SceneScope } from '../../../../parser/types';
 import { itemListDraw, type ItemListDrawnRow } from './itemListDraw';
-import { ScrollBarChrome, ScrollHintChrome, SCROLL_HINT_MODULATE } from '../shared/ScrollChrome';
+import { ScrollBarChrome, ScrollHintChrome } from '../shared/ScrollChrome';
 import type { ItemListRuntimeProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
@@ -149,8 +150,6 @@ export function ItemList({
   const clipsContents = props.clipContents !== false;
   const textOutline = useTintedTextOutline(solveNode, tint.own);
 
-  // Both scroll bars and the hint are child Controls: no `self_modulate` (`item_list.cpp:2472,2476`).
-  const hintColor = useMemo(() => childTint.color.clone().multiply(SCROLL_HINT_MODULATE), [childTint.color]);
   const guideColorSrgb = useMemo(() => tintColor(guideColor, tint.own), [guideColor, tint.own]);
   const guideColorLinear = useItemLinearColor(guideColorSrgb);
 
@@ -201,12 +200,14 @@ export function ItemList({
             </CanvasItemGroup>
           )
       )}
-      <ScrollHintChrome
-        hint={scrollBars.bottomHint}
-        color={hintColor}
-        opacity={childTint.opacity}
-        chromeSlot={slot}
-      />
+      {scrollBars.bottomHint && (
+        <ScrollHintChrome
+          hint={scrollBars.bottomHint}
+          color={tintColor(requiredThemeItem(solveNode.colors, 'scroll_hint_color'), tint.own)}
+          chromeSlot={slot}
+        />
+      )}
+      {/* The bars are child Controls (`item_list.cpp:2472,2476`), so `self_modulate` stays off them. */}
       <ScrollBarChrome
         bar={scrollBars.horizontal}
         boxes={scrollBarBoxes.horizontal}

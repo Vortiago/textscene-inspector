@@ -3,7 +3,6 @@
  * `scroll_hint_*` fade, drawn from a placement a native solver computed.
  */
 import { useMemo } from 'react';
-import * as THREE from 'three';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import { canvasSubOrder, canvasSubOrders, type CanvasSlot } from '../../../../r3f/canvasItemState';
@@ -13,18 +12,12 @@ import {
 } from '../../../../r3f/controls/native/controlPixelSnap';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { useOptionalIconTexture } from '../../../../r3f/controls/native/useIconTexture';
+import { useIconTexture } from '../../../../r3f/controls/native/useIconTexture';
+import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import { SCROLL_HINT_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import { applyUvWindow, flippedUvWindow, FULL_UV_WINDOW } from '../../../../r3f/uvWindow';
 import type { Rgba } from '../../../../godot/math/math';
 import type { ScrollBarBoxes, ScrollBarPlacement, ScrollHintPlacement } from './scrollBarSolver';
-
-/**
- * `scroll_hint_vertical_color` and `scroll_hint_horizontal_color`: `Color(0, 0, 0)`
- * in the table, set as the hint's `modulate`
- * (`scroll_container.cpp:622,631,640,650`). Only the texture's alpha ramp shows.
- */
-export const SCROLL_HINT_MODULATE = new THREE.Color(0, 0, 0);
 
 /**
  * The pieces of a scroll chrome in its slot: a hint draws above what the slot names and below both
@@ -37,51 +30,40 @@ function scrollChromeOrders(chromeSlot: CanvasSlot) {
   return canvasSubOrders(chromeSlot, SCROLL_CHROME_PIECES);
 }
 
-/**
- * One visible `scroll_hint_*` TextureRect, stretched across its rect as one
- * quad (`scroll_container.cpp:905-912`). `STRETCH_TILE` (`:751-752`) draws the
- * same pixels, since each gradient is uniform along its tiling axis.
- */
+/** `STRETCH_TILE` draws the same pixels, since a gradient is uniform along the axis it tiles. */
 export function ScrollHintChrome({
   hint,
   color,
-  opacity,
   chromeSlot,
 }: {
-  hint: ScrollHintPlacement | null;
-  color: THREE.Color;
-  opacity: number;
+  hint: ScrollHintPlacement;
+  /** The hint's theme colour times its item's tint, in sRGB. */
+  color: Rgba;
   /** See `ScrollBarChromeProps.chromeSlot`. */
   chromeSlot: CanvasSlot;
 }) {
-  const loaded = useOptionalIconTexture(
-    hint === null ? null : hint.vertical ? SCROLL_HINT_ICONS.vertical : SCROLL_HINT_ICONS.horizontal
-  );
+  const loaded = useIconTexture(hint.vertical ? SCROLL_HINT_ICONS.vertical : SCROLL_HINT_ICONS.horizontal);
+  const linearColor = useItemLinearColor(color);
   // `set_flip_h`/`set_flip_v` (`:629-630,647-648`) become a negative UV repeat.
   // Each hook instance has its own texture, so the two hints never share a flip.
-  const flipH = hint?.flipH === true;
-  const flipV = hint?.flipV === true;
+  const { flipH, flipV } = hint;
   // A memo, not an effect: three refreshes `mapTransform` only when the
   // material changes, so a flip applied after mount never reaches the GPU.
   const texture = useMemo(() => {
-    if (!loaded) return null;
     applyUvWindow(loaded, flippedUvWindow(FULL_UV_WINDOW, flipH, flipV));
     return loaded;
   }, [loaded, flipH, flipV]);
 
-  if (!hint || !texture) return null;
   const renderOrder = scrollChromeOrders(chromeSlot).hints.key;
   return (
-    <BuiltControlPixels>
-      <PositionedIcon
-        rect={hint.rect}
-        texture={texture}
-        color={color}
-        opacity={opacity}
-        renderOrder={renderOrder}
-        canvasKey={renderOrder}
-      />
-    </BuiltControlPixels>
+    <PositionedIcon
+      rect={hint.rect}
+      texture={texture}
+      color={linearColor}
+      opacity={color.a}
+      renderOrder={renderOrder}
+      canvasKey={renderOrder}
+    />
   );
 }
 

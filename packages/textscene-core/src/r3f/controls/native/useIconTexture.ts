@@ -32,7 +32,7 @@ import { useRectTexture } from './rectTexture';
  * owner's filter and repeat. `null` allocates nothing: hook order is fixed, so a conditionally drawn
  * icon (the SplitContainer grabber, hidden by the default `autohide`) would decode an image it never draws.
  */
-export function useOptionalIconTexture(dataUrl: string | null, repeat?: number): THREE.Texture | null {
+function useOptionalIconTexture(dataUrl: string | null, repeat?: number): THREE.Texture | null {
   const viewSampler = useCanvasItemViewSampler(useInheritedTextureSampler(undefined, repeat));
   const { themeScale } = useProjectSettings();
   const texture = useMemo(() => {

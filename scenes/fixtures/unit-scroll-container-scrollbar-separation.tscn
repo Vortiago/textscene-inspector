@@ -1,0 +1,192 @@
+; `scrollbar_h_separation` and `scrollbar_v_separation` of ScrollContainer, as overrides or through the Theme of its
+; parent: the gap between the content and a bar (scroll_container.cpp:61,69,354,358). The default theme sets neither.
+; The content expands, so its edge shows the gap.
+
+[gd_scene format=3]
+
+[sub_resource type="Theme" id="Theme_separations"]
+ScrollContainer/constants/scrollbar_h_separation = 14
+ScrollContainer/constants/scrollbar_v_separation = 6
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Default" type="ScrollContainer" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 180.0
+offset_bottom = 140.0
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="Default"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="Zero" type="ScrollContainer" parent="."]
+offset_left = 200.0
+offset_top = 20.0
+offset_right = 360.0
+offset_bottom = 140.0
+theme_override_constants/scrollbar_h_separation = 0
+theme_override_constants/scrollbar_v_separation = 0
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="Zero"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="Both" type="ScrollContainer" parent="."]
+offset_left = 380.0
+offset_top = 20.0
+offset_right = 540.0
+offset_bottom = 140.0
+theme_override_constants/scrollbar_h_separation = 10
+theme_override_constants/scrollbar_v_separation = 20
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="Both"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="Negative" type="ScrollContainer" parent="."]
+offset_left = 560.0
+offset_top = 20.0
+offset_right = 720.0
+offset_bottom = 140.0
+theme_override_constants/scrollbar_h_separation = -4
+theme_override_constants/scrollbar_v_separation = -4
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="Negative"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="RightToLeft" type="ScrollContainer" parent="."]
+offset_left = 740.0
+offset_top = 20.0
+offset_right = 900.0
+offset_bottom = 140.0
+theme_override_constants/scrollbar_h_separation = 10
+theme_override_constants/scrollbar_v_separation = 20
+layout_direction = 3
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="RightToLeft"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="OverflowHeight" type="ScrollContainer" parent="."]
+offset_left = 20.0
+offset_top = 160.0
+offset_right = 180.0
+offset_bottom = 280.0
+theme_override_constants/scrollbar_h_separation = 10
+theme_override_constants/scrollbar_v_separation = 20
+
+[node name="Content" type="ColorRect" parent="OverflowHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 300)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="Reserve" type="ScrollContainer" parent="."]
+offset_left = 200.0
+offset_top = 160.0
+offset_right = 360.0
+offset_bottom = 280.0
+theme_override_constants/scrollbar_h_separation = 10
+theme_override_constants/scrollbar_v_separation = 20
+horizontal_scroll_mode = 4
+vertical_scroll_mode = 4
+
+[node name="Content" type="ColorRect" parent="Reserve"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="MinimumWidth" type="ScrollContainer" parent="."]
+offset_left = 380.0
+offset_top = 160.0
+offset_right = 390.0
+offset_bottom = 280.0
+theme_override_constants/scrollbar_h_separation = 30
+theme_override_constants/scrollbar_v_separation = 0
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="MinimumWidth"]
+layout_mode = 2
+custom_minimum_size = Vector2(80, 40)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="MinimumHeight" type="ScrollContainer" parent="."]
+offset_left = 560.0
+offset_top = 160.0
+offset_right = 720.0
+offset_bottom = 170.0
+theme_override_constants/scrollbar_h_separation = 0
+theme_override_constants/scrollbar_v_separation = 30
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 0
+
+[node name="Content" type="ColorRect" parent="MinimumHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(80, 40)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)
+
+[node name="Themed" type="Control" parent="."]
+offset_left = 740.0
+offset_top = 160.0
+offset_right = 940.0
+offset_bottom = 300.0
+theme = SubResource("Theme_separations")
+
+[node name="FromTheme" type="ScrollContainer" parent="Themed"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 160.0
+offset_bottom = 120.0
+horizontal_scroll_mode = 2
+vertical_scroll_mode = 2
+
+[node name="Content" type="ColorRect" parent="Themed/FromTheme"]
+layout_mode = 2
+custom_minimum_size = Vector2(0, 0)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+color = Color(0.98, 0.72, 0.32, 1)

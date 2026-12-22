@@ -26,12 +26,14 @@ The vertical scrollbar shows when the rows are taller than the list. The horizon
 `wraparound_items` is off and the rows are wider. Each grabber sits at the start, since a `.tscn` stores no
 scroll value. A visible vertical scrollbar narrows the guide lines and the label widths. With
 `scroll_hint_mode` BOTH or BOTTOM, a fade covers the bottom edge while rows continue below. The top fade
-never shows, since it needs a scroll value above 1. `auto_width` and `auto_height` add the scrollbar size
-to the minimum size. The list draws only the rows that reach into its rect, also under `clip_contents = false`.
+never shows, since it needs a scroll value above 1. `scroll_hint_color` tints the fade. `auto_width` and
+`auto_height` add the scrollbar size to the minimum size. The list draws only the rows that reach into its
+rect, also under `clip_contents = false`.
 
 No row is drawn hovered. A row draws selected, and in a multi-select list under a cursor box, only when its owner marks it, as the FileDialog list does. A `.tscn` never carries `selected`, the current
 index or a live hover or focus state.
-`self_modulate` tints the panel, the items, the guides and the cursor. Both scroll bars draw without it (`item_list.cpp:2472,2476`).
+`self_modulate` tints the panel, the items, the guides, the cursor and the fade. Both scroll bars draw
+without it (`item_list.cpp:2472,2476`).
 
 ## Linting
 
