@@ -1,6 +1,6 @@
 import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../../scene/openScene.js';
-import { jobStoreOf, showWorkerJobs } from '../../scene/jobStore.js';
+import { jobStoreOf, registerJobReader, showWorkerJobs } from '../../scene/jobStore.js';
 import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
 import type { JobReport } from '../frameProfile/jobRecorder.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
@@ -23,7 +23,7 @@ export interface JobRecordingProtocol {
   };
   worker: {
     events: { jobs: WorkerJobsMessage };
-    serves: Record<never, never>;
+    serves: { sampleJobs(scene: number, events: boolean): Promise<JobReport | null> };
   };
 }
 
@@ -42,14 +42,14 @@ export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>
   });
   function leave(): void {
     stopWatching();
-    if (shown) showWorkerJobs(shown, null);
     shown = null;
   }
   return {
     show(scene) {
       leave();
       shown = scene;
-      shownCount++;
+      const id = ++shownCount;
+      const remove = registerJobReader(scene, (events) => channel.request('sampleJobs', [id, events]));
       const store = jobStoreOf(scene);
       const send = (): void =>
         channel.send('recordJobs', {
@@ -57,7 +57,11 @@ export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>
           width: pageJobPolicy().requested,
         });
       send();
-      stopWatching = store.subscribe(send);
+      const unsubscribe = store.subscribe(send);
+      stopWatching = () => {
+        unsubscribe();
+        remove();
+      };
     },
     dispose: leave,
   };
@@ -72,18 +76,23 @@ export interface WorkerJobRecording {
 /** `inOrder` runs a task after the commands before it, so a recording sent before a text traces its jobs. */
 export function serveWorkerJobRecording(
   channel: WorkerChannel<JobRecordingProtocol>,
-  inOrder: (task: () => Promise<void>) => void
+  inOrder: (task?: () => Promise<void>) => Promise<void>
 ): WorkerJobRecording {
   let scene: Scene | null = null;
   let opened = 0;
   channel.on('recordJobs', ({ isRecording, width }) => {
     const target = scene;
     followPageWidth(width);
-    inOrder(async () => {
+    void inOrder(async () => {
       await target
         ?.recordJobs(isRecording)
         .catch((error) => logger.warn('[RenderWorker] job recording failed', error));
     });
+  });
+  channel.serve('sampleJobs', async (id, events) => {
+    await inOrder();
+    if (!scene || id !== opened) throw new Error('The rendered scene changed during job sampling');
+    return scene.jobs(events);
   });
   return {
     sceneOpened(next) {

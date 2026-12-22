@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
+import { readJobGpu } from '../perf/jobRecording.mjs';
 import { settleCanvas } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 
@@ -26,13 +27,17 @@ async function capturedSize(browser, baseUrl, fixture, params) {
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Screenshot' }).click();
     const { width, height } = PNG.sync.read(readFileSync(await (await download).path()));
-    return { width, height };
+    return { width, height, gpu: await page.evaluate(readJobGpu) };
   } finally {
     await context.close();
   }
 }
 
 export function checkPixelRatio(gate, { page, worker }) {
+  gate.check(
+    Boolean(page.gpu) && worker.gpu === page.gpu,
+    `[pixel ratio] expected the same GPU in both recordings, got page=${page.gpu} and worker=${worker.gpu}`
+  );
   gate.check(
     worker.width === page.width && worker.height === page.height,
     `[pixel ratio] the render worker draws ${worker.width}x${worker.height}, the page ` +

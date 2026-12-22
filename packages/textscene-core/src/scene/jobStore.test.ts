@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { JobRecorder, type JobReport } from '../r3f/frameProfile/jobRecorder.js';
-import { jobReportOf, runImportStep, setJobRecorder, showWorkerJobs } from './jobStore.js';
+import { jobScene } from '../r3f/frameProfile/jobRecorder.testkit.js';
+import {
+  jobReportOf,
+  registerJobReader,
+  runImportStep,
+  sampleSceneJobs,
+  setJobRecorder,
+  showWorkerJobs,
+} from './jobStore.js';
 import type { Scene } from './openScene.js';
 
 const newScene = () => ({}) as Scene;
@@ -20,6 +28,33 @@ describe('jobReportOf', () => {
     setJobRecorder(scene, new JobRecorder(() => 7));
     expect(jobReportOf(scene)?.summary).toEqual(new JobRecorder(() => 7).snapshot(false).summary);
     setJobRecorder(scene);
+  });
+});
+
+describe('requesting a job report', () => {
+  it('preserves the new reader when the previous view unmounts', async () => {
+    const { scene } = jobScene();
+    const previous = jobScene().scene;
+    const next = jobScene().scene;
+    await next.recordJobs();
+    const stop = registerJobReader(scene, async (events) => previous.jobs(events));
+    const detach = registerJobReader(scene, async (events) => next.jobs(events));
+    stop();
+    expect(await sampleSceneJobs(scene, true)).toMatchObject({ jobs: [], uploads: [] });
+    detach();
+    expect(await sampleSceneJobs(scene)).toBeNull();
+  });
+
+  it('rejects a sample if the recording stops before it arrives', async () => {
+    const { scene } = jobScene();
+    const drawn = jobScene().scene;
+    await scene.recordJobs();
+    await drawn.recordJobs();
+    const detach = registerJobReader(scene, async (events) => drawn.jobs(events));
+    const snapshot = sampleSceneJobs(scene);
+    void scene.recordJobs(false);
+    await expect(snapshot).rejects.toThrow(/scene changed/);
+    detach();
   });
 });
 

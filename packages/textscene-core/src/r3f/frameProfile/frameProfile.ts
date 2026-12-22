@@ -22,7 +22,7 @@ import {
   type StepKey,
 } from './frameStats.js';
 import { add, statsOf, WindowSums } from './windowSums.js';
-import { recordedDevice } from './recordedDevice.js';
+import { recordedDevice, type RecordedDevice } from './recordedDevice.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import type { JobView } from './jobRecorder.js';
@@ -231,6 +231,11 @@ export interface FrameProfile {
   startTimings(): void;
   stopTimings(): void;
   stop(): void;
+}
+
+/** @canonical The devices of views this thread draws, including ones with Performance off */
+export function localViewDevices(): RecordedDevice[] {
+  return Array.from(profiles.values(), (profile) => profile.device());
 }
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
@@ -760,10 +765,15 @@ class Profile implements FrameProfile {
   /** @notPerFrame only a view that stopped drawing ends its recording early */
   private readonly endEarly = (recording: Recording): void => this.finish([recording]);
 
-  private finish(recordings: readonly Recording[]): void {
+  device(): RecordedDevice {
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
-    if (this.quality) device.quality = this.quality;
+    if (this.quality) device.quality = { ...this.quality };
+    return device;
+  }
+
+  private finish(recordings: readonly Recording[]): void {
+    const device = this.device();
     const resources = this.resources?.snapshot();
     const programs = this.programs();
     const gpu = this.gpu;

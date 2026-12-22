@@ -352,8 +352,11 @@ and machine.
 ## Read the same records in code
 
 In the browser console or the VS Code preview's webview console, run
-`await textscene.scene.recordJobs()`, make edits, then read `textscene.scene.jobs(true)`.
-The argument requests individual upload events. Each call returns a detached snapshot.
+`await textscene.scene.recordJobs()`, make edits, then read `await textscene.sampleJobs(true)`.
+The argument requests individual upload events. Each call returns a detached snapshot
+from the thread drawing the scene. Worker timestamps use the page's clock so a replay
+can compare them with the start of a save. The synchronous `textscene.scene.jobs(true)`
+can return an older report published on the worker's last update.
 A second start begins an empty trace. It skips cached results and jobs already in flight,
 including builds a view joins after the restart. `await textscene.scene.recordJobs(false)` stops it.
 To arm a tab before its next opening, set

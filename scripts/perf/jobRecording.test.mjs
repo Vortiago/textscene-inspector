@@ -1,22 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enableJobRecording, observeWebInputs, readJobSample } from './jobRecording.mjs';
+import { enableJobRecording, observeWebInputs, readJobGpu, readJobSample } from './jobRecording.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('job recording in a preview', () => {
-  it('accepts an active recorder with no jobs and keeps samples serializable', () => {
+  it('accepts an active recorder with no jobs and keeps samples serializable', async () => {
     const empty = { version: 1, jobs: [], summary: { jobs: 0 }, revision: 5 };
     vi.stubGlobal('textscene', {
       scene: { revision: () => 5, jobs: (events) => (events ? { ...empty, uploads: [] } : empty) },
     });
     const gl = { getExtension: () => null, RENDERER: 1, getParameter: () => 'software' };
     vi.stubGlobal('document', { querySelector: () => ({ getContext: () => gl }) });
-    expect(readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty, gpu: 'software' });
-    expect(readJobSample('events').trace.uploads).toEqual([]);
-    expect(() => readJobSample('off')).toThrow(/recorder/);
+    expect(await readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty });
+    expect(await readJobGpu()).toBe('software');
+    expect((await readJobSample('events')).trace.uploads).toEqual([]);
+    await expect(readJobSample('off')).rejects.toThrow(/recorder/);
   });
 
-  it('refuses an absent, stale or partial trace and missing detail', () => {
+  it('refuses an absent, stale or partial trace and missing detail', async () => {
     const empty = { version: 1, revision: 2, jobs: [], summary: { jobs: 0 } };
     for (const sample of [
       null,
@@ -25,10 +26,10 @@ describe('job recording in a preview', () => {
       { ...empty, summary: { jobs: 1 } },
     ]) {
       vi.stubGlobal('textscene', { scene: { revision: () => 2, jobs: () => sample } });
-      expect(() => readJobSample('jobs')).toThrow(/recorder/);
+      await expect(readJobSample('jobs')).rejects.toThrow(/recorder/);
     }
     vi.stubGlobal('textscene', { scene: { revision: () => 2, jobs: () => empty } });
-    expect(() => readJobSample('events')).toThrow(/recorder/);
+    await expect(readJobSample('events')).rejects.toThrow(/recorder/);
   });
 
   it('sets the requested worker width only for an explicit override', () => {
@@ -40,14 +41,14 @@ describe('job recording in a preview', () => {
     expect(setItem).toHaveBeenLastCalledWith('tsi.jobWidth', '2');
   });
 
-  it('tolerates embedded host frames without storage and still requires a live preview', () => {
+  it('tolerates embedded host frames without storage and still requires a live preview', async () => {
     vi.stubGlobal('sessionStorage', {
       setItem: () => {
         throw new Error('storage disabled');
       },
     });
     expect(() => enableJobRecording()).not.toThrow();
-    expect(() => readJobSample('jobs')).toThrow(/recorder/);
+    await expect(readJobSample('jobs')).rejects.toThrow(/recorder/);
   });
 
   it('fingerprints the bytes and path of each loaded input independent of order, refusing missing inputs', async () => {

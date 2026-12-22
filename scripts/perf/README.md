@@ -359,7 +359,16 @@ pnpm perf:edits "$run/culling/plan.json" --host vscode --out "$run/vscode"
 ```
 
 Each host checks its own live frames against fresh renders. Reuse this plan with
-`perf:compare` to compare two builds of the same host.
+`perf:compare` to compare two builds of the same host. The comparison checks the GPU
+and image hashes too. A correct change to an image still prevents a timing comparison.
+
+In either preview console, `await textscene.devices()` returns one device per mounted
+view, including views that render in a worker. It reads the GPU name, drawing buffer
+size and quality settings without turning Performance on. The replay asks for the GPU
+after the last timed save. A recording from an older render worker can lack this name.
+Record both builds with device reporting before comparing their timings.
+With `--jobs`, the replay uses `await textscene.sampleJobs()` to read a fresh trace
+on the page's clock, even when the scene has stopped drawing between edits.
 
 ### Consecutive saves to the same file
 

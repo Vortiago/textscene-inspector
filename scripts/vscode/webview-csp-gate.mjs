@@ -16,6 +16,7 @@ import { checkInk } from '../e2e/canvasChecks.mjs';
 import { installTextureWorkProbe, withSharedWorkerJobs } from '../e2e/textureWorkProbe.mjs';
 import { callSource, runFirstInWorkers } from '../e2e/runFirstInWorkers.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/preview/appContract.mjs';
+import { enableJobRecording, readJobGpu, readJobSample } from '../perf/jobRecording.mjs';
 import {
   GateResults,
   brief,
@@ -347,6 +348,7 @@ async function main() {
   // clear colour, so a canvas that paints anything else fails the second. The
   // noise run must draw a texture that one of the preview's own blob-URL workers
   // built.
+  const gate = new GateResults();
   const runs = [
     { label: 'with-text', scene: withText, evalFile: BLOB_WORKER_PROBE },
     { label: 'without-text', scene: withoutText },
@@ -354,7 +356,21 @@ async function main() {
       label: 'noise',
       scene: noise,
       evalFile: TEXTURE_WORK_READOUT,
+      onSettled: async (frame) => {
+        const { trace, atMs } = await frame.evaluate(readJobSample, 'events');
+        const origin = await frame.evaluate(() => performance.timeOrigin);
+        gate.check(Boolean(await frame.evaluate(readJobGpu)), '[noise] no GPU name for the worker recording');
+        gate.check(
+          trace.timeOrigin === origin && trace.startMs <= atMs && atMs <= trace.endMs,
+          '[noise] expected a current recording on the clock of the webview'
+        );
+        gate.check(
+          trace.jobs.some((job) => job.kind === 'noise-texture-2d'),
+          '[noise] missing the NoiseTexture2D job in the worker recording'
+        );
+      },
       initScripts: [
+        [enableJobRecording, 'auto'],
         [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID],
         [runFirstInWorkers, [callSource([installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID])]],
       ],
@@ -395,6 +411,7 @@ async function main() {
       ...editCaptureOptions(run.settings),
       headed: opts.headed,
       evalFile: run.evalFile,
+      onSettled: run.onSettled,
       initScripts: run.initScripts,
       edit: run.edit,
       verbose: opts.verbose,
@@ -402,7 +419,6 @@ async function main() {
     });
   }
 
-  const gate = new GateResults();
   gate.check(
     build.unchanged(),
     'The extension or webview was rebuilt during the gate. Re-run without a concurrent build.'

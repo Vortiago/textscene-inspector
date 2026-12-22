@@ -1,4 +1,5 @@
 import type { FrameRecording } from './frameStats.js';
+import type { RecordedDevice } from './recordedDevice.js';
 import type { RecordOptions } from './frameRecording.js';
 import type { Run } from './runIssue/recordRun.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
@@ -6,6 +7,7 @@ import { pinShaderTime } from '../shaderTime/canvasShaderTime.js';
 
 /** A thread that draws views of its own, such as a render worker: it records them there. */
 export interface FrameRecorder {
+  devices(): Promise<RecordedDevice[]>;
   /** None where no view of the thread has Performance on. */
   recordFrames(options: RecordOptions): Promise<FrameRecording[]>;
   recordRun(): Promise<Run | null>;

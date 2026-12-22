@@ -12,8 +12,37 @@ export const jobStoreOf = perObject((_scene: Scene) =>
   createExternalStore<JobRecorder | undefined>(undefined)
 );
 
-/** Written only by `showWorkerJobs`: what a render worker's copy of the scene recorded, or null. */
-const workerJobs = perObject((_scene: Scene): { report: JobReport | null } => ({ report: null }));
+type WorkerReader = (events: boolean) => Promise<JobReport | null>;
+
+/** A worker's most recently published report and a way to request a fresh one between frames. */
+const workerJobs = perObject((_scene: Scene): { report: JobReport | null; read?: WorkerReader } => ({
+  report: null,
+}));
+
+/** Returns the removal, which leaves a newer worker drawing the same scene in place. */
+export function registerJobReader(scene: Scene, read: WorkerReader): () => void {
+  const jobs = workerJobs(scene);
+  jobs.read = read;
+  jobs.report = null;
+  return () => {
+    if (jobs.read !== read) return;
+    jobs.read = undefined;
+    jobs.report = null;
+  };
+}
+
+/** @canonical A fresh job snapshot from the thread drawing the scene, after its pending edits */
+export async function sampleSceneJobs(scene: Scene, events = false): Promise<JobReport | null> {
+  const jobs = workerJobs(scene);
+  const read = jobs.read;
+  if (!read) return scene.jobs(events);
+  const revision = scene.revision();
+  const recorder = jobStoreOf(scene).get();
+  const report = await read(events);
+  if (jobs.read !== read || scene.revision() !== revision || recorder !== jobStoreOf(scene).get())
+    throw new Error('The active scene changed during job sampling');
+  return report;
+}
 
 /** Shows `report` as the jobs of `scene`, whose views a render worker draws, or none for null. */
 export function showWorkerJobs(scene: Scene, report: JobReport | null): void {

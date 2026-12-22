@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   withFrameStep,
   countSceneRender,
@@ -11,6 +11,7 @@ import {
   countPositionalShadows,
   countParticleWork,
   innermostStep,
+  localViewDevices,
   startFrameCount,
 } from './frameProfile';
 import type { FrameStats } from './frameStats';
@@ -34,6 +35,22 @@ function cpuOnly() {
 }
 
 describe('startFrameProfile', () => {
+  it('forgets only the stopped view when two drawings share a thread', () => {
+    const a = cpuOnlyRenderer();
+    const b = cpuOnlyRenderer();
+    a.domElement.width = 120;
+    b.domElement.width = 360;
+    const first = startFrameCount(a, () => {});
+    const second = startFrameCount(b, () => {});
+    onTestFinished(() => first.stop());
+    onTestFinished(() => second.stop());
+    expect(localViewDevices().map(({ canvas }) => canvas.width)).toEqual(expect.arrayContaining([120, 360]));
+    first.stop();
+    expect(localViewDevices()).toMatchObject([{ canvas: { width: 360 } }]);
+    second.stop();
+    expect(localViewDevices()).toEqual([]);
+  });
+
   it('publishes the frame rate and the mean frame interval once a window of frames has passed', () => {
     const { clock, window } = cpuOnly();
     const stats = window(() => clock.advance(4));

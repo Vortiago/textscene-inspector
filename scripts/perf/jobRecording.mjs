@@ -37,13 +37,19 @@ export function enableJobRecording(width = 'auto') {
 }
 
 /** @canonical sample a preview's job timeline and active scene revision on its page clock */
-export function readJobSample(mode) {
-  const scene = globalThis.textscene?.scene;
+export async function readJobSample(mode) {
+  const preview = globalThis.textscene;
+  const scene = preview?.scene;
   const atMs = performance.now();
   const revision = scene?.revision?.();
-  const trace = scene?.jobs?.(mode === 'events') ?? null;
+  const trace =
+    mode !== 'off' && preview?.sampleJobs
+      ? await preview.sampleJobs(mode === 'events')
+      : (scene?.jobs?.(mode === 'events') ?? null);
   if (
     !Number.isSafeInteger(revision) ||
+    scene !== globalThis.textscene?.scene ||
+    scene.revision() !== revision ||
     (mode === 'off'
       ? trace !== null
       : trace?.version !== 1 ||
@@ -53,11 +59,22 @@ export function readJobSample(mode) {
         (mode === 'events' && !Array.isArray(trace.uploads)))
   )
     throw new Error('Expected a working job recorder matching the selected mode and scene revision');
+  return { atMs, revision, trace };
+}
+
+/** @canonical The GPU that drew the recorded view, read after the last timed sample */
+export async function readJobGpu() {
+  const devices = await globalThis.textscene?.devices?.();
+  if (devices) {
+    const names = new Set(devices.map((device) => device.gpu));
+    if (names.size > 1) throw new Error('The recorded views used different GPUs');
+    return devices[0]?.gpu ?? null;
+  }
+  // An older preview can report only a context it owns on the page.
   const canvas = globalThis.document.querySelector('canvas[data-engine]');
   const gl = canvas?.getContext('webgl2');
   const debug = gl?.getExtension('WEBGL_debug_renderer_info');
-  const gpu = gl ? gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : null;
-  return { atMs, revision, gpu, trace };
+  return gl ? gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : null;
 }
 
 /** @canonical fingerprint the built web preview and its driver machine */

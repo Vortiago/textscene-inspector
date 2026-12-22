@@ -4,7 +4,13 @@ import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
 import { CPU_INTERVAL_US, startTaskProfile } from './taskProfile.mjs';
-import { enableJobRecording, readJobSample, webBuild, observeWebInputs } from './jobRecording.mjs';
+import {
+  enableJobRecording,
+  readJobGpu,
+  readJobSample,
+  webBuild,
+  observeWebInputs,
+} from './jobRecording.mjs';
 
 /** Installed before navigation. The sampling code runs in the browser with no imports. */
 export function installUploadProbe() {
@@ -145,6 +151,7 @@ export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, widt
     }
     if (mode) {
       const sample = await page.evaluate(readJobSample, mode);
+      sample.gpu = await page.evaluate(readJobGpu);
       if (sample.trace && width !== undefined) {
         if (sample.trace.policy?.requested !== width) throw new Error('Incorrect job width in preview');
         sample.memory = await rendererMemory(page);
