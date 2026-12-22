@@ -176,11 +176,16 @@ export function captureOursIn(browser, baseUrl, capture) {
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
-  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page, opening) => {
+  return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
     const before = hostCounters();
     const recording = await profileCanvas(page, frames, capture, opening);
     return { ...recording, host: hostActivity(before, hostCounters()) };
   });
+}
+
+/** A CPU profile samples the page's thread only, so a profiled capture draws there. */
+export function timedCapture(capture) {
+  return { ...capture, showPerformance: true, ...(capture.cpu && { renderThread: 'page' }) };
 }
 
 /**
@@ -282,6 +287,7 @@ async function withSettledScene(
     inGameFrame = null,
     hostCalls = [],
     showPerformance = false,
+    renderThread = undefined,
   },
   read
 ) {
@@ -307,6 +313,7 @@ async function withSettledScene(
       canvas2D,
       camera: cameraPath,
       storedDepthRead: storedDepthRead ?? undefined,
+      renderThread,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);

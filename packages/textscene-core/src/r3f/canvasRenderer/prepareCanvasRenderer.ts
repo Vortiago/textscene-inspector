@@ -5,6 +5,8 @@ import { installTargetCopies } from '../../shaders/uniforms/textureCopies.js';
 import { heldLiveTargetCopy } from '../liveTargets.js';
 import { installCanvasSrgbMultiply } from '../canvasSrgbMultiply.js';
 import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder.js';
+import { installListRepeats } from '../../shaders/pipeline/repeats/listRepeats.js';
+import { drawRepeatsThroughSources } from '../../shaders/pipeline/repeats/repeatedDraw.js';
 import { installGodotPolygonMode } from '../../shaders/pipeline/polygonMode.js';
 import { installGodotRowFaces } from '../../shaders/pipeline/godotRows.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
@@ -15,6 +17,8 @@ export function prepareCanvasRenderer({ gl }: Pick<RootState, 'gl'>): void {
   installCanvasSrgbMultiply();
   installTargetCopies(heldLiveTargetCopy);
   installGodotOpaqueOrder(gl);
+  installListRepeats(gl);
+  drawRepeatsThroughSources(gl);
   installGodotPolygonMode(gl);
   installGodotRowFaces(gl);
 }
