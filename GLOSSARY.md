@@ -1149,7 +1149,7 @@ The one `RGBA32UI` texture that holds Godot's element buffers for a render, whic
 _Avoid_: "Scene rows", which is the float texture of the previewer's own 3D programs.
 
 **Texture unit fit** (`shaders/spatial/textureUnitFit.ts`):
-The scene features a Forward+ program drops, in a fixed order, when it declares more samplers than the device has texture units. A material keeps the features it dropped for each set of shown features and lightmap (ADR-0125).
+The scene features a Forward+ or Mobile program drops, in a fixed order, when it declares more samplers than the device has texture units. A material keeps the features it dropped for each set of shown features and lightmap (ADR-0125).
 _Avoid_: "texture budget", which names no part of the code.
 
 **Element cluster** (`shaders/spatial/cluster/cluster.ts`):
