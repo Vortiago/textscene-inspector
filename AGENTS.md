@@ -61,8 +61,8 @@ CI job fails, fix the cause.
 - Before pushing, check past review findings in the area you changed. Check the whole diff
   for other instances of each confirmed problem.
 - Before you ask for a Claude or a Codex review, commit and run `pnpm review:local`. It reviews each
-  group of changed files against the bar of REVIEW.md. Fix each important and each pre-existing
-  finding, commit, and run it again until a review of the last commit finds neither. Then push once.
+  group of changed files against the bar of REVIEW.md. Fix, decline or file each important and each
+  pre-existing finding. After a fix, commit and run it again. When no fix is left, push once.
 - Keep the tables of the state file that `pnpm pr:state --pr <n> --out <file>` writes: the family, the
   review findings and the check of each repeated kind. It fails while one is open. See
   `scripts/pr-state/README.md`.

@@ -24,38 +24,85 @@ function folderWith(files) {
 }
 
 const configWith = (fields) => `export default { test: { globals: true, ${fields} } };\n`;
+const PLAIN_CONFIG = configWith('');
 
-describe('runNamedTests', () => {
+const THE_MERGE_RULE = { path: 'run.test.mjs', name: 'the merge rule' };
+const named = (name) => ({ path: 'run.test.mjs', name: `the merge rule > ${name}` });
+
+/** Each case starts a vitest of its own, which has to compete with the workers of this one. */
+const NESTED_RUN_MS = 60_000;
+
+describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
   it('runs the cases that the names name through every level of a suite, and gives those that pass', () => {
-    const root = folderWith({ 'run.test.mjs': SUITE, 'vitest.config.mjs': configWith('') });
-    const references = ['splits on a > b', 'merges two equal draws'].map((title) => ({
-      path: 'run.test.mjs',
-      name: `the merge rule > of a surface > ${title}`,
-    }));
-    expect(runNamedTests(references, root)).toEqual(
-      new Map([['run.test.mjs', ['the merge rule > of a surface > splits on a > b']]])
-    );
+    const root = folderWith({ 'run.test.mjs': SUITE, 'vitest.config.mjs': PLAIN_CONFIG });
+    expect(runNamedTests([named('of a surface > splits on a > b'), named('keeps the order')], root)).toEqual({
+      passedCases: new Map([
+        [
+          'run.test.mjs',
+          ['the merge rule > of a surface > splits on a > b', 'the merge rule > keeps the order'],
+        ],
+      ]),
+      testFaults: [],
+    });
   });
 
-  it('throws with the words of vitest when a setup fails before a test runs (error path)', () => {
+  it('gives a suite with a failed case as a fault, beside the cases that pass', () => {
+    const root = folderWith({ 'run.test.mjs': SUITE, 'vitest.config.mjs': PLAIN_CONFIG });
+    const { passedCases, testFaults } = runNamedTests([THE_MERGE_RULE], root);
+    expect(passedCases.get('run.test.mjs')).toHaveLength(3);
+    expect(testFaults).toEqual([
+      'run.test.mjs failed: the merge rule > of a surface > merges two equal draws',
+    ]);
+  });
+
+  it('gives a file that fails after its last case as a fault', () => {
+    const suite = `afterAll(() => { throw new Error('a scene is kept'); });\nit('draws', () => {});\n`;
+    const root = folderWith({ 'run.test.mjs': suite, 'vitest.config.mjs': PLAIN_CONFIG });
+    expect(runNamedTests([{ path: 'run.test.mjs', name: 'draws' }], root).testFaults).toEqual([
+      expect.stringMatching(/^run\.test\.mjs failed: [^]*a scene is kept/),
+    ]);
+  });
+
+  it('gives an error that no test caught as a fault, as vitest fails on it', () => {
+    const suite = `it('draws', () => { setTimeout(() => { throw new Error('too late'); }); });\n`;
+    const root = folderWith({ 'run.test.mjs': suite, 'vitest.config.mjs': PLAIN_CONFIG });
+    expect(runNamedTests([{ path: 'run.test.mjs', name: 'draws' }], root).testFaults).toEqual([
+      expect.stringMatching(/^vitest failed on run\.test\.mjs: [^]*too late/),
+    ]);
+  });
+
+  it('gives the words of vitest when a setup fails before a test runs', () => {
     const root = folderWith({
       'run.test.mjs': SUITE,
       'setup.mjs': `export default () => { throw new Error('expected Godot on the path'); };`,
       'vitest.config.mjs': configWith(`globalSetup: './setup.mjs'`),
     });
-    expect(() => runNamedTests([{ path: 'run.test.mjs', name: 'the merge rule' }], root)).toThrow(
-      /^vitest did not run run\.test\.mjs: [^]*expected Godot on the path/
-    );
+    expect(runNamedTests([THE_MERGE_RULE], root)).toEqual({
+      passedCases: new Map(),
+      testFaults: [expect.stringMatching(/^vitest failed on run\.test\.mjs: [^]*expected Godot on the path/)],
+    });
   });
 
-  it('throws with the words of vitest when a file does not load (error path)', () => {
-    const files = { 'run.test.mjs': `import './gone.mjs';\n${SUITE}`, 'vitest.config.mjs': configWith('') };
-    expect(() =>
-      runNamedTests([{ path: 'run.test.mjs', name: 'the merge rule' }], folderWith(files))
-    ).toThrow(/^vitest did not run run\.test\.mjs: [^]*Cannot find module '\.\/gone\.mjs'/);
+  it('gives a file that does not load as a fault, beside the cases of the others', () => {
+    const root = folderWith({
+      'gone.test.mjs': `import './gone.mjs';\n${SUITE}`,
+      'run.test.mjs': SUITE,
+      'vitest.config.mjs': PLAIN_CONFIG,
+    });
+    const both = [{ ...named('keeps the order'), path: 'gone.test.mjs' }, named('keeps the order')];
+    expect(runNamedTests(both, root)).toEqual({
+      passedCases: new Map([
+        ['gone.test.mjs', []],
+        ['run.test.mjs', ['the merge rule > keeps the order']],
+      ]),
+      testFaults: [expect.stringMatching(/^gone\.test\.mjs failed: [^]*Cannot find module '\.\/gone\.mjs'/)],
+    });
   });
 
   it('starts no run for a file that is not there (edge case)', () => {
-    expect(runNamedTests([{ path: 'gone.test.mjs', name: 'a' }], folderWith({}))).toEqual(new Map());
+    expect(runNamedTests([{ path: 'gone.test.mjs', name: 'a' }], folderWith({}))).toEqual({
+      passedCases: new Map(),
+      testFaults: [],
+    });
   });
 });

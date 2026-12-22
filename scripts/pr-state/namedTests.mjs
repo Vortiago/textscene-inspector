@@ -1,13 +1,16 @@
-import { relative, sep } from 'node:path';
+import { posix, relative, sep } from 'node:path';
 import { isTestSuite } from '../sourceTree.mjs';
 
 /** `<path of a test file> > <name of a suite or a case>`, as vitest prints it, inside the repository. */
 const REFERENCE = /^(`?)((?![-/])[^\s`>]+) > (.+)\1$/;
 
+/** Vitest reports a file by its path from the root, and `./` or `..` would name it another way. */
+const isPathFromRoot = (path) => posix.normalize(path) === path && !path.startsWith('../');
+
 /** The test a cell names, or null for a cell that names none. */
 export function testReference(cell) {
   const [, , path, name] = REFERENCE.exec(cell) ?? [];
-  return path && isTestSuite(path) ? { path, name } : null;
+  return path && isTestSuite(path) && isPathFromRoot(path) ? { path, name } : null;
 }
 
 const isEngineTest = ({ path }) => path.endsWith('.engine.test.mjs');
@@ -38,25 +41,32 @@ export function casesNamed(name, cases) {
   return cases.filter((fullName) => fullName === name || fullName.startsWith(`${name} > `));
 }
 
-/** A file whose import fails holds no case, and its report has a message in their place. */
-const hasLoaded = ({ assertionResults, message }) => assertionResults.length > 0 || !message;
+const fullNamesOf = (assertions, wanted) =>
+  assertions
+    .filter(({ status }) => status === wanted)
+    .map(({ ancestorTitles, title }) => [...ancestorTitles, title].join(' > '));
 
 /**
- * The full name of each case that passed, by the path from `root` of each file that loaded.
+ * What a vitest run says of each file: the cases that passed, and a fault for a file that failed.
  *
  * @param {string} json - what `vitest run --reporter=json` writes.
- * @returns {Map<string, string[]>}
+ * @returns {{ passedCases: Map<string, string[]>, testFaults: string[] }}
  */
-export function passedCases(json, root) {
-  if (json === '') throw new Error('expected the JSON report of a vitest run, got an empty file');
-  return new Map(
-    JSON.parse(json)
-      .testResults.filter(hasLoaded)
-      .map(({ name, assertionResults }) => [
-        relative(root, name).split(sep).join('/'),
-        assertionResults
-          .filter(({ status }) => status === 'passed')
-          .map(({ ancestorTitles, title }) => [...ancestorTitles, title].join(' > ')),
-      ])
-  );
+export function testResults(json, root) {
+  const files = JSON.parse(json).testResults.map(({ name, ...file }) => ({
+    path: relative(root, name).split(sep).join('/'),
+    ...file,
+  }));
+  return {
+    passedCases: new Map(
+      files.map(({ path, assertionResults }) => [path, fullNamesOf(assertionResults, 'passed')])
+    ),
+    // A failed import, and a hook that fails after the last case, leave a message and no failed case.
+    testFaults: files
+      .filter(({ status }) => status === 'failed')
+      .map(({ path, assertionResults, message }) => {
+        const failed = fullNamesOf(assertionResults, 'failed');
+        return `${path} failed: ${failed.length > 0 ? failed.join(', ') : message}`;
+      }),
+  };
 }

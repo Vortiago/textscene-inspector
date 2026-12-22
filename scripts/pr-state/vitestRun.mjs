@@ -4,34 +4,45 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { passedCases, vitestRuns } from './namedTests.mjs';
+import { testResults, vitestRuns } from './namedTests.mjs';
 
 /** Started with node, since a shell of Windows would read the bars of a name pattern as pipes. */
 const VITEST = join(REPO_ROOT, 'node_modules/vitest/vitest.mjs');
 
-/** A setup that failed leaves a report of no file. The default reporter gives the cause on stderr. */
-function assertEachRan(paths, cases, { error, stderr }) {
-  const missing = paths.filter((path) => !cases.has(path));
-  if (missing.length > 0) throw new Error(`vitest did not run ${missing.join(', ')}: ${error ?? stderr}`);
-}
+/** A failed case prints its whole diff, and past this many bytes node stops vitest: its default is 1 MB. */
+const MAX_ERROR_BYTES = 64 * 1024 * 1024;
+
+const NO_RESULTS = JSON.stringify({ testResults: [] });
 
 function runVitest({ options, paths }, root) {
   const directory = mkdtempSync(join(tmpdir(), 'pr-state-'));
   try {
-    const results = join(directory, 'vitest.json');
-    const reporters = ['--reporter=default', '--reporter=json', `--outputFile.json=${results}`];
-    const command = [VITEST, 'run', ...reporters, ...options, ...paths];
-    const run = spawnSync(process.execPath, command, { cwd: root, encoding: 'utf8' });
-    const cases = existsSync(results) ? passedCases(readFileSync(results, 'utf8'), root) : new Map();
-    assertEachRan(paths, cases, run);
-    return cases;
+    const report = join(directory, 'vitest.json');
+    // The JSON reporter alone hides why a setup failed. The default one writes it on stderr.
+    const reporters = ['--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
+    const { status, error, stderr } = spawnSync(
+      process.execPath,
+      [VITEST, 'run', ...reporters, ...options, ...paths],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: MAX_ERROR_BYTES }
+    );
+    const results = testResults(existsSync(report) ? readFileSync(report, 'utf8') : NO_RESULTS, root);
+    if (status === 0 || results.testFaults.length > 0) return results;
+    return { ...results, testFaults: [`vitest failed on ${paths.join(', ')}: ${error ?? stderr}`] };
   } finally {
     rmSync(directory, { recursive: true });
   }
 }
 
-/** The passed cases of the named files, read from vitest: a title in the source proves no pass. */
+/**
+ * The passed cases of the named files, read from vitest: a title in the source proves no pass.
+ *
+ * @returns {Pick<import('./tableFaults.mjs').Facts, 'passedCases' | 'testFaults'>}
+ */
 export function runNamedTests(references, root) {
   const present = references.filter(({ path }) => existsSync(resolve(root, path)));
-  return new Map(vitestRuns(present).flatMap((run) => [...runVitest(run, root)]));
+  const runs = vitestRuns(present).map((run) => runVitest(run, root));
+  return {
+    passedCases: new Map(runs.flatMap(({ passedCases }) => [...passedCases])),
+    testFaults: runs.flatMap(({ testFaults }) => testFaults),
+  };
 }

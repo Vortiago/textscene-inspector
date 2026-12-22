@@ -1,4 +1,6 @@
-const LOCAL_REFERENCE = /^(([0-9a-f]{8})-[0-9a-f]{8})-\d+\.\d+$/;
+import { createHash } from 'node:crypto';
+
+const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
 
 /**
  * The code one local review reads, and the groups of files it has finished.
@@ -29,19 +31,15 @@ const LOCAL_REFERENCE = /^(([0-9a-f]{8})-[0-9a-f]{8})-\d+\.\d+$/;
  */
 export const runsOf = (log, { tree, base }) => log.filter((run) => run.tree === tree && run.base === base);
 
-/** Two commands at the same time can review one group, and a reference names one finding. */
-const freeIndex = (groups, wanted) =>
-  groups.some(({ index }) => index === wanted) ? Math.max(...groups.map(({ index }) => index)) + 1 : wanted;
-
 /**
  * @param {ReviewRun[]} log
  * @param {Omit<ReviewRun, 'groups'>} code
- * @param {ReviewRun['groups'][number]} group - a group whose review completed. It takes a free index.
+ * @param {ReviewRun['groups'][number]} group - a group whose review completed.
  * @returns {ReviewRun[]}
  */
 export function logWith(log, code, group) {
   const [run = { ...code, groups: [] }] = runsOf(log, code);
-  const grown = { ...run, groups: [...run.groups, { ...group, index: freeIndex(run.groups, group.index) }] };
+  const grown = { ...run, groups: [...run.groups, group] };
   return log.includes(run) ? log.with(log.indexOf(run), grown) : [...log, grown];
 }
 
@@ -55,21 +53,25 @@ export function unreviewedFiles(log, code, files) {
   return files.filter((file) => !read.has(file));
 }
 
-const runName = ({ commit, base }) => `${commit.slice(0, 8)}-${base.slice(0, 8)}`;
+/** Not the place in the log: after a lost log that place names another finding, and an old row answers it. */
+const contentHash = ({ path, line, summary }) =>
+  createHash('sha256')
+    .update(JSON.stringify([path, line, summary]))
+    .digest('hex');
 
 /** What the tables of a state file call a finding of a local review: see `LOCAL_REFERENCE`. */
-const localReference = (run, index, position) => `${runName(run)}-${index}.${position + 1}`;
+const localReference = ({ commit, base }, finding) =>
+  [commit, base, contentHash(finding)].map((hash) => hash.slice(0, 8)).join('-');
 
 /**
  * What a local reference says of its finding, for a row whose log went with its container.
  *
  * @canonical The finding behind a local reference with no log
- * @param {ReviewRun[]} log
  * @returns {import('../pr-state/reviewFindings.mjs').Finding | undefined}
  */
-export function lostFindingOf(log, ref) {
-  const [, name, commit] = LOCAL_REFERENCE.exec(ref) ?? [];
-  return name && !log.some((run) => runName(run) === name) ? { ref, commit } : undefined;
+export function lostFindingOf(ref) {
+  const commit = LOCAL_REFERENCE.exec(ref)?.[1];
+  return commit && { ref, commit };
 }
 
 /**
@@ -81,15 +83,15 @@ export function lostFindingOf(log, ref) {
  */
 export function localFindings(log) {
   return log.flatMap((run) =>
-    run.groups.flatMap(({ index, findings }) =>
-      findings.map(({ path, line, severity, summary, isOnAddedLine }, position) => ({
-        ref: localReference(run, index, position),
+    run.groups.flatMap(({ findings }) =>
+      findings.map((finding) => ({
+        ref: localReference(run, finding),
         author: 'the local review',
-        place: line ? `${path}:${line}` : path,
+        place: finding.line ? `${finding.path}:${finding.line}` : finding.path,
         commit: run.commit,
-        isOnAddedLine,
-        needsRow: severity !== 'nit',
-        summary,
+        isOnAddedLine: finding.isOnAddedLine,
+        needsRow: finding.severity !== 'nit',
+        summary: finding.summary,
       }))
     )
   );

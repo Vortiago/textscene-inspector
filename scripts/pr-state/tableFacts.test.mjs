@@ -93,6 +93,16 @@ describe('gitFacts', () => {
     expect(['a.test.ts', 'c.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
   });
 
+  it('counts no file that an amend of the reviewed commit leaves as it was', () => {
+    const { git, commit, reviewed, factsNow } = pullRequest();
+    git('checkout', '-q', '-B', 'topic', reviewed);
+    commit('c.ts');
+    git('reset', '-q', '--soft', 'HEAD~1');
+    git('commit', '-q', '--amend', '--no-edit');
+    const { isChangedSince } = factsNow();
+    expect(['a.test.ts', 'c.ts'].map((path) => isChangedSince(reviewed, path))).toEqual([false, true]);
+  });
+
   it('counts none when the reviewer read the head (edge case)', () => {
     const { fix, factsNow } = pullRequest();
     expect(factsNow().isChangedSince(fix, 'b.ts')).toBe(false);

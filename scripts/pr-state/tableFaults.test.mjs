@@ -19,6 +19,7 @@ const finding = (ref, fields = {}) => ({
 });
 
 const FACTS = {
+  testFaults: [],
   passedCases: new Map([
     ['a/nested.test.ts', ['a render inside a render > keeps a', 'a render inside a render > keeps b']],
   ]),
@@ -88,6 +89,11 @@ describe('the family table', () => {
   });
 });
 
+it('gives each named test that failed or did not run', () => {
+  const testFaults = ['a/nested.test.ts failed: a render inside a render > keeps c'];
+  expect(faultsOf({ rows: {}, facts: { testFaults } })).toEqual(testFaults);
+});
+
 describe('the row of a review finding', () => {
   it('is missing for a comment the table leaves out, which the fault names by its place', () => {
     const comments = [finding('11', { url: 'https://github.com/o/r/pull/1#discussion_r11' })];
@@ -97,9 +103,9 @@ describe('the row of a review finding', () => {
   });
 
   it('is not asked for a small finding of a local review', () => {
-    expect(faultsOf({ rows: {}, comments: [finding('0292412a-11484922-1.2', { needsRow: false })] })).toEqual(
-      []
-    );
+    expect(
+      faultsOf({ rows: {}, comments: [finding('0292412a-11484922-9f86d081', { needsRow: false })] })
+    ).toEqual([]);
   });
 
   it('fails when it names no finding of the pull request', () => {
@@ -115,7 +121,7 @@ describe('the row of a review finding', () => {
 
   it('reads a local reference with no log left', () => {
     const findings = [
-      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+      '| 0292412a-11484922-9f86d081 | the outer draw is lost | nested render | fixed | 46cbf032 |',
     ];
     expect(faultsOf({ rows: { findings } })).toEqual([]);
   });
@@ -127,17 +133,19 @@ describe('the row of a review finding', () => {
     ]);
   });
 
-  it('fails on a local reference that its log does not hold', () => {
-    const findings = ['| 0292412a-11484922-2.9 | a scene is kept | memory | fixed | 46cbf032 |'];
-    const log = [{ tree: 't1', base: '1148492273aa', commit: '0292412aba20', groups: [] }];
+  it('is missing for a finding of the log whose reference the table mistypes', () => {
+    const findings = ['| 0292412a-11484922-00000000 | a scene is kept | memory | fixed | 46cbf032 |'];
+    const kept = { path: 'a/map.ts', line: 3, severity: 'important', summary: 'It keeps a scene.' };
+    const run = { tree: 't1', base: '1148492273aa', commit: '0292412aba20' };
+    const log = [{ ...run, groups: [{ index: 1, files: ['a/map.ts'], findings: [kept] }] }];
     expect(faultsOf({ rows: { findings }, log })).toEqual([
-      '0292412a-11484922-2.9: no review finding has this reference.',
+      expect.stringMatching(/^No row for 0292412a-11484922-[0-9a-f]{8}, the local review at a\/map\.ts:3\./),
     ]);
   });
 
   it('reads a local reference whose commit an amend took away', () => {
     const findings = [
-      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+      '| 0292412a-11484922-9f86d081 | the outer draw is lost | nested render | fixed | 46cbf032 |',
     ];
     expect(faultsOf({ rows: { findings }, facts: { isKnownCommit: () => false } })).toEqual([]);
   });
@@ -171,8 +179,7 @@ describe('a declined finding', () => {
     ['a test that passed', NESTED],
     ['a measurement', '`pnpm ref:diff scenes/a.tscn`: 0 px over 2/255'],
     ['a work budget', '`pnpm test:perf --scene glow`: 12 draws before and after'],
-    ['a number with its unit', '`pnpm perf:record glow`: from 2.4ms to 1.1ms'],
-    ['a share', '`pnpm ref:diff scenes/a.tscn`: 0% of the pixels'],
+    ['a number with its unit', '`pnpm perf:record glow`: 1.1ms, and 2.4ms before'],
   ])('passes with %s', (_, proof) => {
     expect(faultsOfRow(`declined | ${proof}`)).toEqual([]);
   });
@@ -182,9 +189,8 @@ describe('a declined finding', () => {
     ['a test that did not pass', '`a/nested.test.ts > another suite`'],
     ['a command that measures nothing', '`pnpm build`: 0 errors'],
     ['a command the repository does not have', '`pnpm perf:guess`: 3 ms'],
-    ['a command with no number', '`pnpm ref:diff scenes/a.tscn` shows no difference'],
-    ['the digit of a word', '`pnpm ref:diff scenes/a.tscn` shows no difference in 2D, nor in r3f'],
-    ['the number of an issue', '`pnpm ref:diff scenes/a.tscn` is not run, see #2650'],
+    ['a command with no number', '`pnpm ref:diff scenes/a.tscn`: no difference'],
+    ['a number that is not the result', '`pnpm ref:diff scenes/a.tscn` is not run, see #2650'],
   ])('fails with %s', (_, proof) => {
     const [fault] = faultsOfRow(`declined | ${proof}`);
     expect(fault).toContain('11: a declined finding names a passed test');
@@ -211,7 +217,7 @@ describe('a filed finding', () => {
   });
 
   it('passes for a local finding with no log left, which the proof places on main', () => {
-    const findings = [`| 0292412a-11484922-1.2 | a scene is kept | memory | filed | ${PROOF} |`];
+    const findings = [`| 0292412a-11484922-9f86d081 | a scene is kept | memory | filed | ${PROOF} |`];
     expect(faultsOf({ rows: { findings } })).toEqual([]);
   });
 
@@ -243,6 +249,17 @@ describe('a duplicate finding', () => {
     ]);
   });
 
+  it('fails beside a filed finding for a fault on a line the pull request added', () => {
+    const findings = [
+      '| 11 | an old draw is lost | nested render | filed | #12, on main at a/old.ts:3 |',
+      '| 12 | the same | nested render | duplicate | 11 |',
+    ];
+    const comments = [finding('11', { isOnAddedLine: false }), finding('12')];
+    expect(faultsOf({ rows: { findings }, comments })).toEqual([
+      '12: the finding is on a line this pull request adds, so fix it here.',
+    ]);
+  });
+
   it('fails when it names another duplicate, which proves nothing', () => {
     const findings = [
       '| 11 | the outer draw is lost | nested render | duplicate | 12 |',
@@ -253,8 +270,8 @@ describe('a duplicate finding', () => {
 
   it('knows the commit of GitHub by the short hash of a local reference (edge case)', () => {
     const findings = [
-      '| 0292412a-11484922-1.2 | the outer draw is lost | nested render | fixed | 46cbf032 |',
-      '| 12 | the same | nested render | duplicate | 0292412a-11484922-1.2 |',
+      '| 0292412a-11484922-9f86d081 | the outer draw is lost | nested render | fixed | 46cbf032 |',
+      '| 12 | the same | nested render | duplicate | 0292412a-11484922-9f86d081 |',
     ];
     const comments = [finding('12', { commit: '0292412aba20edaad97f87a4e85ecff6825136b1' })];
     expect(faultsOf({ rows: { findings }, comments })).toEqual([]);

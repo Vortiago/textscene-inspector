@@ -107,14 +107,15 @@ request. If a hook or a CI job fails, fix the cause and push again.
 
 1. Commit with a conventional message. See the `conventional-commits` skill.
 2. Run `pnpm review:local`.
-3. If it finds an important or a pre-existing fault, commit the fix and go back to step 2.
+3. If you fix an important or a pre-existing finding, commit the fix and go back to step 2.
 4. Push the branch.
-5. Open a pull request with `Closes #<n>` in the body.
+5. If the branch has no pull request, open one with `Closes #<n>` in the body.
 6. Reply to each comment of the Claude review and resolve it. See the `pr-description` skill.
 7. If the review leads to a fix, commit it, go back to step 2 and ask for a review of the new head.
 8. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
-9. Report the result to the user: for a rendering change, the measurement against Godot first. Do
-   not start the next issue.
+9. If step 8 leads to a commit, go back to step 2.
+10. Report the result to the user: for a rendering change, the measurement against Godot first. Do
+    not start the next issue.
 
 Keep the `in-progress` label while the pull request is open, so that no other session
 picks the issue. The merge closes the issue. If you stop without a pull request, remove

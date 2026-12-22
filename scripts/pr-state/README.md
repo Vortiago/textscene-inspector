@@ -29,8 +29,9 @@ engine code has one row, which says why with `does not apply:`.
 ## The review findings
 
 One row for each comment that Claude, Codex or the owner left on the diff, by the id at the end of its
-link. A finding of `pnpm review:local` takes the reference that its report prints: the commit, the base,
-the group and the number. An important finding and a pre-existing one need a row. A nit of a local review needs none: the report lists it.
+link. A finding of `pnpm review:local` takes the reference that its report prints: the commit, the base
+and a hash of the finding. An important finding and a pre-existing one need a row. A nit of a local
+review needs none: the report lists it.
 
 ```markdown
 ## Review findings
@@ -39,19 +40,20 @@ the group and the number. An important finding and a pre-existing one need a row
 | --- | --- | --- | --- | --- |
 | 4985001866 | A run ignores its LOD | merge rule | fixed | 46cbf032 |
 | 4985003794 | A block takes short words | block size | declined | `packages/a/src/block.test.ts > refuses short words` |
-| 0292412a-11484922-2.1 | A map keeps a scene | memory | filed | #12, on main at `packages/a/src/map.ts:67` |
+| 0292412a-11484922-5e884898 | A map keeps a scene | memory | filed | #12, on main at `packages/a/src/map.ts:67` |
 | 4985002485 | The same LOD fault | merge rule | duplicate | 4985001866 |
 ```
 
 - `fixed` names a commit that the pull request adds after the one the reviewer read.
-- `declined` names a test that passes, or a measurement with its number:
+- `declined` names a test that passes, or a measurement, which is a command, a colon and its number:
   `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason
   alone does not decline a finding.
 - `filed` names the issue and the line on main that holds the fault. A fault on a line that the pull
   request adds is never filed: fix it.
 - `duplicate` names a finding on the same commit whose row is `fixed`, `declined` or `filed`. The same
-  finding on a later commit is no duplicate, because the fix did not hold.
+  finding on a later commit is no duplicate, because the fix did not hold. A fault on a line that the
+  pull request adds is no duplicate of a filed one either.
 
 `Kind` is what a check could find: `merge rule`, `nested render`, `memory`. Give two findings one kind
 when one check would find both. The kind `text` is for the words of a comment or a document. It needs no
@@ -71,6 +73,7 @@ One row for each kind with two faults or more, of which the pull request fixes a
 
 The check is a suite with at least one passed case for each fixed fault of its kind. The pull request
 adds or extends it after the last fault that it did not find. For a lint rule or a script, name its test.
+A named test that fails is a fault of the state file, whatever row names it.
 
 ## The local review
 
@@ -78,7 +81,8 @@ adds or extends it after the last fault that it did not find. For a lint rule or
 the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
 that workflow, and none that reaches GitHub. The command logs each finished group in `.review-local/`,
 against the hash of the code it read. `pr:state` fails while a changed text file that REVIEW.md covers has
-no finished review of the exact head and base, so run it after the last commit, and before you ask for a
-Claude or a Codex review.
-You are done when a review of the last commit finds no important and no pre-existing fault: a nit needs
-no fix and no new review.
+no finished review of the exact head and base. Run `pnpm review:local` after the last commit, before you
+ask for a Claude or a Codex review.
+
+You are done when each important and each pre-existing finding of the last commit's review is declined
+with its proof or filed. A fix is a new commit, which needs a new review. A nit needs no fix.

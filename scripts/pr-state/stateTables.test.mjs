@@ -110,6 +110,17 @@ describe('stateTables', () => {
     expect(checks).toEqual({ rows: [{ kind: 'a', check: 'b' }], faults: [] });
   });
 
+  it('gives each row below a blank line as a fault, since Markdown ends the table there', () => {
+    const { checks } = stateTables(
+      '## Checks\n\n| Kind | Check |\n| --- | --- |\n| a | b |\n\n| c | d |\nNo more.\n\n| e | f |'
+    );
+    expect(checks.rows).toEqual([{ kind: 'a', check: 'b' }]);
+    expect(checks.faults).toEqual([
+      'A blank line ends the `## Checks` table before this row: | c | d |',
+      'A blank line ends the `## Checks` table before this row: | e | f |',
+    ]);
+  });
+
   it('ends a table at the next heading (edge case)', () => {
     const text = `${FAMILY}\n\n## Value check\n\n| Scene | Max | Mean |\n| --- | --- | --- |\n| a | 1 | 0 |\n`;
     expect(stateTables(text).family.rows).toHaveLength(1);

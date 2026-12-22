@@ -15,7 +15,7 @@ export const NOT_REVIEWED = [
   '.claude/agents/ste-review.md',
 ];
 
-/** The name of a file that a script of this repository writes. */
+/** The name of a file that a script of this repository writes. A JSON file has no line for a stamp. */
 const GENERATED = /\.generated\.\w+$/;
 
 export const isReviewed = (path) =>

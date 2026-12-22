@@ -94,7 +94,7 @@ function readReviewRecord({ base, head, pullRequest }, handWritten) {
     reviewed: reviewedCode(base.sha, head.sha),
     facts: {
       ...gitFacts({ base: base.sha, head: head.sha }),
-      passedCases: runNamedTests(testsNamedIn(tables), REPO_ROOT),
+      ...runNamedTests(testsNamedIn(tables), REPO_ROOT),
       scripts: Object.keys(JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')).scripts),
     },
   });

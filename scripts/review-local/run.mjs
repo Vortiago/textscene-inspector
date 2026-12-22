@@ -78,7 +78,10 @@ const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git
 const session = {
   code,
   args: reviewArguments(readFileSync(join(REPO_ROOT, GITHUB_REVIEW), 'utf8'), branch),
-  isOnChangedLine: changedLineTest(git('diff', '-U0', '--no-renames', ...PLAIN_DIFF, code.base, code.commit)),
+  isOnChangedLine: changedLineTest(
+    git('diff', '--name-only', '--no-renames', code.base, code.commit).split('\n'),
+    git('diff', '-U0', '--no-renames', ...PLAIN_DIFF, code.base, code.commit)
+  ),
 };
 const groups = groupFiles(files).map((group, position) => ({ group, index: position + 1 }));
 const log = readReviewLog(branch);

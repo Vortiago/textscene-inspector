@@ -9,9 +9,10 @@ import { localFindings, lostFindingOf } from '../review-local/reviewLog.mjs';
  *
  * @typedef {object} Facts
  * @property {Map<string, string[]>} passedCases - the full name of each passed case, by file.
+ * @property {string[]} testFaults - a sentence for each named file that failed, and for a run that did.
  * @property {(commit: string) => boolean} isKnownCommit - whether this clone holds it.
  * @property {(path: string) => boolean} isChangedByPullRequest
- * @property {(commit: string, path: string) => boolean} isChangedSince
+ * @property {(commit: string, path: string) => boolean} isChangedSince - for a commit this clone holds.
  * @property {(commit: string, sha: string) => boolean} isLaterCommit - whether the change adds `sha` after
  *   `commit`, or at all where this clone does not hold `commit`.
  * @property {(path: string, line: number) => boolean} isLineOnMain
@@ -34,8 +35,8 @@ const PROVEN = ['fixed', 'declined', 'filed'];
 /** The root scripts whose output is a measurement. */
 const MEASURES = /^(?:ref|perf):|^(?:test:perf|check:bundle-size)$/;
 
-/** A command, then a number alone or with a unit: the digit of `2D` or of `#12` measures nothing. */
-const MEASUREMENT = /^`pnpm ([\w:-]+)[^`]*`.*(?<![\w#.])\d[\d.,/]*(?:%|(?:px|ms|s|fps|B|kB|MB)?\b)/;
+/** A command, then its number: a digit further on can be that of `2D` or of an issue. */
+const MEASUREMENT = /^`pnpm ([\w:-]+)[^`]*`: \d/;
 
 const kindOf = ({ kind }) => kind.toLowerCase();
 
@@ -62,6 +63,8 @@ function familyFaults({ rows, faults }, facts) {
 /** GitHub gives a whole hash, and a local reference holds the start of one. */
 const isSameCommit = (a, b) => a.startsWith(b) || b.startsWith(a);
 
+const FAULT_OF_THIS_CHANGE = 'the finding is on a line this pull request adds, so fix it here.';
+
 /** The fault of a row by its outcome, or null for one whose proof holds. */
 const PROOF_FAULT_OF = {
   fixed: ({ proof }, { commit }, { facts }) =>
@@ -72,18 +75,20 @@ const PROOF_FAULT_OF = {
   declined: ({ proof }, _finding, { facts }) =>
     passedCasesOf(proof, facts).length > 0 || isMeasurement(proof, facts)
       ? null
-      : `a declined finding names a passed test, or a \`pnpm\` measurement with its number, found "${proof}".`,
+      : `a declined finding names a passed test, or a measurement as "\`pnpm <script>\`: <number>", found "${proof}".`,
 
   filed: ({ proof }, { isOnAddedLine }, { facts }) => {
-    if (isOnAddedLine) return 'the finding is on a line this pull request adds, so fix it here.';
+    if (isOnAddedLine) return FAULT_OF_THIS_CHANGE;
     const [, , path, line] = FILED_ON_MAIN.exec(proof) ?? [];
     return path && facts.isLineOnMain(path, Number(line))
       ? null
       : `a filed finding names its issue and the line on main, as "#12, on main at a/b.ts:3", found "${proof}".`;
   },
 
-  duplicate: ({ proof }, { commit }, { findingOf, rowOf }) => {
-    const original = PROVEN.includes(rowOf(proof)?.outcome) ? findingOf(proof) : undefined;
+  duplicate: ({ proof }, { commit, isOnAddedLine }, { findingOf, rowOf }) => {
+    const { outcome } = rowOf(proof) ?? {};
+    if (outcome === 'filed' && isOnAddedLine) return FAULT_OF_THIS_CHANGE;
+    const original = PROVEN.includes(outcome) ? findingOf(proof) : undefined;
     return original && isSameCommit(original.commit, commit)
       ? null
       : `a duplicate names a finding of the same commit that is fixed, declined or filed, found "${proof}".`;
@@ -176,10 +181,11 @@ export function tableFaults({ tables, githubFindings, log, facts }) {
   const { family, findings, checks } = tables;
   const context = {
     facts,
-    findingOf: (ref) => byRef.get(ref) ?? lostFindingOf(log, ref),
+    findingOf: (ref) => byRef.get(ref) ?? lostFindingOf(ref),
     rowOf: (ref) => findings.rows.find((row) => row.ref === ref),
   };
   return [
+    ...facts.testFaults,
     ...familyFaults(family, facts),
     ...findings.faults,
     ...missingRowFaults(findings.rows, reviewFindings),

@@ -48,7 +48,7 @@ const OWN_EDITS = ['log', '--no-walk', '--format=', '--name-only', '--no-renames
 /**
  * What git says about the commits and the files a table names, for the change from `base` to `head`.
  *
- * @returns {Omit<import('./tableFaults.mjs').Facts, 'passedCases' | 'scripts'>}
+ * @returns {Omit<import('./tableFaults.mjs').Facts, 'passedCases' | 'testFaults' | 'scripts'>}
  */
 export function gitFacts({ base, head }, run = git) {
   const linesOf = (...args) =>
@@ -66,11 +66,14 @@ export function gitFacts({ base, head }, run = git) {
     const commits = commitsAfter(commit);
     return new Set(commits.length > 0 ? linesOf(...OWN_EDITS, ...commits) : []);
   });
-  const changedPaths = new Set(linesOf('diff', '--name-only', '--no-renames', base, head));
+  const pathsDiffering = perCommit(
+    (commit) => new Set(linesOf('diff', '--name-only', '--no-renames', commit, head))
+  );
   return {
     isKnownCommit,
-    isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path),
-    isChangedByPullRequest: (path) => changedPaths.has(path),
+    // An amend edits the paths of the whole commit, and a merge of main changes the text of other paths.
+    isChangedSince: (commit, path) => pathsEditedAfter(commit).has(path) && pathsDiffering(commit).has(path),
+    isChangedByPullRequest: (path) => pathsDiffering(base).has(path),
     isLaterCommit: (commit, sha) =>
       COMMIT.test(sha) && commitsAfter(commit).some((later) => later.startsWith(sha)),
     isLineOnMain: (path, line) => line >= 1 && line <= lineCountOnMain(path, head, run),

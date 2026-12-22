@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logWith } from '../review-local/reviewLog.mjs';
+import { localFindings, logWith } from '../review-local/reviewLog.mjs';
 import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
 import { stateTables } from './stateTables.mjs';
 import { stateText } from './stateText.testkit.mjs';
@@ -20,7 +20,7 @@ const recordOf = ({ rows, log, githubFindings = [] }) =>
     githubFindings,
     log,
     reviewed: { code: CODE, files: [{ path: 'a.ts' }, { path: 'b.ts' }] },
-    facts: { passedCases: new Map(), isKnownCommit: () => true, isLaterCommit: () => true },
+    facts: { passedCases: new Map(), testFaults: [], isKnownCommit: () => true, isLaterCommit: () => true },
   });
 
 describe('reviewRecord', () => {
@@ -34,13 +34,14 @@ describe('reviewRecord', () => {
     const log = logOf({ ...CODE, tree: 't1' }, [important, nit('A typo.')]);
     expect(recordOf({ log, githubFindings }).faults).toEqual([
       'No row for 11, claude[bot] at a.ts:1.',
-      'No row for 46cbf032-b1-1.1, the local review at a.ts:3.',
+      `No row for ${localFindings(log)[0].ref}, the local review at a.ts:3.`,
     ]);
   });
 
   it('gives the nits of the head that have no row, and none of an older commit', () => {
-    const rows = ['| 46cbf032-b1-1.1 | A typo. | text | fixed | 46cbf032 |'];
-    const { nitsWithNoRow } = recordOf({ rows, log: logOf(CODE, [nit('A typo.'), nit('A long name.')]) });
+    const log = logOf(CODE, [nit('A typo.'), nit('A long name.')]);
+    const rows = [`| ${localFindings(log)[0].ref} | A typo. | text | fixed | 46cbf032 |`];
+    const { nitsWithNoRow } = recordOf({ rows, log });
     expect(nitsWithNoRow.map(({ summary }) => summary)).toEqual(['A long name.']);
     expect(recordOf({ log: logOf({ ...CODE, tree: 't1' }, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
   });
@@ -91,6 +92,12 @@ describe('reviewGaps', () => {
     ['an edit in the working tree', {}, { hasUncommittedChanges: true }, 'commit or stash first'],
     ['a fix that is not on GitHub', {}, { head: { sha: 'c1' } }, 'Push or pull first'],
     ['a review of another diff', {}, { base: { ref: 'origin/parent' } }, 'pass its branch as --base'],
+    [
+      'a branch whose name ends in the base',
+      {},
+      { base: { ref: 'origin/topic/main' } },
+      'pass its branch as',
+    ],
   ])('gives %s', (_, record, change, text) => {
     expect(reviewGaps({ ...RECORD, ...record }, { ...CHANGE, ...change })).toEqual([
       expect.stringContaining(text),

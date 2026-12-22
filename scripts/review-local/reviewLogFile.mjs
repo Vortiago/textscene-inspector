@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import process from 'node:process';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 /** The log of a branch, which git ignores. */
@@ -11,11 +12,19 @@ export const logPathOf = (branch) => join(REPO_ROOT, '.review-local', `${encodeU
  */
 export function readReviewLog(branch) {
   const path = logPathOf(branch);
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
+  if (!existsSync(path)) return [];
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new Error(`expected the JSON log of a review in ${path}: ${error.message}`, { cause: error });
+  }
 }
 
 export function writeReviewLog(branch, log) {
   const path = logPathOf(branch);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(log, null, 2)}\n`);
+  // A rename is whole or not at all, so a write that stops leaves the old log.
+  const written = `${path}.${process.pid}`;
+  writeFileSync(written, `${JSON.stringify(log, null, 2)}\n`);
+  renameSync(written, path);
 }

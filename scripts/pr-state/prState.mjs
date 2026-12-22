@@ -358,8 +358,8 @@ function pullRequestLines({ number, draft, mergeableState, headSha, baseBranch, 
   return [...lines, checksLine(checks)];
 }
 
-/** Whether `ref` names `branch`, as the local branch or as the branch of a remote. */
-export const isRefOfBranch = (ref, branch) => ref === branch || ref.endsWith(`/${branch}`);
+/** Whether `ref` names `branch`, as the local branch or as the one on GitHub. */
+export const isRefOfBranch = (ref, branch) => ref === branch || ref === `origin/${branch}`;
 
 /** The count of checks for each result, in the order the results first appear. */
 function checksLine(checks) {

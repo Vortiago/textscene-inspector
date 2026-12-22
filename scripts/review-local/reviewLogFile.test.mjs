@@ -1,5 +1,5 @@
-import { rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
@@ -22,6 +22,19 @@ describe('the review log of a branch', () => {
   it('reads back what a review wrote', () => {
     writeReviewLog(branch, [run('t1')]);
     expect(readReviewLog(branch)).toEqual([run('t1')]);
+  });
+
+  it('names the file of a log that does not read', () => {
+    writeReviewLog(branch, []);
+    writeFileSync(logPathOf(branch), '[{ "tree":');
+    expect(() => readReviewLog(branch)).toThrow(logPathOf(branch));
+  });
+
+  it('leaves no other file beside the log', () => {
+    writeReviewLog(branch, [run('t1')]);
+    const log = logPathOf(branch);
+    const written = readdirSync(dirname(log)).filter((name) => name.startsWith(basename(log)));
+    expect(written).toEqual([basename(log)]);
   });
 
   it('holds the last write alone', () => {

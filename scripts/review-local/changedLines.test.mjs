@@ -18,7 +18,7 @@ const DIFF = [
 ].join('\n');
 
 describe('changedLineTest', () => {
-  const isChanged = changedLineTest(DIFF);
+  const isChanged = changedLineTest(['a.ts', 'gone.ts'], DIFF);
   const isChangedAt = (path) => (line) => isChanged({ path, line });
 
   it('tells the lines a hunk adds from the ones around it', () => {
@@ -33,10 +33,11 @@ describe('changedLineTest', () => {
     expect(isChanged({ path: 'a.ts', line: null })).toBe(true);
   });
 
-  it.each(['gone.ts', 'not/in/the/diff.ts'])(
-    'counts every line of %s, which left none alone (edge case)',
-    (path) => {
-      expect(isChanged({ path, line: 7 })).toBe(true);
-    }
-  );
+  it('counts every line of a file the change deletes (edge case)', () => {
+    expect(isChanged({ path: 'gone.ts', line: 7 })).toBe(true);
+  });
+
+  it.each([7, null])('counts no place of a file outside the change, at line %s', (line) => {
+    expect(isChanged({ path: 'a/caller.ts', line })).toBe(false);
+  });
 });

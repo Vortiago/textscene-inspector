@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { casesNamed, passedCases, testReference, vitestRuns } from './namedTests.mjs';
+import { casesNamed, testReference, testResults, vitestRuns } from './namedTests.mjs';
 
 describe('testReference', () => {
   it.each([
@@ -17,6 +17,8 @@ describe('testReference', () => {
     ['a sentence', 'the test in a/b.test.ts > keeps it'],
     ['a file outside the repository', '`/tmp/a.test.ts > keeps it`'],
     ['an option of a command', '`--config=a.test.ts > keeps it`'],
+    ['a path that vitest reports in another form', '`./a/b.test.ts > keeps it`'],
+    ['a path that leaves the repository', '`../a/b.test.ts > keeps it`'],
   ])('refuses %s', (_, cell) => {
     expect(testReference(cell)).toBeNull();
   });
@@ -70,38 +72,48 @@ describe('casesNamed', () => {
   });
 });
 
-describe('passedCases', () => {
+describe('testResults', () => {
   const assertion = (ancestorTitles, title, status) => ({ ancestorTitles, title, status });
-  const run = JSON.stringify({
-    testResults: [
-      {
-        name: '/repo/a/b.test.ts',
-        assertionResults: [
-          assertion(['hooks', 'in a frame'], 'keeps a', 'passed'),
-          assertion(['hooks'], 'keeps b', 'failed'),
-          assertion(['hooks'], 'keeps c', 'skipped'),
-          assertion([], 'runs alone', 'passed'),
-        ],
-      },
-      { name: '/repo/a/c.test.ts', assertionResults: [] },
+  const resultsOf = (...files) => testResults(JSON.stringify({ testResults: files }), '/repo');
+  const FILE = {
+    name: '/repo/a/b.test.ts',
+    status: 'passed',
+    message: '',
+    assertionResults: [
+      assertion(['hooks', 'in a frame'], 'keeps a', 'passed'),
+      assertion(['hooks'], 'keeps c', 'skipped'),
+      assertion([], 'runs alone', 'passed'),
     ],
-  });
+  };
 
   it('gives the full name of each passed case, by the path of its file in the repository', () => {
-    const cases = passedCases(run, '/repo');
-    expect(cases.get('a/b.test.ts')).toEqual(['hooks > in a frame > keeps a', 'runs alone']);
+    expect(resultsOf(FILE)).toEqual({
+      passedCases: new Map([['a/b.test.ts', ['hooks > in a frame > keeps a', 'runs alone']]]),
+      testFaults: [],
+    });
+  });
+
+  it('names each failed case of a file, beside those that pass', () => {
+    const failed = ['keeps d', 'keeps e'].map((title) => assertion(['hooks'], title, 'failed'));
+    const file = { ...FILE, status: 'failed', assertionResults: [...FILE.assertionResults, ...failed] };
+    const { passedCases, testFaults } = resultsOf(file);
+    expect(testFaults).toEqual(['a/b.test.ts failed: hooks > keeps d, hooks > keeps e']);
+    expect(passedCases.get('a/b.test.ts')).toHaveLength(2);
+  });
+
+  it('gives the message of a file that fails with no failed case', () => {
+    const file = { ...FILE, status: 'failed', message: 'Cannot find module', assertionResults: [] };
+    expect(resultsOf(file)).toEqual({
+      passedCases: new Map([['a/b.test.ts', []]]),
+      testFaults: ['a/b.test.ts failed: Cannot find module'],
+    });
   });
 
   it('gives a file that ran no case an empty list (edge case)', () => {
-    expect(passedCases(run, '/repo').get('a/c.test.ts')).toEqual([]);
+    expect(resultsOf({ ...FILE, assertionResults: [] }).passedCases.get('a/b.test.ts')).toEqual([]);
   });
 
-  it('leaves out a file that did not load', () => {
-    const file = { name: '/repo/a.test.ts', assertionResults: [], message: 'Cannot find module' };
-    expect(passedCases(JSON.stringify({ testResults: [file] }), '/repo')).toEqual(new Map());
-  });
-
-  it('throws on a run that wrote no result', () => {
-    expect(() => passedCases('', '/repo')).toThrow('expected the JSON report of a vitest run');
+  it('throws on a report that does not read', () => {
+    expect(() => testResults('', '/repo')).toThrow(SyntaxError);
   });
 });

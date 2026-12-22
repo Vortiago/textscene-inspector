@@ -1,4 +1,5 @@
-import { git } from '../githooks/changes.mjs';
+import { isGenerated } from '../comments/touchedFindings.mjs';
+import { git, readAt } from '../githooks/changes.mjs';
 import { isReviewed, parseNumstat } from './fileGroups.mjs';
 
 /**
@@ -8,8 +9,9 @@ import { isReviewed, parseNumstat } from './fileGroups.mjs';
  */
 export function reviewedCode(base, commit, run = git) {
   const numstat = run('diff', '--numstat', '--no-renames', base, commit);
+  const textOf = (path) => readAt(commit, path, run) ?? readAt(base, path, run) ?? '';
   return {
     code: { tree: run('rev-parse', `${commit}^{tree}`), base, commit },
-    files: parseNumstat(numstat).filter(({ path }) => isReviewed(path)),
+    files: parseNumstat(numstat).filter(({ path }) => isReviewed(path) && !isGenerated(textOf(path))),
   };
 }

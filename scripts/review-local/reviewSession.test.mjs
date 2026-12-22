@@ -32,7 +32,7 @@ describe('reviewArguments', () => {
   });
 
   it('refuses the option that lets git write a file on the host', () => {
-    expect(valueOf(args, '--disallowedTools')).toBe('Bash(git * --output*)');
+    expect(valueOf(args, '--disallowedTools')).toBe('Bash(git *--output*)');
   });
 
   it('throws on a workflow with no review step', () => {
@@ -113,9 +113,25 @@ describe('parseReviewAnswer', () => {
     expect(parseReviewAnswer(answer({ result: report([{ ...reported, summary }]) }))).toHaveLength(1);
   });
 
-  it('reads a report that quotes the sentence in its words (edge case)', () => {
-    const result = `The parser looks for "REVIEW.md wasn't followed".\n${report([])}`;
-    expect(parseReviewAnswer(answer({ result }))).toEqual([]);
+  it.each([`"REVIEW.md wasn't followed"`, "`REVIEW.md wasn't followed`"])(
+    'reads a report that quotes the sentence in its words, as %s (edge case)',
+    (quote) => {
+      const result = `The parser looks for ${quote}.\n${report([])}`;
+      expect(parseReviewAnswer(answer({ result }))).toEqual([]);
+    }
+  );
+
+  it.each([
+    ['Important', 'important'],
+    ['Pre-existing', 'pre_existing'],
+  ])('reads the severity %s as REVIEW.md writes it', (severity, read) => {
+    const result = report([{ ...reported, severity }]);
+    expect(parseReviewAnswer(answer({ result }))[0].severity).toBe(read);
+  });
+
+  it('gives the words of every finding when one of them does not read', () => {
+    const result = report([reported, { file: 'b.ts' }]);
+    expect(() => parseReviewAnswer(answer({ result }))).toThrow('It counts twice. Fix: count once.');
   });
 
   it.each([`${REPO_ROOT}/a/one.ts`, './a/one.ts'])('gives the file %s its path in the repository', (file) => {
@@ -153,6 +169,11 @@ describe('parseReviewAnswer', () => {
       '"severity":"high"',
     ],
     ['a finding with no file', answer({ result: report([{ severity: 'nit' }]) }), 'got {"severity":"nit"}'],
+    [
+      'a finding with no summary',
+      answer({ result: report([{ file: 'a.ts', severity: 'nit' }]) }),
+      'expected a finding with a file, a summary',
+    ],
     ['no answer', '', 'expected a JSON answer'],
     ['a review that could not read its bar', answer({ permission_denials: [refusedFetch] }), 'REVIEW.md'],
     [
@@ -163,6 +184,11 @@ describe('parseReviewAnswer', () => {
     [
       'a review that says so in the full form of the verb',
       answer({ result: 'Note: `REVIEW.md` was not followed, as the fetch failed.\n\n[]' }),
+      'did not follow REVIEW.md',
+    ],
+    [
+      'a review that says so in bold',
+      answer({ result: "**REVIEW.md** wasn't followed.\n\n[]" }),
       'did not follow REVIEW.md',
     ],
   ])('throws on %s', (_, text, reason) => {

@@ -50,24 +50,28 @@ const upTo = (lines, isEnd) => {
   return end === -1 ? lines : lines.slice(0, end);
 };
 
-/** The lines of the first table below `heading`, before the next heading of its level. */
+const isRow = (line) => line.startsWith('|');
+
+/** The lines of the first table below `heading`, and each row after its end, before the next heading. */
 function tableBelow(lines, heading) {
   const start = lines.indexOf(heading);
-  if (start === -1) return [];
+  if (start === -1) return { table: [], strayRows: [] };
   const words = upTo(lines.slice(start + 1), (line) => line.startsWith('## '));
-  const top = words.findIndex((line) => line.startsWith('|'));
-  return top === -1 ? [] : upTo(words.slice(top), (line) => line === '');
+  const top = upTo(words, isRow).length;
+  const table = upTo(words.slice(top), (line) => line === '');
+  return { table, strayRows: words.slice(top + table.length).filter(isRow) };
 }
 
 function readTable(lines, { heading, columns }) {
   const names = Object.keys(columns);
   const titles = Object.values(columns).join(', ');
-  const [header = '', divider = '', ...body] = tableBelow(lines, heading);
+  const { table, strayRows } = tableBelow(lines, heading);
+  const [header = '', divider = '', ...body] = table;
   if (splitRow(header).join(', ') !== titles || !isDivider(divider)) {
     return { rows: [], faults: [`No \`${heading}\` table with the columns ${titles}.`] };
   }
   const rows = [];
-  const faults = [];
+  const faults = strayRows.map((row) => `A blank line ends the \`${heading}\` table before this row: ${row}`);
   for (const row of body) {
     const cells = splitRow(row);
     const filled = cells.filter(Boolean).length;

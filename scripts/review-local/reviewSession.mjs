@@ -12,7 +12,7 @@ const isLocalReadOnly = (tool) => !tool.startsWith('mcp__') && !tool.startsWith(
 export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
 
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
-const GIT_WRITES_A_FILE = 'Bash(git * --output*)';
+const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
 
 /** @returns {Map<string, string>} each flag the GitHub review passes to Claude, with its value. */
 function workflowArguments(workflow) {
@@ -64,7 +64,7 @@ export function reviewPrompt({ base, head, files }) {
 const LIST_START = /^\[\s*(?:[{\]]|$)/;
 
 /** What `/code-review` says of a review with no bar. A report about this file quotes it. */
-const BAR_LEFT_OUT = /(?<!["“])REVIEW\.md\W{0,2}(?:wasn['’]t|was not) followed/;
+const BAR_LEFT_OUT = /(?<!["“]|`(?=REVIEW\.md ))REVIEW\.md\W{0,3}(?:wasn['’]t|was not) followed/;
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
@@ -105,17 +105,31 @@ export function parseReviewAnswer(text) {
   const { list, words } = splitReport(result);
   if (isBarRefused || BAR_LEFT_OUT.test(words)) throw new Error('the review did not follow REVIEW.md');
   if (!list) throw new Error(`the review ended with no list of findings: ${result.slice(0, 200)}`);
-  return parseJson(list, 'a JSON array of findings').map(findingOf);
+  return findingsOf(list);
+}
+
+/** A list that does not read is in no log, so its error holds the words of the review. */
+function findingsOf(list) {
+  const reported = parseJson(list, 'a JSON array of findings');
+  try {
+    return reported.map(findingOf);
+  } catch (error) {
+    throw new Error(`${error.message}, in this list:\n${list}`, { cause: error });
+  }
 }
 
 /** A session reads files by their whole path, and can name one that way. */
 const repositoryPath = (file) => relative(REPO_ROOT, resolve(REPO_ROOT, file)).split(sep).join('/');
 
+/** REVIEW.md writes a severity as `Pre-existing`, and the skill as `pre_existing`. */
+const severityOf = ({ severity }) => String(severity).toLowerCase().replace(/[- ]/g, '_');
+
 function findingOf(reported) {
-  const { file, line, severity, summary, failure_scenario: scenario } = reported;
-  if (!file || !SEVERITIES.includes(severity)) {
+  const { file, line, summary, failure_scenario: scenario } = reported;
+  const severity = severityOf(reported);
+  if (!file || !summary || !SEVERITIES.includes(severity)) {
     throw new Error(
-      `expected a finding with a file and one severity of ${SEVERITIES.join(', ')}, got ${JSON.stringify(reported)}`
+      `expected a finding with a file, a summary and one severity of ${SEVERITIES.join(', ')}, got ${JSON.stringify(reported)}`
     );
   }
   return {
