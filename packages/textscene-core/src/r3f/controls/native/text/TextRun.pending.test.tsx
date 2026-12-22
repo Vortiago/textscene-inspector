@@ -72,10 +72,7 @@ async function freshTextModules() {
 
 afterEach(() => vi.doUnmock('./sceneFontOutlines'));
 
-// Each test imports the text modules cold (1.8 s alone). Beside a tree-scanning test, the 5 s default fails them.
-const FRESH_IMPORT_TIMEOUT_MS = 20_000;
-
-describe('<TextRun> pending load', { timeout: FRESH_IMPORT_TIMEOUT_MS }, () => {
+describe('<TextRun> pending load', () => {
   it('counts a run of the bundled face as pending until its outlines load, then draws it', async () => {
     const { pending, mountBundledRun, loadOutlines } = await freshTextModules();
     const renderer = await mountBundledRun();

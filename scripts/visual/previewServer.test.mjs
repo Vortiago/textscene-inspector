@@ -420,21 +420,17 @@ ${keepAlive ? 'setTimeout(() => {}, 120000);' : 'proc.unref();'}
     ['SIGINT', 130],
     ['SIGTERM', 143],
     ['SIGHUP', 129],
-  ])(
-    'reaps the group and exits with the shell code when the harness gets %s',
-    async (signal, code) => {
-      const h = await startHarness();
-      expect(alive(h.groupPid)).toBe(true);
+  ])('reaps the group and exits with the shell code when the harness gets %s', async (signal, code) => {
+    const h = await startHarness();
+    expect(alive(h.groupPid)).toBe(true);
 
-      h.child.kill(signal);
-      const exit = await h.exited;
-      const reaped = await until(() => !alive(h.groupPid));
-      h.cleanup();
-      expect(exit).toEqual({ code, signal: null });
-      expect(reaped).toBe(true);
-    },
-    20000
-  );
+    h.child.kill(signal);
+    const exit = await h.exited;
+    const reaped = await until(() => !alive(h.groupPid));
+    h.cleanup();
+    expect(exit).toEqual({ code, signal: null });
+    expect(reaped).toBe(true);
+  });
 
   it('reaps the group when the harness ends normally', async () => {
     const h = await startHarness({ keepAlive: false });
@@ -444,7 +440,7 @@ ${keepAlive ? 'setTimeout(() => {}, 120000);' : 'proc.unref();'}
     h.cleanup();
     expect(exit).toEqual({ code: 0, signal: null });
     expect(reaped).toBe(true);
-  }, 20000);
+  });
 
   it('waits until the preview process exits after SIGTERM', async () => {
     const child = spawn(

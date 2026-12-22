@@ -36,7 +36,7 @@ it('rejects an occupied explicit port even if it serves a valid build', async (c
   await expect(serve('strict', Number(new URL(url).port), true)).rejects.toThrow(
     /VISUAL_PORT.*already in use/
   );
-}, 30000);
+});
 
 it('serves each worktree’s own build on a default collision', async (context) => {
   const serve = previews(context);
@@ -46,4 +46,4 @@ it('serves each worktree’s own build on a default collision', async (context) 
   expect(second).not.toBe(first);
   expect(await (await fetch(first)).text()).toBe('first');
   expect(await (await fetch(second)).text()).toBe('second');
-}, 30000);
+});

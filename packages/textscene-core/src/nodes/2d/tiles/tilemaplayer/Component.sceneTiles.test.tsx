@@ -295,7 +295,7 @@ polygon = PackedVector2Array(0, 0, 10, 0, 10, 10, 0, 10)
     const stacked = Array.from({ length: 400 }, (_, i) => cell(i % 40, Math.floor(i / 40), 10));
     const widths = boxesInPaintOrder(await render(stacked)).map(([, , width]) => width);
     expect(widths.filter((width, i) => width !== [30, 20, 10][i % 3])).toEqual([]);
-  }, 30_000);
+  });
 
   it('draws a Control root of a y-sorted layer at the cell', async () => {
     const renderer = await render([cell(0, 1, 2)], 'y_sort_enabled = true\n');

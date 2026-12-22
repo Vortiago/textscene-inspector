@@ -121,7 +121,7 @@ describe('workerSourcesPlugin', () => {
     const { source } = await buildWorker();
     expect(source).not.toMatch(/\bimport\s*[({'"]/);
     expect(source).not.toMatch(/\brequire\(/);
-  }, 60_000);
+  });
 
   it("embeds a worker that answers a noise job with the bytes core's own job gives", async () => {
     const { source } = await buildWorker();
@@ -134,12 +134,12 @@ describe('workerSourcesPlugin', () => {
     expect(embedded.output.levels.map(({ data }) => sha256(data))).toEqual(
       inProcess.output.levels.map(({ data }) => sha256(data))
     );
-  }, 60_000);
+  });
 
   it('hands over the metafile of the worker bundle, which lists the worker entry', async () => {
     const { metafile } = await buildWorker();
     expect(Object.keys(metafile.inputs)).toContain('src/workers/workerScript.ts');
-  }, 60_000);
+  });
 });
 
 describe('the shipped worker script', () => {
@@ -152,7 +152,7 @@ describe('the shipped worker script', () => {
         hashes: PINNED_LEVEL_HASHES[name],
       });
     }
-  }, 60_000);
+  });
 
   it.each([
     { seed: '1', width: '64', height: '48' },
@@ -170,7 +170,6 @@ describe('the shipped worker script', () => {
       expect(levelHashes(answer(runScript(text), input).output.levels)).toEqual(
         levelHashes(answer(installWorkerJobs, input).output.levels)
       );
-    },
-    60_000
+    }
   );
 });
