@@ -185,6 +185,12 @@ describe('commentFindings: a source line cite', () => {
     expect(rulesWide('// The shaper skips it here (`hb-ot-layout.hh:120`).')).toEqual([['retold-cite']]);
   });
 
+  it('passes a cite of a driver Godot does not ship with the note that explains it', () => {
+    expect(
+      rulesWide('// Mesa `lp_bld_sample.c:948` halves log2(0), so the probe reads one level up.')
+    ).toEqual([[]]);
+  });
+
   it('passes prose that names a source file with no line', () => {
     expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
   });

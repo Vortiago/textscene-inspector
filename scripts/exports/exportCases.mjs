@@ -264,11 +264,31 @@ function declaredArray(identifier) {
   return found;
 }
 
+const GROWING_CALLS = new Set(['push', 'unshift', 'splice']);
+
+/** A table the file grows, as `ROWS.push(…)`, holds rows only a run knows. */
+function isGrownInFile(identifier) {
+  let isGrown = false;
+  const visit = (node) => {
+    isGrown ||=
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      ts.isIdentifier(node.expression.expression) &&
+      node.expression.expression.text === identifier.text &&
+      GROWING_CALLS.has(node.expression.name.text);
+    if (!isGrown) ts.forEachChild(node, visit);
+  };
+  visit(identifier.getSourceFile());
+  return isGrown;
+}
+
 /** The rows of an `.each` table: a literal or an array the file declares, else rows only a run knows. */
 function tableRows(table) {
   if (!table) return 1;
+  if (ts.isIdentifier(table) && isGrownInFile(table)) return UNKNOWN_ROWS;
   const rows = ts.isIdentifier(table) ? declaredArray(table) : withoutTypes(table);
-  return rows && ts.isArrayLiteralExpression(rows) ? rows.elements.length : UNKNOWN_ROWS;
+  const isKnown = rows && ts.isArrayLiteralExpression(rows) && !rows.elements.some(ts.isSpreadElement);
+  return isKnown ? rows.elements.length : UNKNOWN_ROWS;
 }
 
 /** A loop around a case runs it once per pass, a number only a run knows. */
@@ -296,7 +316,8 @@ const caseBody = ({ arguments: args }) =>
 function countCases(sourceFile, bindings, counts) {
   const helpers = helpersOf(sourceFile, bindings);
   const visit = (node, runs) => {
-    if (runs === 0) return;
+    // Not `=== 0`: a skipped suite under rows only a run knows gives `Infinity * 0`, which is NaN.
+    if (!(runs > 0)) return;
     const cases = ts.isCallExpression(node) ? caseCount(node) : 0;
     const body = cases ? caseBody(node) : undefined;
     if (!body) {

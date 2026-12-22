@@ -106,6 +106,18 @@ const isIndexWrite = (identifier) => {
   );
 };
 
+const isLengthWrite = (identifier) => {
+  const member = identifier.parent;
+  return (
+    member.type === 'MemberExpression' &&
+    !member.computed &&
+    member.object === identifier &&
+    member.property.name === 'length' &&
+    member.parent.type === 'AssignmentExpression' &&
+    member.parent.left === member
+  );
+};
+
 /** `truncate(list, length)`, which sets the length of a list a frame refills. */
 const isTruncated = (identifier) =>
   identifier.parent.type === 'CallExpression' &&
@@ -115,11 +127,15 @@ const isTruncated = (identifier) =>
 
 /** A list a call grows, as `seen.push(x)` grows `const seen = []`, has no fixed length. */
 function isGrown(variable) {
-  // An index write grows a plain array only: a typed array keeps its length.
-  const isArray = unwrapped(variable?.defs[0]?.node.init ?? {}).type === 'ArrayExpression';
+  // An index or `length` write grows a plain array only: a typed array keeps its length.
+  const init = unwrapped(variable?.defs[0]?.node.init ?? {});
+  const isArray =
+    init.type === 'ArrayExpression' || (init.type === 'NewExpression' && init.callee.name === 'Array');
   return !!variable?.references.some(
     ({ identifier }) =>
-      isGrowingCall(identifier) || isTruncated(identifier) || (isArray && isIndexWrite(identifier))
+      isGrowingCall(identifier) ||
+      isTruncated(identifier) ||
+      (isArray && (isIndexWrite(identifier) || isLengthWrite(identifier)))
   );
 }
 

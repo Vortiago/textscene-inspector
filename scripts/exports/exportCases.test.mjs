@@ -278,6 +278,27 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('counts an it.each table built from a spread as enough cases', () => {
+    const text = `import { mix } from './paint';
+      it.each([...CASES])('mixes %s', (value) => expect(mix(value, 0)).toBe(value));`;
+    expect(count(text)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('counts a declared table the file grows as enough cases', () => {
+    const text = `import { mix } from './paint';
+      const ROWS = [[1]];
+      for (const value of VALUES) ROWS.push([value]);
+      it.each(ROWS)('mixes %s', (value) => expect(mix(value, 0)).toBe(value));`;
+    expect(count(text)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('counts the cases beside a skipped describe in a loop', () => {
+    const text = `import { mix } from './paint';
+      for (const kind of KINDS) describe.skip(kind, () => { it('a', () => mix(1, 2)); });
+      it('mixes', () => expect(mix(1, 2)).toBe(3));`;
+    expect(count(text)).toBe(1);
+  });
+
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
     const text = `import { mix } from './paint';
       describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });

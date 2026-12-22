@@ -300,7 +300,8 @@ comment no change touches stands until one does.
   `label.cpp:272`, and do not retell what the cited code does there.
   A cite may name the Godot function in backticks, and holds no other prose. Ported behaviour and a
   setter fact keep their cite: the name of the code states the fact, and the bare cite stands on the
-  line above it. A departure from Godot goes in a comment of its own.
+  line above it. A departure from Godot goes in a comment of its own. A cite of a project Godot does not
+  ship, such as Mesa or Chromium, may keep the note that explains it.
 - State what is true now. "Previously", "moved from" and "no longer" go in the commit message.
 - Repeat no name or type that the code states.
 

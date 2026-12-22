@@ -16,9 +16,14 @@ const CODE_SPAN = /`[^`]*`/g;
 /** A cite of a line of the C, C++ or GLSL source of Godot or a library it ships, as FreeType or HarfBuzz. */
 const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|glsl|inc):\d+(?:-\d+)?\b/g;
 
+/** A project Godot does not ship, as a driver or a browser: its cite may carry the note that explains it. */
+const OTHER_PROJECT =
+  /\b(?:Mesa|lavapipe|llvmpipe|ANGLE|Chromium|SwiftShader|Dawn|Skia|WebKit|Firefox|three\.js)\b/;
+
 /** A cite is a bare reference: words beside it retell what Godot's code already says. */
 function retellsCite(prose) {
   const text = prose.map(({ text }) => text).join(' ');
+  if (OTHER_PROJECT.test(text)) return false;
   const bare = text.replace(LINE_CITE, '');
   return bare !== text && /\p{L}/u.test(bare.replace(CODE_SPAN, ''));
 }

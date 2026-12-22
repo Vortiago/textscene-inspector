@@ -7,7 +7,7 @@ import { ciLikeRun, firstAllowedCore } from './ciLikeRun.mjs';
 const USAGE = `pnpm ci-like <gate command>...
   Runs a visual or E2E gate as CI does: on one core (taskset -c <first allowed core>), without the container's fast
   SwiftShader or its Chromium wrapper's edits to the launch.
-  Example: pnpm ci-like pnpm test:visual --scene unit-box-mesh`;
+  Example: pnpm ci-like pnpm test:visual --scene box-mesh`;
 
 function ownStatus() {
   try {
