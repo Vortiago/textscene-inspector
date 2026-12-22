@@ -18,6 +18,7 @@ const renderer = () =>
     setOpaqueSort: vi.fn(),
     renderBufferDirect: vi.fn(),
     getContext: vi.fn(),
+    renderLists: { get: vi.fn() },
     state: { setMaterial: vi.fn() },
   }) as unknown as THREE.WebGLRenderer;
 

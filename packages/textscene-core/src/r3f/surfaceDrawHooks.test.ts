@@ -10,7 +10,9 @@ import {
   TEST_CAMERA as camera,
   TEST_SHADOW_CAMERA as shadowCamera,
 } from './testing/threePasses';
-import { surfaceDrawHooks, UNRANGED_INSTANCE } from './surfaceDrawHooks';
+import { surfaceDrawHooks, UNRANGED_INSTANCE, type CastRule, type DrawnInstance } from './surfaceDrawHooks';
+import { repeatInstanceOf } from '../shaders/pipeline/repeats/repeatSources';
+import { RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { appendSurfaceLods } from '../resources/meshes/surfaceLods';
 import { countUncountedDraws, subtractUncountedDraws } from './frameProfile/uncountedDraws';
 
@@ -187,3 +189,82 @@ function colourPassCounts(mesh: THREE.Mesh): { objects: number; primitives: numb
   subtractUncountedDraws(counts);
   return counts;
 }
+
+describe('surfaceDrawHooks — repeats', () => {
+  const repeatOf = (rule: CastRule, instance: DrawnInstance) =>
+    repeatInstanceOf(Object.assign(new THREE.Mesh(), surfaceDrawHooks(rule, instance)))!;
+  const DRAWS_COLOUR: CastRule = { drawsColour: true, shadowSide: () => {} };
+
+  it('tells the repeat rule its colour draws are skipped, as its hooks skip them', () => {
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn()).toBe(false);
+    expect(repeatOf({ ...DRAWS_COLOUR, drawsColour: false }, UNRANGED_INSTANCE).isDrawn()).toBe(false);
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
+  });
+
+  it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    appendSurfaceLods(
+      geometry,
+      [
+        [
+          { edgeLength: 1, indices: [0, 1, 2] },
+          { edgeLength: 2, indices: [0, 1, 3] },
+        ],
+      ],
+      [0]
+    );
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, pickColourLod: (lods) => lods[1]! });
+
+    expect(repeat.lodIndex(geometry, null, 100)).toBe(2);
+  });
+});
+
+describe('an instance with no range', () => {
+  it('leaves its box to the drawn object, for the repeat rule and for the shadow cull', () => {
+    const mesh = new THREE.Mesh();
+    mesh.onBeforeRender = surfaceDrawHooks(
+      { drawsColour: true, shadowSide: () => {} },
+      UNRANGED_INSTANCE
+    ).onBeforeRender;
+    const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+
+    repeatInstanceOf(mesh)!.worldBox(box);
+
+    expect(box.isEmpty()).toBe(true);
+    expect(UNRANGED_INSTANCE.worldBox).toBeUndefined();
+  });
+});
+
+describe('a repeated draw whose first member a nested render culled or refitted after the sort', () => {
+  const RENDERER = {
+    domElement: { width: 100 },
+    getRenderTarget: () => null,
+  } as unknown as THREE.WebGLRenderer;
+
+  function drawnRangeOf(instance: DrawnInstance, sortedLodIndex: number): number {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    appendSurfaceLods(geometry, [[{ edgeLength: 1, indices: [0, 1, 2] }]], [0]);
+    const material = new THREE.MeshBasicMaterial();
+    const mesh = new THREE.Mesh(geometry, material);
+    const run = new RepeatedDraw(geometry);
+    run.start(mesh, sortedLodIndex);
+    const hooks = surfaceDrawHooks({ drawsColour: true, shadowSide: () => {} }, instance);
+    const scene = new THREE.Scene();
+    hooks.onBeforeRender.call(mesh, RENDERER, scene, camera, run.geometry, material, null!);
+    const { count } = run.geometry.drawRange;
+    hooks.onAfterRender.call(mesh, RENDERER, scene, camera, run.geometry, material, null!);
+    return count;
+  }
+
+  it('still draws every member the sort kept', () => {
+    expect(drawnRangeOf({ ...UNRANGED_INSTANCE, isVisible: false }, 0)).toBe(6);
+  });
+
+  it('draws the LOD the sort grouped them by', () => {
+    expect(drawnRangeOf({ ...UNRANGED_INSTANCE, pickColourLod: () => null }, 1)).toBe(3);
+  });
+});

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { surfaceIndexOf } from '../../shaders/pipeline/surfaceIndex';
 import { surfaceLods, type SurfaceLod } from '../../resources/meshes/surfaceLods';
 import type { DrawGroup } from '../frameProfile/drawnSurfaces';
 
@@ -20,7 +21,7 @@ export function drawnSurfaceLods(
 ): readonly SurfaceLod[] | undefined {
   const tables = surfaceLods(geometry);
   if (!tables) return undefined;
-  if (group) return tables[geometry.groups.indexOf(group as THREE.GeometryGroup)];
+  if (group) return tables[surfaceIndexOf(geometry.groups, group as THREE.GeometryGroup)];
   return geometry.groups.length <= 1 ? tables[0] : undefined;
 }
 
