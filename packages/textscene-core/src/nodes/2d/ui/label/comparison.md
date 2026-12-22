@@ -275,6 +275,8 @@ Each script run shapes apart, as Godot's `ScriptIterator` splits the text (`scri
 - **Approximated** A colour strike scaled far down, such as a 136 px strike at 12 px, differs in
   scattered pixels.
 - **Approximated** A `COLR` glyph's layers at the default light hinting can sit up to 0.4 px off.
+- **Approximated** A right-aligned line past a tab stop of 10,000,000 px or more stands 1 to 32 px off, where
+  Godot rounds each pen to a 32-bit float.
 - **Approximated** A wrapping Label inside a ScrollContainer can read one line short when
   the wrap is what makes the scrollbar appear.
 - **Not drawn** `BREAK_TRIM_INDENT` (an `autowrap_trim_flags` bit): a wrapped

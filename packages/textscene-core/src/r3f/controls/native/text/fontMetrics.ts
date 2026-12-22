@@ -20,13 +20,7 @@ import {
   SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE,
 } from '../../../../godot/text/textServerEnums';
 
-/**
- * Which glyph-painting path a `FontMetrics` pairs with, since shaping is font-agnostic but
- * rasterisation is not. `'bundled'` is the baked numbers of the bundled font
- * (`openSansFontMetrics.ts`), which a run draws as the bundled canvas face (`bundledCanvasFace.ts`).
- * `'canvas'` is a face the canvas painter draws into one raster (`runtimeFontMetrics.ts`).
- * `'bitmap'` is a BMFont (`bitmapFontMetrics.ts`) drawn from its page images.
- */
+/** How a face draws: the bundled font's baked numbers, rasters of its glyphs, or a BMFont's page images. */
 type FontMetricsKind = 'bundled' | 'canvas' | 'bitmap';
 
 /**

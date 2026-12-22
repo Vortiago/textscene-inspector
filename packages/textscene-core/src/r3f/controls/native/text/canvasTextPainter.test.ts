@@ -6,8 +6,11 @@ import {
   buildCanvasGlyphQuadArrays,
   buildCanvasTextQuadArrays,
   createCanvasTextMaterial,
+  glyphSpanReader,
+  MAX_RASTER_WIDTH_PX,
   originPhase,
   paintSceneFontCanvas,
+  rasterPadsPx,
 } from './canvasTextPainter';
 import { getFontAscentPx, withVariation, type OpentypeCoordinates } from './fontMetrics';
 import type { RunShaping } from './glyphRun';
@@ -62,6 +65,42 @@ function contentOriginOnQuad(canvasLayout: ReturnType<typeof computeCanvasTextCa
     y: -(top + (offsetYPx / canvasHeightPx) * (bottom - top)),
   };
 }
+
+describe('rasterPadsPx', () => {
+  it('pads an upright fill by the vertical overshoot alone', () => {
+    expect(rasterPadsPx(layoutFor('A'), 0, 0)).toEqual({ x: 0, y: 4 });
+  });
+
+  it('pads every edge by half the width of a stroke, in whole pixels', () => {
+    expect(rasterPadsPx(layoutFor('A'), 0, 5)).toEqual({ x: 3, y: 7 });
+  });
+});
+
+describe('glyphSpanReader', () => {
+  /** A face whose ink fills each 8 px pen box. */
+  const INKED = createRuntimeFontMetrics({
+    hasGlyph: () => true,
+    scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
+    measureWidthUnits: (text) => text.length * 500,
+    measureInkUnits: () => ({ left: 0, right: 500 }),
+    cssFontFamily: 'scene-font-span-test',
+  });
+  const LAYOUT = { ...layoutFor('AB'), fontMetrics: INKED };
+  const GLYPH = { ...LAYOUT.lines[0]!.glyphs[1]!, fontMetrics: INKED };
+
+  it('spans the ink and the pen box, with the slack of the pen snap', () => {
+    expect(glyphSpanReader(LAYOUT, 0)(GLYPH)).toEqual({ startPx: 8 - 2, endPx: 8 + 8 + 1 });
+  });
+
+  it('spans half a raster of a pen box that is wider, which no ink fills', () => {
+    const span = glyphSpanReader(LAYOUT, 0)({ ...GLYPH, advance: 1e9 });
+    expect(span).toEqual({ startPx: 6, endPx: 8 + MAX_RASTER_WIDTH_PX / 2 + 1 });
+  });
+
+  it.each([Infinity, NaN])('is null for a glyph at the pen %d', (x) => {
+    expect(glyphSpanReader(LAYOUT, 0)({ ...GLYPH, x })).toBeNull();
+  });
+});
 
 describe('computeCanvasTextCanvasLayout', () => {
   // A glyph's ink can pass its pen box by a side bearing, as a `j` does left of the line start.

@@ -160,4 +160,6 @@ string against `true`, so an absent property or any other value silently resolve
 - **Approximated** Only a subset of BBCode tags is styled, and a tag outside it renders as
   plain text.
 - **Approximated** A base drawn with marks shows or hides whole under the glyph budget, where Godot reveals each mark glyph apart.
+- **Approximated** A right-aligned line past a tab stop of 10,000,000 px or more stands 1 to 32 px off, where
+  Godot rounds each pen to a 32-bit float.
 - **Not drawn** The loading bar's right-to-left fill (:2580-2588), since the loading bar is not drawn.

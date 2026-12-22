@@ -34,7 +34,7 @@ export interface GlyphInk {
   readonly right: number;
 }
 
-/** `FontMetrics` of a face the canvas painter draws into one raster. `TextRunMesh.tsx` dispatches on `kind`. */
+/** `FontMetrics` of a face the canvas painter draws into rasters. `TextRunMesh.tsx` dispatches on `kind`. */
 export type CanvasFontMetrics = RegisteredCanvasFontMetrics | OutlineCanvasFontMetrics;
 
 interface CanvasFaceMetrics extends FontMetrics {
