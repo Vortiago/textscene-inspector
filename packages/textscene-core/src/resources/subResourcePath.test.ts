@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  declaredResourcePath,
   parseSubResourcePath,
   resolveRefToResourcePath,
   resourceFilePath,
@@ -82,5 +83,26 @@ describe('writtenSubResourcePath', () => {
 
   it('addresses a resource of a file with no path in the file the caller gives', () => {
     expect(writtenSubResourcePath(box, 'res://root.tscn')).toBe('res://root.tscn::1');
+  });
+});
+
+describe('declaredResourcePath', () => {
+  const box = { id: '1', type: 'BoxMesh', data: {}, sourceFile: 'res://box.tscn' };
+  const steel = { id: '1', type: 'Material', path: 'res://steel.tres' };
+  const scope = { internalResources: [box], externalResources: [steel] };
+
+  it('reads each kind in its own table', () => {
+    expect(declaredResourcePath('SubResource', '1', scope, 'res://root.tscn')).toBe('res://box.tscn::1');
+    expect(declaredResourcePath('ExtResource', '1', scope, 'res://root.tscn')).toBe('res://steel.tres');
+  });
+
+  it('is null for an id that the scope does not declare', () => {
+    expect(declaredResourcePath('SubResource', '2', scope, 'res://root.tscn')).toBeNull();
+    expect(declaredResourcePath('ExtResource', '2', scope, 'res://root.tscn')).toBeNull();
+  });
+
+  it('takes the last file of a repeated external id (edge case)', () => {
+    const repeated = { ...scope, externalResources: [steel, { ...steel, path: 'res://gold.tres' }] };
+    expect(declaredResourcePath('ExtResource', '1', repeated, 'res://root.tscn')).toBe('res://gold.tres');
   });
 });

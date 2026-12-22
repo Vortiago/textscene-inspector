@@ -8,8 +8,8 @@
 
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { warn } from '@textscene/utils/logger';
-import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
-import { findSubResource, parseResourceReference } from './SubResourceResolver.js';
+import type { SceneScope, TscnExternalResource, TscnInternalResource } from '../parser/types.js';
+import { findExtResource, findSubResource, parseResourceReference } from './SubResourceResolver.js';
 
 /**
  * What Godot's text saver writes between an owning file and a sub-resource. A
@@ -58,6 +58,18 @@ export function writtenSubResourcePath(
   anonymousFile: string
 ): string {
   return subResourcePath(sourceFile ?? anonymousFile, sourceId ?? id);
+}
+
+/** The path of the resource that `id` names in the tables of `scope`, or null for an id that they lack. */
+export function declaredResourcePath(
+  kind: 'ExtResource' | 'SubResource',
+  id: string,
+  scope: SceneScope,
+  anonymousFile: string
+): string | null {
+  if (kind === 'ExtResource') return findExtResource(scope.externalResources, id)?.path ?? null;
+  const section = findSubResource(scope.internalResources, id);
+  return section ? writtenSubResourcePath(section, anonymousFile) : null;
 }
 
 /** The fetchable file behind either form of path: what the byte layer is asked for. */
