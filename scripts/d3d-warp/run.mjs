@@ -40,9 +40,9 @@ function parseScene(argv) {
 /** Scenes whose programs need more than WARP's 16 texture units until they drop scene features (ADR-0125). */
 const UNIT_LIMIT_SCENES = [
   {
-    name: 'standard-material-every-feature',
-    file: 'unit-standard-material-every-feature.tscn',
-    expectedLog: /texture units this device has/,
+    name: 'standard-material-past-16-units',
+    file: 'unit-standard-material-past-16-units.tscn',
+    expectedLog: /without SSR: .* texture units this device has/,
   },
 ];
 

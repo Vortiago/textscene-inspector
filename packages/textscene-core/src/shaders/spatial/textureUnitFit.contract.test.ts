@@ -35,7 +35,7 @@ const EVERY_MAP = [
   'detail_enabled',
 ];
 
-/** The maps of `unit-standard-material-every-feature.tscn`, which the D3D11 WARP job draws on 16 units. */
+/** The maps of `unit-standard-material-every-feature.tscn`, drawn with fewer features on 16 units. */
 const THREE_MAPS = ['normal_enabled', 'ao_enabled', 'emission_enabled'];
 
 // Line endings normalised: a CRLF checkout ends each table row with `\r`.
