@@ -4,6 +4,7 @@ import {
   drawnRepeatOf,
   drawRepeatsThroughSources,
   endDrawnRun,
+  isDrawnAsRun,
   RepeatedDraw,
   repeatedDrawOf,
   RepeatedDraws,
@@ -262,5 +263,33 @@ describe('RepeatedDraws', () => {
     expect(draws.take(source)).toBe(first);
     expect(draws.take(source)).toBe(unused);
     expect(draws.take(other)).toBe(absent);
+  });
+});
+
+describe('isDrawnAsRun', () => {
+  it('holds for the source of a run only while the run draws', () => {
+    const run = runOf(2);
+    let isRunWhileDrawing = false;
+    const renderer = {
+      renderBufferDirect: () => void (isRunWhileDrawing = isDrawnAsRun(run.source)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, new THREE.Mesh(), null!);
+
+    expect([isRunWhileDrawing, isDrawnAsRun(run.source)]).toEqual([true, false]);
+  });
+
+  it('does not hold for a geometry drawn alone', () => {
+    const geometry = new THREE.BoxGeometry();
+    let isRunWhileDrawing = true;
+    const renderer = {
+      renderBufferDirect: () => void (isRunWhileDrawing = isDrawnAsRun(geometry)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+
+    renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Mesh(), null!);
+
+    expect(isRunWhileDrawing).toBe(false);
   });
 });

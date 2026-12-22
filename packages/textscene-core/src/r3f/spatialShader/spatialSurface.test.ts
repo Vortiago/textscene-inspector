@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { drawnMaterialsOf, surfaceAtlasInputs, withGodotSurface } from './spatialSurface';
-import { endDrawnRun, RepeatedDraw, startDrawnRun } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
@@ -92,7 +92,8 @@ describe('drawnMaterialsOf', () => {
 });
 
 describe('surfaceAtlasInputs', () => {
-  function runOf(...places: number[]) {
+  /** What `read` gives of the members while a run of boxes at `places` draws, as three keys its program. */
+  function readWhileDrawing<T>(places: number[], read: (members: THREE.Mesh[]) => T): T {
     const geometry = new THREE.BoxGeometry();
     const members = places.map((x) => {
       const mesh = new THREE.Mesh(geometry);
@@ -100,27 +101,31 @@ describe('surfaceAtlasInputs', () => {
       mesh.updateMatrixWorld();
       return mesh;
     });
-    const draw = new RepeatedDraw(geometry);
-    draw.start(members[0]!);
-    for (const member of members.slice(1)) draw.add(member);
-    const outer = startDrawnRun(draw.geometry);
-    onTestFinished(() => endDrawnRun(outer));
-    return members;
+    const run = new RepeatedDraw(geometry);
+    run.start(members[0]!);
+    for (const member of members.slice(1)) run.add(member);
+    let seen!: T;
+    const renderer = {
+      renderBufferDirect: () => void (seen = read(members)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, members[0]!, null!);
+    return seen;
   }
 
   it("bounds a repeated draw by every member's box", () => {
-    const [first] = runOf(0, 10);
-
-    const box = surfaceAtlasInputs.bounds(first!)!;
+    const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
 
     expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
   });
 
   it("gives a repeated draw every member's layers", () => {
-    const [first, second] = runOf(0, 10);
-    setVisualLayers(first!, 1);
-    setVisualLayers(second!, 4);
+    const layers = readWhileDrawing([0, 10], ([first, second]) => {
+      setVisualLayers(first!, 1);
+      setVisualLayers(second!, 4);
+      return surfaceAtlasInputs.layers(first!);
+    });
 
-    expect(surfaceAtlasInputs.layers(first!)).toBe(5);
+    expect(layers).toBe(5);
   });
 });

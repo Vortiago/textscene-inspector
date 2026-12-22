@@ -147,6 +147,15 @@ function ownFieldsOf(geometry: THREE.BufferGeometry): GeometryPatch | undefined 
   return undefined;
 }
 
+/**
+ * Whether a run under way draws through `geometry`, so its instanced fields are the run's, not its own.
+ * @canonical Whether a geometry is instanced only by the run it draws
+ * @perFrame
+ */
+export function isDrawnAsRun(geometry: THREE.BufferGeometry): boolean {
+  return ownFieldsOf(geometry) !== undefined;
+}
+
 /** Written only by `startDrawnRun` and `endDrawnRun`: the repeated draw under way. */
 let drawnNow: RepeatedDraw | undefined;
 

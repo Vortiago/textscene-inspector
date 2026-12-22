@@ -14,6 +14,7 @@ import {
   godotAabbUserData,
 } from './bounds.js';
 import { editorHelperUserData, nodeIconUserData } from './editorHelpers.js';
+import { drawRepeatsThroughSources, RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw.js';
 import { placeSkinnedMeshInSkeletonSpace } from '../resources/formats/glb/skinnedMeshSpace.js';
 
 function unitBoxGeometry(): THREE.BufferGeometry {
@@ -221,6 +222,21 @@ describe('drawsInstances', () => {
     ['an object with no geometry', () => new THREE.Group(), false],
   ])('%s', (_, object, expected) => {
     expect(drawsInstances(object())).toBe(expected);
+  });
+
+  it('does not hold for a member of a repeated draw while three draws its source instanced', () => {
+    const member = new THREE.Mesh(unitBoxGeometry());
+    const run = new RepeatedDraw(member.geometry);
+    run.start(member);
+    let isInstanced = true;
+    const renderer = {
+      renderBufferDirect: () => void (isInstanced = drawsInstances(member)),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+
+    renderer.renderBufferDirect(null!, null!, run.geometry, null!, member, null!);
+
+    expect(isInstanced).toBe(false);
   });
 });
 
