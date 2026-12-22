@@ -18,7 +18,6 @@ import {
   spinBoxDownButtonState,
   spinBoxIconColor,
   spinBoxMinimumSize,
-  spinBoxWidestButtonIconWidth,
 } from './nativeSolver';
 import { controlProps } from '../control/testing/controlProps';
 import type { ThemeResource } from '../../../../resources/styles/theme/types';
@@ -33,12 +32,23 @@ import type { LineEditProperties } from '../lineedit/types';
 const W_ADVANCE = 1936 * (16 / 2048);
 const FONT_HEIGHT = 23;
 
-function node(props: Partial<SpinBoxProperties> = {}): SolveNode {
-  return {
+function node(props: Partial<SpinBoxProperties> = {}, overrides: Partial<SolveNode> = {}): SolveNode {
+  return withThemeItems({
     ...solveNode(),
     path: 'S',
     node: controlNode('S', 'SpinBox', { name: 'S', ...props }),
-  };
+    ...overrides,
+  });
+}
+
+/** A SpinBox with `theme_override_constants` of `constants`. */
+function withConstants(constants: Record<string, number>, overrides: Partial<SolveNode> = {}): SolveNode {
+  return node({}, { ...overrides, constants });
+}
+
+/** Up and down icons `width` wide. */
+function iconsOfWidth(width: number): Pick<SolveNode, 'textureSlots'> {
+  return { textureSlots: { up: { x: width, y: 8 }, down: { x: width, y: 8 } } };
 }
 
 /** The text `_update_text` writes into the field of a SpinBox with `props`, in `locale` (`spin_box.cpp:88-114`). */
@@ -51,49 +61,48 @@ function ctx(withMeasurer = true): SolveContext {
   return createSolveContext(nativeTheme(1), withMeasurer ? measureText : null);
 }
 
-describe('spinBoxWidestButtonIconWidth (spin_box.cpp:411-424, restricted to up/down)', () => {
-  it('is the vendored 16 when neither icon is themed', () => {
-    expect(spinBoxWidestButtonIconWidth({ textureSlots: {} }, 1)).toBe(16);
-  });
-
-  it('is the vendored width at the theme scale: 24 at 1.5', () => {
-    expect(spinBoxWidestButtonIconWidth({ textureSlots: {} }, 1.5)).toBe(24);
-  });
-
-  it('widens to a themed icon wider than the vendored default', () => {
-    expect(spinBoxWidestButtonIconWidth({ textureSlots: { down: { x: 30, y: 8 } } }, 1)).toBe(30);
-  });
-});
-
 describe('spinBoxLayout', () => {
+  const LTR = node();
+  const RTL = node({}, { rtl: true });
+
   it('splits the field from the buttons block, LTR (happy path)', () => {
-    const layout = spinBoxLayout({ x: 100, y: 30 }, 16);
+    const layout = spinBoxLayout(LTR, { x: 100, y: 30 }, 1);
     expect(layout.fieldRect).toEqual({ x: 0, y: 0, w: 82, h: 30 });
     expect(layout.upRect).toEqual({ x: 84, y: 0, w: 16, h: 15 });
     expect(layout.downRect).toEqual({ x: 84, y: 15, w: 16, h: 15 });
     expect(layout.fieldAndButtonsSeparatorRect).toEqual({ x: 82, y: 0, w: 2, h: 30 });
   });
 
-  it('widens the buttons block to an icon wider than buttons_width (spin_box.cpp:389)', () => {
-    expect(spinBoxLayout({ x: 100, y: 30 }, 30).fieldRect.w).toBe(100 - 30 - 2);
+  it('widens the buttons block to an icon wider than buttons_width (spin_box.cpp:391)', () => {
+    const wide = node({}, iconsOfWidth(30));
+    expect(spinBoxLayout(wide, { x: 100, y: 30 }, 1).fieldRect.w).toBe(100 - 30 - 2);
+  });
+
+  it('takes the wider of the two icons (spin_box.cpp:413-427)', () => {
+    const wideDown = node({}, { textureSlots: { up: { x: 20, y: 8 }, down: { x: 30, y: 8 } } });
+    expect(spinBoxLayout(wideDown, { x: 100, y: 30 }, 1).downRect.w).toBe(30);
+  });
+
+  it('widens the buttons to the default icon at the theme scale: 24 at 1.5', () => {
+    expect(spinBoxLayout(LTR, { x: 100, y: 30 }, 1.5).upRect.w).toBe(24);
   });
 
   it('floors the field width at 0 when the rect is narrower than the buttons block (error path)', () => {
-    expect(spinBoxLayout({ x: 10, y: 30 }, 16).fieldRect.w).toBe(0);
+    expect(spinBoxLayout(LTR, { x: 10, y: 30 }, 1).fieldRect.w).toBe(0);
   });
 
   it('truncates a fractional rect size toward zero for the buttons, matching Size2i (edge case)', () => {
-    const layout = spinBoxLayout({ x: 100.9, y: 29.9 }, 16);
+    const layout = spinBoxLayout(LTR, { x: 100.9, y: 29.9 }, 1);
     expect(layout.downRect.y + layout.downRect.h).toBe(29);
   });
 
   it('keeps the field at the fractional size, as its anchors and offsets place it (spin_box.cpp:394-395)', () => {
-    const layout = spinBoxLayout({ x: 100.5, y: 29.5 }, 16);
+    const layout = spinBoxLayout(LTR, { x: 100.5, y: 29.5 }, 1);
     expect(layout.fieldRect).toEqual({ x: 0, y: 0, w: 82.5, h: 29.5 });
   });
 
   it('mirrors the fractional field under RTL', () => {
-    expect(spinBoxLayout({ x: 100.5, y: 29.5 }, 16, true).fieldRect).toEqual({
+    expect(spinBoxLayout(RTL, { x: 100.5, y: 29.5 }, 1).fieldRect).toEqual({
       x: 18,
       y: 0,
       w: 82.5,
@@ -105,7 +114,7 @@ describe('spinBoxLayout', () => {
     // `buttons_left = is_layout_rtl() ? 0 : size.width - buttons_width` (:403) and
     // `field_and_buttons_separator_left = is_layout_rtl() ? buttons_width : size.width -
     // buttons_block_width` (:409). Same widths as the LTR case above, mirrored ends.
-    const layout = spinBoxLayout({ x: 100, y: 30 }, 16, true);
+    const layout = spinBoxLayout(RTL, { x: 100, y: 30 }, 1);
     expect(layout.upRect).toEqual({ x: 0, y: 0, w: 16, h: 15 });
     expect(layout.downRect).toEqual({ x: 0, y: 15, w: 16, h: 15 });
     expect(layout.fieldAndButtonsSeparatorRect).toEqual({ x: 16, y: 0, w: 2, h: 30 });
@@ -115,12 +124,57 @@ describe('spinBoxLayout', () => {
     // The field is the internal LineEdit's full-rect preset at offsets [0, -block]
     // (:394-395), so its own `_size_changed` mirror moves it to
     // `parent_width - x - w`, the far side of the buttons block.
-    const layout = spinBoxLayout({ x: 100, y: 30 }, 16, true);
+    const layout = spinBoxLayout(RTL, { x: 100, y: 30 }, 1);
     expect(layout.fieldRect).toEqual({ x: 18, y: 0, w: 82, h: 30 });
   });
 
   it('leaves the field rect empty and pinned to the right edge when the rect is narrower than the buttons block under RTL (error path)', () => {
-    expect(spinBoxLayout({ x: 10, y: 30 }, 16, true).fieldRect).toEqual({ x: 10, y: 0, w: 0, h: 30 });
+    expect(spinBoxLayout(RTL, { x: 10, y: 30 }, 1).fieldRect).toEqual({ x: 10, y: 0, w: 0, h: 30 });
+  });
+});
+
+describe('spinBoxLayout reads the theme constants (spin_box.cpp:382-411)', () => {
+  const SIZE = { x: 100, y: 30 };
+  const buttonsWidth = (n: SolveNode) => spinBoxLayout(n, SIZE, 1).upRect.w;
+
+  it('takes buttons_width above the icon width', () => {
+    const layout = spinBoxLayout(withConstants({ buttons_width: 32 }), SIZE, 1);
+    expect(layout.upRect).toEqual({ x: 68, y: 0, w: 32, h: 15 });
+    expect(layout.fieldRect.w).toBe(100 - 32 - 2);
+  });
+
+  it('takes the icon width over a smaller buttons_width while set_min_buttons_width_from_icons is set', () => {
+    expect(buttonsWidth(withConstants({ buttons_width: 8 }))).toBe(16);
+  });
+
+  it('takes a smaller buttons_width, 0 included, once set_min_buttons_width_from_icons is 0', () => {
+    expect(buttonsWidth(withConstants({ buttons_width: 8, set_min_buttons_width_from_icons: 0 }))).toBe(8);
+    expect(buttonsWidth(withConstants({ buttons_width: 0, set_min_buttons_width_from_icons: 0 }))).toBe(0);
+  });
+
+  it('takes the icon width for a negative buttons_width, whatever the flag says (spin_box.cpp:387)', () => {
+    expect(buttonsWidth(withConstants({ buttons_width: -5, set_min_buttons_width_from_icons: 0 }))).toBe(16);
+  });
+
+  it('takes field_and_buttons_separation as the width of the gap', () => {
+    const layout = spinBoxLayout(withConstants({ field_and_buttons_separation: 12 }), SIZE, 1);
+    expect(layout.fieldRect.w).toBe(100 - 16 - 12);
+    expect(layout.fieldAndButtonsSeparatorRect).toEqual({ x: 72, y: 0, w: 12, h: 30 });
+  });
+
+  it('puts buttons_vertical_separation between the buttons, the odd row below (spin_box.cpp:402-408)', () => {
+    const layout = spinBoxLayout(withConstants({ buttons_vertical_separation: 7 }), SIZE, 1);
+    expect(layout.upRect).toEqual({ x: 84, y: 0, w: 16, h: 11 });
+    expect(layout.upAndDownButtonsSeparatorRect).toEqual({ x: 84, y: 11, w: 16, h: 7 });
+    expect(layout.downRect).toEqual({ x: 84, y: 18, w: 16, h: 12 });
+  });
+
+  it.each([
+    [100, 30],
+    [-4, 0],
+  ])('clamps a buttons_vertical_separation of %i to %i (spin_box.cpp:402)', (separation, clamped) => {
+    const layout = spinBoxLayout(withConstants({ buttons_vertical_separation: separation }), SIZE, 1);
+    expect(layout.upAndDownButtonsSeparatorRect.h).toBe(clamped);
   });
 });
 
@@ -201,7 +255,7 @@ describe('spinBoxIconColor', () => {
 describe('spinBoxMinimumSize at a theme scale (spin_box.cpp:382-397)', () => {
   it('widens the buttons block to the scaled arrow: the same minimum as themed 24x12 arrows', () => {
     const at15 = createSolveContext(nativeTheme(1.5), measureText);
-    const themed = { ...node(), textureSlots: { up: { x: 24, y: 12 }, down: { x: 24, y: 12 } } };
+    const themed = node({}, { textureSlots: { up: { x: 24, y: 12 }, down: { x: 24, y: 12 } } });
 
     expect(spinBoxMinimumSize(node(), at15)).toEqual(spinBoxMinimumSize(themed, at15));
     expect(spinBoxMinimumSize(node(), at15).x).toBeGreaterThan(spinBoxMinimumSize(node(), ctx()).x);
@@ -221,10 +275,15 @@ describe('spinBoxMinimumSize', () => {
   });
 
   it('widens the buttons block on a themed "down" icon wider than the vendored 16 (spin_box.cpp:82-86,382-397)', () => {
-    const n = { ...node(), textureSlots: { down: { x: 40, y: 8 } } };
+    const n = node({}, { textureSlots: { down: { x: 40, y: 8 } } });
     const result = spinBoxMinimumSize(n, ctx(false));
     // blockWidth = max(18, 40+2) = 42, against the untethered 18.
     expect(result.x).toBe(8 + 42);
+  });
+
+  it('adds the buttons block of the theme constants', () => {
+    const n = withConstants({ buttons_width: 32, field_and_buttons_separation: 9 });
+    expect(spinBoxMinimumSize(n, ctx(false)).x).toBe(8 + 32 + 9);
   });
 });
 
@@ -261,7 +320,7 @@ describe('the inner LineEdit reads its items through the ancestor Theme chain', 
       resources: { externalResources: [], internalResources: [box] },
       ...overrides,
     };
-    return { ...node(), themeChain: [themeResource] };
+    return node({}, { themeChain: [themeResource] });
   }
 
   it('sizes the field from the LineEdit normal stylebox of the Theme', () => {

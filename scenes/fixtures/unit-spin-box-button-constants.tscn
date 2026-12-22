@@ -1,0 +1,164 @@
+; Each SpinBox sets one theme constant that `_compute_sizes` reads (spin_box.cpp:382-411): `buttons_width`,
+; `set_min_buttons_width_from_icons`, `field_and_buttons_separation` or `buttons_vertical_separation`, as an
+; override or through the Theme of its parent. Flat boxes mark both buttons and both separators.
+
+[gd_scene format=3]
+
+[sub_resource type="StyleBoxFlat" id="Box_up"]
+bg_color = Color(0.2, 0.35, 0.6, 1)
+
+[sub_resource type="StyleBoxFlat" id="Box_down"]
+bg_color = Color(0.2, 0.5, 0.3, 1)
+
+[sub_resource type="StyleBoxFlat" id="Box_field_separator"]
+bg_color = Color(0.7, 0.3, 0.2, 1)
+
+[sub_resource type="StyleBoxFlat" id="Box_button_separator"]
+bg_color = Color(0.8, 0.7, 0.2, 1)
+
+[sub_resource type="Theme" id="Theme_boxes"]
+SpinBox/styles/up_background = SubResource("Box_up")
+SpinBox/styles/up_background_disabled = SubResource("Box_up")
+SpinBox/styles/down_background = SubResource("Box_down")
+SpinBox/styles/down_background_disabled = SubResource("Box_down")
+SpinBox/styles/field_and_buttons_separator = SubResource("Box_field_separator")
+SpinBox/styles/up_down_buttons_separator = SubResource("Box_button_separator")
+
+[sub_resource type="Theme" id="Theme_constants"]
+SpinBox/constants/buttons_width = 40
+SpinBox/constants/field_and_buttons_separation = 9
+SpinBox/constants/buttons_vertical_separation = 6
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = SubResource("Theme_boxes")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Default" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 160.0
+offset_bottom = 61.0
+value = 5.0
+
+[node name="Width32" type="SpinBox" parent="."]
+offset_left = 200.0
+offset_top = 20.0
+offset_right = 340.0
+offset_bottom = 61.0
+theme_override_constants/buttons_width = 32
+value = 5.0
+
+[node name="Width8" type="SpinBox" parent="."]
+offset_left = 380.0
+offset_top = 20.0
+offset_right = 520.0
+offset_bottom = 61.0
+theme_override_constants/buttons_width = 8
+value = 5.0
+
+[node name="Width8NoIconMinimum" type="SpinBox" parent="."]
+offset_left = 560.0
+offset_top = 20.0
+offset_right = 700.0
+offset_bottom = 61.0
+theme_override_constants/buttons_width = 8
+theme_override_constants/set_min_buttons_width_from_icons = 0
+value = 5.0
+
+[node name="Width0NoIconMinimum" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 80.0
+offset_right = 160.0
+offset_bottom = 121.0
+theme_override_constants/buttons_width = 0
+theme_override_constants/set_min_buttons_width_from_icons = 0
+value = 5.0
+
+[node name="WidthNegative" type="SpinBox" parent="."]
+offset_left = 200.0
+offset_top = 80.0
+offset_right = 340.0
+offset_bottom = 121.0
+theme_override_constants/buttons_width = -5
+theme_override_constants/set_min_buttons_width_from_icons = 0
+value = 5.0
+
+[node name="FieldSeparation0" type="SpinBox" parent="."]
+offset_left = 380.0
+offset_top = 80.0
+offset_right = 520.0
+offset_bottom = 121.0
+theme_override_constants/field_and_buttons_separation = 0
+value = 5.0
+
+[node name="FieldSeparation12" type="SpinBox" parent="."]
+offset_left = 560.0
+offset_top = 80.0
+offset_right = 700.0
+offset_bottom = 121.0
+theme_override_constants/field_and_buttons_separation = 12
+value = 5.0
+
+[node name="VerticalSeparation8" type="SpinBox" parent="."]
+offset_left = 20.0
+offset_top = 140.0
+offset_right = 160.0
+offset_bottom = 181.0
+theme_override_constants/buttons_vertical_separation = 8
+value = 5.0
+
+[node name="VerticalSeparationClamped" type="SpinBox" parent="."]
+offset_left = 200.0
+offset_top = 140.0
+offset_right = 340.0
+offset_bottom = 181.0
+theme_override_constants/buttons_vertical_separation = 100
+value = 5.0
+
+[node name="VerticalSeparationNegative" type="SpinBox" parent="."]
+offset_left = 380.0
+offset_top = 140.0
+offset_right = 520.0
+offset_bottom = 181.0
+theme_override_constants/buttons_vertical_separation = -4
+value = 5.0
+
+[node name="RightToLeft" type="SpinBox" parent="."]
+offset_left = 452.0
+offset_top = 140.0
+offset_right = 592.0
+offset_bottom = 181.0
+layout_direction = 3
+theme_override_constants/buttons_vertical_separation = 8
+theme_override_constants/field_and_buttons_separation = 6
+theme_override_constants/buttons_width = 32
+value = 5.0
+
+[node name="Themed" type="Control" parent="."]
+offset_left = 20.0
+offset_top = 220.0
+offset_right = 320.0
+offset_bottom = 340.0
+theme = SubResource("Theme_constants")
+
+[node name="FromTheme" type="SpinBox" parent="Themed"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 160.0
+offset_bottom = 41.0
+value = 5.0
+
+[node name="MinimumWidth" type="SpinBox" parent="Themed"]
+offset_left = 0.0
+offset_top = 60.0
+offset_right = 1.0
+offset_bottom = 101.0
+value = 5.0

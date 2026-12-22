@@ -8,6 +8,8 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { canvasSubOrders, wholeKeySlot } from '../../../../r3f/canvasItemState';
 import type { ButtonProperties } from '../button/types';
+import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
+import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { LabelProperties } from '../label/types';
 import type { GraphEditProperties } from './types';
@@ -118,6 +120,17 @@ describe('the toolbar a GraphEdit builds', () => {
       item(graphEdit({ snappingDistance: 35 }), 'snapping_distance_spinbox')
     );
     expect([spin.minValue, spin.maxValue, spin.step, spin.value]).toEqual([2, 100, 1, 35]);
+  });
+
+  it("sizes the SpinBox buttons by the theme's SpinBox constants", () => {
+    const buttonsWidth = (n: SolveNode) =>
+      spinBoxLayout(item(n, 'snapping_distance_spinbox'), { x: 100, y: 30 }, THEME.scale).upRect.w;
+    const wide = {
+      ...graphEdit(),
+      themeChain: [themeResource({ constants: { SpinBox: { buttons_width: 40 } } })],
+    };
+    expect(buttonsWidth(graphEdit())).toBe(16);
+    expect(buttonsWidth(wide)).toBe(40);
   });
 });
 

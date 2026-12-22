@@ -21,7 +21,6 @@ import {
   spinBoxDownButtonState,
   spinBoxIconColor,
   spinBoxIconSize,
-  spinBoxWidestButtonIconWidth,
 } from './nativeSolver';
 import type { SpinBoxProperties } from './types';
 import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
@@ -30,10 +29,9 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 export function SpinBox({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
   const props = painterView<SpinBoxProperties>(solveNode);
 
-  const widestIconWidth = spinBoxWidestButtonIconWidth(solveNode, theme.scale);
   const layout = useMemo(
-    () => spinBoxLayout({ x: rect.w, y: rect.h }, widestIconWidth, solveNode.rtl),
-    [rect.w, rect.h, widestIconWidth, solveNode.rtl]
+    () => spinBoxLayout(solveNode, { x: rect.w, y: rect.h }, theme.scale),
+    [solveNode, rect.w, rect.h, theme.scale]
   );
 
   const resolvedValue = resolveRangeValue(props, controlLayoutOrder(solveNode));
@@ -59,8 +57,7 @@ export function SpinBox({ solveNode, tint, rect, renderOrder, theme }: NativeCon
   const upIconPos = spinBoxArrowPosition(layout.upRect, upIconSize);
   const downIconPos = spinBoxArrowPosition(layout.downRect, downIconSize);
 
-  // StyleBoxEmpty in the table's `SpinBox` styles, so each draws only under an
-  // override. `up_down_buttons_separator` has zero height (`SpinBoxLayout`) and never draws.
+  // Each is a StyleBoxEmpty in the default theme, so it draws only under a theme item of the scene.
   const upBox = requiredThemeItem(
     solveNode.styleBoxes,
     upState === 'disabled' ? 'up_background_disabled' : 'up_background'
@@ -69,10 +66,17 @@ export function SpinBox({ solveNode, tint, rect, renderOrder, theme }: NativeCon
     solveNode.styleBoxes,
     downState === 'disabled' ? 'down_background_disabled' : 'down_background'
   );
+  const buttonsSeparatorBox = requiredThemeItem(solveNode.styleBoxes, 'up_down_buttons_separator');
   const fieldSeparatorBox = requiredThemeItem(solveNode.styleBoxes, 'field_and_buttons_separator');
 
   return (
     <CanvasItemGroup>
+      <PositionedStyleBox
+        box={buttonsSeparatorBox}
+        rect={layout.upAndDownButtonsSeparatorRect}
+        tint={tint}
+        renderOrder={renderOrder}
+      />
       <PositionedStyleBox
         box={fieldSeparatorBox}
         rect={layout.fieldAndButtonsSeparatorRect}

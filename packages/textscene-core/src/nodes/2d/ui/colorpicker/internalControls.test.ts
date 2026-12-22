@@ -12,6 +12,7 @@ import { themeItemsOfType } from '../../../../r3f/controls/native/themeItems';
 import { ColorPickerColorMode, ColorPickerShape } from '../../../../godot/scene/gui';
 import type { ButtonProperties } from '../button/types';
 import type { LineEditProperties } from '../lineedit/types';
+import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { HSliderProperties } from '../hslider/types';
 import { ChannelGradientDraw } from './draws/ChannelGradientDraw';
@@ -325,6 +326,17 @@ describe("the picker's Buttons read the theme an authored Button reads", () => {
 
   it("gives a mode button the theme's Button focus colour", () => {
     expect(at(themed(), 'mode_hbc', 'mode_btn_2').colors.font_focus_color).toEqual(GREEN);
+  });
+
+  it("sizes a row's SpinBox buttons by the theme's SpinBox constants", () => {
+    const buttonsWidth = (n: SolveNode) =>
+      spinBoxLayout(at(n, 'slider_gc', 'value_0'), { x: 100, y: 30 }, THEME.scale).upRect.w;
+    const wide = {
+      ...picker(),
+      themeChain: [themeResource({ constants: { SpinBox: { buttons_width: 40 } } })],
+    };
+    expect(buttonsWidth(picker())).toBe(16);
+    expect(buttonsWidth(wide)).toBe(40);
   });
 
   it("gives a mode button, which sets no icon of its own, the theme's Button icon", () => {

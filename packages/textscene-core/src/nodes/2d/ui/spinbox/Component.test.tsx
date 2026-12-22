@@ -61,7 +61,8 @@ type Rendered = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 function solveNode(
   properties: Partial<SpinBoxProperties> = {},
-  styleBoxes: Record<string, StyleBoxFlatData> = {}
+  styleBoxes: Record<string, StyleBoxFlatData> = {},
+  constants: Record<string, number> = {}
 ): SolveNode {
   const node: TscnNode = controlNode('MySpinBox', 'SpinBox', {
     name: 'MySpinBox',
@@ -69,7 +70,7 @@ function solveNode(
     offsetBottom: RECT.h,
     ...properties,
   });
-  return withThemeItems({ ...emptySolveNode(), path: 'MySpinBox', node, styleBoxes });
+  return withThemeItems({ ...emptySolveNode(), path: 'MySpinBox', node, styleBoxes, constants });
 }
 
 function painted(spinBox: SolveNode, renderOrder = 0) {
@@ -103,6 +104,11 @@ function fillColor(mesh: THREE.Mesh) {
   throw new Error('no fill vertex found');
 }
 
+function worldBounds(mesh: THREE.Mesh): THREE.Box3 {
+  mesh.updateWorldMatrix(true, false);
+  return new THREE.Box3().setFromObject(mesh);
+}
+
 describe('<SpinBox> painter: button backgrounds', () => {
   it('draws no chrome at all absent a theme_override_styles override (StyleBoxEmpty defaults)', async () => {
     const renderer = await painted(solveNode());
@@ -119,6 +125,22 @@ describe('<SpinBox> painter: button backgrounds', () => {
     expect(findChromeMeshes(renderer.scene)).toHaveLength(1);
   });
 
+  it('draws up_down_buttons_separator over the gap of buttons_vertical_separation (spin_box.cpp:481)', async () => {
+    const styleBoxes = { up_down_buttons_separator: FAKE_STYLEBOX };
+    const renderer = await painted(solveNode({}, styleBoxes, { buttons_vertical_separation: 8 }));
+    const meshes = findChromeMeshes(renderer.scene);
+    expect(meshes).toHaveLength(1);
+    const { min, max } = worldBounds(meshes[0]!);
+    // (30 - 8) / 2 = 11 rows above the gap.
+    expect([min.x, max.x]).toEqual([124, 140]);
+    expect([max.y, min.y]).toEqual([-11, -19]);
+  });
+
+  it('draws no up_down_buttons_separator without a gap', async () => {
+    const renderer = await painted(solveNode({}, { up_down_buttons_separator: FAKE_STYLEBOX }));
+    expect(findChromeMeshes(renderer.scene)).toHaveLength(0);
+  });
+
   it('leaves the field to the internal LineEdit: no text run of its own', async () => {
     const renderer = await painted(solveNode({ value: 5, step: 1 }));
     expect(bundledRunMeshes(renderer.scene)).toHaveLength(0);
@@ -129,6 +151,12 @@ describe('<SpinBox> painter: stepper icons', () => {
   it('always draws both arrow icons', async () => {
     const renderer = await painted(solveNode());
     expect(findIconMeshes(renderer.scene)).toHaveLength(2);
+  });
+
+  it('centres the arrows in buttons as wide as buttons_width (spin_box.cpp:475)', async () => {
+    const renderer = await painted(solveNode({}, {}, { buttons_width: 32 }));
+    const lefts = findIconMeshes(renderer.scene).map((m) => worldBounds(m).min.x);
+    expect(lefts).toEqual([140 - 32 + 8, 140 - 32 + 8]);
   });
 
   it('dims the up icon once the value is at max without allow_greater', async () => {
