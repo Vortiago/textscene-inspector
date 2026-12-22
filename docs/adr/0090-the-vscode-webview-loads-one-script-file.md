@@ -37,7 +37,7 @@ webview script and the public web previewer's first paint. These budgets replace
 
 - A pull request does not raise a budget to fit its own growth. Only the repository owner raises a
   budget, as a change to `budgets.mjs` alone, at most once per milestone.
-- Each pull request that changes more than documents gets a "Bundle size" comment
+- Each pull request whose CI run builds the bundles gets a "Bundle size" comment
   (`.github/workflows/bundle-size-comment.yml`) with the bytes each bundle adds against its base,
   the budget and the headroom. The base's measures come from
   `.github/workflows/bundle-size-base.yml`, which runs on each push to `main`. When the base commit

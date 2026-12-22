@@ -6,6 +6,9 @@ import { trackedFiles } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { changeScope as scopeOf, EVERY_JOB } from './changeScope.mjs';
 import { isDocument } from './docScope.mjs';
+import { reachesGodotTests } from './godotRefScope.mjs';
+import { isSweepInput } from './materialScope.mjs';
+import { rendersGoldens } from './visualScope.mjs';
 
 const DOCUMENT = 'docs/development.md';
 const RENDERER = 'packages/textscene-core/src/r3f/TscnCanvas.tsx';
@@ -69,11 +72,14 @@ describe('changeScope', () => {
     }
   );
 
-  it('needs no golden run and no Godot run for any document of the repository', () => {
-    const documents = trackedFiles().filter(isDocument);
-    expect(documents.length).toBeGreaterThan(1000);
-    expect(changeScope('pull_request', documents)).toMatchObject({ visual: false, 'godot-ref': false });
-  });
+  it.each([rendersGoldens, reachesGodotTests, isSweepInput])(
+    'leaves out no job that reads a document of the repository: $name',
+    (isInput) => {
+      const documents = trackedFiles().filter(isDocument);
+      expect(documents.length).toBeGreaterThan(1000);
+      expect(documents.filter(isInput)).toEqual([]);
+    }
+  );
 });
 
 describe('the script', () => {

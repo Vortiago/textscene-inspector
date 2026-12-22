@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import prettierConfig from '../../prettier.config.mjs';
-import { git, mergeBaseWithMain, readAt } from '../githooks/changes.mjs';
+import { git, mergeBaseWithMain, readAt, trackedFiles } from '../githooks/changes.mjs';
 import { addedLines, PLAIN_DIFF } from '../gitDiff.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { fileFindings } from './fileFindings.mjs';
@@ -94,9 +94,8 @@ function commitsBetween(bases, head) {
 
 /** A tracked file deleted in the working tree has no text to read. */
 function everyFile() {
-  const tracked = git('-c', 'core.quotePath=false', 'ls-files').split('\n');
   return {
-    files: wholeFiles(tracked.filter((path) => existsSync(join(REPO_ROOT, path)))),
+    files: wholeFiles(trackedFiles().filter((path) => existsSync(join(REPO_ROOT, path)))),
     read: readFromDisk,
   };
 }

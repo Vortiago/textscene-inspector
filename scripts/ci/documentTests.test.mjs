@@ -20,9 +20,18 @@ describe('documentTests', () => {
     ['a folder that holds code too', "walk('packages/core/src')"],
     ['a file that is no document', "read('packages/core/src/index.ts')"],
     ['a folder of the same name inside another', "readdirSync('scenes/docs/adr')"],
-    ['a file beside its reader', "read('notes.md')"],
   ])('leaves out a test that names %s', (_, source) => {
     expect(testsOf({ 'scripts/a.test.mjs': source })).toEqual([]);
+  });
+
+  it('picks a test that names a document beside itself, but not through a module that does', () => {
+    expect(
+      testsOf({
+        'packages/core/src/line2d/sheet.test.ts': "read(join(HERE, 'comparison.md'));",
+        'packages/core/src/line2d/solver.ts': '// The rows are in `solver.md`.',
+        'packages/core/src/line2d/solver.test.ts': "import { solve } from './solver';",
+      })
+    ).toEqual(['packages/core/src/line2d/sheet.test.ts']);
   });
 
   it('picks each test that reaches a module with the name through its imports', () => {

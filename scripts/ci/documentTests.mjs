@@ -17,6 +17,12 @@ const MODULE_LITERAL = /['"`]([\w./-]+\.(?:m?[jt]s|tsx))['"`]/g;
 /** By its form and not from the tree, so a test that names a deleted document counts too. */
 const isDocumentPath = (path) => isDocument(path) || /^docs(?:\/|$)/.test(path);
 
+/** Whether the module at `path` names a document. A test also names one beside it by its bare name. */
+function namesDocument(path, source) {
+  const beside = (name) => isTestSuite(path) && isDocument(posix.join(posix.dirname(path), name));
+  return [...source.matchAll(PATH_LITERAL)].some(([, name]) => isDocumentPath(name) || beside(name));
+}
+
 /** The modules of `sources` that the module at `path` imports. A test also runs the modules it names. */
 function modulesOf(sources, path) {
   const source = sources.get(path);
@@ -44,9 +50,7 @@ function usersIn(sources) {
  * @param {Map<string, string>} sources - the text of each code file, by its path.
  */
 export function documentTests(sources) {
-  const namesDocument = (source) =>
-    [...source.matchAll(PATH_LITERAL)].some(([, path]) => isDocumentPath(path));
-  const readers = new Set([...sources.keys()].filter((path) => namesDocument(sources.get(path))));
+  const readers = new Set([...sources.keys()].filter((path) => namesDocument(path, sources.get(path))));
   const users = usersIn(sources);
   // A set visits what a pass over it adds, so this walks up to every user once.
   for (const reader of readers) for (const user of users.get(reader) ?? []) readers.add(user);

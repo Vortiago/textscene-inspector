@@ -28,7 +28,11 @@ export function git(...args) {
   }).trim();
 }
 
-/** The repo-relative path of each file git tracks. */
+/**
+ * The repo-relative path of each file git tracks.
+ *
+ * @canonical The files git tracks
+ */
 export function trackedFiles() {
   return git('-C', REPO_ROOT, 'ls-files', '-z').split('\0').filter(Boolean);
 }
