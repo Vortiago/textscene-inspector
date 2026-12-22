@@ -10,12 +10,11 @@ import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlace
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { mayDrawStyleBox, StyleBoxQuad } from './StyleBoxQuad';
 import { flatStyleBox } from './styleBoxFlat';
-import { neutralStyleBox } from '../../../resources/styles/stylebox/decode';
 import { canvasColorSpaceOf, CanvasColorSpaceProvider } from '../../canvasColorSpace';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter } from '../../../godot/scene/canvasItem';
 import type { StyleBoxFlatData } from './styleBoxFlat';
-import type { StyleBoxLineBox, StyleBoxTextureBox } from './parseStyleBox';
+import { styleBoxEmptyBox, type StyleBoxLineBox, type StyleBoxTextureBox } from './parseStyleBox';
 import { sRGBChannelToLinear } from '../../../utils/colorSpace';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -436,7 +435,7 @@ describe('<StyleBoxQuad>', () => {
 
 describe('mayDrawStyleBox', () => {
   it('is false for an empty box, which draws nothing', () => {
-    expect(mayDrawStyleBox(neutralStyleBox(ZERO_SIDES))).toBe(false);
+    expect(mayDrawStyleBox(styleBoxEmptyBox(ZERO_SIDES))).toBe(false);
   });
 
   it('is true for a filled flat box', () => {

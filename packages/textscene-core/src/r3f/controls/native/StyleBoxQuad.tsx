@@ -14,7 +14,13 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { styleBoxFlatGeometry } from './styleBoxFlatGeometry';
 import { isDrawn, type StyleBoxFlatData } from './styleBoxFlat';
-import type { ResolvedStyleBox, StyleBoxLineBox, StyleBoxTextureBox } from './parseStyleBox';
+import {
+  isStyleBoxLine,
+  isStyleBoxTexture,
+  type ResolvedStyleBox,
+  type StyleBoxLineBox,
+  type StyleBoxTextureBox,
+} from './parseStyleBox';
 import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
 import type { StyleBoxTextureData } from '../../../resources/styles/stylebox/texture';
 import { styleBoxLineDrawRect } from './styleBoxLineGeometry';
@@ -59,13 +65,13 @@ interface StyleBoxQuadProps {
   renderOrder: number;
 }
 
-function styleBoxKindOf(box: ResolvedStyleBox): 'flat' | 'line' | 'texture' {
+function styleBoxKindOf(box: ResolvedStyleBox): 'flat' | 'empty' | 'line' | 'texture' {
   return 'styleBoxKind' in box ? box.styleBoxKind : 'flat';
 }
 
 /** Whether `<StyleBoxQuad>` can draw `box`: a line or texture box may, an empty or clear flat box never does. */
 export function mayDrawStyleBox(box: ResolvedStyleBox): boolean {
-  return styleBoxKindOf(box) !== 'flat' || isDrawn(box);
+  return isStyleBoxLine(box) || isStyleBoxTexture(box) || isDrawn(box);
 }
 
 /**

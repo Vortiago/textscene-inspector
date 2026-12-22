@@ -24,7 +24,8 @@ import {
 } from './minimap';
 import type { GraphEditProperties } from './types';
 import { flatStyleBox } from '../../../../r3f/controls/native/styleBoxFlat';
-import type { StyleBoxTextureBox } from '../../../../r3f/controls/native/parseStyleBox';
+import type { ResolvedStyleBox, StyleBoxTextureBox } from '../../../../r3f/controls/native/parseStyleBox';
+import { decodeStyleBox } from '../../../../resources/styles/stylebox/decode';
 
 function props(p: Partial<GraphEditProperties> = {}): GraphEditProperties {
   return { name: 'G', connections: [], ...p } as GraphEditProperties;
@@ -206,25 +207,29 @@ describe('graphEditElements', () => {
 describe('graphEditElements minimap fill (graph_edit.cpp:1834-1840,1860-1864)', () => {
   const RED = { r: 1, g: 0, b: 0, a: 1 };
   const GREEN = { r: 0, g: 1, b: 0, a: 1 };
+  const EMPTY = decodeStyleBox('StyleBoxEmpty', {})!;
   const rects: ReadonlyMap<string, Rect2> = new Map([['A', { x: 0, y: 0, w: 120, h: 64 }]]);
 
-  function graphNodeWithPanels(selected: boolean, panel: SolveNode['styleBoxes'][string]): SolveNode {
+  function graphWith(
+    type: 'GraphNode' | 'GraphFrame',
+    properties: Record<string, unknown>,
+    styleBoxes: Record<string, ResolvedStyleBox>
+  ): SolveNode {
     const themed = withThemeItems({
       ...emptySolveNode(),
       path: 'A',
-      node: controlNode('A', 'GraphNode', { name: 'A', positionOffset: { x: 0, y: 0 }, selected }),
+      node: controlNode('A', type, { name: 'A', positionOffset: { x: 0, y: 0 }, ...properties }),
     });
-    const node = {
-      ...themed,
-      styleBoxes: { ...themed.styleBoxes, panel, panel_selected: flatStyleBox(GREEN) },
-    };
     return {
       ...emptySolveNode(),
       path: 'G',
       node: controlNode('G', 'GraphEdit', { name: 'G', connections: [] }),
-      children: [node],
+      children: [{ ...themed, styleBoxes: { ...themed.styleBoxes, ...styleBoxes } }],
     };
   }
+
+  const graphNodeWithPanels = (selected: boolean, panel: ResolvedStyleBox) =>
+    graphWith('GraphNode', { selected }, { panel, panel_selected: flatStyleBox(GREEN) });
 
   function fillOf(graphEdit: SolveNode) {
     return graphEditElements(graphEdit, rects, 1, { x: 400, y: 320 }).minimapElements[0]!.bgColor;
@@ -238,6 +243,22 @@ describe('graphEditElements minimap fill (graph_edit.cpp:1834-1840,1860-1864)', 
   it("keeps the minimap's own node fill under a panel that is not a StyleBoxFlat", () => {
     const texture = { ...flatStyleBox(RED), styleBoxKind: 'texture' } as StyleBoxTextureBox;
     expect(fillOf(graphNodeWithPanels(false, texture))).toBeNull();
+  });
+
+  it("keeps the minimap's own node fill under a StyleBoxEmpty panel, selected or not", () => {
+    expect(fillOf(graphNodeWithPanels(false, EMPTY))).toBeNull();
+    expect(fillOf(graphWith('GraphNode', { selected: true }, { panel_selected: EMPTY }))).toBeNull();
+  });
+
+  it('keeps it for a frame too, whose tint colours a StyleBoxFlat panel only', () => {
+    const tinted = { tintColorEnabled: true, tintColor: GREEN };
+    expect(fillOf(graphWith('GraphFrame', tinted, { panel: flatStyleBox(RED) }))).toEqual(GREEN);
+    expect(fillOf(graphWith('GraphFrame', tinted, { panel: EMPTY }))).toBeNull();
+  });
+
+  it('gives a clear StyleBoxFlat panel its clear fill', () => {
+    const clear = { r: 1, g: 0, b: 0, a: 0 };
+    expect(fillOf(graphNodeWithPanels(false, flatStyleBox(clear)))).toEqual(clear);
   });
 });
 
