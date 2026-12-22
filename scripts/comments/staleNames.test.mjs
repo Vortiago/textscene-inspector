@@ -66,10 +66,12 @@ describe('staleNameFindings', () => {
     expect(staleNameFindings('file.mjs', 'function draw(frameCount) {}\n', head)).toEqual([]);
   });
 
-  it('passes the field that a tag of a parameter declares', () => {
-    const head =
-      '/**\n * @param {object} options\n * @param {number} options.frameCount - `frameCount` starts at 1.\n */\n' +
-      'const draw = (options) => send(options);\n';
+  it.each([
+    ['@param {object} options', '@param {number} options.frameCount'],
+    ['@typedef {object} Frame', '@property {object} stats', '@property {number} stats.frameCount'],
+  ])('passes the field that a dotted tag declares below %s', (...tags) => {
+    const lines = tags.map((tag) => ` * ${tag}\n`).join('');
+    const head = `/**\n${lines} */\n\n// \`frameCount\` starts at 1.\nconst draw = (options) => send(options);\n`;
     expect(staleNamesIn(head, 'function draw({ frameCount }) {}\n')).toEqual([]);
   });
 
@@ -93,7 +95,8 @@ describe('staleNameFindings', () => {
 
   it.each([
     ...['scripts/paintScene.mjs', 'paintScene.test.ts', '@textscene/core/src/paintScene.tsx'],
-    ...['res://paintScene.tres', 'paintScene.gd', 'scene/paintScene.cpp', 'paintScene.yml'],
+    ...['res://paintScene.tres', 'paintScene.gd', 'scene/paintScene.cpp', 'scene/paintScene.h'],
+    ...['paintScene.yml'],
   ])('passes the path %s in a comment, which names a file', (path) => {
     const head = `// Draws in the order of ${path}.\nfunction draw(scene) {\n  return render(scene);\n}\n`;
     expect(staleNamesIn(head)).toEqual([]);

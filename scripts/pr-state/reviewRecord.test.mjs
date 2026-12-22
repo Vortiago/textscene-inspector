@@ -50,12 +50,12 @@ describe('reviewRecord', () => {
     ]);
   });
 
-  it('gives the nits of the present text that have no row, and none of a text before it', () => {
+  it('gives the nits that have no row, also after a commit changed their file', () => {
     const log = logOf(A, [nit('A typo.'), nit('A long name.')]);
     const rows = [`| ${localFindings(log)[0].ref} | A typo. | text | fixed | 46cbf032 |`];
     const { nitsWithNoRow } = recordOf({ rows, log });
     expect(nitsWithNoRow.map(({ summary }) => summary)).toEqual(['A long name.']);
-    expect(recordOf({ log: logOf(OLD_A, [nit('A typo.')]) }).nitsWithNoRow).toEqual([]);
+    expect(recordOf({ log: logOf(OLD_A, [nit('A typo.')]) }).nitsWithNoRow).toHaveLength(1);
   });
 });
 

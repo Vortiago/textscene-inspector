@@ -53,28 +53,30 @@ export function reviewArguments(workflow, branch) {
 }
 
 /** A second look at a whole file always finds something new, so the review of a fix reads the fix alone. */
-const fixScope = (branchBase) => [
-  `These changes fix a branch that starts at ${branchBase}, and earlier reviews read the rest of the branch.`,
-  'Report what these changes break or leave half fixed.',
-  `Call a fault pre-existing only when ${branchBase} has it too.`,
+const fixScope = (base) => [
+  'Of a fix, report what it breaks or leaves half fixed: an earlier review read the rest of the file.',
+  `Call a fault pre-existing only when ${base} has it too.`,
   '',
 ];
 
 /**
- * What one review session reads: the skill's command, then the files of its group.
+ * What one review session reads: the skill's command, then the diff of each file of its group.
  *
- * @param {{ base: string, head: string, files: string[], branchBase: string }} range - from the base of the
- *   branch, or from the commit that the last review of the files read.
+ * @param {{ base: string, head: string, files: { path: string, from: string }[] }} change - `from` is the base,
+ *   or the commit of the file's last review.
  */
-export function reviewPrompt({ base, head, files, branchBase }) {
+export function reviewPrompt({ base, head, files }) {
+  const isFix = ({ from }) => from !== base;
   return [
     `/code-review high --include-nits --max-findings all ${base}...${head}`,
     '',
-    'Review only the changes of these files. Other sessions review the other files of the change:',
+    'Review only these diffs. Other sessions review the other files of the change:',
     '',
-    ...files.map((file) => `- ${file}`),
+    ...files.map(
+      (file) => `- \`git diff ${file.from} ${head} -- ${file.path}\`${isFix(file) ? ', a fix' : ''}`
+    ),
     '',
-    ...(base === branchBase ? [] : fixScope(branchBase)),
+    ...(files.some(isFix) ? fixScope(base) : []),
     // A nit past the limit of five comes back in the next review, as one more round.
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
@@ -130,7 +132,7 @@ function parseAnswer(text) {
 }
 
 /** The answer does not say whether the session tried a refused read of the bar again. */
-const READS_THE_BAR = /\bfetch\b[^&|;]*refs\/code-review\/|\bshow\b[^&|;]*:REVIEW\.md/;
+const READS_THE_BAR = /\bfetch\b[^&|;\n]*refs\/code-review\/|\bshow\b[^&|;\n]*:REVIEW\.md/;
 
 /**
  * The findings of a completed review. Another review throws, so that it never reads as a clean one.
@@ -173,10 +175,9 @@ const repositoryPath = (file) => relative(REPO_ROOT, resolve(REPO_ROOT, file)).s
 /** REVIEW.md writes a severity as `🟣 **Pre-existing**`, and the skill as `pre_existing`. */
 const severityOf = ({ severity }) =>
   String(severity)
-    .replace(/[^\w -]/g, '')
-    .trim()
     .toLowerCase()
-    .replace(/[- ]/g, '_');
+    .match(/[a-z]+/g)
+    ?.join('_');
 
 function findingOf(reported) {
   const { file, line, summary, failure_scenario: scenario } = reported;

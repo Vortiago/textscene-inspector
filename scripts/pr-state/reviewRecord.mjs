@@ -1,4 +1,4 @@
-import { presentFindings, unreviewedFiles } from '../review-local/reviewLog.mjs';
+import { findingsOnFiles, unreviewedFiles } from '../review-local/reviewLog.mjs';
 import { isRefOfBranch } from './prState.mjs';
 import { section } from './section.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
@@ -17,7 +17,7 @@ export function reviewRecord({ tables, githubFindings, log, files, facts }) {
   const refsWithRow = new Set(tables.findings.rows.map(({ ref }) => ref));
   return {
     unreviewed: unreviewedFiles(log, files).map(({ path }) => path),
-    nitsWithNoRow: presentFindings(log, files).filter(
+    nitsWithNoRow: findingsOnFiles(log, files).filter(
       ({ ref, needsRow }) => !needsRow && !refsWithRow.has(ref)
     ),
     repeated: repeatedKinds(tables),

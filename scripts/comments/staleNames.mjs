@@ -8,9 +8,9 @@ const BARE_NAME = /(?<![\w$`.'"-])(?:[a-z]+[A-Z][\w$]*|[A-Z][a-z\d]+[A-Z][\w$]*)
 const REJECTED_NAME = /\bnot `([A-Za-z_$][\w$]*)/g;
 /** The path of a JSDoc type names a file, and the type itself comes before or after it. */
 const TYPE_PATH = /\bimport\((['"])[^'"]*\1\)|@import\b[^'"]*(['"])[^'"]*\2/g;
-/** A path or a file name in a sentence. The extension tells it from a field and from `a/b`. */
+/** A path or a file name in a sentence, by its extension. With no folder before it, `h` is a height. */
 const FILE_PATH =
-  /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|ya?ml|md|html|css|gd|gdshader(?:inc)?|tscn|tres|cpp|glsl|py|png|svg|glb|gltf)\b(?!\()/g;
+  /[\w@./-]*\w\.(?:[cm]?[jt]sx?|json|ya?ml|md|html|css|gd|gdshader(?:inc)?|tscn|tres|cpp|(?<=\/[\w.-]*)h|glsl|py|png|svg|glb|gltf)\b(?!\()/g;
 const WORD = /[A-Za-z_$][\w$]*/g;
 
 /** Calls `visit` with `node` and with each node below it. */
@@ -28,11 +28,13 @@ const isImportedName = (node) => ts.isImportSpecifier(node.parent);
 const isCallbackParameter = (node) =>
   ts.isJSDocParameterTag(node.parent) && node.parent.name === node && ts.isJSDocSignature(node.parent.parent);
 
-/** The `frameCount` of `@param {number} options.frameCount`. */
-const isParameterField = (node) =>
-  ts.isQualifiedName(node.parent) && node.parent.right === node && ts.isJSDocParameterTag(node.parent.parent);
+/** The `frameCount` of `@param {number} options.frameCount`, and of the same `@property`. */
+const isDottedField = (node) =>
+  ts.isQualifiedName(node.parent) &&
+  node.parent.right === node &&
+  ts.isJSDocPropertyLikeTag(node.parent.parent);
 
-const JSDOC_NAMES = [isDeclaredName, isImportedName, isCallbackParameter, isParameterField];
+const JSDOC_NAMES = [isDeclaredName, isImportedName, isCallbackParameter, isDottedField];
 
 /** The names that JSDoc declares or imports. */
 function jsDocNames(sourceFile) {

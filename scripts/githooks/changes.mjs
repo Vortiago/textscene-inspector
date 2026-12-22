@@ -50,6 +50,7 @@ function succeeds(run, ...args) {
     run(...args);
     return true;
   } catch {
+    // Git ends with 1 for a plain no, and with 128 for a commit that this clone does not hold.
     return false;
   }
 }

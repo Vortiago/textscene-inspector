@@ -21,9 +21,9 @@ export function resultOf(answer) {
 function reasonIn(answer) {
   try {
     return failureReason(resultOf(JSON.parse(answer)));
-  } catch {
-    // A session that fails before its review writes plain words, or no result.
-    return answer.slice(0, 300);
+  } catch (error) {
+    // A session that fails before its review writes plain words.
+    return error instanceof SyntaxError ? answer.slice(0, 300) : error.message;
   }
 }
 

@@ -31,26 +31,23 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
 /** The content of a file before and after an edit, by git's hashes. */
 const contentsOf = ({ edit }) => edit.split('..');
 
-/** The reviews that lead from the content before the change, each from what an earlier one read. */
-function chainOf(log, { path, edit }) {
-  const [before] = contentsOf({ edit });
-  const read = new Set([before]);
-  return log.flatMap((review) => {
-    const [from, to] = review.files.filter((file) => file.path === path).flatMap(contentsOf);
-    if (!read.has(from)) return [];
-    read.add(to);
-    return [{ review, content: to }];
-  });
-}
-
 /**
- * The last review of a file, which the review of the next fix starts from.
+ * The reviews that lead from the content before the change of a file, each from what an earlier one read.
  *
  * @param {Review[]} log
  * @param {ReadFile} file
- * @returns {Review | undefined}
  */
-export const lastReviewOf = (log, file) => chainOf(log, file).at(-1)?.review;
+export function reviewsOf(log, { path, edit }) {
+  const [before] = contentsOf({ edit });
+  const read = new Set([before]);
+  return log.filter((review) => {
+    const [from, to] = review.files.filter((file) => file.path === path).flatMap(contentsOf);
+    return read.has(from) && read.add(to);
+  });
+}
+
+const isReadBy = (review, { path, edit }) =>
+  review.files.some((file) => file.path === path && contentsOf(file)[1] === contentsOf({ edit })[1]);
 
 /**
  * The files of `files` whose present content no chain of finished reviews reaches.
@@ -61,7 +58,7 @@ export const lastReviewOf = (log, file) => chainOf(log, file).at(-1)?.review;
  * @param {File[]} files
  */
 export const unreviewedFiles = (log, files) =>
-  files.filter((file) => !chainOf(log, file).some(({ content }) => content === contentsOf(file)[1]));
+  files.filter((file) => !reviewsOf(log, file).some((review) => isReadBy(review, file)));
 
 /** Not the place in the log: after a lost log that place names another finding, and an old row answers it. */
 const contentHash = ({ path, line, summary }) =>
@@ -115,17 +112,18 @@ const findingsOf = (review) =>
 export const localFindings = (log) => log.flatMap(findingsOf);
 
 /**
- * The findings of the reviews that read the present text of `files`.
+ * The findings on `files` of the reviews of their change, also those that a later commit may have closed.
  *
- * @canonical The local review findings on the present text of a change
+ * @canonical The local review findings on the files of a change
  * @param {Review[]} log
  * @param {ReadFile[]} files
  */
-export function presentFindings(log, files) {
-  const presentContents = new Map(files.map((file) => [file.path, contentsOf(file)[1]]));
-  const isPresent = (review, { path }) =>
-    review.files.some((read) => read.path === path && contentsOf(read)[1] === presentContents.get(path));
+export function findingsOnFiles(log, files) {
+  const reviewsByPath = new Map(files.map((file) => [file.path, new Set(reviewsOf(log, file))]));
   return log.flatMap((review) =>
-    findingsOf({ ...review, findings: review.findings.filter((finding) => isPresent(review, finding)) })
+    findingsOf({
+      ...review,
+      findings: review.findings.filter(({ path }) => reviewsByPath.get(path)?.has(review)),
+    })
   );
 }

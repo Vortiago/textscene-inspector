@@ -76,9 +76,9 @@ finding and a duplicate are no fault of their own.
 | merge rule | `packages/a/src/run.test.ts > the merge rule` |
 ```
 
-The check is a suite with at least one passed case for each fixed fault of its kind. The pull request
-adds or extends it after the last fault that it did not find, a duplicate included. For a lint rule or a script, name its test.
-A named test that fails is a fault of the state file, whatever row names it.
+The check is a suite with at least one passed case for each fixed fault of its kind. The pull request adds
+or extends it after the last fault that it did not find, a duplicate included. For a lint rule or a
+script, name its test. A named test that fails is a fault of the state file, whatever row names it.
 
 ## The local review
 
@@ -86,12 +86,14 @@ A named test that fails is a fault of the state file, whatever row names it.
 the effort of `.github/workflows/claude-review.yml`. A session has the read-only git and file tools of
 that workflow, and the one fetch that brings it `REVIEW.md`. It writes nothing on GitHub. The command logs
 each finished group in `.review-local/`, with git's hashes of each file before and after the change.
-`pr:state` fails while a changed text file
-that REVIEW.md covers has no finished review of its present text. Run `pnpm review:local` after the last
-commit, before you ask for a Claude or a Codex review.
+`pr:state` fails while a changed text file that REVIEW.md covers has no finished review of its present
+text. Run `pnpm review:local` after the last commit, before you ask for a Claude or a Codex review.
 
-The first review of a file reads its whole change. After a fix, the next run reads only what changed in the
-file since its last review, and asks what the fix breaks or leaves half done. A second review of a whole
-file finds something new each time in code that the fix did not touch, so it never ends. A fix is a new
-commit: after an amend or a rebase the run reads the whole change again. You are done when each important and each pre-existing finding is fixed, declined with its
-proof or filed, and no file waits for a review. A nit needs no fix.
+The first review of a file reads its whole change. After a fix, the next run reads only what changed in
+the file since its last review, and asks what the fix breaks or leaves half fixed. A second review of a
+whole file finds something new each time in code that the fix did not touch, so it never ends. A fix is a
+new commit: after an amend the run reads from the last review that the branch still holds. When main
+changes the file too, a merge of main starts its review again. The command first prints the important and
+the pre-existing findings of earlier reviews, since a fix can close one of them alone. You are done when
+each important and each pre-existing finding is fixed, declined with its proof or filed, and no file waits
+for a review. A nit needs no fix.

@@ -51,33 +51,35 @@ describe('reviewArguments', () => {
 });
 
 describe('reviewPrompt', () => {
-  const promptFor = (files) => reviewPrompt({ base: 'b1', head: 'h1', files, branchBase: 'b1' });
+  const promptFor = (...files) => reviewPrompt({ base: 'b1', head: 'h1', files });
+  const NEW = { path: 'a/one.ts', from: 'b1' };
+  const FIX = { path: 'b/two.ts', from: 'r1' };
 
   it('asks for the level of the GitHub review', () => {
-    const [level] = /\/code-review \w+/.exec(promptFor([]));
+    const [level] = /\/code-review \w+/.exec(promptFor(NEW));
     expect(workflow).toContain(`prompt: '${level} --comment`);
   });
 
   it('asks for the small findings too, over the files of one group', () => {
-    const prompt = promptFor(['a/one.ts', 'b/two.ts']);
+    const prompt = promptFor(NEW, { path: 'c/three.ts', from: 'b1' });
     expect(prompt.split('\n')[0]).toBe('/code-review high --include-nits --max-findings all b1...h1');
-    expect(prompt).toContain('- a/one.ts\n- b/two.ts');
+    expect(prompt).toContain('- `git diff b1 h1 -- a/one.ts`\n- `git diff b1 h1 -- c/three.ts`\n');
+    expect(prompt).not.toContain('fix');
   });
 
   it('asks of a fix what it breaks, and names the base that a pre-existing fault stands on', () => {
-    const prompt = reviewPrompt({ base: 'r1', head: 'h1', files: ['a.ts'], branchBase: 'b1' });
-    expect(prompt).toContain('r1...h1');
-    expect(prompt).toContain('Report what these changes break or leave half fixed');
+    const prompt = promptFor(NEW, FIX);
+    expect(prompt).toContain('- `git diff b1 h1 -- a/one.ts`\n- `git diff r1 h1 -- b/two.ts`, a fix\n');
+    expect(prompt).toContain('Of a fix, report what it breaks or leaves half fixed');
     expect(prompt).toContain('only when b1 has it too');
-    expect(promptFor(['a.ts'])).not.toContain('half fixed');
   });
 
   it('asks for the block that the answer is read from', () => {
-    expect(promptFor([])).toContain('```json');
+    expect(promptFor(NEW)).toContain('```json');
   });
 
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
-    expect(promptFor(['a.ts'])).toContain('Report every nit and every pre-existing fault');
+    expect(promptFor(NEW)).toContain('Report every nit and every pre-existing fault');
   });
 });
 
@@ -153,6 +155,7 @@ describe('parseReviewAnswer', () => {
     ['Important', 'important'],
     ['Pre-existing', 'pre_existing'],
     ['🟣 **Pre-existing**', 'pre_existing'],
+    ['_Nit_', 'nit'],
   ])('reads the severity %s as REVIEW.md writes it', (severity, read) => {
     const result = report([{ ...reported, severity }]);
     expect(parseReviewAnswer(answer({ result }))[0].severity).toBe(read);

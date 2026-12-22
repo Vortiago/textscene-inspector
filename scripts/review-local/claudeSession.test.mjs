@@ -33,6 +33,13 @@ describe('answerOf', () => {
     await expect(sessionOf(script)).rejects.toThrow('claude ended with 1: too many turns');
   });
 
+  it('names the messages of a failed verbose session that holds no result', async () => {
+    const script = `console.log('[{"type":"system"},{"type":"assistant"}]'); process.exitCode = 1`;
+    await expect(sessionOf(script)).rejects.toThrow(
+      'claude ended with 1: expected a message with the result, found system, assistant'
+    );
+  });
+
   it('says that a session passed its limit', async () => {
     await expect(sessionOf('setInterval(() => {}, 1000)', { limitMs: 100 })).rejects.toThrow(
       'claude passed its limit of 0.1 seconds'

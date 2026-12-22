@@ -193,6 +193,7 @@ describe('a declined finding', () => {
     ['a measurement', '`pnpm ref:diff scenes/a.tscn`: 0 px over 2/255'],
     ['a work budget', '`pnpm test:perf --scene glow`: 12 draws before and after'],
     ['a number with its unit', '`pnpm perf:record glow`: 1.1ms, and 2.4ms before'],
+    ['a number with a sign', '`pnpm perf:record glow`: -12.3% of the time before'],
     ['an option of pnpm before the script', '`pnpm -s run ref:diff scenes/a.tscn`: 0 px over 2/255'],
   ])('passes with %s', (_, proof) => {
     expect(faultsOfRow(`declined | ${proof}`)).toEqual([]);

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  lastReviewOf,
-  localFindings,
-  lostFindingOf,
-  presentFindings,
-  unreviewedFiles,
-} from './reviewLog.mjs';
+import { findingsOnFiles, localFindings, lostFindingOf, reviewsOf, unreviewedFiles } from './reviewLog.mjs';
 
 const ONE = { path: 'a/one.ts', edit: '1..2' };
 const TWO = { path: 'b/two.ts', edit: '1..2' };
@@ -56,16 +50,17 @@ describe('unreviewedFiles', () => {
   });
 });
 
-describe('lastReviewOf', () => {
+describe('reviewsOf', () => {
   const fix = review({ commit: '46cbf032', files: [{ ...ONE, edit: '2..3' }] });
 
-  it('gives the last review whose text the next fix starts from', () => {
-    expect(lastReviewOf([review(), fix, review({ files: [TWO] })], { ...ONE, edit: '1..4' })).toBe(fix);
+  it('gives the review of the first text, then the one of each fix', () => {
+    const log = [review(), fix, review({ files: [TWO] })];
+    expect(reviewsOf(log, { ...ONE, edit: '1..4' })).toEqual([review(), fix]);
   });
 
   it('gives none for a file with no review, or with another text before the change', () => {
-    expect(lastReviewOf([review()], TWO)).toBeUndefined();
-    expect(lastReviewOf([review(), fix], { ...ONE, edit: '0..4' })).toBeUndefined();
+    expect(reviewsOf([review()], TWO)).toEqual([]);
+    expect(reviewsOf([review(), fix], { ...ONE, edit: '0..4' })).toEqual([]);
   });
 });
 
@@ -114,26 +109,31 @@ describe('localFindings', () => {
   });
 });
 
-describe('presentFindings', () => {
-  const summariesOf = (log, files) => presentFindings(log, files).map(({ summary }) => summary);
+describe('findingsOnFiles', () => {
+  const summariesOf = (log, files) => findingsOnFiles(log, files).map(({ summary }) => summary);
+  const FIXED = { ...ONE, edit: '1..3' };
 
-  it('gives the findings on files whose text the review read, and none on a file that changed since', () => {
-    const log = [
-      review({
-        files: [ONE, TWO],
-        findings: [finding(), finding({ path: 'b/two.ts', summary: 'It leaks.' })],
-      }),
-    ];
-    expect(summariesOf(log, [{ ...ONE, edit: '1..3' }, TWO])).toEqual(['It leaks.']);
+  it('gives the findings of the first review and of the review of each fix', () => {
+    const fix = review({ files: [{ ...ONE, edit: '2..3' }], findings: [finding({ summary: 'It leaks.' })] });
+    expect(summariesOf([review(), fix], [FIXED])).toEqual(['It counts twice.', 'It leaks.']);
   });
 
-  it('gives the findings of the review that read the last fix', () => {
-    const fix = review({ files: [{ ...ONE, edit: '2..3' }], findings: [finding({ summary: 'It leaks.' })] });
-    expect(summariesOf([review(), fix], [{ ...ONE, edit: '1..3' }])).toEqual(['It leaks.']);
+  it('keeps the findings on a file that a commit changed since: a fix can close one of them alone', () => {
+    expect(summariesOf([review()], [FIXED])).toEqual(['It counts twice.']);
+  });
+
+  it('gives none of a review with another base', () => {
+    expect(summariesOf([review({ files: [{ ...ONE, edit: '0..2' }] })], [ONE])).toEqual([]);
   });
 
   it('gives none on a file outside the change (edge case)', () => {
-    expect(summariesOf([review({ findings: [finding({ path: 'a/caller.ts' })] })], [ONE])).toEqual([]);
+    const log = [
+      review({
+        files: [ONE, TWO],
+        findings: [finding({ path: 'b/two.ts' }), finding({ path: 'a/caller.ts' })],
+      }),
+    ];
+    expect(summariesOf(log, [ONE])).toEqual([]);
   });
 });
 
