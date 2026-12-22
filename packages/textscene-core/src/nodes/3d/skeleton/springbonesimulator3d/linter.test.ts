@@ -138,6 +138,24 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       );
     });
 
+    it.each([
+      ['rotation_axis', '1'],
+      ['radius/value', '0.5'],
+      ['stiffness/value', '2.5'],
+      ['drag/value', '0.7'],
+      ['gravity/value', '3.0'],
+      ['gravity/direction', 'Vector3(1, 0, 0)'],
+    ])('takes %s above individual_config, where Godot 4.6.3 stores it', (leaf, value) => {
+      const properties = {
+        setting_count: 1,
+        [`settings/0/${leaf}`]: value,
+        'settings/0/individual_config': true,
+      };
+      expectNoDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-shared-config-ignored',
+      });
+    });
+
     it('reaches the damping curve beside the value, as the engine test does', () => {
       // `_validate_dynamic_prop` matches on the segment below the index, so
       // `radius/damping_curve` is hidden with `radius/value`.
@@ -261,6 +279,16 @@ describe('SpringBoneSimulator3D semantic rules', () => {
           contains: ['spring_bone_simulator_3d.cpp:1094-1096'],
         }
       );
+    });
+
+    it('takes an exclude list above the line that turns the flag off, where Godot 4.6.3 stores it', () => {
+      const properties = {
+        setting_count: 1,
+        'settings/0/exclude_collision_count': 1,
+        'settings/0/exclude_collisions/0': 'NodePath("Sphere")',
+        'settings/0/enable_all_child_collisions': false,
+      };
+      expectClean(scene(node('SpringBoneSimulator3D', properties)));
     });
 
     it('stays quiet on whichever list the flag makes live', () => {
@@ -493,6 +521,17 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     const path = 'NodePath("Sphere")';
     expect(nestedErrors({ ...count, 'settings/0/exclude_collisions/1': path })).toHaveLength(1);
     expect(nestedErrors({ 'settings/0/exclude_collisions/0': path, ...count })).toHaveLength(1);
+  });
+
+  it('errors on an excluded collision past its count, above the line that turns the flag off', () => {
+    const properties = {
+      'settings/0/exclude_collision_count': 1,
+      'settings/0/exclude_collisions/1': 'NodePath("Sphere")',
+      ...LISTED,
+    };
+    expect(nestedErrors(properties)).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-collision-index.* 0\/1 .* past their own exclude_/),
+    ]);
   });
 
   it('takes each write below the count that holds it', () => {

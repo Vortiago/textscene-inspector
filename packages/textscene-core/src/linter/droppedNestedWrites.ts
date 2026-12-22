@@ -17,8 +17,8 @@ export interface NestedArray {
   readonly countLeaf: string;
   /** The test in the engine that refuses the index, as a clause with its cite. */
   readonly refusal: string;
-  /** Whether the write of `leaf` in the array of `element` reaches that test. */
-  readonly reachesTest: (leaf: string, element: number) => boolean;
+  /** Whether the write of `leaf`, at the property `key`, reaches that test. */
+  readonly reachesTest: (leaf: string, key: string) => boolean;
 }
 
 /** Each write as `<element>/<index>` in the text of its key, with the pair Godot stores. */
@@ -67,7 +67,7 @@ function droppedNestedWrites(
     const [, elementText = '', indexText = '', leaf = ''] = write;
     const element = stringToInt(elementText);
     const index = stringToInt(indexText);
-    if (element < 0 || element >= elementCount || index < 0 || !reachesTest(leaf, element)) continue;
+    if (element < 0 || element >= elementCount || index < 0 || !reachesTest(leaf, key)) continue;
 
     const isPast = index >= (lengths.get(element) ?? 0);
     if (isPast || !sizedElements.has(element))
