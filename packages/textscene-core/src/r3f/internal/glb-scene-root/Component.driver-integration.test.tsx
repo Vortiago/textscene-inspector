@@ -166,6 +166,8 @@ describe('AnimationTree — the GLB animation driver through the real dispatcher
 
   describe('with a clip the glTF file does not hold', () => {
     const WAVE_SCENE = TREE_SCENE.replace('animation = &"idle"', 'animation = &"extra/wave"');
+    const MISSING =
+      '"Tree" reaches the clip "extra/wave", which "Root/Body/AnimationPlayer" does not hold, so it plays nothing';
 
     /** {@link WAVE_SCENE} with `property` set on the AnimationPlayer of the GLB. */
     function withPlayerOverride(property: string): string {
@@ -177,19 +179,21 @@ describe('AnimationTree — the GLB animation driver through the real dispatcher
 
     it('calls it missing', async () => {
       const renderer = await mountTreeScene(WAVE_SCENE);
-      expect(transport.clips).toEqual([]);
+      expect(transport.stopReason).toBe(MISSING);
       await renderer.unmount();
     });
 
     it('calls it missing where the scene overrides another property of the AnimationPlayer', async () => {
       const renderer = await mountTreeScene(withPlayerOverride('speed_scale = 2.0'));
-      expect(transport.clips).toEqual([]);
+      expect(transport.stopReason).toBe(MISSING);
       await renderer.unmount();
     });
 
     it('calls it unread where the scene gives the AnimationPlayer a library', async () => {
       const renderer = await mountTreeScene(withPlayerOverride('libraries/extra = SubResource("Extra")'));
-      expect(transport.clips).toEqual(['extra/wave']);
+      expect(transport.stopReason).toBe(
+        '"Tree" reaches no clip that the previewer reads, so it plays nothing'
+      );
       await renderer.unmount();
     });
   });
