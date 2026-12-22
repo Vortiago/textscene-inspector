@@ -4,7 +4,7 @@
  * the text in the bundled default font.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ResourceLoader } from '../../resources/ResourceLoader';
@@ -42,6 +42,14 @@ function Holder() {
   useSceneProbes();
   return null;
 }
+
+// A cold import of the probe bake and the node shaders outlasts the 1 s of `vi.waitFor` on a busy CPU.
+beforeAll(async () => {
+  await Promise.all([
+    import('../../shaders/sky/radiance/skyLayers.js'),
+    import('../../shaders/nodesHandler.js'),
+  ]);
+});
 
 /** A holder in a view of its own, after its probe bake and nodes handler have loaded. */
 async function readyHolder() {
@@ -116,19 +124,24 @@ describe('useSceneProbes in a SubViewport', () => {
 });
 
 describe('sceneHoldsReflectionProbes', () => {
+  /** Whether the scene of a mounted holder holds probes, read before the holder unmounts. */
+  async function heldByMountedHolder(): Promise<boolean> {
+    const renderer = await ReactThreeTestRenderer.create(<Holder />);
+    try {
+      return sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene);
+    } finally {
+      await renderer.unmount();
+    }
+  }
+
   it('holds the probes of the holder that holds the scene', async () => {
     probes.areHeld = true;
-    const renderer = await ReactThreeTestRenderer.create(<Holder />);
 
-    expect(sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene)).toBe(true);
-    await renderer.unmount();
+    expect(await heldByMountedHolder()).toBe(true);
   });
 
-  it('holds no probe once the holder of the scene holds none', async () => {
-    const renderer = await ReactThreeTestRenderer.create(<Holder />);
-
-    expect(sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene)).toBe(false);
-    await renderer.unmount();
+  it('holds no probe while the holder of the scene holds none', async () => {
+    expect(await heldByMountedHolder()).toBe(false);
   });
 
   it('holds no probe in a scene no holder holds (edge case)', () => {
