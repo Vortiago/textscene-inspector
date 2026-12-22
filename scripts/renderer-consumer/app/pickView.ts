@@ -2,7 +2,7 @@ import { mountScene, openScene, type NodeHandle, type Scene, type View } from '@
 import { projectOf } from './mountChecks';
 import { WINDOW_320_PROJECT } from './switchView';
 
-// No Camera3D: its gizmo lies over the cube in the editor's view, and a click picks the gizmo.
+// A Camera3D's gizmo would take the click on the cube. A panel that fills the In-game view scores no ink.
 const PICK_SCENE = `[gd_scene format=3]
 
 [sub_resource type="StandardMaterial3D" id="Material_1"]
@@ -19,10 +19,10 @@ mesh = SubResource("BoxMesh_1")
 [node name="Hud" type="CanvasLayer" parent="."]
 
 [node name="Panel" type="ColorRect" parent="Hud"]
-offset_left = 0.0
-offset_top = 0.0
-offset_right = 320.0
-offset_bottom = 240.0
+offset_left = 40.0
+offset_top = 30.0
+offset_right = 280.0
+offset_bottom = 210.0
 color = Color(1, 0, 0, 1)
 `;
 

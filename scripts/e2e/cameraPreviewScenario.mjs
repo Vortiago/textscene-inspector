@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
@@ -71,7 +71,7 @@ export async function runCameraPreviewScenario(browser, baseUrl) {
     initScripts: [[installViewMatrixProbe, undefined]],
     workerScripts: [[installViewMatrixProbe, undefined]],
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const editor = await readViewMatrix(page);
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, SELECTED_NODE);

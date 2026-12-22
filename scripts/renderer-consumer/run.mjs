@@ -10,6 +10,7 @@ import { compareImages, formatDelta, isSameImage } from '../visual/imageDelta.mj
 import { writeBaselineFile } from '../visual/run/baselines.mjs';
 import { consumerManifest } from './consumerManifest.mjs';
 import { heldResourceFailures } from './heldResourceFailures.mjs';
+import { CUBE_INK_FLOOR, inkFailures } from './inkFailures.mjs';
 import { loadFailures } from './loadFailures.mjs';
 import { missingFileFailures } from './missingFileFailures.mjs';
 import { statusFailures } from './statusFailures.mjs';
@@ -30,12 +31,10 @@ const APP_DIR = join(import.meta.dirname, 'app');
 const BASELINE_PATH = join(import.meta.dirname, 'baselines', 'consumer-scene.png');
 const isUpdatingBaseline = process.argv.includes('--update');
 
-/** The drawn pixels that prove a view drew the cube: a blank canvas scores 0. */
-const INK_FLOOR = 2000;
 /** The red rectangle draws about 26,000 pixels, and the stage with no content about 1,000. */
 const INK_FLOOR_2D = 10_000;
 /** A cube at half scale draws about a quarter of the pixels, so its view proves less. */
-const WRITTEN_INK_FLOOR = INK_FLOOR / 4;
+const WRITTEN_INK_FLOOR = CUBE_INK_FLOOR / 4;
 /** The mount checks draw eight views one after another, and capture three of them at 1152 x 648. */
 const MOUNT_CHECKS_TIMEOUT_MS = 4 * RENDER_TIMEOUT_MS;
 /** The checks of a resource the scene file holds draw four views, each a short 320 x 240 window. */
@@ -84,10 +83,10 @@ function buildConsumer(directory) {
 
 /** The views the app draws, by the query that opens each. */
 const VIEWS = {
-  '3D': { query: '', inkFloor: INK_FLOOR },
-  'In-game': { query: '?mode=in-game', inkFloor: INK_FLOOR },
+  '3D': { query: '', inkFloor: CUBE_INK_FLOOR },
+  'In-game': { query: '?mode=in-game', inkFloor: CUBE_INK_FLOOR },
   'In-game after a write': { query: '?mode=in-game&write=scale', inkFloor: WRITTEN_INK_FLOOR },
-  'In-game after a call': { query: '?mode=in-game&call=close', inkFloor: INK_FLOOR },
+  'In-game after a call': { query: '?mode=in-game&call=close', inkFloor: CUBE_INK_FLOOR },
   '2D': { query: '?mode=2D', inkFloor: INK_FLOOR_2D },
 };
 
@@ -182,14 +181,13 @@ function baselineFailures(png) {
 
 /** One line per failed check of a view, or none when it rendered the fixture. */
 function failuresOf(view, { ink, hasCanvasStyles, errors }) {
-  const { inkFloor } = VIEWS[view];
   return [
-    ...(ink < inkFloor ? [`expected at least ${inkFloor} drawn pixels in the viewport, got ${ink}`] : []),
+    ...inkFailures(view, ink, VIEWS[view].inkFloor),
     ...(hasCanvasStyles
       ? []
-      : ['expected the canvas root to carry the bundle’s touch-action style, got none']),
-    ...errors.map((message) => `page error: ${message}`),
-  ].map((failure) => `${view}: ${failure}`);
+      : [`${view}: expected the canvas root to carry the bundle’s touch-action style, got none`]),
+    ...errors.map((message) => `${view}: page error: ${message}`),
+  ];
 }
 
 /** A line when the host's write did not change the drawn frame as it should, or none. */
@@ -248,7 +246,8 @@ try {
   console.log(
     `[renderer-consumer] switched against fresh, changed pixels: ${JSON.stringify(results.switched.results.changedFromFreshMount)}`
   );
-  const { onCube, onNothing, hostSelected, onNothingHostOwned } = results.picked.results;
+  const { drawnInk, onCube, onNothing, hostSelected, onNothingHostOwned } = results.picked.results;
+  console.log(`[renderer-consumer] drawn pixels of the picked view: ${JSON.stringify(drawnInk)}`);
   console.log(
     `[renderer-consumer] outline pixels: after a click on the cube ${onCube.outline}, on nothing ` +
       `${onNothing.outline}, the host's cube ${hostSelected}, then a click on nothing ${onNothingHostOwned.outline}`

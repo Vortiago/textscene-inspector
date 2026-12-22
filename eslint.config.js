@@ -445,6 +445,34 @@ const RAW_SEVERITY_ASSERTION = {
     "Assert a tier with expect(diagnostic).toBeAtTier(tier). A raw severity read records no tier, so the test title's tier goes unchecked.",
 };
 
+/** The waits of `scripts/` that answer, and do not throw, when their time runs out. */
+const ANSWERING_WAITS = [
+  'appearsWithin',
+  'findCanvas',
+  'findCaptureTarget',
+  'findPreviewFrame',
+  'pollInk',
+  'sceneStillLoading',
+  'settleCanvas',
+  'stabilizeCanvas',
+  'viewStillDrawing',
+  'viewStillOpening',
+  'waitForCanvas',
+  'waitForCanvasChange',
+  'waitForCaptureSettled',
+  'waitForSizedCanvas',
+];
+const DROPPED_WAIT = {
+  selector: `ExpressionStatement > AwaitExpression > CallExpression[callee.name=/^(${ANSWERING_WAITS.join('|')})$/]`,
+  message:
+    'Read what this wait answers: nothing else tells that its time ran out. settledFrame throws when a canvas never settles.',
+};
+/** A render worker answers an input after its frame, which a fixed wait outlasts only on a fast GPU. */
+const FIXED_INPUT_WAIT = {
+  selector: "CallExpression[callee.property.name='waitForTimeout'][arguments.0.name='SELECT_SETTLE_MS']",
+  message: 'Wait with awaitInputShown (scripts/e2e/outliner.mjs), which waits for the render worker too.',
+};
+
 /**
  * The ESLint configuration for the monorepo. The TypeScript parser runs without type information:
  * no rule here reads types, and a type-aware parse costs a whole TypeScript program per run.
@@ -958,21 +986,16 @@ export default [
     },
   },
 
-  // A render worker answers a click or a key after its frame, which a fixed wait outlasts only on a fast GPU.
+  // A test reads what a wait did to its page, so it may drop the answer.
+  {
+    files: ['scripts/**/*.mjs'],
+    ignores: ['**/*.test.mjs'],
+    rules: { 'no-restricted-syntax': ['error', DROPPED_WAIT] },
+  },
   {
     files: ['scripts/e2e/**/*.mjs'],
-    ignores: ['scripts/e2e/outliner.mjs'],
-    rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CallExpression[callee.property.name='waitForTimeout'][arguments.0.name='SELECT_SETTLE_MS']",
-          message:
-            'Wait with awaitInputShown (scripts/e2e/outliner.mjs), which waits for the render worker too.',
-        },
-      ],
-    },
+    ignores: ['**/*.test.mjs', 'scripts/e2e/outliner.mjs'],
+    rules: { 'no-restricted-syntax': ['error', DROPPED_WAIT, FIXED_INPUT_WAIT] },
   },
 
   // The shader package's test pages run in the browser, beside three.js alone.

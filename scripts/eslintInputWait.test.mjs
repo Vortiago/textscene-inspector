@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportedOn as reportedOnFile, restrictedSyntaxFor } from './eslintGuardHarness.mjs';
+import { reportedOn as reportedOnFile } from './eslintGuardHarness.mjs';
 
 const SCENARIO = 'scripts/e2e/clickTravelScenario.mjs';
 
@@ -18,6 +18,7 @@ describe('the fixed input wait guard', () => {
   });
 
   it('leaves the helper itself alone', async () => {
-    expect(await restrictedSyntaxFor('scripts/e2e/outliner.mjs')).toBeUndefined();
+    const code = 'await page.waitForTimeout(SELECT_SETTLE_MS);';
+    expect(await reportedOnFile(code, 'scripts/e2e/outliner.mjs')).toEqual([]);
   });
 });

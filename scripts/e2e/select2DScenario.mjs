@@ -1,4 +1,4 @@
-import { CANVAS_2D_TESTIDS, settleCanvas } from '../visual/previewServer.mjs';
+import { CANVAS_2D_TESTIDS, settledFrame } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { awaitInputShown, expandAllTreeRows, readSelectedPaths, selectOutlinerNode } from './outliner.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
@@ -36,7 +36,7 @@ async function runOnPath(browser, baseUrl, label, params) {
     label: `select 2D ${label}`,
     params,
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   const toClient = await canvasToClient(page);
   const centre = { x: CLICKED_RECT.x + CLICKED_RECT.w / 2, y: CLICKED_RECT.y + CLICKED_RECT.h / 2 };

@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { findCanvas, settledFrame, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
@@ -30,7 +30,7 @@ export async function runShaderTimeScenario(browser, baseUrl) {
     label: 'shader time',
   });
   try {
-    await settleCanvas(page, canvas);
+    await settledFrame(page, canvas);
     await playFromAnimationTab(page);
     const animationPlaying = await twoCentres(page);
     await flipDisplayToggle(page, 'Play shaders');
