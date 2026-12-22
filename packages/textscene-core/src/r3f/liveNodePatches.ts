@@ -28,7 +28,10 @@ import { modifierNodesOf, resolveModifierTarget } from '../nodes/3d/skeleton3d/s
 import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { followPlacements2D } from '../nodes/2d/pathfollow2d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
-import { withPhysicalBoneSeats } from '../nodes/physics/3d/physicalbone3d/physicalBoneSeats.js';
+import {
+  withPhysicalBoneEntrySeats,
+  withPhysicalBoneResets,
+} from '../nodes/physics/3d/physicalbone3d/physicalBoneSeats.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameEntries } from '../utils/sameEntries.js';
@@ -154,8 +157,8 @@ const relayPoses: LiveTreeDerivation<
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
-  // A relay, an attachment and every later reader take a seated body where its seat puts it on entry.
-  const followers = withPhysicalBoneSeats(tree, followersOf(inventory, snapshot));
+  // A body seats as it enters the tree, before a relay or attachment reads it (physical_bone_3d.cpp:757-760).
+  const followers = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
@@ -173,7 +176,7 @@ const relayPoses: LiveTreeDerivation<
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
-    placed,
+    placed: withPhysicalBoneResets(tree, placed),
     drawn: poses.drawn,
     targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
     attachments: () =>

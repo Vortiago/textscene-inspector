@@ -76,6 +76,16 @@ describe('<PhysicalBone3D> seat', () => {
     expectPosition(body, 0, 1.5, 0);
   });
 
+  // The relay's push comes after the entry seat, and an inactive simulator resets nothing.
+  it('stands where a relay pushes it while the simulator is inactive', async () => {
+    const relay = `[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 0)
+remote_path = NodePath("../Skeleton3D/Simulator/Body")
+`;
+    const { body } = await renderBody(boneScene('PhysicalBoneSimulator3D', 'active = false\n') + relay);
+    expectPosition(body, 6, -2, -3);
+  });
+
   it('holds its entry seat under a clip while the simulator is inactive', async () => {
     const { body, push } = await renderBody(boneScene('PhysicalBoneSimulator3D', 'active = false\n'));
     const pose = animatedPose('b0', { position: { x: 0, y: 3, z: 0 } });

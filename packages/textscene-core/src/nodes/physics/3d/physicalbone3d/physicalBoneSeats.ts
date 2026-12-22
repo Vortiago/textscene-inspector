@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import { liveClassOf } from '../../../../resources/liveNode.js';
 import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import { passGlobals, type PassGlobals } from '../../../../r3f/liveGlobalTransform.js';
@@ -6,7 +7,7 @@ import { attachmentBindings } from '../../../3d/skeleton/boneattachment3d/attach
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { keptPerLivePath } from '../../../../r3f/keptPerLivePath.js';
-import { layeredPatches, NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch.js';
+import { layeredPatches, NO_PATCHES, type NodePatch, type NodePatches } from '../../../../r3f/nodePatch.js';
 import {
   identityTransform3D,
   multiplyTransform3D,
@@ -29,33 +30,63 @@ interface PlacedSeat extends BoneSeat {
 
 type AttachmentBindings = ReturnType<typeof attachmentBindings>;
 
-/** Each PhysicalBone3D seat by live path (`physical_bone_3d.cpp:96-106`, `:757-760`). */
-export const seatPhysicalBones: LiveScenePass<BoneSeat> = (tree, snapshot) =>
-  physicalBoneSeatsOver(tree, liveScenePassResults(liveNodePatches, tree, snapshot), () =>
-    sceneAttachments(tree, snapshot)
-  );
+/** A body an active simulator resets each pass, so a clip moves it (`physical_bone_simulator_3d.cpp:366`). */
+const follows = (seat: BoneSeat): boolean => seat.posePath !== null;
 
-/** `placed` with each seated PhysicalBone3D at its seat on entry (`physical_bone_3d.cpp:757-760`). */
-export function withPhysicalBoneSeats(tree: LiveTree, placed: NodePatches): NodePatches {
-  const seats = physicalBoneSeatsOver(tree, placed, () => attachmentBindings(tree, placed, placed));
+/** Each PhysicalBone3D seat a clip moves, by live path. Any other body stands where its patch puts it. */
+export const seatPhysicalBones: LiveScenePass<BoneSeat> = (tree, snapshot) => {
+  const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
+  const seats = new Map<string, BoneSeat>();
+  for (const [link, seat] of seatsOver(tree, placed, () => sceneAttachments(tree, snapshot), follows))
+    seats.set(link.path, keepSeat(link.step.node, link.path, seat));
+  return seats;
+};
+
+/** `placed` with each PhysicalBone3D at the seat it takes on entry (`physical_bone_3d.cpp:757-760`). */
+export const withPhysicalBoneEntrySeats = (tree: LiveTree, placed: NodePatches): NodePatches =>
+  withSeats(tree, placed, () => true);
+
+/** `placed` with each body that an active simulator resets back on its seat, over any relay write. */
+export const withPhysicalBoneResets = (tree: LiveTree, placed: NodePatches): NodePatches =>
+  withSeats(tree, placed, follows);
+
+function withSeats(tree: LiveTree, placed: NodePatches, laysSeat: (seat: BoneSeat) => boolean): NodePatches {
+  const seats = seatsOver(tree, placed, () => attachmentBindings(tree, placed, placed), laysSeat);
   if (seats.size === 0) return placed;
   const seated = new Map(placed);
-  for (const [path, seat] of seats)
+  for (const [{ path }, seat] of seats)
     seated.set(path, { ...placed.get(path), transform: seat.localUnder(null) });
   return seated;
 }
 
-/** Each PhysicalBone3D seat of `tree` by live path, over the `placed` transforms and the `attachments`. */
-function physicalBoneSeatsOver(
+/** Each PhysicalBone3D of `tree` in tree order, so a body seats before the bodies beneath it. */
+const physicalBonesOf = perObject((tree: LiveTree): readonly LiveLink[] => {
+  const bodies: LiveLink[] = [];
+  tree.fold<void, void>(undefined, (link, _, descend) => {
+    if (liveClassOf(link.step.node) === 'PhysicalBone3D') bodies.push(link);
+    descend();
+  });
+  return bodies;
+});
+
+/** Each PhysicalBone3D seat of `tree` that `laysSeat` keeps, over `placed` and the seats laid before it. */
+function seatsOver(
   tree: LiveTree,
   placed: NodePatches,
-  attachments: () => AttachmentBindings
-): Map<string, BoneSeat> {
-  const seats = new Map<string, BoneSeat>();
+  attachments: () => AttachmentBindings,
+  laysSeat: (seat: BoneSeat) => boolean
+): Map<LiveLink, PlacedSeat> {
+  const seats = new Map<LiveLink, PlacedSeat>();
   tree = poseTree(tree);
+  const bodies = physicalBonesOf(tree);
+  if (bodies.length === 0) return seats;
+  const laid = new Map<string, NodePatch>();
   let globals: PassGlobals | undefined;
   const globalsOf = (): PassGlobals =>
-    (globals ??= passGlobals(tree, layeredPatches(attachments().updates?.seats ?? NO_PATCHES, placed)));
+    (globals ??= passGlobals(
+      tree,
+      layeredPatches(layeredPatches(attachments().updates?.seats ?? NO_PATCHES, placed), laid)
+    ));
   const posedByPath = new Map<string, PosedSkeleton>();
   const posedOf = (skeleton: LiveLink): PosedSkeleton => {
     let posed = posedByPath.get(skeleton.path);
@@ -71,13 +102,12 @@ function physicalBoneSeatsOver(
     boundBones.add(key);
     return true;
   };
-  tree.fold<void, void>(undefined, (link, _, descend) => {
-    if (liveClassOf(link.step.node) === 'PhysicalBone3D') {
-      const seat = seatOf(link, tree, globalsOf, posedOf, binds);
-      if (seat) seats.set(link.path, keepSeat(link.step.node, link.path, seat));
-    }
-    descend();
-  });
+  for (const link of bodies) {
+    const seat = seatOf(link, tree, globalsOf, posedOf, binds);
+    if (!seat || !laysSeat(seat)) continue;
+    laid.set(link.path, { ...placed.get(link.path), transform: seat.localUnder(null) });
+    seats.set(link, seat);
+  }
   return seats;
 }
 
