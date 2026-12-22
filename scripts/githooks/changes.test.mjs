@@ -65,7 +65,7 @@ describe('planForFiles', () => {
   });
 
   it('runs nothing for files no check reads', () => {
-    expect(planForFiles({ changed: [], deleted: ['.claude/skills/gone.md'] })).toEqual([]);
+    expect(planForFiles({ changed: [], deleted: ['.claude/skills/gone.sh'] })).toEqual([]);
   });
 });
 
