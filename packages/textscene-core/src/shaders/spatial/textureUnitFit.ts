@@ -239,6 +239,23 @@ export function dropNextFeatures(
   return render;
 }
 
+/**
+ * A call that puts back what the last render of `spatial` drops now, and answers that render or null.
+ * @notPerFrame only a program past the limit fits, once for each build
+ */
+export function dropsToRestore(spatial: TranspiledSpatial): () => SpecialisedRender | null {
+  const fit = fitOf(spatial);
+  const { render } = fit;
+  if (!render) return () => null;
+  const key = renderKeyOf(render);
+  const dropped = fit.dropped.get(key);
+  return () => {
+    if (dropped === undefined) fit.dropped.delete(key);
+    else fit.dropped.set(key, dropped);
+    return render;
+  };
+}
+
 /** The features the program of the last render of a spatial draws without, and the device's limit. */
 export interface TextureUnitDrop {
   readonly features: readonly string[];

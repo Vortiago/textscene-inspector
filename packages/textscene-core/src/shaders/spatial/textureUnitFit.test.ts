@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
-import { dropNextFeatures, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
+import { dropNextFeatures, dropsToRestore, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
 import {
   BARE,
   DROP_TABLE,
@@ -123,6 +123,31 @@ describe('dropNextFeatures', () => {
   });
 });
 
+describe('dropsToRestore', () => {
+  it('puts back what the render dropped before, and answers the render to specialise again', () => {
+    const spatial = droppedFor(EVERY_FEATURE, 1);
+    const restore = dropsToRestore(spatial);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 24, MIN_SAMPLERS);
+
+    expect(restore()).toBe(EVERY_FEATURE);
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('forgets every drop of a render that dropped nothing before', () => {
+    const spatial = droppedFor(EVERY_FEATURE);
+    const restore = dropsToRestore(spatial);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+
+    restore();
+
+    expect(textureUnitDropOf(spatial)).toBeNull();
+  });
+
+  it('answers no render for a spatial with none yet (edge case)', () => {
+    expect(dropsToRestore({} as TranspiledSpatial)()).toBeNull();
+  });
+});
+
 describe('fittedRenderOf', () => {
   it('hands on the render itself for a spatial that dropped nothing', () => {
     expect(fittedRenderOf({} as TranspiledSpatial, EVERY_FEATURE)).toBe(EVERY_FEATURE);
@@ -212,10 +237,10 @@ describe('a lit program past the texture units of a 16-unit device', () => {
     ]);
   });
 
-  it('drops every feature from a material whose own maps pass the limit (edge case)', () => {
+  it('drops no feature from a material whose own maps pass the limit, which no drop fits (edge case)', () => {
     const spatial = fitted(EVERY_FEATURE, transpileSpatial(MANY_MAPS));
 
-    expect(textureUnitDropOf(spatial)?.features).toEqual(DROP_ORDER_NAMES);
+    expect(textureUnitDropOf(spatial)).toBeNull();
   });
 
   it('leaves a gl_compatibility program to the device, as it shows no feature to drop (edge case)', () => {

@@ -39,7 +39,7 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
-import { dropNextFeatures, fittedRenderOf } from './textureUnitFit.js';
+import { dropNextFeatures, dropsToRestore, fittedRenderOf } from './textureUnitFit.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
   bindPositionalShadowAtlas,
@@ -407,12 +407,19 @@ export function fitForward(
   limit: number,
   rebuild: () => number
 ): boolean {
+  const restoreDrops = dropsToRestore(spatial);
   for (let built = samplers; built > limit; built = rebuild()) {
     const render = dropNextFeatures(spatial, built, limit);
-    if (!render) return false;
-    specialiseForward(spatial, render);
+    if (render) specialiseForward(spatial, render);
+    else return failFit(spatial, restoreDrops());
   }
   return true;
+}
+
+// A separate-specular program shares the colour program's drops, so a failed fit of it keeps none of them.
+function failFit(spatial: TranspiledSpatial, restored: SpecialisedRender | null): false {
+  if (restored) specialiseForward(spatial, restored);
+  return false;
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */

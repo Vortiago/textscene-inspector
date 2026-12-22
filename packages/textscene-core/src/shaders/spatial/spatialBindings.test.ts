@@ -434,6 +434,24 @@ describe('fitForward', () => {
     expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL']);
   });
 
+  it('keeps what an earlier fit dropped when a later fit finds no program that fits', () => {
+    const spatial = spatialShowingEffects();
+    fitForward(spatial, 17, 16, () => 16);
+
+    expect(fitForward(spatial, 30, 16, () => 30)).toBe(false);
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('specialises a program for its features again when no program the fit builds fits', () => {
+    const spatial = spatialShowingEffects();
+    const specialised = () => [...spatial.specialisations].map(([name, { value }]) => [name, value]);
+    const before = specialised();
+
+    fitForward(spatial, 30, 16, () => 30);
+
+    expect(specialised()).toEqual(before);
+  });
+
   it('refuses a spatial with no render yet', () => {
     expect(fitForward(transpileSpatial(LIT), 17, 16, () => 16)).toBe(false);
   });
