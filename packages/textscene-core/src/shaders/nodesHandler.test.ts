@@ -1,5 +1,3 @@
-/** The install of three's nodes handler on a renderer, at most once for each renderer. */
-
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';

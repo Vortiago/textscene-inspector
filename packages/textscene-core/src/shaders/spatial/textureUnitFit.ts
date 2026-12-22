@@ -251,7 +251,7 @@ const renderKeyOf = (render: SpecialisedRender): number =>
   shownFeatures(render) | (render.usesLightmap === true ? LIGHTMAP_KEY : 0);
 
 /**
- * `render` without its dropped features, which the next call for `spatial` writes over: read it at once.
+ * Keeps `render` as the last render of `spatial`, and answers it without its drops: read it at once.
  * @perFrame
  */
 export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRender): SpecialisedRender {

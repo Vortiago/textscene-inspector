@@ -5,10 +5,10 @@ import { warnOnce } from '../../utils/warnOnce.js';
 import type { SurfaceShader } from './surfaceShader.js';
 
 /**
- * Warns once for each set of features that a program of `shader`, built as `spatial`, drops to fit.
+ * Wraps the fit of `spatial`, so that each fit warns once for each set of features `shader` drops.
  * @notPerFrame a surface wraps its fit once
  */
-export function warnOfDroppedFeatures(shader: SurfaceShader, spatial: TranspiledSpatial): void {
+export function warnOnEachFit(shader: SurfaceShader, spatial: TranspiledSpatial): void {
   const fit = spatial.material.onOverTextureUnits;
   if (!fit) return;
   spatial.material.onOverTextureUnits = (samplers, limit, rebuild) => {

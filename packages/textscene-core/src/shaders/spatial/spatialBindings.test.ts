@@ -390,7 +390,7 @@ const SUN: DirectionalLight = {
 
 describe('the decal and probe folds', () => {
   it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {
-    const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n');
+    const spatial = transpileSpatial(LIT);
     const before = spatial.material.fragmentNode;
     specialiseSpatial(spatial, {
       drawsDirectionalSoftShadows: false,
@@ -403,8 +403,6 @@ describe('the decal and probe folds', () => {
 });
 
 describe('fitForward', () => {
-  const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
-
   /** A lit spatial specialised for a render with every screen-space effect. */
   function spatialShowingEffects() {
     const spatial = transpileSpatial(LIT);
@@ -415,6 +413,18 @@ describe('fitForward', () => {
     });
     return spatial;
   }
+
+  it('answers that a program at the limit fits (edge case)', () => {
+    expect(fitForward(spatialShowingEffects(), 16, 16, () => 16)).toBe(true);
+  });
+
+  it('drops nothing from a program at the limit (edge case)', () => {
+    const spatial = spatialShowingEffects();
+
+    fitForward(spatial, 16, 16, () => 16);
+
+    expect(textureUnitDropOf(spatial)).toBeNull();
+  });
 
   it('answers that a program past the limit fits once it drops a feature', () => {
     expect(fitForward(spatialShowingEffects(), 17, 16, () => 16)).toBe(true);

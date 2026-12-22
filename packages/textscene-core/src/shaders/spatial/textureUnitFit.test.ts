@@ -11,7 +11,6 @@ import {
   fitted,
   LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
-  litSpatial,
   samplersAfterEachDrop,
   samplersNow,
 } from './textureUnitFit.testkit.js';
@@ -64,6 +63,19 @@ describe('the features a lit program drops', () => {
     samplersAfter = samplersAfterEachDrop();
   }, 60_000);
 
+  it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
+    'frees the samplers %s adds to the program',
+    (_name, units, index) => {
+      expect(samplersAfter[index]! - samplersAfter[index + 1]!).toBe(units);
+    }
+  );
+
+  it('reads with every feature dropped what a render that shows none reads', () => {
+    expect(samplersAfter[DROP_TABLE.length]).toBe(litSamplers(BARE));
+  });
+});
+
+describe('dropNextFeatures', () => {
   it('drops the next feature in their order for each build one sampler over the limit', () => {
     const spatial = droppedFor(EVERY_FEATURE);
 
@@ -78,13 +90,6 @@ describe('the features a lit program drops', () => {
   });
 
   it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
-    'frees the samplers %s adds to the program',
-    (_name, units, index) => {
-      expect(samplersAfter[index]! - samplersAfter[index + 1]!).toBe(units);
-    }
-  );
-
-  it.each(DROP_TABLE.map(([name, units], index) => [name, units, index] as const))(
     'counts the samplers %s frees as %i, no more and no fewer',
     (_name, units, index) => {
       const prefix = DROP_TABLE.slice(0, index).map(() => 1);
@@ -96,12 +101,6 @@ describe('the features a lit program drops', () => {
     }
   );
 
-  it('reads with every feature dropped what a render that shows none reads', () => {
-    expect(samplersAfter[DROP_TABLE.length]).toBe(litSamplers(BARE));
-  });
-});
-
-describe('dropNextFeatures', () => {
   it('hands back the last render, to specialise again', () => {
     const spatial = {} as TranspiledSpatial;
     fittedRenderOf(spatial, EVERY_FEATURE);
@@ -154,12 +153,21 @@ describe('dropNextFeatures', () => {
 });
 
 describe('dropsToRestore', () => {
-  it('puts back what the render dropped before, and answers the render to specialise again', () => {
+  it('answers the render to specialise again', () => {
     const spatial = droppedFor(EVERY_FEATURE, 1);
     const restore = dropsToRestore(spatial);
     dropNextFeatures(spatial, MIN_SAMPLERS + 24, MIN_SAMPLERS);
 
     expect(restore()).toBe(EVERY_FEATURE);
+  });
+
+  it('puts back what the render dropped before', () => {
+    const spatial = droppedFor(EVERY_FEATURE, 1);
+    const restore = dropsToRestore(spatial);
+    dropNextFeatures(spatial, MIN_SAMPLERS + 24, MIN_SAMPLERS);
+
+    restore();
+
     expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
   });
 
@@ -232,13 +240,13 @@ describe('fittedRenderOf', () => {
   it('rewrites one fitted render of a spatial in place for each draw, so a fit adds no object to a draw', () => {
     const spatial = droppedFor(renderOfDraw(1), 24);
     const first = fittedRenderOf(spatial, renderOfDraw(1));
-    const parts = [first, first.screenSpaceEffects, first.pairedLights];
+    const { screenSpaceEffects, pairedLights } = first;
 
     const next = fittedRenderOf(spatial, renderOfDraw(2));
 
-    expect([next, next.screenSpaceEffects, next.pairedLights].every((part, at) => part === parts[at])).toBe(
-      true
-    );
+    expect(next).toBe(first);
+    expect(next.screenSpaceEffects).toBe(screenSpaceEffects);
+    expect(next.pairedLights).toBe(pairedLights);
   });
 
   it('keeps a render of other shown features whole (edge case)', () => {
@@ -262,16 +270,6 @@ describe(
         features: ['SSR', 'SSIL', 'SSAO', 'volumetric fog', 'decals'],
         limit: MIN_SAMPLERS,
       });
-    });
-
-    it('drops nothing from a program at the limit (edge case)', () => {
-      const spatial = litSpatial();
-      specialiseSpatial(spatial, EVERY_FEATURE);
-      const samplers = samplersNow(spatial);
-
-      spatial.material.onOverTextureUnits?.(samplers, samplers, () => samplersNow(spatial));
-
-      expect(textureUnitDropOf(spatial)).toBeNull();
     });
 
     it('builds the next program of the same render without the features it dropped', () => {

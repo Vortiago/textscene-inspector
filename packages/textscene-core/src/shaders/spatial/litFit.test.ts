@@ -9,10 +9,10 @@ import {
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
 import { specialiseSpatial } from './spatialBindings.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
+import { BARE } from './textureUnitFit.testkit.js';
 import { transpileSpatial } from './transpileSpatial.js';
 
 const WHITE_SURFACE = 'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n';
-const NO_FEATURE: SpecialisedRender = { drawsDirectionalSoftShadows: false, directionalLights: [] };
 
 describe('the lit colour pass of a spatial shader', () => {
   const program = generatedMaterialProgram(transpileSpatial(WHITE_SURFACE).material);
@@ -58,7 +58,7 @@ describe('the lit colour pass of a lightmapped draw', () => {
   const program = lightmappedProgram();
 
   it('reads the lightmap and the shadowmask through one unit each', () => {
-    const unlightmapped = specialisedProgram(NO_FEATURE);
+    const unlightmapped = specialisedProgram(BARE);
     const textureArraysOf = (stage: string) => stage.match(/uniform sampler2DArray /g)?.length ?? 0;
 
     expect(textureArraysOf(program.fragment) - textureArraysOf(unlightmapped.fragment)).toBe(2);
@@ -76,7 +76,7 @@ function specialisedProgram(render: SpecialisedRender) {
 }
 
 function lightmappedProgram() {
-  return specialisedProgram({ ...NO_FEATURE, usesLightmap: true });
+  return specialisedProgram({ ...BARE, usesLightmap: true });
 }
 
 describe('the lit colour pass of a draw paired with a projector and a soft shadow', () => {

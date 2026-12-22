@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { disposeSpatial, drawnMaterialsOf, spatialSurfaceOf, withGodotSurface } from './spatialSurface';
-import { GODOT_DEFAULT_SOURCE, surfaceShaderOf } from './surfaceShader';
+import { surfaceShaderOf, type SurfaceShaderSource } from './surfaceShader';
+import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
@@ -99,6 +100,16 @@ describe('drawnMaterialsOf', () => {
   });
 });
 
+// A source of its own: a surface shader warns once, and `surfaceShaderOf` keeps one for each source.
+const freshDefaultSource = (): SurfaceShaderSource => ({
+  defaultMaterial: {
+    code: DEFAULT_MATERIAL_SHADER,
+    file: 'the default 3D material',
+    parameters: {},
+    textures: {},
+  },
+});
+
 describe('spatialSurfaceOf', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -106,7 +117,7 @@ describe('spatialSurfaceOf', () => {
 
   it('warns of the features that the fit of its program drops', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(GODOT_DEFAULT_SOURCE), {
+    const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(freshDefaultSource()), {
       roughnessLimiter: projectRoughnessLimiter(null),
       quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
