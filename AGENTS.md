@@ -31,8 +31,8 @@ strategy.
 - Never start the next issue on your own.
 - Reference the issue from the PR with `Closes #<n>`.
 - Reply to each comment of the Claude review on your pull request with the fix commit, the owning
-  issue, the test or measurement that declines it, or the reason to leave a nit. Resolve the
-  conversation after the reply.
+  issue or the reason for none, the test or measurement that declines it, or the reason to leave a
+  nit. Resolve the conversation after the reply.
 
 ## Policies
 

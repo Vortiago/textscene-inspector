@@ -99,10 +99,11 @@ describe('NodeFrameScope', () => {
     expect(info.render.frame).toBeGreaterThan(innerFrame);
   });
 
-  it('counts no frame of uploads after a render of its own (edge case)', () => {
-    const { info, render } = frameAround(() => {});
+  it('counts no frame of nodes or of uploads after a render outside every other one (edge case)', () => {
+    const { info, nodeFrame, render } = frameAround(() => {});
+    const { renderId, frameId } = nodeFrame;
     render();
-    expect(info.render.frame).toBe(0);
+    expect([info.render.frame, nodeFrame.renderId, nodeFrame.frameId]).toEqual([0, renderId, frameId]);
   });
 
   it('updates a node of each frame again for the draws after it, as the draws inside updated it too', () => {

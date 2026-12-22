@@ -238,7 +238,7 @@ describe('a filed finding', () => {
   });
 
   it('passes with no issue for a legacy or a rare case, whose reason the proof gives', () => {
-    const proof = 'no issue: only a TileMap of format 1, on main at `a/old.ts:67`';
+    const proof = 'No issue: only a TileMap of format 1, on main at `a/old.ts:67`';
     expect(faultsOfRow(`filed | ${proof}`, { comment: { isPreExisting: true } })).toEqual([]);
   });
 

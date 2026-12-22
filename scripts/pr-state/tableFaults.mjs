@@ -26,8 +26,8 @@ const TEXT_KIND = 'text';
 
 const DOES_NOT_APPLY = /^does not apply: \S/;
 const ISSUE = /^#\d+$/;
-/** "No issue:" is for a legacy or a rare case, as in the check of the scope cuts. */
-const FILED_ON_MAIN = /^(?:#\d+|no issue: \S.*), on main at (`?)([^`:]+):(\d+)\1$/;
+/** `no issue:` is for a legacy or a rare case. */
+const FILED_ON_MAIN = /^(?:#\d+|no issue: \S.*), on main at (`?)([^`:]+):(\d+)\1$/i;
 
 const EMPTY_FAMILY =
   'The `## Family` table holds no case: write one row for each, or one that "does not apply: <reason>".';
@@ -148,7 +148,7 @@ function missingRowFaults(rows, reviewFindings) {
 }
 
 /**
- * Each kind with two faults or more, and its check. A declined finding and a duplicate are no fault more.
+ * Each kind with two faults or more, and its check. Only a fixed and a filed finding count.
  *
  * @param {StateTables} tables
  */
