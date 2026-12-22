@@ -49,7 +49,7 @@ describe('<Sprite3D> billboard while a texture loads', () => {
     expect(object.quaternion.z).toBeCloseTo(0, 6);
   });
 
-  // The camera faces down -Z. Only the shader faces the quad that way (sprite_3d.cpp:299).
+  // sprite_3d.cpp:299
   const yawed = 'Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3, 2, 0)';
 
   it('keeps the authored rotation on the node when ENABLED', async () => {

@@ -30,6 +30,23 @@ describe('reading devices without enabling Performance', () => {
     expect(await readViewDevices()).toEqual([]);
   });
 
+  it('reports both local drawings even with Performance off', async () => {
+    const first = cpuOnlyRenderer();
+    const second = cpuOnlyRenderer();
+    first.domElement.width = 160;
+    second.domElement.width = 320;
+    const a = startFrameCount(first, () => {});
+    const b = startFrameCount(second, () => {});
+    try {
+      const devices = await readViewDevices();
+      expect(devices.map(({ canvas }) => canvas.width).sort((x, y) => x - y)).toEqual([160, 320]);
+      expect(hasTimedViews()).toBe(false);
+    } finally {
+      a.stop();
+      b.stop();
+    }
+  });
+
   it('reports an unmounted worker as empty and rejects a lost connection', async () => {
     const { page, worker } = channelPair<FrameRecorderProtocol>();
     serveFrameRecording(worker);

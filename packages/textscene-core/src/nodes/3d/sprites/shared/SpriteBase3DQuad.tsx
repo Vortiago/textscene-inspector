@@ -137,7 +137,7 @@ export function SpriteBase3DQuad({
   const aabb = useMemo(() => {
     if (texturePending) return null;
     if (sourceTexture && !drawsNothing) return spriteQuadAabb(rect, axis, billboard);
-    // A zero-sized region stops before set_aabb (sprite_3d.cpp:100-105).
+    // sprite_3d.cpp:100-105
     return sourceTexture && !usesAuthoredFrameBounds ? EMPTY_AABB : (emptyFrameAabb ?? null);
   }, [
     texturePending,

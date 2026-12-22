@@ -79,4 +79,27 @@ describe('ProjectedObjects', () => {
       outer.end();
     }
   });
+
+  it('publishes an empty list after the last mesh leaves the scene', () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const scene = new THREE.Scene().add(mesh);
+    const camera = new THREE.PerspectiveCamera();
+    const lists = listsForContext();
+    const projected = new ProjectedObjects(scene);
+    for (const visible of [true, false]) {
+      if (!visible) scene.remove(mesh);
+      projected.begin(camera, lists);
+      try {
+        const list = lists.get(scene, 0);
+        list.init();
+        if (visible) push(list, mesh, camera, 4);
+        list.finish();
+        const view = ProjectedObjects.forView(scene, camera);
+        expect(view?.objects).toEqual(visible ? [mesh] : []);
+        expect(view?.orders).toEqual(visible ? [4] : []);
+      } finally {
+        projected.end();
+      }
+    }
+  });
 });

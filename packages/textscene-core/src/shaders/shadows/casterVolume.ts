@@ -31,7 +31,7 @@ export function setCasterBounds(hook: CasterHook, source: CasterBounds): void {
 }
 
 /**
- * The scene cull also measures off-camera instances (renderer_scene_cull.cpp:2405-2410).
+ * renderer_scene_cull.cpp:2405-2410
  * @perFrame
  */
 export function measuredCasterBox(object: Drawable): THREE.Box3 | null {

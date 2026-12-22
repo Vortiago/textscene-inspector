@@ -8,7 +8,7 @@ import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.j
 import { EMPTY_AABB, mergeAabb, type Aabb } from '../../../godot/math/aabb.js';
 import { iterateSurfaceBlocks, readAabb, type SurfaceAabb } from './surfaceFields.js';
 
-/** A saved surface keeps its own box when it has no bone boxes (mesh_storage.cpp:725-810). */
+// mesh_storage.cpp:725-810
 export function storedSkinBounds(block: string, stored = readAabb(block)) {
   const raw = /"bone_aabbs"\s*:\s*(?:Array\[AABB\]\(\s*)?\[([^\]]*)\]/.exec(block)?.[1] ?? '';
   const bones = dropTrailingComma(splitTopLevel(raw)).map(

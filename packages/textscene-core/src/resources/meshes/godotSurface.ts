@@ -89,12 +89,12 @@ export function surfaceSkinBounds(
   return geometry.userData[SURFACE_SKIN_BOUNDS] as readonly (SurfaceSkinBounds | undefined)[] | undefined;
 }
 
-/** Forward+ uses the instance's vertex buffer for every surface (mesh_storage.cpp:1051,1473). */
+// mesh_storage.cpp:1051, mesh_storage.cpp:1473
 export function hasInstanceVertices(geometry: THREE.BufferGeometry): boolean {
   return geometry.hasAttribute('skinIndex') || geometry.userData[BLEND_SHAPES] === true;
 }
 
-/** Bones addressed by vertices or stored boxes on each surface (rendering_server.cpp:925). */
+// rendering_server.cpp:925
 export function surfaceBoneCounts(geometry: THREE.BufferGeometry): readonly number[] | undefined {
   return geometry.userData[SURFACE_BONE_COUNTS] as readonly number[] | undefined;
 }

@@ -35,6 +35,29 @@ function cpuOnly() {
 }
 
 describe('startFrameProfile', () => {
+  it('reads the current drawing size without changing a previous device sample', () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.domElement.height = 90;
+    const profile = startFrameCount(renderer, () => {});
+    onTestFinished(() => profile.stop());
+    const before = localViewDevices();
+    renderer.domElement.height = 180;
+    expect(localViewDevices()).toMatchObject([{ canvas: { height: 180 } }]);
+    expect(before).toMatchObject([{ canvas: { height: 90 } }]);
+  });
+
+  it('keeps one device when the old profile unmounts after its replacement', () => {
+    const renderer = cpuOnlyRenderer();
+    const first = startFrameCount(renderer, () => {});
+    const second = startFrameCount(renderer, () => {});
+    onTestFinished(() => second.stop());
+    expect(localViewDevices()).toHaveLength(1);
+    first.stop();
+    expect(localViewDevices()).toHaveLength(1);
+    second.stop();
+    expect(localViewDevices()).toEqual([]);
+  });
+
   it('forgets only the stopped view when two drawings share a thread', () => {
     const a = cpuOnlyRenderer();
     const b = cpuOnlyRenderer();
@@ -263,6 +286,37 @@ describe('startFrameProfile', () => {
 });
 
 describe('scene work', () => {
+  it('combines work from multiple camera passes in a frame', () => {
+    const { renderer, window } = cpuOnly();
+    const stats = window(() => {
+      countWorldTransforms(renderer, 4);
+      countCameraBounds(renderer, 3, 5, 2);
+      countWorldTransforms(renderer, 1);
+      countCameraBounds(renderer, 0, 5, 4);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 5,
+      boundsUpdatesPerFrame: 3,
+      boundsTestedPerFrame: 10,
+      boundsInViewPerFrame: 6,
+    });
+  });
+
+  it('excludes work from a different renderer without a profile', () => {
+    const other = cpuOnlyRenderer();
+    const { window } = cpuOnly();
+    const stats = window(() => {
+      countWorldTransforms(other, 1);
+      countCameraBounds(other, 2, 4, 3);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 0,
+      boundsUpdatesPerFrame: 0,
+      boundsTestedPerFrame: 0,
+      boundsInViewPerFrame: 0,
+    });
+  });
+
   it('adds the packed and render-list stages and separates them from the enclosing draw', () => {
     const { renderer, clock, window } = cpuOnly();
     let frame = 0;

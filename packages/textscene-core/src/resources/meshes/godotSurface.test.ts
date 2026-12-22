@@ -76,7 +76,15 @@ describe('godotSurfacesGeometry', () => {
     expect(surfaceSkinBounds(geometry)).toEqual(stored);
   });
 
-  it('leaves generated and unskinned meshes without stored boxes', () => {
+  it('keeps the slot of a generated surface before a saved rigid surface', () => {
+    const surface = { position: { x: 5, y: 0, z: 0 }, size: { x: 1, y: 1, z: 1 } };
+    const bounds = { surface, bones: [] };
+    const geometry = godotSurfacesGeometry([triangle(), triangle({ surfaceIndex: 1, bounds })]);
+    expect(surfaceSkinBounds(geometry)).toStrictEqual([undefined, bounds]);
+    expect(hasInstanceVertices(geometry)).toBe(false);
+  });
+
+  it('leaves generated and unsaved meshes without stored boxes', () => {
     const skinned = triangle({ bones: { indices: new Uint16Array(12), weights: new Float32Array(12) } });
     expect(surfaceSkinBounds(godotSurfacesGeometry([skinned]))).toBeUndefined();
     expect(surfaceSkinBounds(godotSurfacesGeometry([triangle()]))).toBeUndefined();
@@ -408,6 +416,9 @@ describe('godotSurfaceParts', () => {
     const parts = godotSurfaceParts([rigid, skin]);
     expect(parts.map((p) => p.surfaces.map((s) => s.surfaceIndex))).toEqual([[1], [0]]);
     expect(parts.map((p) => hasInstanceVertices(p.geometry))).toEqual([true, false]);
+  });
+
+  it('recognizes vertex deformation from blend shapes alone', () => {
     expect(hasInstanceVertices(godotSurfacesGeometry([triangle({ hasBlendShapes: true })]))).toBe(true);
   });
 

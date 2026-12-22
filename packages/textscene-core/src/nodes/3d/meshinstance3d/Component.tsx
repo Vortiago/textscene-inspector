@@ -105,7 +105,7 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
       children
     );
   const parts = useMemo(() => {
-    // Even a surface with no instance vertex buffer contributes its box (mesh_storage.cpp:805,1051).
+    // mesh_storage.cpp:805, mesh_storage.cpp:1051
     const drawn = skeleton ? drawnParts.filter((part) => hasInstanceVertices(part.geometry)) : drawnParts;
     return drawn.map((part) => overriddenPart(part, surfaceOverrides));
   }, [drawnParts, surfaceOverrides, skeleton]);

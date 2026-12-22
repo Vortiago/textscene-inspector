@@ -34,4 +34,13 @@ describe('InstanceFrustum', () => {
     frustum.set([plane(-1, 1, -1, -2), ...planes.slice(1)]);
     expect(frustum.intersects(box, 0)).toBe(false);
   });
+
+  it('rejects a box beyond either depth plane even if it spans the screen', () => {
+    const frustum = new InstanceFrustum();
+    frustum.set(planes);
+    const box = (near: number, far: number) => new Float64Array([-5, -5, near, 5, 5, far]);
+    expect(frustum.intersects(box(-4, -2), 0)).toBe(false);
+    expect(frustum.intersects(box(2, 4), 0)).toBe(false);
+    expect(frustum.intersects(box(0, 0), 0)).toBe(true);
+  });
 });

@@ -56,6 +56,23 @@ describe('requesting a job report', () => {
     await expect(snapshot).rejects.toThrow(/scene changed/);
     detach();
   });
+
+  it('keeps a worker revision distinct from the page and switches back when the view leaves', async () => {
+    const { scene } = jobScene();
+    const drawn = jobScene().scene;
+    await scene.recordJobs();
+    await drawn.recordJobs();
+    drawn.setSource('[gd_scene format=3]\n[node name="Root" type="Node3D"]');
+    expect(drawn.revision()).not.toBe(scene.revision());
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
+    const worker = await sampleSceneJobs(scene);
+    expect(worker.revision).toBe(drawn.revision());
+    expect(worker.trace?.revision).toBe(drawn.revision());
+    detach();
+    const page = await sampleSceneJobs(scene);
+    expect(page.revision).toBe(scene.revision());
+    expect(page.trace?.revision).toBe(scene.revision());
+  });
 });
 
 describe('showWorkerJobs', () => {

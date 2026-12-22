@@ -30,9 +30,8 @@ describe('VERTEX_ID', () => {
   const vertexIds = (geometry: THREE.BufferGeometry) => [...geometry.getAttribute(VERTEX_ID_ATTRIBUTE).array];
   const withStarts = (starts: readonly number[]) => withSurfaceStarts(sixVertices(), starts);
 
-  it('keeps the source vertex ranges through cloning and defaults to one surface', () => {
+  it('keeps the source vertex ranges through cloning', () => {
     expect(surfaceStartsOf(withStarts([0, 2, 3]).clone())).toEqual([0, 2, 3]);
-    expect(surfaceStartsOf(sixVertices())).toEqual([0]);
   });
 
   it('counts each vertex from 0 in its own surface, as Godot draws each surface from its own array', () => {
@@ -40,7 +39,9 @@ describe('VERTEX_ID', () => {
   });
 
   it('counts every vertex of a geometry that records no surfaces', () => {
-    expect(vertexIds(withGodotAttributes(sixVertices(), 'points'))).toEqual([0, 1, 2, 3, 4, 5]);
+    const geometry = sixVertices();
+    expect(surfaceStartsOf(geometry)).toEqual([0]);
+    expect(vertexIds(withGodotAttributes(geometry, 'points'))).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
   it('writes no ids before the geometry takes Godot attributes', () => {
@@ -56,6 +57,7 @@ describe('VERTEX_ID', () => {
   it('counts again when the surfaces start at other vertices at the same vertex count', () => {
     const geometry = withGodotAttributes(withStarts([0, 3]), 'points');
     withSurfaceStarts(geometry, [0, 4]);
+    expect(surfaceStartsOf(geometry)).toEqual([0, 4]);
     expect(vertexIds(withGodotAttributes(geometry, 'points'))).toEqual([0, 1, 2, 3, 0, 1]);
   });
 

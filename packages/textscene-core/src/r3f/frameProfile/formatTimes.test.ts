@@ -9,8 +9,15 @@ describe('formatSceneWork', () => {
     boundsInViewPerFrame: 0,
   };
 
-  it('omits a view without 3D work and keeps a single update distinguishable from zero', () => {
+  it('omits a view without 3D work', () => {
     expect(formatSceneWork(idle)).toBeNull();
+  });
+
+  it('reports transforms even in a frame without a camera test', () => {
+    expect(formatSceneWork({ ...idle, worldTransformsPerFrame: 2 })).toContain('2 transforms');
+  });
+
+  it('keeps a single update distinguishable from zero', () => {
     expect(
       formatSceneWork({
         ...idle,

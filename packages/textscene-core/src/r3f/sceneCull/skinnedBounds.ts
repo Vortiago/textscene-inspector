@@ -21,7 +21,7 @@ function boxOf(aabb: Aabb): THREE.Box3 {
   return box;
 }
 
-/** Every nonzero influence contributes the whole vertex to its bone (rendering_server.cpp:923-977). */
+// rendering_server.cpp:923-977
 function generatedSurface(
   geometry: THREE.BufferGeometry,
   start: number,
@@ -98,7 +98,7 @@ const toLocal = new THREE.Matrix4();
 const transformed = new THREE.Box3();
 const surfaceBox = new THREE.Box3();
 
-/** Godot merges the transformed boxes of the bones on each surface (mesh_storage.cpp:705-820). */
+// mesh_storage.cpp:705-820
 export class SkinnedBounds {
   private readonly surfaces: Surface[];
   private readonly box = new THREE.Box3();
