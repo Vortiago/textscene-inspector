@@ -40,9 +40,6 @@ import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
 
-/** The program of a tree that reaches a clip its driver lacks. Stable, so the mixer effect keeps still. */
-const NOTHING_PLAYED: ReturnType<typeof evaluateTree> = [];
-
 /** @perFrame */
 function pauseAction(action: AnimationAction): void {
   action.paused = true;
@@ -134,13 +131,16 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   );
   const driver = useAnimationDriver(targetPath);
 
+  const heldClips = useMemo(() => driver && new Set(driver.clips.map(({ name }) => name)), [driver]);
   // animation_mixer.cpp:1003: a tree that reaches a missing clip applies nothing, whatever the weight.
   const missingClip = useMemo(() => {
-    if (!driver || driver.hasUnreadClips) return null;
-    const held = new Set(driver.clips.map(({ name }) => name));
-    return evaluated.reached.find((clip) => !held.has(clip)) ?? null;
-  }, [driver, evaluated]);
-  const program = missingClip === null ? evaluated.program : NOTHING_PLAYED;
+    if (!heldClips || driver?.hasUnreadClips) return null;
+    return evaluated.reached.find((clip) => !heldClips.has(clip)) ?? null;
+  }, [driver, heldClips, evaluated]);
+  const program = useMemo(() => {
+    if (missingClip !== null) return [];
+    return heldClips ? evaluated.program.filter(({ clip }) => heldClips.has(clip)) : evaluated.program;
+  }, [heldClips, missingClip, evaluated]);
   const stopReason = useMemo(() => {
     if (program.length > 0) return undefined;
     const reason = missingClip

@@ -206,15 +206,15 @@ describe('AnimationTree integration — a clip of a library in a file', () => {
     return new TscnParser().parse(source);
   }
 
-  it('is listed as unread where the player holds the library', async () => {
+  it('is unread where the player holds the library', async () => {
     const renderer = await mountScene(sceneWithExtraClip('libraries/extra = ExtResource("1_extra")\n'));
-    expect(transport.clips).toEqual([EXTRA_CLIP]);
+    expect(transport.stopReason).toContain('reaches no clip that the previewer reads');
     await renderer.unmount();
   });
 
   it('is missing where the player holds no such library', async () => {
     const renderer = await mountScene(sceneWithExtraClip(''));
-    expect(transport.clips).toEqual([]);
+    expect(transport.stopReason).toContain(`reaches the clip "${EXTRA_CLIP}"`);
     await renderer.unmount();
   });
 });

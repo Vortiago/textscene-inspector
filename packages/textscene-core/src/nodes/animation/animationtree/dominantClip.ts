@@ -12,7 +12,7 @@ export function dominantClip<C extends { readonly weight: number }>(program: rea
 }
 
 /**
- * The clip time of the dominant clip, or null, never 0, where the driver carries no such clip.
+ * The clip time of the dominant clip, or null, never 0, where the mixer has no action for it.
  * @perFrame
  */
 export function dominantActionTime(

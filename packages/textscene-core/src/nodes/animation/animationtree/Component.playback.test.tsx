@@ -151,6 +151,12 @@ const RESOURCES: TscnInternalResource[] = [
   },
 ];
 
+/** `left` at weight 0.25, and at weight 0.75 a clip that {@link makeDriver} does not hold. */
+const HEAVIER_CLIP_UNREAD = {
+  tree_root: 'SubResource("tree_ghost")',
+  parameters: { 'mix/blend_amount': '0.75' },
+};
+
 /** `left` at weight 0.25, and `right` at weight 0.75 and three times its rate. */
 const TWO_RATES = {
   tree_root: 'SubResource("tree_rates")',
@@ -430,9 +436,31 @@ describe('AnimationTree — a clip the driver does not hold', () => {
     );
   });
 
-  it('plays the clips it holds where the driver has clips it did not read', async () => {
-    const x = await playHalfSecond({ tree_root: MISSING_IN1 }, { ...makeDriver(), hasUnreadClips: true });
-    expect(x).toBeCloseTo(-5);
+  describe('that the driver did not read', () => {
+    const withUnreadClips = () => ({ ...makeDriver(), hasUnreadClips: true });
+
+    it('leaves the other clips of the tree playing', async () => {
+      expect(await playHalfSecond({ tree_root: MISSING_IN1 }, withUnreadClips())).toBeCloseTo(-5);
+    });
+
+    it('is not the one the transport shows, whatever its weight', async () => {
+      const renderer = await mountTree(withUnreadClips(), makeTreeNode(HEAVIER_CLIP_UNREAD));
+      expect(transport.clips).toEqual(['left']);
+      expect(transport.stopReason).toBeUndefined();
+      await renderer.unmount();
+    });
+
+    it('stops the tree where it is the only clip', async () => {
+      const renderer = await mountTree(
+        withUnreadClips(),
+        makeTreeNode({ tree_root: 'SubResource("ghost")' })
+      );
+      expect(transport.clips).toEqual([]);
+      expect(transport.stopReason).toBe(
+        '"Tree" reaches no clip that the previewer reads, so it plays nothing'
+      );
+      await renderer.unmount();
+    });
   });
 });
 
@@ -497,21 +525,16 @@ describe('AnimationTree — playing readout', () => {
     reportTime.mockRestore();
   }
 
-  it('reports no playhead while playing when the dominant clip is one the driver did not read', async () => {
+  it('reports the time of the clip that plays when the driver did not read the heavier one', async () => {
     const driver = { ...makeDriver(), hasUnreadClips: true };
-    const renderer = await mountTree(
-      driver,
-      makeTreeNode({ tree_root: 'SubResource("tree_ghost")', parameters: { 'mix/blend_amount': '0.75' } })
-    );
+    const renderer = await mountTree(driver, makeTreeNode(HEAVIER_CLIP_UNREAD));
     const calls: unknown[][] = [];
     await ReactThreeTestRenderer.act(async () => transport.play());
-    // Move the clock past the throttle window each frame, so any report would commit.
-    await frame(renderer, 0.25, calls);
-    vi.spyOn(Date, 'now').mockReturnValue(1_000_100);
-    await frame(renderer, 0.25, calls);
-    // The lighter `left` clip still reaches the ensure-playing arm and drives the pose.
-    expect(moverX(driver.object)).not.toBe(0);
-    expect(calls).toEqual([]);
+    for (let step = 0; step < 6; step++) await frame(renderer, 0.1, calls);
+    expect(moverX(driver.object)).toBeCloseTo(0.25 * -6);
+    expect(calls.map(([time]) => time)).toEqual(
+      [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].map((time) => expect.closeTo(time))
+    );
     await renderer.unmount();
   });
 
@@ -562,18 +585,17 @@ describe('AnimationTree — paused readout flush', () => {
     await renderer.unmount();
   });
 
-  it('keeps the paused readout when the driver did not read the dominant clip, never a fabricated 0', async () => {
+  it('flushes the playhead of the clip that plays when the driver did not read the heavier one', async () => {
     const renderer = await mountTree(
       { ...makeDriver(), hasUnreadClips: true },
-      makeTreeNode({ tree_root: 'SubResource("tree_ghost")', parameters: { 'mix/blend_amount': '0.75' } })
+      makeTreeNode(HEAVIER_CLIP_UNREAD)
     );
     await act(() => transport.play());
-    await frame(renderer, 0);
-    await act(() => transport.seek(0.3));
-    await frame(renderer, 0);
+    await frame(renderer, 0.25);
+    await frame(renderer, 0.25);
     await act(() => transport.pause());
     await frame(renderer, 0);
-    expect(transport.time).toBeCloseTo(0.3, 5);
+    expect(transport.time).toBeCloseTo(0.5, 5);
     await renderer.unmount();
   });
 });
