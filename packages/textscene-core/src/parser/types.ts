@@ -331,6 +331,8 @@ export interface SceneScope {
 export interface TscnInternalResource {
   /** The declaring scene when a loader supplied its path. This survives a move between resource tables. */
   sourceFile?: string;
+  /** The id in the declaring scene, set on a copy that an override re-homed under an id of another scope. */
+  sourceId?: string;
   id: string;
   type: string;
   data: Record<string, string>;

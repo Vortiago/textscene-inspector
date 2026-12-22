@@ -7,7 +7,7 @@
 
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { findSubResource, parseResourceReference, resolveExtResourcePath } from '../SubResourceResolver';
-import { subResourcePath } from '../subResourcePath';
+import { subResourcePath, writtenSubResourcePath } from '../subResourcePath';
 
 export interface ScopedReference {
   /** `SubResource("id")`, `ExtResource("id")` or a `res://` address. Undefined names nothing. */
@@ -75,6 +75,6 @@ export function referenceKey(reference: ScopedReference): string {
 export function referenceAddress(reference: ScopedReference): string {
   const parsed = parseResourceReference(reference.ref ?? '');
   if (reference.origin !== undefined || parsed?.type !== 'SubResource') return referenceKey(reference);
-  const owner = findSubResource(reference.resources.internalResources, parsed.id)?.sourceFile;
-  return owner ? subResourcePath(owner, parsed.id) : reference.ref!;
+  const section = findSubResource(reference.resources.internalResources, parsed.id);
+  return section?.sourceFile ? writtenSubResourcePath(section, section.sourceFile) : reference.ref!;
 }

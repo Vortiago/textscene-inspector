@@ -52,6 +52,14 @@ export function subResourcePath(filePath: string, subResourceId: string): string
   return `${filePath}${SEPARATOR}${subResourceId}`;
 }
 
+/** @canonical The address of a resource in the scene that wrote it, `anonymousFile` for one with no path. */
+export function writtenSubResourcePath(
+  { sourceFile, sourceId, id }: TscnInternalResource,
+  anonymousFile: string
+): string {
+  return subResourcePath(sourceFile ?? anonymousFile, sourceId ?? id);
+}
+
 /** The fetchable file behind either form of path: what the byte layer is asked for. */
 export function resourceFilePath(path: string): string {
   return parseSubResourcePath(path).filePath;

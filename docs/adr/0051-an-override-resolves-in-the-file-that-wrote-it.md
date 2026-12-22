@@ -43,6 +43,9 @@ the node alike. A node the host adds inside the sub-scene carries the host's sco
   Godot keeps no renamed id: each file's loader resolves its ids in its own table
   (`resource_format_text.h:73`, `resource_format_text.cpp:137-142`), and the saver writes each
   file's own id (`resource_format_text.cpp:1622`, `:1814`).
+- The copy of a sub-resource keeps the file and the id that wrote it. A node handle therefore
+  answers Godot's `resource_path` for it (`resource_format_text.cpp:632`), for example
+  `res://outer.tscn::3`.
 - An id the override names but its file lacks resolves to nothing. Godot refuses the file
   (`resource_format_text.cpp:112`, `:135-137`). The id never falls through to the
   sub-scene's resource of the same id.

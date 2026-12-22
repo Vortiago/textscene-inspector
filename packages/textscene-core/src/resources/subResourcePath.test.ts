@@ -5,7 +5,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { parseSubResourcePath, resolveRefToResourcePath, resourceFilePath } from './subResourcePath';
+import {
+  parseSubResourcePath,
+  resolveRefToResourcePath,
+  resourceFilePath,
+  writtenSubResourcePath,
+} from './subResourcePath';
 
 describe('parseSubResourcePath', () => {
   it('splits a sub-resource path into the owning file and the sub-resource id', () => {
@@ -58,5 +63,24 @@ describe('resourceFilePath', () => {
   it('is the fetchable file behind either form of path', () => {
     expect(resourceFilePath('res://wheel.tres::StandardMaterial3D_020iw')).toBe('res://wheel.tres');
     expect(resourceFilePath('res://wheel.tres')).toBe('res://wheel.tres');
+  });
+});
+
+describe('writtenSubResourcePath', () => {
+  const box = { id: '1', type: 'BoxMesh', data: {} };
+
+  it('addresses a resource in the file that wrote it', () => {
+    expect(writtenSubResourcePath({ ...box, sourceFile: 'res://box.tscn' }, 'res://root.tscn')).toBe(
+      'res://box.tscn::1'
+    );
+  });
+
+  it('addresses a copy by the id its file wrote', () => {
+    const copy = { ...box, id: '1 (outer)', sourceId: '1', sourceFile: 'res://box.tscn' };
+    expect(writtenSubResourcePath(copy, 'res://root.tscn')).toBe('res://box.tscn::1');
+  });
+
+  it('addresses a resource of a file with no path in the file the caller gives', () => {
+    expect(writtenSubResourcePath(box, 'res://root.tscn')).toBe('res://root.tscn::1');
   });
 });

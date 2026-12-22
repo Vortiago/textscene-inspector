@@ -36,6 +36,8 @@ import {
 } from '../scene/sceneRuntime.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { scopeOf } from '../resources/liveNode.js';
+import { findExtResource, findSubResource } from '../resources/SubResourceResolver.js';
+import { writtenSubResourcePath } from '../resources/subResourcePath.js';
 import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { ContainerWrite } from '../core/childVisibility.js';
@@ -59,12 +61,14 @@ import { placedPropertiesOf } from './placedProperty.js';
 
 const loadDefaults = memoisedImport(() => import('./instanceUniforms/declaredDefault.js'));
 
-/** The resource an id of a node's own texts names, in the scene file the node's scope reads. */
+/** The resource an id of a node's own texts names, at its path in the file that wrote it (ADR-0051). */
 function resourceInScope(scope: SceneScope, rootScenePath: string) {
   return (kind: 'ExtResource' | 'SubResource', id: string): ResourceReference | null => {
-    if (kind === 'SubResource')
-      return { path: `${scope.instancedScenePaths?.at(-1) ?? rootScenePath}::${id}` };
-    const ext = scope.externalResources.find((resource) => resource.id === id);
+    if (kind === 'SubResource') {
+      const section = findSubResource(scope.internalResources, id);
+      return section ? { path: writtenSubResourcePath(section, rootScenePath) } : null;
+    }
+    const ext = findExtResource(scope.externalResources, id);
     return ext ? { path: ext.path } : null;
   };
 }

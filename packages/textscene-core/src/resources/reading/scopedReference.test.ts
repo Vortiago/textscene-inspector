@@ -26,6 +26,19 @@ describe('referenceAddress', () => {
     expect(referenceAddress(reference)).toBe('res://levels/scene.tscn::code');
   });
 
+  it('uses the id of the declaring scene for a copy that holds another id', () => {
+    const copy = {
+      id: 'code (outer)',
+      sourceId: 'code',
+      type: 'Shader',
+      data: {},
+      sourceFile: 'res://scene.tscn',
+    };
+    expect(referenceAddress(referenceIn('SubResource("code (outer)")', [], [copy]))).toBe(
+      'res://scene.tscn::code'
+    );
+  });
+
   it('uses the literal reference for an anonymous scene', () => {
     expect(referenceAddress(referenceIn('SubResource("code")', [], []))).toBe('SubResource("code")');
   });
