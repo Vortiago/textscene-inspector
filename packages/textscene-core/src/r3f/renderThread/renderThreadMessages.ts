@@ -16,7 +16,7 @@ import type { JobRecordingProtocol } from './jobRecordingRelay.js';
 import type { PlaybackProtocol } from './playbackRelay.js';
 import type { ProviderReach, RemoteProviderProtocol } from './remoteProvider.js';
 import type { WorkerStatusReport } from './remoteViewStatus.js';
-import type { WarningProtocol } from './warningRelay.js';
+import type { LogProtocol } from './logRelay.js';
 import type { World2DProtocol } from './WorkerWorld2D.js';
 
 /** The page opened, or switched to, a scene: the worker opens its own copy, and its commands follow. */
@@ -120,5 +120,5 @@ export type RenderProtocol = ViewProtocol &
   JobRecordingProtocol &
   PlaybackProtocol &
   RemoteProviderProtocol &
-  WarningProtocol &
+  LogProtocol &
   World2DProtocol;

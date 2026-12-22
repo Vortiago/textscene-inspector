@@ -4,7 +4,7 @@ import { createPortChannel, type MessageEndpoint } from './portChannel';
 import type { RenderProtocol } from './renderThreadMessages';
 import type { AnimationFrames } from './pageFramePacing';
 import { NO_COUNT } from './portChannel.testkit';
-import { warn } from '@textscene/utils/logger';
+import { error } from '@textscene/utils/logger';
 import { serveRenderWorker } from './renderWorker';
 
 const opened: { close(): void }[] = [];
@@ -99,13 +99,13 @@ describe('serveRenderWorker', () => {
     await vi.waitFor(() => expect(ownFrame).toHaveBeenCalledOnce());
   });
 
-  it('sends the page each warning its drawing logs', async () => {
+  it('sends the page each line its drawing logs', async () => {
     const page = servedWorker();
-    const warning = new Promise((resolve) => page.on('warning', resolve));
+    const line = new Promise((resolve) => page.on('log', resolve));
 
-    warn('[material] two declarations');
+    error('[material] two declarations');
 
-    expect(await warning).toEqual(['[material] two declarations']);
+    expect(await line).toEqual({ level: 'error', message: '[material] two declarations', args: [] });
   });
 
   it('leaves a scope without frames unpaced', async () => {

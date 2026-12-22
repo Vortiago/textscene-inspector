@@ -90,8 +90,9 @@ page's own canvas.**
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
   the worker's views through the channel. Chrome gives a worker no JS Self-Profiling API, so a run
   in the worker says so in place of the function table, and `?renderThread=page` records one.
-- **The worker's warnings print on the page.** The host installs its log adapter on the page, and the
-  worker's module graph has none. So the worker sends each warning as text, and the page prints it.
+- **The worker's log prints on the page.** The host installs its log adapter on the page, and the
+  worker's module graph has none. So the worker sends each log line with its level, its arguments as
+  texts, and the page logs it at that level.
 - **A restored context draws as before.** A context the browser restores keeps no object or state
   of the lost one, on either thread. Code that patches three's state patches the new state, and an
   object that may outlive a restore deletes through `deletionOf`, which a lint rule enforces. The

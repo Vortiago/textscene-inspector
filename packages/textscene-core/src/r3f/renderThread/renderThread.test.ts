@@ -53,13 +53,12 @@ describe('createRenderThread', () => {
     });
   });
 
-  it('logs each warning the worker sends on the page', () => {
+  it('logs each line the worker sends on the page', () => {
     const worker = fakeRenderWorker();
     createRenderThread(worker);
 
-    const warnings = warningsOf(() =>
-      worker.emit({ kind: 'event', name: 'warning', payload: ['[material] two declarations'] })
-    );
+    const line = { level: 'warn', message: '[material] two declarations', args: [] };
+    const warnings = warningsOf(() => worker.emit({ kind: 'event', name: 'log', payload: line }));
 
     expect(warnings).toEqual(['[material] two declarations']);
   });
