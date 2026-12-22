@@ -151,6 +151,25 @@ describe('scans of an outer list inside a loop', () => {
     expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
+  it('rejects a scan of a list in capitals that a call grows', async () => {
+    const code = `
+      const PENDING: string[] = [];
+      export const queue = (name: string) => PENDING.push(name);
+      export function pending(nodes: string[]) {
+        for (const node of nodes) if (PENDING.includes(node)) return node;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan of a template a user value fills', async () => {
+    const code = `
+      export function inKey(xs: string[], a: string, b: string) {
+        const key = \`\${a}\${b}\`;
+        for (const x of xs) if (key.includes(x)) return x;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
   it('rejects a scan of a list an index write grows', async () => {
     const code = `
       export function unique(items: string[]) {
@@ -256,6 +275,22 @@ describe('scans of an outer list inside a loop', () => {
         return count;
       }`;
     expect(await reports(code)).toEqual([]);
+  });
+
+  it('rejects a scan whose start is the loop counter', async () => {
+    const code = `
+      export function repeated(list: string[]) {
+        for (let i = 0; i < list.length; i++) if (list.indexOf(list[i]!, i + 1) >= 0) return i;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
+  });
+
+  it('rejects a scan whose start only a global reads', async () => {
+    const code = `
+      export function found(text: string, names: string[], n: number) {
+        for (const name of names) if (text.indexOf(name, Math.max(0, n)) >= 0) return name;
+      }`;
+    expect(await reports(code)).toMatchObject([{ messageId: 'nestedScan' }]);
   });
 
   it('allows a find that takes a name, not a callback', async () => {

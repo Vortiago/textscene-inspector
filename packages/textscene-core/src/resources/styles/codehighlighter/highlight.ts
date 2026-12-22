@@ -150,6 +150,7 @@ function scanLine(
           let regionEndIndex = -1;
           for (; from < lineLength; from++) {
             if (lineLength - from < region.endKey.length) {
+              // eslint-disable-next-line work/no-nested-scan -- it runs only on the last `endKey.length` columns.
               if (!isString || line.indexOf('\\', from) < 0) break;
             }
             if (!isSymbol(line[from])) continue;

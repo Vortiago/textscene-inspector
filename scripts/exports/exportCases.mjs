@@ -50,8 +50,13 @@ function bindDynamicImport(declaration, { locals, namespaces, imports }) {
 
 /** A property's own name, as `parse` in `JSON.parse` or `{ parse: 1 }`, reads no binding. */
 const isPropertyName = (node) =>
-  (ts.isPropertyAccessExpression(node.parent) || ts.isPropertyAssignment(node.parent)) &&
-  node.parent.name === node;
+  ((ts.isPropertyAccessExpression(node.parent) ||
+    ts.isPropertyAssignment(node.parent) ||
+    ts.isMethodDeclaration(node.parent) ||
+    ts.isPropertyDeclaration(node.parent) ||
+    ts.isJsxAttribute(node.parent)) &&
+    node.parent.name === node) ||
+  (ts.isBindingElement(node.parent) && node.parent.propertyName === node);
 
 /** A class's `extends` clause, which TypeScript models as a type node, runs its base class. */
 const isClassExtends = (node) =>
@@ -291,14 +296,20 @@ function tableRows(table) {
   return isKnown ? rows.elements.length : UNKNOWN_ROWS;
 }
 
-/** A loop around a case runs it once per pass, a number only a run knows. */
+/** A loop or a helper function around a case runs it once per pass or call, a number only a run knows. */
 const loopRuns = (node) =>
   ts.isIterationStatement(node, false) ||
   (ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
-    CASE_LOOPS.has(node.expression.name.text))
+    CASE_LOOPS.has(node.expression.name.text)) ||
+  isCaseHelper(node)
     ? UNKNOWN_ROWS
     : 1;
+
+/** A function that is no suite's body, as `function itParses(input) { it(…) }`, runs once per call. */
+const isCaseHelper = (node) =>
+  ts.isFunctionLike(node) &&
+  !(ts.isCallExpression(node.parent) && callsOneOf(calleeOf(node.parent), SUITE_CALLS));
 
 /** The rows of an `it.each` template table: each non-blank line after its header, and at least one. */
 function templateTableRows(template) {

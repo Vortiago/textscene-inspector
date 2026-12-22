@@ -20,10 +20,15 @@ const LINE_CITE = /[\w./-]+\.(?:c|cc|cpp|h|hh|hpp|glsl|inc):\d+(?:-\d+)?\b/g;
 const OTHER_PROJECT =
   /\b(?:Mesa|lavapipe|llvmpipe|ANGLE|Chromium|SwiftShader|Dawn|Skia|WebKit|Firefox|three\.js)\b/;
 
+/** A cite that the other project's name opens, as `Mesa lp_bld_sample.c:948`, in one clause. */
+const OTHER_PROJECT_CITE = new RegExp(`${OTHER_PROJECT.source}[^.,;()]{0,40}?${LINE_CITE.source}`, 'g');
+
 /** A cite is a bare reference: words beside it retell what Godot's code already says. */
 function retellsCite(prose) {
-  const text = prose.map(({ text }) => text).join(' ');
-  if (OTHER_PROJECT.test(text)) return false;
+  const text = prose
+    .map(({ text }) => text)
+    .join(' ')
+    .replace(OTHER_PROJECT_CITE, '');
   const bare = text.replace(LINE_CITE, '');
   return bare !== text && /\p{L}/u.test(bare.replace(CODE_SPAN, ''));
 }

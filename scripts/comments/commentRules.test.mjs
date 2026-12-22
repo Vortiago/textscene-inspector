@@ -191,6 +191,12 @@ describe('commentFindings: a source line cite', () => {
     ).toEqual([[]]);
   });
 
+  it('fails a retold Godot cite in a comment that names another project elsewhere', () => {
+    expect(rulesWide('// Godot sums the lines here (label.cpp:272), unlike three.js.')).toEqual([
+      ['retold-cite'],
+    ]);
+  });
+
   it('passes prose that names a source file with no line', () => {
     expect(rulesWide('// Kept apart from shader_language.cpp, which parses.')).toEqual([[]]);
   });

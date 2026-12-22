@@ -4,8 +4,8 @@ import {
   hasFixedLength,
   isFunction,
   methodNameOf,
-  readsPassLocal,
   readsOuterList,
+  readsMovedPosition,
   variableOf,
 } from './repeats.mjs';
 
@@ -16,7 +16,7 @@ const VALUE_SCANS = new Set(['indexOf', 'lastIndexOf', 'includes']);
 function resumesScan(call, repeat, scope) {
   const start = call.arguments[1];
   if (!start || !VALUE_SCANS.has(methodNameOf(call))) return false;
-  return readsPassLocal(start, repeat, scope);
+  return readsMovedPosition(start, repeat, scope);
 }
 
 /** A `find` given a value, not a callback, is a lookup of some other type, such as a scope chain. */

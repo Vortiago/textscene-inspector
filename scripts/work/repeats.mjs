@@ -144,7 +144,8 @@ export function hasFixedLength(target, scope) {
   const bare = unwrapped(target);
   if (bare.type === 'ArrayExpression')
     return bare.elements.every((element) => element?.type !== 'SpreadElement');
-  if (bare.type === 'Literal' || bare.type === 'TemplateLiteral') return true;
+  if (bare.type === 'Literal') return true;
+  if (bare.type === 'TemplateLiteral') return bare.expressions.length === 0;
   if (bare.type === 'LogicalExpression')
     return hasFixedLength(bare.left, scope) && hasFixedLength(bare.right, scope);
   if (bare.type === 'MemberExpression') return hasFixedLength(bare.object, scope);
@@ -153,11 +154,11 @@ export function hasFixedLength(target, scope) {
   if (bare.type === 'CallExpression')
     return LENGTH_KEEPING_CALLS.has(methodNameOf(bare)) && hasFixedLength(bare.callee.object, scope);
   if (bare.type !== 'Identifier') return false;
-  if (isConstantTable(bare.name)) return true;
   const variable = variableOf(bare, scope);
+  if (isGrown(variable)) return false;
+  if (isConstantTable(bare.name)) return true;
   const definition = variable?.defs[0];
   return (
-    !isGrown(variable) &&
     definition?.type === 'Variable' &&
     definition.parent.kind === 'const' &&
     !!definition.node.init &&
@@ -323,8 +324,22 @@ function isDeclaredOrWrittenIn(name, repeat, scope) {
   );
 }
 
-export const readsPassLocal = (target, repeat, scope) =>
-  namesRead(target).some((name) => isPassLocal(name, repeat, scope));
+/** A position a pass moves to a place it computes, as `at = end + 1`, not by a counter's fixed step. */
+function isMovedByPass(variable, repeat, scope) {
+  return !!variable?.references.some(
+    (reference) =>
+      reference.isWrite() &&
+      !!reference.writeExpr &&
+      isWithin(reference.identifier, repeat) &&
+      !isFixedNumber(unwrapped(reference.writeExpr), scope)
+  );
+}
+
+/** A start a pass takes from where it stopped, so the scans together walk the text once. */
+export const readsMovedPosition = (target, repeat, scope) =>
+  namesRead(target).some(
+    (name) => name.type === 'Identifier' && isMovedByPass(variableOf(name, scope), repeat, scope)
+  );
 
 /** An entry a pass looks up by its own key, as `lists[index]` or `lists.get(name)`, is that pass's list. */
 function isKeyedByPass(target, repeat, scope) {

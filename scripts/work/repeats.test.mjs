@@ -8,7 +8,7 @@ import {
   isFunction,
   methodNameOf,
   readsOuterList,
-  readsPassLocal,
+  readsMovedPosition,
   variableOf,
 } from './repeats.mjs';
 
@@ -223,20 +223,24 @@ describe('enclosingRepeat', () => {
   });
 });
 
-describe('readsPassLocal', () => {
-  it('accepts a read of the element of the pass', () => {
-    const code = 'function f(list) { for (const item of list) log.probe(item.words); }';
-    expect(readInRepeat(readsPassLocal, code)).toBe(true);
+describe('readsMovedPosition', () => {
+  const resumes = (code) => readInRepeat(readsMovedPosition, code);
+
+  it('accepts a start the loop sets from a scan', () => {
+    const code =
+      "function f(text) { for (let at = text.indexOf('a'); at >= 0; at = text.indexOf('a', at + 1)) log.probe(at + 1); }";
+    expect(resumes(code)).toBe(true);
   });
 
-  it('rejects a read of a list from outside the repeat', () => {
-    const code = 'function f(list, words) { for (const item of list) log.probe(words); }';
-    expect(readInRepeat(readsPassLocal, code)).toBe(false);
+  it('rejects a loop counter, which a fixed step moves', () => {
+    const code = 'function f(list) { for (let i = 0; i < list.length; i++) log.probe(i + 1); }';
+    expect(resumes(code)).toBe(false);
   });
 
-  it('accepts an outer name that the repeat assigns', () => {
-    const code = 'function f(list) { let line; for (const item of list) { line = item; log.probe(line); } }';
-    expect(readInRepeat(readsPassLocal, code)).toBe(true);
+  it('accepts a start the pass moves past a computed end', () => {
+    const code =
+      "function f(text) { let start = 0; while (start < 9) { const end = text.indexOf('a', start); log.probe(start); start = end + 1; } }";
+    expect(resumes(code)).toBe(true);
   });
 });
 

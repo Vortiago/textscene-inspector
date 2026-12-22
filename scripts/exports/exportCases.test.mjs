@@ -299,6 +299,27 @@ describe('casesCalling', () => {
     expect(count(text)).toBe(1);
   });
 
+  it('counts the cases a helper function declares as enough cases', () => {
+    const text = `import { parse } from './paint';
+      function itParses(input: string) { it(\`parses \${input}\`, () => parse(input)); }
+      itParses('a'); itParses('b'); itParses('c');`;
+    expect(count(text, 'parse')).toBeGreaterThanOrEqual(3);
+  });
+
+  it('leaves out a method and a renamed key that share the export name', () => {
+    const text = `import { parse } from './paint';
+      it('a', () => ({ parse() { return 1; } }));
+      it('b', () => { const { parse: alias } = obj; return alias; });`;
+    expect(count(text, 'parse')).toBe(0);
+  });
+
+  it('leaves out a JSX attribute that shares the export name', () => {
+    const text = `import { parse } from './paint';
+      it('a', () => <X parse={1} />);`;
+    const tests = [{ path: 'src/paint.test.tsx', text }];
+    expect(casesCalling('src/paint.ts', ['parse'], tests).get('parse')).toBe(0);
+  });
+
   it('reads the it.each table its describe block declares, not a table of the same name elsewhere', () => {
     const text = `import { mix } from './paint';
       describe('one', () => { const ROWS = [[1]]; it.each(ROWS)('mixes %s', (a) => expect(mix(a, a)).toBe(2 * a)); });
