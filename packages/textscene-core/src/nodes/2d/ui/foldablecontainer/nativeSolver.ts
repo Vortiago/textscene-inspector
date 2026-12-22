@@ -32,7 +32,7 @@ import {
   type TextLayoutResult,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import type { FoldableContainerProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -201,7 +201,7 @@ export const foldableContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   let width = 0;
   let height = 0;
   for (const child of n.children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     const childMin = ctx.combinedMinimumSize(child);
     if (childMin.x > width) width = childMin.x;
     if (childMin.y > height) height = childMin.y;
@@ -213,11 +213,7 @@ export const foldableContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   return { x: Math.max(width, title.size.x), y: height + title.size.y };
 };
 
-/**
- * The content half of `NOTIFICATION_SORT_CHILDREN` (`foldable_container.cpp:329-386`).
- * Folded, Godot skips `fit_child_in_rect`, so the map is empty. The hidden children
- * (`foldableContainerChildVisibility`) make an absent rect unobservable.
- */
+/** Unfolded, it sorts its children even while hidden in the tree (`foldable_container.cpp:377-385`). */
 export const foldableContainerLayout: ContainerLayoutFn = (n, children, rect, ctx) => {
   const title = foldableContainerTitle(n, ctx);
   const out = new Map<string, Rect2>();

@@ -41,7 +41,7 @@ describe('largestLaidOutChildMinimum', () => {
 describe('everyChildFills', () => {
   it('gives each child the same rect, by path', () => {
     const rect = { x: 1, y: 2, w: 3, h: 4 };
-    const rects = everyChildFills([{ node: small }, { node: wide }], rect);
+    const { rects } = everyChildFills([{ node: small }, { node: wide }], rect);
     expect([...rects]).toEqual([
       [small.path, rect],
       [wide.path, rect],
@@ -49,6 +49,6 @@ describe('everyChildFills', () => {
   });
 
   it('gives an empty map for no children', () => {
-    expect(everyChildFills([], { x: 0, y: 0, w: 1, h: 1 }).size).toBe(0);
+    expect(everyChildFills([], { x: 0, y: 0, w: 1, h: 1 }).rects.size).toBe(0);
   });
 });

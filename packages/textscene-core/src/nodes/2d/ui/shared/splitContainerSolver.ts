@@ -23,7 +23,7 @@ import type {
 import { themedSlotRequest } from '../../../../r3f/controls/native/solverRegistry';
 import type { ControlProperties } from '../control/types';
 import { splitOffsetsOf, type SplitContainerProperties } from './splitContainer';
-import { fitChildInRect, hasFlag, isSortableControl } from './fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
 import { SplitContainerDraggerVisibility } from '../../../../godot/scene/gui';
@@ -398,16 +398,11 @@ interface SplitContainerBoundary {
  */
 export const splitContainerBoundaryChannel = defineChannel<SplitContainerBoundary>('SplitContainer.boundary');
 
-/**
- * Builds the `ContainerLayoutFn` for a split axis. No chrome insets the children, so
- * `contentRect`'s width and height are the rect to split, and its `x`/`y` (this node's
- * parent-relative offset) must not leak into a child's local rect. An invisible child is
- * skipped (`isSortableControl`, as `_add_valid_child`'s `is_visible()` gate, `:966-968`).
- */
+/** `_resort` returns while the container is not visible in the tree (`split_container.cpp:711`). */
 export function makeSplitContainerLayout(vertical: boolean): ContainerLayoutFn {
   return (n, children, contentRect, ctx) => {
     const props = n.node.properties as SplitContainerProperties;
-    const sortable = children.filter(({ node }) => isSortableControl(node));
+    const sortable = children.filter(({ node }) => isSortableInTree(node));
     const separation = separationOf(n, ctx, vertical);
     const inputs = sortable.map(({ node, minSize }) => toChildInput(node, minSize));
     const offsets = splitOffsetsOf(props);

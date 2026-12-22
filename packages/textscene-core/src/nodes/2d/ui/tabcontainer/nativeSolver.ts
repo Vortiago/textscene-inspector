@@ -23,6 +23,7 @@ import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { isSortableControl } from '../shared/fitChildInRect';
 import type { TabContainerProperties } from './types';
 import { tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
 // Registers the TabBar this container builds, which its minimum size and its layout read.
@@ -126,9 +127,10 @@ const tabContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) =>
     h: band.h - panelStyle.contentMargin.top - panelStyle.contentMargin.bottom,
   };
 
-  const rects = new Map<string, Rect2>();
-  for (const { node: child } of children) rects.set(child.path, pageRect);
-  return { rects, meta: tabHeaderHeightChannel.seal(headerHeight) };
+  // `_repaint` sets only the anchors and offsets of the shown page (`tab_container.cpp:380-395`).
+  const shown = children.filter(({ node: child }) => isSortableControl(child));
+  const rects = new Map(shown.map(({ node: child }) => [child.path, pageRect]));
+  return { rects, meta: tabHeaderHeightChannel.seal(headerHeight), resetsChildTransform: false };
 };
 
 controlSolverRegistry.registerContainerLayout('TabContainer', tabContainerLayout);

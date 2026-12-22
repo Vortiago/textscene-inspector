@@ -568,7 +568,12 @@ export const colorPickerInternalLayout: InternalLayoutFn = (picker, internals, r
 
 export const colorPickerContainerLayout: ContainerLayoutFn = (picker, children, rect, ctx) => {
   const rects = stackedRects(picker, children, rect, ctx);
-  return new Map(children.map(({ node }) => [node.path, rects.get(node.path) ?? ZERO_RECT]));
+  return new Map(
+    children.flatMap(({ node }) => {
+      const sorted = rects.get(node.path);
+      return sorted ? [[node.path, sorted] as const] : [];
+    })
+  );
 };
 
 /** ColorPicker sets no `get_minimum_size`: a VBoxContainer's minimum stacks `internal_margin` and the authored children. */

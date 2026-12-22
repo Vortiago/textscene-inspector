@@ -91,20 +91,11 @@ export interface ContainerLayoutResult {
    * It replaces the child's authored scale. A child without an entry keeps its own.
    */
   childScales?: ReadonlyMap<string, Vector2>;
-  /**
-   * False when `Container::fit_child_in_rect` never runs, as in GraphEdit (`graph_edit.h:114`),
-   * a plain `Control` that only places its children: each child then keeps its own rotation and
-   * scale, except the `childScales` entry. Defaults to true.
-   */
+  /** False for a layout without `fit_child_in_rect`, which resets rotation and scale. Defaults to true. */
   resetsChildTransform?: boolean;
 }
 
-/**
- * `Container::fit_child_in_rect` for a registered container: from the content
- * rect (its rect minus chrome) and each child's combined minimum size, every
- * child's rect relative to the container's top-left. Returns a bare map, or a
- * `ContainerLayoutResult` when the painter needs a value; `controlRectSolver.ts` takes either.
- */
+/** The local rect of each child the container sorts. A child left out stays on its own anchors. */
 export type ContainerLayoutFn = (
   n: SolveNode,
   children: readonly { node: SolveNode; minSize: Vector2 }[],

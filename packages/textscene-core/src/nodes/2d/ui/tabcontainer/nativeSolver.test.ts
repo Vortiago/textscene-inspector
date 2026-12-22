@@ -17,7 +17,7 @@ import {
   tabHeaderBand,
   tabHeaderHeight,
 } from './tabLayout';
-import './nativeSolver';
+import { tabHeaderHeightChannel } from './nativeSolver';
 import {
   createSolveContext,
   normalizeContainerLayoutResult,
@@ -262,7 +262,7 @@ describe('tabContainerMinimumSize', () => {
 });
 
 describe('tabContainerLayout', () => {
-  it('gives every page — current AND hidden — the SAME content rect (the walker hides the rest via their own `visible`)', () => {
+  it('places the shown page below the tab strip, and leaves a hidden page out (tab_container.cpp:377-399)', () => {
     const current = page('Current');
     const hidden = page('Hidden', { visible: false });
     const n = tabContainer('T', { tabsVisible: true, tabsPosition: TabContainerTabPosition.TOP }, [
@@ -280,9 +280,8 @@ describe('tabContainerLayout', () => {
         ctx()
       )
     );
-    expect(rects.get('Current')).toEqual(rects.get('Hidden'));
-    // The content rect starts below wherever the (non-zero) tab strip ends.
     expect(rects.get('Current')!.y).toBeGreaterThan(0);
+    expect(rects.has('Hidden')).toBe(false);
   });
 
   it('tabs_visible=false gives the page the WHOLE rect — no header inset at all', () => {
@@ -516,13 +515,13 @@ describe('the page band under RTL', () => {
   });
 
   it('counts PAGES, not children, when deciding whether a header exists at all (tab_container.cpp:52)', () => {
-    // `_get_tab_controls` drops a `top_level` child (`container.cpp:144-146`),
-    // so a container holding only one has no tabs and therefore no header.
+    // `_get_tab_controls` drops a `top_level` child (`container.cpp:145`), so it is no tab.
     const p = page('Floating', { topLevel: true } as never);
     const n = tabContainer('T', { tabsVisible: true }, [p], tabbarBackgroundStyleBoxes());
-    const rects = asMap(
-      tabContainerLayout(n, [{ node: p, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 200, h: 100 }, ctx())
+    const entries = [{ node: p, minSize: { x: 0, y: 0 } }];
+    const { meta } = normalizeContainerLayoutResult(
+      tabContainerLayout(n, entries, { x: 0, y: 0, w: 200, h: 100 }, ctx())
     );
-    expect(rects.get('Floating')!.y).toBe(0);
+    expect(tabHeaderHeightChannel.open(meta)).toBe(0);
   });
 });

@@ -272,8 +272,7 @@ function solveFree(
   origin: Vector2,
   viewport: Rect2,
   ctx: SolveContext,
-  out: Map<string, SolvedControl>,
-  resetsChildTransform?: boolean
+  out: Map<string, SolvedControl>
 ): void {
   const minSize = ctx.combinedMinimumSize(n);
   let rect: Rect2;
@@ -290,7 +289,7 @@ function solveFree(
     );
     if (n.rtl) rect = mirrorRectRtl(rect, anchorable.w);
   }
-  out.set(n.path, { rect, minSize, resetsChildTransform });
+  out.set(n.path, { rect, minSize });
   dispatchChildren(n, rect, { x: origin.x + rect.x, y: origin.y + rect.y }, viewport, ctx, out);
 }
 
@@ -308,11 +307,7 @@ function dispatchChildren(
   dispatchInternalControls(n, rect, origin, viewport, ctx, out);
 }
 
-/**
- * Gives `n`'s authored children their rects. A registered `ContainerLayoutFn` overrides
- * their anchors, as `layout_mode = 2` children ignore theirs. Otherwise each child
- * solves free against `n`'s rect. Grandchildren recurse off the child's rect.
- */
+/** A child without a rect from the `ContainerLayoutFn` of `n` was not sorted, so it keeps its own anchors. */
 function dispatchAuthoredChildren(
   n: SolveNode,
   rect: Rect2,
@@ -348,9 +343,7 @@ function dispatchAuthoredChildren(
     resetsChildTransform,
   } = normalizeContainerLayoutResult(containerFn(sortableView(n), childEntries, rect, ctx));
 
-  // A child the layout does not place stays free against the rect `parentAnchorableRect` gives
-  // it: zero for a promoted one, the boundary's own for one a canvas boundary adopted.
-  for (const child of unplaced) solveFree(child, rect, origin, viewport, ctx, out, resetsChildTransform);
+  for (const child of unplaced) solveFree(child, rect, origin, viewport, ctx, out);
 
   // The caller has already recorded `n`, so the handoff is patched in.
   if (containerMeta !== undefined) {
@@ -359,7 +352,11 @@ function dispatchAuthoredChildren(
   }
 
   for (const { node: child, minSize } of childEntries) {
-    const assigned = childRects.get(child.path) ?? { x: 0, y: 0, w: 0, h: 0 };
+    const assigned = childRects.get(child.path);
+    if (!assigned) {
+      solveFree(child, rect, origin, viewport, ctx, out);
+      continue;
+    }
     // `fit_child_in_rect` ends in `Control::set_rect`, whose `_size_changed`
     // (control.cpp:1531-1541,1760-1797) re-floors at the child's full-precision
     // minimum, whatever a cell rounded to. It lives here, not in each port:

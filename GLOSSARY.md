@@ -856,11 +856,11 @@ _Avoid_: treating it as a resource cache.
 
 **layout_mode**:
 The Godot Control property that records how a node is positioned: `0` free, `1` anchors, `2` container-managed.
-The **Control rect solve** leaves it unread and treats a Control as container-managed when its parent has a registered `ContainerLayoutFn`.
+The **Control rect solve** leaves it unread and treats a Control as container-managed when the `ContainerLayoutFn` of its parent gives it a rect.
 _Avoid_: saying the solve branches on `layout_mode`.
 
 **Anchor / offset**:
-The Godot Control layout properties (`anchors_preset`, `anchor_*`, `offset_*`, `grow_*`) that place a Control whose parent has no registered `ContainerLayoutFn`.
+The Godot Control layout properties (`anchors_preset`, `anchor_*`, `offset_*`, `grow_*`) that place a Control to which no `ContainerLayoutFn` gives a rect. A child of a hidden VBoxContainer is one, because the box does not sort it.
 _Avoid_: "margin". CSS `calc()` or absolute-positioning language.
 
 **StyleBox**:

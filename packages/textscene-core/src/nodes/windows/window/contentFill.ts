@@ -11,7 +11,7 @@
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { isLaidOutChild, type SolveNode } from '../../../r3f/controls/native/solveTree';
-import type { SolveContext } from '../../../r3f/controls/native/solverRegistry';
+import type { ContainerLayoutResult, SolveContext } from '../../../r3f/controls/native/solverRegistry';
 
 /** The largest combined minimum on each axis among the children `parent` lays out (`popup.cpp:270-292`, `dialogs.cpp:281-300`). */
 export function largestLaidOutChildMinimum(
@@ -29,7 +29,10 @@ export function largestLaidOutChildMinimum(
   return { x, y };
 }
 
-/** Every child takes `rect` (`popup.cpp:346-368`, `dialogs.cpp:249-259`). */
-export function everyChildFills(children: readonly { node: SolveNode }[], rect: Rect2): Map<string, Rect2> {
-  return new Map(children.map(({ node }) => [node.path, rect]));
+/** Sets the position and size, and never the rotation (`popup.cpp:365-366`, `dialogs.cpp:257-258`). */
+export function everyChildFills(
+  children: readonly { node: SolveNode }[],
+  rect: Rect2
+): ContainerLayoutResult {
+  return { rects: new Map(children.map(({ node }) => [node.path, rect])), resetsChildTransform: false };
 }

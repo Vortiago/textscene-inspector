@@ -23,7 +23,7 @@ import {
 } from '../../../../r3f/controls/native/solverRegistry';
 import { SCROLL_HINT_ICON_SIZES } from '../../../../r3f/controls/native/themeIcons';
 import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import {
   scrollBarPlacement,
   scrollBarThicknesses,
@@ -382,7 +382,7 @@ export const scrollContainerLayout: ContainerLayoutFn = (n, children, rect, ctx)
 
   const out = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     const cp = child.node.properties as ControlProperties;
     const hFlags = cp.sizeFlagsHorizontal ?? SizeFlags.FILL;
     const vFlags = cp.sizeFlagsVertical ?? SizeFlags.FILL;

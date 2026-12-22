@@ -21,7 +21,7 @@ import {
   type ContainerLayoutFn,
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
@@ -279,7 +279,7 @@ const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
   const reverseFill = props(n).reverseFill === true;
   const rtl = n.rtl;
 
-  const sortable = children.filter(({ node }) => isSortableControl(node));
+  const sortable = children.filter(({ node }) => isSortableInTree(node));
   const out = new Map<string, Rect2>();
   if (sortable.length === 0) return out;
 
