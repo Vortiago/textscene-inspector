@@ -8,6 +8,8 @@ export interface RepeatInstance {
   lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
   /** Writes the instance's world box (render_forward_clustered.cpp:944-956), or an empty box for none. */
   worldBox(target: THREE.Box3): void;
+  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
+  boundPose?(target: THREE.Box3): void;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */
@@ -41,6 +43,17 @@ export function setRepeatInstance(hook: RenderHook, instance: RepeatInstance): v
  */
 export function repeatInstanceOf(object: THREE.Object3D): RepeatInstance | undefined {
   return instances.get(object.onBeforeRender);
+}
+
+/**
+ * Writes the box of the whole instance `object` draws a surface of. False for one with no box.
+ * @canonical The world box of a draw's whole instance
+ * @perFrame
+ */
+export function instanceWorldBox(object: THREE.Object3D, target: THREE.Box3): boolean {
+  const instance = repeatInstanceOf(object);
+  instance?.worldBox(target);
+  return instance !== undefined && !target.isEmpty();
 }
 
 export function setRepeatMaterial(material: THREE.Material, repeat: RepeatMaterial): void {

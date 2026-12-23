@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { transformBox } from './transformBox.js';
+import { transformBox, transformStoredBox } from './transformBox.js';
 
 describe('transformBox', () => {
   const solid = new THREE.Box3(new THREE.Vector3(-1, 2, -12), new THREE.Vector3(4, 7, -2));
@@ -32,5 +32,39 @@ describe('transformBox', () => {
       const reference = solid.clone().applyMatrix4(matrix);
       expect(transformBox(box.copy(solid), matrix).equals(reference)).toBe(true);
     }
+  });
+});
+
+describe('transformStoredBox', () => {
+  /** The box of a 4.4 by 1 by 4.4 mesh under `matrix`, moved to (2.3, 0.1, -4.7). */
+  function stored(matrix: THREE.Matrix4): number[][] {
+    const box = new THREE.Box3(new THREE.Vector3(-2.2, -0.5, -2.2), new THREE.Vector3(2.2, 0.5, 2.2));
+    expect(transformStoredBox(box, matrix.setPosition(2.3, 0.1, -4.7))).toBe(box);
+    return [box.min.toArray(), box.max.toArray()];
+  }
+
+  const inFloats = (corners: number[][]) => corners.map((corner) => corner.map(Math.fround));
+
+  it('rounds each product and each sum to 32 bits, as the C of transform_3d.h does', () => {
+    expect(stored(new THREE.Matrix4().makeScale(7.3, 1, 1.1))).toEqual(
+      inFloats([
+        [-13.7600012, -0.400000006, -7.11999989],
+        [18.3600006, 0.600000024, -2.27999973],
+      ])
+    );
+  });
+
+  it('picks the least and the greatest corner of a turned box', () => {
+    const turned = new THREE.Matrix4().set(0.866025, 0, 0.5, 0, 0, 1, 0, 0, -0.5, 0, 0.866025, 0, 0, 0, 0, 1);
+    expect(stored(turned)).toEqual(
+      inFloats([
+        [-0.705255032, -0.400000006, -7.70525455],
+        [5.30525494, 0.600000024, -1.69474494],
+      ])
+    );
+  });
+
+  it('keeps an empty box empty (edge case)', () => {
+    expect(transformStoredBox(new THREE.Box3(), new THREE.Matrix4()).isEmpty()).toBe(true);
   });
 });

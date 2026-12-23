@@ -15,6 +15,7 @@ import { INSTANCE_ROWS, instancedInputs } from './compatibilityInstances.js';
 import { BLEND_SHAPES } from '../blendShapeVertex.js';
 import { gles3BlendedAxis } from './compatibilityBlendShapes.js';
 import { SCENE_GLES3_INSTANCING_DEFINES } from '../../../godot/rendering/rasterizerSceneGles3.js';
+import { declareHeldLights, heldLightDefines } from './compatibilityLights.js';
 import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
 import {
   addedPassFold,
@@ -30,13 +31,7 @@ import {
 } from './compatibilityBindings.js';
 
 /** The base pass's specialisations (rasterizer_scene_gles3.cpp:3393-3449); counts gate the loops and fog. */
-const BASE_PASS_DEFINES = [
-  'BASE_PASS',
-  'DISABLE_LIGHT_OMNI',
-  'DISABLE_LIGHT_SPOT',
-  'DISABLE_REFLECTION_PROBE',
-  'DISABLE_LIGHTMAP',
-]
+const BASE_PASS_DEFINES = ['BASE_PASS', 'DISABLE_REFLECTION_PROBE', 'DISABLE_LIGHTMAP']
   .map((name) => `#define ${name}\n`)
   .join('');
 
@@ -68,10 +63,12 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     declareDirectionalPasses(resources.uniforms);
     declareFogSpecialisations(resources.uniforms);
     declareRadianceMap(resources.textures, resources.uniforms);
+    declareHeldLights(resources.uniforms);
   },
   colourDefines: (specialisations, pipeline) =>
     basePassFogDefines(specialisations) +
     radianceMapDefines(specialisations) +
+    heldLightDefines(specialisations) +
     firstPassDefines(specialisations, pipeline.isUnshaded),
   bindDraws(resources, options) {
     bindCompatibilityDraws(resources.uniforms.byName, options);

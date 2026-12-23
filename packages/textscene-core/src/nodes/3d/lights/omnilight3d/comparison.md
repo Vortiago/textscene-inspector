@@ -9,7 +9,7 @@ renders_as: a THREE.PointLight
 
 # OmniLight3D
 
-Godot's omnidirectional point light, emitting from a single point in every direction with distance attenuation. The previewer renders it as a `THREE.PointLight` inside the node's transform group, with energy scaled by π in projects with physical light units off. A `omni_range` under 0.001 cuts the light off at 0.001, as Godot's light buffer does, so a range of 0 lights nothing. Its highlight scales by twice `light_specular`, as Godot's does. `light_size` widens its lit side and its highlight by Godot's size term, so a large light near a surface reaches past the surface's horizon. In volumetric fog, it scatters `light_volumetric_fog_energy` times its light into the medium, under its shadow. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`). A surface of a `ShaderMaterial` draws the light through Godot's own light code. There, the light skips an instance whose layers its `light_cull_mask` leaves out. It multiplies its colour by `light_projector`, which the decal atlas holds as two paraboloids.
+Godot's omnidirectional point light, emitting from a single point in every direction with distance attenuation. The previewer renders it as a `THREE.PointLight` inside the node's transform group, with energy scaled by π in projects with physical light units off. A `omni_range` under 0.001 cuts the light off at 0.001, as Godot's light buffer does, so a range of 0 lights nothing. Its highlight scales by twice `light_specular`, as Godot's does. `light_size` widens its lit side and its highlight by Godot's size term, so a large light near a surface reaches past the surface's horizon. In volumetric fog, it scatters `light_volumetric_fog_energy` times its light into the medium, under its shadow. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`). Every lit surface draws the light through Godot's own light code. The light skips an instance whose layers its `light_cull_mask` leaves out. It multiplies its colour by `light_projector`, which the decal atlas holds as two paraboloids.
 
 With `rendering/lights_and_shadows/use_physical_light_units` enabled, `light_temperature` (6,500 K by default) tints `light_color` in linear space. The light spreads `light_intensity_lumens` (1,000 lumens by default) over 4π steradians and scales it by `light_energy`.
 
@@ -40,7 +40,12 @@ Godot's positional shadow atlas gives the light two slots for the camera, and ea
 
 `light_negative` makes the light subtract with a negative three intensity, as in Godot. `shadow_opacity` mixes the shadow towards unshadowed through three's `shadow.intensity`. With `distance_fade_enabled`, the light and its shadow fade by Godot's smoothstep over the distance from the rendering camera. Each drops out past its fade end.
 
+In a gl_compatibility project, Godot's GLES3 scene shader lights each object with at most 8 omni lights, and the previewer takes the same 8. A light counts when its box meets the object's box and its `light_cull_mask` meets the object's layers. The lights with the best mix of distance, range and `light_energy` win, and the order in which Godot pairs the lights settles a tie. That order comes from their places in the scene tree and in space. One view holds at most 32 omni lights. A `light_projector` colours nothing there, as in Godot.
+
 ## Known limitations
 
-- **Not supported** A StandardMaterial3D surface, or a mesh with no material, ignores `light_cull_mask` and `light_projector` until the translated materials become the default (#1459).
+- **Not supported** In a gl_compatibility project the light casts no shadow, so it also lights what lies behind a caster.
+- **Approximated** In a gl_compatibility project a light with a shadow looks darker than in Godot, which adds its light in a pass of its own.
+- **Approximated** In a gl_compatibility project a transparent surface under the light looks brighter than in Godot, which blends encoded colour.
+- **Approximated** A gl_compatibility project that sets `rendering/limits/opengl/max_lights_per_object` or `max_renderable_lights` still gets Godot's defaults of 8 and 32.
 - **Editor only** The sphere gizmo and the light-tinted icon appear only in Godot's editor, and here they draw when the Gizmos toggle is on.
