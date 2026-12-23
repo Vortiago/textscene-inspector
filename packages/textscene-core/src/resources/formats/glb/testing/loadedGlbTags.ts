@@ -56,7 +56,12 @@ export function tagAsLoadedGlb(
       { meshes: 0, primitives: index },
     ]),
   ]);
-  const names = gltfImportNames(json, { namingVersion, importAsSkeletonBones, fileName: '' });
+  const names = gltfImportNames(json, {
+    namingVersion,
+    importAsSkeletonBones,
+    importsAnimations: true,
+    fileName: '',
+  });
   tagMeshInstances(root, associations);
   tagGodotNodes(root, associations, names);
   // Every material imports as Godot's default StandardMaterial3D: the document names none.

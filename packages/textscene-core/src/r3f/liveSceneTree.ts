@@ -20,7 +20,11 @@ import { withRootFallbacksDecided } from '../resources/ownerHandOff.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
 // Re-exported here, where every walker already reaches for it.
 export type { SceneScope };
-import { glbSceneRootChildren, withImportedPlacement } from './internal/glb-scene-root/importedNodes.js';
+import {
+  glbSceneRootChildren,
+  withImportedPlacement,
+  withImportedVisibility,
+} from './internal/glb-scene-root/importedNodes.js';
 import { splitAttachedChildren } from './internal/glb-scene-root/glbNodeOverrides.js';
 import { firstWith } from '../utils/keyedLookup.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
@@ -451,7 +455,7 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
   const merged = collapseInstance(node, own, lookup, isRefused, sceneCache);
   const instanced = merged !== node && node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged;
   const glb = loadedGlbOf(instanced, glbCache);
-  const root = glb ? withImportedPlacement(instanced, glb) : instanced;
+  const root = glb ? withImportedVisibility(withImportedPlacement(instanced, glb), glb) : instanced;
   const scope = scopeOf(root, own);
   return withSceneTiles(
     withFrontChildren({

@@ -9,14 +9,11 @@ import {
   godotJoint,
   godotBoneRest,
   bakedBoneScale,
-  godotNodePaths,
   importedBoneTables,
 } from '../../../resources/formats/glb/godotNodes';
-import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { GlbObjectEntry } from './glbHierarchy';
 import { bakedLocal } from './glbNodeTransform';
-import { relativeTo } from '../../../utils/nodePath';
-import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
+import { findGlbFrame } from './glbPathLookup';
 import { firstWith } from '../../../utils/keyedLookup';
 
 const jointOfBone = firstWith((joint: { index: number; target: THREE.Object3D }) => joint.index);
@@ -95,40 +92,4 @@ export function applyGlbSkeletonOverrides(
     });
   }
   if (restores.length) poseRestores.set(root, restores);
-}
-
-export function applyGlbFrameOverride(
-  entries: readonly GlbObjectEntry[],
-  frame: GlbFrame,
-  override: TscnNode
-): void {
-  if (boolSlotValue(override.rawProperties.visible) !== false) return;
-  for (const object of objectsBelowFrame(entries, frame)) object.visible = false;
-}
-
-/**
- * What hiding `frame` hides: its group, which holds the root bones or what hangs on the bone, and
- * every object that stands for a node below it, such as a skinned mesh the group does not hold.
- */
-function objectsBelowFrame(entries: readonly GlbObjectEntry[], frame: GlbFrame): THREE.Object3D[] {
-  const nodes = entries
-    .filter(({ object }) => godotNodePaths(object).some((path) => relativeTo(frame.path, path) !== undefined))
-    .map(({ object }) => object);
-  return frame.group ? [frame.group, ...nodes] : nodes;
-}
-
-/** A frame of the GLB with the objects its `visible` governs, as {@link objectsBelowFrame} lists them. */
-export interface FrameMembers {
-  frame: GlbFrame;
-  below: readonly THREE.Object3D[];
-}
-
-/**
- * Each Skeleton3D and BoneAttachment3D of the GLB with the objects below it. The GLB root hides
- * them in turn, since a frame's `visible` and the `visible` of a node below it both apply.
- *
- * @canonical The Skeleton3D and BoneAttachment3D groups of an instanced GLB, with what each hides
- */
-export function frameMembers(entries: readonly GlbObjectEntry[]): FrameMembers[] {
-  return glbFrames(entries).map((frame) => ({ frame, below: objectsBelowFrame(entries, frame) }));
 }

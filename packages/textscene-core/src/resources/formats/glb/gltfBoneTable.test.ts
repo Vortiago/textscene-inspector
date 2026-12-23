@@ -11,7 +11,12 @@ function importedBones() {
   const fileName = 'unit-glb-skeleton-bones';
   const bytes = fileBytes(join(fixturesDir(), 'meshes', fileName + '.glb'));
   const json = JSON.parse(gltfJsonText(bytes)!);
-  const { nodes, scene } = gltfImportNames(json, { fileName, namingVersion: 2, importAsSkeletonBones: true });
+  const { nodes, scene } = gltfImportNames(json, {
+    fileName,
+    namingVersion: 2,
+    importAsSkeletonBones: true,
+    importsAnimations: true,
+  });
   return gltfBoneTable(nodes, scene.find(({ kind }) => kind === 'skeleton')!.bones!);
 }
 

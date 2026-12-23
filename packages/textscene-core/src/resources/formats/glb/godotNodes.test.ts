@@ -21,7 +21,10 @@ import {
   godotNodePaths,
   godotJoint,
   isGodotSceneRoot,
+  isImportedRootVisible,
+  setImportedGiMode,
 } from './godotNodes';
+import { GiMode } from '../../../godot/scene/geometryInstance';
 import { NO_SIDECAR } from './testing/noSidecar';
 
 function byName(root: THREE.Object3D, name: string): THREE.Object3D {
@@ -317,5 +320,57 @@ describe('importedPlayerPath', () => {
 
   it('is null for a GLB with no animation', async () => {
     expect(await pathIn(nodesGlb([{ name: 'A' }]))).toBeNull();
+  });
+});
+
+describe('setImportedGiMode', () => {
+  const giModesOf = (root: THREE.Object3D) =>
+    godotScene(root).map(({ path, properties }) => [path, properties.gi_mode]);
+  const load = () => createGLBMesh(nodesGlb([{ name: 'Body', mesh: 0 }, { name: 'Empty' }]), NO_SIDECAR);
+
+  it('sets the mode on a mesh instance and on no other node', async () => {
+    const root = await load();
+    setImportedGiMode(root, GiMode.DYNAMIC);
+    expect(giModesOf(root)).toEqual([
+      ['Body', '2'],
+      ['Empty', undefined],
+    ]);
+  });
+
+  it('leaves the class default unwritten', async () => {
+    const root = await load();
+    setImportedGiMode(root, GiMode.STATIC);
+    expect(giModesOf(root)).toEqual([
+      ['Body', undefined],
+      ['Empty', undefined],
+    ]);
+  });
+
+  it('leaves an object that is no import alone', () => {
+    const root = new THREE.Group();
+    setImportedGiMode(root, GiMode.DISABLED);
+    expect(godotScene(root)).toEqual([]);
+  });
+});
+
+describe('isImportedRootVisible', () => {
+  const load = (extensionsUsed: string[]) =>
+    createGLBMesh(
+      nodesGlb([{ name: 'Top', extensions: { KHR_node_visibility: { visible: false } } }], {
+        extensionsUsed,
+      }),
+      NO_SIDECAR
+    );
+
+  it('is false for a single root node that the glTF hides', async () => {
+    expect(isImportedRootVisible(await load(['GODOT_single_root', 'KHR_node_visibility']))).toBe(false);
+  });
+
+  it('is true where the hidden node stands below the root', async () => {
+    expect(isImportedRootVisible(await load(['KHR_node_visibility']))).toBe(true);
+  });
+
+  it('is true for an object that is no import', () => {
+    expect(isImportedRootVisible(new THREE.Group())).toBe(true);
   });
 });

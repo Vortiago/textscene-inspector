@@ -83,10 +83,7 @@ export function trackTargetFinder(
   };
 }
 
-/**
- * The clip with each track renamed to its target's uuid. A track whose path has no target is
- * dropped with a warning, so the rest of the clip still plays.
- */
+/** Binds each track by uuid in its target's drawn units, once each GLB target has a declared pose. */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
   for (const target of targets.values()) if (glbRowOf(target)) declareRestingPose(target);
   const bound = bindTargets(clip, (path) => targets.get(path));

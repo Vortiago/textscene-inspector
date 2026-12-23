@@ -124,12 +124,14 @@ export function relayRun(
   const visuals = entered.filter((entry): entry is Visual => entry.kind === 'visual');
   const notified = new Map<string, Transform3D>();
   const targetWrites = attachments && new Set<string>();
+  /** `writes` takes each push, over the poses of `below`. */
   function flushIn(
     writes: Map<string, NodePatch>,
-    reads: PatchLookup,
+    below: PatchLookup,
     seen: Map<string, Transform3D>,
     written?: Set<string>
   ) {
+    const reads = layeredPatches(below, writes);
     const pushing = new Set<Relay>();
     // The poses hold until the next push or bone driver moves a node.
     let globals: PassGlobals | undefined;
@@ -145,21 +147,28 @@ export function relayRun(
     };
     return (paths: readonly string[], count: number, driver?: (path: string) => void) => {
       globals = undefined;
-      return replayTransformFlushes(paths, count, (path, queue) => {
+      // Most notifications of a cycle draw nothing, so each visual composes its pose once, after the last.
+      const lastSeenOver = new Map<string, PassGlobals>();
+      const listed = replayTransformFlushes(paths, count, (path, queue) => {
         const entry = entries.get(path)!;
         if (entry.kind === 'relay') push(entry, queue);
         else if (entry.kind === 'driver') {
           driver?.(path);
           globals = undefined;
-        } else seen.set(path, (globals ??= passGlobals(tree, reads)).globalAt(path));
+        } else {
+          globals ??= passGlobals(tree, layeredPatches(below, new Map(writes)));
+          lastSeenOver.set(path, globals);
+        }
       });
+      for (const [path, poses] of lastSeenOver) seen.set(path, poses.globalAt(path));
+      return listed;
     };
   }
   return {
     entered: entered.map((entry) => entry.link.path),
     moved: (link: LiveLink) => moved(link, 'Node3D').map((entry) => entry.link.path),
     visualState: () => [...notified],
-    flush: flushIn(placed, locals, notified, targetWrites),
+    flush: flushIn(placed, followers, notified, targetWrites),
     finish(): RelayPoses {
       return {
         placed: targetWrites ? new Map([...targetWrites].map((path) => [path, placed.get(path)!])) : placed,
@@ -212,7 +221,7 @@ export function relayRun(
         if (file && !seen.has(path)) seen.set(path, file);
       }
       return {
-        flush: flushIn(active, reads, seen, written),
+        flush: flushIn(active, locals, seen, written),
         sampleTargets(read: MixerLocal, pending: Set<string>) {
           for (const path of targets) {
             const transform = read(path, transformAt(path));

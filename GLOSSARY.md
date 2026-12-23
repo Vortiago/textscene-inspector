@@ -28,7 +28,7 @@ The parsed tree of Nodes for one authored root scene, built at parse time and re
 _Avoid_: "scene tree" for the data structure (it names the UI panel, `SceneTreeViewer`).
 
 **Live scene tree** (`r3f/liveSceneTree.ts`):
-The runtime tree the user navigates: the **SceneGraph** roots with **PackedScene instancing** folded in and the **Imported scene tree** of each **GLB root** below it, in one node-path space.
+The runtime tree the user navigates, in one node-path space. It is the **SceneGraph** roots with **PackedScene instancing** folded in, and the **Imported scene tree** of each **GLB root** below it.
 Every consumer that renders a subtree descends this tree, because a **SceneGraph** child list shows an instance as a childless node.
 _Avoid_: **SceneGraph** or "scene tree" for this tree.
 
@@ -1261,7 +1261,7 @@ _Avoid_: "wrapper node", "prefab flattening", "compose". A merge decision derive
 
 **GLB root**:
 The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D. Each imported node has the path of the GLB root followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
-The children of an imported node or of the GLB root stand in one order, whether each is an imported node, an attached node or a node of the instancing scene. The rows and the viewport share that order.
+The children of an imported node or of the GLB root stand in one order. A child is an imported node, an attached node or a node of the instancing scene. The rows and the viewport share that order.
 _Avoid_: A path segment for the GLB file name. Two paths for one imported node. A second order for a GLB child.
 
 **Imported scene tree** (`godot/import/gltfImportScene.ts`):

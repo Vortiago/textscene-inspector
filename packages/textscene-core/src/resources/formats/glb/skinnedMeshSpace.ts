@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { frameGroupPath, godotJoint } from './godotNodes';
+import { skinnedSurfaces } from './meshInstances';
 
 interface Placement {
   /** The skeleton frame, which the bones pose the vertices in. */
@@ -102,18 +103,25 @@ export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefin
  * @perFrame
  */
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
-  const placement = placements.get(object);
+  const placement = placements.get(object) ?? placementOfHolder(object);
   if (!placement) return target.copy(object.matrixWorld);
   return target.multiplyMatrices(placement.space.matrixWorld, placement.own);
 }
 
-/** Call once on a skinned mesh whose Godot node sits below its Skeleton3D. */
-export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.SkinnedMesh): void {
-  // The identity bind matrix gives the vertices the space Godot reads them in, whatever the glTF
-  // transform of the mesh node and its parents were at load.
-  mesh.bind(mesh.skeleton, new THREE.Matrix4());
-  mesh.bindMode = THREE.DetachedBindMode;
-  const frame = skeletonFrame(mesh);
+/** The placement of the mesh that `object` is one of several surfaces of. */
+function placementOfHolder(object: THREE.Object3D): Placement | undefined {
+  return 'isSkinnedMesh' in object && object.parent ? placements.get(object.parent) : undefined;
+}
+
+/** Call once on the object of a skinned mesh whose Godot node sits below its Skeleton3D. */
+export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.Object3D): void {
+  const surfaces = skinnedSurfaces(mesh);
+  for (const surface of surfaces) {
+    // Godot reads the vertices in skeleton space, whatever transform the glTF gives the mesh.
+    surface.bind(surface.skeleton, new THREE.Matrix4());
+    surface.bindMode = THREE.DetachedBindMode;
+  }
+  const frame = surfaces[0] ? skeletonFrame(surfaces[0]) : null;
   if (frame) placements.set(mesh, { frame, space: frame, own: new THREE.Matrix4() });
   mesh.position.set(0, 0, 0);
   mesh.quaternion.identity();

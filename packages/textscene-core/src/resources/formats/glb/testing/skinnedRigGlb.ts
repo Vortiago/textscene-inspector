@@ -11,12 +11,15 @@ export function skinnedRigGlb(
     bodyChild = false,
     carrier,
     isBare = false,
+    primitives = 1,
   }: {
     /** Body also holds the node Cap, so Body stands for two Godot nodes. */
     bodyChild?: boolean;
     carrier?: 'root' | 'child';
     /** Hip and Body stand at the root, which Godot builds as Skeleton3D/Body. */
     isBare?: boolean;
+    /** How many surfaces Body has. All of them draw the one triangle. */
+    primitives?: number;
   } = {}
 ): ArrayBuffer {
   // Column-major, so the translation sits in the last column.
@@ -66,7 +69,9 @@ export function skinnedRigGlb(
             ...(bodyChild ? [{ name: 'Cap' }] : []),
           ],
     skins: [{ joints: [1], inverseBindMatrices: 3 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
+    meshes: [
+      { primitives: Array(primitives).fill({ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }) },
+    ],
     accessors: [
       { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
       { bufferView: 1, componentType: 5121, count: 3, type: 'VEC4' },

@@ -868,20 +868,9 @@ remote_path = NodePath("../Inst/Target")`
 });
 
 describe('the work of a pass over a relay target', () => {
-  /** How many matrices the pass multiplies for `depth` meshes, each below the one before it. */
-  function productsFor(depth: number): number {
-    const names = Array.from({ length: depth }, (_, index) => `M${index}`);
-    const meshes = names.map((name, index) => {
-      const parent = ['Target', ...names.slice(0, index)].join('/');
-      return `[node name="${name}" type="MeshInstance3D" parent="${parent}"]\ntransform = ${translated(0, 1, 0)}`;
-    });
-    const tree = liveTreeOfText(`[gd_scene format=3]
-[node name="Root" type="Node3D"]
-[node name="Target" type="Node3D" parent="."]
-[node name="Relay" type="RemoteTransform3D" parent="."]
-transform = ${translated(0, 7, 0)}
-remote_path = NodePath("../Target")
-${meshes.join('\n')}`);
+  /** How many matrices the pass over `source` multiplies. */
+  function productsOf(source: string): number {
+    const tree = liveTreeOfText(source);
     const multiply = vi.spyOn(Matrix4.prototype, 'multiply');
     applyRemoteTransforms(tree);
     const products = multiply.mock.calls.length;
@@ -889,7 +878,45 @@ ${meshes.join('\n')}`);
     return products;
   }
 
+  /** The products for `depth` meshes, each below the one before it. */
+  function productsFor(depth: number): number {
+    const names = Array.from({ length: depth }, (_, index) => `M${index}`);
+    const meshes = names.map((name, index) => {
+      const parent = ['Target', ...names.slice(0, index)].join('/');
+      return `[node name="${name}" type="MeshInstance3D" parent="${parent}"]\ntransform = ${translated(0, 1, 0)}`;
+    });
+    return productsOf(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Target" type="Node3D" parent="."]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = ${translated(0, 7, 0)}
+remote_path = NodePath("../Target")
+${meshes.join('\n')}`);
+  }
+
+  /** The products for a relay cycle, whose first holder also carries `count` meshes. */
+  function cycleProductsFor(count: number): number {
+    const meshes = Array.from(
+      { length: count },
+      (_, index) => `[node name="M${index}" type="MeshInstance3D" parent="HolderA"]`
+    );
+    return productsOf(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="HolderA" type="Node3D" parent="."]
+[node name="RelayA" type="RemoteTransform3D" parent="HolderA"]
+transform = ${translated(1, 0, 0)}
+remote_path = NodePath("../../HolderB")
+[node name="HolderB" type="Node3D" parent="."]
+[node name="RelayB" type="RemoteTransform3D" parent="HolderB"]
+remote_path = NodePath("../../HolderA")
+${meshes.join('\n')}`);
+  }
+
   it('grows with the meshes below the target, not with how deep each one is', () => {
     expect(productsFor(40) / productsFor(20)).toBeLessThan(2.1);
+  });
+
+  it('places each mesh once, however often a relay cycle moves its holder', () => {
+    expect((cycleProductsFor(40) - cycleProductsFor(20)) / 20).toBeLessThan(10);
   });
 });

@@ -18,6 +18,8 @@ export function applyRootScale(root: THREE.Object3D, rootScale: RootScale | null
   bakeClips(root, children, scale);
   // The root of a `GODOT_single_root` file is a glTF node, whose basis holds no bake.
   root.position.multiplyScalar(scale);
+  for (const group of root.children)
+    if (frameGroupPath(group) !== undefined) group.position.multiplyScalar(scale);
   for (const child of children) {
     child.position.multiplyScalar(scale);
     child.scale.multiplyScalar(scale);

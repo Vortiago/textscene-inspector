@@ -57,6 +57,7 @@ import {
 import { headedLinkOf, liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { glbParts } from './internal/glb-scene-root/glbHierarchy.js';
+import { importedSurfacesOf } from './importedSurfaces.js';
 import { relativeTo } from '../utils/nodePath.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
@@ -129,7 +130,7 @@ function treeNodeOf(
     rawProperties: node.rawProperties,
     childNames: groups.flatMap((group) => group.children.map((child) => child.name)),
     glbParts: () => glbPartsBelow(tree, link),
-    importedSurfaceCount: () => importedSurfaceCountOf(tree, link),
+    importedSurfaceCount: () => importedSurfacesOf(tree, link)?.length ?? null,
     resourceOf: resourceInScope(scope, root.scenePath),
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>
@@ -152,13 +153,6 @@ function glbPartsBelow(tree: LiveTree, link: LiveLink): readonly GlbPart[] {
   const glb = root.step.groups[0]?.glb;
   if (!glb) return [];
   return glbParts(glb, root.step.node.children).get(relativeTo(root.path, link.path)!) ?? [];
-}
-
-/** A mesh with one primitive has no parts, since its node draws that primitive. */
-function importedSurfaceCountOf(tree: LiveTree, link: LiveLink): number | null {
-  const { importedAs, type } = link.step.node;
-  if (!importedAs || type !== 'MeshInstance3D') return null;
-  return glbPartsBelow(tree, link).length || 1;
 }
 
 function containerVisibilityOf(tree: LiveTree, link: LiveLink, parent: LiveLink): ContainerVisibility | null {

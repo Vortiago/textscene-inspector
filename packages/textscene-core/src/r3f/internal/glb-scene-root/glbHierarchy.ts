@@ -9,10 +9,12 @@ import {
   godotNodeName,
   importedPlayerPath,
   isGodotSceneRoot,
+  isUnderGodotSkeleton,
 } from '../../../resources/formats/glb/godotNodes.js';
 import { insertAtIndex } from '../../../godot/scene/siblingIndex.js';
 import { joinPath, nodeNameOf, parentPathOf, SCENE_ROOT_PATH } from '../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
+import { firstWith } from '../../../utils/keyedLookup.js';
 
 /**
  * The name Godot's importer gives the glTF node `object` stands for. An object no node names, such
@@ -117,7 +119,7 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
   // A skinned mesh can have a separate spatial holder for its children.
   for (const { path, gltfNode } of scene) {
     const object = nodes.get(path)?.object;
-    if (object && 'isSkinnedMesh' in object) meshes.set(gltfNode, object);
+    if (object && isUnderGodotSkeleton(object)) meshes.set(gltfNode, object);
   }
   for (const { path, kind, gltfNode } of scene) {
     if (kind === 'animationPlayer') continue;
@@ -150,6 +152,9 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
 
 type NodeRow = GlbRow & { kind: GodotNodeKind };
 type GodotNodeKind = 'node' | 'skeleton' | 'boneAttachment';
+
+/** @canonical The row of an instanced GLB at a path below it */
+export const glbRowAt = firstWith((row: GlbRow) => row.path);
 
 export const isNodeRow = (row: GlbRow): row is NodeRow => row.kind !== 'bone' && row.kind !== 'part';
 

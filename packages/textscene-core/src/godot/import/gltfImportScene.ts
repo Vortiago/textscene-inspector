@@ -6,6 +6,7 @@
 
 import { identityTransform3D, type Transform3D } from '../math/transform3d.js';
 import { serialChildName } from '../string/nodeName.js';
+import { boolSlotValue } from '../variant/variantBool.js';
 import type { GltfNodeContent } from './gltfNodeContent.js';
 
 /** A glTF node as the scene builder reads it. -1 means none. */
@@ -394,8 +395,15 @@ function flatten(node: SceneNode, parentPath: string, into: GltfSceneNode[]): Gl
   return into;
 }
 
-/** The nodes below the scene root `source` imports as, in tree order. */
-export function gltfImportScene(source: GltfSceneSource): GltfSceneNode[] {
+export interface GltfScene {
+  /** The nodes below the scene root, in tree order. */
+  nodes: GltfSceneNode[];
+  isRootVisible: boolean;
+}
+
+/** The scene `source` imports as. */
+export function gltfImportScene(source: GltfSceneSource): GltfScene {
   const root = new SceneBuilder(source).build();
-  return root ? flatten(root, '', []) : [];
+  if (!root) return { nodes: [], isRootVisible: true };
+  return { nodes: flatten(root, '', []), isRootVisible: boolSlotValue(root.properties.visible) !== false };
 }

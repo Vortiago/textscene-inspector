@@ -1,8 +1,7 @@
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import * as THREE from 'three';
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
@@ -23,22 +22,17 @@ import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
 import { prepareGlbJoints } from './glbBonePoses';
-import { frameMembers } from './glbFrameOverrides';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
 import { glbNodeLinks } from './glbNodeLinks';
 import { glbNodeMoves, NO_MOVES } from './glbNodeMoves';
 import { anchorTopLevelNodes, releaseTopLevelNodes } from './glbTopLevel';
 import { writeGlbTransforms } from './glbTransformWriter';
+import { hiddenGlbNodes, writeGlbVisibility, type HiddenGlbNodes } from './glbVisibility';
+import { withImportedVisibility } from './importedNodes';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
-import {
-  glbOverridePath,
-  glbLightOverrides,
-  applyGlbNodeOverrides,
-  hiddenGlbFramePaths,
-  hiddenGlbObjects,
-} from './glbNodeOverrides';
+import { glbOverridePath, glbLightOverrides, applyGlbNodeOverrides } from './glbNodeOverrides';
 import { glbRows, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import {
   usePlayerTransport,
@@ -65,6 +59,7 @@ import { GlbAttachedChildren } from './GlbAttachedChildren';
 
 /** One empty list for a GLB still loading, so each hook keyed on `entries` keeps its memo. */
 const NO_ENTRIES: readonly GlbObjectEntry[] = [];
+const NOTHING_HIDDEN: HiddenGlbNodes = new Set();
 
 interface PoseInputs {
   playback?: ReturnType<typeof playbackFrames>;
@@ -176,30 +171,15 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     return registry.register(nodePath, rows, isUnowned ? undefined : selection);
   }, [object, registry, rows, isUnowned, nodePath, selection]);
 
-  // One `visible` for the overrides and the effect below, which would otherwise show an authored hidden node.
-  const overrideHidden = useMemo(
-    () => (object ? hiddenGlbObjects(object, entries, overrides) : new Set<THREE.Object3D>()),
+  const hidden = useMemo(
+    () => (object ? hiddenGlbNodes(object, entries, overrides) : NOTHING_HIDDEN),
     [object, entries, overrides]
   );
 
-  const overrideHiddenFrames = useMemo(() => hiddenGlbFramePaths(entries, overrides), [entries, overrides]);
-
-  // A pushed `visible` track writes the property an override writes, so it takes its place. A node
-  // draws when its own value and the value of each Skeleton3D and BoneAttachment3D above it say so.
-  const animatedVisible = useAnimatedGlbVisibility(entries, root.path);
-  const frames = useMemo(() => frameMembers(entries), [entries]);
-  useEffect(() => {
-    const hiddenByFrame = new Set<THREE.Object3D>();
-    for (const { frame, below } of frames) {
-      const isShown = animatedVisible.get(frame.path) ?? !overrideHiddenFrames.has(frame.path);
-      if (!isShown) for (const object of below) hiddenByFrame.add(object);
-    }
-    for (const { object: obj } of entries) {
-      const isShown = animatedVisible.get(obj) ?? !overrideHidden.has(obj);
-      obj.visible = isShown && !hiddenByFrame.has(obj);
-    }
-    for (const { frame } of frames) if (frame.group) frame.group.visible = !hiddenByFrame.has(frame.group);
-  }, [entries, frames, overrideHidden, overrideHiddenFrames, animatedVisible]);
+  const pushedVisible = useAnimatedGlbVisibility(entries, root.path);
+  useLayoutEffect(() => {
+    if (object) writeGlbVisibility(object, entries, hidden, pushedVisible);
+  }, [object, entries, hidden, pushedVisible]);
 
   // The imported AnimationPlayer holds the clips, so selecting it, not the GLB root, starts the driver.
   const playerPath = object ? importedPlayerPath(object) : null;
@@ -285,9 +265,11 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     restore,
   });
 
+  const host = useMemo(() => (object ? withImportedVisibility(node, object) : node), [node, object]);
+
   // The host transform also applies to its own children while the file is loading.
   return (
-    <Node3D node={node}>
+    <Node3D node={host}>
       {node.isFailedGlb || result.status === 'unavailable' ? (
         <MissingResourcePlaceholder shape="box" />
       ) : (

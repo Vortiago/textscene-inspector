@@ -8,7 +8,7 @@ import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import '../../../nodes/node/index';
-import { glbSceneRootChildren, withImportedPlacement } from './importedNodes';
+import { glbSceneRootChildren, withImportedPlacement, withImportedVisibility } from './importedNodes';
 
 const { transform3DText } = vi.hoisted(() => ({ transform3DText: vi.fn() }));
 vi.mock('../../../godot/variant/transform3DVariant', async (importActual) => {
@@ -114,5 +114,34 @@ describe('withImportedPlacement', () => {
   it('is the node itself where the root of the import stands at the identity', async () => {
     const model = node('Model');
     expect(withImportedPlacement(model, await loadPlain())).toBe(model);
+  });
+});
+
+describe('withImportedVisibility', () => {
+  const loadSingle = (visible: boolean) =>
+    createGLBMesh(
+      nodesGlb(
+        [{ name: 'Top', children: [1], extensions: { KHR_node_visibility: { visible } } }, { name: 'Leaf' }],
+        {
+          extensionsUsed: ['GODOT_single_root', 'KHR_node_visibility'],
+        }
+      ),
+      NO_SIDECAR
+    );
+
+  it('hides an instance whose root the import hides', async () => {
+    const model = withImportedVisibility(node('Model'), await loadSingle(false));
+    expect(model.rawProperties.visible).toBe('false');
+    expect(model.properties.visible).toBe(false);
+  });
+
+  it('keeps the visible that its heading writes', async () => {
+    const model = node('Model', { rawProperties: { visible: 'true' } });
+    expect(withImportedVisibility(model, await loadSingle(false))).toBe(model);
+  });
+
+  it('is the node itself where the import shows the root', async () => {
+    const model = node('Model');
+    expect(withImportedVisibility(model, await loadSingle(true))).toBe(model);
   });
 });

@@ -7,6 +7,7 @@ import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpac
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
+import { meshInstanceSurfaces } from '../../../resources/formats/glb/meshInstances';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
@@ -252,9 +253,25 @@ describe('a relay and a heading on one node', () => {
   });
 });
 
-describe('a skinned mesh of a GLB', () => {
-  const ARMED = { path: 'Model/Armature/Skeleton3D/Body', data: skinnedRigGlb([0, 0.5, 0]) };
-  const BARE = { path: 'Model/Skeleton3D/Body', data: skinnedRigGlb([0, 0, 0], { isBare: true }) };
+/** Where each surface of `mesh` draws the vertex at the origin of the mesh. */
+const verticesOf = (mesh: THREE.Object3D) =>
+  meshInstanceSurfaces(mesh).map((surface) =>
+    (surface as unknown as THREE.SkinnedMesh)
+      .getVertexPosition(0, new THREE.Vector3())
+      .applyMatrix4(surface.matrixWorld)
+      .toArray()
+      .map((value) => Math.round(value * 1e5) / 1e5 + 0)
+  );
+
+describe.each([1, 2])('a skinned mesh of %d surfaces in a GLB', (primitives) => {
+  const ARMED = {
+    path: 'Model/Armature/Skeleton3D/Body',
+    data: skinnedRigGlb([0, 0.5, 0], { primitives }),
+  };
+  const BARE = {
+    path: 'Model/Skeleton3D/Body',
+    data: skinnedRigGlb([0, 0, 0], { isBare: true, primitives }),
+  };
   const parentOf = (path: string) => path.slice(0, path.lastIndexOf('/'));
   const heading = (path: string, lines: string) =>
     `[node name="Body" parent="${parentOf(path)}"]\n${lines}\n`;
@@ -266,6 +283,26 @@ describe('a skinned mesh of a GLB', () => {
   ])('takes the place %s gives it below a Skeleton3D at the root of a baked import', async (_, place) => {
     const { globalOf } = await mount(place(BARE.path), BARE.data, { scale: 2, bake: true });
     expect(globalOf(BARE.path)).toEqual(at(0, 7, 0));
+  });
+
+  it.each([
+    ['a relay', (path: string) => relay(y7, path), [0, 6.5, 0]],
+    ['a heading', (path: string) => heading(path, `transform = ${y7}`), [0, 7, 0]],
+  ])('draws each surface where %s puts it', async (_, place, vertex) => {
+    const { objectOf, globalOf, edit } = await mount(place(ARMED.path), ARMED.data);
+    globalOf(ARMED.path);
+    expect(verticesOf(objectOf(ARMED.path))).toEqual(Array(primitives).fill(vertex));
+    await edit('');
+    globalOf(ARMED.path);
+    expect(verticesOf(objectOf(ARMED.path))).toEqual(Array(primitives).fill([0, 0, 0]));
+  });
+
+  it('leaves the child its glTF holds, which stands below the armature', async () => {
+    const withCap = skinnedRigGlb([0, 0.5, 0], { bodyChild: true, primitives });
+    const { objectOf, globalOf } = await mount(relay(y7, ARMED.path), withCap);
+    expect(globalOf('Model/Armature/Body/Cap')).toEqual(at(0, 0.5, 0));
+    expect(globalOf(ARMED.path)).toEqual(at(0, 7, 0));
+    expect(verticesOf(objectOf(ARMED.path))).toEqual(Array(primitives).fill([0, 6.5, 0]));
   });
 
   it.each([1, 2])('carries a node the scene adds below it at a root scale of %d', async (scale) => {
@@ -387,19 +424,36 @@ top_level = true
     const path = `${SKELETON}/Body`;
     const glb = skinnedRigGlb([0, 0.5, 0]);
     const { objectOf, globalOf, edit } = await mount(topLevel(path), glb, { scale, bake: true }, atTen);
-    /** Where the vertex at the origin of the mesh draws. */
-    const drawnAt = () => {
-      globalOf(path);
-      const mesh = objectOf(path) as THREE.SkinnedMesh;
-      const drawn = mesh.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
-      return drawn.toArray().map((value) => Math.round(value * 1e5) / 1e5 + 0);
-    };
     expect(globalOf(path).slice(9)).toEqual([0, 0, 0]);
     // The skin binds Hip half a unit up, where only the transform of Armature puts it.
-    expect(drawnAt()).toEqual([0, -0.5 * scale, 0]);
+    expect(verticesOf(objectOf(path))).toEqual([[0, -0.5 * scale, 0]]);
     await edit('');
     expect(globalOf(path).slice(9)).toEqual([10, 0.5 * scale, 0]);
-    expect(drawnAt()).toEqual([10, 0, 0]);
+    expect(verticesOf(objectOf(path))).toEqual([[10, 0, 0]]);
+  });
+});
+
+describe('a skinned mesh on the root joint of its skeleton', () => {
+  const rooted = nodesGlb(
+    [
+      { name: 'Hip', mesh: 0, skin: 0, translation: [0, 1, 0], children: [1] },
+      { name: 'Knee', translation: [0, 2, 0], children: [2] },
+      { name: 'Held', translation: [0, 0, 0.5] },
+    ],
+    { skins: [{ joints: [0, 1] }] }
+  );
+
+  it.each([1, 2])('gives the Skeleton3D its transform at a root scale of %d', async (scale) => {
+    const { globalOf } = await mount('', rooted, { scale, bake: true });
+    expect(globalOf('Model/Skeleton3D')).toEqual(at(0, scale, 0));
+    expect(globalOf('Model/Skeleton3D/Knee/Held').slice(9)).toEqual([0, 4 * scale, 0.5 * scale]);
+  });
+
+  it('stands at its relay, and gives the import pose back', async () => {
+    const { globalOf, edit } = await mount(relay(y7, 'Model/Skeleton3D'), rooted);
+    expect(globalOf('Model/Skeleton3D/Knee/Held')).toEqual(at(0, 10, 0.5));
+    await edit('');
+    expect(globalOf('Model/Skeleton3D/Knee/Held')).toEqual(at(0, 4, 0.5));
   });
 });
 

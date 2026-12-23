@@ -32,8 +32,10 @@ binds nothing.
   as they read a node of a scene file. No second tree holds the import poses.
 - An override heading writes over the import values in heading order. A pass writes over both.
 - A **GLB part** is no node. The scene tree panel lists it below its node through `getGlbParts`.
-- `writeGlbTransforms` is the one writer of the local transform of a GLB object. It takes the relay,
-  else the last heading, else the import pose. So the pose comes back when a write goes away.
+- `writeGlbTransforms` writes the resting local of each GLB node except a BoneAttachment3D. It takes
+  the relay, else the last heading, else the import pose. So the pose comes back when a write goes
+  away. `useCarriedGlbNodes` moves a node on the frames of a clip that its relay rides.
+  `applyGlbSkeletonOverrides` seats each BoneAttachment3D.
 - A `top_level` node of a GLB stands in a `SpaceAnchoredObject`, as a Node3D of a scene does.
 - An imported Skeleton3D uses the importer's bone order. The previewer applies the same setters
   as for a Skeleton3D in the scene. Each GLB instance gets its own local bone poses.

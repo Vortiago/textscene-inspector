@@ -16,6 +16,7 @@ import { gltfResourcePath, selfContainedGlb, type SelfContainedGlb } from '../fo
 import { importedClip } from '../../godot/import/animationImport.js';
 import { clipLoopMode, setClipLoopMode } from '../../r3f/animation/clipLoopMode';
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
+import { setImportedGiMode } from '../formats/glb/godotNodes';
 import { applyRootScale } from '../formats/glb/rootScale';
 import { stampMeshInstanceLayers } from '../formats/glb/meshInstances';
 import type { GltfExtensionRules } from '../formats/glb/types';
@@ -26,6 +27,7 @@ import {
   importExternalMaterials,
   importEnsuresTangents,
   importLodGeneration,
+  importGiMode,
   importGltfNaming,
   importLightmapUnwrap,
   importNodeLayers,
@@ -160,6 +162,7 @@ function importedImages(
 function applyImportSidecar(object: THREE.Object3D, path: string, parsed: ParsedImportFile | null): void {
   if (!parsed) return;
   applySidecarRootScale(object, path, parsed);
+  setImportedGiMode(object, importGiMode(parsed));
   applySidecarNodeLayers(object, path, parsed);
   tagSidecarMaterials(object, path, parsed);
 }

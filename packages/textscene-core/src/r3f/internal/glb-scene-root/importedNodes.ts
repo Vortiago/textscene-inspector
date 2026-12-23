@@ -18,7 +18,11 @@ import { BonePoses, type Bone } from '../../../nodes/3d/skeleton3d/skeletonPose'
 import type { Skeleton3DProperties } from '../../../nodes/3d/skeleton3d/types';
 import { headingFile, headingLine, overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import type { SceneScope } from '../../../parser/types';
-import { godotScene, importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import {
+  godotScene,
+  importedBoneTables,
+  isImportedRootVisible,
+} from '../../../resources/formats/glb/godotNodes';
 import { scopeOf, type LiveNode } from '../../../resources/liveNode';
 import { rehomeOverride } from '../../../resources/rehomeOverride';
 import { boneTextsOf } from '../../../scene/listed/skeletonBones';
@@ -160,6 +164,13 @@ export function withImportedPlacement(node: LiveNode, root: THREE.Object3D): Liv
   if (!('transform' in texts)) return node;
   const rawProperties = overlayPropertyWrites(node.rawProperties, texts);
   return { ...node, rawProperties, properties: { ...node.properties, transform } };
+}
+
+/** @canonical An instance of a GLB, hidden where the import hides its root and no heading shows it */
+export function withImportedVisibility(node: LiveNode, root: THREE.Object3D): LiveNode {
+  if (node.rawProperties.visible !== undefined || isImportedRootVisible(root)) return node;
+  const rawProperties = overlayPropertyWrites(node.rawProperties, { visible: 'false' });
+  return { ...node, rawProperties, properties: { ...node.properties, visible: false } };
 }
 
 /** What an instance of a GLB adds to the nodes of the import. */

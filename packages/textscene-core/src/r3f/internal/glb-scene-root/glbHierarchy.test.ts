@@ -19,11 +19,11 @@ import {
   flattenGlbObjects,
   glbObjectName,
   glbParts,
+  glbRowAt,
   glbRows,
   glbChildren,
   isNodeRow,
   seatAttached,
-  type GlbRow,
 } from './glbHierarchy';
 import { SCENE_ROOT_PATH } from '../../../utils/nodePath';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
@@ -242,13 +242,29 @@ const pairGlb = () =>
     NO_SIDECAR
   );
 
-describe('isNodeRow', () => {
-  const rowAt = (rows: readonly GlbRow[], path: string) => rows.find((row) => row.path === path)!;
+describe('glbRowAt', () => {
+  it('finds a node by its path', async () => {
+    const rows = glbRows(flattenGlbObjects(await pairGlb()));
+    expect(glbRowAt(rows, 'Pair')).toMatchObject({ path: 'Pair', kind: 'node' });
+  });
 
+  it('finds a skeleton that no object stands for', async () => {
+    const rows = glbRows(flattenGlbObjects(await skeletonGlb()));
+    const { path } = rows.find(({ kind }) => kind === 'skeleton')!;
+    expect(glbRowAt(rows, path)).toMatchObject({ path, kind: 'skeleton' });
+  });
+
+  it('is undefined for a path that names no row', async () => {
+    const rows = glbRows(flattenGlbObjects(await pairGlb()));
+    expect(glbRowAt(rows, 'Missing')).toBeUndefined();
+  });
+});
+
+describe('isNodeRow', () => {
   it('is true for a glTF node, whatever it holds', async () => {
     const rows = glbRows(flattenGlbObjects(await pairGlb()));
-    expect(isNodeRow(rowAt(rows, 'Pair'))).toBe(true);
-    expect(isNodeRow(rowAt(rows, 'Single'))).toBe(true);
+    expect(isNodeRow(glbRowAt(rows, 'Pair')!)).toBe(true);
+    expect(isNodeRow(glbRowAt(rows, 'Single')!)).toBe(true);
   });
 
   it('is false for a primitive', async () => {

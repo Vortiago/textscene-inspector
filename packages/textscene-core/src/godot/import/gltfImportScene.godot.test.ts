@@ -40,7 +40,12 @@ describe.each(measured.models as unknown as MeasuredModel[])('the scene built fr
   it.each(model.imports)(
     'matches Godot for $file',
     ({ file, namingVersion, importAsSkeletonBones, nodes }) => {
-      const names = gltfImportNames(model.gltf, { namingVersion, importAsSkeletonBones, fileName: file });
+      const names = gltfImportNames(model.gltf, {
+        namingVersion,
+        importAsSkeletonBones,
+        importsAnimations: true,
+        fileName: file,
+      });
       const built = names.scene.map((node) => [
         node.path,
         node.className,

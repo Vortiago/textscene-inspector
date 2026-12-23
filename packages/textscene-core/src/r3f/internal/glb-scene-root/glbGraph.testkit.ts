@@ -10,6 +10,7 @@ import { NO_MOVES } from './glbNodeMoves';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
 import type { GlbFrameSeats } from './glbFrameSeats';
 import { writeGlbTransforms } from './glbTransformWriter';
+import { hiddenGlbNodes, writeGlbVisibility } from './glbVisibility';
 import { tagAsLoadedGlb, type LoadedGlbOptions } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
 export function buildTestGlbGraph(paths: readonly string[], options?: LoadedGlbOptions): THREE.Object3D {
@@ -46,7 +47,7 @@ export function addBoneRig(root: THREE.Object3D): { armature: THREE.Object3D; sw
   return { armature, sword };
 }
 
-/** Lays `overrides` over `root` as a mounted GLB does: the values, then the transforms. */
+/** Lays `overrides` over `root` as a mounted GLB does: the values, the transforms, then the visibility. */
 export function overrideGlb(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],
@@ -55,6 +56,7 @@ export function overrideGlb(
 ): void {
   applyGlbNodeOverrides(root, overrides, entries, undefined, scene);
   writeGlbTransforms(entries, overrides, NO_MOVES);
+  writeGlbVisibility(root, entries, hiddenGlbNodes(root, entries, overrides), new Map());
 }
 
 export function worldVertex(mesh: THREE.SkinnedMesh, index: number) {

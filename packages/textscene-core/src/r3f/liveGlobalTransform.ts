@@ -31,7 +31,7 @@ export function liveGlobalTransform3D(
 
 /** The global transforms a scene pass reads more than once, each walked once over `placed`. */
 export interface PassGlobals {
-  /** The global transform at `path`, the identity where it names no Node3D. */
+  /** The global transform at `path`, the identity for a node that is known to be no Node3D. */
   globalAt(path: string): Transform3D;
   inverseGlobalAt(path: string): Transform3D;
   /** Reads `path` again after `placed` moved it. No node below it may have been read. */
@@ -60,8 +60,8 @@ export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
   const globalAt = (path: string): Transform3D => {
     let global = globals.get(path);
     if (!global) {
-      const isNode3D = descendsFromClass(tree.at(path)?.step.node.type ?? '', 'Node3D');
-      globals.set(path, (global = isNode3D ? matrixToTransform3D(matrixAt(path)) : identityTransform3D()));
+      global = tree.at(path) ? matrixToTransform3D(matrixAt(path)) : identityTransform3D();
+      globals.set(path, global);
     }
     return global;
   };

@@ -59,6 +59,7 @@ export const RENDERER_ENTRY_NAMES = [
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
+  'GlbPart',
   'JobWidth',
   'NodeHandle',
   'RenderWorkerHandle',

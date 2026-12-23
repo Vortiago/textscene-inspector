@@ -113,7 +113,7 @@ describe('an edit of the node a clip moves', () => {
     expect(originOf('Body')).toEqual([5, 0, 0]);
   });
 
-  // three writes a mixed value only where it changed (PropertyMixer.js:154-173).
+  // three writes a mixed value only where it changed (PropertyMixer.js:231-242).
   it.each(EDITS)('keeps the pose of an imported clip with one value when it %s', async (_, before, after) => {
     const clip: Clip = {
       target: 'Body',

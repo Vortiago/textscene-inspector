@@ -96,8 +96,9 @@ const visible = await scene.getNode('Enemy').get('visible');
   same handle. `scene.setSource(text)` frees every node: an old handle answers
   `isInsideTree() === false`, and a write to it throws.
 - **Nodes of a glTF model.** An instanced `.glb` or `.gltf` has the nodes that Godot's importer
-  makes, each with its class, its transform and its light or camera values. A primitive of a mesh
-  and a bone are no nodes in Godot. `getGlbParts()` lists them, each with `name`, `type` and `parts`.
+  makes, each with its class, its transform and its light or camera values. A bone is no node in
+  Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of a skeleton, and
+  the primitives of a mesh that has more than one. Each part has `name`, `type` and `parts`.
 - **Read and write.** `get(property)` and `set(property, value)` take every property of the class
   and its bases. They return promises, since the class table loads on the first call. `get` answers
   the last write, else the value in the file, else the class default. `set` answers `true` where

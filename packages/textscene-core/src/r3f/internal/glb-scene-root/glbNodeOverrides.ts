@@ -21,9 +21,8 @@ import {
 import { joinPath } from '../../../utils/nodePath';
 import { flattenGlbObjects, GLB_ROOT_INDEX, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
 import type { GlbFrameSeats } from './glbFrameSeats';
-import { applyGlbFrameOverride, applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
+import { applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
 import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
-import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 
 /** The Godot path below the GLB root of the node an override names. */
 export function glbOverridePath(override: TscnNode): string {
@@ -159,7 +158,7 @@ export function glbLightOverrides(
   return writes;
 }
 
-/** Lays the values of `overrides` over the clone `root`. `writeGlbTransforms` writes the transforms. */
+/** Lays the poses, layers and blend shapes of `overrides` over the clone `root`. */
 export function applyGlbNodeOverrides(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],
@@ -174,18 +173,15 @@ export function applyGlbNodeOverrides(
   if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
-    const frame = findGlbFrame(entries, glbOverridePath(override));
-    if (frame) applyGlbFrameOverride(entries, frame, override);
-    else applyToNode(root, entries, override);
+    if (!findGlbFrame(entries, glbOverridePath(override))) applyToNode(root, entries, override);
   }
 }
 
 function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): void {
   const layers = parseOptionalInt(override.rawProperties.layers, 'uint32');
-  const visible = override.rawProperties.visible;
   const movesNode = (override.properties as Node3DProperties).transform !== undefined;
   const weights = blendShapeWeights(override.rawProperties);
-  if (layers === undefined && visible === undefined && !movesNode && !weights) return;
+  if (layers === undefined && !movesNode && !weights) return;
 
   // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
   const target = resolveGlbOverrideTarget(root, entries, override);
@@ -193,7 +189,6 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
 
   // An override node has no type, so `layers` lands in `rawProperties`.
   if (layers !== undefined) stampMeshInstanceLayers(target, layers);
-  if (visible !== undefined) target.visible = boolSlotValue(visible) !== false;
   if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
 }
 
@@ -229,38 +224,4 @@ function writeBlendShapes(
       if (influences) writeAuthoredBlendShape(root, influences, index, renderedWeight);
     }
   }
-}
-
-/** The objects the overrides with `visible = false` hide: the node each names. A frame is {@link hiddenGlbFramePaths}. The caller owns the result. */
-export function hiddenGlbObjects(
-  root: THREE.Object3D,
-  entries: readonly GlbObjectEntry[],
-  overrides: readonly TscnNode[]
-): Set<THREE.Object3D> {
-  const hidden = new Set<THREE.Object3D>();
-  for (const override of hiddenOverrides(overrides)) {
-    if (findGlbFrame(entries, glbOverridePath(override))) continue;
-    const object = resolveGlbOverrideTarget(root, entries, override);
-    if (object) hidden.add(object);
-  }
-  return hidden;
-}
-
-/** The paths of the Skeleton3D and BoneAttachment3D nodes that the overrides with `visible = false` hide. */
-export function hiddenGlbFramePaths(
-  entries: readonly GlbObjectEntry[],
-  overrides: readonly TscnNode[]
-): Set<string> {
-  const hidden = new Set<string>();
-  for (const override of hiddenOverrides(overrides)) {
-    const frame = findGlbFrame(entries, glbOverridePath(override));
-    if (frame) hidden.add(frame.path);
-  }
-  return hidden;
-}
-
-function hiddenOverrides(overrides: readonly TscnNode[]): TscnNode[] {
-  return overrides.filter(
-    (override) => boolSlotValue(override.rawProperties.visible) === false && isApplicableGlbOverride(override)
-  );
 }

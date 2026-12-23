@@ -4,12 +4,12 @@ import {
   placedMeshFrame,
   setPlacedMeshSpace,
   godotMatrixWorld,
-  placeSkinnedMeshInSkeletonSpace,
   skeletonFrame,
   updateAtPlacedNode,
   updateInSkeletonSpace,
 } from './skinnedMeshSpace';
 import { markFrameGroup } from './godotNodes';
+import { placeSkinnedMesh } from './testing/placeSkinnedMesh';
 
 const rounded = (matrix: THREE.Matrix4): number[] =>
   matrix.elements.map((v) => Math.round(v * 1e6) / 1e6 + 0);
@@ -26,7 +26,7 @@ function skinnedMeshBesideBone() {
   const scene = new THREE.Scene();
   scene.add(frame);
   scene.updateMatrixWorld(true);
-  placeSkinnedMeshInSkeletonSpace(mesh);
+  placeSkinnedMesh(mesh);
   return { frame, mesh, scene };
 }
 
@@ -59,7 +59,7 @@ describe('placeSkinnedMeshInSkeletonSpace', () => {
     frame.add(hip, mesh);
     mesh.bind(new THREE.Skeleton([hip]), new THREE.Matrix4());
 
-    placeSkinnedMeshInSkeletonSpace(mesh);
+    placeSkinnedMesh(mesh);
 
     expect(mesh.position.toArray()).toEqual([0, 0, 0]);
   });
@@ -70,7 +70,7 @@ describe('placeSkinnedMeshInSkeletonSpace bind matrix', () => {
     const { mesh } = skinnedMeshBesideBone();
     mesh.bindMatrix.makeTranslation(3, 0, 0);
 
-    placeSkinnedMeshInSkeletonSpace(mesh);
+    placeSkinnedMesh(mesh);
 
     expect(rounded(mesh.bindMatrix)).toEqual(rounded(new THREE.Matrix4()));
     expect(rounded(mesh.bindMatrixInverse)).toEqual(rounded(new THREE.Matrix4()));
@@ -162,7 +162,7 @@ describe('placedMeshFrame', () => {
   it('finds no frame for an empty skin', () => {
     const mesh = new THREE.SkinnedMesh();
     mesh.bind(new THREE.Skeleton(), new THREE.Matrix4());
-    placeSkinnedMeshInSkeletonSpace(mesh);
+    placeSkinnedMesh(mesh);
     expect(placedMeshFrame(mesh)).toBeUndefined();
   });
 });

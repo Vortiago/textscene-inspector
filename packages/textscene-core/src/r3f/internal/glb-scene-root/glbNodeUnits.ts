@@ -6,9 +6,8 @@ import {
   isGodotSceneRoot,
   isUnderGodotSkeleton,
 } from '../../../resources/formats/glb/godotNodes';
-import { firstWith } from '../../../utils/keyedLookup';
 import { parentPathOf } from '../../../utils/nodePath';
-import { flattenGlbObjects, glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
+import { flattenGlbObjects, glbRowAt, glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
 import { bakedLocal } from './glbNodeTransform';
 import { findGlbFrame } from './glbPathLookup';
 
@@ -33,11 +32,9 @@ function bakeOf(row: GlbRow): number {
 /** The size a new parent of the object of `row` needs, for the object to keep its units there. */
 export const bakeAbove = (row: GlbRow): number => (holdsBake(row) ? 1 : bakeOf(row));
 
-const rowAt = firstWith((row: GlbRow) => row.path);
-
 /** The size that gives a node the scene adds below the GLB node at `path` the units of the scene. */
 export function sceneSizeBelow(entries: readonly GlbObjectEntry[], path: string): number {
-  const row = rowAt(glbRows(entries), path);
+  const row = glbRowAt(glbRows(entries), path);
   return row ? 1 / bakeOf(row) : 1;
 }
 

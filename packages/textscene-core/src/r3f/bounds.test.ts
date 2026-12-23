@@ -15,7 +15,7 @@ import {
 } from './bounds.js';
 import { editorHelperUserData, nodeIconUserData } from './editorHelpers.js';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw.js';
-import { placeSkinnedMeshInSkeletonSpace } from '../resources/formats/glb/skinnedMeshSpace.js';
+import { placeSkinnedMesh } from '../resources/formats/glb/testing/placeSkinnedMesh.js';
 
 function unitBoxGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(2, 2, 2); // local AABB: (-1,-1,-1)..(1,1,1)
@@ -127,7 +127,7 @@ describe('computeWorldBoundingBox', () => {
     const skinned = new THREE.SkinnedMesh(unitBoxGeometry(), new THREE.MeshBasicMaterial());
     frame.add(hip, skinned);
     skinned.bind(new THREE.Skeleton([hip]), new THREE.Matrix4());
-    placeSkinnedMeshInSkeletonSpace(skinned);
+    placeSkinnedMesh(skinned);
     skinned.position.set(0, 4, 0);
     const scene = new THREE.Scene();
     scene.add(frame);
@@ -273,7 +273,7 @@ describe('drawnWorldBox', () => {
     const scene = new THREE.Scene();
     scene.add(frame);
     scene.updateMatrixWorld(true);
-    placeSkinnedMeshInSkeletonSpace(mesh);
+    placeSkinnedMesh(mesh);
     scene.updateMatrixWorld(true);
 
     expect(drawnWorldBox(mesh, new THREE.Box3())?.min.x).toBeCloseTo(4);

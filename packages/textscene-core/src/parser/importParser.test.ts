@@ -7,6 +7,7 @@ import {
   importClipOptions,
   importEnsuresTangents,
   importExternalMaterials,
+  importGiMode,
   importGltfNaming,
   importLightmapUnwrap,
   importLodGeneration,
@@ -18,6 +19,7 @@ import {
   importTextureOptions,
   parseImportFile,
 } from './importParser';
+import { GiMode } from '../godot/scene/geometryInstance';
 import { DEFAULT_TEXTURE_IMPORT, RoughnessChannel } from '../godot/import/textureImport';
 
 const TREE_IMPORT = `[remap]
@@ -363,16 +365,45 @@ describe('importGltfNaming', () => {
     const parsed = parseImportFile(
       '[params]\n\ngltf/naming_version=1\nnodes/import_as_skeleton_bones=true\n'
     );
-    expect(importGltfNaming(parsed)).toEqual({ namingVersion: 1, importAsSkeletonBones: true });
+    expect(importGltfNaming(parsed)).toEqual({
+      namingVersion: 1,
+      importAsSkeletonBones: true,
+      importsAnimations: true,
+    });
   });
 
   it("takes Godot's defaults without a sidecar", () => {
-    expect(importGltfNaming(null)).toEqual({ namingVersion: 2, importAsSkeletonBones: false });
+    expect(importGltfNaming(null)).toEqual({
+      namingVersion: 2,
+      importAsSkeletonBones: false,
+      importsAnimations: true,
+    });
   });
 
   it('takes the default version for one that is not an integer', () => {
     const parsed = parseImportFile('[params]\n\ngltf/naming_version="two"\n');
     expect(importGltfNaming(parsed).namingVersion).toBe(2);
+  });
+});
+
+describe('importGiMode', () => {
+  const giModeOf = (params: string) => importGiMode(parseImportFile(`[params]\n\n${params}\n`)!);
+
+  it.each([
+    ['disabled', 0, GiMode.DISABLED],
+    ['static', 1, GiMode.STATIC],
+    ['with static lightmaps', 2, GiMode.STATIC],
+    ['dynamic', 3, GiMode.DYNAMIC],
+  ])('is the mode of a mesh that bakes %s', (_, baking, giMode) => {
+    expect(giModeOf(`meshes/light_baking=${baking}`)).toBe(giMode);
+  });
+
+  it('is static without the option', () => {
+    expect(giModeOf('')).toBe(GiMode.STATIC);
+  });
+
+  it('is static for a mode Godot does not know', () => {
+    expect(giModeOf('meshes/light_baking=9')).toBe(GiMode.STATIC);
   });
 });
 

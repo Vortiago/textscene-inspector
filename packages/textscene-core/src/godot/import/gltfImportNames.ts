@@ -12,12 +12,14 @@ import { gltfSkeletonBones, type ImportNode } from './gltfSkeletons.js';
 import { gltfNodeTransform, type GltfNodeTransform } from './importerBasis.js';
 import { validateNodeName } from '../string/nodeName.js';
 
-/** The `.import` options that change the names. */
+/** The `.import` options that change the names and the nodes. */
 export interface GltfNamingOptions {
   /** `gltf/naming_version`: 0 for Godot 4.0 or 4.1, 1 for 4.2 to 4.4, 2 for 4.5 or later. */
   namingVersion: number;
   /** `nodes/import_as_skeleton_bones`. */
   importAsSkeletonBones: boolean;
+  /** `animation/import`. */
+  importsAnimations: boolean;
   /** The file's name without its extension, which names an unnamed scene. */
   fileName: string;
 }
@@ -153,12 +155,15 @@ export interface GltfImportNames {
   animations: (GltfClip | null)[];
   /** The nodes of the scene the importer builds, which a scene's node path into the glTF names. */
   scene: GltfSceneNode[];
+  /** Whether the scene root is visible, which only a `GODOT_single_root` file decides. */
+  isRootVisible: boolean;
 }
 
 /** The names of `json`, the parsed glTF document. A document with no `nodes` names none. */
 export function gltfImportNames(json: unknown, options: GltfNamingOptions): GltfImportNames {
-  if (!isGltfJsonObject(json)) return { nodes: [], meshes: [], animations: [], scene: [] };
-  const { namingVersion, importAsSkeletonBones, fileName } = options;
+  if (!isGltfJsonObject(json))
+    return { nodes: [], meshes: [], animations: [], scene: [], isRootVisible: true };
+  const { namingVersion, importAsSkeletonBones, importsAnimations, fileName } = options;
   const names = new UniqueNames();
   // `_parse_scenes` reserves the name before it reads anything (`gltf_document.cpp:528`).
   names.take('Skeleton3D');
@@ -206,16 +211,16 @@ export function gltfImportNames(json: unknown, options: GltfNamingOptions): Gltf
     };
   });
   const animations = gltfObjects(json['animations']);
-  const scene = gltfImportScene({
+  const { nodes: scene, isRootVisible } = gltfImportScene({
     nodes: nodes.map((node, i) => sceneSourceNode(json, node, nodeObjects[i]!, nodeNames[i]!.name)),
     rootNodes: roots.filter((root) => root < nodes.length),
     skeletons,
     skinSkeletons: skinJoints.map((joints) => skeletonOfBone.get(joints[0] ?? -1) ?? -1),
     singleRoot: usesGodotSingleRoot(json),
     namingVersion,
-    hasAnimations: animations.some(isImportedAnimation),
+    hasAnimations: importsAnimations && animations.some(isImportedAnimation),
   });
-  return { nodes: nodeNames, meshes, animations: animationNames(animations), scene };
+  return { nodes: nodeNames, meshes, animations: animationNames(animations), scene, isRootVisible };
 }
 
 // gltf_document.cpp:600-615

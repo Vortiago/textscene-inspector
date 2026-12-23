@@ -31,16 +31,10 @@ const lightNode = (name: string, light: number) => ({
   extensions: { KHR_lights_punctual: { light } },
 });
 
+const sidecarOf = (params: string) => `[remap]\n\nimporter="scene"\n\n[params]\n\n${params}\n`;
+
 /** The import keeps the scale on the root, and the nodes below it stay as the glTF has them. */
-const SCALED_ROOT = `[remap]
-
-importer="scene"
-
-[params]
-
-nodes/root_scale=0.5
-nodes/apply_root_scale=false
-`;
+const SCALED_ROOT = sidecarOf('nodes/root_scale=0.5\nnodes/apply_root_scale=false');
 
 /** A node of each kind the importer makes: Body holds one primitive and Pair two. */
 const MODEL = nodesGlb(
@@ -72,10 +66,15 @@ const source = (headings = '') => `[gd_scene format=3]
 ${headings}`;
 
 /** The open scene, once the nodes of the glTF stand below its instance. */
-async function openWith(model: ArrayBuffer, headings = ''): Promise<Scene> {
+async function openWith(model: ArrayBuffer, headings = '', sidecar: string | null = null): Promise<Scene> {
   const scene = openScene({
     source: source(headings),
-    provider: { loadResource: async (path) => (path === 'res://model.glb' ? model : null) },
+    provider: {
+      loadResource: async (path) => {
+        if (path === 'res://model.glb') return model;
+        return path === 'res://model.glb.import' ? sidecar : null;
+      },
+    },
   });
   await vi.waitFor(() => expect(scene.getNodeOrNull('Model')?.getChildren()).not.toHaveLength(0));
   return scene;
@@ -190,6 +189,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
   });
 });
 
+describe('the import options of an instanced glTF', () => {
+  it.each([
+    [0, 0],
+    [1, 1],
+    [2, 1],
+    [3, 2],
+  ])('meshes/light_baking=%d gives each mesh the gi_mode %d', async (baking, giMode) => {
+    const scene = await openWith(MODEL, '', sidecarOf(`meshes/light_baking=${baking}`));
+    expect(await scene.getNode('Model/Body').get('gi_mode')).toBe(giMode);
+    expect(await scene.getNode('Model/Pair').get('gi_mode')).toBe(giMode);
+  });
+
+  it.each([
+    [true, ['Body', 'AnimationPlayer']],
+    [false, ['Body']],
+  ])('animation/import=%s decides on the AnimationPlayer', async (isImported, names) => {
+    const animated = animatedGlb(nodesGlb([{ name: 'Body', mesh: 0 }]));
+    const scene = await openWith(animated, '', sidecarOf(`animation/import=${isImported}`));
+    expect(namesOf(scene.getNode('Model').getChildren())).toEqual(names);
+  });
+});
+
 describe('a primitive of an instanced glTF', () => {
   it('is no child of its mesh node', async () => {
     const pair = (await openWith(MODEL)).getNode('Model/Pair');
@@ -291,6 +312,12 @@ describe('getGlbParts', () => {
     ]);
   });
 
+  it('lists the surfaces of a skinned mesh that holds a child, whose node stands apart', async () => {
+    const scene = await openWith(skinnedRigGlb([0, 0.5, 0], { bodyChild: true, primitives: 2 }));
+    const partsAt = (path: string) => scene.getNode(`Model/Armature/${path}`).getGlbParts().length;
+    expect([partsAt('Skeleton3D/Body'), partsAt('Body')]).toEqual([2, 0]);
+  });
+
   it('lists the bones of a skeleton, each below its parent bone', async () => {
     const nodes = [{ name: 'Hip', children: [1] }, { name: 'Knee' }, { name: 'Body', mesh: 0, skin: 0 }];
     const scene = await openWith(nodesGlb(nodes, { skins: [{ joints: [0, 1] }] }));
@@ -372,7 +399,7 @@ light_energy = 5.0
 });
 
 describe('a write on a node of an instanced glTF', () => {
-  it('moves the node and what is below it', async () => {
+  it('answers the written transform, and the global position below it', async () => {
     const scene = await openWith(MODEL);
     const body = scene.getNode('Model/Body');
     await body.set('position', variant('Vector3(5, 0, 0)'));
@@ -398,7 +425,7 @@ ${lines}`;
     ['', 'Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 7, 0)', vector3(0, 9, 0)],
     ['update_scale = false\n', transformAt(0, 7, 0).text, vector3(0, 8, 0)],
     ['update_position = false\n', 'Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 1.5, 0, 0)', vector3(1.5, 2, 0)],
-  ])('moves the node and what is below it %s', async (lines, text, below) => {
+  ])('answers the written transform, and the global position below it, %s', async (lines, text, below) => {
     const scene = await openWith(MODEL, relay(lines));
     expect(await scene.getNode('Model/Body').get('transform')).toMatchObject({ text });
     expect(await scene.getNode('Model/Body/Empty').get('global_position')).toMatchObject(below);
@@ -414,17 +441,7 @@ ${lines}`;
 describe('the root of an instanced glTF', () => {
   const HALF = 'Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 0, 0, 0)';
   const openScaled = async (headings = '') => {
-    const scene = openScene({
-      source: source(headings),
-      provider: {
-        loadResource: async (path) => {
-          if (path === 'res://model.glb') return MODEL;
-          return path === 'res://model.glb.import' ? SCALED_ROOT : null;
-        },
-      },
-    });
-    await vi.waitFor(() => expect(scene.getNodeOrNull('Model/Body')).not.toBeNull());
-    return scene;
+    return openWith(MODEL, headings, SCALED_ROOT);
   };
 
   it('answers the scale the import gives it', async () => {
@@ -432,6 +449,20 @@ describe('the root of an instanced glTF', () => {
     expect(await scene.getNode('Model').get('transform')).toMatchObject({ text: HALF });
     expect(await scene.getNode('Model/Body').get('global_position')).toMatchObject(vector3(0.75, 0, 0));
     expect(scene.fileProperties('Model')).toEqual(['transform']);
+  });
+
+  it('answers the visibility that a single root node of the glTF has', async () => {
+    const hidden = nodesGlb(
+      [
+        { name: 'Top', children: [1], extensions: { KHR_node_visibility: { visible: false } } },
+        { name: 'Leaf' },
+      ],
+      { extensionsUsed: ['GODOT_single_root', 'KHR_node_visibility'] }
+    );
+    const model = (await openWith(hidden)).getNode('Model');
+    expect(await model.get('visible')).toBe(false);
+    await model.set('visible', true);
+    expect(await model.get('visible')).toBe(true);
   });
 
   it('answers the transform its heading writes', async () => {

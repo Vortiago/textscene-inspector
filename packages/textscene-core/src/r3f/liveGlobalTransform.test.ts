@@ -104,6 +104,17 @@ describe('passGlobals', () => {
     expect(globals().globalAt('Root/Plain')).toEqual(identityTransform3D());
   });
 
+  it('counts the transform of an instance whose scene is not loaded', () => {
+    const main = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://missing.tscn" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Unloaded" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+`);
+    const pass = passGlobals(liveTreeOf(main.nodes, contextOver(main, {})), new Map());
+    expect(pass.globalAt('Root/Unloaded').origin).toEqual({ x: 0, y: 0, z: 5 });
+  });
+
   it('inverts the identity for a path that names no Node3D (edge case)', () => {
     expect(sameTransform3D(globals().inverseGlobalAt('Root/Plain'), identityTransform3D())).toBe(true);
   });

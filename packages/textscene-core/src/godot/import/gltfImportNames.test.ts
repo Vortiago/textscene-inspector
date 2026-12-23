@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { gltfImportNames, type GltfNamingOptions } from './gltfImportNames';
 
-const CURRENT: GltfNamingOptions = { namingVersion: 2, importAsSkeletonBones: false, fileName: 'robot' };
+const CURRENT: GltfNamingOptions = {
+  namingVersion: 2,
+  importAsSkeletonBones: false,
+  importsAnimations: true,
+  fileName: 'robot',
+};
 const GODOT_4_0: GltfNamingOptions = { ...CURRENT, namingVersion: 0 };
 
 function names(json: unknown, options: GltfNamingOptions = CURRENT): string[] {

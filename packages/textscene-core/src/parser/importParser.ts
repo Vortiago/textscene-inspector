@@ -25,6 +25,8 @@ import {
   MeshOverride,
   unwrapTexelSize,
 } from '../godot/import/sceneImport.js';
+import type { EnumValue } from '../godot/classdb/enumNames.js';
+import { GiMode } from '../godot/scene/geometryInstance.js';
 import {
   DEFAULT_TEXTURE_IMPORT,
   TEXTURE_COMPRESS_MODES,
@@ -252,16 +254,26 @@ function sliceCount(value: string | undefined): number {
   return parseOptionalInt(value) ?? 0;
 }
 
-/**
- * The options that change the node names of an imported glTF, each at its default when the
- * sidecar is absent or omits it (`editor_scene_importer_gltf.cpp:47-58`).
- */
+/** The options that change the names and the nodes of an imported glTF. */
+// editor_scene_importer_gltf.cpp:47-72
 export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNamingOptions, 'fileName'> {
   const params = parsed?.params ?? {};
   return {
     namingVersion: parseOptionalInt(params['gltf/naming_version']) ?? DEFAULT_GLTF_NAMING_VERSION,
     importAsSkeletonBones: boolSlotValue(params['nodes/import_as_skeleton_bones']) === true,
+    importsAnimations: boolSlotValue(params['animation/import']) !== false,
   };
+}
+
+const lightBakeModeOf = (parsed: ParsedImportFile): number =>
+  parseOptionalInt(parsed.params['meshes/light_baking']) ?? DEFAULT_LIGHT_BAKE_MODE;
+
+/** The `gi_mode` that the import gives each mesh instance. */
+// resource_importer_scene.cpp:2763-2774
+export function importGiMode(parsed: ParsedImportFile): EnumValue<typeof GiMode> {
+  const mode = lightBakeModeOf(parsed);
+  if (mode === LightBakeMode.Disabled) return GiMode.DISABLED;
+  return mode === LightBakeMode.Dynamic ? GiMode.DYNAMIC : GiMode.STATIC;
 }
 
 /** Which meshes of an asset Godot's importer gives LODs, and how it welds their normals. */
@@ -375,9 +387,7 @@ export interface LightmapUnwrap {
 export function importLightmapUnwrap(parsed: ParsedImportFile | null): LightmapUnwrap | null {
   if (!parsed) return null;
   const overrides = meshLightmapOverrides(parsed);
-  const bakesAll =
-    (parseOptionalInt(parsed.params['meshes/light_baking']) ?? DEFAULT_LIGHT_BAKE_MODE) ===
-    LightBakeMode.StaticLightmaps;
+  const bakesAll = lightBakeModeOf(parsed) === LightBakeMode.StaticLightmaps;
   if (!bakesAll && ![...overrides.values()].includes(MeshOverride.Enable)) return null;
 
   const texelOption =
