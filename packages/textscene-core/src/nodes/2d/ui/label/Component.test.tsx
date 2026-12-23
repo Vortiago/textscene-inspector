@@ -76,13 +76,12 @@ describe('<Label> (isolated painter contract)', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
   });
 
-  it('forwards renderOrder to every line mesh, not just the first', async () => {
-    // Asserted on the meshes: `<TextRun>` takes `renderOrder` directly, so no
-    // wrapping group or imperative traverse is involved in getting it there.
+  it('draws the lines from the first to the last, each at an order from its own renderOrder up', async () => {
     const renderer = await render({ text: 'A\nB\nC' });
-    const meshes = renderer.scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh);
-    expect(meshes).toHaveLength(3);
-    for (const mesh of meshes) expect(mesh.renderOrder).toBe(5);
+    const orders = renderer.scene.findAllByType('Mesh').map((m) => (m.instance as THREE.Mesh).renderOrder);
+    expect(orders).toHaveLength(3);
+    expect([...orders, 6]).toEqual([...new Set([...orders, 6])].sort((a, b) => a - b));
+    expect(orders[0]).toBeGreaterThanOrEqual(5);
   });
 
   it('multiplies the resolved text colour by the walker-composed tint, in sRGB', async () => {

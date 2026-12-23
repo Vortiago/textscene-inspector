@@ -129,6 +129,34 @@ describe('<Label> outline ring', () => {
   });
 });
 
+// label.cpp:801,828-883
+describe('<Label> lines', () => {
+  const linesOf = (text: string) =>
+    label({
+      node: controlNode('L', 'Label', { name: 'L', text }),
+      colors: { font_outline_color: RED },
+      constants: { outline_size: 8 },
+    });
+
+  it('draws every layer of a line before the next line', async () => {
+    const runs = await draw(linesOf('A\nB'), 4);
+    const inOrder = [...runs].sort((a, b) => a.renderOrder! - b.renderOrder!);
+    const names = inOrder.map(
+      (run) => `${run.strokeWidthPx ? 'ring' : 'fill'} ${run.layout.lines[0]!.glyphs[0]!.char}`
+    );
+    expect(names).toEqual(['ring A', 'fill A', 'ring B', 'fill B']);
+  });
+
+  it('keeps every line of a long label below the next Control', async () => {
+    const LINE_COUNT = 300;
+    const runs = await draw(linesOf(Array(LINE_COUNT).fill('A').join('\n')), LINE_COUNT * 2);
+    const orders = runs.map((run) => run.renderOrder!);
+    expect(new Set(orders).size).toBe(orders.length);
+    expect(Math.min(...orders)).toBeGreaterThanOrEqual(RENDER_ORDER);
+    expect(Math.max(...orders)).toBeLessThan(RENDER_ORDER + 1);
+  });
+});
+
 describe('<Label> stacked effects', () => {
   const stacked = label({
     labelSettings: settings({

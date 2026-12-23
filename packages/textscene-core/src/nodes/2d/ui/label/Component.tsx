@@ -60,35 +60,23 @@ function useSoloLineLayouts(placements: LabelLinePlacement[], layout: TextLayout
   );
 }
 
-type LayerRunsProps = Pick<TextRunProps, 'fontSizePx' | 'clippingPlanes' | 'renderOrder'> & {
+type LineLayerProps = Pick<TextRunProps, 'layout' | 'fontSizePx' | 'clippingPlanes' | 'renderOrder'> & {
   layer: LabelEffectLayer;
-  placements: LabelLinePlacement[];
-  lineLayouts: TextLayoutResult[];
+  /** The top of the line. */
+  lineYPx: number;
 };
 
-/** One layer on every line. A ring strokes on the canvas painter, the others draw on that of the font. */
-function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
-  return placements.map((placement, index) => (
-    <CanvasItemGroup key={index} position={[layer.offset.x, -(placement.y + layer.offset.y), 0]}>
+/** One layer of one line. A ring strokes on the canvas painter, the others draw on that of the font. */
+function LineLayer({ layer, lineYPx, ...run }: LineLayerProps) {
+  return (
+    <CanvasItemGroup position={[layer.offset.x, -(lineYPx + layer.offset.y), 0]}>
       {layer.kind === 'ring' ? (
-        <OutlineRingRun
-          {...run}
-          layout={lineLayouts[index]!}
-          tint={layer.color}
-          sizePx={layer.ringSizePx}
-          penSum="atGlyphX"
-        />
+        <OutlineRingRun {...run} tint={layer.color} sizePx={layer.ringSizePx} penSum="atGlyphX" />
       ) : (
-        <TextRun
-          {...run}
-          layout={lineLayouts[index]!}
-          tint={layer.color}
-          isTextShadow={layer.kind === 'shadow'}
-          penSum="atGlyphX"
-        />
+        <TextRun {...run} tint={layer.color} isTextShadow={layer.kind === 'shadow'} penSum="atGlyphX" />
       )}
     </CanvasItemGroup>
-  ));
+  );
 }
 
 export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
@@ -336,18 +324,20 @@ function LabelText({
 
   const lineLayouts = useSoloLineLayouts(revealedPlacements, layout);
 
-  // Each run takes `renderOrder` itself, since three never inherits it, and sits in a
-  // `<CanvasItemGroup>`, since three reads the nearest group's order first and a bare `<group>`
-  // resets it to zero (`r3f/canvasPaintOrder.ts`).
-  return layers.map((layer, layerIndex) => (
-    <LayerRuns
-      key={layerIndex}
+  const lineLayers = revealedPlacements.flatMap(({ y }, lineIndex) =>
+    layers.map((layer, layerIndex) => ({ key: `${lineIndex}-${layerIndex}`, y, layer, lineIndex }))
+  );
+
+  // label.cpp:801,828-883
+  return lineLayers.map(({ key, y, layer, lineIndex }, index) => (
+    <LineLayer
+      key={key}
       layer={layer}
-      placements={revealedPlacements}
-      lineLayouts={lineLayouts}
+      lineYPx={y}
+      layout={lineLayouts[lineIndex]!}
       fontSizePx={textTheme.fontSizePx}
       clippingPlanes={clippingPlanes}
-      renderOrder={textLayerRenderOrder(renderOrder, layerIndex, layers.length)}
+      renderOrder={textLayerRenderOrder(renderOrder, index, lineLayers.length)}
     />
   ));
 }
