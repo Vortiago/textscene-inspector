@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { useAnimatedBonePoses } from '../../../r3f/contexts/AnimatedBonePosesContext.js';
-import { applyNodeTransform, placedLocalParts } from '../../../r3f/nodeTransform.js';
+import { applyPlacedParts, placedLocalParts } from '../../../r3f/nodeTransform.js';
 import type { BoneSample } from './poseSample.js';
 
 /** Where a node that rides a skeleton bone stands, under each pose a clip pushes on the skeleton. */
@@ -26,14 +26,14 @@ export function useSeatedGroup(seat: BoneSeat | undefined, authored: Transform3D
   const applyPose = useCallback(
     (pose: BoneSample | null) => {
       if (!seat || !group.current) return;
-      applyNodeTransform(group.current, placedLocalParts(seat.localUnder(pose)));
+      applyPlacedParts(group.current, placedLocalParts(seat.localUnder(pose)));
     },
     [seat]
   );
   // R3F skips props equal to the last render's, so a new seat re-poses from the file here first.
   useEffect(() => {
     held.current = null;
-    if (group.current) applyNodeTransform(group.current, parts);
+    if (group.current) applyPlacedParts(group.current, parts);
     if (!seat?.posePath) return;
     return poses.subscribe(seat.posePath, (pose) => {
       held.current = pose;
