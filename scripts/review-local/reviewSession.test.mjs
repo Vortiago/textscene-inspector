@@ -204,9 +204,9 @@ describe('parseSubagentReview', () => {
   it.each([
     '**`REVIEW.md: applied`**',
     '## REVIEW.md: applied.',
-    '> REVIEW.md: applied. 0 important, 1 nit.',
+    '> REVIEW.md: applied',
     'REVIEW.md: applied  \r',
-  ])('reads that line in markup too, as %s (edge case)', (line) => {
+  ])('reads that line in markup or with trailing spaces, as %s (edge case)', (line) => {
     expect(parseSubagentReview(report(line, []))).toEqual([]);
   });
 
@@ -228,6 +228,8 @@ describe('parseSubagentReview', () => {
     ],
     ['leaves out the line', 'I read both files.'],
     ['says the bar was applied only in part', 'REVIEW.md: applied in part'],
+    ['limits the bar after a comma', 'REVIEW.md: applied, in part'],
+    ['limits the bar after a stop', 'REVIEW.md: applied. Not to the tests.'],
     ['puts the line after its words', `I read both files.\n${applied('')}`],
   ])('throws on a report that %s', (_, words) => {
     expect(() => parseSubagentReview(report(words, []))).toThrow('the review did not follow REVIEW.md');
