@@ -44,7 +44,7 @@ describe('serveRenderWorker', () => {
     });
   });
 
-  it("sends the page each line, though the worker's bundle set the page's filter, which the page applies", async () => {
+  it('sends the page each line, whatever log filter the worker set before', async () => {
     logger.setLogFilter(() => false);
     const page = servedWorker();
     const logged = new Promise((resolve) => page.on('log', resolve));

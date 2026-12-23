@@ -125,7 +125,7 @@ function fenceOn(canvas: OffscreenCanvas): GpuFence {
 }
 
 /**
- * Sends each line the worker's logger logs to the page, in place of any log adapter the worker set.
+ * Sends each line the worker's logger logs to the page, in place of any log adapter or filter the worker set.
  * @canonical A render worker's side of the page's channel
  */
 export function serveRenderWorker(
@@ -138,7 +138,7 @@ export function serveRenderWorker(
     workerMessageCounter(() => countChange())
   );
   setLogAdapter(pageLogAdapter(channel));
-  // The page filters each worker line: the filter this bundle's import set is the page's.
+  // The filter that the relay module sets on import is the page's, and this bundle imports it too.
   setLogFilter(null);
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
