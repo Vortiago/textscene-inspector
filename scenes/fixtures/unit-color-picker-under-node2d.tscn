@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+; The one variable: a Node2D, not a Control, is the parent of the ColorPickers of unit-color-picker,
+; the fixture that the ColorPicker comparison sheet renders against Godot.
+; packages/textscene-core/src/r3f/controls/native/internalControls.test.ts
+; No other golden: none draws the internal Controls of a Control whose parent is a Node2D.
+
+[node name="Root" type="Node2D"]
+
+[node name="MyColorPicker" type="ColorPicker" parent="."]
+offset_left = 8.0
+offset_top = 8.0
+offset_right = 408.0
+offset_bottom = 708.0
+color = Color(0.2, 0.4, 0.6, 0.8)
+picker_shape = 0
+deferred_mode = true
+can_add_swatches = false
+
+[node name="MyColorPickerOkhsl" type="ColorPicker" parent="."]
+offset_left = 8.0
+offset_top = 716.0
+offset_right = 408.0
+offset_bottom = 916.0
+color = Color(0.2, 0.4, 0.6, 1.0)
+picker_shape = 4
+color_mode = 3
+sampler_visible = false
+color_modes_visible = false
+hex_visible = false
+presets_visible = false
