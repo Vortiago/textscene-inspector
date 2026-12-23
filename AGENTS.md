@@ -31,7 +31,8 @@ strategy.
 - Never start the next issue on your own.
 - Reference the issue from the PR with `Closes #<n>`.
 - Reply to each comment of the Claude review on your pull request with the fix commit, the owning
-  issue or the reason you decline it. Resolve the conversation after the reply.
+  issue or the reason for none, the test or measurement that declines it, or the reason to leave a
+  nit. Resolve the conversation after the reply.
 
 ## Policies
 
@@ -63,6 +64,16 @@ When a hook or a CI job fails, fix the cause.
 - Every package that ships tests defines `type-check:tests`.
 - Before pushing, check past review findings in the area you changed. Check the whole diff
   for other instances of each confirmed problem.
+- Before you ask for a Claude or a Codex review, commit and run `pnpm review:local`. It reviews each
+  group of changed files against the bar of REVIEW.md. Fix, decline or file each important and each
+  pre-existing finding. After a fix, make a new commit and run it again: it reviews only the fix. When no
+  fix is left, push once.
+- Keep the tables of the state file that `pnpm pr:state --pr <n> --out <file>` writes: the family, the
+  review findings and the check of each repeated kind. It fails while one is open. See
+  `scripts/pr-state/README.md`.
+- Decline a review finding only with a test that passes or a measurement. File an issue for one only
+  when main has the fault too, and none for a legacy format or a rare case. Fix a fault that the pull
+  request introduced. Never push for nits alone: each push needs a new review, which finds new nits.
 - Turn repeated review findings and measured performance regressions into checks. Extend an
   existing check first. When ESLint can distinguish the pattern, test that the rule flags the
   original code and accepts the fix and a similar valid use. Test runtime behaviour directly,

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { drawRepeatsThroughSources, RepeatedDraw } from './repeatedDraw';
 import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
   fillSurfaceRepeat,
@@ -168,6 +169,29 @@ describe('fillSurfaceRepeat', () => {
     const mesh = new THREE.Mesh(GEOMETRY, material());
 
     expect(filled(mesh, PERSPECTIVE)!.canRepeat).toBe(false);
+  });
+
+  it('repeats a surface in a render nested in a run that draws through its geometry', () => {
+    const mesh = instanceAt(-5, material());
+    const canRepeat: boolean[] = [];
+    const renderer = {
+      render: () => void canRepeat.push(filled(mesh, PERSPECTIVE).canRepeat),
+      renderBufferDirect: () => renderer.render(null!, null!),
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+    const run = new RepeatedDraw(GEOMETRY);
+    run.start(mesh, 0);
+
+    renderer.renderBufferDirect(null!, SCENE, run.geometry, mesh.material as THREE.Material, mesh, null!);
+
+    expect(canRepeat).toEqual([true]);
+  });
+
+  it('repeats no instanced geometry of its own', () => {
+    const mesh = instanceAt(-5, material());
+    mesh.geometry = new THREE.InstancedBufferGeometry();
+
+    expect(filled(mesh, PERSPECTIVE).canRepeat).toBe(false);
   });
 
   it('repeats no surface with blend shapes', () => {

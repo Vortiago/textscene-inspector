@@ -4,10 +4,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, parseNameStatus } from '../githooks/changes.mjs';
+import { git, parseNameStatus, readAt, treeHolds } from '../githooks/changes.mjs';
 import { PLAIN_DIFF } from '../gitDiff.mjs';
 import { readGitHub } from '../readGitHub.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { reviewedCode } from '../review-local/reviewedCode.mjs';
+import { readReviewLog } from '../review-local/reviewLogFile.mjs';
 import { readIssue } from '../scope-cuts/readIssues.mjs';
 import { UNOWNED_CUT_HINT } from '../scope-cuts/scopeCuts.mjs';
 import { coreTestOnlyExports, KEPT_TEST_ONLY_EXPORTS } from '../testOnlyExports.core.mjs';
@@ -23,6 +25,11 @@ import {
   unownedLimitLines,
   unownedScopeCutsOf,
 } from './prState.mjs';
+import { parseReviewComments } from './reviewFindings.mjs';
+import { reviewGaps, reviewRecord, reviewRecordReport } from './reviewRecord.mjs';
+import { handWrittenPart, stateFile, stateTables, withEveryTable } from './stateTables.mjs';
+import { gitFacts, testsNamedIn } from './tableFacts.mjs';
+import { runNamedTests } from './vitestRun.mjs';
 
 /** A pull request into a feature branch passes that branch as `--base`. */
 const DEFAULT_BASE = 'origin/main';
@@ -36,12 +43,17 @@ function readPullRequest(number) {
   const pullRequest = parsePullRequest(readGitHub(`repos/{owner}/{repo}/pulls/${number}`));
   const checkRuns = `repos/{owner}/{repo}/commits/${pullRequest.headSha}/check-runs`;
   const comments = `repos/{owner}/{repo}/issues/${number}/comments?per_page=100`;
+  const reviewComments = `repos/{owner}/{repo}/pulls/${number}/comments?per_page=100`;
   return {
     ...pullRequest,
     startupFailures: readStartupFailures(pullRequest.headSha),
     checks: parseCheckRuns(readGitHub(checkRuns, '--paginate', '--jq', CHECK_RUN_LINES)),
     codexReview: parseCodexReview(readGitHub(comments, '--paginate', '--slurp')),
     closedIssues: closedIssueNumbers(pullRequest.body).flatMap(readIssue),
+    findings: parseReviewComments(
+      readGitHub(reviewComments, '--paginate', '--slurp'),
+      pullRequest.reviewCommentCount
+    ),
   };
 }
 
@@ -57,16 +69,36 @@ function readStartupFailures(headSha) {
   return parseStartupFailures(text);
 }
 
-/** Each Markdown file the change adds or edits, read from the working tree. */
-function readChangedDocuments(nameStatus) {
+/** Each Markdown file the change adds or edits, as `headSha` holds it. */
+function readChangedDocuments(nameStatus, headSha) {
   return parseNameStatus(nameStatus)
     .changed.filter((path) => path.endsWith('.md'))
-    .map((path) => ({ path, text: readFileSync(resolve(REPO_ROOT, path), 'utf8') }));
+    .map((path) => ({ path, text: readAt(headSha, path) }));
 }
 
-function writeReport(report, file) {
+/** The tables of `file`, with the edits that a person made since the last read. */
+const readHandWritten = (file) =>
+  withEveryTable(handWrittenPart(existsSync(file) ? readFileSync(file, 'utf8') : ''));
+
+function writeState(text, file) {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, report);
+  writeFileSync(file, text);
+}
+
+function readReviewRecord({ base, head, pullRequest }, handWritten) {
+  const tables = stateTables(handWritten);
+  return reviewRecord({
+    tables,
+    githubFindings: pullRequest.findings,
+    // A detached HEAD has no log, and the rest of the report still holds.
+    log: head.branch === 'HEAD' ? [] : readReviewLog(head.branch),
+    files: reviewedCode(base.sha, head.sha).files,
+    facts: {
+      ...gitFacts({ base: base.sha, head: head.sha }),
+      ...runNamedTests(testsNamedIn(tables), REPO_ROOT),
+      scripts: Object.keys(JSON.parse(readAt(head.sha, 'package.json')).scripts),
+    },
+  });
 }
 
 /** A table that moved would leave its edits out of the report with no sign, so a missing one stops the run. */
@@ -87,9 +119,9 @@ function readBranchChange(baseRef) {
     head: { sha: headSha, branch: git('rev-parse', '--abbrev-ref', 'HEAD') },
     base: { ref: baseRef, sha: baseSha },
     nameStatus,
-    documents: readChangedDocuments(nameStatus),
+    documents: readChangedDocuments(nameStatus, headSha),
     diff: git('diff', '-U0', ...PLAIN_DIFF, baseSha, headSha),
-    hasUncommittedChanges: git('status', '--porcelain') !== '',
+    hasUncommittedChanges: !treeHolds('HEAD'),
   };
 }
 
@@ -120,12 +152,28 @@ const { values } = parseArgs({
     out: { type: 'string' },
   },
 });
+if (values.pr !== undefined && values.out === undefined) {
+  throw new Error(
+    'expected --out beside --pr: its file holds the tables of the family and of the review findings'
+  );
+}
 const change = {
   ...readBranchChange(values.base),
   unkeptTestOnlyExports: unkeptTestOnlyExports(),
   pullRequest: values.pr === undefined ? undefined : readPullRequest(values.pr),
 };
-const report = prStateReport(change);
+const handWritten = values.out === undefined ? '' : readHandWritten(values.out);
+const record = change.pullRequest && readReviewRecord(change, handWritten);
+// The named tests can run for minutes, and an edit under them changes what they ran on.
+change.hasUncommittedChanges ||= !treeHolds(change.head.sha);
+const report = [prStateReport(change), ...(record ? [reviewRecordReport(record)] : [])].join('\n');
 process.stdout.write(report);
-if (values.out !== undefined) writeReport(report, values.out);
-if (change.pullRequest) failOnPullRequestGaps(change);
+if (values.out !== undefined) {
+  const tablesNow = readHandWritten(values.out);
+  writeState(stateFile(report, tablesNow), values.out);
+  if (tablesNow !== handWritten) fail('The tables changed while their tests ran: run the command again.');
+}
+if (change.pullRequest) {
+  failOnPullRequestGaps(change);
+  reviewGaps(record, change).forEach(fail);
+}
