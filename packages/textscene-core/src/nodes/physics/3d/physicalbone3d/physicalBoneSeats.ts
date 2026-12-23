@@ -1,5 +1,4 @@
 import { perObject } from '@textscene/utils/perObject';
-import { liveClassOf } from '../../../../resources/liveNode.js';
 import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import { passGlobals, type PassGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
@@ -76,7 +75,7 @@ function withSeats(
 const physicalBonesOf = perObject((tree: LiveTree): readonly LiveLink[] => {
   const bodies: LiveLink[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
-    if (liveClassOf(link.step.node) === 'PhysicalBone3D') bodies.push(link);
+    if (link.step.node.type === 'PhysicalBone3D') bodies.push(link);
     descend();
   });
   return bodies;

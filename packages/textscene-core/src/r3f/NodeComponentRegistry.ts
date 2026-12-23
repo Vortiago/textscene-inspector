@@ -6,6 +6,7 @@
 import type { Rect2 } from '../godot/math/rect2';
 import type React from 'react';
 import type { TscnNode } from '../parser/types';
+import type { LiveNode } from '../resources/liveNode';
 import { nodeComponentRegistrations, poseModifierOf } from './nodeComponentRegistrations';
 import type { CsgShapeRegistration } from './csg/csgRegistration';
 import type { PlacedCell } from '../nodes/2d/tiles/shared/tileData';
@@ -130,6 +131,8 @@ class NodeComponentRegistryImpl {
   // plumbing in `register` or `clear`.
   private readonly registry = nodeComponentRegistrations;
   private registrations = 0;
+  /** Written only by `registerGlbRoot` and `clear`. */
+  private glbRoot: NodeComponent | undefined;
 
   /** Moves on each registration, so a reader that caches an answer of the registry knows it is stale. */
   get version(): number {
@@ -150,8 +153,19 @@ class NodeComponentRegistryImpl {
     this.registrations += 1;
   }
 
+  /** The one component that no class names: a GLB root is a Node3D, and its file says what it draws. */
+  registerGlbRoot(Component: NodeComponent): void {
+    this.glbRoot = Component;
+    this.registrations += 1;
+  }
+
   get(typeName: string): NodeComponent | undefined {
     return this.registry.get(typeName)?.Component;
+  }
+
+  /** The component that draws `node`, or undefined when its class registers none. */
+  componentOf(node: LiveNode): NodeComponent | undefined {
+    return node.glbPath === undefined ? this.get(node.type) : this.glbRoot;
   }
 
   /** True when the type registered as CanvasItem (2D-canvas world content). */
@@ -221,6 +235,7 @@ class NodeComponentRegistryImpl {
 
   clear(): void {
     this.registry.clear();
+    this.glbRoot = undefined;
     this.registrations += 1;
   }
 }

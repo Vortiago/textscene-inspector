@@ -196,6 +196,9 @@ export function gltfRefusalMessage(unsupported: readonly string[]): string {
  */
 const GLTF_EXTENSIONS = ['.glb', '.gltf'] as const;
 
+/** gltf_document.cpp:6885 */
+export const GLTF_ROOT_CLASS = 'Node3D';
+
 /** Whether `path` names a file Godot's glTF importer reads, case-insensitive like the importer. */
 export function isGltfPath(path: string): boolean {
   const lower = path.toLowerCase();

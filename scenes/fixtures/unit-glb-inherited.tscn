@@ -1,0 +1,30 @@
+[gd_scene load_steps=5 format=3]
+
+; The one variable: the instanced scene inherits a GLB, so its root is the GLB root of another file.
+; glbRootInherited.test.tsx checks it in "an instance of a scene whose root instances a plain GLB".
+; No other golden: the glb-* scenes instance a GLB directly, and lightmap-gi-glb-unwrap-miss opens the
+; inheriting scene itself, so none instances a scene that inherits a GLB.
+; The left model takes its root's transform from the inheriting scene. The right model overrides it, and
+; its green box hangs below the GLB's Torso from this scene. A magenta box is a model that did not load.
+
+[ext_resource type="PackedScene" path="res://unit-glb-inherited-base.tscn" id="1_model"]
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+albedo_color = Color(0.1, 0.6, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="GreenBox"]
+material = SubResource("Green")
+
+[node name="GlbInherited" type="Node3D"]
+
+[node name="AsInherited" parent="." instance=ExtResource("1_model")]
+
+[node name="Overridden" parent="." instance=ExtResource("1_model")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 1.6, 0, 0)
+
+[node name="GreenBox" type="MeshInstance3D" parent="Overridden/Rig/Torso"]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 1.5, 0, 1.5)
+mesh = SubResource("GreenBox")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

@@ -25,7 +25,7 @@ import { DispatchedScene } from '../../testing/DispatchedScene';
 import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
 import { TscnParser } from '../../../parser/TscnParser';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { liveTreeOf } from '../../liveSceneTree';
 import { contextOver } from '../../liveSceneTree.testkit';
 import { poseTree } from './glbPoseTree';

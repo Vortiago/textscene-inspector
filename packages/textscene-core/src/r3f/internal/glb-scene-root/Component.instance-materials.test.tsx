@@ -7,19 +7,18 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { subResource } from '../../../testing/subResource';
-import type { TscnInternalResource, TscnNode, TscnScene } from '../../../parser/types';
+import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { settleLoads } from '../../testing/settleLoads';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
-import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -84,20 +83,7 @@ function seedGlb(fake: ReturnType<typeof createFakeResourceLoader>, glb: THREE.O
   });
 }
 
-const GLB_SCENE: TscnScene = {
-  ...INSTANTIABLE_SCENE,
-  nodes: [
-    {
-      rawProperties: {},
-      name: 'town',
-      type: GLB_SCENE_ROOT_TYPE,
-      children: [],
-      properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-    },
-  ],
-  externalResources: [],
-  internalResources: [],
-};
+const GLB_SCENE = synthesiseGLBScene(GLB_PATH);
 
 /** The instancing node, with one override of the GLB's road that sets `rawProperties`. */
 function townWithRoad(rawProperties: Record<string, string>): TscnNode {

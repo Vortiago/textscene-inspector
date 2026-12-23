@@ -10,7 +10,6 @@ import {
   type Transform3D,
 } from '../godot/math/transform3d.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
-import { liveClassOf } from '../resources/liveNode.js';
 import type { LiveTree } from './liveSceneTree.js';
 import { NO_PATCHES, patchedNode, type NodePatch, type PatchLookup } from './nodePatch.js';
 import { globalMatrix3D, matrixToTransform3D } from './nodeTreeTransforms.js';
@@ -60,7 +59,7 @@ export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
 
 function globalOfNodes(path: string, nodes: Map<string, TscnNode>) {
   const target = nodes.get(path);
-  return target && descendsFromClass(liveClassOf(target), 'Node3D')
+  return target && descendsFromClass(target.type, 'Node3D')
     ? matrixToTransform3D(globalMatrix3D(path, nodes))
     : null;
 }

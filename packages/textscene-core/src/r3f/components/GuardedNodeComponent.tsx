@@ -4,7 +4,7 @@
  * `node` resets the boundary. An unregistered type renders the fallback, so it stays visible.
  */
 import type { ReactNode } from 'react';
-import type { TscnNode } from '../../parser/types.js';
+import type { LiveNode } from '../../resources/liveNode.js';
 import { nodeComponentRegistry } from '../NodeComponentRegistry.js';
 import { fallbackTransform } from '../nodeFallbackTransform.js';
 import { GenericNodeFallback } from '../internal/generic-node-fallback/index';
@@ -15,10 +15,10 @@ export function GuardedNodeComponent({
   node,
   children,
 }: {
-  node: TscnNode;
+  node: LiveNode;
   children?: ReactNode;
 }): ReactNode {
-  const Component = nodeComponentRegistry.get(node.type) ?? GenericNodeFallback;
+  const Component = nodeComponentRegistry.componentOf(node) ?? GenericNodeFallback;
   return (
     <ErrorBoundary
       resetKeys={[node]}

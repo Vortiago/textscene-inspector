@@ -10,8 +10,7 @@ import { mayHandBack, seatInInstance, type CollapseInstance } from './seatEscape
 import { withHandOffsSettled } from './ownerHandOff.js';
 import { WAITING_FOR_SCENES, type FollowTrail } from './sceneTrail.js';
 import { rehomeOverride } from './rehomeOverride.js';
-import { layerRawOverride } from './layerRawOverride.js';
-import { GLB_SCENE_ROOT_TYPE } from './glbSceneRoot.js';
+import { layerInstanceHeading } from './layerRawOverride.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -22,23 +21,17 @@ import { perObject } from '@textscene/utils/perObject';
  */
 function mergeProperties(instanceNode: LiveNode, root: LiveNode, scopes: InstanceScopes) {
   let scope = scopes.content;
-  let base = root;
-  for (const [index, raw] of (
-    instanceNode.instancePropertyLayers ?? [instanceNode.rawProperties]
-  ).entries()) {
+  const layered = layerInstanceHeading(instanceNode, root, (raw) => {
     const rehomed = rehomeOverride(raw, scopes.outer, scope);
     scope = rehomed.scope;
-    base = {
-      ...base,
-      ...layerRawOverride(instanceNode, base, rehomed.raw, { beforeParenting: index === 0 }),
-    };
-  }
-  return {
-    properties: base.properties,
-    rawProperties: base.rawProperties,
-    rawPropertiesOrderReliable: base.rawPropertiesOrderReliable,
-    scope,
-  };
+    return rehomed.raw;
+  });
+  return { ...layered, scope };
+}
+
+/** A GLB root keeps a child whose walk fails, since an object may hold it, so it follows the trail itself. */
+function followsTrailFallback(instanceNode: LiveNode, root: LiveNode): boolean {
+  return instanceNode.parent === undefined || root.glbPath !== undefined;
 }
 
 /** What the caller's scene cache lets a collapse do. */
@@ -57,7 +50,7 @@ const NO_CACHE: InstanceCache = { collapse: (node) => node, followTrail: WAITING
  * @param loadedScene The single-root .tscn after its inherited bases have been composed.
  * @param scopes The host and content scopes used to re-home property references.
  * @param cache Resolves nested instances and id trails. Without it, nested instances and trails wait.
- * @returns The grafted root, or null for multiple or missing roots and GLBs with no headings to graft.
+ * @returns The grafted root, or null for multiple or missing roots.
  */
 export function mergeInstanceRoot(
   authored: LiveNode,
@@ -67,8 +60,6 @@ export function mergeInstanceRoot(
 ): LiveNode | null {
   if (loadedScene.nodes.length !== 1) return null;
   const root = loadedScene.nodes[0]!;
-  // A GLB has no .tscn headings to graft. Its component resolves overrides by name.
-  if (root.type === GLB_SCENE_ROOT_TYPE) return null;
 
   // A setting of this instance may await a host child that is an instance, as an inherited root's does.
   const instanceNode = withHandOffsSettled([authored], scopes.outer, collapse)[0]!;
@@ -94,13 +85,16 @@ export function mergeInstanceRoot(
     settings,
     nested,
     hasUnloadedBase,
+    hasGlbBase: root.glbPath !== undefined,
     followTrail,
-    isInheritedRoot: instanceNode.parent === undefined,
+    followsTrailFallback: followsTrailFallback(instanceNode, root),
   });
 
   const grafted: LiveNode = {
     ...host,
     type: root.type,
+    glbPath: root.glbPath,
+    isFailedGlb: root.isFailedGlb,
     // The instance node's own ref is consumed here. The tree's badge and
     // open-standalone affordance read the originating ref in the caller's scope.
     instance: root.instance,

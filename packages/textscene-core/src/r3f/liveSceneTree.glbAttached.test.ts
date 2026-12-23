@@ -13,6 +13,7 @@ import type { TscnNode, TscnScene } from '../parser/types';
 import { tagAsLoadedGlb } from '../resources/formats/glb/testing/loadedGlbTags';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
 import '../nodes/node/index';
+import { synthesiseGLBScene } from '../resources/glbRoot';
 
 const GLB_PATH = 'res://rig.glb';
 
@@ -27,12 +28,7 @@ function rigGlb(): THREE.Object3D {
   return root;
 }
 
-const GLB_SCENE: TscnScene = {
-  ...INSTANTIABLE_SCENE,
-  nodes: [makeNode('rig', 'GLBSceneRoot', { properties: { glbPath: GLB_PATH } as Record<string, unknown> })],
-  externalResources: [],
-  internalResources: [],
-};
+const GLB_SCENE = synthesiseGLBScene(GLB_PATH);
 
 const SCENES = { [GLB_PATH]: GLB_SCENE };
 const GLBS = { [GLB_PATH]: rigGlb() };

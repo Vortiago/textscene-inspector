@@ -21,7 +21,7 @@ import {
 import type { LiveTreeContext } from './liveSceneTree.js';
 import { NOTHING_CACHED, recordingReads } from './cacheSources.js';
 import { claimOwnerOf, localSceneUniquePaths, localSceneOf, ownerUniquePaths } from './uniqueNameOwner.js';
-import { synthesiseGLBScene } from '../resources/processors/createSceneProcessor.js';
+import { synthesiseGLBScene } from '../resources/glbRoot.js';
 import * as THREE from 'three';
 
 const main = new TscnParser().parse(`[gd_scene format=3]
@@ -195,6 +195,11 @@ describe('localSceneOf a GLB instance', () => {
 
   it('is the instance node for a node inside the GLB', () => {
     expect(localRoot('Root/Model/body')).toBe('Root/Model');
+  });
+
+  it('is the instance node where only the GLB is cached, and not the scene of it (edge case)', () => {
+    const glbOnly = contextOver(host, {}, { 'res://model.glb': glb });
+    expect(localSceneOf('Root/Model/body', host.nodes, glbOnly).path).toBe('Root/Model');
   });
 
   it('is the outer root for a node the outer file adds under the GLB instance (edge case)', () => {

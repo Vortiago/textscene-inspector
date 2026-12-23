@@ -5,6 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import { nodeComponentRegistry } from './NodeComponentRegistry';
 import { invisibleBase } from './invisibleBase';
+import type { LiveNode } from '../resources/liveNode';
 
 const Dummy = () => null;
 
@@ -57,6 +58,45 @@ describe('nodeComponentRegistry.register', () => {
   it('keeps the component of a type ClassDB does not know (edge case)', () => {
     nodeComponentRegistry.register({ typeName: '__TestUnknown', Component: Dummy });
     expect(nodeComponentRegistry.get('__TestUnknown')).toBe(Dummy);
+  });
+});
+
+describe('nodeComponentRegistry.componentOf', () => {
+  const GlbRoot = () => null;
+  const nodeOf = (type: string, glbPath?: string): LiveNode => ({
+    name: 'N',
+    type,
+    glbPath,
+    children: [],
+    properties: {},
+    rawProperties: {},
+  });
+
+  it('gives a GLB root the component of registerGlbRoot, whatever its class registers', () => {
+    nodeComponentRegistry.register({ typeName: '__TestClass', Component: Dummy });
+    nodeComponentRegistry.registerGlbRoot(GlbRoot);
+    expect(nodeComponentRegistry.componentOf(nodeOf('__TestClass', 'res://model.glb'))).toBe(GlbRoot);
+  });
+
+  it('gives any other node the component of its class', () => {
+    nodeComponentRegistry.register({ typeName: '__TestClass', Component: Dummy });
+    nodeComponentRegistry.registerGlbRoot(GlbRoot);
+    expect(nodeComponentRegistry.componentOf(nodeOf('__TestClass'))).toBe(Dummy);
+    expect(nodeComponentRegistry.componentOf(nodeOf('__NeverRegistered'))).toBeUndefined();
+  });
+
+  it('gives a GLB root none after clear', () => {
+    nodeComponentRegistry.registerGlbRoot(GlbRoot);
+    nodeComponentRegistry.clear();
+    expect(nodeComponentRegistry.componentOf(nodeOf('Node3D', 'res://model.glb'))).toBeUndefined();
+  });
+});
+
+describe('nodeComponentRegistry.registerGlbRoot', () => {
+  it('moves the version, so a cached answer is read again', () => {
+    const before = nodeComponentRegistry.version;
+    nodeComponentRegistry.registerGlbRoot(Dummy);
+    expect(nodeComponentRegistry.version).toBe(before + 1);
   });
 });
 

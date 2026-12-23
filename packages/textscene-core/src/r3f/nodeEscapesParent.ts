@@ -4,15 +4,11 @@
  * alike, so both break the chain at the same node.
  */
 
-import { instanceHeadingOf, type LiveNode } from '../resources/liveNode.js';
+import type { LiveNode } from '../resources/liveNode.js';
 import { isTypeUnknowable } from '../parser/typeUnknowable.js';
 import { escapesParentSpace, type SpaceFamily } from '../godot/scene/parentSpace.js';
 
-/**
- * A node whose class this file cannot know stays with its parent. An `instance=` node takes the
- * sub-scene root's class (ADR-0013), and a `.glb` root is a Node3D.
- */
+/** A node whose class no loaded file states stays with its parent. */
 export function nodeEscapesParent(node: LiveNode, parentFamily: SpaceFamily | null): boolean {
-  const heading = instanceHeadingOf(node);
-  return !isTypeUnknowable(heading) && escapesParentSpace(parentFamily, heading.type);
+  return !isTypeUnknowable(node) && escapesParentSpace(parentFamily, node.type);
 }
