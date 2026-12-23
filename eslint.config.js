@@ -378,6 +378,13 @@ const RAW_GL_DELETE = {
     'Delete a WebGL object through deletionOf (shaders/contextRestores), which skips an object of a lost context. Or add `// eslint-disable-next-line no-restricted-syntax -- <why no restore comes between the make and the delete>`.',
 };
 
+/** An Adreno 840 loses the copy when a draw of the same frame reads the source, and reports no error. */
+const RAW_GL_BUFFER_COPY = {
+  selector: "CallExpression[callee.property.name='copyBufferSubData']",
+  message:
+    'Upload the words again with bufferSubData, or add a buffer beside the full one (BlockArena): an Adreno driver loses a copy from a buffer that a draw of the frame reads.',
+};
+
 const GPU_PARTICLE_WORK = {
   selector: [
     "ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=/^(ParticleProcess|ShaderParticles|settleShaderParticles|FrameStepper)$/]",
@@ -390,7 +397,13 @@ const GPU_PARTICLE_WORK = {
 };
 
 /** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
-const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE, RAW_GL_DELETE];
+const SOURCE_GUARDS = [
+  MATH_EXTENT_SPREAD,
+  TRAILING_RUN_REGEX,
+  IN_UPPER_CASE_TABLE,
+  RAW_GL_DELETE,
+  RAW_GL_BUFFER_COPY,
+];
 const BROWSER_AND_NODE_GUARDS = [
   EAGER_SHADER_SEARCH,
   REGISTER_ALL_SPREAD,
