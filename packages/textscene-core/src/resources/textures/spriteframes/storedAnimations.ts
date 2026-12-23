@@ -9,7 +9,7 @@ import { dictionaryField, missingKey, type RequiredKey } from '../../../godot/va
 import { readVariant, type VariantReading } from '../../../godot/variant/strToVar.js';
 import { arrayElements, castVariant, toFloat } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
-import { NIL_VALUE, type VariantValue } from '../../../godot/variant/variantValue.js';
+import type { VariantValue } from '../../../godot/variant/variantValue.js';
 import { literalPathOf } from '../../SubResourceResolver.js';
 
 /** What `_set_animations` keeps of an animation. The path of a resource in `frames` is its reference text. */
@@ -31,24 +31,24 @@ export function missingFrameKey(frame: VariantValue): RequiredKey | undefined {
 }
 
 function nameOf(animation: VariantValue): string {
-  const name = castVariant(dictionaryField(animation, 'name') ?? NIL_VALUE, VARIANT_TYPE.STRING_NAME);
+  const name = castVariant(dictionaryField(animation, 'name'), VARIANT_TYPE.STRING_NAME);
   return name.type === VARIANT_TYPE.STRING_NAME ? name.value : '';
 }
 
 function loopOf(animation: VariantValue): boolean {
-  const loop = castVariant(dictionaryField(animation, 'loop') ?? NIL_VALUE, VARIANT_TYPE.BOOL);
+  const loop = castVariant(dictionaryField(animation, 'loop'), VARIANT_TYPE.BOOL);
   return loop.type === VARIANT_TYPE.BOOL && loop.value;
 }
 
 function framesOf(animation: VariantValue): VariantValue[] {
-  const frames = arrayElements(dictionaryField(animation, 'frames') ?? NIL_VALUE);
+  const frames = arrayElements(dictionaryField(animation, 'frames'));
   return frames.filter((frame) => missingFrameKey(frame) === undefined);
 }
 
 function storedAnimation(animation: VariantValue): StoredAnimation {
   return {
     frames: framesOf(animation),
-    fps: toFloat(dictionaryField(animation, 'speed') ?? NIL_VALUE),
+    fps: toFloat(dictionaryField(animation, 'speed')),
     loop: loopOf(animation),
   };
 }

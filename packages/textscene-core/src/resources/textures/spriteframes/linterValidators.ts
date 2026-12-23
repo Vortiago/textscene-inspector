@@ -3,7 +3,7 @@ import { SPRITE_FRAMES_ANIMATION_KEYS } from '../../../godot/scene/spriteFramesR
 import { dictionaryField, missingKey, type RequiredKey } from '../../../godot/variant/dictionaryKeys.js';
 import { strToVar } from '../../../godot/variant/strToVar.js';
 import { arrayElements } from '../../../godot/variant/variantCast.js';
-import { NIL_VALUE, type VariantValue } from '../../../godot/variant/variantValue.js';
+import type { VariantValue } from '../../../godot/variant/variantValue.js';
 import { validatorRegistry, type PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { accepts, propertyError, v } from '../../../linter/validators/index.js';
 import { valueCode } from '../../../linter/validators/v/codes.js';
@@ -17,7 +17,7 @@ interface DroppedElement {
 function droppedFrom(animation: VariantValue, index: number): DroppedElement | undefined {
   const missing = missingKey(animation, SPRITE_FRAMES_ANIMATION_KEYS);
   if (missing) return { element: `animation ${index}`, missing };
-  const frames = arrayElements(dictionaryField(animation, 'frames') ?? NIL_VALUE);
+  const frames = arrayElements(dictionaryField(animation, 'frames'));
   for (const [frameIndex, frame] of frames.entries()) {
     const missingInFrame = missingFrameKey(frame);
     if (missingInFrame)

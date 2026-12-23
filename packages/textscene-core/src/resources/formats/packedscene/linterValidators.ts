@@ -5,19 +5,19 @@ import { toInt32 } from '../../../godot/variant/intWidth.js';
 import { readVariant } from '../../../godot/variant/strToVar.js';
 import { castVariant } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
-import { NIL_VALUE, packedElements, type VariantValue } from '../../../godot/variant/variantValue.js';
+import { packedElements, type VariantValue } from '../../../godot/variant/variantValue.js';
 import { validatorRegistry, type PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { accepts, propertyError, v } from '../../../linter/validators/index.js';
 import { valueCode } from '../../../linter/validators/v/codes.js';
 
 function intField(bundle: VariantValue, key: string): number {
-  const int = castVariant(dictionaryField(bundle, key) ?? NIL_VALUE, VARIANT_TYPE.INT);
+  const int = castVariant(dictionaryField(bundle, key), VARIANT_TYPE.INT);
   return int.type === VARIANT_TYPE.INT ? toInt32(int.value) : 0;
 }
 
 function shortList(bundle: VariantValue, countKey: string, listKey: string, guard: string): string | null {
   const count = intField(bundle, countKey);
-  const ints = castVariant(dictionaryField(bundle, listKey) ?? NIL_VALUE, VARIANT_TYPE.PACKED_INT32_ARRAY);
+  const ints = castVariant(dictionaryField(bundle, listKey), VARIANT_TYPE.PACKED_INT32_ARRAY);
   const size = packedElements(ints).length;
   if (size >= count) return null;
   return `"${countKey}" is ${count}, but "${listKey}" holds ${size} integers (${guard})`;

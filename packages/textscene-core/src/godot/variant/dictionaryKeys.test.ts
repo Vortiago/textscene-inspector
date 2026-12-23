@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dictionaryField, missingKey } from './dictionaryKeys';
 import { strToVar } from './strToVar';
 import { VARIANT_TYPE } from './variantType';
+import { NIL_VALUE } from './variantValue';
 
 const REQUIRED = [
   { key: 'name', guard: 'f.cpp:1' },
@@ -12,11 +13,11 @@ describe('dictionaryField', () => {
   it('finds a String and a StringName key, and no other', () => {
     expect(dictionaryField(strToVar('{ "name": 5 }'), 'name')).toEqual({ type: VARIANT_TYPE.INT, value: 5 });
     expect(dictionaryField(strToVar('{ &"name": 5 }'), 'name')).toEqual({ type: VARIANT_TYPE.INT, value: 5 });
-    expect(dictionaryField(strToVar('{ NodePath("name"): 5 }'), 'name')).toBeUndefined();
+    expect(dictionaryField(strToVar('{ NodePath("name"): 5 }'), 'name')).toEqual(NIL_VALUE);
   });
 
-  it('finds nothing in a value that is no Dictionary', () => {
-    expect(dictionaryField(strToVar('["name"]'), 'name')).toBeUndefined();
+  it('gives NIL for a value that is no Dictionary', () => {
+    expect(dictionaryField(strToVar('["name"]'), 'name')).toEqual(NIL_VALUE);
   });
 
   // Godot 4.6.3 reads 2 back.
