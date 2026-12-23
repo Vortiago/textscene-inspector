@@ -168,6 +168,12 @@ describe('CulledInstance.worldBox', () => {
     expect(box.getCenter(new THREE.Vector3())).toEqual(new THREE.Vector3(3, 0, 0));
   });
 
+  it('holds the box in 32 bits, as Godot stores it', () => {
+    const box = new THREE.Box3();
+    instanceWith(placedAt(new THREE.Vector3(2.3, 0, 0), UNIT_BOX)).worldBox(box);
+    expect(box.min.x).toBe(Math.fround(Math.fround(2.3) + UNIT_BOX.position.x));
+  });
+
   it('takes custom_aabb in place of its own box', () => {
     const custom: Aabb = { position: { x: 0, y: 0, z: 0 }, size: { x: 2, y: 2, z: 2 } };
     const box = new THREE.Box3();

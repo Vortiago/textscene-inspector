@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { transformBox } from '../pipeline/transformBox.js';
+import { transformStoredBox } from '../pipeline/transformBox.js';
 import { truncate } from '@textscene/utils/truncate';
-import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
+import { CMP_EPSILON, degToRad, degToRadf } from '../../godot/math/math.js';
+import { storedReal } from '../../godot/math/real.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
@@ -394,10 +395,14 @@ const localBounds = new LightBounds();
 export function lightBox(light: PositionalLight, target: THREE.Box3): THREE.Box3 {
   const { min, max } = light.area
     ? areaLightBounds(light.range, light.area.size, localBounds)
-    : positionalLightBounds(light.range, light.isSpot ? degToRad(light.spotAngle) : null, localBounds);
+    : positionalLightBounds(
+        storedReal(light.range),
+        light.isSpot ? degToRadf(light.spotAngle) : null,
+        localBounds
+      );
   target.min.fromArray(min);
   target.max.fromArray(max);
-  return transformBox(target, light.transform);
+  return transformStoredBox(target, light.transform);
 }
 
 /** Meets every light's box: a draw of instances without a known box pairs as a MultiMesh with no AABB. */

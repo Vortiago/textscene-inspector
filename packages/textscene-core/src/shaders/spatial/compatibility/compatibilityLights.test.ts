@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GLES3_LIGHT_DATA_WORDS } from '../../../godot/rendering/lightData.js';
 import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { TemplateUniforms } from '../../template/templateUniforms.js';
@@ -125,6 +125,13 @@ describe('bindPositionalLights', () => {
     const surface = surfaceOf();
     bindPositionalLights(surface, sceneOf([]));
     expect([drawnLights(surface, 'omni'), drawnLights(surface, 'spot')]).toEqual([[], []]);
+  });
+
+  it('measures no object in a render with no light', () => {
+    const box = vi.fn(() => new THREE.Box3());
+    const pairedObject = Object.defineProperty({ ...objectAt(0) }, 'box', { get: box });
+    bindPositionalLights(surfaceOf(), sceneOf([], { pairedObject }));
+    expect(box).not.toHaveBeenCalled();
   });
 
   it('binds nothing to an unshaded surface, whose program reads no light (edge case)', () => {

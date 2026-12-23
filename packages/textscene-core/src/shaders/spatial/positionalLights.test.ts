@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import * as bounds from '../pipeline/transformBox.js';
+import { degToRadf } from '../../godot/math/math.js';
+import { sinReal } from '../../godot/math/realSin.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import { GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
 import { buildCluster } from './cluster/cluster.js';
@@ -178,6 +180,26 @@ describe('writeLightRow', () => {
 
   it('takes a range of 0 as 0.001 (edge case)', () => {
     expect(secondRowOf(lightAt(0, 0, 0, { range: 0 })).row[GLES3_LIGHT_DATA_ROW.invRadius]).toBe(1000);
+  });
+});
+
+describe('lightBox', () => {
+  it('holds the box of an omni light in 32 bits, from the range as Godot stores it', () => {
+    const { min, max } = lightBox(lightAt(1.5, 0.6, -2.3, { range: 1.6 }), new THREE.Box3());
+    expect(min.toArray()).toEqual([f(1.5 - f(1.6)), f(f(0.6) - f(1.6)), f(f(-2.3) - f(1.6))]);
+    expect(max.toArray()).toEqual([f(1.5 + f(1.6)), f(f(0.6) + f(1.6)), f(f(-2.3) + f(1.6))]);
+  });
+
+  it('holds the box of a spot light in 32 bits, from the angle as Godot stores it', () => {
+    const { min, max } = lightBox(
+      lightAt(0, 0, 0, { isSpot: true, range: 5.3, spotAngle: 35 }),
+      new THREE.Box3()
+    );
+    const reach = f(sinReal(degToRadf(35)) * f(5.3));
+    expect([min.toArray(), max.toArray()]).toEqual([
+      [-reach, -reach, -f(5.3)],
+      [reach, reach, 0],
+    ]);
   });
 });
 
@@ -399,7 +421,7 @@ describe('the lights an instance pairs with', () => {
     const soft = lightAt(0, 0, 0, { size: 1 });
     const projector = lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) });
     const masked = { ...projector, cullMask: 2 };
-    const measure = vi.spyOn(bounds, 'transformBox');
+    const measure = vi.spyOn(bounds, 'transformStoredBox');
     try {
       expect(pairedLightsOf([plain, soft, soft, masked, projector], box, 1)).toEqual({
         hasProjector: true,
@@ -482,7 +504,7 @@ describe('RenderLightPairs', () => {
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();
     const light = lightAt(0, 0, 0, { size: 1, cullMask: 4 });
-    const measure = vi.spyOn(bounds, 'transformBox');
+    const measure = vi.spyOn(bounds, 'transformStoredBox');
     try {
       pairs.update([light, lightAt(0, 0, 0)]);
       expect(pairs.hasLayer(1)).toBe(false);

@@ -68,6 +68,17 @@ describe('writePosedBox', () => {
     expect(posed(mesh)[0]).toEqual([10, 0, 0]);
   });
 
+  it('turns the box round all bones, not the box of each bone', () => {
+    const mesh = skinned([
+      [0, 0, 0],
+      [0, 0, -4],
+    ]);
+    mesh.rotation.y = Math.PI / 4;
+    mesh.updateMatrixWorld(true);
+    // The box round both bones ends at x = 2 and z = 1, where no vertex lies.
+    expect(posed(mesh)[1]![0]).toBeCloseTo((2 + 1) * Math.SQRT1_2, 4);
+  });
+
   it('follows a bone that moves', () => {
     const mesh = skinned([
       [0, 0, 0],

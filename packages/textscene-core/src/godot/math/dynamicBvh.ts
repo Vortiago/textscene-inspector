@@ -1,6 +1,4 @@
 /**
- * Godot's `DynamicBVH`, as far as it decides the order in which an instance pairs with others.
- *
  * Derived from Godot Engine (`core/math/dynamic_bvh.h` and `dynamic_bvh.cpp`). The Godot portions
  * are used under the MIT licence:
  *
@@ -48,7 +46,7 @@ import type { Vector3 } from './vector.js';
 /** The child of a leaf, and the box after the last one. */
 const NONE = -1;
 
-/** The tree Godot finds an instance's pairs in, as far as it decides their order. */
+/** Godot's `DynamicBVH`, as far as it decides the order in which an instance pairs with others. */
 export class DynamicBvh {
   /** Six numbers to a node: its least corner, then its greatest. */
   private readonly bounds: number[] = [];

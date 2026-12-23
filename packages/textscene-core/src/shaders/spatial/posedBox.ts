@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { surfaceBoxEnd } from '../../godot/math/aabb.js';
-import { transformBox } from '../pipeline/transformBox.js';
+import { transformBox, transformStoredBox } from '../pipeline/transformBox.js';
 
 /** The rest box of the vertices each bone of a skinned geometry moves, empty for a bone that moves none. */
 const boneBoxesOf = perObject((geometry: THREE.BufferGeometry): readonly THREE.Box3[] => {
@@ -22,7 +22,7 @@ const boneBoxesOf = perObject((geometry: THREE.BufferGeometry): readonly THREE.B
 
 /** Scratch of `writePosedBox`. */
 const boneBox = new THREE.Box3();
-const boneToWorld = new THREE.Matrix4();
+const boneToMesh = new THREE.Matrix4();
 const boneMatrix = new THREE.Matrix4();
 
 /**
@@ -37,11 +37,10 @@ export function writePosedBox(mesh: THREE.SkinnedMesh, target: THREE.Box3): bool
     if (boneBox.copy(boxes[bone]!).isEmpty()) continue;
     const { min, max } = boneBox;
     max.set(surfaceBoxEnd(min.x, max.x), surfaceBoxEnd(min.y, max.y), surfaceBoxEnd(min.z, max.z));
-    boneToWorld
-      .multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse)
-      .multiply(boneMatrix.fromArray(boneMatrices!, bone * 16))
+    boneToMesh
+      .multiplyMatrices(mesh.bindMatrixInverse, boneMatrix.fromArray(boneMatrices!, bone * 16))
       .multiply(mesh.bindMatrix);
-    target.union(transformBox(boneBox, boneToWorld));
+    target.union(transformBox(boneBox, boneToMesh));
   }
-  return !target.isEmpty();
+  return !transformStoredBox(target, mesh.matrixWorld).isEmpty();
 }
