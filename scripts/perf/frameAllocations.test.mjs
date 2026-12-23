@@ -78,7 +78,7 @@ describe('recordAllocations', () => {
     expect(events[1]).toBe('tick');
     const { gesture } = page.evaluate.mock.calls[0][1];
     expect(report.gesture).toEqual({ name: 'freelook-3d', ...gesture });
-    expect(report.gesture.keys).toEqual(['KeyW', 'KeyS']);
+    expect(report.gesture.heldKeys).toEqual(['KeyS', 'KeyW']);
   });
 
   it('refuses to sample a missing gesture target as an idle scene', async () => {
