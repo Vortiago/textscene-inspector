@@ -28,9 +28,8 @@ through one sampler. It ports Godot 4.6.3's positional shadow atlas: the slot al
   and leaves the other slots intact for the colour pass and the fog.
 - `<SceneShadowFitter>` writes each area light's shadow terms into uniform arrays, in three's order
   of its rect area lights (`../../../r3f/areaLight/areaLightShadowUniforms.ts`).
-- `../../../r3f/positionalShadow/positionalShadowChunk.ts` replaces three's omni and spot lookups with Godot's, and adds the area
-  lookup that the area light chunk calls (`../../../r3f/positionalShadow/positionalShadowLookup.ts`). It installs once at import
-  of `../../../r3f/TscnCanvas.tsx`, before any program compiles.
+- Each lit program runs Godot's omni and spot lookups from Godot's template, and the area lookup
+  from `../../template/areaLightTemplate.ts`.
 
 ## When a light draws
 
@@ -170,7 +169,7 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
 
 ## The lookups
 
-`../../../r3f/positionalShadow/positionalShadowLookup.ts` ports Godot's lookups:
+The lit programs run Godot's lookups from Godot's template:
 
 - The receiver offsets: the normal bias in ten texels of the slot, scaled by how far the surface
   turns from the light, and the depth bias in Godot's units (`:483-489`, `:586-595`, `:780-787`).
@@ -196,12 +195,11 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
   `:1147-1181`), as `godot/rendering/lights/softShadowKernel.ts` computes them.
 - The kernel's turn: `quick_hash` of the fragment's position (`:278-281`, `:343-350`). Vulkan counts
   `gl_FragCoord` rows from the top and WebGL from the bottom, so the lookups count from the top of
-  the framebuffer the render draws into (`../../../r3f/shadowFilter/framebufferRows.ts`). The same pixel then
+  the framebuffer the render draws into (`../../template/vulkanStage.ts`). The same pixel then
   takes the same turn as in Godot.
 
-The kernel, its turn and the spot PCF are one GLSL block in `../../../r3f/shadowFilter/softShadowFilter.ts`,
-which the directional lookup shares (`../directional/directionalShadow.md`). The positional
-install puts it in `shadowmap_pars_fragment` first, once, ahead of every shadow block.
+The scene data binds the kernels (`../../spatial/shadowAtlasDepth.ts`), which the directional
+lookup shares (`../directional/directionalShadow.md`).
 
 ## Texture units
 

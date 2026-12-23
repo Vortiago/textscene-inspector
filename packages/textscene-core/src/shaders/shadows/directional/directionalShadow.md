@@ -119,7 +119,7 @@ Until the node is placed, each surface uses its own current bounds.
 ## The fade
 
 three shadows every receiver inside a shadow camera's box. Each box is a square round a sphere,
-so the last one reaches past the slice's far end. The split lookup (`../../../r3f/directionalShadow/splitShadowChunk.ts`) mixes
+so the last one reaches past the slice's far end. Godot's split lookup, which each lit program runs from Godot's template, mixes
 each sun shadow towards unshadowed by the receiver's view depth, as Godot does
 (`scene_forward_clustered.glsl:2491`).
 
@@ -128,9 +128,8 @@ each sun shadow towards unshadowed by the receiver's view depth, as Godot does
   (`renderer_scene_cull.cpp:2175`). The fade mixes whichever split the fragment sampled, after
   the split lookup and the soft shadow. So an orthogonal light and a light with splits fade over
   the same depths, and a small `fade_start` reaches into the nearer splits too.
-- The fit gives each split sun its fade with its slots. `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes it with the
-  sun's other terms after each shadow pass, as one `vec2` per sun shadow, in the order of three's
-  sun shadows.
+- The fit gives each split sun its fade with its slots, and the light's row binds it
+  (`../../spatial/directionalLights.ts`).
 - A sun no fit has placed holds a fade whose ends do not ascend, and the shader reads that as no
   fade. A light without a declaration casts on three's directional path, unfaded.
 
@@ -158,8 +157,8 @@ without an angular size, `soft_shadow_scale` is `shadow_blur` times the radius o
 Ultra. The light's declaration holds it (`godotShadowDeclaration.ts`), and the light's row writes
 it (`directionalShadowRow.ts`).
 
-`../../../r3f/directionalShadow/splitShadowChunk.ts` replaces three's five-tap PCF with Godot's `sample_directional_pcf_shadow`
-for each split it samples:
+Each lit program runs Godot's `sample_directional_pcf_shadow` from Godot's template for each split
+it samples:
 
 - The kernel is the taps of `get_vogel_disk` for the project's directional quality: none at Hard,
   four at the default Soft Low and 32 at Soft Ultra (`rendering_server.cpp:3706`,
@@ -173,12 +172,9 @@ for each split it samples:
 - The pixel size is one texel of the whole atlas times `soft_shadow_scale` and the split's blur
   factor. The scene data reads the atlas's side from its colour texture (`../../spatial/directionalLights.ts`).
 
-The kernel, the turn and the PCF are one GLSL block in `../../../r3f/shadowFilter/softShadowFilter.ts`,
-which the omni and spot lookups share. `installSoftShadowFilter` puts it in
-`shadowmap_pars_fragment` once, ahead of every shadow block, and both lookups' installs call it
-first. So the soft edge's dither matches Godot's pixel for pixel where the shadow map matches. The
-lookup keeps three's test that leaves a receiver outside the atlas or past its far plane unshadowed.
-A map type other than PCF keeps three's own lookup.
+The scene data binds the kernels of both qualities (`../../spatial/shadowAtlasDepth.ts`), which the
+directional and positional lookups read. So the soft edge's dither matches Godot's pixel for pixel
+where the shadow map matches.
 
 ## The soft shadow
 
@@ -231,10 +227,8 @@ shades through three parts, whatever its split count:
   slot, and a world-to-atlas matrix per slot. It draws into the light's share of the atlas, with
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing
   and repeats the last split's matrix.
-- `../../../r3f/directionalShadow/splitShadowChunk.ts`, which replaces three's cascade walk in `shadowmap_pars_fragment` with
-  Godot's split lookup and PCF, and gives every sun four slots. It reads each slot's matrix as the
-  three rows `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes, in place of three's `mat4` (Fragment uniforms).
-  `installShaderPatches` installs it when a canvas is created, before any program compiles.
+- The light's row (`../../spatial/directionalLights.ts`), which binds the world-to-atlas matrix of
+  each of the sun's four slots for the split lookup in Godot's template.
 
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
 `DirectionalShadowBoxFitter`, which computes the light's axes once. It returns

@@ -14,11 +14,7 @@ import { composeInjections, injectProgram, type ProgramInjection } from '../mate
 import { editedProgram } from '../programEdit/chunkPatch.js';
 import { sunCasterBias, type AtlasDepthKind } from '../../shaders/shadows/positional/atlasDepthKinds.js';
 
-/**
- * The window depth as the atlas's 16-bit depth stores it, clamped as the depth buffer clamps it,
- * high byte in red and low byte in green. A lit draw compares the depth texture, so it reads the
- * raw depth for its blocker search from this colour (`positionalShadowLookup.ts`).
- */
+/** The 16-bit stored depth, clamped as the depth buffer clamps it, high byte first, for blocker searches. */
 const PACK_ATLAS_DEPTH = /* glsl */ `
 vec2 packAtlasDepth( float depth ) {
 	float bits = floor( clamp( depth, 0.0, 1.0 ) * 65535.0 + 0.5 );

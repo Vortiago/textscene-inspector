@@ -20,11 +20,7 @@ import {
   releaseDirectionalShadowAtlas,
 } from './shadowAtlas.js';
 
-/**
- * Every shadow on the sun path holds this many slots, because the shader finds a light's slots at
- * `shadowIndex * SUN_LIGHT_CASCADES` (`splitShadowChunk.ts`). A light with fewer splits leaves the
- * slots past its last split undrawn.
- */
+/** Godot's sun row holds four split matrices, so a sun with fewer splits leaves the rest undrawn. */
 const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 
 /** A plane that every point lies behind. */
@@ -64,10 +60,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
    */
   readonly _cascadeData: THREE.Vector4[] = [];
 
-  /**
-   * Each slot's range start, which the blocker search measures from (`sunShadowUniforms.ts`), in the
-   * layout `fitDirectionalShadowSplits.ts` documents. The fitter writes it with `_cascadeData`.
-   */
+  /** Each slot's range start, which the blocker search measures from, written with `_cascadeData`. */
   readonly rangeBegins = new THREE.Vector4();
 
   /** Godot's `shadow_bias` of each slot in world units, which the fitter writes with `_cascadeData`. */
@@ -211,7 +204,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     return false;
   }
 
-  /** The world-to-atlas matrix of `slot`, which `sunShadowUniforms.ts` hands the lookup as rows. */
+  /** The world-to-atlas matrix of `slot`, which the light's row binds (`directionalLights.ts`). */
   getMatrix(slot = 0): THREE.Matrix4 {
     return this.splitMatrices[slot]!;
   }
