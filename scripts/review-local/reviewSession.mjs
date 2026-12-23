@@ -124,6 +124,7 @@ function isJson(text) {
     JSON.parse(text);
     return true;
   } catch {
+    // A list whose end is on a later line does not parse yet.
     return false;
   }
 }

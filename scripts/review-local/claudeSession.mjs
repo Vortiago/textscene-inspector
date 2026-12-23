@@ -17,13 +17,15 @@ export function resultOf(answer) {
   throw new Error(`expected a message with the result, found ${answer.map(({ type }) => type).join(', ')}`);
 }
 
+/** A session that fails before its review writes plain words, with the reason near their start. */
+const PLAIN_REASON_CHARS = 300;
+
 /** The reason stands behind the numbers of the session's use, so the start of an answer does not show it. */
 function reasonIn(answer) {
   try {
     return failureReason(resultOf(JSON.parse(answer)));
   } catch (error) {
-    // A session that fails before its review writes plain words.
-    return error instanceof SyntaxError ? answer.slice(0, 300) : error.message;
+    return error instanceof SyntaxError ? answer.slice(0, PLAIN_REASON_CHARS) : error.message;
   }
 }
 
