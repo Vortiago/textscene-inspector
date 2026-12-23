@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { expect, it, onTestFinished } from 'vitest';
+import { NodeMaterial } from 'three/webgpu';
+import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import {
   cameraOnScene,
@@ -65,6 +67,32 @@ it(
     const shared = objectsOf(canvas.scene);
     const held = drawn.filter(({ ref }) => ref.deref() && !shared.has(ref.deref()!));
     expect(held.map(({ name }) => name)).toEqual(KEPT_BY_THREE);
+  },
+  WHOLE_FRAME_TIMEOUT
+);
+
+/** Fails each program of `material`. A renderer binds the build as it mounts, so call this before. */
+function failBuildsOf(material: THREE.Material): void {
+  const { build } = WebGLNodesHandler.prototype;
+  const spy = vi.spyOn(WebGLNodesHandler.prototype, 'build');
+  spy.mockImplementation(function (this: WebGLNodesHandler, ...drawn) {
+    if (drawn[0] === material) throw new Error('a build that fails');
+    build.apply(this, drawn);
+  });
+  onTestFinished(() => spy.mockRestore());
+}
+
+it(
+  'disposes a material whose program failed to build (error path)',
+  async () => {
+    const material = new NodeMaterial();
+    failBuildsOf(material);
+    const { renderer, unmount } = await mountWholeFrame(BARE);
+    onTestFinished(unmount);
+    const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material));
+    expect(() => renderer.render(scene, cameraOnScene())).toThrow('a build that fails');
+
+    expect(() => material.dispose()).not.toThrow();
   },
   WHOLE_FRAME_TIMEOUT
 );
