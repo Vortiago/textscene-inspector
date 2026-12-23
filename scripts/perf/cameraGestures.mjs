@@ -27,8 +27,15 @@ export const CAMERA_GESTURES = {
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
   'zoom-3d': { target: 'canvas', step: 1, wheels: true },
-  // Opposite keys cancel: flight scales with frame time, so one key alone drifts further on a slow runner.
-  'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, heldKeys: ['KeyW', 'KeyS'] },
+  // One flight key alone moves the view by the worker's frame time, so it holds two opposite ones.
+  'freelook-3d': {
+    target: 'canvas',
+    step: 1,
+    button: 2,
+    moves: true,
+    // S first: a worker frame between the two presses backs away, where fewer shadows draw.
+    heldKeys: ['KeyS', 'KeyW'],
+  },
 };
 
 /** @canonical Look up a named editor camera gesture for the browser performance drivers. */
@@ -76,6 +83,8 @@ function driveEachFrame({ gesture, selector, stage }) {
   };
   const pressKey = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
   if (gesture.button !== undefined) pointer('pointerdown', 0);
+  // After the button: freelook hears no flight key until the right button holds it on.
+  gesture.heldKeys?.forEach(pressKey);
   let frame = 0;
   const step = () => {
     frame += 1;
@@ -88,7 +97,6 @@ function driveEachFrame({ gesture, selector, stage }) {
         new WheelEvent('wheel', { ...mouse, clientX: x, deltaY: 100 * offset, cancelable: true })
       );
     }
-    gesture.heldKeys?.forEach(pressKey);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);

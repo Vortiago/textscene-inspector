@@ -9,9 +9,9 @@ const PAGE_FRAMES_EACH_WAY = 12;
 
 const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
 
-/** The events a page gets from each of the first `stepCount` steps of a gesture, one list a step. */
-async function eventsByStep(name, stepCount) {
-  let events = [];
+/** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
+async function gestureEvents(name, stepCount) {
+  const events = [];
   let nextStep;
   const dispatchEvent = (event) => events.push(event);
   const target = {
@@ -31,11 +31,8 @@ async function eventsByStep(name, stepCount) {
   vi.stubGlobal('KeyboardEvent', StubEvent);
   try {
     await startCameraGesture({ evaluate: (run, args) => run(args) }, name);
-    return Array.from({ length: stepCount }, () => {
-      events = [];
-      nextStep();
-      return events;
-    });
+    for (let step = 0; step < stepCount; step++) nextStep();
+    return events;
   } finally {
     vi.unstubAllGlobals();
   }
@@ -67,19 +64,13 @@ describe('startCameraGesture', () => {
   });
 
   it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
-    const moves = (await eventsByStep('pan-2d', 4)).flat().filter(({ type }) => type === 'pointermove');
+    const moves = (await gestureEvents('pan-2d', 4)).filter(({ type }) => type === 'pointermove');
     expect(new Set(moves.map(({ movementX }) => movementX)).size).toBe(1);
   });
 
-  it('holds both flight keys after each freelook step, so a frame of any length flies nowhere', async () => {
-    const held = new Set();
-    for (const events of await eventsByStep('freelook-3d', 4)) {
-      for (const { type, code } of events) {
-        if (type === 'keydown') held.add(code);
-        if (type === 'keyup') held.delete(code);
-      }
-      expect([...held].sort()).toEqual(['KeyS', 'KeyW']);
-    }
+  it('presses S, then W, and releases neither, so the opposite flights cancel', async () => {
+    const keys = (await gestureEvents('freelook-3d', 4)).filter(({ code }) => code !== undefined);
+    expect(keys.map(({ type, code }) => `${type} ${code}`)).toEqual(['keydown KeyS', 'keydown KeyW']);
   });
 
   it('names the element it did not find', async () => {
