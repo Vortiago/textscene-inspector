@@ -139,7 +139,7 @@ function validUploadCpu({ uploads, uploadCpuMs, lastUploadMs }, start, knownStar
 
 function validateJob(job, { trace, atMs }, assertField, index) {
   const check = (test, field) => assertField(test, `jobs[${index}].${field}`);
-  // The page reads atMs before copying the trace. Only the snapshot's end can advance during the copy.
+  // Older synchronous recordings stamped the page time just before copying the trace.
   const at = (value, from = trace.startMs) => ms(value) && value >= from && value <= atMs;
   check(count(job?.id), 'id');
   check(named(job.kind) && Object.hasOwn(jobBuffers, job.kind), 'kind');

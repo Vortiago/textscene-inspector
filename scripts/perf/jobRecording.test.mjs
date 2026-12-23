@@ -1,22 +1,32 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { noiseSheet } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.testkit.ts';
+import { manualClock } from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.testkit.ts';
+import {
+  jobScene,
+  noiseSheet,
+} from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.testkit.ts';
+import { JobRecorder } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.ts';
 import {
   readViewDevices,
   sampleSceneJobs,
 } from '../../packages/textscene-core/src/r3f/frameProfile/viewRecording.ts';
 import { jobRecordingPair } from '../../packages/textscene-core/src/r3f/renderThread/jobRecordingRelay.testkit.ts';
+import { setJobRecorder } from '../../packages/textscene-core/src/scene/jobStore.ts';
 import { enableJobRecording, observeWebInputs, readJobGpu, readJobSample } from './jobRecording.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function startRecording() {
-  const { scene, drawn } = jobRecordingPair();
-  await scene.recordJobs();
+function showScene(scene) {
   vi.stubGlobal('textscene', {
     scene,
     devices: readViewDevices,
     sampleJobs: (events) => sampleSceneJobs(scene, events),
   });
+}
+
+async function startRecording() {
+  const { scene, drawn } = jobRecordingPair();
+  await scene.recordJobs();
+  showScene(scene);
   return drawn;
 }
 
@@ -43,6 +53,17 @@ describe('job recording in a preview', () => {
     expect(trace.jobs).toHaveLength(1);
     expect(trace.jobs[0].endedMs).toBeLessThanOrEqual(atMs);
     expect(atMs).toBe(trace.endMs);
+  });
+
+  it('rejects a snapshot from before the request or on a different clock', async () => {
+    const { scene } = jobScene();
+    showScene(scene);
+    const { timeOrigin } = performance;
+    setJobRecorder(scene, new JobRecorder(scene.revision, { ...manualClock(), timeOrigin }));
+    await expect(readJobSample('jobs')).rejects.toThrow(/stale/);
+    const now = performance.now.bind(performance);
+    setJobRecorder(scene, new JobRecorder(scene.revision, { now, timeOrigin: timeOrigin + 1 }));
+    await expect(readJobSample('jobs')).rejects.toThrow(/clock/);
   });
 
   it('refuses an absent, stale or partial trace and missing detail', async () => {
