@@ -61,12 +61,13 @@ export class PackedBounds {
       const { bounds } = row;
       bounds.measure();
       bounds.view = viewId;
-      if (bounds.world.isEmpty()) {
+      if (!bounds.hasSurface) {
         if (row.version !== -1) {
           row.version = -1;
           this.updates++;
         }
-        bounds.isInView = undefined;
+        // A missing placement falls back to the mesh. Godot skips a measured box without a surface.
+        bounds.isInView = bounds.hasSurface;
         continue;
       }
       const offset = INSTANCE_BOUNDS_STRIDE * i;

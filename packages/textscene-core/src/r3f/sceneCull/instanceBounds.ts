@@ -33,9 +33,8 @@ export class InstanceBounds {
   view = 0;
   isInView: boolean | undefined;
 
-  get hasSurface(): boolean {
-    return !this.local.min.equals(this.local.max);
-  }
+  /** Undefined until both the local box and the pose are available. */
+  hasSurface: boolean | undefined;
 
   get currentWorldBox(): THREE.Box3 | null {
     return this.view && this.view === ProjectedObjects.viewId && this.isInView !== undefined
@@ -51,21 +50,20 @@ export class InstanceBounds {
       this.update(rigid.node.matrixWorld, rigid.box);
       return;
     }
+    if (!placement.nodeMatrixWorld(scratchPose)) return this.clear(undefined);
     if (custom) copyAabb(scratchLocal, custom);
-    else if (!placement.ownAabb(scratchLocal)) scratchLocal.makeEmpty();
+    else if (!placement.ownAabb(scratchLocal)) return this.clear(undefined);
     // renderer_scene_cull.cpp:1988-1992,2046
     if (margin) scratchLocal.expandByScalar(margin);
-    if (
-      (scratchLocal.isEmpty() && !orderInvertedBox(scratchLocal)) ||
-      !placement.nodeMatrixWorld(scratchPose)
-    ) {
-      if (!this.world.isEmpty()) {
-        this.world.makeEmpty();
-        this.version++;
-      }
-      return;
-    }
+    if (scratchLocal.isEmpty() && !orderInvertedBox(scratchLocal)) return this.clear(false);
     this.update(scratchPose, scratchLocal);
+  }
+
+  private clear(hasSurface: false | undefined): void {
+    this.hasSurface = hasSurface;
+    if (this.world.isEmpty()) return;
+    this.world.makeEmpty();
+    this.version++;
   }
 
   /** @perFrame */
@@ -73,6 +71,8 @@ export class InstanceBounds {
     if (!this.world.isEmpty() && this.pose.equals(matrix) && this.local.equals(box)) return;
     this.pose.copy(matrix);
     this.local.copy(box);
+    // renderer_scene_cull.cpp:1679
+    this.hasSurface = !box.min.equals(box.max);
     // Lamp ties can turn on the last bit of the same box the cull indexes.
     transformStoredBox(this.world.copy(box), matrix);
     this.version++;

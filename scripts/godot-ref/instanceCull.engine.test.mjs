@@ -46,18 +46,20 @@ it(
     const edits = boxCullEdits(source, 'Box');
     const boxMesh = 'mesh = SubResource("BoxMesh_1")';
     expect(source).toContain(boxMesh);
-    for (const [label, size, margin, visible] of [
-      ['negative-size', '-1, 1, 1', 0, true],
-      ['negative-size-partly-grown', '-1, 1, 1', 0.25, true],
-      ['negative-size-grown', '-1, 1, 1', 1, true],
-      ['negative-size-all-axes', '-1, -1, -1', 0.25, false],
+    const range = 'visibility_range_end = 50.0';
+    for (const [label, box, margin, visible, ...extra] of [
+      ['point', '0.1, 0, 0, 0, 0, 0', 0, false],
+      ['point-grown', '0.1, 0, 0, 0, 0, 0', 0.25, true],
+      ['line', '0.1, 0, 0, 0, 0.2, 0', 0, true],
+      ['cleared', '0, 0, 0, 0, 0, 0', 0, true],
+      ['negative', '0.1, 0, 0, -1, -1, -1', 0, false],
+      ['point-ranged', '0.1, 0, 0, 0, 0, 0', 0, false, range],
+      ['negative-size', '0, 0, 0, -1, 1, 1', 0, true, range],
+      ['negative-size-partly-grown', '0, 0, 0, -1, 1, 1', 0.25, true, range],
+      ['negative-size-grown', '0, 0, 0, -1, 1, 1', 1, true, range],
+      ['negative-size-all-axes', '0, 0, 0, -1, -1, -1', 0.25, false, range],
     ]) {
-      const properties = [
-        boxMesh,
-        'visibility_range_end = 50.0',
-        `custom_aabb = AABB(0, 0, 0, ${size})`,
-        `extra_cull_margin = ${margin}`,
-      ];
+      const properties = [boxMesh, ...extra, `custom_aabb = AABB(${box})`, `extra_cull_margin = ${margin}`];
       edits.push({ label, contents: source.replace(boxMesh, properties.join('\n')), visible });
     }
     for (const { label, contents } of edits) files[label + '.tscn'] = contents;

@@ -202,6 +202,42 @@ describe('PackedBounds', () => {
     expect(render()).toBe(false);
   });
 
+  it('skips a point box until an edit gives it a positive side', () => {
+    const { mesh, instance, packed, render } = sceneWithBox();
+    mesh.position.x = 4;
+    const position = { x: -4, y: 0, z: 0 };
+    instance.customAabb = { position, size: { x: 0, y: 0, z: 0 } };
+    expect(render()).toBe(false);
+    expect(packed).toMatchObject({ tested: 0, inside: 0 });
+    instance.extraCullMargin = 0.25;
+    expect(render()).toBe(true);
+    instance.extraCullMargin = 0;
+    expect(render()).toBe(false);
+    expect(packed).toMatchObject({ tested: 0, inside: 0, updates: 1 });
+    expect(render()).toBe(false);
+    expect(packed.updates).toBe(0);
+    instance.customAabb = { position, size: { x: 0, y: 0.2, z: 0 } };
+    expect(render()).toBe(true);
+    expect(packed).toMatchObject({ tested: 1, inside: 1, updates: 1 });
+  });
+
+  it('only falls back to the mesh while its own bounds are missing', () => {
+    const { instance, mesh, camera, render } = sceneWithBox();
+    const shadow = cameraFrustum(camera, new CasterVolume());
+    const position = { x: 0.1, y: 0, z: 0 };
+    for (const side of [0, -1]) {
+      instance.customAabb = { position, size: { x: side, y: side, z: side } };
+      expect(render(() => expect(mesh.intersectsFrustum(shadow)).toBe(false))).toBe(false);
+    }
+    const placement = instance.placement;
+    instance.placement = UNPLACED;
+    expect(render()).toBe(true);
+    instance.placement = placement;
+    expect(render()).toBe(false);
+    instance.customAabb = null;
+    expect(render(() => expect(mesh.intersectsFrustum(shadow)).toBe(true))).toBe(true);
+  });
+
   it('includes the extra cull margin until the margin is reset', () => {
     const { mesh, instance, render } = sceneWithBox();
     mesh.position.x = 4;
