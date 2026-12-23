@@ -91,7 +91,7 @@ const FINDING_FIELDS =
   '`file`, `line`, `severity` (`important`, `nit` or `pre_existing`), `summary` and `failure_scenario`';
 
 /**
- * What `/code-review` reads after its name: the level and the change, then the diff of each file of its group.
+ * What `/code-review` reads after its name: the level and the change, then the diff of each file of a group.
  *
  * @param {Change} change - `from` is the base, or the commit of the file's last review.
  */
@@ -117,7 +117,7 @@ function skillArguments({ base, head, files }) {
 /** @param {Change} change */
 export const reviewPrompt = (change) => `/code-review ${skillArguments(change)}`;
 
-/** `/code-review` follows REVIEW.md only in a session that started in the repository, and a thread's did not. */
+/** `/code-review` follows REVIEW.md only in a session that started in the repository, unlike a thread's. */
 const applyTheBar = ({ root, head }) => [
   `Work in ${root}, whose working tree holds ${head}. Call the Skill tool for the skill \`code-review\`, with every line below the line as its arguments.`,
   `Its session cannot follow REVIEW.md, so read AGENTS.md and the REVIEW.md of the default branch, \`git show ${REVIEW_BAR_REF}:REVIEW.md\`, yourself. Check each finding of the skill against the code, and keep each one that clears REVIEW.md.`,
@@ -135,7 +135,7 @@ const saveTheAnswer = (answer) =>
   `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. Before you end, save that message, whole, in ${answer} with the Write tool.`;
 
 /**
- * What a subagent of a thread reads for one group: the bar and how to apply it, then the arguments of the skill.
+ * What the subagent of one group reads: the bar and how to apply it, then the arguments of the skill.
  *
  * @param {Change & { bar: string, root: string, answer: string }} change - `bar` is the text of `reviewBar`,
  *   `root` the clone, and `answer` the file that the subagent saves its last message in.
@@ -206,7 +206,7 @@ function parseAnswer(text) {
 const READS_THE_BAR = /\bfetch\b[^&|;\n]*refs\/code-review\/|\bshow\b[^&|;\n]*:REVIEW\.md/;
 
 /**
- * The findings of a completed session of the CLI. Another session throws, so that it never reads as a clean one.
+ * The findings of a completed session of the CLI. Another session throws, so it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
  * @returns {import('./reviewLog.mjs').ReportedFinding[]}
