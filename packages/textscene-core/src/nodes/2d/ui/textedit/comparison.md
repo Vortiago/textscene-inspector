@@ -151,8 +151,6 @@ space of the stop (`text_edit.cpp:351`).
 - **Not drawn** The minimap's hover and drag alpha (:1153-1160), which need pointer state a `.tscn` cannot carry.
 - **Approximated** The rows of an `indent_wrapped_lines` line in a narrow band break at other words than Godot's.
 - **Approximated** A wrapped row under a right-to-left layout sits about one space width too far right.
-- **Approximated** Above 20 px a tab stop keeps the unrounded space advance, where Godot
-  rounds it to a whole pixel (`text_server_adv.cpp:3282-3283`).
 - **Approximated** A line wraps beside the scroll bar its wrapping shows, where Godot ignores the bar
   until the TextEdit draws a second time (`text_edit.cpp:8536-8584`).
 - **Not drawn** The right-to-left mouse mirror (text_edit.cpp:2241,2516,4956), hit tests
