@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { cameraFrustum } from './cameraFrustum.js';
+import type { DrawScope } from './drawScope.js';
 import { setNodeObject } from './nodeObject.js';
 import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** An object three draws through a material: a mesh, points or lines. */
 export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line;
@@ -25,15 +27,14 @@ export interface Surface {
 /** Scratch for one walk: three renders one scene at a time. */
 const frustum = new THREE.Frustum();
 
-/** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which sets all of it. */
+type SurfaceFilter = (material: THREE.Material, arg: unknown) => boolean;
+
+/** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which empties it after. */
 const walk = {
   camera: null as THREE.Camera | null,
-  isDrawn: ((_material: THREE.Material, _arg: unknown) => false) as (
-    material: THREE.Material,
-    arg: unknown
-  ) => boolean,
+  isDrawn: null as SurfaceFilter | null,
   arg: undefined as unknown,
-  surfaces: [] as Surface[],
+  surfaces: null as Surface[] | null,
 };
 
 /**
@@ -48,13 +49,19 @@ export function visibleSurfaces<Arg = undefined>(
   isDrawn: (material: THREE.Material, arg: Arg) => boolean,
   arg?: Arg
 ): Surface[] {
+  const surfaces: Surface[] = [];
   cameraFrustum(camera, frustum);
   walk.camera = camera;
-  walk.isDrawn = isDrawn as typeof walk.isDrawn;
+  walk.isDrawn = isDrawn as SurfaceFilter;
   walk.arg = arg;
-  walk.surfaces = [];
-  walkVisible(scene, 0);
-  return walk.surfaces;
+  walk.surfaces = surfaces;
+  try {
+    walkVisible(scene, 0);
+  } finally {
+    walk.camera = walk.isDrawn = walk.surfaces = null;
+    walk.arg = undefined;
+  }
+  return surfaces;
 }
 
 /** @perFrame */
@@ -106,7 +113,7 @@ function pushSurface(
   groupOrder: number
 ): void {
   const { geometry, renderOrder } = object;
-  walk.surfaces.push({
+  walk.surfaces!.push({
     object,
     material,
     group,
@@ -120,18 +127,24 @@ function pushSurface(
 
 /** @perFrame */
 function isShown(material: THREE.Material): boolean {
-  return material.visible && walk.isDrawn(material, walk.arg);
+  return material.visible && walk.isDrawn!(material, walk.arg);
 }
 
-/** Written only by `drawSurface`, true over its surface's before-hook. */
-let isOutsideListHook = false;
+/** Written only by `drawSurface`, for the draw it makes. */
+const drawPlaces = new StatePerRender(() => ({ isOutsideList: false }));
+
+/** A render inside a draw outside three's list draws a list of its own. */
+export const OUTSIDE_LIST_SCOPE: DrawScope = {
+  leaveDraw: () => drawPlaces.enter(),
+  returnToDraw: () => drawPlaces.leave(),
+};
 
 /**
  * Whether the surface hook in progress belongs to a draw outside three's render list, such as a prepass.
  * @perFrame
  */
 export function drawsOutsideList(): boolean {
-  return isOutsideListHook;
+  return drawPlaces.now().isOutsideList;
 }
 
 /**
@@ -147,16 +160,27 @@ export function drawSurface(
   surface: Surface,
   drawn: THREE.Material
 ): void {
-  const { object, material, group, geometry } = surface;
+  const place = drawPlaces.now();
+  place.isOutsideList = true;
+  try {
+    drawBetweenHooks(renderer, scene, camera, surface, drawn);
+  } finally {
+    place.isOutsideList = false;
+  }
+}
+
+/** @perFrame */
+function drawBetweenHooks(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  { object, material, group, geometry }: Surface,
+  drawn: THREE.Material
+): void {
   // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
   setNodeObject(renderer, object, drawn);
-  isOutsideListHook = true;
-  try {
-    object.onBeforeRender(renderer, scene, camera, geometry, material, hookGroup);
-  } finally {
-    isOutsideListHook = false;
-  }
+  object.onBeforeRender(renderer, scene, camera, geometry, material, hookGroup);
   object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
   object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
   drawn.onBeforeRender(renderer, scene, camera, geometry, object, hookGroup);

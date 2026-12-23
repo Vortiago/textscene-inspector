@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
+import { scopeToDraw, type DrawScope } from '../drawScope.js';
+import { StatePerRender } from '../statePerRender.js';
 
 /** Written only by `RepeatedDraw`'s constructor: each draw by the geometry it draws. */
 // eslint-disable-next-line no-restricted-syntax -- the constructor writes it, so no read builds a value and perObject does not fit.
@@ -51,34 +53,62 @@ interface InstancedFields {
 
 type Instanced = InstancedFields & THREE.BufferGeometry;
 
-/** The draw fields a patch found on its geometry, which it puts back when its draw ends. */
-class GeometryPatch {
-  geometry: Instanced | null = null;
+/** The run of one draw, and the fields of its source that are not on it: `swap` exchanges them. */
+class RunPatch {
+  /** Null while the draw is of no run. */
+  source: Instanced | null = null;
   private isInstancedBufferGeometry: boolean | undefined = undefined;
   private instanceCount: number | undefined = undefined;
   private start = 0;
   private count = 0;
 
   /** @perFrame */
-  save(geometry: Instanced): void {
-    this.geometry = geometry;
-    this.isInstancedBufferGeometry = geometry.isInstancedBufferGeometry;
-    this.instanceCount = geometry.instanceCount;
+  apply({ source, members, geometry }: RepeatedDraw): void {
+    this.source = source;
+    this.isInstancedBufferGeometry = true;
+    this.instanceCount = members.length;
     this.start = geometry.drawRange.start;
     this.count = geometry.drawRange.count;
+    this.swap();
   }
 
   /** @perFrame */
-  writeTo(geometry: Instanced): void {
-    geometry.isInstancedBufferGeometry = this.isInstancedBufferGeometry;
-    geometry.instanceCount = this.instanceCount;
-    geometry.setDrawRange(this.start, this.count);
+  remove(): void {
+    this.swap();
+    this.source = null;
+  }
+
+  /** @perFrame */
+  swap(): void {
+    if (!this.source) return;
+    const { isInstancedBufferGeometry, instanceCount, drawRange } = this.source;
+    const { start, count } = drawRange;
+    this.source.isInstancedBufferGeometry = this.isInstancedBufferGeometry;
+    this.source.instanceCount = this.instanceCount;
+    this.source.setDrawRange(this.start, this.count);
+    this.isInstancedBufferGeometry = isInstancedBufferGeometry;
+    this.instanceCount = instanceCount;
+    this.start = start;
+    this.count = count;
   }
 }
 
-/** Written only by `patched` and `unpatch`: the patches of the draws under way, outermost first, pooled. */
-const patches: GeometryPatch[] = [];
-let patchCount = 0;
+/** Written by each run's draw, and empty between frames. */
+const patches = new StatePerRender(() => new RunPatch());
+
+/** A render or a draw inside a run's draw finds the source as it is. */
+const RUN_SCOPE: DrawScope = {
+  /** @perFrame */
+  leaveDraw() {
+    patches.now().swap();
+    patches.enter();
+  },
+  /** @perFrame */
+  returnToDraw() {
+    patches.leave();
+    patches.now().swap();
+  },
+};
 
 /** Written only by `drawRepeatsThroughSources`: each renderer that draws runs through their sources. */
 const drawingRenderers = new WeakSet<THREE.WebGLRenderer>();
@@ -91,64 +121,22 @@ const drawingRenderers = new WeakSet<THREE.WebGLRenderer>();
 export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
   if (drawingRenderers.has(renderer)) return;
   drawingRenderers.add(renderer);
+  scopeToDraw(renderer, RUN_SCOPE);
   const draw = renderer.renderBufferDirect.bind(renderer);
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
     const outer = startDrawnRun(geometry);
     const run = drawnNow;
-    const patch = run ? patchedForRun(run) : patchedForAlone(geometry);
+    RUN_SCOPE.leaveDraw();
+    const patch = patches.now();
+    if (run) patch.apply(run);
     try {
       draw(camera, scene, run?.source ?? geometry, material, object, group);
     } finally {
+      if (run) patch.remove();
+      RUN_SCOPE.returnToDraw();
       endDrawnRun(outer);
-      if (patch) unpatch(patch);
     }
   };
-}
-
-/** @perFrame */
-function patched(geometry: Instanced): GeometryPatch {
-  const patch = (patches[patchCount++] ??= new GeometryPatch());
-  patch.save(geometry);
-  return patch;
-}
-
-/** @perFrame */
-function unpatch(patch: GeometryPatch): void {
-  patch.writeTo(patch.geometry!);
-  patch.geometry = null;
-  patchCount--;
-}
-
-/** @perFrame */
-function patchedForRun(run: RepeatedDraw): GeometryPatch {
-  const source = run.source as Instanced;
-  const patch = patched(source);
-  source.isInstancedBufferGeometry = true;
-  source.instanceCount = run.members.length;
-  source.setDrawRange(run.geometry.drawRange.start, run.geometry.drawRange.count);
-  return patch;
-}
-
-/**
- * A lone draw of a source an outer run patches, as in a render nested in its draw, draws its own fields.
- * @perFrame
- */
-function patchedForAlone(geometry: Instanced): GeometryPatch | null {
-  const own = ownFieldsOf(geometry);
-  if (!own) return null;
-  const patch = patched(geometry);
-  own.writeTo(geometry);
-  return patch;
-}
-
-/**
- * The outermost patch of `geometry`, which found its own fields.
- * @perFrame
- */
-function ownFieldsOf(geometry: THREE.BufferGeometry): GeometryPatch | undefined {
-  for (let index = 0; index < patchCount; index++)
-    if (patches[index]!.geometry === geometry) return patches[index];
-  return undefined;
 }
 
 /**
@@ -157,7 +145,7 @@ function ownFieldsOf(geometry: THREE.BufferGeometry): GeometryPatch | undefined 
  * @perFrame
  */
 export function isDrawnAsRun(geometry: THREE.BufferGeometry): boolean {
-  return ownFieldsOf(geometry) !== undefined;
+  return patches.now().source === geometry;
 }
 
 /** Written only by `startDrawnRun` and `endDrawnRun`: the repeated draw under way. */

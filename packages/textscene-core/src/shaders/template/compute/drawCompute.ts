@@ -168,7 +168,7 @@ function renderPass(): void {
   const { gl, mesh, target, layer, mip } = pass;
   gl!.setRenderTarget(target, layer, mip);
   // A replay draws the program three built under the stored output, so it reads neither setting.
-  if (isPassMesh(mesh!) && replayPass(gl!, mesh!)) return;
+  if (isPassMesh(mesh!) && replayPass(gl!, mesh!, CAMERA)) return;
   forgetReplayedProgram(gl!);
   withStoredOutput(gl!, renderThroughThree);
 }

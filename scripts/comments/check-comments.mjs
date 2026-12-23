@@ -36,28 +36,12 @@ function linesByPath(diff) {
 }
 
 function diffLines(...revisions) {
-  const diff = git(
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '--unified=0',
-    '--find-renames',
-    ...PLAIN_DIFF,
-    ...revisions
-  );
+  const diff = git('diff', '--unified=0', '--find-renames', ...PLAIN_DIFF, ...revisions);
   return linesByPath(diff);
 }
 
 function changedPaths(...revisions) {
-  const names = git(
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '--name-only',
-    '--find-renames',
-    '--diff-filter=AMR',
-    ...revisions
-  );
+  const names = git('diff', '--name-only', '--find-renames', '--diff-filter=AMR', ...revisions);
   return new Set(names.split('\n').filter(Boolean));
 }
 
@@ -94,7 +78,7 @@ function commitsBetween(bases, head) {
 
 /** A tracked file deleted in the working tree has no text to read. */
 function everyFile() {
-  const tracked = git('-c', 'core.quotePath=false', 'ls-files').split('\n');
+  const tracked = git('ls-files').split('\n');
   return {
     files: wholeFiles(tracked.filter((path) => existsSync(join(REPO_ROOT, path)))),
     read: readFromDisk,

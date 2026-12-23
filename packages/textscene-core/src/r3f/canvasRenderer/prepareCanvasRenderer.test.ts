@@ -1,10 +1,12 @@
 /** The one preparation every canvas's renderer gets before its first frame. */
 
 import { describe, expect, it, vi } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import * as textureCopies from '../../shaders/uniforms/textureCopies';
 import { heldLiveTargetCopy } from '../liveTargets';
 import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder';
+import { restoreDrawnRange, skipDraw } from '../../shaders/pipeline/drawnRange';
+import { timeSceneDraws } from '../frameProfile/sceneDrawStep';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead';
 import { prepareCanvasRenderer } from './prepareCanvasRenderer';
 
@@ -16,6 +18,7 @@ vi.mock('../directionalShadow/storedDepthRead', () => ({
 const renderer = () =>
   ({
     setOpaqueSort: vi.fn(),
+    render: vi.fn(),
     renderBufferDirect: vi.fn(),
     getContext: vi.fn(),
     renderLists: { get: vi.fn() },
@@ -62,5 +65,19 @@ describe('prepareCanvasRenderer', () => {
     const setMaterial = gl.state.setMaterial;
     prepareCanvasRenderer({ gl });
     expect(gl.state.setMaterial).not.toBe(setMaterial);
+  });
+
+  it('keeps the range of a draw from a render inside it once a frame timer let go of the renderer', () => {
+    const gl = renderer();
+    const geometry = new THREE.BufferGeometry();
+    let nestedCount = 0;
+    vi.mocked(gl.render).mockImplementation(() => void (nestedCount = geometry.drawRange.count));
+    prepareCanvasRenderer({ gl });
+    const stopTimer = timeSceneDraws(gl, new THREE.Scene(), () => new THREE.Camera(), false);
+    skipDraw(geometry);
+    stopTimer();
+    gl.render(new THREE.Scene(), new THREE.Camera());
+    restoreDrawnRange();
+    expect(nestedCount).toBe(Infinity);
   });
 });

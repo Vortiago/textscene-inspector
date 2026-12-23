@@ -6,6 +6,7 @@ import { installListRepeats } from './pipeline/repeats/listRepeats.js';
 import { drawRepeatsThroughSources } from './pipeline/repeats/repeatedDraw.js';
 import { installGodotPolygonMode } from './pipeline/polygonMode.js';
 import { installGodotRowFaces } from './pipeline/godotRows.js';
+import { installDrawScopes } from './pipeline/drawScopes.js';
 import { installShadowPass } from './shadows/shadowPass.js';
 import type { RenderingMethod } from './preprocessor/renderingMethod.js';
 import { transpileSky, type SkyOptions, type TranspiledSky } from './sky/transpileSky.js';
@@ -28,7 +29,7 @@ export interface GodotShading {
   sky(source: string, options?: OwnOptions<SkyOptions>): TranspiledSky;
 }
 
-/** Gives `renderer` Godot's draw hooks: nodes, opaque order, repeats, polygon mode, rows and shadows. */
+/** Gives `renderer` Godot's draw hooks: nodes, order, repeats, polygon mode, faces, ranges and shadows. */
 export function installGodotShading(
   renderer: THREE.WebGLRenderer,
   { output, renderingMethod = 'forward_plus' }: GodotShadingOptions = {}
@@ -39,6 +40,7 @@ export function installGodotShading(
   drawRepeatsThroughSources(renderer);
   installGodotPolygonMode(renderer);
   installGodotRowFaces(renderer);
+  installDrawScopes(renderer);
   installShadowPass(renderer);
   const shaderOptions = rendererShaderOptions(renderer, renderingMethod);
   return {

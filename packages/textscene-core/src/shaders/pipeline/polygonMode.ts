@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { scopeToDraw, type DrawScope } from './drawScope.js';
 
 /** The part of `WEBGL_polygon_mode` a draw calls. */
 interface PolygonModeExtension {
@@ -30,9 +31,11 @@ interface PolygonModeDraw {
   readonly renderer: THREE.WebGLRenderer;
   readonly draw: BufferDraw;
   readonly extension: () => PolygonModeExtension | null;
+  /** The mode of the draw in progress. Written only by `setLineMode` and `setFillMode`. */
+  isLineMode: boolean;
 }
 
-/** The draw in progress, for `drawPending`. Written only by `drawInPolygonMode`. */
+/** The draw in progress, for `drawPending`. Written only by `drawInPolygonMode`, which empties it. */
 const pending = {
   draw: null as BufferDraw | null,
   camera: null as THREE.Camera | null,
@@ -54,9 +57,28 @@ export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
     renderer,
     draw: renderer.renderBufferDirect.bind(renderer),
     extension: polygonModeExtension(renderer),
+    isLineMode: false,
   };
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) =>
     drawInPolygonMode(state, camera, scene, geometry, material, object, group);
+  scopeToDraw(renderer, fillsInside(state));
+}
+
+/**
+ * A render inside a line draw fills its own surfaces.
+ * @notPerFrame a renderer makes its scope once
+ */
+function fillsInside(state: PolygonModeDraw): DrawScope {
+  const outerModes: boolean[] = [];
+  return {
+    leaveDraw() {
+      outerModes.push(state.isLineMode);
+      if (state.isLineMode) setFillMode(state);
+    },
+    returnToDraw() {
+      if (outerModes.pop()) setLineMode(state);
+    },
+  };
 }
 
 /**
@@ -64,7 +86,7 @@ export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
  * @perFrame
  */
 function drawInPolygonMode(
-  { renderer, draw, extension }: PolygonModeDraw,
+  state: PolygonModeDraw,
   camera: THREE.Camera,
   scene: THREE.Scene,
   geometry: THREE.BufferGeometry,
@@ -73,19 +95,33 @@ function drawInPolygonMode(
   group: THREE.GeometryGroup
 ): void {
   if (!drawsTriangleLines(material, object)) {
-    draw(camera, scene, geometry, material, object, group);
+    state.draw(camera, scene, geometry, material, object, group);
     return;
   }
-  pending.draw = draw;
+  pending.draw = state.draw;
   pending.camera = camera;
   pending.scene = scene;
   pending.geometry = geometry;
   pending.drawnMaterial = material;
   pending.object = object;
   pending.group = group;
-  const polygonMode = extension();
-  if (polygonMode) drawInLineMode(renderer.getContext(), polygonMode, drawPending);
-  else drawAsGlLines(material, drawPending);
+  try {
+    if (state.extension()) drawInLineMode(state, drawPending);
+    else drawAsGlLines(material, drawPending);
+  } finally {
+    emptyPending();
+  }
+}
+
+/** @perFrame */
+function emptyPending(): void {
+  pending.draw = null;
+  pending.camera = null;
+  pending.scene = null;
+  pending.geometry = null;
+  pending.drawnMaterial = null;
+  pending.object = null;
+  pending.group = null;
 }
 
 /** @perFrame */
@@ -114,17 +150,27 @@ function polygonModeExtension(renderer: THREE.WebGLRenderer): () => PolygonModeE
 }
 
 /** @perFrame */
-function drawInLineMode(
-  gl: WebGLRenderingContext,
-  polygonMode: PolygonModeExtension,
-  draw: () => void
-): void {
-  polygonMode.polygonModeWEBGL(gl.FRONT_AND_BACK, polygonMode.LINE_WEBGL);
+function drawInLineMode(state: PolygonModeDraw, draw: () => void): void {
+  setLineMode(state);
   try {
     draw();
   } finally {
-    polygonMode.polygonModeWEBGL(gl.FRONT_AND_BACK, polygonMode.FILL_WEBGL);
+    setFillMode(state);
   }
+}
+
+/** @perFrame */
+function setLineMode(state: PolygonModeDraw): void {
+  const polygonMode = state.extension()!;
+  polygonMode.polygonModeWEBGL(state.renderer.getContext().FRONT_AND_BACK, polygonMode.LINE_WEBGL);
+  state.isLineMode = true;
+}
+
+/** @perFrame */
+function setFillMode(state: PolygonModeDraw): void {
+  const polygonMode = state.extension()!;
+  polygonMode.polygonModeWEBGL(state.renderer.getContext().FRONT_AND_BACK, polygonMode.FILL_WEBGL);
+  state.isLineMode = false;
 }
 
 /**

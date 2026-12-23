@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from 'vitest';
+import { StatePerRender } from './statePerRender';
+
+describe('StatePerRender', () => {
+  it('gives a render inside a render a state of its own, and the outer one its state after it', () => {
+    const drawn = new StatePerRender(() => ({ name: 'nothing' }));
+    drawn.now().name = 'a quad';
+    drawn.enter();
+    const inside = drawn.now().name;
+    drawn.leave();
+    expect([inside, drawn.now().name]).toEqual(['nothing', 'a quad']);
+  });
+
+  it('makes one state for each depth, however many renders there are', () => {
+    const emptyState = vi.fn(() => ({}));
+    const drawn = new StatePerRender(emptyState);
+    for (let render = 0; render < 3; render++) {
+      drawn.enter();
+      drawn.now();
+      drawn.leave();
+    }
+    expect(emptyState).toHaveBeenCalledOnce();
+  });
+
+  it('gives the next render the state as the last one of its depth left it (edge case)', () => {
+    const drawn = new StatePerRender(() => ({ name: 'nothing' }));
+    drawn.enter();
+    drawn.now().name = 'a quad';
+    drawn.leave();
+    drawn.enter();
+    expect(drawn.now().name).toBe('a quad');
+  });
+});
