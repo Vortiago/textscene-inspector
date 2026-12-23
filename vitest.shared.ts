@@ -108,7 +108,7 @@ export default defineConfig({
         'src/**/testing/**',
       ],
     },
-    include: ['**/*.test.ts', '**/*.spec.ts', '**/*.test.tsx', '**/*.spec.tsx'],
+    // A project names its own test folders: `mergeConfig` joins arrays, so patterns here would add to them.
     exclude: ['node_modules/', 'dist/', 'build/'],
     // Cap at 16 on big dev boxes, but never oversubscribe the host: GitHub
     // runners have 4 vCPUs, and a hardcoded 16 workers there starved the

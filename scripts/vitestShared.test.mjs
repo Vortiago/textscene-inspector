@@ -87,15 +87,25 @@ it('shares one memory snapshot across independently loaded project configs', asy
 });
 
 describe('the config of each Vitest project', () => {
-  const configs = [...workspacePackages(), join(REPO_ROOT, 'scripts')]
+  const packageConfigs = workspacePackages()
     .map((folder) => join(folder, 'vitest.config.ts'))
     .filter((path) => existsSync(path));
+  const configs = [...packageConfigs, join(REPO_ROOT, 'scripts', 'vitest.config.ts')];
 
   it.each(configs.map((path) => [relative(REPO_ROOT, path), path]))(
     'extends the shared one in %s, so its tests keep the shared time limit',
     async (_name, path) => {
       const { default: config } = await import(path);
       expect(config.test.testTimeout).toBe(sharedConfig.test.testTimeout);
+    }
+  );
+
+  it.each(packageConfigs.map((path) => [relative(REPO_ROOT, path), path]))(
+    'names the test folders in %s, so a downloaded VS Code beside them adds no test',
+    async (_name, path) => {
+      const { default: config } = await import(path);
+      const topFolders = config.test.include.map((pattern) => pattern.split('/')[0]);
+      expect(['src', 'scripts', 'tests']).toEqual(expect.arrayContaining(topFolders));
     }
   );
 });
