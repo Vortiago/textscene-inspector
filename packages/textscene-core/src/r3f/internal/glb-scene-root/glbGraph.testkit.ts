@@ -4,6 +4,12 @@
  */
 
 import * as THREE from 'three';
+import type { TscnNode } from '../../../parser/types';
+import { flattenGlbObjects } from './glbHierarchy';
+import { NO_MOVES } from './glbNodeMoves';
+import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import type { GlbFrameSeats } from './glbFrameSeats';
+import { writeGlbTransforms } from './glbTransformWriter';
 import { tagAsLoadedGlb, type LoadedGlbOptions } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
 export function buildTestGlbGraph(paths: readonly string[], options?: LoadedGlbOptions): THREE.Object3D {
@@ -38,6 +44,17 @@ export function addBoneRig(root: THREE.Object3D): { armature: THREE.Object3D; sw
   root.add(armature);
   tagAsLoadedGlb(root);
   return { armature, sword };
+}
+
+/** Lays `overrides` over `root` as a mounted GLB does: the values, then the transforms. */
+export function overrideGlb(
+  root: THREE.Object3D,
+  overrides: readonly TscnNode[],
+  entries = flattenGlbObjects(root),
+  scene?: GlbFrameSeats
+): void {
+  applyGlbNodeOverrides(root, overrides, entries, undefined, scene);
+  writeGlbTransforms(entries, overrides, NO_MOVES);
 }
 
 export function worldVertex(mesh: THREE.SkinnedMesh, index: number) {

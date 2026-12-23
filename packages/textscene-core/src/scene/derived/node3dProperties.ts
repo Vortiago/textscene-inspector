@@ -1,4 +1,5 @@
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
+import { transform3DVariant } from '../../godot/variant/transform3DVariant.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import {
@@ -49,11 +50,6 @@ function transformOf(value: VariantValue): Transform3D {
   return transform3DOf(n.slice(0, 9) as unknown as BasisComponents, { x: n[9]!, y: n[10]!, z: n[11]! });
 }
 
-function transformValue(transform: Transform3D): VariantValue {
-  const { x, y, z } = transform.origin;
-  return { type: T.TRANSFORM3D, value: [...basisOfTransform3D(transform), x, y, z] };
-}
-
 /** Node3D's derived transform properties, with Godot's Euler and scale cache (`node_3d.cpp:86-97`). */
 export class Node3DProperties implements DerivedProperties {
   /** Written by the setters below. Read from the stored `transform` while `dirty` is not `local`. */
@@ -99,7 +95,7 @@ export class Node3DProperties implements DerivedProperties {
     const basis = basisOfTransform3D(global);
     switch (property) {
       case 'global_transform':
-        return transformValue(global);
+        return transform3DVariant(global);
       case 'global_basis':
         return { type: T.BASIS, value: basis };
       case 'global_position':

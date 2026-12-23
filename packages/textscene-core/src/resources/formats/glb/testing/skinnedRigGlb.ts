@@ -1,19 +1,23 @@
-/**
- * A binary glTF of a skinned rig: the node Armature, at `offset`, holds the joint Hip
- * and the skinned mesh Body, whose three vertices all follow Hip. Its inverse bind matrix undoes
- * the offset, so the triangle draws where its vertices are. Godot builds Armature > Skeleton3D > Body.
- * With `bodyChild`, Body also holds the node Cap, which makes Body stand for two Godot nodes.
- */
-
 import { binChunk, glbOfChunks, jsonChunk } from './triangleGlb';
 
 const POSITIONS = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
 const JOINTS = new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 const WEIGHTS = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
 
+/** Armature, at `offset`, holds the joint Hip and the skinned mesh Body. Godot adds a Skeleton3D between. */
 export function skinnedRigGlb(
   offset: readonly [number, number, number],
-  { bodyChild = false, carrier }: { bodyChild?: boolean; carrier?: 'root' | 'child' } = {}
+  {
+    bodyChild = false,
+    carrier,
+    isBare = false,
+  }: {
+    /** Body also holds the node Cap, so Body stands for two Godot nodes. */
+    bodyChild?: boolean;
+    carrier?: 'root' | 'child';
+    /** Hip and Body stand at the root, which Godot builds as Skeleton3D/Body. */
+    isBare?: boolean;
+  } = {}
 ): ArrayBuffer {
   // Column-major, so the translation sits in the last column.
   const inverseBind = new Float32Array([
@@ -50,7 +54,7 @@ export function skinnedRigGlb(
   const json = {
     asset: { version: '2.0' },
     scene: 0,
-    scenes: [{ nodes: [0] }],
+    scenes: [{ nodes: isBare ? [1, 2] : [0] }],
     ...(carrier === 'root' && { extensionsUsed: ['GODOT_single_root'] }),
     nodes:
       carrier === 'root'

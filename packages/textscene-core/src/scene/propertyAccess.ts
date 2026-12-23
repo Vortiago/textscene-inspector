@@ -190,6 +190,7 @@ export async function resolveGet(
   return listedGet(classInTree(node.type), property, {
     texts: node.rawProperties,
     stored: reads.stored,
+    importedSurfaceCount: node.importedSurfaceCount(),
     instanceShaderDefault,
     resource,
   });

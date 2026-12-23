@@ -8,11 +8,26 @@
 import * as THREE from 'three';
 import { frameGroupPath, godotJoint } from './godotNodes';
 
+interface Placement {
+  /** The skeleton frame, which the bones pose the vertices in. */
+  readonly frame: THREE.Object3D;
+  /** What holds the mesh's own transform: the frame, or world space for a top_level mesh. */
+  space: THREE.Object3D;
+  /** The own transform of the mesh, as its last matrix update composed it. */
+  readonly own: THREE.Matrix4;
+}
+
 // eslint-disable-next-line no-restricted-syntax -- a placement records the frame before any pose changes a parent
-const frameOfPlacedMesh = new WeakMap<THREE.Object3D, THREE.Object3D>();
+const placements = new WeakMap<THREE.Object3D, Placement>();
 
 export function placedMeshFrame(object: THREE.Object3D): THREE.Object3D | undefined {
-  return frameOfPlacedMesh.get(object);
+  return placements.get(object)?.frame;
+}
+
+/** Puts the own transform of a placed mesh in `space`, or back in its skeleton frame for null. */
+export function setPlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D | null): void {
+  const placement = placements.get(mesh);
+  if (placement) placement.space = space ?? placement.frame;
 }
 
 const frameInverse = new THREE.Matrix4();
@@ -44,20 +59,38 @@ function nearestBone(bones: readonly THREE.Bone[]): THREE.Bone | undefined {
   return nearest;
 }
 
-function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
-  THREE.Object3D.prototype.updateMatrix.call(this);
-  const frame = placedMeshFrame(this);
-  if (!frame || !this.parent) return;
-  // The frame may sit later in tree order, so its matrix would still be last update's.
-  frame.updateWorldMatrix(true, false);
-  frameInverse.copy(frame.matrixWorld).invert();
-  if (this.parent === frame) {
-    this.matrix.multiply(frameInverse);
-    return;
-  }
-  parentInverse.copy(this.parent.matrixWorld).invert();
-  // local = parent^-1 * S * O * S^-1, so that world = parent * local = S * O * S^-1.
-  this.matrix.premultiply(frame.matrixWorld).multiply(frameInverse).premultiply(parentInverse);
+type UpdateMatrix = THREE.Object3D['updateMatrix'];
+
+/** The `updateMatrix` of a placed mesh whose own transform `compose` writes to its matrix. */
+export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
+  return function (this: THREE.Object3D): void {
+    compose.call(this);
+    const placement = placements.get(this);
+    if (!placement) return;
+    const { frame, space, own } = placement;
+    own.copy(this.matrix);
+    if (!this.parent) return;
+    // The frame may sit later in tree order, so its matrix would still be last update's.
+    frame.updateWorldMatrix(true, false);
+    frameInverse.copy(frame.matrixWorld).invert();
+    if (this.parent === space) {
+      this.matrix.multiply(frameInverse);
+      return;
+    }
+    parentInverse.copy(this.parent.matrixWorld).invert();
+    // local = parent^-1 * S * O * S^-1, so that world = parent * local = S * O * S^-1.
+    this.matrix.premultiply(space.matrixWorld).multiply(frameInverse).premultiply(parentInverse);
+  };
+}
+
+/** The `updateMatrix` of a child of the placed `mesh`: it stands at the mesh's node, in the size it has. */
+export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefined {
+  const frame = placedMeshFrame(mesh);
+  if (!frame) return undefined;
+  return function (this: THREE.Object3D): void {
+    this.matrix.copy(frame.matrixWorld).scale(this.scale);
+    this.matrixWorldNeedsUpdate = true;
+  };
 }
 
 /**
@@ -69,9 +102,9 @@ function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
  * @perFrame
  */
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
-  const frame = placedMeshFrame(object);
-  if (!frame) return target.copy(object.matrixWorld);
-  return target.compose(object.position, object.quaternion, object.scale).premultiply(frame.matrixWorld);
+  const placement = placements.get(object);
+  if (!placement) return target.copy(object.matrixWorld);
+  return target.multiplyMatrices(placement.space.matrixWorld, placement.own);
 }
 
 /** Call once on a skinned mesh whose Godot node sits below its Skeleton3D. */
@@ -81,9 +114,9 @@ export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.SkinnedMesh): void {
   mesh.bind(mesh.skeleton, new THREE.Matrix4());
   mesh.bindMode = THREE.DetachedBindMode;
   const frame = skeletonFrame(mesh);
-  if (frame) frameOfPlacedMesh.set(mesh, frame);
+  if (frame) placements.set(mesh, { frame, space: frame, own: new THREE.Matrix4() });
   mesh.position.set(0, 0, 0);
   mesh.quaternion.identity();
   mesh.scale.set(1, 1, 1);
-  mesh.updateMatrix = updateMatrixInSkeletonSpace;
+  mesh.updateMatrix = updateInSkeletonSpace(THREE.Object3D.prototype.updateMatrix);
 }

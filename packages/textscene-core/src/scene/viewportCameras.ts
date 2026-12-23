@@ -81,7 +81,7 @@ export class ViewportCameras {
     return this.viewports.get(viewport)?.camera2D ?? null;
   }
 
-  /** Each camera inside the tree with its viewport, by live path. */
+  /** Each camera a view can draw through, by live path. */
   states(): ReadonlyMap<string, CameraState> {
     this.sync();
     return new Map(
@@ -110,9 +110,9 @@ export class ViewportCameras {
 
   /** `Camera3D::clear_current`: outside the editor, `enableNext` hands over (`camera_3d.cpp:362-375`). */
   clearCurrent3D(path: string, enableNext: boolean): void {
+    if (!this.isCurrent3D(path)) return;
     const camera = this.camera(path);
     const state = this.stateOf(camera.viewport);
-    if (state.camera3D !== path) return;
     this.moved(camera, () => {
       state.camera3D = enableNext ? this.next3D(state, path) : null;
     });
@@ -120,7 +120,9 @@ export class ViewportCameras {
 
   /** `Camera3D::is_current` in a running game (`camera_3d.cpp:385-391`). */
   isCurrent3D(path: string): boolean {
-    return this.camera3D(this.camera(path).viewport) === path;
+    this.sync();
+    const camera = this.entered.get(path);
+    return !!camera && this.stateOf(camera.viewport).camera3D === path;
   }
 
   /** `Camera2D::make_current`: a camera that is not enabled changes nothing (`camera_2d.cpp:584-586`). */
@@ -148,11 +150,15 @@ export class ViewportCameras {
     }
   }
 
-  /** The camera at `path`, which the tree holds since a handle reached it. */
+  /** The camera at `path`, which a handle reached. */
   private camera(path: string): TreeCamera {
     this.sync();
     const camera = this.entered.get(path);
-    if (!camera) throw new Error(`expected a camera inside the tree at ${path}, found none`);
+    if (!camera) {
+      throw new Error(
+        `expected a camera a view draws through at ${path}, found none: no view draws through a camera of a glTF model`
+      );
+    }
     return camera;
   }
 

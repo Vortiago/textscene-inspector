@@ -27,6 +27,10 @@ const NEEDS_NO_OVERLAY = new Map([
     'Reads attachment setters and bone names during instantiation, before the scene passes.',
   ],
   [
+    'nodes/3d/skeleton/boneattachment3d/attachmentLoadOrder.ts',
+    'Reads the line and the file of a heading, which no pass patches.',
+  ],
+  [
     'nodes/3d/skeleton/boneattachment3d/loadedSkeletonPose.ts',
     'Reads the authored bone table before a scene pass runs.',
   ],
@@ -98,10 +102,6 @@ const NEEDS_NO_OVERLAY = new Map([
   [
     'r3f/canvasItemPass/writtenVisibility.ts',
     'Reads the type and `top_level` of each child and the container properties that pick its pages, which no pass patches.',
-  ],
-  [
-    'r3f/internal/glb-scene-root/glbPoseTree.ts',
-    'Builds the imported frames and their initial poses before attachment and relay writes.',
   ],
   ['r3f/liveSceneTree.ts', 'Builds the tree that the patches are keyed by.'],
   ['r3f/uniqueNameOwner.ts', 'Reads the `%Name` tables, which no pass patches.'],

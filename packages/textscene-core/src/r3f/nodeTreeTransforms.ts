@@ -92,13 +92,14 @@ export function globalMatrix3D(path: string, nodeByPath: Map<string, TscnNode>):
   for (const segment of path.split('/')) {
     acc = acc ? `${acc}/${segment}` : segment;
     const node = nodeByPath.get(acc);
-    if (!node) continue;
-    if (nodeEscapesParent(node, 'Node3D')) {
-      result.identity();
-      continue;
-    }
-    if (isTopLevelItem(node)) result.identity();
-    result.multiply(localMatrix3D(node));
+    if (node) stepIntoNode3D(result, node);
   }
   return result;
+}
+
+/** Turns `global`, the global matrix of a parent, into that of its child `node`. */
+export function stepIntoNode3D(global: THREE.Matrix4, node: TscnNode): THREE.Matrix4 {
+  if (nodeEscapesParent(node, 'Node3D')) return global.identity();
+  if (isTopLevelItem(node)) global.identity();
+  return global.multiply(localMatrix3D(node));
 }

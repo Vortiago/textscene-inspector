@@ -11,7 +11,7 @@ import { flattenGlbObjects } from './glbHierarchy';
 import { visualLayersOf } from '../../visualLayers';
 import type { TscnNode } from '../../../parser/types';
 import { TscnParser } from '../../../parser/TscnParser';
-import { addBoneRig, buildTestGlbGraph } from './glbGraph.testkit';
+import { addBoneRig, buildTestGlbGraph, overrideGlb } from './glbGraph.testkit';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import {
   blendShapesGlb,
@@ -36,7 +36,7 @@ describe('applyGlbNodeOverrides blend shapes', () => {
   }
 
   function write(root: THREE.Object3D, properties: Record<string, string>): void {
-    applyGlbNodeOverrides(root, [override('Quad', { rawProperties: properties })]);
+    overrideGlb(root, [override('Quad', { rawProperties: properties })]);
   }
 
   function weights(root: THREE.Object3D): number[][] {
@@ -111,7 +111,7 @@ describe('applyGlbNodeOverrides blend shapes', () => {
 down" = 0.25
 `);
 
-    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+    overrideGlb(root, scene.nodes[0]!.children[0]!.children);
 
     expect(weights(root)).toEqual([[0.25]]);
   });
@@ -127,7 +127,7 @@ down" = 0.25
 "blend_shapes/face_lift=up 2" = 0.75
 `);
 
-    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+    overrideGlb(root, scene.nodes[0]!.children[0]!.children);
 
     expect(weights(root)).toEqual([[0.25, 0.75]]);
   });
@@ -178,7 +178,7 @@ down" = 0.25
     write(root, { 'blend_shapes/lift': '0.5' });
     expect(weights(root)).toEqual([[0.5], [0.5]]);
 
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
 
     expect(weights(root)).toEqual([[0], [0]]);
   });
@@ -202,7 +202,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph([]);
     addBoneRig(root);
 
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       override('Sword', { instanceSubPath: 'Armature/Skeleton3D/Hip', rawProperties: { layers: '2' } }),
     ]);
 
@@ -234,7 +234,7 @@ describe('applyGlbNodeOverrides', () => {
     it('adds the transform to the rest pose the bone holds', () => {
       const { root, sword } = swordUnderBone(1);
 
-      applyGlbNodeOverrides(root, [move({ x: 0, y: 1.5, z: 0 })]);
+      overrideGlb(root, [move({ x: 0, y: 1.5, z: 0 })]);
 
       expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
@@ -243,8 +243,8 @@ describe('applyGlbNodeOverrides', () => {
       const { root, sword } = swordUnderBone(1);
       const overrides = [move({ x: 0, y: 1.5, z: 0 })];
 
-      applyGlbNodeOverrides(root, overrides);
-      applyGlbNodeOverrides(root, overrides);
+      overrideGlb(root, overrides);
+      overrideGlb(root, overrides);
 
       expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
@@ -255,9 +255,7 @@ describe('applyGlbNodeOverrides', () => {
       sword.position.set(1.5, 0.5, 0);
       tagAsLoadedGlb(root);
 
-      applyGlbNodeOverrides(root, [
-        { ...move({ x: 0, y: 1.5, z: 0 }), instanceSubPath: 'Armature/Skeleton3D/Hip' },
-      ]);
+      overrideGlb(root, [{ ...move({ x: 0, y: 1.5, z: 0 }), instanceSubPath: 'Armature/Skeleton3D/Hip' }]);
 
       expect(sword.position.toArray()).toEqual([0, 1.5, 0]);
     });
@@ -273,7 +271,7 @@ describe('applyGlbNodeOverrides', () => {
     root.add(body);
     tagAsLoadedGlb(root, { primitives: [part1!, part2!] });
 
-    applyGlbNodeOverrides(root, [override('Body', { rawProperties: { layers: '4' } })]);
+    overrideGlb(root, [override('Body', { rawProperties: { layers: '4' } })]);
 
     expect([body, part1, part2, hand].map((object) => visualLayersOf(object!))).toEqual([4, 4, 4, 1]);
   });
@@ -282,7 +280,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['Cube001'], { gltfNames: { Cube001: 'Cube.001' } });
     const cube = root.children[0]!;
 
-    applyGlbNodeOverrides(root, [override('Cube_001', { rawProperties: { layers: '2' } })]);
+    overrideGlb(root, [override('Cube_001', { rawProperties: { layers: '2' } })]);
 
     expect(visualLayersOf(cube)).toBe(2);
   });
@@ -291,7 +289,7 @@ describe('applyGlbNodeOverrides', () => {
     // A glTF of one node loads with the node as the scene root.
     const cube = buildTestGlbGraph(['Cube001'], { gltfNames: { Cube001: 'Cube.001' } }).children[0]!;
 
-    applyGlbNodeOverrides(cube, [override('Cube_001', { rawProperties: { visible: 'false' } })]);
+    overrideGlb(cube, [override('Cube_001', { rawProperties: { visible: 'false' } })]);
 
     expect(cube.visible).toBe(false);
   });
@@ -302,7 +300,7 @@ describe('applyGlbNodeOverrides', () => {
       gltfNames: { Body_1: 'Body' },
     });
 
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       override('Body2', { instanceSubPath: 'Weapons', rawProperties: { layers: '2' } }),
       override('Body2', { instanceSubPath: 'Character/Torso', rawProperties: { layers: '4' } }),
     ]);
@@ -317,7 +315,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['plafoniera']);
     root.children[0]!.position.set(1.11, -9.73, -9.73);
 
-    const applied = applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       {
         rawProperties: {},
         type: '',
@@ -334,14 +332,13 @@ describe('applyGlbNodeOverrides', () => {
       },
     ]);
 
-    expect(applied.has('plafoniera')).toBe(true);
     expect(root.children[0]!.position.toArray()).toEqual([0, 0, 0]);
   });
 
   it('applies visible', () => {
     const root = buildTestGlbGraph(['Hidden']);
 
-    applyGlbNodeOverrides(root, [override('Hidden', { rawProperties: { visible: 'false' } })]);
+    overrideGlb(root, [override('Hidden', { rawProperties: { visible: 'false' } })]);
 
     expect(root.children[0]!.visible).toBe(false);
   });
@@ -350,9 +347,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['Body']);
 
     expect(() =>
-      applyGlbNodeOverrides(root, [
-        override('Ghost', { instanceSubPath: 'No/Such', rawProperties: { layers: '2' } }),
-      ])
+      overrideGlb(root, [override('Ghost', { instanceSubPath: 'No/Such', rawProperties: { layers: '2' } })])
     ).not.toThrow();
     expect(visualLayersOf(root.children[0]!)).toBe(1);
   });
@@ -364,7 +359,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['Skeleton/Robot']);
     const skeleton = root.children[0]!;
 
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       {
         rawProperties: {},
         type: 'Label3D',
@@ -384,14 +379,6 @@ describe('applyGlbNodeOverrides', () => {
 
     expect(skeleton.position.toArray()).toEqual([0, 0, 0]);
     expect(skeleton.scale.toArray()).toEqual([1, 1, 1]);
-  });
-
-  it('reports only transform overrides as applied — a layers-only override moves nothing', () => {
-    const root = buildTestGlbGraph(['Robot']);
-
-    const applied = applyGlbNodeOverrides(root, [override('Robot', { rawProperties: { layers: '2' } })]);
-
-    expect(applied.has('Robot')).toBe(false);
   });
 });
 

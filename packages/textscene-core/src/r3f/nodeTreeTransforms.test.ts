@@ -8,6 +8,7 @@ import {
   matrixToTransform3D,
   objectLocalTransform3D,
   realGlobalTransform3D,
+  stepIntoNode3D,
 } from './nodeTreeTransforms.js';
 
 function translation(x: number, y: number, z: number): Transform3D {
@@ -40,6 +41,26 @@ it('reads the current local parts without updating a stale imported matrix', () 
   object.position.set(5, 1, 2);
   expect(objectLocalTransform3D(object)).toEqual(translation(5, 1, 2));
   expect(object.matrix).toEqual(new THREE.Matrix4());
+});
+
+describe('stepIntoNode3D', () => {
+  const originBelow = (child: TscnNode) => {
+    const parent = new THREE.Matrix4().makeTranslation(1, 0, 0);
+    return stepIntoNode3D(parent, child).elements.slice(12, 15);
+  };
+
+  it('composes a Node3D with its parent', () => {
+    expect(originBelow(node('A', 'Node3D', {}, translation(0, 2, 0)))).toEqual([1, 2, 0]);
+  });
+
+  it('starts from the origin at a node that carries no transform', () => {
+    expect(originBelow(node('A', 'Node'))).toEqual([0, 0, 0]);
+  });
+
+  it('gives a top_level node its own transform', () => {
+    const lifted = node('A', 'Node3D', { properties: { transform: translation(0, 2, 0), top_level: true } });
+    expect(originBelow(lifted)).toEqual([0, 2, 0]);
+  });
 });
 
 describe('globalMatrix3D', () => {

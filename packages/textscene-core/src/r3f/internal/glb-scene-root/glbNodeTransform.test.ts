@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bakedLocal, glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import {
+  bakedLocal,
+  declareRestingPose,
+  glbPose,
+  posedAt,
+  resetBoneContent,
+  writeNodeTransform,
+} from './glbNodeTransform';
 import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
 import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
@@ -19,7 +26,44 @@ describe('writeNodeTransform', () => {
     const target = new THREE.Object3D();
     const own = () => {};
     target.updateMatrix = own;
+    writeNodeTransform(target, decomposeForR3F(identityTransform3D()));
+    expect(target.updateMatrix).toBe(own);
+  });
+
+  it('gives a node its own updateMatrix back after a shear', () => {
+    const target = new THREE.Object3D();
+    const own = () => {};
+    target.updateMatrix = own;
     writeNodeTransform(target, SHEARED);
+    expect(target.updateMatrix).not.toBe(own);
+    writeNodeTransform(target, decomposeForR3F(identityTransform3D()));
+    expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('declareRestingPose', () => {
+  it('declares the place an object stands at', () => {
+    const target = new THREE.Object3D();
+    target.position.x = 3;
+    declareRestingPose(target);
+    const copy = new THREE.Object3D();
+    declaredPoses.get(target)!.file(copy);
+    expect(copy.position.x).toBe(3);
+  });
+
+  it('leaves a pose that an override declared', () => {
+    const target = new THREE.Object3D();
+    writeNodeTransform(target, SHEARED);
+    const declared = declaredPoses.get(target);
+    declareRestingPose(target);
+    expect(declaredPoses.get(target)).toBe(declared);
+  });
+
+  it('keeps the updateMatrix of a skinned mesh', () => {
+    const target = new THREE.Object3D();
+    const own = () => {};
+    target.updateMatrix = own;
+    declareRestingPose(target);
     expect(target.updateMatrix).toBe(own);
   });
 });
@@ -37,13 +81,6 @@ describe('resetBoneContent', () => {
     target.updateMatrix = update;
     resetBoneContent(target);
     expect(target.updateMatrix).toBe(update);
-  });
-  it('leaves a currently animated object at its held pose', () => {
-    const target = new THREE.Object3D();
-    resetBoneContent(target);
-    target.position.x = 1;
-    resetBoneContent(target);
-    expect(target.position.x).toBe(1);
   });
 });
 
@@ -90,4 +127,29 @@ describe('bakedLocal', () => {
     expect(bakedLocal(result, false, 0.5)).toEqual(local);
   });
   it('reuses the local for a unit bake', () => expect(bakedLocal(local, false, 1)).toBe(local));
+});
+
+describe('posedAt', () => {
+  const at = (x: number) => ({ ...identityTransform3D(), origin: { x, y: 0, z: 0 } });
+
+  it('gives an object the parts while no relay supplies a local', () => {
+    const target = new THREE.Object3D();
+    posedAt(decomposeForR3F(at(3)))(target);
+    expect(target.position.x).toBe(3);
+  });
+
+  it('gives an object the local of a relay in place of the parts', () => {
+    const target = new THREE.Object3D();
+    posedAt(decomposeForR3F(at(3)))(target, at(7));
+    expect(target.position.x).toBe(7);
+  });
+
+  it('comes back to the parts after a relay lets go, with their shear', () => {
+    const target = new THREE.Object3D();
+    const pose = posedAt(SHEARED);
+    pose(target, at(7));
+    pose(target);
+    expect(target.position.x).toBe(0);
+    expect(target.matrix.elements[1]).toBeCloseTo(0.6, 6);
+  });
 });

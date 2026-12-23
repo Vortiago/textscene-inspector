@@ -24,6 +24,7 @@ import {
 } from '../resources/loadFailure/fileReads.js';
 import { createSceneFileWalk, type WalkInput } from '../resources/sceneFiles/sceneFileWalk.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
+import type { GlbPart } from '../scene/nodeHandle.js';
 import type { Scene } from '../scene/openScene.js';
 import {
   bindSceneRuntime,
@@ -47,8 +48,10 @@ import {
   requestSceneChain,
   settledMaterialChildren,
 } from './sceneInstances.js';
-import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
+import { headedLinkOf, liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
+import { glbParts } from './internal/glb-scene-root/glbHierarchy.js';
+import { relativeTo } from '../utils/nodePath.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
@@ -82,28 +85,15 @@ function opensSceneAt(root: LiveLink, depth: number): boolean {
 }
 
 /** The root of the scene that declares the node, as `add_child` under `instantiate` sets the owner. */
-function ownerOf(link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | null {
+function ownerOf(tree: LiveTree, link: LiveLink, ancestors: readonly LiveLink[]): LiveLink | null {
   if (ancestors.length === 0 || link.raw.isUnowned) return null;
   // A typed child attached under an imported frame still belongs to its declaring scene.
-  if ('glbRelPath' in link.step.node.properties) {
-    for (let index = ancestors.length - 1; index >= 0; index--) {
-      const ancestor = ancestors[index]!;
-      if (ancestor.step.groups.some((group) => group.glb !== undefined)) return ancestor;
-    }
-  }
+  if (link.raw.importedAs) return headedLinkOf(tree, link);
   const depth = declaringDepth(link);
   for (let index = ancestors.length - 1; index > 0; index--) {
     if (opensSceneAt(ancestors[index]!, depth)) return ancestors[index]!;
   }
   return ancestors[0]!;
-}
-
-/** Only a frame synthesized by the glTF importer has a GLBNode in place of its Godot class. */
-function importedFrameClass(link: LiveLink): string | null {
-  const { type, properties } = link.step.node;
-  const display = (properties as Record<string, unknown>).glbDisplayType;
-  if (type === 'GLBNode' && (display === 'Skeleton3D' || display === 'BoneAttachment3D')) return display;
-  return null;
 }
 
 /** The scene the host opened: its path, and the instances its `[editable]` lines name. */
@@ -125,20 +115,21 @@ function treeNodeOf(
 ): SceneTreeNode {
   const { node, groups, scope } = link.step;
   const parent = ancestors.at(-1) ?? null;
-  const frameClass = importedFrameClass(link);
   const instanceShaderDefaults = async (name?: string) =>
     (await loadDefaults()).declaredDefaults(tree, link, ancestors, root, name);
   return {
     name: node.name,
-    type: frameClass ?? node.type,
-    importedFrame: frameClass !== null,
+    type: node.type,
+    importedFrame: node.importedAs === 'skeleton' || node.importedAs === 'boneAttachment',
     rawProperties: node.rawProperties,
     childNames: groups.flatMap((group) => group.children.map((child) => child.name)),
+    glbParts: () => glbPartsBelow(tree, link),
+    importedSurfaceCount: () => importedSurfaceCountOf(tree, link),
     resourceOf: resourceInScope(scope, root.scenePath),
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
-    placedProperty: (property) => placed(link, frameClass, property),
+    placedProperty: (property) => placed(link, property),
     remoteTargets: (writes, newPath) => remoteTargetsOf(tree, link, writes, newPath),
     inheritingCanvasItems: async () =>
       (await settledMaterialChildren(tree, link, root.loader, 'canvas'))?.paths ?? [],
@@ -146,9 +137,23 @@ function treeNodeOf(
       drawnInstanceDefault(root.graph, link.path, name) ?? (await instanceShaderDefaults(name)).get(name),
     instanceShaderDefaults,
     sceneFilePath: ancestors.length === 0 ? root.scenePath : (link.step.instancePath ?? ''),
-    ownerPath: () => ownerOf(link, ancestors)?.path ?? null,
+    ownerPath: () => ownerOf(tree, link, ancestors)?.path ?? null,
     isEditableInstance: () => isEditableInstanceAt(link.path, tree.roots, tree.ctx, root.editablePaths),
   };
+}
+
+function glbPartsBelow(tree: LiveTree, link: LiveLink): readonly GlbPart[] {
+  const root = headedLinkOf(tree, link);
+  const glb = root.step.groups[0]?.glb;
+  if (!glb) return [];
+  return glbParts(glb, root.step.node.children).get(relativeTo(root.path, link.path)!) ?? [];
+}
+
+/** A mesh with one primitive has no parts, since its node draws that primitive. */
+function importedSurfaceCountOf(tree: LiveTree, link: LiveLink): number | null {
+  const { importedAs, type } = link.step.node;
+  if (!importedAs || type !== 'MeshInstance3D') return null;
+  return glbPartsBelow(tree, link).length || 1;
 }
 
 function containerVisibilityOf(tree: LiveTree, link: LiveLink, parent: LiveLink): ContainerVisibility | null {
@@ -165,7 +170,7 @@ function containerVisibilityOf(tree: LiveTree, link: LiveLink, parent: LiveLink)
 
 const NO_CONTAINER_WRITES: readonly ContainerWrite[] = [];
 
-/** Each camera of the loaded tree with its viewport, in the pre-order `NOTIFICATION_ENTER_TREE` takes. */
+/** Each camera a view can draw through, in the pre-order `NOTIFICATION_ENTER_TREE` takes. */
 const camerasIn = perObject((loader: ResourceLoader) =>
   perObject((tree: LiveTree): readonly TreeCamera[] => camerasOf(tree, loader))
 );
@@ -174,9 +179,10 @@ function camerasOf(tree: LiveTree, loader: ResourceLoader): readonly TreeCamera[
   const cameras: TreeCamera[] = [];
   tree.fold<string | null, void>(null, (link, viewport, descend) => {
     if (awaitedInstanceOf(link, loader)) return;
-    const { type, rawProperties } = link.step.node;
+    const { type, rawProperties, importedAs } = link.step.node;
     const dimension = isCamera3DType(type) ? '3D' : isCamera2DType(type) ? '2D' : null;
-    if (dimension) cameras.push({ path: link.path, type, dimension, viewport, rawProperties });
+    // Nothing mounts the camera of a GLB, so no viewport can draw through it.
+    if (dimension && !importedAs) cameras.push({ path: link.path, type, dimension, viewport, rawProperties });
     descend(descendsFromClass(type, 'Viewport') ? link.path : viewport);
   });
   return cameras;
@@ -201,9 +207,9 @@ function sceneTreeOf(
   contentScaleSize: ProjectViewportSize
 ): SceneTree {
   let read: ReturnType<typeof placedPropertiesOf> | undefined;
-  const placed: ReturnType<typeof placedPropertiesOf> = (link, frameClass, property) => {
+  const placed: ReturnType<typeof placedPropertiesOf> = (link, property) => {
     read ??= placedPropertiesOf(tree, liveFilesOf(loader).current());
-    return read(link, frameClass, property);
+    return read(link, property);
   };
   return {
     contentScaleSize,

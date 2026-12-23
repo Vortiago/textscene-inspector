@@ -22,6 +22,7 @@ import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setImportedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
+import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import type { LiveNode } from '../../../resources/liveNode';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
@@ -50,6 +51,7 @@ function makeAnimatedGlb(slideLoopMode: number): THREE.Object3D {
   ]);
   setImportedLoopMode(slide, slideLoopMode);
   root.animations = [idle, slide];
+  tagAsLoadedGlb(root);
   return root;
 }
 

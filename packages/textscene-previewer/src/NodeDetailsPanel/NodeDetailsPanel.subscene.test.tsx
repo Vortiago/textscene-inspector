@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import { fileBytes } from '@textscene/dev-kit';
+import { PAIR_AND_EYE_GLTF } from '../testing/gltfModel.testkit';
 import { renderInspector } from './inspector.testkit';
 
 const LAMP = `[gd_scene format=3]
@@ -211,4 +212,31 @@ override_pose = true
     }
   );
   expect(await screen.findByText('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 0)')).toBeTruthy();
+});
+
+describe('a camera inside an instanced glTF', () => {
+  const source = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://eye.gltf" id="eye"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("eye")]
+[node name="Own" type="Camera3D" parent="."]
+[editable path="Model"]`;
+  const options = { files: { 'res://eye.gltf': PAIR_AND_EYE_GLTF }, hasPreviewCamera: true };
+
+  it('shows its import values', async () => {
+    await renderInspector(source, 'Root/Model/Eye', options);
+    expect(await screen.findByText('FOV:')).toBeTruthy();
+    expect(screen.getByText('40.1°')).toBeTruthy();
+  });
+
+  it('has no Preview box, as no view draws through it', async () => {
+    await renderInspector(source, 'Root/Model/Eye', options);
+    await screen.findByText('FOV:');
+    expect(screen.queryByRole('checkbox', { name: 'Preview' })).toBeNull();
+  });
+
+  it('leaves the Preview box of a camera of the scene', async () => {
+    await renderInspector(source, 'Root/Own', options);
+    expect(await screen.findByRole('checkbox', { name: 'Preview' })).toBeTruthy();
+  });
 });

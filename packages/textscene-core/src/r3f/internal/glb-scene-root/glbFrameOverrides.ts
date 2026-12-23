@@ -5,7 +5,6 @@ import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { transform3DToMatrix } from '../../nodeTreeTransforms';
 import { move, prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
 import type { TscnNode } from '../../../parser/types';
-import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import {
   godotJoint,
   godotBoneRest,
@@ -14,9 +13,8 @@ import {
   importedBoneTables,
 } from '../../../resources/formats/glb/godotNodes';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
-import { decomposeForR3F } from '../../nodeTransform';
 import type { GlbObjectEntry } from './glbHierarchy';
-import { bakedLocal, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { bakedLocal } from './glbNodeTransform';
 import { relativeTo } from '../../../utils/nodePath';
 import { findGlbFrame, glbFrames, type GlbFrame } from './glbPathLookup';
 import { firstWith } from '../../../utils/keyedLookup';
@@ -46,7 +44,7 @@ export function applyGlbSkeletonOverrides(
   const prepared = prepareGlbJoints(entries);
   prepared.bound.clear();
   prepared.riders.clear();
-  for (const object of prepared.content) resetBoneContent(object);
+  prepared.seated.clear();
   if (!scene && !overrides.length) return;
   const { poses, seats } = scene ?? standaloneSeats(root, overrides);
   const restores: Array<() => void> = [];
@@ -88,6 +86,7 @@ export function applyGlbSkeletonOverrides(
       group.matrixWorldNeedsUpdate = true;
     };
     write(seat.local);
+    prepared.seated.set(path, { local: seat.local, write });
     if (seat.rider && seat.rider.bone >= 0) prepared.riders.set(seat.rider, write);
     restores.push(() => {
       group.matrixAutoUpdate = auto;
@@ -102,19 +101,9 @@ export function applyGlbFrameOverride(
   entries: readonly GlbObjectEntry[],
   frame: GlbFrame,
   override: TscnNode
-): boolean {
-  if (boolSlotValue(override.rawProperties.visible) === false) {
-    for (const object of objectsBelowFrame(entries, frame)) object.visible = false;
-  }
-  const transform = (override.properties as Node3DProperties).transform;
-  if (!transform) return false;
-  // The attachment setters run with the skeleton edits, since heading order can change the pose.
-  if (frame.kind === 'boneAttachment') return false;
-  // A Skeleton3D with no root bone in this GLB has no group to move.
-  if (!frame.group) return false;
-  const bake = frame.entry.object === frame.entry.root ? 1 : bakedBoneScale(frame.entry.root);
-  writeNodeTransform(frame.group, decomposeForR3F(bakedLocal(transform, false, bake)));
-  return true;
+): void {
+  if (boolSlotValue(override.rawProperties.visible) !== false) return;
+  for (const object of objectsBelowFrame(entries, frame)) object.visible = false;
 }
 
 /**

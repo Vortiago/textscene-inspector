@@ -7,8 +7,9 @@
 
 import { gltfObjects, isGltfJsonObject, usesGodotSingleRoot, type GltfJsonObject } from './gltf.js';
 import { gltfImportScene, type GltfSceneNode, type GltfSceneSourceNode } from './gltfImportScene.js';
+import { cameraContent, lightContent, type GltfNodeContent } from './gltfNodeContent.js';
 import { gltfSkeletonBones, type ImportNode } from './gltfSkeletons.js';
-import type { GltfNodeTransform } from './importerBasis.js';
+import { gltfNodeTransform, type GltfNodeTransform } from './importerBasis.js';
 import { validateNodeName } from '../string/nodeName.js';
 
 /** The `.import` options that change the names. */
@@ -206,7 +207,7 @@ export function gltfImportNames(json: unknown, options: GltfNamingOptions): Gltf
   });
   const animations = gltfObjects(json['animations']);
   const scene = gltfImportScene({
-    nodes: nodes.map((node, i) => sceneSourceNode(node, nodeObjects[i]!, nodeNames[i]!.name)),
+    nodes: nodes.map((node, i) => sceneSourceNode(json, node, nodeObjects[i]!, nodeNames[i]!.name)),
     rootNodes: roots.filter((root) => root < nodes.length),
     skeletons,
     skinSkeletons: skinJoints.map((joints) => skeletonOfBone.get(joints[0] ?? -1) ?? -1),
@@ -217,24 +218,44 @@ export function gltfImportNames(json: unknown, options: GltfNamingOptions): Gltf
   return { nodes: nodeNames, meshes, animations: animationNames(animations), scene };
 }
 
-/** `_parse_nodes` (`gltf_document.cpp:563-652`): the light a `KHR_lights_punctual` node holds, or -1. */
-function lightIndex(node: GltfJsonObject): number {
+// gltf_document.cpp:600-615
+function nodeExtension(node: GltfJsonObject, name: string): GltfJsonObject {
   const extensions = node['extensions'];
-  const light = isGltfJsonObject(extensions) ? extensions['KHR_lights_punctual'] : undefined;
-  return isGltfJsonObject(light) ? index(light['light']) : -1;
+  const extension = isGltfJsonObject(extensions) ? extensions[name] : undefined;
+  return isGltfJsonObject(extension) ? extension : {};
 }
 
-function sceneSourceNode(node: ImportNode, object: GltfJsonObject, name: string): GltfSceneSourceNode {
+/** The light definitions, read whether or not `extensionsUsed` names the extension. */
+function lightDefinitions(json: GltfJsonObject): GltfJsonObject[] {
+  return gltfObjects(nodeExtension(json, 'KHR_lights_punctual')['lights']);
+}
+
+// gltf_document.cpp:4521-4547
+function nodeContent(json: GltfJsonObject, node: GltfJsonObject): GltfNodeContent | null {
+  if (index(node['mesh']) >= 0) return null;
+  const camera = index(node['camera']);
+  if (camera >= 0) return cameraContent(gltfObjects(json['cameras'])[camera]);
+  const light = index(nodeExtension(node, 'KHR_lights_punctual')['light']);
+  return light >= 0 ? lightContent(lightDefinitions(json)[light]) : null;
+}
+
+function sceneSourceNode(
+  json: GltfJsonObject,
+  node: ImportNode,
+  object: GltfJsonObject,
+  name: string
+): GltfSceneSourceNode {
   const { children, parent, joint, mesh, skin } = node;
   return {
     name,
     children,
     parent,
     joint,
-    mesh,
+    mesh: mesh < gltfObjects(json['meshes']).length ? mesh : -1,
     skin,
-    camera: index(object['camera']),
-    light: lightIndex(object),
+    content: nodeContent(json, object),
+    transform: gltfNodeTransform(object),
+    isVisible: nodeExtension(object, 'KHR_node_visibility')['visible'] !== false,
   };
 }
 

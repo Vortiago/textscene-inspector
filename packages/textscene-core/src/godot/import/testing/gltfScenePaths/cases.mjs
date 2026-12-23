@@ -36,6 +36,10 @@ const lightNode = (name, children) => ({
   extensions: { [LIGHT_EXTENSION]: { light: 0 } },
 });
 const skin = (...joints) => ({ joints });
+const HIDDEN = { KHR_node_visibility: { visible: false } };
+
+/** 50 degrees about (1, 2, 3), so each entry of the basis is a number float32 rounds. */
+const TURN = [0.11295025, 0.2259005, 0.33885075, 0.90630779];
 
 /** A clip with one translation channel, so the importer adds its AnimationPlayer. */
 const CLIP = {
@@ -398,6 +402,96 @@ export const CASES = [
         { name: 'Sword', mesh: 0 },
       ],
       { skins: [skin(0)] }
+    ),
+  },
+  {
+    name: 'posed',
+    gltf: document([
+      { name: 'Turned', translation: [1.1, -2.2, 3.3], rotation: TURN, scale: [2, 2, 2], children: [1, 2] },
+      { name: 'Raised', mesh: 0, translation: [0, 1, 0] },
+      { name: 'Mirrored', mesh: 1, scale: [-1, 1, 0.5], extensions: HIDDEN },
+      { name: 'Sheared', matrix: [1, 0, 0, 0, 0.5, 1, 0, 0, 0, 0.25, 1, 0, 1, 2, 3, 1] },
+    ]),
+  },
+  {
+    name: 'posedrig',
+    gltf: document(
+      [
+        { name: 'Armature', translation: [0, 0.5, 0], children: [1] },
+        { name: 'Hip', translation: [0, 1, 0], children: [2, 3, 5, 6] },
+        { name: 'Hand', mesh: 0, translation: [0.1, 0, 0], extensions: HIDDEN },
+        { name: 'Held', mesh: 0, translation: [0.25, 0, 0], scale: [2, 2, 2], children: [4] },
+        { name: 'Below', translation: [0, 0.5, 0] },
+        { name: 'Empty', translation: [0.35, 0, 0], extensions: HIDDEN },
+        { name: 'Eye', camera: 0, translation: [0.55, 0, 0] },
+        { name: 'Body', mesh: 0, skin: 0, translation: [7, 0, 0], extensions: HIDDEN },
+        { name: 'Coat', mesh: 0, skin: 0, translation: [8, 0, 0], extensions: HIDDEN, children: [9] },
+        { name: 'Button', translation: [0, 1, 0] },
+      ],
+      { skins: [skin(1, 2)], ...CAMERA }
+    ),
+  },
+  {
+    name: 'posedskinnedbone',
+    gltf: document(
+      [
+        { name: 'Armature', translation: [0, 1, 0], children: [1] },
+        { name: 'Hip', mesh: 0, skin: 0, translation: [0, 2, 0], extensions: HIDDEN, children: [2] },
+        { name: 'Gem', mesh: 0, translation: [0, 3, 0] },
+      ],
+      { skins: [skin(1)] }
+    ),
+  },
+  {
+    name: 'contents',
+    gltf: document(
+      [
+        { name: 'Sun', extensions: { [LIGHT_EXTENSION]: { light: 0 } }, rotation: TURN },
+        { name: 'Cone', extensions: { [LIGHT_EXTENSION]: { light: 1 } } },
+        { name: 'Bulb', extensions: { [LIGHT_EXTENSION]: { light: 2 } }, children: [3] },
+        { name: 'Ortho', camera: 0, translation: [0, 1, 4] },
+        { name: 'CameraFirst', camera: 1, extensions: { [LIGHT_EXTENSION]: { light: 2 } } },
+        { name: 'MeshFirst', mesh: 0, camera: 1, extensions: { [LIGHT_EXTENSION]: { light: 2 } } },
+      ],
+      {
+        extensionsUsed: [LIGHT_EXTENSION],
+        extensions: {
+          [LIGHT_EXTENSION]: {
+            lights: [
+              { type: 'directional', intensity: 3, color: [0.2, 0.4, 1] },
+              { type: 'spot', intensity: 20, range: 12, spot: { innerConeAngle: 0.3, outerConeAngle: 0.6 } },
+              { type: 'point', intensity: 50, color: [1, 0.5, 0.2], range: 7 },
+            ],
+          },
+        },
+        cameras: [
+          { type: 'orthographic', orthographic: { xmag: 2, ymag: 1.5, znear: 0.2, zfar: 30 } },
+          { type: 'perspective', perspective: { yfov: 0.7, znear: 0.1, zfar: 50 } },
+        ],
+      }
+    ),
+  },
+];
+
+// gltf_document.cpp:4724
+/** Documents whose content the importer cannot build, which naming versions 0 and 1 crash on. */
+export const CASES_FROM_NAMING_VERSION_2 = [
+  {
+    name: 'missingcontent',
+    gltf: document(
+      [
+        { name: 'Hand', children: [1, 2] },
+        { name: 'NoMesh', mesh: 9, camera: 0, translation: [1, 2, 3] },
+        { name: 'NoCamera', camera: 9, extensions: { [LIGHT_EXTENSION]: { light: 0 } } },
+        { name: 'NoLight', extensions: { [LIGHT_EXTENSION]: { light: 9 } }, children: [4] },
+        { name: 'Area', extensions: { [LIGHT_EXTENSION]: { light: 1 } } },
+      ],
+      {
+        ...CAMERA,
+        skins: [skin(0, 1)],
+        extensionsUsed: [LIGHT_EXTENSION],
+        extensions: { [LIGHT_EXTENSION]: { lights: [{ type: 'point' }, { type: 'area' }] } },
+      }
     ),
   },
 ];

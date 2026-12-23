@@ -12,7 +12,6 @@ import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
 import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform';
-import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { multiplyTransform3D } from '../../../../godot/math/transform3d';
 import { seatPhysicalBones } from './physicalBoneSeats';
 import './index';
@@ -37,7 +36,7 @@ it('seats the ragdoll thigh_l at the global transform Godot gives it', async () 
   );
 
   const seat = runPass(seatPhysicalBones, tree).get(`${simulator}/Physical Bone thigh_l`)!;
-  const parent = liveGlobalTransform3D(poseTree(tree), simulator, runPass(liveNodePatches, tree))!;
+  const parent = liveGlobalTransform3D(tree, simulator, runPass(liveNodePatches, tree))!;
   const global = multiplyTransform3D(parent, seat.localUnder(null));
 
   // Godot 4.6.3 runs mannequiny_ragdoll.tscn headless, with its script removed, one frame after entry.

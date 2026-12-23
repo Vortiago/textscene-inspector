@@ -8,13 +8,16 @@ import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as logger from '@textscene/utils/logger';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { applyRootScale } from '../../../resources/formats/glb/rootScale';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import * as THREE from 'three';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { worldVertex } from '../../../r3f/internal/glb-scene-root/glbGraph.testkit';
-import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/rigScene.testkit';
 import {
   mountWithPlayer,
   sceneRoot,
@@ -97,6 +100,51 @@ describe('an AnimationPlayer track into an instanced GLB', () => {
   });
 });
 
+describe('a track into a GLB with a baked root scale of 2', () => {
+  /** `Body` at x 1.5 holds `Child` at y 1, so Godot has them at (3, 0, 0) and (0, 2, 0). */
+  async function playAt(tracks: string, seconds = 0.5) {
+    const glb = await createGLBMesh(
+      nodesGlb([
+        { name: 'Body', mesh: 0, translation: [1.5, 0, 0], children: [1] },
+        { name: 'Child', mesh: 0, translation: [0, 1, 0] },
+      ]),
+      NO_SIDECAR
+    );
+    applyRootScale(glb, { scale: 2, bake: true });
+    const { renderer } = await mountWithPlayer(rigScene(tracks), 'Root/AnimationPlayer', {
+      seed(fake) {
+        fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
+        fake.glbMeshes.seed(GLB_PATH, glb);
+      },
+    });
+    await play();
+    await renderer.advanceFrames(1, seconds);
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    return (name: string) => objectAt(root, name).matrixWorld.elements;
+  }
+  const keyed = (path: string, type: string, to: string) => `tracks/0/type = "${type}"
+tracks/0/path = NodePath("Rig/${path}")
+tracks/0/interp = 1
+tracks/0/keys = PackedFloat32Array(0, 1, ${to}, 1, 1, ${to})`;
+
+  it.each([
+    ['Body', 'Child', 5, 2],
+    ['Body/Child', 'Child', 8, 0],
+  ])('moves %s by the units the scene wrote', async (path, name, x, y) => {
+    const world = await playAt(keyed(path, 'position_3d', '5, 0, 0'));
+    expect(Array.from(world(name).slice(12, 15))).toEqual([x, y, 0]);
+  });
+
+  it.each([
+    ['Body', 'Body', 6],
+    ['Body/Child', 'Child', 6],
+  ])('scales the baked mesh of %s', async (path, name, size) => {
+    const world = await playAt(keyed(path, 'scale_3d', '3, 3, 3'));
+    expect(world(name)[0]).toBeCloseTo(size);
+  });
+});
+
 function rigScene(tracks: string, edits = '', extraResources = '') {
   return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="rig"]
@@ -136,7 +184,7 @@ tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1, 0.5,1,0,0,0.70710678,0.70710678)
 
 describe('bone tracks on an instanced GLB', () => {
   it('turns the skinned joint and releases it before the imported player takes over', async () => {
-    const glb = await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR);
+    const glb = await createGLBMesh(animatedGlb(skinnedRigGlb([0, 0, 0])), NO_SIDECAR);
     glb.animations = [
       new THREE.AnimationClip('lift', 1, [
         new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 0, 4, 0]),

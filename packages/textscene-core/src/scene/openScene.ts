@@ -60,7 +60,7 @@ export interface Scene {
   /** `get_node` from the scene's root node: throws `Node not found` where `path` names no node. */
   getNode(path: string): NodeHandle;
   getNodeOrNull(path: string): NodeHandle | null;
-  /** The names the scene's files set on the node at `path`, in file order. Throws as `getNode` does. */
+  /** The names the files set on the node at `path`, a glTF import's first. Throws as `getNode` does. */
   fileProperties(path: string): readonly string[];
   /** `load`: a value a property of a resource type takes. A missing file draws as a Missing resource. */
   load(path: string): Promise<Variant>;
@@ -70,7 +70,7 @@ export interface Scene {
   currentCamera3D(viewport: string | null): string | null;
   /** The live path of the viewport's current Camera2D, null for none. */
   currentCamera2D(viewport: string | null): string | null;
-  /** Each camera inside the tree by live path: its viewport, whether it is current and whether it can be. */
+  /** Each camera a view can draw through, by live path. The camera of a glTF model is none. */
   cameras(): ReadonlyMap<string, CameraState>;
   /** What the calls left on the AnimationPlayer or AnimatedSprite2D at `livePath`, null before any call. */
   playback(livePath: string): PlaybackState | null;

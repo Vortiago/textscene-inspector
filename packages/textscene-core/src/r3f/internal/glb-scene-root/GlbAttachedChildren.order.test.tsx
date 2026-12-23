@@ -14,6 +14,7 @@ import * as visibilityScene from '../../visibilityRange/visibilityScene';
 import { contextOver } from '../../liveSceneTree.testkit';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { resolveLiveEntry } from '../../liveSceneTree';
@@ -103,6 +104,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The names of the probes and of the drawn meshes of `source`, in tree order. */
+async function namesInTreeOrder(source: string, glb: THREE.Object3D): Promise<string[]> {
+  const register = vi.spyOn(visibilityScene, 'registerVisibilityInstance');
+  await treeOrderOfAAgainstB(source, glb);
+  const orders = new Map(probedOrders);
+  for (const [, { links }] of register.mock.calls) {
+    if (links.path) orders.set(links.path.split('/').at(-1)!, links.order);
+  }
+  const ordered = [...orders].sort(([, a], [, b]) => compareTreeOrder(a, b));
+  for (let i = 1; i < ordered.length; i++)
+    expect(compareTreeOrder(ordered[i - 1]![1], ordered[i]![1])).toBeLessThan(0);
+  return ordered.map(([name]) => name);
+}
+
+it('counts no primitive of a mesh as a place an index names', async () => {
+  const nodes = [
+    { name: 'Pair', mesh: 1, children: [1] },
+    { name: 'Own', mesh: 0 },
+    { name: 'Next', mesh: 0 },
+  ];
+  const glb = await createGLBMesh(nodesGlb(nodes), NO_SIDECAR);
+  const source =
+    header +
+    `[node name="A" type="OrderProbe" parent="Rig/Pair"]
+
+[node name="B" type="OrderProbe" parent="Rig/Pair" index="2"]
+`;
+  expect(await namesInTreeOrder(source, glb)).toEqual(['Pair', 'Own', 'A', 'B', 'Next']);
+});
+
 it.each([
   [0, 'B D Sword Tip C Body Skin A Tail'],
   [1, 'Sword Tip D C B Body Skin A Tail'],
@@ -136,15 +167,6 @@ it.each([
     }
     walk(arm);
     expect(names).toEqual(expected.split(' '));
-    const register = vi.spyOn(visibilityScene, 'registerVisibilityInstance');
-    await treeOrderOfAAgainstB(source, glb);
-    const orders = new Map(probedOrders);
-    for (const [, { links }] of register.mock.calls) {
-      if (links.path) orders.set(links.path.split('/').at(-1)!, links.order);
-    }
-    const ordered = [...orders].sort(([, a], [, b]) => compareTreeOrder(a, b));
-    for (let i = 1; i < ordered.length; i++)
-      expect(compareTreeOrder(ordered[i - 1]![1], ordered[i]![1])).toBeLessThan(0);
-    expect(ordered.map(([name]) => name)).toEqual((physical ?? expected).split(' '));
+    expect(await namesInTreeOrder(source, glb)).toEqual((physical ?? expected).split(' '));
   }
 );

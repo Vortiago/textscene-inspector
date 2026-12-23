@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatAnimationPlayerProperties } from './propertyFormatter';
-import { SCENE_PATH, sectionsOf, sectionTitled, valueOf } from '../../testing/inspectedScene';
+import { SCENE_PATH, sectionsOf, valueOf } from '../../testing/inspectedScene';
 
 function sections(properties: Record<string, string> = {}) {
   return sectionsOf(formatAnimationPlayerProperties, 'AnimationPlayer', properties, {
@@ -39,8 +39,8 @@ describe('formatAnimationPlayerProperties', () => {
     ]);
   });
 
-  it('says no library is defined when the player holds none', async () => {
-    expect(sectionTitled(await sections(), 'Animation Libraries')?.items[0]?.value).toMatch(/no libraries/);
+  it('counts the libraries of the scene files alone, since an imported player holds the ones of its file', async () => {
+    expect(valueOf(await sections(), 'Count')).toBe('0 in the scene files');
   });
 
   it('names the process mode', async () => {

@@ -23,7 +23,9 @@ function surfaceCountOf(mesh: VariantValue, loaded: LoadedResource | null): numb
   return surfaces.type === T.ARRAY ? surfaces.elements.length : null;
 }
 
-async function surfaceCount({ stored, resource }: ListedReads): Promise<number | null> {
+async function surfaceCount(reads: ListedReads): Promise<number | null> {
+  const { stored, resource, texts, importedSurfaceCount } = reads;
+  if (importedSurfaceCount && texts.mesh === undefined) return importedSurfaceCount;
   const mesh: VariantValue = stored('mesh');
   return surfaceCountOf(
     mesh,

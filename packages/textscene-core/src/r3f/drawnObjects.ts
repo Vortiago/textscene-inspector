@@ -6,6 +6,7 @@
 
 import type * as THREE from 'three';
 import { trackTargetFinder } from './animation/trackTargets.js';
+import { glbRegistryOf } from './internal/glb-scene-root/glbRegistry.js';
 
 /** Live paths, where null asks for nothing. */
 export type Paths = readonly (string | null)[];
@@ -38,10 +39,11 @@ export function lookupDrawnObjects(
 ): DrawnObjects {
   if (previous !== null && holds(previous, registry.size, paths)) return previous;
   const find = trackTargetFinder(registry);
+  const glbs = glbRegistryOf(registry);
   const objects: (THREE.Object3D | null)[] = [];
   for (let i = 0; i < paths.length; i++) {
     const path = paths[i]!;
-    objects.push(path === null ? null : find(path));
+    objects.push(path === null ? null : (glbs.drawnObject(path, registry) ?? find(path)));
   }
   return { paths, registrySize: registry.size, objects };
 }

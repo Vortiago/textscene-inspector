@@ -45,7 +45,7 @@ describe('ViewportCameras', () => {
   it('throws for a path no camera of the tree holds', () => {
     const { cameras } = camerasOver([camera3D('A')]);
     expect(() => cameras.makeCurrent3D('Main/Missing')).toThrow(
-      'expected a camera inside the tree at Main/Missing, found none'
+      'expected a camera a view draws through at Main/Missing, found none'
     );
   });
 });

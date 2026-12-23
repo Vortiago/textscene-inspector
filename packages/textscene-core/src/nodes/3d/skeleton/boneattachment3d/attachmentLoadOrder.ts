@@ -1,5 +1,5 @@
 import { headingFile, headingLine } from '../../../../parser/overridePropertyWrites.js';
-import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
+import { headedLinkOf, type LiveLink, type LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { getAncestorPaths, relativeTo } from '../../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { OverridePhase } from '../../../../core/NodeRegistry.js';
@@ -41,6 +41,11 @@ const instancesOf = perObject((tree: LiveTree) =>
   })
 );
 
+/** The properties of the heading that adds `link`: for a node of a GLB, the heading of its instance. */
+function birthPropertiesOf(link: LiveLink, tree: LiveTree): Record<string, string> {
+  return link.raw.importedAs ? headedLinkOf(tree, link).step.node.rawProperties : link.raw.rawProperties;
+}
+
 export function attachmentLoad(link: LiveLink, tree: LiveTree, layer: OverridePhase) {
   const writer = layer.file && instancesOf(tree)(link).get(layer.file);
   const order = [...(writer?.order ?? []), layer.line ?? Infinity];
@@ -56,7 +61,7 @@ export function attachmentLoad(link: LiveLink, tree: LiveTree, layer: OverridePh
       if (root && relativeTo(root, target.path) === undefined) return false;
       if (relativeTo(target.path, link.path) !== undefined)
         return !layer.beforeParenting || target.path === link.path;
-      const raw = target.raw.rawProperties;
+      const raw = birthPropertiesOf(target, tree);
       const file = headingFile(raw);
       const birth = file && instancesOf(tree)(target).get(file);
       return compareLoadOrder([...(birth?.order ?? []), headingLine(raw)], order) <= 0;

@@ -9,7 +9,10 @@ import { AnimationClip, type KeyframeTrack, type Object3D } from 'three';
 import { declaredTracks, declaredPoses, type AfterMix } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
 import { godotNodeName } from '../../resources/formats/glb/godotNodes';
+import { scaleValues } from '../../resources/formats/glb/rootScale';
 import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
+import { declareRestingPose } from '../internal/glb-scene-root/glbNodeTransform';
+import { drawnFactorsOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits';
 
 /** A node name never holds a `.` (`godot/string/nodeName.ts`), so the first one ends the path. */
 export function splitTrackName(name: string): { path: string; property: string } {
@@ -85,7 +88,24 @@ export function trackTargetFinder(
  * dropped with a warning, so the rest of the clip still plays.
  */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
-  return bindTargets(clip, (path) => targets.get(path));
+  for (const target of targets.values()) if (glbRowOf(target)) declareRestingPose(target);
+  const bound = bindTargets(clip, (path) => targets.get(path));
+  for (const target of targets.values()) rescaleTracks(bound, target);
+  return bound;
+}
+
+/** Puts the keys a scene wrote for a GLB node in the units the importer's root scale leaves its object in. */
+function rescaleTracks(bound: AnimationClip, target: Object3D): void {
+  const row = glbRowOf(target);
+  if (!row) return;
+  const factors = drawnFactorsOf(row);
+  if (factors.position === 1 && factors.scale === 1) return;
+  for (const track of bound.tracks) {
+    const { path, property } = splitTrackName(track.name);
+    if (path !== target.uuid) continue;
+    if (property.startsWith('.position')) scaleValues(track, factors.position);
+    else if (property.startsWith('.scale')) scaleValues(track, factors.scale);
+  }
 }
 
 export type ImportedTransformTarget = Object3D | 'skip';

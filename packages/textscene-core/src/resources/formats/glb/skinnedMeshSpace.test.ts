@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   placedMeshFrame,
+  setPlacedMeshSpace,
   godotMatrixWorld,
   placeSkinnedMeshInSkeletonSpace,
   skeletonFrame,
+  updateAtPlacedNode,
+  updateInSkeletonSpace,
 } from './skinnedMeshSpace';
 import { markFrameGroup } from './godotNodes';
 
@@ -74,6 +77,60 @@ describe('placeSkinnedMeshInSkeletonSpace bind matrix', () => {
   });
 });
 
+describe('updateInSkeletonSpace', () => {
+  const composeAtX2 = function (this: THREE.Object3D) {
+    this.matrix.makeTranslation(2, 0, 0);
+  };
+
+  it('puts the composed transform below the skeleton frame', () => {
+    const { mesh, scene, frame } = skinnedMeshBesideBone();
+    mesh.updateMatrix = updateInSkeletonSpace(composeAtX2);
+    scene.updateMatrixWorld(true);
+    const node = frame.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(2, 0, 0));
+    expect(rounded(godotMatrixWorld(mesh, new THREE.Matrix4()))).toEqual(rounded(node));
+  });
+
+  it('keeps the composed transform of a mesh with no placement', () => {
+    const mesh = new THREE.Mesh();
+    mesh.updateMatrix = updateInSkeletonSpace(composeAtX2);
+    mesh.updateMatrix();
+    expect(mesh.matrix.elements[12]).toBe(2);
+  });
+
+  it('keeps the composed transform of a placed mesh that has no parent', () => {
+    const { mesh } = skinnedMeshBesideBone();
+    mesh.removeFromParent();
+    mesh.updateMatrix = updateInSkeletonSpace(composeAtX2);
+    mesh.updateMatrix();
+    expect(mesh.matrix.elements[12]).toBe(2);
+  });
+});
+
+describe('updateAtPlacedNode', () => {
+  it('stands a child at the node of the mesh', () => {
+    const { mesh, scene, frame } = skinnedMeshBesideBone();
+    const child = new THREE.Object3D();
+    child.updateMatrix = updateAtPlacedNode(mesh)!;
+    mesh.add(child);
+    scene.updateMatrixWorld(true);
+    expect(rounded(child.matrixWorld)).toEqual(rounded(frame.matrixWorld));
+  });
+
+  it('keeps the size of the child', () => {
+    const { mesh, scene } = skinnedMeshBesideBone();
+    const child = new THREE.Object3D();
+    child.scale.setScalar(0.5);
+    child.updateMatrix = updateAtPlacedNode(mesh)!;
+    mesh.add(child);
+    scene.updateMatrixWorld(true);
+    expect(child.matrixWorld.getMaxScaleOnAxis()).toBeCloseTo(0.5, 6);
+  });
+
+  it('gives nothing for a mesh with no placement', () => {
+    expect(updateAtPlacedNode(new THREE.Mesh())).toBeUndefined();
+  });
+});
+
 describe('godotMatrixWorld', () => {
   it('gives the world matrix of an object that is no skinned mesh below a Skeleton3D', () => {
     const object = new THREE.Object3D();
@@ -107,6 +164,46 @@ describe('placedMeshFrame', () => {
     mesh.bind(new THREE.Skeleton(), new THREE.Matrix4());
     placeSkinnedMeshInSkeletonSpace(mesh);
     expect(placedMeshFrame(mesh)).toBeUndefined();
+  });
+});
+
+describe('setPlacedMeshSpace', () => {
+  /** A placed mesh, 2 along x in its own transform, below an object at `spaceX`. */
+  function placedBelow(spaceX: number) {
+    const { mesh, scene } = skinnedMeshBesideBone();
+    mesh.position.x = 2;
+    const space = new THREE.Object3D();
+    space.position.x = spaceX;
+    scene.add(space);
+    space.add(mesh);
+    const nodeX = () => {
+      scene.updateMatrixWorld(true);
+      return godotMatrixWorld(mesh, new THREE.Matrix4()).elements[12]! - space.matrixWorld.elements[12]!;
+    };
+    return { mesh, space, nodeX };
+  }
+
+  it('measures the own transform of the mesh from the space', () => {
+    const { mesh, space, nodeX } = placedBelow(30);
+    setPlacedMeshSpace(mesh, space);
+    expect(nodeX()).toBeCloseTo(2, 6);
+  });
+
+  it('measures it from the skeleton frame again for null', () => {
+    const { mesh, space, nodeX } = placedBelow(30);
+    const fromFrame = nodeX();
+    setPlacedMeshSpace(mesh, space);
+    setPlacedMeshSpace(mesh, null);
+    expect(nodeX()).toBeCloseTo(fromFrame, 6);
+    expect(fromFrame).not.toBeCloseTo(2, 3);
+  });
+
+  it('changes nothing for a mesh with no placement', () => {
+    const mesh = new THREE.Mesh();
+    mesh.position.x = 2;
+    setPlacedMeshSpace(mesh, new THREE.Object3D());
+    mesh.updateMatrixWorld(true);
+    expect(godotMatrixWorld(mesh, new THREE.Matrix4()).elements[12]).toBe(2);
   });
 });
 

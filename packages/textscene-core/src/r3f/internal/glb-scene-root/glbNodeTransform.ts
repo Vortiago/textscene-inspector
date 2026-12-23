@@ -8,7 +8,8 @@ import {
 } from '../../nodeTransform';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import { vector3Scaled } from '../../../godot/math/vector';
-import { godotBoneRest } from '../../../resources/formats/glb/godotNodes';
+import { localParts } from '../../../resources/formats/glb/godotNodes';
+import { updateInSkeletonSpace } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { declaredPoses, publishDeclaredPose, type DeclaredPose } from '../../animation/declaredPose';
 
 /** The first object's basis carries the bake, so descendant offsets use unscaled units. */
@@ -23,7 +24,7 @@ export function bakedLocal(local: Transform3D, top: boolean, bake: number): Tran
   };
 }
 
-// Keep the updater a node owns before its first override. A skinned mesh needs it to stay in skeleton space.
+// Keep the updater a node owns before its first override: a skinned mesh's, which keeps it in skeleton space.
 const intrinsicUpdate = perObject((target: THREE.Object3D) =>
   Object.hasOwn(target, 'updateMatrix') ? target.updateMatrix : undefined
 );
@@ -38,35 +39,32 @@ export function glbPose(file: (target: THREE.Object3D) => void): DeclaredPose {
   };
 }
 
-const identity = glbPose((target) => writeDeclaredLocal(target, decomposeForR3F(undefined)));
+/** The pose `parts` gives an object while no relay supplies a local. */
+export const posedAt = (parts: NodeTransformParts): DeclaredPose =>
+  glbPose((target) => writeDeclaredLocal(target, parts));
 
-/** Restore content after a scene override. Leave an unchanged animation target alone. */
+/** Puts what a joint carries at the identity, since the joint takes the glTF transform of both. */
 export function resetBoneContent(target: THREE.Object3D): void {
-  if (declaredPoses.get(target)?.file !== identity)
-    publishDeclaredPose(target, identity, intrinsicUpdate(target));
+  writeNodeTransform(target, decomposeForR3F(undefined));
 }
 
-export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransformParts): void {
-  if (godotBoneRest(target))
-    publishDeclaredPose(
-      target,
-      glbPose((object) => writeDeclaredLocal(object, transform)),
-      intrinsicUpdate(target)
-    );
-  else writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
+/**
+ * @canonical Let a clip keep a GLB node that an edit gives another pose, called before the clip binds
+ */
+export function declareRestingPose(target: THREE.Object3D): void {
+  if (!declaredPoses.has(target)) writeNodeTransform(target, localParts(target));
+}
+
+/** A mixer that stops and a relay that lets go give `target` back to `parts`. */
+export function writeNodeTransform(target: THREE.Object3D, parts: NodeTransformParts): void {
+  publishDeclaredPose(target, posedAt(parts), intrinsicUpdate(target));
 }
 
 // A relay reuses its scratch object. Only a mounted target has an updater to restore.
 function writeDeclaredLocal(target: THREE.Object3D, transform: NodeTransformParts): void {
-  writeLocal(target, transform, declaredPoses.get(target)?.intrinsicUpdate);
-}
-
-function writeLocal(
-  target: THREE.Object3D,
-  transform: NodeTransformParts,
-  update?: THREE.Object3D['updateMatrix']
-): void {
+  const update = declaredPoses.get(target)?.intrinsicUpdate;
   applyPlacedParts(target, transform);
-  if (update && update !== THREE.Object3D.prototype.updateMatrix) target.updateMatrix = update;
+  if (update && update !== THREE.Object3D.prototype.updateMatrix)
+    target.updateMatrix = transform.updateMatrix ? updateInSkeletonSpace(transform.updateMatrix) : update;
   target.updateMatrix();
 }

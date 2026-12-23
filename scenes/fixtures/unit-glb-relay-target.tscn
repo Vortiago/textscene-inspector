@@ -1,0 +1,21 @@
+[gd_scene load_steps=2 format=3]
+
+; The one variable: a RemoteTransform3D names a mesh node inside an instanced GLB.
+; Component.relay-target.test.tsx checks it in "moves a GLB mesh node to its relay".
+; No other golden: glb-root-properties relays the root of a GLB and remote-transform-3d-instanced a node
+; of a .tscn instance, so no other captured scene relays a node that the import builds.
+; The figure stands right of the origin, unturned and at 0.8. Left of the origin, turned 45 degrees and at
+; half size, it is a node its relay did not move.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-rig.glb" id="1_rig"]
+
+[node name="GlbRelayTarget" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_rig")]
+
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 1.5, 0, 0)
+remote_path = NodePath("../Model/Rig/Torso")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

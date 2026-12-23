@@ -2,21 +2,22 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ragdollBytes } from '../../testing/ragdollDemo';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
+import { animatedGlb } from './testing/animatedGlb';
 import { nodesGlb } from './testing/nodesGlb';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
-  bakeBoneTables,
+  bakeImportedScene,
   bakedBoneScale,
   localParts,
   replaceGlbObject,
-  shareBoneTables,
+  shareImportedScene,
   importedBoneTables,
-  importedRigScene,
   godotBoneRest,
   godotFrames,
   godotNodeName,
   godotScene,
+  importedPlayerPath,
   godotNodePaths,
   godotJoint,
   isGodotSceneRoot,
@@ -161,23 +162,23 @@ describe('importedBoneTables', () => {
   });
 });
 
-describe('shareBoneTables', () => {
+describe('shareImportedScene', () => {
   it('shares a single imported table across consumer roots', async () => {
     const source = await createGLBMesh(RIG_GLB, NO_SIDECAR);
     const copy = source.clone();
-    shareBoneTables(source, copy);
+    shareImportedScene(source, copy);
     expect(importedBoneTables(copy)).toBe(importedBoneTables(source));
     expect(importedBoneTables(copy)?.get('Armature/Skeleton3D')?.[0]?.name).toBe('Hip');
   });
   it('ignores a source with no import data', () => {
     const clone = new THREE.Group();
-    shareBoneTables(new THREE.Group(), clone);
+    shareImportedScene(new THREE.Group(), clone);
     expect(importedBoneTables(clone)).toBeUndefined();
   });
   it('keeps a plain GLB without a table', async () => {
     const source = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
     const copy = source.clone();
-    shareBoneTables(source, copy);
+    shareImportedScene(source, copy);
     expect(importedBoneTables(copy)).toBeUndefined();
   });
 });
@@ -217,7 +218,7 @@ describe('separateSkeletonParent', () => {
   });
 });
 
-describe('bakeBoneTables and bakedBoneScale', () => {
+describe('bakeImportedScene and bakedBoneScale', () => {
   const load = () =>
     createGLBMesh(
       nodesGlb([{ name: 'Hip', translation: [2, 3, 4], scale: [1, 2, 3] }], { skins: [{ joints: [0] }] }),
@@ -228,7 +229,7 @@ describe('bakeBoneTables and bakedBoneScale', () => {
     const root = await load();
     const copy = cloneWithMaterials(root);
     const before = hip(copy);
-    bakeBoneTables(root, 2);
+    bakeImportedScene(root, 2);
     expect(bakedBoneScale(root)).toBe(2);
     expect(hip(root).position).toEqual({ x: 4, y: 6, z: 8 });
     expect(hip(root).rest).toEqual({ ...before.rest, origin: hip(root).position });
@@ -237,14 +238,14 @@ describe('bakeBoneTables and bakedBoneScale', () => {
   });
   it('keeps a missing table absent', () => {
     const root = new THREE.Group();
-    bakeBoneTables(root, 2);
+    bakeImportedScene(root, 2);
     expect(importedBoneTables(root)).toBeUndefined();
     expect(bakedBoneScale(root)).toBe(1);
   });
   it('preserves the table at unit scale', async () => {
     const root = await load();
     const before = hip(root);
-    bakeBoneTables(root, 1);
+    bakeImportedScene(root, 1);
     expect(hip(root)).toEqual(before);
     expect(bakedBoneScale(root)).toBe(1);
   });
@@ -275,29 +276,46 @@ describe('localParts', () => {
   });
 });
 
-describe('importedRigScene', () => {
-  it('keeps importer paths with no corresponding Three node', async () => {
+describe('godotScene', () => {
+  it('keeps a node with no corresponding Three node', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    expect(importedRigScene(root)?.map((node) => node.path)).toContain('Armature/Skeleton3D/Hip');
+    expect(godotScene(root).map((node) => node.path)).toContain('Armature/Skeleton3D/Hip');
   });
-  it('shares the imported hierarchy across a bake and clone', async () => {
+  it('shares the baked nodes with a clone', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    const before = importedRigScene(root);
-    bakeBoneTables(root, 2);
-    expect(importedRigScene(cloneWithMaterials(root))).toBe(before);
+    bakeImportedScene(root, 2);
+    expect(godotScene(cloneWithMaterials(root))).toBe(godotScene(root));
   });
-  it('retains the bake without projecting an unrigged GLB', async () => {
-    const root = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
-    bakeBoneTables(root, 2);
-    const copy = cloneWithMaterials(root);
-    expect(bakedBoneScale(copy)).toBe(2);
-    expect(importedBoneTables(copy)).toBeUndefined();
-    expect(importedRigScene(copy)).toBeUndefined();
+  it('scales each origin and no basis with the bake', async () => {
+    const root = await createGLBMesh(
+      nodesGlb([{ name: 'Box', translation: [1, 2, 3], scale: [4, 4, 4] }]),
+      NO_SIDECAR
+    );
+    bakeImportedScene(root, 2);
+    expect(godotScene(root)[0]!.transform).toMatchObject({
+      basis_x: { x: 4 },
+      origin: { x: 2, y: 4, z: 6 },
+    });
+    expect(bakedBoneScale(cloneWithMaterials(root))).toBe(2);
+    expect(importedBoneTables(root)).toBeUndefined();
+  });
+  it('is empty for an object that is no imported GLB', () => {
+    expect(godotScene(new THREE.Group())).toEqual([]);
   });
 });
 
-it('retains the importer order on a plain clone', async () => {
-  const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-  expect(godotScene(root.clone())).toEqual(importedRigScene(root));
-  expect(godotScene(new THREE.Group())).toEqual([]);
+describe('importedPlayerPath', () => {
+  const pathIn = async (glb: ArrayBuffer) => importedPlayerPath(await createGLBMesh(glb, NO_SIDECAR));
+
+  it('is the path of the AnimationPlayer the importer adds', async () => {
+    expect(await pathIn(animatedGlb(nodesGlb([{ name: 'A' }])))).toBe('AnimationPlayer');
+  });
+
+  it('takes the name Godot gives a second AnimationPlayer', async () => {
+    expect(await pathIn(animatedGlb(nodesGlb([{ name: 'AnimationPlayer' }])))).toBe('AnimationPlayer2');
+  });
+
+  it('is null for a GLB with no animation', async () => {
+    expect(await pathIn(nodesGlb([{ name: 'A' }]))).toBeNull();
+  });
 });

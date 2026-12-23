@@ -1,0 +1,50 @@
+[gd_scene load_steps=5 format=3]
+
+; The variables: a RemoteTransform3D and the Path3D of a CSGPolygon3D, each below a GLB node with an import pose.
+; remoteTransforms.test.ts checks the relay and csgPolygonPaths.test.ts checks the path.
+; No other golden: csg-polygon-path-instanced takes its path from a .tscn instance and glb-relay-target moves
+; the GLB node itself, so no other captured scene reads a global transform through an import pose.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-rig.glb" id="1_rig"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_target"]
+
+[sub_resource type="Curve3D" id="Curve3D_beam"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -4),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[node name="GlbImportPose" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1_rig")]
+
+[node name="Relay" type="RemoteTransform3D" parent="Model/Rig/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+remote_path = NodePath("../../../../Target")
+
+[node name="Beam" type="Path3D" parent="Model/Rig/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2, 0)
+curve = SubResource("Curve3D_beam")
+
+[node name="Target" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+mesh = SubResource("BoxMesh_target")
+
+[node name="Swept" type="CSGPolygon3D" parent="."]
+polygon = PackedVector2Array(-0.2, -0.2, -0.2, 0.2, 0.2, 0.2, 0.2, -0.2)
+mode = 2
+path_node = NodePath("../Model/Rig/Torso/Beam")
+path_interval_type = 0
+path_interval = 1.0
+path_simplify_angle = 0.0
+path_rotation = 0
+path_rotation_accurate = false
+path_local = false
+path_continuous_u = true
+path_u_distance = 1.0
+path_joined = false
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 3, 0)

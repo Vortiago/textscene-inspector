@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import * as logger from './logger.js';
 import { perObject } from './perObject.js';
 import { subscribeToNothing } from './subscribeToNothing.js';
-import type { TreeNode } from './treeNode.js';
+import type { TreeNode, TreePart } from './treeNode.js';
 
 /** The calls of an open scene that these hooks make, so this package imports no renderer. */
 export interface ReadableScene<N extends TreeNode = TreeNode> {
@@ -172,7 +172,13 @@ function logReadFailure(error: unknown): void {
 }
 
 function shapeOf(node: TreeNode | null): string {
-  return node ? `${node.path}:${node.type}(${node.getChildren().map(shapeOf).join(',')})` : '';
+  if (!node) return '';
+  const children = [...node.getChildren().map(shapeOf), ...node.getGlbParts().map(partShapeOf)];
+  return `${node.path}:${node.type}(${children.join(',')})`;
+}
+
+function partShapeOf({ name, parts }: TreePart): string {
+  return `${name}(${parts.map(partShapeOf).join(',')})`;
 }
 
 interface PendingRead {

@@ -5,6 +5,7 @@ import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { declaredPoses } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
+import { drawnLocalOf, nodeLocalOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits.js';
 import { splitTrackName } from './trackTargets.js';
 
 /** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
@@ -21,8 +22,13 @@ export function mixerRelayTargets() {
   let action: AnimationAction | undefined;
   let paths: ReadonlySet<string> | null = null;
   let selected = new Map<string, Target>();
-  const read = (target: Target | undefined, local: Transform3D, spatial = false) => {
+  const read = (target: Target | undefined, base: Transform3D, spatial?: boolean) => {
     if (!target?.sampled) return;
+    const row = glbRowOf(target.object);
+    if (!row) return readDrawn(target, base, spatial);
+    return nodeLocalOf(row, readDrawn(target, drawnLocalOf(row, base), spatial));
+  };
+  const readDrawn = (target: Target, local: Transform3D, spatial = false): Transform3D => {
     scratch ??= new Object3D();
     if (target.channels.positionOnly) {
       scratch.position.copy(local.origin);

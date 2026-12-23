@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types';
 import type { LiveNode } from '../../../resources/liveNode';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
-import { decomposeForR3F } from '../../nodeTransform';
 import { resetAuthoredBlendShapes, writeAuthoredBlendShape } from '../../animation/authoredBlendShapes';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import {
@@ -13,17 +12,16 @@ import {
   meshInstanceSurfaces,
   stampMeshInstanceLayers,
 } from '../../../resources/formats/glb/meshInstances';
+import { importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
 import { fileFloatArgument } from '../../../godot/variant/variantParser.js';
 import {
   BLEND_SHAPE_PROPERTY_PREFIX,
   renderedBlendShapeWeight,
 } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
-import { flattenGlbObjects, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
+import { flattenGlbObjects, GLB_ROOT_INDEX, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
 import type { GlbFrameSeats } from './glbFrameSeats';
 import { applyGlbFrameOverride, applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
-import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
-import { bakedLocal, writeNodeTransform } from './glbNodeTransform.js';
 import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 
@@ -76,6 +74,7 @@ export interface GlbAttachment {
   node: LiveNode;
   target: number;
   parentPath: string;
+  parentType: 'Node3D' | 'AnimationPlayer';
   host: THREE.Object3D;
 }
 
@@ -94,6 +93,8 @@ export function resolveGlbAttachments(
 ): { attached: GlbAttachment[]; rest: LiveNode[] } {
   const attached: GlbAttachment[] = [];
   const rest: LiveNode[] = [];
+  const root = entries[0]?.root;
+  const playerPath = root ? importedPlayerPath(root) : null;
   for (const node of nodes) {
     const path = glbAttachPath(node);
     const target = path === null ? null : findGlbTarget(entries, path);
@@ -102,29 +103,36 @@ export function resolveGlbAttachments(
         node,
         target: target.entry.index,
         parentPath: path!,
+        parentType: 'Node3D',
         host: target.host,
+      });
+    else if (path !== null && path === playerPath)
+      attached.push({
+        node,
+        target: GLB_ROOT_INDEX,
+        parentPath: path,
+        parentType: 'AnimationPlayer',
+        host: root!,
       });
     else rest.push(node);
   }
   return { attached, rest };
 }
 
-/**
- * {@link resolveGlbAttachments} for the scene tree, over the instancing node's `children`. A
- * property override is no node: Godot takes the existing node by name and adds none
- * (`packed_scene.cpp:280-283`), so it is in neither list.
- */
+// packed_scene.cpp:280-283
+/** {@link resolveGlbAttachments} over the instancing node's `children`, with the property overrides apart. */
 export function splitAttachedChildren(
   root: THREE.Object3D,
   children: readonly LiveNode[]
-): { attached: LiveNode[]; rest: LiveNode[] } {
+): { attached: LiveNode[]; rest: LiveNode[]; overrides: LiveNode[] } {
+  const overrides = children.filter((child) => child.overridesExistingNode);
   const nodes = children.filter((child) => !child.overridesExistingNode);
-  if (nodes.every(isApplicableGlbOverride)) return { attached: [], rest: nodes };
-  const entries = flattenGlbObjects(root);
-  const { attached, rest } = resolveGlbAttachments(entries, nodes);
+  if (nodes.every(isApplicableGlbOverride)) return { attached: [], rest: nodes, overrides };
+  const { attached, rest } = resolveGlbAttachments(flattenGlbObjects(root), nodes);
   return {
     attached: attached.map(({ node, parentPath }) => ({ ...node, glbTargetPath: parentPath })),
     rest,
+    overrides,
   };
 }
 
@@ -151,10 +159,7 @@ export function glbLightOverrides(
   return writes;
 }
 
-/**
- * Mutates `root`, a per-consumer clone, in place. Returns the names of the applied overrides, so
- * the caller does not render them again as empty sibling groups.
- */
+/** Lays the values of `overrides` over the clone `root`. `writeGlbTransforms` writes the transforms. */
 export function applyGlbNodeOverrides(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],
@@ -162,43 +167,34 @@ export function applyGlbNodeOverrides(
   rootProperties?: Readonly<Record<string, string>>,
   scene?: GlbFrameSeats,
   worldRoot: THREE.Object3D | null = null
-): Set<string> {
-  // A transform on a bone's content composes onto its pose, in either heading order.
+): void {
   applyGlbSkeletonOverrides(root, entries, overrides, scene, worldRoot);
   resetAuthoredBlendShapes(root);
   const rootMesh = rootProperties && blendShapeMeshInstance(root);
   if (rootProperties && rootMesh) writeBlendShapes(root, rootMesh, blendShapeWeights(rootProperties));
-  const applied = new Set<string>();
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
     const frame = findGlbFrame(entries, glbOverridePath(override));
-    const wroteTransform = frame
-      ? applyGlbFrameOverride(entries, frame, override)
-      : applyToNode(root, entries, override);
-    if (wroteTransform) applied.add(override.name);
+    if (frame) applyGlbFrameOverride(entries, frame, override);
+    else applyToNode(root, entries, override);
   }
-  return applied;
 }
 
-function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): boolean {
+function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], override: TscnNode): void {
   const layers = parseOptionalInt(override.rawProperties.layers, 'uint32');
   const visible = override.rawProperties.visible;
-  const transform = (override.properties as Node3DProperties).transform;
+  const movesNode = (override.properties as Node3DProperties).transform !== undefined;
   const weights = blendShapeWeights(override.rawProperties);
-  if (layers === undefined && visible === undefined && !transform && !weights) return false;
+  if (layers === undefined && visible === undefined && !movesNode && !weights) return;
 
+  // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
   const target = resolveGlbOverrideTarget(root, entries, override);
-  if (!target) return false;
+  if (!target) return;
 
   // An override node has no type, so `layers` lands in `rawProperties`.
   if (layers !== undefined) stampMeshInstanceLayers(target, layers);
   if (visible !== undefined) target.visible = boolSlotValue(visible) !== false;
   if (weights) writeBlendShapes(root, blendShapeMeshInstance(target), weights);
-  if (!transform) return false;
-
-  const bake = target === root ? 1 : bakedBoneScale(root);
-  writeNodeTransform(target, decomposeForR3F(bakedLocal(transform, !override.instanceSubPath, bake)));
-  return true;
 }
 
 type BlendShapeWeight = readonly [name: string, value: number];

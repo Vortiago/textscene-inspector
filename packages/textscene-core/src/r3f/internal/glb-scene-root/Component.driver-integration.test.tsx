@@ -12,6 +12,7 @@ import type { TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import {
@@ -34,6 +35,7 @@ function makeAnimatedGlb(): THREE.Object3D {
     new THREE.VectorKeyframeTrack('Scene.position', [0, 1], [0, 0, 0, 0, 0, 0]),
   ]);
   root.animations = [clip];
+  tagAsLoadedGlb(root);
   return root;
 }
 
@@ -86,7 +88,7 @@ describe('GLB driver — selection path through the real dispatcher', () => {
     await ReactThreeTestRenderer.act(async () => transport.setActivePath('Player'));
     expect(transport.hasPlayer).toBe(false);
 
-    // Select the synthesised AnimationPlayer row at its dispatcher-composed path.
+    // Select the imported AnimationPlayer row at its live path.
     await ReactThreeTestRenderer.act(async () => transport.setActivePath('Player/AnimationPlayer'));
 
     expect(transport.hasPlayer).toBe(true);

@@ -1,5 +1,11 @@
 import type { SceneGraph } from '../core/SceneGraph.js';
-import { nodeNotFound, SceneNodeHandle, type HandleHost, type NodeHandle } from './nodeHandle.js';
+import {
+  nodeNotFound,
+  SceneNodeHandle,
+  type GlbPart,
+  type HandleHost,
+  type NodeHandle,
+} from './nodeHandle.js';
 import {
   absolutePathOf,
   getNodeOrNull,
@@ -167,6 +173,10 @@ export class SceneNodes implements HandleHost {
     return (this.childNames(path) ?? [])
       .map((name) => `${path}/${name}`)
       .filter((child) => this.typeOf(child, tree) !== null);
+  }
+
+  glbParts(path: string): readonly GlbPart[] {
+    return this.nodeAt(path)?.glbParts() ?? [];
   }
 
   handleAt(path: string): NodeHandle {
@@ -488,6 +498,7 @@ function commandedHost(
     find: (from, path) => nodes.find(from, path),
     typeOf: (path) => nodes.typeOf(path),
     childPaths: (path) => nodes.childPaths(path),
+    glbParts: (path) => nodes.glbParts(path),
     handleAt: (path) => nodes.handleAt(path),
     get: (path, property) => nodes.get(path, property),
     set(path, property, value) {

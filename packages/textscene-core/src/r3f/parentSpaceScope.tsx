@@ -89,10 +89,13 @@ export function ParentSpaceScope({ node, children }: { node: TscnNode; children:
 export function AttachedToObject({
   target,
   scale = 1,
+  updateMatrix,
   children,
 }: {
   target: THREE.Object3D;
   scale?: number;
+  /** Set where the matrix of `target` is not that of its node. R3F keeps it, so it may not change. */
+  updateMatrix?: THREE.Object3D['updateMatrix'];
   children: ReactNode;
 }) {
   // Stable per target: R3F detaches and attaches again when the function changes.
@@ -104,7 +107,7 @@ export function AttachedToObject({
     [target]
   );
   return (
-    <object3D key={target.uuid} attach={attachToTarget} scale={scale}>
+    <object3D key={target.uuid} attach={attachToTarget} scale={scale} {...(updateMatrix && { updateMatrix })}>
       {children}
     </object3D>
   );

@@ -3,6 +3,7 @@
  * from two files (ADR-0013). Only the merge writes `scope`, so the parse tree the
  * linter reads never carries it.
  */
+import type { GltfSceneNodeKind } from '../godot/import/gltfImportScene.js';
 import type { SceneScope, TscnNode } from '../parser/types.js';
 import type { SceneTilePlacement } from './tileset/sceneTilePlacement.js';
 import type { Vector2 } from '../godot/math/vector.js';
@@ -69,6 +70,8 @@ export interface LiveNode extends TscnNode {
    */
   readonly reanchoredFrom?: LiveNode;
   readonly glbTargetPath?: string;
+  /** Set on a node the glTF importer builds: what the importer made it as. */
+  readonly importedAs?: GltfSceneNodeKind;
   /**
    * Set on a node a tile layer instantiates for a scene tile: the edited scene owns neither it nor
    * what it holds, so a click on it selects no node of its own.

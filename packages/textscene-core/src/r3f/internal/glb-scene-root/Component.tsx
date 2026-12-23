@@ -9,10 +9,10 @@ import { MissingResourcePlaceholder } from '../../components/MissingResourcePlac
 import { Node3D } from '../../../nodes/base/node3d/Component';
 import { useVisibilityParent } from '../../visibilityRange/VisibilityParentContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
-import { liveScenePassResults } from '../../liveScenePass';
+import { liveScenePassResults, useLiveScenePass } from '../../liveScenePass';
 import { useWorldRoot } from '../../parentSpaceScope';
 import { glbFrameSeats, type GlbFrameSeats } from './glbFrameSeats';
-import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
+import { importedBoneTables, importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../useLiveSceneTree';
 import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
@@ -22,10 +22,13 @@ import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
-import { poseTree } from './glbPoseTree';
 import { prepareGlbJoints } from './glbBonePoses';
 import { frameMembers } from './glbFrameOverrides';
+import { useCarriedGlbNodes } from './glbCarriedNodes';
 import { glbNodeLinks } from './glbNodeLinks';
+import { glbNodeMoves, NO_MOVES } from './glbNodeMoves';
+import { anchorTopLevelNodes, releaseTopLevelNodes } from './glbTopLevel';
+import { writeGlbTransforms } from './glbTransformWriter';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
@@ -35,7 +38,7 @@ import {
   hiddenGlbFramePaths,
   hiddenGlbObjects,
 } from './glbNodeOverrides';
-import { glbRows, flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
+import { glbRows, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import {
   usePlayerTransport,
   useIsActivePath,
@@ -84,15 +87,14 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
     const tree = liveTreeOf(roots, ctx);
     const seats = liveScenePassResults(glbFrameSeats, tree, snapshot).get(rootPath);
     if (!seats) return undefined;
-    const projected = poseTree(tree);
     const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
     const bindings = sceneAttachments(tree, snapshot);
     const rigs = new Map<string, PosedSkeleton>();
     const modified = new Set<string>();
     for (const path of joints.bySkeleton.keys()) {
-      const link = projected.at(pathUnder(rootPath, path));
+      const link = tree.at(pathUnder(rootPath, path));
       if (!link || !isSkeleton3D(link.step)) continue;
-      const rig = posedSkeletonOf(link, projected, patches, bindings);
+      const rig = posedSkeletonOf(link, tree, patches, bindings);
       rigs.set(link.path, rig);
       if (rig.hasModifiers) modified.add(link.path);
     }
@@ -136,12 +138,21 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   );
   const inputs = useLiveTreeSelection(select, samePoseInputs);
   const seats = inputs?.seats;
+  const moves = useLiveScenePass(glbNodeMoves, object ? root.path : null) ?? NO_MOVES;
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
   const prepared = useMemo(() => {
-    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot);
+    if (object) {
+      // The skeleton edits move a node only from its own place, so no node may stand in world space yet.
+      releaseTopLevelNodes(entries);
+      applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot);
+      anchorTopLevelNodes(entries, overrides, worldRoot);
+      writeGlbTransforms(entries, overrides, moves);
+    }
     if (!tables || root.path === null) return;
     return { joints: prepareGlbJoints(entries), path: root.path };
-  }, [object, overrides, entries, root.rawProperties, seats, worldRoot, tables, root.path]);
+  }, [object, overrides, entries, root.rawProperties, seats, moves, worldRoot, tables, root.path]);
+
+  useCarriedGlbNodes(entries, root.path, moves);
 
   const registryPoses = useAnimatedBonePoses();
   useLayoutEffect(() => {
@@ -189,9 +200,10 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     for (const { frame } of frames) if (frame.group) frame.group.visible = !hiddenByFrame.has(frame.group);
   }, [entries, frames, overrideHidden, overrideHiddenFrames, animatedVisible]);
 
-  // As in Godot, a GLB's clips live on an `AnimationPlayer` child that `glbSceneRootChildren`
-  // synthesises, so selecting that child, not the GLB root, activates the driver.
-  const animationPlayerPath = nodePath !== null ? pathUnder(nodePath, GLB_ANIMATION_PLAYER_NAME) : null;
+  // The imported AnimationPlayer holds the clips, so selecting it, not the GLB root, starts the driver.
+  const playerPath = object ? importedPlayerPath(object) : null;
+  const animationPlayerPath =
+    nodePath !== null && playerPath !== null ? pathUnder(nodePath, playerPath) : null;
   const transport = usePlayerTransport(animationPlayerPath);
   const isActive = useIsActivePath(animationPlayerPath);
 
@@ -237,8 +249,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     object: object ?? null,
     clips,
     bind,
-    // The synthesised AnimationPlayer path, not the GLB root, so an AnimationTree resolving
-    // `anim_player` here finds the object and its clips.
+    // Not the path of the GLB root: the `anim_player` of an AnimationTree names the imported player.
     nodePath: animationPlayerPath,
     isActive,
     durations,

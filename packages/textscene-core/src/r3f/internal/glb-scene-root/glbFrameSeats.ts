@@ -21,7 +21,8 @@ import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { liveScenePassResults, type LiveScenePass } from '../../liveScenePass';
 import { LiveTree } from '../../liveSceneTree';
 import { flattenGlbObjects } from './glbHierarchy';
-import { glbPoseNodes, poseTree } from './glbPoseTree';
+import { glbSceneRootChildren } from './importedNodes';
+import { splitAttachedChildren } from './glbNodeOverrides';
 
 interface RigPose {
   bones: readonly Bone[];
@@ -53,11 +54,10 @@ function readSeats(
   const bindings = sceneAttachments(tree, snapshot);
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const riders = liveScenePassResults(seatBoneAttachments, tree, snapshot);
-  const projected = poseTree(tree);
   const tables = indexGlbPaths(flattenGlbObjects(root));
   for (const frame of tables.frames.values()) {
     const key = pathUnder(path, frame.path);
-    const node = projected.at(key)?.step.node;
+    const node = tree.at(key)?.step.node;
     if (!node) continue;
     if (frame.kind === 'skeleton') {
       const rig = node.properties as Skeleton3DProperties;
@@ -88,9 +88,7 @@ const keepSeats = keptPerLivePath<GlbFrameSeats>(
 );
 export const glbFrameSeats: LiveScenePass<GlbFrameSeats> = (tree, snapshot) => {
   const results = new Map<string, GlbFrameSeats>();
-  const projected = poseTree(tree);
-  // Rebuilding a projected step replaces its node even when the instance and its pose are unchanged.
-  projected.fold<void, void>(undefined, ({ raw, step, path }, _, descend) => {
+  tree.fold<void, void>(undefined, ({ raw, step, path }, _, descend) => {
     const root = step.groups.find((group) => group.glb)?.glb;
     if (root && importedBoneTables(root))
       results.set(path, keepSeats(raw, path, readSeats(tree, snapshot, root, path)));
@@ -101,7 +99,7 @@ export const glbFrameSeats: LiveScenePass<GlbFrameSeats> = (tree, snapshot) => {
 
 // A detached clone has no instancing scene, so only paths within the GLB resolve.
 export function standaloneSeats(root: THREE.Object3D, overrides: readonly TscnNode[]) {
-  const children = glbPoseNodes(root, overrides);
+  const children = glbSceneRootChildren(root, splitAttachedChildren(root, overrides));
   const name = root.name || root.type;
   const tree = new LiveTree([{ type: 'Node3D', name, properties: {}, rawProperties: {}, children }], {
     sceneCache: NOTHING_CACHED,

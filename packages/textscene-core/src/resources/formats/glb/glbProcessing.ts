@@ -6,7 +6,7 @@ import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCas
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
 import { isMeshInstance, tagBlendShapeIndices, tagMeshInstances } from './meshInstances';
-import { isUnderGodotSkeleton, shareBoneTables, tagGodotNodes } from './godotNodes';
+import { isUnderGodotSkeleton, shareImportedScene, tagGodotNodes } from './godotNodes';
 import { groupFrames } from './frameGroups';
 import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
 import {
@@ -265,7 +265,7 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   // SkeletonUtils, not `clone(true)`: a plain clone leaves a SkinnedMesh bound to the
   // source bones, so animating one instance deforms the template and every other one.
   const cloned = skeletonClone(mesh);
-  shareBoneTables(mesh, cloned);
+  shareImportedScene(mesh, cloned);
 
   // Each instance owns its slots, and draws each one's import through its shared template.
   forEachSurfaceMaterial(cloned, (material, assign) => assign(cloneImportedMaterial(material)));

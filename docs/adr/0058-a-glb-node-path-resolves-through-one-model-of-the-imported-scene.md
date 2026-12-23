@@ -20,18 +20,25 @@ the importer's source (`gltf_document.cpp`). A loaded GLB carries those paths on
 every consumer finds an object by the whole path. A path that names no node logs one warning and
 binds nothing.
 
-- `gltfImportScene.godot.json` records the paths and bone lists from headless Godot imports.
-  A test compares the model with those records for every file, naming version and bone mode.
+- `gltfImportScene.godot.json` records the path, class, stored values and bone list of each node
+  from headless Godot imports. A test compares the model with those records for every file, naming version and bone mode.
   `measure.mjs` regenerates the records.
 - A Skeleton3D and a BoneAttachment3D are frame groups (`frameGroups.ts`), so a write to either node
   has an object to land on. Lookups see through the groups, so a relative path does not change.
 - A skinned mesh sits in skeleton space as in Godot (`skinnedMeshSpace.ts`). Ask `godotMatrixWorld`
   for the matrix of its node, never `matrixWorld`.
+- The live tree holds the imported nodes themselves (`importedNodes.ts`), each with the class, the
+  transform and the light or camera values the importer gives it. A pass and the scene API read them
+  as they read a node of a scene file. No second tree holds the import poses.
+- An override heading writes over the import values in heading order. A pass writes over both.
+- A **GLB part** is no node. The scene tree panel lists it below its node through `getGlbParts`.
+- `writeGlbTransforms` is the one writer of the local transform of a GLB object. It takes the relay,
+  else the last heading, else the import pose. So the pose comes back when a write goes away.
+- A `top_level` node of a GLB stands in a `SpaceAnchoredObject`, as a Node3D of a scene does.
 - An imported Skeleton3D uses the importer's bone order. The previewer applies the same setters
   as for a Skeleton3D in the scene. Each GLB instance gets its own local bone poses.
 - The attachment pass reads the imported frames at their Godot paths. It applies the same setters
   to an imported BoneAttachment3D as to a scene attachment, starting at its imported bone pose.
-  The display tree keeps its object paths.
 - The previewer warns once per skeleton for an ignored `motion_scale`.
 - Rejected: a fuzzy match that falls back when the exact path fails. It gives the wrong answer
   silently, and it needs a second model to explain a miss.

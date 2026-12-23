@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { collectLiveNodes } from './testing/liveTreeNodes';
+import { headedLinkOf, liveTreeOf } from './liveSceneTree';
 import { contextOver } from './liveSceneTree.testkit';
 import { makeNode } from '../parser/testing/parserKit';
 import type { TscnNode, TscnScene } from '../parser/types';
@@ -50,6 +51,27 @@ function pathsBelowRig(children: TscnNode[], keep: (node: TscnNode) => boolean):
 function pathsOfMarkers(children: TscnNode[]): string[] {
   return pathsBelowRig(children, (node) => node.type === 'Marker3D');
 }
+
+describe('headedLinkOf', () => {
+  const children = [typed('Marker', 'Skeleton/Torso')];
+  const tree = liveTreeOf(
+    [{ ...makeNode('Rig', 'Node', { instance: 'ExtResource("rig")' }), children }],
+    CTX
+  );
+  const headedAbove = (path: string) => headedLinkOf(tree, tree.at(path)!).path;
+
+  it('climbs from a node of the import to the GLB root', () => {
+    expect(headedAbove('Rig/Skeleton/Torso')).toBe('Rig');
+  });
+
+  it('stays at a node the scene adds below one of the import', () => {
+    expect(headedAbove('Rig/Skeleton/Torso/Marker')).toBe('Rig/Skeleton/Torso/Marker');
+  });
+
+  it('stays at the GLB root', () => {
+    expect(headedAbove('Rig')).toBe('Rig');
+  });
+});
 
 describe('an instanced GLB, in the live tree', () => {
   it('lists its objects, its AnimationPlayer and an attached node below the instancing node', () => {

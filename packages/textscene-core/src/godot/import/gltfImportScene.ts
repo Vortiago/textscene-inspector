@@ -4,7 +4,9 @@
  * node path into an instanced glTF names these nodes, among them the Skeleton3D and BoneAttachment3D.
  */
 
+import { identityTransform3D, type Transform3D } from '../math/transform3d.js';
 import { serialChildName } from '../string/nodeName.js';
+import type { GltfNodeContent } from './gltfNodeContent.js';
 
 /** A glTF node as the scene builder reads it. -1 means none. */
 export interface GltfSceneSourceNode {
@@ -14,10 +16,13 @@ export interface GltfSceneSourceNode {
   readonly parent: number;
   /** Set for each skin joint and each node a skeleton absorbs. */
   readonly joint: boolean;
+  /** -1 also where the document has no such mesh. */
   readonly mesh: number;
   readonly skin: number;
-  readonly camera: number;
-  readonly light: number;
+  /** The camera or light of a node with no `mesh`. Null for none, and where the importer builds none. */
+  readonly content: GltfNodeContent | null;
+  readonly transform: Transform3D;
+  readonly isVisible: boolean;
 }
 
 export interface GltfSceneSource {
@@ -53,10 +58,22 @@ export interface GltfSceneNode {
   gltfNode: number;
   /** A Skeleton3D's bones, as glTF node indices. Absent on any other node. */
   bones?: readonly number[];
+  className: string;
+  /** The local transform. Null for a BoneAttachment3D, which its bone poses, and an AnimationPlayer. */
+  transform: Transform3D | null;
+  /** The other values that differ from the class defaults, each as the text a scene file stores. */
+  properties: Readonly<Record<string, string>>;
 }
 
 const ANIMATION_PLAYER_NAME = 'AnimationPlayer';
 const SKELETON_NAME = 'Skeleton3D';
+
+const KIND_CLASSES: Readonly<Record<GltfSceneNodeKind, string>> = {
+  node: 'Node3D',
+  skeleton: 'Skeleton3D',
+  boneAttachment: 'BoneAttachment3D',
+  animationPlayer: 'AnimationPlayer',
+};
 
 interface SceneNode {
   name: string;
@@ -66,6 +83,9 @@ interface SceneNode {
   isMeshInstance: boolean;
   /** The bones of a Skeleton3D. */
   bones?: readonly number[];
+  className: string;
+  transform: Transform3D | null;
+  properties: Readonly<Record<string, string>>;
   parent: SceneNode | null;
   /** In the order Godot lists them. A Set removes a moved child without a scan of its siblings. */
   readonly children: Set<SceneNode>;
@@ -73,13 +93,23 @@ interface SceneNode {
   readonly childNames: Set<string>;
 }
 
-function sceneNode(
-  name: string,
-  kind: GltfSceneNodeKind,
-  gltfNode: number,
-  isMeshInstance = false
-): SceneNode {
-  return { name, kind, gltfNode, isMeshInstance, parent: null, children: new Set(), childNames: new Set() };
+function sceneNode(name: string, kind: GltfSceneNodeKind, gltfNode: number): SceneNode {
+  return {
+    name,
+    kind,
+    gltfNode,
+    isMeshInstance: false,
+    className: KIND_CLASSES[kind],
+    transform: kind === 'node' || kind === 'skeleton' ? identityTransform3D() : null,
+    properties: {},
+    parent: null,
+    children: new Set(),
+    childNames: new Set(),
+  };
+}
+
+function setVisible(node: SceneNode, { isVisible }: GltfSceneSourceNode): void {
+  if (!isVisible) node.properties = { ...node.properties, visible: 'false' };
 }
 
 /** `Node::add_child(child, true)`: a taken name takes a number (`node.cpp:1593-1640`). */
@@ -150,16 +180,18 @@ class SceneBuilder {
   }
 
   private meshInstance(index: number): SceneNode {
-    const node = sceneNode('', 'node', index, true);
+    const node = this.spatial(index);
+    node.isMeshInstance = true;
+    node.className = 'MeshInstance3D';
     this.meshInstances.set(index, node);
     return node;
   }
 
   /** The node `_generate_scene_node` builds for a glTF node that holds a mesh, a camera or a light. */
   private contentNode(index: number): SceneNode | null {
-    const { mesh, camera, light } = this.source.nodes[index]!;
+    const { mesh, content } = this.source.nodes[index]!;
     if (mesh >= 0) return this.meshInstance(index);
-    return camera >= 0 || light >= 0 ? this.spatial(index) : null;
+    return content && Object.assign(this.spatial(index), content);
   }
 
   /** `_does_skinned_mesh_require_placeholder_node` (`gltf_document.cpp:4488-4508`). */
@@ -201,6 +233,8 @@ class SceneBuilder {
       current.gltfNode = index;
     }
     if (parent) addChild(parent, current);
+    current.transform = gltf.transform;
+    setVisible(current, gltf);
     root ??= current;
     this.sceneNodes.set(index, current);
     for (const child of gltf.children) this.generate(child, current, root);
@@ -248,6 +282,7 @@ class SceneBuilder {
       if (holder.kind === 'skeleton')
         holder = this.boneAttachment(skeleton, boneIndex, this.source.nodes[boneIndex]!.name);
       current ??= this.spatial(index);
+      if (!gltf.joint) current.transform = gltf.transform;
       current.name = gltf.name;
       addChild(holder, current);
     } else {
@@ -290,7 +325,11 @@ class SceneBuilder {
       current = this.contentNode(index) ?? this.spatial(index);
     }
     current.name = gltf.name;
-    if (root) addChild(holder!, current);
+    setVisible(current, gltf);
+    if (root) {
+      addChild(holder!, current);
+      current.transform = gltf.transform;
+    }
     this.sceneNodes.set(index, current);
     for (const child of gltf.children) this.generateCompat(child, current, root ?? current);
   }
@@ -308,8 +347,8 @@ class SceneBuilder {
       }
     }
     let current = skeleton;
-    if (gltf.mesh >= 0 || gltf.camera >= 0 || gltf.light >= 0) {
-      const content = this.contentNode(index)!;
+    const content = this.contentNode(index);
+    if (content) {
       content.name = gltf.name;
       const isSkinned = gltf.skin >= 0 && gltf.mesh >= 0;
       // A skinned mesh sits straight under the Skeleton3D, anything else in a BoneAttachment3D.
@@ -329,9 +368,11 @@ class SceneBuilder {
       if (skin < 0 || mesh < 0) return;
       const instance = this.meshInstances.get(index);
       const skeleton = this.skeletons[skinSkeletons[skin] ?? -1];
-      if (!instance?.parent || !skeleton?.parent) return;
+      if (!instance?.parent || !skeleton) return;
       removeFromParent(instance);
       addChild(skeleton, instance);
+      instance.transform = identityTransform3D();
+      instance.properties = { ...instance.properties, skeleton: 'NodePath("..")' };
     });
   }
 }
@@ -344,6 +385,9 @@ function flatten(node: SceneNode, parentPath: string, into: GltfSceneNode[]): Gl
       kind: child.kind,
       gltfNode: child.gltfNode,
       ...(child.bones && { bones: child.bones }),
+      className: child.className,
+      transform: child.transform,
+      properties: child.properties,
     });
     flatten(child, path, into);
   }
