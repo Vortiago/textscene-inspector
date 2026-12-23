@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  CAPTURE_CONVERGING_FRAMES,
   createViewStatusStore,
   whenSettledOn,
   type DrawnFrame,
@@ -12,6 +11,8 @@ import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
 import { projectBootSplash } from '../../parser/projectBootSplash';
 
+/** One step, then one frame for each of Godot's 16 jitters. */
+const STILL_FOG_FRAMES = 17;
 const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
@@ -407,7 +408,7 @@ describe('the capture of a view', () => {
     const convergingFrame = { ...frameOf(1), isConverging: true };
     status.frameDrawn(convergingFrame);
     const image = status.captureImage();
-    for (let frame = 1; frame < CAPTURE_CONVERGING_FRAMES; frame++) status.frameDrawn(convergingFrame);
+    for (let frame = 1; frame < STILL_FOG_FRAMES; frame++) status.frameDrawn(convergingFrame);
     await Promise.resolve();
     expect(read).not.toHaveBeenCalled();
 
@@ -422,7 +423,7 @@ describe('the capture of a view', () => {
     const convergingFrame = { ...frameOf(1), isConverging: true };
     status.frameDrawn({ ...convergingFrame, isFullSize: false });
     void status.captureImage();
-    for (let frame = 0; frame < CAPTURE_CONVERGING_FRAMES; frame++)
+    for (let frame = 0; frame < STILL_FOG_FRAMES; frame++)
       status.frameDrawn({ ...convergingFrame, isFullSize: false });
 
     status.frameDrawn(convergingFrame);

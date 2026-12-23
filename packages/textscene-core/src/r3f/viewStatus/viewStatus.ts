@@ -12,7 +12,7 @@ import type { BootSplash } from '../../parser/projectBootSplash.js';
 import { createUndrawnNodes, type UndrawnNode, type UndrawnReason } from './undrawnNodes.js';
 
 /** The frames a still view's volumetric fog takes to converge: one step, then one for each jitter. */
-export const CAPTURE_CONVERGING_FRAMES = 1 + VOLUMETRIC_FOG_TEMPORAL_JITTERS.length;
+const CAPTURE_CONVERGING_FRAMES = 1 + VOLUMETRIC_FOG_TEMPORAL_JITTERS.length;
 
 export interface ViewSettled {
   /** Godot readies each script before the first frame (`node.cpp:273`), and this view runs none. */
