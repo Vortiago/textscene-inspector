@@ -12,7 +12,7 @@ printed order.
 
 The pre-push hook runs the tests beside each pushed file: `Name.test.ts` and `Name.*.test.ts`
 beside `Name.ts`, and each pushed test file. CI runs the whole suite, the builds and the packaging
-on each pull request and on `main`. To run every test that imports a file, run
+on each pull request that changes code and on `main`. To run every test that imports a file, run
 `pnpm exec vitest related --run <files>`.
 
 A push also runs each test that scans a whole tree when it changes or deletes a file in that tree.
@@ -77,7 +77,7 @@ whole repository.
 `HUSKY=0` skips every hook, and `HUSKY=0 pnpm install` installs none. The name stays because
 existing tools already set it. `git commit --no-verify` skips the pre-commit and commit-msg hooks.
 
-Skip a hook only for a work-in-progress commit on your own branch. CI still runs the full gate. Claude Code cannot use `--no-verify`:
+Skip a hook only for a work-in-progress commit on your own branch. CI still runs its checks. Claude Code cannot use `--no-verify`:
 `.claude/hooks/check-no-verify.mjs` blocks it.
 
 ## Change a hook

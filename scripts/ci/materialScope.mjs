@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { changedPathsOf } from './shaderScope.mjs';
+import { changedPathsOf } from './docScope.mjs';
 
 /** The generator, the sweep that records Godot's texts, its digests and the image that holds Godot. */
 const SWEEP_INPUTS =
