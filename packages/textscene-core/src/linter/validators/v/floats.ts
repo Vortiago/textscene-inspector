@@ -102,11 +102,7 @@ export const floatCombinators = {
     return floatCombinators.float(name, { ...opts, min: 0 });
   },
 
-  /**
-   * Float > 0 (strict), the shape of `ERR_FAIL_COND(p_x <= 0)`: an exclusive
-   * setter end at 0, never `Number.MIN_VALUE` in the `min` slot. Pass the hint's
-   * own floor as `min`, and the band between the two warns.
-   */
+  /** `ERR_FAIL_COND(p_x <= 0)`. A `min` is the hint's own floor, and a value between the two warns. */
   positiveFloat(name: string, message?: string, opts: Grounding & { min?: number } = {}): PropertyValidator {
     const enforcedMin = { at: 0, exclusive: true };
     // The setter's end merged into `opts`, so `endSeverity` derives the tier

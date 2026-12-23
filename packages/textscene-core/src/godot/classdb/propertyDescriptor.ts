@@ -1,12 +1,7 @@
 import { findInClassChain } from './classBaseTypes.js';
 import { findClassProperty, isUncatalogued, type ClassProperty } from './classProperty.js';
 import { CLASSDB_CAPTURE_VERSION } from './classProperties.generated.js';
-
-export interface SetterEnd {
-  readonly at: number;
-  /** `<=`, not `<`: the endpoint is refused too. */
-  readonly exclusive?: boolean;
-}
+import type { SetterEnd } from './setterEnd.js';
 
 /** No end: the setter refuses at the hint's ends. An end: its own limit, and the hint keeps warning. */
 export interface SetterFact {

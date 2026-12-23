@@ -10,7 +10,7 @@ import { storedFloat, type FloatWidth } from '../../../godot/variant/floatWidth.
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import type { Severity } from '../../types.js';
 import { propertyError } from '../propertyError.js';
-import { type EnforcedEnd } from '../commonValidators.js';
+import type { SetterEnd } from '../../../godot/classdb/setterEnd.js';
 import { valueCode } from './codes.js';
 
 /**
@@ -195,8 +195,8 @@ export function ground(
   bounds: {
     min?: number;
     max?: number;
-    enforcedMin?: EnforcedEnd;
-    enforcedMax?: EnforcedEnd;
+    enforcedMin?: SetterEnd;
+    enforcedMax?: SetterEnd;
     /**
      * Every value in range, where they are not the whole span between the ends.
      * A `PROPERTY_HINT_ENUM` whose labels carry `:value` suffixes can skip one,
@@ -278,6 +278,6 @@ export function endSeverity(opts: EndedGrounding, end: 'min' | 'max'): Severity 
 export type EndedGrounding = Grounding & {
   min?: number;
   max?: number;
-  enforcedMin?: EnforcedEnd;
-  enforcedMax?: EnforcedEnd;
+  enforcedMin?: SetterEnd;
+  enforcedMax?: SetterEnd;
 };

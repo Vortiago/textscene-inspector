@@ -55,7 +55,7 @@ function parseSimulation(properties: Record<string, string>, context: string): C
     emitting: boolOr(properties.emitting, true, at('emitting')),
     amount: parseParticleAmount(properties.amount, at('amount')),
     // `set_lifetime` refuses a lifetime that is not above zero (`cpu_particles_3d.cpp:92`).
-    lifetime: settableFloatOr(properties.lifetime, 1, { min: Number.MIN_VALUE }, at('lifetime')),
+    lifetime: settableFloatOr(properties.lifetime, 1, { min: { at: 0, exclusive: true } }, at('lifetime')),
     oneShot: boolOr(properties.one_shot, false, at('one_shot')),
     preprocess: floatOr(properties.preprocess, 0, at('preprocess')),
     explosiveness: realOr(properties.explosiveness, 0, at('explosiveness')),

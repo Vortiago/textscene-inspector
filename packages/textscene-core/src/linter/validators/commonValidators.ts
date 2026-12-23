@@ -8,6 +8,7 @@ import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from '../../godot
 import { parseGodotFloat } from '../../godot/variant/number.js';
 import { readIntSlot, slotWidth } from '../../godot/variant/intSlots.js';
 import { type IntWidth } from '../../godot/variant/intWidth.js';
+import { isPastEnd, type SetterEnd } from '../../godot/classdb/setterEnd.js';
 import { storedFloat, type FloatWidth } from '../../godot/variant/floatWidth.js';
 
 /**
@@ -76,8 +77,8 @@ export function createEnumValidator(
    * hints 0-3 and its `ERR_FAIL_COND` refuses only below -1, so -1 warns from
    * `min` instead of erroring.
    */
-  enforcedMin?: EnforcedEnd,
-  enforcedMax?: EnforcedEnd
+  enforcedMin?: SetterEnd,
+  enforcedMax?: SetterEnd
 ): PropertyValidator {
   const validator: PropertyValidator = (key, value, line) => {
     const read = readIntSlot(value, max);
@@ -121,18 +122,6 @@ export function createEnumValidator(
   return validator;
 }
 
-/**
- * The setter's own limit at one end, where it sits outside the hint's. Both
- * tiers are reachable: `AudioStreamPlayer.pitch_scale` is refused at `<= 0` and
- * hinted from 0.01, so 0.005 loads but warns.
- */
-export interface EnforcedEnd {
-  /** The limit itself. */
-  at: number;
-  /** `ERR_FAIL_COND(x <= at)` rather than `< at`: the endpoint is refused too. */
-  exclusive?: boolean;
-}
-
 /** What a numeric range validator checks, and how it reports each end. */
 interface NumericRangeSpec {
   propertyName: string;
@@ -152,9 +141,9 @@ interface NumericRangeSpec {
    * The setter's floor, below `min`. Anything under it errors whatever
    * `minSeverity` says, and the band up to `min` still reports at that tier.
    */
-  enforcedMin?: EnforcedEnd;
+  enforcedMin?: SetterEnd;
   /** The setter's ceiling, above `max`. */
-  enforcedMax?: EnforcedEnd;
+  enforcedMax?: SetterEnd;
   parseAsInt?: boolean;
   /** Replaces the derived text on the outer ends only. */
   message?: string;
@@ -173,7 +162,7 @@ interface NumericRangeSpec {
 }
 
 /** `must be greater than 3` / `must be at least 3`, per exclusivity. */
-function refusalMessage(propertyName: string, end: EnforcedEnd, side: 'min' | 'max', num: number): string {
+function refusalMessage(propertyName: string, end: SetterEnd, side: 'min' | 'max', num: number): string {
   const relation =
     side === 'min' ? (end.exclusive ? 'greater than' : 'at least') : end.exclusive ? 'less than' : 'at most';
   // Not "refuses the write": the enforced tier covers a setter that alters the
@@ -187,24 +176,17 @@ type Narrowing = (value: number) => number;
 
 const asRead: Narrowing = (value) => value;
 
-/**
- * The setter's refusal at one end, or `null` when the value clears it. The
- * comparison and its wording live together, since an exclusive polarity is
- * easy to get backwards at a max end.
- */
+/** The setter's refusal at one end, or `null` when the value clears it. */
 function enforcedEndRefusal(
   propertyName: string,
-  end: EnforcedEnd | undefined,
+  end: SetterEnd | undefined,
   side: 'min' | 'max',
   num: number,
   narrow: Narrowing = asRead,
   override?: string
 ): string | null {
   if (!end) return null;
-  const stored = narrow(num);
-  const at = narrow(end.at);
-  const isPast = side === 'min' ? stored < at : stored > at;
-  if (!isPast && !(end.exclusive && stored === at)) return null;
+  if (!isPastEnd(narrow(num), side, { ...end, at: narrow(end.at) })) return null;
   return override ?? refusalMessage(propertyName, end, side, num);
 }
 

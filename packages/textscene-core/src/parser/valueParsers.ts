@@ -8,6 +8,7 @@ import { warn } from '@textscene/utils/logger';
 // These wrap the canonical leaf scanners. One-off structured literals (StyleBox shapes)
 // stay in their slice.
 import { parseVector2, parseVector3 } from './vectors';
+import { isPastEnd, type SetterEnd } from '../godot/classdb/setterEnd.js';
 import { slotTupleRegex, allFinite } from '../godot/variant/number.js';
 import { slotComponents, slotFlags, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
 import { type IntWidth } from '../godot/variant/intWidth.js';
@@ -215,10 +216,10 @@ export function nonNegativeOr(value: string | undefined, fallback: number, conte
   return settableNonNegative(value, context) ?? fallback;
 }
 
-/** The inclusive range a setter accepts. No `max` means only the floor is guarded. */
+/** The range a setter accepts. A bare number is an inclusive end, and no `max` means only a floor. */
 export interface SetterRange {
-  min: number;
-  max?: number;
+  min: number | SetterEnd;
+  max?: number | SetterEnd;
 }
 
 /**
@@ -254,13 +255,17 @@ export function settableRealOr(
   return unlessRefused(realOr(value, fallback, context), fallback, range, context);
 }
 
+function setterEnd(end: number | SetterEnd): SetterEnd {
+  return typeof end === 'number' ? { at: end } : end;
+}
+
 function unlessRefused(
   value: number,
   fallback: number,
   { min, max = Infinity }: SetterRange,
   context: string
 ): number {
-  if (value >= min && value <= max) return value;
+  if (!isPastEnd(value, 'min', setterEnd(min)) && !isPastEnd(value, 'max', setterEnd(max))) return value;
   warn(`${context}: Godot's setter refuses ${value}, keeping the default ${fallback}`);
   return fallback;
 }

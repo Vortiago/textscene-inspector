@@ -28,7 +28,7 @@ export function parseCSGSphere3D(
     radius: settableRealOr(
       properties.radius,
       DEFAULTS.radius,
-      { min: Number.MIN_VALUE },
+      { min: { at: 0, exclusive: true } },
       'CSGSphere3D radius'
     ),
     radialSegments: flooredCount(

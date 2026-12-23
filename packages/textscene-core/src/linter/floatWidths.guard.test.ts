@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SetterEnd } from '../godot/classdb/setterEnd.js';
 import { propertyFloatWidth } from '../godot/classdb/propertyFloatWidth.js';
 import type { PropertyValidator } from './propertyValidator.js';
 import { everyValidator } from './testing/registryPopulation.js';
@@ -12,7 +13,7 @@ interface BoundEnd {
 
 function endsOf({ bounds }: PropertyValidator): BoundEnd[] {
   const { min, max, enforcedMin, enforcedMax } = bounds ?? {};
-  const setterEnd = (side: BoundEnd['side'], end?: { at: number; exclusive?: boolean }) =>
+  const setterEnd = (side: BoundEnd['side'], end?: SetterEnd) =>
     end === undefined ? [] : [{ side, at: end.at, exclusive: end.exclusive ?? false }];
   const hintEnd = (side: BoundEnd['side'], at?: number) =>
     setterEnd(side, at === undefined ? undefined : { at });

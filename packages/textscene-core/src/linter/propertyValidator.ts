@@ -3,6 +3,7 @@
  * writes one, while only the linter touches the registry, so the type has its
  * own file. `ValidatorRegistry.ts` re-exports it.
  */
+import type { SetterEnd } from '../godot/classdb/setterEnd.js';
 import type { FloatWidth } from '../godot/variant/floatWidth.js';
 import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { ParseError } from './types.js';
@@ -85,8 +86,8 @@ export type PropertyValidator = ((key: string, value: string, line: number) => P
     max?: number;
     // The setter's, further out and always an error, present only where they
     // differ: `pitch_scale` is refused at `<= 0` and hinted from 0.01.
-    enforcedMin?: { at: number; exclusive?: boolean };
-    enforcedMax?: { at: number; exclusive?: boolean };
+    enforcedMin?: SetterEnd;
+    enforcedMax?: SetterEnd;
   };
 };
 

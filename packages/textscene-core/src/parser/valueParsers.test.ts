@@ -322,7 +322,7 @@ describe('settableRealOr', () => {
     // 0.01 as a float is 0.00999999977, below the double 0.01 of `ERR_FAIL_COND(p < 0.01)`.
     expect(settableRealOr('0.01', 360, { min: 0.01, max: 360 }, 'spin')).toBe(360);
     expect(settableRealOr('360.00001', 90, { min: 0.01, max: 360 }, 'spin')).toBe(360);
-    expect(settableRealOr('1e-50', 0.5, { min: Number.MIN_VALUE }, 'radius')).toBe(0.5);
+    expect(settableRealOr('1e-50', 0.5, { min: { at: 0, exclusive: true } }, 'radius')).toBe(0.5);
   });
 
   it('stores a value in the range at single precision', () => {
@@ -336,6 +336,13 @@ describe('settableRealOr', () => {
 });
 
 describe('settableIntOr / settableFloatOr', () => {
+  it('refuses an exclusive endpoint, and takes the next number inside it', () => {
+    const range = { min: { at: 0, exclusive: true }, max: { at: 1, exclusive: true } };
+    expect(settableFloatOr('0', 0.5, range, 'lifetime')).toBe(0.5);
+    expect(settableFloatOr('1', 0.5, range, 'lifetime')).toBe(0.5);
+    expect(settableFloatOr('1e-300', 0.5, range, 'lifetime')).toBe(1e-300);
+  });
+
   it('reads a value inside the range, both ends included', () => {
     expect(settableIntOr('1', 32, { min: 1 }, 'rings')).toBe(1);
     expect(settableIntOr('16384', 64, { min: 1, max: 16384 }, 'width')).toBe(16384);

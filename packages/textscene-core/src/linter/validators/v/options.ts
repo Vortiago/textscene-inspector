@@ -3,7 +3,7 @@
  * {@link Grounding} that says which of them the engine actually enforces.
  */
 
-import type { EnforcedEnd } from '../commonValidators.js';
+import type { SetterEnd } from '../../../godot/classdb/setterEnd.js';
 import type { IntWidth } from '../../../godot/variant/intWidth.js';
 import type { FiniteGrounding, Grounding } from './grounding.js';
 
@@ -18,9 +18,9 @@ interface NumericBounds {
    * whatever tier `min` reports at, and the band between reports at `min`'s
    * tier. `min` stays the hint's number, which the hint-parity ledger compares.
    */
-  enforcedMin?: EnforcedEnd;
+  enforcedMin?: SetterEnd;
   /** The setter's own ceiling, where it sits above `max`. */
-  enforcedMax?: EnforcedEnd;
+  enforcedMax?: SetterEnd;
   /** Custom range message override (replaces the auto-derived "must be …" text). */
   message?: string;
 }
