@@ -345,8 +345,9 @@ against a frustum. A caster with `frustumCulled` off skips that test
 
 The atlas is one target, as three builds a shadow map: an RG colour attachment of two bytes
 that holds the depth again for the soft shadow, beside a 16-bit depth texture, so at 4096 it takes
-about 64 MiB. At the editor's largest size, 16384, it takes about 1 GiB. Godot's atlas takes half of
-each, since it stores 16-bit depth and nothing else (`rendering_server.cpp:3708`). A change in how many lights share the atlas
+about 64 MiB. At the editor's largest size, 16384, it takes about 1 GiB. Where the stored depth is
+read as a float, the colour takes four bytes, and the atlas takes 96 MiB and 1.5 GiB. Godot's atlas
+takes 32 MiB and 512 MiB, since it stores 16-bit depth and nothing else (`rendering_server.cpp:3708`). A change in how many lights share the atlas
 moves each light's share and keeps the atlas.
 
 ### Uniforms
