@@ -129,6 +129,12 @@ describe('subagentPrompt', () => {
     expect(prompt).toContain(`\`git show ${ref}:REVIEW.md\``);
   });
 
+  it('puts its own lines over the orders of the bar on the start of a comment and on which REVIEW.md to read', () => {
+    expect(prompt).toContain(
+      'Where the bar above says how to start a comment or which REVIEW.md to read, these lines win.'
+    );
+  });
+
   it('keeps a finding of the skill in a file of another group, which reads the whole change', () => {
     expect(prompt).toContain('Keep a finding in a file of another group too.');
   });

@@ -120,7 +120,7 @@ function readAnswers(branch) {
     .filter(({ files }) => unreviewedFiles(log, files).length > 0)
     .filter((group) => {
       const nextStep = logAnswer(branch, round.code, session, group);
-      if (nextStep) console.error(`\n${nextStep}, for ${groupPaths(group.files)}.`);
+      if (nextStep) console.error(`\nFor ${groupPaths(group.files)}: ${nextStep}`);
       return nextStep !== undefined;
     });
   if (failed.length > 0) process.exitCode = 1;
@@ -136,9 +136,10 @@ const { values } = parseArgs({
   },
 });
 if (values.prompts && values.answers) throw new Error('expected --prompts or --answers, got both');
-if (values.answers && (values.base || values['trust-branch'])) {
+const unreadByAnswers = ['base', 'trust-branch'].filter((flag) => values[flag] !== undefined);
+if (values.answers && unreadByAnswers.length > 0) {
   throw new Error(
-    'expected no --base or --trust-branch with --answers, which reads the base of its round and starts no session'
+    `expected no --base or --trust-branch with --answers, which reads the base of its round and starts no session, got --${unreadByAnswers.join(' --')}`
   );
 }
 if (!treeHolds('HEAD')) {
