@@ -1,5 +1,7 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { sampleSceneJobs } from '../../scene/jobStore';
+import { sampleSceneJobs, setJobRecorder, showWorkerJobs } from '../../scene/jobStore';
+import { manualClock } from '../frameProfile/frameProfile.testkit';
+import { JobRecorder } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
 import {
   servePageJobRecording,
@@ -25,6 +27,31 @@ function recording() {
 }
 
 describe('reading jobs between rendered frames', () => {
+  it('bounds a new snapshot by its request without retiming a previously published frame', async () => {
+    const { page, worker } = channelPair<JobRecordingProtocol>();
+    const { scene } = jobScene();
+    const writer = serveWorkerJobRecording(worker, async (task) => task?.());
+    writer.sceneOpened(scene);
+    const clock = manualClock();
+    // Page request and translated worker time from Chromium with reduced timer precision.
+    const request = 13861.5;
+    const recorder = new JobRecorder(scene.revision, { ...clock, timeOrigin: 1797986930194.3 });
+    setJobRecorder(scene, recorder);
+    const previous = recorder.snapshot(true);
+    showWorkerJobs(scene, previous);
+    clock.advance(13861.39990234375);
+    const { drop } = noiseSheet(recorder.view());
+    onTestFinished(drop);
+    const sample = () => page.request('sampleJobs', [1, true, request]);
+    const { trace } = await sample();
+    expect(trace?.endMs).toBe(request);
+    expect(trace?.jobs).toHaveLength(1);
+    expect(trace?.jobs[0]?.queuedMs).toBe(clock.now());
+    expect(previous).toMatchObject({ endMs: 0, jobs: [] });
+    clock.advance(2);
+    expect((await sample()).trace?.endMs).toBe(clock.now());
+  });
+
   it('waits for recording to start and sees jobs the worker has yet to publish', async () => {
     const { scene, drawn } = recording();
     await scene.recordJobs();

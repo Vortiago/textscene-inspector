@@ -1,12 +1,6 @@
 import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../../scene/openScene.js';
-import {
-  jobStoreOf,
-  registerJobReader,
-  sampleSceneJobs,
-  showWorkerJobs,
-  type JobSample,
-} from '../../scene/jobStore.js';
+import { jobStoreOf, registerJobReader, showWorkerJobs, type JobSample } from '../../scene/jobStore.js';
 import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
 import type { JobReport } from '../frameProfile/jobRecorder.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
@@ -29,7 +23,7 @@ export interface JobRecordingProtocol {
   };
   worker: {
     events: { jobs: WorkerJobsMessage };
-    serves: { sampleJobs(scene: number, events: boolean): Promise<JobSample> };
+    serves: { sampleJobs(scene: number, events: boolean, requestedMs: number): Promise<JobSample> };
   };
 }
 
@@ -55,7 +49,9 @@ export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>
       leave();
       shown = scene;
       const id = ++shownCount;
-      const remove = registerJobReader(scene, (events) => channel.request('sampleJobs', [id, events]));
+      const remove = registerJobReader(scene, (events) =>
+        channel.request('sampleJobs', [id, events, performance.now()])
+      );
       const store = jobStoreOf(scene);
       const send = (): void =>
         channel.send('recordJobs', {
@@ -95,10 +91,13 @@ export function serveWorkerJobRecording(
         .catch((error) => logger.warn('[RenderWorker] job recording failed', error));
     });
   });
-  channel.serve('sampleJobs', async (id, events) => {
+  channel.serve('sampleJobs', async (id, events, requestedMs) => {
     await inOrder();
     if (!scene || id !== opened) throw new Error('The rendered scene changed during job sampling');
-    return sampleSceneJobs(scene, events);
+    // The two clocks round separately. Only a new snapshot is known to follow the page's request.
+    const trace = jobStoreOf(scene).get()?.snapshot(events) ?? null;
+    if (trace) trace.endMs = Math.max(trace.endMs, requestedMs);
+    return { revision: trace?.revision ?? scene.revision(), trace };
   });
   return {
     sceneOpened(next) {

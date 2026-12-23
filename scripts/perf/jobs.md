@@ -484,6 +484,10 @@ Each detailed 2D upload must contain a distinct page call of the same size. Comp
 counts, bytes and time bounds where the calls could belong to more than one delivery.
 The page reads `atMs` just before copying the trace. Recorded work and the independent page
 probes must fit by that time. The snapshot's `endMs` can be slightly later.
+The browser rounds the page and render worker clocks separately. The worker takes
+a new snapshot after receiving the request, so its earliest possible end is the
+page's request time. This leaves previous recordings and job and upload times
+unchanged. The comparison rejects any saved snapshot ending before the request.
 Each web save must finish applying before the next save or the screenshot. Each saved image
 must also follow the result application, submissions and first draws attributed to its window.
 Keep the input JSON files with the comparison to inspect individual attempts and events.

@@ -698,6 +698,8 @@ describe('versioned job report comparison', () => {
     sample.atMs = 39.9;
     expect(() => compareReports([opening(mode), report])).toThrow(/recording 2.*frameMs/);
     sample.atMs = 49;
+    sample.trace.endMs = sample.atMs - 0.001;
+    expect(() => compareReports([opening(mode), report])).toThrow(/recording 2.*sample.trace.endMs/);
     sample.trace.endMs = 50.2;
     expect(compareReports([opening(mode), report]).pairs).toBe(1);
     const use = sample.trace.jobs[0].deliveries[0];
