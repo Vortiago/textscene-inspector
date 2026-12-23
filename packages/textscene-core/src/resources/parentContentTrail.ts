@@ -32,7 +32,7 @@ export function followedChild(hosted: LiveNode, follow: FollowTrail): FollowedCh
   return { child: reanchoredAt(hosted, walk.path), status: 'placed' };
 }
 
-/** `child` where its id trail into this instance ends, undefined with none (packed_scene.cpp:1960-1979). */
+/** `child` where its id trail into this instance ends, undefined with none. */
 export function enteredThroughBase(
   child: LiveNode,
   { followsTrailFallback, followTrail }: Pick<InstanceNames, 'followsTrailFallback' | 'followTrail'>
@@ -40,6 +40,7 @@ export function enteredThroughBase(
   const { parentTrailFallback, reanchoredFrom } = child;
   // A re-anchored child names the instance that held it first, not this one.
   if (!followsTrailFallback || !parentTrailFallback?.entersOwnInstance || reanchoredFrom) return undefined;
+  // packed_scene.cpp:1960-1979
   const walk = parentTrailFallback.contentTrail && followTrail(parentTrailFallback.contentTrail);
   if (walk?.status === 'pending') return { child, status: 'waiting' };
   return walk?.status === 'found' ? { child: reanchoredAt(child, walk.path), status: 'placed' } : undefined;

@@ -46,7 +46,7 @@ function trailSceneOf(scene: LoadedScene, scenes: SceneReads, baseChain: readonl
   const headings = sceneHeadings(scene.nodes);
   const lookup = (ref: string | undefined, chain: readonly string[] = []): SceneLookup => {
     const path = ref === undefined ? null : resolveInstancePath(ref, scene.externalResources ?? []);
-    // An import gives its nodes random ids, which only `.godot/imported/` holds (packed_scene.cpp:1097-1121).
+    // An import gives its nodes random ids, which only `.godot/imported/` holds.
     if (path === null || isGltfPath(path) || chain.includes(path)) return 'missing';
     const loaded = scenes.getCached(path);
     if (loaded === undefined) return 'pending';

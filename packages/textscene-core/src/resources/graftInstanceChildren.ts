@@ -171,7 +171,7 @@ class Graft {
     this.unseated.push({ ...stamped, instanceSubPath });
   }
 
-  /** A child whose `parent=` walk failed, so `parent_id_path=` is next (packed_scene.cpp:161-163). */
+  /** packed_scene.cpp:161-163 */
   private seatUnwalked(
     child: LiveNode,
     stamped: LiveNode,

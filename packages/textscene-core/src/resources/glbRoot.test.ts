@@ -58,6 +58,13 @@ describe('failedGlbRoot', () => {
     const root = synthesiseGLBScene(LAMP).nodes[0]!;
     expect(failedGlbRoot(root)).toBe(failedGlbRoot(root));
   });
+
+  it('keeps the children and the properties of the instance (edge case)', () => {
+    const host = hostWith({ rawProperties: { visible: 'false' } });
+    const failed = failedGlbRoot(glbRootAt(host, LAMP));
+    expect(failed).toMatchObject({ name: 'Lamp1', isFailedGlb: true, properties: { visible: false } });
+    expect(failed.children).toBe(host.children);
+  });
 });
 
 describe('synthesiseGLBScene', () => {

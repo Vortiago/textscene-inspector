@@ -56,7 +56,7 @@ export function layerRawOverride(
 }
 
 /**
- * `root` with each property layer of the instance node `host` on it (packed_scene.cpp:492,541).
+ * `root` with each property layer of the instance node `host` on it.
  * @param rehomed Each layer with its resource references as `root` resolves them.
  */
 export function layerInstanceHeading(
@@ -66,6 +66,7 @@ export function layerInstanceHeading(
 ): Layered {
   const { type } = root;
   let layered: Layered = root;
+  // packed_scene.cpp:492,541
   for (const [index, raw] of (host.instancePropertyLayers ?? [host.rawProperties]).entries()) {
     layered = layerRawOverride(host, { type, ...layered }, rehomed(raw), { beforeParenting: index === 0 });
   }

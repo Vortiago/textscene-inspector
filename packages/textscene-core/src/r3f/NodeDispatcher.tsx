@@ -416,7 +416,7 @@ function InstancedNode({ node, path }: DispatchedNodeProps): ReactNode {
       </InstanceOwnerProvider>
     );
   }
-  // Godot's editor makes a `MissingNode`, which holds the children of the host (packed_scene.cpp:267-269).
+  // packed_scene.cpp:267-269
   const isUnavailable = !loadPath || result.status === 'unavailable' || step.isRefusedInstance;
   return (
     <PlainNode node={held} path={path}>

@@ -196,7 +196,7 @@ export function gltfRefusalMessage(unsupported: readonly string[]): string {
  */
 const GLTF_EXTENSIONS = ['.glb', '.gltf'] as const;
 
-/** The class of the node a glTF's scene hangs from (`gltf_document.cpp:6885`). */
+/** gltf_document.cpp:6885 */
 export const GLTF_ROOT_CLASS = 'Node3D';
 
 /** Whether `path` names a file Godot's glTF importer reads, case-insensitive like the importer. */

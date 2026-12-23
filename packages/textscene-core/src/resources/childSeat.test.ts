@@ -20,6 +20,10 @@ describe('seatOf', () => {
   it('is the path below the instance and the name for a deeper child', () => {
     expect(seatOf(child('Lamp', 'Arm/Hand'))).toEqual(['Arm', 'Hand', 'Lamp']);
   });
+
+  it('drops the empty names of a doubled or a closing slash (edge case)', () => {
+    expect(seatOf(child('Lamp', 'Arm//Hand/'))).toEqual(['Arm', 'Hand', 'Lamp']);
+  });
 });
 
 describe('isDirectChild', () => {

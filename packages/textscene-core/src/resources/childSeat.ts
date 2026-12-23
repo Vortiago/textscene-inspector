@@ -8,11 +8,12 @@ export function seatOf(child: TscnNode): string[] {
 }
 
 /**
- * An override adds no node (packed_scene.cpp:280-283), and a deep child mounts below another node.
+ * An override adds no node, and a deep child mounts below another node.
  *
  * @canonical Whether a child an instance node holds is a node right below it
  */
 export function isDirectChild(child: TscnNode): boolean {
+  // packed_scene.cpp:280-283
   return !child.instanceSubPath && !child.overridesExistingNode;
 }
 
