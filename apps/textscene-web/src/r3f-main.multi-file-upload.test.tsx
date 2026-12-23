@@ -342,4 +342,13 @@ describe('a dropped file that the project names as its override file', () => {
     const addUploadedFile = await dropInApp([file, scene, project()]);
     await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://settings/game.txt', file));
   });
+
+  it('leaves the other files of the drop matched when the project file cannot be read', async () => {
+    const scene = new File([SCENE_WITH_TEXTURE], 'with-texture.tscn', { type: 'text/plain' });
+    const texture = new File(['bytes'], 'player.png', { type: 'image/png' });
+    const unreadable = project();
+    vi.spyOn(unreadable, 'text').mockRejectedValue(new DOMException('gone', 'NotReadableError'));
+    const addUploadedFile = await dropInApp([named(), scene, texture, unreadable]);
+    await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://textures/player.png', texture));
+  });
 });

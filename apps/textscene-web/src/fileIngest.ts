@@ -146,7 +146,17 @@ function settingsOfBatch(batch: readonly File[], held: SettingsFiles): SettingsF
   return {
     async tryLoad(path, type) {
       const file = fileNamedAs(path, batch);
-      return file ? file.text() : held.tryLoad(path, type);
+      return file ? settingsText(file) : held.tryLoad(path, type);
     },
   };
+}
+
+/** Null for a file the browser cannot read: a settings file is optional, and the other files still match. */
+async function settingsText(file: File): Promise<string | null> {
+  try {
+    return await file.text();
+  } catch (err) {
+    warn(`[MultiFileUpload] Could not read "${file.name}": ${String(err)}`);
+    return null;
+  }
 }
