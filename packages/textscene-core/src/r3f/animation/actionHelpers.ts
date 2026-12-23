@@ -124,11 +124,26 @@ export function switchLoopForward(
   if (isOnReturnPass(action)) restartAt(action, action.time);
 }
 
+/** The clip time an action drew, and whether the return pass of a ping-pong loop drew it. */
+export interface DrawnPlayhead {
+  time: number;
+  isOnReturnPass: boolean;
+}
+
+/**
+ * @canonical Write the clip time and the pass an animation action stands on into a playhead
+ * @perFrame
+ */
+export function notePlayhead(action: AnimationAction, drawn: DrawnPlayhead): void {
+  drawn.time = clipTimeOf(action);
+  drawn.isOnReturnPass = isOnReturnPass(action);
+}
+
 /**
  * Stands a started action on the clip time a view drew, on the pass it drew it on.
  * @perFrame
  */
-export function standAt(action: AnimationAction, drawn: { time: number; isOnReturnPass: boolean }): void {
+export function standAt(action: AnimationAction, drawn: Readonly<DrawnPlayhead>): void {
   if (!drawn.isOnReturnPass || action.loop !== LoopPingPong) {
     action.time = drawn.time;
     return;

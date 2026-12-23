@@ -5,6 +5,7 @@ import {
   clipTimeOf,
   isMovingBack,
   isOnReturnPass,
+  notePlayhead,
   standAt,
   startAction,
   seekAction,
@@ -315,6 +316,34 @@ describe('startBackwardPass', () => {
     const passes = passesOf(action);
     startBackwardPass(action);
     expect(passesOf(action)).toBe(passes);
+  });
+});
+
+describe('notePlayhead', () => {
+  /** A forward ping-pong of 1 s that has run `seconds`, and where it stands. */
+  function playheadAfter(seconds: number) {
+    const { action, mixer } = standBackward(THREE.LoopPingPong, ...LINE);
+    action.timeScale = 1;
+    action.time = 0;
+    mixer.update(seconds);
+    const drawn = { time: -1, isOnReturnPass: false };
+    notePlayhead(action, drawn);
+    return { action, drawn };
+  }
+
+  it('writes the clip time of a forward pass', () => {
+    expect(playheadAfter(0.3).drawn).toEqual({ time: expect.closeTo(0.3), isOnReturnPass: false });
+  });
+
+  it('writes the mirrored clip time of a return pass', () => {
+    expect(playheadAfter(1.2).drawn).toEqual({ time: expect.closeTo(0.8), isOnReturnPass: true });
+  });
+
+  it('overwrites a return pass that ended', () => {
+    const { action, drawn } = playheadAfter(1.2);
+    action.reset();
+    notePlayhead(action, drawn);
+    expect(drawn).toEqual({ time: 0, isOnReturnPass: false });
   });
 });
 

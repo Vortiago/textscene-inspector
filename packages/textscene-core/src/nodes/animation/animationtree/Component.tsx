@@ -27,10 +27,12 @@ import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import {
   clipTimeOf,
   isOnReturnPass,
+  notePlayhead,
   seekAction,
   standAt,
   startAction,
   switchLoopForward,
+  type DrawnPlayhead,
 } from '../../../r3f/animation/actionHelpers';
 import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
@@ -44,12 +46,6 @@ import { firstBy } from '@textscene/utils/byKey';
 /** @perFrame */
 function pauseAction(action: AnimationAction): void {
   action.paused = true;
-}
-
-/** The clip time an action drew, and the pass of a ping-pong loop it drew it on. */
-interface DrawnPlayhead {
-  time: number;
-  isOnReturnPass: boolean;
 }
 
 /**
@@ -91,8 +87,7 @@ function standWhereDrawn(
  */
 function noteDrawn(this: Map<string, DrawnPlayhead>, action: AnimationAction, clip: string): void {
   const playhead = this.get(clip) ?? { time: 0, isOnReturnPass: false };
-  playhead.time = clipTimeOf(action);
-  playhead.isOnReturnPass = isOnReturnPass(action);
+  notePlayhead(action, playhead);
   this.set(clip, playhead);
 }
 

@@ -14,13 +14,14 @@ import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
 import {
   clipTimeOf,
-  isOnReturnPass,
+  notePlayhead,
   seekAction,
   standAt,
   startAction,
   startBackwardPass,
   startForwardPass,
   switchLoopForward,
+  type DrawnPlayhead,
 } from './actionHelpers';
 
 export interface PlaybackLoopParams {
@@ -63,7 +64,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
-  const drawnRef = useRef({ time: 0, isOnReturnPass: false });
+  const drawnRef = useRef<DrawnPlayhead>({ time: 0, isOnReturnPass: false });
 
   /** Written only by the frame below: what the callbacks it hands to the mixer read. */
   const frameRef = useRef<{
@@ -167,7 +168,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         if (action) startBackwardPass(action);
         updateMixer(delta * Math.abs(speedScale), isPlayheadSet || clipChanged);
         if (action) {
-          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          notePlayhead(action, drawnRef.current);
           params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
         }
         break;
@@ -178,7 +179,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           const seekTime = carryDrawn && step.flushTime ? clipTimeOf(action) : transportTime;
           seekAction(action, seekTime, { timeScale });
           updateMixer(0, true);
-          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          notePlayhead(action, drawnRef.current);
         }
         break;
       }
