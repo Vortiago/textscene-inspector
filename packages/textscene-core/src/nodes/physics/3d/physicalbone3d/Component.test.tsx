@@ -143,9 +143,10 @@ joint_constraints/angular_limit_upper = 60`
     expect(vertex(before, 0)).not.toEqual(vertex(after, 0));
   });
   it('binds the first matching body even if the second owns the gizmo', async () => {
+    // The lower bone stands at the origin, so this body seats at its offset (1, 0, 0).
     const duplicate = nodeText('first', 'PhysicalBone3D', 'Skeleton/Simulator', {
       bone_name: '"lower"',
-      transform: 'Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)',
+      body_offset: 'Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)',
     });
     const cone = await points(fixture.replace('[node name="lower"', duplicate + '\n$&'));
     expectClose(vertex(cone, 81), [0.5, 0.25, -0.25]);

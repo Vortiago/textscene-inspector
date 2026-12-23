@@ -277,6 +277,8 @@ export interface PoseModifier {
   world?: ModifierWorld;
   /** A played edit returns true while it still needs time to reach a held pose. */
   play?: () => (poses: BonePoses, delta: number, world?: ModifierWorld) => boolean | void;
+  /** The edit reads the pose at its place in the pass and writes none, so it modifies no skeleton. */
+  readsOnly?: true;
 }
 
 /** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
@@ -302,8 +304,8 @@ export class BonePoses {
   /** A valid bone setter dirties the skeleton even when the component keeps its value. */
   didWrite = false;
   private readonly bones: Bone[];
-  /** Written only by `globals`; every setter and `reset` clear it. */
-  private cache: Transform3D[] | undefined;
+  /** Written by `globalPoses` and shared by `copy`. Every setter and `reset` clear it. */
+  private cache: readonly Transform3D[] | undefined;
   private retained?: Map<number, Transform3D>;
 
   constructor(
@@ -325,6 +327,8 @@ export class BonePoses {
   copy(): BonePoses {
     const copy = new BonePoses(this.bones, this.showRestOnly, this.rig, this.retained);
     copy.didWrite = this.didWrite;
+    // A write replaces the cache and never changes it, so the copy can read the same one.
+    copy.cache = this.cache;
     return copy;
   }
 
@@ -389,7 +393,7 @@ export class BonePoses {
 
   /** `Skeleton3D::get_bone_global_pose`: the parents' poses under this one, rests where a bone is not posed. */
   globalPose(index: number): Transform3D {
-    return this.globals()[index] ?? identityTransform3D();
+    return this.globalPoses()[index] ?? identityTransform3D();
   }
 
   /** `Skeleton3D::get_bone_pose_position`. */
@@ -480,7 +484,7 @@ export class BonePoses {
 
   /** The matrix of every bind: the global pose of its bone times its bind pose (`:398-403`). */
   bindMatrices(bindings: readonly SkinBinding[]): Transform3D[] {
-    const globals = this.globals();
+    const globals = this.globalPoses();
     return bindings.map(({ bone, pose }) => {
       const global = globals[bone];
       return global ? multiplyTransform3D(global, pose) : MESH_MISSING_BONE_BIND_MATRIX;
@@ -506,7 +510,8 @@ export class BonePoses {
     }
   }
 
-  private globals(): Transform3D[] {
+  /** Each bone's global pose. A write replaces the array and never changes it, so a reader may keep it. */
+  globalPoses(): readonly Transform3D[] {
     if (this.cache) return this.cache;
     const poses = this.bones.map(identityTransform3D);
     for (const index of this.rig.order) {

@@ -10,7 +10,7 @@ renders_as: nothing yet, Godot drives its ragdoll through the physics server, th
 
 # PhysicalBoneSimulator3D
 
-The ragdoll driver: it hands the `PhysicalBone3D` nodes beneath it to the physics server and writes their poses back onto a parent Skeleton3D each frame. Godot runs that loop, and the previewer does not simulate it (ADR-0045): the bones hold their rest pose.
+The simulator drives a ragdoll. It hands the `PhysicalBone3D` nodes beneath it to the physics server, and each frame it writes their poses back onto its parent Skeleton3D. Godot runs that loop, and the previewer does not simulate it (ADR-0045). The simulator still takes its place among the skeleton's modifiers. While it is `active`, each pass puts the first body on each bone back on its seat, on the pose at that place.
 
 ## Linting
 
@@ -24,4 +24,4 @@ Strict parsing format-checks the inherited set (2 inherited from SkeletonModifie
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 <!-- lint:end -->
 
-PhysicalBoneSimulator3D declares no validator of its own, and `index.ts` registers `parseNode3D` directly. A value strict rejects through the inherited set, such as an `influence` above 1, is dropped rather than substituted.
+PhysicalBoneSimulator3D declares no validator of its own, and `index.ts` registers the SkeletonModifier3D parse, which reads `active` and `influence`. The simulator writes no pose, so `influence` changes nothing.
