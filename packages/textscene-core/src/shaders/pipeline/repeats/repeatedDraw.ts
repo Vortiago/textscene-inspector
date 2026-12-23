@@ -53,9 +53,9 @@ interface InstancedFields {
 
 type Instanced = InstancedFields & THREE.BufferGeometry;
 
-/** The run a render draws now, and the fields of its source that are not on it: `swap` exchanges them. */
+/** The run of one draw, and the fields of its source that are not on it: `swap` exchanges them. */
 class RunPatch {
-  /** Null while the render draws no run. */
+  /** Null while the draw is of no run. */
   source: Instanced | null = null;
   private isInstancedBufferGeometry: boolean | undefined = undefined;
   private instanceCount: number | undefined = undefined;
@@ -96,7 +96,7 @@ class RunPatch {
 /** Written by each run's draw, and empty between frames. */
 const patches = new StatePerRender(() => new RunPatch());
 
-/** A render inside a run's draw finds the source as it is. */
+/** A render or a draw inside a run's draw finds the source as it is. */
 const RUN_SCOPE: DrawScope = {
   /** @perFrame */
   leaveDraw() {
@@ -126,12 +126,14 @@ export function drawRepeatsThroughSources(renderer: THREE.WebGLRenderer): void {
   renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
     const outer = startDrawnRun(geometry);
     const run = drawnNow;
+    RUN_SCOPE.leaveDraw();
     const patch = patches.now();
     if (run) patch.apply(run);
     try {
       draw(camera, scene, run?.source ?? geometry, material, object, group);
     } finally {
       if (run) patch.remove();
+      RUN_SCOPE.returnToDraw();
       endDrawnRun(outer);
     }
   };

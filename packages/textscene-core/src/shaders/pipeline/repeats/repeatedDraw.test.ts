@@ -101,6 +101,26 @@ function drawAround(run: RepeatedDraw, inside: (draw: (geometry: THREE.BufferGeo
   return fieldsAfter;
 }
 
+/** Draws `inside` directly from the draw of `run`. Returns the source's fields in each draw, inner first. */
+function drawWithDrawInside(run: RepeatedDraw, inside: THREE.BufferGeometry) {
+  const fields: ReturnType<typeof drawFieldsOf>[] = [];
+  let isInside = false;
+  const drawOf = (geometry: THREE.BufferGeometry) =>
+    renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Object3D(), null!);
+  const renderer = {
+    renderBufferDirect() {
+      if (!isInside) {
+        isInside = true;
+        drawOf(inside);
+      }
+      fields.push(drawFieldsOf(run.source));
+    },
+  } as unknown as THREE.WebGLRenderer;
+  drawRepeatsThroughSources(renderer);
+  drawOf(run.geometry);
+  return fields;
+}
+
 describe('drawRepeatsThroughSources', () => {
   it('draws a run through its source, instanced once for each member', () => {
     const source = new THREE.BoxGeometry();
@@ -167,6 +187,30 @@ describe('drawRepeatsThroughSources', () => {
 
     expect(inner.geometry.drawRange).toEqual({ start: 0, count: Infinity });
     expect(fieldsAfter).toEqual([true, 2, 6, 12]);
+  });
+
+  it('gives a draw of the source inside its draw the source as it is, and draws the run after it', () => {
+    const run = runOf(3);
+    run.geometry.setDrawRange(6, 12);
+
+    expect(drawWithDrawInside(run, run.source)).toEqual([
+      [false, undefined, 0, Infinity],
+      [true, 3, 6, 12],
+    ]);
+  });
+
+  it('keeps its own range around a draw of another run of the source inside its draw', () => {
+    const outer = runOf(3);
+    outer.geometry.setDrawRange(6, 12);
+    const inner = new RepeatedDraw(outer.source);
+    inner.start(new THREE.Object3D(), 0);
+    inner.geometry.setDrawRange(18, 3);
+
+    expect(drawWithDrawInside(outer, inner.geometry)).toEqual([
+      [true, 1, 18, 3],
+      [true, 3, 6, 12],
+    ]);
+    expect(drawFieldsOf(outer.source)).toEqual([false, undefined, 0, Infinity]);
   });
 
   it('makes the run the draw under way again after a draw inside it', () => {
