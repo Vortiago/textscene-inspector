@@ -395,10 +395,9 @@ describe('<LabelGlyphs>', () => {
       }
     });
 
-    it('counts a trailing newline as an empty final line, like Godot', async () => {
-      const plain = await render(labelProperties({ text: 'A' }));
-      const trailing = await render(labelProperties({ text: 'A\n' }));
-      expect(meshesOf(plain).length).toBe(1);
+    // text_server.cpp:1186
+    it('gives a trailing newline no line of its own', async () => {
+      const trailing = await render(labelProperties({ text: 'A\nB\n' }));
       expect(meshesOf(trailing).length).toBe(2);
     });
   });
