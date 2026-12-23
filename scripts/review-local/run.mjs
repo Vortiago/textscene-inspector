@@ -134,12 +134,12 @@ function logAnswer(branch, code, session, group) {
   return undefined;
 }
 
-/** An error keeps the answer of its group for the next run, and leaves the other groups to log. */
+/** An error of one group leaves the other groups to log. */
 function tryLogAnswer(branch, code, session, group) {
   try {
     return logAnswer(branch, code, session, group);
   } catch (error) {
-    return `Its answer waits for the next \`pnpm review:local --answers\`: ${error.message}`;
+    return `Fix this, and run \`pnpm review:local --answers\` again: ${error.message}`;
   }
 }
 
@@ -203,7 +203,7 @@ if (values.answers) {
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
   if (open.length === 0) {
-    // A plain run leaves the round alone, so its answers still wait for --answers.
+    // Only --prompts and --answers change a round.
     if (values.prompts) removeRound(branch);
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {
