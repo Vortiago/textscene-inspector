@@ -13,15 +13,15 @@ import {
   PROJECT_DEFAULT_VIEWPORT_WIDTH,
   PROJECT_DEFAULT_VIEWPORT_HEIGHT,
 } from '../../godot/project/project.js';
-import type { FileEventBus } from '../../resources/FileEventBus.js';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext.js';
 import {
+  followSettings,
   readGameSettings,
   readProjectSettings,
-  recordAsked,
   type SettingsFiles,
 } from '../../resources/projectSettingsFile.js';
 import { usePendingWhile } from '../../resources/usePendingWhile.js';
+import { useRunningGame } from '../runningGames.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
 
 export interface ProjectSettingsValue {
@@ -65,6 +65,7 @@ export function ProjectSettingsProvider({ children }: ProjectSettingsProviderPro
 export function GameSettingsProvider({ children }: ProjectSettingsProviderProps) {
   const project = useProjectSettings();
   const game = useSettingsRead(readGameSettings);
+  useRunningGame(useOptionalHierarchy()?.scene);
   const isSettled = project.isSettled && game.isSettled;
   // Counted, so the first frame shows no window that only the project file sets.
   usePendingWhile(!isSettled);
@@ -95,30 +96,6 @@ function useSettingsRead(read: (files: SettingsFiles) => Promise<ProjectSettings
   }, [loader, scene, read]);
 
   return { settings, isSettled };
-}
-
-/** Only the latest read lands, and none after the returned stop. The old settings stay until it does. */
-function followSettings(
-  bus: FileEventBus,
-  read: (files: SettingsFiles) => Promise<ProjectSettings | null>,
-  land: (settings: ProjectSettings | null) => void
-): () => void {
-  let latestRead = 0;
-  const { asked, files } = recordAsked(bus);
-  const readAgain = async (): Promise<void> => {
-    const thisRead = ++latestRead;
-    const settings = await read(files);
-    if (thisRead === latestRead) land(settings);
-  };
-  const onInvalidated = (path: string) => {
-    if (asked.has(path)) void readAgain();
-  };
-  void readAgain();
-  bus.on('invalidated', onInvalidated);
-  return () => {
-    latestRead++;
-    bus.off('invalidated', onInvalidated);
-  };
 }
 
 function useSettingsValue({ settings, isSettled }: SettingsRead): ProjectSettingsValue {

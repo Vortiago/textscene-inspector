@@ -20,8 +20,8 @@ async function loadCoreReader() {
   const server = await sourceServer();
   try {
     const { parseSettingsFile } = await server.ssrLoadModule(`${CORE}/parser/projectSettingsParser.ts`);
-    const { readGameWrites } = await server.ssrLoadModule(`${CORE}/resources/projectSettingsFile.ts`);
-    return { parseSettingsFile, readGameWrites };
+    const { readGameFiles } = await server.ssrLoadModule(`${CORE}/resources/projectSettingsFile.ts`);
+    return { parseSettingsFile, readGameFiles };
   } finally {
     await server.close();
   }
@@ -39,8 +39,9 @@ export async function projectWrites(root) {
 
 /** `projectWrites` and what the override files that a game loads write over them. */
 export async function gameWrites(root) {
-  const { readGameWrites } = await (coreReader ??= loadCoreReader());
-  return (await readGameWrites({ tryLoad: (path) => textAt(root, path) })) ?? projectWrites(root);
+  const { readGameFiles } = await (coreReader ??= loadCoreReader());
+  const loaded = await readGameFiles({ tryLoad: (path) => textAt(root, path) });
+  return loaded ? loaded.flatMap(({ writes }) => writes) : projectWrites(root);
 }
 
 async function textAt(root, resPath) {

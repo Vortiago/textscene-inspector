@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { projectSetting } from '../parser/projectSetting';
+import { FileEventBus } from './FileEventBus';
 import {
+  followSettings,
   overrideFilePaths,
+  readGameFiles,
   readGameSettings,
-  readGameWrites,
   readProjectSettings,
-  recordAsked,
+  settingsOver,
 } from './projectSettingsFile';
 
 const NAMED = 'config/project_settings_override';
@@ -194,17 +196,87 @@ describe('readGameSettings', () => {
   });
 });
 
-describe('readGameWrites', () => {
-  it('keeps each write of the project and of its override file, in load order', async () => {
-    const files = filesOf('[t]\na="1"\n', { 'override.cfg': '[t]\na=null\n' });
-    expect(await readGameWrites(files)).toEqual([
-      ['t/a', '1', '"1"'],
-      ['t/a', null, 'null'],
+describe('readGameFiles', () => {
+  it('gives each file the game loads with its writes, in load order, and none that is missing', async () => {
+    const files = filesOf('[t]\na="1"\n', {
+      'override.cfg': `[application]\n${NAMED}="sub/game.cfg"\n`,
+      'sub/game.cfg': '[t]\na=null\n',
+    });
+    expect(await readGameFiles(files)).toEqual([
+      { path: 'res://project.godot', writes: [['t/a', '1', '"1"']] },
+      {
+        path: 'res://override.cfg',
+        writes: [[`application/${NAMED}`, 'sub/game.cfg', '"sub/game.cfg"']],
+      },
+      { path: 'res://sub/game.cfg', writes: [['t/a', null, 'null']] },
     ]);
   });
 
   it('is null where no override file changes the project', async () => {
-    expect(await readGameWrites(filesOf('[t]\na=1\n'))).toBeNull();
+    expect(await readGameFiles(filesOf('[t]\na=1\n'))).toBeNull();
+  });
+});
+
+describe('settingsOver', () => {
+  it('lets a later file win, and erase', () => {
+    const settings = settingsOver([
+      {
+        path: 'res://project.godot',
+        writes: [
+          ['a', '1'],
+          ['b', '1'],
+          ['c', '1'],
+        ],
+      },
+      {
+        path: 'res://override.cfg',
+        writes: [
+          ['b', '2'],
+          ['c', null],
+        ],
+      },
+    ]);
+    expect(settings).toEqual({ a: '1', b: '2' });
+  });
+
+  it('is empty for no file', () => {
+    expect(settingsOver([])).toEqual({});
+  });
+});
+
+describe('followSettings', () => {
+  /** A bus over `files`, whose reads of the project land in `landed`. */
+  function follow(files: Record<string, string>) {
+    const bus = new FileEventBus({ loadResource: async (path) => files[path] ?? null });
+    const landed: (Record<string, string> | null)[] = [];
+    const stop = followSettings(bus, readGameSettings, (settings) => landed.push(settings));
+    return { bus, landed, stop };
+  }
+
+  it('reads again once a file it asked for arrives, and for no other file', async () => {
+    const files: Record<string, string> = { 'res://project.godot': '[t]\na=1\n' };
+    const { bus, landed } = follow(files);
+    await vi.waitFor(() => expect(landed).toEqual([null]));
+
+    files['res://override.cfg'] = '[t]\na=2\n';
+    bus.invalidate('res://icon.png');
+    bus.invalidate('res://override.cfg');
+    await vi.waitFor(() => expect(landed).toEqual([null, { 't/a': '2' }]));
+  });
+
+  it('lands only the latest of two reads', async () => {
+    const files: Record<string, string> = { 'res://project.godot': '', 'res://override.cfg': '[t]\na=1\n' };
+    const { bus, landed } = follow(files);
+    files['res://override.cfg'] = '[t]\na=2\n';
+    bus.invalidate('res://project.godot');
+    await vi.waitFor(() => expect(landed).toEqual([{ 't/a': '2' }]));
+  });
+
+  it('lands no read after the stop', async () => {
+    const { landed, stop } = follow({ 'res://project.godot': '', 'res://override.cfg': '[t]\na=1\n' });
+    stop();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(landed).toEqual([]);
   });
 });
 
@@ -224,15 +296,5 @@ describe('overrideFilePaths', () => {
     ['for a project that turns override files off', filesOf(`[application]\n${DISABLED}=true\n`)],
   ])('is empty %s', async (_, files) => {
     expect(await overrideFilePaths(files)).toEqual([]);
-  });
-});
-
-describe('recordAsked', () => {
-  it('reads through, and holds each path once, a missing file included', async () => {
-    const { asked, files } = recordAsked(projectOf({ 'res://a': 'text' }));
-    expect(asked).toEqual(new Set());
-    expect([await files.tryLoad('res://a'), await files.tryLoad('res://b')]).toEqual(['text', null]);
-    await files.tryLoad('res://a');
-    expect([...asked]).toEqual(['res://a', 'res://b']);
   });
 });

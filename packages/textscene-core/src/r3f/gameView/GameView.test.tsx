@@ -5,7 +5,8 @@ import { GameCanvasContents } from './GameView';
 import { ViewStatusProvider, useViewStatusStore } from '../viewStatus/ViewStatusContext';
 import type { ViewSettled } from '../viewStatus/viewStatus';
 import { TscnSceneProvider } from '../TscnSceneProvider';
-import { openScene } from '../../scene/openScene';
+import { openScene, type Scene } from '../../scene/openScene';
+import { variant } from '../../scene/variant';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { settleLoads } from '../testing/settleLoads';
 import { presentRootTarget } from './presentRootTarget';
@@ -38,10 +39,14 @@ function Host() {
 }
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
+const filesOf = (files: Record<string, string>): ResourceProvider => ({
+  loadResource: async (path) => files[path] ?? null,
+});
 
-async function mountGame(source: string, provider = NO_FILES) {
+const mountGame = (source: string, provider = NO_FILES) => mountGameOf(openScene({ source, provider }));
+
+async function mountGameOf(scene: Scene) {
   seen = null;
-  const scene = openScene({ source, provider });
   const renderer = await ReactThreeTestRenderer.create(
     <TscnSceneProvider scene={scene}>
       <ViewStatusProvider>
@@ -76,10 +81,31 @@ describe('GameCanvasContents', () => {
       'res://project.godot': '[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n',
       'res://override.cfg': '[display]\nwindow/size/viewport_height=200\n',
     };
-    const renderer = await mountGame(WITH_CAMERA, { loadResource: async (path) => files[path] ?? null });
+    const renderer = await mountGame(WITH_CAMERA, filesOf(files));
 
     const [, , window] = vi.mocked(presentRootTarget).mock.lastCall!;
     expect(window.size).toEqual({ x: 400, y: 200 });
     await renderer.unmount();
+  });
+
+  // Godot 4.6.3 names the theme of override.cfg in a game's error and prints (400, 200).
+  it('has the scene answer under the settings of the game, and of the project once it ends', async () => {
+    const provider = filesOf({
+      'res://project.godot':
+        '[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300\n[gui]\ntheme/custom="res://project.tres"\n',
+      'res://override.cfg':
+        '[display]\nwindow/size/viewport_height=200\n[gui]\ntheme/custom="res://override.tres"\n',
+    });
+    const scene = openScene({ source: EMPTY, provider });
+    const missing = () => scene.files().flatMap(({ path, state }) => (state === 'missing' ? [path] : []));
+    const windowSize = () => scene.getNode('/root').get('content_scale_size');
+
+    const renderer = await mountGameOf(scene);
+    await vi.waitFor(() => expect(missing()).toEqual(['res://override.tres']));
+    expect(await windowSize()).toEqual(variant('Vector2i(400, 200)'));
+
+    await renderer.unmount();
+    await vi.waitFor(() => expect(missing()).toEqual(['res://project.tres']));
+    expect(await windowSize()).toEqual(variant('Vector2i(400, 300)'));
   });
 });

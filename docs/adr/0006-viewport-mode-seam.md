@@ -48,7 +48,9 @@ component.
   reads that one intent: the view's `show` reads as the game draws, whatever the
   toolbar holds, and the dispatcher binds no pointer handler, so a click selects nothing.
 - The view reads the project's settings under its override files (`GameSettingsProvider`), as a game
-  does. The 3D and 2D modes read `project.godot` alone, as the editor does (`main.cpp:2056`).
+  does. The 3D and 2D modes read `project.godot` alone, as the editor does (`main.cpp:2056`). What the
+  scene answers (`files()` and the root window's `content_scale_size`) follows the game while such a
+  view shows it (`followSceneSettings`), also where a render worker draws that view.
 - Auto-select never picks In-game and never leaves it. In-game hides the gizmos and the navigation
   that a user needs to edit a new scene, so a user picks it by hand. The choice persists as the
   other modes do.
