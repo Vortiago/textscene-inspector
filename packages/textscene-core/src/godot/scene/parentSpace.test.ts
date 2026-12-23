@@ -24,7 +24,7 @@ describe('spaceFamilyOf', () => {
   });
 
   it('puts a class the catalog does not know in no family', () => {
-    expect(spaceFamilyOf('GLBSceneRoot')).toBeNull();
+    expect(spaceFamilyOf('GLBMesh')).toBeNull();
   });
 });
 

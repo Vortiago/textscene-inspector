@@ -1,36 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type { TscnNode, TscnScene } from '../../../parser/types';
+import type { TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { settleLoads } from '../../testing/settleLoads';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
-import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import '../../nodes/index';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://room.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
 const TRANSLATOR_LOAD_TIMEOUT_MS = 20_000;
 const ALBEDO = 'Color(0.5, 0.25, 0.125, 1)';
 
-const GLB_SCENE: TscnScene = {
-  ...INSTANTIABLE_SCENE,
-  nodes: [
-    {
-      rawProperties: {},
-      name: 'room',
-      type: GLB_SCENE_ROOT_TYPE,
-      children: [],
-      properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-    },
-  ],
-  externalResources: [],
-  internalResources: [],
-};
+const GLB_SCENE = synthesiseGLBScene(GLB_PATH);
 
 /** Seeds a glTF room of two meshes, `wall` and `floor`, that share one imported material. */
 function seedRoom(fake: ReturnType<typeof createFakeResourceLoader>, textured: boolean): void {

@@ -1,0 +1,19 @@
+[gd_scene load_steps=4 format=3]
+
+; A scene that inherits a GLB: its root instances the file. unit-glb-inherited.tscn instances this scene.
+; The root scales the model to 0.8 and moves it left. The red box hangs below the GLB's own Torso.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-rig.glb" id="1_rig"]
+
+[sub_resource type="StandardMaterial3D" id="Red"]
+albedo_color = Color(0.8, 0.1, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="RedBox"]
+material = SubResource("Red")
+
+[node name="InheritedGlb" instance=ExtResource("1_rig")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, -0.6, 0, 0)
+
+[node name="RedBox" type="MeshInstance3D" parent="Rig/Torso"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 0)
+mesh = SubResource("RedBox")

@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { GLBSceneRoot } from './Component';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { SelectionProvider, useSelection, type SelectionContextValue } from '../../contexts/SelectionContext';
 import { NodePathProvider } from '../../contexts/NodePathContext';
-import type { TscnNode } from '../../../parser/types';
 import { settleLoads } from '../../testing/settleLoads';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 /** body (Mesh), Armature (Group → hand Mesh). */
 function makeFakeGlb(): THREE.Object3D {
@@ -25,13 +24,7 @@ function makeFakeGlb(): THREE.Object3D {
   return root;
 }
 
-const NODE: TscnNode = {
-  rawProperties: {},
-  name: 'Glb',
-  type: GLB_SCENE_ROOT_TYPE,
-  children: [],
-  properties: { glbPath: 'res://x.glb' } as Record<string, unknown>,
-};
+const NODE = synthesiseGLBScene('res://x.glb').nodes[0]!;
 
 let captured: SelectionContextValue;
 function Probe() {

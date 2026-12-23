@@ -142,7 +142,12 @@ export interface RawNode {
    * names a heading of this file: where Godot seats the node should the content lack the path.
    * `contentTrail` holds the ids that continue inside that heading, where it is an instance.
    */
-  parentTrailFallback?: { readonly path: string; readonly contentTrail?: readonly number[] };
+  parentTrailFallback?: {
+    readonly path: string;
+    readonly contentTrail?: readonly number[];
+    /** Set where that heading is the instance this node is seated below. */
+    readonly entersOwnInstance?: true;
+  };
   /**
    * On a node whose `owner_uid_path=` enters an instance: the ids that continue in the scene the node
    * at `owner` holds. Where it is set, `owner` names the instance heading, not the owner itself.

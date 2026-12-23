@@ -28,8 +28,10 @@ export interface EscapedChild {
 }
 
 export interface LiveNode extends TscnNode {
-  /** The .tscn heading a further inherited scene can still override (packed_scene.cpp:227-231). */
-  readonly glbHost?: Pick<TscnNode, 'instance' | 'type' | 'properties'>;
+  /** The file whose objects this **GLB root** draws. `glbRoot.ts` writes it, and the merge carries it on. */
+  readonly glbPath?: string;
+  /** Whether the instance of the GLB failed to load, so this **GLB root** has none of its objects. */
+  readonly isFailedGlb?: true;
   // packed_scene.cpp:261-265,492,541
   readonly instancePropertyLayers?: readonly Record<string, string>[];
   /**
@@ -82,16 +84,6 @@ export interface LiveNode extends TscnNode {
   readonly placedPose?: Transform2DColumns;
   /** Set on a scene tile's merged Control root: the `map_to_local` its layer moves it by (`tile_map_layer.cpp:1636`). */
   readonly controlPositionShift?: Vector2;
-}
-
-/** @canonical The class a live node exposes to Godot casts, independent of its render component */
-export function liveClassOf(node: LiveNode): string {
-  return node.glbHost?.type ?? node.type;
-}
-
-/** @canonical The .tscn heading that supplies parent space and overrides for a collapsed GLB */
-export function instanceHeadingOf(node: LiveNode, children = node.children): LiveNode {
-  return node.glbHost ? { ...node, ...node.glbHost, glbHost: undefined, children } : node;
 }
 
 /** The host child `node` stands for: itself, or the child it is the re-anchored copy of. */

@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { Group } from 'three';
 import { TscnParser } from '../../../parser/TscnParser';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { contextOver, liveTreeOfText } from '../../../r3f/liveSceneTree.testkit';
 import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform';

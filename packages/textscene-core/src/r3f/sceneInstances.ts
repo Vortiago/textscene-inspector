@@ -3,13 +3,12 @@ import { isGltfPath } from '../godot/import/gltf.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
 import type { TscnExternalResource, TscnScene } from '../parser/types.js';
 import { SCENE_FILES } from '../resources/fileKinds.js';
-import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
 import { registerInstanceResource } from '../resources/registerInstanceResource.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
-import { perObject } from '@textscene/utils/perObject';
+import { scopeOf } from '../resources/liveNode.js';
 import { inheritsCanvasMaterial } from './canvasItemPass/canvasItemFields.js';
-import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
+import { liveTreeOf, type LiveLink, type LiveStep, type LiveTree } from './liveSceneTree.js';
 import { treeScenesOf } from './useLiveSceneTree.js';
 
 /** An instance ref, the files it resolves in, and the scene it names. */
@@ -19,60 +18,45 @@ interface InstanceRef {
   readonly path: string;
 }
 
-/** The scene the step's node instances: as authored, or, once merged, the one its sub-scene root inherits. */
-const instancedSceneOf = perObject(({ raw, step }: LiveLink): InstanceRef | null => {
-  const { externalResources } = step.scope;
-  if (!step.isMerged)
-    return step.instancePath ? { ref: raw.instance, externalResources, path: step.instancePath } : null;
-  const ref = step.node.glbHost?.instance ?? step.node.instance;
-  const path = ref && resolveInstancePath(ref, externalResources);
-  return path ? { ref, externalResources, path } : null;
-});
-
-/** The glTF the step's node instances, as authored or through the root of the sub-scene it instances. */
-export function instancedGltfOf(link: LiveLink): InstanceRef | null {
-  const instanced = instancedSceneOf(link);
-  return instanced && isGltfPath(instanced.path) ? instanced : null;
+/** The scene the node of `link` instances, as the scene that holds it writes the ref. */
+function instancedSceneOf({ raw, step, group }: LiveLink): InstanceRef | null {
+  if (!step.instancePath) return null;
+  const { externalResources } = scopeOf(raw, group.scope);
+  return { ref: raw.instance, externalResources, path: step.instancePath };
 }
 
-/** The scene `link` waits on, as Godot has no such node until it loads: a merged root waits on its glTF. */
+/** The scene that a merged root still inherits, as its base has not loaded or loads again. */
+function awaitedBaseOf({ node, scope: { externalResources } }: LiveStep): InstanceRef | null {
+  const path = node.instance && resolveInstancePath(node.instance, externalResources);
+  return path ? { ref: node.instance, externalResources, path } : null;
+}
+
+/** The scene `link` waits on. Godot has no such node until it and the glTF its root inherits load. */
 export function awaitedInstanceOf(link: LiveLink, loader: ResourceLoader): InstanceRef | null {
   const { step } = link;
   // A failed or refused instance is a node of its own, as the view draws it with the failed-load mark.
   if (step.isFailedInstance || step.isRefusedInstance) return null;
   if (step.groups.some((group) => group.glb !== undefined)) return null;
-  const instanced = step.isMerged ? instancedGltfOf(link) : instancedSceneOf(link);
-  return instanced && !(isGltfPath(instanced.path) && hasFailedGltf(loader, instanced.path))
-    ? instanced
-    : null;
+  const { glbPath, isFailedGlb } = step.node;
+  const awaitsGlb = glbPath !== undefined && !isFailedGlb && loader.getCached('glb', glbPath) !== null;
+  return step.isMerged && !awaitsGlb ? null : instancedSceneOf(link);
 }
 
-function hasFailedGltf(loader: ResourceLoader, path: string): boolean {
-  const scene = loader.getCached<TscnScene>('scene', path);
-  if (scene === null) return true;
-  const glbPath = scene ? loneGlbRootPath(scene.nodes) : undefined;
-  return glbPath !== undefined && loader.getCached('glb', glbPath) === null;
-}
-
-// Only a file never asked for: a request for a held one emits its answer again, which re-asks a reader.
-/** Asks for the scene at `path`, then for each scene its root inherits, as Godot loads a base first. */
+/** Asks for the scene at `path`, and for each scene its root inherits, as Godot loads a base first. */
 export function requestSceneChain(
   loader: ResourceLoader,
   { ref, externalResources, path }: InstanceRef
 ): void {
+  // The scene of a glTF says whether Godot loads the file, and holds none of its nodes.
+  if (isGltfPath(path)) requestGltf(loader, path);
   const scene = loader.getCached<TscnScene>('scene', path);
+  // A request for a held file emits its answer again, which re-asks each reader.
   if (scene === undefined) {
     if (ref) registerInstanceResource(loader, ref, externalResources);
     loader.request('scene', path);
     return;
   }
   if (!scene) return;
-  // A glTF's scene is one root that draws the file, whose nodes join the tree once the file loads.
-  const glbPath = loneGlbRootPath(scene.nodes);
-  if (glbPath) {
-    requestGltf(loader, glbPath);
-    return;
-  }
   const base = baseInstanceOf(scene, path);
   if (base) requestSceneChain(loader, base);
 }
@@ -111,8 +95,7 @@ export async function settledMaterialChildren(
     tree.fold<void, void>(
       undefined,
       (child, _, descend) => {
-        // A merged root may be awaiting an inherited scene again after its base file changes.
-        const instance = child.step.isMerged ? instancedSceneOf(child) : awaitedInstanceOf(child, loader);
+        const instance = child.step.isMerged ? awaitedBaseOf(child.step) : awaitedInstanceOf(child, loader);
         if (instance) {
           const raw = child.raw.rawProperties;
           if (family === 'canvas') {

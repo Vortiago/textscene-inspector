@@ -11,7 +11,7 @@ import { INSTANCE_PLACEHOLDER_TYPE } from '../godot/scene/packedScene.js';
  * draws nothing correctly, while an unimplemented type draws nothing as a gap.
  */
 export function rendersOwnVisual(type: string): 'draws' | 'transform-only' | 'not-implemented' {
-  // Synthetic GLB types render through the GLB path, not a registration.
+  // The row names below a GLB root (`GLBMesh`) have no registration: the GLB root draws those objects.
   if (type.startsWith('GLB')) return 'draws';
   // No slice registers it: `instance_placeholder=` builds an InstancePlaceholder
   // with no children that draws nothing until `create_instance`

@@ -5,10 +5,8 @@ import type { TscnScene } from '../parser/types.js';
 import { isGltfPath } from '../godot/import/gltf.js';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { RES_SCHEME } from '../resources/resPath.js';
-import {
-  resolveSceneResourcePaths,
-  synthesiseGLBScene,
-} from '../resources/processors/createSceneProcessor.js';
+import { synthesiseGLBScene } from '../resources/glbRoot.js';
+import { resolveSceneResourcePaths } from '../resources/processors/createSceneProcessor.js';
 
 export const DEFAULT_ROOT_SCENE_PATH = 'res://__inline__.tscn';
 
@@ -30,7 +28,7 @@ export function parseSceneSource(
 ): ParseResult {
   if (content === null) return { sceneGraph: null, error: null };
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
-  // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
+  // A .glb/.gltf is not TSCN text, so one GLB root stands in, whose component fetches the bytes.
   if (isGltfPath(rootScenePath)) {
     return { sceneGraph: graphOf(rootScenePath, synthesiseGLBScene(rootScenePath)), error: null };
   }

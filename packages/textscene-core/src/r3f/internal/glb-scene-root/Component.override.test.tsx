@@ -13,7 +13,6 @@ import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 
 // Register node-type components (Node3D / OmniLight3D / GLBSceneRoot / …).
@@ -22,6 +21,7 @@ import '../../nodes/index';
 import '../../../nodes/node/index';
 import '../../../nodes/base/node3d/index';
 import '../../../nodes/3d/lights/omnilight3d/index';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://assets/ceiling_lamp.glb';
 const LAMP_TSCN = 'res://assets/ceiling_lamp.tscn';
@@ -38,24 +38,6 @@ function makeFakeGlb(): THREE.Object3D {
   mesh.scale.set(SCALE, SCALE, SCALE);
   root.add(mesh);
   return root;
-}
-
-/** The synthesised single-node GLBSceneRoot scene createSceneProcessor produces for a .glb. */
-function makeSynthesisedGlbScene(): TscnScene {
-  return {
-    ...INSTANTIABLE_SCENE,
-    nodes: [
-      {
-        rawProperties: {},
-        name: 'ceiling_lamp',
-        type: GLB_SCENE_ROOT_TYPE,
-        children: [],
-        properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-      },
-    ],
-    externalResources: [],
-    internalResources: [],
-  };
 }
 
 /** ceiling_lamp.tscn: root instances the GLB, with a `plafoniera` transform override + OmniLight3D. */
@@ -118,7 +100,7 @@ describe('GLBSceneRoot — BUG 2 instance override onto GLB-internal node', () =
   it('zeroes the GLB plafoniera baked translation per the .tscn override', async () => {
     const fake = createFakeResourceLoader();
     fake.scenes.seed(LAMP_TSCN, makeCeilingLampScene());
-    fake.scenes.seed(GLB_PATH, makeSynthesisedGlbScene());
+    fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
     fake.glbMeshes.seed(GLB_PATH, makeFakeGlb());
 
     const renderer = await renderHallwayLamp(fake.loader);
@@ -147,7 +129,7 @@ describe('GLBSceneRoot — BUG 2 instance override onto GLB-internal node', () =
       internalResources: [],
     };
     fake.scenes.seed(LAMP_TSCN, noOverrideScene);
-    fake.scenes.seed(GLB_PATH, makeSynthesisedGlbScene());
+    fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
     fake.glbMeshes.seed(GLB_PATH, makeFakeGlb());
 
     const renderer = await renderHallwayLamp(fake.loader);
@@ -169,7 +151,7 @@ describe('GLBSceneRoot — BUG 2 instance override onto GLB-internal node', () =
     override.rawProperties = { visible: 'false' };
 
     fake.scenes.seed(LAMP_TSCN, hiddenScene);
-    fake.scenes.seed(GLB_PATH, makeSynthesisedGlbScene());
+    fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
     fake.glbMeshes.seed(GLB_PATH, makeFakeGlb());
 
     const renderer = await renderHallwayLamp(fake.loader);
