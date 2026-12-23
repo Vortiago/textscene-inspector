@@ -777,10 +777,12 @@ export class TscnParserCore {
         const scanState = scanValueChunk(property.value, INITIAL_SCAN_STATE);
         const awaitsValue = property.value === '';
         if (awaitsValue || isIncompleteState(scanState)) {
+          // The spaces before a newline inside a string belong to the string.
+          const firstLine = scanState.inString ? lines[fromLine]!.slice(valueColumn) : property.value;
           pendingMultiline = {
             key: property.key,
-            lines: awaitsValue ? [] : [property.value],
-            joinedLength: property.value.length,
+            lines: awaitsValue ? [] : [firstLine],
+            joinedLength: firstLine.length,
             skippedNewlines: [],
             startLine: lineNumber,
             startColumn: column + indent,
@@ -791,7 +793,7 @@ export class TscnParserCore {
             scanState,
           };
           if (scanState.inString && escapesItsNewline(content, lineStarts, i)) {
-            pendingMultiline.skippedNewlines.push(property.value.length);
+            pendingMultiline.skippedNewlines.push(firstLine.length);
             skippedLines++;
           }
         } else if (property.key === '') {
