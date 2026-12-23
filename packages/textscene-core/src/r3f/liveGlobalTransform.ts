@@ -31,15 +31,15 @@ export function liveGlobalTransform3D(
 
 /** The global transforms a scene pass reads more than once, each walked once over `placed`. */
 export interface PassGlobals {
-  /** The global transform at `path`, the identity for a node that is known to be no Node3D. */
+  /** The global transform at `path`, the identity for no node and for a node known to be no Node3D. */
   globalAt(path: string): Transform3D;
   inverseGlobalAt(path: string): Transform3D;
-  /** Reads `path` again after `placed` moved it. No node below it may have been read. */
+  /** Drops what was read at `path`, so the next read sees its move. Call before any read below `path`. */
   forget(path: string): void;
 }
 
 /**
- * A path keeps the global its first read gives, so `placed` must not move a path once read.
+ * A path keeps the global its first read gives, so `placed` must not move a read path before `forget`.
  * @canonical Global transforms a scene pass reads more than once
  */
 export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {

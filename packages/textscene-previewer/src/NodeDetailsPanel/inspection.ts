@@ -13,7 +13,7 @@ export interface Inspection {
   readonly sections: readonly PropertySection[];
   /** The scene the node instances, null for none. */
   readonly instancedScene: string | null;
-  /** Whether the node is a Camera3D that a view draws through. */
+  /** Whether the node is a Camera3D that a view can draw through. */
   readonly canPreview: boolean;
 }
 

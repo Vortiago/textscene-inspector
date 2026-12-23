@@ -47,7 +47,7 @@ export function bakedBoneScale(root: THREE.Object3D): number {
 }
 
 // resource_importer_scene.cpp:573-586
-/** Scales each origin, rest and pose, and no basis. */
+/** Scales the origin of each node and bone rest, and each bone position. No basis changes. */
 export function bakeImportedScene(root: THREE.Object3D, scale: number): void {
   const imported = importedScenes.get(root);
   if (!imported) return;

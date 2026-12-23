@@ -491,7 +491,7 @@ describe('fileProperties of an instanced glTF', () => {
 });
 
 describe('a camera of an instanced glTF', () => {
-  it('is no camera a view draws through', async () => {
+  it('is no camera a view can draw through', async () => {
     const scene = await openWith(MODEL);
     expect([...scene.cameras().keys()]).toEqual([]);
     expect(scene.currentCamera3D(null)).toBeNull();
@@ -508,7 +508,7 @@ describe('a camera of an instanced glTF', () => {
   it('refuses make_current with the reason', async () => {
     const eye = (await openWith(MODEL)).getNode('Model/Eye');
     await expect(eye.call('make_current')).rejects.toThrow(
-      'expected a camera a view draws through at Main/Model/Eye, found none'
+      'expected a camera that a view can draw through at Main/Model/Eye, found none'
     );
   });
 });

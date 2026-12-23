@@ -4,8 +4,8 @@
 ; Component.relay-target.test.tsx checks it in "moves a GLB mesh node to its relay".
 ; No other golden: glb-root-properties relays the root of a GLB and remote-transform-3d-instanced a node
 ; of a .tscn instance, so no other captured scene relays a node that the import builds.
-; Right, unturned and at 0.8, stands the node that the relay moves. Left, turned 45 degrees and at half
-; size, stands the same node of an instance that no relay names.
+; The relay moves the node on the right, which stands unturned at a scale of 0.8. The node on the left
+; keeps its import pose, turned 45 degrees and at half size, since no relay names it.
 
 [ext_resource type="PackedScene" path="res://meshes/unit-glb-rig.glb" id="1_rig"]
 

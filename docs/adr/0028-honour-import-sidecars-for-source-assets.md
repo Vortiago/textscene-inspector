@@ -51,10 +51,11 @@ newly vendored demo needs a decision.
   instanced root are not scaled. The tree relies on this: its `CollisionShape3D` child is
   authored against the 9.4-unit tree. The scale as `root.scale = s` would shrink that
   child 100 times and diverge. So `true` scales the loaded asset's own content, and
-  `false` sets the root's scale, which matches Godot in both directions. Godot scales the vertices
-  and each position (`resource_importer_scene.cpp:470-636`). The previewer scales the direct
-  children of the root instead, and the position and scale keys of their clips. The live tree and
-  the scene API answer in Godot's units, and `glbNodeUnits.ts` converts between the two.
+  `false` sets the root's scale, which matches Godot in both directions.
+- **The previewer bakes a root scale into transforms, not vertices.** Godot scales the vertices and
+  each position (`resource_importer_scene.cpp:470-636`). The previewer scales the direct children of
+  the root instead, and the position and scale keys of their clips. The live tree and the scene API
+  answer in Godot's units. `glbNodeUnits.ts` converts between those and the units of the drawn objects.
 - **The sidecar is fetched through the FileEventBus, not `useResource`.** `useResource`
   reports each unavailable path to the Missing Resources panel, and most assets have no
   sidecar, so that hook would fill the panel with false entries. Absence means "import

@@ -17,9 +17,9 @@ export interface SceneTreeNode {
   readonly importedFrame: boolean;
   readonly rawProperties: Readonly<Record<string, string>>;
   readonly childNames: readonly string[];
-  /** The primitives and the bones of a glTF model directly below the node, which are no nodes. */
+  /** The GLB parts directly below the node. */
   glbParts(): readonly GlbPart[];
-  /** The surfaces of the mesh the glTF importer gives the node, or null for a node it gives none. */
+  /** How many surfaces the imported mesh of the node has, or null for a node with no imported mesh. */
   importedSurfaceCount(): number | null;
   /** The resource an `ExtResource` or `SubResource` of the node's own texts names, or null with none. */
   resourceOf(kind: 'ExtResource' | 'SubResource', id: string): ResourceReference | null;

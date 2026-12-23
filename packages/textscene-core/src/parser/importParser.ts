@@ -15,7 +15,7 @@ import { unquoteLiteral } from './utils';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
-import { DEFAULT_GLTF_NAMING_VERSION, type GltfNamingOptions } from '../godot/import/gltfImportNames.js';
+import { DEFAULT_GLTF_NAMING_VERSION, type GltfImportOptions } from '../godot/import/gltfImportNames.js';
 import { parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import {
   DEFAULT_LIGHT_BAKE_MODE,
@@ -67,15 +67,8 @@ export interface ParsedImportFile {
   importer: string | null;
   /** The `[remap] type=` value: the class `load` gives for the asset, `CompressedTexture2D` for an image. */
   resourceType: string | null;
-  /**
-   * The `[params]` block: a string literal's decoded text, as `VariantParser` reads it back
-   * (`resource_importer.cpp:76`), and any other value as written. The typed readers cover only
-   * `nodes/root_scale`, `nodes/apply_root_scale`, the glTF naming options, the lightmap unwrap
-   * options, `nodes/use_name_suffixes`, the `_subresources` material remaps, mesh layers, mesh
-   * lightmap overrides and clip loop modes, a texture's compression and a 3D texture's slices. A
-   * raw font takes the whole block as its FontFile properties. The rest is GLTFLoader's work or a
-   * bake concern with no visual effect.
-   */
+  // resource_importer.cpp:76
+  /** The `[params]` block: the decoded text of a string literal, and any other value as written. */
   params: Record<string, string>;
   /** False where `[remap] valid=false` records a failed import (resource_importer.cpp:113-116). */
   isValid: boolean;
@@ -256,7 +249,7 @@ function sliceCount(value: string | undefined): number {
 
 /** The options that change the names and the nodes of an imported glTF. */
 // editor_scene_importer_gltf.cpp:47-72
-export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNamingOptions, 'fileName'> {
+export function importGltfOptions(parsed: ParsedImportFile | null): Omit<GltfImportOptions, 'fileName'> {
   const params = parsed?.params ?? {};
   return {
     namingVersion: parseOptionalInt(params['gltf/naming_version']) ?? DEFAULT_GLTF_NAMING_VERSION,

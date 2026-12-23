@@ -3,12 +3,12 @@ import type { CallArgument, CallResult } from './portedMethod.js';
 import { FreedNodeError } from './freedNodeError.js';
 import { nodeNameOf } from '../utils/nodePath.js';
 
-/** A primitive of a mesh or a bone inside a glTF model: Godot makes no node of it, so it has no handle. */
+/** A bone, or one of several primitives of a mesh, in a glTF model. It is no node, so it has no handle. */
 export interface GlbPart {
   /** No node beside it has the name. */
   readonly name: string;
   readonly type: 'GLBMesh' | 'GLBBone';
-  /** The bones below a bone. */
+  /** The bones below a bone. Empty for a primitive. */
   readonly parts: readonly GlbPart[];
 }
 

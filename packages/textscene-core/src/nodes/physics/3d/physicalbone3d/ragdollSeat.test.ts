@@ -4,7 +4,7 @@ import { fileBytes } from '@textscene/dev-kit';
 import { expect, it } from 'vitest';
 import { repoRoot } from '../../../../parser/testing/parserKit';
 import { TscnParser } from '../../../../parser/TscnParser';
-import { importGltfNaming, parseImportFile } from '../../../../parser/importParser';
+import { importGltfOptions, parseImportFile } from '../../../../parser/importParser';
 import { createGLBMesh } from '../../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../../resources/glbRoot';
@@ -28,7 +28,7 @@ it('seats the ragdoll thigh_l at the global transform Godot gives it', async () 
   const sidecar = parseImportFile(readFileSync(join(characters, 'mannequiny.glb.import'), 'utf8'));
   const glb = await createGLBMesh(fileBytes(join(characters, 'mannequiny.glb')), {
     ...NO_SIDECAR,
-    naming: { ...importGltfNaming(sidecar), fileName: 'mannequiny' },
+    importOptions: { ...importGltfOptions(sidecar), fileName: 'mannequiny' },
   });
   const tree = liveTreeOf(
     main.nodes,

@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { gltfImportNames, type GltfNamingOptions } from './gltfImportNames';
+import { gltfImportNames, type GltfImportOptions } from './gltfImportNames';
 
-const CURRENT: GltfNamingOptions = {
+const CURRENT: GltfImportOptions = {
   namingVersion: 2,
   importAsSkeletonBones: false,
   importsAnimations: true,
   fileName: 'robot',
 };
-const GODOT_4_0: GltfNamingOptions = { ...CURRENT, namingVersion: 0 };
+const GODOT_4_0: GltfImportOptions = { ...CURRENT, namingVersion: 0 };
 
-function names(json: unknown, options: GltfNamingOptions = CURRENT): string[] {
+function names(json: unknown, options: GltfImportOptions = CURRENT): string[] {
   return gltfImportNames(json, options).nodes.map(({ name }) => name);
 }
 
-function isBones(json: unknown, options: GltfNamingOptions = CURRENT): boolean[] {
+function isBones(json: unknown, options: GltfImportOptions = CURRENT): boolean[] {
   return gltfImportNames(json, options).nodes.map(({ bone }) => bone !== undefined);
 }
 

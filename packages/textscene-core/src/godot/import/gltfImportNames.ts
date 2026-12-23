@@ -13,7 +13,7 @@ import { gltfNodeTransform, type GltfNodeTransform } from './importerBasis.js';
 import { validateNodeName } from '../string/nodeName.js';
 
 /** The `.import` options that change the names and the nodes. */
-export interface GltfNamingOptions {
+export interface GltfImportOptions {
   /** `gltf/naming_version`: 0 for Godot 4.0 or 4.1, 1 for 4.2 to 4.4, 2 for 4.5 or later. */
   namingVersion: number;
   /** `nodes/import_as_skeleton_bones`. */
@@ -160,7 +160,7 @@ export interface GltfImportNames {
 }
 
 /** The names of `json`, the parsed glTF document. A document with no `nodes` names none. */
-export function gltfImportNames(json: unknown, options: GltfNamingOptions): GltfImportNames {
+export function gltfImportNames(json: unknown, options: GltfImportOptions): GltfImportNames {
   if (!isGltfJsonObject(json))
     return { nodes: [], meshes: [], animations: [], scene: [], isRootVisible: true };
   const { namingVersion, importAsSkeletonBones, importsAnimations, fileName } = options;

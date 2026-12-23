@@ -19,7 +19,7 @@ const importPoses = perObject(() => new Map<string, NodeTransformParts>());
 function importPosesOf(entries: readonly GlbObjectEntry[]): ReadonlyMap<string, NodeTransformParts> {
   const poses = importPoses(godotScene(entries[0]!.root));
   if (poses.size) return poses;
-  // A joint and its content part first, since each then holds a pose of its own.
+  // Split each joint from its content first, so that each holds a pose of its own.
   prepareGlbJoints(entries);
   for (const { path, transform } of glbRows(entries)) if (transform) poses.set(path, localParts(transform));
   return poses;

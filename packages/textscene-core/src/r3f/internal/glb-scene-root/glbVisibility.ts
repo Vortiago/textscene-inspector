@@ -9,7 +9,7 @@ import { glbOverridePath, isApplicableGlbOverride, resolveGlbOverrideTarget } fr
 import { findGlbFrame, findGlbNode, glbFrames, type GlbFrame } from './glbPathLookup';
 import type { AnimatedVisible } from './useAnimatedGlbVisibility';
 
-/** A node of a GLB by its object, and a Skeleton3D or BoneAttachment3D by its path below the GLB root. */
+/** An imported node by its object, a Skeleton3D or BoneAttachment3D by its path below the GLB root. */
 export type HiddenGlbNodes = ReadonlySet<THREE.Object3D | string>;
 
 /** What the import hides, and then what each heading that writes `visible` hides or shows. */
@@ -54,7 +54,7 @@ const frameMembers = perObject((entries: readonly GlbObjectEntry[]): readonly Fr
   return members;
 });
 
-/** Shows each object whose own value and the value of each frame above it say so. A `pushed` value wins. */
+/** Shows each object that its own value and each frame above it show. A `pushed` value replaces its own. */
 export function writeGlbVisibility(
   root: THREE.Object3D,
   entries: readonly GlbObjectEntry[],

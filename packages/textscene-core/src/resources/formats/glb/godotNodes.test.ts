@@ -135,7 +135,7 @@ describe('godotBoneRest', () => {
     ],
     { skins: [{ joints: [0] }] }
   );
-  const GODOT_44 = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } };
+  const GODOT_44 = { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } };
 
   it('keeps the glTF transform of a node Godot makes a bone, which the bone holds as its rest pose', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, GODOT_44), 'Sword');

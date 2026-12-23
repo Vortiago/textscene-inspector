@@ -359,7 +359,7 @@ function inlineGroup(children: readonly TscnNode[], scope: SceneScope): LiveChil
   return { origin: 'inline', children, scope };
 }
 
-/** The object of the GLB whose root `node` is, once it has loaded. */
+/** The loaded object of the GLB that `node` instances, or undefined before it loads. */
 function loadedGlbOf(node: LiveNode, glbCache: CachedGlbSource): THREE.Object3D | null | undefined {
   return node.glbPath && !node.isFailedGlb ? glbCache.getCached(node.glbPath) : undefined;
 }

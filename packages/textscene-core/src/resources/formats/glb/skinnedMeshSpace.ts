@@ -79,12 +79,12 @@ export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
       return;
     }
     parentInverse.copy(this.parent.matrixWorld).invert();
-    // local = parent^-1 * S * O * S^-1, so that world = parent * local = S * O * S^-1.
+    // local = parent^-1 * W * O * S^-1, so world = W * O * S^-1: W is the `space`, S the `frame`.
     this.matrix.premultiply(space.matrixWorld).multiply(frameInverse).premultiply(parentInverse);
   };
 }
 
-/** The `updateMatrix` of a child of the placed `mesh`: it stands at the mesh's node, in the size it has. */
+/** The `updateMatrix` of a child of the placed `mesh`, which stands at the mesh's node at its own scale. */
 export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefined {
   const frame = placedMeshFrame(mesh);
   if (!frame) return undefined;
@@ -108,7 +108,7 @@ export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4):
   return target.multiplyMatrices(placement.space.matrixWorld, placement.own);
 }
 
-/** The placement of the mesh that `object` is one of several surfaces of. */
+/** The placement of the mesh node that holds `object`, one of its several surfaces. */
 function placementOfHolder(object: THREE.Object3D): Placement | undefined {
   return 'isSkinnedMesh' in object && object.parent ? placements.get(object.parent) : undefined;
 }

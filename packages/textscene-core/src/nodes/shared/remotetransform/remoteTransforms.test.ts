@@ -103,7 +103,7 @@ remote_path = NodePath("../../../Target")
   });
 
   it.each(['', 'update_rotation = false\n'])(
-    'takes the import pose of a GLB node above the target out of the push %s',
+    'gives the target its local below an imported node with an import pose %s',
     async (flags) => {
       const relay = `[node name="Deep" type="Node3D" parent="Model/Part"]
 [node name="Relay" type="RemoteTransform3D" parent="."]

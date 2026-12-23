@@ -31,7 +31,7 @@ function cloneOf(glb: THREE.Object3D) {
 }
 
 describe('writeGlbTransforms', () => {
-  it('takes the last heading, and a relay before any heading', async () => {
+  it('takes a relay over any heading, and the last heading over an earlier one', async () => {
     const { entries, body } = cloneOf(await bodyGlb());
     writeGlbTransforms(entries, [heading(3), heading(4)], NO_MOVES);
     expect(body.position.x).toBe(4);

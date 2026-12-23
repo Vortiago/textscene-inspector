@@ -59,7 +59,7 @@ export interface SeatedAttachment {
   write: (local: Transform3D) => void;
 }
 
-/** A mixer channel of a bone. Its keys hold the position over `units` and the scale times `size`. */
+/** A mixer channel of a bone. Its keys hold the position divided by `units` and the scale times `size`. */
 interface JointSample {
   path: string;
   name: string;
@@ -265,7 +265,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
   };
 });
 
-/** Each object that a transform track of `clips` moves by its track name, in its resting pose. */
+/** The objects the transform tracks of `clips` move, by track name, each with its resting pose declared. */
 function clipNodes(clips: THREE.AnimationClip[], entries: readonly GlbObjectEntry[]) {
   const nodes = new Map<string, THREE.Object3D>();
   const names = new Set(trackTargetPaths(clips, isJointProperty));

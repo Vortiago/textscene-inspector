@@ -96,7 +96,7 @@ describe('the settled signal of a view through a Camera3D', () => {
     expect(status.settled()).not.toBeNull();
     expect(state().camera.name).not.toBe('Eye');
     expect(error).toHaveBeenCalledExactlyOnceWith(
-      'expected a Camera3D a view draws through at "Model/Eye", got a camera of a glTF model'
+      'expected a Camera3D that a view can draw through at "Model/Eye", got a camera of a glTF model'
     );
     error.mockRestore();
   });

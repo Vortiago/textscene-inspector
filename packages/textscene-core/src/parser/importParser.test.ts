@@ -8,7 +8,7 @@ import {
   importEnsuresTangents,
   importExternalMaterials,
   importGiMode,
-  importGltfNaming,
+  importGltfOptions,
   importLightmapUnwrap,
   importLodGeneration,
   importNodeLayers,
@@ -360,12 +360,12 @@ _subresources={"animations":{"move":{
   });
 });
 
-describe('importGltfNaming', () => {
+describe('importGltfOptions', () => {
   it('reads the naming version and import_as_skeleton_bones', () => {
     const parsed = parseImportFile(
       '[params]\n\ngltf/naming_version=1\nnodes/import_as_skeleton_bones=true\n'
     );
-    expect(importGltfNaming(parsed)).toEqual({
+    expect(importGltfOptions(parsed)).toEqual({
       namingVersion: 1,
       importAsSkeletonBones: true,
       importsAnimations: true,
@@ -373,7 +373,7 @@ describe('importGltfNaming', () => {
   });
 
   it("takes Godot's defaults without a sidecar", () => {
-    expect(importGltfNaming(null)).toEqual({
+    expect(importGltfOptions(null)).toEqual({
       namingVersion: 2,
       importAsSkeletonBones: false,
       importsAnimations: true,
@@ -382,7 +382,7 @@ describe('importGltfNaming', () => {
 
   it('takes the default version for one that is not an integer', () => {
     const parsed = parseImportFile('[params]\n\ngltf/naming_version="two"\n');
-    expect(importGltfNaming(parsed).namingVersion).toBe(2);
+    expect(importGltfOptions(parsed).namingVersion).toBe(2);
   });
 });
 

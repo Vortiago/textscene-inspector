@@ -53,7 +53,7 @@ it('holds a node at the pushed local until the release', async () => {
   expect(x()).toBe(1.5);
 });
 
-it('lays a correction over the pose the node rests at, and never over the last one', async () => {
+it('lays each correction over the resting pose, not over the last correction', async () => {
   const { push, x } = await mountBody();
   push({ transform: shifted(2), correction: true });
   expect(x()).toBe(3.5);
@@ -61,7 +61,7 @@ it('lays a correction over the pose the node rests at, and never over the last o
   expect(x()).toBe(4.5);
 });
 
-it('gives the node to the mixer where a clip of the target outlasts the relay', async () => {
+it('applies the release of a relay to the resting pose', async () => {
   const { push, x } = await mountBody();
   push({ transform: shifted(7), correction: false, release: ({ origin }) => shifted(origin.x + 10) });
   push(null);

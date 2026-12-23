@@ -51,7 +51,7 @@ export const renamedAttachmentGlb = (name: string, x = 0) =>
       ],
       { skins: [{ joints: [1] }] }
     ),
-    { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } }
+    { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } }
   );
 
 export const attachedRig = `[node name="Rig" type="Skeleton3D" parent="Model/Armature/Skeleton3D/Sword"]

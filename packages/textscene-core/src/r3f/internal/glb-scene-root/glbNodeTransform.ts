@@ -24,7 +24,7 @@ export function bakedLocal(local: Transform3D, top: boolean, bake: number): Tran
   };
 }
 
-// Keep the updater a node owns before its first override: a skinned mesh's, which keeps it in skeleton space.
+// Read before the first override: a skinned mesh owns an updater that keeps it in skeleton space.
 const intrinsicUpdate = perObject((target: THREE.Object3D) =>
   Object.hasOwn(target, 'updateMatrix') ? target.updateMatrix : undefined
 );
@@ -43,13 +43,13 @@ export function glbPose(file: (target: THREE.Object3D) => void): DeclaredPose {
 export const posedAt = (parts: NodeTransformParts): DeclaredPose =>
   glbPose((target) => writeDeclaredLocal(target, parts));
 
-/** Puts what a joint carries at the identity, since the joint takes the glTF transform of both. */
+/** Puts the content of a joint at the identity, since the joint takes the transform of their glTF node. */
 export function resetBoneContent(target: THREE.Object3D): void {
   writeNodeTransform(target, decomposeForR3F(undefined));
 }
 
 /**
- * @canonical Let a clip keep a GLB node that an edit gives another pose, called before the clip binds
+ * @canonical Declare an imported node's resting pose before a clip binds, so the clip outlasts an edit
  */
 export function declareRestingPose(target: THREE.Object3D): void {
   if (!declaredPoses.has(target)) writeNodeTransform(target, localParts(target));

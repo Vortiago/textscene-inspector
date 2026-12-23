@@ -184,7 +184,7 @@ describe('a relay on a node of an instanced GLB', () => {
   it.each([
     ['on', true, 9],
     ['off', false, 8],
-  ])('keeps the target at its relay with a root scale and apply %s', async (_, bake, childY) => {
+  ])('keeps the target at its relay with a root scale and apply_root_scale %s', async (_, bake, childY) => {
     const { globalOf } = await mount(relay(y7), PLAIN, { scale: 2, bake });
     expect(globalOf('Model/Body').slice(9)).toEqual([0, 7, 0]);
     expect(globalOf('Model/Body/Child').slice(9)).toEqual([0, childY, 0]);
@@ -204,12 +204,15 @@ describe('a relay on a node of an instanced rig', () => {
     expect(globalOf(follower)[10]).toBe(followerY);
   });
 
-  it.each([true, false])('keeps each target at its relay with a root scale and apply %s', async (bake) => {
-    for (const target of [`${SKELETON}/Hip/Held`, `${SKELETON}/Skinned`, SKELETON]) {
-      const { globalOf } = await mount(relay(y7, target), RIG, { scale: 2, bake });
-      expect(globalOf(target).slice(9), target).toEqual([0, 7, 0]);
+  it.each([true, false])(
+    'keeps each target at its relay with a root scale and apply_root_scale %s',
+    async (bake) => {
+      for (const target of [`${SKELETON}/Hip/Held`, `${SKELETON}/Skinned`, SKELETON]) {
+        const { globalOf } = await mount(relay(y7, target), RIG, { scale: 2, bake });
+        expect(globalOf(target).slice(9), target).toEqual([0, 7, 0]);
+      }
     }
-  });
+  );
 });
 
 describe('a relay and a heading on one node', () => {
@@ -574,7 +577,7 @@ libraries = {&"": SubResource("Library")}`;
     ['Model/Body', 'Body', PLAIN, 2],
     [`${SKELETON}/Hip`, 'Held', RIG, 2.25],
   ])(
-    'keeps %s where a clip on hold has it through a write to the GLB root',
+    'keeps %s where a paused clip holds it when a host writes to the GLB root',
     async (target, name, data, x) => {
       const { root, call, set, renderer } = await mountRuntimePlayers(rider(target), { [FILE]: data });
       await settleLoads();

@@ -80,7 +80,7 @@ describe('an AnimationPlayer track into an instanced GLB', () => {
   });
 
   it('drives a node on a bone through the BoneAttachment3D Godot 4.4 names after the node', async () => {
-    const godot44 = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } };
+    const godot44 = { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } };
     const root = await playRigTrack('Armature/Skeleton3D/Sword/Sword', godot44);
     expect(objectAt(root, 'Sword').position.x).toBeCloseTo(HALFWAY_X, 1);
   });

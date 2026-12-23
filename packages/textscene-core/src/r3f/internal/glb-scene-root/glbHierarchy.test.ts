@@ -168,7 +168,7 @@ describe('glbRows', () => {
       await expect(createGLBMesh(data, NO_SIDECAR)).rejects.toThrow(/required extension/);
       return;
     }
-    const scene = gltfImportNames(json, NO_SIDECAR.naming).scene;
+    const scene = gltfImportNames(json, NO_SIDECAR.importOptions).scene;
     const root = await createGLBMesh(data, NO_SIDECAR);
     const rows = glbRows(flattenGlbObjects(root));
     expect(

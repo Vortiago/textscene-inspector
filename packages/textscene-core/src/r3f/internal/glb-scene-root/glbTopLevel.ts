@@ -9,7 +9,7 @@ import { glbRows, type GlbObjectEntry } from './glbHierarchy';
 import { glbOverridePath, isApplicableGlbOverride } from './glbNodeOverrides';
 import { bakeAbove } from './glbNodeUnits';
 
-/** The way back of each node {@link anchorTopLevelNodes} put in world space. A release runs and clears it. */
+/** The steps that undo {@link anchorTopLevelNodes}. A release runs and clears them. */
 const waysBack = perObject((_: readonly GlbObjectEntry[]): (() => void)[] => []);
 
 function topLevelPaths(overrides: readonly TscnNode[]): ReadonlySet<string> {
@@ -29,7 +29,7 @@ export function releaseTopLevelNodes(entries: readonly GlbObjectEntry[]): void {
   while (ways.length) ways.pop()!();
 }
 
-/** Stands each node whose heading sets `top_level` in world space. A release comes first. */
+/** Stands each node whose heading sets `top_level` in world space. Call `releaseTopLevelNodes` first. */
 export function anchorTopLevelNodes(
   entries: readonly GlbObjectEntry[],
   overrides: readonly TscnNode[],

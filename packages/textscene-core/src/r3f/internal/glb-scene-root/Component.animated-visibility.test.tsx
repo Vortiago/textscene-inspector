@@ -77,7 +77,7 @@ async function renderRig(
   return { named, push };
 }
 
-describe('GLBSceneRoot — a node that KHR_node_visibility hides', () => {
+describe('GLBSceneRoot: a node that KHR_node_visibility hides', () => {
   const HIDDEN = { extensions: { KHR_node_visibility: { visible: false } } };
   const model = nodesGlb(
     [

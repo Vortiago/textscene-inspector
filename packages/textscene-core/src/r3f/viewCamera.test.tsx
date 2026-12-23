@@ -176,11 +176,11 @@ describe('the camera of a loaded scene', () => {
     );
   });
 
-  it('refuses a camera inside a glTF model, which no view draws through', async () => {
+  it('refuses a camera inside a glTF model, which no view can draw through', async () => {
     const withModel = openScene({ source: MODEL_SCENE, provider: EYE_FILE });
     await vi.waitFor(() => expect(withModel.getNodeOrNull('Model/Eye')).not.toBeNull());
     expect(() => assertLoadedCamera(withModel, 'Model/Eye')).toThrow(
-      'expected a Camera3D a view draws through at "Model/Eye", got a camera of a glTF model'
+      'expected a Camera3D that a view can draw through at "Model/Eye", got a camera of a glTF model'
     );
   });
 

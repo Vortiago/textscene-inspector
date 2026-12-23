@@ -51,7 +51,7 @@ function canvasMaterial(step: LiveStep, ancestors: readonly LiveLink[]): ScopedR
   return nodeReference(step.node.rawProperties['material'], step.scope);
 }
 
-/** `drawn` holds the surfaces of an imported mesh or of combined CSG brushes, which no text names. */
+/** `drawn` holds the material of each surface of an imported mesh or of combined CSG brushes, else null. */
 // renderer_scene_cull.cpp:4064-4182
 function* geometryMaterials(
   snapshot: ResourceSnapshot,

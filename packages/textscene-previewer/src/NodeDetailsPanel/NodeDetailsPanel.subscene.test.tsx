@@ -229,7 +229,7 @@ describe('a camera inside an instanced glTF', () => {
     expect(screen.getByText('40.1°')).toBeTruthy();
   });
 
-  it('has no Preview box, as no view draws through it', async () => {
+  it('has no Preview box, as no view can draw through it', async () => {
     await renderInspector(source, 'Root/Model/Eye', options);
     await screen.findByText('FOV:');
     expect(screen.queryByRole('checkbox', { name: 'Preview' })).toBeNull();

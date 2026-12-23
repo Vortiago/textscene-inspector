@@ -104,7 +104,7 @@ describe('an edit of the node a clip moves', () => {
   };
   const imported = (nodes: string) => sceneText(nodes);
 
-  it.each(EDITS)('keeps the pose of an imported clip on hold when it %s', async (_, before, after) => {
+  it.each(EDITS)('keeps the pose of a paused imported clip when an edit %s', async (_, before, after) => {
     const { originOf, edit, advance } = await mount(BODY, imported(before), IMPORTED);
     await pauseAt(0.5);
     await advance(0);
@@ -114,19 +114,22 @@ describe('an edit of the node a clip moves', () => {
   });
 
   // three writes a mixed value only where it changed (PropertyMixer.js:231-242).
-  it.each(EDITS)('keeps the pose of an imported clip with one value when it %s', async (_, before, after) => {
-    const clip: Clip = {
-      target: 'Body',
-      keys: [
-        [4, 0, 0],
-        [4, 0, 0],
-      ],
-    };
-    const { originOf, edit, advance } = await mount(BODY, imported(before), { ...IMPORTED, clip });
-    await edit(imported(after));
-    await advance(0.1);
-    expect(originOf('Body')).toEqual([4, 0, 0]);
-  });
+  it.each(EDITS)(
+    'keeps the pose of an imported clip with one value when an edit %s',
+    async (_, before, after) => {
+      const clip: Clip = {
+        target: 'Body',
+        keys: [
+          [4, 0, 0],
+          [4, 0, 0],
+        ],
+      };
+      const { originOf, edit, advance } = await mount(BODY, imported(before), { ...IMPORTED, clip });
+      await edit(imported(after));
+      await advance(0.1);
+      expect(originOf('Body')).toEqual([4, 0, 0]);
+    }
+  );
 });
 
 it('keeps the pose of a clip of the scene when a host write points a relay at the node', async () => {

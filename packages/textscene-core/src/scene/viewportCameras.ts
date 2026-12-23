@@ -150,14 +150,12 @@ export class ViewportCameras {
     }
   }
 
-  /** The camera at `path`, which a handle reached. */
+  /** The camera at `path`. Throws for one that no view can draw through. */
   private camera(path: string): TreeCamera {
     this.sync();
     const camera = this.entered.get(path);
     if (!camera) {
-      throw new Error(
-        `expected a camera a view draws through at ${path}, found none: no view draws through a camera of a glTF model`
-      );
+      throw new Error(`expected a camera that a view can draw through at ${path}, found none`);
     }
     return camera;
   }

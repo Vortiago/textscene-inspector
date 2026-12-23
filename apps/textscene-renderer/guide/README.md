@@ -98,7 +98,7 @@ const visible = await scene.getNode('Enemy').get('visible');
 - **Nodes of a glTF model.** An instanced `.glb` or `.gltf` has the nodes that Godot's importer
   makes, each with its class, its transform and its light or camera values. A bone is no node in
   Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of a skeleton, and
-  the primitives of a mesh that has more than one. Each part has `name`, `type` and `parts`.
+  the primitives of a mesh that has more than one. Each entry is a `GlbPart`, with `name`, `type` and `parts`.
 - **Read and write.** `get(property)` and `set(property, value)` take every property of the class
   and its bases. They return promises, since the class table loads on the first call. `get` answers
   the last write, else the value in the file, else the class default. `set` answers `true` where
@@ -149,11 +149,11 @@ const current = await scene.getNode('/root').call('get_camera_3d');
   of arguments, or an argument it cannot convert, such as a string for a bool. `set('current', value)`
   converts the value as Godot's `set` does, and answers `false` when the conversion is not exact.
 
-`scene.cameras()` lists every camera inside the tree by its live path, with its viewport (`null` for the
+`scene.cameras()` lists each camera a view can draw through by its live path, with its viewport (`null` for the
 root window), `isCurrent`, and `canBeCurrent`, which is false for a Camera2D that is not enabled. A
 camera list in your page reads it, and `scene.subscribe` tells you when a call or a load moves it.
-`scene.cameras()` leaves out a camera inside a glTF model, and `make_current` on one throws, since no
-view draws through it (#2787).
+No view can draw through a camera inside a glTF model, so the list leaves it out and `make_current` on
+it throws (#2787).
 
 The In-game mode draws through the current camera. The 3D mode keeps its editor camera, until the
 `camera` option looks it through a Camera3D: see "Look through a camera in the 3D mode".

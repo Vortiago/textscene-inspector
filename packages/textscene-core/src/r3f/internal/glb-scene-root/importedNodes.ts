@@ -95,7 +95,7 @@ function attachmentNodeOf(
 type BoneTables = NonNullable<ReturnType<typeof importedBoneTables>>;
 const NO_TABLES: BoneTables = new Map();
 
-/** The nodes of one import by path, a parent before its children, which no node here lists. */
+/** The nodes of one import by path, a parent before its children. Each node's `children` stays empty. */
 const packedNodes = perObject((scene: readonly GltfSceneNode[]) =>
   perObject((tables: BoneTables): ReadonlyMap<string, LiveNode> => {
     const nodes = new Map<string, LiveNode>();
@@ -208,7 +208,7 @@ function nodesWith(
 const NOTHING_ADDED: InstanceChildren = { overrides: [], attached: [], rest: [] };
 const NO_SCOPE: SceneScope = { externalResources: [], internalResources: [] };
 
-/** Shared by every instance that adds nothing, so a write to it throws. */
+/** Frozen, since every instance that adds nothing shares it. */
 const plainNodes = perObject((packed: ReadonlyMap<string, LiveNode>) =>
   freezeNodes(nodesWith(packed, NOTHING_ADDED, NO_SCOPE))
 );
@@ -222,7 +222,7 @@ function freezeNodes(nodes: LiveNode[]): LiveNode[] {
 }
 
 /**
- * The children of the GLB root `root`: the nodes Godot's importer builds, under what the instance adds.
+ * The children of the GLB root `root`: the imported nodes, with what the instance writes and adds.
  *
  * @canonical The children of a GLB root
  */

@@ -15,7 +15,7 @@ import { childNodesOfMesh } from './meshInstances';
 
 const IDENTITY = identityTransform3D();
 
-/** Gives each Skeleton3D and BoneAttachment3D a group for its children. Call after `tagGodotNodes`. */
+/** Gives each Skeleton3D and BoneAttachment3D a group for its children. Call once, after `tagGodotNodes`. */
 export function groupFrames(root: THREE.Object3D): THREE.Object3D {
   const hosts: THREE.Object3D[] = [];
   root.traverse((object) => {

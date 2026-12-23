@@ -1265,11 +1265,11 @@ The children of an imported node or of the GLB root stand in one order. A child 
 _Avoid_: A path segment for the GLB file name. Two paths for one imported node. A second order for a GLB child.
 
 **Imported scene tree** (`godot/import/gltfImportScene.ts`):
-The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not. Each node has a **Node type**, a transform and the values the importer sets, which an override heading and a **Live scene pass** write over.
+The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not. Each node has a **Node type** and the values the importer sets, and each Node3D has a transform. An override heading and a **Live scene pass** write over them.
 _Avoid_: A match on three's names or levels. A nearest-ancestor or ordered-subsequence match. A second tree of import poses.
 
 **GLB part** (`GlbPart`, `NodeHandle.getGlbParts`):
-A primitive of a glTF mesh with more than one, or a bone of an imported Skeleton3D. Godot makes no node of it, so it has a row in the scene tree panel and no **node handle**.
+A primitive of a glTF mesh with more than one, or a bone of an imported Skeleton3D. Godot makes no node of it. It has a row in the scene tree panel but no **node handle**.
 _Avoid_: "node" for a part. A **Node type** for its `GLBMesh` or `GLBBone`.
 
 **Frame group** (`resources/formats/glb/frameGroups.ts`):

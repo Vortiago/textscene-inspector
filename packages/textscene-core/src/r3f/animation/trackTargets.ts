@@ -83,7 +83,7 @@ export function trackTargetFinder(
   };
 }
 
-/** Binds each track by uuid in its target's drawn units, once each GLB target has a declared pose. */
+/** Binds each track by uuid, with keys in its target's drawn units. A GLB target first declares its pose. */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
   for (const target of targets.values()) if (glbRowOf(target)) declareRestingPose(target);
   const bound = bindTargets(clip, (path) => targets.get(path));
@@ -91,7 +91,7 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
   return bound;
 }
 
-/** Puts the keys a scene wrote for a GLB node in the units the importer's root scale leaves its object in. */
+/** Scales the keys a scene writes for an imported node to its object's units, under a baked root scale. */
 function rescaleTracks(bound: AnimationClip, target: Object3D): void {
   const row = glbRowOf(target);
   if (!row) return;

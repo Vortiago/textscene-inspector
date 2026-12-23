@@ -12,7 +12,7 @@ import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
 import {
   gltfImportNames,
   type GltfImportNames,
-  type GltfNamingOptions,
+  type GltfImportOptions,
 } from '../../../godot/import/gltfImportNames';
 import type { GltfExtensionRules } from './types';
 import type { GLTF, GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
@@ -147,8 +147,8 @@ export interface GlbLoadOptions {
   extensionRules?: GltfExtensionRules;
   /** Original bytes when the packer has rewritten the glTF document. */
   source?: ArrayBuffer;
-  /** The **Import sidecar**'s naming options. */
-  naming: GltfNamingOptions;
+  /** The **Import sidecar**'s options that change the names and the nodes. */
+  importOptions: GltfImportOptions;
   /** The lightmap UV2 to give the meshes Godot unwraps, absent when the sidecar unwraps none. */
   lightmapUv?: LightmapUvImport;
   /** How Godot imports each image. */
@@ -168,7 +168,7 @@ export async function createGLBMesh(
   {
     extensionRules = 'godot-importer',
     source = data,
-    naming,
+    importOptions,
     lightmapUv,
     imageImport,
     ensuresTangents,
@@ -186,11 +186,11 @@ export async function createGLBMesh(
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
   await addTargetTangents(root, gltf, ensuresTangents);
-  const names = gltfImportNames(gltf.parser.json, naming);
+  const names = gltfImportNames(gltf.parser.json, importOptions);
   if (lightmapUv) await applyLightmapUv(gltf, root, lightmapUv, names.meshes);
   // GLTFLoader returns embedded clips on `gltf.animations`. The root's `.animations`
   // is where GLBSceneRoot plays them from and where `cloneWithMaterials` copies them.
-  root.animations = naming.importsAnimations ? gltf.animations : [];
+  root.animations = importOptions.importsAnimations ? gltf.animations : [];
   nameClips(root.animations, names.animations);
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);

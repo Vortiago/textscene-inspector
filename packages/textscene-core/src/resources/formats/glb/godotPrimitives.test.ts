@@ -9,7 +9,7 @@ import { geometryPrimitive } from '../../meshes/godotSurface';
 
 const NAMING = {
   ...NO_SIDECAR,
-  naming: { namingVersion: 2, importAsSkeletonBones: false, importsAnimations: true, fileName: 'fan' },
+  importOptions: { namingVersion: 2, importAsSkeletonBones: false, importsAnimations: true, fileName: 'fan' },
 };
 
 /** Six vertices around a hub, as float32 xyz. */

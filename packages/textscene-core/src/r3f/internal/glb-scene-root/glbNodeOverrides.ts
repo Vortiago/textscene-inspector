@@ -158,7 +158,7 @@ export function glbLightOverrides(
   return writes;
 }
 
-/** Lays the poses, layers and blend shapes of `overrides` over the clone `root`. */
+/** Lays the skeleton edits, layers and blend shapes of `overrides` over the clone `root`. */
 export function applyGlbNodeOverrides(
   root: THREE.Object3D,
   overrides: readonly TscnNode[],

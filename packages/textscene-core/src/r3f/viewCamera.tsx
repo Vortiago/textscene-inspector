@@ -20,7 +20,7 @@ import { useOptionalViewportActions } from './contexts/ViewportActionsContext.js
 import { useSceneTreeSubscription } from '@textscene/utils/sceneRead';
 import { useSceneCamera } from './sceneCameras.js';
 
-/** Throws for a node no view draws through. A path with no node passes, since a load may bring one in. */
+/** Throws for a node no view can draw through. A path with no node passes, since a load may bring one in. */
 export function assertCameraPath(scene: Scene, path: string): void {
   const problem = notACamera(scene, path, scene.getNodeOrNull(path));
   if (problem) throw problem;
@@ -36,10 +36,12 @@ export function assertLoadedCamera(scene: Scene, path: string): void {
 function notACamera(scene: Scene, path: string, node: NodeHandle | null): Error | null {
   if (!node || viewedPathOf(scene, node) !== null) return null;
   if (!isCamera3DType(node.type)) return new Error(`expected a Camera3D at "${path}", got a ${node.type}`);
-  return new Error(`expected a Camera3D a view draws through at "${path}", got a camera of a glTF model`);
+  return new Error(
+    `expected a Camera3D that a view can draw through at "${path}", got a camera of a glTF model`
+  );
 }
 
-/** The live path of a Camera3D a view draws through, or null for any other node. */
+/** The live path of a Camera3D a view can draw through, or null for any other node. */
 function viewedPathOf(scene: Scene, node: NodeHandle): string | null {
   const livePath = isCamera3DType(node.type) ? livePathOf(node.path) : null;
   return livePath !== null && scene.cameras().has(livePath) ? livePath : null;

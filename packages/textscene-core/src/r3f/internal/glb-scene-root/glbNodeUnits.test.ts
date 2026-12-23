@@ -16,7 +16,7 @@ import {
 } from './glbNodeUnits';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 
-/** `Body` holds `Child`, and the import doubles both. */
+/** `Body` holds `Child`, under a root scale of `scale`. */
 async function glbScaledBy(scale: number, bake = true) {
   const root = await createGLBMesh(
     nodesGlb([{ name: 'Body', mesh: 0, children: [1] }, { name: 'Child' }]),
@@ -27,7 +27,7 @@ async function glbScaledBy(scale: number, bake = true) {
   return { root, body: rows.get('Body')!, child: rows.get('Body/Child')! };
 }
 
-/** The rows of a rig whose Skeleton3D is the root, imported at a baked scale of 2. */
+/** The rows of a rig whose Skeleton3D is directly below the GLB root, imported at a baked scale of 2. */
 async function bareRigDoubled() {
   const root = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true }), NO_SIDECAR);
   applyRootScale(root, { scale: 2, bake: true });
@@ -81,7 +81,7 @@ describe('bakeAbove', () => {
     expect(bakeAbove((await glbScaledBy(2)).body)).toBe(1);
   });
 
-  it('gives 1 to a skinned mesh whose Skeleton3D is the root, which draws no bake', async () => {
+  it('gives 1 to a skinned mesh whose Skeleton3D is directly below the GLB root and draws no bake', async () => {
     const body = glbRows(await bareRigDoubled()).find(({ path }) => path === 'Skeleton3D/Body')!;
     expect(bakeAbove(body)).toBe(1);
   });
@@ -98,7 +98,7 @@ describe('sceneSizeBelow', () => {
     expect(sceneSizeBelow(flattenGlbObjects(root), 'Missing')).toBe(1);
   });
 
-  it('keeps the size below a Skeleton3D that is the root, which draws no bake', async () => {
+  it('keeps the size below a Skeleton3D that is directly below the GLB root and draws no bake', async () => {
     expect(sceneSizeBelow(await bareRigDoubled(), 'Skeleton3D')).toBe(1);
   });
 });

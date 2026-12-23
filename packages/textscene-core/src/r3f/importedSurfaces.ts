@@ -6,7 +6,7 @@ import { relativeTo } from '../utils/nodePath.js';
 import { flattenGlbObjects, glbRowAt, glbRows } from './internal/glb-scene-root/glbHierarchy.js';
 import { headedLinkOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 
-/** @canonical The material file of each surface of a mesh that the import sets, or null for another node */
+/** @canonical The material file of each surface of an imported mesh, or null for a node without one */
 export function importedSurfacesOf(tree: LiveTree, link: LiveLink): readonly ScopedReference[] | null {
   const { node, scope } = link.step;
   if (!node.importedAs || node.type !== 'MeshInstance3D' || node.rawProperties.mesh !== undefined)

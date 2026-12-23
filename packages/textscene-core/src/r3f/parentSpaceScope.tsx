@@ -94,7 +94,7 @@ export function AttachedToObject({
 }: {
   target: THREE.Object3D;
   scale?: number;
-  /** Set where the matrix of `target` is not that of its node. R3F keeps it, so it may not change. */
+  /** Set where the matrix of `target` is not that of its node. R3F keeps a removed one, so never drop it. */
   updateMatrix?: THREE.Object3D['updateMatrix'];
   children: ReactNode;
 }) {

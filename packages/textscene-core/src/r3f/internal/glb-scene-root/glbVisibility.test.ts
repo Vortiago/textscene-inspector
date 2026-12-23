@@ -71,7 +71,7 @@ describe('writeGlbVisibility', () => {
     expect(visibleOf(named, ['Hidden', 'Shown'])).toEqual([true, true]);
   });
 
-  it('hides the skinned mesh of a hidden Skeleton3D, and not the node it stood in for', async () => {
+  it('hides the skinned mesh below a hidden Skeleton3D, and not the node that holds its children', async () => {
     const { root, entries, named } = await load(RIG);
     writeGlbVisibility(root, entries, new Set([SKELETON]), NONE);
     expect(visibleOf(named, ['Body', 'Cap', 'Armature'])).toEqual([false, true, true]);

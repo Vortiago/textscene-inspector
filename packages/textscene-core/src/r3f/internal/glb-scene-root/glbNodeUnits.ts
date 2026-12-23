@@ -11,7 +11,7 @@ import { flattenGlbObjects, glbRowAt, glbRows, type GlbObjectEntry, type GlbRow 
 import { bakedLocal } from './glbNodeTransform';
 import { findGlbFrame } from './glbPathLookup';
 
-/** Whether no object above that of `row` draws the bake for it. */
+/** Whether the object of `row` carries the bake in its own basis. */
 const holdsBake = ({ path, kind }: GlbRow) => kind === 'node' && parentPathOf(path) === null;
 
 /** The path of the Skeleton3D that `row` is, or that its skinned mesh stands in. */
@@ -20,7 +20,7 @@ function skeletonPathOf({ path, kind, entry }: GlbRow): string | null {
   return isUnderGodotSkeleton(entry.object) ? parentPathOf(path) : null;
 }
 
-/** A Skeleton3D at the root draws no bake, since each of its bones does (rootScale.ts). */
+/** A Skeleton3D directly below the GLB root draws no bake, since each of its bones does (rootScale.ts). */
 function bakeOf(row: GlbRow): number {
   const { root } = row.entry;
   const bake = bakedBoneScale(root);
@@ -29,10 +29,10 @@ function bakeOf(row: GlbRow): number {
   return frame?.entry.object === root ? 1 : bake;
 }
 
-/** The size a new parent of the object of `row` needs, for the object to keep its units there. */
+/** The scale a new parent of the object of `row` needs, so the object keeps its units. */
 export const bakeAbove = (row: GlbRow): number => (holdsBake(row) ? 1 : bakeOf(row));
 
-/** The size that gives a node the scene adds below the GLB node at `path` the units of the scene. */
+/** The scale that gives a node the scene adds below the imported node at `path` the units of the scene. */
 export function sceneSizeBelow(entries: readonly GlbObjectEntry[], path: string): number {
   const row = glbRowAt(glbRows(entries), path);
   return row ? 1 / bakeOf(row) : 1;
@@ -50,7 +50,7 @@ export const drawnLocalOf = (row: GlbRow, local: Transform3D): Transform3D =>
 export const nodeLocalOf = (row: GlbRow, drawn: Transform3D): Transform3D =>
   bakedLocal(drawn, holdsBake(row), 1 / bakeOf(row));
 
-/** How much a position and a scale of the node of `row` grow on its object. */
+/** The factors from a node's own position and scale to those its object draws. */
 export function drawnFactorsOf(row: GlbRow): { position: number; scale: number } {
   const bake = bakeOf(row);
   return holdsBake(row) ? { position: 1, scale: bake } : { position: 1 / bake, scale: 1 };

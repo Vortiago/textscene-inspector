@@ -28,7 +28,7 @@ import {
   importEnsuresTangents,
   importLodGeneration,
   importGiMode,
-  importGltfNaming,
+  importGltfOptions,
   importLightmapUnwrap,
   importNodeLayers,
   importRootScale,
@@ -270,7 +270,7 @@ export function createGLBProcessor(
       const object = await createGLBMesh(glb, {
         extensionRules,
         source,
-        naming: { ...importGltfNaming(sidecar), fileName: fileBaseName(path) },
+        importOptions: { ...importGltfOptions(sidecar), fileName: fileBaseName(path) },
         lightmapUv: await readLightmapUv(path, sidecar, fileEventBus, dependencies),
         imageImport: importedImages(path, images, fileEventBus, dependencies),
         ensuresTangents: importEnsuresTangents(sidecar),

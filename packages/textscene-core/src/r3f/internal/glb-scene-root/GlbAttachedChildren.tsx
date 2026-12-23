@@ -26,7 +26,7 @@ interface AttachedChild {
   /** The path the tree shows the node at, and its object registers under: below its GLB parent's. */
   path: string;
   target: THREE.Object3D;
-  /** What the node escapes or stays in: a GLB object is a Node3D in Godot, and its AnimationPlayer a Node. */
+  /** Decides what the node inherits: in Godot a GLB object is a Node3D, and an AnimationPlayer a Node. */
   parentType: GlbAttachment['parentType'];
   scale: number;
   order: TreeOrder;
@@ -70,10 +70,7 @@ export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildre
   ));
 }
 
-/**
- * Each typed node of `overrides` with the GLB object its parent path resolves to, in authored
- * order. A path that names no object drops its node, with a warning.
- */
+/** Each typed node of `overrides` at its GLB parent, in file order. One whose parent is missing warns. */
 function attachedChildren(
   entries: readonly GlbObjectEntry[],
   links: readonly GlbNodeLink[],

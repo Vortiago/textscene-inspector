@@ -60,7 +60,7 @@ export interface GltfSceneNode {
   /** A Skeleton3D's bones, as glTF node indices. Absent on any other node. */
   bones?: readonly number[];
   className: string;
-  /** The local transform. Null for a BoneAttachment3D, which its bone poses, and an AnimationPlayer. */
+  /** The local transform. Null for an AnimationPlayer, and for a BoneAttachment3D, which follows its bone. */
   transform: Transform3D | null;
   /** The other values that differ from the class defaults, each as the text a scene file stores. */
   properties: Readonly<Record<string, string>>;
