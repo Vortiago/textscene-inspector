@@ -1,5 +1,7 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
+import { drawSortDepth } from '../drawDepth.js';
+import { fillTransparentKeys, type TransparentDraw } from '../transparentOrder.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
 import { repeatMaterialOf } from './repeatSources.js';
@@ -7,9 +9,9 @@ import { fillSurfaceRepeat, RepeatView, SurfaceRepeat } from './surfaceRepeat.js
 
 /** three's list as its JavaScript has it: `push` takes the camera (r187 `WebGLRenderLists.js:122`). */
 interface RenderList {
-  readonly opaque: RepeatableDraw[];
-  readonly transparent: RepeatableDraw[];
-  readonly transmissive: RepeatableDraw[];
+  readonly opaque: ListedDraw[];
+  readonly transparent: ListedDraw[];
+  readonly transmissive: ListedDraw[];
   push(
     object: THREE.Object3D,
     geometry: THREE.BufferGeometry,
@@ -22,6 +24,8 @@ interface RenderList {
   // Two orders, not the three the types declare (r187 `WebGLRenderLists.js:166`).
   sort(opaqueSort?: unknown, transparentSort?: unknown): void;
 }
+
+type ListedDraw = RepeatableDraw & TransparentDraw;
 
 /** A list's own state: the scene its items were pushed for, and its repeated draws. */
 interface ListRepeats {
@@ -72,7 +76,7 @@ const listRepeatsOf = perObject((_list: RenderList): ListRepeats => ({
 }));
 
 /**
- * Notes each item's camera as three pushes it, fills the repeat fields before three sorts, and merges after.
+ * Notes each item's camera at the push, fills the alpha keys and repeats before the sort, merges after.
  * @notPerFrame it patches a list once
  */
 function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
@@ -86,11 +90,16 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
   list.sort = (opaqueSort, transparentSort) => {
     const { view, camera } = state;
     leaveUnrepeated(list.transmissive);
-    if (camera && drawsOwnMaterials(view.scene)) {
+    if (camera) {
       view.width = renderer.domElement?.width ?? 0;
       view.lookThrough(camera);
-      fillRepeats(list.opaque, view);
-      fillRepeats(list.transparent, view);
+      // three sorts both with the one transparent order (r187 `WebGLRenderLists.js:169-170`).
+      fillTransparentKeys(list.transparent, view);
+      fillTransparentKeys(list.transmissive, view);
+    }
+    if (camera && drawsOwnMaterials(view.scene)) {
+      fillRepeats(list.opaque, view, measuredDepth);
+      fillRepeats(list.transparent, view, keyedDepth);
     } else {
       leaveUnrepeated(list.opaque);
       leaveUnrepeated(list.transparent);
@@ -121,7 +130,11 @@ function leaveUnrepeated(draws: readonly RepeatableDraw[]): void {
 }
 
 /** @perFrame */
-function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
+function fillRepeats(
+  draws: readonly ListedDraw[],
+  view: RepeatView,
+  depthOf: (draw: ListedDraw, geometry: THREE.BufferGeometry, view: RepeatView) => number
+): void {
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
     const rule = repeatMaterialOf(draw.material);
@@ -130,6 +143,19 @@ function fillRepeats(draws: readonly RepeatableDraw[], view: RepeatView): void {
       continue;
     }
     draw.repeat = repeatOf(draw);
-    fillSurfaceRepeat(draw.repeat, rule, draw, draw.geometry, view);
+    fillSurfaceRepeat(draw.repeat, rule, draw, draw.geometry, view, depthOf(draw, draw.geometry, view));
   }
+}
+
+/** @perFrame */
+function measuredDepth(draw: ListedDraw, geometry: THREE.BufferGeometry, view: RepeatView): number {
+  return drawSortDepth(draw.object, geometry, view);
+}
+
+/**
+ * The depth `fillTransparentKeys` measured for the render.
+ * @perFrame
+ */
+function keyedDepth(draw: ListedDraw): number {
+  return draw.transparentKey!.depth;
 }

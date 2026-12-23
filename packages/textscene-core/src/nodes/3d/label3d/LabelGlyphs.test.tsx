@@ -87,9 +87,9 @@ function materialPropertiesOf(surface = 0): Record<string, string> {
   return mountedGlyphSlots[surface]!.material.properties;
 }
 
-/** The render priority a surface sorts at: its order's whole part, as `passOrder.ts` keeps it. */
+/** The render priority a surface sorts at, which the alpha order adds to its material's. */
 function renderPriorityOf(mesh: THREE.Mesh): number {
-  return Math.round(mesh.renderOrder);
+  return mesh.renderOrder;
 }
 
 /** `value` in font pixels, without the float error of the `pixel_size` scale. */

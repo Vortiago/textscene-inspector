@@ -4,6 +4,8 @@ import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers';
 import { NO_VISIBILITY_RANGE, type VisibilityRange } from '../../../godot/rendering/visibilityRange';
 import type { Aabb } from '../../../godot/math/aabb';
+import { DEFAULT_SORTING } from '../../../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../../../godot/rendering/sortDepth';
 import type { VisualInstance3DProperties } from '../visualinstance3d/types';
 
 export interface GeometryInstance3DProperties extends VisualInstance3DProperties {
@@ -29,6 +31,8 @@ export interface GeometryInstance3DProperties extends VisualInstance3DProperties
   instanceShaderParameters: Readonly<Record<string, string>>;
   /** `gi_mode` is `GI_MODE_DYNAMIC`: a LightmapGI's capture probes light the instance. */
   usesDynamicGi: boolean;
+  /** `sorting_offset` and `sorting_use_aabb_center`: the depth the alpha pass sorts the instance by. */
+  sorting: InstanceSorting;
 }
 
 /** Godot's defaults (`visual_instance_3d.h:122-140`), which a scene that sets no value keeps. */
@@ -47,6 +51,7 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
     | 'materialOverlay'
     | 'instanceShaderParameters'
     | 'usesDynamicGi'
+    | 'sorting'
   >
 > = Object.freeze({
   layers: GODOT_DEFAULT_VISUAL_LAYERS,
@@ -61,4 +66,5 @@ export const GEOMETRY_INSTANCE_DEFAULTS: Readonly<
   materialOverlay: undefined,
   instanceShaderParameters: {},
   usesDynamicGi: false,
+  sorting: DEFAULT_SORTING,
 });

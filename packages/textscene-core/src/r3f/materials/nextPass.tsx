@@ -80,23 +80,17 @@ function ChainDraw({
   ordinal,
   attach,
   surfaceCount,
+  surfaceIndices,
   primitive,
   skeleton,
   blendShapes,
   godotLayers,
   shadow,
-}: {
-  geometry: THREE.BufferGeometry;
-  source: ScopedReference;
-  ordinal: number;
-  /** Where this link's slot attaches across the part's draw groups. */
-  attach: string;
-  /** The part's draw-group count, which sizes the invisible starting materials. */
-  surfaceCount: number;
-} & ChainDrawBase) {
+}: ChainDrawSpec) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const extraDrawRef = useExtraDrawRef();
+  const place = useMemo(() => ({ pass: ordinal, surfaceIndices }), [ordinal, surfaceIndices]);
+  const extraDrawRef = useExtraDrawRef(place);
   const drawRef = useCallback(
     (object: THREE.Object3D | null) => {
       if (object && blendShapes) blendAtParentWeights(object);
@@ -111,7 +105,7 @@ function ChainDraw({
       ref={drawRef}
       args={[geometry, startingMaterial]}
       geometry={geometry}
-      {...extraDrawProps(ordinal)}
+      {...extraDrawProps()}
       onBeforeRender={shadow.onBeforeRender}
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
@@ -142,6 +136,8 @@ type PassProps = {
   attach: string;
   /** The part's draw-group count, which sizes the invisible starting materials. */
   surfaceCount: number;
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /**
    * Renders the pass's own draw when the owner's object is instanced or placed, the
    * plain surface mesh's draw being the default. The walk decides the pass's draw and
@@ -201,6 +197,7 @@ function NextPassLink(props: PassProps) {
     ordinal,
     attach: props.attach,
     surfaceCount: props.surfaceCount,
+    surfaceIndices: props.surfaceIndices,
     geometry,
     primitive: props.primitive,
     skeleton: props.skeleton,
@@ -216,11 +213,8 @@ function NextPassLink(props: PassProps) {
   );
 }
 
-/**
- * `material_overlay` on one part: the part's geometry drawn once more with the overlay material,
- * then the overlay's own `next_pass` chain (`render_forward_clustered.cpp:4230-4239`). One draw,
- * not a material array entry: one material over a grouped geometry draws every surface.
- */
+// render_forward_clustered.cpp:4228-4241
+/** `material_overlay` on one draw group of a part. */
 function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFactory }) {
   return (
     <MaterialSurface surface={OVERLAY_SURFACE}>
@@ -237,11 +231,7 @@ function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFa
   );
 }
 
-/**
- * One part's next_pass chain across all of its draw groups, plus the part's overlay, whose draw
- * lands one past the greatest ordinal any chain reached. Mounts nothing extra for a part whose
- * every group resolves to no chain and whose instance holds no overlay.
- */
+/** A part's next_pass chains, and the overlay of each group one past the greatest ordinal they reach. */
 export function NextPassChain({
   meshRef,
   geometry: ownGeometry,
@@ -316,23 +306,27 @@ export function NextPassChain({
           />
         </MaterialSurface>
       ))}
-      {overlay && overlaid && (
-        <OverlayPasses
-          draw={draw}
-          spec={{
-            source: overlay,
-            ordinal: reached + 1,
-            geometry: overlaid,
-            attach: 'material',
-            surfaceCount: 1,
-            primitive,
-            skeleton,
-            blendShapes,
-            godotLayers,
-            shadow,
-          }}
-        />
-      )}
+      {overlay &&
+        overlaid &&
+        groups.map((_, group) => (
+          <OverlayPasses
+            key={group}
+            draw={draw}
+            spec={{
+              source: overlay,
+              ordinal: reached + 1,
+              geometry: overlaid,
+              attach: surfaceAttach(group, groups.length),
+              surfaceCount: groups.length,
+              surfaceIndices,
+              primitive,
+              skeleton,
+              blendShapes,
+              godotLayers,
+              shadow,
+            }}
+          />
+        ))}
     </>
   );
 }

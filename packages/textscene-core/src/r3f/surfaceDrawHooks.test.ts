@@ -201,6 +201,19 @@ describe('surfaceDrawHooks — repeats', () => {
     expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
   });
 
+  it("tells the depth sort the instance's sorting and node pose", () => {
+    const sorting = { offset: 2, usesAabbCenter: false };
+    const nodeMatrixWorld = (target: THREE.Matrix4) => (target.makeTranslation(1, 2, 3), true);
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, sorting, nodeMatrixWorld });
+    const pose = new THREE.Matrix4();
+
+    expect([repeat.sorting!(), repeat.nodeMatrixWorld!(pose), pose.elements[14]]).toEqual([sorting, true, 3]);
+  });
+
+  it("gives the depth sort Godot's defaults for an instance with no range", () => {
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).sorting!()).toEqual({ offset: 0, usesAabbCenter: true });
+  });
+
   it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));

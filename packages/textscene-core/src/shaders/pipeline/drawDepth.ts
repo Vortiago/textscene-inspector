@@ -1,0 +1,49 @@
+import * as THREE from 'three';
+import { instanceSortDepth, type InstanceSorting, type SortView } from '../../godot/rendering/sortDepth.js';
+import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance.js';
+import { instanceWorldBox, repeatInstanceOf, type RepeatInstance } from './repeats/repeatSources.js';
+import { transformBox } from './transformBox.js';
+
+/** Scratch, written only by `drawSortDepth`: the instance it measures, overwritten by the next. */
+const measured: { box: THREE.Box3; origin: THREE.Vector3; sorting: InstanceSorting } = {
+  box: new THREE.Box3(),
+  origin: new THREE.Vector3(),
+  sorting: DEFAULT_SORTING,
+};
+const nodeMatrix = new THREE.Matrix4();
+
+/**
+ * The depth of the instance `object` draws a surface of. A draw of no instance measures its own box.
+ * @canonical The depth Godot sorts a draw's instance by
+ * @perFrame
+ */
+export function drawSortDepth(
+  object: THREE.Object3D,
+  geometry: THREE.BufferGeometry,
+  view: SortView
+): number {
+  const instance = repeatInstanceOf(object);
+  const sorting = (measured.sorting = instance?.sorting?.() ?? DEFAULT_SORTING);
+  // Only the one the depth reads: each costs a world transform.
+  if (sorting.usesAabbCenter) fillWorldBox(measured.box, object, geometry);
+  else measured.origin.setFromMatrixPosition(nodePose(object, instance));
+  return instanceSortDepth(measured, view);
+}
+
+/**
+ * The node's world transform, or the drawn object's where they are one.
+ * @perFrame
+ */
+function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined): THREE.Matrix4 {
+  return instance?.nodeMatrixWorld?.(nodeMatrix) ? nodeMatrix : object.matrixWorld;
+}
+
+/**
+ * The instance's box, as Godot's depth reads it, or the geometry's box where the instance has none.
+ * @perFrame
+ */
+function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.BufferGeometry): void {
+  if (instanceWorldBox(object, box)) return;
+  if (geometry.boundingBox === null) geometry.computeBoundingBox();
+  transformBox(box.copy(geometry.boundingBox!), object.matrixWorld);
+}

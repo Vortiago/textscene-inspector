@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { describeSortKey } from '../../testing/sortKey.testkit';
-import { compareOpaqueDraws, type OpaqueDrawKey } from './drawSort';
+import {
+  compareOpaqueDraws,
+  compareTransparentDraws,
+  type OpaqueDrawKey,
+  type TransparentDrawKey,
+} from './drawSort';
 
 const key = (overrides: Partial<OpaqueDrawKey> = {}): OpaqueDrawKey => ({
   priority: 0,
@@ -15,16 +20,25 @@ describeSortKey<OpaqueDrawKey>('compareOpaqueDraws', compareOpaqueDraws, {
   materialRank: { godot: 'render_forward_clustered.h:517-519', first: 1, second: 2 },
 });
 
-describe('the priority of a draw', () => {
-  it('draws priority 127 before priority -128, as the key stores it in 8 unsigned bits', () => {
-    expect(compareOpaqueDraws(key({ priority: 127 }), key({ priority: -128 }))).toBeLessThan(0);
+describe('the priority of an opaque draw', () => {
+  it('draws -128, -1, 0 and 127 in that order, as the key stores the priority plus 128', () => {
+    const order = [127, 0, -1, -128].map((priority) => key({ priority })).sort(compareOpaqueDraws);
+
+    expect(order.map((draw) => draw.priority)).toEqual([-128, -1, 0, 127]);
   });
+});
 
-  it('draws a negative priority after priority 0, the more negative one first', () => {
-    const order = [key({ priority: -1 }), key({ priority: 0 }), key({ priority: -128 })].sort(
-      compareOpaqueDraws
-    );
+describeSortKey<TransparentDrawKey>('compareTransparentDraws', compareTransparentDraws, {
+  priority: { godot: 'render_forward_clustered.h:715', first: -1, second: 0 },
+  depth: { godot: 'render_forward_clustered.h:715', first: 12, second: 3 },
+  surfaceIndex: { godot: 'render_forward_clustered.cpp:4147-4148', first: 1, second: 0 },
+  pass: { godot: 'render_forward_clustered.cpp:4183-4241', first: 2, second: 1 },
+});
 
-    expect(order.map((draw) => draw.priority)).toEqual([0, -128, -1]);
+describe('the depth of a transparent draw', () => {
+  it('draws a negative depth, from an offset past the camera, after every positive one', () => {
+    const at = (depth: number): TransparentDrawKey => ({ priority: 0, depth, surfaceIndex: 0, pass: 0 });
+
+    expect(compareTransparentDraws(at(0.5), at(-2))).toBeLessThan(0);
   });
 });

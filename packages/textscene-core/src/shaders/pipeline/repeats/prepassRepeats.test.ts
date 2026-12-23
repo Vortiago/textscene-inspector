@@ -70,11 +70,11 @@ describe('PrepassRepeats', () => {
     expect(surfaces.map((surface) => surface.material)).toEqual([...materials].reverse());
   });
 
-  it('draws a lower render order first, whatever its material rank', () => {
+  it('adds the render order to the material priority, as the opaque order does', () => {
     const late = repeatingMaterial();
     const early = repeatingMaterial();
     Object.assign(early.userData, drawOrderUserData({ priority: 1, shaderRank: 0, materialRank: 0 }));
-    const surfaces = [{ ...surfaceAt(0, late), renderOrder: 1 }, surfaceAt(1, early)];
+    const surfaces = [{ ...surfaceAt(0, late), renderOrder: 2 }, surfaceAt(1, early)];
 
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 

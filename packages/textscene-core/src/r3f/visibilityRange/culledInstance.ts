@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { transformBox, transformStoredBox } from '../../shaders/pipeline/transformBox.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
+import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../../godot/rendering/sortDepth';
 import {
   hasVisibilityRange,
   NO_VISIBILITY_RANGE,
@@ -31,6 +33,7 @@ type CulledProperties = Pick<
   | 'extraCullMargin'
   | 'lodBias'
   | 'ignoresOcclusionCulling'
+  | 'sorting'
 >;
 
 /** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
@@ -58,6 +61,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
+  sorting: InstanceSorting = DEFAULT_SORTING;
   private extraCullMargin = 0;
   placement = UNPLACED;
   readonly lod = new InstanceLod(this);
@@ -77,6 +81,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.extraCullMargin = properties.extraCullMargin;
     this.lod.bias = properties.lodBias;
     this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
+    this.sorting = properties.sorting;
   }
 
   /**

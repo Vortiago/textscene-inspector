@@ -293,6 +293,11 @@ export const MATERIAL_SCENES = [
   // The base's `render_priority = 1` moves its draw after the link's, which the lit key would put
   // first. Godot 4.6.3 shows the lit red base over the blue link at the box's centre.
   { name: 'material-render-priority-opaque', file: 'unit-material-render-priority-opaque.tscn' },
+  // The variables: the alpha order of a `next_pass` link, of two surfaces, of an overlay on each
+  // surface, of `render_priority`, of `sorting_offset` and of `sorting_use_aabb_center`.
+  // The entry's camera pins both harnesses to the fixture's Camera at (-0.1, 0, 4).
+  // Godot 4.6.3: 0 px over 2/255.
+  { name: 'material-alpha-order', file: 'unit-material-alpha-order.tscn', camera: 'MaterialAlphaOrder/Camera' },
   // A `surface_material_override/0` as a scene `[sub_resource]` on a mesh
   // inside an instanced `.glb`, the only .glb scene. `unit-cube.glb` has no glTF
   // material, so a dropped override draws Godot's default grey and an applied

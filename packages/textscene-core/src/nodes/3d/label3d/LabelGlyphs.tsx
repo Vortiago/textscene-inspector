@@ -22,10 +22,14 @@ import { useLabel3DFont } from './useLabel3DFont';
 import { useLayoutDirectionEnv } from '../../../r3f/contexts/useLayoutDirectionEnv';
 import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
+import { LABEL_3D_FILL_SURFACE, LABEL_3D_OUTLINE_SURFACE } from '../../../godot/scene/label3d';
 import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
 import { albedoValues } from '../../../r3f/materials/albedoValues';
 import { useGlyphMaterialProperties } from './glyphMaterial';
+
+const OUTLINE_SURFACE: readonly number[] = [LABEL_3D_OUTLINE_SURFACE];
+const FILL_SURFACE: readonly number[] = [LABEL_3D_FILL_SURFACE];
 
 export interface LabelGlyphsProps {
   /** The label's node group, whose parent places it for the scene cull. */
@@ -152,7 +156,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   // An override's own priority sorts it; any cut but DISABLED shifts the vertex Z (`label_3d.cpp:401-420`).
   const bakesPriority = properties.alpha_cut !== AlphaCutMode.DISABLED;
   const sortsByPriority = !bakesPriority && !isOverridden;
-  const surface = (priority: number, laterSurfaces: number) => ({
+  const surface = (priority: number, surfaceIndices: readonly number[]) => ({
     renderOrder: sortsByPriority ? priority : 0,
     zShiftPx: bakesPriority ? priority : 0,
     instancePasses: (
@@ -162,15 +166,14 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
     ) => (
       <InstancePasses
         meshRef={meshRef}
-        laterSurfaces={laterSurfaces}
+        surfaceIndices={surfaceIndices}
         ownMaterial={ownMaterial}
         overlayGeometry={glyphGeometry}
       />
     ),
   });
-  // The outline is the mesh's first surface and the fill its second (`label_3d.cpp:610-615`).
-  const outlineSurface = surface(properties.outline_render_priority, 1);
-  const fillSurface = surface(properties.render_priority, 0);
+  const outlineSurface = surface(properties.outline_render_priority, OUTLINE_SURFACE);
+  const fillSurface = surface(properties.render_priority, FILL_SURFACE);
 
   // Nothing renders while the font or its outlines load, or for outlines that cannot be read: no
   // glyph draws against the wrong face.

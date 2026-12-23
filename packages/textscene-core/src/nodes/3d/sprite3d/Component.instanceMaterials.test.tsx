@@ -8,6 +8,7 @@ import { subResource } from '../../../testing/subResource';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { drawPassOf } from '../../../shaders/pipeline/drawPlace';
 import { parseSprite3D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
@@ -119,10 +120,10 @@ describe('<Sprite3D> instance materials', () => {
     expect(overlay!.geometry).toBe(quad!.geometry);
   });
 
-  it('draws an alpha-pass overlay before the alpha-pass sprite, as Godot sorts the two', async () => {
+  it('places an alpha-pass overlay a pass past the sprite, which the alpha pass draws first', async () => {
     const [quad, overlay] = await drawnMeshes({ material_overlay: 'SubResource("Mat_alpha_overlay")' });
 
-    expect(overlay!.renderOrder).toBeLessThan(quad!.renderOrder);
+    expect(drawPassOf(overlay!)).toBeGreaterThan(drawPassOf(quad!));
   });
 
   it('gives the override no billboard of the sprite', async () => {

@@ -19,6 +19,7 @@ import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
+import { drawPassOf } from '../../../shaders/pipeline/drawPlace';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -258,13 +259,13 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     expect(rest).toEqual([]);
   });
 
-  it('sorts an alpha-pass overlay before an alpha-pass surface, as Godot sorts the two', async () => {
+  it('places an alpha-pass overlay a pass past its surface, which the alpha pass draws first', async () => {
     const [road, overlay] = await roadDraws({
       material_override: 'SubResource("Mat_blue_alpha")',
       material_overlay: 'SubResource("Mat_blue_alpha")',
     });
 
-    expect(overlay!.renderOrder).toBeLessThan(road!.renderOrder);
+    expect(drawPassOf(overlay!)).toBeGreaterThan(drawPassOf(road!));
   });
 
   it('draws an overlay that reads the stencil, as every other leaf draws its overlay', async () => {

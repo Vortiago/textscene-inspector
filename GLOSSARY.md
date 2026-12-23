@@ -1225,15 +1225,23 @@ The alpha a **geometry instance**'s `transparency` and **visibility range** fade
 _Avoid_: "instance alpha", "instance transparency".
 
 **Alpha pass**:
-Godot's sorted, blended draw of a surface after the opaque pass. A material's alpha mode, or a **fade alpha** below 0.999, sends a surface there.
+Godot's sorted, blended draw of a surface after the opaque pass. A material's alpha mode, or a **fade alpha** below 0.999, sends a surface there. It draws a lower `render_priority` first, then the greater **sort depth** first, then by **draw place** (ADR-0128).
 _Avoid_: "transparent pass".
 
+**Sort depth** (`godot/rendering/sortDepth.ts`):
+The depth the **alpha pass** sorts a **geometry instance** by: the distance from the camera to the centre of its box, or to the node's origin when `sorting_use_aabb_center` is off, less `sorting_offset`. An orthogonal camera measures from its near plane. Every draw of the instance shares it.
+_Avoid_: "z", which is three's depth of one object's position.
+
+**Draw place** (`shaders/pipeline/drawPlace.ts`):
+Where a draw stands among the draws of its **geometry instance**: Godot's index of its surface, and its pass. Pass 0 is the surface's own material, then each `next_pass` link, the overlay and the overlay's links. At one priority and **sort depth** the later surface draws first, then the later pass. A draw that no instance placed, such as a 2D canvas draw, is at surface 0 and pass 0.
+_Avoid_: "render order", which is three's.
+
 **Instance material** (`useInstanceDraw` in `r3f/visibilityRange/geometryInstance.tsx`):
-The `material_override` or the `material_overlay` of a **geometry instance**. The override draws every surface in place of that surface's own material. The overlay draws every surface one more time. The base resolves both and hands them to its leaf.
+The `material_override` or the `material_overlay` of a **geometry instance**. The override draws every surface in place of that surface's own material. The overlay draws every surface one more time, one draw for each surface. The base resolves both and hands them to its leaf.
 _Avoid_: "node material", "global material".
 
-**Extra draw** (`r3f/materials/extraDraw.ts`, `passOrder.ts`):
-A draw of a surface beside its own: a `next_pass` link or the overlay **instance material**. It shares the surface's geometry, casts nothing, and in the **alpha pass** it draws before the surface it covers, as Godot sorts the two.
+**Extra draw** (`r3f/materials/extraDraw.ts`):
+A draw of a surface beside its own: a `next_pass` link or the overlay **instance material**. It shares the surface's geometry, casts nothing, and in the **alpha pass** it draws before the surface it covers at one priority, as its **draw place** is a later pass.
 _Avoid_: "second pass", "overlay pass".
 
 **Surfaced mesh drawer** (`r3f/surfacedMeshDrawer/`):

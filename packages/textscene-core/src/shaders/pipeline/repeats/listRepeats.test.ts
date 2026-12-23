@@ -5,6 +5,7 @@ import { installListRepeats } from './listRepeats';
 import { repeatedDrawOf } from './repeatedDraw';
 import type { RepeatableDraw } from './repeatRuns';
 import { setRepeatInstance, setRepeatMaterial } from './repeatSources';
+import type { TransparentDraw } from '../transparentOrder';
 
 const GEOMETRY = new THREE.BoxGeometry();
 const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
@@ -93,6 +94,42 @@ describe('installListRepeats', () => {
     ]);
 
     expect(list.transparent).toHaveLength(1);
+  });
+
+  it('keeps equal transparent surfaces of two depth layers apart, by the depth of their keys', () => {
+    const renderer = rendererWithLists();
+    const material = new THREE.MeshBasicMaterial({ transparent: true });
+    setRepeatMaterial(material, { capacity: 93, flagsOf: () => 0 });
+    const far = instanceAt(0, material);
+    far.position.z = -600;
+    far.updateMatrixWorld();
+
+    const list = sortedList(renderer, new THREE.Scene(), [instanceAt(0, material), far]);
+
+    expect(list.transparent).toHaveLength(2);
+  });
+
+  it('keys each alpha draw by its depth before three sorts the list', () => {
+    const renderer = rendererWithLists();
+    const glass = new THREE.MeshBasicMaterial({ transparent: true });
+    const mesh = new THREE.Mesh(GEOMETRY, glass);
+    mesh.position.set(0, 0, -5);
+    mesh.updateMatrixWorld();
+
+    const list = sortedList(renderer, new THREE.Scene(), [mesh]);
+
+    expect((list.transparent[0] as TransparentDraw).transparentKey?.depth).toBeCloseTo(5);
+  });
+
+  it('keys each transmissive draw, which three sorts in the alpha order', () => {
+    const renderer = rendererWithLists();
+    const mesh = new THREE.Mesh(GEOMETRY, new THREE.MeshPhysicalMaterial({ transmission: 1 }));
+    mesh.position.set(0, 0, -7);
+    mesh.updateMatrixWorld();
+
+    const list = sortedList(renderer, new THREE.Scene(), [mesh]);
+
+    expect((list.transmissive[0] as TransparentDraw).transparentKey?.depth).toBeCloseTo(7);
   });
 
   it("draws each surface alone under the scene's override material", () => {

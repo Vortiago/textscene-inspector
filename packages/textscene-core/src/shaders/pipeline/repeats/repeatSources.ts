@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { InstanceSorting } from '../../../godot/rendering/sortDepth.js';
 
 /** What a geometry instance tells the repeat rule about its draws in the render under way. */
 export interface RepeatInstance {
@@ -10,6 +11,10 @@ export interface RepeatInstance {
   worldBox(target: THREE.Box3): void;
   /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
   boundPose?(target: THREE.Box3): void;
+  /** The instance's `sorting_offset` and `sorting_use_aabb_center`. Left out, Godot's defaults. */
+  sorting?(): InstanceSorting;
+  /** Writes the node's world transform. False, or left out, where the drawn object's pose is the node's. */
+  nodeMatrixWorld?(target: THREE.Matrix4): boolean;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */

@@ -136,4 +136,26 @@ describe('parseGeometryInstance3D', () => {
   it('defaults to no custom_aabb', () => {
     expect(parseGeometryInstance3D(HEADING, {}).customAabb).toBeNull();
   });
+
+  it('reads sorting_offset and sorting_use_aabb_center', () => {
+    const properties = { sorting_offset: '-2.5', sorting_use_aabb_center: 'false' };
+
+    expect(parseGeometryInstance3D(HEADING, properties).sorting).toEqual({
+      offset: -2.5,
+      usesAabbCenter: false,
+    });
+  });
+
+  it('defaults to offset 0 from the box centre (visual_instance_3d.h:43-44)', () => {
+    expect(parseGeometryInstance3D(HEADING, {}).sorting).toEqual({ offset: 0, usesAabbCenter: true });
+  });
+
+  it('takes offset 0 for an unreadable sorting_offset', () => {
+    const properties = { sorting_offset: 'near', sorting_use_aabb_center: 'false' };
+
+    expect(parseGeometryInstance3D(HEADING, properties).sorting).toEqual({
+      offset: 0,
+      usesAabbCenter: false,
+    });
+  });
 });

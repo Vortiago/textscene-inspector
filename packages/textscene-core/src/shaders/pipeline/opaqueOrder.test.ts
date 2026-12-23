@@ -190,11 +190,25 @@ describe('compareOpaqueOrder', () => {
     expect(Math.sign(compareOpaqueOrder(first, second))).toBe(-1);
   });
 
-  it('puts a negative priority after 127, as its unsigned byte does', () => {
+  it('draws a negative priority before 127, as the key stores the priority plus 128', () => {
     const highest = ranked({ priority: 127, shaderRank: 1, materialRank: 1 });
     const negative = ranked({ priority: -1, shaderRank: 1, materialRank: 1 });
 
-    expect(Math.sign(compareOpaqueOrder(highest, negative))).toBe(-1);
+    expect(Math.sign(compareOpaqueOrder(negative, highest))).toBe(-1);
+  });
+
+  it("adds the material's priority to the render order a Sprite3D sets as its render_priority", () => {
+    const sprite = draw({ renderOrder: 3 });
+    const mesh = ranked({ priority: 5, shaderRank: 1, materialRank: 1 });
+
+    expect(Math.sign(compareOpaqueOrder(sprite, mesh))).toBe(-1);
+  });
+
+  it('lets the shader rank decide between a render order and an equal material priority', () => {
+    const sprite = { ...ranked({ priority: 0, shaderRank: 1, materialRank: 1 }), renderOrder: 1 };
+    const mesh = ranked({ priority: 1, shaderRank: 2, materialRank: 1 });
+
+    expect(Math.sign(compareOpaqueOrder(sprite, mesh))).toBe(-1);
   });
 
   it('orders two materials of equal ranks by their ids', () => {

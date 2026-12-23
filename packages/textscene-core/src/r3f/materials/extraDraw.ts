@@ -1,48 +1,29 @@
-/**
- * What every extra draw of a geometry instance takes: a `next_pass` link or the overlay, drawn
- * beside the surface draw it covers. `extraDrawProps` sets its object, a React element and a cloned
- * object alike. `useExtraDrawRef` sorts a React one by its pass (`passOrder.ts`) and holds it at
- * the node's own pose under a node billboard or `fixed_size` (`extraDrawPose.ts`).
- */
-
 import { createContext, useCallback, useContext } from 'react';
 import type * as THREE from 'three';
 import { drawAtNodePose, type PosedLeaf } from './extraDrawPose';
 import { NO_RAYCAST } from '../../shaders/pipeline/noRaycast';
-import { nextPassRenderOrder, orderByPass } from './passOrder';
+import { setDrawPlace, type DrawPlace } from '../../shaders/pipeline/drawPlace';
 
-/** What a leaf's extra draws take from the surface draw they cover. */
-export interface ExtraDrawSite {
-  /** Null where no node billboard or `fixed_size` moves the surface draw, the case of most leaves. */
-  nodePose: PosedLeaf | null;
-  /** The surfaces the leaf draws after this one, each as its own object (`orderByPass`). */
-  laterSurfaces: number;
-}
+/** The pose a leaf's extra draws keep, or null where no node billboard or `fixed_size` moves the surface. */
+export const NodePoseContext = createContext<PosedLeaf | null>(null);
+NodePoseContext.displayName = 'NodePoseContext';
 
-const ONE_UNMOVED_SURFACE: ExtraDrawSite = { nodePose: null, laterSurfaces: 0 };
-
-export const ExtraDrawSiteContext = createContext<ExtraDrawSite>(ONE_UNMOVED_SURFACE);
-ExtraDrawSiteContext.displayName = 'ExtraDrawSiteContext';
-
-/** The `ref` of an extra draw's element, which releases the node pose with the draw or the site. */
-export function useExtraDrawRef(): (object: THREE.Object3D | null) => void | (() => void) {
-  const { nodePose, laterSurfaces } = useContext(ExtraDrawSiteContext);
+/** An extra draw's `ref`: its place, and the node pose it releases with the draw or the site. */
+export function useExtraDrawRef(place: DrawPlace): (object: THREE.Object3D | null) => void | (() => void) {
+  const nodePose = useContext(NodePoseContext);
   return useCallback(
     (object) => {
-      orderByPass(object, laterSurfaces);
+      setDrawPlace(object, place);
       return object && nodePose ? drawAtNodePose(object, nodePose) : undefined;
     },
-    [nodePose, laterSurfaces]
+    [nodePose, place]
   );
 }
 
 /**
- * What every extra draw sets on its object, a React element and a cloned object alike: its place
- * in the instance's draw order, no picking, since the surface's own draw is the node's pickable
- * body, and shadows received as the surface receives them.
- *
+ * No picking, as the surface's own draw is the node's body, and the shadows the surface receives.
  * @canonical The object settings of an extra draw
  */
-export function extraDrawProps(ordinal: number) {
-  return { renderOrder: nextPassRenderOrder(ordinal), raycast: NO_RAYCAST, receiveShadow: true };
+export function extraDrawProps() {
+  return { raycast: NO_RAYCAST, receiveShadow: true };
 }
