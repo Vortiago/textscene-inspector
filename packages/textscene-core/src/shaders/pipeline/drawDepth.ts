@@ -5,6 +5,8 @@ import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance.js';
 import { writePosedBox } from '../spatial/posedBox.js';
 import { instanceWorldBox, repeatInstanceOf, type RepeatInstance } from './repeats/repeatSources.js';
 import { transformBox } from './transformBox.js';
+import type { DrawScope } from './drawScope.js';
+import { StatePerRender } from './statePerRender.js';
 
 /** The draws of one render's lists that `measurePosedInstances` reads. */
 export interface ListedDraws {
@@ -13,11 +15,28 @@ export interface ListedDraws {
   readonly transmissive: readonly { readonly object: THREE.Object3D }[];
 }
 
-/** Bumped only by `measurePosedInstances`: a posed box of an earlier render is stale. */
-let measuredRender = 0;
+/** One render's measure: its stamp, and each skinned instance's posed box, stale under an older stamp. */
+interface PoseMeasure {
+  render: number;
+  readonly posedBoxOf: (instance: RepeatInstance) => { readonly box: THREE.Box3; render: number };
+}
 
-/** Written only by `notePosedDraws`: a skinned instance's posed box, stale once a later render measures. */
-const posedBoxOf = perObject((_instance: RepeatInstance) => ({ box: new THREE.Box3(), render: -1 }));
+/** Bumped only by `measurePosedInstances`, so each render's measure has a stamp of its own. */
+let lastMeasure = 0;
+
+/** Its depth is written only by `POSE_SCOPE`, and back at zero between frames. */
+const measures = new StatePerRender(emptyMeasure);
+
+/** @notPerFrame a depth builds its measure once */
+function emptyMeasure(): PoseMeasure {
+  return { render: -1, posedBoxOf: perObject(() => ({ box: new THREE.Box3(), render: -1 })) };
+}
+
+/** A render inside a draw measures apart, so the draw's render keeps the posed boxes it measured. */
+export const POSE_SCOPE: DrawScope = {
+  leaveDraw: () => measures.enter(),
+  returnToDraw: () => measures.leave(),
+};
 
 /** Scratch, written only by `unionDraws`: the box of one draw of an instance. */
 const surfacePose = new THREE.Box3();
@@ -62,22 +81,23 @@ function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined):
  * @perFrame
  */
 export function measurePosedInstances(lists: ListedDraws): void {
-  measuredRender++;
-  notePosedDraws(lists.opaque);
-  notePosedDraws(lists.transparent);
-  notePosedDraws(lists.transmissive);
+  const measure = measures.now();
+  measure.render = ++lastMeasure;
+  notePosedDraws(lists.opaque, measure);
+  notePosedDraws(lists.transparent, measure);
+  notePosedDraws(lists.transmissive, measure);
 }
 
 /** @perFrame */
-function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): void {
+function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[], measure: PoseMeasure): void {
   for (let index = 0; index < draws.length; index++) {
     const { object } = draws[index]!;
     if (!(object as THREE.SkinnedMesh).isSkinnedMesh) continue;
     const instance = repeatInstanceOf(object);
     if (!instance || instance.isShared) continue;
-    const posed = posedBoxOf(instance);
-    if (posed.render === measuredRender) continue;
-    posed.render = measuredRender;
+    const posed = measure.posedBoxOf(instance);
+    if (posed.render === measure.render) continue;
+    posed.render = measure.render;
     writeSurfacesPose(object, posed.box);
   }
 }
@@ -158,8 +178,9 @@ function readPose(instance: RepeatInstance, drawn: THREE.Object3D, target: THREE
  * @perFrame
  */
 function readMeasuredPose(instance: RepeatInstance, target: THREE.Box3): boolean {
-  const posed = posedBoxOf(instance);
-  if (posed.render !== measuredRender || posed.box.isEmpty()) return false;
+  const measure = measures.now();
+  const posed = measure.posedBoxOf(instance);
+  if (posed.render !== measure.render || posed.box.isEmpty()) return false;
   target.copy(posed.box);
   return true;
 }

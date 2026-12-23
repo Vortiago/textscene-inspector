@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { perObject } from '@textscene/utils/perObject';
 import { skinnedCubeAt } from '../spatial/skinnedCube.testkit';
-import { drawSortDepth, measurePosedInstances, writeInstancePose } from './drawDepth';
+import { drawSortDepth, measurePosedInstances, writeInstancePose, POSE_SCOPE } from './drawDepth';
 import { setRepeatInstance, type RepeatInstance } from './repeats/repeatSources';
 import { RepeatView } from './repeats/surfaceRepeat';
 
@@ -136,6 +136,18 @@ describe('drawSortDepth', () => {
     measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
 
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(20);
+  });
+
+  it('keeps the pose its render measured through a render nested inside a draw', () => {
+    const instance = instanceBoxAt(-3);
+    const near = skinnedAt(-8, instance);
+    new THREE.Group().add(near, skinnedAt(-12, instance));
+    measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
+    POSE_SCOPE.leaveDraw();
+    measurePosedInstances({ opaque: [], transparent: [], transmissive: [] });
+    POSE_SCOPE.returnToDraw();
+
+    expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
   });
 
   it('measures a skinned instance to its rest box once a later render lists none of its draws', () => {
