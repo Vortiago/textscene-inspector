@@ -100,6 +100,7 @@ describe('caster changes without a transform edit', () => {
       const changed = track(new THREE.Mesh(new THREE.BoxGeometry(), program.material));
       for (const hasProjector of [true, false]) {
         specialiseSpatial(program, {
+          holdsReflectionProbes: false,
           directionalLights: [],
           drawsDirectionalSoftShadows: false,
           pairedLights: { hasProjector, hasSoftShadows: false },

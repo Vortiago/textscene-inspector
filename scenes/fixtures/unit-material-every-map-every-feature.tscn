@@ -1,0 +1,119 @@
+; The one variable: a lit program past the harness's 32 texture units, which draws without SSR, as
+; textureUnitFit.contract.test.ts checks. To pass the limit, the ball's StandardMaterial3D holds every map but
+; refraction under every Forward+ scene feature of Godot 4.6.3. Refraction moves a material to the alpha pass
+; (scene_shader_forward_clustered.h:279). A change to any of these maps or features moves this golden too.
+; Temporal reprojection is off: the fog's history holds as many frames as a runner draws before the capture.
+; No other golden: none holds a program past the harness's 32 texture units.
+
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/checkerboard.svg" id="1_checker"]
+[ext_resource type="Texture2D" path="res://textures/height-bumps.svg" id="2_height"]
+[ext_resource type="Texture2D" path="res://textures/normal-bumps.png" id="3_normal"]
+[ext_resource type="Texture2D" path="res://textures/roughness-half.svg" id="4_half"]
+[ext_resource type="Texture2D" path="res://textures/uv-bands.svg" id="5_bands"]
+[ext_resource type="Texture2D" path="res://textures/decal-checker.png" id="6_decal"]
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="7_projector"]
+
+[sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_day"]
+
+[sub_resource type="Sky" id="Sky_day"]
+sky_material = SubResource("SkyMaterial_day")
+
+[sub_resource type="Environment" id="Environment_every_feature"]
+background_mode = 2
+sky = SubResource("Sky_day")
+ssr_enabled = true
+ssao_enabled = true
+ssil_enabled = true
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.02
+volumetric_fog_temporal_reprojection_enabled = false
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(6, 6)
+
+[sub_resource type="StandardMaterial3D" id="Material_floor"]
+albedo_color = Color(0.55, 0.55, 0.55, 1)
+roughness = 0.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+radius = 0.7
+height = 1.4
+radial_segments = 64
+rings = 32
+
+[sub_resource type="StandardMaterial3D" id="Material_every_map"]
+albedo_texture = ExtResource("1_checker")
+metallic = 0.4
+metallic_texture = ExtResource("4_half")
+roughness_texture = ExtResource("4_half")
+emission_enabled = true
+emission = Color(0.2, 0.05, 0, 1)
+emission_texture = ExtResource("5_bands")
+normal_enabled = true
+normal_texture = ExtResource("3_normal")
+bent_normal_enabled = true
+bent_normal_texture = ExtResource("3_normal")
+rim_enabled = true
+rim_texture = ExtResource("4_half")
+clearcoat_enabled = true
+clearcoat_texture = ExtResource("4_half")
+anisotropy_enabled = true
+anisotropy_flowmap = ExtResource("3_normal")
+ao_enabled = true
+ao_texture = ExtResource("2_height")
+heightmap_enabled = true
+heightmap_texture = ExtResource("2_height")
+subsurf_scatter_enabled = true
+subsurf_scatter_texture = ExtResource("4_half")
+subsurf_scatter_transmittance_enabled = true
+subsurf_scatter_transmittance_texture = ExtResource("4_half")
+backlight_enabled = true
+backlight_texture = ExtResource("5_bands")
+detail_enabled = true
+detail_mask = ExtResource("4_half")
+detail_albedo = ExtResource("5_bands")
+detail_normal = ExtResource("3_normal")
+
+[node name="Scene" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_every_feature")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 2, 3.6)
+fov = 60.0
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 4, 0)
+light_angular_distance = 2.0
+shadow_enabled = true
+
+[node name="ProjectorOmni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 1.4, 1)
+light_color = Color(1, 0.8, 0.6, 1)
+light_energy = 2.0
+light_size = 0.15
+light_projector = ExtResource("7_projector")
+shadow_enabled = true
+omni_range = 4.0
+
+[node name="Probe" type="ReflectionProbe" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+update_mode = 0
+size = Vector3(6, 3, 6)
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("Material_floor")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("Material_every_map")
+
+[node name="Decal" type="Decal" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0.8)
+size = Vector3(1.4, 1, 1.4)
+texture_albedo = ExtResource("6_decal")

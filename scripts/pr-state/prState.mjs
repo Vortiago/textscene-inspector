@@ -66,6 +66,7 @@ export const EXEMPTION_TABLES = new Map([
   ['packages/textscene-core/src/linter/fixtureLint.test.ts', 'the advisories a unit fixture may report'],
   ['scripts/testOnlyExports.core.mjs', 'the exports kept although only tests import them'],
   ['scripts/ci/visualScope.mjs', 'the files a change may touch with no visual run'],
+  ['scripts/ci/docScope.mjs', 'the files a change may touch with no build and no browser test'],
   ['eslint.config.js', 'the lint rules and the files they skip'],
   ['scripts/vendor-prune.mjs', 'the importers whose sidecars the previewer reads'],
   ['scripts/import-sidecar-allowlist.test.mjs', 'the import parameters a vendored sidecar may set'],

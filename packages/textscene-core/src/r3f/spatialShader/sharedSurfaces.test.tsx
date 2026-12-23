@@ -7,8 +7,12 @@ import {
   projectRoughnessLimiter,
   projectSampling,
 } from '../../parser/projectSettingsParser';
+import { TRANSFORMS_ALONE } from '../../godot/scene/multiMesh';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
+import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
+import type { SpecialisedRender } from '../../shaders/spatial/packedSpecialisation';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
+import { dropNextFeatures, textureUnitDropOf } from '../../shaders/spatial/textureUnitFit';
 import { type SurfaceBuildInputs, useSpatialSurface } from './sharedSurfaces';
 import * as translator from './spatialSurface';
 import { GODOT_DEFAULT_SOURCE } from './surfaceShader';
@@ -16,6 +20,13 @@ import { GODOT_DEFAULT_SOURCE } from './surfaceShader';
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
 }));
+
+/** A render whose sun draws a soft shadow, the one feature a fit can drop from it. */
+const SOFT_SUN: SpecialisedRender = {
+  drawsDirectionalSoftShadows: true,
+  holdsReflectionProbes: false,
+  directionalLights: [],
+};
 
 function inputs(isShareable: boolean): SurfaceBuildInputs {
   return {
@@ -56,7 +67,11 @@ describe('useSpatialSurface', () => {
       const dispose = vi.fn();
       material.addEventListener('dispose', dispose);
       await settle();
-      const render = { directionalLights: [], drawsDirectionalSoftShadows: false };
+      const render = {
+        directionalLights: [],
+        drawsDirectionalSoftShadows: false,
+        holdsReflectionProbes: false,
+      };
       specialiseSpatial(spatial, render);
       const version = material.version;
       specialiseSpatial(spatial, { ...render, pairedLights: { hasSoftShadows: true, hasProjector: false } });
@@ -86,6 +101,32 @@ describe('useSpatialSurface', () => {
     view.unmount();
     await settle();
   });
+
+  it.each([
+    ['skinned', { skinned: true }],
+    ['blend-shape', { blendShapes: true }],
+    ['MultiMesh', { multiMesh: TRANSFORMS_ALONE }],
+  ] as const)(
+    'drops no feature of a static surface when a %s surface of the same material passes the limit',
+    async (_kind, drawOptions) => {
+      const input = inputs(true);
+      const staticDraw = renderHook(useSpatialSurface, { initialProps: input });
+      const ownSamplersDraw = renderHook(useSpatialSurface, {
+        initialProps: { ...input, options: { ...input.options, ...drawOptions } },
+      });
+      const staticSpatial = compiled(staticDraw.result.current);
+      const ownSamplersSpatial = compiled(ownSamplersDraw.result.current);
+      specialiseSpatial(staticSpatial, SOFT_SUN);
+      specialiseSpatial(ownSamplersSpatial, SOFT_SUN);
+
+      dropNextFeatures(ownSamplersSpatial, MIN_SAMPLERS + 1, MIN_SAMPLERS);
+      [staticDraw, ownSamplersDraw].forEach((view) => view.unmount());
+      await settle();
+
+      expect(textureUnitDropOf(ownSamplersSpatial)).not.toBeNull();
+      expect(textureUnitDropOf(staticSpatial)).toBeNull();
+    }
+  );
 
   it('shares a build between surfaces of one material values object, and splits on another', async () => {
     const input = { ...inputs(true), materialValues: {} };
