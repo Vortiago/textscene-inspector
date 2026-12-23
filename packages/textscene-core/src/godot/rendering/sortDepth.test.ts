@@ -46,6 +46,7 @@ describe('instanceSortDepth', () => {
   it.each([
     { forward: { x: 1, y: -1, z: 1 }, position: { x: -4, y: 4, z: -4 }, corner: '(0, 1, -1)', ahead: 10 },
     { forward: { x: -1, y: 1, z: -1 }, position: { x: 6, y: -5, z: 5 }, corner: '(2, -1, 1)', ahead: 12 },
+    { forward: { x: 1, y: 1, z: -1 }, position: { x: -4, y: -5, z: 5 }, corner: '(0, -1, 1)', ahead: 12 },
   ])('measures an orthogonal view to the nearest corner $corner, $ahead / √3 ahead', (diagonal) => {
     const { x, y, z } = diagonal.forward;
     const view: SortView = {
