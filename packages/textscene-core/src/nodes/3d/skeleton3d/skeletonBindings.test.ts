@@ -19,10 +19,14 @@ import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../.
 import type { SkinBind } from '../../../resources/skin/types';
 import * as logger from '@textscene/utils/logger';
 import { bindMeshesToSkeletons, posedSkeletonOf, type AutomaticSkin } from './skeletonBindings';
+import { BonePoses } from './skeletonPose';
+import { globalPoseAtSimulator } from '../skeleton/physicalbonesimulator3d/simulatorPose';
 import './index';
 import '../meshinstance3d/index';
 import '../skeleton/copytransformmodifier3d/index';
 import '../skeleton/copytransformmodifier3d/index.r3f';
+import '../skeleton/physicalbonesimulator3d/index';
+import '../skeleton/physicalbonesimulator3d/index.r3f';
 
 const BONES = `bones/0/name = "b0"
 bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
@@ -473,6 +477,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
     expect(skinOfLoad()).toBe(skinOfLoad());
   });
 
+  // The entry seat reads the scene before the relay, and the reset and the skin read it after.
+  it('hands back the same skin where a later load leaves a node a relay moves for a modifier as it is, beside a body', () => {
+    const copyNodePosition = `setting_count = 1
+settings/0/apply_bone_name = "b1"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../Target")
+settings/0/copy = 1
+settings/0/relative = false
+`;
+    const movedTargetAndBody = `[node name="Target" type="Node3D" parent="."]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+remote_path = NodePath("../Target")
+[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]
+bone_name = "b0"
+`;
+    const main = parse(modified(copyNodePosition, BONES, movedTargetAndBody));
+    const skinOfLoad = () =>
+      runPass(bindMeshesToSkeletons, liveTreeOf(main.nodes, contextOver(main, {}))).get('Root/Mesh');
+
+    expect(skinOfLoad()).toBe(skinOfLoad());
+  });
+
   it('hands back a new skin where a node a modifier reads has moved, though the file pose skins the same', () => {
     // Copying a position the bone already has leaves the file pose as it is, whatever the Target does.
     const copyNodePosition = `setting_count = 1
@@ -660,5 +687,116 @@ settings/0/relative = true`
     const sample = animatedPose('Hip', { rotation: { x: 0, y: 0, z: -0.5, w: 0.866025 } });
     expect(rig.posesUnder(sample).poseRotation(0).z).toBeCloseTo(-0.5, 5);
     expect(rig.posesUnder(null).poseRotation(0).z).toBeCloseTo(0.5, 5);
+  });
+});
+
+describe('the modifiers a posed skeleton counts', () => {
+  const COPY = `[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]\n${COPY_B2_ROTATION_TO_B1}`;
+  const SIMULATOR = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\n';
+  const HELD_BODY =
+    '[node name="Body" type="PhysicalBone3D" parent="Skeleton3D/Simulator"]\nbone_name = "b1"\n';
+  const OWN_BODY = '[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]\nbone_name = "b1"\n';
+
+  function treeWith(child: string) {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${child}`);
+    return liveTreeOf(main.nodes, contextOver(main, {}));
+  }
+
+  function posedOver(main: TscnScene) {
+    const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+    return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+  }
+
+  function posedWith(child: string) {
+    const tree = treeWith(child);
+    return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+  }
+
+  it('counts a modifier that writes the pose', () => {
+    expect(posedWith(COPY).hasModifiers).toBe(true);
+  });
+
+  // skeleton_3d.cpp:326
+  it('counts a simulator, which reads the pose at its place in the pass', () => {
+    expect(posedWith(SIMULATOR).hasModifiers).toBe(true);
+  });
+
+  it('leaves out an inactive simulator (edge case)', () => {
+    expect(posedWith(SIMULATOR + 'active = false\n' + HELD_BODY).hasModifiers).toBe(false);
+  });
+
+  // skeleton_3d.cpp:274-285
+  it("counts the skeleton's own simulator, which seats a body straight under the skeleton", () => {
+    expect(posedWith(OWN_BODY).hasModifiers).toBe(true);
+  });
+
+  // skeleton_3d.cpp:1369-1375
+  it("leaves out the skeleton's own simulator while animate_physical_bones is off", () => {
+    expect(posedWith('animate_physical_bones = false\n' + OWN_BODY).hasModifiers).toBe(false);
+  });
+
+  it('counts a simulator again once it turns active on a skeleton it posed before (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${SIMULATOR}active = false`);
+    expect(posedOver(main).hasModifiers).toBe(false);
+    (main.nodes[0]!.children[0]!.children[0]!.properties as { active: boolean }).active = true;
+    expect(posedOver(main).hasModifiers).toBe(true);
+  });
+
+  it('poses again when one modifier turns inactive and another active on a posed skeleton (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${COPY}
+${SIMULATOR}active = false`);
+    const [copy, simulator] = main.nodes[0]!.children[0]!.children;
+    posedOver(main);
+    (copy!.properties as { active: boolean }).active = false;
+    (simulator!.properties as { active: boolean }).active = true;
+    expect(posedOver(main).globalPose(1)).toEqual(posedWith('').globalPose(1));
+  });
+
+  it('reads the pose after a modifier once the simulator moves below it (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${SIMULATOR}${HELD_BODY}${COPY}`);
+    const skeleton = main.nodes[0]!.children[0]!;
+    posedOver(main);
+    skeleton.children.reverse();
+    const below = posedOver(main);
+    const simulator = skeleton.children[1]!;
+    expect(globalPoseAtSimulator(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
+  });
+
+  it('reads a global pose from before the modifiers', () => {
+    expect(posedWith(COPY).globalPoseBeforeModifiers(1)).toEqual(posedWith('').globalPose(1));
+  });
+
+  it('keeps the global pose from before the modifiers once a clip poses the skeleton (edge case)', () => {
+    const posed = posedWith(COPY);
+    const before = posed.globalPoseBeforeModifiers(1);
+    posed.posesUnder(animatedPose('b0', { position: { x: 0, y: 3, z: 0 } }));
+    expect(posed.globalPoseBeforeModifiers(1)).toEqual(before);
+  });
+
+  it('copies no pose for the file pose when no modifier writes it', () => {
+    const tree = treeWith(SIMULATOR);
+    const copy = vi.spyOn(BonePoses.prototype, 'copy');
+    try {
+      posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree)).posesUnder(null);
+      expect(copy).not.toHaveBeenCalled();
+    } finally {
+      copy.mockRestore();
+    }
   });
 });

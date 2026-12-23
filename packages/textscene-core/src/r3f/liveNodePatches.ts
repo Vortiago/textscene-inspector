@@ -27,6 +27,10 @@ import { modifierNodesOf, resolveModifierTarget } from '../nodes/3d/skeleton3d/s
 import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { followPlacements2D } from '../nodes/2d/pathfollow2d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
+import {
+  withPhysicalBoneEntrySeats,
+  withPhysicalBoneResets,
+} from '../nodes/physics/3d/physicalbone3d/physicalBoneSeats.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameEntries } from '../utils/sameEntries.js';
@@ -152,7 +156,8 @@ const relayPoses: LiveTreeDerivation<
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
   const inventory = relayInventory(tree);
-  const followers = followersOf(inventory, snapshot);
+  // `NOTIFICATION_POST_ENTER_TREE`, `physical_bone_3d.cpp:757-760`
+  const followers = withPhysicalBoneEntrySeats(tree, followersOf(inventory, snapshot));
   const mixed = sharesAttachmentTransforms(tree)
     ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
@@ -169,12 +174,14 @@ const relayPoses: LiveTreeDerivation<
     mixed ?? (inventory.hasDriver ? attachmentBindings(tree, locals, followers) : undefined);
   const seats = attachments?.updates?.affectedSeats;
   const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
+  const sceneBindings = () =>
+    attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES);
   return {
-    placed,
+    // The bodies read the BoneAttachment3D seats the scene draws, so a reset lands where the body draws.
+    placed: withPhysicalBoneResets(tree, placed, sceneBindings),
     drawn: poses.drawn,
     targets: mixed?.updates?.relayPaths && new Set(mixed.updates.relayPaths),
-    attachments: () =>
-      attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
+    attachments: sceneBindings,
   };
 };
 

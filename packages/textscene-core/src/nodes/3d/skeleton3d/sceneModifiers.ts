@@ -23,7 +23,12 @@ function nodeReadOf(reads: readonly NodeRead[], modifierPath: string, target: st
 
 export interface Modifiers {
   edits: PoseModifier[];
+  /** Every modifier node in pass order, with the skeleton standing for its own simulator. */
   nodes: TscnNode[];
+  /** The nodes of `nodes` whose reader gives an edit, in pass order. */
+  editingNodes: TscnNode[];
+  /** Whether any modifier may write the pose, active or not: it holds a BoneAttachment3D write back. */
+  hasPoseWriter: boolean;
   skeletonGlobal: Transform3D | null;
   reads: NodeRead[];
 }
@@ -47,16 +52,25 @@ interface ModifierNode {
 
 export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNode[] {
   const children: ModifierNode[] = [];
+  let holdsBody = false;
   tree.fold<void, void>(
     undefined,
     (link) => {
       const reader = poseModifierOf(link.step.node.type);
       if (reader) children.push({ link, reader });
+      else holdsBody ||= link.step.node.type === 'PhysicalBone3D';
     },
     skeleton
   );
+  if (holdsBody) children.push({ link: skeleton, reader: readOwnSimulator });
   return children;
 }
+
+const OWN_SIMULATOR: PoseModifier = { influence: 1, readsOnly: true, edit() {} };
+/** `Skeleton3D::setup_simulator`, `skeleton_3d.cpp:274-285`, `skeleton_3d.cpp:1369-1375` */
+const readOwnSimulator: PoseModifierReader = (skeleton) =>
+  (skeleton.properties as Skeleton3DProperties).animatePhysicalBones ? OWN_SIMULATOR : null;
+readOwnSimulator.readsOnly = true;
 
 /** @canonical The pose modifiers of a live Skeleton3D and the transforms they read */
 export function modifiersOf(
@@ -71,14 +85,26 @@ export function modifiersOf(
     target,
     global: referenceNodeGlobal(tree, placed, modifierPath, target),
   }));
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads };
+  const modifiers: Modifiers = {
+    edits: [],
+    nodes: [],
+    editingNodes: [],
+    hasPoseWriter: false,
+    skeletonGlobal: null,
+    reads,
+  };
   for (const {
     link: { step, path: modifierPath },
     reader,
   } of children) {
-    modifiers.skeletonGlobal ??= liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
+    let skeletonGlobal = identityTransform3D();
+    if (!reader.readsOnly) {
+      modifiers.hasPoseWriter = true;
+      skeletonGlobal = modifiers.skeletonGlobal ??=
+        liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
+    }
     const edit = reader(step.node, {
-      skeletonGlobal: modifiers.skeletonGlobal,
+      skeletonGlobal,
       nodeGlobal: (target) => {
         const earlier = nodeReadOf(modifiers.reads, modifierPath, target);
         if (earlier) return earlier.global;
@@ -88,8 +114,10 @@ export function modifiersOf(
       },
     });
     modifiers.nodes.push(step.node);
-    if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
-    if (edit) modifiers.edits.push(edit);
+    if (!edit) continue;
+    if (edit.play) edit.source = { path: modifierPath, properties: step.node.properties };
+    modifiers.edits.push(edit);
+    modifiers.editingNodes.push(step.node);
   }
   return modifiers;
 }
