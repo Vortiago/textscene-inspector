@@ -19,8 +19,8 @@ let measuredRender = 0;
 /** Written only by `notePosedDraws`: a skinned instance's posed box, stale once a later render measures. */
 const posedBoxOf = perObject((_instance: RepeatInstance) => ({ box: new THREE.Box3(), render: -1 }));
 
-/** Scratch, written only by `notePosedDraws`: the posed box of one skinned draw. */
-const drawnPose = new THREE.Box3();
+/** Scratch, written only by `writeSurfacesPose`: the posed box of one skinned surface. */
+const surfacePose = new THREE.Box3();
 
 /** Scratch, written only by `drawSortDepth`: the instance it measures, overwritten by the next. */
 const measured: { box: THREE.Box3; origin: THREE.Vector3; sorting: InstanceSorting } = {
@@ -56,9 +56,9 @@ function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined):
   return instance?.nodeMatrixWorld?.(nodeMatrix) ? nodeMatrix : object.matrixWorld;
 }
 
-// renderer_scene_cull.h:493-497, renderer_scene_cull.cpp:1991
+// renderer_scene_cull.h:493-497, renderer_scene_cull.cpp:1991, mesh_storage.cpp:722-806
 /**
- * Measures each instance with a skinned draw in `lists` over all such draws, as a bone change re-measures it.
+ * Measures each instance with a skinned draw in `lists` over all its skinned surfaces, under their pose.
  * @perFrame
  */
 export function measurePosedInstances(lists: ListedDraws): void {
@@ -71,15 +71,35 @@ export function measurePosedInstances(lists: ListedDraws): void {
 /** @perFrame */
 function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): void {
   for (let index = 0; index < draws.length; index++) {
-    const skinned = draws[index]!.object as THREE.SkinnedMesh;
-    if (!skinned.isSkinnedMesh) continue;
-    const instance = repeatInstanceOf(skinned);
-    if (!instance || !writePosedBox(skinned, drawnPose)) continue;
+    const { object } = draws[index]!;
+    if (!(object as THREE.SkinnedMesh).isSkinnedMesh) continue;
+    const instance = repeatInstanceOf(object);
+    if (!instance) continue;
     const posed = posedBoxOf(instance);
-    if (posed.render !== measuredRender) posed.box.makeEmpty();
+    if (posed.render === measuredRender) continue;
     posed.render = measuredRender;
-    posed.box.union(drawnPose);
+    writeSurfacesPose(object, posed.box);
   }
+}
+
+/**
+ * Writes the union of the posed boxes of the skinned surfaces `drawn` shares its hooks with, listed or not.
+ * @perFrame
+ */
+function writeSurfacesPose(drawn: THREE.Object3D, target: THREE.Box3): void {
+  target.makeEmpty();
+  // An instance's skinned surfaces are siblings: a glTF mesh's primitives, or a MeshInstance3D's one body.
+  const surfaces = drawn.parent?.children;
+  if (!surfaces) return unionPose(drawn, target);
+  for (let index = 0; index < surfaces.length; index++) {
+    if (surfaces[index]!.onBeforeRender === drawn.onBeforeRender) unionPose(surfaces[index]!, target);
+  }
+}
+
+/** @perFrame */
+function unionPose(surface: THREE.Object3D, target: THREE.Box3): void {
+  const skinned = surface as THREE.SkinnedMesh;
+  if (skinned.isSkinnedMesh && writePosedBox(skinned, surfacePose)) target.union(surfacePose);
 }
 
 /**
@@ -88,7 +108,7 @@ function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): 
  */
 function readPosedBox(instance: RepeatInstance, target: THREE.Box3): boolean {
   const posed = posedBoxOf(instance);
-  if (posed.render !== measuredRender) return false;
+  if (posed.render !== measuredRender || posed.box.isEmpty()) return false;
   target.copy(posed.box);
   instance.boundPose?.(target);
   return true;

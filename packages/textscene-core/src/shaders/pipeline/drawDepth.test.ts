@@ -9,6 +9,7 @@ import { RepeatView } from './repeats/surfaceRepeat';
 const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
 CAMERA.updateMatrixWorld();
 
+const ONE = new THREE.Vector3(1, 1, 1);
 const VIEW = new RepeatView();
 VIEW.lookThrough(CAMERA);
 
@@ -28,7 +29,7 @@ function boxAt(z: number, instance?: RepeatInstance): THREE.Mesh {
 const instanceBoxAt = (z: number, fields: Partial<RepeatInstance> = {}): RepeatInstance => ({
   isDrawn: () => true,
   lodIndex: () => 0,
-  worldBox: (box) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, z), new THREE.Vector3(1, 1, 1)),
+  worldBox: (box) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, z), ONE),
   ...fields,
 });
 
@@ -75,13 +76,24 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(10);
   });
 
-  it('measures every surface of a skinned instance to the box of all its posed surfaces', () => {
+  it('measures a skinned instance over its skinned surfaces that the lists leave out', () => {
     const instance = instanceBoxAt(-3);
     const near = skinnedAt(-8, instance);
-    const far = skinnedAt(-12, instance);
-    measurePosedInstances({ opaque: [{ object: far }], transparent: [{ object: near }], transmissive: [] });
+    new THREE.Group().add(near, skinnedAt(-12, instance));
+    measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
 
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it('measures the pose of this render alone', () => {
+    const mesh = skinnedAt(-10, instanceBoxAt(-3));
+    measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
+    mesh.skeleton.bones[0]!.position.z = -20;
+    mesh.skeleton.bones[0]!.updateMatrixWorld();
+    mesh.skeleton.update();
+    measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
+
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(20);
   });
 
   it('measures a skinned instance to its rest box once a later render lists none of its draws', () => {
@@ -90,6 +102,14 @@ describe('drawSortDepth', () => {
     measurePosedInstances({ opaque: [], transparent: [], transmissive: [] });
 
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(3);
+  });
+
+  it("bounds the pose by the instance's own rule, as a custom_aabb replaces it", () => {
+    const boundPose = (box: THREE.Box3) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, -4), ONE);
+    const mesh = skinnedAt(-10, instanceBoxAt(-3, { boundPose }));
+    measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
+
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(4);
   });
 
   it("subtracts the instance's sorting_offset", () => {
