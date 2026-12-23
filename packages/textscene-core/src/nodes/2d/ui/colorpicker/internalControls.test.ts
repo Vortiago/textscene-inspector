@@ -1,7 +1,7 @@
 /** The Controls a ColorPicker builds (`color_picker.cpp:2070-2307`), what it sets on them, and the size they give it. */
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { internalControlsOf } from '../../../../r3f/controls/native/internalControls';
+import { builtIconRequests, internalControlsOf } from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
@@ -18,7 +18,6 @@ import type { HSliderProperties } from '../hslider/types';
 import { ChannelGradientDraw } from './draws/ChannelGradientDraw';
 import { SampleDraw } from './draws/SampleDraw';
 import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
-import { colorPickerTextureSlots } from './internalControls';
 import type { ColorPickerProperties } from './types';
 import '../../../../parser/TscnParser';
 import '../../../../r3f/controls/index';
@@ -266,7 +265,7 @@ describe('the slider grid', () => {
     const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
     const spinBoxIcons: Record<string, ThemedIconRef> = { updown: themed };
     const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
-    const [request] = colorPickerTextureSlots(picker().node, {}, builtIcons);
+    const [request] = builtIconRequests('ColorPicker', builtIcons);
     const n = { ...picker(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
     expect(at(n, 'slider_gc', 'value_0').textureSlots).toEqual({ updown: { x: 40, y: 10 } });
   });

@@ -1,7 +1,11 @@
 /** The toolbar a GraphEdit builds (`graph_edit.cpp:3229-3321`), what it sets on each Control, and where it sits. */
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { internalBackSlotOf, internalControlsOf } from '../../../../r3f/controls/native/internalControls';
+import {
+  builtIconRequests,
+  internalBackSlotOf,
+  internalControlsOf,
+} from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
@@ -13,7 +17,6 @@ import { themeResource } from '../../../../r3f/controls/native/testing/themeReso
 import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { LabelProperties } from '../label/types';
-import { graphEditTextureSlots } from './internalControls';
 import type { GraphEditProperties } from './types';
 import '../../../../parser/TscnParser';
 import '../../../../r3f/controls/index';
@@ -189,7 +192,7 @@ describe('the snapping SpinBox under a Theme with SpinBox icons', () => {
   it('asks for their sizes, and widens the buttons to the widest', () => {
     const spinBoxIcons: Record<string, ThemedIconRef> = { down_hover: themed };
     const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
-    const [request] = graphEditTextureSlots(graphEdit().node, {}, builtIcons);
+    const [request] = builtIconRequests('GraphEdit', builtIcons);
     const g = { ...graphEdit(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
     const spinBox = withThemeItems(item(g, 'snapping_distance_spinbox'));
     expect(spinBoxLayout(spinBox, { x: 120, y: 31 }, 1).upRect.w).toBe(40);

@@ -19,7 +19,6 @@ import { ContainerAlignment } from '../../../../godot/scene/container';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
 import type { NativeControlComponent } from '../../../../r3f/controls/ControlComponentRegistry';
 import {
-  builtIconRequests,
   internalControlsOf,
   type InternalControlSpec,
   type InternalControlsFn,
@@ -504,14 +503,14 @@ function build(picker: Picker, spec: Widget): InternalControlSpec {
     variation: spec.variation,
     icons: themedPickerIcons(picker.node, [...(icon ? [icon] : []), ...(spec.drawnIcons ?? [])]),
     textureSize: icon && pickerIconSize(picker.node, icon, picker.scale),
-    textureSlots: { ...drawnIconSlots(picker.node, spec.drawnIcons), ...spec.textureSlots },
+    textureSlots: spec.textureSlots ?? (spec.drawnIcons && drawnIconSlots(picker.node, spec.drawnIcons)),
     pushed: spec.pushed,
     draws: spec.draws,
   };
 }
 
 /** The picker's sizes of the icons a `draw` callback draws at their own size (`draw_texture`), where a Theme gives them. */
-function drawnIconSlots(picker: SolveNode, names: readonly DrawnIconName[] = []): SolveNode['textureSlots'] {
+function drawnIconSlots(picker: SolveNode, names: readonly DrawnIconName[]): SolveNode['textureSlots'] {
   return Object.fromEntries(
     names.flatMap((name) => (picker.textureSlots[name] ? [[name, picker.textureSlots[name]]] : []))
   );
@@ -585,10 +584,7 @@ export const colorPickerMinimumSize: MinimumSizeFn = (picker, ctx) =>
       .map(({ minSize }) => minSize)
   );
 
-/** The Controls the picker builds that draw a theme icon. */
-const BUILT_TYPES = ['Button', 'HSlider', 'LineEdit', 'SpinBox'];
+export const COLOR_PICKER_BUILT_ICON_TYPES = ['Button', 'HSlider', 'LineEdit', 'SpinBox'];
 
-export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
-  ...themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons),
-  ...builtIconRequests(BUILT_TYPES, builtIcons),
-];
+export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons);

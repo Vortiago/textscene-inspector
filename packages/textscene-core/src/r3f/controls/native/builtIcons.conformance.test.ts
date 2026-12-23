@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../index';
 import { parseBareNode } from '../testing/probeScene';
-import { internalControlsOf } from './internalControls';
+import { builtIconRequests, internalControlsOf } from './internalControls';
 import { nativeTheme } from './nativeTheme';
 import { controlProps, type SolveNode, type ThemedIconRef } from './solveTree';
 import { controlSolverRegistry, type TextureSlotRequest } from './solverRegistry';
@@ -56,7 +56,7 @@ describe('the owner of a built Control', () => {
   it.each(Object.keys(OWNERS))('%s asks for the size of each theme icon its Controls draw', (type) => {
     const parent = owner(type);
     const built = internalControlsOf(parent, nativeTheme(1)).flatMap(({ node }) => withDescendants(node));
-    const requested = controlSolverRegistry.textureSlots(type)?.(parent.node, {}, () => EVERY_ICON);
-    expect(namedKeys(requested)).toEqual(expect.arrayContaining(builtSlotKeys(built)));
+    const requested = builtIconRequests(type, () => EVERY_ICON);
+    expect(namedKeys(requested).sort()).toEqual(builtSlotKeys(built).sort());
   });
 });

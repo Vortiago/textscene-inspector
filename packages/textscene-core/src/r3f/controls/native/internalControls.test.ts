@@ -28,7 +28,8 @@ registerInternalControls(
       },
     },
   ],
-  () => new Map()
+  () => new Map(),
+  { builtIconTypes: ['Label', 'Panel'] }
 );
 
 const PUSHED_COLOR = { r: 0.25, g: 0.5, b: 0.75, a: 1 };
@@ -136,14 +137,32 @@ describe('the theme icons of a Control the class builds', () => {
     { key: 'unthemed', ref: '' },
     ...themedSlotRequests(['tick', 'dot'], icons),
   ]);
-  const requests = builtIconRequests(['Label', 'Panel'], (type) => (type === 'Label' ? labelIcons : {}));
+  const requests = builtIconRequests('HostWithInternals', (type) => (type === 'Label' ? labelIcons : {}));
+  const undeclared = { type: 'Label', name: 'L', properties: {} };
 
   it('asks for each icon the theme gives that the type itself asks for', () => {
     expect(requests.map(({ key }) => key)).toEqual(['built:Label:tick']);
   });
 
   it('asks for nothing without a theme', () => {
-    expect(builtIconRequests(['Label'])).toEqual([]);
+    expect(builtIconRequests('HostWithInternals', () => ({}))).toEqual([]);
+  });
+
+  it('asks for nothing for a class that declares no such type, and for one that builds no Control', () => {
+    expect(builtIconRequests('HostThatPushes', () => labelIcons)).toEqual([]);
+    expect(builtIconRequests('Label', () => labelIcons)).toEqual([]);
+  });
+
+  it('refuses a type with a texture slot that its class does not declare', () => {
+    expect(() => internalControlNode(host('HostThatPushes'), undeclared)).toThrow(
+      'expected HostThatPushes to declare Label in builtIconTypes, found []'
+    );
+  });
+
+  it('takes an undeclared type that has a variation, or whose parent gives its sizes', () => {
+    const parent = host('HostThatPushes');
+    expect(() => internalControlNode(parent, { ...undeclared, variation: 'Inner' })).not.toThrow();
+    expect(() => internalControlNode(parent, { ...undeclared, textureSlots: {} })).not.toThrow();
   });
 
   it('gives the Control the sizes by icon name, and those the spec sets over them', () => {

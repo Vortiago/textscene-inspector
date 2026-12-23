@@ -17,7 +17,6 @@ import { SizeFlags } from '../../../../godot/scene/control';
 import type { CanvasSlot } from '../../../../r3f/canvasItemState';
 import { canvasSubOrders } from '../../../../r3f/canvasItemState';
 import {
-  builtIconRequests,
   type InternalControlSpec,
   type InternalControlsFn,
   type InternalLayoutFn,
@@ -187,8 +186,5 @@ export const graphEditInternalLayout: InternalLayoutFn = (graph, internals, rect
     })
   );
 
-/** No toolbar Button reads the `icon` of its class: each sets its own icon and the `FlatButton` variation. */
-export const graphEditTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
-  ...themedSlotRequests(Object.keys(BUTTON_ICON_URLS), themedIcons),
-  ...builtIconRequests(['SpinBox'], builtIcons),
-];
+export const graphEditTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests(Object.keys(BUTTON_ICON_URLS), themedIcons);

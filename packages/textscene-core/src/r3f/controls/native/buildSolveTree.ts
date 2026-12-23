@@ -81,6 +81,7 @@ import type { WindowProperties } from '../../../nodes/windows/window/types';
 import { NO_OWNERS, type ThemeOwner } from '../../../nodes/windows/window/themeOwners';
 import { TWO_D_UI_TYPES } from '../has2DUIContent';
 import { controlSolverRegistry, type BuiltIconsFn, type TextureSlotRequest } from './solverRegistry';
+import { builtIconRequests } from './internalControls';
 import { canvasItemPass, type CanvasItemPassResult } from '../../canvasItemPass/canvasItemPass';
 import {
   CHAIN_START_INHERITANCE,
@@ -495,29 +496,34 @@ function buildForest(
       builtControlIcons({ resources: scope, themeChain, projectFonts }, type, variation);
   }
 
-  /** `resolveTextureSize`'s answer for a node whose type never registers a `TextureSlotsFn`. */
-  const EMPTY_TEXTURE_SLOTS: Readonly<Record<string, Vector2 | null>> = {};
+  /** Every slot that `requests` names, by key, in the scope of its node unless a request sets its own. */
+  function resolveSlots(
+    requests: readonly TextureSlotRequest[],
+    ownScope: SceneScope,
+    path: string
+  ): SolveNode['textureSlots'] {
+    const slots: Record<string, Vector2 | null> = {};
+    for (const request of requests)
+      slots[request.key] = request.ref
+        ? resolveSlotSize({ ...request, scope: request.scope ?? ownScope }, path)
+        : null;
+    return slots;
+  }
 
-  /**
-   * `textureSize`, the one generic slot of an unregistered type (`texture` or
-   * `icon`), and `textureSlots`, every slot a type's `TextureSlotsFn` names, such
-   * as `TextureProgressBar`'s three layers.
-   */
+  /** `size` is the first slot of a type with a `TextureSlotsFn`, else its one generic `texture` or `icon`. */
   function resolveTextureSize(
     node: TscnNode,
     path: string,
     ownScope: SceneScope,
     themeChain: readonly ThemeResource[],
     themedIcons: Readonly<Record<string, ThemedIconRef>>
-  ): { size: Vector2 | null; slots: Readonly<Record<string, Vector2 | null>> } {
+  ): { size: Vector2 | null; slots: SolveNode['textureSlots'] } {
     const slotsFn = controlSolverRegistry.textureSlots(node.type);
+    const builtIcons = builtIconsOf(ownScope, themeChain);
+    const builtRequests = builtIconRequests(node.type, builtIcons);
     if (slotsFn) {
-      const requests = slotsFn(node, themedIcons, builtIconsOf(ownScope, themeChain));
-      const slots: Record<string, Vector2 | null> = {};
-      for (const request of requests)
-        slots[request.key] = request.ref
-          ? resolveSlotSize({ ...request, scope: request.scope ?? ownScope }, path)
-          : null;
+      const requests = slotsFn(node, themedIcons, builtIcons);
+      const slots = resolveSlots([...requests, ...builtRequests], ownScope, path);
       // The first request stands in for `textureSize`, Godot's first-priority
       // slot for every registering type (`TextureButton`'s `texture_normal`).
       const primaryKey = requests[0]?.key;
@@ -530,7 +536,7 @@ function buildForest(
     const ref = props.texture ?? props.icon;
     const size =
       typeof ref === 'string' && ref !== '' ? resolveSlotSize({ ref, scope: ownScope }, path) : null;
-    return { size, slots: EMPTY_TEXTURE_SLOTS };
+    return { size, slots: resolveSlots(builtRequests, ownScope, path) };
   }
 
   /**

@@ -33,7 +33,7 @@ import { themedIconSize } from '../../../r3f/controls/native/scaledSvgIcon';
 import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
 import { themedSlotRequests, type TextureSlotsFn } from '../../../r3f/controls/native/solverRegistry';
-import { builtIconRequests, type InternalControlSpec } from '../../../r3f/controls/native/internalControls';
+import type { InternalControlSpec } from '../../../r3f/controls/native/internalControls';
 import type { DialogBody } from '../acceptdialog/dialogParts';
 import type { FileDialogOption, FileDialogProperties } from './parser';
 import { FLAT_BUTTON_VARIATION } from '../../../godot/scene/button';
@@ -350,8 +350,7 @@ function iconSizeOf(
   return themedIconSize(dialog.textureSlots, name, FILE_DIALOG_ICON_SIZE, scale);
 }
 
-/** The Controls the dialog builds that draw a theme icon. */
-const BUILT_TYPES = [
+export const FILE_DIALOG_BUILT_ICON_TYPES = [
   'Button',
   'CheckBox',
   'HSplitContainer',
@@ -361,10 +360,8 @@ const BUILT_TYPES = [
   'VSplitContainer',
 ];
 
-export const fileDialogTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
-  ...themedSlotRequests([...FILE_DIALOG_THEME_ICONS, ...FILE_DIALOG_LIST_ICONS], themedIcons),
-  ...builtIconRequests(BUILT_TYPES, builtIcons),
-];
+export const fileDialogTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests([...FILE_DIALOG_THEME_ICONS, ...FILE_DIALOG_LIST_ICONS], themedIcons);
 
 function build(dialog: SolveNode, spec: Widget, scale: number): InternalControlSpec {
   const properties = {
