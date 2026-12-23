@@ -8,6 +8,8 @@ export interface RepeatInstance {
   lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
   /** Writes the instance's world box (render_forward_clustered.cpp:944-956), or an empty box for none. */
   worldBox(target: THREE.Box3): void;
+  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
+  boundPose?(target: THREE.Box3): void;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */

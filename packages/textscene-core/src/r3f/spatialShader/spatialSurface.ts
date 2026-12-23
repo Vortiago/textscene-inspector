@@ -81,6 +81,7 @@ import type { TextureFilterState } from '../../resources/textures/godotTextureFi
 import { drawnGiOf, drawsGi } from '../lightmap/drawnGi.js';
 import {
   instanceWorldBox,
+  repeatInstanceOf,
   setRepeatMaterial,
   type RepeatMaterial,
 } from '../../shaders/pipeline/repeats/repeatSources.js';
@@ -417,8 +418,11 @@ const worldBox = new THREE.Box3();
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
   // The instance holds the box of the rest pose, which a pose can leave.
-  const { isSkinnedMesh } = object as THREE.SkinnedMesh;
-  if (isSkinnedMesh && writePosedBox(object as THREE.SkinnedMesh, worldBox)) return worldBox;
+  const skinned = (isEmulatedPoints(object) ? object.parent : object) as THREE.SkinnedMesh;
+  if (skinned.isSkinnedMesh && writePosedBox(skinned, worldBox)) {
+    repeatInstanceOf(object)?.boundPose?.(worldBox);
+    return worldBox;
+  }
   if (instanceWorldBox(object, worldBox)) return worldBox;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }

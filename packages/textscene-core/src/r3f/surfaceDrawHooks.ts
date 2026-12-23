@@ -47,6 +47,8 @@ export interface DrawnInstance extends CasterBounds {
    * node never moves. False where the object's own pose is the node's.
    */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
+  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
+  boundPose?(target: THREE.Box3): void;
   /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
   /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
@@ -158,6 +160,8 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
       if (instance.worldBox) instance.worldBox(target);
       else target.makeEmpty();
     },
+    /** @perFrame */
+    boundPose: (target) => instance.boundPose?.(target),
     /** @perFrame */
     lodIndex(geometry, group, width) {
       const lods = drawnSurfaceLods(geometry, group);

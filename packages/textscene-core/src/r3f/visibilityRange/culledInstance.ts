@@ -37,6 +37,8 @@ type CulledProperties = Pick<
 const nodeMatrix = new THREE.Matrix4();
 const ownBox = new THREE.Box3();
 const ownSize = new THREE.Vector3();
+/** Scratch for one `boundPose` call. */
+const marginBox = new THREE.Box3();
 
 /**
  * One instance's link to the scene cull. React writes its inputs after each commit. Before each
@@ -115,6 +117,15 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     // RendererSceneCull::_update_instance_aabb grows the local bounds (renderer_scene_cull.cpp:2046).
     if (this.extraCullMargin) target.expandByScalar(this.extraCullMargin);
     transformBox(target, nodeMatrix);
+  }
+
+  /** @perFrame renderer_scene_cull.cpp:1987-2048 */
+  boundPose(target: THREE.Box3): void {
+    if (this.customAabb) return this.worldBox(target);
+    if (!this.extraCullMargin || !this.placement.nodeMatrixWorld(nodeMatrix)) return;
+    marginBox.min.setScalar(-this.extraCullMargin);
+    marginBox.max.setScalar(this.extraCullMargin);
+    target.expandByVector(transformBox(marginBox, nodeMatrix.setPosition(0, 0, 0)).max);
   }
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {

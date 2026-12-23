@@ -17,7 +17,7 @@ GLES3 folds `DISABLE_LIGHT_OMNI` and `DISABLE_LIGHT_SPOT` per object (`rasterize
 
 - One block of 32 rows for each type of lamp holds the lamps of a render. Every draw of the render reads the same block. A draw uploads only its count and its 8 indices.
 - An object pairs by the box of its whole instance, as the scene cull holds it. So every surface of a mesh, and every copy in a MultiMesh, takes the same lamps.
-- A skinned surface pairs by the box of its own pose, which the cull's box does not follow. Godot pairs by the posed box of the whole mesh, so a mesh of several surfaces can take other lamps when more than 8 reach it.
+- A skinned surface pairs by the box of its own pose, which the cull's box does not follow. `custom_aabb` replaces that box and `extra_cull_margin` grows it, as in Godot. Godot pairs by the posed box of the whole mesh, so a mesh of several surfaces can take other lamps when more than 8 reach it.
 - The score rounds each box centre to 32-bit floats, as `AABB` does. Without that, lamps that differ in Godot tie here.
 - `DynamicBvh` ports Godot's tree insertion. It gives each lamp a rank, once for each render that holds more than 8 lamps. An object first takes the lamps after it in the scene, by rank, and then the lamps before it, last in the scene first.
 - A program leaves out a type of lamp only when the scene holds none of it, hidden ones included. So a lamp that flickers, or an object that leaves its range, compiles nothing.

@@ -188,6 +188,46 @@ describe('CulledInstance.worldBox', () => {
   });
 });
 
+describe('CulledInstance.boundPose', () => {
+  /** What `overrides` make of a pose that spans 4 to 6 on each axis, at a node scaled by 3, 2 and 1. */
+  function boundsOfPose(overrides: Partial<GeometryInstance3DProperties>): number[][] {
+    const placement: InstancePlacement = {
+      ...placedAt(new THREE.Vector3(), UNIT_BOX),
+      nodeMatrixWorld: (target) => (target.makeScale(3, 2, 1).setPosition(9, 0, 0), true),
+    };
+    const box = new THREE.Box3(new THREE.Vector3(4, 4, 4), new THREE.Vector3(6, 6, 6));
+    instanceWith(placement, overrides).boundPose(box);
+    return [box.min.toArray(), box.max.toArray()];
+  }
+
+  it('keeps the box of the pose', () => {
+    expect(boundsOfPose({})).toEqual([
+      [4, 4, 4],
+      [6, 6, 6],
+    ]);
+  });
+
+  it('takes custom_aabb in its place', () => {
+    expect(boundsOfPose({ customAabb: UNIT_BOX })).toEqual([
+      [7.5, -1, -0.5],
+      [10.5, 1, 0.5],
+    ]);
+  });
+
+  it('grows it by the cull margin at the scale of the node', () => {
+    expect(boundsOfPose({ extraCullMargin: 1 })).toEqual([
+      [1, 2, 3],
+      [9, 8, 7],
+    ]);
+  });
+
+  it('keeps the box of the pose before the node has a place (edge case)', () => {
+    const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+    instanceWith(UNPLACED, { extraCullMargin: 1 }).boundPose(box);
+    expect(box.max.toArray()).toEqual([1, 1, 1]);
+  });
+});
+
 describe('CulledInstance.isIndexed', () => {
   it('indexes a base whose box has a surface', () => {
     expect(instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX)).isIndexed).toBe(true);
