@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OKHSL_CIRCLE } from './okhslCircle';
-import { okhslToSrgb } from '../okhsl';
+import { colorFromOkHsl } from '../../../../../godot/math/okHsl';
 import { controlTree, drawControl } from './shapeDrawing.testkit';
 
 const CIRCLE = { x: 0, y: 0, w: 256, h: 256 };
@@ -38,9 +38,9 @@ describe('OKHSL_CIRCLE', () => {
       okhsl: { h: 0.6, s: 0.5, l: 0.3 },
     });
     expect(drawing.slider!.stops).toEqual([
-      okhslToSrgb(0.6, 0.5, 1),
-      okhslToSrgb(0.6, 0.5, 0.5),
-      okhslToSrgb(0.6, 0.5, 0),
+      colorFromOkHsl({ h: 0.6, s: 0.5, l: 1 }),
+      colorFromOkHsl({ h: 0.6, s: 0.5, l: 0.5 }),
+      colorFromOkHsl({ h: 0.6, s: 0.5, l: 0 }),
     ]);
   });
 
@@ -50,7 +50,7 @@ describe('OKHSL_CIRCLE', () => {
       okhsl: { h: 0.6, s: 0.5, l: 0.3 },
     });
     expect(drawing.slider!.lineY).toBe(179); // 256 * 0.7 = 179.2
-    const full = okhslToSrgb(0.6, 1, 0.3);
+    const full = colorFromOkHsl({ h: 0.6, s: 1, l: 0.3 });
     expect(drawing.slider!.lineColor).toEqual({ r: 1 - full.r, g: 1 - full.g, b: 1 - full.b, a: 1 });
   });
 

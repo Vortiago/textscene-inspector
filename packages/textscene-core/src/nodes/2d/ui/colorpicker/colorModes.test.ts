@@ -236,13 +236,23 @@ describe('the OKHSL L row', () => {
 });
 
 describe('the OKHSL H row', () => {
-  it('sweeps hue at the current s and l, first and last stop equal: color_mode.cpp:428-457', () => {
+  // color_mode.cpp:428-457
+  it('sweeps hue at the current s and l', () => {
     const { stops } = textureOf(channelGradient(ColorPickerColorMode.MODE_OKHSL, 0, RED)).gradient;
     expect(stops).toHaveLength(7);
-    expect(stops[0]!.color).toEqual(stops[6]!.color);
-    // from_ok_hsl(0, s, l) of red, measured in Godot 4.6.3.
-    expect(stops[0]!.color.r).toBeCloseTo(0.9599455, 5);
-    expect(stops[0]!.color.b).toBeCloseTo(0.5107065, 5);
+    // `from_ok_hsl` at hue 0 and 1 of red, printed in full by Godot 4.6.3.
+    expect(stops[0]!.color).toEqual({
+      r: 0.9599453806877136,
+      g: 3.850460075227602e-7,
+      b: 0.5107065439224243,
+      a: 1,
+    });
+    expect(stops[6]!.color).toEqual({
+      r: 0.9599453806877136,
+      g: 5.775690397058497e-7,
+      b: 0.5107064843177795,
+      a: 1,
+    });
   });
 });
 

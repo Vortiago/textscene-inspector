@@ -12,7 +12,7 @@ import { isColorOverbright } from '../shared/colorOverbright';
 import { stringNum } from '../../../../godot/string/stringNumber';
 import { colorHue, colorSaturation, colorValue, hsvToRgb } from '../../../../godot/math/color';
 import { storedReal } from '../../../../godot/math/real';
-import { okhslToSrgb, srgbToOkhsl } from './okhsl';
+import { colorFromOkHsl, okHslOfColor } from '../../../../godot/math/okHsl';
 import { COLOR_HUE_STOPS } from './svGradient';
 import type { Rgba } from '../../../../godot/math/math';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
@@ -118,7 +118,7 @@ export function colorModeChannels(
       ];
     }
     case ColorPickerColorMode.MODE_OKHSL: {
-      const { h, s, l } = srgbToOkhsl(normalized);
+      const { h, s, l } = okHslOfColor(normalized);
       return [
         sliderChannel('H', s > 0 ? h * 360 : 0, 359),
         sliderChannel('S', l > 0 ? s * 100 : 0, 100),
@@ -195,8 +195,8 @@ function hsvHueChannelLayers(normalized: Rgba): { base: Rgba; stops: Rgba[] } {
  * 412-427`), at the current `okhsl_l`.
  */
 function okhslSaturationGradientStops(normalized: Rgba): [Rgba, Rgba] {
-  const { h, l } = srgbToOkhsl(normalized);
-  return [okhslToSrgb(h, 0, l), okhslToSrgb(h, 1, l)];
+  const { h, l } = okHslOfColor(normalized);
+  return [colorFromOkHsl({ h, s: 0, l }), colorFromOkHsl({ h, s: 1, l })];
 }
 
 /**
@@ -205,8 +205,8 @@ function okhslSaturationGradientStops(normalized: Rgba): [Rgba, Rgba] {
  * as the stops at 0, 0.5 and 1.
  */
 function okhslLightnessGradientStops(normalized: Rgba): [Rgba, Rgba, Rgba] {
-  const { h, s } = srgbToOkhsl(normalized);
-  return [{ r: 0, g: 0, b: 0, a: 1 }, okhslToSrgb(h, s, 0.5), okhslToSrgb(h, s, 1)];
+  const { h, s } = okHslOfColor(normalized);
+  return [{ r: 0, g: 0, b: 0, a: 1 }, colorFromOkHsl({ h, s, l: 0.5 }), colorFromOkHsl({ h, s, l: 1 })];
 }
 
 /**
@@ -215,12 +215,12 @@ function okhslLightnessGradientStops(normalized: Rgba): [Rgba, Rgba, Rgba] {
  * and lightness, `from_ok_hsl(h, slider_sat, okhsl_l)`, and drawn opaque.
  */
 function okhslHueChannelStops(normalized: Rgba): Rgba[] {
-  const { s: sat, l } = srgbToOkhsl(normalized);
+  const { s: sat, l } = okHslOfColor(normalized);
   const precision = 7;
   const stops: Rgba[] = [];
   for (let i = 0; i < precision; i++) {
     const h = i / (precision - 1);
-    stops.push(okhslToSrgb(h, sat, l));
+    stops.push(colorFromOkHsl({ h, s: sat, l }));
   }
   return stops;
 }

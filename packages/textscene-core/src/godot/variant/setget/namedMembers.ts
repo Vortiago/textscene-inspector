@@ -1,7 +1,7 @@
 import { basisColumn } from '../../math/basis.js';
 import { colorHue, colorSaturation, colorValue } from '../../math/color.js';
 import { round } from '../../math/math.js';
-import { srgbToOkhsl, type Okhsl } from '../../math/okHsl.js';
+import { okHslOfColor } from '../../math/okHsl.js';
 import { basisOfTransform3D } from '../../math/transform3d.js';
 import { int, real, variant, type Variant, type VariantOf, type VariantTypeName } from '../value/variant.js';
 
@@ -17,13 +17,6 @@ const channel8 = (channel: number) => {
   const scaled = round(f(channel * 255));
   if (Number.isNaN(scaled)) return int(-0x80000000);
   return int(scaled < 0 ? 0 : scaled > 255 ? 255 : scaled);
-};
-
-// color.cpp:498: a NaN part of the OKHSL colour reads 0, and the rest clamps to [0, 1].
-const okhslPart = (rgb: Readonly<{ r: number; g: number; b: number }>, part: keyof Okhsl) => {
-  const value = srgbToOkhsl(rgb)[part];
-  if (Number.isNaN(value)) return real(0);
-  return real(value < 0 ? 0 : value > 1 ? 1 : value);
 };
 
 /** `register_named_setters_getters` (variant_setget.cpp:66): each type's members and how each reads. */
@@ -89,9 +82,9 @@ const MEMBERS: MemberTable = {
     h: (c) => real(colorHue(c)),
     s: (c) => real(colorSaturation(c)),
     v: (c) => real(colorValue(c)),
-    ok_hsl_h: (c) => okhslPart(c, 'h'),
-    ok_hsl_s: (c) => okhslPart(c, 's'),
-    ok_hsl_l: (c) => okhslPart(c, 'l'),
+    ok_hsl_h: (c) => real(okHslOfColor(c).h),
+    ok_hsl_s: (c) => real(okHslOfColor(c).s),
+    ok_hsl_l: (c) => real(okHslOfColor(c).l),
   },
 };
 
