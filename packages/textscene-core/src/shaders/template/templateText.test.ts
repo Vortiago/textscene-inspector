@@ -55,14 +55,23 @@ describe('templateText', () => {
     }
   );
 
-  it('gates just the decal block and keeps the line of its offset calculation', () => {
-    const file = 'forward_clustered/scene_forward_clustered.glsl';
-    const text = templateText(file)!;
-    const offset = (code: string) =>
-      code.split('\n').findIndex((line) => line.includes('uint cluster_decal_offset'));
-    expect(text.match(/if \(sc_draws_decals\)/g)).toHaveLength(1);
-    expect(text).toContain('if (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset');
-    expect(offset(text)).toBe(offset(TEMPLATE_FILES[file]!));
+  const FOLDED_BLOCKS = [
+    ['sc_draws_decals', 'uint cluster_decal_offset'],
+    ['sc_draws_reflection_probes', 'vec4 reflection_accum'],
+  ] as const;
+  const FORWARD_FILE = 'forward_clustered/scene_forward_clustered.glsl';
+
+  it.each(FOLDED_BLOCKS)('gates just the block %s folds, which opens at its %s', (constant, firstLine) => {
+    const text = templateText(FORWARD_FILE)!;
+
+    expect(text.split(`if (${constant})`)).toHaveLength(2);
+    expect(text).toContain(`if (${constant}) {\n\n\t\t${firstLine}`);
+  });
+
+  it.each(FOLDED_BLOCKS)('keeps the line of the block %s folds, at its %s', (_constant, firstLine) => {
+    const lineOf = (code: string) => code.split('\n').findIndex((line) => line.includes(firstLine));
+
+    expect(lineOf(templateText(FORWARD_FILE)!)).toBe(lineOf(TEMPLATE_FILES[FORWARD_FILE]!));
   });
 
   it("reads 4.7.2's area lights after the spot lights, ahead of the decals and the probes in the cluster", () => {

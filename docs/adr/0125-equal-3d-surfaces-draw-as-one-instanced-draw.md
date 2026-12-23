@@ -21,7 +21,7 @@ Without repeats, the previewer draws once for each surface of each instance, and
 - The depth prepass sorts its surfaces in the opaque list's order before it merges, as Godot's prepass draws that list. Two surfaces with different depth functions can overlap, so their order can change a pixel.
 - Shadow casters draw one at a time, as three's shadow pass draws them. A run's shadow draw would cost more CPU than three's single draws of its members, so the shadow lists do not repeat yet (#2637).
 - The `instances` block holds 93 records, the most that fit in the 16,384 bytes WebGL2 guarantees for a uniform block (176 bytes a record). A run starts a new draw past 93 members, where Godot's `MAX_REPEATS` is about a million. A storage buffer, as Godot has, needs WebGPU (#1788).
-- A block of one record is smaller than the program's block. Such a block takes a range of one buffer for each context, and a draw binds the whole block from the range's offset. The buffer keeps a whole block past its last range.
+- A block of one record is smaller than the program's block. Such a block takes a range of a page, and a draw binds the whole block from the range's offset. Each page is a buffer of 64 KiB that never grows, and keeps a whole block past its last range. A context adds a page when the others are full. A page does not grow through a copy, as the driver of an Adreno 840 loses a copy from a buffer that a draw of the same frame reads. The surfaces of that buffer then disappear with no error.
 - The frame profile counts each member as an object, as Godot's monitor counts each element (`:816`).
 
 ## Consequences

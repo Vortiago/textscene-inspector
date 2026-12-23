@@ -55,9 +55,12 @@ strategy.
 ## Checks
 
 The git hooks and CI run the checks. `githooks/README.md` lists what each hook runs. CI runs the
-full suite, the builds, the packaging and the area tests on each pull request. When a hook or a
-CI job fails, fix the cause.
+full suite, the builds, the packaging and the area tests on each pull request that changes code.
+When a hook or a CI job fails, fix the cause.
 
+- CI runs only the static checks and the unit tests for a pull request that changes documents alone.
+  `scripts/ci/docScope.mjs` lists the documents. Never list a file there that a package ships, or
+  that any other CI job checks.
 - Every package that ships tests defines `type-check:tests`.
 - Before pushing, check past review findings in the area you changed. Check the whole diff
   for other instances of each confirmed problem.

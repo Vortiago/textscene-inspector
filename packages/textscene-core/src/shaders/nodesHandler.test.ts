@@ -1,18 +1,21 @@
-/** The install of three's nodes handler on a renderer, at most once for each renderer. */
-
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import type { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
+import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { float } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
+import { builtProgram } from './generatedShader.testkit';
 import { installNodesHandler } from './nodesHandler';
+import { specialiseSpatial } from './spatial/spatialBindings';
+import { EVERY_FEATURE, litSpatial } from './spatial/textureUnitFit.testkit';
+import { HARNESS_UNITS, MIN_SAMPLERS, unitsOf } from './template/programLimits.testkit';
+import { transpileSpatial, type TranspiledSpatial } from './spatial/transpileSpatial';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
 import { UniformBlockNode } from './uniforms/uniformBlock';
 import { drawnRepeatOf, RepeatedDraw } from './pipeline/repeats/repeatedDraw';
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
-function recordingRenderer(onShaderError: unknown = null) {
+function recordingRenderer(onShaderError: unknown = null, maxTextures = MIN_SAMPLERS) {
   const setNodesHandler = vi.fn();
   const programs = new Map<object, { currentProgram: { program: object } }>();
   const renderer = {
@@ -24,6 +27,7 @@ function recordingRenderer(onShaderError: unknown = null) {
       get: (material: object) => programs.get(material),
     },
     info: { programs: [] as { program: object; name: string; type: string }[], render: { frame: 0 } },
+    capabilities: { maxTextures },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
 }
@@ -370,6 +374,171 @@ describe('a render inside a draw', () => {
     beginRender();
     expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow('a render that fails');
     expect(lightsOfRenders).toHaveLength(1);
+  });
+});
+
+/** A uniform of a build, of the type three's builder reads to declare it. */
+type BuiltUniform = { readonly type: string };
+
+const samplers = (count: number): BuiltUniform[] =>
+  Array.from({ length: count }, () => ({ type: 'texture' }));
+
+/** Makes each build three runs declare the next uniforms of `builds` in its fragment stage. */
+function buildsDeclaring(...builds: BuiltUniform[][]) {
+  return buildsDeclaringStages(...builds.map((fragment) => ({ vertex: [], fragment })));
+}
+
+/** Makes each build three runs declare the next uniforms of `builds` in each stage. */
+function buildsDeclaringStages(...builds: { vertex: BuiltUniform[]; fragment: BuiltUniform[] }[]) {
+  return vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((material) => {
+    const uniforms = builds.shift() ?? { vertex: [], fragment: [] };
+    Object.assign(material, { _latestBuilder: { uniforms } });
+  });
+}
+
+/** Builds a program for `material` with the handler a renderer of `maxTextures` units installs. */
+function buildOnDevice(material: THREE.Material, maxTextures = MIN_SAMPLERS): void {
+  const recording = recordingRenderer(null, maxTextures);
+  installNodesHandler(recording.renderer);
+  const handler = recording.setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
+  handler.build(material, new THREE.Mesh(), {} as Parameters<WebGLNodesHandler['build']>[2]);
+}
+
+/** A transpiled material that builds its program again `rebuilds` times for a program past the units. */
+function materialRebuilding(rebuilds: number): BoundNodeMaterial {
+  const material = new BoundNodeMaterial();
+  material.onOverTextureUnits = vi.fn((_samplers, _limit, rebuild) => {
+    for (let built = 0; built < rebuilds; built++) rebuild();
+    return true;
+  });
+  return material;
+}
+
+/** The samplers and the units the nodes handler handed `material`, without the rebuild. */
+const countsHandedTo = (material: BoundNodeMaterial) =>
+  vi.mocked(material.onOverTextureUnits!).mock.calls.map(([samplers, limit]) => [samplers, limit]);
+
+/** A spatial shader that reads one sampler in its vertex and its fragment stage. */
+const SAMPLED_IN_BOTH_STAGES = `shader_type spatial;
+uniform sampler2D height;
+void vertex() { VERTEX.y += texture(height, UV).r; }
+void fragment() { ALBEDO = texture(height, UV).rgb; }`;
+
+/** The units that the nodes handler hands `spatial` under every feature, on a 16-unit device. */
+function unitsHandedFor(spatial: TranspiledSpatial): number {
+  specialiseSpatial(spatial, EVERY_FEATURE);
+  spatial.material.onOverTextureUnits = vi.fn(() => true);
+  vi.spyOn(WebGLNodesHandler.prototype, 'build').mockImplementation((built) => {
+    Object.assign(built, { _latestBuilder: builtProgram(built) });
+  });
+  buildOnDevice(spatial.material);
+  return vi.mocked(spatial.material.onOverTextureUnits).mock.calls[0]![0];
+}
+
+/** The units the program of `spatial` takes when it links, from its GLSL. */
+function unitsLinkedFor(spatial: TranspiledSpatial): number {
+  const builder = builtProgram(spatial.material);
+  return unitsOf(builder.vertexShader ?? '', builder.fragmentShader ?? '');
+}
+
+describe('a program past the texture units of the device', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('builds again each time the material asks', () => {
+    const builds = buildsDeclaring(samplers(19), samplers(17), samplers(16));
+
+    buildOnDevice(materialRebuilding(2));
+
+    expect(builds).toHaveBeenCalledTimes(3);
+  });
+
+  it("hands the material the samplers of the build and the device's units", () => {
+    buildsDeclaring(samplers(HARNESS_UNITS + 2), samplers(HARNESS_UNITS));
+    const material = materialRebuilding(1);
+
+    buildOnDevice(material, HARNESS_UNITS);
+
+    expect(countsHandedTo(material)).toEqual([[HARNESS_UNITS + 2, HARNESS_UNITS]]);
+  });
+
+  it('counts the samplers of each program it builds again', () => {
+    buildsDeclaring(samplers(19), samplers(17), samplers(16));
+    const counted: number[] = [];
+    const material = new BoundNodeMaterial();
+    material.onOverTextureUnits = (_samplers, _limit, rebuild) => {
+      counted.push(rebuild(), rebuild());
+      return true;
+    };
+
+    buildOnDevice(material);
+
+    expect(counted).toEqual([17, 16]);
+  });
+
+  it('keeps the build of a material that asks for none again', () => {
+    const builds = buildsDeclaring(samplers(18), samplers(16));
+
+    buildOnDevice(materialRebuilding(0));
+
+    expect(builds).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks nothing of a material whose program fits', () => {
+    buildsDeclaring(samplers(MIN_SAMPLERS));
+    const material = materialRebuilding(1);
+
+    buildOnDevice(material);
+
+    expect(material.onOverTextureUnits).not.toHaveBeenCalled();
+  });
+
+  it('counts a sampler of the vertex stage, which takes a unit of its own', () => {
+    buildsDeclaringStages({ vertex: samplers(1), fragment: samplers(MIN_SAMPLERS) });
+    const material = materialRebuilding(0);
+
+    buildOnDevice(material);
+
+    expect(countsHandedTo(material)).toEqual([[MIN_SAMPLERS + 1, MIN_SAMPLERS]]);
+  });
+
+  it('counts each kind of sampler three declares, and no other uniform', () => {
+    const kinds = ['texture', 'texture3D', 'cubeTexture', 'cubeDepthTexture', 'vec4', 'buffer'];
+    buildsDeclaring([...samplers(14), ...kinds.map((type) => ({ type }))]);
+    const material = materialRebuilding(0);
+
+    buildOnDevice(material);
+
+    expect(countsHandedTo(material)).toEqual([[18, MIN_SAMPLERS]]);
+  });
+
+  it('counts the units that the GLSL of a transpiled lit program takes', () => {
+    const spatial = litSpatial();
+
+    expect(unitsHandedFor(spatial)).toEqual(unitsLinkedFor(spatial));
+  });
+
+  it('counts a sampler that both stages read as one unit, as the link makes it one uniform', () => {
+    const spatial = transpileSpatial(SAMPLED_IN_BOTH_STAGES);
+
+    expect(unitsHandedFor(spatial)).toEqual(unitsLinkedFor(spatial));
+  });
+
+  it('builds a transpiled material with nothing to drop once (edge case)', () => {
+    const builds = buildsDeclaring(samplers(18));
+
+    buildOnDevice(new BoundNodeMaterial());
+
+    expect(builds).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds a material that is not transpiled once (edge case)', () => {
+    const builds = buildsDeclaring(samplers(18));
+
+    buildOnDevice(new THREE.MeshBasicMaterial());
+
+    expect(builds).toHaveBeenCalledTimes(1);
   });
 });
 

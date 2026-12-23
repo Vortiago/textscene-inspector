@@ -101,6 +101,7 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'shaders/template/templateText.ts:DECALS_WHEN_DRAWN': 'shader code the renderer runs, not a value',
   'shaders/template/templateText.ts:NO_GI_BUFFERS': 'shader code the renderer runs, not a value',
   'shaders/template/templateText.ts:PCF_TAPS_AS_LOOP': 'shader code the renderer runs, not a value',
+  'shaders/template/templateText.ts:PROBES_WHEN_HELD': 'shader code the renderer runs, not a value',
   'shaders/uniforms/samplerTextures.ts:FLAT_DEFAULTS':
     'a table the previewer built that cites Godot only for where an idea comes from',
   'shaders/uniforms/viewportMipmapBias.ts:viewportMipmapBias':

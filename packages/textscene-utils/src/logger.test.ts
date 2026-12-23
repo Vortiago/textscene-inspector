@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { messageOf, setLogAdapter, warnOfCameraFailure, type LogAdapter } from './logger.js';
+import {
+  messageOf,
+  setLogAdapter,
+  setLogFilter,
+  warn,
+  warnOfCameraFailure,
+  type LogAdapter,
+} from './logger.js';
 
 afterEach(() => setLogAdapter(null));
 
@@ -27,5 +34,47 @@ describe('warnOfCameraFailure', () => {
 
   it('logs nothing with no adapter', () => {
     expect(() => warnOfCameraFailure('stage refused')).not.toThrow();
+  });
+});
+
+describe('setLogFilter', () => {
+  afterEach(() => setLogFilter(null));
+
+  it('hands the filter each line, with its level and details', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+
+    warn('[Parser] a line', 'a detail');
+
+    expect(filter).toHaveBeenCalledWith('warn', '[Parser] a line', ['a detail']);
+  });
+
+  it('keeps a line the filter refuses from the adapter', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => false);
+
+    warn('[Parser] a line');
+
+    expect(adapter.warn).not.toHaveBeenCalled();
+  });
+
+  it('hands the adapter a line the filter passes', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => true);
+
+    warn('[Parser] a line');
+
+    expect(adapter.warn).toHaveBeenCalledWith('[Parser] a line');
+  });
+
+  it('hands the filter a line no adapter takes (edge case)', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+
+    warn('[Parser] a line');
+
+    expect(filter).toHaveBeenCalledOnce();
   });
 });

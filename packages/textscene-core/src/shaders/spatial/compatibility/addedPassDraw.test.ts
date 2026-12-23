@@ -23,6 +23,7 @@ function mulUnderTwoSuns(): TranspiledSpatial {
   const spatial = transpileSpatial(MUL, { renderingMethod: 'gl_compatibility' });
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
     directionalLights: [SHADOWED_SUN, SHADOWED_SUN],
   });
   return spatial;

@@ -1,6 +1,9 @@
 /** WebGL 2's lowest `MAX_TEXTURE_IMAGE_UNITS` and `MAX_VERTEX_TEXTURE_IMAGE_UNITS`. */
 export const MIN_SAMPLERS = 16;
 
+/** The lavapipe and SwiftShader `MAX_TEXTURE_IMAGE_UNITS` of the reference harness. */
+export const HARNESS_UNITS = 32;
+
 /** WebGL 2's lowest `MAX_FRAGMENT_UNIFORM_BLOCKS` and `MAX_VERTEX_UNIFORM_BLOCKS`. */
 export const MIN_UNIFORM_BLOCKS = 12;
 
@@ -10,6 +13,15 @@ export const MIN_UNIFORM_BLOCKS = 12;
  */
 export function samplersOf(stage: string): number {
   return stage.match(/^\s*uniform\s+[iu]?sampler\w+\s+\w+;/gm)?.length ?? 0;
+}
+
+/**
+ * The units a linked program takes: the stages declare a sampler they share under one name, which links once.
+ * @canonical count the texture units of a generated GLSL program
+ */
+export function unitsOf(...stages: readonly string[]): number {
+  const names = stages.flatMap((stage) => [...stage.matchAll(/^\s*uniform\s+[iu]?sampler\w+\s+(\w+);/gm)]);
+  return new Set(names.map(([, name]) => name)).size;
 }
 
 /** @canonical count the uniform blocks a generated GLSL stage declares */
