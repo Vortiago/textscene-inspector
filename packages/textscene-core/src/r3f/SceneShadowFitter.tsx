@@ -28,8 +28,6 @@ import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
 import { projectTighterShadowCasterCulling } from '../parser/projectSettingsParser.js';
 import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
 import { sizeDirectionalShadowAtlas } from '../shaders/shadows/directional/shadowAtlas.js';
-import { nextPowerOfTwo } from '../godot/math/powerOfTwo.js';
-import { useIsEditorHint } from './contexts/EditorHintContext.js';
 import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './directionalShadow/sunSoftShadow.js';
 import {
   beginSunRender,
@@ -72,9 +70,7 @@ function prepareSceneLights(
 /** The page's one directional atlas at `directional_shadow/size`, which three shrinks to the GPU's limit. */
 function useDirectionalShadowAtlasSize(): void {
   const { directionalSize } = useProjectSettings().shadows;
-  // editor_node.cpp:490, light_storage.cpp:2556
-  const side = useIsEditorHint() ? nextPowerOfTwo(directionalSize) : directionalSize;
-  useLayoutEffect(() => sizeDirectionalShadowAtlas(side), [side]);
+  useLayoutEffect(() => sizeDirectionalShadowAtlas(directionalSize), [directionalSize]);
 }
 
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null fits nothing. */

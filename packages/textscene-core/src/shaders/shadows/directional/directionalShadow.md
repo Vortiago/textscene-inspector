@@ -73,9 +73,8 @@ material's program and uploads its uniforms again, since the lights' state versi
    the camera moves.
 5. Every visible shadowed directional light shares one atlas,
    `rendering/lights_and_shadows/directional_shadow/size` texels square, 4096 by default
-   (`rendering_server.cpp:3704`). The editor rounds the size up to a power of two
-   (`editor_node.cpp:490`, `light_storage.cpp:2556`), and a running game keeps it as written
-   (`light_storage.cpp:49`). The previewer does the same in each mode. Only a light in Godot's
+   (`rendering_server.cpp:3704`). The size rounds up to a power of two in every mode, as the editor
+   rounds it (`editor_node.cpp:490`, `light_storage.cpp:2556`). Only a light in Godot's
    shadow list takes a share (`renderer_scene_cull.cpp:3257-3282`). The atlas splits into a grid that doubles its
    columns, then its rows, until it holds every light (`light_storage.cpp:2577-2597`). So two
    lights take its halves by width at full height.
