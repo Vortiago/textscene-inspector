@@ -17,24 +17,8 @@ const GIT_READS = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', '
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
 const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
 
-/** A hook in the settings of the branch is a command, and it runs before the tool rules apply. */
-const NO_HOOKS = JSON.stringify({ disableAllHooks: true });
-
-/** The settings that a session can load: none of them allows a tool or runs a command, with the hooks off. */
-const SETTINGS_WITH_NO_GRANT = new Set(['hooks', 'includeCoAuthoredBy', 'gitAttribution']);
-
-/**
- * Throws on a setting of the branch that could widen the session, such as `permissions`.
- *
- * @param {string} settings - the text of `.claude/settings.json`.
- */
-export function assertSettingsGrantNothing(settings) {
-  const grants = Object.keys(JSON.parse(settings)).filter((key) => !SETTINGS_WITH_NO_GRANT.has(key));
-  if (grants.length === 0) return;
-  throw new Error(
-    `expected only ${[...SETTINGS_WITH_NO_GRANT].join(', ')} in the settings, found ${grants.join(', ')}`
-  );
-}
+/** Commands of the branch that run before the tool rules apply: a hook, and an inline command of a skill. */
+const NO_COMMANDS = JSON.stringify({ disableAllHooks: true, disableSkillShellExecution: true });
 
 /** Reads the value of a flag that the GitHub review passes to Claude. */
 function workflowArguments(workflow) {
@@ -70,8 +54,8 @@ export function reviewArguments(workflow, branch) {
     ...['--append-system-prompt', bar, '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
     ...['--tools', [...SESSION_TOOLS, 'Bash'].join(',')],
-    // `/code-review` follows REVIEW.md only in a session that loads the CLAUDE.md of the project.
-    ...['--setting-sources', 'project', '--settings', NO_HOOKS],
+    // `/code-review` follows REVIEW.md only in a session that loads the instructions of the project.
+    ...['--setting-sources', 'project', '--settings', NO_COMMANDS],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
     ...['--permission-mode', 'dontAsk', '--strict-mcp-config'],
   ];

@@ -1,12 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import {
-  assertSettingsGrantNothing,
-  parseReviewAnswer,
-  reviewArguments,
-  reviewPrompt,
-} from './reviewSession.mjs';
+import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
 
 const readRepoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = readRepoFile('.github/workflows/claude-review.yml');
@@ -51,8 +46,9 @@ describe('reviewArguments', () => {
     expect(valueOf(args, '--tools').split(',')).toEqual([...READS, 'Bash']);
   });
 
-  it('runs no hook of the branch it reviews', () => {
-    expect(JSON.parse(valueOf(args, '--settings'))).toEqual({ disableAllHooks: true });
+  it('runs no hook and no inline command of the branch it reviews', () => {
+    const settings = JSON.parse(valueOf(args, '--settings'));
+    expect(settings).toEqual({ disableAllHooks: true, disableSkillShellExecution: true });
   });
 
   it('loads the project and no settings of the user, since /code-review follows REVIEW.md only then', () => {
@@ -73,23 +69,6 @@ describe('reviewArguments', () => {
     expect(() => reviewArguments(workflow.replace('--model opus', '--model=opus'), 'main')).toThrow(
       'expected --model in the claude_args of the review workflow'
     );
-  });
-});
-
-describe('assertSettingsGrantNothing', () => {
-  it('accepts the settings of this repository', () => {
-    expect(() => assertSettingsGrantNothing(readRepoFile('.claude/settings.json'))).not.toThrow();
-  });
-
-  it('throws on each setting that can allow or run a command (error path)', () => {
-    const settings = { hooks: {}, permissions: { allow: ['Bash(pnpm:*)'] }, apiKeyHelper: 'key.sh' };
-    expect(() => assertSettingsGrantNothing(JSON.stringify(settings))).toThrow(
-      'found permissions, apiKeyHelper'
-    );
-  });
-
-  it('accepts settings with no key (edge case)', () => {
-    expect(() => assertSettingsGrantNothing('{}')).not.toThrow();
   });
 });
 
