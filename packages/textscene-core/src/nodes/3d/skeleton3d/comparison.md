@@ -39,7 +39,7 @@ Strict parsing format-checks these `Skeleton3D` properties, plus 17 inherited fr
 |  | `skeleton3d-duplicate-bone-name` | error |
 <!-- lint:end -->
 
-The parser reads `show_rest_only` and the bone table: `name`, `parent`, `rest`, `enabled`, `position`, `rotation` and `scale`. It reads `motion_scale`. It does not read `animate_physical_bones` or `modifier_callback_mode_process`, which never move a frozen frame.
+The parser reads `show_rest_only` and the bone table: `name`, `parent`, `rest`, `enabled`, `position`, `rotation` and `scale`. It reads `motion_scale`, and `animate_physical_bones`, which decides whether a PhysicalBone3D child follows the pose. It does not read `modifier_callback_mode_process`, which never moves a frozen frame.
 
 ## Known limitations
 

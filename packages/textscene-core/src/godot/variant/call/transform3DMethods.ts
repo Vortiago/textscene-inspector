@@ -1,9 +1,4 @@
-import {
-  basisOrthonormalized,
-  IDENTITY_BASIS,
-  type BasisComponents,
-  type MutableBasis,
-} from '../../math/basis.js';
+import { IDENTITY_BASIS, type BasisComponents, type MutableBasis } from '../../math/basis.js';
 import { basisScale, basisSetAxisAngle, basisXform } from '../../math/basisFloat.js';
 import { isEqualApproxf } from '../../math/realMath.js';
 import {
@@ -11,6 +6,7 @@ import {
   basisOfTransform3D,
   identityTransform3D,
   interpolateTransform3D,
+  orthonormalizedTransform3D,
   rotatedLocal,
   transform3DOf,
   type Transform3D,
@@ -71,7 +67,7 @@ const rowsOf = (t: Transform3D) => [t.basis_x, t.basis_y, t.basis_z, t.origin];
 export const TRANSFORM3D_METHODS: Readonly<Record<string, MethodPort>> = {
   inverse: port([], (t) => transformOf(inverse(t))),
   affine_inverse: port([], (t) => transformOf(affineInverseTransform3D(t))),
-  orthonormalized: port([], (t) => transformOf(withBasis(t, basisOrthonormalized(basisOfTransform3D(t))))),
+  orthonormalized: port([], (t) => transformOf(orthonormalizedTransform3D(t))),
   rotated: port(['VECTOR3', 'float'], (t, args) =>
     transformOf(rotated(t, vectorAt(args, 0), args[1] as number))
   ),

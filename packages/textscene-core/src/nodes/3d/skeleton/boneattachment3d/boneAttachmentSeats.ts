@@ -15,7 +15,6 @@ import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { sameData } from '../../../../utils/sameData.js';
 import { keptPerLivePath } from '../../../../r3f/keptPerLivePath.js';
 import {
-  affineInverseTransform3D,
   identityTransform3D,
   multiplyTransform3D,
   sameTransform3D,
@@ -23,16 +22,17 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { attachmentBindings } from './attachmentBindings.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
-import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform.js';
+import { passGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { NodePatch, NodePatches } from '../../../../r3f/nodePatch.js';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings.js';
 import type { BoneSample } from '../../skeleton3d/poseSample.js';
+import type { BoneSeat } from '../../skeleton3d/useSeatedGroup.js';
 import type { PosedSkeleton } from '../../skeleton3d/skeletonBindings.js';
 
 /** Where a bound BoneAttachment3D stands, which its component takes for its own transform. */
-export interface BoneAttachmentSeat {
+export interface BoneAttachmentSeat extends BoneSeat {
   /** The path that publishes this seat's pose. A retargeted rider receives its own callback sample. */
   posePath: string;
   /** The index of the bone the seat rides, as the file's bone_idx or `find_bone` resolved it. */
@@ -61,25 +61,10 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   tree = poseTree(tree);
   const placed = new Map(attachments.updates?.seats);
   for (const [path, patch] of patches) placed.set(path, patch);
-  const globals = new Map<string, Transform3D>();
-  const globalAt = (path: string): Transform3D => {
-    const known = globals.get(path);
-    if (known) return known;
-    const global = liveGlobalTransform3D(tree, path, placed) ?? identityTransform3D();
-    globals.set(path, global);
-    return global;
-  };
-  const parentInverses = new Map<string, Transform3D>();
-  const parentInverseAt = (parentPath: string): Transform3D => {
-    const known = parentInverses.get(parentPath);
-    if (known) return known;
-    const inverse = affineInverseTransform3D(globalAt(parentPath));
-    parentInverses.set(parentPath, inverse);
-    return inverse;
-  };
+  const { globalAt, inverseGlobalAt } = passGlobals(tree, placed);
   tree.fold<void, void>(undefined, (link, _, descend) => {
     if (link.step.node.type === 'BoneAttachment3D')
-      seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments);
+      seatOf(link, tree, patches, placed, globalAt, inverseGlobalAt, seats, attachments);
     descend();
   });
   if (!seats.size) return seats;
@@ -121,7 +106,7 @@ function seatOf(
   patches: NodePatches,
   placed: Map<string, NodePatch>,
   globalAt: (path: string) => Transform3D,
-  parentInverseAt: (path: string) => Transform3D,
+  inverseGlobalAt: (path: string) => Transform3D,
   seats: Map<string, PlacedSeat>,
   attachments: ReturnType<typeof attachmentBindings>
 ): void {
@@ -170,7 +155,7 @@ function seatOf(
   // `set_global_transform(skeleton_global * bone_global_pose)` (:305), read as a local under the
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
-  const parentInverse = parent ? parentInverseAt(parent) : null;
+  const parentInverse = parent ? inverseGlobalAt(parent) : null;
   const externalSpace = [skeletonGlobal, parentInverse] as const;
   const { local, global } = captured
     ? { local: captured, global: parent ? multiplyTransform3D(globalAt(parent), captured) : captured }
