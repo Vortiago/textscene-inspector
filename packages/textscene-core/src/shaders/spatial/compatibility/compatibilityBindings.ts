@@ -5,6 +5,7 @@ import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directio
 import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
+import { bindPositionalLights, HELD_LIGHTS_SPECIALISATIONS } from './compatibilityLights.js';
 import { specialiseDirectionalPasses } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
 import { SHADOW_BINDINGS } from './directionalShadowRows.js';
@@ -199,6 +200,7 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindRadianceMap(spatial.textures, scene);
   bindBackBuffers(spatial, scene.backBuffers);
+  bindPositionalLights(spatial, scene);
 }
 
 /**
@@ -209,6 +211,7 @@ export function specialiseCompatibility(spatial: TranspiledSpatial, render: Spec
   specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
   specialiseFog(spatial.specialisations, render);
   writeBindings(RADIANCE_BINDINGS, spatial.specialisations, render);
+  writeBindings(HELD_LIGHTS_SPECIALISATIONS, spatial.specialisations, render);
 }
 
 /** The uniforms Godot sets for each draw of an uncompressed surface (rasterizer_scene_gles3.cpp:3732). */

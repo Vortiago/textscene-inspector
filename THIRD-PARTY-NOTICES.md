@@ -298,6 +298,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/textureprogressbar/radialFill.ts` | `scene/gui/texture_progress_bar.cpp` (`get_relative_center`, `draw_circular_progress` and its `radial_initial_angle`/`radial_fill_degrees` fan) and `core/math/math_funcs.h` (`Math::fposmod`) |
 | `packages/textscene-core/src/resources/curves/curve/sample.ts` | `scene/resources/curve.cpp` (`Curve::sample`, `Curve::sample_local_nocheck`, `Curve::get_index`) and `core/math/math_funcs.h` (`Math::bezier_interpolate`) |
 | `packages/textscene-core/src/resources/curves/curve/bakedSample.ts` | `scene/resources/curve.cpp` (`Curve::_bake`, `Curve::sample_baked`) |
+| `packages/textscene-core/src/godot/math/dynamicBvh.ts` | `core/math/dynamic_bvh.cpp` and `dynamic_bvh.h` (the insertion of a leaf and the order of a full traversal, see the Bullet note below) |
+| `packages/textscene-core/src/godot/rendering/lights/objectLights.ts` | `servers/rendering/renderer_scene_cull.cpp` (the score of a light and the 8 lights an object keeps) and `core/math/aabb.h` (`AABB::intersects`) |
 | `packages/textscene-core/src/godot/math/randomPcg.ts` | `core/math/random_pcg.h` (`RandomPCG::seed`, `RandomPCG::randf`), `thirdparty/misc/pcg.cpp` (`pcg32_random_r`, `pcg32_srandom_r` — see the PCG note below) |
 | `packages/textscene-core/src/nodes/shared/cpuparticles/godotRng.ts` | `scene/2d/cpu_particles_2d.cpp` and `scene/3d/cpu_particles_3d.cpp` (`idhash`, `rand_from_seed`) |
 | `packages/textscene-core/src/nodes/2d/cpuparticles2d/simulate.ts` | `scene/2d/cpu_particles_2d.cpp` (`_particles_process`: the cycle bookkeeping, the restart branch and its emission shapes, the alive branch, the appearance pass, `_update_particle_data_buffer` with `SortLifetime`, and the `_update_internal` preprocess loop) and `core/math/color.cpp` (the YIQ-style hue-rotation basis) |
@@ -970,6 +972,31 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - `forward_clustered/integrate_dfg.glsl` credits [Filament](https://github.com/google/filament/blob/main/libs/ibl/src/CubemapIBL.cpp#L856-L874) for the cloth BRDF, Estevez and Kulla (2017) and Neubelt and Pettineo (2013).
 - `forward_clustered/scene_forward_clustered.glsl` credits Christopher Oat and Pedro V. Sander's [Ambient Aperture Lighting](https://advances.realtimerendering.com/s2006/Chapter8-Ambient_Aperture_Lighting.pdf).
 - `scene_forward_lights_inc.glsl` credits [Earl Hammon, Jr.](https://www.gdcvault.com/play/1024478/PBR-Diffuse-Lighting-for-GGX) and [Filament](https://google.github.io/filament/Filament.html#lighting/occlusion/specularocclusion).
+
+---
+
+## Bullet Physics
+
+<https://github.com/bulletphysics/bullet3>
+
+`packages/textscene-core/src/godot/math/dynamicBvh.ts` ports Godot's `DynamicBVH`, which is based on
+Bullet's `btDbvt` by Nathanael Presson. It is an altered version: it only inserts leaves and reads
+their order.
+
+```
+Bullet Continuous Collision Detection and Physics Library
+Copyright (c) 2003-2013 Erwin Coumans  http://bulletphysics.org
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the use of this software.
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+```
 
 ---
 

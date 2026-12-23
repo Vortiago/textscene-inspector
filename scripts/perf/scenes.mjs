@@ -20,6 +20,7 @@ export const BUDGET_SCENES = [
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
   },
   { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
+  { name: 'compatibility-lamps', file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn' },
   { name: 'glow', file: 'unit-glow-strength.tscn' },
   { name: 'reflection-probe', file: 'unit-reflection-probe.tscn' },
   { name: 'ssao', file: 'unit-environment-ssao.tscn' },

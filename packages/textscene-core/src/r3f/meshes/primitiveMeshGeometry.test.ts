@@ -158,6 +158,10 @@ describe('primitiveMeshAabb', () => {
     expect(aabb.size.y).toBeCloseTo(0.5, 6);
   });
 
+  it('gives a flat mesh a thickness, as a mesh surface has (edge case)', () => {
+    expect(primitiveMeshAabb(scopedMesh({ id: 'floor', type: 'PlaneMesh', data: {} }))?.size.y).toBe(0.00001);
+  });
+
   it('takes a custom box over the vertices', () => {
     const data = { custom_aabb: 'AABB(-5, -5, -5, 10, 10, 10)' };
     expect(primitiveMeshAabb(scopedMesh({ id: 'box', type: 'BoxMesh', data }))?.size).toEqual({

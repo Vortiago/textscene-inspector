@@ -13,6 +13,8 @@ import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/default
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { setRepeatInstance, type RepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
@@ -170,6 +172,73 @@ describe('surfaceAtlasInputs', () => {
     const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
 
     expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  /** A unit box drawn by an instance that covers `instanceBox`. */
+  function drawnByInstance(instanceBox: THREE.Box3): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (target) => void target.copy(instanceBox),
+    });
+    return mesh;
+  }
+
+  it('bounds a draw by its whole instance, which can draw more than one surface', () => {
+    const instanceBox = new THREE.Box3(new THREE.Vector3(-3, 0, -1), new THREE.Vector3(5, 2, 1));
+
+    expect(surfaceAtlasInputs.bounds(drawnByInstance(instanceBox))).toEqual(instanceBox);
+  });
+
+  /** A unit box whose one bone moves it 7 along x, drawn by an instance with `instance`'s bounds. */
+  function posedMesh(instance: Partial<RepeatInstance> = {}): THREE.SkinnedMesh {
+    const geometry = new THREE.BoxGeometry();
+    const vertices = geometry.getAttribute('position').count;
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
+    const weights = Float32Array.from({ length: vertices * 4 }, (_, lane) => Number(lane % 4 === 0));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    const mesh = new THREE.SkinnedMesh(geometry);
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (target) => void target.set(new THREE.Vector3(), new THREE.Vector3()),
+      ...instance,
+    });
+    const bone = new THREE.Bone();
+    bone.matrixWorld.makeTranslation(7, 0, 0);
+    mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
+    mesh.skeleton.update();
+    return mesh;
+  }
+
+  it('bounds a skinned draw by its pose, which its instance does not follow', () => {
+    const box = surfaceAtlasInputs.bounds(posedMesh())!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('lets the instance change the box of the pose, as custom_aabb does', () => {
+    const custom = new THREE.Box3(new THREE.Vector3(-9, -9, -9), new THREE.Vector3(9, 9, 9));
+    const mesh = posedMesh({ boundPose: (target) => void target.copy(custom) });
+
+    expect(surfaceAtlasInputs.bounds(mesh)).toEqual(custom);
+  });
+
+  it('bounds the emulated points of a skinned host by the pose of the host', () => {
+    const host = posedMesh();
+    drawPoints(host, null, new THREE.MeshBasicMaterial(), 'emulated', new THREE.Scene(), () => true);
+    const box = surfaceAtlasInputs.bounds(host.children[0]!)!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('bounds a draw by its own geometry while its instance has no box', () => {
+    const box = surfaceAtlasInputs.bounds(drawnByInstance(new THREE.Box3()))!;
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 0.5]);
   });
 
   it("gives a repeated draw every member's layers", () => {

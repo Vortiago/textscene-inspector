@@ -5,7 +5,7 @@
 
 import type * as THREE from 'three';
 import { parseNonEmptyAabb } from '../../parser/valueParsers';
-import { aabbOfPoints, EMPTY_AABB, type Aabb } from '../../godot/math/aabb';
+import { EMPTY_AABB, surfaceAabbOfPoints, type Aabb } from '../../godot/math/aabb';
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE } from '../../godot/scene/primitiveMesh';
 import { godotSurfacesGeometry } from '../../resources/meshes/godotSurface';
 import type { ResolvableResource } from '../../resources/scopedResource';
@@ -57,5 +57,5 @@ export function primitiveMeshAabb(mesh: ResolvableResource): Aabb | null {
   if (custom) return custom;
   // The texel size only scales UV2, which moves no vertex.
   const surface = primitiveMeshSurface(mesh, DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE);
-  return surface ? aabbOfPoints(surface.positions) : EMPTY_AABB;
+  return surface ? surfaceAabbOfPoints(surface.positions) : EMPTY_AABB;
 }

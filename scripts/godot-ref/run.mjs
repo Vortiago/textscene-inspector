@@ -1003,6 +1003,9 @@ func _viewport_image(source: Viewport) -> Image:
 	var image := source.get_texture().get_image()
 	if source.use_hdr_2d:
 		_linear_to_srgb_in_place(image)
+	# A window shows an opaque viewport's colour alone, but GLES3 blends a subtracting surface's alpha into it.
+	if not source.transparent_bg:
+		image.convert(Image.FORMAT_RGB8)
 	return image
 
 func _linear_to_srgb_in_place(image: Image) -> void:

@@ -99,6 +99,21 @@ export const MATERIAL_SCENES = [
     name: 'material-spatial-shader-compatibility-lit-sky',
     file: 'compatibility-lit/unit-compatibility-lit-sky.tscn',
   },
+  // The variables: an omni and a spot light on gl_compatibility. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-standard-compatibility-omni-spot',
+    file: 'compatibility-lit/unit-compatibility-omni-spot-standard.tscn',
+  },
+  // The variables: the same lights through light() and vertex_lighting. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-spatial-shader-compatibility-omni-spot',
+    file: 'compatibility-lit/unit-compatibility-omni-spot-shader.tscn',
+  },
+  // The one variable: 12 equal lamps, of which the floor takes 8. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-standard-compatibility-lamp-limit',
+    file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn',
+  },
   // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
   {
     name: 'material-standard-material-lit',

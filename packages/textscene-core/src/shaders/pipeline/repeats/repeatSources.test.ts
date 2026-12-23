@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  instanceWorldBox,
   repeatInstanceOf,
   repeatMaterialOf,
   setRepeatInstance,
@@ -26,6 +27,42 @@ describe('repeatInstanceOf', () => {
 
   it('answers none for a mesh whose hook has no instance', () => {
     expect(repeatInstanceOf(new THREE.Mesh())).toBeUndefined();
+  });
+});
+
+describe('instanceWorldBox', () => {
+  const box = new THREE.Box3(new THREE.Vector3(-1, -2, -3), new THREE.Vector3(1, 2, 3));
+
+  /** A mesh whose instance has the bounds `worldBox` writes. */
+  function meshOf(worldBox: RepeatInstance['worldBox']): THREE.Mesh {
+    const mesh = new THREE.Mesh();
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, { ...INSTANCE, worldBox });
+    return mesh;
+  }
+
+  it('writes the box of the instance a mesh draws a surface of', () => {
+    const target = new THREE.Box3();
+    expect(
+      instanceWorldBox(
+        meshOf((written) => void written.copy(box)),
+        target
+      )
+    ).toBe(true);
+    expect(target).toEqual(box);
+  });
+
+  it('answers false for an instance with no bounds', () => {
+    expect(
+      instanceWorldBox(
+        meshOf((written) => void written.makeEmpty()),
+        new THREE.Box3()
+      )
+    ).toBe(false);
+  });
+
+  it('answers false for a mesh that draws no instance', () => {
+    expect(instanceWorldBox(new THREE.Mesh(), new THREE.Box3())).toBe(false);
   });
 });
 

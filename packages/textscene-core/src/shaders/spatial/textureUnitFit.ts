@@ -149,6 +149,7 @@ const newFittedRender = (): FittedRender => ({
     volumetricFog: undefined,
     holdsDecals: false,
     holdsReflectionProbes: false,
+    heldLights: undefined,
     drawsDirectionalSoftShadows: false,
     quality: undefined,
     usesLightmap: false,
@@ -182,6 +183,7 @@ function fittedRender(render: SpecialisedRender, dropped: number, into: FittedRe
   fitted.volumetricFog = (dropped & VOLUMETRIC_FOG) === 0 ? render.volumetricFog : undefined;
   fitted.holdsDecals = (dropped & DECALS) === 0 && render.holdsDecals;
   fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes;
+  fitted.heldLights = render.heldLights;
   fitted.drawsDirectionalSoftShadows =
     (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows;
   fitted.quality = render.quality;

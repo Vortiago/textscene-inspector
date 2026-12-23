@@ -1,0 +1,115 @@
+[gd_scene format=3]
+
+; The one variable: the number of lamps. Twelve equal OmniLight3Ds reach one floor in a gl_compatibility
+; project, and Godot lights it with 8 of them. Six come before the floor in the scene and six after it.
+; compatibilityPairing.test.ts checks the score, pairingOrder.test.ts the order of equal scores.
+; No other golden: none puts more than 8 lamps on one object, and Forward+ has no such limit.
+; A faint sun keeps the preview sun, which would wash the lamps out, away.
+
+[sub_resource type="StandardMaterial3D" id="Material_1"]
+albedo_color = Color(0.7, 0.7, 0.7, 1)
+roughness = 0.6
+
+[sub_resource type="SphereMesh" id="SphereMesh_1"]
+material = SubResource("Material_1")
+radius = 0.6
+height = 1.2
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_1"]
+material = SubResource("Material_1")
+size = Vector2(6, 6)
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.1, 0.12, 0.16, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 2.6, 4)
+
+[node name="Lamp0" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 0.6, -1.6)
+light_color = Color(1, 0.3, 0.2, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp1" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.6, -1.6)
+light_color = Color(0.2, 1, 0.3, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp2" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.6, -1.6)
+light_color = Color(0.3, 0.4, 1, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp3" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.6, -1.6)
+light_color = Color(1, 0.9, 0.3, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp4" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 0.6, -0.2)
+light_color = Color(0.9, 0.3, 1, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp5" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.6, -0.2)
+light_color = Color(1, 0.3, 0.2, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Sphere" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+mesh = SubResource("SphereMesh_1")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_1")
+
+[node name="Lamp6" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.6, -0.2)
+light_color = Color(0.2, 1, 0.3, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp7" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.6, -0.2)
+light_color = Color(0.3, 0.4, 1, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp8" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.1, 0.6, 1.2)
+light_color = Color(1, 0.9, 0.3, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp9" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.6, 1.2)
+light_color = Color(0.9, 0.3, 1, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp10" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.6, 1.2)
+light_color = Color(1, 0.3, 0.2, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Lamp11" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.1, 0.6, 1.2)
+light_color = Color(0.2, 1, 0.3, 1)
+light_energy = 1.5
+omni_range = 1.6
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8660254, -0.3830222, 0.3213938, 0, 0.6427876, 0.7660444, -0.5, -0.6634139, 0.5566704, 0, 3, 0)
+light_energy = 0.05

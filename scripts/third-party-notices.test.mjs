@@ -172,6 +172,16 @@ describe('bundledNotices', () => {
     expect(text).not.toContain('## Godot Engine');
   });
 
+  it("carries Bullet's notice when the bundle holds the bounding volume tree", () => {
+    const path = 'packages/textscene-core/src/godot/math/dynamicBvh.ts';
+    const treeFile = { path, text: readFileSync(join(REPO_ROOT, path), 'utf8') };
+
+    const text = bundledNotices(notices, [treeFile, plainFile]);
+
+    expect(text).toContain('## Bullet Physics');
+    expect(text).toContain(`- \`${path}\``);
+  });
+
   it('carries the notice of an installed package whose licence a bundler strips', () => {
     const noiseFile = {
       path: 'node_modules/fastnoise-lite/FastNoiseLite.js',
