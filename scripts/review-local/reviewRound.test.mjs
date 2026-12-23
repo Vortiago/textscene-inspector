@@ -1,8 +1,8 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { logPathOf } from './reviewLogFile.mjs';
+import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
 
 const branch = `test/review-round-${process.pid}`;
@@ -11,7 +11,10 @@ const group = (path) => [{ path, lines: 2, edit: '1..2', from: 'b1' }];
 const promptOf = ([{ path }], answer) => `Review ${path} into ${answer}.`;
 const write = (...paths) => writeRound(branch, code, paths.map(group), promptOf);
 
-afterEach(() => removeRound(branch));
+afterEach(() => {
+  removeRound(branch);
+  rmSync(logPathOf(branch), { force: true });
+});
 
 describe('the round of a branch', () => {
   it('reads back the code and the files of each group it wrote', () => {
@@ -53,6 +56,15 @@ describe('the round of a branch', () => {
     const [{ prompt }] = write('a.ts').groups;
     removeRound(branch);
     expect(existsSync(dirname(prompt))).toBe(false);
+  });
+
+  it('leaves the log of the branch, which holds the answers already read, as each round is replaced or removed', () => {
+    const log = [{ base: 'b1', commit: 'c1', files: [], findings: [] }];
+    writeReviewLog(branch, log);
+    write('a.ts');
+    write('b.ts');
+    removeRound(branch);
+    expect(readReviewLog(branch)).toEqual(log);
   });
 
   it('keeps its files in a folder of the branch, beside its log (edge case: a slash in the name)', () => {
