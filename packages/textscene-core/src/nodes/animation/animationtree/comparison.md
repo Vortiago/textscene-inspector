@@ -43,8 +43,8 @@ Strict parsing format-checks these `AnimationTree` properties, plus 13 inherited
 - **Approximated** An `AnimationNodeAnimation` plays its clip forward at the length and the `loop_mode` of the clip, whatever its `play_mode` and its custom timeline.
 - **Approximated** An `AnimationNodeAdd2` or an `AnimationNodeAdd3` draws the weighted average of its inputs, where Godot adds them while `deterministic` is on.
 - **Approximated** A track whose clips weigh less than 1 in total blends toward its authored value, which Godot leaves out of the blend.
-- **Approximated** No input of an `AnimationNodeBlend2`, `AnimationNodeBlend3` or `AnimationNodeAdd2` weighs less than 0, where Godot subtracts one at an amount outside the range.
-- **Approximated** An `AnimationNodeSub2` plays its `in` input without the subtraction.
+- **Approximated** A clip whose weights sum to less than 0, such as the second input of an `AnimationNodeSub2`, is left out, where Godot subtracts it.
+- **Approximated** A clip that the tree reaches at two time scales plays at the one with the most weight.
 - **Resource gap** A clip from a library in a file does not play, and the other clips of the blend play without it.
 - **Needs runtime** An `AnimationNodeTransition` stays on its saved input, with no auto-advance and no cross-fade.
 - **Needs runtime** A `StateMachine` root evaluates its saved `current_state` or its start state, with no travel or transition timing.

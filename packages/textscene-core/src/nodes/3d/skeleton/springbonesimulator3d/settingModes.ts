@@ -3,7 +3,7 @@ import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/ske
 import { SPRING_BONE_SETTING_FLAGS } from '../../../../godot/scene/skeletonModifier.js';
 import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { fileBoolArgument } from '../../../../godot/variant/variantParser.js';
-import { elementWrites } from '../../../../linter/elementWrites.js';
+import { elementWrites, type ElementWrite, type ElementWrites } from '../../../../linter/elementWrites.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 
 interface SettingModes {
@@ -84,17 +84,31 @@ function refusingBlock(leaf: string, modes: SettingModes): ModeBlock | null {
   return null;
 }
 
-/** Each write, by its key, that a setter of an existing setting drops for the mode at its own line. */
-export function writesRefusedByMode(properties: Properties): ReadonlyMap<string, RefusedWrite> {
+interface SettingsInModes {
+  /** The writes of each setting, where one that the mode drops at its own line does not land. */
+  readonly settings: ElementWrites;
+  /** The last write of each key, where a setter drops it for the mode. */
+  readonly refused: ReadonlyMap<string, RefusedWrite>;
+}
+
+export function settingsInModes(properties: Properties): SettingsInModes {
+  const settings = new Map<number, ElementWrite[]>();
   const refused = new Map<string, RefusedWrite>();
   for (const [index, writes] of elementWrites(properties, SPRING_BONE_SIMULATOR_3D_SETTINGS)) {
     let modes = INITIAL_MODES;
-    for (const { key, value, elementText, path } of writes.filter(({ lands }) => lands)) {
+    const inModes = writes.map((write) => {
+      if (!write.lands) return write;
+      const { key, value, elementText, path } = write;
       const block = refusingBlock(path, modes);
-      if (block) refused.set(key, { block, indexText: elementText, index });
-      else refused.delete(key);
       modes = modesAfter(modes, path, value);
-    }
+      if (!block) {
+        refused.delete(key);
+        return write;
+      }
+      refused.set(key, { block, indexText: elementText, index });
+      return { ...write, lands: false };
+    });
+    settings.set(index, inModes);
   }
-  return refused;
+  return { settings, refused };
 }

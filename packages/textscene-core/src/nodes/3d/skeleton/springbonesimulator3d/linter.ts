@@ -5,9 +5,10 @@ import { listWrittenIndices } from '../../../../linter/reportedIndices.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { droppedSettingReport } from '../shared/droppedSettings.js';
+import type { ElementWrites } from '../../../../linter/elementWrites.js';
 import { emptiedByBones } from '../shared/jointsEmptiedByBones.js';
 import { droppedNestedWriteReport, type NestedArray } from '../../../../linter/droppedNestedWrites.js';
-import { isJointConfigLeaf, writesRefusedByMode, type ModeBlock, type RefusedWrite } from './settingModes.js';
+import { isJointConfigLeaf, settingsInModes, type ModeBlock, type RefusedWrite } from './settingModes.js';
 import { armDiagnostic, armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
@@ -107,7 +108,7 @@ function refusedByModeReport(node: RawNode, refused: RefusedWrites): Diagnostic[
   });
 }
 
-function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[] {
+function droppedArrayWrites(node: RawNode, settings: ElementWrites): Diagnostic[] {
   const family = SPRING_BONE_SIMULATOR_3D_SETTINGS;
   const joints: NestedArray = {
     family,
@@ -115,7 +116,7 @@ function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[]
     countLeaf: 'joint_count',
     refusal:
       'set_joint_radius and its siblings test ERR_FAIL_INDEX(p_joint, joints.size()) (spring_bone_simulator_3d.cpp:918)',
-    reachesTest: (leaf, key) => isJointConfigLeaf(leaf) && !refused.has(key),
+    reachesTest: isJointConfigLeaf,
     emptying: emptiedByBones('spring_bone_simulator_3d.cpp:1526-1527', arms.jointsEmptied),
   };
   const collisions: NestedArray = {
@@ -124,7 +125,7 @@ function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[]
     countLeaf: 'collision_count',
     refusal:
       'set_collision_path tests ERR_FAIL_INDEX(p_collision, setting_collisions.size()) (spring_bone_simulator_3d.cpp:1154)',
-    reachesTest: (_leaf, key) => !refused.has(key),
+    reachesTest: () => true,
   };
   const excludedCollisions: NestedArray = {
     family,
@@ -132,19 +133,19 @@ function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[]
     countLeaf: 'exclude_collision_count',
     refusal:
       'set_exclude_collision_path tests ERR_FAIL_INDEX(p_collision, setting_exclude_collisions.size()) (spring_bone_simulator_3d.cpp:1098)',
-    reachesTest: (_leaf, key) => !refused.has(key),
+    reachesTest: () => true,
   };
   return [
-    ...droppedNestedWriteReport(node, joints, arms.jointIndexOutOfRange),
-    ...droppedNestedWriteReport(node, collisions, arms.collisionIndexOutOfRange),
-    ...droppedNestedWriteReport(node, excludedCollisions, arms.collisionIndexOutOfRange),
+    ...droppedNestedWriteReport(node, joints, arms.jointIndexOutOfRange, settings),
+    ...droppedNestedWriteReport(node, collisions, arms.collisionIndexOutOfRange, settings),
+    ...droppedNestedWriteReport(node, excludedCollisions, arms.collisionIndexOutOfRange, settings),
   ];
 }
 
 function checkSpringBoneSimulator3D({ node }: RuleContext): Diagnostic[] {
   const outside = droppedSettingReport(node, SPRING_BONE_SIMULATOR_3D_SETTINGS, arms.settingIndexOutOfRange);
-  const refused = writesRefusedByMode(node.rawProperties);
-  return [...outside, ...refusedByModeReport(node, refused), ...droppedArrayWrites(node, refused)];
+  const { settings, refused } = settingsInModes(node.rawProperties);
+  return [...outside, ...refusedByModeReport(node, refused), ...droppedArrayWrites(node, settings)];
 }
 
 const springBoneSimulator3DValidationRule: LintRule = {

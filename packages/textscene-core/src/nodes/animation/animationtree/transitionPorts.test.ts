@@ -50,7 +50,12 @@ describe('transitionPorts', () => {
       count('2'),
       ['stand', 'state_1'],
     ],
-    ['a new name before its first port', { ...SECOND, ...FIRST }, { 'input_1/name': '"b"' }, ['stand', 'b']],
+    [
+      'a name again, below the port it needs',
+      { ...SECOND, ...FIRST },
+      { 'input_1/name': '"b"' },
+      ['stand', 'b'],
+    ],
   ])('replays %s in file order', (_what, above, below, names) => {
     expect(transitionPorts(overlayPropertyWrites(above, below)).names).toEqual(names);
   });

@@ -619,6 +619,27 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     expect(nestedErrors(properties)).toEqual([]);
   });
 
+  // Godot 4.6.3 keeps the collision.
+  it('takes a collision above a second count that the mode drops', () => {
+    const lines = [
+      'setting_count = 1',
+      'settings/0/enable_all_child_collisions = false',
+      'settings/0/collision_count = 1',
+      'settings/0/collisions/0 = NodePath("A")',
+      'settings/0/enable_all_child_collisions = true',
+      'settings/0/collision_count = 0',
+    ];
+    const content = [
+      '[gd_scene format=3]',
+      '',
+      '[node name="N" type="SpringBoneSimulator3D"]',
+      ...lines,
+    ].join('\n');
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual([
+      'springbonesimulator3d-collision-list-ignored',
+    ]);
+  });
+
   it('leaves a write that its mode ignores to the report on the mode', () => {
     expect(nestedErrors({ 'settings/0/joints/0/radius': 0.5 })).toEqual([]);
     expect(nestedErrors({ 'settings/0/collisions/0': 'NodePath("Sphere")' })).toEqual([]);

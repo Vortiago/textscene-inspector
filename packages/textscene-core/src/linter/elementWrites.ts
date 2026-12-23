@@ -11,15 +11,18 @@ export interface ElementWrite {
   readonly elementText: string;
   /** The key after the index. */
   readonly path: string;
-  /** Whether the element exists at this line. Godot drops the write where it does not. */
+  /** Whether Godot takes the write. It drops one where the element does not exist yet. */
   readonly lands: boolean;
 }
+
+/** The writes below each element, in file order. */
+export type ElementWrites = ReadonlyMap<number, readonly ElementWrite[]>;
 
 /** @canonical The writes below each element that a counted family ends with, none from before a cut of the element */
 export function elementWrites(
   properties: Readonly<Record<string, string>>,
   family: CountedFamily
-): ReadonlyMap<number, readonly ElementWrite[]> {
+): ElementWrites {
   const elementKey = familyKeyRegex(family, '/(.+)$');
   const elements = new Map<number, ElementWrite[]>();
   let length = 0;
@@ -28,7 +31,7 @@ export function elementWrites(
       const count = ruleInt(value);
       // The validator of the count reports it, and no rule knows the length it leaves.
       if (count === null) return new Map();
-      // item_list.cpp:527
+      // bone_twist_disperser_3d.cpp:650, ik_modifier_3d.h:98, spring_bone_simulator_3d.cpp:841
       if (count < 0) continue;
       if (count < length) cutElements(elements, count);
       length = count;

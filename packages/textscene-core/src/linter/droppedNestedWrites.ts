@@ -4,12 +4,10 @@ import { stringToInt } from '../godot/string/string.js';
 import { ruleInt } from '../godot/variant/intSlots.js';
 import { fileInt32Argument } from '../godot/variant/variantParser.js';
 import type { RawNode } from '../parser/types.js';
-import { elementWrites, type ElementWrite } from './elementWrites.js';
+import { elementWrites, type ElementWrite, type ElementWrites } from './elementWrites.js';
 import { listWrittenIndices } from './reportedIndices.js';
 import { armDiagnostic } from './ruleArms.js';
 import type { Diagnostic, RuleArm } from './types.js';
-
-type Properties = Readonly<Record<string, string>>;
 
 /** The properties of an element whose setters empty its array, each where it changes the value it holds. */
 export interface ArrayEmptying {
@@ -33,8 +31,8 @@ export interface NestedArray {
   readonly countLeaf: string;
   /** The test in the engine that refuses the index, as a clause with its cite. */
   readonly refusal: string;
-  /** Whether the write of `leaf`, at the property `key`, reaches that test. */
-  readonly reachesTest: (leaf: string, key: string) => boolean;
+  /** Whether the write of `leaf` reaches that test. */
+  readonly reachesTest: (leaf: string) => boolean;
   readonly emptying?: ArrayEmptying;
 }
 
@@ -59,15 +57,16 @@ class ReplayedArray {
   private lastCount = 0;
   private length = 0;
   private readonly slots = new Map<string, number>();
-  /** Cleared by a count that no rule can read, which its own validator reports. */
-  private hasKnownLength = true;
 
-  resize(count: number | null): void {
-    if (count === null) this.hasKnownLength = false;
-    if (count === null || count < 0) return;
+  resize(count: number): void {
+    if (count < 0) return;
     for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'early';
     this.lastCount = count;
     this.length = count;
+  }
+
+  growTo(count: number): void {
+    if (count > this.length) this.resize(count);
   }
 
   setSlot(slot: string, value: number, initial: number): void {
@@ -83,7 +82,6 @@ class ReplayedArray {
   }
 
   faultOf({ indices, lostTo }: NestedWrite): NestedFault | null {
-    if (!this.hasKnownLength) return null;
     return indices[1] >= this.lastCount ? 'past' : lostTo;
   }
 }
@@ -97,8 +95,13 @@ function replayedArray(
 ): ReplayedArray {
   const array = new ReplayedArray();
   for (const { key, value, elementText, path, lands } of writes) {
-    // The report on the elements owns a count that stands above their own count.
-    if (firstSegment(path) === countLeaf) array.resize(ruleInt(value));
+    if (firstSegment(path) === countLeaf) {
+      // The validator reports a count that no rule can read, so the array takes each write.
+      const count = ruleInt(value) ?? Infinity;
+      // A dropped count has a report of its own, so the array takes each write it would make room for.
+      if (lands) array.resize(count);
+      else array.growTo(count);
+    }
     if (!lands) continue;
 
     const slot = emptying?.slotOf(path);
@@ -109,13 +112,16 @@ function replayedArray(
     if (!nested) continue;
     const [, indexText = '', leaf = ''] = nested;
     const nestedIndex = stringToInt(indexText);
-    if (nestedIndex >= 0 && reachesTest(leaf, key))
+    if (nestedIndex >= 0 && reachesTest(leaf))
       array.write(key, `${elementText}/${indexText}`, [index, nestedIndex]);
   }
   return array;
 }
 
-function droppedNestedWrites(properties: Properties, nested: NestedArray): Record<NestedFault, NestedWrites> {
+function droppedNestedWrites(
+  elements: ElementWrites,
+  nested: NestedArray
+): Record<NestedFault, NestedWrites> {
   const { family, segment } = nested;
   const nestedPath = indexedKeyRegex(`^${segment}(?:/(#)(?:/(.*))?)?$`, family.indexParse);
   const dropped: Record<NestedFault, NestedWrites> = {
@@ -123,7 +129,7 @@ function droppedNestedWrites(properties: Properties, nested: NestedArray): Recor
     early: new Map(),
     emptied: new Map(),
   };
-  for (const [index, writes] of elementWrites(properties, family)) {
+  for (const [index, writes] of elements) {
     const array = replayedArray(index, writes, nested, nestedPath);
     for (const write of array.writes.values()) {
       const fault = array.faultOf(write);
@@ -134,7 +140,12 @@ function droppedNestedWrites(properties: Properties, nested: NestedArray): Recor
 }
 
 /** @canonical The diagnostics for the writes an array inside a counted family drops: past its count, above it, or emptied */
-export function droppedNestedWriteReport(node: RawNode, nested: NestedArray, arm: RuleArm): Diagnostic[] {
+export function droppedNestedWriteReport(
+  node: RawNode,
+  nested: NestedArray,
+  arm: RuleArm,
+  elements = elementWrites(node.rawProperties, nested.family)
+): Diagnostic[] {
   const { family, segment, countLeaf, refusal, emptying } = nested;
   const noun = singular(segment);
   const elementNoun = singular(family.prefix.slice(0, -1));
@@ -145,7 +156,7 @@ export function droppedNestedWriteReport(node: RawNode, nested: NestedArray, arm
       `${reason}, so these ${family.prefix}<i>/${segment}/<j>/… values are dropped on load.`;
     return [armDiagnostic(faultArm, node, message)];
   };
-  const { past, early, emptied } = droppedNestedWrites(node.rawProperties, nested);
+  const { past, early, emptied } = droppedNestedWrites(elements, nested);
   return [
     ...report(past, `past their own ${countLeaf}`, refusal),
     ...report(early, `above the ${countLeaf} that sizes their array`, refusal),

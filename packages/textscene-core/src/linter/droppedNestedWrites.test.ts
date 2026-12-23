@@ -125,6 +125,23 @@ describe('droppedNestedWriteReport', () => {
     expect(messages(properties)).toEqual([]);
   });
 
+  it('judges an array again from a count that a rule can read', () => {
+    const unread = { setting_count: '1', 'settings/0/joint_count': '"2"', 'settings/0/joints/0/amount': '1' };
+    const read = { 'settings/0/joint_count': '1', 'settings/0/joints/4/amount': '1' };
+    expect(messages(overlayPropertyWrites(unread, read))).toEqual([
+      expect.stringContaining('joint(s) 0/4 (setting/joint) stand past'),
+    ]);
+  });
+
+  it('takes the writes of its caller in place of those of the node', () => {
+    const node = { name: 'N', type: 'BoneTwistDisperser3D', children: [], rawProperties: {} };
+    const write = { key: 'k', value: '1', elementText: '0', path: 'joints/0/amount', lands: true };
+    expect(droppedNestedWriteReport(node, JOINTS, arm, new Map([[0, [write]]]))).toHaveLength(1);
+    expect(droppedNestedWriteReport(node, JOINTS, arm, new Map([[0, [{ ...write, lands: false }]]]))).toEqual(
+      []
+    );
+  });
+
   it('says nothing where the validator refuses the outer count', () => {
     expect(messages({ setting_count: 'many', 'settings/0/joints/0/amount': '1' })).toEqual([]);
   });

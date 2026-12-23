@@ -580,6 +580,32 @@ describe('evaluateTree — the clips it reaches', () => {
     ]);
   });
 
+  // Godot 4.6.3 moves the clip relative to its first frame.
+  it('plays a clip that a Sub2 subtracts at another time scale', () => {
+    const still: AnimNode = { kind: 'timescale', name: 'still', input: leaf('left') };
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: still };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '1', 'still/scale': '0' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+    ]);
+  });
+
+  it('gives a clip the time scale that has the most weight in total', () => {
+    const twice: AnimNode = { kind: 'timescale', name: 'twice', input: leaf('left') };
+    const shared: AnimNode = { kind: 'add2', name: 'inner', base: leaf('left'), add: twice };
+    const add2: AnimNode = { kind: 'add2', name: 'outer', base: shared, add: leaf('left') };
+    const parameters = { 'inner/add_amount': '1.5', 'outer/add_amount': '1', 'twice/scale': '2' };
+    expect(evaluateTree(add2, parameters).program).toEqual([{ clip: 'left', weight: 3.5, timeScale: 1 }]);
+  });
+
+  it('says why a tree plays nothing where the weights of its clips cancel', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '1' })).toEqual({
+      program: [],
+      reached: ['left'],
+      stopReason: 'gives no clip a weight above 0',
+    });
+  });
+
   it('holds the subtracted input of a Sub2, which the program does not play', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
     expect(evaluateTree(sub2, { 'less/sub_amount': '0.5' })).toMatchObject({

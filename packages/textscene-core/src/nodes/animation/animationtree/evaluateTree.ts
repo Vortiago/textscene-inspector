@@ -1,3 +1,4 @@
+import { dominantClip } from './dominantClip';
 import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
 import { slotInt } from '../../../godot/variant/intSlots.js';
@@ -45,10 +46,12 @@ export function evaluateTree(root: AnimNode | null, parameters: Record<string, s
   const clips = ends.filter(isClip);
   const invalid = ends.find(isInvalid);
   const stop = invalid ?? ends.find(isStop);
+  const program = invalid ? [] : mergeByClip(clips);
+  const isCancelled = clips.length > 0 && program.length === 0;
   return {
-    program: invalid ? [] : mergeByClip(clips),
+    program,
     reached: [...new Set(clips.map(({ clip }) => clip))],
-    stopReason: stop?.reason ?? null,
+    stopReason: stop?.reason ?? (isCancelled ? 'gives no clip a weight above 0' : null),
   };
 }
 
@@ -166,19 +169,29 @@ function currentInput(
   return requested ?? saved ?? (repairsIndex ? inputs[0] : undefined);
 }
 
-/** The heaviest path of a clip gives its timeScale. THREE mixes no weight below 0, so such a sum goes. */
+/** The mixer plays a clip once, so the timeScale of its heaviest share stands for all of them. */
 function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
-  const byClip = new Map<string, ClipWeight>();
-  for (const c of reached) {
-    const existing = byClip.get(c.clip);
-    if (!existing) {
-      byClip.set(c.clip, { ...c });
-    } else {
-      if (c.weight > existing.weight) existing.timeScale = c.timeScale;
-      existing.weight += c.weight;
-    }
+  const sharesByClip = new Map<string, ClipWeight[]>();
+  for (const share of playedShares(reached)) {
+    const shares = sharesByClip.get(share.clip) ?? [];
+    sharesByClip.set(share.clip, [...shares, share]);
   }
-  return [...byClip.values()].filter(({ weight }) => weight > WEIGHT_EPSILON);
+  return [...sharesByClip].map(([clip, shares]) => ({
+    clip,
+    weight: shares.reduce((sum, { weight }) => sum + weight, 0),
+    timeScale: dominantClip(shares)!.timeScale,
+  }));
+}
+
+/** The weight of each clip at each timeScale. THREE mixes no weight below 0, so such a share is left out. */
+function playedShares(reached: readonly ClipWeight[]): ClipWeight[] {
+  const shares = new Map<string, ClipWeight>();
+  for (const path of reached) {
+    const place = `${path.timeScale} ${path.clip}`;
+    const weight = (shares.get(place)?.weight ?? 0) + path.weight;
+    shares.set(place, { ...path, weight });
+  }
+  return [...shares.values()].filter(({ weight }) => weight > WEIGHT_EPSILON);
 }
 
 function numberParam(params: Record<string, string>, key: string, fallback: number): number {
