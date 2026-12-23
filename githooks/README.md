@@ -17,8 +17,8 @@ on each pull request and on `main`. To run every test that imports a file, run
 
 A push also runs each test that scans a whole tree when it changes or deletes a file in that tree.
 `readSourceSweeps` in `scripts/githooks/sourceSweeps.mjs` finds the scans of the code from the text of
-the tests, so a new one needs no entry. `TREE_SCANS` in `scripts/githooks/prePushPlan.mjs` lists the
-scans of a narrower or another tree:
+the tests and of the helpers they import, so a new one needs no entry. `TREE_SCANS` in
+`scripts/githooks/prePushPlan.mjs` lists the scans of a narrower or another tree:
 
 | A push changes | The hook runs |
 |---|---|

@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { cameraGesture } from './cameraGestures.mjs';
 import { jobFlags, jobWidth, recordingMode } from './jobRecording.mjs';
-import { renderThreadFlag, renderThreadOption } from './renderThread.mjs';
+import { renderThreadFlag, renderThreadOption, renderThreadParams } from './renderThread.mjs';
 
 // Two seconds at 60 Hz, the same target as the Performance panel.
 const DEFAULT_FRAMES = 120;
@@ -44,7 +44,7 @@ export function recordOptions(argv) {
   const renderThread = renderThreadOption(values['render-thread']);
   if (renderThread && !values.allocations && !values.uploads && !profile)
     throw new Error('--render-thread needs --allocations, --uploads or --frames');
-  const drawnOn = renderThread ? { renderThread } : {};
+  const drawnOn = renderThreadParams(renderThread);
   if (values.uploads) {
     if (values.allocations || values.frames !== undefined)
       throw new Error('--uploads records the load separately from --allocations and --frames');

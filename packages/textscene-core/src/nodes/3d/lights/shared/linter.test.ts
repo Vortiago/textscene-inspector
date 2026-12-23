@@ -21,9 +21,7 @@ function ruleDiagnostics(diagnostics: ReturnType<Linter['lint']>, ruleName: stri
 
 describe('Light3D family scale rule', () => {
   it('registers one rule for the family', () => {
-    expect(ruleRegistry.getRules().find((r) => r.meta.name === 'valid-light3d-scale')).toBe(
-      light3DScaleValidationRule
-    );
+    expect(ruleRegistry.getRule('valid-light3d-scale')).toBe(light3DScaleValidationRule);
   });
 
   it('reaches every concrete light type by name', () => {

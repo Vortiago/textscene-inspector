@@ -33,9 +33,7 @@ function ruleDiagnostics(diagnostics: ReturnType<Linter['lint']>, ruleName: stri
 
 describe('OpenXRCompositionLayer family rule', () => {
   it('registers one rule for the family', () => {
-    expect(ruleRegistry.getRules().find((r) => r.meta.name === 'valid-openxrcompositionlayer')).toBe(
-      openXRCompositionLayerValidationRule
-    );
+    expect(ruleRegistry.getRule('valid-openxrcompositionlayer')).toBe(openXRCompositionLayerValidationRule);
   });
 
   describe.each(LEAVES)('%s parent-not-XROrigin3D', (nodeType) => {

@@ -6,6 +6,9 @@ export function renderThreadOption(thread) {
   throw new Error(`expected --render-thread page, got "${thread}"`);
 }
 
+/** The URL parameters and report fields that name the thread, none for the render worker. */
+export const renderThreadParams = (renderThread) => (renderThread ? { renderThread } : {});
+
 /** @canonical draw a preview of either host on the page's thread, before its app starts a render worker */
 export function drawOnPageThread() {
   // Both hosts read the prototype, and the webview takes no URL parameter.

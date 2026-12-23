@@ -1,11 +1,16 @@
 // @vitest-environment happy-dom
 /* global HTMLCanvasElement */
 import { expect, it, onTestFinished } from 'vitest';
-import { drawOnPageThread, renderThreadOption } from './renderThread.mjs';
+import { drawOnPageThread, renderThreadOption, renderThreadParams } from './renderThread.mjs';
 
 it('takes the page thread, or no thread for the render worker', () => {
   expect(renderThreadOption('page')).toBe('page');
   expect(renderThreadOption(undefined)).toBeUndefined();
+});
+
+it('names the page thread, and holds no key for the render worker', () => {
+  expect(renderThreadParams('page')).toEqual({ renderThread: 'page' });
+  expect(Object.keys(renderThreadParams(undefined))).toEqual([]);
 });
 
 it.each(['worker', ''])('refuses the thread "%s"', (thread) => {

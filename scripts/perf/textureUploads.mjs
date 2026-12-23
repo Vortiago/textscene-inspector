@@ -1,5 +1,6 @@
 import { rendererMemory } from './rendererMemory.mjs';
 import { recordPreview } from './recordPreview.mjs';
+import { renderThreadParams } from './renderThread.mjs';
 import { installTextureWorkProbe, readTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
@@ -162,7 +163,7 @@ export function joinUploads(threads) {
 
 /** Without `renderThread: 'page'` a render worker draws, so the probes run in the page's workers too. */
 export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, width, renderThread }) {
-  const drawnOn = renderThread ? { renderThread } : {};
+  const drawnOn = renderThreadParams(renderThread);
   const options = {
     fixture,
     label: 'texture uploads',
