@@ -35,6 +35,8 @@ export function directionalShadowAtlasSide(): number {
 
 /** Rounds `side` up to a power of two. A new side frees the atlas, which three builds at its next draw. */
 export function sizeDirectionalShadowAtlas(side: number): void {
+  // A side under 1 rounds to 0, a size three cannot draw into.
+  if (!(side >= 1)) throw new RangeError(`expected a directional shadow size of 1 or more, got ${side}`);
   // light_storage.cpp:2556
   const rounded = nextPowerOfTwo(side);
   atlas.setSize(rounded, rounded);
