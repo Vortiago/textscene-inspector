@@ -288,6 +288,7 @@ function settingsStarts({ settings, gameFiles }: SceneSettings): WalkStart[] {
   const gameReads = [...reads, ...gameFiles.map(({ path }) => settingsFileRead(path))];
   return gameFiles.map((file) => ({
     owner: file.path,
+    // eslint-disable-next-line work/no-nested-scan -- three settings files at most, and six reads
     reads: gameReads.filter(({ path }) => namesFile(file, path)),
   }));
 }
