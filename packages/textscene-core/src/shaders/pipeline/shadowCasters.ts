@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { readCasterScreen } from './casterScreen.js';
+import type { DrawScope } from './drawScope.js';
 import { drawsGodotRows } from './godotRows.js';
+import { StatePerRender } from './statePerRender.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { setNodeObject } from './nodeObject.js';
 
@@ -34,15 +36,37 @@ const shadowCasters = new WeakMap<THREE.Material, SurfaceCasters>();
 // eslint-disable-next-line no-restricted-syntax -- `castOf` writes it when it builds a caster.
 const casts = new WeakMap<THREE.Material, ShadowCast>();
 
-/** Written only by `setPassCast`: the cast of the atlas pass under way, null outside one. */
-let passCast: ShadowCast | null = null;
+/** What the caster draws of one render read. */
+interface CasterPass {
+  /** Written only by `setPassCast`: the cast of the atlas pass under way, null outside one. */
+  cast: ShadowCast | null;
+  /** Written only by `drawShadowCaster`, for the one draw it makes, and null outside it. */
+  camera: THREE.Camera | null;
+  /** Written only by `drawShadowCaster`, and read while `camera` is set. */
+  readonly viewport: THREE.Vector2;
+  readonly screen: THREE.Vector2;
+}
+
+/** Its depth is written only by `CASTER_SCOPE`, and back at zero between frames. */
+const casterPasses = new StatePerRender(emptyCasterPass);
+
+/** @notPerFrame a depth builds its pass once */
+function emptyCasterPass(): CasterPass {
+  return { cast: null, camera: null, viewport: new THREE.Vector2(), screen: new THREE.Vector2() };
+}
+
+/** A render inside a caster draw draws through its own camera, and casts into its own maps. */
+export const CASTER_SCOPE: DrawScope = {
+  leaveDraw: () => casterPasses.enter(),
+  returnToDraw: () => casterPasses.leave(),
+};
 
 /**
  * Sets the cast every transpiled caster draws in the atlas pass under way, null as it ends.
  * @perFrame
  */
 export function setPassCast(cast: ShadowCast | null): void {
-  passCast = cast;
+  casterPasses.now().cast = cast;
 }
 
 /**
@@ -50,15 +74,8 @@ export function setPassCast(cast: ShadowCast | null): void {
  * @perFrame
  */
 export function passCastNow(): ShadowCast | null {
-  return passCast;
+  return casterPasses.now().cast;
 }
-
-/** Written only by `drawShadowCaster`, for the one draw it makes, and null outside it. */
-let casterCamera: THREE.Camera | null = null;
-
-/** Written only by `drawShadowCaster`, and read while `casterCamera` is set. */
-const casterViewport = new THREE.Vector2();
-const casterScreen = new THREE.Vector2();
 
 /**
  * The viewport three last set on a renderer, kept by its wrapped `state.viewport`: three gives no getter.
@@ -90,16 +107,17 @@ export function drawShadowCaster(
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   const scene = null as unknown as THREE.Scene;
   const { z: width, w: height } = viewportOf(renderer);
-  casterViewport.set(width, height);
+  const pass = casterPasses.now();
+  pass.viewport.set(width, height);
   const target = renderer.getRenderTarget();
-  if (target) readCasterScreen(target, casterScreen);
-  casterCamera = camera;
+  if (target) readCasterScreen(target, pass.screen);
+  pass.camera = camera;
   try {
     setNodeObject(renderer, object, caster);
     caster.onBeforeRender(renderer, scene, camera, geometry, object, group as unknown as THREE.Group);
     renderer.renderBufferDirect(camera, scene, geometry, caster, object, group);
   } finally {
-    casterCamera = null;
+    pass.camera = null;
   }
 }
 
@@ -108,7 +126,7 @@ export function drawShadowCaster(
  * @perFrame
  */
 export function casterCameraNow(): THREE.Camera | null {
-  return casterCamera;
+  return casterPasses.now().camera;
 }
 
 /**
@@ -116,7 +134,7 @@ export function casterCameraNow(): THREE.Camera | null {
  * @perFrame
  */
 export function drawsInGodotRows(frameCamera: THREE.Camera): boolean {
-  return drawsGodotRows(casterCamera ?? frameCamera);
+  return drawsGodotRows(casterPasses.now().camera ?? frameCamera);
 }
 
 /**
@@ -124,7 +142,8 @@ export function drawsInGodotRows(frameCamera: THREE.Camera): boolean {
  * @perFrame
  */
 export function casterViewportNow(): THREE.Vector2 | null {
-  return casterCamera && casterViewport;
+  const { camera, viewport } = casterPasses.now();
+  return camera && viewport;
 }
 
 /**
@@ -132,7 +151,8 @@ export function casterViewportNow(): THREE.Vector2 | null {
  * @perFrame
  */
 export function casterScreenNow(): THREE.Vector2 | null {
-  return casterCamera && casterScreen;
+  const { camera, screen } = casterPasses.now();
+  return camera && screen;
 }
 
 /**
@@ -141,7 +161,7 @@ export function casterScreenNow(): THREE.Vector2 | null {
  */
 export function castCullOf(material: THREE.Material): THREE.Side {
   const side = material.shadowSide ?? material.side;
-  return passCast?.paraboloidSide === -1 ? oppositeSide(side) : side;
+  return casterPasses.now().cast?.paraboloidSide === -1 ? oppositeSide(side) : side;
 }
 
 /** @perFrame */

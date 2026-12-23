@@ -10,7 +10,10 @@ type OutputHook = { getOutputCallback: (outputNode: Node) => Node };
 
 function fakeRenderer() {
   const setNodesHandler = vi.fn();
-  return { gl: { setNodesHandler, debug: {} } as unknown as THREE.WebGLRenderer, setNodesHandler };
+  return {
+    gl: { render: vi.fn(), setNodesHandler, debug: {} } as unknown as THREE.WebGLRenderer,
+    setNodesHandler,
+  };
 }
 
 describe('useNodesHandler', () => {

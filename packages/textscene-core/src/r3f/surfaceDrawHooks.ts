@@ -4,9 +4,9 @@ import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
-import { restoreSkippedDraw, skipDraw } from '../shaders/pipeline/skippedDraw';
+import { drawRange, restoreDrawnRange, skipDraw } from '../shaders/pipeline/drawnRange';
 import type { SurfaceLod } from '../resources/meshes/surfaceLods';
-import { drawLod, drawnSurfaceLods, restoreLodDraw } from './meshLod/lodDraw';
+import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
@@ -67,12 +67,6 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
   return material[(group as ShadowHookGroup)?.materialIndex ?? 0];
 }
 
-/** The skip first: it holds the range the LOD set. */
-function restoreDraw(): void {
-  restoreSkippedDraw();
-  restoreLodDraw();
-}
-
 /**
  * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
  * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
@@ -103,7 +97,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       const run = repeatedDrawOf(geometry);
       if (!run && !drawsColour(rule, instance)) {
         noteSkippedDraw(renderer, scene, this, geometry, drawnGroup);
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       const lod = run
@@ -112,10 +106,10 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       // The saving reads the full range, so it comes before the LOD swaps it.
       if (lod) {
         noteLodSaving(renderer, scene, this, geometry, drawnGroup, lod);
-        drawLod(geometry, drawnGroup, lod);
+        drawRange(geometry, drawnGroup, lod);
       }
     },
-    onAfterRender: restoreDraw,
+    onAfterRender: restoreDrawnRange,
     /** @perFrame */
     onBeforeShadow(renderer, object, _camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
@@ -123,29 +117,29 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       rule.shadowSide(depthMaterial, material);
       // three gives only a DirectionalLight's shadow an orthographic camera.
       if (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       // Godot's render list leaves such a surface out (`render_forward_clustered.cpp:4078-4088`).
       if (!castsShadowOf(material)) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
       // three passes the geometry group, or null for one material, typed as a `Group`.
       const drawnGroup = group as unknown as THREE.GeometryGroup;
       const lods = drawnSurfaceLods(geometry, drawnGroup);
       const lod = lods ? instance.pickShadowLod(lods, renderer.domElement?.width ?? 0) : null;
-      if (lod) drawLod(geometry, drawnGroup, lod);
+      if (lod) drawRange(geometry, drawnGroup, lod);
       // three passes the object itself here, typed as the scene.
       const drawn = object as unknown as THREE.Object3D;
       if (
         drawTranspiledCaster(renderer, shadowCamera, geometry, depthMaterial, material, drawn, drawnGroup)
       ) {
-        skipDraw(renderer, geometry);
+        skipDraw(geometry);
         return;
       }
     },
-    onAfterShadow: restoreDraw,
+    onAfterShadow: restoreDrawnRange,
   };
   setCasterBounds(hooks.onBeforeShadow, instance);
   setRepeatInstance(hooks.onBeforeRender, repeatOf(rule, instance));

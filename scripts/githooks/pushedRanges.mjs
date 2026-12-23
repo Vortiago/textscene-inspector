@@ -1,27 +1,7 @@
-import { mergeBaseWithMain, parseNameStatus } from './changes.mjs';
+import { holdsCommit, isAncestor, mergeBaseWithMain, parseNameStatus } from './changes.mjs';
 
 /** Git writes this sha for a ref that does not exist on one side of the push. */
 const NO_SHA = /^0+$/;
-
-function hasCommit(git, sha) {
-  try {
-    git('cat-file', '-e', `${sha}^{commit}`);
-    return true;
-  } catch {
-    // Not in this clone: the remote moved to a commit this clone has not fetched.
-    return false;
-  }
-}
-
-function isAncestor(git, ancestor, rev) {
-  try {
-    git('merge-base', '--is-ancestor', ancestor, rev);
-    return true;
-  } catch {
-    // Exit status 1 means not an ancestor.
-    return false;
-  }
-}
 
 /** The remote commits past `mainBase` a new ref grows from, as a branch cut from a feature branch. */
 function remoteBoundaries(git, localSha, mainBase) {
@@ -30,14 +10,14 @@ function remoteBoundaries(git, localSha, mainBase) {
     .split('\n')
     .filter((line) => line.startsWith('-'))
     .map((line) => line.slice(1))
-    .filter((sha) => !isAncestor(git, sha, mainBase));
+    .filter((sha) => !isAncestor(sha, mainBase, git));
 }
 
 /** The ref's pushed tip and where it left `origin/main`. A change counts only where every diff has it. */
 function basesOf(git, localSha, remoteSha) {
   const mainBase = mergeBaseWithMain(localSha, git);
   const isNew = NO_SHA.test(remoteSha);
-  const pushedTip = !isNew && hasCommit(git, remoteSha) ? remoteSha : undefined;
+  const pushedTip = !isNew && holdsCommit(remoteSha, git) ? remoteSha : undefined;
   const grownFrom = isNew && mainBase !== undefined ? remoteBoundaries(git, localSha, mainBase) : [];
   const bases = [...new Set([pushedTip, mainBase, ...grownFrom].filter((base) => base !== undefined))];
   return bases.length > 0 ? bases : undefined;
