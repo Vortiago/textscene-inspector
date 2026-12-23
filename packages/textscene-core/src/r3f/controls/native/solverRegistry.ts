@@ -32,6 +32,13 @@ export type TextMeasurer = (
   fontMetrics?: FontMetrics
 ) => Vector2;
 
+/** A Control as it enters the tree, before a Container sorts. */
+export interface EnteredControl {
+  /** The size its anchors give, which its minimum size does not floor. */
+  extent(): Vector2;
+  rect(): Rect2;
+}
+
 export interface SolveContext {
   /** The scaled default theme, plain data. */
   theme: NativeTheme;
@@ -48,8 +55,8 @@ export interface SolveContext {
   combinedMinimumSize(n: SolveNode): Vector2;
   /** The rect the last pass gave `n`, for a minimum size that reads `get_size()`. The first pass has none. */
   tentativeRect?(n: SolveNode): Rect2 | undefined;
-  /** The rect the first pass gave `n`, for a minimum size that no resize asks for again. */
-  loadedRect?(n: SolveNode): Rect2 | undefined;
+  /** `n` as it enters the tree, for a minimum size that the load measures at once. */
+  entered?(n: SolveNode): EnteredControl | undefined;
   /**
    * The visible size of the viewport that embeds the window being wrapped
    * (`Window::get_usable_parent_rect`, `window.cpp:2326-2340`), which a popup's contents minimum

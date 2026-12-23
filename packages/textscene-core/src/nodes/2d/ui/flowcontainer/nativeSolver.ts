@@ -192,6 +192,9 @@ const flowContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     });
   }
 
+  // `flow_container.cpp:47`
+  if (!sortable.some(isSortableInTree)) return vertical ? { x: 0, y: mainAxisMax } : { x: mainAxisMax, y: 0 };
+
   // The first pass has no size and never wraps: Godot's first `cached_size` of 0 would collapse the rect.
   const tentative = ctx.tentativeRect?.(n);
   const currentContainerSize = tentative

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ZERO_RECT } from '../../../../godot/math/rect2';
 import type { Vector2 } from '../../../../godot/math/vector';
-import type { Rect2 } from '../../../../godot/math/rect2';
 import { AutoTranslateMode } from '../../../../godot/scene/node';
 import { LineEditExpandMode } from '../../../../godot/scene/gui';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
@@ -29,9 +29,14 @@ function fitted(icon: Vector2, properties: Partial<LineEditProperties> = {}): So
 }
 
 /** The combined minimum size, as `get_combined_minimum_size()` prints it in Godot. */
-function minimumOf(n: SolveNode, loaded?: Rect2): Vector2 {
-  const ctx = createSolveContext(nativeTheme(1), measureText, loaded && { loadedRect: () => loaded });
-  return ctx.combinedMinimumSize(n);
+function minimumOf(n: SolveNode): Vector2 {
+  return createSolveContext(nativeTheme(1), measureText).combinedMinimumSize(n);
+}
+
+/** The combined minimum size of a LineEdit that enters the tree with anchors that give it `extent`. */
+function minimumEnteredWith(extent: Vector2, n: SolveNode): Vector2 {
+  const entered = () => ({ extent: () => extent, rect: () => ZERO_RECT });
+  return createSolveContext(nativeTheme(1), measureText, { entered }).combinedMinimumSize(n);
 }
 
 // Each expected size is `get_combined_minimum_size()` in Godot 4.6.3, once the scene has loaded.
@@ -59,12 +64,16 @@ describe('the minimum size of a LineEdit whose icon fits the LineEdit', () => {
   });
 
   it('keeps the size its anchors give at each recompute, never the first', () => {
-    const loaded = { x: 10, y: 0, w: 980, h: 60 };
-    expect(minimumOf(fitted(FLAT, STRETCHED), loaded)).toEqual({ x: 1184.5, y: 31 });
-    expect(minimumOf(fitted(SQUARE, STRETCHED), loaded)).toEqual({ x: 144.5, y: 84 });
+    const extent = { x: 980, y: 60 };
+    expect(minimumEnteredWith(extent, fitted(FLAT, STRETCHED))).toEqual({ x: 1184.5, y: 31 });
+    expect(minimumEnteredWith(extent, fitted(SQUARE, STRETCHED))).toEqual({ x: 144.5, y: 84 });
   });
 
-  it('leaves the icon out of the first pass of a stretched LineEdit, whose size no pass has solved', () => {
+  it('holds the bare minimum size out of the tree, where its icon has no size', () => {
+    expect(minimumOf({ ...fitted(SQUARE), isOutOfTree: true })).toEqual({ x: 68.5, y: 31 });
+  });
+
+  it('leaves the icon out of a stretched LineEdit that no solve enters into a tree', () => {
     expect(minimumOf(fitted(SQUARE, STRETCHED))).toEqual({ x: 68.5, y: 31 });
   });
 });

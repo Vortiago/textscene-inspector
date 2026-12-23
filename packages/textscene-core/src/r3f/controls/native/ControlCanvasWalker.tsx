@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo } from 'react';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
-import { controlProps, type SolveNode } from './solveTree';
+import { controlProps, isVisibleInTree, type SolveNode } from './solveTree';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
 import { Node2DGroup } from '../../node2dGroup';
@@ -292,8 +292,7 @@ function ControlItemGroup({
   const pieceSlots = usePieceSlots(solveNode, solvedEntry, live, sort.runs, state.keyAt);
   const layerKey = state.keyAt(paint.layer);
   const layerSlot = useMemo(() => wholeKeySlot(layerKey), [layerKey]);
-  // canvas_item.cpp:62-64. The solve gives the parent half, as a hoisted Control mounts beside its ancestor.
-  const isVisible = props.visible !== false && solveNode.parentVisibleInTree;
+  const isVisible = isVisibleInTree(solveNode);
 
   // Always present, since the solve walks this tree. The fallback guards a
   // mismatched pair.

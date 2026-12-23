@@ -21,7 +21,7 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { internalControlsOf } from '../../../../r3f/controls/native/internalControls';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { controlProps, isVisibleInTree, type SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { everyChildFills } from '../shared/everyChildFills';
 import { isSortableControl } from '../shared/fitChildInRect';
@@ -81,11 +81,13 @@ const tabContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     }
   }
 
+  // `tab_container.cpp:293`, `tab_container.cpp:651`
+  const showsPage = isVisibleInTree(n);
   let largestChildWidth = 0;
   let largestChildHeight = 0;
   for (const child of n.children) {
-    const visible = (child.node.properties as { visible?: boolean }).visible !== false;
-    if (!visible && !useHiddenTabsForMinSize) continue;
+    const isShown = showsPage && controlProps(child).visible !== false;
+    if (!isShown && !useHiddenTabsForMinSize) continue;
     const cms = ctx.combinedMinimumSize(child);
     largestChildWidth = Math.max(largestChildWidth, cms.x);
     largestChildHeight = Math.max(largestChildHeight, cms.y);

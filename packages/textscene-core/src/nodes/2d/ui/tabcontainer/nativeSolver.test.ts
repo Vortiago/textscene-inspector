@@ -226,6 +226,14 @@ describe('tabContainerMinimumSize', () => {
     expect(size.x).toBe(300);
   });
 
+  it('counts no page until the container is visible in the tree, which shows one (tab_container.cpp:293)', () => {
+    const p = page('Only', { customMinimumSize: { x: 300, y: 10 } });
+    const minimumOf = (props: Partial<TabContainerProperties>) =>
+      tabContainerMinimumSize({ ...tabContainer('T', props, [p]), parentVisibleInTree: false }, ctx());
+    expect(minimumOf({ tabsVisible: false })).toEqual({ x: 0, y: 0 });
+    expect(minimumOf({ tabsVisible: false, useHiddenTabsForMinSize: true })).toEqual({ x: 300, y: 10 });
+  });
+
   it('adds the internal tab bar height on top of the tallest page when tabs_visible', () => {
     const p = page('Only', { customMinimumSize: { x: 10, y: 10 } });
     const n = tabContainer('T', { tabsVisible: true }, [p]);

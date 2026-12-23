@@ -157,14 +157,16 @@ export function lineEditRightIconSize(
     case LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT:
       return { x: fontHeightPx, y: fontHeightPx };
     case LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT: {
+      const width = Math.fround(controlSize.x);
+      const scale = Math.fround(rightIconScale);
       // No guard on a side of 0, as in Godot: the width is then infinite or NaN, and the caller casts it.
-      let iconWidth = (naturalSize.x * controlSize.y) / naturalSize.y;
-      let iconHeight = controlSize.y;
-      if (iconWidth > controlSize.x) {
-        iconWidth = controlSize.x;
-        iconHeight = (naturalSize.y * iconWidth) / naturalSize.x;
+      let iconHeight = Math.fround(controlSize.y);
+      let iconWidth = Math.fround(Math.fround(naturalSize.x * iconHeight) / naturalSize.y);
+      if (iconWidth > width) {
+        iconWidth = width;
+        iconHeight = Math.fround(Math.fround(naturalSize.y * iconWidth) / naturalSize.x);
       }
-      return { x: iconWidth * rightIconScale, y: iconHeight * rightIconScale };
+      return { x: Math.fround(iconWidth * scale), y: Math.fround(iconHeight * scale) };
     }
     case LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE:
     default:

@@ -120,6 +120,18 @@ describe('flowContainerMinimumSize', () => {
     expect(result).toEqual({ x: 30, y: 10 });
   });
 
+  it.each([
+    ['FlowContainer', { x: 30, y: 0 }],
+    ['VFlowContainer', { x: 0, y: 20 }],
+  ] as const)(
+    '%s has no cross size before its first sort, for which a child must be visible in the tree',
+    (type, size) => {
+      const child = leaf('A', { customMinimumSize: { x: 30, y: 20 } });
+      const hidden = { ...child, parentVisibleInTree: false };
+      expect(flowContainerMinimumSize(flow(type, { hSep: 4, vSep: 4 }, [hidden]), ctx())).toEqual(size);
+    }
+  );
+
   it('two-pass closure: the second pass wraps against the container’s OWN real resolved width (flow_container.cpp:61)', () => {
     const children = [
       leaf('c1', { customMinimumSize: { x: 20, y: 10 } }),

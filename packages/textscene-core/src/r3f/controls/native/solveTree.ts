@@ -80,6 +80,8 @@ export interface SolveNode {
   // `Window`'s visibility, or `true` in a `SubViewport` (`canvas_item.cpp:330-350`).
   // So a Control under a hidden Node3D still draws.
   parentVisibleInTree: boolean;
+  /** Set by `outOfTree`: the node waits to enter the tree, with no size yet and only the project's theme. */
+  isOutOfTree?: true;
   /** Where the Control's modulate, `z_final`, material and sampler come from in the walk's tree. */
   inheritance: CanvasInheritance;
   /**
@@ -172,6 +174,11 @@ export interface SolveNode {
    * it loads asynchronously. Required, like `fontOverrides`.
    */
   resources: SceneScope;
+}
+
+/** @canonical Whether a Control is visible in the tree (`canvas_item.cpp:62`) */
+export function isVisibleInTree(n: SolveNode): boolean {
+  return n.parentVisibleInTree && controlProps(n).visible !== false;
 }
 
 /**

@@ -4,6 +4,8 @@ import { controlComponentRegistry } from '../ControlComponentRegistry';
 import { parseBareNode } from '../testing/probeScene';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
 import { LineEditExpandMode, ScrollMode } from '../../../godot/scene/gui';
+import type { Rect2 } from '../../../godot/math/rect2';
+import type { Vector2 } from '../../../godot/math/vector';
 import { createSolveContext } from './controlRectSolver';
 import { nativeTheme } from './nativeTheme';
 import { controlSolverRegistry } from './solverRegistry';
@@ -43,9 +45,10 @@ function readsEarlierRect(n: SolveNode): boolean {
       return value;
     },
   });
-  const rect = Object.defineProperties({}, { x: side(0), y: side(0), w: side(40), h: side(20) });
-  const rectOf = () => rect as { x: number; y: number; w: number; h: number };
-  const ctx = createSolveContext(THEME, measureText, { tentativeRect: rectOf, loadedRect: rectOf });
+  const rect = Object.defineProperties({}, { x: side(0), y: side(0), w: side(40), h: side(20) }) as Rect2;
+  const extent = Object.defineProperties({}, { x: side(40), y: side(20) }) as Vector2;
+  const earlier = { tentativeRect: () => rect, entered: () => ({ extent: () => extent, rect: () => rect }) };
+  const ctx = createSolveContext(THEME, measureText, earlier);
   controlSolverRegistry.minimumSize(n.node.type)?.(n, ctx);
   return isRead;
 }

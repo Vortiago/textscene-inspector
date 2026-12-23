@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
-import { painterView } from './solveTree';
+import { isVisibleInTree, painterView } from './solveTree';
 import type { SolveNode } from './solveTree';
 import { controlNode, solveNode } from './testing/solveNode';
 
@@ -78,5 +78,21 @@ describe('painterView', () => {
 
   it('narrows an empty bag to an empty view rather than failing', () => {
     expect(painterView<ControlProperties>(nodeWith({}))).toEqual({});
+  });
+});
+
+// `canvas_item.cpp:62`
+describe('isVisibleInTree', () => {
+  it('holds for a visible node below visible ones', () => {
+    expect(isVisibleInTree(nodeWith({}))).toBe(true);
+    expect(isVisibleInTree(nodeWith({ visible: true }))).toBe(true);
+  });
+
+  it('is false for a node that is hidden itself', () => {
+    expect(isVisibleInTree(nodeWith({ visible: false }))).toBe(false);
+  });
+
+  it('is false below a hidden node', () => {
+    expect(isVisibleInTree({ ...nodeWith({ visible: true }), parentVisibleInTree: false })).toBe(false);
   });
 });

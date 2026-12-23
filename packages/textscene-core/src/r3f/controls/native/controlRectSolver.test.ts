@@ -824,18 +824,53 @@ describe('solveControlTree: a second pass for a size-dependent MinimumSizeFn (Te
     expect(solved.get('Leaf')?.rect).toEqual({ x: 0, y: 0, w: 200, h: 100 });
   });
 
-  it('gives every pass the rect of the first one too, whatever the later passes solve', () => {
-    const seenWidths: Array<number | undefined> = [];
+  it('gives each pass the size that the anchors give at the load, whatever the passes solve', () => {
+    const seenWidths = new Set<number | undefined>();
     controlSolverRegistry.registerMinimumSize(TYPE, (n, c) => {
-      seenWidths.push(c.loadedRect?.(n)?.w);
+      if (!n.isOutOfTree) seenWidths.add(c.entered?.(n)?.extent().x);
       return { x: Math.min(300, (c.tentativeRect?.(n)?.w ?? 0) + 100), y: 0 };
     });
     controlSolverRegistry.registerSizeDependentMinimum(TYPE);
 
-    const solved = solveControlTree([node('Leaf', TYPE, {})], VIEWPORT, ctx());
+    const leaf = node('Root/Leaf', TYPE, { anchorRight: 1, offsetRight: -10 });
+    const root = node('Root', 'Control', { offsetRight: 50 }, [leaf]);
+    const solved = solveControlTree([root], VIEWPORT, ctx());
 
-    expect(solved.get('Leaf')?.rect.w).toBe(300);
-    expect(seenWidths).toEqual([undefined, 100, 100, 100]);
+    expect(solved.get('Root/Leaf')?.rect.w).toBe(300);
+    expect([...seenWidths]).toEqual([40]);
+  });
+
+  it('enters a Control with its minimum size out of the tree where its anchors give less', () => {
+    const seen = new Set<string>();
+    controlSolverRegistry.registerMinimumSize(TYPE, (n, c) => {
+      const entered = n.isOutOfTree ? undefined : c.entered?.(n);
+      if (entered) seen.add(JSON.stringify([entered.extent(), entered.rect()]));
+      return { x: 70, y: 0 };
+    });
+    controlSolverRegistry.registerSizeDependentMinimum(TYPE);
+
+    solveControlTree([node('Leaf', TYPE, { offsetRight: 50, offsetBottom: 20 })], VIEWPORT, ctx());
+
+    expect([...seen]).toEqual([
+      JSON.stringify([
+        { x: 50, y: 20 },
+        { x: 0, y: 0, w: 70, h: 20 },
+      ]),
+    ]);
+  });
+
+  it('measures how a Control enters the tree only for a minimum size that asks', () => {
+    let measuredOutOfTree = 0;
+    controlSolverRegistry.registerMinimumSize(TYPE, (n) => {
+      if (n.isOutOfTree) measuredOutOfTree++;
+      return { x: 0, y: 0 };
+    });
+    controlSolverRegistry.registerSizeDependentMinimum(TYPE);
+
+    const root = node('Root', TYPE, {}, [node('Root/Leaf', TYPE, { anchorRight: 1 })]);
+    solveControlTree([root], VIEWPORT, ctx());
+
+    expect(measuredOutOfTree).toBe(0);
   });
 
   it('ends where the sizes go round, on a size of the round', () => {

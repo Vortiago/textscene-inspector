@@ -1,31 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { renderHook } from '@testing-library/react';
-import { TscnParser } from '../../../parser/TscnParser';
-import { useBuildSolveTree } from './buildSolveTree';
-import { createSolveContext, solveControlTree } from './controlRectSolver';
-import { nativeTheme } from './nativeTheme';
-import { measureText } from './text/measurer';
-import '../../nodes/index';
-import '../index';
+import { solvedRects } from './testing/solvedRects';
 
-const VIEWPORT = { x: 0, y: 0, w: 1152, h: 648 };
 const FOX = '"The quick brown fox jumps over a lazy dog and then rests here"';
 const WIZARDS = '"Several wizards box with jolly extravagant liquor jugs and more words"';
-
-/** The solved rect of each Control in a scene of `nodes`, by path. */
-function solvedRects(nodes: string) {
-  const scene = `[gd_scene format=3]
-
-[sub_resource type="GradientTexture2D" id="Texture"]
-width = 48
-height = 32
-
-${nodes}`;
-  const { nodes: roots, internalResources } = new TscnParser().parse(scene);
-  const { tree } = renderHook(() => useBuildSolveTree(roots, [], internalResources)).result.current;
-  const solved = solveControlTree(tree, VIEWPORT, createSolveContext(nativeTheme(1), measureText));
-  return (path: string) => solved.get(path)?.rect;
-}
 
 const chips = Array.from(
   { length: 6 },
