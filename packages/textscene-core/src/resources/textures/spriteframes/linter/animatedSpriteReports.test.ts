@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groundedArm } from '../../../../linter/ruleArms';
+import { INSTANTIABLE_SCENE } from '../../../../parser/sceneDefaults.testkit';
 import { animatedSprite, clip, HOLDS_FRAMES, spriteFrames } from '../spriteFrames.testkit';
 import { animatedSpriteReports } from './animatedSpriteReports';
 
@@ -14,6 +15,7 @@ const ARMS = {
 
 const reportedArms = (rawProperties: Record<string, string>) => {
   const scene = {
+    ...INSTANTIABLE_SCENE,
     nodes: [],
     externalResources: [],
     internalResources: [spriteFrames(`[${clip('default', 4)}, ${clip('walk', 4)}]`)],
