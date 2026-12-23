@@ -86,6 +86,7 @@ describe('<NavigationRegion3D>', () => {
       ...renderer.scene.findAllByType('LineSegments'),
     ];
 
+    expect(overlay).toHaveLength(2);
     expect(
       Math.min(...overlay.map((part) => nearestGroupOrder(instanceAs<THREE.Object3D>(part))))
     ).toBeGreaterThan(0);
