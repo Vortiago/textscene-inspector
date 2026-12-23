@@ -15,7 +15,8 @@ import {
 } from './variantValue.js';
 import { GodotError, ParseError, refusalOf } from './parseError.js';
 import { narrowFloatToInt32 } from './intReader.js';
-import { narrowFloatToInt64, toInt32, toUint8 } from './intWidth.js';
+import { doubleToInt64 } from './cInteger.js';
+import { toInt32, toUint8 } from './intWidth.js';
 import {
   EXPECTED_TAG_OPEN,
   expectedValue,
@@ -46,7 +47,7 @@ function stored(value: number, isFloat: boolean, store: Store): number {
     case 'double':
       return value;
     case 'int64':
-      return isFloat ? narrowFloatToInt64(value) : value;
+      return isFloat ? Number(doubleToInt64(value)) : value;
     case 'int32':
       return isFloat ? narrowFloatToInt32(value) : toInt32(value);
     case 'uint8':

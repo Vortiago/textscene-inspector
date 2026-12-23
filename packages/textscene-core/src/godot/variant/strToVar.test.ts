@@ -46,6 +46,11 @@ describe('strToVar', () => {
     expect(roundTrip(`PackedByteArray(${written})`)).toBe(`PackedByteArray(${stored})`);
   });
 
+  // Godot 4.6.3 gives `1 / inf` for the first element, so it holds no negative zero.
+  it('casts a fraction between -1 and 0 to a plain zero in an int64 array', () => {
+    expect(strToVar('PackedInt64Array(-0.5, 1.9)')).toMatchObject({ value: [0, 1] });
+  });
+
   it('reads strings, string names and node paths with their escapes', () => {
     expect(roundTrip('"tab\\there \\"q\\" é"')).toBe('"tab\there \\"q\\" é"');
     expect(roundTrip('&"name"')).toBe('&"name"');

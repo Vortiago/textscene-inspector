@@ -19,7 +19,6 @@ import {
   fileFloat32ArrayArgument,
   fileFloatArgument,
   fileInt32Argument,
-  fileIntArgument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -77,7 +76,7 @@ describe('fileFloatArgument', () => {
   });
 });
 
-describe('fileIntArgument', () => {
+describe('fileInt32Argument', () => {
   // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
   it.each([
     ['1', 1],
@@ -90,22 +89,19 @@ describe('fileIntArgument', () => {
     ['null', 0],
     ['4294967295', -1],
   ])('casts %s to %i', (text, expected) => {
-    expect(fileIntArgument(text)).toBe(expected);
+    expect(fileInt32Argument(text)).toBe(expected);
   });
 
-  it('gives undefined for a value that Godot cannot read (error case)', () => {
-    expect(fileIntArgument('Vector3(')).toBeUndefined();
-  });
-});
-
-describe('fileInt32Argument', () => {
-  // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
   it.each(['3e9', '-3e9', '2147483648.0', '1e20', 'inf', 'nan'])(
     'casts %s, a float outside int32, to the lowest int32',
     (text) => {
       expect(fileInt32Argument(text)).toBe(-(2 ** 31));
     }
   );
+
+  it('gives undefined for a value that Godot cannot read (error case)', () => {
+    expect(fileInt32Argument('Vector3(')).toBeUndefined();
+  });
 });
 
 describe('nodePathLiteral', () => {

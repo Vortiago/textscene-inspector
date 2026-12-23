@@ -101,8 +101,3 @@ const INT64_TRUE_LIMIT = 2 ** 63;
 export function isInInt64(value: number): boolean {
   return value >= INT64_TRUE_MIN && value < INT64_TRUE_LIMIT;
 }
-
-/** @canonical The float-to-int64 cast in Godot's x86_64 build (variant.h:369-370). */
-export function narrowFloatToInt64(value: number): number {
-  return isInInt64(value) ? Math.trunc(value) : INT64_TRUE_MIN;
-}

@@ -1,5 +1,6 @@
 import { narrowFloatToInt32 } from './intReader.js';
-import { narrowFloatToInt64, toInt32 } from './intWidth.js';
+import { doubleToInt64 } from './cInteger.js';
+import { toInt32 } from './intWidth.js';
 import { VARIANT_TYPE } from './variantType.js';
 import { classInheritanceChain } from '../classdb/classBaseTypes.js';
 import {
@@ -303,7 +304,7 @@ export function toFloat(value: VariantValue): number {
 function intArgument(value: VariantValue): Extract<VariantValue, { type: typeof T.INT }> {
   if (value.type === T.INT) return value;
   if (value.type === T.STRING) return int64Value(stringToInt64(value.value));
-  if (value.type === T.FLOAT) return int64Value(BigInt(narrowFloatToInt64(value.value)));
+  if (value.type === T.FLOAT) return int64Value(doubleToInt64(value.value));
   return { type: T.INT, value: Number(value.type === T.BOOL && value.value) };
 }
 

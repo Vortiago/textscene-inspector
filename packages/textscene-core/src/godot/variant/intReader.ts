@@ -6,6 +6,7 @@
  * This file reads an integer literal the way the engine stores it for a slot width.
  */
 
+import { IS_VALID_INT_RE } from '../string/string.js';
 import { parseGodotFloat } from './number.js';
 import { scalarSlotValue } from './variantBool.js';
 import { INT32_MIN, isInInt64, REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
@@ -60,13 +61,10 @@ export function parseSlotInt(value: string, width: IntWidth = 'int32'): number |
   return storedOrNull(scalarSlotValue(value), value, width);
 }
 
-/** The digits of an INT token, which `inf` and `nan` are not. */
-const INT_TOKEN = /^[+-]?\d+$/;
-
 /** The int64 an INT token holds, or null for other text. */
 function intTokenValue(literal: string): bigint | null {
   const token = literal.trim();
-  return INT_TOKEN.test(token) ? integerToken64(token) : null;
+  return IS_VALID_INT_RE.test(token) ? integerToken64(token) : null;
 }
 
 /** The low 32 bits of an int64, unsigned: every bit a narrower slot keeps. */
@@ -123,7 +121,7 @@ function statedWithin([low, high]: readonly [number, number], asFloat: number, w
 }
 
 /** {@link storedFromFloat}, or NaN where the file does not state the number (ADR-0032). */
-export function statedFromFloat(asFloat: number, literal: string, width: IntWidth = 'int32'): number {
+export function statedFromFloat(asFloat: number, literal: string, width: IntWidth): number {
   const band = isFloatToken(literal) ? REPRESENTABLE[width] : ROUND_TRIPS[width];
   return statedWithin(band, asFloat, width);
 }

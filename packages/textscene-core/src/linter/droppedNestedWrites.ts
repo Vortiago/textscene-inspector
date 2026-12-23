@@ -2,7 +2,7 @@ import { familyKeyRegex, type CountedFamily } from '../godot/classdb/indexedFami
 import { firstSegment, indexedKeyRegex } from '../godot/classdb/indexedKey.js';
 import { stringToInt } from '../godot/string/string.js';
 import { ruleCount, ruleInt } from '../godot/variant/intSlots.js';
-import { fileIntArgument } from '../godot/variant/variantParser.js';
+import { fileInt32Argument } from '../godot/variant/variantParser.js';
 import type { RawNode } from '../parser/types.js';
 import { listWrittenIndices } from './reportedIndices.js';
 import { armDiagnostic } from './ruleArms.js';
@@ -107,7 +107,7 @@ function replayedArrays(
     if (!hasElements) continue;
 
     const slot = emptying?.slotOf(path);
-    const slotValue = slot ? fileIntArgument(value) : undefined;
+    const slotValue = slot ? fileInt32Argument(value) : undefined;
     if (emptying && slot && slotValue !== undefined) array.setSlot(slot, slotValue, emptying.initial);
 
     const nested = nestedPath.exec(path);
