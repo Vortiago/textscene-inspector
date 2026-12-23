@@ -149,7 +149,6 @@ space of the stop (`text_edit.cpp:351`).
 - **Not drawn** The selection, IME composition, brace-match underline, word-highlight box and
   search-result box, which need state a `.tscn` cannot carry.
 - **Not drawn** The minimap's hover and drag alpha (:1153-1160), which need pointer state a `.tscn` cannot carry.
-- **Approximated** The rows of an `indent_wrapped_lines` line in a narrow band break at other words than Godot's.
 - **Approximated** A wrapped row under a right-to-left layout sits about one space width too far right.
 - **Approximated** A line wraps beside the scroll bar its wrapping shows, where Godot ignores the bar
   until the TextEdit draws a second time (`text_edit.cpp:8536-8584`).
