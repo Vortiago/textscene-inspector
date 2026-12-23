@@ -13,12 +13,17 @@ describe('static scene budgets', () => {
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: 3,
+    boundsInViewPerFrame: 3,
     steps: [
       { step: 'World transforms', runsPerFrame: 1 },
       { step: 'Camera cull', runsPerFrame: 1 },
     ],
   };
   const check = (changes) => staticSceneMismatch([{ frames: 30, timings: { ...still, ...changes } }], 30, 3);
+
+  it('rejects a camera that drifted past a measured box for even one frame', () => {
+    expect(check({ boundsInViewPerFrame: 3 - 1 / 30 })).toMatch(/boundsInView/);
+  });
 
   it('rejects one transform or box rewrite and a skipped cull', () => {
     expect(check({})).toBeNull();

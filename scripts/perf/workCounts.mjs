@@ -50,6 +50,7 @@ export function staticSceneMismatch(views, frames, boxes) {
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: boxes,
+    boundsInViewPerFrame: boxes,
   });
   if (mismatch) return mismatch;
   // The canvas can update the whole scene before the world pass and leave its counters at zero.

@@ -555,6 +555,7 @@ the device for each view. Check the actual driver before comparing frame times.
 pnpm perf:record unit-depth-fog.tscn --frames 90 --out /tmp/still.json
 pnpm test:perf --scene depth-fog
 pnpm test:perf --scene depth-fog-orbit
+pnpm test:perf --scene depth-fog-freelook
 pnpm test:perf --scene in-game-camera3d
 pnpm test:perf --scene shared-viewport-shadows
 ```
@@ -576,10 +577,13 @@ them in `recording.timings`. `pnpm perf:compare` compares them when both builds 
 | `boundsTestedPerFrame` | Placed geometry instances tested against a camera frustum |
 | `boundsInViewPerFrame` | Boxes inside or crossing the frustum before visibility ranges and occlusion |
 
-Both depth-fog checks test three boxes every frame. The in-game camera checks one. Each
-requires one world update pass and one camera cull per frame, with zero transform or
-bounds rewrites in the settled recording. They use unrounded counts, so one stray update
-fails the check.
+The three depth-fog checks above must test and keep all three boxes in view on every
+frame. The in-game camera must keep one. Each check requires one world update pass
+and one camera cull per frame, with zero transform or bounds rewrites in the settled
+recording. They use unrounded counts, so one stray update fails the check.
+The freelook check holds W and S together while looking left and back. Otherwise a
+render worker can miss one direction and drift out of view, making an empty frame
+look cheaper.
 Use `--render-thread page` to check the same work on the page. For edits, [replay a
 sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
 

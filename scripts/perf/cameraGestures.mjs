@@ -27,7 +27,8 @@ export const CAMERA_GESTURES = {
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
   'zoom-3d': { target: 'canvas', step: 1, wheels: true },
-  'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] },
+  // A slower render worker can miss one direction of alternating flight and drift into other shadow splits.
+  'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, heldKeys: ['KeyW', 'KeyS'] },
 };
 
 /** @canonical Look up a named editor camera gesture for the browser performance drivers. */
@@ -73,7 +74,7 @@ function driveEachFrame({ gesture, selector, stage }) {
       })
     );
   };
-  const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+  const hold = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
   if (gesture.button !== undefined) pointer('pointerdown', 0);
   let frame = 0;
   const step = () => {
@@ -87,10 +88,7 @@ function driveEachFrame({ gesture, selector, stage }) {
         new WheelEvent('wheel', { ...mouse, clientX: x, deltaY: 100 * offset, cancelable: true })
       );
     }
-    if (gesture.keys) {
-      key('keyup', gesture.keys[frame % 2]);
-      key('keydown', gesture.keys[(frame + 1) % 2]);
-    }
+    gesture.heldKeys?.forEach(hold);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);

@@ -73,7 +73,7 @@ export const BUDGET_SCENES = [
   { name: 'fog-volume-orbit', file: 'unit-fog-volume.tscn', gesture: 'orbit-3d' },
   { name: 'depth-fog-pan', file: 'unit-depth-fog.tscn', gesture: 'pan-3d' },
   { name: 'depth-fog-zoom', file: 'unit-depth-fog.tscn', gesture: 'zoom-3d' },
-  { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d' },
+  { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d', staticBoxes: 3 },
   {
     name: 'in-game-camera3d',
     file: 'in-game/unit-in-game-camera3d.tscn',
