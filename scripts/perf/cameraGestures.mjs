@@ -82,10 +82,10 @@ function driveEachFrame({ gesture, selector, stage }) {
       })
     );
   };
-  const pressKeys = (repeat) => {
-    for (const code of gesture.heldKeys ?? [])
-      window.dispatchEvent(new KeyboardEvent('keydown', { code, repeat, bubbles: true }));
-  };
+  const pressKeys = (repeat) =>
+    gesture.heldKeys?.forEach((code) =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, repeat, bubbles: true }))
+    );
   if (gesture.button !== undefined) pointer('pointerdown', 0);
   // After the button: freelook hears no flight key until the right button holds it on.
   pressKeys(false);

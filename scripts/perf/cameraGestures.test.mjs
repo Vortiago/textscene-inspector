@@ -7,7 +7,7 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
-/** The gestures whose own step is all that moves the view: opposite held keys move nothing. */
+/** The gestures that show each worker frame a new view: the 2D ones, and freelook, which flies nowhere. */
 const ONE_WAY_GESTURES = Object.keys(CAMERA_GESTURES).filter(
   (name) => CAMERA_GESTURES[name].target === 'stage' || CAMERA_GESTURES[name].heldKeys
 );
@@ -67,9 +67,10 @@ describe('startCameraGesture', () => {
   });
 
   // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
-  it.each(ONE_WAY_GESTURES)('moves %s one way for longer than a worker frame', async (name) => {
-    const directions = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)).map(Math.sign));
-    expect([[-1], [1]]).toContainEqual([...directions]);
+  it.each(ONE_WAY_GESTURES)('moves %s by one step, one way, for as long as a worker frame', async (name) => {
+    const moves = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)));
+    expect(moves.size).toBe(1);
+    expect(moves.has(0)).toBe(false);
   });
 
   it('presses the right button, then holds S and W down, so the opposite flights cancel', async () => {
