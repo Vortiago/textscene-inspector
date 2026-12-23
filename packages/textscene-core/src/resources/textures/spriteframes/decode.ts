@@ -5,7 +5,7 @@ import {
 import { dictionaryField } from '../../../godot/variant/dictionaryKeys.js';
 import { toFloat } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
-import { NIL_VALUE, type VariantValue } from '../../../godot/variant/variantValue.js';
+import type { VariantValue } from '../../../godot/variant/variantValue.js';
 import { storedAnimations } from './storedAnimations.js';
 import type { SpriteFramesAnimation, SpriteFramesData } from './types';
 
@@ -36,13 +36,13 @@ export function decodeSpriteFrames<Frame>(
 /** Undefined for a blank frame, which keeps its slot. */
 function textureRefOf(frame: VariantValue): string | undefined {
   const texture = frame.type === VARIANT_TYPE.OBJECT ? frame : dictionaryField(frame, 'texture');
-  return texture?.type === VARIANT_TYPE.OBJECT ? texture.resource?.path : undefined;
+  return texture.type === VARIANT_TYPE.OBJECT ? texture.resource?.path : undefined;
 }
 
 // sprite_frames.cpp:213, :225
 function durationOf(frame: VariantValue): number {
   if (frame.type === VARIANT_TYPE.OBJECT) return 1;
-  const duration = toFloat(dictionaryField(frame, 'duration') ?? NIL_VALUE);
+  const duration = toFloat(dictionaryField(frame, 'duration'));
   // Not Godot's duration: one that is not finite would stop the playback on its frame.
   return Number.isFinite(duration) ? Math.max(duration, SPRITE_FRAME_MINIMUM_DURATION) : 1;
 }
