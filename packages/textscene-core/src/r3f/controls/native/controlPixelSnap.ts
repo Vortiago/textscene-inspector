@@ -4,8 +4,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { boolSlotValue } from '../../../godot/variant/variantBool.js';
-import { projectSetting } from '../../../parser/projectSetting.js';
+import { boolSetting } from '../../../parser/projectSetting.js';
 import type { ProjectSettings } from '../../../parser/projectSettingsParser.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import {
@@ -31,10 +30,7 @@ const SNAP_ROTATION_EPSILON = 0.00001;
  * `main/main.cpp:4577-4578` turns it off.
  */
 export function snapControlsToPixelsEnabled(settings: ProjectSettings | null): boolean {
-  // `_GLOBAL_DEF` keeps the type the file wrote (`project_settings.cpp:1320-1325`),
-  // so the read is `!is_zero()` (`variant_op.cpp:1114-1122`): `=0` disables it as
-  // `=false` does. A missing, empty or unconvertible value keeps the default.
-  return boolSlotValue(projectSetting(settings, SNAP_CONTROLS_TO_PIXELS_SETTING)) !== false;
+  return boolSetting(settings, SNAP_CONTROLS_TO_PIXELS_SETTING, true);
 }
 
 /**

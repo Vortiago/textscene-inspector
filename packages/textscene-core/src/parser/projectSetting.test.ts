@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { stripComments } from '@textscene/dev-kit';
 import { allSourceFiles, srcLabel } from '../linter/testing/ruleNameScrape.js';
-import { projectSetting } from './projectSetting';
+import { boolSetting, projectSetting, realSetting } from './projectSetting';
 import { parseProjectSettings } from './projectSettingsParser';
 
 const settingOf = (lines: string, name = 'a') =>
@@ -66,6 +66,41 @@ describe('projectSetting', () => {
   it('reads no feature from custom_features, which Godot takes as a setting like any other', () => {
     const settings = parseProjectSettings('custom_features="demo"\n[test]\na=1\na.demo=2\n');
     expect(projectSetting(settings, 'test/a')).toBe('1');
+  });
+});
+
+describe('boolSetting', () => {
+  it('reads a flag through its feature overrides, whatever the default is', () => {
+    expect(boolSetting({ 'a/b': 'false', 'a/b.pc': 'true' }, 'a/b', false)).toBe(true);
+    expect(boolSetting({ 'a/b': 'false' }, 'a/b', true)).toBe(false);
+  });
+
+  it('reads a number as Godot converts it to a BOOL', () => {
+    expect(boolSetting({ 'a/b': '0' }, 'a/b', true)).toBe(false);
+    expect(boolSetting({ 'a/b': '2.5' }, 'a/b', false)).toBe(true);
+  });
+
+  it.each([true, false])('keeps the default %s with no project, no such setting and no BOOL', (fallback) => {
+    expect(boolSetting(null, 'a/b', fallback)).toBe(fallback);
+    expect(boolSetting({}, 'a/b', fallback)).toBe(fallback);
+    expect(boolSetting({ 'a/b': 'Vector2(1, 1)' }, 'a/b', fallback)).toBe(fallback);
+  });
+});
+
+describe('realSetting', () => {
+  it('reads a number through its feature overrides', () => {
+    expect(realSetting({ 'a/b': '1', 'a/b.pc': '0.25' }, 'a/b', 3)).toBe(0.25);
+  });
+
+  it('reads a zero and a BOOL, not the default', () => {
+    expect(realSetting({ 'a/b': '0' }, 'a/b', 3)).toBe(0);
+    expect(realSetting({ 'a/b': 'true' }, 'a/b', 3)).toBe(1);
+  });
+
+  it('keeps the default with no project, no such setting and no finite number', () => {
+    expect(realSetting(null, 'a/b', 3)).toBe(3);
+    expect(realSetting({}, 'a/b', 3)).toBe(3);
+    expect(realSetting({ 'a/b': 'inf' }, 'a/b', 3)).toBe(3);
   });
 });
 
