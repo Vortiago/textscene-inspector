@@ -138,6 +138,18 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     );
   });
 
+  it('reads no failed run as a pass, and names the file that broke it', () => {
+    const root = folderWith({
+      'draw.test.mjs': `it('draws', () => {});\n`,
+      'withdraw.test.mjs': `import './gone.mjs';\n`,
+      'vitest.config.mjs': PLAIN_CONFIG,
+    });
+    expect(runNamedTests([{ path: 'draw.test.mjs', name: 'draws' }], root)).toEqual({
+      passedCases: new Map([['draw.test.mjs', ['draws']]]),
+      testFaults: [expect.stringMatching(/^vitest failed on draw\.test\.mjs: [^]*FAIL +withdraw\.test\.mjs/)],
+    });
+  });
+
   it('gives a file that does not load as a fault, beside the cases of the others', () => {
     const root = folderWith({
       'gone.test.mjs': `import './gone.mjs';\n${SUITE}`,
