@@ -4,7 +4,7 @@
  * here: the harness injects the editor-only preview sun and environment, and the generated project
  * carries no `default_environment`.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
@@ -51,6 +51,7 @@ import {
   NEVER_SETTLES_CAPTURE_FRAME,
   CONVERGENCE_FRAMES,
   renderArgv,
+  renderPass,
   renderingDeviceMessage,
   renderingMethodFallbackMessage,
   requestedRenderingMethod,
@@ -1038,6 +1039,45 @@ describe('a stalled import pass is never rendered over', () => {
     let runs = 0;
     await importAssets({ run: () => (runs++, pass({ status: 1 })), restage: async () => {} });
     expect(runs).toBe(1);
+  });
+});
+
+describe('renderPass', () => {
+  const hung = { status: 124, timedOut: true, error: null };
+  const drawn = { status: 0, timedOut: false, error: null };
+  const passes = (...results) => vi.fn(() => results.shift());
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('renders once more where the engine hangs with no image, and says so', () => {
+    const run = passes(hung, drawn);
+    expect(renderPass({ run, hasImage: () => false })).toBe(drawn);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining(`did not finish within ${ENGINE_TIMEOUT_S}s`)
+    );
+  });
+
+  it('gives the second hang to its caller', () => {
+    const run = passes(hung, { ...hung, status: 137 });
+    expect(renderPass({ run, hasImage: () => false }).status).toBe(137);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the image of an engine that hangs after it saves', () => {
+    const run = passes(hung);
+    expect(renderPass({ run, hasImage: () => true })).toBe(hung);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not repeat a crash', () => {
+    const crash = { status: 1, timedOut: false, error: null };
+    const run = passes(crash);
+    expect(renderPass({ run, hasImage: () => false })).toBe(crash);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
 

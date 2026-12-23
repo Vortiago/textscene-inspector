@@ -1770,6 +1770,14 @@ export async function importAssets({ run, restage }) {
   }
 }
 
+/** Renders once more where the engine hangs with no image: Godot 4.6.3 deadlocks now and then on lavapipe. */
+export function renderPass({ run, hasImage }) {
+  const first = run();
+  if (!first.timedOut || hasImage()) return first;
+  console.warn(`The Godot render ${stallReason(first)}, with no image. It runs once more.`);
+  return run();
+}
+
 /** Why a stalled pass ended: the group killer's expiry, or the spawn error (a missing binary or the backstop). */
 function stallReason(result) {
   return result.timedOut
@@ -2039,15 +2047,17 @@ async function renderInto(
   });
 
   const resizes = priorSizes?.length ?? 0;
-  const render = runGodot(
-    renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }),
-    {
-      display: true,
-      onHostGpu,
-      screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
-    }
-  );
-  if (!existsSync(resolve(out))) {
+  const hasImage = () => existsSync(resolve(out));
+  const render = renderPass({
+    run: () =>
+      runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }), {
+        display: true,
+        onHostGpu,
+        screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
+      }),
+    hasImage,
+  });
+  if (!hasImage()) {
     // A bare "produced no image" with an empty stderr would hide the spawn error, and an expiry's
     // exit code would read as a crash.
     const why = enginePassStalled(render) ? `\nThe engine ${stallReason(render)}.` : '';
