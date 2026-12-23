@@ -16,20 +16,14 @@ import { CANVAS_2D_CAPTURE } from '../visual/preview/appContract.mjs';
 import {
   EDITOR_CAMERA_DIRECTION,
   EDITOR_FOV,
-  ENGINE_KILL_AFTER_S,
-  ENGINE_TIMEOUT_S,
+  RENDER_BUDGET_MS,
   FRAME_MARGIN,
   probePixels,
   renderReference,
 } from './run.mjs';
 
-/**
- * A test's budget: a render runs two engine passes, an import and the draw, and a test may render
- * twice. Each pass is reaped after `ENGINE_TIMEOUT_S`, so the harness names an overrun itself. A
- * smaller budget ends a slow render as an anonymous vitest timeout: 24 renders at once on 4 cores
- * take about 420 s each.
- */
-const ENGINE_TEST_TIMEOUT_MS = 2 * 2 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
+/** A test may render twice. A smaller budget ends a slow render as a vitest timeout that names no pass. */
+const ENGINE_TEST_TIMEOUT_MS = 2 * RENDER_BUDGET_MS;
 
 describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, () => {
   // On a tmpfs /tmp each render's output stays in RAM after every suite run.

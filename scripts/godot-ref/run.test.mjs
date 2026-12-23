@@ -51,6 +51,7 @@ import {
   NEVER_SETTLES_CAPTURE_FRAME,
   CONVERGENCE_FRAMES,
   renderArgv,
+  passTimedOut,
   renderPass,
   renderingDeviceMessage,
   renderingMethodFallbackMessage,
@@ -1042,41 +1043,67 @@ describe('a stalled import pass is never rendered over', () => {
   });
 });
 
+describe('passTimedOut', () => {
+  const LIMIT_MS = ENGINE_TIMEOUT_S * 1000;
+
+  it.each([
+    ['the SIGTERM of the limit', 124, LIMIT_MS, true],
+    ['the SIGKILL after the limit', 137, LIMIT_MS + ENGINE_KILL_AFTER_S * 1000, true],
+    ['a SIGKILL before the limit', 137, 20_000, false],
+    ['a crash', 139, LIMIT_MS, false],
+  ])('reads %s', (_what, status, elapsedMs, isExpiry) => {
+    expect(passTimedOut(status, elapsedMs)).toBe(isExpiry);
+  });
+});
+
 describe('renderPass', () => {
-  const hung = { status: 124, timedOut: true, error: null };
-  const drawn = { status: 0, timedOut: false, error: null };
+  const pass = (fields) => ({ status: 0, timedOut: false, error: null, stdout: '', stderr: '', ...fields });
+  const hung = pass({ status: 124, timedOut: true, stderr: 'the last line of the engine' });
+  const drawn = pass();
   const passes = (...results) => vi.fn(() => results.shift());
+  const noImage = () => false;
 
   beforeEach(() => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it('renders once more where the engine hangs with no image, and says so', () => {
+  it('renders once more where the engine hangs with no image', () => {
     const run = passes(hung, drawn);
-    expect(renderPass({ run, hasImage: () => false })).toBe(drawn);
+    expect(renderPass({ run, hasImage: noImage })).toBe(drawn);
     expect(run).toHaveBeenCalledTimes(2);
-    expect(console.warn).toHaveBeenCalledWith(
-      expect.stringContaining(`did not finish within ${ENGINE_TIMEOUT_S}s`)
-    );
+  });
+
+  it('says why it renders once more, with the output of the hung engine', () => {
+    renderPass({ run: passes(hung, drawn), hasImage: noImage });
+    const [[warning]] = console.warn.mock.calls;
+    expect(warning).toContain(`did not finish within ${ENGINE_TIMEOUT_S}s`);
+    expect(warning).toContain('the last line of the engine');
   });
 
   it('gives the second hang to its caller', () => {
-    const run = passes(hung, { ...hung, status: 137 });
-    expect(renderPass({ run, hasImage: () => false }).status).toBe(137);
+    const second = pass({ status: 137, timedOut: true });
+    const run = passes(hung, second);
+    expect(renderPass({ run, hasImage: noImage })).toBe(second);
     expect(run).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the image of an engine that hangs after it saves', () => {
-    const run = passes(hung);
-    expect(renderPass({ run, hasImage: () => true })).toBe(hung);
+    let isSaved = false;
+    const run = vi.fn(() => {
+      isSaved = true;
+      return hung;
+    });
+    expect(renderPass({ run, hasImage: () => isSaved })).toBe(hung);
     expect(run).toHaveBeenCalledTimes(1);
   });
 
-  it('does not repeat a crash', () => {
-    const crash = { status: 1, timedOut: false, error: null };
-    const run = passes(crash);
-    expect(renderPass({ run, hasImage: () => false })).toBe(crash);
+  it.each([
+    ['a crash', pass({ status: 1 })],
+    ['a missing engine', pass({ status: null, error: new Error('spawn godot ENOENT') })],
+  ])('does not repeat %s', (_what, result) => {
+    const run = passes(result);
+    expect(renderPass({ run, hasImage: noImage })).toBe(result);
     expect(run).toHaveBeenCalledTimes(1);
   });
 });

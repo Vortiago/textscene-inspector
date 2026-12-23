@@ -1735,8 +1735,13 @@ export function godotSpawnPlan(
   };
 }
 
-/** `timeout(1)`'s expiry codes: 124 on SIGTERM, 137 once it escalates. */
-const TIMEOUT_EXIT_CODES = new Set([124, 137]);
+/** The longest that a render takes: an import and a draw, each of which can hang once. */
+export const RENDER_BUDGET_MS = 2 * 2 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
+
+/** Whether `timeout(1)` ended the pass: 124 on SIGTERM, or 137 on SIGKILL, which a full memory gives too. */
+export function passTimedOut(status, elapsedMs) {
+  return status === 124 || (status === 137 && elapsedMs >= ENGINE_TIMEOUT_S * 1000);
+}
 
 /** Memoised so the probe costs one spawn per process, not one per pass. */
 let groupTimeoutAvailable = null;
@@ -1774,7 +1779,8 @@ export async function importAssets({ run, restage }) {
 export function renderPass({ run, hasImage }) {
   const first = run();
   if (!first.timedOut || hasImage()) return first;
-  console.warn(`The Godot render ${stallReason(first)}, with no image. It runs once more.`);
+  const output = `${first.stdout}\n${first.stderr}`;
+  console.warn(`The Godot render ${stallReason(first)}, with no image. It runs once more.\n${output}`);
   return run();
 }
 
@@ -1794,6 +1800,7 @@ export function runGodot(args, { display, screen = null, onHostGpu = false }) {
     onHostGpu,
     hasDisplay: hasHostDisplay(process.env, process.platform),
   });
+  const startedAt = performance.now();
   const result = spawnSync(plan.command, plan.argv, {
     encoding: 'utf8',
     timeout: plan.timeoutMs,
@@ -1805,7 +1812,7 @@ export function runGodot(args, { display, screen = null, onHostGpu = false }) {
   return {
     status: result.status,
     error: result.error ?? null,
-    timedOut: TIMEOUT_EXIT_CODES.has(result.status),
+    timedOut: passTimedOut(result.status, performance.now() - startedAt),
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
   };
