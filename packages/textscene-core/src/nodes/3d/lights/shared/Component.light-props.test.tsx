@@ -314,6 +314,17 @@ describe('Lights: sign, shadow opacity and distance fade', () => {
       6
     );
   });
+
+  it('keeps the energy and shadow opacity of an edit that also turns the fade off (edge case)', async () => {
+    const faded = omniNode({ distance_fade_enabled: true, distance_fade_begin: 1, distance_fade_length: 1 });
+    const r = await ReactThreeTestRenderer.create(<OmniLight3D node={faded} />);
+    fireSceneRenderFrom(r.scene.instance as THREE.Scene, 50);
+
+    await r.update(<OmniLight3D node={omniNode({ light_energy: 3, shadow_opacity: 0.4 })} />);
+    const lamp = instanceAs<THREE.PointLight>(r.scene.findByType('PointLight'));
+    expect(lamp.intensity).toBeCloseTo(3 * LIGHT_INTENSITY_SCALE, 6);
+    expect(lamp.shadow.intensity).toBe(0.4);
+  });
 });
 
 describe('Lights: render layers, which a ReflectionProbe cull_mask tests', () => {
