@@ -90,8 +90,10 @@ describe('readAnswer', () => {
   });
 
   it('removes no file where no answer is saved (edge case)', () => {
-    const [written] = write('a.ts').groups;
-    expect(() => removeAnswer(written)).not.toThrow();
+    const round = write('a.ts');
+    removeAnswer(round.groups[0]);
+    expect(existsSync(round.groups[0].prompt)).toBe(true);
+    expect(readRound(branch)).toEqual(round);
   });
 
   it('reads nothing while the subagent has not saved its answer (edge case)', () => {

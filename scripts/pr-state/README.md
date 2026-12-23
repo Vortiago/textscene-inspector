@@ -141,7 +141,8 @@ subagents of your own session:
    the path of each.
 2. Start a `local-review` subagent for each prompt, all at once, with the path of its prompt as its task.
    Each subagent saves its answer beside its prompt.
-3. When every subagent has ended, run `pnpm review:local --answers`. It logs each group whose answer reads.
+3. When every subagent has ended, run `pnpm review:local --answers`. It logs each group whose answer reads,
+   and removes each answer that it refuses.
 4. If a group failed, start a new subagent for its prompt.
 5. If you did step 4, go back to step 3.
 
@@ -150,6 +151,6 @@ bar. `--prompts` stops for a changed `.claude` folder too. The `/code-review` sk
 only in a session that starts in the repository. So the subagent reads REVIEW.md from the default branch,
 and checks each finding of the skill against it.
 
-Its Bash runs any command and it has the Write tool. Only the words of its agent and its prompt keep it
+The Bash of a subagent runs any command, and it has the Write tool. Only the words of its agent and its prompt keep it
 to reads and the one write of its answer. The sessions of the command find more: on one change with 12
 known faults, they found 8 and the subagents found 3.
