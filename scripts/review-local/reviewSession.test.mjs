@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+import { parse } from 'yaml';
+import {
+  parseReview,
+  parseReviewAnswer,
+  reviewArguments,
+  reviewBar,
+  reviewPrompt,
+  subagentPrompt,
+} from './reviewSession.mjs';
 
 const readRepoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = readRepoFile('.github/workflows/claude-review.yml');
@@ -72,6 +80,45 @@ describe('reviewArguments', () => {
   });
 });
 
+describe('the local-review subagent', () => {
+  const [, frontmatter] = readRepoFile('.claude/agents/local-review.md').split('---\n');
+  const agent = parse(frontmatter);
+  const args = reviewArguments(workflow, 'claude/draws');
+
+  it('has the tools of a session of the CLI, none of which edits a file', () => {
+    expect(agent.tools.split(', ')).toEqual(valueOf(args, '--tools').split(','));
+  });
+
+  it('has the model and the effort of the GitHub review', () => {
+    expect([agent.model, agent.effort]).toEqual([valueOf(args, '--model'), valueOf(args, '--effort')]);
+  });
+});
+
+describe('subagentPrompt', () => {
+  const change = { base: 'b1', head: 'h1', files: [{ path: 'a/one.ts', from: 'b1' }] };
+  const bar = reviewBar(workflow, 'claude/draws');
+  const prompt = subagentPrompt({ bar, ...change });
+
+  it('starts with the bar that a session of the CLI has in its system prompt', () => {
+    expect(bar).toBe(valueOf(reviewArguments(workflow, 'claude/draws'), '--append-system-prompt'));
+    expect(prompt.startsWith(`${bar}\n`)).toBe(true);
+  });
+
+  it('asks for the skill and the arguments that a session of the CLI starts with', () => {
+    const [command] = reviewPrompt(change).split('\n');
+    const skill = command.replace('/code-review ', 'the skill `code-review` with the arguments `');
+    expect(prompt).toContain(`${skill}\``);
+  });
+
+  it('asks for the diffs and the answer that a session of the CLI reads', () => {
+    expect(prompt).toContain(reviewPrompt(change).split('\n').slice(1).join('\n'));
+  });
+
+  it('asks for a review that edits no file and writes nothing on GitHub', () => {
+    expect(prompt).toContain('Edit no file, run no command that writes, and write nothing on GitHub.');
+  });
+});
+
 describe('reviewPrompt', () => {
   const promptFor = (...files) => reviewPrompt({ base: 'b1', head: 'h1', files });
   const NEW = { path: 'a/one.ts', from: 'b1' };
@@ -113,6 +160,28 @@ describe('reviewPrompt', () => {
 
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
     expect(promptFor(NEW)).toContain('Report every nit and every pre-existing fault');
+  });
+});
+
+describe('parseReview', () => {
+  const reported = { file: 'a/one.ts', line: 7, summary: 'It counts twice.', severity: 'important' };
+  const report = (words, findings) => `${words}\n\n\`\`\`json\n${JSON.stringify(findings)}\n\`\`\``;
+
+  it('gives the findings of the words that a subagent ends with', () => {
+    expect(parseReview(report('I read both files.', [reported]))).toEqual([
+      { path: 'a/one.ts', line: 7, severity: 'important', summary: 'It counts twice.', scenario: undefined },
+    ]);
+  });
+
+  it('throws on a review that left out its bar', () => {
+    const words = "REVIEW.md wasn't followed: this session didn't start in this repository.";
+    expect(() => parseReview(report(words, []))).toThrow('did not follow REVIEW.md');
+  });
+
+  it('throws on an answer with no list, such as a summary of the review', () => {
+    expect(() => parseReview('The review found two faults.')).toThrow(
+      'the review ended with no list of findings'
+    );
   });
 });
 

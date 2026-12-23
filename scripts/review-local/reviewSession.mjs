@@ -35,6 +35,15 @@ function workflowArguments(workflow) {
 }
 
 /**
+ * What the GitHub review appends to the system prompt of its session, with the local branch for its own.
+ *
+ * @param {string} workflow - the text of `claude-review.yml`.
+ * @param {string} branch - the local branch that holds the change.
+ */
+export const reviewBar = (workflow, branch) =>
+  workflowArguments(workflow)('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
+
+/**
  * The arguments of `claude` for a local review with the bar, the model and the effort of the GitHub review.
  *
  * @param {string} workflow - the text of `claude-review.yml`.
@@ -42,7 +51,6 @@ function workflowArguments(workflow) {
  */
 export function reviewArguments(workflow, branch) {
   const valueOf = workflowArguments(workflow);
-  const bar = valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
   const allowedTools = [
     ...SESSION_TOOLS,
     ...GIT_READS.map((command) => `Bash(git ${command}:*)`),
@@ -51,7 +59,7 @@ export function reviewArguments(workflow, branch) {
   return [
     ...['--print', '--output-format', 'json'],
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
-    ...['--append-system-prompt', bar, '--allowedTools', allowedTools.join(',')],
+    ...['--append-system-prompt', reviewBar(workflow, branch), '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
     ...['--tools', [...SESSION_TOOLS, 'Bash'].join(',')],
     // `/code-review` follows REVIEW.md only in a session that loads the instructions of the project.
@@ -72,17 +80,38 @@ const fixScope = (base) => [
   '',
 ];
 
+/** @typedef {{ base: string, head: string, files: { path: string, from: string }[] }} Change */
+
+const skillArguments = ({ base, head }) => `high --include-nits --max-findings all ${base}...${head}`;
+
 /**
- * What one review session reads: the skill's command, then the diff of each file of its group.
+ * What one session of the CLI reads: the skill's command, then the diff of each file of its group.
  *
- * @param {{ base: string, head: string, files: { path: string, from: string }[] }} change - `from` is the base,
- *   or the commit of the file's last review.
+ * @param {Change} change - `from` is the base, or the commit of the file's last review.
  */
-export function reviewPrompt({ base, head, files }) {
+export const reviewPrompt = (change) =>
+  [`/code-review ${skillArguments(change)}`, ...reviewRequest(change)].join('\n');
+
+/** A subagent expands no command in its prompt and has no system prompt of the workflow. */
+const skillCall = (change) =>
+  `Call the Skill tool for the skill \`code-review\` with the arguments \`${skillArguments(change)}\`, and follow it.`;
+
+/** A subagent has the tools of the thread that starts it, and Bash runs any command. */
+const WRITES_NOTHING = 'Edit no file, run no command that writes, and write nothing on GitHub.';
+
+/**
+ * What a subagent of a thread reads for one group: the bar, the skill, then what a session of the CLI reads.
+ *
+ * @param {Change & { bar: string }} change - `bar` is the text of `reviewBar`.
+ */
+export const subagentPrompt = ({ bar, ...change }) =>
+  [bar, '', skillCall(change), WRITES_NOTHING, ...reviewRequest(change)].join('\n');
+
+/** @param {Change} change */
+function reviewRequest({ base, head, files }) {
   const isFix = ({ from }) => from !== base;
   const diffOf = ({ from, path }) => commandLine(['git', 'diff', from, head, '--', path]);
   return [
-    `/code-review high --include-nits --max-findings all ${base}...${head}`,
     '',
     'Review only these diffs. Other sessions review the other files of the change:',
     '',
@@ -93,7 +122,7 @@ export function reviewPrompt({ base, head, files }) {
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
     TESTS_THAT_CANNOT_FAIL,
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
-  ].join('\n');
+  ];
 }
 
 /** The line a JSON list starts on, at any indent. A Markdown link starts with a bracket too. */
@@ -149,10 +178,10 @@ function parseAnswer(text) {
 const READS_THE_BAR = /\bfetch\b[^&|;\n]*refs\/code-review\/|\bshow\b[^&|;\n]*:REVIEW\.md/;
 
 /**
- * The findings of a completed review. Another review throws, so that it never reads as a clean one.
+ * The findings of a completed session of the CLI. Another session throws, so that it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
- * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>[]}
+ * @returns {ReportedFinding[]}
  */
 export function parseReviewAnswer(text) {
   const answer = resultOf(parseAnswer(text));
@@ -162,14 +191,28 @@ export function parseReviewAnswer(text) {
   }
   if (typeof result !== 'string')
     throw new Error(`expected the text of a review, got: ${JSON.stringify(answer)}`);
-  const isBarRefused = denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command));
-  const { list, words } = splitReport(result);
-  if (isBarRefused || isBarLeftOut(words)) {
-    throw new Error(`the review did not follow REVIEW.md: ${result}`);
+  if (denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command))) {
+    throw new Error(`${BAR_NOT_FOLLOWED}: ${result}`);
   }
-  if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
+  return parseReview(result);
+}
+
+/** @typedef {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>} ReportedFinding */
+
+const BAR_NOT_FOLLOWED = 'the review did not follow REVIEW.md';
+
+/**
+ * The findings of the words that a review ends with. A review that left out its bar or its list throws.
+ *
+ * @param {string} report - the last message of a session or of a subagent.
+ * @returns {ReportedFinding[]}
+ */
+export function parseReview(report) {
+  const { list, words } = splitReport(report);
+  if (isBarLeftOut(words)) throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
+  if (!list) throw new Error(`the review ended with no list of findings: ${report}`);
   if (listsAFinding(words)) {
-    throw new Error(`expected every finding in the last list, found others before it: ${result}`);
+    throw new Error(`expected every finding in the last list, found others before it: ${report}`);
   }
   return findingsOf(list);
 }

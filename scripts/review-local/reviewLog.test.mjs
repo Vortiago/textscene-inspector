@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localFindings, lostFindingOf, reviewsOf, unreviewedFiles } from './reviewLog.mjs';
+import { localFindings, lostFindingOf, reviewOf, reviewsOf, unreviewedFiles } from './reviewLog.mjs';
 
 const ONE = { path: 'a/one.ts', edit: '1..2' };
 const TWO = { path: 'b/two.ts', edit: '1..2' };
@@ -19,6 +19,27 @@ const review = (fields) => ({
   files: [ONE],
   findings: [finding()],
   ...fields,
+});
+
+describe('reviewOf', () => {
+  it('keeps the path and the edit of each file, and marks each finding on a changed line', () => {
+    const reported = [7, 9].map((line) => ({
+      path: 'a/one.ts',
+      line,
+      severity: 'nit',
+      summary: 'It counts twice.',
+    }));
+    const session = {
+      code: { base: 'b1', commit: 'c1', tree: 't1' },
+      isOnChangedLine: ({ line }) => line === 7,
+    };
+    expect(reviewOf([{ ...ONE, lines: 3, from: 'b1' }], reported, session)).toEqual({
+      base: 'b1',
+      commit: 'c1',
+      files: [ONE],
+      findings: [finding({ line: 7 }), finding({ line: 9, isOnChangedLine: false })],
+    });
+  });
 });
 
 describe('unreviewedFiles', () => {
