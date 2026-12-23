@@ -16,7 +16,7 @@ import { applySceneCommand } from '../../scene/sceneCommands.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { stageDprOf, stageGlOf, useStageCanvas } from '../viewStage/viewStage.js';
-import { setLogAdapter } from '@textscene/utils/logger';
+import { setLogAdapter, setLogFilter } from '@textscene/utils/logger';
 import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { ViewScope } from '../ViewScope.js';
@@ -138,6 +138,8 @@ export function serveRenderWorker(
     workerMessageCounter(() => countChange())
   );
   setLogAdapter(pageLogAdapter(channel));
+  // The page filters each worker line: the filter this bundle's import set is the page's.
+  setLogFilter(null);
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras());

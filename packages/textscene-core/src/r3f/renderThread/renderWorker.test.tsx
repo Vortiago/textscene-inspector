@@ -11,6 +11,7 @@ const opened: { close(): void }[] = [];
 afterEach(() => {
   opened.splice(0).forEach((closable) => closable.close());
   logger.setLogAdapter(null);
+  logger.setLogFilter(null);
 });
 
 /** The page's end of a channel to a served worker, and the worker's scope, which `scope` adds frames to. */
@@ -41,6 +42,16 @@ describe('serveRenderWorker', () => {
       details: [],
       key: expect.any(String),
     });
+  });
+
+  it("sends the page each line, though the worker's bundle set the page's filter, which the page applies", async () => {
+    logger.setLogFilter(() => false);
+    const page = servedWorker();
+    const logged = new Promise((resolve) => page.on('log', resolve));
+
+    logger.warn('[material] a line');
+
+    await expect(logged).resolves.toMatchObject({ message: '[material] a line' });
   });
 
   it('rejects a capture while no stage is mounted, naming what it expected', async () => {
