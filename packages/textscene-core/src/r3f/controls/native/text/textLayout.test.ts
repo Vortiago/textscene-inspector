@@ -4,7 +4,13 @@
  * the same number. The last suite pins where the two diverge against real Godot advances.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { hasFiniteWidth, shapeText, shapedTextSizeWidthPx, soloLineLayout } from './textLayout';
+import {
+  hasFiniteWidth,
+  isForcedZeroWidth,
+  shapeText,
+  shapedTextSizeWidthPx,
+  soloLineLayout,
+} from './textLayout';
 import { OPEN_SANS_METRICS } from './openSansMetrics';
 import { withVariation, type FontMetrics } from './fontMetrics';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
@@ -219,6 +225,19 @@ describe('shapeText — a character no font of the chain has (text_server_adv.cp
   // With `preserve_control`, only a line break counts as valid (`:7104`), so the box draws.
   it('draws a hex-code box for an unassigned code point under preserveControl', () => {
     expect(shapeUnassigned(true).controlCodepoint).toBe(0x0378);
+  });
+});
+
+describe('isForcedZeroWidth (text_server_adv.cpp:7052)', () => {
+  const FORMAT_CHARACTERS = [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];
+
+  it('is each space of no width and joiner, and no mark of direction', () => {
+    const codePoints = [0x200a, ...FORMAT_CHARACTERS, 0x200e];
+    expect(codePoints.filter((cp) => isForcedZeroWidth(cp, false))).toEqual(FORMAT_CHARACTERS);
+  });
+
+  it('leaves out the joiners where the holder keeps controls', () => {
+    expect(FORMAT_CHARACTERS.filter((cp) => isForcedZeroWidth(cp, true))).toEqual([0x200b, 0xfeff]);
   });
 });
 

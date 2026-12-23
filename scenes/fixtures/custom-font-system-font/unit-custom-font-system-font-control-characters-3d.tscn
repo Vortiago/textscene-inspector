@@ -1,0 +1,55 @@
+[gd_scene load_steps=6 format=3]
+
+; A TextMesh and a Label3D on the project SystemFont, which has no face. Each TextMesh glyph draws its fallback
+; quad, a tab, a line break and a control included, and a joiner draws none (primitive_meshes.cpp:3363,3546).
+; The Label3D draws nothing.
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_flat"]
+shading_mode = 0
+albedo_color = Color(0.2, 0.6, 0.9, 1)
+
+[sub_resource type="TextMesh" id="TextMesh_tab"]
+material = SubResource("StandardMaterial3D_flat")
+text = "8\tA"
+font_size = 64
+depth = 0.0
+
+[sub_resource type="TextMesh" id="TextMesh_break"]
+material = SubResource("StandardMaterial3D_flat")
+text = "8\nA"
+font_size = 64
+depth = 0.0
+
+[sub_resource type="TextMesh" id="TextMesh_control"]
+material = SubResource("StandardMaterial3D_flat")
+text = "8\u0001A"
+font_size = 64
+depth = 0.0
+
+[sub_resource type="TextMesh" id="TextMesh_joiner"]
+material = SubResource("StandardMaterial3D_flat")
+text = "8\u200cA"
+font_size = 64
+depth = 0.0
+
+[node name="Root" type="Node3D"]
+
+[node name="Tab" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0.7, 0)
+mesh = SubResource("TextMesh_tab")
+
+[node name="Break" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0.7, 0)
+mesh = SubResource("TextMesh_break")
+
+[node name="Control" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.8, 0)
+mesh = SubResource("TextMesh_control")
+
+[node name="Joiner" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, -0.8, 0)
+mesh = SubResource("TextMesh_joiner")
+
+[node name="Caption" type="Label3D" parent="."]
+font_size = 64
+text = "H\to\ng"

@@ -19,6 +19,8 @@ import {
   textEditRowOriginXPx,
   textEditTabStopsPx,
   textEditRowBandTopPx,
+  textEditColorRunLine,
+  textEditRowBaselinePx,
   textEditRowTextTopPx,
   textEditCaretRect,
   textEditWrapIndentPx,
@@ -425,6 +427,26 @@ describe('textEditCurrentLineXPx (text_edit.cpp:1404-1409)', () => {
   it('ends at the control edge under RTL, keeping the band width', () => {
     // `Rect2(size.width - xmargin_end, ofs_y, xmargin_end, row_height)` (:1406).
     expect(textEditCurrentLineXPx(280, 300, true)).toBe(20);
+  });
+});
+
+describe('textEditRowBaselinePx (text_edit.cpp:1376,1631)', () => {
+  it('drops the fraction of the ascent, as an int holds the baseline', () => {
+    expect(textEditRowBaselinePx(8, 12.75)).toBe(20);
+  });
+
+  it('truncates towards zero above the item', () => {
+    expect(textEditRowBaselinePx(-20, 12.75)).toBe(-7);
+  });
+});
+
+describe('textEditColorRunLine', () => {
+  it('stands on the whole baseline of its row, and keeps the descent', () => {
+    const row = { ascentPx: 12.75, descentPx: 2.25 };
+    expect(textEditColorRunLine({ glyphs: [], color: { r: 1, g: 1, b: 1, a: 1 } }, row, 8)).toMatchObject({
+      ascentPx: 12,
+      descentPx: 2.25,
+    });
   });
 });
 

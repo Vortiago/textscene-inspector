@@ -9,6 +9,7 @@ import { fixtureFontBytes, fontFile, systemFont } from './sfntOutlines.testkit';
 import { peekSceneFontMetrics, peekSettledChainFaces, peekSettledSceneFontMetrics } from './sceneFontLoader';
 import { createSettledFonts, type SettledFonts } from './settledFonts';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
+import { EMPTY_FACE_METRICS, NO_FACE_METRICS } from './noFaceMetrics';
 import { FACELESS_FONT, fontFaceSpacing, fontReportedSpacing } from './sceneFontResolution';
 import type { CanvasFontMetrics } from './runtimeFontMetrics';
 import {
@@ -94,6 +95,13 @@ describe('peekSceneFontMetrics', () => {
 });
 
 describe('peekSettledSceneFontMetrics — a font with no face', () => {
+  it('is another face than that of a font file with no bytes, which Godot gives a RID', () => {
+    expect(peekSettledSceneFontMetrics(fonts, FACELESS_FONT, 'Label')).toBe(NO_FACE_METRICS);
+    expect(peekSettledSceneFontMetrics(fonts, fontFile(new ArrayBuffer(0)), 'Label')).toBe(
+      EMPTY_FACE_METRICS
+    );
+  });
+
   // `text_server_adv.cpp:6894-6895`: the line holds a hex-code box, 15 cells of `round(size / 15)` px.
   it('holds a hex-code box line: 0.85 of the box above the baseline, 0.15 below', () => {
     const metrics = peekSettledSceneFontMetrics(fonts, FACELESS_FONT, 'Label')!;

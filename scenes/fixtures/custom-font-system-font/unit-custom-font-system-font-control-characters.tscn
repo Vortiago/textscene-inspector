@@ -1,0 +1,339 @@
+[gd_scene format=3]
+
+; Each text Control on the project SystemFont, which has no face: Godot draws a hex-code box for a tab, a
+; control, a line break and an unassigned character, and nothing for a joiner (text_server_adv.cpp:6842-6912).
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="LabelTab" type="Label" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 16.0
+offset_right = 230.0
+offset_bottom = 84.0
+text = "a\tb"
+
+[node name="LabelControl" type="Label" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 16.0
+offset_right = 455.0
+offset_bottom = 84.0
+text = "a\u0001\u007fb"
+
+[node name="LabelBreak" type="Label" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 16.0
+offset_right = 680.0
+offset_bottom = 84.0
+text = "a\nb"
+
+[node name="LabelSeparator" type="Label" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 16.0
+offset_right = 905.0
+offset_bottom = 84.0
+text = "a\u0085b\u2028c"
+
+[node name="LabelZeroWidth" type="Label" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 16.0
+offset_right = 1130.0
+offset_bottom = 84.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="ButtonTab" type="Button" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 94.0
+offset_right = 230.0
+offset_bottom = 162.0
+text = "a\tb"
+
+[node name="ButtonControl" type="Button" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 94.0
+offset_right = 455.0
+offset_bottom = 162.0
+text = "a\u0001\u007fb"
+
+[node name="ButtonBreak" type="Button" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 94.0
+offset_right = 680.0
+offset_bottom = 162.0
+text = "a\nb"
+
+[node name="ButtonSeparator" type="Button" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 94.0
+offset_right = 905.0
+offset_bottom = 162.0
+text = "a\u0085b\u2028c"
+
+[node name="ButtonZeroWidth" type="Button" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 94.0
+offset_right = 1130.0
+offset_bottom = 162.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="LinkButtonTab" type="LinkButton" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 172.0
+offset_right = 230.0
+offset_bottom = 240.0
+text = "a\tb"
+
+[node name="LinkButtonControl" type="LinkButton" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 172.0
+offset_right = 455.0
+offset_bottom = 240.0
+text = "a\u0001\u007fb"
+
+[node name="LinkButtonBreak" type="LinkButton" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 172.0
+offset_right = 680.0
+offset_bottom = 240.0
+text = "a\nb"
+
+[node name="LinkButtonSeparator" type="LinkButton" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 172.0
+offset_right = 905.0
+offset_bottom = 240.0
+text = "a\u0085b\u2028c"
+
+[node name="LinkButtonZeroWidth" type="LinkButton" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 172.0
+offset_right = 1130.0
+offset_bottom = 240.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="RichTextLabelTab" type="RichTextLabel" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 250.0
+offset_right = 230.0
+offset_bottom = 318.0
+text = "a\tb"
+
+[node name="RichTextLabelControl" type="RichTextLabel" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 250.0
+offset_right = 455.0
+offset_bottom = 318.0
+text = "a\u0001\u007fb"
+
+[node name="RichTextLabelBreak" type="RichTextLabel" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 250.0
+offset_right = 680.0
+offset_bottom = 318.0
+text = "a\nb"
+
+[node name="RichTextLabelSeparator" type="RichTextLabel" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 250.0
+offset_right = 905.0
+offset_bottom = 318.0
+text = "a\u0085b\u2028c"
+
+[node name="RichTextLabelZeroWidth" type="RichTextLabel" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 250.0
+offset_right = 1130.0
+offset_bottom = 318.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="LineEditTab" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 328.0
+offset_right = 230.0
+offset_bottom = 396.0
+text = "a\tb"
+
+[node name="LineEditControl" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 328.0
+offset_right = 455.0
+offset_bottom = 396.0
+text = "a\u0001\u007fb"
+
+[node name="LineEditBreak" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 328.0
+offset_right = 680.0
+offset_bottom = 396.0
+text = "a\nb"
+
+[node name="LineEditSeparator" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 328.0
+offset_right = 905.0
+offset_bottom = 396.0
+text = "a\u0085b\u2028c"
+
+[node name="LineEditZeroWidth" type="LineEdit" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 328.0
+offset_right = 1130.0
+offset_bottom = 396.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="TextEditTab" type="TextEdit" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 406.0
+offset_right = 230.0
+offset_bottom = 474.0
+text = "a\tb"
+
+[node name="TextEditControl" type="TextEdit" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 406.0
+offset_right = 455.0
+offset_bottom = 474.0
+text = "a\u0001\u007fb"
+
+[node name="TextEditBreak" type="TextEdit" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 406.0
+offset_right = 680.0
+offset_bottom = 474.0
+text = "a\nb"
+
+[node name="TextEditSeparator" type="TextEdit" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 406.0
+offset_right = 905.0
+offset_bottom = 474.0
+text = "a\u0085b\u2028c"
+
+[node name="TextEditZeroWidth" type="TextEdit" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 406.0
+offset_right = 1130.0
+offset_bottom = 474.0
+text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="ItemListTab" type="ItemList" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 484.0
+offset_right = 230.0
+offset_bottom = 552.0
+item_count = 1
+item_0/text = "a\tb"
+
+[node name="ItemListControl" type="ItemList" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 484.0
+offset_right = 455.0
+offset_bottom = 552.0
+item_count = 1
+item_0/text = "a\u0001\u007fb"
+
+[node name="ItemListBreak" type="ItemList" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 484.0
+offset_right = 680.0
+offset_bottom = 552.0
+item_count = 1
+item_0/text = "a\nb"
+
+[node name="ItemListSeparator" type="ItemList" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 484.0
+offset_right = 905.0
+offset_bottom = 552.0
+item_count = 1
+item_0/text = "a\u0085b\u2028c"
+
+[node name="ItemListZeroWidth" type="ItemList" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 484.0
+offset_right = 1130.0
+offset_bottom = 552.0
+item_count = 1
+item_0/text = "a\u200c\u2060\ufeff\u0378b"
+
+[node name="TabBarTab" type="TabBar" parent="."]
+layout_mode = 0
+offset_left = 20.0
+offset_top = 562.0
+offset_right = 230.0
+offset_bottom = 630.0
+tab_count = 1
+tab_0/title = "a\tb"
+
+[node name="TabBarControl" type="TabBar" parent="."]
+layout_mode = 0
+offset_left = 245.0
+offset_top = 562.0
+offset_right = 455.0
+offset_bottom = 630.0
+tab_count = 1
+tab_0/title = "a\u0001\u007fb"
+
+[node name="TabBarBreak" type="TabBar" parent="."]
+layout_mode = 0
+offset_left = 470.0
+offset_top = 562.0
+offset_right = 680.0
+offset_bottom = 630.0
+tab_count = 1
+tab_0/title = "a\nb"
+
+[node name="TabBarSeparator" type="TabBar" parent="."]
+layout_mode = 0
+offset_left = 695.0
+offset_top = 562.0
+offset_right = 905.0
+offset_bottom = 630.0
+tab_count = 1
+tab_0/title = "a\u0085b\u2028c"
+
+[node name="TabBarZeroWidth" type="TabBar" parent="."]
+layout_mode = 0
+offset_left = 920.0
+offset_top = 562.0
+offset_right = 1130.0
+offset_bottom = 630.0
+tab_count = 1
+tab_0/title = "a\u200c\u2060\ufeff\u0378b"

@@ -3,6 +3,7 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { shapedLineHeightPx, type LineExtentPx } from '../../../../r3f/controls/native/text/lineExtent';
 import { isTabChar, type GlyphPlacement } from '../../../../r3f/controls/native/text/textLayout';
+import { textEditRowBaselinePx } from './nativeSolver';
 import type { TextEditProperties } from './types';
 
 type WhitespaceIconName = 'tab' | 'space';
@@ -32,9 +33,8 @@ function iconNameOf(char: string, { drawTabs, drawSpaces }: WhitespaceDraws): Wh
 
 /** text_edit.cpp:1631,1713-1718: two `int` steps, so a half pixel above the baseline goes down. */
 function iconTopPx({ line, textTopPx }: WhitespaceRow, heightPx: number): number {
-  const baselinePx = Math.trunc(textTopPx + line.ascentPx);
   const fromBaselinePx = Math.trunc((shapedLineHeightPx(line) - heightPx) / 2 - line.ascentPx);
-  return baselinePx + fromBaselinePx - textTopPx;
+  return textEditRowBaselinePx(textTopPx, line.ascentPx) + fromBaselinePx - textTopPx;
 }
 
 /** The `draw_tabs` and `draw_spaces` icons of a row, none for a glyph left of `xMarginBeginPx`. */

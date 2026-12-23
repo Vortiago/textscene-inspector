@@ -351,7 +351,7 @@ export function TextEditBody({
                 {runs.map((run, runIndex) => (
                   <TextRun
                     key={runIndex}
-                    layout={soloLineLayout(textEditColorRunLine(run, line), layout)}
+                    layout={soloLineLayout(textEditColorRunLine(run, line, rowTopPx), layout)}
                     fontSizePx={fontSizePx}
                     tint={multiplyModulate(childTint.own, run.color)}
                     clippingPlanes={clippingPlanes}

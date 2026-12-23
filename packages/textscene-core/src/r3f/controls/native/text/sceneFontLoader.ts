@@ -18,7 +18,7 @@ import {
   hasBitmap,
 } from './sceneFontResolution';
 import { createBitmapFontMetrics } from './bitmapFontMetrics';
-import { NO_FACE_METRICS } from './noFaceMetrics';
+import { EMPTY_FACE_METRICS, NO_FACE_METRICS } from './noFaceMetrics';
 import { perObject } from '@textscene/utils/perObject';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { warnOnce } from '../../../../utils/warnOnce';
@@ -189,7 +189,7 @@ function peekFace(
     return withVariation(bitmapMetricsOf(face.bitmap), { embolden: fontVariationEmbolden(font) });
 
   // No bytes, no FreeType face: the face has no glyphs, so each character falls to the chain (`text_server_adv.cpp:1433`).
-  if (face.bytes.byteLength === 0) return NO_FACE_METRICS;
+  if (face.bytes.byteLength === 0) return EMPTY_FACE_METRICS;
   const metrics = fonts.peekFace(face.bytes, nodePath);
   if (metrics === undefined) return null;
   if (metrics === null) return MISSING_FACE;

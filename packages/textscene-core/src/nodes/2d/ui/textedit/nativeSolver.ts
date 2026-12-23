@@ -394,6 +394,11 @@ export function textEditRowTextTopPx(bandTopPx: number, rowHeightPx: number, tex
   return Math.trunc(bandTopPx + (rowHeightPx - textHeightPx) / 2);
 }
 
+/** `int ofs_y` drops the fraction of the ascent, as that of a hex-code box (`text_edit.cpp:1631`). */
+export function textEditRowBaselinePx(rowTopPx: number, ascentPx: number): number {
+  return Math.trunc(rowTopPx + ascentPx);
+}
+
 /**
  * The caret rect a still frame draws, or `null` (`text_edit.cpp:926-927,945-947,1858-1877`).
  * An unfocused frame clears `draw_caret` (`:926-927`), and `caret_draw_when_editable_disabled`
@@ -590,11 +595,12 @@ export function textEditRowColorRuns(
   return runs.length > 0 ? runs : [{ glyphs: [], color: fallbackColor }];
 }
 
-/**
- * One colour run's glyphs as a `TextLineLayout`, `soloLineLayout`'s input, so a run renders through
- * the same `<TextRun>` path as a whole row. It keeps the ascent and descent of its `row`.
- */
-export function textEditColorRunLine(run: TextEditGlyphColorRun, row: LineExtentPx): TextLineLayout {
+/** The line of one colour run, on the baseline of its `row`, whose text top is at `rowTopPx`. */
+export function textEditColorRunLine(
+  run: TextEditGlyphColorRun,
+  row: LineExtentPx,
+  rowTopPx: number
+): TextLineLayout {
   const first = run.glyphs[0];
   const last = run.glyphs[run.glyphs.length - 1];
   const widthPx = first && last ? last.x + last.advance - first.x : 0;
@@ -603,7 +609,7 @@ export function textEditColorRunLine(run: TextEditGlyphColorRun, row: LineExtent
     glyphs: run.glyphs,
     widthPx,
     paragraphIndex: 0,
-    ascentPx: row.ascentPx,
+    ascentPx: textEditRowBaselinePx(rowTopPx, row.ascentPx) - rowTopPx,
     descentPx: row.descentPx,
   };
 }

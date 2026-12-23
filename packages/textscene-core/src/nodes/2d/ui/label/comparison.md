@@ -200,7 +200,10 @@ denominator, the cut at VC_CHARS_BEFORE_SHAPING (`:155-156`) and the budget of
 VC_CHARS_AFTER_SHAPING (`label.h:207`). An astral character, such as an emoji, counts one. An emoji
 the font lacks draws its hex-code box, as Godot draws it on a host with no system font that has it.
 An unassigned code point or a lone surrogate that no font has draws nothing and takes no advance
-(`text_server_adv.cpp:7060,7106-7108`).
+(`text_server_adv.cpp:7060,7106-7108`). In a font with no face, each character draws its hex-code box
+(`text_server_adv.cpp:6842-6912`). A tab, a line break, a control and an unassigned code point do too. A tab draws its box at
+its pen, and the next glyph starts at the tab stop. U+200B to U+200D, U+2060 and U+FEFF draw nothing and take no advance there.
+A shadow and an outline draw no hex-code box (`label.cpp:399-417`).
 
 ## Wrapped lines and the rect
 

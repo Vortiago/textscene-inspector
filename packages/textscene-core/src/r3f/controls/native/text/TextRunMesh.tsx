@@ -113,6 +113,8 @@ export interface TextRunProps {
    * positions. The default 0 fills.
    */
   strokeWidthPx?: number;
+  /** A run under the fill in a colour of its own, which draws no hex-code box (`label.cpp:399-403`). */
+  isTextShadow?: boolean;
   /**
    * The Godot code that draws the glyphs, `'canvasItem'` by default (`glyphDrawer.ts`). A canvas item
    * places each glyph at the run's place in the item (`useCanvasItemOrigin`): the pen on its subpixel
@@ -425,6 +427,7 @@ export function TextRunMesh({
   renderOrder = 0,
   side,
   strokeWidthPx = 0,
+  isTextShadow = false,
   glyphDrawer = 'canvasItem',
   penSum = 'alongLine',
   textureFilter = godotTextureFilterState(undefined),
@@ -537,10 +540,11 @@ export function TextRunMesh({
   useViewportAnisotropy(run.heldTexture);
 
   // `draw_hex_code_box` (`text_server.cpp:771-812`) draws in its caller's colour, this run's `tint`.
+  const isFill = strokeWidthPx === 0 && !isTextShadow;
+  const drawsHexCodeBoxes = isFill && GLYPH_DRAWER_RULES[glyphDrawer].drawsHexCodeBoxes;
   const hexBoxRects = useMemo(
-    () =>
-      GLYPH_DRAWER_RULES[glyphDrawer].drawsHexCodeBoxes ? collectHexCodeBoxRects(layout, fontSizePx) : [],
-    [glyphDrawer, layout, fontSizePx]
+    () => (drawsHexCodeBoxes ? collectHexCodeBoxRects(layout, fontSizePx) : []),
+    [drawsHexCodeBoxes, layout, fontSizePx]
   );
   // Memoised, as R3F assigns a new `userData` object on each render and drops what it held.
   const instanceUniforms = useInstanceUniformsOrNull();

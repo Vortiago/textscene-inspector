@@ -24,6 +24,7 @@ interface RunProps {
   layout: { fontMetrics: FontMetrics };
   tint: Rgba;
   strokeWidthPx?: number;
+  isTextShadow?: boolean;
   outlineColor?: Rgba;
   outlineWidthPx?: number;
   renderOrder?: number;
@@ -143,6 +144,11 @@ describe('<Label> stacked effects', () => {
     // Stacked ring sizes 20 and 12, base 4: radius = size / 4 px, stroke = twice that (4 * 16 / 64 * 2 = 2).
     expect(runs.map((run) => run.strokeWidthPx ?? 0)).toEqual([2, 0, 10, 6, 2, 0]);
     expect(runs.slice(2, 5).map((run) => run.tint)).toEqual([GREEN, RED, BLACK]);
+  });
+
+  it('draws only the shadow under its ring as a shadow run', async () => {
+    const runs = await draw(stacked, 6);
+    expect(runs.map((run) => run.isTextShadow ?? false)).toEqual([false, true, false, false, false, false]);
   });
 
   it('keeps the draw order in the render order, all of it below the next Control', async () => {

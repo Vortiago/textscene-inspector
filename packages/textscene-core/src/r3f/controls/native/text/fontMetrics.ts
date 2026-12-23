@@ -44,6 +44,8 @@ export interface FontMetrics {
   readonly descent: number;
   /** Whether the face maps `ch` to a glyph, `_font_has_char`. A face that cannot tell answers true. */
   hasGlyph(ch: string): boolean;
+  /** Whether Godot gives the font no RID, so each character draws as a box (`text_server_adv.cpp:6837`). */
+  readonly isFaceless?: true;
   /**
    * The glyphs each cluster of a run draws at the default instance, as the face's `GSUB` shapes the
    * run whole. Absent for a face whose glyphs this previewer cannot read: each cluster draws its

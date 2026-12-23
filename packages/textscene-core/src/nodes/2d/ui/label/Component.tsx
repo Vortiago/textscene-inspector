@@ -65,7 +65,7 @@ type LayerRunsProps = Pick<TextRunProps, 'fontSizePx' | 'clippingPlanes' | 'rend
   lineLayouts: TextLayoutResult[];
 };
 
-/** One layer on every line. A ring strokes on the canvas painter, a plain layer draws on the painter of its font. */
+/** One layer on every line. A ring strokes on the canvas painter, the others draw on that of the font. */
 function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
   return placements.map((placement, index) => (
     <CanvasItemGroup
@@ -81,7 +81,13 @@ function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
           penSum="fromItemPosition"
         />
       ) : (
-        <TextRun {...run} layout={lineLayouts[index]!} tint={layer.color} penSum="fromItemPosition" />
+        <TextRun
+          {...run}
+          layout={lineLayouts[index]!}
+          tint={layer.color}
+          isTextShadow={layer.kind === 'shadow'}
+          penSum="fromItemPosition"
+        />
       )}
     </CanvasItemGroup>
   ));

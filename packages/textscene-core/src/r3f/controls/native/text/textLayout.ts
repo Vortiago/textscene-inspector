@@ -194,7 +194,7 @@ export interface GlyphPlacement {
   advance: number;
   /** Index of the character this glyph shapes in the text `shapeText` took. A paragraph terminator takes its separator's index. Absent on an ellipsis glyph. */
   sourceIndex?: number;
-  /** The control character this glyph draws as a hex-code box (`draw_hex_code_box`), set only when `preserveControl` kept it. */
+  /** The code point this glyph draws as a hex-code box (`draw_hex_code_box`), set where no font draws it. */
   controlCodepoint?: number;
   /** The font glyph the run shaping gives this glyph. Absent for a face whose glyphs this previewer cannot read. */
   glyphIndex?: number;
@@ -438,7 +438,7 @@ interface BreakGlyph {
   isHardBreak: boolean;
   /** `GRAPHEME_IS_TAB`, a flag apart from `GRAPHEME_IS_SPACE`. `BREAK_TRIM_INDENT` reads both (`text_server.cpp:1051`). */
   isTab: boolean;
-  /** The codepoint this glyph draws as a hex-code box, set only when `preserveControl` kept a control character. */
+  /** `GlyphPlacement.controlCodepoint`. */
   controlCodepoint?: number;
   /** The outline growth of the embolden that widened `advance`, px. 0 for none. */
   emboldenGrowthPx: number;
@@ -668,23 +668,28 @@ function specialGlyph(
 ): BreakGlyph | undefined {
   const ch = chars[i]!;
   const cp = ch.codePointAt(0)!;
+  const face = style.faces[i]!;
+  if (face.drawsApart?.(ch)) return drawnApartGlyph(ch, i, face, style.sizes[i]!);
+  if (face.isFaceless) return fontlessGlyph(ch, i, style.sizes[i]!, preserveControl);
   // A tab no stop aligns takes its font glyph's width, none (measured: `a<TAB>b` at `tab_size` 0 abuts).
   if (cp === 0x200b || isTabChar(ch)) return noGlyph(ch, i);
   if (isLinebreak(cp)) return lineBreakGlyph(ch, i, style);
-  // Only the "no font has a glyph" case is left (`text_server_adv.cpp:6842-6907`).
   if (isControlChar(cp)) {
-    // Without `preserve_invalid` or `preserve_control`, a control pushes no `Glyph` (`:6844`).
+    // Its notdef glyph counts as valid without `preserve_control` (`text_server_adv.cpp:7116`).
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
-  const face = style.faces[i]!;
-  if (face.drawsApart?.(ch)) return drawnApartGlyph(ch, i, face, style.sizes[i]!);
   if (isNonGraphicWithoutGlyph(ch, face, style.hasNonGraphic)) {
     // Its notdef glyph counts as valid and keeps no advance (`text_server_adv.cpp:7060`, `:7106-7108`).
     // With `preserve_control` only a break counts as valid, so it falls back to a box (`:7104`).
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
   if (!lacksGlyph(face, ch, style.hasUndrawnGlyph)) return undefined;
-  return hexCodeBox(ch, i, style.sizes[i]!);
+  return fontlessGlyph(ch, i, style.sizes[i]!, preserveControl);
+}
+
+/** A character no font draws: its hex-code box, or a blank index 0 (`text_server_adv.cpp:6889-6908`). */
+function fontlessGlyph(ch: string, i: number, size: number, preserveControl: boolean): BreakGlyph {
+  return isForcedZeroWidth(ch.codePointAt(0)!, preserveControl) ? noGlyph(ch, i) : hexCodeBox(ch, i, size);
 }
 
 /** HarfBuzz shapes a break too: it takes its face's glyph advance (`text_server_adv.cpp:7050`). */
@@ -728,7 +733,7 @@ function noGlyph(ch: string, i: number): BreakGlyph {
  * Whether Godot gives each glyph of a cluster that starts with `cp` index 0 and no advance
  * (`text_server_adv.cpp:7052-7055`), whatever glyph the face shapes it with.
  */
-function isForcedZeroWidth(cp: number, preserveControl: boolean): boolean {
+export function isForcedZeroWidth(cp: number, preserveControl: boolean): boolean {
   if (preserveControl) return cp === 0x200b || cp === 0xfeff;
   return (cp >= 0x200b && cp <= 0x200d) || cp === 0x2060 || cp === 0xfeff;
 }
@@ -890,7 +895,7 @@ function applyFontSpacing(
     const glyph = glyphs[i]!;
     if (chars[i] === '' || glyph.isClusterTail) continue;
     const face = style.faces[i]!;
-    if (!face.spacing && !face.baselineOffset) continue;
+    if (face.isFaceless || (!face.spacing && !face.baselineOffset)) continue;
     const spacing = face.spacing ?? NO_SPACING;
     const cp = chars[i]!.codePointAt(0)!;
     const addedPx = spacing.space !== 0 && isWhitespace(cp) ? spacing.space : spacing.glyph;
