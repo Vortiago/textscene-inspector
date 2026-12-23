@@ -201,6 +201,14 @@ describe('surfaceDrawHooks — repeats', () => {
     expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
   });
 
+  it('marks the hooks that every unranged draw shares, as they stand for no one instance', () => {
+    expect(repeatInstanceOf(surfacesMesh())!.isShared).toBe(true);
+  });
+
+  it("leaves the hooks of one instance's draws unshared", () => {
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE }).isShared).toBeFalsy();
+  });
+
   it("tells the depth sort the instance's sorting and node pose", () => {
     const sorting = { offset: 2, usesAabbCenter: false };
     const nodeMatrixWorld = (target: THREE.Matrix4) => (target.makeTranslation(1, 2, 3), true);

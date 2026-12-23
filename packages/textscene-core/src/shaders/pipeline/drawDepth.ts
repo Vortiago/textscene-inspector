@@ -74,7 +74,7 @@ function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): 
     const { object } = draws[index]!;
     if (!(object as THREE.SkinnedMesh).isSkinnedMesh) continue;
     const instance = repeatInstanceOf(object);
-    if (!instance) continue;
+    if (!instance || instance.isShared) continue;
     const posed = posedBoxOf(instance);
     if (posed.render === measuredRender) continue;
     posed.render = measuredRender;
@@ -109,19 +109,36 @@ function baseSurfaceOf(drawn: THREE.Object3D): THREE.Object3D {
 
 /** @perFrame */
 function unionPose(surface: THREE.Object3D, target: THREE.Box3): void {
-  const skinned = surface as THREE.SkinnedMesh;
-  if (skinned.isSkinnedMesh && writePosedBox(skinned, surfacePose)) target.union(surfacePose);
+  if (writeOwnPose(surface, surfacePose)) target.union(surfacePose);
 }
 
 /**
- * Writes the posed box of a skinned instance that this render measured. False for any other.
+ * Writes the posed box of `drawn` alone. False for a draw that is not skinned.
  * @perFrame
  */
-function readPosedBox(instance: RepeatInstance, target: THREE.Box3): boolean {
+function writeOwnPose(drawn: THREE.Object3D, target: THREE.Box3): boolean {
+  const skinned = drawn as THREE.SkinnedMesh;
+  return skinned.isSkinnedMesh === true && writePosedBox(skinned, target);
+}
+
+/**
+ * Writes the posed box of `drawn`'s instance, or of `drawn` alone under shared hooks. False for no pose.
+ * @perFrame
+ */
+function readPose(instance: RepeatInstance, drawn: THREE.Object3D, target: THREE.Box3): boolean {
+  if (!(instance.isShared ? writeOwnPose(drawn, target) : readMeasuredPose(instance, target))) return false;
+  instance.boundPose?.(target);
+  return true;
+}
+
+/**
+ * Writes the posed box this render measured for `instance`. False for an instance it did not measure.
+ * @perFrame
+ */
+function readMeasuredPose(instance: RepeatInstance, target: THREE.Box3): boolean {
   const posed = posedBoxOf(instance);
   if (posed.render !== measuredRender || posed.box.isEmpty()) return false;
   target.copy(posed.box);
-  instance.boundPose?.(target);
   return true;
 }
 
@@ -131,7 +148,7 @@ function readPosedBox(instance: RepeatInstance, target: THREE.Box3): boolean {
  */
 function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.BufferGeometry): void {
   const instance = repeatInstanceOf(object);
-  if (instance && readPosedBox(instance, box)) return;
+  if (instance && readPose(instance, object, box)) return;
   if (instanceWorldBox(object, box)) return;
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
   const ownBox = geometry.boundingBox!;

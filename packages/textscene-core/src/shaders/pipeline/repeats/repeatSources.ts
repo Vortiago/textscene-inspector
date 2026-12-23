@@ -5,6 +5,8 @@ import type { InstanceSorting } from '../../../godot/rendering/sortDepth.js';
 export interface RepeatInstance {
   /** False for a draw its hooks skip, which Godot's cull leaves out of the render list. */
   isDrawn(): boolean;
+  /** True for the hooks every unranged draw shares, where each draw is an instance of its own. */
+  readonly isShared?: boolean;
   /** 0 for the full surface, else the LOD's index in its table plus 1. */
   lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
   /** Writes the instance's world box (render_forward_clustered.cpp:944-956), or an empty box for none. */

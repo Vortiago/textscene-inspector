@@ -154,6 +154,7 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   return {
     /** @perFrame */
     isDrawn: () => drawsColour(rule, instance),
+    isShared: instance === UNRANGED_INSTANCE,
     /** @perFrame */
     worldBox(target) {
       if (instance.worldBox) instance.worldBox(target);

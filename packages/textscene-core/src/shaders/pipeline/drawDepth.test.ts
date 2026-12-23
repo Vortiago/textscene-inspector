@@ -104,6 +104,15 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
   });
 
+  it('measures each skinned draw of hooks that many instances share to its own pose', () => {
+    const shared = instanceBoxAt(-3, { isShared: true, worldBox: (box) => void box.makeEmpty() });
+    const [near, far] = [skinnedAt(-8, shared), skinnedAt(-12, shared)];
+    new THREE.Group().add(near, far);
+    measurePosedInstances({ opaque: [], transparent: [{ object: near }, { object: far }], transmissive: [] });
+
+    expect(drawSortDepth(far, far.geometry, VIEW)).toBeCloseTo(12);
+  });
+
   it('measures the pose of this render alone', () => {
     const mesh = skinnedAt(-10, instanceBoxAt(-3));
     measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
