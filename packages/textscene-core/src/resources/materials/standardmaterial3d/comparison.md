@@ -183,6 +183,16 @@ At equal `render_priority`, the opaque sort draws the lower shader id first, the
 
 `blend_mode = 3` (multiply) draws the surface colour times the colour behind it, with Godot's attachment: source factor `DST_COLOR`, destination factor `ZERO` (`material_storage.cpp:651-716`). An unshaded and a lit quad each cover an orange quad. Both engines draw the same darkened orange.
 
+## Texture units
+
+<!-- compare: image=unit-material-every-map-every-feature status=limitation fixture=unit-material-every-map-every-feature.tscn -->
+
+A program past the device's texture units drops scene features for its material, in the order of ADR-0126, until it fits. The fixture's ball reads every map but refraction under every Forward+ feature of Godot 4.6.3. So on the 32-unit reference harness, it draws without screen-space reflection (SSR). The floor fits and keeps every feature. The previewer warns once for each set of features that a material drops to fit.
+
+- **Approximated** On a 16-unit device, as Chrome is on Direct3D 11 and on Metal, a material draws without the scene features it drops.
+- **Not drawn** A material whose program passes the device's texture units in one stage with every scene feature dropped draws nothing, where Godot's Forward+ renderer draws it.
+- **Approximated** The sun's soft shadow leaves a few scattered pixels of the floor a little lighter or darker than Godot's.
+
 ## Linting
 
 <!-- lint:begin StandardMaterial3D -->
@@ -202,7 +212,6 @@ The material draws the shader text Godot generates for it (`material.cpp:685`) t
 ## Known limitations
 
 - **Approximated** Under msaa_3d Disabled, alpha to coverage cuts at alpha 0.5, where lavapipe draws a 2 by 2 dither and another driver can differ.
-- **Approximated** Under msaa_3d, the previewer covers other samples than Godot does for an alpha between 0 and 1 (#2027).
 - **Approximated** Under msaa_3d 2X, the browser places the two samples elsewhere than Godot's Vulkan driver, so edges differ, where 4X matches.
 - **Approximated** Under msaa_3d, `ALPHA_TO_COVERAGE_AND_TO_ONE` stores the ramped alpha where Godot stores 1, so a transparent background shows the edge fainter.
 - **Approximated** `ALPHA_HASH` keeps about Godot's share of pixels but not the same pixels, as the ported hash's `fract(1e4 * sin())` rounds differently on each GPU (`scene_forward_aa_inc.glsl:3-39`).

@@ -1,8 +1,6 @@
-/** Skeleton3D parser: the Node3D base parse plus the bone table, `show_rest_only` and `motion_scale`. */
-
 import type { OverrideLayer } from '../../../core/NodeRegistry';
 import type { ParsedHeading } from '../../../parser/utils';
-import { realOr } from '../../../parser/valueParsers';
+import { boolOr, realOr } from '../../../parser/valueParsers';
 import { parseNode3D } from '../../base/node3d/parser';
 import { readBones, showRestOnlyOf, type BoneChange } from './readBones';
 import type { Skeleton3DProperties } from './types';
@@ -20,6 +18,11 @@ export function parseSkeleton3D(
     bones,
     showRestOnly,
     motionScale: motionScaleOf(properties.motion_scale),
+    animatePhysicalBones: boolOr(
+      properties.animate_physical_bones,
+      true,
+      'Skeleton3D animate_physical_bones'
+    ),
   };
   if (!override) return result;
   const previous = override.held.poseOverrides;

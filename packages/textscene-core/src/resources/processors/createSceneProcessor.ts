@@ -10,7 +10,6 @@ import type { TscnScene, TscnNode } from '../../parser/types';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import type { ResourceProvider } from '../ResourceProvider';
 import { TscnParser } from '../../parser/TscnParser';
-import { withParseWarnings } from '../../parser/parseWarnings';
 import { UnparsedTextError } from '../../parser/unparsedTextError';
 import { seatScene } from '../../parser/sceneTreeBuilder';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
@@ -104,9 +103,7 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return withParseWarnings(metadata.path, () =>
-        resolveSceneResourcePaths(parser.parse(content, metadata.path), metadata.path, provider)
-      );
+      return resolveSceneResourcePaths(parser.parse(content, metadata.path), metadata.path, provider);
     },
   });
 }

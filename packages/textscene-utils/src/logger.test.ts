@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  holdWarnings,
   messageOf,
   setLogAdapter,
+  setLogFilter,
   warn,
   warnOfCameraFailure,
+  withoutWarnings,
   type LogAdapter,
-  type Warning,
 } from './logger.js';
 
 afterEach(() => setLogAdapter(null));
@@ -38,46 +38,86 @@ describe('warnOfCameraFailure', () => {
   });
 });
 
-describe('holdWarnings', () => {
-  /** Runs `run` with its warnings held, and gives what printed and what the caller got. */
-  function held(run: () => void) {
+describe('withoutWarnings', () => {
+  function warnAdapter() {
     const printed = vi.fn();
     setLogAdapter({ warn: printed } as Partial<LogAdapter> as LogAdapter);
-    const got: Warning[] = [];
-    const hold = () => holdWarnings(run, (warnings) => got.push(...warnings));
-    return { hold, printed, got };
+    return printed;
   }
 
-  it('gives the caller each warning of the call, which prints nowhere', () => {
-    const { hold, printed, got } = held(() => {
-      warn('[Parser] no root', 3);
-      warn('[Parser] no parent');
-    });
-    hold();
-    expect(got).toEqual([['[Parser] no root', 3], ['[Parser] no parent']]);
+  it('gives the result of the call and prints none of its warnings', () => {
+    const printed = warnAdapter();
+    expect(withoutWarnings(() => (warn('[Parser] no root'), 'scene'))).toBe('scene');
     expect(printed).not.toHaveBeenCalled();
   });
 
-  it('gives the caller what a call that throws warned of, and prints the next warning (error case)', () => {
-    const { hold, printed, got } = held(() => {
+  it('prints the next warning after a call that throws (error case)', () => {
+    const printed = warnAdapter();
+    const parse = () => {
       warn('[Parser] no root');
       throw new Error('bad section');
-    });
-    expect(hold).toThrow('bad section');
+    };
+    expect(() => withoutWarnings(parse)).toThrow('bad section');
     warn('[Parser] no parent');
-    expect(got).toEqual([['[Parser] no root']]);
     expect(printed).toHaveBeenCalledExactlyOnceWith('[Parser] no parent');
   });
 
-  it('hands a warning the caller prints to the hold around it (edge case)', () => {
-    const { hold, printed, got } = held(() =>
-      holdWarnings(
-        () => warn('[Parser] no root'),
-        (warnings) => warnings.forEach((warning) => warn(...warning))
-      )
-    );
-    hold();
-    expect(got).toEqual([['[Parser] no root']]);
+  it('drops the warnings after a call inside it (edge case)', () => {
+    const printed = warnAdapter();
+    withoutWarnings(() => {
+      withoutWarnings(() => warn('[Parser] no root'));
+      warn('[Parser] no parent');
+    });
     expect(printed).not.toHaveBeenCalled();
+  });
+
+  it('hands no dropped warning to the filter, which would wait for its copy (edge case)', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+    withoutWarnings(() => warn('[Parser] no root'));
+    setLogFilter(null);
+    expect(filter).not.toHaveBeenCalled();
+  });
+});
+
+describe('setLogFilter', () => {
+  afterEach(() => setLogFilter(null));
+
+  it('hands the filter each line, with its level and details', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+
+    warn('[Parser] a line', 'a detail');
+
+    expect(filter).toHaveBeenCalledWith('warn', '[Parser] a line', ['a detail']);
+  });
+
+  it('keeps a line the filter refuses from the adapter', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => false);
+
+    warn('[Parser] a line');
+
+    expect(adapter.warn).not.toHaveBeenCalled();
+  });
+
+  it('hands the adapter a line the filter passes', () => {
+    const adapter = { warn: vi.fn() } as Partial<LogAdapter> as LogAdapter;
+    setLogAdapter(adapter);
+    setLogFilter(() => true);
+
+    warn('[Parser] a line');
+
+    expect(adapter.warn).toHaveBeenCalledWith('[Parser] a line');
+  });
+
+  it('hands the filter a line no adapter takes (edge case)', () => {
+    const filter = vi.fn(() => true);
+    setLogFilter(filter);
+
+    warn('[Parser] a line');
+
+    expect(filter).toHaveBeenCalledOnce();
   });
 });

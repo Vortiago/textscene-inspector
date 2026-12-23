@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { printWorkerParseWarnings } from '../parser/parseWarnings';
 import { projectSetting } from '../parser/projectSetting';
 import { warningsWhile } from '../r3f/testing/logWarnings';
 import { FileEventBus } from './FileEventBus';
@@ -221,17 +220,6 @@ describe('a settings file that Godot refuses', () => {
       expect.stringContaining('res://override.cfg at line 3'),
       expect.stringContaining('res://project.godot at line 2'),
     ]);
-  });
-
-  it('gives none to the page for a file that its render worker warned of first', async () => {
-    const files = filesOf('[t]\na=1\n', { 'override.cfg': 'config_version=6\n' });
-    const ofWorker =
-      '[ProjectSettings] Godot stops reading res://override.cfg at config_version 6, newer than 5';
-    const warnings = await warningsWhile(async () => {
-      printWorkerParseWarnings({ source: 'res://override.cfg', warnings: [[ofWorker]] });
-      await readGameSettings(files);
-    });
-    expect(warnings).toEqual([ofWorker]);
   });
 });
 

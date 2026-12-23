@@ -2,7 +2,6 @@ import { storedSettings, type SettingWrite } from '../godot/project/features.js'
 import { underOverrideFiles } from '../godot/project/overrideFiles.js';
 import { PROJECT_CONFIG_VERSION, PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
-import { withParseWarnings } from '../parser/parseWarnings.js';
 import { projectSetting } from '../parser/projectSetting.js';
 import {
   parseSettingsFile,
@@ -143,13 +142,11 @@ const recentParse = recentlyRead<string, SettingsFile>(SHARED_PARSES);
 
 /** One parse for all readers of a text: the view, its scene and a drop each read it, and a parse warns. */
 function sharedParse(path: string, content: string, parse: (content: string) => SettingsFile): SettingsFile {
-  return recentParse(`${path}\n${content}`, () =>
-    withParseWarnings(path, () => {
-      const file = parse(content);
-      if (file.refusal) warnOfRefusedSettings(path, file.refusal);
-      return file;
-    })
-  );
+  return recentParse(`${path}\n${content}`, () => {
+    const file = parse(content);
+    if (file.refusal) warnOfRefusedSettings(path, file.refusal);
+    return file;
+  });
 }
 
 const parseOverrideFile = (content: string): SettingsFile => untilNewerVersion(parseSettingsFile(content));

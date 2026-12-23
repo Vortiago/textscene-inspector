@@ -222,6 +222,15 @@ export class SceneProbes {
   }
 
   /**
+   * Whether the last `update` saw a visible probe, captured and shown in this render or not.
+   * @perFrame
+   */
+  holdsProbes(): boolean {
+    // `renderer_scene_cull.cpp:1052`
+    return this.visibleProbes.length > 0;
+  }
+
+  /**
    * Whether a probe the last `update` saw visible holds no capture.
    * @perFrame
    */

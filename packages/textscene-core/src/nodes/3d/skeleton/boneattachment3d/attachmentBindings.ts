@@ -3,7 +3,7 @@ import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { parentPathOf, pathBetween } from '../../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
 import { NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch.js';
-import { poseModifierOf } from '../../../../r3f/nodeComponentRegistrations.js';
+import { modifierNodesOf } from '../../skeleton3d/sceneModifiers.js';
 import { writeAttachmentPoses } from './attachmentPoseWrites.js';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
@@ -194,6 +194,7 @@ export function loadAttachments(
         });
       }
     } else if (isSkeleton3D(link.step)) {
+      if (modifierNodesOf(link, tree).length) modified.add(link.path);
       const history = (link.step.node.properties as Skeleton3DProperties).poseOverrides;
       for (const layer of history?.layers ?? []) {
         const load = attachmentLoad(link, tree, layer);
@@ -204,9 +205,6 @@ export function loadAttachments(
           },
         });
       }
-    } else if (poseModifierOf(type)) {
-      const parent = parentPathOf(link.path);
-      if (parent) modified.add(parent);
     }
     descend();
     if (isSkeleton3D(link.step)) ready.push(link);

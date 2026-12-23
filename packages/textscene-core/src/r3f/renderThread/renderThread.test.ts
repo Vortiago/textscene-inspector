@@ -1,11 +1,39 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRenderThread } from './renderThread';
+import { lineKey } from './logRelay';
 import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
 import { warningsOf } from '../testing/logWarnings';
 import { EMPTY_VIEW_STATUS, type ViewSettled } from '../viewStatus/viewStatus';
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('createRenderThread', () => {
+  it("logs a line the worker logged with the page's logger", async () => {
+    // Fresh modules, as the page counts the worker's lines for its life.
+    vi.resetModules();
+    const logger = await import('@textscene/utils/logger');
+    const { createRenderThread } = await import('./renderThread');
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const worker = fakeRenderWorker();
+    createRenderThread(worker);
+
+    worker.emit({
+      kind: 'event',
+      name: 'log',
+      payload: {
+        level: 'warn',
+        message: '[material] a line',
+        details: [],
+        key: lineKey('warn', '[material] a line', []),
+      },
+    });
+
+    expect(warn).toHaveBeenCalledWith('[material] a line');
+  });
+
   it('sends the worker the page’s environment before anything else', () => {
     const worker = fakeRenderWorker();
 
@@ -57,7 +85,7 @@ describe('createRenderThread', () => {
     const worker = fakeRenderWorker();
     createRenderThread(worker);
 
-    const line = { level: 'warn', message: '[material] two declarations', args: [] };
+    const line = { level: 'warn', message: '[material] two declarations', details: [], key: 'two' };
     const warnings = warningsOf(() => worker.emit({ kind: 'event', name: 'log', payload: line }));
 
     expect(warnings).toEqual(['[material] two declarations']);

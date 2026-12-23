@@ -12,7 +12,6 @@ import {
   mapPropertyWrites,
   overlayPropertyWrites,
 } from '../parser/overridePropertyWrites.js';
-import { withParseWarnings } from '../parser/parseWarnings.js';
 import type { TscnNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
 import { nodeRegistry, type NodeTypeRegistration } from '../core/NodeRegistry.js';
@@ -39,16 +38,13 @@ export function layerRawOverride(
   // A spread alone leaves a rewritten key in its old position among aliases.
   const rawProperties = readsRepeatedWrites ? overlayPropertyWrites(held, written) : { ...held, ...written };
   keepHeadingLine(seat.rawProperties, rawProperties);
-  const line = headingLine(overrideRaw);
-  const properties = withParseWarnings(`${seat.parent ?? ''}/${seat.name}:${line}`, () =>
-    parser(headingOf(seat, base.type), rawProperties, {
-      held: base.properties,
-      written,
-      ...phase,
-      line,
-      file: headingFile(overrideRaw),
-    })
-  );
+  const properties = parser(headingOf(seat, base.type), rawProperties, {
+    held: base.properties,
+    written,
+    ...phase,
+    line: headingLine(overrideRaw),
+    file: headingFile(overrideRaw),
+  });
   return {
     rawProperties,
     properties,

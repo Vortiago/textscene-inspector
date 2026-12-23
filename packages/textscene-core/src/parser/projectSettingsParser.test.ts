@@ -317,12 +317,9 @@ describe('warnOfRefusedSettings', () => {
     ]);
   });
 
-  it('prints nothing while a parse holds its warnings (edge case)', () => {
-    const held = vi.fn();
-    const warn = () =>
-      logger.holdWarnings(() => warnOfRefusedSettings('res://override.cfg', 'line 2: x'), held);
-    expect(warningsOf(warn)).toEqual([]);
-    expect(held).toHaveBeenCalledExactlyOnceWith([[expect.stringContaining('res://override.cfg')]]);
+  it('prints nothing while a caller drops the warnings of a parse (edge case)', () => {
+    const warn = () => warnOfRefusedSettings('res://override.cfg', 'line 2: x');
+    expect(warningsOf(() => logger.withoutWarnings(warn))).toEqual([]);
   });
 });
 

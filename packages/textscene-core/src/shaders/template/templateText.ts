@@ -79,12 +79,19 @@ const DECALS_WHEN_DRAWN: TemplateEdit = {
   edited: '\tif (sc_draws_decals) {\n\n\t\tuint cluster_decal_offset =',
 };
 
-/** The constant `DECALS_WHEN_DRAWN` reads, on a line Godot has so every later line keeps its number. */
-const DRAWS_DECALS_CONSTANT: TemplateEdit = {
+/** `scene_forward_mobile.glsl:1770` */
+const PROBES_WHEN_HELD: TemplateEdit = {
+  godot: '\t{\n\n\t\tvec4 reflection_accum =',
+  edited: '\tif (sc_draws_reflection_probes) {\n\n\t\tvec4 reflection_accum =',
+};
+
+/** The constants the folds read, on a line Godot has so every later line keeps its number. */
+const DRAWN_ELEMENT_CONSTANTS: TemplateEdit = {
   godot: 'layout(constant_id = 2) const bool sc_emulate_point_size = false;\n',
   edited:
     'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
-    'layout(constant_id = 3) const bool sc_draws_decals = false;\n',
+    'layout(constant_id = 3) const bool sc_draws_decals = false; ' +
+    'layout(constant_id = 4) const bool sc_draws_reflection_probes = false;\n',
 };
 
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
@@ -145,8 +152,8 @@ const PORT_EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
   'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS, ALPHA_WEIGHTED_RGB, SHADOW_BASE_LEVEL],
   'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
-  'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN],
-  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11), DRAWS_DECALS_CONSTANT],
+  'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN, PROBES_WHEN_HELD],
+  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11), DRAWN_ELEMENT_CONSTANTS],
   'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],
 };
 

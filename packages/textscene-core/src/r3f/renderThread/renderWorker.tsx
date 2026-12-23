@@ -16,6 +16,7 @@ import { applySceneCommand } from '../../scene/sceneCommands.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps.js';
 import { stageDprOf, stageGlOf, useStageCanvas } from '../viewStage/viewStage.js';
+import { setLogAdapter, setLogFilter } from '@textscene/utils/logger';
 import { DEFAULT_QUALITY, withQuality } from '@textscene/utils/viewShow';
 import { TscnSceneProvider } from '../TscnSceneProvider.js';
 import { ViewScope } from '../ViewScope.js';
@@ -51,7 +52,7 @@ import { drawnStatusReport } from './drawnStatusReport.js';
 import { shownFence } from './shownFence.js';
 import { assertLoadedCamera } from '../viewCamera.js';
 import { serveWorkerJobRecording } from './jobRecordingRelay.js';
-import { sendLogToPage } from './logRelay.js';
+import { pageLogAdapter } from './logRelay.js';
 import { webglFence } from '../tiledUpload/webglFence.js';
 import type { GpuFence } from '../tiledUpload/gpuPacer.js';
 import type { RenderProtocol, StageMount, StageSize, WorkerViewOptions } from './renderThreadMessages.js';
@@ -124,6 +125,7 @@ function fenceOn(canvas: OffscreenCanvas): GpuFence {
 }
 
 /**
+ * Sends each line the worker's logger logs to the page, in place of any log adapter or filter the worker set.
  * @canonical A render worker's side of the page's channel
  */
 export function serveRenderWorker(
@@ -135,7 +137,9 @@ export function serveRenderWorker(
     endpoint,
     workerMessageCounter(() => countChange())
   );
-  const stopLog = sendLogToPage(channel);
+  setLogAdapter(pageLogAdapter(channel));
+  // The filter that the relay module sets on import is the page's, and this bundle imports it too.
+  setLogFilter(null);
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras());
@@ -250,7 +254,6 @@ export function serveRenderWorker(
     newText();
     scene?.dispose();
     scene = null;
-    stopLog();
     channel.close();
   });
 

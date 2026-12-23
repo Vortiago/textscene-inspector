@@ -185,9 +185,9 @@ and the filter off (`../../../r3f/shadowFilter/uncomparedDepth.ts`).
 
 ## Texture units
 
-The omni, spot and area shadows take one unit: the atlas depth that the lookups compare. A draw paired with a light that searches for blockers takes one more, for the atlas colour. Such a draw sets `USE_LIGHT_SOFT_SHADOWS` in Godot's packed specialisation constant (`../../spatial/packedSpecialisation.ts`), as Godot's `sc_use_light_soft_shadows` reads it (`scene_forward_clustered_inc.glsl:85-91`). A program without the bit binds no colour sampler (ADR-0088).
+Every lit Forward+ or Mobile program that receives shadows reads the atlas depth that the lookups compare, whether a light casts a shadow or not. A light that searches for blockers adds the atlas colour. A program reads the colour only for an instance that pairs with a light with a size, as Godot's `sc_use_light_soft_shadows` folds the read out (`render_forward_clustered.cpp:426`). So a program without such a light binds no colour sampler.
 
-`../directional/directionalShadow.md` holds the unit limit and the test that counts a program's units.
+`../directional/directionalShadow.md` holds the unit limit, the units of each feature and the order a program drops them in.
 
 ## Where it differs from Godot
 

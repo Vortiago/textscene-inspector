@@ -5,23 +5,13 @@
  */
 
 import { animatedPose } from '../../testing/animatedPose.testkit';
+import { renderBonePoseScene } from '../../testing/bonePoseScene.testkit';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
-import { parseTscnContent } from '../../../../scene/parseScene';
-import type { SceneGraph } from '../../../../core/SceneGraph';
-import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
-import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { objectAt, sceneRoot } from '../../../../r3f/testing/animationPlayback';
 import { loaderServing } from '../../../../resources/testing/servingResourceLoader';
-import {
-  AnimatedBonePosesProvider,
-  useAnimatedBonePoses,
-} from '../../../../r3f/contexts/AnimatedBonePosesContext';
-import type { PushStore } from '../../../../r3f/contexts/pushStore';
-import type { BoneSample } from '../../skeleton3d/poseSample';
 import '../../../../r3f/nodes/index';
 import './index';
 
@@ -53,28 +43,8 @@ mesh = SubResource("Box")
 `;
 }
 
-let bonePoses: PushStore<BoneSample> | null = null;
-
-function Capture(): null {
-  bonePoses = useAnimatedBonePoses();
-  return null;
-}
-
-function parsed(content: string): SceneGraph {
-  const { sceneGraph, error } = parseTscnContent(content, 'res://main.tscn');
-  if (!sceneGraph) throw new Error(`expected a scene, got ${error}`);
-  return sceneGraph;
-}
-
 async function renderScene(content: string) {
-  const renderer = await ReactThreeTestRenderer.create(
-    <AnimatedBonePosesProvider>
-      <Capture />
-      <DispatchedScene sceneGraph={parsed(content)} loader={loaderServing()} />
-    </AnimatedBonePosesProvider>
-  );
-  await settleLoads();
-  return renderer;
+  return (await renderBonePoseScene(content)).renderer;
 }
 
 /** The seat group's THREE object, and the mesh the child under it draws. */
@@ -149,17 +119,17 @@ describe('<BoneAttachment3D>', () => {
   });
 
   it('moves with the clip a player pushes on the skeleton, and rests when it releases', async () => {
-    const renderer = await renderScene(seatScene('bone_idx = 1\n'));
+    const { renderer, pushPose } = await renderBonePoseScene(seatScene('bone_idx = 1\n'));
     const { seat } = seatObjects(renderer, 'Lodged');
     const pose = animatedPose('b0', { position: { x: 0, y: 2.5, z: 0 } });
 
-    await ReactThreeTestRenderer.act(async () => bonePoses!.set('Root/Skeleton3D', pose));
+    await pushPose('Root/Skeleton3D', pose);
 
     // b0's animated pose is (0, 2.5, 0), so b1 composes (0.5, 3.5, 0) under it.
     expect(seat.position.x).toBeCloseTo(0.5, 5);
     expect(seat.position.y).toBeCloseTo(3.5, 5);
 
-    await ReactThreeTestRenderer.act(async () => bonePoses!.set('Root/Skeleton3D', null));
+    await pushPose('Root/Skeleton3D', null);
 
     expect(seat.position.x).toBeCloseTo(0.5, 5);
     expect(seat.position.y).toBeCloseTo(2.5, 5);
@@ -170,10 +140,7 @@ it('carries each rider box with the bone its instance selected last', async () =
   const file = 'unit-bone-attachment-3d-follow.tscn';
   const scene = readFixture('unit-bone-attachment-3d-overrides.tscn');
   const loader = loaderServing({ [`res://${file}`]: readFixture(file) });
-  const renderer = await ReactThreeTestRenderer.create(
-    <DispatchedScene sceneGraph={parsed(scene)} loader={loader} />
-  );
-  await settleLoads();
+  const { renderer } = await renderBonePoseScene(scene, loader);
   const root = sceneRoot(renderer);
   root.updateMatrixWorld(true);
   for (const [name, x, y] of [

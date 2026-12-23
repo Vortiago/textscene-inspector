@@ -16,12 +16,15 @@ export function CollisionShape3D({ node, children }: NodeComponentProps) {
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
   const shape = useNodeResource(properties.shape, SHAPE_3D).value;
-  // Godot draws the shape in the node's own `debug_color`. The literal is sRGB.
-  const debugColor = useGodotLinearColor(properties.debugColor ?? DEFAULT_COLLISION_DEBUG_COLOR);
+  const debugColor = properties.debugColor ?? DEFAULT_COLLISION_DEBUG_COLOR;
+  // `shape_3d.cpp:112`, `scene_tree.cpp:1028`
+  const lineColor = useGodotLinearColor(debugColor);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)}>
-      {showCollisions && shape ? <CollisionGizmo shape={shape} color={debugColor} /> : null}
+      {showCollisions && shape ? (
+        <CollisionGizmo shape={shape} color={lineColor} opacity={debugColor.a} />
+      ) : null}
       {children}
     </group>
   );

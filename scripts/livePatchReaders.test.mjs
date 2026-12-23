@@ -55,6 +55,10 @@ const NEEDS_NO_OVERLAY = new Map([
     'Reads the target’s authored `top_level` directly. Transform reads use the live placements.',
   ],
   [
+    'nodes/physics/3d/physicalbone3d/boneSimulation.ts',
+    'Reads the parent type and the `active` and `animate_physical_bones` flags, which no pass patches.',
+  ],
+  [
     'nodes/physics/3d/joint3d/useJointBodies.ts',
     'Asks whether the node a body path names is a Node3D, by type. The pose comes from the drawn objects.',
   ],

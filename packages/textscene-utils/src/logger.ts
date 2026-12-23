@@ -8,50 +8,61 @@ export interface LogAdapter {
   error(message: string, ...args: unknown[]): void;
 }
 
-export type Warning = readonly [message: string, ...args: unknown[]];
-
 let adapter: LogAdapter | null = null;
-/** The warnings of the innermost `holdWarnings` that runs now. Written only by it, and null outside one. */
-let held: Warning[] | null = null;
+/** Written only by `withoutWarnings`, while its call runs. */
+let areWarningsDropped = false;
 
 export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
 }
 
+/** Answers whether the adapter logs the line. */
+export type LogFilter = (level: LogLevel, message: string, details: readonly unknown[]) => boolean;
+
+/** Written only by `setLogFilter`. */
+let filter: LogFilter | null = null;
+
+/**
+ * Hands `newFilter` each line from now on, whatever the adapter, and logs only the lines it passes.
+ * @canonical Choose the lines the logger logs
+ */
+export function setLogFilter(newFilter: LogFilter | null): void {
+  filter = newFilter;
+}
+
+function log(level: LogLevel, message: string, details: unknown[]): void {
+  if (filter?.(level, message, details) === false) return;
+  adapter?.[level](message, ...details);
+}
+
 export function trace(message: string, ...args: unknown[]): void {
-  adapter?.trace(message, ...args);
+  log('trace', message, args);
 }
 
 export function debug(message: string, ...args: unknown[]): void {
-  adapter?.debug(message, ...args);
+  log('debug', message, args);
 }
 
 export function info(message: string, ...args: unknown[]): void {
-  adapter?.info(message, ...args);
+  log('info', message, args);
 }
 
 export function warn(message: string, ...args: unknown[]): void {
-  if (held) held.push([message, ...args]);
-  else adapter?.warn(message, ...args);
+  if (!areWarningsDropped) log('warn', message, args);
 }
 
 export function error(message: string, ...args: unknown[]): void {
-  adapter?.error(message, ...args);
+  log('error', message, args);
 }
 
-/**
- * `release` gets the warnings of a `run` that throws too.
- * @canonical The warnings a call logs, held for the caller in place of a print
- */
-export function holdWarnings<T>(run: () => T, release: (warnings: readonly Warning[]) => void): T {
-  const outer = held;
-  const warnings: Warning[] = [];
-  held = warnings;
+/** @canonical Run a call and drop the warnings it logs */
+export function withoutWarnings<T>(run: () => T): T {
+  const wereDropped = areWarningsDropped;
+  areWarningsDropped = true;
   try {
     return run();
   } finally {
-    held = outer;
-    release(warnings);
+    areWarningsDropped = wereDropped;
   }
 }
 

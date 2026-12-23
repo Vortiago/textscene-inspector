@@ -33,6 +33,14 @@ export function sceneReflectionProbes(scene: THREE.Scene): ReflectionProbes | un
   return probesOfScenes.of(scene)?.shownToTranslated();
 }
 
+/**
+ * Whether `scene` held a visible probe at its last update, shown or not: a capture keeps its views' program.
+ * @perFrame
+ */
+export function sceneHoldsReflectionProbes(scene: THREE.Scene): boolean {
+  return probesOfScenes.of(scene)?.holdsProbes() ?? false;
+}
+
 /** Imported by the first probe only: its bake draws Godot's compute stages, which hold three's TSL. */
 const loadProbeBake = memoisedImport(() => import('../../shaders/sky/radiance/skyLayers.js'));
 

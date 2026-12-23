@@ -297,6 +297,45 @@ describe('SceneProbes.update', () => {
   });
 });
 
+describe('SceneProbes.holdsProbes', () => {
+  it('holds a probe that no render shows yet, so each render of the scene picks one program', async () => {
+    const { sceneProbes, facesDrawn } = await sceneWith(probeObject());
+
+    facesDrawn();
+
+    expect(sceneProbes.holdsProbes()).toBe(true);
+  });
+
+  it('holds no probe once its last probe leaves the scene', async () => {
+    const probe = probeObject();
+    const { scene, sceneProbes, facesDrawn } = await sceneWith(probe);
+    facesDrawn();
+
+    scene.remove(probe);
+    facesDrawn();
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
+
+  it('holds no hidden probe, as Godot pairs none with a surface (edge case)', async () => {
+    const probe = probeObject();
+    probe.visible = false;
+    const { sceneProbes, facesDrawn } = await sceneWith(probe);
+
+    facesDrawn();
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
+
+  it('holds no probe in a scene that never held one (edge case)', async () => {
+    const { sceneProbes, facesDrawn } = await sceneWith();
+
+    facesDrawn();
+
+    expect(sceneProbes.holdsProbes()).toBe(false);
+  });
+});
+
 describe('SceneProbes ALWAYS renders', () => {
   it("counts the six faces of each ALWAYS probe for the sky's radiance update", async () => {
     const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1' }));

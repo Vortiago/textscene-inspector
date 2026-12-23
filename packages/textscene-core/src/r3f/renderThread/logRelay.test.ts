@@ -1,90 +1,107 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '@textscene/utils/logger';
-import { setLogAdapter, type LogAdapter, type LogLevel } from '@textscene/utils/logger';
-import { withParseWarnings } from '../../parser/parseWarnings';
-import { channelPair } from './portChannel.testkit';
-import { printWorkerLog, sendLogToPage, type LogProtocol } from './logRelay';
+import { describe, expect, it, vi } from 'vitest';
+import type { LogLevel } from '@textscene/utils/logger';
+import { aTurn, delivered, pageOf } from './logRelay.testkit';
+import { lineKey } from './logRelay.js';
 
-const LEVELS = ['trace', 'debug', 'info', 'warn', 'error'] as const satisfies readonly LogLevel[];
-
-afterEach(() => setLogAdapter(null));
-
-/** The adapter a host installs on its page. */
-function hostAdapter() {
-  const adapter = { trace: vi.fn(), debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  setLogAdapter(adapter satisfies LogAdapter);
-  return adapter;
+/** The page's logger, which records each line, and a worker relayed to it, each module fresh. */
+async function relayed() {
+  vi.resetModules();
+  const logger = await import('@textscene/utils/logger');
+  const { logWorkerLines } = await import('./logWorkerLines.js');
+  const { pageLogAdapter } = await import('./logRelay.js');
+  const { page, relayWorker } = pageOf({ logger, logWorkerLines, pageLogAdapter });
+  return { page, ...relayWorker() };
 }
 
-describe('sendLogToPage', () => {
-  it.each(LEVELS)('sends a line the worker logs at %s to the page', async (level) => {
-    const { page, worker } = channelPair<LogProtocol>();
-    const received = new Promise((resolve) => page.on('log', resolve));
-    sendLogToPage(worker);
+const failedAt = (stack: string) => Object.assign(new Error('no context'), { stack });
 
-    logger[level]('[Shadow] no atlas');
-
-    expect(await received).toEqual({ level, message: '[Shadow] no atlas', args: [] });
+describe('lineKey', () => {
+  it('keys a line apart from a line with another detail', () => {
+    expect(lineKey('warn', '[material] a line', [16])).not.toBe(lineKey('warn', '[material] a line', [32]));
   });
 
-  it('sends a caught value as its text, a value no message can clone included (edge case)', async () => {
-    const { page, worker } = channelPair<LogProtocol>();
-    const received = new Promise((resolve) => page.on('log', resolve));
-    sendLogToPage(worker);
-
-    logger.warn('[Sky] no environment', new Error('lost'), Symbol('context'));
-
-    expect(await received).toMatchObject({ args: ['Error: lost', 'Symbol(context)'] });
+  it('keys a line apart from a line with another text', () => {
+    expect(lineKey('warn', '[material] a line', [])).not.toBe(lineKey('warn', '[material] another line', []));
   });
 
-  it('sends the warnings of a parse with their source, so the page knows the text (edge case)', async () => {
-    const { page, worker } = channelPair<LogProtocol>();
-    const received = new Promise((resolve) => page.on('parseWarnings', resolve));
-    const stop = sendLogToPage(worker);
-
-    withParseWarnings('res://main.tscn', () => logger.warn('[Parser] no root', new Error('lost')));
-
-    expect(await received).toEqual({
-      source: 'res://main.tscn',
-      warnings: [['[Parser] no root', 'Error: lost']],
-    });
-    stop();
+  it('keys an Error by its name and message, as its stack differs between bundles', () => {
+    expect(lineKey('error', '[View] failed', [failedAt('at page.js:1:1')])).toBe(
+      lineKey('error', '[View] failed', [failedAt('at worker.js:1:1')])
+    );
   });
 
-  it('sends nothing once stopped', () => {
-    const { worker } = channelPair<LogProtocol>();
-    const send = vi.spyOn(worker, 'send');
-
-    sendLogToPage(worker)();
-    logger.warn('[Shadow] no atlas');
-
-    expect(send).not.toHaveBeenCalled();
+  it('keys a line apart from a line of another level (edge case)', () => {
+    expect(lineKey('info', '[material] a line', [])).not.toBe(lineKey('warn', '[material] a line', []));
   });
 });
 
-describe('printWorkerLog', () => {
-  it('prints a parse warning once where the page and the worker each parse the file', async () => {
-    const { page, worker } = channelPair<LogProtocol>();
-    const adapter = hostAdapter();
-    printWorkerLog(page);
+describe('the log relay', () => {
+  it.each<LogLevel>(['trace', 'debug', 'info', 'warn', 'error'])(
+    "logs a %s line of the worker at its level with the page's logger",
+    async (level) => {
+      const { page, worker } = await relayed();
 
-    withParseWarnings('res://both.tscn', () => logger.warn('[Parser] no root'));
-    worker.send('parseWarnings', { source: 'res://both.tscn', warnings: [['[Parser] no root']] });
-    worker.send('log', { level: 'info', message: 'loaded', args: [] });
+      worker[level]('[material] a line', 'a detail');
+      await delivered(worker, page);
 
-    await vi.waitFor(() => expect(adapter.info).toHaveBeenCalled());
-    expect(adapter.warn).toHaveBeenCalledExactlyOnceWith('[Parser] no root');
+      expect(page[level]).toHaveBeenCalledWith('[material] a line', 'a detail');
+    }
+  );
+
+  it.each([
+    [
+      'a stack that names it, as Chrome writes one',
+      'Error: refused\n    at draw (a.js:1:1)',
+      'Error: refused\n    at draw (a.js:1:1)',
+    ],
+    [
+      'a stack without its name and message, as Firefox and Safari write one',
+      'draw@a.js:1:1',
+      'Error: refused\ndraw@a.js:1:1',
+    ],
+    ['no stack (edge case)', undefined, 'Error: refused'],
+  ])("sends an Error's name, message and stack for %s", async (_case, stack, sent) => {
+    const { page, worker } = await relayed();
+    const refused = Object.assign(new Error('refused'), { stack });
+
+    worker.warn('[material] a line', refused);
+    await delivered(worker, page);
+
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', sent);
   });
 
-  it.each(LEVELS)("prints a line of the worker through the page's log adapter at %s", async (level) => {
-    const { page, worker } = channelPair<LogProtocol>();
-    const adapter = hostAdapter();
-    printWorkerLog(page);
+  it('sends an array or a plain object as JSON, as a clone refuses one that holds a function', async () => {
+    const { page, worker } = await relayed();
 
-    worker.send('log', { level, message: '[Sky] no environment', args: ['Error: lost'] });
+    worker.warn('[material] a line', [1, 'two'], { units: 16, run: () => {} });
+    await delivered(worker, page);
 
-    await vi.waitFor(() =>
-      expect(adapter[level]).toHaveBeenCalledExactlyOnceWith('[Sky] no environment', 'Error: lost')
-    );
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', '[1,"two"]', '{"units":16}');
+  });
+
+  it('sends a value that JSON or String refuses as its type, so the line still reaches the page (edge case)', async () => {
+    const { page, worker } = await relayed();
+    const cycle: Record<string, unknown> = {};
+    cycle.self = cycle;
+    const refusesText = new (class {
+      toString(): string {
+        throw new Error('no text');
+      }
+    })();
+
+    worker.warn('[material] a line', cycle, refusesText);
+    await delivered(worker, page);
+
+    expect(page.warn).toHaveBeenCalledWith('[material] a line', '[object Object]', '[object Object]');
+  });
+
+  it('drops a line the worker logs after its channel closes (edge case)', async () => {
+    const { page, worker, channel } = await relayed();
+    channel.worker.close();
+
+    worker.warn('[material] a line');
+    await aTurn();
+
+    expect(page.warn).not.toHaveBeenCalled();
   });
 });
