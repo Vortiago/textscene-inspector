@@ -89,14 +89,14 @@ async function reviewInSessions(branch, code, groups) {
   );
 }
 
-const isLoggedIn =
+const isLogged =
   (log) =>
   ({ files }) =>
     unreviewedFiles(log, files).length === 0;
 
 /** A new round, and the end of the last one, would remove its saved answers unread. */
 function assertNoWaitingAnswer(branch, code, log) {
-  const waiting = waitingAnswers(branch, code.tree, isLoggedIn(log));
+  const waiting = waitingAnswers(branch, code.tree, isLogged(log));
   if (waiting.length === 0) return;
   throw new Error(
     `expected no answer that waits for \`pnpm review:local --answers\`, found ${waiting.join(', ')}: ` +
@@ -134,6 +134,15 @@ function logAnswer(branch, code, session, group) {
   return undefined;
 }
 
+/** An error keeps the answer of its group for the next run, and leaves the other groups to log. */
+function nextStepOf(branch, code, session, group) {
+  try {
+    return logAnswer(branch, code, session, group);
+  } catch (error) {
+    return `Run \`pnpm review:local --answers\` again after you fix this: ${error.message}`;
+  }
+}
+
 /** Logs each group whose subagent answered. The log holds the groups done, so a new run skips them. */
 function logAnswers(branch) {
   const round = readRound(branch);
@@ -142,15 +151,15 @@ function logAnswers(branch) {
   }
   const log = readReviewLog(branch);
   const session = sessionOf(round.code);
-  const failed = round.groups
-    .filter((group) => !isLoggedIn(log)(group))
-    .filter((group) => {
-      const nextStep = logAnswer(branch, round.code, session, group);
-      if (nextStep) console.error(`\nFor ${groupPaths(group.files)}: ${nextStep}`);
-      return nextStep !== undefined;
-    });
-  if (failed.length > 0) process.exitCode = 1;
-  else removeRound(branch);
+  let isRoundDone = true;
+  for (const group of round.groups.filter((group) => !isLogged(log)(group))) {
+    const nextStep = nextStepOf(branch, round.code, session, group);
+    if (nextStep === undefined) continue;
+    console.error(`\nFor ${groupPaths(group.files)}: ${nextStep}`);
+    isRoundDone = false;
+  }
+  if (isRoundDone) removeRound(branch);
+  else process.exitCode = 1;
 }
 
 const { values } = parseArgs({
@@ -194,7 +203,7 @@ if (values.answers) {
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
   if (open.length === 0) {
-    // A plain run, as with another --base, leaves a round whose answers wait for --answers.
+    // Only --prompts ends a round: a plain run leaves its answers for --answers.
     if (values.prompts) removeRound(branch);
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {

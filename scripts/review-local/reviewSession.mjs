@@ -101,7 +101,7 @@ function skillArguments({ base, head, files }) {
   return [
     `high --include-nits --max-findings all ${base}...${head}`,
     '',
-    'Review only these diffs. Other sessions review the other files of the change:',
+    'Review only these diffs. Other reviews read the other files of the change:',
     '',
     ...files.map((file) => `- \`${diffOf(file)}\`${isFix(file) ? ', a fix' : ''}`),
     '',
