@@ -218,6 +218,14 @@ describe('surfaceDrawHooks — repeats', () => {
     expect([repeat.sorting!(), repeat.nodeMatrixWorld!(pose), pose.elements[14]]).toEqual([sorting, true, 3]);
   });
 
+  it('tells the pose measure each surface the instance draws', () => {
+    const drawnSurfaces = [new THREE.Mesh(), new THREE.Mesh()];
+
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, drawnSurfaces }).drawnSurfaces!()).toBe(
+      drawnSurfaces
+    );
+  });
+
   it("gives the depth sort Godot's defaults for an instance with no range", () => {
     expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).sorting!()).toEqual({ offset: 0, usesAabbCenter: true });
   });

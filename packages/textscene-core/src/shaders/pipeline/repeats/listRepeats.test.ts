@@ -60,6 +60,20 @@ function sortedList(
 }
 
 describe('installListRepeats', () => {
+  it("sorts items that three unshifts, which have no camera and so no key, in three's own order", () => {
+    const list = rendererWithLists().renderLists.get(new THREE.Scene(), 0);
+    const material = new THREE.MeshBasicMaterial({ transparent: true });
+    const [near, far] = [instanceAt(0, material), instanceAt(1, material)];
+    list.init();
+    list.unshift(far, GEOMETRY, material, 0, 2, null);
+    list.unshift(near, GEOMETRY, material, 0, 1, null);
+    const readsKeys = (a: TransparentDraw, b: TransparentDraw) =>
+      a.transparentKey!.depth - b.transparentKey!.depth;
+    list.sort(null as never, readsKeys as never, false);
+
+    expect(list.transparent.map(({ object }) => object)).toEqual([far, near]);
+  });
+
   it('repeats in the lists three makes on a context restore', () => {
     const renderer = rendererWithLists();
     renderer.renderLists = new (WebGLRenderLists as unknown as new () => THREE.WebGLRenderLists)();

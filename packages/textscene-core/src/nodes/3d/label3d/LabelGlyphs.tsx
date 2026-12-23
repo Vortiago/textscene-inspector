@@ -22,14 +22,14 @@ import { useLabel3DFont } from './useLabel3DFont';
 import { useLayoutDirectionEnv } from '../../../r3f/contexts/useLayoutDirectionEnv';
 import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
-import { LABEL_3D_FILL_SURFACE, LABEL_3D_OUTLINE_SURFACE } from '../../../godot/scene/label3d';
+import { LABEL_3D_SURFACES } from '../../../godot/scene/label3d';
 import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
 import { albedoValues } from '../../../r3f/materials/albedoValues';
 import { useGlyphMaterialProperties } from './glyphMaterial';
 
-const OUTLINE_SURFACE: readonly number[] = [LABEL_3D_OUTLINE_SURFACE];
-const FILL_SURFACE: readonly number[] = [LABEL_3D_FILL_SURFACE];
+const OUTLINE_SURFACE: readonly number[] = [LABEL_3D_SURFACES.outline];
+const FILL_SURFACE: readonly number[] = [LABEL_3D_SURFACES.fill];
 
 export interface LabelGlyphsProps {
   /** The label's node group, whose parent places it for the scene cull. */

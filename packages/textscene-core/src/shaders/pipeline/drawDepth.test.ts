@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { perObject } from '@textscene/utils/perObject';
 import { skinnedCubeAt } from '../spatial/skinnedCube.testkit';
 import { drawSortDepth, measurePosedInstances, writeInstancePose, POSE_SCOPE } from './drawDepth';
@@ -41,6 +41,14 @@ function skinnedAt(z: number, instance: RepeatInstance): THREE.SkinnedMesh {
   return mesh;
 }
 
+/** The skinned primitives of one glTF mesh, one at each of `depths`, whose instance box is at 3. */
+function skinnedPrimitivesAt(...depths: number[]): THREE.SkinnedMesh[] {
+  const primitives: THREE.SkinnedMesh[] = [];
+  const instance = instanceBoxAt(-3, { drawnSurfaces: () => primitives });
+  primitives.push(...depths.map((depth) => skinnedAt(-depth, instance)));
+  return primitives;
+}
+
 /** One hook for each instance, as an instance's draws share its hooks. */
 const hooksOf = perObject((instance: RepeatInstance): THREE.Object3D['onBeforeRender'] => {
   const hook = () => {};
@@ -78,20 +86,21 @@ describe('drawSortDepth', () => {
   });
 
   it('measures a skinned instance over its skinned surfaces that the lists leave out', () => {
-    const instance = instanceBoxAt(-3);
-    const near = skinnedAt(-8, instance);
-    new THREE.Group().add(near, skinnedAt(-12, instance));
+    const [near] = skinnedPrimitivesAt(8, 12) as [THREE.SkinnedMesh];
     measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
 
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
   });
 
-  it('measures a skinned instance without the skinned surfaces of another instance beside it', () => {
+  it('reads no draw beside a skinned instance, so many siblings cost no pass over each other', () => {
     const mesh = skinnedAt(-10, instanceBoxAt(-3));
-    new THREE.Group().add(mesh, skinnedAt(-40, instanceBoxAt(-3)));
+    const sibling = new THREE.Object3D();
+    const readHook = vi.fn(() => () => {});
+    Object.defineProperty(sibling, 'onBeforeRender', { get: readHook });
+    new THREE.Group().add(mesh, sibling);
     measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
 
-    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(10);
+    expect(readHook).not.toHaveBeenCalled();
   });
 
   it('measures a skinned instance over the surfaces three does not skin, at their rest box', () => {
@@ -124,11 +133,10 @@ describe('drawSortDepth', () => {
   });
 
   it('measures a skinned instance over all its surfaces from the link of one of them', () => {
-    const instance = instanceBoxAt(-3);
-    const near = skinnedAt(-8, instance);
-    const link = skinnedAt(-8, instance);
+    const [near] = skinnedPrimitivesAt(8, 12) as [THREE.SkinnedMesh];
+    const link = skinnedCubeAt(-8);
+    link.onBeforeRender = near.onBeforeRender;
     near.add(link);
-    new THREE.Group().add(near, skinnedAt(-12, instance));
     measurePosedInstances({ opaque: [{ object: link }], transparent: [], transmissive: [] });
 
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
@@ -155,9 +163,7 @@ describe('drawSortDepth', () => {
   });
 
   it('keeps the pose its render measured through a render nested inside a draw', () => {
-    const instance = instanceBoxAt(-3);
-    const near = skinnedAt(-8, instance);
-    new THREE.Group().add(near, skinnedAt(-12, instance));
+    const [near] = skinnedPrimitivesAt(8, 12) as [THREE.SkinnedMesh];
     measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
     POSE_SCOPE.leaveDraw();
     measurePosedInstances({ opaque: [], transparent: [], transmissive: [] });
@@ -209,9 +215,7 @@ describe('writeInstancePose', () => {
   const centreZ = (box: THREE.Box3) => box.getCenter(new THREE.Vector3()).z;
 
   it('writes the pose this render measured over every skinned surface of the instance', () => {
-    const instance = instanceBoxAt(-3);
-    const near = skinnedAt(-8, instance);
-    new THREE.Group().add(near, skinnedAt(-12, instance));
+    const [near] = skinnedPrimitivesAt(8, 12) as [THREE.SkinnedMesh];
     measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
     const box = new THREE.Box3();
     writeInstancePose(near, box);
@@ -224,9 +228,7 @@ describe('writeInstancePose', () => {
   });
 
   it("writes the draw's own pose where this render did not measure its instance", () => {
-    const instance = instanceBoxAt(-3);
-    const near = skinnedAt(-8, instance);
-    new THREE.Group().add(near, skinnedAt(-12, instance));
+    const [near] = skinnedPrimitivesAt(8, 12) as [THREE.SkinnedMesh];
     measurePosedInstances({ opaque: [], transparent: [], transmissive: [] });
     const box = new THREE.Box3();
     writeInstancePose(near, box);

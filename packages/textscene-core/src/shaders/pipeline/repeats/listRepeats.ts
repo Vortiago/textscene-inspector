@@ -105,7 +105,8 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
       leaveUnrepeated(list.opaque);
       leaveUnrepeated(list.transparent);
     }
-    sort(opaqueSort, transparentSort);
+    // An item three unshifts brings no camera, so no key: three's own order sorts such a list.
+    sort(opaqueSort, camera ? transparentSort : undefined);
     state.repeated.reset();
     mergeRepeats(list.opaque, state.repeated);
     mergeRepeats(list.transparent, state.repeated);

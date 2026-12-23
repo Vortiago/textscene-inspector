@@ -1,9 +1,3 @@
-/**
- * A rendered object's place in the 2D canvas, read as three reads it:
- * `reversePainterSortStable` (`three/src/renderers/webgl/WebGLRenderLists.js`)
- * sorts by `groupOrder`, then `renderOrder`, then view z descending, then id.
- * Every 2D canvas material skips depth writes, so this comparator decides what covers what.
- */
 import * as THREE from 'three';
 import { isMesh } from './threeNarrow';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../canvasPaintOrder';
@@ -17,12 +11,7 @@ export function nearestGroupOrder(object: THREE.Object3D): number {
   return 0;
 }
 
-/**
- * The key `reversePainterSortStable` (`WebGLRenderLists.js`) sorts by, smallest first:
- * `groupOrder` of the nearest `Group` (r187 `WebGLRenderer.js:1881-1883`), `renderOrder`,
- * and negated world z, since the ortho camera looks down -Z from z=1000. No 2D
- * material writes depth. The tests assert the order of the keys, not their encoding.
- */
+/** The alpha order's key, smallest first. The 2D camera looks down -Z, so depth falls as z rises. */
 export function paintKey(object: THREE.Object3D): [number, number, number] {
   const world = new THREE.Vector3();
   object.getWorldPosition(world);

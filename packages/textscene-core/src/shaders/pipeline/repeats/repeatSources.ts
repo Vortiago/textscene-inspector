@@ -13,6 +13,8 @@ export interface RepeatInstance {
   worldBox(target: THREE.Box3): void;
   /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
   boundPose?(target: THREE.Box3): void;
+  /** The objects that each draw a surface of the instance. None where one object draws them all. */
+  drawnSurfaces?(): readonly THREE.Object3D[] | undefined;
   /** The instance's `sorting_offset` and `sorting_use_aabb_center`. Left out, Godot's defaults. */
   sorting?(): InstanceSorting;
   /** Writes the node's world transform. False, or left out, where the drawn object's pose is the node's. */

@@ -20,6 +20,7 @@ import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { drawPlaceOf, godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
+import { repeatInstanceOf } from '../../../shaders/pipeline/repeats/repeatSources';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -302,6 +303,13 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
 
     const draws = second.getObjectsByProperty('isMesh', true);
     expect(draws.map((draw) => godotSurfaceIndexOf(draw, null))).toEqual([1, 1]);
+  });
+
+  it('names each primitive of a road of two as a drawn surface of their one instance', async () => {
+    const road = roadOf(await ReactThreeTestRenderer.create(townStack(twoPrimitiveRoadLoader(), {})));
+
+    const surfaces = repeatInstanceOf(road.children[1]!)?.drawnSurfaces?.();
+    expect(surfaces?.map(({ name }) => name)).toEqual(['road_1', 'road_2']);
   });
 
   it('keeps the overlay on its own draws when the override of a road of two primitives changes', async () => {

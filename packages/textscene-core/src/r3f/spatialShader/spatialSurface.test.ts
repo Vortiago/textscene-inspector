@@ -222,11 +222,12 @@ describe('surfaceAtlasInputs', () => {
   });
 
   it('bounds a skinned draw by the pose of every skinned surface of its instance', () => {
-    const [drawn, sibling] = [posedMesh(), posedMesh()];
+    const drawnSurfaces: THREE.Object3D[] = [];
+    const [drawn, sibling] = [posedMesh({ drawnSurfaces: () => drawnSurfaces }), posedMesh()];
     sibling.onBeforeRender = drawn.onBeforeRender;
     sibling.skeleton.bones[0]!.matrixWorld.makeTranslation(-7, 0, 0);
     sibling.skeleton.update();
-    new THREE.Group().add(drawn, sibling);
+    drawnSurfaces.push(drawn, sibling);
     measurePosedInstances({ opaque: [{ object: drawn }], transparent: [], transmissive: [] });
     const box = surfaceAtlasInputs.bounds(drawn)!;
 

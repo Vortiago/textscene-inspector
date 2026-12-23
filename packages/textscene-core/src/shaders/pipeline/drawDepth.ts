@@ -101,23 +101,20 @@ function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[], m
     const posed = measure.posedBoxOf(instance);
     if (posed.render === measure.render) continue;
     posed.render = measure.render;
-    writeSurfacesPose(object, posed.box);
+    writeSurfacesPose(instance, object, posed.box);
   }
 }
 
 /**
- * Writes the union of the boxes of every draw `drawn` shares its hooks with, listed or not.
+ * Writes the union of the boxes of every draw of `instance`, which draws `drawn`, listed or not.
  * @perFrame
  */
-function writeSurfacesPose(drawn: THREE.Object3D, target: THREE.Box3): void {
+function writeSurfacesPose(instance: RepeatInstance, drawn: THREE.Object3D, target: THREE.Box3): void {
   target.makeEmpty();
-  const surface = baseSurfaceOf(drawn);
-  // An instance's surfaces are siblings: a glTF mesh's primitives, or a MeshInstance3D's one body.
-  const surfaces = surface.parent?.children;
-  if (!surfaces) return unionDraws(surface, target);
-  for (let index = 0; index < surfaces.length; index++) {
-    if (surfaces[index]!.onBeforeRender === drawn.onBeforeRender) unionDraws(surfaces[index]!, target);
-  }
+  // The instance names its surfaces: a search among siblings costs their square in a large glTF file.
+  const surfaces = instance.drawnSurfaces?.();
+  if (!surfaces) return unionDraws(baseSurfaceOf(drawn), target);
+  for (let index = 0; index < surfaces.length; index++) unionDraws(surfaces[index]!, target);
 }
 
 /**
