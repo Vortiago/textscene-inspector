@@ -546,6 +546,7 @@ function drawMesh(spec) {
       volumetricFog: volumetricFog?.volume,
       drawsDirectionalSoftShadows,
       directionalLights: withShadows(lights, casting),
+      holdsReflectionProbes: false,
       pairedLights,
     });
   }

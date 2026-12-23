@@ -4,19 +4,22 @@
  * the text in the bundled default font.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ResourceLoader } from '../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import type { ViewWork } from '../../resources/viewWork';
-import { useSceneProbes } from './useSceneProbes';
+import { sceneHoldsReflectionProbes, useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import type { ProbeFrame } from './sceneProbes';
 
 const updates = vi.hoisted(() => [] as number[]);
 const frames = vi.hoisted(() => [] as ProbeFrame[]);
+/** Whether the mocked probes hold a probe. A test that needs one sets it, and `afterEach` clears it. */
+const probes = vi.hoisted(() => ({ areHeld: false }));
 
 vi.mock('./sceneProbes', () => ({
   SceneProbes: class {
@@ -28,6 +31,9 @@ vi.mock('./sceneProbes', () => ({
     hasUncapturedProbe(): boolean {
       return false;
     }
+    holdsProbes(): boolean {
+      return probes.areHeld;
+    }
     dispose(): void {}
   },
 }));
@@ -36,6 +42,14 @@ function Holder() {
   useSceneProbes();
   return null;
 }
+
+// A cold import of the probe bake and the node shaders outlasts the 1 s of `vi.waitFor` on a busy CPU.
+beforeAll(async () => {
+  await Promise.all([
+    import('../../shaders/sky/radiance/skyLayers.js'),
+    import('../../shaders/nodesHandler.js'),
+  ]);
+});
 
 /** A holder in a view of its own, after its probe bake and nodes handler have loaded. */
 async function readyHolder() {
@@ -67,6 +81,7 @@ async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () =>
 const ends: Array<() => void> = [];
 afterEach(() => {
   ends.splice(0).forEach((end) => end());
+  probes.areHeld = false;
 });
 
 describe('useSceneProbes', () => {
@@ -105,5 +120,31 @@ describe('useSceneProbes in a SubViewport', () => {
     await renderer.unmount();
 
     expect(frames.at(-1)?.viewport).toBe(own);
+  });
+});
+
+describe('sceneHoldsReflectionProbes', () => {
+  /** Whether the scene of a mounted holder holds probes, read before the holder unmounts. */
+  async function heldByMountedHolder(): Promise<boolean> {
+    const renderer = await ReactThreeTestRenderer.create(<Holder />);
+    try {
+      return sceneHoldsReflectionProbes(renderer.scene.instance as THREE.Scene);
+    } finally {
+      await renderer.unmount();
+    }
+  }
+
+  it('holds the probes of the holder that holds the scene', async () => {
+    probes.areHeld = true;
+
+    expect(await heldByMountedHolder()).toBe(true);
+  });
+
+  it('holds no probe while the holder of the scene holds none', async () => {
+    expect(await heldByMountedHolder()).toBe(false);
+  });
+
+  it('holds no probe in a scene no holder holds (edge case)', () => {
+    expect(sceneHoldsReflectionProbes(new THREE.Scene())).toBe(false);
   });
 });

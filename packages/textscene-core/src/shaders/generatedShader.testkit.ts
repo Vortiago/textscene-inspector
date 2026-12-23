@@ -45,7 +45,7 @@ function unstartedRenderer(): WebGPURenderer {
 }
 
 /** The program three builds for `material` on `renderer`'s backend, with no GL context. */
-function builtProgram(material: THREE.Material, renderer = unstartedRenderer()): ProgramBuilder {
+export function builtProgram(material: THREE.Material, renderer = unstartedRenderer()): ProgramBuilder {
   const backend = renderer.backend as unknown as UnstartedBackend;
   const builder = backend.createNodeBuilder(new THREE.Mesh(new THREE.PlaneGeometry(), material), renderer);
   builder.scene = new THREE.Scene();

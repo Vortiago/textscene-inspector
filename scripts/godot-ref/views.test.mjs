@@ -3,7 +3,8 @@ import { PNG } from 'pngjs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { diffViews } from './views.mjs';
+import { fakeView, freshAfterReset, freshAt } from '../visual/freshFrame/freshFrame.testkit.mjs';
+import { checkLiveAgainstFresh, diffViews, VIEW_SIZES } from './views.mjs';
 
 const TARGET = { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' };
 
@@ -210,5 +211,30 @@ describe('diffViews', () => {
   it('refuses a scene whose mode Godot did not report', async () => {
     const { rows } = await diffStubbed({ mode: null });
     expect(rows.at(-1).failed).toMatch(/--views needs a 2D or 3D scene/);
+  });
+});
+
+describe('checkLiveAgainstFresh', () => {
+  it('captures both fresh frames before the live view opens', async () => {
+    const steps = [];
+    const fresh = {
+      afterReset: async () => steps.push('fresh after reset'),
+      at: async (size) => steps.push(`fresh at ${size.width}x${size.height}`),
+    };
+    const openLive = async () => {
+      steps.push('live view');
+      throw new Error('stop at the live view');
+    };
+    await expect(checkLiveAgainstFresh(fresh, openLive)).rejects.toThrow('stop at the live view');
+    const [size] = VIEW_SIZES;
+    expect(steps).toEqual(['fresh after reset', `fresh at ${size.width}x${size.height}`, 'live view']);
+  });
+
+  it('checks the move against the fresh frame after a reset and the resize against the one at its size', async () => {
+    const fresh = { afterReset: freshAfterReset, at: freshAt };
+
+    const checks = await checkLiveAgainstFresh(fresh, async () => ({ ...fakeView(), close: async () => {} }));
+
+    expect(checks.map(({ changedPixels }) => changedPixels)).toEqual([0, 0, 0]);
   });
 });

@@ -101,6 +101,17 @@ describe('BoundNodeMaterial', () => {
     expect([clone.source, clone.onTranslatorFault]).toEqual([SOURCE, material.onTranslatorFault]);
   });
 
+  it('keeps its texture unit refit in a clone, which reads the same specialisations', () => {
+    const material = materialOf([]);
+    material.onOverTextureUnits = () => true;
+
+    expect(material.clone().onOverTextureUnits).toBe(material.onOverTextureUnits);
+  });
+
+  it('has no texture unit refit until its owner gives one (edge case)', () => {
+    expect(materialOf([]).onOverTextureUnits).toBeNull();
+  });
+
   it('hands a fault to its hook', () => {
     const material = materialOf([]);
     const faults: TranslatorFault[] = [];

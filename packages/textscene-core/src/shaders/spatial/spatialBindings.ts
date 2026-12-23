@@ -39,6 +39,7 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
+import { dropNextFeatures, dropsToRestore, fittedRenderOf } from './textureUnitFit.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
   bindPositionalShadowAtlas,
@@ -86,6 +87,8 @@ export interface SpatialScene {
   readonly decals?: ShownDecals;
   /** Whether the scene holds a decal, shown in this render or not. */
   readonly holdsDecals?: boolean;
+  /** Whether the scene holds a visible reflection probe, shown in this render or not. */
+  readonly holdsReflectionProbes?: boolean;
   /** The sRGB decal atlas with the light projector filter, for a render whose lights project a texture. */
   readonly lightProjectorAtlas?: THREE.Texture;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
@@ -342,6 +345,14 @@ export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialS
   spatial.bindings.write(spatial, scene);
 }
 
+// Names, not values: JSON of a texture in the render would hold its whole image.
+function fieldsOf(render: unknown): string {
+  if (typeof render !== 'object' || render === null) return String(render);
+  let fields = '';
+  for (const field in render) fields += fields ? `, ${field}` : field;
+  return fields ? `the fields ${fields}` : 'an object with no enumerable fields';
+}
+
 /**
  * Writes the specialisations of `spatial`, which pick the colour pass's program.
  * @perFrame
@@ -349,10 +360,13 @@ export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialS
 export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
   if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
-    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
+    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${fieldsOf(render)}`);
   }
   if (!Array.isArray(render.directionalLights)) {
-    throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
+    throw new Error(`expected a render with directionalLights, got ${fieldsOf(render)}`);
+  }
+  if (typeof render.holdsReflectionProbes !== 'boolean') {
+    throw new Error(`expected a render with holdsReflectionProbes, got ${fieldsOf(render)}`);
   }
   spatial.bindings.specialise?.(spatial, render);
 }
@@ -388,9 +402,42 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
  * @perFrame
  */
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
-  writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
-  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
-  specialiseAreaLights(spatial.specialisations, render.drawsAreaLights === true);
+  const fitted = fittedRenderOf(spatial, render);
+  writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, fitted);
+  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, fitted);
+  specialiseAreaLights(spatial.specialisations, fitted.drawsAreaLights === true);
+}
+
+/**
+ * Specialises `spatial` without scene features until `rebuild` counts at most `limit`. False if none fits.
+ * @notPerFrame only a program past the limit fits, once for each build
+ */
+export function fitForward(
+  spatial: TranspiledSpatial,
+  samplers: number,
+  limit: number,
+  rebuild: () => number
+): boolean {
+  const restoreDrops = dropsToRestore(spatial);
+  for (let built = samplers; built > limit; built = rebuild()) {
+    const render = dropNextFeatures(spatial, built, limit);
+    if (render) specialiseForward(spatial, render);
+    else return failFit(spatial, restoreDrops(), rebuild);
+  }
+  return true;
+}
+
+// A separate-specular program shares the colour program's drops, so a failed fit of it keeps none of them.
+function failFit(
+  spatial: TranspiledSpatial,
+  restored: SpecialisedRender | null,
+  rebuild: () => number
+): false {
+  const { version } = spatial.material;
+  if (restored) specialiseForward(spatial, restored);
+  // three caches the last build under the key of the first (r187 `WebGLRenderer.js:2222-2275`).
+  if (spatial.material.version !== version) rebuild();
+  return false;
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
