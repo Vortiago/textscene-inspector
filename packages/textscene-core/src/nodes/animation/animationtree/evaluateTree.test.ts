@@ -589,6 +589,19 @@ describe('evaluateTree — the clips it reaches', () => {
     ]);
   });
 
+  it('cancels a clip whose equal time scales multiply in another order', () => {
+    const scaled = (...names: string[]): AnimNode =>
+      names.reduceRight<AnimNode>((input, name) => ({ kind: 'timescale', name, input }), leaf('left'));
+    const sub2: AnimNode = {
+      kind: 'sub2',
+      name: 'less',
+      base: scaled('a', 'b', 'c'),
+      subtracted: scaled('c', 'b', 'a'),
+    };
+    const parameters = { 'less/sub_amount': '1', 'a/scale': '0.1', 'b/scale': '0.2', 'c/scale': '0.3' };
+    expect(evaluateTree(sub2, parameters).program).toEqual([]);
+  });
+
   it('gives a clip the time scale that has the most weight in total', () => {
     const twice: AnimNode = { kind: 'timescale', name: 'twice', input: leaf('left') };
     const shared: AnimNode = { kind: 'add2', name: 'inner', base: leaf('left'), add: twice };

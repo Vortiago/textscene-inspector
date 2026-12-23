@@ -104,11 +104,35 @@ describe('droppedNestedWriteReport', () => {
 
   it('starts an element that a lower outer count cuts with an empty array again', () => {
     const sized = { setting_count: '2', 'settings/1/joint_count': '2' };
-    const regrown = overlayPropertyWrites(overlayPropertyWrites(sized, { setting_count: '1' }), {
-      setting_count: '2',
-      'settings/1/joints/0/amount': '1',
-    });
-    expect(messages(regrown)).toEqual([expect.stringContaining('joint(s) 1/0 (setting/joint) stand past')]);
+    const cut = overlayPropertyWrites(sized, { setting_count: '1' });
+    const regrown = { setting_count: '2', 'settings/1/joints/0/amount': '1', 'settings/1/joint_count': '1' };
+    expect(messages(overlayPropertyWrites(cut, regrown))).toEqual([
+      expect.stringContaining('joint(s) 1/0 (setting/joint) stand above the joint_count'),
+    ]);
+  });
+
+  it('leaves a write that only a cut count makes room for to the report on the outer array', () => {
+    const sized = { setting_count: '2', 'settings/1/joint_count': '2' };
+    const cut = overlayPropertyWrites(sized, { setting_count: '1' });
+    const regrown = { setting_count: '2', 'settings/1/joints/0/amount': '1' };
+    expect(messages(overlayPropertyWrites(cut, regrown))).toEqual([]);
+  });
+
+  it('names a write that a lower count cuts before a higher one', () => {
+    const sized = { setting_count: '1', 'settings/0/joint_count': '3', 'settings/0/joints/2/amount': '1' };
+    const cut = overlayPropertyWrites(sized, { 'settings/0/joint_count': '1' });
+    expect(messages(overlayPropertyWrites(cut, { 'settings/0/joint_count': '3' }))).toEqual([
+      'BoneTwistDisperser3D joint(s) 0/2 (setting/joint) stand above a lower joint_count. That line cuts ' +
+        'the end of their array, so these settings/<i>/joints/<j>/… values are dropped on load.',
+    ]);
+  });
+
+  it('names a write past the length where a negative count replaces one that Godot drops', () => {
+    const early = { 'settings/0/joint_count': '3', setting_count: '1' };
+    const below = { 'settings/0/joint_count': '-1', 'settings/0/joints/0/amount': '1' };
+    expect(messages(overlayPropertyWrites(early, below))).toEqual([
+      expect.stringContaining('joint(s) 0/0 (setting/joint) stand past'),
+    ]);
   });
 
   it('keeps the elements over a later negative outer count, as the setter does', () => {

@@ -39,8 +39,8 @@ export interface NestedArray {
 /** Each write as `<element>/<index>` in the text of its key, with the pair Godot stores. */
 type NestedWrites = Map<string, readonly [number, number]>;
 
-/** Why the array holds no such write: past its last count, above the count it needs, or emptied. */
-type NestedFault = 'past' | 'early' | 'emptied';
+/** Why the array holds no such write: past its last count, above the count it needs, cut, or emptied. */
+type NestedFault = 'past' | 'early' | 'cut' | 'emptied';
 
 interface NestedWrite {
   readonly text: string;
@@ -61,10 +61,10 @@ class ReplayedArray {
   private readonly slots = new Map<string, number>();
 
   resize(count: number): void {
-    if (count < 0) return;
-    for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'early';
-    this.lastCount = count;
     this.droppedCount = 0;
+    if (count < 0) return;
+    for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'cut';
+    this.lastCount = count;
     this.length = count;
   }
 
@@ -132,6 +132,7 @@ function droppedNestedWrites(
   const dropped: Record<NestedFault, NestedWrites> = {
     past: new Map(),
     early: new Map(),
+    cut: new Map(),
     emptied: new Map(),
   };
   for (const [index, writes] of elements) {
@@ -144,7 +145,7 @@ function droppedNestedWrites(
   return dropped;
 }
 
-/** @canonical The diagnostics for the writes an array inside a counted family drops: past its count, above it, or emptied */
+/** @canonical The diagnostics for the writes an array inside a counted family drops: past its count, above it, cut, or emptied */
 export function droppedNestedWriteReport(
   node: RawNode,
   nested: NestedArray,
@@ -161,10 +162,11 @@ export function droppedNestedWriteReport(
       `${reason}, so these ${family.prefix}<i>/${segment}/<j>/… values are dropped on load.`;
     return [armDiagnostic(faultArm, node, message)];
   };
-  const { past, early, emptied } = droppedNestedWrites(elements, nested);
+  const { past, early, cut, emptied } = droppedNestedWrites(elements, nested);
   return [
     ...report(past, `past their own ${countLeaf}`, refusal),
     ...report(early, `above the ${countLeaf} that sizes their array`, refusal),
+    ...report(cut, `above a lower ${countLeaf}`, 'That line cuts the end of their array'),
     ...(emptying
       ? report(
           emptied,

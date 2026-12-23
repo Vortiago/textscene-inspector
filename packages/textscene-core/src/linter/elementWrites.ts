@@ -11,14 +11,14 @@ export interface ElementWrite {
   readonly elementText: string;
   /** The key after the index. */
   readonly path: string;
-  /** Whether Godot takes the write. It drops one where the element does not exist yet. */
+  /** Whether the element keeps the write: not where it does not exist yet, is cut later, or refuses it. */
   readonly lands: boolean;
 }
 
 /** The writes below each element, in file order. */
 export type ElementWrites = ReadonlyMap<number, readonly ElementWrite[]>;
 
-/** @canonical The writes below each element that a counted family ends with, none from before a cut of the element */
+/** @canonical The writes below each element that a counted family ends with */
 export function elementWrites(
   properties: Readonly<Record<string, string>>,
   family: CountedFamily
@@ -28,12 +28,11 @@ export function elementWrites(
   let length = 0;
   for (const [key, value] of propertyWrites(properties)) {
     if (key === family.countKey.key) {
-      const count = ruleInt(value);
-      // The validator of the count reports it, and no rule knows the length it leaves.
-      if (count === null) return new Map();
+      // The validator reports a count that no rule can read, so each element exists until the next count.
+      const count = ruleInt(value) ?? Infinity;
       // bone_twist_disperser_3d.cpp:650, ik_modifier_3d.h:98, spring_bone_simulator_3d.cpp:841
       if (count < 0) continue;
-      if (count < length) cutElements(elements, count);
+      if (count < length) dropWritesFrom(elements, count);
       length = count;
       continue;
     }
@@ -44,10 +43,16 @@ export function elementWrites(
     elements.set(element, writes);
     writes.push({ key, value, elementText, path, lands: element < length });
   }
-  cutElements(elements, length);
-  return elements;
+  if (length === Infinity) return new Map();
+  return new Map([...elements].filter(([element]) => element < length));
 }
 
-function cutElements(elements: Map<number, ElementWrite[]>, length: number): void {
-  for (const element of elements.keys()) if (element >= length) elements.delete(element);
+function dropWritesFrom(elements: Map<number, ElementWrite[]>, count: number): void {
+  for (const [element, writes] of elements) {
+    if (element < count) continue;
+    elements.set(
+      element,
+      writes.map((write) => ({ ...write, lands: false }))
+    );
+  }
 }

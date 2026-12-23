@@ -41,7 +41,8 @@ Strict parsing format-checks these `AnimationTree` properties, plus 13 inherited
 
 - **Approximated** Blend weights are per clip, not per bone, so a filtered `AnimationNodeBlend2` moves the whole skeleton.
 - **Approximated** An `AnimationNodeAnimation` plays its clip forward at the length and the `loop_mode` of the clip, whatever its `play_mode` and its custom timeline.
-- **Approximated** An `AnimationNodeAdd2` or an `AnimationNodeAdd3` draws the weighted average of its inputs, where Godot adds them while `deterministic` is on.
+- **Approximated** An `AnimationNodeAdd2`, an `AnimationNodeAdd3` or an `AnimationNodeSub2` below 0 draws the weighted average of its inputs, where Godot adds them while `deterministic` is on.
+- **Approximated** An `AnimationNodeBlend2` or an `AnimationNodeBlend3` outside its range draws at most the pose of one input, where Godot goes past that pose.
 - **Approximated** A track whose clips weigh less than 1 in total blends toward its authored value, which Godot leaves out of the blend.
 - **Approximated** A weight below 0 of a clip at one time scale, as in an `AnimationNodeSub2`, is left out, where Godot subtracts it.
 - **Approximated** A clip that the tree reaches at two time scales plays at the one with the most weight.

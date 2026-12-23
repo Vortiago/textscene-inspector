@@ -11,13 +11,13 @@ import { propertyWrites } from './overridePropertyWrites.js';
 type Write = readonly [key: string, value: string];
 
 /**
- * `keptBelow` is the smallest length from the write's line on: a later, lower count cuts the element.
+ * `length` is the one at the write's line, and `keptBelow` the smallest from there on: a lower count cuts.
  * @canonical Visit each write beside a count property, and give the length its array ends with
  */
 export function visitCountedWrites(
   properties: Record<string, string>,
   countKey: string,
-  visit: (key: string, value: string, keptBelow: number) => void,
+  visit: (key: string, value: string, keptBelow: number, length: number) => void,
   after: (countText: string, length: number) => number = lengthAfter
 ): number {
   const runs: { length: number; writes: Write[] }[] = [{ length: 0, writes: [] }];
@@ -27,8 +27,8 @@ export function visitCountedWrites(
     else run.writes.push([key, value]);
   }
   const keptBelow = smallestFromEachOn(runs.map(({ length }) => length));
-  runs.forEach(({ writes }, index) => {
-    for (const [key, value] of writes) visit(key, value, keptBelow[index]!);
+  runs.forEach(({ writes, length }, index) => {
+    for (const [key, value] of writes) visit(key, value, keptBelow[index]!, length);
   });
   return runs.at(-1)!.length;
 }

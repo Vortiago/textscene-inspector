@@ -33,10 +33,10 @@ describe('elementWrites', () => {
     });
   });
 
-  it('forgets the writes of an element that a lower count cuts', () => {
+  it('marks the writes of an element that a lower count cuts', () => {
     const sized = { setting_count: '2', 'settings/1/a': '1' };
     const regrown = { setting_count: '2', 'settings/1/b': '2' };
-    expect(lines(sized, { setting_count: '1' }, regrown)).toEqual({ 1: ['b=2'] });
+    expect(lines(sized, { setting_count: '1' }, regrown)).toEqual({ 1: ['!a=1', 'b=2'] });
   });
 
   it('leaves out an element past the last count and a negative one', () => {
@@ -49,7 +49,12 @@ describe('elementWrites', () => {
     });
   });
 
-  it('gives nothing where a rule cannot read a count', () => {
+  it('gives nothing where a rule cannot read the last count', () => {
     expect(lines({ setting_count: '1', 'settings/0/a': '1' }, { setting_count: 'many' })).toEqual({});
+  });
+
+  it('cuts from the next count that a rule can read', () => {
+    const unread = { setting_count: 'many', 'settings/0/a': '1', 'settings/4/a': '1' };
+    expect(lines(unread, { setting_count: '1' })).toEqual({ 0: ['a=1'] });
   });
 });

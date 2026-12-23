@@ -203,7 +203,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
         ruleName: 'springbonesimulator3d-joint-config-ignored',
         severity: 'error',
-        contains: ['setting(s) 0 tune', 'no individual_config = true above them'],
+        contains: ['setting(s) 0 tune', 'on lines where individual_config is false'],
       });
     });
 
@@ -267,7 +267,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
         {
           ruleName: 'springbonesimulator3d-collision-list-ignored',
           severity: 'error',
-          contains: ['spring_bone_simulator_3d.cpp:1150-1152'],
+          contains: ['spring_bone_simulator_3d.cpp:1150, :1181'],
         }
       );
     });
@@ -297,7 +297,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
         ruleName: 'springbonesimulator3d-collision-list-ignored',
         severity: 'error',
-        contains: ['setting(s) 0 carry', 'no enable_all_child_collisions = false above it'],
+        contains: ['setting(s) 0 carry', 'on lines where enable_all_child_collisions is true'],
       });
     });
 
@@ -443,7 +443,7 @@ describe('SpringBoneSimulator3D key tails', () => {
           [key]: key.includes('count') ? 1 : 'NodePath("Sphere")',
         })
       ),
-      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: ['1150-1152'] }
+      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: [':1150, :1181'] }
     );
   });
 
@@ -648,13 +648,10 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
   });
 
   it('leaves a collision above a count that the mode drops to the report on the mode', () => {
-    const properties = {
-      ...LISTED,
-      'settings/0/collisions/0': 'NodePath("A")',
-      'settings/0/enable_all_child_collisions/x': true,
-      'settings/0/collision_count': 1,
-    };
-    expect(nestedErrors(properties)).toEqual([]);
+    const content = simulator('all false', 'path A', 'all true', 'count 1');
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual([
+      'springbonesimulator3d-collision-list-ignored',
+    ]);
   });
 
   it.each([

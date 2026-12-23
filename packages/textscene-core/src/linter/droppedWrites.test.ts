@@ -69,14 +69,25 @@ describe('droppedWriteMessages', () => {
       ['bind_count', '1'],
     ] as const;
     expect(messages(written(...cut, ['bind_count', '3']))).toEqual([
-      expect.stringContaining('index(es) 2 stand above bind_count'),
+      'Skin bind index(es) 2 stand above a lower bind_count. That line cuts the end of the array, ' +
+        'so these bind/<i>/… values are dropped on load.',
     ]);
   });
 
-  it('is empty where one of the lengths is not for a rule to judge', () => {
-    const properties = written(['bind_count', '"six"'], ['bind_count', '1'], ['bind/4/name', '&"c"']);
-    const after = (count: string) => (count === '1' ? 1 : null);
-    expect(droppedWriteMessages(BINDS, properties, { key: 'bind_count', after })).toEqual([]);
+  describe('a length that no rule can read', () => {
+    const readable = (count: string) => (count === '1' ? 1 : null);
+    const messagesOf = (...writes: (readonly [key: string, value: string])[]) =>
+      droppedWriteMessages(BINDS, written(...writes), { key: 'bind_count', after: readable });
+
+    it('takes each write below it', () => {
+      expect(messagesOf(['bind_count', '"six"'], ['bind/4/name', '&"c"'])).toEqual([]);
+    });
+
+    it('holds until the next length', () => {
+      expect(messagesOf(['bind_count', '"six"'], ['bind_count', '1'], ['bind/4/name', '&"c"'])).toEqual([
+        expect.stringContaining('index(es) 4 fall outside the length 1'),
+      ]);
+    });
   });
 });
 

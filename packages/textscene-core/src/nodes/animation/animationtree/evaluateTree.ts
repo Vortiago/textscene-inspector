@@ -206,7 +206,8 @@ function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
 function playedShares(reached: readonly ClipWeight[]): ClipWeight[] {
   const shares = new Map<string, ClipWeight>();
   for (const path of reached) {
-    const place = `${path.timeScale} ${path.clip}`;
+    // The order of the factors moves the last digits of a product of scales.
+    const place = `${path.timeScale.toPrecision(12)} ${path.clip}`;
     const weight = (shares.get(place)?.weight ?? 0) + path.weight;
     shares.set(place, { ...path, weight });
   }

@@ -64,7 +64,7 @@ describe('countedElements', () => {
 describe('visitCountedWrites', () => {
   const visits = (properties: Record<string, string>) => {
     const seen: [string, string, number][] = [];
-    visitCountedWrites(properties, 'count', (...visit) => seen.push(visit));
+    visitCountedWrites(properties, 'count', (key, value, keptBelow) => seen.push([key, value, keptBelow]));
     return seen;
   };
 
@@ -85,6 +85,17 @@ describe('visitCountedWrites', () => {
       ['a', '1', 1],
       ['b', '2', 1],
       ['c', '3', 2],
+    ]);
+  });
+
+  it('gives the length at the line of each write', () => {
+    const seen: [string, number][] = [];
+    const properties = overlayPropertyWrites({ a: '1', count: '3', b: '2' }, { count: '1', c: '3' });
+    visitCountedWrites(properties, 'count', (key, _value, _keptBelow, length) => seen.push([key, length]));
+    expect(seen).toEqual([
+      ['a', 0],
+      ['b', 3],
+      ['c', 1],
     ]);
   });
 
