@@ -62,7 +62,7 @@ import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
 import { placedPropertiesOf } from './placedProperty.js';
-import { followSceneSettings, UNREAD_SETTINGS, type SceneSettings } from './sceneSettings.js';
+import { followSceneSettings, type SceneSettings } from './sceneSettings.js';
 
 const loadDefaults = memoisedImport(() => import('./instanceUniforms/declaredDefault.js'));
 
@@ -357,7 +357,7 @@ function sceneRuntimeOf(scene: Scene): SceneRuntime {
   const fileWalk = createSceneFileWalk(loader, notifyFiles);
   const failingOf = lastFailingReads();
   const bus = loader.fileEventBus;
-  let read: SceneSettings = { ...UNREAD_SETTINGS, isReading: bus !== null };
+  let read: SceneSettings = { settings: null, gameFiles: null, isReading: bus !== null };
   /** Written only by `files`. A write moves the graph on each drag frame, so equal reads keep the input. */
   let walked: { graph: SceneGraph | null; read: SceneSettings; key: string; input: WalkInput } | null = null;
   let project: ProjectTreeSettings = projectTreeSettings(null);

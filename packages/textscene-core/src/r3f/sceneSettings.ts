@@ -18,8 +18,6 @@ export interface SceneSettings {
   readonly isReading: boolean;
 }
 
-export const UNREAD_SETTINGS: SceneSettings = { settings: null, gameFiles: null, isReading: true };
-
 /** Undefined while the read runs. */
 type Read<T> = T | null | undefined;
 

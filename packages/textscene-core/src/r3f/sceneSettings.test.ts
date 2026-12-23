@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { FileEventBus } from '../resources/FileEventBus';
 import { openScene } from '../scene/openScene';
 import { runningGamesOf } from './runningGames';
-import { followSceneSettings, UNREAD_SETTINGS, type SceneSettings } from './sceneSettings';
+import { followSceneSettings, type SceneSettings } from './sceneSettings';
 
 const PROJECT = 'res://project.godot';
 const OVERRIDE = 'res://override.cfg';
@@ -20,7 +20,7 @@ function follow(files: Record<string, string>, runningGames = 0) {
   const games = runningGamesOf(scene);
   games.set(runningGames);
   const bus = new FileEventBus(provider);
-  const landed: SceneSettings[] = [UNREAD_SETTINGS];
+  const landed: SceneSettings[] = [];
   const stop = followSceneSettings(scene, bus, (settings) => landed.push(settings));
   const lands = (value: string | null) =>
     vi.waitFor(() =>

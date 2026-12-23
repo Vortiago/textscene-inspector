@@ -6,6 +6,7 @@ import { withParseWarnings } from '../parser/parseWarnings.js';
 import { projectSetting } from '../parser/projectSetting.js';
 import {
   parseSettingsFile,
+  settingsOfWrites,
   warnOfRefusedSettings,
   type ProjectSettings,
   type SettingsFile,
@@ -30,8 +31,8 @@ export async function readProjectSettings(files: SettingsFiles): Promise<Project
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
   const { writes } = sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile);
-  if (writes.length === 0) return null;
-  const settings = storedSettings(writes);
+  const settings = settingsOfWrites(writes);
+  if (!settings) return null;
   logger.info(`[ProjectSettings] Loaded ${Object.keys(settings).length} settings from ${PROJECT_FILE_PATH}`);
   return settings;
 }

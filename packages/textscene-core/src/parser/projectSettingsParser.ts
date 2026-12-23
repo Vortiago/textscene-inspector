@@ -129,6 +129,11 @@ export function parseSettingsFile(content: string): SettingsFile {
 export function parseProjectSettings(content: string): ProjectSettings | null {
   const { writes, refusal } = parseSettingsFile(content);
   if (refusal) warnOfRefusedSettings(PROJECT_FILE_PATH, refusal);
+  return settingsOfWrites(writes);
+}
+
+/** @canonical The settings a project file's writes leave, or null for no writes */
+export function settingsOfWrites(writes: readonly SettingWrite[]): ProjectSettings | null {
   return writes.length === 0 ? null : storedSettings(writes);
 }
 

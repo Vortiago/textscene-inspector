@@ -22,6 +22,7 @@ import {
   enabledEditorPlugins,
   parseProjectSettings,
   parseSettingsFile,
+  settingsOfWrites,
   warnOfRefusedSettings,
   type ProjectSettings,
   projectExtensionListPath,
@@ -275,6 +276,31 @@ describe('parseSettingsFile', () => {
 
   it('writes nothing for an empty file', () => {
     expect(parseSettingsFile('')).toEqual({ writes: [] });
+  });
+});
+
+describe('settingsOfWrites', () => {
+  it('is null for no writes, as for a project with no settings', () => {
+    expect(settingsOfWrites([])).toBeNull();
+  });
+
+  it('holds the last value of a name written twice', () => {
+    expect(
+      settingsOfWrites([
+        ['t/a', '1'],
+        ['t/b', '2'],
+        ['t/a', '3'],
+      ])
+    ).toEqual({ 't/a': '3', 't/b': '2' });
+  });
+
+  it('is empty, not null, where the last write erases the one setting', () => {
+    expect(
+      settingsOfWrites([
+        ['t/a', '1'],
+        ['t/a', null],
+      ])
+    ).toEqual({});
   });
 });
 
