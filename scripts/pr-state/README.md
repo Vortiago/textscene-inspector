@@ -143,7 +143,7 @@ subagents of your own session:
    Each subagent saves its answer beside its prompt.
 3. When every subagent has ended, run `pnpm review:local --answers`. It logs each group whose answer reads,
    and removes each answer that it refuses.
-4. If a group failed, start a new subagent for its prompt.
+4. If a group failed, do the step that `--answers` prints for it.
 5. If you did step 4, go back to step 3.
 
 The `local-review` agent has the model and the effort of the GitHub review, and its prompt holds the

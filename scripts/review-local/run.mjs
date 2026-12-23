@@ -135,11 +135,11 @@ function logAnswer(branch, code, session, group) {
 }
 
 /** An error keeps the answer of its group for the next run, and leaves the other groups to log. */
-function nextStepOf(branch, code, session, group) {
+function tryLogAnswer(branch, code, session, group) {
   try {
     return logAnswer(branch, code, session, group);
   } catch (error) {
-    return `Run \`pnpm review:local --answers\` again after you fix this: ${error.message}`;
+    return `Its answer waits for the next \`pnpm review:local --answers\`: ${error.message}`;
   }
 }
 
@@ -153,7 +153,7 @@ function logAnswers(branch) {
   const session = sessionOf(round.code);
   let isRoundDone = true;
   for (const group of round.groups.filter((group) => !isLogged(log)(group))) {
-    const nextStep = nextStepOf(branch, round.code, session, group);
+    const nextStep = tryLogAnswer(branch, round.code, session, group);
     if (nextStep === undefined) continue;
     console.error(`\nFor ${groupPaths(group.files)}: ${nextStep}`);
     isRoundDone = false;
@@ -203,7 +203,7 @@ if (values.answers) {
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
   if (open.length === 0) {
-    // Only --prompts ends a round: a plain run leaves its answers for --answers.
+    // A plain run leaves the round alone, so its answers still wait for --answers.
     if (values.prompts) removeRound(branch);
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {
