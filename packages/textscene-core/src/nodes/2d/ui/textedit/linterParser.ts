@@ -80,7 +80,7 @@ validatorRegistry.registerAll('TextEdit', {
   // VScrollBar's Range::set_value, and Range::_calc_value clamps `p_val < shared->min` unless
   // `allow_lesser` (scene/gui/range.cpp:196). TextEdit keeps the defaults (min=0.0,
   // allow_lesser=false, scene/gui/range.h:40,46), so no lesser value is ever saved.
-  scroll_vertical: v.float('scroll_vertical', { width: 'float64', min: 0, enforced: 'range.cpp:196' }),
+  scroll_vertical: v.float('scroll_vertical', { min: 0, enforced: 'range.cpp:196' }),
   // text_edit.cpp:7572: TextEdit::set_h_scroll clamps p_scroll < 0 to 0
   // in-place (text_edit.cpp:6477-6479), so a saved scene never carries a
   // negative value.

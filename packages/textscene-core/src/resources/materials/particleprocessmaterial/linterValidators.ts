@@ -22,7 +22,6 @@ const SOURCE = 'particle_process_material.cpp';
 validatorRegistry.registerAll('ParticleProcessMaterial', {
   // :2207 "0,1,0.01". set_lifetime_randomness:1865 is bare.
   lifetime_randomness: v.float('lifetime_randomness', {
-    width: 'float64',
     min: 0,
     max: 1,
     hinted: `${SOURCE}:2207`,
@@ -203,7 +202,6 @@ validatorRegistry.registerAll('ParticleProcessMaterial', {
   }),
   // :2313 "0.01,100,0.01,suffix:Hz". set_sub_emitter_frequency:1963 is bare.
   sub_emitter_frequency: v.float('sub_emitter_frequency', {
-    width: 'float64',
     min: 0.01,
     max: 100,
     hinted: `${SOURCE}:2313`,

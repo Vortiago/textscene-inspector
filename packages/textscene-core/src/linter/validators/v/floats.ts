@@ -27,37 +27,39 @@ import type { FloatWidth } from '../../../godot/variant/floatWidth.js';
  */
 export const RADIAN_ROUNDTRIP_EPSILON = 0.0001;
 
+/** Compares at float32 until {@link PropertyValidator.atWidth} asks for the width of a `double` setter. */
+function atEachWidth(build: (floatWidth: FloatWidth) => PropertyValidator): PropertyValidator {
+  const validator = build('float32');
+  validator.atWidth = build;
+  return validator;
+}
+
 export const floatCombinators = {
   /** Float in a range. Either bound is optional. */
   float(name: string, opts: FloatOpts = {}): PropertyValidator {
-    return maybeNan(
-      name,
-      opts,
-      maybeFinite(
-        name,
+    return atEachWidth((floatWidth) => {
+      const range = ground(
+        accepts(
+          createNumericRangeValidator({
+            propertyName: name,
+            min: opts.min ?? null,
+            max: opts.max ?? null,
+            floatWidth,
+            enforcedMin: opts.enforcedMin,
+            enforcedMax: opts.enforcedMax,
+            message: opts.message,
+            errorCodeFormat: formatCode(name),
+            errorCodeValue: valueCode(name),
+            minSeverity: endSeverity(opts, 'min'),
+            maxSeverity: endSeverity(opts, 'max'),
+          }),
+          numericRange('float', opts.min, opts.max, opts)
+        ),
         opts,
-        ground(
-          accepts(
-            createNumericRangeValidator({
-              propertyName: name,
-              min: opts.min ?? null,
-              max: opts.max ?? null,
-              floatWidth: opts.width,
-              enforcedMin: opts.enforcedMin,
-              enforcedMax: opts.enforcedMax,
-              message: opts.message,
-              errorCodeFormat: formatCode(name),
-              errorCodeValue: valueCode(name),
-              minSeverity: endSeverity(opts, 'min'),
-              maxSeverity: endSeverity(opts, 'max'),
-            }),
-            numericRange('float', opts.min, opts.max, opts)
-          ),
-          opts,
-          { min: opts.min, max: opts.max, enforcedMin: opts.enforcedMin, enforcedMax: opts.enforcedMax }
-        )
-      )
-    );
+        { min: opts.min, max: opts.max, enforcedMin: opts.enforcedMin, enforcedMax: opts.enforcedMax }
+      );
+      return maybeNan(name, opts, floatWidth, maybeFinite(name, opts, floatWidth, range));
+    });
   },
 
   /**
@@ -69,35 +71,34 @@ export const floatCombinators = {
    * @param opts - the hint's degree extents; omit `minDeg` for a one-sided
    *   range such as `"0,180,…"`.
    */
-  radians(
-    name: string,
-    opts: { minDeg?: number; maxDeg: number; width?: FloatWidth } & Grounding
-  ): PropertyValidator {
+  radians(name: string, opts: { minDeg?: number; maxDeg: number } & Grounding): PropertyValidator {
     const max = degToRad(opts.maxDeg) + RADIAN_ROUNDTRIP_EPSILON;
     const min = opts.minDeg === undefined ? 0 : degToRad(opts.minDeg) - RADIAN_ROUNDTRIP_EPSILON;
     const lowDeg = opts.minDeg ?? 0;
-    return ground(
-      accepts(
-        createNumericRangeValidator({
-          propertyName: name,
-          min,
-          max,
-          floatWidth: opts.width,
-          message: `Property '${name}' must be between ${min.toFixed(4)} and ${max.toFixed(4)} radians (${lowDeg} to ${opts.maxDeg} degrees)`,
-          errorCodeFormat: formatCode(name),
-          errorCodeValue: valueCode(name),
-          minSeverity: endSeverity(opts, 'min'),
-          maxSeverity: endSeverity(opts, 'max'),
-        }),
-        `radians, ${lowDeg}° to ${opts.maxDeg}°`
-      ),
-      opts,
-      { min, max }
+    return atEachWidth((floatWidth) =>
+      ground(
+        accepts(
+          createNumericRangeValidator({
+            propertyName: name,
+            min,
+            max,
+            floatWidth,
+            message: `Property '${name}' must be between ${min.toFixed(4)} and ${max.toFixed(4)} radians (${lowDeg} to ${opts.maxDeg} degrees)`,
+            errorCodeFormat: formatCode(name),
+            errorCodeValue: valueCode(name),
+            minSeverity: endSeverity(opts, 'min'),
+            maxSeverity: endSeverity(opts, 'max'),
+          }),
+          `radians, ${lowDeg}° to ${opts.maxDeg}°`
+        ),
+        opts,
+        { min, max }
+      )
     );
   },
 
   /** `float` with a floor of 0. */
-  nonNegativeFloat(name: string, opts: FiniteGrounding & { width?: FloatWidth } = {}): PropertyValidator {
+  nonNegativeFloat(name: string, opts: FiniteGrounding = {}): PropertyValidator {
     return floatCombinators.float(name, { ...opts, min: 0 });
   },
 
@@ -106,31 +107,29 @@ export const floatCombinators = {
    * setter end at 0, never `Number.MIN_VALUE` in the `min` slot. Pass the hint's
    * own floor as `min`, and the band between the two warns.
    */
-  positiveFloat(
-    name: string,
-    message?: string,
-    opts: Grounding & { min?: number; width?: FloatWidth } = {}
-  ): PropertyValidator {
+  positiveFloat(name: string, message?: string, opts: Grounding & { min?: number } = {}): PropertyValidator {
     const enforcedMin = { at: 0, exclusive: true };
     // The setter's end merged into `opts`, so `endSeverity` derives the tier
     // here the same way it does for every other combinator.
     const grounded = { ...opts, enforcedMin };
-    return ground(
-      accepts(
-        createNumericRangeValidator({
-          propertyName: name,
-          min: opts.min ?? null,
-          floatWidth: opts.width,
-          enforcedMin,
-          enforcedMessage: message ?? `Property '${name}' must be greater than 0`,
-          errorCodeFormat: formatCode(name),
-          errorCodeValue: valueCode(name),
-          minSeverity: endSeverity(grounded, 'min'),
-        }),
-        numericRange('float', opts.min, undefined, { enforcedMin })
-      ),
-      grounded,
-      { min: opts.min, enforcedMin }
+    return atEachWidth((floatWidth) =>
+      ground(
+        accepts(
+          createNumericRangeValidator({
+            propertyName: name,
+            min: opts.min ?? null,
+            floatWidth,
+            enforcedMin,
+            enforcedMessage: message ?? `Property '${name}' must be greater than 0`,
+            errorCodeFormat: formatCode(name),
+            errorCodeValue: valueCode(name),
+            minSeverity: endSeverity(grounded, 'min'),
+          }),
+          numericRange('float', opts.min, undefined, { enforcedMin })
+        ),
+        grounded,
+        { min: opts.min, enforcedMin }
+      )
     );
   },
 };

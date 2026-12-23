@@ -39,7 +39,6 @@ validatorRegistry.registerAll('HTTPRequest', {
   // ERR_FAIL_COND(p_timeout < 0), matching the hint's floor exactly, so the
   // floor is an error rather than a warning.
   timeout: v.float('timeout', {
-    width: 'float64',
     min: 0,
     enforced: 'http_request.cpp:616',
     hinted: 'http_request.cpp:675',

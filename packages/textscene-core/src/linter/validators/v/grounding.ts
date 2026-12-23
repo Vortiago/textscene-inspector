@@ -51,9 +51,6 @@ export interface FiniteGrounding extends Grounding {
   nan?: string;
 }
 
-/** What the literal guards read: the setter's guards, and the width that turns `1e39` into `inf`. */
-type LiteralGuards = FiniteGrounding & { width?: FloatWidth };
-
 /** The citation covering one end of a bound, if the grounding names it. */
 function citeFor(g: string | { min?: string; max?: string } | undefined, end: 'min' | 'max') {
   if (g === undefined) return undefined;
@@ -161,20 +158,24 @@ function withNanGuard(
   return withLiteralGuard(validator, name, cite, width, Number.isNaN, 'must not be NaN');
 }
 
-/** Apply `withFiniteGuard` only when the caller named a guard. */
+/** Apply `withFiniteGuard` only when the caller named a guard. At float32, `1e39` is an `inf`. */
 export function maybeFinite(
   name: string,
-  opts: LiteralGuards,
+  opts: FiniteGrounding,
+  width: FloatWidth,
   validator: PropertyValidator
 ): PropertyValidator {
-  return opts.finite ? withFiniteGuard(validator, name, opts.finite, opts.width ?? 'float32') : validator;
+  return opts.finite ? withFiniteGuard(validator, name, opts.finite, width) : validator;
 }
 
 /** Apply `withNanGuard` only when the caller named the narrower guard alone. */
-export function maybeNan(name: string, opts: LiteralGuards, validator: PropertyValidator): PropertyValidator {
-  return opts.nan && !opts.finite
-    ? withNanGuard(validator, name, opts.nan, opts.width ?? 'float32')
-    : validator;
+export function maybeNan(
+  name: string,
+  opts: FiniteGrounding,
+  width: FloatWidth,
+  validator: PropertyValidator
+): PropertyValidator {
+  return opts.nan && !opts.finite ? withNanGuard(validator, name, opts.nan, width) : validator;
 }
 
 /**

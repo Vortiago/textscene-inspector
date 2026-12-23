@@ -3,6 +3,7 @@
  * writes one, while only the linter touches the registry, so the type has its
  * own file. `ValidatorRegistry.ts` re-exports it.
  */
+import type { FloatWidth } from '../godot/variant/floatWidth.js';
 import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { ParseError } from './types.js';
 
@@ -62,6 +63,9 @@ export type PropertyValidator = ((key: string, value: string, line: number) => P
    * is about the slot, while `grounding` is about a bound per property.
    */
   intSlot?: { cite: string; width: IntWidth };
+
+  /** A scalar float validator's own copy at another width. `ValidatorRegistry` asks for the slot's width. */
+  atWidth?: (width: FloatWidth) => PropertyValidator;
 
   /**
    * The severity each bounded end reports. `grounding.kind` is `enforced` when

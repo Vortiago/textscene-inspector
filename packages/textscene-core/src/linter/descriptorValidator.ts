@@ -6,7 +6,6 @@ import {
 import { parseHintEnum, parseHintFlags } from '../godot/classdb/enumHint.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { valueTypeOf } from '../godot/classdb/classProperty.js';
-import { propertyFloatWidth } from '../godot/classdb/propertyFloatWidth.js';
 import { propertyIntWidth } from '../godot/classdb/propertyIntWidth.js';
 import { parseRangeHint, type RangeHintBounds } from '../godot/classdb/rangeHint.js';
 import { typedCollectionPrefix } from '../godot/classdb/typedCollection.js';
@@ -161,8 +160,7 @@ function radianEnds(ends: Ends): Ends {
 }
 
 function floatValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const { name, declaredBy } = descriptor.property;
-  const width = propertyFloatWidth(declaredBy, name);
+  const { name } = descriptor.property;
   const range = rangeOf(descriptor.property);
   if (range?.radiansAsDegrees) {
     refuseFacts(descriptor, []);
@@ -170,19 +168,17 @@ function floatValidator(descriptor: PropertyDescriptor): PropertyValidator {
       return v.radians(name, {
         minDeg: range.min,
         maxDeg: range.max,
-        width,
         ...grounding(descriptor, range),
       });
     }
     const ends = radianEnds(range);
-    return v.float(name, { ...ends, width, ...grounding(descriptor, ends) });
+    return v.float(name, { ...ends, ...grounding(descriptor, ends) });
   }
   refuseFacts(descriptor, ['setter', 'message']);
   const { min, max } = range ?? {};
   return v.float(name, {
     min,
     max,
-    width,
     message: descriptor.facts?.message,
     ...grounding(descriptor, { min, max }),
   });

@@ -88,7 +88,6 @@ validatorRegistry.registerAll('AnimationPlayer', {
   // set_default_blend_time (animation_player.cpp:823) is a bare assignment, so
   // both ends are the hint's alone and warn.
   playback_default_blend_time: v.float('playback_default_blend_time', {
-    width: 'float64',
     min: 0,
     max: 4096,
     hinted: 'animation_player.cpp:1046',

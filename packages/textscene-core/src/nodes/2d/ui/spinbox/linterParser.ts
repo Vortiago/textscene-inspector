@@ -36,7 +36,7 @@ validatorRegistry.registerAll('SpinBox', {
   // spin_box.cpp:678: ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "custom_arrow_step",
   // PROPERTY_HINT_RANGE, "0,10000,0.0001,or_greater"), …). set_custom_arrow_step (:615-617) only
   // assigns, so the bound is hinted. `or_greater` opens the max end, and the min end (0) stays closed.
-  custom_arrow_step: v.float('custom_arrow_step', { width: 'float64', min: 0, hinted: 'spin_box.cpp:678' }),
+  custom_arrow_step: v.float('custom_arrow_step', { min: 0, hinted: 'spin_box.cpp:678' }),
   // spin_box.cpp:679: ADD_PROPERTY(PropertyInfo(Variant::BOOL,
   // "custom_arrow_round"), …). set_custom_arrow_round (:623-625) is a bare
   // assignment.

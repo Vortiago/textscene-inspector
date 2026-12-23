@@ -91,7 +91,6 @@ validatorRegistry.registerAll('LimitAngularVelocityModifier3D', {
   // radians, widened by the shared epsilon for a float32 zero that reloads a hair negative.
   // set_max_angular_velocity (:231-233) assigns with no clamp or is_finite guard: a warning.
   max_angular_velocity: v.float('max_angular_velocity', {
-    width: 'float64',
     // Not `v.radians`, which needs a `maxDeg` and would close the ceiling at 4 * PI, rejecting the
     // 20 rad/s the open-ended spinner produces. The epsilon is imported, so this floor and every
     // `v.radians` one move together.

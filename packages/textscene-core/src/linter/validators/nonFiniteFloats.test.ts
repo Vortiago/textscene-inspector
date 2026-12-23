@@ -130,7 +130,7 @@ describe('a property whose setter guards is_finite', () => {
     // in silence, so the guard passes by asking a smaller population.
     const inner = v.int('bits');
     inner.leaves = [v.float('leaf')];
-    const guarded = maybeFinite('bits', { finite: 'x.cpp:1' }, inner);
+    const guarded = maybeFinite('bits', { finite: 'x.cpp:1' }, 'float32', inner);
     expect(guarded.intSlot).toEqual(inner.intSlot);
     expect(guarded.leaves).toEqual(inner.leaves);
   });
@@ -335,7 +335,7 @@ describe('a property whose setter guards is_nan alone', () => {
   it('keeps the tags a registry sweep selects and recurses on', () => {
     const inner = v.int('bits');
     inner.leaves = [v.float('leaf')];
-    const wrapped = maybeNan('bits', { nan: 'x.cpp:1' }, inner);
+    const wrapped = maybeNan('bits', { nan: 'x.cpp:1' }, 'float32', inner);
     expect(wrapped.intSlot).toEqual(inner.intSlot);
     expect(wrapped.leaves).toEqual(inner.leaves);
   });

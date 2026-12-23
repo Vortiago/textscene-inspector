@@ -223,8 +223,9 @@ signature dictates the width. A `BitField<T>` keeps the bits of its enum (`varia
 `float` or a `real_t`, so Godot rounds the literal to float32 before the guard reads it. The
 validator rounds the literal and the bound alike: `-1e-46` stores 0, and a floor of 0 accepts it. A
 setter that takes a `double` keeps the literal, so the validator compares the double. ClassDB's
-`--dump-extension-api` tells the two apart, `doubleProperties.generated.ts` holds the double ones, and
-`floatWidths.guard.test.ts` holds each bounded validator to it. A guard that compares a float
+`--dump-extension-api` tells the two apart, and `doubleProperties.generated.ts` holds the double ones.
+`ValidatorRegistry` asks each float validator for the width of its slot, so no row states one.
+`floatWidths.guard.test.ts` finds a validator that has one width for every slot. A guard that compares a float
 with a double constant can refuse the constant itself: float32 stores `0.01` below the double, so
 `CSGPolygon3D.spin_degrees` refuses it (`csg_shape.cpp:2681`). Such an end is `exclusive`.
 

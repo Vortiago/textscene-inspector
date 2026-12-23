@@ -371,8 +371,8 @@ A key no hand **Validator** answers takes the check its descriptor implies (`lin
 _Avoid_: "property info", "schema".
 
 **Hand row** (`PropertyFacts`, registered with `registerPropertyFacts`):
-The part of a **Property descriptor** that states only what the engine source says and ClassDB cannot report: the setter's refusal with its `file:line`, the C++ integer width, a message, or the enum constant names.
-_Avoid_: a hand row that restates a hint, or one under a key a hand **Validator** answers, where nothing reads it.
+The part of a **Property descriptor** that states only what the engine source says and ClassDB cannot report: the setter's refusal with its `file:line`, a message, or the enum constant names.
+_Avoid_: a hand row that restates a hint or a C++ width, or one under a key a hand **Validator** answers, where nothing reads it.
 
 **Format-only validator**:
 A **Validator** marked `formatOnly`, which cites nothing because it refuses only unreadable text or a whole value of a type the slot does not convert.

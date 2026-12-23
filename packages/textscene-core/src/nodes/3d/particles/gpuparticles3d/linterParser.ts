@@ -27,7 +27,6 @@ validatorRegistry.registerAll('GPUParticles3D', {
   // gpu_particles_3d.cpp:82 refuses p_lifetime <= 0, below the hint's floor (:825,
   // "0.01,600.0,0.01,or_greater,exp,suffix:s"), so (0, 0.01) loads and only warns.
   lifetime: v.positiveFloat('lifetime', undefined, {
-    width: 'float64',
     min: 0.01,
     enforced: 'gpu_particles_3d.cpp:82',
     hinted: 'gpu_particles_3d.cpp:825',
@@ -35,11 +34,10 @@ validatorRegistry.registerAll('GPUParticles3D', {
   one_shot: v.boolean('one_shot'),
   // gpu_particles_3d.cpp:828 hints "0.00,10.0,0.01,or_greater,exp".
   // set_pre_process_time:124-127 is a bare assignment.
-  preprocess: v.nonNegativeFloat('preprocess', { width: 'float64', hinted: 'gpu_particles_3d.cpp:828' }),
+  preprocess: v.nonNegativeFloat('preprocess', { hinted: 'gpu_particles_3d.cpp:828' }),
   // gpu_particles_3d.cpp:829 hints "0,64,0.01", so 0 is legal and pauses particle time.
   // set_speed_scale:174-177 is a bare assignment.
   speed_scale: v.float('speed_scale', {
-    width: 'float64',
     min: 0,
     max: 64,
     hinted: 'gpu_particles_3d.cpp:829',
@@ -107,7 +105,6 @@ validatorRegistry.registerAll('GPUParticles3D', {
   // the hint's floor (:847, "0.01,10,0.01,or_greater,suffix:s"), so that band loads and
   // only warns.
   trail_lifetime: v.float('trail_lifetime', {
-    width: 'float64',
     enforcedMin: { at: 0.01 - CMP_EPSILON },
     min: 0.01,
     enforced: { min: 'gpu_particles_3d.cpp:248' },

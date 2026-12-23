@@ -29,7 +29,6 @@ validatorRegistry.registerAll('CPUParticles2D', {
   // ERR_FAIL_COND_MSGs at `<= 0`, below the hint's floor, so (0, 0.01) loads
   // into Godot and only warns.
   lifetime: v.positiveFloat('lifetime', undefined, {
-    width: 'float64',
     min: 0.01,
     enforced: 'cpu_particles_2d.cpp:86',
     hinted: 'cpu_particles_2d.cpp:1495',
@@ -37,12 +36,11 @@ validatorRegistry.registerAll('CPUParticles2D', {
   one_shot: v.boolean('one_shot'),
   // cpu_particles_2d.cpp:1497 hints "0.00,10.0,...,or_greater". set_pre_process_time
   // (cpu_particles_2d.cpp:94-96) assigns unconditionally.
-  preprocess: v.nonNegativeFloat('preprocess', { width: 'float64', hinted: 'cpu_particles_2d.cpp:1497' }),
+  preprocess: v.nonNegativeFloat('preprocess', { hinted: 'cpu_particles_2d.cpp:1497' }),
   // cpu_particles_2d.cpp:1498 hints "0,64,0.01", closed at both ends;
   // set_speed_scale (cpu_particles_2d.cpp:129-131) assigns unconditionally, so
   // both ends warn.
   speed_scale: v.float('speed_scale', {
-    width: 'float64',
     min: 0,
     max: 64,
     hinted: 'cpu_particles_2d.cpp:1498',
@@ -61,7 +59,6 @@ validatorRegistry.registerAll('CPUParticles2D', {
   // cpu_particles_2d.cpp:1503 hints "0,1,0.01" hard both ends;
   // set_lifetime_randomness (cpu_particles_2d.cpp:106-108) assigns unconditionally.
   lifetime_randomness: v.float('lifetime_randomness', {
-    width: 'float64',
     min: 0,
     max: 1,
     hinted: 'cpu_particles_2d.cpp:1503',

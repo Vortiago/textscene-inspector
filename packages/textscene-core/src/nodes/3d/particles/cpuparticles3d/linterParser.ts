@@ -31,7 +31,6 @@ validatorRegistry.registerAll('CPUParticles3D', {
   // cpu_particles_3d.cpp:1558: "0.01,600.0,0.01,or_greater,exp,suffix:s". set_lifetime (:92)
   // refuses p_lifetime <= 0, so a value in (0, 0.01) loads into Godot and only warns.
   lifetime: v.positiveFloat('lifetime', undefined, {
-    width: 'float64',
     min: 0.01,
     enforced: 'cpu_particles_3d.cpp:92',
     hinted: 'cpu_particles_3d.cpp:1558',
@@ -40,11 +39,10 @@ validatorRegistry.registerAll('CPUParticles3D', {
   one_shot: v.boolean('one_shot'),
   // cpu_particles_3d.cpp:1560: "0.00,10.0,0.01,or_greater,exp,suffix:s".
   // set_pre_process_time:100-103 is a bare assignment.
-  preprocess: v.nonNegativeFloat('preprocess', { width: 'float64', hinted: 'cpu_particles_3d.cpp:1560' }),
+  preprocess: v.nonNegativeFloat('preprocess', { hinted: 'cpu_particles_3d.cpp:1560' }),
 
   // cpu_particles_3d.cpp:1562: "0,64,0.01". set_speed_scale:126-128 is a bare assignment.
   speed_scale: v.float('speed_scale', {
-    width: 'float64',
     min: 0,
     max: 64,
     hinted: 'cpu_particles_3d.cpp:1562',
@@ -64,7 +62,6 @@ validatorRegistry.registerAll('CPUParticles3D', {
   seed: v.int('seed', { min: 0, max: 4294967295, hinted: 'cpu_particles_3d.cpp:1566' }),
   // cpu_particles_3d.cpp:1567: "0,1,0.01". set_lifetime_randomness:118-121 is bare.
   lifetime_randomness: v.float('lifetime_randomness', {
-    width: 'float64',
     min: 0,
     max: 1,
     hinted: 'cpu_particles_3d.cpp:1567',
