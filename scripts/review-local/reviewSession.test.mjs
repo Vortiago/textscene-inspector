@@ -137,6 +137,12 @@ describe('subagentPrompt', () => {
     expect(prompt).toContain('save that message, whole, in /round/1.answer.md with the Write tool');
   });
 
+  it('asks for the words of the skill on REVIEW.md in quotes, which the parse leaves out', () => {
+    expect(prompt).toContain('quote what the skill says of REVIEW.md');
+    const report = `The skill said "REVIEW.md wasn't followed", so I applied it myself.\n\n[]`;
+    expect(parseReview(report)).toEqual([]);
+  });
+
   it('asks for the words that the parse reads when the bar is missing', () => {
     expect(() => parseReview(`REVIEW.md wasn't followed: it is not in the clone.\n\n[]`)).toThrow();
     expect(prompt).toContain("write that REVIEW.md wasn't followed");

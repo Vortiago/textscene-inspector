@@ -132,7 +132,7 @@ const readsOnly = (answer) =>
 
 /** A copy of the message by the thread would cost its tokens, and could change a finding. */
 const saveTheAnswer = (answer) =>
-  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. Before you end, save that message, whole, in ${answer} with the Write tool.`;
+  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. If you name it, quote what the skill says of REVIEW.md. Before you end, save that message, whole, in ${answer} with the Write tool.`;
 
 /**
  * What the subagent of one group reads: the bar and how to apply it, then the arguments of the skill.
