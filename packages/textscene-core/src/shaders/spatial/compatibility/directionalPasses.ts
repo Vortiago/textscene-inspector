@@ -1,10 +1,11 @@
-import { RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS } from '../../../godot/rendering/rasterizerSceneGles3.js';
+import {
+  RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS,
+  softShadowFilterFlagOf,
+} from '../../../godot/rendering/rasterizerSceneGles3.js';
 import { dot, max, normalize, uint, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import {
-  DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE,
-  MAX_DIRECTIONAL_LIGHTS,
-} from '../../../godot/rendering/lights/directionalShadow.js';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
+import { DEFAULT_SHADOW_QUALITY_LEVEL } from '../../../godot/rendering/lights/softShadowKernel.js';
 import { BlendMode } from '../../../godot/rendering/materials/blendMode.js';
 import type { ProgramResources } from '../../template/emitTemplate.js';
 import type { Specialisation } from '../../template/specialisation.js';
@@ -14,6 +15,7 @@ import type { DirectionalLight, DirectionalShadow } from '../directionalLights.j
 import type { ColourPasses } from '../spatialTemplate.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { addedPassFogDefines } from './compatibilityFog.js';
+import { GODOT_SHADER_QUALITY, type SpecialisedRender } from '../packedSpecialisation.js';
 
 /** A pass after the first lights one sun and nothing else (`rasterizer_scene_gles3.cpp:3453-3460`). */
 const ADDED_PASS_DEFINES = [
@@ -35,11 +37,22 @@ export const sunSlotOf = (pass: number) => MAX_DIRECTIONAL_LIGHTS - 1 - pass;
 /** The specialisation that holds pass `pass`'s flags, 0 while the pass draws nothing. */
 const passName = (pass: number) => `directional_pass_${pass}`;
 
-/** Adds each sun pass's specialisation to `uniforms`, each off until a frame sets it. */
+/** The specialisation that holds the soft shadow filter flag every sun pass takes. */
+const SHADOW_FILTER = 'directional_shadow_filter';
+
+/** Adds each sun pass's specialisation to `uniforms`, each off until a frame sets it, and the filter's. */
 export function declareDirectionalPasses(uniforms: TemplateUniforms): void {
   for (let pass = 0; pass < MAX_DIRECTIONAL_LIGHTS; pass++)
     uniforms.specialisation(passName(pass), 'uint', 0);
+  uniforms.specialisation(SHADOW_FILTER, 'uint', softShadowFilterFlagOf(DEFAULT_SHADOW_QUALITY_LEVEL));
 }
+
+export const DIRECTIONAL_SHADOW_FILTER_SPECIALISATION: Binding<Pick<SpecialisedRender, 'quality'>> = {
+  uniform: SHADOW_FILTER,
+  godot: 'rasterizer_scene_gles3.cpp:3521-3525',
+  /** @perFrame */
+  value: ({ quality = GODOT_SHADER_QUALITY }) => softShadowFilterFlagOf(quality.directionalShadows.level),
+};
 
 /** Each pass's flags from the shadowed suns in pass order: a pass of no sun draws nothing. */
 const PASS_SPECIALISATIONS: readonly Binding<readonly DirectionalLight[]>[] = Array.from(
@@ -83,11 +96,13 @@ function splitFlagOf({ splitEnds }: DirectionalShadow): number {
 const flagsOfPass = (specialisations: ReadonlyMap<string, Specialisation>, pass: number) =>
   Number(specialisations.get(passName(pass))?.value ?? 0);
 
-function flagDefines(flags: number): string {
+/** The defines of a pass that draws: its own flags and the suns' filter. */
+function passDefines(specialisations: ReadonlyMap<string, Specialisation>, flags: number): string {
+  const filtered = flags | Number(specialisations.get(SHADOW_FILTER)?.value ?? 0);
   const set = Object.keys(RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS).filter(
-    (name) => (flags & RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS[name]!) !== 0
+    (name) => (filtered & RASTERIZER_SCENE_GLES3_DIRECTIONAL_PASS_FLAGS[name]!) !== 0
   );
-  return DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE + set.map((name) => `#define ${name}\n`).join('');
+  return set.map((name) => `#define ${name}\n`).join('');
 }
 
 /** The first pass's defines over the base pass's. An unshaded shader takes no light pass (`:3175`). */
@@ -96,7 +111,7 @@ export function firstPassDefines(
   isUnshaded: boolean
 ): string {
   const flags = flagsOfPass(specialisations, 0);
-  return isUnshaded || flags === 0 ? '' : flagDefines(flags);
+  return isUnshaded || flags === 0 ? '' : passDefines(specialisations, flags);
 }
 
 /** How the draw takes an added pass's colour so its blend matches Godot's base pass plus the added one. */
@@ -148,7 +163,8 @@ function addedPassColours({ stages, resources }: ColourPasses): Vec4[] {
   for (let pass = 1; pass < MAX_DIRECTIONAL_LIGHTS; pass++) {
     const flags = flagsOfPass(specialisations, pass);
     if (flags === 0) break;
-    const defines = ADDED_PASS_DEFINES + addedPassFogDefines(specialisations) + flagDefines(flags);
+    const defines =
+      ADDED_PASS_DEFINES + addedPassFogDefines(specialisations) + passDefines(specialisations, flags);
     colours.push(stages.fragment(defines, addedPassInputs(pass, resources)) as unknown as Vec4);
   }
   return colours;

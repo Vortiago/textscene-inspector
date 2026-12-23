@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHADOW_QUALITY, vogelDisk } from './softShadowKernel';
+import { DEFAULT_SHADOW_QUALITY, SHADOW_QUALITIES, vogelDisk } from './softShadowKernel';
 
 const SOFT_LOW_SHADOW_SAMPLES = DEFAULT_SHADOW_QUALITY.softShadowSamples;
+
+describe('SHADOW_QUALITIES', () => {
+  it('holds each row at its own `RS::ShadowQuality`', () => {
+    expect(SHADOW_QUALITIES.map(({ level }) => level)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+});
 
 describe('vogelDisk', () => {
   it('places Soft Low’s four taps at Godot’s radii and golden-angle steps', () => {

@@ -1199,8 +1199,8 @@ describe('projectShadowSettings', () => {
   it('gives a 4096 atlas and Soft Low for both qualities with no project (rendering_server.cpp:3704-3710)', () => {
     expect(projectShadowSettings(null)).toEqual({
       directionalSize: 4096,
-      directionalQuality: { softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
-      positionalQuality: { softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
+      directionalQuality: { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
+      positionalQuality: { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
     });
   });
 
@@ -1218,12 +1218,12 @@ describe('projectShadowSettings', () => {
   });
 
   it.each([
-    [0, { softShadowSamples: 0, penumbraShadowSamples: 4, radius: 1 }],
-    [1, { softShadowSamples: 1, penumbraShadowSamples: 4, radius: 1.5 }],
-    [2, { softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 }],
-    [3, { softShadowSamples: 8, penumbraShadowSamples: 12, radius: 2 }],
-    [4, { softShadowSamples: 16, penumbraShadowSamples: 24, radius: 3 }],
-    [5, { softShadowSamples: 32, penumbraShadowSamples: 32, radius: 4 }],
+    [0, { level: 0, softShadowSamples: 0, penumbraShadowSamples: 4, radius: 1 }],
+    [1, { level: 1, softShadowSamples: 1, penumbraShadowSamples: 4, radius: 1.5 }],
+    [2, { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 }],
+    [3, { level: 3, softShadowSamples: 8, penumbraShadowSamples: 12, radius: 2 }],
+    [4, { level: 4, softShadowSamples: 16, penumbraShadowSamples: 24, radius: 3 }],
+    [5, { level: 5, softShadowSamples: 32, penumbraShadowSamples: 32, radius: 4 }],
   ])('reads directional quality %i (renderer_scene_render_rd.cpp:1194-1228)', (quality, row) => {
     expect(projectShadowSettings({ [DIRECTIONAL]: String(quality) }).directionalQuality).toEqual(row);
   });

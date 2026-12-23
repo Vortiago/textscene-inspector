@@ -15,7 +15,7 @@ import {
   type PositionalShadowProperties,
 } from './positional/godotShadowDeclaration.js';
 import { omniShadowBias, spotShadowBias, type SpotBiasProperties } from './shadowBias.js';
-import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
+import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isSpotLight } from './isLight.js';
 
 /** `shadow_opacity`, which every Light3D carries. */
@@ -23,17 +23,14 @@ interface ShadowOpacity {
   readonly shadow_opacity?: number;
 }
 
-/** Declares a DirectionalLight3D's shadow on `sun`, for `fitGodotShadows` to fit. */
+/** Declares a DirectionalLight3D's shadow on `sun` at `quality`, for `fitGodotShadows` to fit. */
 export function declareSunShadow(
   sun: THREE.DirectionalLight,
   properties: DirectionalShadowProperties & ShadowOpacity,
-  renderingMethod: RenderingMethod = 'forward_plus'
+  renderingMethod: RenderingMethod = 'forward_plus',
+  quality: ShadowQuality = DEFAULT_SHADOW_QUALITY
 ): void {
-  const declaration = directionalShadowDeclaration(
-    properties,
-    renderingMethod,
-    DEFAULT_SHADOW_QUALITY.radius
-  );
+  const declaration = directionalShadowDeclaration(properties, renderingMethod, quality.radius);
   Object.assign(sun.userData, directionalShadowUserData(declaration));
   // A mode with no split casts nothing, as Godot sets up no shadow map for it.
   sun.castShadow = declaration.sharesAtlas && declaration.splitCount > 0;
@@ -47,15 +44,15 @@ interface LightReach {
   readonly spot_angle?: number;
 }
 
-/** Declares an OmniLight3D's or SpotLight3D's shadow on `light`, with the reach and cone it covers. */
+/** Declares an omni or spot light's shadow on `light` at `quality`, with the reach and cone it covers. */
 export function declarePositionalShadow(
   light: THREE.PointLight | THREE.SpotLight,
   properties: PositionalShadowProperties &
     SpotBiasProperties &
     ShadowOpacity &
-    LightReach & { readonly shadow_enabled: boolean }
+    LightReach & { readonly shadow_enabled: boolean },
+  { radius }: ShadowQuality = DEFAULT_SHADOW_QUALITY
 ): void {
-  const { radius } = DEFAULT_SHADOW_QUALITY;
   const isSpot = isSpotLight(light);
   light.distance = lightBufferRange(
     (isSpot ? properties.spot_range : properties.omni_range) ?? LIGHT_3D_DEFAULTS.range
