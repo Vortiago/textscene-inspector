@@ -135,9 +135,6 @@ const projectFrames = perObject((step: LiveStep): LiveStep => {
   const children = glbPoseNodes(glb, step.node.children, step.node.rawProperties);
   const node = {
     ...step.node,
-    // The projected root represents the imported Node3D, including for an untyped instance.
-    glbHost: undefined,
-    type: 'Node3D',
     properties: {
       ...step.node.properties,
       transform: step.node.properties.transform ?? objectLocalTransform3D(glb),

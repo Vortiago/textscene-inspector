@@ -10,6 +10,7 @@ import type { TscnExternalResource, TscnScene } from '../parser/types';
 import { rootScope, type LiveTreeContext } from './liveSceneTree';
 import { contextOver, stepOver } from './liveSceneTree.testkit';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
+import { synthesiseGLBScene } from '../resources/glbRoot';
 // The Instance root merge parses a sub-scene root with the Node parser when its type has none.
 import '../nodes/node/index';
 
@@ -31,9 +32,7 @@ const kid: TscnScene = {
 
 const instance = main.nodes[0]!;
 
-const model = makeNode('Model', 'GLBSceneRoot', {
-  properties: { glbPath: 'res://model.glb' } as Record<string, unknown>,
-});
+const model = synthesiseGLBScene('res://model.glb').nodes[0]!;
 
 /** A GLB with one object `body`. */
 function bodyGlb(): THREE.Object3D {

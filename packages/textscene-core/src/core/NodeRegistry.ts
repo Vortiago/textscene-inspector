@@ -126,9 +126,10 @@ export function parseNodeWithRegistry(
   // The base Node fallback keeps unsupported types and instance nodes in the tree.
   if (!registration) {
     const originalType = heading.attributes.type || (placeholderPath ? INSTANCE_PLACEHOLDER_TYPE : 'Node');
+    const isOverride = isPropertyOverrideHeading(heading);
 
-    // An instance node has no type until loaded, so only an unsupported type warns.
-    if (!hasInstanceAttribute) {
+    // An instance or an override states no type of its own, so only an unsupported type warns.
+    if (!hasInstanceAttribute && !isOverride) {
       warn(`[NodeRegistry] Unsupported node type: ${originalType} - using Node fallback renderer`);
     }
 
@@ -151,7 +152,7 @@ export function parseNodeWithRegistry(
       rawPropertiesOrderReliable: true,
     };
 
-    if (isPropertyOverrideHeading(heading)) node.overridesExistingNode = true;
+    if (isOverride) node.overridesExistingNode = true;
     if (heading.attributes.owner) node.owner = heading.attributes.owner;
     Object.assign(node, headingIndexField(heading));
 

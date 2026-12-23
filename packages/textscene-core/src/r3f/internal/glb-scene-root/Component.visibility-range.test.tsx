@@ -22,10 +22,11 @@ import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
+import { VisibilityParentScope } from '../../visibilityRange/VisibilityParentContext';
 import '../../../nodes/3d/meshinstance3d/index.r3f';
 import '../../../nodes/base/node3d/index.r3f';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { glbRootAt } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://lamp.glb';
 
@@ -33,14 +34,6 @@ const RESOURCES: TscnInternalResource[] = [
   { id: 'Box_1', type: 'BoxMesh', data: {} },
   { id: 'Green_1', type: 'StandardMaterial3D', data: { albedo_color: 'Color(0, 1, 0, 1)' } },
 ];
-
-const GLB_ROOT: TscnNode = {
-  rawProperties: {},
-  name: 'lamp',
-  type: GLB_SCENE_ROOT_TYPE,
-  children: [],
-  properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-};
 
 /** A box named Proxy with `proxyLines`, then Lamp, which instances the GLB, with `lines`. */
 function hostScene(lines: string, proxyLines: string): { root: TscnNode; lamp: TscnNode } {
@@ -84,13 +77,14 @@ async function render(lines: string, proxyLines = '', glbNodes = SINGLE_GLB_NODE
 
 function hostTree(fake: ReturnType<typeof createFakeResourceLoader>, lines: string, proxyLines: string) {
   const { root, lamp } = hostScene(lines, proxyLines);
+  const model = glbRootAt(lamp, GLB_PATH);
   return (
     <SceneStack loader={fake.loader} scene={{ internalResources: RESOURCES }}>
       <NodeTree node={root} path="Root" />
       <NodePathProvider path="Root/Lamp">
-        <GLBSceneRoot
-          node={{ ...GLB_ROOT, name: lamp.name, rawProperties: lamp.rawProperties, children: lamp.children }}
-        />
+        <VisibilityParentScope node={model} path="Root/Lamp">
+          <GLBSceneRoot node={model} />
+        </VisibilityParentScope>
       </NodePathProvider>
     </SceneStack>
   );

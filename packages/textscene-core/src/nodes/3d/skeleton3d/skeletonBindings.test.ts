@@ -9,7 +9,7 @@ import { readFixture } from '../../../linter/testing/fixtureCheck';
 import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
 import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { sceneAttachments, liveNodePatches } from '../../../r3f/liveNodePatches';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { describe, expect, it, vi } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnScene } from '../../../parser/types';
