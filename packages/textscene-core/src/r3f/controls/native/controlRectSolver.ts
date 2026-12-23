@@ -215,7 +215,10 @@ function presetTimeMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
 }
 
 /** What the passes before this one solved. The first pass has none. */
-type EarlierPasses = Pick<SolveContext, 'tentativeRect' | 'loadedRect'>;
+interface EarlierPasses extends Pick<SolveContext, 'tentativeRect' | 'loadedRect'> {
+  /** The minimum size of the first pass, or `undefined` for a node whose minimum reads an earlier rect. */
+  keptMinimumSize?(n: SolveNode): Vector2 | undefined;
+}
 
 /**
  * A `SolveContext` whose `combinedMinimumSize` calls back into itself, so a
@@ -226,7 +229,7 @@ type EarlierPasses = Pick<SolveContext, 'tentativeRect' | 'loadedRect'>;
 export function createSolveContext(
   theme: NativeTheme,
   measureText: TextMeasurer | null = null,
-  earlierPasses: EarlierPasses = {},
+  { keptMinimumSize, ...earlierRects }: EarlierPasses = {},
   embedderSize?: Vector2
 ): SolveContext {
   const cache = new Map<string, Vector2>();
@@ -236,28 +239,30 @@ export function createSolveContext(
     // Memoised per path for both phases: without it, nested containers recompute
     // each subtree once per ancestor level, and the walk turns quadratic.
     combinedMinimumSize: (n) => {
-      const hit = cache.get(n.path);
+      const hit = cache.get(n.path) ?? keptMinimumSize?.(n);
       if (hit) return hit;
       const value = combinedMinimumSize(n, ctx);
       cache.set(n.path, value);
       return value;
     },
-    ...earlierPasses,
+    ...earlierRects,
     embedderSize,
   };
   return ctx;
 }
 
-/** Whether a minimum size reads a rect of an earlier pass, internal Controls included. */
-function hasSizeDependentMinimum(roots: readonly SolveNode[], theme: NativeTheme): boolean {
-  for (const node of roots) {
-    if (controlSolverRegistry.readsTentativeRect(node)) return true;
-    if (hasSizeDependentMinimum(node.children, theme)) return true;
-    for (const internal of internalControlsOf(node, theme)) {
-      if (hasSizeDependentMinimum([internal.node], theme)) return true;
-    }
-  }
-  return false;
+/** The paths whose minimum size, or one below it, reads an earlier rect, internal Controls included. */
+function sizeDependentMinimumPaths(roots: readonly SolveNode[], theme: NativeTheme): ReadonlySet<string> {
+  const paths = new Set<string>();
+  const visit = (node: SolveNode): boolean => {
+    const internals = internalControlsOf(node, theme).map((internal) => internal.node);
+    const dependents = [...node.children, ...internals].filter(visit);
+    const isDependent = dependents.length > 0 || controlSolverRegistry.readsTentativeRect(node);
+    if (isDependent) paths.add(node.path);
+    return isDependent;
+  };
+  roots.forEach(visit);
+  return paths;
 }
 
 // --- Phase 2: top-down rect assignment ---------------------------------------
@@ -448,14 +453,17 @@ export function solveControlTree(
   ctx: SolveContext
 ): ReadonlyMap<string, SolvedControl> {
   const loaded = solvePass(roots, viewport, ctx);
-  if (!hasSizeDependentMinimum(roots, ctx.theme)) return loaded;
+  const sizeDependent = sizeDependentMinimumPaths(roots, ctx.theme);
+  if (sizeDependent.size === 0) return loaded;
 
   const loadedRect = (n: SolveNode) => loaded.get(n.path)?.rect;
+  const keptMinimumSize = (n: SolveNode) =>
+    sizeDependent.has(n.path) ? undefined : ctx.combinedMinimumSize(n);
   const passes: { read: TentativeRects; solved: ReadonlyMap<string, SolvedControl> }[] = [];
   let solved = loaded;
   while (passes.length < MAX_REPEATED_PASSES) {
     const read = tentativeRects(solved);
-    const earlierPasses = { tentativeRect: read.rectOf, loadedRect };
+    const earlierPasses = { tentativeRect: read.rectOf, loadedRect, keptMinimumSize };
     solved = solvePass(
       roots,
       viewport,

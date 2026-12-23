@@ -107,8 +107,8 @@ export function isScrollContainerSizeDependent(n: SolveNode): boolean {
 }
 
 /** `v_scroll_show`, `h_scroll_show` (`scroll_container.cpp:59,67`) */
-function takesRoom(barMode: number, isOverflowing: boolean): boolean {
-  if (barMode === ScrollMode.AUTO) return isOverflowing;
+function takesRoom(barMode: number, isOverflowing: () => boolean): boolean {
+  if (barMode === ScrollMode.AUTO) return isOverflowing();
   return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
 }
 
@@ -124,13 +124,13 @@ export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
 
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
-    if (takesRoom(vMode, size !== undefined && largest.y > size.h)) {
+    if (takesRoom(vMode, () => size !== undefined && largest.y > size.h)) {
       x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + scrollBarSeparation(n).x;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
-    if (takesRoom(hMode, size !== undefined && largest.x > size.w)) {
+    if (takesRoom(hMode, () => size !== undefined && largest.x > size.w)) {
       y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + scrollBarSeparation(n).y;
     }
   }

@@ -224,7 +224,7 @@ class ControlSolverRegistry {
     this.minimumSizeFns.register(typeName, fn);
   }
 
-  /** Declares a type whose minimum size reads a rect of an earlier pass, for the nodes `isDependent` takes */
+  /** Declares the nodes whose minimum size reads an earlier rect. Any other keeps that of the first pass. */
   registerSizeDependentMinimum(typeName: string, isDependent: SizeDependentPredicate = () => true): void {
     this.sizeDependentMinimumTypes.set(typeName, isDependent);
   }
