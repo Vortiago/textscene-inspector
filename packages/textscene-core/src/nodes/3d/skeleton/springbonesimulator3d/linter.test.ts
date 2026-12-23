@@ -203,7 +203,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
         ruleName: 'springbonesimulator3d-joint-config-ignored',
         severity: 'error',
-        contains: ['setting(s) 0 tune', 'no individual_config = true above them'],
+        contains: ['setting(s) 0 tune', 'on lines where individual_config is false'],
       });
     });
 
@@ -267,7 +267,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
         {
           ruleName: 'springbonesimulator3d-collision-list-ignored',
           severity: 'error',
-          contains: ['spring_bone_simulator_3d.cpp:1150-1152'],
+          contains: ['spring_bone_simulator_3d.cpp:1150, :1181'],
         }
       );
     });
@@ -297,7 +297,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
         ruleName: 'springbonesimulator3d-collision-list-ignored',
         severity: 'error',
-        contains: ['setting(s) 0 carry', 'no enable_all_child_collisions = false above it'],
+        contains: ['setting(s) 0 carry', 'on lines where enable_all_child_collisions is true'],
       });
     });
 
@@ -313,7 +313,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
         ),
         {
           ruleName: 'springbonesimulator3d-collision-list-ignored',
-          contains: ['spring_bone_simulator_3d.cpp:1094-1096'],
+          contains: ['spring_bone_simulator_3d.cpp:1094, :1125'],
         }
       );
     });
@@ -443,7 +443,7 @@ describe('SpringBoneSimulator3D key tails', () => {
           [key]: key.includes('count') ? 1 : 'NodePath("Sphere")',
         })
       ),
-      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: ['1150-1152'] }
+      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: [':1150, :1181'] }
     );
   });
 
@@ -460,7 +460,7 @@ describe('SpringBoneSimulator3D key tails', () => {
           [key]: key.includes('count') ? 1 : 'NodePath("Sphere")',
         })
       ),
-      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: ['1094-1096'] }
+      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: [':1094, :1125'] }
     );
   });
 });
@@ -529,6 +529,26 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       .map(({ ruleName, message }) => `${ruleName}: ${message}`);
   const INDIVIDUAL = { 'settings/0/individual_config': true };
   const LISTED = { 'settings/0/enable_all_child_collisions': false };
+
+  const COLLISION_LINES = {
+    all: (value: string) => `settings/0/enable_all_child_collisions = ${value}`,
+    count: (value: string) => `settings/0/collision_count = ${value}`,
+    path: (value: string) => `settings/0/collisions/0 = NodePath("${value}")`,
+  };
+  /** A scene that writes each line of setting 0, such as `count 1`, in this order. */
+  function simulator(...lines: string[]): string {
+    const body = lines.map((line) => {
+      const [name, value] = line.split(' ') as [keyof typeof COLLISION_LINES, string];
+      return COLLISION_LINES[name](value);
+    });
+    return [
+      '[gd_scene format=3]',
+      '',
+      '[node name="N" type="SpringBoneSimulator3D"]',
+      'setting_count = 1',
+      ...body,
+    ].join('\n');
+  }
 
   it('errors on a joint past its joint_count, and above it', () => {
     const count = { 'settings/0/joint_count': 1 };
@@ -617,6 +637,62 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       'settings/0/collisions/0': 'NodePath("A")',
     };
     expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  // Godot 4.6.3 keeps the collision.
+  it('takes a collision above a second count that the mode drops', () => {
+    const content = simulator('all false', 'count 1', 'path A', 'all true', 'count 0');
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual([
+      'springbonesimulator3d-collision-list-ignored',
+    ]);
+  });
+
+  it('leaves a collision above a count that the mode drops to the report on the mode', () => {
+    const content = simulator('all false', 'path A', 'all true', 'count 1');
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual([
+      'springbonesimulator3d-collision-list-ignored',
+    ]);
+  });
+
+  it.each([
+    [
+      'leaves a collision past its count to the report on a larger count that the mode drops',
+      ['count 1', 'all true', 'count 3', 'all false'],
+      ['springbonesimulator3d-collision-list-ignored'],
+    ],
+    [
+      'errors on a collision past the second of two counts that the mode drops',
+      ['all true', 'count 3', 'count 1', 'all false'],
+      ['springbonesimulator3d-collision-list-ignored', 'springbonesimulator3d-collision-index-out-of-range'],
+    ],
+    [
+      'leaves a collision to the report on a count that the mode drops, over a negative one below it',
+      ['all true', 'count 3', 'count -1', 'all false'],
+      ['format:settings/0/collision_count', 'springbonesimulator3d-collision-list-ignored'],
+    ],
+    [
+      'errors on a collision past its count, below a larger count that the mode drops',
+      ['all true', 'count 3', 'all false', 'count 1'],
+      ['springbonesimulator3d-collision-index-out-of-range'],
+    ],
+  ])('%s', (_what, above, ruleNames) => {
+    const content = `${simulator('all false', ...above)}\nsettings/0/collisions/2 = NodePath("A")`;
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual(ruleNames);
+  });
+
+  // Godot 4.6.3 gives an empty path for collision 0 of each file.
+  it.each([
+    ['a landed count below it, and a larger one that the mode drops', ['count 1', 'all true', 'count 2']],
+    [
+      'a count that the mode drops, and the same count where it lands',
+      ['all true', 'count 1', 'all false', 'count 1'],
+    ],
+  ])('errors on a collision above %s', (_what, below) => {
+    const [error, ...rest] = lint(simulator('all false', 'path A', ...below)).filter(({ ruleName }) =>
+      ruleName.endsWith('-collision-index-out-of-range')
+    );
+    expect(rest).toEqual([]);
+    expect(error?.message).toContain('0/0 (setting/collision) stand above the collision_count');
   });
 
   it('leaves a write that its mode ignores to the report on the mode', () => {

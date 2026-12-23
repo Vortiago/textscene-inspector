@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import { StrictTscnParser } from './StrictTscnParser.js';
 import '../linter/index.js'; // trigger all validator registrations
 
@@ -12,6 +13,34 @@ describe('StrictTscnParser', () => {
 
   beforeEach(() => {
     parser = new StrictTscnParser();
+  });
+
+  describe('a key that a section writes twice', () => {
+    const TWICE = 'metadata/a = 1\nmetadata/b = 2\nmetadata/a = 3\n';
+    const WRITES = [
+      ['metadata/a', '1'],
+      ['metadata/b', '2'],
+      ['metadata/a', '3'],
+    ];
+
+    it('keeps each write of a node, in file order', () => {
+      const { scene } = parser.parse(`[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n${TWICE}`);
+      expect(propertyWrites(scene!.nodes[0]!.rawProperties)).toEqual(WRITES);
+    });
+
+    it('keeps each write of a node that a later heading seats', () => {
+      const { scene } = parser.parse(
+        `[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n\n[node name="N" type="Node3D" parent="."]\n${TWICE}`
+      );
+      expect(propertyWrites(scene!.nodes[0]!.children[0]!.rawProperties)).toEqual(WRITES);
+    });
+
+    it('keeps each write of a sub-resource', () => {
+      const { scene } = parser.parse(
+        `[gd_scene format=3]\n\n[sub_resource type="Skin" id="s"]\n${TWICE}\n[node name="Root" type="Node3D"]\n`
+      );
+      expect(propertyWrites(scene!.internalResources[0]!.data)).toEqual(WRITES);
+    });
   });
 
   describe('Valid TSCN Parsing', () => {

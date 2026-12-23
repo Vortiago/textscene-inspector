@@ -3,12 +3,12 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { renderReference, ENGINE_KILL_AFTER_S, ENGINE_TIMEOUT_S } from './run.mjs';
+import { renderReference, RENDER_BUDGET_MS } from './run.mjs';
 import { readCapture } from './viewCapture.mjs';
 import { floatLanes } from './viewManifest.mjs';
 import { restoreReference } from './replay.mjs';
 
-const timeout = 8 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
+const timeout = 4 * RENDER_BUDGET_MS;
 const markerScene = join(REPO_ROOT, 'scenes/fixtures/unit-directional-light-3d.tscn');
 
 async function scratch(onTestFinished) {

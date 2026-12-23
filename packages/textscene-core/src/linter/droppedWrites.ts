@@ -1,8 +1,11 @@
 import type { CountedFamily, IndexedFamily } from '../godot/classdb/indexedFamily.js';
-import { ruleCount } from '../godot/variant/intSlots.js';
+import { visitIndexedKey } from '../godot/classdb/indexedKey.js';
+import { ruleInt } from '../godot/variant/intSlots.js';
+import { visitCountedWrites } from '../parser/countedWrites.js';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import type { RawNode } from '../parser/types.js';
 import type { ResourceRule } from './ResourceRuleRegistry.js';
-import { listWrittenIndices, writesPastCount } from './reportedIndices.js';
+import { listWrittenIndices } from './reportedIndices.js';
 import { armDiagnostic, armEmits, pastCountArm, type RuleArms } from './ruleArms.js';
 import type { Diagnostic, RuleArm } from './types.js';
 
@@ -17,59 +20,88 @@ export interface DroppingFamily<F extends IndexedFamily = IndexedFamily> {
   readonly refusal: string;
 }
 
-/** The property that sets the length of a family's array, and the length it sets. */
+/** The property that sets the length of a family's array. */
 export interface ArrayLength {
   readonly key: string;
+  /** The length a write of `value` leaves, or null for a value that no rule can read as a length. */
+  readonly after: (value: string, length: number) => number | null;
+}
+
+interface DroppedWrite {
+  readonly indexText: string;
+  readonly index: number;
+  /** Whether the array held it until a lower count. */
+  readonly isCut: boolean;
+}
+
+type Indices = ReadonlyMap<string, number>;
+
+/** The writes the array does not hold after the file, by index text, and the length it ends with. */
+interface DroppedWrites {
   readonly length: number;
+  readonly past: Indices;
+  readonly early: Indices;
+  readonly cut: Indices;
 }
 
-function propertiesAbove(properties: Properties, key: string): Properties {
-  const entries = Object.entries(properties);
-  const at = entries.findIndex(([name]) => name === key);
-  return Object.fromEntries(entries.slice(0, Math.max(at, 0)));
-}
-
-/** The writes the array would hold but for the file order: each lands while the array is still empty. */
-function earlyWrites(
+function droppedWrites(
   properties: Properties,
-  family: IndexedFamily,
-  { key, length }: ArrayLength
-): ReadonlyMap<string, number> {
-  const intoEmptyArray = writesPastCount(propertiesAbove(properties, key), family, 0);
-  return new Map([...intoEmptyArray].filter(([, index]) => index < length));
+  { prefix, indexParse }: IndexedFamily,
+  { key, after }: ArrayLength
+): DroppedWrites {
+  const dropped = new Map<string, DroppedWrite>();
+  const length = visitCountedWrites(
+    properties,
+    key,
+    (written, value, keptBelow, lengthAtLine) =>
+      visitIndexedKey(written, value, prefix, indexParse, (_key, indexText, index) => {
+        if (index < keptBelow) dropped.delete(written);
+        else dropped.set(written, { indexText, index, isCut: index < lengthAtLine });
+      }),
+    (value, before) => after(value, before) ?? before
+  );
+  const indicesWhere = (test: (write: DroppedWrite) => boolean): Indices =>
+    new Map([...dropped.values()].filter(test).map(({ indexText, index }) => [indexText, index]));
+  return {
+    length,
+    past: indicesWhere(({ index, isCut }) => index >= length && !isCut),
+    early: indicesWhere(({ index, isCut }) => index < length && !isCut),
+    cut: indicesWhere(({ isCut }) => isCut),
+  };
 }
 
-/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, or above the array's length */
+/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, above the array's length, or cut by a lower one. None where no rule can read a length */
 export function droppedWriteMessages(
   { family, noun, refusal }: DroppingFamily,
   properties: Properties,
   arrayLength: ArrayLength
 ): string[] {
-  const { key, length } = arrayLength;
-  const report = (indices: ReadonlyMap<string, number>, fault: string): string[] => {
+  const { key, after } = arrayLength;
+  if (propertyWrites(properties).some(([name, value]) => name === key && after(value, 0) === null)) return [];
+  const { length, past, early, cut } = droppedWrites(properties, family, arrayLength);
+  const report = (indices: Indices, fault: string, reason = refusal): string[] => {
     if (indices.size === 0) return [];
     return [
-      `${family.owner} ${noun} index(es) ${listWrittenIndices(indices)} ${fault}. ${refusal}, ` +
+      `${family.owner} ${noun} index(es) ${listWrittenIndices(indices)} ${fault}. ${reason}, ` +
         `so these ${family.prefix}<i>/… values are dropped on load.`,
     ];
   };
   return [
-    ...report(
-      writesPastCount(properties, family, length),
-      `fall outside the length ${length} that ${key} sets`
-    ),
-    ...report(
-      earlyWrites(properties, family, arrayLength),
-      `stand above ${key} in the file, where the array is empty`
-    ),
+    ...report(past, `fall outside the length ${length} that ${key} sets`),
+    ...report(early, `stand above ${key} in the file, where the array is too short`),
+    ...report(cut, `stand above a lower ${key}`, 'That line cuts the end of the array'),
   ];
 }
 
-/** None for a count that its own validator reports. */
+// item_list.cpp:527, popup_menu.cpp:2698, file_dialog.cpp:2039, tab_bar.cpp:745, option_button.cpp:310
+function lengthAfterCount(value: string, length: number): number | null {
+  const count = ruleInt(value);
+  return count !== null && count < 0 ? length : count;
+}
+
 function countedWriteMessages(dropping: DroppingFamily<CountedFamily>, properties: Properties): string[] {
   const { key } = dropping.family.countKey;
-  const length = ruleCount(properties[key]);
-  return length === null ? [] : droppedWriteMessages(dropping, properties, { key, length });
+  return droppedWriteMessages(dropping, properties, { key, after: lengthAfterCount });
 }
 
 const HELPER_REFUSAL =
@@ -97,7 +129,7 @@ export function droppedByIndexGuard<F extends IndexedFamily>(
   return { family, noun, refusal: `${owner}::_set opens with ${guard} (${outOfBounds.at})` };
 }
 
-/** @canonical The diagnostics for the writes a counted family of `node` drops: past its count, or above the count key */
+/** @canonical The diagnostics for the writes a counted family of `node` drops: past its count, above the count key, or cut by a lower count */
 export function droppedWriteReport(
   node: RawNode,
   dropping: DroppingFamily<CountedFamily>,
@@ -116,7 +148,7 @@ export function droppedWriteRule(dropping: DroppingFamily<CountedFamily>, ruleNa
   return {
     meta: {
       name: `valid-${family.owner.toLowerCase()}`,
-      description: `Reports each ${family.prefix}<i>/… write a ${family.owner} drops: outside ${key}, or above it`,
+      description: `Reports each ${family.prefix}<i>/… write a ${family.owner} drops: outside ${key}, above it, or cut by a lower one`,
       resourceType: family.owner,
       emits: armEmits(arms),
     },
