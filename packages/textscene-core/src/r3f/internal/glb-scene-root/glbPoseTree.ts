@@ -80,6 +80,7 @@ export function glbPoseNodes(
       bones: [...bones],
       showRestOnly: false,
       motionScale: 1,
+      animatePhysicalBones: true,
     } satisfies Skeleton3DProperties;
     poses.set(path, new BonePoses(bones, false));
   }

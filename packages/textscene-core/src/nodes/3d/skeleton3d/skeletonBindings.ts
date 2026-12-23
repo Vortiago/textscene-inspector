@@ -21,7 +21,7 @@ import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
+import { layeredPatches, type NodePatches, type PatchLookup } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -72,12 +72,15 @@ export interface AutomaticSkin extends BoundSkin {
  * and the bone tracks a clip writes, so the pose is never computed twice in two ways.
  */
 export interface PosedSkeleton {
+  /** Whether the skeleton runs a modifier pass, which a modifier that only reads the pose also asks for. */
   readonly hasModifiers: boolean;
   posesUnder(pose: BoneSample | null): BonePoses;
   /** `Skeleton3D::find_bone`: the first bone called `name`, else -1. */
   findBone(name: string): number;
   /** `get_bone_global_pose` of `bone` in the file pose, after the modifiers ran. */
   globalPose(bone: number): Transform3D;
+  /** `get_bone_global_pose` of `bone` in the file pose, outside a modifier pass. */
+  globalPoseBeforeModifiers(bone: number): Transform3D;
   /** `get_bone_global_pose` of `bone` under `pose`, where null poses the file again. */
   globalPoseUnder(bone: number, pose: BoneSample | null): Transform3D;
   /** The local transform sampled when the attachment received skeleton_updated. */
@@ -150,12 +153,11 @@ interface KeptPosed {
   posed: PosedSkeleton;
 }
 
-/**
- * Written only by `posedSkeletonOf`: the previous posed skeleton of each Skeleton3D node at each
- * live path. A modifier reads the scene around the skeleton, so two instances of one node pose
- * differently. The entries clear when nothing holds the node any more.
- */
-const keptPoses = perObject(() => new Map<string, KeptPosed>());
+/** Written only by `posedSkeletonOf`, last used first per live path. Clears when nothing holds the node. */
+const keptPoses = perObject(() => new Map<string, readonly KeptPosed[]>());
+
+// A PhysicalBone3D entry seat reads the scene before any relay and the later passes after it.
+const VIEWS_PER_LOAD = 2;
 
 /**
  * The posed skeleton of the Skeleton3D at `skeleton`: the file pose, edited by the modifiers below
@@ -172,26 +174,39 @@ export function posedSkeletonOf(
   const loaded = bindings.poses.get(skeleton.path);
   const frame = bindings.updates?.frames.get(skeleton.path);
   const kept = keptPoses(frame ?? skeleton.step.node);
-  const previous = kept.get(skeleton.path);
-  if (frame && previous) return previous.posed;
+  const views = kept.get(skeleton.path) ?? [];
+  if (frame && views.length) return views[0]!.posed;
   const beforeModifiers = bindings.updates ? layeredPatches(bindings.updates.seats, placed) : placed;
   const sampled = bindings.updates?.sampledModifiers.get(skeleton.path);
   const modifiers =
     frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers, undefined, sampled?.reads);
-  if (
-    previous &&
-    sameLoadedPose(previous.loaded, loaded) &&
-    sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    readsHold(previous.modifiers, modifiers, tree, beforeModifiers) &&
-    (previous.sampled === sampled ||
-      (previous.sampled && sampled && readsHold(previous.sampled, sampled, tree, beforeModifiers)))
-  ) {
-    previous.loaded = loaded;
-    return previous.posed;
-  }
-  const posed = makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame);
-  kept.set(skeleton.path, { loaded, modifiers, sampled, posed });
-  return posed;
+  const current = { loaded, modifiers, sampled };
+  const held = views.find((view) => posesAlike(view, current, tree, beforeModifiers));
+  if (held) held.loaded = loaded;
+  const used = held ?? {
+    ...current,
+    posed: makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame),
+  };
+  kept.set(skeleton.path, [used, ...views.filter((view) => view !== held)].slice(0, VIEWS_PER_LOAD));
+  return used.posed;
+}
+
+/** Whether `current` poses the skeleton as `kept` did, over the scene as `placed` leaves it. */
+function posesAlike(
+  kept: KeptPosed,
+  current: Omit<KeptPosed, 'posed'>,
+  tree: LiveTree,
+  placed: PatchLookup
+): boolean {
+  return (
+    sameLoadedPose(kept.loaded, current.loaded) &&
+    sameElements(kept.modifiers.nodes, current.modifiers.nodes) &&
+    // An `active` toggle keeps the node list and changes only which nodes edit.
+    sameElements(kept.modifiers.editingNodes, current.modifiers.editingNodes) &&
+    readsHold(kept.modifiers, current.modifiers, tree, placed) &&
+    (kept.sampled === current.sampled ||
+      (!!kept.sampled && !!current.sampled && readsHold(kept.sampled, current.sampled, tree, placed)))
+  );
 }
 
 function makePosed(
@@ -206,10 +221,12 @@ function makePosed(
     frame?.drawn ?? new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
   // A file read between two readers of the same sample must leave that sample intact.
   const file =
-    frame?.drawn ?? (fileModifiers.edits.length ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
+    frame?.drawn ?? (writesPose(fileModifiers.edits) ? poseUnder(poses.copy(), fileModifiers.edits) : poses);
   let preparedFor: AnimatedPose | null = null;
   let animated: BonePoses | undefined;
   let sample: SampledSkeleton | undefined;
+  // A frame draws its pose after the modifiers, so the pose before them is its own file pose.
+  let beforeModifiers: BonePoses | undefined;
   const prepare = (pose: BoneSample | null): BonePoses => {
     if (!pose) return file;
     if ('drawn' in pose) return pose.drawn;
@@ -218,7 +235,8 @@ function makePosed(
       if (frame) {
         sample = frame.sample(frame.applyTracks(pose), new Map(), pose.playback, pose.step);
       } else {
-        animated ??= file === poses ? poses.copy() : poses;
+        // A copy, so `poses` keeps the pose before the modifiers that `globalPoseBeforeModifiers` reads.
+        animated ??= poses.copy();
         animated.reset();
         boneTrackModifier(skeleton, pose, poses).edit(animated);
         pose.playback.apply(animated, modifiers.edits, pose.step);
@@ -231,6 +249,7 @@ function makePosed(
     posesUnder: prepare,
     findBone: (name) => poses.findBone(name),
     globalPose: (bone) => file.globalPose(bone),
+    globalPoseBeforeModifiers: (bone) => (beforeModifiers ??= frame?.filePose() ?? poses).globalPose(bone),
     globalPoseUnder: (bone, pose) => prepare(pose).globalPose(bone),
     attachmentLocal: (path, pose) => {
       if (pose && 'drawn' in pose) return pose.locals.get(path);
@@ -243,6 +262,10 @@ function makePosed(
     },
     skin: makeSkin(skeleton, loaded, file, prepare, fileModifiers.edits),
   };
+}
+
+function writesPose(edits: readonly PoseModifier[]): boolean {
+  return edits.some((edit) => !edit.readsOnly);
 }
 
 /** The automatic skin over `poses`, from the file pose and under each pose a clip writes. */
@@ -286,7 +309,7 @@ function makeSkin(
     skinsOfBinds.set(binds, bound);
     return bound;
   };
-  const matrices = edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : poses.skinMatrices();
+  const matrices = !writesPose(edits) && !loaded ? automaticSkinOf(skeleton.step.node) : poses.skinMatrices();
   return {
     skeletonPath,
     matrices,

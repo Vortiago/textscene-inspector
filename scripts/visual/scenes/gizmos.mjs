@@ -56,6 +56,14 @@ export const GIZMO_SCENES = [
   { name: 'physical-bone-3d-glb-selected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true, select: 'Root/Model/Skeleton3D/Simulator/Sword' },
   // The one variable: the PhysicalBone3D joint under an imported Skeleton3D.
   { name: 'physical-bone-3d-glb-unselected', file: 'unit-physical-bone-3d-glb.tscn', camera: 'Root/Camera3D', gizmos: true },
+  // The variables: each PhysicalBone3D seats on its posed bone and body offset, with its box and joint, and a
+  // RemoteTransform3D under a body pushes the seat.
+  {
+    name: 'physical-bone-3d-rest-seat',
+    file: 'unit-physical-bone-3d-rest-seat.tscn',
+    gizmos: true,
+    collisions: true,
+  },
   // The SoftBody3D wireframe: the triangle edges of its mesh in the collision debug colour.
   { name: 'softbody3d-selected', file: 'unit-softbody3d.tscn', gizmos: true, select: 'Root/SoftBody3D' },
   { name: 'softbody3d-unselected', file: 'unit-softbody3d.tscn', gizmos: true },

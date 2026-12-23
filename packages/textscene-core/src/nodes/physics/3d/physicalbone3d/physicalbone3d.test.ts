@@ -18,4 +18,8 @@ describe('PhysicalBone3D registration', () => {
   it('declares that it draws', () => {
     expect(nodeComponentRegistry.renderIntentOf('PhysicalBone3D')).toBe('draws');
   });
+
+  it('declares the scene pass that seats it on its bone', () => {
+    expect(nodeComponentRegistry.scenePassTypeNames().has('PhysicalBone3D')).toBe(true);
+  });
 });
