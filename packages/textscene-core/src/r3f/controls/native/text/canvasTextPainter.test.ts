@@ -10,6 +10,7 @@ import {
   MAX_RASTER_WIDTH_PX,
   originPhase,
   paintSceneFontCanvas,
+  rasterBlockPx,
   rasterPadsPx,
 } from './canvasTextPainter';
 import { getFontAscentPx, withVariation, type OpentypeCoordinates } from './fontMetrics';
@@ -112,6 +113,21 @@ describe('computeCanvasTextCanvasLayout', () => {
     expect(canvasLayout.offsetXPx).toBe(-inkLeftPx);
     expect(canvasLayout.canvasWidthPx).toBe(Math.ceil(layout.widthPx + reachPx + 1 - inkLeftPx));
     expect(contentOriginOnQuad(canvasLayout).x).toBeCloseTo(0, 6);
+  });
+
+  describe('with a mip chain', () => {
+    const canvasLayout = computeCanvasTextCanvasLayout(layoutFor('AB'), 0, 0, undefined, rasterBlockPx(true));
+
+    it('starts at a block at or before the ink, and keeps the content box at the quad origin', () => {
+      const tight = computeCanvasTextCanvasLayout(layoutFor('AB'), 0, 0, undefined, rasterBlockPx(false));
+      expect(canvasLayout.offsetXPx % 64).toBe(0);
+      expect(canvasLayout.offsetXPx).toBeGreaterThanOrEqual(tight.offsetXPx);
+      expect(contentOriginOnQuad(canvasLayout).x).toBeCloseTo(0, 6);
+    });
+
+    it('is whole blocks wide and high', () => {
+      expect([canvasLayout.canvasWidthPx % 64, canvasLayout.canvasHeightPx % 64]).toEqual([0, 0]);
+    });
   });
 
   it("reaches a face's own ascent where it passes the line's baseline offset", () => {

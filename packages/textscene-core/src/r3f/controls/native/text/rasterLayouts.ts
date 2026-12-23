@@ -10,9 +10,13 @@ interface GlyphSpan extends PxSpan {
 }
 
 /** `layout`, shaped on a canvas face, as one layout for each raster that WebGL 2 has a texture for. */
-export function rasterLayouts(layout: TextLayoutResult, strokeWidthPx: number): readonly TextLayoutResult[] {
+export function rasterLayouts(
+  layout: TextLayoutResult,
+  strokeWidthPx: number,
+  blockPx = 1
+): readonly TextLayoutResult[] {
   const skew = layout.fontMetrics.skew ?? 0;
-  const padsPx = 2 * rasterPadsPx(layout, skew, strokeWidthPx).x + RASTER_ROUNDING_PX;
+  const padsPx = 2 * rasterPadsPx(layout, skew, strokeWidthPx).x + RASTER_ROUNDING_PX + blockPx - 1;
   const spans = glyphSpans(layout, skew);
   const rasterOf = rastersByGlyph(spans, MAX_RASTER_WIDTH_PX - padsPx);
   if (new Set(rasterOf.values()).size <= 1) return [layout];

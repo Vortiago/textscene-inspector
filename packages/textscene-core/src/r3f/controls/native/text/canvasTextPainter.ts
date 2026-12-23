@@ -40,52 +40,49 @@ const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
 /** The least `MAX_TEXTURE_SIZE` of WebGL 2 (OpenGL ES 3.0, table 6.28). */
 export const MAX_RASTER_WIDTH_PX = 2048;
 
+/** Halves to whole texels to mip level 6. */
+const MIP_BLOCK_PX = 64;
+
+/** The block a raster starts at and measures: a font page is a power of two (`text_server_adv.cpp:873`). */
+export function rasterBlockPx(mipmapped: boolean): number {
+  return mipmapped ? MIP_BLOCK_PX : 1;
+}
+
 /** A pen box counts up to this width: ink has a reach of its own, and a tab or font spacing holds none. */
 const WIDEST_PEN_BOX_PX = MAX_RASTER_WIDTH_PX / 2;
 
-/**
- * The whole raster pixels a CSS-px extent needs, one texel per font pixel as Godot caches a glyph
- * (`label_3d.cpp:345-350`). The quad samples the whole canvas, so rounding once, here, for both
- * halves keeps the content box at the quad origin for every padding, and Label3D's outline and
- * fill line up.
- */
-function wholeRasterPx(cssPx: number): number {
-  return Math.max(1, Math.ceil(cssPx));
+/** The px of the whole blocks that hold `cssPx`, one texel per font pixel (`label_3d.cpp:345-350`). */
+function wholeRasterPx(cssPx: number, blockPx: number): number {
+  return Math.max(1, Math.ceil(cssPx / blockPx)) * blockPx;
 }
 
 export interface CanvasTextCanvasLayout {
-  /** `HTMLCanvasElement#width`: the drawn extent (`drawnExtentPx`), plus both pads and the origin phase, rounded up to a whole pixel. */
+  /** The drawn extent (`drawnExtentPx`), plus both pads and the origin phase, in whole blocks. */
   canvasWidthPx: number;
-  /** `HTMLCanvasElement#height`: `layout.heightPx` plus twice `offsetYPx`, rounded up to a whole pixel. */
+  /** `layout.heightPx` plus twice `offsetYPx`, in whole blocks. */
   canvasHeightPx: number;
-  /**
-   * Where the unpadded content box (x=0 in `layout`) sits in the raster, CSS px: the shear, stroke and
-   * embolden pad, plus the whole pixels of ink left of x=0, less those right of it (`drawnExtentPx`).
-   */
+  /** Where x=0 of `layout` sits in the raster, CSS px: negative for ink that starts past the first block. */
   offsetXPx: number;
   /** Top padding, CSS px: `CANVAS_TEXT_VERTICAL_PAD_PX` plus any outline-stroke reach. */
   offsetYPx: number;
 }
 
-/**
- * Sizes the raster canvas for `layout`, at a synthesised-italic `skew` (0 is
- * upright) and outline `strokeWidthPx` (0 is filled). The horizontal pad is
- * split evenly, so the quad stays centred on the ink of the glyphs (`drawnExtentPx`). Pure: no DOM.
- */
+/** Sizes the raster of `layout` at an italic `skew` (0 is upright) and a `strokeWidthPx` (0 fills). */
 export function computeCanvasTextCanvasLayout(
   layout: TextLayoutResult,
   skew: number,
   strokeWidthPx = 0,
-  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO
+  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO,
+  blockPx = 1
 ): CanvasTextCanvasLayout {
   const { x: padXPx, y: offsetYPx } = rasterPadsPx(layout, skew, strokeWidthPx);
   const { startPx, endPx } = drawnExtentPx(layout, skew);
-  const inkLeftPx = Math.floor(startPx);
+  const rasterLeftPx = Math.floor((Math.floor(startPx) - padXPx) / blockPx) * blockPx;
   return {
     // The quad sits `originPhasePx.x` left of the run origin, so the content reaches that much further right.
-    canvasWidthPx: wholeRasterPx(endPx - inkLeftPx + 2 * padXPx + originPhasePx.x),
-    canvasHeightPx: wholeRasterPx(layout.heightPx + 2 * offsetYPx),
-    offsetXPx: padXPx - inkLeftPx,
+    canvasWidthPx: wholeRasterPx(endPx + padXPx - rasterLeftPx + originPhasePx.x, blockPx),
+    canvasHeightPx: wholeRasterPx(layout.heightPx + 2 * offsetYPx, blockPx),
+    offsetXPx: -rasterLeftPx,
     offsetYPx,
   };
 }
@@ -95,7 +92,7 @@ export function rasterPadsPx(layout: TextLayoutResult, skew: number, strokeWidth
   // A centred stroke reaches half its width outside the contour on every side,
   // horizontally too, where an upright fill needs no pad.
   const strokePadPx = strokeWidthPx / 2;
-  // An embolden reaches its full growth right and up. The pad is symmetric, so the quad stays centred.
+  // An embolden reaches its full growth right and up.
   const emboldenPadPx = maxEmboldenGrowthPx(layout);
   // A glyph's ink reaches its own descent below its shifted baseline, past the line's box.
   const offsetYPx =

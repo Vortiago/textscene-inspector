@@ -29,6 +29,7 @@ import {
   paintSceneFontCanvas,
   createCanvasTextMaterial,
   originPhase,
+  rasterBlockPx,
   type CanvasTextCanvasLayout,
   type CanvasTextPaintOptions,
 } from './canvasTextPainter';
@@ -342,7 +343,8 @@ function buildCanvasRun(
   const skew = layout.fontMetrics.skew ?? 0;
   const { strokeWidthPx, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
   const originPhasePx = originPhase(itemOriginPx);
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx);
+  const blockPx = rasterBlockPx(sampling.mipmapped);
+  const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx, blockPx);
   const geometry = quadGeometry(buildCanvasTextQuadArrays(canvasLayout, originPhasePx));
 
   const raster = paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint);

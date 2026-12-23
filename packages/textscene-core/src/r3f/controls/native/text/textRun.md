@@ -48,6 +48,11 @@ mesh for each (`rasterLayouts.ts`). A texture past the limit of the GPU does not
 draws an opaque black bar. Each glyph draws in one raster, as Godot draws each glyph in a quad of its
 own. A tab or a font's spacing counts for at most 1,024 px of a raster, since it holds no ink.
 
+A raster with a mip chain starts at a multiple of 64 px from the origin of the run, and its width and its height are
+multiples of 64 px (`rasterBlockPx`). Each level up to level 6 then averages whole texels, as in a page of a Godot font,
+whose size is a power of two (`text_server_adv.cpp:871-884`). So the rasters of a wide run hold the texels of one raster. A
+level of another width stretches its texels, by another factor in each raster.
+
 ## The canvas raster sits on whole item pixels
 
 Godot draws a glyph at scale 1 at the floored `cpos` (`text_server_adv.cpp:4082-4084`), in the
