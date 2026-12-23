@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { synthesiseGLBScene } from './glbRoot';
 import { mergeInstanceRoot } from './mergeInstanceRoot';
 import type { TscnNode } from '../parser/types';
 // Register the real GridMap + Camera3D parsers so the merge can re-parse a
@@ -220,17 +221,10 @@ describe('mergeInstanceRoot', () => {
     expect(props.current).toBe(true); // root-only prop survives
   });
 
-  it('falls back (returns null) for a synthetic GLBSceneRoot so GLB overrides survive', () => {
-    const instanceNode = node({
-      name: 'Lamp',
-      type: 'Node',
-      instance: 'ExtResource("lamp_glb")',
-    });
-    const scene = {
-      nodes: [node({ name: 'lamp', type: 'GLBSceneRoot', properties: { glbPath: 'res://lamp.glb' } })],
-    };
-
-    expect(mergeInstanceRoot(instanceNode, scene, NO_SCOPES)).toBeNull();
+  it('keeps the GLB that the root of the sub-scene inherits', () => {
+    const instanceNode = node({ name: 'Lamp', type: 'Node', instance: 'ExtResource("lamp_scene")' });
+    const merged = mergeInstanceRoot(instanceNode, synthesiseGLBScene('res://lamp.glb'), NO_SCOPES);
+    expect(merged).toMatchObject({ name: 'Lamp', type: 'Node3D', glbPath: 'res://lamp.glb' });
   });
 });
 

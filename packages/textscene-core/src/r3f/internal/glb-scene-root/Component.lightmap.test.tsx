@@ -15,7 +15,6 @@ import { SceneStack } from '../../testing/SceneStack';
 import { manualCameraAt, renderScene } from '../../testing/renderScene';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { GLBSceneRoot } from './Component';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { assignedUsers, LightmapInstance, lightmapsOf } from '../../lightmap/sceneLightmaps';
 import { NodeDispatcher } from '../../NodeDispatcher';
@@ -27,16 +26,11 @@ import { boundLightmap } from '../../lightmap/lightmapProgram';
 import { untilTranslated } from '../../../nodes/3d/testing/translatedMaterial';
 import { UV2_ATTRIBUTE } from '../../../resources/meshes/uv2';
 import { markReadsNoLightmap } from '../../../resources/formats/glb/meshInstances';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://lamp.glb';
 
-const GLB_ROOT: TscnNode = {
-  rawProperties: {},
-  name: 'lamp',
-  type: GLB_SCENE_ROOT_TYPE,
-  children: [],
-  properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-};
+const GLB_ROOT = synthesiseGLBScene(GLB_PATH).nodes[0]!;
 
 /** A LightmapGI that names the node at `path`. */
 function lightmapNaming(path: string): LightmapInstance {

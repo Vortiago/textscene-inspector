@@ -10,7 +10,7 @@ import * as logger from '@textscene/utils/logger';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import * as THREE from 'three';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { worldVertex } from '../../../r3f/internal/glb-scene-root/glbGraph.testkit';

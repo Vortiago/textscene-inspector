@@ -66,8 +66,8 @@ newly vendored demo needs a decision.
   a root scale to compensate for an internal one. The
   cheap version is a console warning gated on "no sidecar and an internal node scale far
   from 1". The discoverable version is an inspector row, which needs a special case in
-  shared inspector code, because `GLBSceneRoot` is synthetic and has no `nodeRegistry`
-  registration for the `propertyFormatter` path to find.
+  shared inspector code, because the row of a GLB root formats the properties of a Node3D,
+  and an import setting is not one.
 - **The corpus keeps only the sidecars the previewer reads.** These are scene, `.obj`, texture
   and 3D texture sidecars (see the amendment below). `scripts/vendor-prune.mjs` prunes every other
   sidecar. Audio and font sidecars change nothing the previewer draws, and vendoring those inert

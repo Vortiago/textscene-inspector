@@ -6,16 +6,14 @@ import { resolveDeclarations } from '../SubResourceResolver';
  * `FileEventBus` and resolves ids through metadata.
  */
 
-import type { TscnScene, TscnNode } from '../../parser/types';
+import type { TscnScene } from '../../parser/types';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import type { ResourceProvider } from '../ResourceProvider';
 import { TscnParser } from '../../parser/TscnParser';
 import { UnparsedTextError } from '../../parser/unparsedTextError';
-import { seatScene } from '../../parser/sceneTreeBuilder';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
 import { isGltfPath } from '../../godot/import/gltf';
-import { fileBaseName } from '../../godot/string/string';
-import { GLB_SCENE_ROOT_TYPE } from '../glbSceneRoot';
+import { synthesiseGLBScene } from '../glbRoot';
 import {
   BINARY_RESOURCE_MAGIC,
   COMPRESSED_BINARY_RESOURCE_MAGIC,
@@ -117,33 +115,6 @@ export function resolveSceneResourcePaths(
   return {
     ...scene,
     externalResources: resolveDeclarations(scene.externalResources, file, provider),
-  };
-}
-
-/**
- * A `TscnScene` whose only root is a `GLBSceneRoot`, which loads the GLB through
- * `useResource('GLBMesh', path)`. Loading it here would block `'loaded'` on a
- * second fetch that no `invalidated` reaches, and the dispatcher gives
- * the GLB the same late-arrival, dispose and missing-resource paths as the rest.
- */
-export function synthesiseGLBScene(glbPath: string): TscnScene {
-  // The file's base name, so the scene tree shows a meaningful label.
-  const basename = fileBaseName(glbPath);
-  const root: TscnNode = {
-    // No file wrote the synthetic root, so it has no raw properties.
-    rawProperties: {},
-    name: basename || 'GLBRoot',
-    type: GLB_SCENE_ROOT_TYPE,
-    children: [],
-    properties: { glbPath } as Record<string, unknown>,
-  };
-  // Seated like a parsed root, so every `%Name` reader finds its (empty) claim table.
-  const { roots } = seatScene([{ node: root, line: 0, column: 1, declaredParent: undefined, uniqueId: 0 }]);
-  return {
-    nodes: roots,
-    externalResources: [],
-    internalResources: [],
-    refusesToInstantiate: false,
   };
 }
 

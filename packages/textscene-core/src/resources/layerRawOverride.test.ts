@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../parser/TscnParser';
-import { layerRawOverride } from './layerRawOverride';
+import { layerInstanceHeading, layerRawOverride } from './layerRawOverride';
 import { parsedNode, translated } from '../parser/testing/parserKit';
 import type { Camera3DProperties } from '../nodes/3d/camera3d/types';
 import type { NodeProperties } from '../nodes/node/types';
@@ -126,5 +126,35 @@ frames = ExtResource("last")`).nodes[0]!;
       const base = { transparent_bg: 'true', transparent: 'false' };
       expect(windowOf(base, { title: '"Other"' }).transparent_bg).toBe(false);
     });
+  });
+});
+
+describe('layerInstanceHeading', () => {
+  const root = parsedNode({ name: 'Cam', type: 'Camera3D' }, { fov: '70.0', current: 'true' });
+
+  it('parses the heading of the instance with the class of the root', () => {
+    const host = parsedNode({ name: 'Cam1', type: 'Node' }, { fov: '42.5' });
+    const { rawProperties, properties } = layerInstanceHeading(host, root);
+    expect(rawProperties).toMatchObject({ fov: '42.5', current: 'true' });
+    expect((properties as Camera3DProperties).fov).toBe(42.5);
+  });
+
+  it('lays each property layer on the one before, and hands each to `rehomed` in order', () => {
+    const host = {
+      ...parsedNode({ name: 'Cam1', type: 'Node' }, {}),
+      instancePropertyLayers: [{ fov: '10.0', near: '0.5' } as Record<string, string>, { fov: '20.0' }],
+    };
+    const seen: string[] = [];
+    const { rawProperties } = layerInstanceHeading(host, root, (raw) => {
+      seen.push(raw.fov!);
+      return raw;
+    });
+    expect(seen).toEqual(['10.0', '20.0']);
+    expect(rawProperties).toMatchObject({ fov: '20.0', near: '0.5' });
+  });
+
+  it('keeps the properties of the root where the heading writes none (edge case)', () => {
+    const host = parsedNode({ name: 'Cam1', type: 'Node' }, {});
+    expect(layerInstanceHeading(host, root).properties).toMatchObject({ fov: 70, current: true });
   });
 });

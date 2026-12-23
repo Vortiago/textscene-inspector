@@ -64,6 +64,12 @@ export const SCENE_COMPOSITION_SCENES = [
   // The same attached nodes name a proxy by `%Name` as their visibility parent: the red box names
   // the proxy that draws and hides, the green box names the one that hides and draws.
   { name: 'glb-typed-child-visibility-parent', file: 'unit-glb-typed-child-visibility-parent.tscn' },
+  // The one variable: the instanced scene inherits a `.glb`. A magenta box is a model that did not load, a
+  // left model at the origin lost the inheriting root's transform, and a missing green box lost its seat.
+  { name: 'glb-inherited', file: 'unit-glb-inherited.tscn' },
+  // The variables: visible, top_level and a RemoteTransform3D on the root of an instanced `.glb`. A model in the
+  // middle column is a hidden root that draws, and one at x = 0.6 is a root that its relay did not move.
+  { name: 'glb-root-properties', file: 'unit-glb-root-properties.tscn' },
   // A type-less override of a GLB node sets its properties and adds no node: the model moves to the
   // right and its torso halves.
   { name: 'glb-property-override', file: 'unit-glb-property-override.tscn' },

@@ -5,16 +5,15 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as spatialSurface from '../../spatialShader/spatialSurface';
 import { subResource } from '../../../testing/subResource';
-import type { TscnInternalResource, TscnNode, TscnScene } from '../../../parser/types';
+import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import { GLB_SCENE_ROOT_TYPE } from '../../../resources/glbSceneRoot';
-import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 import { tagImportedMaterial } from '../../../resources/formats/glb/importedMaterials';
 import { gltfImportedMaterial } from '../../../godot/import/gltfMaterials';
 import { tagImportMaterial } from '../../../resources/formats/glb/glbProcessing';
 import '../../nodes/index';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 vi.mock('../../spatialShader/spatialSurface', () => ({
   surfaceShaderOf: vi.fn(() => ({ code: '', file: '', textures: {}, parametersWith: () => ({}) })),
@@ -34,20 +33,7 @@ const INTERNALS = [
 const REMAP_TRES = '[gd_resource type="StandardMaterial3D" format=3]\n\n[resource]\nroughness = 0.25\n';
 const GLTF_ROAD = { pbrMetallicRoughness: { baseColorFactor: [0, 0, 1, 1], metallicFactor: 0 } };
 
-const GLB_SCENE: TscnScene = {
-  ...INSTANTIABLE_SCENE,
-  nodes: [
-    {
-      rawProperties: {},
-      name: 'town',
-      type: GLB_SCENE_ROOT_TYPE,
-      children: [],
-      properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-    },
-  ],
-  externalResources: [],
-  internalResources: [],
-};
+const GLB_SCENE = synthesiseGLBScene(GLB_PATH);
 
 function glbWithRoad(remap?: string): THREE.Object3D {
   const root = new THREE.Group();

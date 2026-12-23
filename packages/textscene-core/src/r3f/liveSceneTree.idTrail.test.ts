@@ -407,6 +407,50 @@ describe('a heading whose parent= enters an instance and finds nothing there', (
     expect(pathsEnding(playerHost(gone('5', 'Player/Inner/Gone')), 'Cap')).toEqual(['Main/Mid/Cap']);
   });
 
+  it.each([
+    ['the instance that holds the nested one', `${PLAYER_ID}, 1`, 'Main/Player/Cap'],
+    ['the nested instance', `${PLAYER_ID}, ${INNER_ID}`, 'Main/Player/Inner/Cap'],
+    ['a node of the nested instance', `${PLAYER_ID}, ${INNER_ID}, 2`, 'Main/Player/Inner/Box/Cap'],
+    ['no node of the nested instance', `${PLAYER_ID}, ${INNER_ID}, 9999`, 'Main/Player_Inner_Gone#Cap'],
+  ])('ends for a walk that fails in a nested instance, where the trail finds %s', (_, trail, expected) => {
+    expect(pathsEnding(playerHost(gone(trail, 'Player/Inner/Gone')), 'Cap')).toEqual([expected]);
+  });
+
+  it('ends for a walk that fails in a nested instance, where the trail finds a node of a twin instance', () => {
+    const twin = `[node name="Other" parent="." instance=ExtResource("player") unique_id=4444]\n`;
+    const host = playerHost(twin + gone(`4444, ${INNER_ID}, 2`, 'Player/Inner/Gone'));
+
+    expect(pathsEnding(host, 'Cap')).toEqual(['Main/Other/Inner/Box/Cap']);
+  });
+
+  it.each([
+    ['the outermost instance', '7, 1', 'Main/Top/Cap'],
+    ['the middle instance', `7, ${PLAYER_ID}`, 'Main/Top/Player/Cap'],
+    ['the innermost scene', `7, ${PLAYER_ID}, ${INNER_ID}, 2`, 'Main/Top/Player/Inner/Box/Cap'],
+  ])('ends for a walk that fails three instances deep, where the trail finds %s', (_, trail, expected) => {
+    const scenes = {
+      ...TRAIL_SCENES,
+      'res://top.tscn': parseScene(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://player.tscn" id="player"]
+
+[node name="Top" type="Node3D" unique_id=1]
+
+${playerHeading}`),
+    };
+    const host = parseScene(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://top.tscn" id="top"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Top" parent="." instance=ExtResource("top") unique_id=7]
+
+${gone(trail, 'Top/Player/Inner/Gone')}`);
+
+    expect(pathsEnding(host, 'Cap', scenes)).toEqual([expected]);
+  });
+
   it('follows the trail in the base of a root that inherits one, where no heading of the file holds the id', () => {
     const base = parseScene(`[gd_scene format=3]
 
@@ -445,5 +489,19 @@ describe('a heading whose parent= enters an instance and finds nothing there', (
 `);
 
     expect(pathsEnding(inheriting, 'Cap', { 'res://base.tscn': base })).toEqual(['Main/Cap']);
+  });
+});
+
+describe('a parent_id_path that enters a base which inherits a GLB', () => {
+  it('re-roots the heading, as no heading of the base has the id and the GLB states none', () => {
+    const base = parseScene(`[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://model.glb" id="model"]
+
+[node name="Base" instance=ExtResource("model") unique_id=1]
+`);
+    const host = playerHost(capWithTrail(PLAYER_ID, 9999));
+
+    expect(pathsEnding(host, 'Cap', { 'res://player.tscn': base })).toEqual(['Main/Missing#Cap']);
   });
 });

@@ -1,4 +1,3 @@
-import { liveClassOf } from '../../../../resources/liveNode.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { isSkeleton3D } from '../../../3d/skeleton3d/isSkeleton3D.js';
@@ -24,7 +23,7 @@ export function boneSimulationOf(tree: LiveTree, path: string): BoneSimulation |
     const { animatePhysicalBones } = parent.step.node.properties as Skeleton3DProperties;
     return { parent, skeleton: parent, isActive: animatePhysicalBones };
   }
-  if (liveClassOf(parent.step.node) !== 'PhysicalBoneSimulator3D') return null;
+  if (parent.step.node.type !== 'PhysicalBoneSimulator3D') return null;
   const skeletonPath = parentPathOf(parent.path);
   const skeleton = skeletonPath ? tree.at(skeletonPath) : null;
   if (!skeleton || !isSkeleton3D(skeleton.step)) return null;

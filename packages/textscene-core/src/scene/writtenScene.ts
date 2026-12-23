@@ -3,6 +3,8 @@ import type { TscnExternalResource, TscnNode } from '../parser/types.js';
 import { overlayPropertyWrites } from '../parser/overridePropertyWrites.js';
 import { layerRawOverride } from '../resources/layerRawOverride.js';
 import { shareSeating } from '../parser/sceneTreeBuilder.js';
+import { deepestSeated, seatOf } from '../resources/childSeat.js';
+import type { LiveNode } from '../resources/liveNode.js';
 import { nodePathNames } from '../godot/string/nodePath.js';
 import { joinPath } from '../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -25,24 +27,8 @@ interface Reached {
   readonly at: readonly number[];
 }
 
-/** The path below `node`'s parent that a child of the file sits at: its `instanceSubPath`, then its name. */
-function seatOf(child: TscnNode): string[] {
-  return nodePathNames(joinPath(child.instanceSubPath ?? '', child.name));
-}
-
-function startsWith(names: readonly string[], prefix: readonly string[]): boolean {
-  return prefix.length <= names.length && prefix.every((name, i) => names[i] === name);
-}
-
-/** The child of `node` whose seat the most names of `rest` reach, as the file's own heading names it. */
-function deepestSeated(node: TscnNode, rest: readonly string[]): { index: number; length: number } | null {
-  let best: { index: number; length: number } | null = null;
-  node.children.forEach((child, index) => {
-    const seat = seatOf(child);
-    if (startsWith(rest, seat) && seat.length > (best?.length ?? 0)) best = { index, length: seat.length };
-  });
-  return best;
-}
+/** The root of a `.glb` opened on its own instances no file, and still holds nodes that no heading states. */
+const holdsImportedNodes = (node: LiveNode) => node.instance !== undefined || node.glbPath !== undefined;
 
 /** The file node's own heading, else an override heading below the nearest instance, else null. */
 function landingOf(roots: readonly TscnNode[], livePath: string): Landing | null {
@@ -53,8 +39,8 @@ function landingOf(roots: readonly TscnNode[], livePath: string): Landing | null
   let instance: { reached: Reached; below: string[] } | null = null;
   let rest = names.slice(1);
   while (rest.length > 0) {
-    if (reached.node.instance) instance = { reached, below: [] };
-    const seated = deepestSeated(reached.node, rest);
+    if (holdsImportedNodes(reached.node)) instance = { reached, below: [] };
+    const seated = deepestSeated(reached.node.children, rest);
     if (!seated) break;
     const consumed = rest.slice(0, seated.length);
     if (instance) instance.below.push(...consumed);
@@ -62,7 +48,7 @@ function landingOf(roots: readonly TscnNode[], livePath: string): Landing | null
     rest = rest.slice(seated.length);
   }
   if (rest.length === 0) return { kind: 'node', at: reached.at };
-  if (reached.node.instance) instance = { reached, below: [] };
+  if (holdsImportedNodes(reached.node)) instance = { reached, below: [] };
   if (!instance) return null;
   const inside = [...instance.below, ...rest];
   return {
