@@ -36,6 +36,11 @@ export const LIGHTING_SCENES = [
   { name: 'shadow-filter-quality-hard', file: 'shadow-filter-quality-hard/unit-shadow-filter-quality-hard.tscn' },
   // The variables: both soft shadow filter qualities at Soft Ultra, so both edges are wide and smooth.
   { name: 'shadow-filter-quality-ultra', file: 'shadow-filter-quality-ultra/unit-shadow-filter-quality-ultra.tscn' },
+  // The variables: a gl_compatibility sun at Soft Ultra, so its edge takes GLES3's 13 taps.
+  {
+    name: 'shadow-filter-quality-compatibility',
+    file: 'shadow-filter-quality-compatibility/unit-shadow-filter-quality-compatibility.tscn',
+  },
   // The root's debanding, from a Fixture project's project.godot: Godot's dither on the sky.
   { name: 'debanding', file: 'debanding/unit-debanding.tscn' },
   // A frame under 256 px has fewer glow levels, and a weighted level past the last reads that one:
