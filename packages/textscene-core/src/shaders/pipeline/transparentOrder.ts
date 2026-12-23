@@ -35,12 +35,18 @@ export function fillTransparentKeys(draws: readonly TransparentDraw[], view: Sor
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
     // The item three reuses from render to render keeps its key.
-    const key = (draw.transparentKey ??= { priority: 0, depth: 0, instance: 0, surfaceIndex: 0, pass: 0 });
+    const key = (draw.transparentKey ??= {
+      priority: 0,
+      depth: 0,
+      instanceOrder: 0,
+      surfaceIndex: 0,
+      pass: 0,
+    });
     const place = drawPlaceOf(draw.object);
     const instance = repeatInstanceOf(draw.object);
     key.priority = drawPriority(draw.renderOrder, drawOrderOf(draw.material));
     key.depth = draw.geometry ? drawSortDepth(draw.object, draw.geometry, view) : 0;
-    key.instance = instance ? instanceOrderOf(instance) : NO_INSTANCE;
+    key.instanceOrder = instance ? instanceOrderOf(instance) : NO_INSTANCE;
     key.surfaceIndex = surfaceIndexAt(place, draw.group);
     key.pass = place.pass;
   }

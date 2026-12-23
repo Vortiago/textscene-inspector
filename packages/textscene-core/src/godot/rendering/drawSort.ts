@@ -26,7 +26,7 @@ export interface TransparentDrawKey {
   /** The instance's depth, `instanceSortDepth`. */
   depth: number;
   /** The instance's place in the list, which keeps the draws of one instance together at a tie of depth. */
-  instance: number;
+  instanceOrder: number;
   /** Godot's index of the surface in its mesh. */
   surfaceIndex: number;
   /** 0 for the surface's own material, then each `next_pass`, the overlay and the overlay's links. */
@@ -42,7 +42,7 @@ export function compareTransparentDraws(a: TransparentDrawKey, b: TransparentDra
   if (a.priority !== b.priority) return a.priority - b.priority;
   if (a.depth !== b.depth) return b.depth - a.depth;
   // Godot's introsort can reorder a tie past 16 draws, which the previewer does not copy.
-  if (a.instance !== b.instance) return a.instance - b.instance;
+  if (a.instanceOrder !== b.instanceOrder) return a.instanceOrder - b.instanceOrder;
   if (a.surfaceIndex !== b.surfaceIndex) return b.surfaceIndex - a.surfaceIndex;
   return b.pass - a.pass;
 }

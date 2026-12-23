@@ -31,7 +31,7 @@ describe('the priority of an opaque draw', () => {
 describeSortKey<TransparentDrawKey>('compareTransparentDraws', compareTransparentDraws, {
   priority: { godot: 'render_forward_clustered.h:715', first: -1, second: 0 },
   depth: { godot: 'render_forward_clustered.h:715', first: 12, second: 3 },
-  instance: { godot: 'render_forward_clustered.cpp:942', first: 1, second: 2 },
+  instanceOrder: { godot: 'render_forward_clustered.cpp:942', first: 1, second: 2 },
   surfaceIndex: { godot: 'render_forward_clustered.cpp:4147-4148', first: 1, second: 0 },
   pass: { godot: 'render_forward_clustered.cpp:4183-4241', first: 2, second: 1 },
 });
@@ -41,7 +41,7 @@ describe('the depth of a transparent draw', () => {
     const at = (depth: number): TransparentDrawKey => ({
       priority: 0,
       depth,
-      instance: 0,
+      instanceOrder: 0,
       surfaceIndex: 0,
       pass: 0,
     });
