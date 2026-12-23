@@ -43,15 +43,15 @@ describe('instanceSortDepth', () => {
     expect(instanceSortDepth(instance({ usesAabbCenter: false }), view(true))).toBeCloseTo(6.95, 6);
   });
 
-  it('takes the corner on the far side of each axis the camera looks down the positive way of', () => {
-    const alongX: SortView = {
+  it('measures an orthogonal view to the corner nearest the camera on every axis', () => {
+    const diagonal: SortView = {
       isOrthogonal: true,
-      position: { x: -4, y: 0, z: 0 },
-      forward: { x: 1, y: 0, z: 0 },
+      position: { x: -4, y: 4, z: -4 },
+      forward: { x: 1 / Math.sqrt(3), y: -1 / Math.sqrt(3), z: 1 / Math.sqrt(3) },
       near: 1,
     };
 
-    // The box's least x is 4 ahead of the camera, so 3 past the near plane.
-    expect(instanceSortDepth(instance(), alongX)).toBeCloseTo(3, 6);
+    // The nearest corner (0, 1, -1) is 4, 3 and 3 along the axes, so 10 / √3 ahead of the camera.
+    expect(instanceSortDepth(instance(), diagonal)).toBeCloseTo(10 / Math.sqrt(3) - 1, 6);
   });
 });

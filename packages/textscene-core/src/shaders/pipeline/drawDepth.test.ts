@@ -33,8 +33,9 @@ const instanceBoxAt = (z: number, fields: Partial<RepeatInstance> = {}): RepeatI
 describe('drawSortDepth', () => {
   it('measures a draw of no instance to the centre of its own box', () => {
     const mesh = boxAt(-6);
+    mesh.geometry.translate(0, 0, -2);
 
-    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(6);
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(8);
   });
 
   it('measures a draw of an empty geometry to its own origin, as an empty box is a point', () => {

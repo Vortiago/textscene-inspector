@@ -96,12 +96,15 @@ describe("Godot's alpha order", () => {
   });
 
   it('adds the render order a Sprite3D or a Label3D sets to its priority', () => {
-    const sprite = meshAt(-8, instanceAt(-8));
-    sprite.renderOrder = 2;
-    const near = itemOf(meshAt(-3, instanceAt(-3), alpha(1)));
-    const spriteDraw = itemOf(sprite);
+    const spriteAt = (z: number, renderOrder: number) => {
+      const sprite = meshAt(z, instanceAt(z));
+      sprite.renderOrder = renderOrder;
+      return itemOf(sprite);
+    };
+    const [first, third] = [spriteAt(-8, 1), spriteAt(-5, 3)];
+    const second = itemOf(meshAt(-3, instanceAt(-3), alpha(2)));
 
-    expect(sorted([spriteDraw, near])).toEqual([near, spriteDraw]);
+    expect(sorted([third, second, first])).toEqual([first, second, third]);
   });
 
   it('draws the later surface of a mesh first, by the index Godot gives it', () => {
@@ -164,10 +167,12 @@ describe("Godot's alpha order", () => {
   });
 
   it('measures a draw that belongs to no instance to the centre of its own box', () => {
-    const near = itemOf(meshAt(-3));
-    const far = itemOf(meshAt(-8));
+    const farOrigin = new THREE.Mesh(BOX.clone().translate(0, 0, 6), alpha());
+    farOrigin.position.set(0, 0, -8);
+    farOrigin.updateMatrixWorld();
+    const [nearBox, farBox] = [itemOf(farOrigin), itemOf(meshAt(-3))];
 
-    expect(sorted([near, far])).toEqual([far, near]);
+    expect(sorted([nearBox, farBox])).toEqual([farBox, nearBox]);
   });
 
   it("puts three's group order before every Godot key", () => {

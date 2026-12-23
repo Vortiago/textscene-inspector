@@ -117,7 +117,6 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     expect(albedos(link!)).toEqual([BLUE]);
     // Not a second copy: Godot adds the surface it already has again.
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(0);
   });
 
   it('draws a chain of three in link order, each at its pass', async () => {

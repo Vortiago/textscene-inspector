@@ -21,7 +21,7 @@ export function compareOpaqueDraws(a: OpaqueDrawKey, b: OpaqueDrawKey): number {
 
 /** What the alpha sort of one draw reads: its material, its instance and its place in the instance. */
 export interface TransparentDrawKey {
-  /** The `render_priority` of the material the draw draws with, -128 to 127. */
+  /** The `render_priority` of the draw's material, which a Sprite3D or a Label3D sets from its own. */
   priority: number;
   /** The instance's depth, `instanceSortDepth`. */
   depth: number;
