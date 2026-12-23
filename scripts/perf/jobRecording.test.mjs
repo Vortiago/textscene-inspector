@@ -1,20 +1,48 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { noiseSheet } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.testkit.ts';
+import {
+  readViewDevices,
+  sampleSceneJobs,
+} from '../../packages/textscene-core/src/r3f/frameProfile/viewRecording.ts';
+import { jobRecordingPair } from '../../packages/textscene-core/src/r3f/renderThread/jobRecordingRelay.testkit.ts';
 import { enableJobRecording, observeWebInputs, readJobGpu, readJobSample } from './jobRecording.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 
+async function startRecording() {
+  const { scene, drawn } = jobRecordingPair();
+  await scene.recordJobs();
+  vi.stubGlobal('textscene', {
+    scene,
+    devices: readViewDevices,
+    sampleJobs: (events) => sampleSceneJobs(scene, events),
+  });
+  return drawn;
+}
+
 describe('job recording in a preview', () => {
-  it('accepts an active recorder with no jobs and keeps samples serializable', async () => {
-    const empty = { version: 1, jobs: [], summary: { jobs: 0 }, revision: 5 };
-    vi.stubGlobal('textscene', {
-      scene: { revision: () => 5, jobs: (events) => (events ? { ...empty, uploads: [] } : empty) },
-    });
+  it('reads an empty recording and the page GPU when no view has registered', async () => {
+    await startRecording();
     const gl = { getExtension: () => null, RENDERER: 1, getParameter: () => 'software' };
     vi.stubGlobal('document', { querySelector: () => ({ getContext: () => gl }) });
-    expect(await readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty });
+    const { trace, revision } = await readJobSample('jobs');
+    expect(trace).toMatchObject({ version: 1, jobs: [], summary: { jobs: 0 }, revision });
+    expect(await readViewDevices()).toEqual([]);
     expect(await readJobGpu()).toBe('software');
     expect((await readJobSample('events')).trace.uploads).toEqual([]);
     await expect(readJobSample('off')).rejects.toThrow(/recorder/);
+  });
+
+  it('includes work that reached the drawing scene while the page awaited a sample', async () => {
+    const drawn = await startRecording();
+    await readJobSample('jobs');
+    const pending = readJobSample('events');
+    const { drop } = noiseSheet(drawn.view());
+    onTestFinished(drop);
+    const { trace, atMs } = await pending;
+    expect(trace.jobs).toHaveLength(1);
+    expect(trace.jobs[0].endedMs).toBeLessThanOrEqual(atMs);
+    expect(atMs).toBe(trace.endMs);
   });
 
   it('refuses an absent, stale or partial trace and missing detail', async () => {

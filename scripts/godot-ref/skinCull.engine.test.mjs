@@ -115,6 +115,13 @@ func _ready():
     var upper = await picture()
     states["posed"] = upper != empty
     var mixed_mesh = mixed.get_node("Mesh")
+    var surface = mixed_mesh.mesh.get("_surfaces")[1]
+    var stored = surface["bone_aabbs"][0]
+    var unused = AABB(Vector3.ZERO, -Vector3.ONE)
+    surface["bone_aabbs"] = [null, unused, stored]
+    var converted = ArrayMesh.new()
+    converted.set("_surfaces", [surface])
+    states["bone_boxes"] = converted.get("_surfaces")[0]["bone_aabbs"] == [AABB(), unused, stored]
     mixed_mesh.visibility_range_end = 11.15
     states["merged_range"] = await picture() == empty
     mixed_mesh.visibility_range_end = 0.0
@@ -177,6 +184,7 @@ it(
       grown: true,
       custom: true,
       posed: true,
+      bone_boxes: true,
       merged_range: true,
       rest: true,
       reposed: true,

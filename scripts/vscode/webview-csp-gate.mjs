@@ -361,7 +361,7 @@ async function main() {
         const origin = await frame.evaluate(() => performance.timeOrigin);
         gate.check(Boolean(await frame.evaluate(readJobGpu)), '[noise] no GPU name for the worker recording');
         gate.check(
-          trace.timeOrigin === origin && trace.startMs <= atMs && atMs <= trace.endMs,
+          trace.timeOrigin === origin && trace.startMs <= atMs && atMs === trace.endMs,
           '[noise] expected a current recording on the clock of the webview'
         );
         gate.check(

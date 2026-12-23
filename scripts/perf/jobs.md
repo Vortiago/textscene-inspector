@@ -482,8 +482,11 @@ The page probe can include unrelated workers. Its worker count must cover worker
 Status events must be ordered, with an attachment for each detachment. A status can still be open.
 Each detailed 2D upload must contain a distinct page call of the same size. Compact traces check
 counts, bytes and time bounds where the calls could belong to more than one delivery.
-The page reads `atMs` just before copying the trace. Recorded work and the independent page
-probes must fit by that time. The snapshot's `endMs` can be slightly later.
+In a profiled preview `atMs` is the snapshot's `endMs` on the page clock. This includes work
+the renderer finished while the page awaited the snapshot. The page checks the request time
+and clock origin independently. Unprofiled reads and previews that expose only the synchronous
+`scene.jobs()` use the page time just before the read. Recorded work and the independent page
+probes must fit by `atMs`.
 The browser rounds the page and render worker clocks separately. The worker takes
 a new snapshot after receiving the request, so its earliest possible end is the
 page's request time. This leaves previous recordings and job and upload times

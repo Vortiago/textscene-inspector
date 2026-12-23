@@ -3,28 +3,9 @@ import { sampleSceneJobs, setJobRecorder, showWorkerJobs } from '../../scene/job
 import { manualClock } from '../frameProfile/frameProfile.testkit';
 import { JobRecorder } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
-import {
-  servePageJobRecording,
-  serveWorkerJobRecording,
-  type JobRecordingProtocol,
-} from './jobRecordingRelay';
+import { serveWorkerJobRecording, type JobRecordingProtocol } from './jobRecordingRelay';
+import { jobRecordingPair } from './jobRecordingRelay.testkit';
 import { channelPair } from './portChannel.testkit';
-
-function recording() {
-  const { page, worker } = channelPair<JobRecordingProtocol>();
-  const { scene } = jobScene();
-  const drawn = jobScene();
-  let applying = Promise.resolve();
-  const writer = serveWorkerJobRecording(worker, (task) => {
-    if (task) applying = applying.then(task);
-    return applying;
-  });
-  const reader = servePageJobRecording(page);
-  onTestFinished(reader.dispose);
-  writer.sceneOpened(drawn.scene);
-  reader.show(scene);
-  return { scene, drawn, writer, reader };
-}
 
 describe('reading jobs between rendered frames', () => {
   it('bounds a new snapshot by its request without retiming a previously published frame', async () => {
@@ -53,7 +34,7 @@ describe('reading jobs between rendered frames', () => {
   });
 
   it('waits for recording to start and sees jobs the worker has yet to publish', async () => {
-    const { scene, drawn } = recording();
+    const { scene, drawn } = jobRecordingPair();
     await scene.recordJobs();
     expect((await sampleSceneJobs(scene)).trace).toMatchObject({ jobs: [] });
     const { drop } = noiseSheet(drawn.view());
@@ -68,7 +49,7 @@ describe('reading jobs between rendered frames', () => {
   });
 
   it('pairs jobs with the revision of the scene that rendered them', async () => {
-    const { scene, drawn } = recording();
+    const { scene, drawn } = jobRecordingPair();
     await scene.recordJobs();
     drawn.scene.setSource('[gd_scene format=3]\n[node name="Room" type="Node3D"]');
     expect(drawn.scene.revision()).not.toBe(scene.revision());
@@ -78,7 +59,7 @@ describe('reading jobs between rendered frames', () => {
   });
 
   it('rejects a response that crosses a scene edit or replacement', async () => {
-    const { scene, writer } = recording();
+    const { scene, writer } = jobRecordingPair();
     await scene.recordJobs();
     const pending = sampleSceneJobs(scene);
     scene.setSource('[gd_scene format=3]\n[node name="Room" type="Node3D"]');
@@ -88,7 +69,7 @@ describe('reading jobs between rendered frames', () => {
   });
 
   it('rejects an outstanding read on detach and resumes sampling on the page', async () => {
-    const { scene, reader } = recording();
+    const { scene, reader } = jobRecordingPair();
     await scene.recordJobs();
     const pending = sampleSceneJobs(scene);
     reader.dispose();

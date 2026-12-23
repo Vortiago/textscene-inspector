@@ -11,6 +11,7 @@ import { iterateSurfaceBlocks, readAabb, type SurfaceAabb } from './surfaceField
 // mesh_storage.cpp:725-810
 export function storedSkinBounds(block: string, stored = readAabb(block)) {
   const raw = /"bone_aabbs"\s*:\s*(?:Array\[AABB\]\(\s*)?\[([^\]]*)\]/.exec(block)?.[1] ?? '';
+  // mesh.cpp:1632-1636, variant.cpp:1888-1894
   const bones = dropTrailingComma(splitTopLevel(raw)).map(
     (value) => parseOptionalAabb(value, 'bone_aabbs') ?? EMPTY_AABB
   );

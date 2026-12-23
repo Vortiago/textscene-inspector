@@ -153,7 +153,7 @@ export class SkinnedBounds {
     for (let i = 0; i < this.surfaces.length; i++) {
       const { base, bones } = this.surfaces[i]!;
       if (this.bindCount && bones.length > this.bindCount) {
-        // Only surface zero assigns the box. Later ones merge into AABB() if it was skipped (:812-816).
+        // mesh_storage.cpp:812-816
         if (i === 0) {
           this.box.min.setScalar(0);
           this.box.max.setScalar(0);
