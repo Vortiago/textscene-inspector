@@ -8,7 +8,7 @@ import { nativeTheme } from './nativeTheme';
 import type { SolveNode } from './solveTree';
 import { solvedDrawTransformOf } from './solvedSortInputs';
 import { measureText } from './text/measurer';
-import { controlNode, solveNode, withThemeItems } from './testing/solveNode';
+import { themedControl } from './testing/solveNode';
 
 const VIEWPORT = { x: 0, y: 0, w: 1152, h: 648 };
 const SIZE_200 = { offsetRight: 200, offsetBottom: 200 };
@@ -46,16 +46,6 @@ const SORTS_IN_TREE = [
   'GraphFrame',
 ];
 
-function control(
-  path: string,
-  type: string,
-  properties: object,
-  { children = [], ...overrides }: Partial<SolveNode> = {}
-): SolveNode {
-  const node = controlNode(path, type, properties);
-  return withThemeItems({ ...solveNode(), path, node, children, ...overrides });
-}
-
 /** The rect of `path` below `container`, with the rotation and scale it draws. */
 function placed(container: SolveNode, path = 'Box/Child') {
   const solved = solveControlTree([container], VIEWPORT, createSolveContext(nativeTheme(1), measureText));
@@ -67,8 +57,8 @@ function placed(container: SolveNode, path = 'Box/Child') {
 
 /** `type` with one child on its own anchors, with neither of them visible in the tree. */
 function hiddenContainer(type: string): SolveNode {
-  const child = control('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
-  return control('Box', type, { ...SIZE_200, visible: false }, { children: [child] });
+  const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
+  return themedControl('Box', type, { ...SIZE_200, visible: false }, { children: [child] });
 }
 
 // Every rect here is `position` and `size` in Godot 4.6.3 after six frames.
@@ -78,14 +68,17 @@ describe('a child its container does not sort (container.cpp:143-155)', () => {
   });
 
   it.each(SORTS_IN_TREE)('stays on its own anchors while it is hidden in a shown %s', (type) => {
-    const child = control('Box/Child', 'Control', { ...OWN_ANCHORS, visible: false });
-    const box = control('Box', type, SIZE_200, { children: [child] });
+    const child = themedControl('Box/Child', 'Control', { ...OWN_ANCHORS, visible: false });
+    const box = themedControl('Box', type, SIZE_200, { children: [child] });
     expect(placed(box)).toEqual({ rect: OWN_ANCHORS_RECT, ...KEPT });
   });
 
   it('stays on its own anchors in a shown container below a hidden Control', () => {
-    const child = control('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
-    const box = control('Box', 'VBoxContainer', SIZE_200, { children: [child], parentVisibleInTree: false });
+    const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
+    const box = themedControl('Box', 'VBoxContainer', SIZE_200, {
+      children: [child],
+      parentVisibleInTree: false,
+    });
     expect(placed(box)).toEqual({ rect: OWN_ANCHORS_RECT, ...KEPT });
   });
 
@@ -97,35 +90,40 @@ describe('a child its container does not sort (container.cpp:143-155)', () => {
   });
 
   it('stays on its own anchors in a folded FoldableContainer (foldable_container.cpp:382-384)', () => {
-    const child = control('Box/Child', 'Control', { ...OWN_ANCHORS, visible: false });
-    const box = control('Box', 'FoldableContainer', { ...SIZE_200, folded: true }, { children: [child] });
+    const child = themedControl('Box/Child', 'Control', { ...OWN_ANCHORS, visible: false });
+    const box = themedControl(
+      'Box',
+      'FoldableContainer',
+      { ...SIZE_200, folded: true },
+      { children: [child] }
+    );
     expect(placed(box)).toEqual({ rect: OWN_ANCHORS_RECT, ...KEPT });
   });
 
   it('stays on its own anchors as a proportional TextureRect that an AspectRatioContainer skips', () => {
     const expandMode = TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL;
     const anchors = { ...OWN_ANCHORS, customMinimumSize: undefined, anchorBottom: 1, expandMode };
-    const child = control('Box/Child', 'TextureRect', anchors, { textureSize: { x: 64, y: 32 } });
-    const box = control('Box', 'AspectRatioContainer', SIZE_200, { children: [child] });
+    const child = themedControl('Box/Child', 'TextureRect', anchors, { textureSize: { x: 64, y: 32 } });
+    const box = themedControl('Box', 'AspectRatioContainer', SIZE_200, { children: [child] });
     expect(placed(box)).toEqual({ rect: { x: 198, y: 9, w: 382, h: 191 }, ...KEPT });
   });
 
   it('keeps its rotation and scale while it is top_level', () => {
-    const child = control('Box/Child', 'Control', { ...OWN_ANCHORS, topLevel: true });
-    const box = control('Box', 'VBoxContainer', SIZE_200, { children: [child] });
+    const child = themedControl('Box/Child', 'Control', { ...OWN_ANCHORS, topLevel: true });
+    const box = themedControl('Box', 'VBoxContainer', SIZE_200, { children: [child] });
     expect(placed(box)).toMatchObject(KEPT);
   });
 
   it('keeps its rotation and scale below a Node2D', () => {
     const skippedTransform = transform2DFromParts(0, { x: 1, y: 1 }, 0, { x: 0, y: 0 });
-    const child = control('Box/Child', 'Control', OWN_ANCHORS, { skippedTransform });
-    const box = control('Box', 'VBoxContainer', SIZE_200, { children: [child] });
+    const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { skippedTransform });
+    const box = themedControl('Box', 'VBoxContainer', SIZE_200, { children: [child] });
     expect(placed(box)).toMatchObject(KEPT);
   });
 
   it('still counts for the minimum size of a hidden container (box_container.cpp:246)', () => {
-    const child = control('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
-    const box = control('Box', 'VBoxContainer', { visible: false }, { children: [child] });
+    const child = themedControl('Box/Child', 'Control', OWN_ANCHORS, { parentVisibleInTree: false });
+    const box = themedControl('Box', 'VBoxContainer', { visible: false }, { children: [child] });
     const solved = solveControlTree([box], VIEWPORT, createSolveContext(nativeTheme(1), measureText));
     expect(solved.get('Box')?.rect).toEqual({ x: 0, y: 0, w: 0, h: 50 });
   });
@@ -149,9 +147,9 @@ describe('a container that places its child while hidden', () => {
 
 describe('a child placed without fit_child_in_rect', () => {
   it('keeps its rotation and scale on the shown page of a TabContainer, and a hidden page its anchors', () => {
-    const shown = control('Box/Shown', 'Control', OWN_ANCHORS);
-    const hidden = control('Box/Hidden', 'Control', { ...OWN_ANCHORS, visible: false });
-    const box = control('Box', 'TabContainer', SIZE_200, { children: [shown, hidden] });
+    const shown = themedControl('Box/Shown', 'Control', OWN_ANCHORS);
+    const hidden = themedControl('Box/Hidden', 'Control', { ...OWN_ANCHORS, visible: false });
+    const box = themedControl('Box', 'TabContainer', SIZE_200, { children: [shown, hidden] });
     expect(placed(box, 'Box/Shown')).toEqual({ rect: { x: 0, y: 31, w: 200, h: 169 }, ...KEPT });
     expect(placed(box, 'Box/Hidden')).toEqual({ rect: OWN_ANCHORS_RECT, ...KEPT });
   });
@@ -159,8 +157,8 @@ describe('a child placed without fit_child_in_rect', () => {
   it.each(['PopupPanel', 'AcceptDialog', 'ConfirmationDialog'])(
     'keeps its rotation and scale in a %s (popup.cpp:365-366, dialogs.cpp:257-258)',
     (type) => {
-      const child = control('Box/Child', 'Control', OWN_ANCHORS);
-      const dialog = control('Box', type, parseBareNode(type).properties, { children: [child] });
+      const child = themedControl('Box/Child', 'Control', OWN_ANCHORS);
+      const dialog = themedControl('Box', type, parseBareNode(type).properties, { children: [child] });
       expect(placed(dialog)).toMatchObject(KEPT);
     }
   );
