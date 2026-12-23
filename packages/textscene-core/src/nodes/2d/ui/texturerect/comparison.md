@@ -10,7 +10,7 @@ renders_as: a textured quad in the control's rect
 # TextureRect
 
 TextureRect draws a `Texture2D` inside its rect, scaled and placed by `expand_mode` and
-`stretch_mode`.
+`stretch_mode`. `STRETCH_TILE` repeats a texture, but it stretches an `AtlasTexture` once over the rect.
 
 ## Linting
 

@@ -42,27 +42,36 @@ export function visitIndexedKeys(
   properties: Readonly<Record<string, string>>,
   prefix: string,
   indexParse: IndexParse,
-  visit: (key: string, indexText: string, index: number, leaf: string, value: string) => void
+  visit: IndexedKeyVisitor
 ): void {
   for (const key of Object.keys(properties)) {
-    if (!key.startsWith(prefix)) continue;
-    // The split follows the parse. `PropertyListHelper` does `rsplit("/", true, 1)`
-    // (`property_list_helper.cpp:47`), so the leaf is one segment. A hand-rolled `_set` counts
-    // `get_slicec('/', n)` from the left, so a nested family's leaf (`joints/1/bone`) is the rest.
-    const slash = indexParse === 'is_valid_int' ? key.lastIndexOf('/') : key.indexOf('/', prefix.length);
-    if (slash < prefix.length) continue;
-    const indexText = key.slice(prefix.length, slash);
-    const leaf = key.slice(slash + 1);
-    if (leaf === '') continue;
-    // `layer_9/tile_data/x` gives the index text `9/tile_data`, so `_set` builds no layer 9, and an
-    // empty index is no int either. Under `to_int` an empty index is element 0.
-    if (indexParse === 'is_valid_int' && !IS_VALID_INT_RE.test(indexText)) continue;
-    const index = stringToInt(indexText);
-    // A negative index never lands: `_get_property` refuses it (`property_list_helper.cpp:58`) and
-    // each hand-rolled `_set` has its own `ERR_FAIL_INDEX_V`, which phase 1 reports.
-    if (index < 0) continue;
-    visit(key, indexText, index, leaf, properties[key]!);
+    visitIndexedKey(key, properties[key]!, prefix, indexParse, visit);
   }
+}
+
+type IndexedKeyVisitor = (key: string, indexText: string, index: number, leaf: string, value: string) => void;
+
+/** @canonical The element that one key of an indexed family names: {@link visitIndexedKeys} for one key */
+export function visitIndexedKey(
+  key: string,
+  value: string,
+  prefix: string,
+  indexParse: IndexParse,
+  visit: IndexedKeyVisitor
+): void {
+  if (!key.startsWith(prefix)) return;
+  // property_list_helper.cpp:47
+  const slash = indexParse === 'is_valid_int' ? key.lastIndexOf('/') : key.indexOf('/', prefix.length);
+  if (slash < prefix.length) return;
+  const indexText = key.slice(prefix.length, slash);
+  const leaf = key.slice(slash + 1);
+  if (leaf === '') return;
+  // `layer_9/tile_data/x` has the index text `9/tile_data`, which names no layer. `to_int` reads '' as 0.
+  if (indexParse === 'is_valid_int' && !IS_VALID_INT_RE.test(indexText)) return;
+  const index = stringToInt(indexText);
+  // property_list_helper.cpp:58
+  if (index < 0) return;
+  visit(key, indexText, index, leaf, value);
 }
 
 /** The declared leaf a path below an index reaches, or null. See {@link declaredLeafResolver}. */

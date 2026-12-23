@@ -41,18 +41,13 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   // names ids from that scene.
   const scope = solveNode.resources;
   const binding = useRectTexture(useNodeReference(props.texture, scope));
-  const { texture: rawTexture, sheetCell, isPlaceholder, canvas } = binding;
+  const { texture: rawTexture, sheetCell, isUncut, canvas } = binding;
 
   const draw = useMemo(() => {
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
 
-    const placed = ninePatchRegion(
-      { x: 0, y: 0, w: rect.w, h: rect.h },
-      textureSize,
-      props.regionRect,
-      sheetCell
-    );
+    const placed = ninePatchRegion({ x: 0, y: 0, w: rect.w, h: rect.h }, props.regionRect, sheetCell);
 
     const mesh = ninePatchMesh({
       rectSize: { x: placed.rect.w, y: placed.rect.h },
@@ -91,7 +86,7 @@ export function NinePatchRect({ solveNode, tint, rect, renderOrder }: NativeCont
   const viewSampler = useCanvasItemViewSampler(useCanvasTextureSampler(sampler, canvas));
   const drawnTexture = useRectTextureView(draw ? binding : null, {
     ...viewSampler,
-    wrap: isPlaceholder ? viewSampler.wrap : THREE.ClampToEdgeWrapping,
+    wrap: isUncut ? viewSampler.wrap : THREE.ClampToEdgeWrapping,
   });
 
   useDrawnPixelWindow(drawnTexture, draw?.textureSize);

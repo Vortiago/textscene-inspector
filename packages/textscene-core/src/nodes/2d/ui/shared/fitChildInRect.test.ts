@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { fitChildInRect, isSortableControl } from './fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from './fitChildInRect';
 import { SizeFlags } from '../../../../godot/scene/control';
 
 function child(properties: Record<string, unknown>, extra: Partial<SolveNode> = {}): SolveNode {
@@ -13,9 +13,26 @@ function child(properties: Record<string, unknown>, extra: Partial<SolveNode> = 
     node: { name: 'Child', type: 'Label', children: [], properties },
     children: [],
     skippedTransform: null,
+    parentVisibleInTree: true,
     ...extra,
   } as unknown as SolveNode;
 }
+
+describe('isSortableInTree', () => {
+  it('takes a child visible in the tree', () => {
+    expect(isSortableInTree(child({}))).toBe(true);
+  });
+
+  it('drops a child below a hidden container, which isSortableControl keeps (container.cpp:148-152)', () => {
+    const below = { ...child({}), parentVisibleInTree: false };
+    expect([isSortableInTree(below), isSortableControl(below)]).toEqual([false, true]);
+  });
+
+  it('drops a hidden or top_level child of a shown container', () => {
+    expect(isSortableInTree(child({ visible: false }))).toBe(false);
+    expect(isSortableInTree(child({ topLevel: true }))).toBe(false);
+  });
+});
 
 describe('isSortableControl', () => {
   it('arranges an ordinary visible child', () => {

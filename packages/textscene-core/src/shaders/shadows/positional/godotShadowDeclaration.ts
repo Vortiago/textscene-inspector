@@ -1,7 +1,7 @@
 import { LIGHT_3D_DEFAULTS, OmniShadowMode } from '../../../godot/scene/light.js';
 import type { PositionalShadowDeclaration } from './declaration.js';
 
-/** The properties an omni or spot light's shadow declaration reads. */
+/** The properties that set an omni or spot light's shadow. */
 export interface PositionalShadowProperties {
   readonly shadow_normal_bias?: number;
   readonly shadow_blur?: number;

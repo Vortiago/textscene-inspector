@@ -1,3 +1,4 @@
+export { OVERRIDE_FILE_PATH } from './project/overrideFiles.js';
 export { PROJECT_FILE_NAME, PROJECT_FILE_PATH } from './project/project.js';
 export { SCAN_STOP_FILES, isScannedPath } from './project/editorScan.js';
 export { importSidecarPath, isGodotTextResourcePath } from './project/resourceFormats.js';

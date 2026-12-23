@@ -11,7 +11,8 @@ import { resolveGlobalTransform2D } from '../../nodes/canvasitem/shared/globalTr
 import type { PhysicsDim } from './dim.js';
 import { dimSuffix } from './dim.js';
 import { armEmits, groundedArm, reportArm, type RuleArm, type RuleArms } from '../ruleArms.js';
-import { boolSlotValue, scalarSlotValue } from '../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../godot/variant/floatWidth.js';
 import {
   transform2DGetScale,
   transform2DHasZeroSkew,
@@ -85,7 +86,7 @@ export function makeNavigationObstacleLinterRule(dim: PhysicsDim): LintRule {
 
         // radius > 0.0 gate: navigation_obstacle_2d.h:46 defaults radius to
         // 0.0, so a bare node never reaches either of the next two checks.
-        const radius = props.radius !== undefined ? scalarSlotValue(props.radius) : 0;
+        const radius = props.radius !== undefined ? realSlotValue(props.radius) : 0;
         // No finiteness guard: `set_radius` has none either, so `inf` is a
         // radius the obstacle holds and both warnings below apply to it.
         // `nan > 0` is false in JS exactly as in C++.
@@ -94,7 +95,7 @@ export function makeNavigationObstacleLinterRule(dim: PhysicsDim): LintRule {
           if (!transform2DIsConformal(verdict.transform)) {
             report(
               arms.nonUniformScale,
-              `${type} '${node.name}' has radius ${radius} but a non-uniformly-scaled global transform. The agent radius can only be scaled uniformly; the largest value along the two axes of the global scale will be used to scale the radius, which may change in unexpected ways when the node is rotated.`
+              `${type} '${node.name}' has radius ${props.radius} but a non-uniformly-scaled global transform. The agent radius can only be scaled uniformly; the largest value along the two axes of the global scale will be used to scale the radius, which may change in unexpected ways when the node is rotated.`
             );
           }
 
@@ -102,7 +103,7 @@ export function makeNavigationObstacleLinterRule(dim: PhysicsDim): LintRule {
           if (!transform2DHasZeroSkew(verdict.transform)) {
             report(
               arms.skew,
-              `${type} '${node.name}' has radius ${radius} but a skewed global transform. Skew has no effect on the agent radius.`
+              `${type} '${node.name}' has radius ${props.radius} but a skewed global transform. Skew has no effect on the agent radius.`
             );
           }
         }

@@ -4,7 +4,7 @@
  */
 
 import type { NodeOrigin, RawNode } from './types.js';
-import { isPropertyOverrideHeading, type ParsedHeading } from './utils.js';
+import { isPropertyOverrideHeading, parsePackedStringArray, type ParsedHeading } from './utils.js';
 import { parseHeadingIndex } from './valueParsers.js';
 import { INSTANCE_PLACEHOLDER_TYPE, parseIdTrail, parseUniqueId } from '../godot/scene/packedScene.js';
 
@@ -12,6 +12,14 @@ import { INSTANCE_PLACEHOLDER_TYPE, parseIdTrail, parseUniqueId } from '../godot
 export function headingIndexField(heading: ParsedHeading): { index?: number } {
   const index = parseHeadingIndex(heading.attributes.index);
   return index === undefined ? {} : { index };
+}
+
+function nodePathsFields(
+  attribute: string | undefined
+): Pick<RawNode, 'nodePaths' | 'hasUnreadableNodePaths'> {
+  if (attribute === undefined) return { nodePaths: [] };
+  const nodePaths = parsePackedStringArray(attribute);
+  return nodePaths ? { nodePaths } : { nodePaths: [], hasUnreadableNodePaths: true };
 }
 
 /**
@@ -30,6 +38,7 @@ export function createRawNode(heading: ParsedHeading, rawProperties: Record<stri
       heading.attributes.instance ||
       '',
     rawProperties,
+    ...nodePathsFields(heading.attributes.node_paths),
     children: [], // seatScene fills it.
   };
 

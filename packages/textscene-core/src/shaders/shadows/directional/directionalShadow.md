@@ -3,9 +3,12 @@
 The fitter fits each shadow-casting directional light's shadow to the viewing camera, in one,
 two or four splits by `directional_shadow_mode`. It ports Godot 4.6.3's
 `RendererSceneCull::_light_instance_setup_directional_shadow`
-(`servers/rendering/renderer_scene_cull.cpp:2134-2353`), the split lookup of
-`scene_forward_clustered.glsl:2403-2478`, the distance fade of `:2491`, the PCF of
-`scene_forward_lights_inc.glsl:283-308` and the soft shadow of `scene_forward_clustered.glsl:2310-2398`.
+(`servers/rendering/renderer_scene_cull.cpp:2134-2353`).
+
+Each surface draws Godot's own shader text (ADR-0076). That text does the split lookup
+(`scene_forward_clustered.glsl:2403-2478`), the distance fade (`:2491`), the PCF
+(`scene_forward_lights_inc.glsl:283-308`) and the soft shadow
+(`scene_forward_clustered.glsl:2310-2398`).
 
 ## Who does what
 
@@ -26,9 +29,12 @@ two or four splits by `directional_shadow_mode`. It ports Godot 4.6.3's
 - A 3D SubViewport that renders its own portal scene hooks that scene with
   `useSceneShadowFit`. Its unmount hands every declared light its own shading and layers
   back.
-- Every light in the shadow list draws into its share of one atlas texture (`shadowAtlas.ts`), and
-  every lit program samples it as Godot's `directional_shadow_atlas` (`../../spatial/directionalLights.ts`).
-- A light without a declaration keeps its shadow camera and its map as three built them.
+- Every light in the shadow list draws into its share of one atlas texture (`shadowAtlas.ts`), which
+  every lit surface reads as Godot's `directional_shadow_atlas`.
+- `directionalShadowRow.ts` gives each declared light with a split sun its shadow row, and
+  `../../spatial/directionalLights.ts` writes the rows into Godot's `directional_lights.data` before
+  each draw.
+- A light without a declaration gets no row, so it shadows no surface.
 
 ## Godot's light lists
 
@@ -52,11 +58,7 @@ light accumulation pass changes its camera's layers, and it renders a 2D canvas,
 So the lists ignore layers, and every render of a steady scene gets the same lists.
 
 Lists per camera would cost more where two cameras differ. Each render would attach or release a
-split sun and move every share of the atlas. three keys a program by `NUM_SUN_LIGHT_SHADOWS`
-(r187 `WebGLPrograms.js:494`) and keeps each program a material compiled (`WebGLRenderer.js:2224-2247`).
-So the first change compiles every lit material again, and each later change switches every
-material's program and uploads its uniforms again, since the lights' state version moves
-(r187 `WebGLLights.js:493-545`).
+split sun and move every share of the atlas.
 
 ## The port
 
@@ -118,9 +120,8 @@ Until the node is placed, each surface uses its own current bounds.
 
 ## The fade
 
-three shadows every receiver inside a shadow camera's box. Each box is a square round a sphere,
-so the last one reaches past the slice's far end. Godot's split lookup, which each lit program runs from Godot's template, mixes
-each sun shadow towards unshadowed by the receiver's view depth, as Godot does
+Each box is a square round a sphere, so the last one reaches past the slice's far end. Godot's text
+mixes each shadow towards unshadowed by the receiver's view depth
 (`scene_forward_clustered.glsl:2491`).
 
 - Godot's fade runs from `fade_start` of `shadow_split_offsets[3]` to that depth. Slot 3 holds
@@ -128,10 +129,10 @@ each sun shadow towards unshadowed by the receiver's view depth, as Godot does
   (`renderer_scene_cull.cpp:2175`). The fade mixes whichever split the fragment sampled, after
   the split lookup and the soft shadow. So an orthogonal light and a light with splits fade over
   the same depths, and a small `fade_start` reaches into the nearer splits too.
-- The fit gives each split sun its fade with its slots, and the light's row binds it
-  (`../../spatial/directionalLights.ts`).
-- A sun no fit has placed holds a fade whose ends do not ascend, and the shader reads that as no
-  fade. A light without a declaration casts on three's directional path, unfaded.
+- The fit gives each split sun its fade with its slots, and the light's row carries it as
+  `fade_from` and `fade_to`.
+- A sun no fit has placed fades past any view depth (`directionalShadowRow.ts`). Godot's `smoothstep`
+  needs two ends that differ.
 
 ## The split lookup
 
@@ -154,27 +155,23 @@ Godot's PCF kernel is a Vogel disk whose radius is `soft_shadow_scale` atlas tex
 without an angular size, `soft_shadow_scale` is `shadow_blur` times the radius of the project's
 `directional_shadow/soft_shadow_filter_quality` (`light_storage.cpp:697-703`,
 `renderer_scene_render_rd.cpp:1194-1223`): 1 at Hard, 2 at the default Soft Low and 4 at Soft
-Ultra. The light's declaration holds it (`godotShadowDeclaration.ts`), and the light's row writes
-it (`directionalShadowRow.ts`).
-
-Each lit program runs Godot's `sample_directional_pcf_shadow` from Godot's template for each split
-it samples:
+Ultra. The light's declaration holds it (`godotShadowDeclaration.ts`), and its row carries it.
 
 - The kernel is the taps of `get_vogel_disk` for the project's directional quality: none at Hard,
   four at the default Soft Low and 32 at Soft Ultra (`rendering_server.cpp:3706`,
   `renderer_scene_render_rd.cpp:1194-1228`). The tap counts are part of the specialisation, so a
   project compiles the program of its own quality (`../../spatial/packedSpecialisation.ts`). The
   positional lookups take the disk of the positional quality.
-- The kernel turns per fragment by `quick_hash` of its position, with its rows counted from the top
-  of the framebuffer, as Vulkan's are (`scene_forward_lights_inc.glsl:278-281`, `:292-298`).
-  The renderer's shadow pass records that framebuffer's height before each draw
-  (`../shadowPass.ts`), and `TscnCanvas` mounts it beside this fitter.
-- The pixel size is one texel of the whole atlas times `soft_shadow_scale` and the split's blur
-  factor. The scene data reads the atlas's side from its colour texture (`../../spatial/directionalLights.ts`).
+- The kernel turns per fragment by `quick_hash` of its position (`scene_forward_lights_inc.glsl:278-281`,
+  `:292-298`). Vulkan counts a fragment's rows from the top of the framebuffer, so the template's
+  `gl_FragCoord` does too (`../../template/vulkanStage.ts`). The dither of the soft edge then takes the
+  same turn at each pixel as Godot's.
+- The pixel size is one texel of the whole atlas, whose side the scene data reads from its colour
+  texture (`../../spatial/directionalLights.ts`). The text multiplies it by `soft_shadow_scale` and
+  the split's blur factor.
 
 The scene data binds the kernels of both qualities (`../../spatial/shadowAtlasDepth.ts`), which the
-directional and positional lookups read. So the soft edge's dither matches Godot's pixel for pixel
-where the shadow map matches.
+directional and positional lookups read.
 
 ## The soft shadow
 
@@ -186,38 +183,41 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
 `scene_forward_clustered.glsl:2617`). Without the flag, the light keeps the PCF and no size term.
 `godot/rendering/lights/directionalSoftShadow.ts` holds these facts.
 
-- The light pass gives every split sun its angle while a sun drawn through the camera turns the flag
-  on (`../../../r3f/directionalShadow/sunSoftShadow.ts`). A draw under a sun with an angle keys Godot's
-  soft shadow specialisation (`../../../r3f/spatialShader/spatialSurface.ts`), and only a program with
-  it compiles the search. A light that no camera draws keeps its angle off.
+- The light pass sets each split sun's angle before a render, and sets 0 on all of them while no
+  visible light on the camera's layers turns the flag on (`../../../r3f/directionalShadow/sunSoftShadow.ts`).
+- A render with an angle sets `USE_DIRECTIONAL_SOFT_SHADOWS` in Godot's packed specialisation constant
+  (`../../spatial/packedSpecialisation.ts`). Only a program with that bit compiles the search (ADR-0088).
 - Each split searches its own box (`sample_directional_soft_shadow`,
   `scene_forward_lights_inc.glsl:381-424`). The search radius grows with the receiver's distance
   from the box's light side, Godot's `range_begin` (`renderer_scene_cull.cpp:2327`, `:2349`).
   Godot measures that distance in view space from a range start in world space, so the radius moves
-  with the camera. The search does the same.
-- The box's size in the atlas, Godot's `uv_scale`, is the length of the slot matrix's x and y rows.
+  with the camera.
+- The box's size in the atlas, Godot's `uv_scale`, is the length of the slot matrix's x and y rows
+  (`light_storage.cpp:731-748`).
 - A blending light blends each split over the whole split before it, from the camera for the first
   (`scene_forward_clustered.glsl:2348`, `:2373`, `:2398`).
-- The depth grows away from the light, where Godot's reversed depth shrinks, so a blocker is a
-  smaller depth.
+- The atlas stores a depth that grows away from the light, where Godot's reversed depth shrinks. So
+  each read of the atlas answers one minus the stored depth (`../../spatial/shadowAtlasDepth.ts`).
 - Godot's penumbra divides by a blocker's distance from its near plane, the range start
-  (`scene_forward_lights_inc.glsl:407`). The box's near plane is the range start, so the search
-  finds its depth, `lightSide`, through the slot matrix's z row, as 0. The depth draw flattens a
-  blocker nearer the light to `0.9999` of the depth range (`scene_forward_clustered.glsl:679-682`),
-  and the search raises any blocker to `1e-4` of the range past `lightSide`.
+  (`scene_forward_lights_inc.glsl:407`). The depth draw flattens a blocker nearer the light to
+  `0.9999` of the depth range (`scene_forward_clustered.glsl:679-682`), so the divisor stays above zero.
 - The fitter widens each split's box by the tangent of the angle times its depth
   (`renderer_scene_cull.cpp:2286-2299`), so a caster the search reaches is in the box.
 - The search reads the atlas's depth raw, from its colour attachment. The atlas pass of the
-  positional shadows draws the suns' shares too, with `FlattenedAtlasDepthMaterial`, or
-  `AtlasDepthMaterial` for a pancake size of 0, which write the depth again into that colour (`../positional/atlasDepthPass.ts`). So a `DirectionalSplitShadow`
-  turns three's own update off.
+  positional shadows draws the suns' shares too, and each depth it draws writes the depth again into
+  that colour (`../positional/atlasDepthPass.ts`). So a `DirectionalSplitShadow` turns three's own
+  update off.
+- The first canvas's renderer decides how the page reads that colour
+  (`../../../r3f/directionalShadow/storedDepthRead.ts`). A GPU that filters two bytes exactly takes one
+  filtered sample of an RG8 colour. A GPU that filters and draws a float colour takes one filtered
+  sample of an R32F colour. Any other GPU reads four texels of the RG8 colour and filters them in the
+  shader.
 
 ## The three.js design
 
 three r187's WebGL renderer draws a shadow with several viewports only for a light on its sun path
-(`isSunLight`). `WebGLShadowMap.js:287-362` renders one viewport per slot into one map, and
-`WebGLLights.js:289-326` uploads one matrix and one vec4 per slot. So every light in the shadow list
-shades through three parts, whatever its split count:
+(`isSunLight`): `WebGLShadowMap.js:287-362` renders one viewport per slot into one map. So every light
+in the shadow list draws its map through two parts, whatever its split count:
 
 - `SplitSunLight` (`splitSun.ts`), a child of the declared light on the sun path. The fitter
   attaches it with the light's first successful fit, and then hides the declared light from the
@@ -228,22 +228,16 @@ shades through three parts, whatever its split count:
   slot, and a world-to-atlas matrix per slot. It draws into the light's share of the atlas, with
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing
   and repeats the last split's matrix.
-- The light's row (`../../spatial/directionalLights.ts`), which binds the world-to-atlas matrix of
-  each of the sun's four slots for the split lookup in Godot's template.
 
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
-`DirectionalShadowBoxFitter`, which computes the light's axes once. It returns
-the boxes, the light's fade and the four slots the shader reads. Each slot holds its split's far
-end, depth bias, normal bias and blend start. The lookup never reads slot 3's blend start.
+`DirectionalShadowBoxFitter`, which computes the light's axes once. It returns the boxes, the
+light's fade and four slots. The light's row takes from each slot its split's far end, its two
+biases, its range start and its depth range.
 
-A light with one split takes the same path as one with more. three computes a sun's shadow
-coordinate per fragment, as Godot does (`scene_forward_clustered.glsl:2413`), where its directional
-path computes it per vertex. The two differ only in float rounding.
+A light with one split takes the same path as one with more.
 
-The other two designs cost more. One `DirectionalLight` per split lights the scene once per
-split, and still needs a shader patch to pick a split by depth. A hand-rolled atlas pass would
-duplicate three's caster culling, its depth materials and its shadow uniforms. The sun path
-keeps all three.
+A hand-rolled atlas pass costs more: it would duplicate three's walk of the casters and its viewport
+for each slot. The sun path keeps both.
 
 ## The shared atlas
 
@@ -269,18 +263,15 @@ Each sun's shadow draws into the atlas through three's shadow pass:
   whole atlas once per frame (`render_forward_clustered.cpp:1542`). That one clear turns the
   scissor off. Each sun's draws keep the scissor on its share, because a viewport does not clip a
   wide point or line.
-- Each lit program reads the atlas as Godot's one `directional_shadow_atlas`, so a program binds one
-  unit for every sun (`../../spatial/directionalLights.ts`).
-- `cloneUniforms` clones a texture for each material (r187 `UniformsUtils.js:28-39`). The atlas's
-  depth texture answers a clone with itself, so every material samples the one atlas.
-- A `ShaderMaterial` with `lights: true` that does not merge `UniformsLib.lights` lacks the
-  uniform. It samples three's empty shadow texture, which shadows nothing
-  (r187 `WebGLUniforms.js:586-598`).
+- Godot's text declares one `directional_shadow_atlas`. Each draw binds the atlas's depth texture to
+  its compared reads and the atlas's colour to its raw reads (`bindDirectionalShadowAtlas`,
+  `../../spatial/directionalLights.ts`).
 - A shadow lets go of the atlas when its sun is removed. The last holder frees the atlas's GPU
   memory, and three builds it again at the next shadow pass that draws into it.
 - The atlas holds a 16-bit depth texture, as Godot's default `directional_shadow/16_bits` does
-  (`rendering_server.cpp:3708`), that compares less-or-equal with linear filtering, as three's PCF
-  map does (r187 `WebGLShadowMap.js:253-266`). `TscnCanvas` never reverses the depth buffer.
+  (`rendering_server.cpp:3708`), and compares it with linear filtering, as Godot's `shadow_sampler`
+  does. Godot compares `GREATER` on its reversed depth (`scene_shader_forward_clustered.cpp:1000`), so
+  the atlas compares `Less`. `TscnCanvas` never reverses the depth buffer.
 - `splitShadow.test.ts` reads three's shadow pass and `setRenderTarget`, and fails on a release
   that changes what the atlas relies on.
 
@@ -314,16 +305,12 @@ A program past the device's texture units drops scene features for its material 
 ### The other designs
 
 - A cap on the shadowed suns, tied to the material's own sampler count, drops shadows that Godot
-  draws. three also sets up one light state per render (r187 `WebGLLights.js:221-549`), so a cap that
-  differs between materials needs a light list per material.
+  draws.
 - A depth texture array, one layer per light, sampled through one `sampler2DArrayShadow`. three
   r187 draws a light's shadow only into a 2D or a cube target, so it needs a shadow pass of its
   own. Each layer is the full atlas, so eight lights take eight times the memory.
 - A copy of each light's own map into an atlas after the shadow pass. It samples one texture, but
   it keeps every texel twice, about 256 MiB, and adds a copy pass to each render.
-- An orthogonal light on three's directional path keeps a sampler of its own beside the atlas. A
-  patch that made that path sample the atlas would also do so for an undeclared light, which draws
-  into its own map.
 
 ## Cost
 

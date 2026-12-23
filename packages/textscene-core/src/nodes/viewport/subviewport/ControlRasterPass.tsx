@@ -103,7 +103,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
 
   const renderState = useViewportRenderState(path, gate.updateMode);
   const renderPass = useCallback(() => {
-    const clear = renderState.takeRender(clearMode, clearColor);
+    const clear = renderState.beginRender(clearMode, clearColor);
     drawWorld(canvasRender, () =>
       renderToOffscreenTarget(gl, {
         target,
@@ -113,6 +113,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
           frame.draw(gl, portalScene, camera, clear.clears, viewportTransfer('none', transparentBg)),
       })
     );
+    return clear;
   }, [
     gl,
     target,

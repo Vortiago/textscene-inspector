@@ -10,7 +10,7 @@ import './index.linter.js';
 
 describe('ShapeCast2D semantic rule wiring', () => {
   it('registers the shared rule under valid-shapecast2d, for ShapeCast2D alone', () => {
-    const registered = ruleRegistry.getRules().find((r) => r.meta.name === 'valid-shapecast2d');
+    const registered = ruleRegistry.getRule('valid-shapecast2d');
     expect(registered?.meta.applicableNodeTypes).toEqual(['ShapeCast2D']);
   });
 });

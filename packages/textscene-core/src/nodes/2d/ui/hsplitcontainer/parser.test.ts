@@ -1,9 +1,3 @@
-/**
- * HSplitContainer parsing. The layout math is `shared/splitContainer.test.ts`;
- * these pin that the three SplitContainer properties reach it at all, and that
- * the Control base still comes through.
- */
-
 import { describe, expect, it } from 'vitest';
 
 import { TscnParser } from '../../../../parser/TscnParser';

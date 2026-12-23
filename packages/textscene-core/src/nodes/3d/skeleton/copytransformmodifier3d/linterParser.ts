@@ -10,7 +10,7 @@
 // SkeletonModifier3D itself.
 import '../boneconstraint3d/linterParser.js';
 import { validatorRegistry, type PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { v } from '../../../../linter/validators/index.js';
+import { hintedBitField, v } from '../../../../linter/validators/index.js';
 import { AXIS_FLAG_NAMES, COPY_TRANSFORM_FLAG_NAMES } from '../../../../godot/scene/skeletonModifier.js';
 import { settingCount } from '../shared/settingCount.js';
 import { familyValidator } from '../../../../linter/validators/indexedFamily.js';
@@ -18,43 +18,28 @@ import { COPY_TRANSFORM_MODIFIER_3D_SETTINGS } from '../../../../godot/classdb/s
 import { boneConstraintBaseLeaves } from '../boneconstraint3d/linterParser.js';
 
 /**
- * A `PROPERTY_HINT_FLAGS` int whose setter assigns to an `int64_t` `BitField` unmasked
- * (copy_transform_modifier_3d.cpp:120, :133, :146), so not `maskedBitField`, which models
- * `x = p_flags & MASK`. The flag list bounds the inspector only: a warning (ADR-0032). `min`/`max` is
- * exact, since the three bits are contiguous from bit 0, so `0..7` is the set of subsets.
- *
- * @param hinted - `file:line` of the `PropertyInfo` carrying the FLAGS hint.
- */
-function flagsField(name: string, labels: Record<number, string>, hinted: string): PropertyValidator {
-  const named = Object.entries(labels)
-    .map(([bit, label]) => `${label} (${bit})`)
-    .join(' | ');
-  const all = Object.keys(labels).reduce((bits, bit) => bits | Number(bit), 0);
-  const validator = v.int(name, {
-    min: 0,
-    max: all,
-    hinted,
-    message: `Property '${name}' is a bit mask of ${named}; the inspector's flag list offers no other bit, so Godot keeps the value but nothing can edit it`,
-  });
-  validator.accepts = `bit mask of ${named}`;
-  return validator;
-}
-
-/**
  * The five leaves CopyTransformModifier3D adds to `settings/<i>/`
  * (copy_transform_modifier_3d.cpp:90-94). Keyed by leaf name.
  */
 const OWN_LEAVES: Readonly<Record<string, PropertyValidator>> = {
-  // copy_transform_modifier_3d.cpp:90, PROPERTY_HINT_FLAGS
-  // "Position,Rotation,Scale". set_copy_flags assigns straight through
-  // (copy_transform_modifier_3d.cpp:120).
-  copy: flagsField('copy', COPY_TRANSFORM_FLAG_NAMES, 'copy_transform_modifier_3d.cpp:90'),
-  // copy_transform_modifier_3d.cpp:91, PROPERTY_HINT_FLAGS "X,Y,Z".
-  // set_axis_flags assigns straight through (copy_transform_modifier_3d.cpp:133).
-  axes: flagsField('axes', AXIS_FLAG_NAMES, 'copy_transform_modifier_3d.cpp:91'),
-  // copy_transform_modifier_3d.cpp:92, PROPERTY_HINT_FLAGS "X,Y,Z".
-  // set_invert_flags assigns straight through (copy_transform_modifier_3d.cpp:146).
-  invert: flagsField('invert', AXIS_FLAG_NAMES, 'copy_transform_modifier_3d.cpp:92'),
+  // copy_transform_modifier_3d.cpp:42-46, :120
+  copy: hintedBitField('copy', {
+    hinted: 'copy_transform_modifier_3d.cpp:90',
+    labels: COPY_TRANSFORM_FLAG_NAMES,
+    width: 'int32',
+  }),
+  // copy_transform_modifier_3d.cpp:133
+  axes: hintedBitField('axes', {
+    hinted: 'copy_transform_modifier_3d.cpp:91',
+    labels: AXIS_FLAG_NAMES,
+    width: 'int32',
+  }),
+  // copy_transform_modifier_3d.cpp:146
+  invert: hintedBitField('invert', {
+    hinted: 'copy_transform_modifier_3d.cpp:92',
+    labels: AXIS_FLAG_NAMES,
+    width: 'int32',
+  }),
   // copy_transform_modifier_3d.cpp:93, BOOL, no hint, and set_relative assigns
   // (copy_transform_modifier_3d.cpp:303). The key is hidden while the setting references a node
   // (copy_transform_modifier_3d.cpp:107-109), and `is_relative()` then reads false

@@ -14,12 +14,11 @@ import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import type { Rgba } from '../../../../godot/math/math';
 import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { SIZE_EXPAND_FILL, SizeFlags } from '../../../../godot/scene/control';
+import { SIZE_EXPAND_FILL, SIZE_SHRINK_BEGIN, SizeFlags } from '../../../../godot/scene/control';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
 import type { NativeControlComponent } from '../../../../r3f/controls/ControlComponentRegistry';
 import {
-  builtButtonIconRequests,
   internalControlsOf,
   type InternalControlSpec,
   type InternalControlsFn,
@@ -76,10 +75,10 @@ import {
   COLOR_PICKER_PRESET_COLUMN_COUNT,
 } from '../../../../godot/scene/colorPicker';
 
-/** `SIZE_EXPAND_FILL`, `SIZE_SHRINK_CENTER` and `SIZE_SHRINK_BEGIN` (no flag set), as a scene line writes them. */
+/** The size flags the picker sets, as a scene line writes them. */
 const EXPAND_FILL = String(SIZE_EXPAND_FILL);
 const SHRINK_CENTER = String(SizeFlags.SHRINK_CENTER);
-const SHRINK_BEGIN = '0';
+const SHRINK_BEGIN = String(SIZE_SHRINK_BEGIN);
 
 const ICON_CENTRED = { icon_alignment: String(HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER) };
 const TEXT_LEFT = { alignment: String(HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT) };
@@ -504,14 +503,14 @@ function build(picker: Picker, spec: Widget): InternalControlSpec {
     variation: spec.variation,
     icons: themedPickerIcons(picker.node, [...(icon ? [icon] : []), ...(spec.drawnIcons ?? [])]),
     textureSize: icon && pickerIconSize(picker.node, icon, picker.scale),
-    textureSlots: { ...drawnIconSlots(picker.node, spec.drawnIcons), ...spec.textureSlots },
+    textureSlots: spec.textureSlots ?? (spec.drawnIcons && drawnIconSlots(picker.node, spec.drawnIcons)),
     pushed: spec.pushed,
     draws: spec.draws,
   };
 }
 
 /** The picker's sizes of the icons a `draw` callback draws at their own size (`draw_texture`), where a Theme gives them. */
-function drawnIconSlots(picker: SolveNode, names: readonly DrawnIconName[] = []): SolveNode['textureSlots'] {
+function drawnIconSlots(picker: SolveNode, names: readonly DrawnIconName[]): SolveNode['textureSlots'] {
   return Object.fromEntries(
     names.flatMap((name) => (picker.textureSlots[name] ? [[name, picker.textureSlots[name]]] : []))
   );
@@ -567,7 +566,12 @@ export const colorPickerInternalLayout: InternalLayoutFn = (picker, internals, r
 
 export const colorPickerContainerLayout: ContainerLayoutFn = (picker, children, rect, ctx) => {
   const rects = stackedRects(picker, children, rect, ctx);
-  return new Map(children.map(({ node }) => [node.path, rects.get(node.path) ?? ZERO_RECT]));
+  return new Map(
+    children.flatMap(({ node }) => {
+      const sorted = rects.get(node.path);
+      return sorted ? [[node.path, sorted] as const] : [];
+    })
+  );
 };
 
 /** ColorPicker sets no `get_minimum_size`: a VBoxContainer's minimum stacks `internal_margin` and the authored children. */
@@ -580,8 +584,7 @@ export const colorPickerMinimumSize: MinimumSizeFn = (picker, ctx) =>
       .map(({ minSize }) => minSize)
   );
 
-/** One slot for each Button and grabber icon a Theme gives the picker, then the slots of the Buttons it builds without one. */
-export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}, builtIcons) => [
-  ...themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons),
-  ...builtButtonIconRequests(['Button'], builtIcons),
-];
+export const COLOR_PICKER_BUILT_ICON_TYPES = ['Button', 'HSlider', 'LineEdit', 'SpinBox'];
+
+export const colorPickerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests([...Object.keys(BUTTON_ICON_URLS), 'bar_arrow', ...SIZED_DRAWN_ICONS], themedIcons);

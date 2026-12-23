@@ -32,23 +32,16 @@ export function positionalShadowNormalBias(normalBias: number, slotSize: number)
  * A spot light's depth bias: `shadow_bias / 100` (`light_storage.cpp:971`) times
  * `soft_shadow_scale`, which only the spot branch applies (`:1024`). The lookup adds it to the
  * reversed clip depth before the perspective divide (`scene_forward_lights_inc.glsl:786-787`).
+ * @perFrame
  */
 export function spotShadowDepthBias(shadowBias: number, softShadowScale: number): number {
   return (shadowBias / 100) * softShadowScale;
 }
 
 /**
- * light_storage.cpp:993, :1015
- * @perFrame
- */
-export function searchesBlockers(lightSize: number, shadowBlur: number): boolean {
-  // A size without a blur would cost the search and draw the same.
-  return lightSize > 0 && shadowBlur > 0;
-}
-
-/**
- * light_storage.cpp:986-999, :1015-1022
- * @canonical The `soft_shadow_scale` of an omni, spot or area light's shadow
+ * light_storage.cpp:986-999, :1015-1022, 4.7.2 :1199-1210
+ *
+ * @canonical The `soft_shadow_scale` of an omni, spot or area light
  * @perFrame
  */
 export function positionalSoftShadowScale(
@@ -56,7 +49,15 @@ export function positionalSoftShadowScale(
   shadowBlur: number,
   qualityRadius: number
 ): number {
-  return searchesBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * qualityRadius;
+  return searchesForBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * qualityRadius;
+}
+
+/**
+ * A size without a blur costs the search and draws the same.
+ * @perFrame
+ */
+export function searchesForBlockers(lightSize: number, shadowBlur: number): boolean {
+  return lightSize > 0 && shadowBlur > 0;
 }
 
 /**

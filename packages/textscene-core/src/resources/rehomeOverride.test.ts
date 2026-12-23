@@ -61,6 +61,20 @@ texture = null`).nodes[0]!;
     expect(extResourcePathOf(material.data.albedo_texture, scope)).toBe('res://outer.png');
   });
 
+  it('keeps the id the outer file wrote on a copy that two overrides rename', () => {
+    const holdsMat = { ...inner, internalResources: [{ id: 'mat', type: 'BoxMesh', data: {} }] };
+    const override = { material: 'SubResource("mat")' };
+    const first = rehomeOverride(override, outer, holdsMat);
+    const second = rehomeOverride(first.raw, first.scope, first.scope);
+
+    const copies = [first, second].map(({ raw, scope }) => {
+      const id = /SubResource\("([^"]+)"\)/.exec(raw.material!)![1]!;
+      return findSubResource(scope.internalResources, id);
+    });
+    expect(copies[1]!.id).not.toBe(copies[0]!.id);
+    expect(copies.map((copy) => copy!.sourceId)).toEqual(['mat', 'mat']);
+  });
+
   it('resolves an id the outer scope lacks to nothing, not to the inner resource', () => {
     const { raw, scope } = rehomeOverride(
       { texture: 'ExtResource("1")' },

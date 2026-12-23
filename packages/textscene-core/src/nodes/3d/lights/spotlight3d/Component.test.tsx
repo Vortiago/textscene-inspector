@@ -142,31 +142,33 @@ function withFitter(node: TscnNode) {
 }
 
 describe('<SpotLight3D> shadow fit', () => {
-  it("fits Godot's slot and the normal bias, and gives the row Soft Low's radius, before each render", async () => {
+  it("fits its slot before each render, with the class's blur and normal bias", async () => {
     const renderer = await ReactThreeTestRenderer.create(withFitter(makeNode({ shadow_enabled: true })));
     renderThrough(renderer);
     const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
     expect(light.shadow.mapSize.x).toBe(1024);
-    expect(positionalShadowOf(light)?.qualityRadius).toBe(2);
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
+    expect(positionalShadowOf(light)).toMatchObject({
+      slotTexels: 1024,
+      blur: 1,
+      normalBias: 1,
+      qualityRadius: 2,
+    });
   });
 
-  it('carries shadow_blur to the row, and widens the offset with shadow_normal_bias', async () => {
+  it('gives its row the authored shadow_blur and shadow_normal_bias', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       withFitter(makeNode({ shadow_enabled: true, shadow_blur: 3, shadow_normal_bias: 0.5 }))
     );
     renderThrough(renderer);
     const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
-    expect(positionalShadowOf(light)?.blur).toBe(3);
-    expect(light.shadow.normalBias).toBeCloseTo(5 / 1024, 12);
+    expect(positionalShadowOf(light)).toMatchObject({ blur: 3, normalBias: 0.5 });
   });
 
   it('gives a light without a shadow no row (edge case)', async () => {
     const renderer = await ReactThreeTestRenderer.create(withFitter(makeNode({ shadow_blur: 3 })));
     renderThrough(renderer);
-    expect(
-      positionalShadowOf(instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight')))
-    ).toBeUndefined();
+    const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
+    expect(positionalShadowOf(light)).toBeUndefined();
   });
 });
 

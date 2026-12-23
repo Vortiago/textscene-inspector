@@ -32,6 +32,10 @@ const SOURCES: Record<string, string> = {
     node('Node2D', {}, { name: 'Root' }),
     '[connection signal="ready" from="Gone" to="." method="go"]'
   ),
+  'node-typed-property-not-in-node-paths': scene(node('Button', { shortcut_context: 'NodePath("..")' })),
+  'node-path-property-in-node-paths': scene(
+    node('MeshInstance3D', { skeleton: 'NodePath("..")' }, { nodePaths: ['skeleton'] })
+  ),
   'collisionobject2d-needs-collision-shape': scene(node('StaticBody2D', {}, { name: 'Root' })),
   'strict-parser': scene('[node name="Root" type="Node2D"]\nfoo bar'),
   'format:position': scene(node('Node2D', { position: 'Vector2(nope)' }, { name: 'Root' })),

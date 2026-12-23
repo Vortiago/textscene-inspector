@@ -4,7 +4,15 @@
  * the same number. The last suite pins where the two diverge against real Godot advances.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { shapeText, shapedTextSizeWidthPx, soloLineLayout } from './textLayout';
+import {
+  hasFiniteWidth,
+  isForcedZeroWidth,
+  shapeParagraphs,
+  shapeText,
+  shapedTextSizeWidthPx,
+  soloLineLayout,
+  wrapParagraphs,
+} from './textLayout';
 import { OPEN_SANS_METRICS } from './openSansMetrics';
 import { withVariation, type FontMetrics } from './fontMetrics';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
@@ -220,6 +228,26 @@ describe('shapeText — a character no font of the chain has (text_server_adv.cp
   it('draws a hex-code box for an unassigned code point under preserveControl', () => {
     expect(shapeUnassigned(true).controlCodepoint).toBe(0x0378);
   });
+});
+
+describe('isForcedZeroWidth (text_server_adv.cpp:7052)', () => {
+  const FORMAT_CHARACTERS = [0x200b, 0x200c, 0x200d, 0x2060, 0xfeff];
+
+  it('is each space of no width and joiner, and no mark of direction', () => {
+    const codePoints = [0x200a, ...FORMAT_CHARACTERS, 0x200e];
+    expect(codePoints.filter((cp) => isForcedZeroWidth(cp, false))).toEqual(FORMAT_CHARACTERS);
+  });
+
+  it('leaves out the joiners where the holder keeps controls', () => {
+    expect(FORMAT_CHARACTERS.filter((cp) => isForcedZeroWidth(cp, true))).toEqual([0x200b, 0xfeff]);
+  });
+
+  it.each([false, true])(
+    'is no letter, tab, control or unassigned character at preserveControl %s',
+    (kept) => {
+      expect([0x41, 0x09, 0x01, 0x0378].filter((cp) => isForcedZeroWidth(cp, kept))).toEqual([]);
+    }
+  );
 });
 
 describe('shapeText — the ascent and descent of a line with a hex-code box (text_server_adv.cpp:6891-6892)', () => {
@@ -675,6 +703,35 @@ describe('shapeText — TextLayoutResult.fontMetrics / baselineOffsetPx (the sha
   });
 });
 
+describe('shapeParagraphs and wrapParagraphs', () => {
+  const TEXT = 'some words that wrap\na\tsecond line';
+  const SHAPE = { fontSizePx: 16, paragraphSeparator: '\n', tabStopsPx: [40] };
+
+  it.each([0, 1, 60, 90, 400])(
+    'give the layout of shapeText from one shaping at a width of %d px',
+    (boxWidthPx) => {
+      const shaped = shapeParagraphs(TEXT, SHAPE);
+      wrapParagraphs(shaped, { boxWidthPx: 33, autowrapMode: 1, lineSpacingPx: 0 });
+      const wrap = { boxWidthPx, autowrapMode: 3 as const, lineSpacingPx: 3 };
+      expect(wrapParagraphs(shaped, wrap)).toEqual(shapeText(TEXT, { ...SHAPE, ...wrap }));
+    }
+  );
+
+  it('keep the text that uppercase changes', () => {
+    const shaped = shapeParagraphs('straße', { fontSizePx: 16, uppercase: true });
+    expect(wrapParagraphs(shaped, { boxWidthPx: 0, autowrapMode: 0, lineSpacingPx: 0 }).shapedText).toBe(
+      'STRASSE'
+    );
+  });
+
+  it('give an empty text one line', () => {
+    const shaped = shapeParagraphs('', { fontSizePx: 16 });
+    expect(wrapParagraphs(shaped, { boxWidthPx: 10, autowrapMode: 3, lineSpacingPx: 0 }).lines).toHaveLength(
+      1
+    );
+  });
+});
+
 describe('soloLineLayout — re-wrapping one line of an already-shaped result', () => {
   const FAKE_SCENE_FONT_METRICS: CanvasFontMetrics = {
     hasGlyph: () => true,
@@ -803,6 +860,11 @@ describe('shapedTextSizeWidthPx (text_server_adv.cpp:7524-7537)', () => {
   it('ceils TOWARD POSITIVE INFINITY, so a negative width rounds up to zero rather than away from it', () => {
     expect(shapedTextSizeWidthPx(-0.5)).toBe(-0);
     expect(shapedTextSizeWidthPx(-2.25)).toBe(-2);
+  });
+
+  it('rounds the width to 32-bit float before the ceil, whose steps are 8 px at 1e8', () => {
+    expect(shapedTextSizeWidthPx(100000050)).toBe(100000048);
+    expect(shapedTextSizeWidthPx(70.0000001)).toBe(70);
   });
 
   it("is the ceil of shapeText's own raw advance sum, for text of the bundled font", () => {
@@ -1007,14 +1069,14 @@ describe('shapeText — paragraphSeparator (Label::_shape)', () => {
 
   // RichTextLabel adds its ZWSP for an ITEM_NEWLINE (`rich_text_label.cpp:626-644`), so only a
   // paragraph that a "\n" ends carries one.
-  it('leaves the last paragraph unterminated with terminateLastParagraph false', () => {
+  it('leaves the last paragraph unterminated with a terminator that is a span of its own', () => {
     const layout = shapeText('ab\ncd', {
       fontSizePx: 16,
       boxWidthPx: 0,
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       lineSpacingPx: 0,
       paragraphSeparator: '\n',
-      terminateLastParagraph: false,
+      isTerminatorOwnSpan: true,
     });
     expect(layout.lines.map((l) => l.text)).toEqual([`ab${'\u200b'}`, 'cd']);
   });
@@ -1067,10 +1129,38 @@ describe('shapeText — tab_stops (ShapeTextOptions.tabStopsPx, label.cpp:196-19
     expect(b!.x).toBe(a!.x + a!.advance);
   });
 
+  it('takes the width of a line past an infinite stop into no widest line', () => {
+    const { lines, widthPx } = shapeText('A\tB\nB', { ...opts, tabStopsPx: [Infinity] });
+    expect(widthPx).toBe(lines[1]!.widthPx);
+  });
+
   it('no stops is a no-op, matching every caller before this option existed', () => {
     const withoutOption = shapeText('A\tB', opts);
     const withEmptyStops = shapeText('A\tB', { ...opts, tabStopsPx: [] });
     expect(withEmptyStops.lines[0]!.glyphs[1]!.advance).toBe(withoutOption.lines[0]!.glyphs[1]!.advance);
+  });
+});
+
+describe('hasFiniteWidth (text_server_adv.cpp:5730-5734)', () => {
+  const lineOf = (text: string, tabStopsPx: number[]) =>
+    shapeText(text, {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      lineSpacingPx: 0,
+      tabStopsPx,
+    }).lines[0]!;
+
+  it('is true for a line whose tab reaches a stop', () => {
+    expect(hasFiniteWidth(lineOf('A\tB', [15]))).toBe(true);
+  });
+
+  it('is false for a line whose tab reaches for an infinite stop', () => {
+    expect(hasFiniteWidth(lineOf('A\tB', [Infinity]))).toBe(false);
+  });
+
+  it('is true for an empty line, which is 0 px wide', () => {
+    expect(hasFiniteWidth(lineOf('', [Infinity]))).toBe(true);
   });
 });
 

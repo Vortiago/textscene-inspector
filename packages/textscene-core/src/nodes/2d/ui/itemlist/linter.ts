@@ -8,7 +8,7 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { pastCountArm, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
-import { pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
+import { droppedByHelper, droppedWriteReport } from '../../../../linter/droppedWrites.js';
 import { ITEM_LIST_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 
@@ -27,12 +27,7 @@ function checkItemList({ node }: RuleContext): Diagnostic[] {
   // `ItemList::_set` (item_list.cpp:2237-2240) calls `property_set_value`, which returns
   // false for that index (property_list_helper.cpp:166-175), so no `set_item_*` setter
   // runs and nothing is logged: the silently dropped write ADR-0032 grounds on.
-  return pastCountDiagnostic(
-    node,
-    ITEM_LIST_ITEMS,
-    arms.itemIndexOutOfRange,
-    (indices, count) => `ItemList item index(es) ${indices} fall outside item_count (${count}).`
-  );
+  return droppedWriteReport(node, droppedByHelper(ITEM_LIST_ITEMS, 'item'), arms.itemIndexOutOfRange);
 }
 
 const itemListValidationRule: LintRule = {

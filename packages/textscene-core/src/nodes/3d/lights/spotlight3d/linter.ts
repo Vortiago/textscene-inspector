@@ -6,7 +6,9 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../../linter/ruleArms.js';
 import { projectorArm, projectorWithoutShadowDiagnostic } from '../shared/linterChecks.js';
-import { boolSlotValue, scalarSlotValue } from '../../../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../../../godot/variant/floatWidth.js';
+import { formatReal } from '../../../../godot/math/real.js';
 import { SPOT_LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light.js';
 
 const arms = {
@@ -26,10 +28,7 @@ function checkSpotLight3D(context: RuleContext): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
 
   const properties = node.rawProperties;
-  const spotAngle =
-    properties.spot_angle !== undefined
-      ? scalarSlotValue(properties.spot_angle)
-      : SPOT_LIGHT_3D_DEFAULTS.spotAngle;
+  const spotAngle = realSlotValue(properties.spot_angle ?? String(SPOT_LIGHT_3D_DEFAULTS.spotAngle));
 
   // light_3d.cpp:655 guards `>=` though the message says "wider than". No
   // finiteness guard: `spot_angle = inf` is a shadowless cone wider than 90
@@ -39,7 +38,7 @@ function checkSpotLight3D(context: RuleContext): Diagnostic[] {
       diagnostics,
       arms.shadowAngleTooWide,
       node,
-      `SpotLight3D '${node.name}' has shadow_enabled with a spot_angle of ${spotAngle} degrees. An angle wider than 90 degrees cannot cast shadows.`
+      `SpotLight3D '${node.name}' has shadow_enabled with a spot_angle of ${formatReal(spotAngle)} degrees. An angle wider than 90 degrees cannot cast shadows.`
     );
   }
 

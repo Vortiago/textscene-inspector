@@ -3,7 +3,7 @@
  * `requiredThemeItem`. The tree build fills `n.colors`, `n.constants` and `n.styleBoxes` from the table, so
  * a direct read with a fallback of its own is a second copy of a Godot value.
  */
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { defaultThemeAt } from '../../../godot/scene/defaultTheme/defaultTheme';
 import { isCommentLine, isProductionSource, reportOffenders, walkSources } from '../../testing/sourceScan';
@@ -37,23 +37,47 @@ const HELD_NAMES: Readonly<Record<ItemKind, ReadonlySet<string>>> = (() => {
  */
 const DIRECT_READ = /\b(colors|constants|styleBoxes)(?:\[\s*['"`](\w+)['"`]\s*\]|\.(\w+))/g;
 
-function fallbackLines(source: string): number[] {
+/** Constants a file reads for a type that has none in the table, while another type holds the name. */
+const CONSTANTS_LEFT_OUT: Readonly<Record<string, { type: string; names: readonly string[] }>> = {
+  'nodes/2d/ui/scrollcontainer/nativeSolver.ts': {
+    type: 'ScrollContainer',
+    names: ['scrollbar_h_separation', 'scrollbar_v_separation'],
+  },
+};
+
+function fallbackLines(source: string, leftOut: readonly string[] = []): number[] {
   return source.split('\n').flatMap((line, index) => {
     if (isCommentLine(line)) return [];
-    const isHeldFallback = [...line.matchAll(DIRECT_READ)].some(([, kind, bracketName, dotName]) =>
-      HELD_NAMES[kind as ItemKind].has((bracketName ?? dotName)!)
-    );
+    const isHeldFallback = [...line.matchAll(DIRECT_READ)].some(([, kind, bracketName, dotName]) => {
+      const name = (bracketName ?? dotName)!;
+      const isLeftOut = kind === 'constants' && leftOut.includes(name);
+      return HELD_NAMES[kind as ItemKind].has(name) && !isLeftOut;
+    });
     return isHeldFallback ? [index + 1] : [];
   });
 }
 
 describe('default theme fallback conformance', () => {
   it('reads every item the table holds through requiredThemeItem, with no fallback of its own', () => {
-    const offenders = reportOffenders(SOURCES, fallbackLines);
+    const offenders = SOURCES.flatMap((source) => {
+      const leftOut = CONSTANTS_LEFT_OUT[relative(SRC_ROOT, source.file)]?.names;
+      return reportOffenders([source], (text) => fallbackLines(text, leftOut));
+    });
     expect(
       offenders,
       `these lines repeat a default theme value: read it with requiredThemeItem: ${offenders.join(', ')}`
     ).toEqual([]);
+  });
+
+  it.each(Object.values(CONSTANTS_LEFT_OUT))('finds no $names for $type in the table', ({ type, names }) => {
+    const { constants } = defaultThemeAt(1).types[type]!;
+    expect(names.filter((name) => name in constants)).toEqual([]);
+  });
+
+  it('allows a fallback only on the names the file leaves out', () => {
+    const read = '  const gap = n.constants.h_separation ?? 0;';
+    expect(fallbackLines(read, ['h_separation'])).toEqual([]);
+    expect(fallbackLines(read, ['v_separation'])).toEqual([1]);
   });
 
   it('would catch a fallback on an item the table holds, and only on one: the check is not vacuous', () => {

@@ -41,7 +41,7 @@ export interface RenderWorkerHandle {
 
 export interface RenderThread {
   status: RemoteViewStatus['source'];
-  isDrawn: RemoteViewStatus['isDrawn'];
+  isPictureFinal: RemoteViewStatus['isPictureFinal'];
   /** Opens `scene` in the worker, replacing the one before, and sends it each command the page makes. */
   showScene(scene: Scene): void;
   /** Transfers `canvas`, so it can never draw on the page's thread again, and draws `mode` on it. */
@@ -118,7 +118,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
 
   return {
     status: remote.source,
-    isDrawn: remote.isDrawn,
+    isPictureFinal: remote.isPictureFinal,
     showScene(scene) {
       stopCommands();
       stopServing();

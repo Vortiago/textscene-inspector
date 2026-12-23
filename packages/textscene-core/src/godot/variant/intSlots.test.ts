@@ -10,14 +10,32 @@ import {
   readSlotTuple,
   ruleCount,
   ruleInt,
-  slotCount,
   slotInt,
   slotComponents,
   slotComponentsAltered,
+  slotFlags,
+  statedComponent,
   storedInt,
   storedVector2i,
 } from './intSlots.js';
 import { slotTupleRegex } from './number.js';
+
+describe('statedComponent', () => {
+  it('reads the int32 a component states', () => {
+    expect(statedComponent('5.9')).toBe(5);
+    expect(statedComponent('-2147483648')).toBe(-2147483648);
+  });
+
+  it('is null where Godot stores another number', () => {
+    expect(statedComponent('4294967295')).toBeNull();
+    expect(statedComponent('2147483648')).toBeNull();
+  });
+
+  it('is null for a non-finite and a missing capture', () => {
+    expect(statedComponent('inf')).toBeNull();
+    expect(statedComponent(undefined)).toBeNull();
+  });
+});
 
 describe('storedInt — a capture the composite grammar already matched', () => {
   it('narrows to int32, so the previewer and the linter agree', () => {
@@ -50,15 +68,36 @@ describe('ruleInt and slotInt over a literal the file does not state', () => {
     expect(slotInt('8589934593')).toBe(1);
   });
 
-  it('reads a count the same two ways', () => {
+  it('judges no count that Godot stores as another number', () => {
     expect(ruleCount('4294967297')).toBeNull();
-    expect(slotCount('4294967297')).toBe(1);
-    expect(slotCount('-4294967297')).toBe(0);
   });
 
   it('reads a FLOAT outside the width as nothing in both', () => {
     expect(ruleInt('1e10')).toBeNull();
     expect(slotInt('1e10')).toBeNull();
+  });
+});
+
+describe('slotFlags', () => {
+  // Godot 4.6.3 printed each value from `Label.justification_flags`.
+  it.each([
+    ['130', 130],
+    ['true', 1],
+    ['-1', 4294967295],
+    ['4294967297', 1],
+    ['4294967297.0', 1],
+    ['9007199254740993', 1],
+    ['9223372036854775807', 4294967295],
+    ['9223372036854775808', 0],
+    ['9223372036854775809', 1],
+  ])('reads %s as %s', (literal, flags) => {
+    expect(slotFlags(literal)).toBe(flags);
+  });
+
+  it('gives undefined for no value, other text and a FLOAT no int64 holds', () => {
+    expect(slotFlags(undefined)).toBeUndefined();
+    expect(slotFlags('"1"')).toBeUndefined();
+    expect(slotFlags('1e20')).toBeUndefined();
   });
 });
 
@@ -111,10 +150,13 @@ describe('slotComponentsAltered — a composite in a FLOAT slot', () => {
 
   it('is false for an int spelling every component fits', () => {
     expect(altered('Vector3i(3, 4, 5)')).toBe(false);
-    // Wrapping is a spelling Godot's own serialiser writes, not an alteration.
-    expect(altered('Vector3i(4294967295, 0, 0)')).toBe(false);
     // Truncation toward zero is the `truncatedInt` warning's business, not this.
     expect(altered('Vector3i(1.5, 0, 0)')).toBe(false);
+  });
+
+  it('is true for an unsigned spelling, which Godot stores and writes as a negative', () => {
+    // Measured on 4.6.3: Node3D.position = Vector3i(4294967295, 0, 0) stores (-1, 0, 0).
+    expect(altered('Vector3i(4294967295, 0, 0)')).toBe(true);
   });
 
   it('answers only for a spelling the slot converts', () => {
@@ -127,6 +169,11 @@ describe('slotComponentsAltered — a composite in a FLOAT slot', () => {
 });
 
 describe('storedVector2i — a Vector2i slot literal', () => {
+  it('wraps each INT component past the integers a double holds', () => {
+    expect(storedVector2i('Vector2i(9223372036854775808, 9223372036854775807)')).toEqual({ x: 0, y: -1 });
+    expect(storedVector2i('Vector2i(99999999999999999999, 9007199254740993)')).toEqual({ x: -1, y: 1 });
+  });
+
   it('stores the pair the canonical spelling states, truncating a float token', () => {
     expect(storedVector2i('Vector2i(600, 400)')).toEqual({ x: 600, y: 400 });
     // `_parse_construct<int32_t>` takes any number token and truncates it.
@@ -168,7 +215,7 @@ describe('readSlotTuple — the one read of a composite in a FLOAT slot', () => 
   });
 
   it('narrows a Vector2i spelling to the int32 pair Godot stores', () => {
-    expect(readSlotTuple('Vector2i(4294967295, 0.5)', 'Vector2', VECTOR2)).toEqual({
+    expect(readSlotTuple('Vector2i(-1, 0.5)', 'Vector2', VECTOR2)).toEqual({
       components: [-1, 0],
       altered: false,
     });

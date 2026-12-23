@@ -13,6 +13,8 @@ import {
   solveNode as emptySolveNode,
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
+import { sizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
 import { ColorPickerButton } from './Component';
 
 function node(properties: Record<string, unknown>): SolveNode {
@@ -90,6 +92,49 @@ describe('<ColorPickerButton> (isolated painter contract)', () => {
     );
     // Button chrome + checkerboard + swatch + overbright indicator.
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(4);
+  });
+
+  describe('the overbright indicator of a Theme (color_picker.cpp:2546)', () => {
+    const icon = sizedIcon([24, 18]);
+
+    /** The last mesh, the indicator, below a Theme that holds the icon under `themeType`. */
+    async function indicatorOf(themeType: string, overrides: Partial<SolveNode> = {}) {
+      const theme = themeResource({
+        icons: { [themeType]: { overbright_indicator: icon.ref } },
+        resources: icon.resources,
+      });
+      const solved = {
+        ...node({ color: 'Color(1.5, 0.2, 0.2, 1)' }),
+        themeChain: [theme],
+        textureSlots: { overbright_indicator: { x: 24, y: 18 } },
+        ...overrides,
+      };
+      const rect = { x: 0, y: 0, w: 100, h: 40 };
+      const renderer = await ReactThreeTestRenderer.create(
+        <ColorPickerButton {...painterEnv()} solveNode={solved} rect={rect} renderOrder={0} />
+      );
+      const mesh = renderer.scene.findAllByType('Mesh').at(-1)!.instance as THREE.Mesh<
+        THREE.PlaneGeometry,
+        THREE.MeshBasicMaterial
+      >;
+      return { image: mesh.material.map?.image, ...mesh.geometry.parameters };
+    }
+
+    it('draws at its own size under the type ColorPicker', async () => {
+      const { image, width, height } = await indicatorOf('ColorPicker');
+      expect(image).toMatchObject({ width: 24, height: 18 });
+      expect([width, height]).toEqual([24, 18]);
+    });
+
+    it('never draws under the type of the button, nor from an override on the button', async () => {
+      const unthemed = { textureSlots: {} };
+      const underButton = await indicatorOf('ColorPickerButton', unthemed);
+      const overridden = await indicatorOf('Label', { ...unthemed, icons: { overbright_indicator: icon } });
+      for (const { image, width, height } of [underButton, overridden]) {
+        expect(image).not.toMatchObject({ width: 24 });
+        expect([width, height]).toEqual([16, 16]);
+      }
+    });
   });
 
   it('multiplies the swatch by the walker-composed tint before its single sRGB→linear conversion', async () => {

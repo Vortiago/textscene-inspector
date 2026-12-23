@@ -577,11 +577,11 @@ describe('Camera2D Linter — the tokenizer float grammar', () => {
     expectClean(scene(node('Camera2D', { zoom: 'Vector2(nan, 1)' })));
   });
 
-  it('names the non-finite component as a number when the OTHER one is zero', () => {
+  it('names the literal as written when a component beside the zero is non-finite', () => {
     const diagnostic = expectDiagnostic(scene(node('Camera2D', { zoom: 'Vector2(inf, 0)' })), {
       prop: 'zoom',
       contains: ['zoom', 'non-zero'],
     });
-    expect(diagnostic.message).toContain('Vector2(Infinity, 0)');
+    expect(diagnostic.message).toContain('Vector2(inf, 0)');
   });
 });

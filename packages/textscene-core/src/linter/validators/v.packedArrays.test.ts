@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { v } from './v.js';
+import { expectAccepted, expectError, expectWarning } from '../testing/validatorCheck.js';
 
 describe('float-tuple validators accept the renderer float grammar', () => {
   describe('v.packedVector2Array', () => {
@@ -154,5 +155,29 @@ describe('float-tuple validators accept the renderer float grammar', () => {
       expect(quoted('""')).toBeNull();
       expect(name('&""')).toBeNull();
     });
+  });
+});
+
+describe('v.packedInt32Arrays', () => {
+  const polygons = v.packedInt32Arrays('polygons', { enforced: 'navigation_polygon.cpp:98' });
+
+  it.each([
+    '[]',
+    '[PackedInt32Array(0, 1, 2), PackedInt32Array()]',
+    'Array[PackedInt32Array]([PackedInt32Array(0, 1, 2)])',
+    'Array[Array]([[0, 1, 2], []])',
+    '[[0, 1, 2,],]',
+  ])('takes %s', (value) => {
+    expectAccepted(polygons('polygons', value, 1));
+  });
+
+  it('errors on an element that is no int list, with the cite of the setter', () => {
+    expectError(polygons('polygons', '[[0], 5]', 1), 'got int at index 1', 'navigation_polygon.cpp:98');
+    expect(polygons.grounding).toEqual({ kind: 'enforced', cite: 'navigation_polygon.cpp:98' });
+  });
+
+  it('reports the int a later element cannot hold before the fraction an earlier one loses', () => {
+    expectWarning(polygons('polygons', '[[0.5], [1]]', 1), 'stores 0');
+    expectError(polygons('polygons', '[[0.5], PackedInt32Array(4294967296)]', 1), '"4294967296"');
   });
 });

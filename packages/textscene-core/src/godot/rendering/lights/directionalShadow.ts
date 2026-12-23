@@ -192,15 +192,6 @@ export function blendsSplits(splitCount: number, blendSplits: boolean): boolean 
 }
 
 /**
- * `scene_forward_clustered.glsl:2453`, `:2460` and `:2467`: a blending split mixes in the next
- * split's shadow over the last tenth of its own depth, which ends at `splitEnd`.
- * @perFrame
- */
-export function directionalShadowBlendStart(splitEnd: number): number {
-  return splitEnd - splitEnd * 0.1;
-}
-
-/**
  * `renderer_scene_cull.cpp:3271`: a directional light takes a share of the shadow atlas when its
  * shadow is on and it lights surfaces. The shadow mode does not count, so a light with an unknown
  * mode takes a share and draws nothing into it.

@@ -245,6 +245,7 @@ describe('ninePatchGeometry — TILE', () => {
     expect(shader.fragmentShader).toMatch(
       /varying vec2 vMapUv;[\s\S]*#define vMapUv ninePatchUv\(\)[\s\S]*texture2D\( map, vMapUv \)/
     );
+    expect(shader.fragmentShader).toContain('if (period == 0.0) return beginMargin * pixelSize;');
     expect(shader.fragmentShader).toContain('mod(pixel - beginMargin, period)');
     expect(shader.fragmentShader).toContain('floor(lengthPx / max(period, 0.0000001) + 0.5)');
     expect(shader.fragmentShader).toContain('mod(ratio * scale, 1.0)');
@@ -310,6 +311,66 @@ describe('ninePatchGeometry — region_rect windowing', () => {
   });
 });
 
+// canvas.glsl:199,435-467
+describe('ninePatchGeometry — a negative source size', () => {
+  const input: NinePatchInput = {
+    ...BASE,
+    rectSize: { x: 100, y: 80 },
+    textureSize: { x: 40, y: 40 },
+    regionSize: { x: 40, y: 40 },
+  };
+
+  it('draws the whole source in reverse on that axis without margins', () => {
+    const plain = quads(ninePatchGeometry(input));
+    const mirrored = quads(ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 } }));
+    expect(mirrored).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ x0: 0, x1: 100, y0: 0, y1: 80 });
+    expect(mirrored[0]).toMatchObject({ x0: 100, x1: 0, y0: 0, y1: 80 });
+  });
+
+  it('counts the margins from the mirrored edge, and the tail margin before the source', () => {
+    const margin = { left: 4, top: 0, right: 4, bottom: 0 };
+    const [head, middle, tail] = quads(
+      ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 }, margin })
+    );
+    // The tail samples texel -40 - (100 - pixel), and the middle spans the 4 to -44 between the margins.
+    expectQuadCloseTo(head!, { ...head!, x0: 100, x1: 96, u0: 0, u1: 0.1 });
+    expectQuadCloseTo(middle!, { ...middle!, x0: 96, x1: 4, u0: 0.1, u1: -1.1 });
+    expectQuadCloseTo(tail!, { ...tail!, x0: 4, x1: 0, u0: -1.1, u1: -1 });
+  });
+
+  it('mirrors the one quad whose margins the fragment stage maps', () => {
+    const margin = { left: -4, top: 0, right: 4, bottom: 0 };
+    const draw = ninePatchGeometry({ ...input, regionSize: { x: -40, y: -40 }, margin });
+    expect(quads(draw)).toMatchObject([{ x0: 100, x1: 0, y0: 80, y1: 0 }]);
+    expect(draw.tiled?.regionSize).toEqual({ x: -40, y: -40 });
+  });
+
+  it.each([AxisStretchMode.TILE, AxisStretchMode.TILE_FIT])(
+    'leaves a repeat of negative length to the fragment stage in mode %i',
+    (axisH) => {
+      const draw = ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 }, axisH });
+      expect(quads(draw)).toMatchObject([{ x0: 100, x1: 0, y0: 0, y1: 80 }]);
+      expect(draw.tiled?.regionSize).toEqual({ x: -40, y: 40 });
+    }
+  );
+
+  it('reads a region that ends at the texture origin forwards', () => {
+    const region = { ...input, textureSize: { x: 32, y: 32 }, regionOffset: { x: 32, y: 0 } };
+    const draw = ninePatchGeometry({ ...region, regionSize: { x: -32, y: 32 } });
+    expect(quads(draw)).toEqual([{ x0: 100, x1: 0, y0: 0, y1: 80, u0: 1, u1: 0, v0: 1, v1: 0 }]);
+  });
+
+  it('swaps the sides that unequal margins stand on', () => {
+    const margin = { left: 9, top: 0, right: 12, bottom: 0 };
+    const region = { ...input, textureSize: { x: 32, y: 32 }, regionOffset: { x: 32, y: 0 }, margin };
+    const [left, middle, right] = quads(ninePatchGeometry({ ...region, regionSize: { x: -32, y: 32 } }));
+    expectQuadCloseTo(left!, { ...left!, x0: 100, x1: 91, u0: 1, u1: 41 / 32 });
+    expectQuadCloseTo(middle!, { ...middle!, x0: 91, x1: 12, u0: 41 / 32, u1: -12 / 32 });
+    expectQuadCloseTo(right!, { ...right!, x0: 12, x1: 0, u0: -12 / 32, u1: 0 });
+  });
+});
+
 describe('ninePatchGeometry — degenerate and error inputs', () => {
   it('a zero-width dest rect draws nothing', () => {
     const buf = ninePatchGeometry({
@@ -321,6 +382,18 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     expect(buf.positions).toHaveLength(0);
     expect(buf.indices).toHaveLength(0);
     expect(buf.uvs).toHaveLength(0);
+  });
+
+  // renderer_canvas_render_rd.cpp:2564-2574
+  it('samples the whole texture for an empty source, whose margins count its pixels', () => {
+    const input = {
+      ...BASE,
+      rectSize: { x: 120, y: 70 },
+      textureSize: { x: 4, y: 8 },
+      margin: { left: 1, top: 2, right: 1, bottom: 2 },
+    };
+    expect(ninePatchGeometry(input)).toEqual(ninePatchGeometry({ ...input, regionSize: input.textureSize }));
+    expect(quads(ninePatchGeometry(input))[0]).toMatchObject({ u0: 0, u1: 0.25, v0: 1, v1: 0.75 });
   });
 
   it('an invalid (zero) texture size draws nothing', () => {
@@ -347,7 +420,7 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     expect(q[1]).toMatchObject({ x0: 8, x1: 10, u0: 0.9, u1: 1 });
   });
 
-  it('margins exceeding the source region degrade to a single clamped texel instead of NaN', () => {
+  it('stretches the middle back over a source region that the margins exceed', () => {
     const buf = ninePatchGeometry({
       ...BASE,
       rectSize: { x: 100, y: 10 },
@@ -360,11 +433,10 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     const middle = q[1]!;
     expect(middle.x0).toBe(10);
     expect(middle.x1).toBe(90);
-    expect(middle.u0).toBeCloseTo(10 / 15);
-    expect(middle.u1).toBe(middle.u0);
-    for (const value of [...buf.positions, ...buf.uvs]) {
-      expect(Number.isFinite(value)).toBe(true);
-    }
+    // canvas.glsl:446-450
+    const uAt = (ratio: number) => (10 + ratio * (15 - 10 - 10)) / 15;
+    expect(middle.u0).toBeCloseTo(uAt(0));
+    expect(middle.u1).toBeCloseTo(uAt(1));
   });
 });
 

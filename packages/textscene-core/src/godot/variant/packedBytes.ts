@@ -4,8 +4,9 @@
  * (`resource_format_text.cpp:1724-1732`).
  */
 
-import { parseGodotInt } from './intReader.js';
+import { narrowFloatToInt32, parseGodotInt } from './intReader.js';
 import { toUint8 } from './intWidth.js';
+import { matchedFloat } from './number.js';
 import { dropTrailingComma, literalText, STRING_LITERAL_RE } from '../string/string.js';
 import { arrayLiteralBody, packedArrayLiteral } from './variantParser.js';
 
@@ -45,11 +46,17 @@ export function parsePackedByteArrayBody(body: string): Uint8Array | null {
   const elements = trimmed.split(',');
   const bytes = new Uint8Array(elements.length);
   for (let i = 0; i < elements.length; i++) {
-    const element = parseGodotInt(elements[i]!, 'int64');
-    if (element === null || Number.isNaN(element)) return null;
-    bytes[i] = toUint8(element);
+    const byte = storedByte(elements[i]!);
+    if (byte === null) return null;
+    bytes[i] = byte;
   }
   return bytes;
+}
+
+/** The byte an element stores, or null for no number. A FLOAT past a byte goes through int32 on x86_64. */
+function storedByte(element: string): number | null {
+  const byte = parseGodotInt(element, 'uint8');
+  return Number.isNaN(byte) ? toUint8(narrowFloatToInt32(matchedFloat(element))) : byte;
 }
 
 function base64OrNull(base64: string): Uint8Array | null {

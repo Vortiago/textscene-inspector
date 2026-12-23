@@ -27,7 +27,7 @@ describe('FileDialog semantic rules', () => {
         ruleName: 'filedialog-option-index-out-of-range',
         severity: 'error',
         nodeType: 'FileDialog',
-        contains: ['1', 'option_count (1)'],
+        contains: ['1', 'length 1 that option_count sets'],
       }
     );
   });
@@ -87,7 +87,9 @@ describe('FileDialog index spelling in the message', () => {
       scene(node('FileDialog', { option_count: 2, 'option_4294967298/name': '"x"' })),
       { ruleName: 'filedialog-option-index-out-of-range', severity: 'error' }
     );
-    expect(diagnostic.message).toContain('index(es) 4294967298 (stored as 2) fall outside option_count (2)');
+    expect(diagnostic.message).toContain(
+      'index(es) 4294967298 (stored as 2) fall outside the length 2 that option_count sets'
+    );
   });
 
   it('stays silent on an option inside the count whatever its spelling', () => {
@@ -107,7 +109,7 @@ describe('FileDialog index grammar', () => {
       ruleName: 'filedialog-option-index-out-of-range',
       severity: 'error',
       nodeType: 'FileDialog',
-      contains: ['2', 'option_count (1)'],
+      contains: ['2', 'length 1 that option_count sets'],
     });
   });
 });

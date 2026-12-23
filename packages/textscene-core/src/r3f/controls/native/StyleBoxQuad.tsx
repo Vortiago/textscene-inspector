@@ -14,7 +14,7 @@ import { useMemo } from 'react';
 import * as THREE from 'three';
 import { styleBoxFlatGeometry } from './styleBoxFlatGeometry';
 import { isDrawn, type StyleBoxFlatData } from './styleBoxFlat';
-import type { ResolvedStyleBox, StyleBoxLineBox, StyleBoxTextureBox } from './parseStyleBox';
+import { isStyleBoxLine, isStyleBoxTexture, type ResolvedStyleBox } from './parseStyleBox';
 import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
 import type { StyleBoxTextureData } from '../../../resources/styles/stylebox/texture';
 import { styleBoxLineDrawRect } from './styleBoxLineGeometry';
@@ -59,13 +59,9 @@ interface StyleBoxQuadProps {
   renderOrder: number;
 }
 
-function styleBoxKindOf(box: ResolvedStyleBox): 'flat' | 'line' | 'texture' {
-  return 'styleBoxKind' in box ? box.styleBoxKind : 'flat';
-}
-
 /** Whether `<StyleBoxQuad>` can draw `box`: a line or texture box may, an empty or clear flat box never does. */
 export function mayDrawStyleBox(box: ResolvedStyleBox): boolean {
-  return styleBoxKindOf(box) !== 'flat' || isDrawn(box);
+  return isStyleBoxLine(box) || isStyleBoxTexture(box) || isDrawn(box);
 }
 
 /**
@@ -97,34 +93,29 @@ export function StyleBoxQuad({ styleBox, rect, color, renderOrder }: StyleBoxQua
   // walker has already placed this group at `[rect.x, -rect.y, 0]`. So only the
   // size reaches the geometry, and a wrapping group flips Y.
   const size = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const kind = styleBoxKindOf(styleBox);
   const clippingPlanes = useControlClipPlanes();
   const canvasItemMerge = useCanvasItemMerge();
 
   const { flatBox, flatRect } = useMemo(() => {
-    if (kind === 'line') {
-      const line = (styleBox as StyleBoxLineBox).line;
-      return { flatBox: lineAsFlatStyleBox(line), flatRect: styleBoxLineDrawRect(size, line) };
-    }
-    return { flatBox: styleBox, flatRect: size };
-  }, [styleBox, size, kind]);
+    if (!isStyleBoxLine(styleBox)) return { flatBox: styleBox, flatRect: size };
+    const { line } = styleBox;
+    return { flatBox: lineAsFlatStyleBox(line), flatRect: styleBoxLineDrawRect(size, line) };
+  }, [styleBox, size]);
   const tint = useVertexColorTint(color ?? WHITE_MODULATE);
   const vertexTint = tint.vertex;
   const tintedStyleBox = useMemo(() => tintStyleBox(flatBox, vertexTint), [flatBox, vertexTint]);
-  // Not built for a texture box, but the hook always runs, so the hook order
-  // never depends on `kind`.
+  const isTexture = isStyleBoxTexture(styleBox);
   const flatGeometry = useMemo(
-    () => (kind === 'texture' || !isDrawn(flatBox) ? null : buildGeometry(tintedStyleBox, flatRect)),
-    [tintedStyleBox, flatBox, flatRect, kind]
+    () => (isTexture || !isDrawn(flatBox) ? null : buildGeometry(tintedStyleBox, flatRect)),
+    [tintedStyleBox, flatBox, flatRect, isTexture]
   );
   // R3F does not dispose a geometry passed through `attach="geometry"`.
   useDisposeOnRelease(flatGeometry);
 
-  if (kind === 'texture') {
-    const texture = (styleBox as StyleBoxTextureBox).texture;
+  if (isTexture) {
     return (
       <StyleBoxTextureMesh
-        texture={texture}
+        texture={styleBox.texture}
         rect={size}
         tint={color ?? WHITE_MODULATE}
         renderOrder={renderOrder}
@@ -210,7 +201,7 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   const draw = useMemo(() => {
     const textureSize = sizeWithArea(imageSize(rawTexture?.image));
     if (!textureSize) return null;
-    const placed = ninePatchRegion(rect, textureSize, texture.regionRect, sheetCell);
+    const placed = ninePatchRegion(rect, texture.regionRect, sheetCell);
     // style_box_texture.cpp:170-176
     const drawRect = rect2GrowIndividual(placed.rect, texture.expandMargin);
 
@@ -241,26 +232,32 @@ function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes 
   );
   const linearColor = useItemLinearColor(combinedTint);
 
-  if (!draw || !drawnTexture) return null;
-
-  const program = materialProgramInputs({
-    props: {
-      ...canvasMapProps(drawnTexture, canvasSpace),
-      injection: draw.injection,
-      color: linearColor,
-      opacity: combinedTint.a,
-      transparent: true,
-      depthWrite: false,
-      clippingPlanes,
-    },
-    merge: canvasItemMerge,
-  });
+  const program =
+    draw &&
+    drawnTexture &&
+    materialProgramInputs({
+      props: {
+        ...canvasMapProps(drawnTexture, canvasSpace),
+        injection: draw.injection,
+        color: linearColor,
+        opacity: combinedTint.a,
+        transparent: true,
+        depthWrite: false,
+        clippingPlanes,
+      },
+      merge: canvasItemMerge,
+    });
 
   return (
     <group scale={[1, -1, 1]} renderOrder={renderOrder}>
-      <mesh renderOrder={renderOrder}>
-        <primitive object={draw.geometry} attach="geometry" />
-        <meshBasicMaterial key={program.key} {...program.props} />
+      {/* three draws equal orders by object id, so the mesh mounts before its image lands, under the text. */}
+      <mesh renderOrder={renderOrder} visible={Boolean(program)}>
+        {program && (
+          <>
+            <primitive object={draw.geometry} attach="geometry" />
+            <meshBasicMaterial key={program.key} {...program.props} />
+          </>
+        )}
       </mesh>
     </group>
   );

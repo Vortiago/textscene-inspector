@@ -82,8 +82,8 @@ are present in every GraphEdit, whatever the scene file says:
   axis) and `minimap_opacity`, drawn only while `minimap_enabled`. It holds the panel and one
   rect per visible GraphFrame, then GraphNode. Each rect takes the `bg_color` of its `panel`, or of
   `panel_selected` while it is selected (`graph_edit.cpp:1834-1864`). A frame with `tint_color_enabled`
-  takes its tint. Under a StyleBoxTexture or StyleBoxLine panel the rect keeps the minimap's `node`
-  fill. Over them the minimap draws every connection and the camera viewport rect. A connection is a 0.5px
+  takes its tint. Under a StyleBoxEmpty, StyleBoxLine or StyleBoxTexture panel the rect keeps the
+  minimap's `node` fill. Over them the minimap draws every connection and the camera viewport rect. A connection is a 0.5px
   `draw_polyline_colors` polyline, with each point's colour lerped in minimap space and
   a feather that `connection_lines_antialiased` selects. All of it is letterboxed into
   the bounding box of the graph. Godot draws no connection in the settled minimap in two
@@ -151,5 +151,3 @@ lenient tree carries none of them, and a malformed one does not reach the tree.
   arrows and disabled state, but no hover or focus state.
 - **Approximated** A connection curve takes Godot's path and width, but its anti-aliased edge differs
   from Godot's feather.
-- **Approximated** Under a StyleBoxEmpty panel, a GraphNode or GraphFrame fills its minimap rect clear,
-  where Godot keeps the minimap's `node` fill.

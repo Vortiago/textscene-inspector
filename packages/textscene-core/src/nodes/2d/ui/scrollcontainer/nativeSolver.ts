@@ -14,14 +14,17 @@ import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import type {
-  ContainerLayoutFn,
-  MinimumSizeFn,
-  SolveContext,
-} from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
 import {
-  SCROLL_HINT_HORIZONTAL_WIDTH,
+  themedSlotRequests,
+  type ContainerLayoutFn,
+  type MinimumSizeFn,
+  type SolveContext,
+  type TextureSlotsFn,
+} from '../../../../r3f/controls/native/solverRegistry';
+import { SCROLL_HINT_ICON_SIZES } from '../../../../r3f/controls/native/themeIcons';
+import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
+import {
   scrollBarPlacement,
   scrollBarThicknesses,
   type ScrollBarPlacement,
@@ -30,14 +33,13 @@ import {
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { ScrollContainerProperties } from './types';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { ScrollContainerScrollHintMode, ScrollMode } from '../../../../godot/scene/gui';
 import { clampRangeValue } from '../shared/range';
-import {
-  SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT,
-  SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-} from '../../../../godot/scene/scrollContainer';
+
+export const scrollContainerTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests(['scroll_hint_vertical', 'scroll_hint_horizontal'], themedIcons);
 
 /** The four content insets `_get_margins` returns, spelled by side rather than as Godot's `Rect2(left, top, right, bottom)` packing. */
 interface ScrollContainerMargins {
@@ -69,6 +71,12 @@ function props(n: SolveNode): ScrollContainerProperties {
   return n.node.properties as ScrollContainerProperties;
 }
 
+/** The default theme sets neither constant. */
+function scrollBarSeparation({ constants }: Pick<SolveNode, 'constants'>): Vector2 {
+  // `Theme::get_constant` (`theme.cpp:858-864`)
+  return { x: constants.scrollbar_h_separation ?? 0, y: constants.scrollbar_v_separation ?? 0 };
+}
+
 /** `ScrollContainer::get_minimum_size`'s own child loop (`scroll_container.cpp:44-52`):
  * the componentwise max of every visible child's combined minimum size. */
 function largestChildMinSize(n: SolveNode, ctx: SolveContext): Vector2 {
@@ -83,16 +91,45 @@ function largestChildMinSize(n: SolveNode, ctx: SolveContext): Vector2 {
   return { x, y };
 }
 
-/**
- * `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`). Godot reads the current
- * `get_size()` (`scroll_container.cpp:57-71`) to decide whether the other axis' AUTO bar shows,
- * which a bottom-up solve cannot know. So only SHOW_ALWAYS and RESERVE reserve the other bar's
- * thickness, and a disabled axis beside an AUTO axis treats that bar as hidden.
- */
+/** `scroll_container.h:81-82` */
+function scrollModes(n: SolveNode): { hMode: number; vMode: number } {
+  const { horizontalScrollMode, verticalScrollMode } = props(n);
+  return { hMode: horizontalScrollMode ?? ScrollMode.AUTO, vMode: verticalScrollMode ?? ScrollMode.AUTO };
+}
+
+/** `scroll_container.cpp:59,67` */
+export function isScrollContainerSizeDependent(n: SolveNode): boolean {
+  const { hMode, vMode } = scrollModes(n);
+  return (
+    (hMode === ScrollMode.DISABLED && vMode === ScrollMode.AUTO) ||
+    (vMode === ScrollMode.DISABLED && hMode === ScrollMode.AUTO)
+  );
+}
+
+/** `v_scroll_show`, `h_scroll_show` (`scroll_container.cpp:59,67`) */
+function takesRoom(barMode: number, isOverflowing: () => boolean): boolean {
+  if (barMode === ScrollMode.AUTO) return isOverflowing();
+  return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
+}
+
+/** The size along an axis whose bar can show. Its minimum leaves out the children, so it measures none. */
+function sizeBeforeSortPx(n: SolveNode, ctx: SolveContext, axis: 'x' | 'y'): number {
+  const rect = ctx.tentativeRect?.(n);
+  if (rect) return axis === 'x' ? rect.w : rect.h;
+  const extent = ctx.entered?.(n)?.extent();
+  if (!extent) return Infinity;
+  const custom = props(n).customMinimumSize ?? VECTOR2_ZERO;
+  return Math.max(extent[axis], marginSize(scrollContainerMargins(n))[axis], custom[axis]);
+}
+
+const marginSize = ({ left, top, right, bottom }: ScrollContainerMargins): Vector2 => ({
+  x: left + right,
+  y: top + bottom,
+});
+
 export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
-  const p = props(n);
-  const hMode = p.horizontalScrollMode ?? ScrollMode.AUTO;
-  const vMode = p.verticalScrollMode ?? ScrollMode.AUTO;
+  // `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`)
+  const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
 
   let x = 0;
@@ -100,25 +137,21 @@ export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
 
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
-    if (vMode === ScrollMode.SHOW_ALWAYS || vMode === ScrollMode.RESERVE) {
-      x +=
-        scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth +
-        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
+    if (takesRoom(vMode, () => largest.y > sizeBeforeSortPx(n, ctx, 'y'))) {
+      x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + scrollBarSeparation(n).x;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
-    if (hMode === ScrollMode.SHOW_ALWAYS || hMode === ScrollMode.RESERVE) {
-      y +=
-        scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight +
-        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
+    if (takesRoom(hMode, () => largest.x > sizeBeforeSortPx(n, ctx, 'x'))) {
+      y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + scrollBarSeparation(n).y;
     }
   }
 
   // `min_size += margins.position + margins.size` (`scroll_container.cpp:74-75`) sits outside
   // both DISABLED branches, so it applies whatever the scroll modes say.
-  const margins = scrollContainerMargins(n);
-  return { x: x + margins.left + margins.right, y: y + margins.top + margins.bottom };
+  const margins = marginSize(scrollContainerMargins(n));
+  return { x: x + margins.x, y: y + margins.y };
 };
 
 /** Both hint nodes' states after `_update_scroll_hints` (`scroll_container.cpp:606-658`); `null` where `set_visible(false)` was called. */
@@ -141,35 +174,48 @@ interface ScrollContainerLayout {
   hints: ScrollContainerHints;
 }
 
+/** What `_update_scroll_hints` compares and places the hints with. */
+interface ScrollHintExtents {
+  size: Vector2;
+  /** The size without the margins. */
+  innerSize: Vector2;
+  largest: Vector2;
+  scroll: Vector2;
+}
+
+/** `scroll_container.cpp:627,636,643,652` */
+function scrollHintDepths(
+  { textureSlots }: SolveNode,
+  scale: number
+): { vertical: number; horizontal: number } {
+  const { vertical, horizontal } = SCROLL_HINT_ICON_SIZES;
+  return {
+    vertical: themedIconSize(textureSlots, 'scroll_hint_vertical', vertical, scale).y,
+    horizontal: themedIconSize(textureSlots, 'scroll_hint_horizontal', horizontal, scale).x,
+  };
+}
+
 /**
  * `ScrollContainer::_update_scroll_hints` (`scroll_container.cpp:606-658`). The arms exclude each
  * other: the vertical arm hides both nodes unless `!show_horizontal_hints` (`:623,633`) and the
  * horizontal arm unless `!show_vertical_hints` (`:641,651`), so overflow on both axes draws no hint.
  */
 function scrollContainerHints(
-  mode: number,
-  rtl: boolean,
-  size: Vector2,
-  innerSize: Vector2,
-  largest: Vector2,
-  scroll: Vector2
+  n: SolveNode,
+  scale: number,
+  { size, innerSize, largest, scroll }: ScrollHintExtents
 ): ScrollContainerHints {
-  // `tile_scroll_hint` only picks `STRETCH_TILE` over `STRETCH_SCALE` (`:751-752`). Both icons are
-  // gradients uniform along the tiled axis and texture-sized on the other, so the modes match.
+  const mode = props(n).scrollHintMode ?? ScrollContainerScrollHintMode.DISABLED;
   if (mode === ScrollContainerScrollHintMode.DISABLED) return { topLeft: null, bottomRight: null };
 
+  const depths = scrollHintDepths(n, scale);
   const vBelowMax = scroll.y < largest.y - innerSize.y - 1;
   const showVertical = scroll.y > 1 || vBelowMax;
   const hBelowMax = scroll.x < largest.x - innerSize.x - 1;
   const showHorizontal = scroll.x > 1 || hBelowMax;
 
   if (showVertical) {
-    const rectAt = (y: number): Rect2 => ({
-      x: 0,
-      y,
-      w: size.x * 2,
-      h: SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-    });
+    const rectAt = (y: number): Rect2 => ({ x: 0, y, w: size.x * 2, h: depths.vertical });
     const wantsTopLeft =
       mode === ScrollContainerScrollHintMode.ALL || mode === ScrollContainerScrollHintMode.TOP_AND_LEFT;
     const wantsBottomRight =
@@ -181,24 +227,19 @@ function scrollContainerHints(
           : null,
       bottomRight:
         !showHorizontal && wantsBottomRight && vBelowMax
-          ? {
-              rect: rectAt(size.y - SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT),
-              vertical: true,
-              flipH: false,
-              flipV: true,
-            }
+          ? { rect: rectAt(size.y - depths.vertical), vertical: true, flipH: false, flipV: true }
           : null,
     };
   }
 
-  const rectAt = (x: number): Rect2 => ({ x, y: 0, w: SCROLL_HINT_HORIZONTAL_WIDTH, h: size.y });
+  const rectAt = (x: number): Rect2 => ({ x, y: 0, w: depths.horizontal, h: size.y });
   // Each hint is anchored, and the RTL arms of `set_anchor_and_offset` cancel
   // `Control::_size_changed`'s mirror, so RTL keeps the LTR rect. It changes only which end
   // `SCROLL_HINT_MODE_TOP_AND_LEFT` names on this axis (`:641,651`).
-  const leading = rtl
+  const leading = n.rtl
     ? ScrollContainerScrollHintMode.BOTTOM_AND_RIGHT
     : ScrollContainerScrollHintMode.TOP_AND_LEFT;
-  const trailing = rtl
+  const trailing = n.rtl
     ? ScrollContainerScrollHintMode.TOP_AND_LEFT
     : ScrollContainerScrollHintMode.BOTTOM_AND_RIGHT;
   return {
@@ -208,12 +249,7 @@ function scrollContainerHints(
         : null,
     bottomRight:
       (mode === ScrollContainerScrollHintMode.ALL || mode === trailing) && hBelowMax
-        ? {
-            rect: rectAt(size.x - SCROLL_HINT_HORIZONTAL_WIDTH),
-            vertical: false,
-            flipH: true,
-            flipV: false,
-          }
+        ? { rect: rectAt(size.x - depths.horizontal), vertical: false, flipH: true, flipV: false }
         : null,
   };
 }
@@ -256,8 +292,7 @@ export function scrollContainerScrollBars(
   rect: Rect2
 ): ScrollContainerLayout {
   const p = props(n);
-  const hMode = p.horizontalScrollMode ?? ScrollMode.AUTO;
-  const vMode = p.verticalScrollMode ?? ScrollMode.AUTO;
+  const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
   const boxes = internalScrollBarBoxes(n);
   // `_update_scrollbar_position` reserves each bar's combined minimum size (`scroll_container.cpp:291-292`).
@@ -281,9 +316,10 @@ export function scrollContainerScrollBars(
   const hReserved = hVisible || hMode === ScrollMode.RESERVE;
   const vReserved = vVisible || vMode === ScrollMode.RESERVE;
 
+  const separation = scrollBarSeparation(n);
   const contentSize: Vector2 = {
-    x: innerW - (vReserved ? vThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
-    y: innerH - (hReserved ? hThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
+    x: innerW - (vReserved ? vThickness + separation.x : 0),
+    y: innerH - (hReserved ? hThickness + separation.y : 0),
   };
 
   // _update_scrollbar_position (scroll_container.cpp:284-308): each bar dodges the other bar
@@ -315,14 +351,12 @@ export function scrollContainerScrollBars(
   return {
     contentSize,
     scroll,
-    hints: scrollContainerHints(
-      p.scrollHintMode ?? ScrollContainerScrollHintMode.DISABLED,
-      n.rtl,
-      { x: rect.w, y: rect.h },
-      { x: innerW, y: innerH },
+    hints: scrollContainerHints(n, ctx.theme.scale, {
+      size: { x: rect.w, y: rect.h },
+      innerSize: { x: innerW, y: innerH },
       largest,
-      scroll
-    ),
+      scroll,
+    }),
     // `min_value` is never authored, so `range` (largest.x/.y) is `max`.
     horizontal: scrollBarPlacement(
       false,
@@ -363,7 +397,7 @@ export const scrollContainerLayout: ContainerLayoutFn = (n, children, rect, ctx)
 
   const out = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     const cp = child.node.properties as ControlProperties;
     const hFlags = cp.sizeFlagsHorizontal ?? SizeFlags.FILL;
     const vFlags = cp.sizeFlagsVertical ?? SizeFlags.FILL;

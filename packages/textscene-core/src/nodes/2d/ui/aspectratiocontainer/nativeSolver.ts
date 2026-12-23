@@ -18,7 +18,7 @@ import {
 } from '../../../../r3f/controls/native/solverRegistry';
 import type { AspectRatioContainerProperties } from './types';
 import type { TextureRectProperties } from '../texturerect/types';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
 import { AspectRatioStretchMode, TextureRectExpandMode } from '../../../../godot/scene/gui';
@@ -78,8 +78,8 @@ const aspectRatioContainerLayout: ContainerLayoutFn = (n, children, contentRect,
   // Every child gets its own rect in the same box, as `_notification` loops every child
   // (`aspect_ratio_container.cpp:98-173`), not only the first.
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
-    // `WARN_PRINT_ONCE` and no rect (`:109-116`), which `dispatchChildren` floors to (0, 0, 0, 0).
+    if (!isSortableInTree(child)) continue;
+    // `aspect_ratio_container.cpp:109-116`
     if (isUnsupportedTextureRect(child)) continue;
 
     let scaleFactor = 1.0;

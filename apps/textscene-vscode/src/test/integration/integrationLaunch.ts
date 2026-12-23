@@ -188,12 +188,7 @@ export function assertNoFailedTests(suiteResultFile: string): void {
   if (failed !== '0') throw new Error(`expected 0 failed tests, found ${failed}`);
 }
 
-/**
- * Runs `launch`, and once more when it fails before the suite writes `suiteStartedMarker`.
- * VS Code exits with code 1 on the first unresponsive window of a CLI test run
- * (`windowImpl.ts:1020-1022`, 1.140.0), and a stalled CI window hits that before any test
- * runs. A failure after the suite starts is never retried.
- */
+/** A test run of VS Code exits with code 1 on the first unresponsive window (`vscode:windowImpl.ts:1020`). */
 export async function relaunchIfHostExitsEarly(
   suiteStartedMarker: string,
   launch: () => Promise<unknown>

@@ -94,8 +94,9 @@ export function World2DContents({
                   {/* Inside the lighting provider, so a 2D light reaches a Control. */}
                   <PendingSuspense>
                     <ControlCanvasLayer nodes={nodes} />
+                    {/* Below the same Suspense, so a read made before the Controls load waits for them. */}
+                    {children}
                   </PendingSuspense>
-                  {children}
                 </YSortProvider>
                 {/* A `ViewportTexture` consumer may sample its target whoever draws
                 the on-screen Controls. */}

@@ -1,6 +1,6 @@
 /* global requestAnimationFrame, MutationObserver */
 import { pixelsWhere } from '../vscode/pixels.mjs';
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import {
   awaitInputShown,
   expandAllTreeRows,
@@ -87,7 +87,7 @@ export async function runEyeAndHoverScenario(browser, baseUrl) {
     fixture: EYE_AND_HOVER_FIXTURE,
     label: 'eye and hover',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   const boxesBefore = redBoxCentres(await shootStill(page, canvas));
   const hover = await hoverRows(page, canvas);

@@ -8,6 +8,7 @@ import {
 } from './fitSceneDirectionalShadows';
 import { isDropped } from './droppedLight';
 import { sceneLights } from './lightLists';
+import { directionalShadowOf } from './directionalShadowRow';
 import { splitSunOf } from './splitSun';
 import { NO_SHADOW_FADE } from './splitShadow';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
@@ -87,7 +88,8 @@ describe('fitSceneDirectionalShadows', () => {
     const shadowCamera = shadow.getCamera(0);
     expect(shadow.splitCount).toBe(1);
     expect(shadowCamera.right - shadowCamera.left).toBeGreaterThan(80);
-    expect(shadow._cascadeData[0]!.y).toBe(DECLARATION.depthBias);
+    const depth = shadowCamera.far - shadowCamera.near;
+    expect(shadow.depthBiases.x).toBeCloseTo(-DECLARATION.depthBias * depth, 12);
   });
 
   it('culls in a caster a thousand units towards the light, as Godot’s cull reaches past the box', () => {
@@ -125,6 +127,13 @@ describe('fitSceneDirectionalShadows', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true });
     fitRender(scene, viewingCamera());
     expect(splitSunOf(light)!.shadow.isDrawnFirst).toBe(true);
+  });
+
+  it('gives the light’s row its declared kernel radius', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true });
+    light.userData = directionalShadowUserData({ ...DECLARATION, splitCount: 1, filterRadius: 3.5 });
+    fitRender(scene, viewingCamera());
+    expect(directionalShadowOf(light)?.softShadowScale).toBe(3.5);
   });
 
   it('leaves a light without a declaration alone', () => {
@@ -229,12 +238,23 @@ describe('fitSceneDirectionalShadows with splits', () => {
     [8.045, 16.04, 40.025, 80].forEach((end, i) => expect(ends[i]).toBeCloseTo(end, 9));
   });
 
+  it('writes the depth and the depth bias of each split’s box into the slot of the split', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
+    fitRender(scene, viewingCamera());
+    const { shadow } = splitSunOf(light)!;
+    for (let slot = 0; slot < 4; slot++) {
+      const { near, far } = shadow.getCamera(slot);
+      expect(shadow.zRanges.getComponent(slot)).toBeCloseTo(far - near, 9);
+      expect(shadow.depthBiases.getComponent(slot)).toBeCloseTo(-DECLARATION.depthBias * (far - near), 12);
+    }
+  });
+
   it('writes each split’s range start, which the blocker search reads', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
     fitRender(scene, viewingCamera());
-    const { godotRangeBegins: rangeBegins } = splitSunOf(light)!.shadow;
-    expect(rangeBegins.toArray().every(Number.isFinite)).toBe(true);
-    expect(rangeBegins.x).not.toBe(rangeBegins.w);
+    const { godotRangeBegins } = splitSunOf(light)!.shadow;
+    expect(godotRangeBegins.toArray().every(Number.isFinite)).toBe(true);
+    expect(godotRangeBegins.x).not.toBe(godotRangeBegins.w);
   });
 
   it('keeps the sun, with one split, when the light goes orthogonal', () => {

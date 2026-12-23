@@ -40,7 +40,11 @@ validatorRegistry.registerAll('CPUParticles2D', {
   // cpu_particles_2d.cpp:1498 hints "0,64,0.01", closed at both ends;
   // set_speed_scale (cpu_particles_2d.cpp:129-131) assigns unconditionally, so
   // both ends warn.
-  speed_scale: v.float('speed_scale', { min: 0, max: 64, hinted: 'cpu_particles_2d.cpp:1498' }),
+  speed_scale: v.float('speed_scale', {
+    min: 0,
+    max: 64,
+    hinted: 'cpu_particles_2d.cpp:1498',
+  }),
   // cpu_particles_2d.cpp:1499 hints "0,1,0.01" hard both ends;
   // set_explosiveness_ratio (cpu_particles_2d.cpp:98-100) assigns unconditionally.
   explosiveness: v.float('explosiveness', { min: 0, max: 1, hinted: 'cpu_particles_2d.cpp:1499' }),

@@ -8,7 +8,7 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
-import { droppedByPopup, pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
+import { droppedByPopup, droppedWriteReport } from '../../../../linter/droppedWrites.js';
 import { MENU_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { pastCountArm, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
 
@@ -21,13 +21,8 @@ const arms = {
 // empty `Vector<Item> items`. Godot's saver writes the count first, so only a hand-edited scene fires this
 // rule, and only the high end: linterParser.ts's family dispatcher reports a negative index.
 function checkMenuButton({ node }: RuleContext): Diagnostic[] {
-  return pastCountDiagnostic(
-    node,
-    MENU_BUTTON_ITEMS,
-    arms.itemIndexOutOfRange,
-    (indices, count) => `MenuButton item index(es) ${indices} fall outside item_count (${count}).`,
-    droppedByPopup(MENU_BUTTON_ITEMS, 'its popup child (menu_button.cpp:178)')
-  );
+  const items = droppedByPopup(MENU_BUTTON_ITEMS, 'its popup child (menu_button.cpp:178)');
+  return droppedWriteReport(node, items, arms.itemIndexOutOfRange);
 }
 
 const menuButtonValidationRule: LintRule = {

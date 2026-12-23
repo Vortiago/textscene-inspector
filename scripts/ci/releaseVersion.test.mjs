@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { RELEASE_INPUTS, RELEASE_PACKAGES, checkReleaseTag, releaseHistory } from './releaseVersion.mjs';
+import { RELEASE_PACKAGES, checkReleaseTag, releaseHistory } from './releaseVersion.mjs';
 
 describe('checkReleaseTag', () => {
   it('releases the extension alone on a vscode tag, at the tag version', () => {
@@ -158,12 +158,6 @@ describe('releaseHistory', () => {
 
 describe('RELEASE_PACKAGES', () => {
   it.each(Object.values(RELEASE_PACKAGES))('%s holds a package manifest', (directory) => {
-    expect(existsSync(join(REPO_ROOT, directory, 'package.json'))).toBe(true);
-  });
-});
-
-describe('RELEASE_INPUTS', () => {
-  it.each(Object.values(RELEASE_INPUTS).flat())('%s holds a package manifest', (directory) => {
     expect(existsSync(join(REPO_ROOT, directory, 'package.json'))).toBe(true);
   });
 });

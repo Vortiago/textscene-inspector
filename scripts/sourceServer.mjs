@@ -6,8 +6,9 @@ import { REPO_ROOT } from './repoRoot.mjs';
  *
  * @canonical Load TypeScript sources into a Node script
  */
-export function sourceServer(root = REPO_ROOT) {
-  return createServer({
+export async function sourceServer(root = REPO_ROOT) {
+  const callerMode = process.env.NODE_ENV;
+  const server = await createServer({
     root,
     appType: 'custom',
     logLevel: 'error',
@@ -17,4 +18,7 @@ export function sourceServer(root = REPO_ROOT) {
     // The source condition reads a workspace package's TypeScript, so a job with no `dist/` loads it.
     ssr: { resolve: { conditions: ['@textscene/source', 'module', 'node', 'development|production'] } },
   });
+  // Vite writes `development` for the whole process, and a build started after it bundles that React.
+  if (callerMode === undefined) delete process.env.NODE_ENV;
+  return server;
 }

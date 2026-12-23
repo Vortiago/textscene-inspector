@@ -45,6 +45,12 @@ describe('the Curve3D body CURVE_3D decodes', () => {
     expect(curve.tilts).toEqual([0, Math.fround(expected)]);
   });
 
+  it('loads the tilts of a _data typed Dictionary[String, Variant]', () => {
+    const { _data } = body('PackedVector3Array(0,0,0,0,0,0,1,2,3)', {}, 'PackedFloat32Array(0.5)');
+    const curve = decodedResource(CURVE_3D, { _data: `Dictionary[String, Variant](${_data})` })!;
+    expect(curve.tilts).toEqual([0.5]);
+  });
+
   it('drops surplus tilts before padding the point count', () => {
     const curve = decodedResource(
       CURVE_3D,

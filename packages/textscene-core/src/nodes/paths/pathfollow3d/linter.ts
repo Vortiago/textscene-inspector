@@ -11,7 +11,8 @@ import { hiddenOrUnknowableInTree, parentTypeVerdict, placementPhrase } from '..
 import { resolveSubResourceRef } from '../../../resources/SubResourceResolver.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
 import { PathFollow3DRotationMode } from '../../../godot/scene/pathFollow3d.js';
-import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../../godot/variant/floatWidth.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 import type { RawNode, RawScene } from '../../../parser/types.js';
 
@@ -80,7 +81,7 @@ function checkPathFollow3D(context: RuleContext): Diagnostic[] {
   // sampler clamps the offset into the curve, so the follower parks at the
   // start rather than extrapolating backwards off the end.
   if (rawProps.progress !== undefined) {
-    const progress = scalarSlotValue(rawProps.progress);
+    const progress = realSlotValue(rawProps.progress);
     // `set_progress` opens with ERR_FAIL_COND(!std::isfinite(p_progress))
     // (path_3d.cpp:450), so a non-finite one never lands and this rule has
     // nothing to say about the travel it would have asked for.
@@ -89,7 +90,7 @@ function checkPathFollow3D(context: RuleContext): Diagnostic[] {
         diagnostics,
         arms.negativeProgress,
         node,
-        `PathFollow3D 'progress' is negative (${progress}). Godot keeps the value, but clamps it when sampling the curve, so the follower sits at the start of the path.`
+        `PathFollow3D 'progress' is negative (${rawProps.progress}). Godot keeps the value, but clamps it when sampling the curve, so the follower sits at the start of the path.`
       );
     }
   }

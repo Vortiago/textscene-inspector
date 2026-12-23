@@ -31,8 +31,8 @@ export function drawnStatusReport({
     if (!gpu.isDone()) return later(() => sendWhenDrawn(gpu, fenced));
     awaited = null;
     if (held === null) return;
-    // The same commands draw what `gpu` covers, so new frame numbers on each frame cannot starve the send.
-    if (held.commands === fenced.commands) {
+    // `gpu` covers the same picture then, so new frame numbers on each frame cannot starve the send.
+    if (held.commands === fenced.commands && held.isConverging === fenced.isConverging) {
       const drawn = held;
       held = null;
       return send(drawn);

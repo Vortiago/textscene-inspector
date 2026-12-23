@@ -13,7 +13,8 @@ import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
 import type { ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';
 import type { ContainerLayoutFn, MinimumSizeFn } from '../../../r3f/controls/native/solverRegistry';
-import { everyChildFills, largestLaidOutChildMinimum } from '../window/contentFill';
+import { everyChildFills } from '../../2d/ui/shared/everyChildFills';
+import { largestLaidOutChildMinimum } from '../window/largestChildMinimum';
 import { contentMarginSize, contentRect } from '../../../r3f/controls/native/styleBoxFlat';
 import { insetSize, panelRect, shadowInsets, type PanelInsets } from '../window/panelInsets';
 

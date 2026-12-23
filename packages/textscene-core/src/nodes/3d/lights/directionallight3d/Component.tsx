@@ -1,9 +1,3 @@
-/**
- * <DirectionalLight3D>: a parallel light in a transform group, aimed at a target at local -Z. It
- * declares its shadow to the scene's `<SceneShadowFitter>` and its sun to the sky, by
- * `sky_mode` (`r3f/directionalShadow/directionalShadow.md`).
- */
-
 import { useViewQuality } from '../../../../r3f/viewShow/ViewShowContext';
 import { useMemo, useRef } from 'react';
 import { visualLayersUserData } from '../../../../r3f/visualLayers';

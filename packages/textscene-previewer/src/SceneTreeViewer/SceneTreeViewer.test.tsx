@@ -169,7 +169,7 @@ describe('<SceneTreeViewer>', () => {
     expect(within(rowAt('Root/Mystery')!).queryByText('Not Implemented')).toBeNull();
   });
 
-  it('words the "Not Implemented" badge tooltip as not yet supported', async () => {
+  it('says in the "Not Implemented" badge tooltip what the picture lacks', async () => {
     const undrawn = [
       {
         path: '/root/Root/Mystery',
@@ -183,7 +183,7 @@ describe('<SceneTreeViewer>', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
 
     expect(within(rowAt('Root/Mystery')!).getByText('Not Implemented').getAttribute('title')).toBe(
-      'TotallyUnknownType is not yet supported by the renderer'
+      'The previewer does not draw the effect of TotallyUnknownType yet. Its children still draw.'
     );
   });
 });

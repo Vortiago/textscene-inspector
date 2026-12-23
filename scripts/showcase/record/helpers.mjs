@@ -4,9 +4,14 @@
  * returns false on a missing or covered control, which shortens the clip instead of failing it.
  */
 
+import { CANVAS_2D_TESTIDS, FIT_QUIESCENCE_MS, viewStillOpening } from '../../visual/previewServer.mjs';
+
 // Fail-fast actionability budget, applied context-wide in recordShowcase and
 // reused by every explicit helper wait so the policy is tuned in one place.
 export const ACTION_TIMEOUT_MS = 5000;
+
+/** The 2D stage loads on demand, which outlasts an action on a host that draws in software. */
+const VIEW_MOUNT_MS = 15000;
 
 /** Best-effort click for the boolean helpers: false instead of a thrown timeout. */
 async function tryClick(locator, timeout = ACTION_TIMEOUT_MS) {
@@ -49,7 +54,20 @@ export async function selectScene(page, label) {
   // The palette's tree view has no Enter-to-select; click the matching row.
   await page.locator('[role="dialog"]').getByText(label, { exact: true }).first().click();
   await page.locator('[role="dialog"]').waitFor({ state: 'detached', timeout: ACTION_TIMEOUT_MS });
-  await page.waitForTimeout(1300); // parse + resource load + useFrameOnOpen settle
+  await awaitOpenedScene(page);
+}
+
+/** Waits until the view draws the whole scene it opened, so no clip shows the loading screen. */
+export async function awaitOpenedScene(page) {
+  const reason = await viewStillOpening(page);
+  if (reason) throw new Error(reason);
+  await page.waitForTimeout(FIT_QUIESCENCE_MS);
+}
+
+/** Clicks the control that switches to the 2D view. A clip whose view never mounts fails. */
+export async function open2DView(page, control) {
+  await control.click();
+  await page.getByTestId(CANVAS_2D_TESTIDS.stage).waitFor({ timeout: VIEW_MOUNT_MS });
 }
 
 /** Expands every collapsed tree row, so deep nodes such as cameras are reachable. */

@@ -5,7 +5,7 @@ import {
   positionalShadowNear,
   positionalShadowNormalBias,
   positionalSoftShadowScale,
-  searchesBlockers,
+  searchesForBlockers,
   spotShadowDepthBias,
 } from './positionalShadow';
 
@@ -77,22 +77,26 @@ describe('positionalLightBounds', () => {
   });
 });
 
-describe('searchesBlockers', () => {
-  it('searches for a light with a size and a blur', () => {
-    expect(searchesBlockers(0.5, 1)).toBe(true);
+describe('searchesForBlockers', () => {
+  it('holds for a sized light with a blur', () => {
+    expect(searchesForBlockers(0.5, 1)).toBe(true);
   });
 
-  it('filters a light without a size (edge case)', () => {
-    expect(searchesBlockers(0, 1)).toBe(false);
+  it('does not hold for a light without a size (edge case)', () => {
+    expect(searchesForBlockers(0, 1)).toBe(false);
   });
 
-  it('filters a sized light without a blur (edge case)', () => {
-    expect(searchesBlockers(0.5, 0)).toBe(false);
+  it('does not hold for a light without a blur, whatever its size (edge case)', () => {
+    expect(searchesForBlockers(0.5, 0)).toBe(false);
+  });
+
+  it('does not hold for a nan size (error case)', () => {
+    expect(searchesForBlockers(Number.NaN, 1)).toBe(false);
   });
 });
 
 describe('positionalSoftShadowScale', () => {
-  it('scales a sized light by the blur alone', () => {
+  it('is the blur alone for a sized light, which searches for blockers', () => {
     expect(positionalSoftShadowScale(0.5, 1, 4)).toBe(1);
   });
 
@@ -100,14 +104,11 @@ describe('positionalSoftShadowScale', () => {
     [1, 1.5],
     [2, 3],
     [4, 6],
-  ])(
-    'filters a light without a size at the blur times the quality radius %s (edge case)',
-    (radius, scale) => {
-      expect(positionalSoftShadowScale(0, 1.5, radius)).toBe(scale);
-    }
-  );
+  ])('is the blur times the quality radius %s for a light without a size (edge case)', (radius, scale) => {
+    expect(positionalSoftShadowScale(0, 1.5, radius)).toBe(scale);
+  });
 
-  it('filters a light without a blur at no radius, whatever its size (edge case)', () => {
+  it('is zero for a light without a blur, whatever its size (edge case)', () => {
     expect(positionalSoftShadowScale(0.5, 0, 2)).toBe(0);
   });
 });

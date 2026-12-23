@@ -4,7 +4,13 @@ import { nativeTheme } from './nativeTheme';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d';
 import { controlNode, solveNode } from './testing/solveNode';
 import { controlProps, sortableView, type SolveNode, type ThemedIconRef } from './solveTree';
-import { internalControlsOf, registerInternalControls } from './internalControls';
+import {
+  builtIconRequests,
+  internalControlNode,
+  internalControlsOf,
+  registerInternalControls,
+} from './internalControls';
+import { controlSolverRegistry, themedSlotRequests } from './solverRegistry';
 
 const THEME = nativeTheme(1);
 
@@ -22,7 +28,8 @@ registerInternalControls(
       },
     },
   ],
-  () => new Map()
+  () => new Map(),
+  { builtIconTypes: ['Label', 'Panel'] }
 );
 
 const PUSHED_COLOR = { r: 0.25, g: 0.5, b: 0.75, a: 1 };
@@ -110,6 +117,54 @@ describe('internalControlsOf', () => {
     const [, row] = internalControlsOf(host('HostWithInternals'), THEME);
     expect(row!.node.path).toBe('Root/Host/@Row');
     expect(row!.node.children.map((child) => child.path)).toEqual(['Root/Host/@Row/@Ok']);
+  });
+});
+
+describe('the theme icons of a Control the class builds', () => {
+  const labelIcons: Record<string, ThemedIconRef> = { tick: THEMED_GRABBER, unread: THEMED_GRABBER };
+  controlSolverRegistry.registerTextureSlots('Label', (_node, icons = {}) => [
+    { key: 'unthemed', ref: '' },
+    ...themedSlotRequests(['tick', 'dot'], icons),
+  ]);
+  const requests = builtIconRequests('HostWithInternals', (type) => (type === 'Label' ? labelIcons : {}));
+  const undeclared = { type: 'Label', name: 'L', properties: {} };
+
+  it('asks for each icon the theme gives that the type itself asks for', () => {
+    expect(requests.map(({ key }) => key)).toEqual(['built:Label:tick']);
+  });
+
+  it('asks for nothing without a theme', () => {
+    expect(builtIconRequests('HostWithInternals', () => ({}))).toEqual([]);
+  });
+
+  it('asks for nothing for a class that declares no such type, and for one that builds no Control', () => {
+    expect(builtIconRequests('HostThatPushes', () => labelIcons)).toEqual([]);
+    expect(builtIconRequests('Label', () => labelIcons)).toEqual([]);
+  });
+
+  it('refuses a type with a texture slot that its class does not declare', () => {
+    expect(() => internalControlNode(host('HostThatPushes'), undeclared)).toThrow(
+      'expected HostThatPushes to declare Label in builtIconTypes, found []'
+    );
+  });
+
+  it('takes an undeclared type that has a variation, or whose parent gives its sizes', () => {
+    const parent = host('HostThatPushes');
+    expect(() => internalControlNode(parent, { ...undeclared, variation: 'Inner' })).not.toThrow();
+    expect(() => internalControlNode(parent, { ...undeclared, textureSlots: {} })).not.toThrow();
+  });
+
+  it('gives the Control the sizes by icon name, and those the spec sets over them', () => {
+    const size = { x: 40, y: 10 };
+    const parent = { ...host('HostWithInternals'), textureSlots: { [requests[0]!.key]: size, other: size } };
+    expect(internalControlsOf(parent, THEME)[0]!.node.textureSlots).toEqual({ tick: size });
+    const spec = { type: 'Label', name: 'L', properties: {}, textureSlots: { tick: { x: 1, y: 1 } } };
+    expect(internalControlNode(parent, spec).textureSlots).toEqual({ tick: { x: 1, y: 1 } });
+  });
+
+  it('gives a Control with a variation none, as its icons can differ', () => {
+    const parent = { ...host('HostThatPushes'), textureSlots: { 'built:LineEdit:clear': { x: 9, y: 9 } } };
+    expect(internalControlsOf(parent, THEME)[0]!.node.textureSlots).toEqual({});
   });
 });
 

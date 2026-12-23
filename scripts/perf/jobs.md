@@ -26,7 +26,12 @@ Omit both flags for a control with `profile.mode` set to `off` and a null trace.
 An active recorder on the plain rectangle returns a versioned trace with `summary.jobs`
 equal to zero. A missing recorder or revision mismatch fails a requested recording.
 
-The separate [upload probe](textureUploads.md) still measures the whole page's 2D uploads and
+A render worker draws the view and records its jobs on its own clock. `perf:compare` reads the
+jobs, the uploads and the page's status on one clock, and refuses a trace on another. Add
+`--render-thread page` to each `perf:record` or `perf:edits` recording that you compare, a
+control without `--jobs` included. `perf:compare` refuses a pair that drew on two threads.
+
+The separate [upload probe](textureUploads.md) still measures all 2D uploads of the preview and
 the long-task window from the first successful worker reply through the final status detach.
 A padded atlas can account for only part of that total. A 3D job submits texels through other
 WebGL calls. A synchronous first image can have a job and zero worker replies.
@@ -57,10 +62,10 @@ pnpm lint:fixtures "$run/mixed"
 node scripts/perf/jobPlan.mjs "$run/volume" --volume
 pnpm lint:fixtures "$run/volume"
 pnpm --filter textscene-inspector build
-pnpm perf:edits "$run/mixed/plan.json" --host web --jobs --job-events --out "$run/web-mixed"
-pnpm perf:edits "$run/mixed/plan.json" --host vscode --jobs --job-events --out "$run/editor-mixed"
-pnpm perf:edits "$run/volume/plan.json" --host web --jobs --out "$run/web-volume"
-pnpm perf:edits "$run/volume/plan.json" --host vscode --jobs --out "$run/editor-volume"
+pnpm perf:edits "$run/mixed/plan.json" --host web --render-thread page --jobs --job-events --out "$run/web-mixed"
+pnpm perf:edits "$run/mixed/plan.json" --host vscode --render-thread page --jobs --job-events --out "$run/editor-mixed"
+pnpm perf:edits "$run/volume/plan.json" --host web --render-thread page --jobs --out "$run/web-volume"
+pnpm perf:edits "$run/volume/plan.json" --host vscode --render-thread page --jobs --out "$run/editor-volume"
 ```
 
 Use [your own replay plan](README.md#replay-your-own-saves) with the same commands. VS Code
@@ -144,7 +149,7 @@ for layers in 1 2; do
   node scripts/perf/jobPlan.mjs "$plan" --tiles "$layers"
   pnpm lint:fixtures "$plan"
   for host in web vscode; do
-    pnpm perf:edits "$plan/plan.json" --host "$host" --jobs --job-events --out "$plan-$host"
+    pnpm perf:edits "$plan/plan.json" --host "$host" --render-thread page --jobs --job-events --out "$plan-$host"
   done
 done
 ```
@@ -233,7 +238,7 @@ excludes 1×1 fields because these seed changes produce the same white pixel. In
 to see whether a small opening ran synchronously and whether the earlier save completed
 or was cancelled. The mixed plan includes a small atlas queued alongside larger fields.
 
-The command runs serially, interleaving hosts in each round. Widths start in the order
+The command draws each view on the page's thread and runs serially, interleaving hosts in each round. Widths start in the order
 1, 2, auto, 4. Four rounds balance positions and preceding widths. The default is three
 rounds. `runs.json` checkpoints the order, inputs and each attempt. Each launch retains
 its own log, screenshots and `edits.json`. A failed launch leaves the others running
@@ -377,9 +382,9 @@ Keep screenshots and the host's own logs private as appropriate.
 
 ## Interpret a trace
 
-All times are milliseconds. Marks use the page performance clock with `timeOrigin` identifying
-that clock. `startMs` and `endMs` bound a snapshot. A null timing means no measurement was
-available. A measured interval can round to zero.
+All times are milliseconds. Marks use the performance clock of the thread that draws the view,
+with `timeOrigin` identifying that clock. `startMs` and `endMs` bound a snapshot. A null timing
+means no measurement was available. A measured interval can round to zero.
 
 | Record | How to read it |
 | --- | --- |
@@ -461,10 +466,10 @@ For an implementation change enable the same detail on both sides. An off/on com
 uses common metrics only. A missing stage contributes no timing comparison.
 
 ```sh
-pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --out "$run/off.json"
-pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --jobs --job-events --out "$run/on.json"
+pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --render-thread page --out "$run/off.json"
+pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --render-thread page --jobs --job-events --out "$run/on.json"
 pnpm perf:compare "$run/off.json" "$run/on.json" --out "$run/overhead.json"
-pnpm perf:edits "$run/mixed/plan.json" --host web --out "$run/web-control"
+pnpm perf:edits "$run/mixed/plan.json" --host web --render-thread page --out "$run/web-control"
 pnpm perf:compare "$run/web-control/edits.json" "$run/web-mixed/edits.json"
 ```
 

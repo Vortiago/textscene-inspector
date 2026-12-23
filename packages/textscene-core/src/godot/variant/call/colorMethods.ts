@@ -1,6 +1,6 @@
 import { linearToSrgb, namedColor, srgbToLinear } from '../../math/color.js';
 import { clamp, lerpf, round } from '../../math/math.js';
-import { okhslToSrgb } from '../../math/okHsl.js';
+import { colorFromOkHsl } from '../../math/okHsl.js';
 import { isEqualApproxf } from '../../math/realMath.js';
 import { doubleToInt32, int64ToFloat32 } from '../cInteger.js';
 import { hexDigitValue } from '../../string/charUtils.js';
@@ -111,11 +111,6 @@ function fromHsv(h: number, s: number, v: number, alpha: number): ColorValue {
   return { r: r!, g: g!, b: b!, a: alpha };
 }
 
-function fromOkHsl(h: number, s: number, l: number, alpha: number): ColorValue {
-  const rgb = okhslToSrgb({ h, s, l });
-  return { r: clamp(rgb.r, 0, 1), g: clamp(rgb.g, 0, 1), b: clamp(rgb.b, 0, 1), a: clamp(alpha, 0, 1) };
-}
-
 function fromRgbe9995(rgbe: number): ColorValue {
   const exponent = rgbe >>> 27;
   const scale = f(Math.pow(2, f(f(exponent - 15) - 9)));
@@ -193,7 +188,7 @@ export const COLOR_METHODS: Readonly<Record<string, MethodPort>> = {
   }),
   from_ok_hsl: staticPort(['float', 'float', 'float', 'float'], (args) => {
     const [h, s, l, alpha] = [0, 1, 2, 3].map((index) => numberAt(args, index));
-    return colorOf(fromOkHsl(h!, s!, l!, alpha!));
+    return colorOf(colorFromOkHsl({ h: h!, s: s!, l: l! }, alpha!));
   }),
   from_rgbe9995: staticPort(['uint32_t'], ([rgbe]) => colorOf(fromRgbe9995(rgbe as number))),
   from_rgba8: staticPort(['int64_t', 'int64_t', 'int64_t', 'int64_t'], (args) => {

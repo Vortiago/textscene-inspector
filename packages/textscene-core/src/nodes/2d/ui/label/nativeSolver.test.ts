@@ -29,9 +29,10 @@ import {
   labelUnwrappedShape,
   labelTextTheme,
   layoutLabelLines,
+  lineAtPens,
   windowWrappedLabel,
   labelFontHeightPx,
-  labelPreShapeText,
+  labelParagraphs,
   labelEffectiveTextTheme,
   labelOutlineTheme,
   labelShadowTheme,
@@ -99,6 +100,14 @@ describe('labelMinimumSize (label.cpp:973-998)', () => {
     expect(result.x).toBeCloseTo(AB_SHAPED_WIDTH, 6);
     expect(result.y).toBe(23);
   });
+
+  it.each([Infinity, NaN])(
+    'takes no width from a line with a tab stop at %d, as Godot 4.6.3 measures it',
+    (stop) => {
+      const label = node({ text: 'A\tBcd', autowrapMode: 0, tabStopsPx: [stop] });
+      expect(minSize(label, ctx())).toEqual({ x: 0, y: 23 });
+    }
+  );
 
   it('autowrap OFF, explicit hard break: height sums per-line (asc+dsc+spacing) then drops ONE trailing spacing (label.cpp:379-387) — 2*26-3=49, not the naive 2*26=52', () => {
     const result = minSize(node({ text: 'A\nAB', autowrapMode: 0 }), ctx());
@@ -709,6 +718,23 @@ describe('layoutLabelLines — horizontal origins vs Godot 4.6.3 (label.cpp:487-
     }
   );
 
+  // The offset is 32-bit float before `int`, and floats step by 8 px at 1e8 and by 16 px at 2e8.
+  it.each([
+    ['H_RIGHT', 2, 100000050, -99999792],
+    ['H_CENTER', 1, 200000050, -99999896],
+  ])('%s (%i) places a line of %i px in a box of 260 px at %i', (_name, alignment, lineWidthPx, expected) => {
+    const [placement] = layoutLabelLines(lineOfWidth(lineWidthPx), 260, 100, alignment, undefined);
+    expect(placement!.x).toBe(expected);
+  });
+
+  it.each([
+    ['H_RIGHT', 2, -2147483648],
+    ['H_CENTER', 1, -1073741824],
+  ])('%s (%i) puts a place below the range of int at its lowest value: %i', (_name, alignment, expected) => {
+    const [placement] = layoutLabelLines(lineOfWidth(4e9), 260, 100, alignment, undefined);
+    expect(placement!.x).toBe(expected);
+  });
+
   it('a floor would put H_RIGHT a whole pixel left of the engine at every fractional difference', () => {
     expect(originAt(20.5, 2)).toBe(-49);
     expect(Math.floor(20.5 - GODOT_LINE_WIDTH_PX)).toBe(-50);
@@ -971,26 +997,30 @@ describe('windowWrappedLabel (label.cpp:268-301, :1022-1061)', () => {
 
 // visible_characters and visible_characters_behavior
 
-describe('labelPreShapeText (label.cpp:155-156)', () => {
-  it('truncates at the default behaviour, VC_CHARS_BEFORE_SHAPING (happy path)', () => {
-    expect(labelPreShapeText('Hello', 3, undefined)).toBe('Hel');
-    expect(labelPreShapeText('Hello', 3, VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING)).toBe('Hel');
+describe('labelParagraphs, the text it shapes (label.cpp:155-156)', () => {
+  const shapedTextOf = (properties: Record<string, unknown>) =>
+    labelParagraphs(node({ text: 'Hello', ...properties }), nativeTheme(1)).shapedText;
+
+  it.each([undefined, VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING])(
+    'stops at visible_characters under the behaviour %s',
+    (visibleCharactersBehavior) => {
+      expect(shapedTextOf({ visibleCharacters: 3, visibleCharactersBehavior })).toBe('Hel');
+    }
+  );
+
+  it.each([VisibleCharactersBehavior.VC_CHARS_AFTER_SHAPING, VisibleCharactersBehavior.VC_GLYPHS_LTR])(
+    'is whole under the behaviour %s, which cuts at the draw',
+    (visibleCharactersBehavior) => {
+      expect(shapedTextOf({ visibleCharacters: 3, visibleCharactersBehavior })).toBe('Hello');
+    }
+  );
+
+  it('is cut by code points, so an astral character stays whole', () => {
+    expect(shapedTextOf({ text: '😀😀😀😀abcdefgh', visibleCharacters: 6 })).toBe('😀😀😀😀ab');
   });
 
-  it('is a no-op for every other behaviour — those trim at draw time instead (error path)', () => {
-    expect(labelPreShapeText('Hello', 3, VisibleCharactersBehavior.VC_CHARS_AFTER_SHAPING)).toBe('Hello');
-    expect(labelPreShapeText('Hello', 3, VisibleCharactersBehavior.VC_GLYPHS_LTR)).toBe('Hello');
-  });
-
-  it('cuts by code points, so an astral character is never split (edge case)', () => {
-    expect(labelPreShapeText('😀😀😀😀abcdefgh', 6, undefined)).toBe('😀😀😀😀ab');
-  });
-
-  it('a negative or absent visibleChars is "show all" (edge case)', () => {
-    expect(labelPreShapeText('Hello', -1, VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING)).toBe('Hello');
-    expect(labelPreShapeText('Hello', undefined, VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING)).toBe(
-      'Hello'
-    );
+  it.each([-1, undefined])('is whole for visible_characters %s', (visibleCharacters) => {
+    expect(shapedTextOf({ visibleCharacters })).toBe('Hello');
   });
 });
 
@@ -1690,5 +1720,34 @@ describe('labelUnwrappedShape — direction, language and structured override (l
   it('runs each paragraph through the structured parser and its options (label.cpp:195)', () => {
     expect(visual({ text: 'שלום/abc', textDirection: 2, structuredTextBidiOverride: 2 })).toBe('םולש/abc');
     expect(visual({ text: 'שלום/abc', textDirection: 2 })).toBe('abc/םולש');
+  });
+});
+
+describe('lineAtPens', () => {
+  function firstLineAtPens(text: string, alignment: number, tabStopsPx?: number[]) {
+    const layout = shapeText(text, {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      lineSpacingPx: 3,
+      tabStopsPx,
+    });
+    const placement = layoutLabelLines(layout, 260, 50, alignment, undefined)[0]!;
+    return { placement, pensPx: lineAtPens(placement).glyphs.map((glyph) => glyph.x) };
+  }
+
+  it('starts the pens at the place of the line', () => {
+    // `A` is 10.578125 px wide, and `AB` 21.125 px.
+    expect(firstLineAtPens('AB', 1).pensPx.slice(0, 2)).toEqual([119, 129.578125]);
+  });
+
+  it('sums the pens past a far tab stop in 32-bit float, whose steps are 8 px at 1e8', () => {
+    // label.h:199,230
+    expect(firstLineAtPens('A\tB', 2, [1e8]).pensPx.slice(0, 3)).toEqual([-99999760, -99999752, 240]);
+  });
+
+  it('leaves the glyphs of the placement at their places in the line', () => {
+    const { placement } = firstLineAtPens('AB', 1);
+    expect(placement.line.glyphs[0]!.x).toBe(0);
   });
 });

@@ -6,9 +6,9 @@
 
 [ext_resource type="Texture2D" path="res://textures/checkerboard-8px.svg" id="1_tex"]
 
-; Inline sub-resources, not external .tres: the two material construction paths are independent,
-; and this is the larger one by corpus count. texture-filter.integration.test.ts covers the
-; external path.
+; materialTexts.test.mjs checks the filter in the shader text, and samplerUniform.test.ts the copy of
+; the image that each material samples. The materials are inline sub-resources, the larger path by
+; corpus count. SurfaceMaterialSlot.arrivals.test.tsx covers a material in a .tres file.
 [sub_resource type="QuadMesh" id="QuadMesh_panel"]
 size = Vector2(2.6, 2.6)
 

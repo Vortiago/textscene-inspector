@@ -13,6 +13,9 @@ export function useScene(
     setScene(opened);
     return () => opened.dispose();
   }, [provider, rootScenePath]);
-  useLayoutEffect(() => scene?.setSource(source), [scene, source]);
+  useLayoutEffect(() => {
+    // A new path arrives with its text, before the scene of that path opens.
+    if (scene?.provider === provider && scene.rootScenePath === rootScenePath) scene.setSource(source);
+  }, [scene, source, provider, rootScenePath]);
   return scene;
 }

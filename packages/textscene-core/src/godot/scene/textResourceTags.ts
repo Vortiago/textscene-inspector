@@ -2,7 +2,7 @@ import { stringToInt } from '../string/string.js';
 import { storedFromFloat } from '../variant/intReader.js';
 import { strToVar } from '../variant/strToVar.js';
 import { keptField, type TagField } from '../variant/tagReader.js';
-import { integerToken64 } from '../variant/tokens.js';
+import { integerToken64 } from '../variant/numberToken.js';
 import { VARIANT_TYPE } from '../variant/variantType.js';
 
 /** resource_format_text.h:46 */

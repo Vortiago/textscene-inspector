@@ -57,3 +57,8 @@ export function hasOwnGlyph(gp: GlyphPlacement): boolean {
   if (gp.char === ' ' || gp.char === '\n' || gp.char === '\r') return false;
   return gp.controlCodepoint === undefined;
 }
+
+/** Godot draws nothing for a tab to an infinite stop and each glyph after it, and no raster can span them. */
+export function hasFinitePen({ x, advance }: Pick<GlyphPlacement, 'x' | 'advance'>): boolean {
+  return Number.isFinite(x + advance);
+}

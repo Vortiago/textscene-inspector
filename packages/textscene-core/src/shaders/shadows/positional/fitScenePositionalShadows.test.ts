@@ -57,7 +57,6 @@ describe('fitScenePositionalShadows', () => {
     fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0);
     expect(shadowFitOf(light).inView).toBe(true);
     expect(light.shadow.mapSize.x).toBe(512);
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
   });
 
   it('serves the last light in the tree first, so the first loses the slot in a full atlas', () => {
@@ -103,12 +102,6 @@ describe('fitScenePositionalShadows', () => {
     const areas = [areaAt(0), areaAt(1)];
     fitScenePositionalShadows(lightsOf(...areas, ...omnis), camera(), rootAtlas(), 0);
     expect(areas.map((light) => light.shadow.slot?.size)).toEqual([1024, 1024]);
-  });
-
-  it("fits an area light's normal bias to its slot", () => {
-    const light = areaAt(0);
-    fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0);
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
   });
 
   it('leaves out an area light whose volume, in front of it, lies behind the camera (edge case)', () => {

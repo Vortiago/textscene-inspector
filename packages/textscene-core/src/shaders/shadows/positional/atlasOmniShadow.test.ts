@@ -110,42 +110,6 @@ describe('AtlasOmniShadow.setShadowMode', () => {
   });
 });
 
-describe('AtlasOmniShadow.writeLookupMatrix', () => {
-  it('maps the world into the light’s own space, without its scale', () => {
-    const light = turnedLight();
-    const shadow = new AtlasOmniShadow();
-    shadow.writeLookupMatrix(light);
-    // One unit along the light's local +Z lies one unit along the world's +X.
-    const local = new THREE.Vector3(2, 2, 3).applyMatrix4(shadow.matrix);
-    expect(local.x).toBeCloseTo(0, 12);
-    expect(local.y).toBeCloseTo(0, 12);
-    expect(local.z).toBeCloseTo(1, 12);
-  });
-
-  it('keeps the slot in the bottom row, in units of the atlas', () => {
-    const shadow = new AtlasOmniShadow();
-    shadow.slot = { x: 2048, y: 1024, size: 512, paraboloidStep: [1, 0] };
-    shadow.writeLookupMatrix(turnedLight());
-    const e = shadow.matrix.elements;
-    expect([e[3], e[7], e[11], e[15]]).toEqual([0.5, 0.25, 0.125, 0]);
-  });
-
-  it('steps to the next row for a pair that wraps (edge case)', () => {
-    const shadow = new AtlasOmniShadow();
-    shadow.slot = { x: 1024, y: 0, size: 1024, paraboloidStep: [-1, 1] };
-    shadow.writeLookupMatrix(turnedLight());
-    const e = shadow.matrix.elements;
-    expect([e[11], e[15]]).toEqual([-0.25, 0.25]);
-  });
-
-  it('writes no slot for a light without one (error case)', () => {
-    const shadow = new AtlasOmniShadow();
-    shadow.writeLookupMatrix(turnedLight());
-    const e = shadow.matrix.elements;
-    expect([e[3], e[7], e[11], e[15]]).toEqual([0, 0, 0, 1]);
-  });
-});
-
 describe('AtlasOmniShadow.viewToLookup', () => {
   it('maps a point in the view’s space into the light’s own space, without its scale', () => {
     const view = new THREE.PerspectiveCamera();

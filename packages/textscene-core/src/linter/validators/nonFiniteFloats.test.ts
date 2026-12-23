@@ -130,7 +130,7 @@ describe('a property whose setter guards is_finite', () => {
     // in silence, so the guard passes by asking a smaller population.
     const inner = v.int('bits');
     inner.leaves = [v.float('leaf')];
-    const guarded = maybeFinite('bits', { finite: 'x.cpp:1' }, inner);
+    const guarded = maybeFinite('bits', { finite: 'x.cpp:1' }, 'float32', inner);
     expect(guarded.intSlot).toEqual(inner.intSlot);
     expect(guarded.leaves).toEqual(inner.leaves);
   });
@@ -259,17 +259,14 @@ describe('a composite with a per-COMPONENT bound', () => {
     expect(reported?.message).not.toContain('2147483648');
   });
 
-  it('reports an INT component outside the band int32 round-trips', () => {
-    // Nothing writes `4294967296`; the engine holds the wrap of it, which is
-    // the alteration tier and not a value this linter names.
-    const reported = bounded('size', 'Vector3i(4294967296, 1, 1)', 1);
+  it.each(['4294967295', '4294967296'])('reports the INT component %s, which int32 wraps', (component) => {
+    const reported = bounded('size', `Vector3i(${component}, 1, 1)`, 1);
     expect(reported).toBeAtTier('error');
     expect(reported?.code).toBe('INVALID_SIZE_VALUE');
   });
 
   it('leaves an integer spelling every component fits to the bound', () => {
-    // `Vector3i(4294967295, …)` is -1 to the engine, which is below the floor.
-    expect(bounded('size', 'Vector3i(4294967295, 1, 1)', 1)).toBeAtTier('warning');
+    expect(bounded('size', 'Vector3i(-1, 1, 1)', 1)).toBeAtTier('warning');
     expect(bounded('size', 'Vector3i(1, 1, 1)', 1)).toBeNull();
   });
 });
@@ -338,7 +335,7 @@ describe('a property whose setter guards is_nan alone', () => {
   it('keeps the tags a registry sweep selects and recurses on', () => {
     const inner = v.int('bits');
     inner.leaves = [v.float('leaf')];
-    const wrapped = maybeNan('bits', { nan: 'x.cpp:1' }, inner);
+    const wrapped = maybeNan('bits', { nan: 'x.cpp:1' }, 'float32', inner);
     expect(wrapped.intSlot).toEqual(inner.intSlot);
     expect(wrapped.leaves).toEqual(inner.leaves);
   });

@@ -15,7 +15,7 @@ import { createGLBProcessor } from './createGLBProcessor';
 import { DependencyGraph } from '../dependencyGraph';
 import { AnimationLoopMode } from '../../godot/scene/animation';
 import { sliceClip } from '../formats/glb/testing/sliceClip';
-import { importedLoopMode } from '../formats/glb/importedLoopMode';
+import { clipLoopMode } from '../../r3f/animation/clipLoopMode';
 
 const GLTF_PATH = 'res://player/player.gltf';
 
@@ -72,7 +72,7 @@ async function loadClips(asset: ArrayBuffer, sidecarText?: string): Promise<THRE
 
 async function importClips(clipNames: string[], sidecarText?: string): Promise<Map<string, number>> {
   const clips = await loadClips(animatedGltf(clipNames), sidecarText);
-  return new Map(clips.map((clip) => [clip.name, importedLoopMode(clip)]));
+  return new Map(clips.map((clip) => [clip.name, clipLoopMode(clip)]));
 }
 
 describe('createGLBProcessor — clip loop modes', () => {
@@ -127,13 +127,13 @@ describe('createGLBProcessor — animation slices', () => {
   it('replaces the suffixed source in place without inheriting its loop mode', async () => {
     const clips = await cuts(['first', 'mid'], ['idle', 'move_loop', 'jump']);
     expect(clips.map((clip) => clip.name)).toEqual(['idle', 'first', 'mid', 'jump']);
-    expect(clips.map(importedLoopMode)).toEqual([0, 0, 0, 0]);
+    expect(clips.map(clipLoopMode)).toEqual([0, 0, 0, 0]);
   });
 
   it('leaves the original keys and mode of a neighbouring uncut clip intact', async () => {
     const [, idle] = await cuts(['first'], ['move', 'idle_loop']);
     expect(idle!.name).toBe('idle');
-    expect(importedLoopMode(idle!)).toBe(AnimationLoopMode.LINEAR);
+    expect(clipLoopMode(idle!)).toBe(AnimationLoopMode.LINEAR);
     expect([...idle!.tracks[0]!.times]).toEqual([0, 1]);
   });
 
@@ -205,12 +205,12 @@ describe('createGLBProcessor — animation slices', () => {
     [{ 'settings/loop_mode': 1 }, 1],
   ] as const)('applies the next source loop setting %j only if present', async (b, expected) => {
     const clips = await collide({ a: slice('b', 15), b });
-    expect(clips.map(importedLoopMode)).toEqual([expected]);
+    expect(clips.map(clipLoopMode)).toEqual([expected]);
   });
 
   it('keeps the suffix when its stripped name is taken without any cuts', async () => {
     const clips = await loadClips(animatedGltf(['walk_loop', 'walk']));
-    expect(clips.map((clip) => [clip.name, importedLoopMode(clip)])).toEqual([
+    expect(clips.map((clip) => [clip.name, clipLoopMode(clip)])).toEqual([
       ['walk_loop', 1],
       ['walk', 0],
     ]);
@@ -218,7 +218,7 @@ describe('createGLBProcessor — animation slices', () => {
 
   it('keeps the suffix when its stripped name is taken alongside a cut', async () => {
     const clips = await cuts(['new'], ['walk', 'walk_loop', 'move']);
-    expect(clips.map((clip) => [clip.name, importedLoopMode(clip)])).toEqual([
+    expect(clips.map((clip) => [clip.name, clipLoopMode(clip)])).toEqual([
       ['walk', 0],
       ['walk_loop', 1],
       ['new', 0],
@@ -285,6 +285,6 @@ describe('createGLBProcessor — animation slices', () => {
       readFileSync(path + '.import', 'utf8')
     );
     expect(clips.map((clip) => clip.name)).toEqual(['first', 'mid', 'past', 'beyond']);
-    expect(clips.map(importedLoopMode)).toEqual([1, 2, 0, 0]);
+    expect(clips.map(clipLoopMode)).toEqual([1, 2, 0, 0]);
   });
 });

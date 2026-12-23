@@ -160,7 +160,7 @@ function TreeNodeImpl({
         {isUnsupported && (
           <span
             className={styles.notImplementedBadge}
-            title={`${row.type} is not yet supported by the renderer`}
+            title={`The previewer does not draw the effect of ${row.type} yet. Its children still draw.`}
           >
             Not Implemented
           </span>

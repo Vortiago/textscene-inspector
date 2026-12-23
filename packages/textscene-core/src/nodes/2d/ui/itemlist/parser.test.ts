@@ -60,6 +60,15 @@ describe('parseItemList', () => {
     expect(result.items).toEqual([{ text: 'Sword' }]);
   });
 
+  it('drops an item_N/* write above item_count, where the list is empty (measured on 4.6.3)', () => {
+    const result = parseItemList(heading, {
+      'item_0/text': '"Sword"',
+      item_count: '2',
+      'item_1/text': '"Shield"',
+    });
+    expect(result.items).toEqual([{}, { text: 'Shield' }]);
+  });
+
   it('handles a bare node with no properties at all (edge case)', () => {
     const result = parseItemList({ type: 'node', attributes: {} }, {});
     expect(result.name).toBe('');

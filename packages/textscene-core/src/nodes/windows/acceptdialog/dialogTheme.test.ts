@@ -52,7 +52,7 @@ describe('a dialog under a Theme', () => {
   const iconTheme = themeOf({ icons: { Button: { icon: 'ExtResource("1")' } } });
   const sizedDialog = (themeChain: readonly ThemeResource[]): SolveNode => ({
     ...dialog(themeChain),
-    textureSlots: { 'built:Button': ICON_SIZE },
+    textureSlots: { 'built:Button:icon': ICON_SIZE },
   });
 
   it('sizes the OK button by the size the dialog holds for the theme icon of Button', () => {

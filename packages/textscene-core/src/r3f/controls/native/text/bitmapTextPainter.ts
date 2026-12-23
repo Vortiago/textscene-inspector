@@ -17,6 +17,7 @@ import type { BitmapFontMetrics } from './bitmapFontMetrics';
 import { originPhase, type CanvasTextPaintOptions } from './canvasTextPainter';
 import { glyphOriginsPx } from './glyphPen';
 import { drawsGlyphRect, snapsPen, type GlyphDrawer } from './glyphDrawer';
+import { hasFinitePen } from './glyphPainter';
 import type { GlyphPlacement, TextLayoutResult } from './textLayout';
 import { lineBaselinesPx } from './lineExtent';
 import { VECTOR2_ZERO } from '../../../../godot/math/vector';
@@ -43,17 +44,14 @@ export interface BitmapQuads {
 
 export type BitmapPaintOptions = Pick<CanvasTextPaintOptions, 'glyphDrawer' | 'itemOriginPx' | 'penSum'>;
 
-/**
- * The glyph a placement draws, or undefined for a hex-code box, a space, a glyph `drawer` skips and
- * a glyph no fill of `sheet` holds.
- */
+/** The glyph a placement draws, undefined where it has no ink, no finite pen or no fill in `sheet`. */
 function inkedGlyph(
   placement: GlyphPlacement,
   metrics: BitmapFontMetrics,
   sheet: FillSheet,
   drawer: GlyphDrawer
 ) {
-  if (placement.controlCodepoint !== undefined) return undefined;
+  if (placement.controlCodepoint !== undefined || !hasFinitePen(placement)) return undefined;
   const glyph = metrics.glyphOf(placement.char);
   const hasInk =
     glyph &&

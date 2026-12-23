@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../control/types';
 import type { FlowContainerProperties } from './types';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import type { Vector2 } from '../../../../godot/math/vector';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
@@ -119,6 +120,18 @@ describe('flowContainerMinimumSize', () => {
     const result = flowContainerMinimumSize(flow('HFlowContainer', { vertical: true }, children), ctx());
     expect(result).toEqual({ x: 30, y: 10 });
   });
+
+  it.each([
+    ['FlowContainer', { x: 30, y: 0 }],
+    ['VFlowContainer', { x: 0, y: 20 }],
+  ] as const)(
+    '%s has no cross size before its first sort, for which a child must be visible in the tree',
+    (type, size) => {
+      const child = leaf('A', { customMinimumSize: { x: 30, y: 20 } });
+      const hidden = { ...child, parentVisibleInTree: false };
+      expect(flowContainerMinimumSize(flow(type, { hSep: 4, vSep: 4 }, [hidden]), ctx())).toEqual(size);
+    }
+  );
 
   it('two-pass closure: the second pass wraps against the container’s OWN real resolved width (flow_container.cpp:61)', () => {
     const children = [
@@ -294,6 +307,46 @@ describe('flowContainerLayout', () => {
       Rect2
     >;
     expect(rects.size).toBe(0);
+  });
+});
+
+describe('flowContainerLayout of a TextureRect with a Fit expand mode', () => {
+  const HELD = { x: 9, y: 9, w: 12.75, h: 7.5 };
+  const wide = leaf('Wide', { customMinimumSize: { x: 60, y: 20 } });
+  const textureRect = (expandMode: number): SolveNode => ({
+    ...solveNode(),
+    path: 'Image',
+    node: controlNode('Image', 'TextureRect', { expandMode }),
+  });
+
+  /** The rect of `child` after `Wide`, in a flow of 80 by 100 that wraps it when it is over 20 wide. */
+  function rectAfterWide(child: SolveNode, minSize: Vector2, tentativeRect?: SolveContext['tentativeRect']) {
+    const f = flow('HFlowContainer', { hSep: 0, vSep: 0 }, [wide, child]);
+    const entries = [...childEntries([wide]), { node: child, minSize }];
+    const rects = flowContainerLayout(f, entries, { x: 0, y: 0, w: 80, h: 100 }, { ...ctx(), tentativeRect });
+    return (rects as ReadonlyMap<string, Rect2>).get(child.path);
+  }
+
+  it.each([2, 3, 4, 5])('keeps its size on one of several lines in mode %i, without the fraction', (mode) => {
+    expect(rectAfterWide(textureRect(mode), { x: 30, y: 0 }, () => HELD)).toEqual({
+      x: 0,
+      y: 20,
+      w: 12,
+      h: 7,
+    });
+  });
+
+  it('has no size on one of several lines before a pass gives it one', () => {
+    expect(rectAfterWide(textureRect(4), { x: 30, y: 0 })).toEqual({ x: 0, y: 20, w: 0, h: 0 });
+  });
+
+  it('fills the line where the flow has one line', () => {
+    expect(rectAfterWide(textureRect(2), { x: 10, y: 0 }, () => HELD)).toEqual({ x: 60, y: 0, w: 10, h: 20 });
+  });
+
+  it.each([0, 1])('fills its line in mode %i, which fits nothing', (mode) => {
+    const minSize = { x: 30, y: 15 };
+    expect(rectAfterWide(textureRect(mode), minSize, () => HELD)).toEqual({ x: 0, y: 20, w: 30, h: 15 });
   });
 });
 

@@ -4,6 +4,7 @@ import {
   type GlobalShaderParameter,
 } from '../godot/rendering/globalShaderBuffer.js';
 import { textToVariant } from '../godot/variant/reader/variantReader.js';
+import { projectSetting } from './projectSetting.js';
 import { projectGlobalShaderBufferSize, type ProjectSettings } from './projectSettingsParser.js';
 
 /** The project's global buffer: its size, and its globals in file order. */
@@ -15,9 +16,11 @@ const SECTION = 'shader_globals/';
 
 /** `global_shader_parameters_load_settings` (`material_storage.cpp:1756-1838`), in file order. */
 function projectShaderGlobals(settings: ProjectSettings | null): readonly GlobalShaderParameter[] {
-  return Object.entries(settings ?? {}).flatMap(([key, text]) =>
-    key.startsWith(SECTION) ? (shaderGlobal(key.slice(SECTION.length).split('/')[0]!, text) ?? []) : []
-  );
+  return Object.keys(settings ?? {})
+    .filter((key) => key.startsWith(SECTION))
+    .flatMap(
+      (key) => shaderGlobal(key.slice(SECTION.length).split('/')[0]!, projectSetting(settings, key)!) ?? []
+    );
 }
 
 function shaderGlobal(name: string, text: string): GlobalShaderParameter | undefined {

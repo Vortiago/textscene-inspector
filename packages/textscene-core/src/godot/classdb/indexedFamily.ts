@@ -20,6 +20,9 @@ export interface IndexedFamily {
   readonly outOfBounds: OutOfBounds;
 }
 
+/** A family whose length a property of its own object sets. */
+export type CountedFamily = IndexedFamily & { readonly countKey: { readonly key: string } };
+
 /**
  * Identity at runtime. The `const` parameter keeps each literal (`'dropped'`, a null key), so derivations narrow on the declaration and a field left out does not compile.
  */

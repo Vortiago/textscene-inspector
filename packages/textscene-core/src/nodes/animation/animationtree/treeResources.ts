@@ -13,10 +13,44 @@ import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { subResourceRefAnywhere } from '../../../godot/variant/resourceRef.js';
+import { transitionPorts } from './transitionPorts';
 
-/** One node of a resolved AnimationTree. */
+/** One node of a resolved AnimationTree. A null node is one this cannot resolve, such as one in a file. */
 export type AnimNode =
-  AnimationLeaf | Blend2Node | Add2Node | TimeScaleNode | StateMachineNode | PassthroughNode;
+  | InvalidNode
+  | AnimationLeaf
+  | Blend2Node
+  | Add2Node
+  | Sub2Node
+  | ThreeWayNode
+  | TransitionNode
+  | TimeScaleNode
+  | StateMachineNode
+  | BlendTreeNode
+  | PassthroughNode;
+
+export interface NamedNode {
+  /** Its name in the BlendTree that holds it. Empty for the root and for the node of a state. */
+  name: string;
+}
+
+/** Stops the whole tree where it is reached: an unconnected input, or an animation node with no clip. */
+export interface InvalidNode {
+  kind: 'invalid';
+  /** What the tree does that stops it, as a verb phrase without its subject. */
+  reason: string;
+}
+
+// animation_tree.cpp:180
+function unconnected(input: string): InvalidNode {
+  return { kind: 'invalid', reason: `reaches ${input}, which nothing is connected to` };
+}
+
+// animation_blend_tree.cpp:125
+const UNNAMED_CLIP: InvalidNode = Object.freeze({
+  kind: 'invalid',
+  reason: 'reaches an animation node that names no clip',
+});
 
 /** Plays a single named clip from the resolved AnimationPlayer. */
 interface AnimationLeaf {
@@ -26,10 +60,8 @@ interface AnimationLeaf {
 }
 
 /** Linear blend: `out = in0·(1−amount) + in1·amount` (Godot `AnimationNodeBlend2`). */
-interface Blend2Node {
+interface Blend2Node extends NamedNode {
   kind: 'blend2';
-  /** BlendTree-local node name, used for `parameters/<name>/blend_amount`. */
-  name: string;
   in0: AnimNode | null;
   in1: AnimNode | null;
   /** `filter_enabled`: recorded, but the clip-weight approximation does not model it per bone. */
@@ -37,43 +69,69 @@ interface Blend2Node {
 }
 
 /** Additive blend: `out = base + add·amount` (Godot `AnimationNodeAdd2`). */
-interface Add2Node {
+interface Add2Node extends NamedNode {
   kind: 'add2';
-  /** BlendTree-local node name, used for `parameters/<name>/add_amount`. */
-  name: string;
   base: AnimNode | null;
   add: AnimNode | null;
 }
 
-/** Scales the playback rate of its input (Godot `AnimationNodeTimeScale`). */
-interface TimeScaleNode {
-  kind: 'timescale';
-  /** BlendTree-local node name, used for `parameters/<name>/scale`. */
+/** Takes `subtracted` away from `base` (`AnimationNodeSub2`). */
+interface Sub2Node extends NamedNode {
+  kind: 'sub2';
+  base: AnimNode | null;
+  subtracted: AnimNode | null;
+}
+
+/** The sign of the amount picks which input joins `base` (`AnimationNodeAdd3`, `AnimationNodeBlend3`). */
+interface ThreeWayNode extends NamedNode {
+  kind: 'add3' | 'blend3';
+  minus: AnimNode | null;
+  base: AnimNode | null;
+  plus: AnimNode | null;
+}
+
+/** Plays one of its inputs (`AnimationNodeTransition`). */
+export interface TransitionNode extends NamedNode {
+  kind: 'transition';
+  /** Whether it also processes the inputs it does not play (`sync`). */
+  isSynced: boolean;
+  /** Whether a saved index that names no input becomes the first. */
+  repairsIndex: boolean;
+  /** In port order. */
+  inputs: TransitionInput[];
+}
+
+export interface TransitionInput {
   name: string;
+  node: AnimNode | null;
+}
+
+/** Scales the playback rate of its input (Godot `AnimationNodeTimeScale`). */
+interface TimeScaleNode extends NamedNode {
+  kind: 'timescale';
   input: AnimNode | null;
 }
 
 /** A state machine: the active state's node plays at full weight. */
-interface StateMachineNode {
+interface StateMachineNode extends NamedNode {
   kind: 'statemachine';
-  /** BlendTree-local node name (`''` when this is the `tree_root` itself), used
-   *  to scope the `parameters/<name>/current_state` lookup. */
-  name: string;
   /** State name → resolved node, in authored order. */
   states: Array<{ name: string; node: AnimNode | null }>;
   /** State to enter when no `current_state` parameter is set (start node). */
   startState: string | null;
 }
 
-/**
- * A single-input AnimationNode this does not model precisely (OneShot, Transition, BlendSpace,
- * nested unknown). Evaluation passes its input through unchanged, so the tree does not go blank.
- */
-interface PassthroughNode {
+/** Plays the node on its output (`AnimationNodeBlendTree`). */
+interface BlendTreeNode extends NamedNode {
+  kind: 'blendtree';
+  output: AnimNode;
+}
+
+/** A node this does not model, such as a OneShot, which plays its first input until it fires. */
+interface PassthroughNode extends NamedNode {
   kind: 'passthrough';
   /** Original Godot type, for debugging / linting. */
   type: string;
-  name: string;
   input: AnimNode | null;
 }
 
@@ -86,6 +144,12 @@ export function resolveTreeRoot(
   if (id === null) return null;
   return resolveNodeById(id, resources, new Set());
 }
+
+/** The node connected to an input port, `invalid` where nothing is. */
+type InputPorts = (port: number) => AnimNode | null;
+
+/** The ports of a node outside a BlendTree, which holds the connections. */
+const NO_PORTS: InputPorts = () => null;
 
 /** Extract the id from a `SubResource("id")` reference. */
 function extractSubResourceId(ref: string): string | null {
@@ -103,7 +167,7 @@ function resolveNodeById(
   resources: readonly TscnInternalResource[],
   visiting: Set<string>,
   name = '',
-  inputs: (port: number) => AnimNode | null = () => null
+  inputs: InputPorts = NO_PORTS
 ): AnimNode | null {
   if (visiting.has(id)) return null;
   const resource = findSubResource(resources, id);
@@ -122,12 +186,12 @@ function resolveInnerNode(
   name: string,
   resources: readonly TscnInternalResource[],
   visiting: Set<string>,
-  inputs: (port: number) => AnimNode | null = () => null
+  inputs: InputPorts
 ): AnimNode | null {
   switch (resource.type) {
     case 'AnimationNodeAnimation': {
       const clip = unquoteLiteral((resource.data['animation'] ?? '').trim());
-      return clip.length > 0 ? { kind: 'animation', clip } : null;
+      return clip.length > 0 ? { kind: 'animation', clip } : UNNAMED_CLIP;
     }
     case 'AnimationNodeBlend2':
       return {
@@ -139,24 +203,48 @@ function resolveInnerNode(
       };
     case 'AnimationNodeAdd2':
       return { kind: 'add2', name, base: inputs(0), add: inputs(1) };
+    case 'AnimationNodeSub2':
+      return { kind: 'sub2', name, base: inputs(0), subtracted: inputs(1) };
+    case 'AnimationNodeAdd3':
+      return { kind: 'add3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
+    case 'AnimationNodeBlend3':
+      return { kind: 'blend3', name, minus: inputs(0), base: inputs(1), plus: inputs(2) };
+    case 'AnimationNodeTransition': {
+      const { names, repairsIndex } = transitionPorts(resource.data);
+      return {
+        kind: 'transition',
+        name,
+        isSynced: boolSlotValue(resource.data['sync']) === true,
+        repairsIndex,
+        inputs: names.map((inputName, port) => ({ name: inputName, node: inputs(port) })),
+      };
+    }
     case 'AnimationNodeTimeScale':
       return { kind: 'timescale', name, input: inputs(0) };
     case 'AnimationNodeBlendTree':
-      return resolveBlendTree(resource, resources, visiting);
+      return resolveBlendTree(resource, name, resources, visiting);
     case 'AnimationNodeStateMachine':
       return resolveStateMachine(resource, name, resources, visiting);
-    default:
+    case 'AnimationNodeOneShot':
+    case 'AnimationNodeTimeSeek':
       return { kind: 'passthrough', type: resource.type, name, input: inputs(0) };
+    default: {
+      const input = inputs(0);
+      // A blend space or a scripted node may have no ports, so an empty one stops nothing.
+      return {
+        kind: 'passthrough',
+        type: resource.type,
+        name,
+        input: input?.kind === 'invalid' ? null : input,
+      };
+    }
   }
 }
 
-/**
- * Resolve an `AnimationNodeBlendTree`: read its `nodes/<name>/node`
- * sub-resource map and `node_connections` wiring, then resolve the node feeding
- * the implicit `output` sink (port 0).
- */
+/** Null where the node on the output is one this cannot resolve. */
 function resolveBlendTree(
   blendTree: TscnInternalResource,
+  name: string,
   resources: readonly TscnInternalResource[],
   visiting: Set<string>
 ): AnimNode | null {
@@ -165,31 +253,33 @@ function resolveBlendTree(
 
   const resolveLocal = (localName: string, seen: Set<string>): AnimNode | null => {
     if (seen.has(localName)) return null; // cyclic connection guard
-    const subId = nodeIds.get(localName);
-    if (subId === undefined) return null;
+    const subId = nodeIds.get(localName) ?? null;
+    if (subId === null) return null;
     const nextSeen = new Set(seen).add(localName);
-    return resolveNodeById(subId, resources, visiting, localName, (port) => {
-      const from = connections.get(`${localName}:${port}`);
-      return from === undefined ? null : resolveLocal(from, nextSeen);
-    });
+    return resolveNodeById(subId, resources, visiting, localName, (port) =>
+      resolvePort(`${localName}:${port}`, nextSeen, `input ${port} of "${localName}"`)
+    );
   };
 
-  const rootName = connections.get('output:0');
-  return rootName === undefined ? null : resolveLocal(rootName, new Set());
+  const resolvePort = (port: string, seen: Set<string>, label: string): AnimNode | null => {
+    const from = connections.get(port);
+    // animation_blend_tree.cpp:1616
+    return from === undefined || !nodeIds.has(from) ? unconnected(label) : resolveLocal(from, seen);
+  };
+
+  const output = resolvePort('output:0', new Set(), 'the output of a BlendTree');
+  return output && { kind: 'blendtree', name, output };
 }
 
-/**
- * `nodes/<name>/node = SubResource("id")` → `name → id`. A quoted key reads as the tokenizer reads
- * it, escapes decoded, so a name holding `"` matches the `&"…"` token that wires it.
- */
-function parseBlendTreeNodes(data: Readonly<Record<string, string>>): Map<string, string> {
-  const out = new Map<string, string>();
+/** Each node's sub-resource id by its name, or null for a node in a file. */
+function parseBlendTreeNodes(data: Readonly<Record<string, string>>): Map<string, string | null> {
+  const out = new Map<string, string | null>();
   for (const [rawKey, rawValue] of Object.entries(data)) {
+    // A key that holds `"` is quoted and escaped, as is the token that wires it.
     const key = unquoteLiteral(rawKey);
     const match = /^nodes\/(.+)\/node$/.exec(key);
     if (!match || match[1] === undefined) continue;
-    const id = extractSubResourceId(rawValue);
-    if (id !== null) out.set(match[1], id);
+    out.set(match[1], extractSubResourceId(rawValue));
   }
   return out;
 }

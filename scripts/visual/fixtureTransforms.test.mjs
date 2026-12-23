@@ -193,5 +193,5 @@ position = Vector3(1, 2, 3)`
 
   it('checks every registered authored visual fixture', () => {
     checkCaptureFixtureTransforms(GOLDEN_SCENES);
-  }, 30000);
+  });
 });

@@ -1,10 +1,3 @@
-/**
- * Godot's 2D placeholder, a magenta and black checkerboard four texels square with no mipmaps,
- * magenta in its top-left texel (`texture_storage.cpp:588-595`). A texture that holds no image
- * samples it: a ViewportTexture its scene never sets up (`viewport.cpp:168-173`) and a
- * GradientTexture2D with no gradient (`gradient_texture.cpp:229-233,400`).
- */
-
 import * as THREE from 'three';
 import { TEXTURE_STORAGE_DEFAULT_SIZE as SIZE } from '../../godot/rendering/textureStorage';
 import { releasedOnUnmount } from '../../r3f/sharedTexture';
@@ -31,6 +24,7 @@ function checkerboard(depth: number): Uint8Array {
   return data;
 }
 
+/** The checkerboard a Texture2D samples while Godot holds no image for it. */
 export function texture2DPlaceholder(): THREE.DataTexture {
   if (placeholder) return placeholder;
   const data = checkerboard(1);

@@ -5,7 +5,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../components/CanvasItemGroup';
 import { createRuntimeFontMetrics } from './runtimeFontMetrics';
-import { computeCanvasTextCanvasLayout } from './canvasTextPainter';
+import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { shapeText } from './textLayout';
 import { TextRunMesh } from './TextRunMesh';
 import type { GlyphDrawer } from './glyphDrawer';
@@ -47,7 +47,7 @@ async function quadTopLeft(glyphDrawer: GlyphDrawer): Promise<[number, number]> 
 }
 
 describe('<TextRunMesh> on the canvas painter', () => {
-  const { offsetXPx, offsetYPx } = computeCanvasTextCanvasLayout(layout, 0);
+  const { offsetXPx, offsetYPx } = plainCanvasLayout(layout, 0);
 
   it('moves its quad back to the whole item pixel at or before the run origin', async () => {
     const [x, y] = await quadTopLeft('canvasItem');

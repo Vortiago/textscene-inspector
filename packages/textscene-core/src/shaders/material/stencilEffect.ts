@@ -1,3 +1,12 @@
+/**
+ * Portions ported from Godot Engine, used under the MIT licence:
+ *
+ *   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+ *   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ *
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import { ShadingMode } from '../../godot/rendering/materials/shadingMode.js';
 import { StencilCompare, StencilFlag, StencilMode } from '../../godot/rendering/materials/stencil.js';
 import { Transparency } from '../../godot/rendering/materials/transparency.js';

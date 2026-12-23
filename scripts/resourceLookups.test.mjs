@@ -21,7 +21,6 @@ const LAYER = new Set([
   'resources/resourceSection.ts',
   'resources/subResourcePath.ts',
   'resources/rehomeOverride.ts',
-  'resources/authoredSpelling.ts',
   'resources/registerInstanceResource.ts',
   'resources/loadFailure/fileReads.ts',
   // Ranks the scene's own table in file order, which no single read of the module gives.

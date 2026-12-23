@@ -271,6 +271,10 @@ export const CONTROL_WIDGET_SCENES = [
   { name: 'progress-bar-rtl', file: 'unit-progress-bar-rtl.tscn' },
   { name: 'color-picker-rtl', file: 'unit-color-picker-rtl.tscn' },
   { name: 'spin-box-direction', file: 'numeral-locale/unit-spin-box-direction.tscn' },
+  // The variables: the four theme constants of a SpinBox that size its buttons and their gaps.
+  { name: 'spin-box-button-constants', file: 'unit-spin-box-button-constants.tscn' },
+  // The variables: the icons of each button state and updown, on a SpinBox, a GraphEdit and a ColorPicker.
+  { name: 'spin-box-icons', file: 'unit-spin-box-icons.tscn' },
   // This scene moves one property no other scene authors. Godot 4.6.3
   // `--mode 2d`: 0.005 to 0.342 of 255.
   // The focus StyleBox's margins: the border itself needs focus.
@@ -283,6 +287,12 @@ export const CONTROL_WIDGET_SCENES = [
     name: 'scroll-container-scroll-hint',
     file: 'unit-scroll-container-scroll-hint.tscn',
   },
+  // The variables: the hint colours of ScrollContainer and ItemList, under modulate and self_modulate.
+  { name: 'scroll-hint-colours', file: 'unit-scroll-hint-colours.tscn' },
+  // The variables: the hint icons of ScrollContainer and ItemList from a Theme, and tile_scroll_hint.
+  { name: 'scroll-hint-icons', file: 'unit-scroll-hint-icons.tscn' },
+  // The variables: scrollbar_h_separation and scrollbar_v_separation, as overrides and from a Theme.
+  { name: 'scroll-container-scrollbar-separation', file: 'unit-scroll-container-scrollbar-separation.tscn' },
   // An N-child split's own offsets.
   { name: 'split-container-offsets', file: 'unit-split-container-offsets.tscn' },
   // A Button label that wraps.
@@ -296,6 +306,8 @@ export const CONTROL_WIDGET_SCENES = [
   { name: 'graph-edit-zoom-in', file: 'unit-graph-edit-zoom-in.tscn', mode: '2d' },
   { name: 'button-expand-icon-no-room', file: 'unit-button-expand-icon-no-room.tscn', mode: '2d' },
   { name: 'button-icon-zero-size', file: 'unit-button-icon-zero-size.tscn', mode: '2d' },
+  // The one variable: the sides a Button's icon declares, 0 among them.
+  { name: 'button-icon-empty-side', file: 'unit-button-icon-empty-side.tscn' },
   { name: 'item-list-wrap-trim', file: 'unit-item-list-wrap-trim.tscn', mode: '2d' },
   // The one variable: ItemList fixed column width, which changes the free width for centring each line.
   { name: 'item-list-centre-odd-width', file: 'unit-item-list-centre-odd-width.tscn' },

@@ -67,4 +67,18 @@ describe('parseCSGTorus3D', () => {
     expect(result.parent).toBeUndefined();
     expect(result.transform).toBeUndefined();
   });
+
+  // Godot 4.6.3 printed each stored value after it loaded the written one.
+  it.each([
+    ['2', 8, 6],
+    ['0', 8, 6],
+    ['3', 3, 3],
+    ['100', 100, 100],
+  ])('stores the side counts %s as %d and %d', (written, sides, ringSides) => {
+    const result = parseCSGTorus3D(heading('CSGTorus3D', { name: 'Ring' }), {
+      sides: written,
+      ring_sides: written,
+    });
+    expect([result.sides, result.ringSides]).toEqual([sides, ringSides]);
+  });
 });

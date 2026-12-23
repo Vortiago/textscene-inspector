@@ -14,7 +14,7 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { ContainerLayoutFn, MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { CenterContainerProperties } from './types';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
 
 function props(n: SolveNode): CenterContainerProperties {
@@ -51,7 +51,7 @@ export const centerContainerLayout: ContainerLayoutFn = (n, children, contentRec
 
   const out = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     // center_container.cpp:83-84: half the spare size, or half the negated minimum under
     // `use_top_left`, floored.
     const ofsX = useTopLeft ? Math.floor(-minSize.x * 0.5) : Math.floor((contentRect.w - minSize.x) / 2);

@@ -13,12 +13,19 @@ describe('positionalShadowDeclaration', () => {
     });
   });
 
-  it('declares the authored normal bias and blur', () => {
-    expect(
-      positionalShadowDeclaration({ shadow_normal_bias: 2.5, shadow_blur: 0.5 }, SOFT_LOW_RADIUS)
-    ).toMatchObject({
+  it('declares the raw biases and blur that the light’s row reads', () => {
+    const properties = {
+      shadow_normal_bias: 2.5,
+      shadow_bias: 0.3,
+      shadow_blur: 1.5,
+      shadow_transmittance_bias: 0.2,
+    };
+    expect(positionalShadowDeclaration(properties, SOFT_LOW_RADIUS)).toEqual({
       normalBias: 2.5,
-      blur: 0.5,
+      qualityRadius: SOFT_LOW_RADIUS,
+      bias: 0.3,
+      blur: 1.5,
+      transmittanceBias: 0.2,
     });
   });
 
@@ -26,23 +33,11 @@ describe('positionalShadowDeclaration', () => {
     expect(positionalShadowDeclaration({}, radius).qualityRadius).toBe(radius);
   });
 
-  it('declares the raw bias, blur and transmittance bias a translated surface’s row reads', () => {
-    const declaration = positionalShadowDeclaration(
-      {
-        shadow_bias: 0.3,
-        shadow_blur: 1.5,
-        shadow_transmittance_bias: 0.2,
-      },
-      SOFT_LOW_RADIUS
-    );
-    expect([declaration.bias, declaration.blur, declaration.transmittanceBias]).toEqual([0.3, 1.5, 0.2]);
-  });
-
   it('takes Godot’s class defaults for the properties the scene leaves out (edge case)', () => {
-    // light_3d.cpp:489, :491
+    // light_3d.cpp:491, :489
     expect(positionalShadowDeclaration({}, SOFT_LOW_RADIUS)).toEqual({
       normalBias: 1,
-      qualityRadius: 2,
+      qualityRadius: SOFT_LOW_RADIUS,
       blur: 1,
       transmittanceBias: 0.05,
     });

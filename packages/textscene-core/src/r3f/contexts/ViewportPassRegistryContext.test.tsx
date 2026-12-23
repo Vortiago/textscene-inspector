@@ -40,6 +40,7 @@ import { AnimatedTexturePlayers } from '../../resources/textures/animatedtexture
 import { PreviewVisibilityProvider } from './PreviewVisibilityContext';
 import { TreeOrderProvider, type TreeOrder } from './TreeOrderContext';
 import { passGate, TargetRenderState } from '../viewportRender/renderGate';
+import { finishedRender } from '../viewportRender/renderGate.testkit';
 import { SubViewportClearMode, SubViewportUpdateMode } from '../../godot/scene/viewport';
 import { HierarchyProvider } from './HierarchyContext';
 import type { SceneGraph } from '../../core/SceneGraph';
@@ -424,7 +425,7 @@ function decalAtlasTexel(texture: THREE.Texture): number[] {
 describe('<ViewportPassOrchestrator> and the update mode', () => {
   const { DISABLED, ONCE, WHEN_VISIBLE, WHEN_PARENT_VISIBLE, ALWAYS } = SubViewportUpdateMode;
 
-  /** A gated pass whose render counts and takes its render, as a pass component does. */
+  /** A gated pass that logs each render and counts it, as a pass component does. */
   function gatedPass(
     updateMode: number,
     options: { enclosingPath?: string | null; isSampled?: () => boolean } = {}
@@ -441,7 +442,7 @@ describe('<ViewportPassOrchestrator> and the update mode', () => {
       gate,
       render: () => {
         log.renders++;
-        state.takeRender(SubViewportClearMode.ALWAYS, new THREE.Color());
+        finishedRender(state, SubViewportClearMode.ALWAYS);
       },
     };
     return { pass, log };

@@ -14,9 +14,6 @@ import {
 } from './fitDirectionalShadowSplits';
 import type { DirectionalShadowDeclaration } from './declaration';
 
-/** The blend start the fit writes for a slot that does not blend. */
-const NO_BLEND = -1e30;
-
 const ATLAS_SIZE = 4096;
 const WHOLE_ATLAS = { x: 0, y: 0, width: ATLAS_SIZE, height: ATLAS_SIZE };
 /** The second of two lights' shares: half the atlas's width at its full height. */
@@ -145,37 +142,22 @@ describe('fitDirectionalShadowSplits', () => {
     for (const box of boxes) {
       // Godot's range is the split's diameter plus the pancake. The snapped width is that
       // diameter to within a few texels.
-      const godotDepth = (box.bias * (box.far - box.near)) / -0.0003;
-      expect(godotDepth).toBeCloseTo(boxWidth(box) + 20, 0);
+      expect(box.far - box.near).toBeCloseTo(boxWidth(box) + 20, 0);
     }
   });
 
-  it('writes each split’s Godot depth bias in world units, over the split’s diameter plus the pancake', () => {
-    const { boxes, depthBiases } = fit(fitInput());
-    boxes.forEach((box, split) => {
-      expect(depthBiases[split]! / 0.0003).toBeCloseTo(boxWidth(box) + 20, 0);
-    });
+  it('gives each split a depth bias in world units, over the split’s diameter plus the pancake', () => {
+    for (const box of fit(fitInput()).boxes) {
+      expect(box.depthBias / 0.0003).toBeCloseTo(boxWidth(box) + 20, 0);
+    }
   });
 
-  it('writes each split’s far end, bias and normal bias into its slot', () => {
+  it('writes each split’s far end and box into its slot', () => {
     const { boxes, slots } = fit(fitInput());
-    slots.forEach(([splitEnd, depthBias, normalBias], slot) => {
+    slots.forEach(({ splitEnd, box }, slot) => {
       expect(splitEnd).toBeCloseTo(SPLIT_ENDS[slot]!, 9);
-      expect(depthBias).toBe(boxes[slot]!.bias);
-      expect(normalBias).toBe(boxes[slot]!.normalBias);
+      expect(box).toBe(boxes[slot]);
     });
-  });
-
-  it('marks no slot as blending while blending is off', () => {
-    const { slots } = fit(fitInput());
-    expect(slots.slice(0, 3).map((slot) => slot[3])).toEqual([NO_BLEND, NO_BLEND, NO_BLEND]);
-  });
-
-  it('starts each blend a tenth short of its split’s far end', () => {
-    const { slots } = fit(fitInput(declaring({ blendSplits: true })));
-    slots
-      .slice(0, 3)
-      .forEach(([splitEnd, , , blendStart]) => expect(blendStart).toBeCloseTo(splitEnd * 0.9, 9));
   });
 
   it('widens each blending split to start where the previous split starts', () => {
@@ -187,7 +169,7 @@ describe('fitDirectionalShadowSplits', () => {
 
   it('fades the shadow out over the far end of the last split', () => {
     const { fade, slots } = fit(fitInput());
-    expect(fade.to).toBe(slots[3]![0]);
+    expect(fade.to).toBe(slots[3]!.splitEnd);
     expect(fade.to).toBe(80);
     expect(fade.from).toBeCloseTo(64, 12);
   });
@@ -196,47 +178,32 @@ describe('fitDirectionalShadowSplits', () => {
     const { fade, slots } = fit(fitInput(declaring({ fadeStart: 0.1 })));
     // Godot scales the far end itself, not the last split's own range.
     expect(fade.from).toBeCloseTo(8, 12);
-    expect(fade.from).toBeLessThan(slots[0]![0]);
+    expect(fade.from).toBeLessThan(slots[0]!.splitEnd);
   });
 
   it('keeps a finite fade for a nan fade start (error case)', () => {
     expect(fit(fitInput(declaring({ fadeStart: Number.NaN }))).fade.from).toBeCloseTo(79.92, 12);
   });
 
-  it('keeps a negative blend start apart from the no-blend marker (edge case)', () => {
-    // Godot's setter keeps an offset below the inspector range, so a split can end behind the eye.
-    const declaration = declaring({ blendSplits: true, splitOffsets: [-0.1, 0.2, 0.5] });
-    const { slots } = fit(fitInput(declaration));
-    expect(slots[0]![3]).toBeLessThan(0);
-    expect(slots[0]![3]).toBeCloseTo(slots[0]![0] * 0.9, 9);
-  });
-
-  it('marks no slot as blending past the last split, even with blending on', () => {
-    const { slots } = fit(fitInput(declaring({ blendSplits: true })));
-    expect(slots[3]![3]).toBe(NO_BLEND);
+  it('ends a split behind the eye for a negative split offset, which Godot’s setter keeps (edge case)', () => {
+    const { slots } = fit(fitInput(declaring({ splitOffsets: [-0.1, 0.2, 0.5] })));
+    expect(slots[0]!.splitEnd).toBeLessThan(0);
   });
 
   it('repeats the last of two splits in the slots past it (edge case)', () => {
     const { boxes, fade, slots } = fit(fitInput(declaring({ splitCount: 2, blendSplits: true })));
     expect(boxes).toHaveLength(2);
+    expect(slots).toHaveLength(4);
     expect(fade.to).toBe(80);
-    expect(slots[2]!.slice(0, 3)).toEqual(slots[1]!.slice(0, 3));
-    expect(slots[3]!.slice(0, 3)).toEqual(slots[1]!.slice(0, 3));
-    expect(slots[1]![0]).toBe(80);
-    // Godot blends its last split against a slot it never set up. Here it does not blend.
-    expect(slots[1]![3]).toBe(NO_BLEND);
-    expect(slots[2]![3]).toBe(NO_BLEND);
+    expect(slots[2]).toEqual(slots[1]);
+    expect(slots[3]).toEqual(slots[1]);
+    expect(slots[1]!.splitEnd).toBe(80);
   });
 
-  it("writes each split's range start, the light side of its box, unmoved by the bias (light_storage.cpp:727)", () => {
-    const { boxes, godotRangeBegins } = fit(fitInput(declaring({ depthBias: -0.006 })));
-    expect(godotRangeBegins.slice(0, boxes.length)).toEqual(boxes.map((box) => box.rangeBegin));
-  });
-
-  it("repeats the last split's range start past it (edge case)", () => {
-    const { godotRangeBegins } = fit(fitInput(declaring({ splitCount: 2 })));
-    expect(godotRangeBegins).toHaveLength(4);
-    expect([godotRangeBegins[2], godotRangeBegins[3]]).toEqual([godotRangeBegins[1], godotRangeBegins[1]]);
+  it('starts each split’s range unmoved by the declared bias', () => {
+    const rangeBegins = (depthBias: number) =>
+      fit(fitInput(declaring({ depthBias }))).boxes.map((box) => box.rangeBegin);
+    expect(rangeBegins(-0.006)).toEqual(rangeBegins(0));
   });
 
   it('answers null when a split gets no finite box (error case)', () => {

@@ -380,3 +380,23 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     expect(configureAction).toHaveBeenLastCalledWith(rebuilt.actions.get('clip'), 'clip');
   });
 });
+
+describe('usePlaybackLoop — a seek while stopped', () => {
+  it('starts the play that follows from the time asked for', async () => {
+    const mixerBox = makeMixer();
+    const view = (playState: PlayState) => (
+      <Harness
+        playState={playState}
+        transportTime={0.7}
+        seeks={1}
+        reportTime={() => {}}
+        mixerBox={mixerBox}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view('stopped'));
+    await renderer.advanceFrames(1, 0.1);
+    await renderer.update(view('playing'));
+    await renderer.advanceFrames(1, 0.1);
+    expect((mixerBox.mixer.getRoot() as THREE.Object3D).position.x).toBeCloseTo(8);
+  });
+});

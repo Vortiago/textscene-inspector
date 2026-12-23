@@ -206,6 +206,13 @@ describe('useWindowedTextureView', () => {
     withdraw();
   });
 
+  it('reads the texels after the position in reverse for a window of negative width', () => {
+    const texture = new THREE.Texture({ width: 32, height: 16 });
+    const window = { x: 8, y: 0, w: -8, h: 8 };
+    const { result } = renderHook(() => useWindowedTextureView(texture, { colorSpace: '' }, window));
+    expect([result.current?.repeat.x, result.current?.offset.x]).toEqual([-0.25, 0.5]);
+  });
+
   it('uses the drawn image size only for a different image during a static replacement', () => {
     const { player, red, green } = setup();
     expect(retainedImageSize(green.rid, red.rid)).toEqual({ width: 1, height: 1 });

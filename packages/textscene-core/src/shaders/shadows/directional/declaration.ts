@@ -9,7 +9,7 @@ export interface DirectionalShadowDeclaration {
   flattensNearCasters: boolean;
   /** `directional_shadow_fade_start`: the fraction of the slice where the shadow starts to fade. */
   fadeStart: number;
-  /** Normalised depth over Godot's depth range: the fitter rescales it for a longer three range. */
+  /** Godot's `shadow_bias` negated, per world unit of a split's depth range. */
   depthBias: number;
   /** The shadow pass's bias per world unit of a split's depth range: zero where the receiver biases. */
   casterBias: number;

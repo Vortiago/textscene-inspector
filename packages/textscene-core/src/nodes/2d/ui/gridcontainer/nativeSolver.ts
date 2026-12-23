@@ -21,7 +21,7 @@ import {
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import { gridCellMinimumExtent } from '../shared/gridCellMinimum';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { DEFAULT_SIZE_FLAGS, SizeFlags } from '../../../../godot/scene/control';
 
 function props(n: SolveNode): ControlProperties {
@@ -148,7 +148,7 @@ const gridContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
   const hSep = requiredThemeItem(n.constants, 'h_separation');
   const vSep = requiredThemeItem(n.constants, 'v_separation');
 
-  const sortable = children.filter(({ node }) => isSortableControl(node));
+  const sortable = children.filter(({ node }) => isSortableInTree(node));
   const validCount = sortable.length;
 
   const colMinW = new Map<number, number>();

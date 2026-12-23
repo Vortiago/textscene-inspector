@@ -10,7 +10,7 @@ export function parseGpuEmitter(properties: Record<string, string>, context: str
     amount: parseParticleAmount(properties.amount, at('amount')),
     amountRatio: realOr(properties.amount_ratio, 1, at('amount_ratio')),
     // `set_lifetime` refuses a lifetime that is not above zero (`gpu_particles_3d.cpp:83`).
-    lifetime: settableFloatOr(properties.lifetime, 1, { min: Number.MIN_VALUE }, at('lifetime')),
+    lifetime: settableFloatOr(properties.lifetime, 1, { min: { at: 0, exclusive: true } }, at('lifetime')),
     oneShot: boolOr(properties.one_shot, false, at('one_shot')),
     preprocess: floatOr(properties.preprocess, 0, at('preprocess')),
     explosiveness: realOr(properties.explosiveness, 0, at('explosiveness')),

@@ -267,6 +267,11 @@ describe('SoftBody3D strict validators', () => {
       expect(check('pinned_points', 'PackedInt32Array(0, 3, 7)')).toBeNull();
     });
 
+    it('accepts the typed spelling and a trailing comma, which _set takes as an Array too', () => {
+      expect(check('pinned_points', 'Array[int]([0, 3, 7])')).toBeNull();
+      expect(check('pinned_points', '[0, 3, 7,]')).toBeNull();
+    });
+
     // variant_parser.cpp:1428-1430 narrows toward zero; Godot loads point 1.
     it('warns that a float element is truncated rather than refusing it', () => {
       expect(check('pinned_points', '[0, 1.5]')).toBeAtTier('warning');

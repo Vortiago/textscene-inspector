@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 import { loadingScreenShown, readLoadingScreenSeen, recordLoadingScreen } from './loadingScreenProbe.mjs';
@@ -13,7 +13,7 @@ export async function runLoadingScreenScenario(browser, baseUrl) {
     label: 'loading screen',
     initScripts: [recordLoadingScreen],
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const seen = await readLoadingScreenSeen(page);
   const isAttached = await loadingScreenShown(page);
   await context.close();

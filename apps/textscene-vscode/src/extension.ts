@@ -20,7 +20,13 @@ import { TscnDiagnostics } from './TscnDiagnostics';
 import { initLogger, dispose as disposeLogger } from './logger';
 import { copyNodePathAtCursor } from './copyNodePath';
 import { isUri } from './uriArgument';
-import { PROJECT_FILE_PATTERN, RESOURCE_FILES_PATTERN, isProjectFile } from './watchPatterns';
+import {
+  ANY_PATH_PATTERN,
+  PROJECT_FILE_PATTERN,
+  RESOURCE_FILES_PATTERN,
+  isProjectFile,
+  isResourceFile,
+} from './watchPatterns';
 
 export function activate(context: vscode.ExtensionContext) {
   initLogger('TextScene Inspector');
@@ -95,6 +101,8 @@ export function activate(context: vscode.ExtensionContext) {
   // serves the previews and the linter diagnostics in the Problems panel.
   const resourceWatcher = vscode.workspace.createFileSystemWatcher(RESOURCE_FILES_PATTERN);
   const projectFileWatcher = vscode.workspace.createFileSystemWatcher(PROJECT_FILE_PATTERN);
+  // A project names its override file as it likes, so no pattern finds one. The shared roots hear the rest.
+  const anyFileWatcher = vscode.workspace.createFileSystemWatcher(ANY_PATH_PATTERN, true, false, true);
   const diagnostics = new TscnDiagnostics(roots, resourceWatcher, projectFileWatcher);
 
   registerTscnTools(context, {
@@ -104,7 +112,7 @@ export function activate(context: vscode.ExtensionContext) {
     rootFor: (uri) => roots.rootOf(uri),
   });
 
-  context.subscriptions.push(resourceWatcher, projectFileWatcher, diagnostics);
+  context.subscriptions.push(resourceWatcher, projectFileWatcher, anyFileWatcher, diagnostics);
 
   context.subscriptions.push(
     vscode.workspace.onDidSaveTextDocument((document) => {
@@ -139,13 +147,20 @@ export function activate(context: vscode.ExtensionContext) {
     );
   };
 
+  // `changed` for a created or deleted file too: only a file the preview asked for concerns it.
+  const handleOverrideFile = (uri: vscode.Uri) => {
+    if (!isResourceFile(uri) && !isProjectFile(uri)) void handleResourceChange(uri, 'changed');
+  };
+
   context.subscriptions.push(
     resourceWatcher.onDidChange(handleResourceChange),
     resourceWatcher.onDidCreate((uri) => handleResourceChange(uri, 'created')),
     resourceWatcher.onDidDelete((uri) => handleResourceChange(uri, 'deleted')),
     projectFileWatcher.onDidChange(handleResourceChange),
+    anyFileWatcher.onDidChange(handleOverrideFile),
     roots.onDidInvalidate(({ uri }) => {
       if (isProjectFile(uri)) void handleResourceChange(uri, 'created-or-deleted');
+      handleOverrideFile(uri);
     })
   );
 }

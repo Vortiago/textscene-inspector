@@ -1,43 +1,51 @@
 import { describe, expect, it } from 'vitest';
-import { okhslToSrgb, srgbToOkhsl } from './okHsl';
+import { colorFromOkHsl, okHslOfColor } from './okHsl';
+import measured from './okHsl.godot.json';
 
-const f = Math.fround;
+// Each value is a float that Godot 4.6.3 prints in full.
+type Triple = [number, number, number];
 
-describe('srgbToOkhsl', () => {
-  // Printed by Godot 4.6.3: var_to_str of the colour's ok_hsl_h, ok_hsl_s and ok_hsl_l.
-  it.each([
-    [
-      [0.2, 0.4, 0.6],
-      [0.6956475, 0.6170649, 0.42035818],
-    ],
-    [
-      [0.9, 0.85, 0.1],
-      [0.29211676, 0.96408296, 0.84572583],
-    ],
-  ])('gives the float OKHSL of %j that Godot gives', ([r, g, b], [h, s, l]) => {
-    expect(srgbToOkhsl({ r: f(r!), g: f(g!), b: f(b!) })).toEqual({ h: f(h!), s: f(s!), l: f(l!) });
+describe('okHslOfColor', () => {
+  it('gives each float that `ok_hsl_h`, `ok_hsl_s` and `ok_hsl_l` give', () => {
+    const ours = measured.okHslOfColor.map(({ color }) => {
+      const [r, g, b] = color as Triple;
+      const { h, s, l } = okHslOfColor({ r, g, b });
+      return { color, hsl: [h, s, l] };
+    });
+    expect(ours).toEqual(measured.okHslOfColor);
   });
 
-  it('gives black as all zeros, the header guard against its precision errors', () => {
-    expect(srgbToOkhsl({ r: 0, g: 0, b: 0 })).toEqual({ h: 0, s: 0, l: 0 });
+  it('reads the channels as floats', () => {
+    const f = Math.fround;
+    expect(okHslOfColor({ r: 0.2, g: 0.4, b: 0.6 })).toEqual(
+      okHslOfColor({ r: f(0.2), g: f(0.4), b: f(0.6) })
+    );
+  });
+
+  it('gives 0 for a part that is no number', () => {
+    expect(okHslOfColor({ r: NaN, g: 0.5, b: 0.5 })).toEqual({ h: 0, s: 0, l: 0 });
   });
 });
 
-describe('okhslToSrgb', () => {
-  it('turns the OKHSL Godot gives for a colour back into that colour', () => {
-    const { r, g, b } = okhslToSrgb({ h: f(0.6956475), s: f(0.6170649), l: f(0.42035818) });
+describe('colorFromOkHsl', () => {
+  it('gives each float that `Color.from_ok_hsl` gives', () => {
+    const ours = measured.colorFromOkHsl.map(({ hsl }) => {
+      const [h, s, l] = hsl as Triple;
+      const { r, g, b } = colorFromOkHsl({ h, s, l });
+      return { hsl, color: [r, g, b] };
+    });
+    expect(ours).toEqual(measured.colorFromOkHsl);
+  });
 
-    expect([r, g, b].map((channel) => channel.toFixed(5))).toEqual(['0.20000', '0.40000', '0.60000']);
+  it('gives an opaque colour without an alpha, and clamps the one it gets', () => {
+    const grey = { h: 0, s: 0, l: 0.5 };
+    expect(colorFromOkHsl(grey).a).toBe(1);
+    expect(colorFromOkHsl(grey, 0.25).a).toBe(0.25);
+    expect(colorFromOkHsl(grey, 2).a).toBe(1);
   });
 
   it('gives white and black at the lightness ends, whatever the hue', () => {
-    expect(okhslToSrgb({ h: 0.3, s: 1, l: 1 })).toEqual({ r: 1, g: 1, b: 1 });
-    expect(okhslToSrgb({ h: 0.3, s: 1, l: 0 })).toEqual({ r: 0, g: 0, b: 0 });
-  });
-
-  it('rounds each channel to single precision', () => {
-    const { r } = okhslToSrgb({ h: 0.1, s: 0.5, l: 0.5 });
-
-    expect(r).toBe(f(r));
+    expect(colorFromOkHsl({ h: 0.3, s: 1, l: 1 })).toEqual({ r: 1, g: 1, b: 1, a: 1 });
+    expect(colorFromOkHsl({ h: 0.3, s: 1, l: 0 })).toEqual({ r: 0, g: 0, b: 0, a: 1 });
   });
 });

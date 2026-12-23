@@ -17,8 +17,10 @@ import { boxesOverlap } from '../../godot/rendering/lights/objectLights.js';
 import { LightBounds } from '../../godot/rendering/lights/lightBounds.js';
 import {
   positionalLightBounds,
+  positionalShadowNormalBias,
   positionalSoftShadowScale,
-  searchesBlockers,
+  searchesForBlockers,
+  spotShadowDepthBias,
 } from '../../godot/rendering/lights/positionalShadow.js';
 
 /** An omni or spot light's shadow in its slot of the positional shadow atlas. */
@@ -293,11 +295,11 @@ class LightRows {
     const { at, floats } = this;
     const { atlasRect } = shadow;
     floats[at + ROW.shadowOpacity] = shadow.opacity;
-    floats[at + ROW.shadowNormalBias] = (shadow.normalBias * 10) / shadow.slotTexels;
+    floats[at + ROW.shadowNormalBias] = positionalShadowNormalBias(shadow.normalBias, shadow.slotTexels);
     floats[at + ROW.transmittanceBias] = shadow.transmittanceBias;
     atlasRect.toArray(floats, at + ROW.atlasRect);
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
-    const searches = searchesBlockers(light.size, shadow.blur);
+    const searches = searchesForBlockers(light.size, shadow.blur);
     const scale = positionalSoftShadowScale(light.size, shadow.blur, shadow.qualityRadius);
     floats[at + ROW.softShadowScale] = scale;
     if (light.isSpot) {
@@ -308,7 +310,7 @@ class LightRows {
         .multiply(projection)
         .multiply(toLight);
       floats.set(matrix.elements, at + ROW.shadowMatrix);
-      floats[at + ROW.shadowBias] = (shadow.bias / 100) * scale;
+      floats[at + ROW.shadowBias] = spotShadowDepthBias(shadow.bias, scale);
       floats[at + ROW.softShadowSize] = searches ? spotPenumbra(light, atlasRect.z) : 0;
       return;
     }

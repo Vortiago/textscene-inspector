@@ -132,6 +132,10 @@ describe('CodeEdit strict validators', () => {
       expect(check('line_length_guidelines', 'Array[int]([24])')).toBeNull();
     });
 
+    it('accepts an Array[Variant], which Godot leaves untyped (variant_parser.cpp:1371)', () => {
+      expect(check('line_length_guidelines', 'Array[Variant]([80, 4294967296])')).toBeNull();
+    });
+
     it('accepts a bare array literal', () => {
       expect(check('line_length_guidelines', '[80, 120]')).toBeNull();
     });

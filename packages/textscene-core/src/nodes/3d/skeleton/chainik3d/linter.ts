@@ -3,7 +3,7 @@ import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { CHAIN_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountReport } from '../shared/pastCount.js';
+import { droppedSettingReport } from '../shared/droppedSettings.js';
 
 const arms = {
   settingIndexOutOfRange: pastCountArm(CHAIN_IK_3D_SETTINGS, 'chainik3d-setting-index-out-of-range'),
@@ -17,7 +17,7 @@ const chainIK3DSettingIndexRule: LintRule = {
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, CHAIN_IK_3D_SETTINGS.owner),
     emits: armEmits(arms),
   },
-  check: ({ node }) => pastCountReport(node, CHAIN_IK_3D_SETTINGS, arms.settingIndexOutOfRange),
+  check: ({ node }) => droppedSettingReport(node, CHAIN_IK_3D_SETTINGS, arms.settingIndexOutOfRange),
 };
 
 ruleRegistry.register(chainIK3DSettingIndexRule);

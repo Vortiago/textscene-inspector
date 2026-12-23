@@ -193,7 +193,8 @@ The strict parser also returns `SourceLines`, which puts each diagnostic on its 
 - **Offscreen passes.** One orchestrator runs them in dependency order
   (`ViewportPassRegistryContext.tsx`).
 - **Shadows.** `<SceneShadowFitter>` fits each declared shadow
-  (`r3f/directionalShadow/directionalShadow.md`, `r3f/positionalShadow/positionalShadow.md`).
+  (`shaders/shadows/directional/directionalShadow.md`,
+  `shaders/shadows/positional/positionalShadow.md`).
 - **Baked lightmaps.** Each LightmapGI registers its bake with `r3f/lightmap/`, and a lit surface
   of a node it names reads the **Lightmap atlas** through UV2 (ADR-0054).
 - **Program edits.** The previewer's own programs (2D canvas, Control painters, editor gizmos, atlas
@@ -246,11 +247,11 @@ flowchart TD
   processor of Godot text takes a `SectionLoaderFn` (`resources/resourceSection.ts`). It reads
   that cached `ParsedResource` and returns the section an address names, of a type the
   processor accepts.
-- **Imports.** `.import` sidecars and `project.godot` load through `tryLoad` (ADR-0028).
+- **Optional files.** `.import` sidecars, `project.godot` and its override files load through `tryLoad` (ADR-0028).
 - **Clones.** A cached Object3D is cloned per consumer. Textures and materials are shared.
-- **Materials.** `nodeMaterial` and `useSurfaceMaterial` give every material one path to a
-  surface: the reference reads with the `MATERIAL` kind, every texture binds, and the two bags come out. `SurfaceMaterialSlot`
-  and the GLB override only install those bags (ADR-0039, ADR-0041).
+- **Materials.** Every material takes one path to a surface. `useMaterial` reads the reference with
+  the `MATERIAL` kind, `useSurfaceShader` picks the shader that draws it, and `SurfaceMaterialSlot`
+  mounts it through `SpatialShaderSlot` (ADR-0076, ADR-0041).
 - **Procedural textures.** One typed registry builds NoiseTexture2D, NoiseTexture3D and padded
   tile atlases (`workers/jobs.ts`). Small first noise images can build synchronously (ADR-0104).
   Shared builds live until the final consumer releases them. A large texture uploads in bands

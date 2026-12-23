@@ -10,6 +10,7 @@ import { serialChildName, validateNodeName } from '../string/nodeName.js';
 import { parseSlotInt } from '../variant/intReader.js';
 import { int32Elements } from '../variant/packedInt32.js';
 import { INT32_MIN } from '../variant/intWidth.js';
+import type { RequiredKey } from '../variant/dictionaryKeys.js';
 import { packedArrayLiteral } from '../variant/variantParser.js';
 
 /**
@@ -18,6 +19,19 @@ import { packedArrayLiteral } from '../variant/variantParser.js';
  * until something replaces it.
  */
 export const INSTANCE_PLACEHOLDER_TYPE = 'InstancePlaceholder';
+
+// packed_scene.cpp:50
+export const PACKED_SCENE_VERSION = 3;
+
+/** `set_bundled_scene` refuses a bundle that lacks one. */
+export const BUNDLED_SCENE_KEYS: readonly RequiredKey[] = [
+  { key: 'names', guard: 'packed_scene.cpp:1655' },
+  { key: 'variants', guard: 'packed_scene.cpp:1656' },
+  { key: 'node_count', guard: 'packed_scene.cpp:1657' },
+  { key: 'nodes', guard: 'packed_scene.cpp:1658' },
+  { key: 'conn_count', guard: 'packed_scene.cpp:1659' },
+  { key: 'conns', guard: 'packed_scene.cpp:1660' },
+];
 
 const ID_TRAIL_RE = packedArrayLiteral('PackedInt32Array');
 

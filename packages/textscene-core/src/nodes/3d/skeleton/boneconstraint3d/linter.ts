@@ -3,7 +3,7 @@ import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { BONE_CONSTRAINT_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountReport } from '../shared/pastCount.js';
+import { droppedSettingReport } from '../shared/droppedSettings.js';
 
 const arms = {
   settingIndexOutOfRange: pastCountArm(
@@ -20,7 +20,7 @@ const boneConstraint3DSettingIndexRule: LintRule = {
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, BONE_CONSTRAINT_3D_SETTINGS.owner),
     emits: armEmits(arms),
   },
-  check: ({ node }) => pastCountReport(node, BONE_CONSTRAINT_3D_SETTINGS, arms.settingIndexOutOfRange),
+  check: ({ node }) => droppedSettingReport(node, BONE_CONSTRAINT_3D_SETTINGS, arms.settingIndexOutOfRange),
 };
 
 ruleRegistry.register(boneConstraint3DSettingIndexRule);

@@ -35,4 +35,4 @@ Strict parsing format-checks these `CSGSphere3D` properties, plus 1 inherited fr
 |  | `geometryinstance3d-visibility-range-end-fade-without-margin` | warning |
 <!-- lint:end -->
 
-The lenient parser falls back silently when a key is absent. When a key is unparseable, it warns and falls back: `radius` to `0.5`, `radial_segments` to `12`, `rings` to `6`. `operation` is read with `parseOptionalInt` and warns neither way, and `material` is copied through unvalidated.
+The lenient parser falls back silently when a key is absent. When a key is unparseable, it warns and falls back: `radius` to `0.5`, `radial_segments` to `12`, `rings` to `6`. Past an end each stores what its setter stores. A `radius` at or below 0 keeps `0.5`, `radial_segments` goes up to 4 and `rings` to 1. A sphere with one ring has no face and draws nothing, as in Godot. `operation` is read with `parseOptionalInt` and warns neither way, and `material` is copied through unvalidated.

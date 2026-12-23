@@ -3,7 +3,6 @@ type: Marker2D
 category: 2D
 status: done
 fixture: unit-marker2d.tscn
-image: unit-marker2d
 visual: false
 renders_as: a cross gizmo for every node
 ---

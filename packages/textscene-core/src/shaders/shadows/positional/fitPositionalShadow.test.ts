@@ -22,7 +22,6 @@ describe('fitPositionalShadow', () => {
     expect(light.shadow.mapSize.toArray()).toEqual([512, 512]);
     expect(light.shadow.map!.width).toBe(512);
     expect(light.shadow.slot).toEqual(omniSlot(1024));
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
     expect(light.shadow.intensity).toBe(1);
   });
 
@@ -31,7 +30,6 @@ describe('fitPositionalShadow', () => {
     fitPositionalShadow(light, spotSlot(512), declaration);
     expect(light.shadow.map).toBe(positionalShadowAtlas());
     expect(light.shadow.mapSize.toArray()).toEqual([512, 512]);
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 512, 12);
   });
 
   it('builds the projection from the near and far planes the light’s component set', () => {

@@ -18,7 +18,7 @@ import { errorsOf } from '../../../linter/testing/tierLists';
 
 /** A texture the node can reference so the `sprite3d-requires-texture` rule stays quiet. */
 const textureRef = 'SubResource("tex_1")';
-/** The matching sub_resource definition, appended so the texture reference resolves. */
+/** The matching sub_resource definition, so the texture reference resolves. */
 const textureDef = '[sub_resource type="Texture2D" id="tex_1"]';
 /** Accept-case props giving the node a valid, existing texture. */
 const withTexture = { texture: textureRef };
@@ -37,7 +37,7 @@ pixel_size = 0.01
 `);
     });
 
-    runPropertyValidation({ nodeType: 'Sprite3D', acceptChild: textureDef, baseProps: withTexture }, [
+    runPropertyValidation({ nodeType: 'Sprite3D', prefix: [textureDef], baseProps: withTexture }, [
       {
         prop: 'texture',
         valid: [textureRef],
@@ -177,14 +177,14 @@ pixel_size = 0.01
     });
 
     it('should pass when texture resource exists', () => {
-      expectClean(scene(node('Sprite3D', { texture: textureRef }, { name: 'ValidSprite' }), textureDef));
+      expectClean(scene(textureDef, node('Sprite3D', { texture: textureRef }, { name: 'ValidSprite' })));
     });
 
     it('should pass when texture is external resource', () => {
       expectClean(
         scene(
-          node('Sprite3D', { texture: 'ExtResource("tex_1")' }, { name: 'ValidSprite' }),
-          '[ext_resource type="Texture2D" path="res://icon.png" id="tex_1"]'
+          '[ext_resource type="Texture2D" path="res://icon.png" id="tex_1"]',
+          node('Sprite3D', { texture: 'ExtResource("tex_1")' }, { name: 'ValidSprite' })
         )
       );
     });
@@ -205,12 +205,8 @@ pixel_size = 0.01
     it('should pass when frame is within valid range', () => {
       expectClean(
         scene(
-          node(
-            'Sprite3D',
-            { texture: textureRef, hframes: 4, vframes: 3, frame: 11 },
-            { name: 'ValidFrame' }
-          ),
-          textureDef
+          textureDef,
+          node('Sprite3D', { texture: textureRef, hframes: 4, vframes: 3, frame: 11 }, { name: 'ValidFrame' })
         )
       );
     });
@@ -220,12 +216,12 @@ pixel_size = 0.01
       // grid.
       expectClean(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             { texture: textureRef, hframes: '2e1', vframes: 1, frame: 15 },
             { name: 'ExponentGrid' }
-          ),
-          textureDef
+          )
         )
       );
     });
@@ -243,7 +239,7 @@ pixel_size = 0.01
 
     it('should pass when frame is 0 and hframes/vframes are 1 (default)', () => {
       expectClean(
-        scene(node('Sprite3D', { texture: textureRef, frame: 0 }, { name: 'DefaultFrames' }), textureDef)
+        scene(textureDef, node('Sprite3D', { texture: textureRef, frame: 0 }, { name: 'DefaultFrames' }))
       );
     });
 
@@ -270,12 +266,12 @@ pixel_size = 0.01
     it('reports when region_rect is set but region_enabled is false', () => {
       expectDiagnostic(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             { texture: textureRef, region_enabled: false, region_rect: 'Rect2(0, 0, 100, 100)' },
             { name: 'RegionDisabled' }
-          ),
-          textureDef
+          )
         ),
         {
           ruleName: 'sprite3d-region-configuration',
@@ -288,12 +284,12 @@ pixel_size = 0.01
     it('should pass when region_rect is set with region_enabled true', () => {
       expectClean(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             { texture: textureRef, region_enabled: true, region_rect: 'Rect2(0, 0, 100, 100)' },
             { name: 'ValidRegion' }
-          ),
-          textureDef
+          )
         )
       );
     });
@@ -316,6 +312,7 @@ pixel_size = 0.01
     it('should handle all properties together', () => {
       expectClean(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             {
@@ -342,8 +339,7 @@ pixel_size = 0.01
               flip_v: false,
             },
             { name: 'CompleteSprite' }
-          ),
-          textureDef
+          )
         )
       );
     });
@@ -358,6 +354,7 @@ pixel_size = 0.01
     it('should handle scientific notation in numeric values', () => {
       expectClean(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             {
@@ -367,8 +364,7 @@ pixel_size = 0.01
               offset: 'Vector2(1.5e2, 2.0e1)',
             },
             { name: 'ScientificNotation' }
-          ),
-          textureDef
+          )
         )
       );
     });
@@ -376,6 +372,7 @@ pixel_size = 0.01
     it('should handle boolean properties', () => {
       expectClean(
         scene(
+          textureDef,
           node(
             'Sprite3D',
             {
@@ -389,8 +386,7 @@ pixel_size = 0.01
               region_enabled: true,
             },
             { name: 'BoolProperties' }
-          ),
-          textureDef
+          )
         )
       );
     });
@@ -453,7 +449,7 @@ describe('Sprite3D grid writes, judged in file order like the 2D twin', () => {
   // set_frame's ERR_FAIL_INDEX runs. The declaration order at
   // sprite_3d.cpp:1014-1016 is the SAVE order and binds nothing here.
   it('errors when hframes is written below frame', () => {
-    expectDiagnostic(scene(node('Sprite3D', { ...withTexture, frame: 3, hframes: 4 }), textureDef), {
+    expectDiagnostic(scene(textureDef, node('Sprite3D', { ...withTexture, frame: 3, hframes: 4 })), {
       ruleName: 'sprite3d-frame-range',
       severity: 'error',
       contains: ['Frame 3 is out of range', 'hframes=1', 'file order'],
@@ -461,12 +457,12 @@ describe('Sprite3D grid writes, judged in file order like the 2D twin', () => {
   });
 
   it('passes on the same values with the grid written above frame', () => {
-    expectClean(scene(node('Sprite3D', { ...withTexture, hframes: 4, vframes: 1, frame: 3 }), textureDef));
+    expectClean(scene(textureDef, node('Sprite3D', { ...withTexture, hframes: 4, vframes: 1, frame: 3 })));
   });
 
   it('errors when hframes is written below frame_coords', () => {
     expectDiagnostic(
-      scene(node('Sprite3D', { ...withTexture, frame_coords: 'Vector2i(3, 0)', hframes: 4 }), textureDef),
+      scene(textureDef, node('Sprite3D', { ...withTexture, frame_coords: 'Vector2i(3, 0)', hframes: 4 })),
       {
         ruleName: 'sprite3d-frame-coords-range',
         severity: 'error',
@@ -482,7 +478,7 @@ describe('Sprite3D frame re-mapped by a later hframes write (sprite_3d.cpp:938)'
   // 4.6.3: this body loads on frame 2, not the authored 1.
   it('warns that the authored frame is stored as another', () => {
     expectDiagnostic(
-      scene(node('Sprite3D', { ...withTexture, vframes: 2, frame: 1, hframes: 2 }), textureDef),
+      scene(textureDef, node('Sprite3D', { ...withTexture, vframes: 2, frame: 1, hframes: 2 })),
       {
         ruleName: 'sprite3d-frame-remapped',
         severity: 'warning',
@@ -493,7 +489,7 @@ describe('Sprite3D frame re-mapped by a later hframes write (sprite_3d.cpp:938)'
 
   it('stays quiet when the grid is written above the frame', () => {
     expectNoDiagnostic(
-      scene(node('Sprite3D', { ...withTexture, hframes: 2, vframes: 2, frame: 1 }), textureDef),
+      scene(textureDef, node('Sprite3D', { ...withTexture, hframes: 2, vframes: 2, frame: 1 })),
       {
         ruleName: 'sprite3d-frame-remapped',
       }
@@ -502,7 +498,7 @@ describe('Sprite3D frame re-mapped by a later hframes write (sprite_3d.cpp:938)'
 
   it('stays quiet when only hframes follows, the row being 0', () => {
     // vframes is still 1 when hframes lands, so the remap branch is skipped.
-    expectNoDiagnostic(scene(node('Sprite3D', { ...withTexture, frame: 0, hframes: 2 }), textureDef), {
+    expectNoDiagnostic(scene(textureDef, node('Sprite3D', { ...withTexture, frame: 0, hframes: 2 })), {
       ruleName: 'sprite3d-frame-remapped',
     });
   });

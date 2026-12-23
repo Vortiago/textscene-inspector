@@ -12,6 +12,7 @@ export function animatedSprite2DRectRegion(
   return {
     rect: spriteDestRect(w, h, props),
     source: { x: 0, y: 0, w, h },
-    clipUv: false,
+    // `Texture2D::draw_rect_region` (`texture.h:70`)
+    clipUv: true,
   };
 }

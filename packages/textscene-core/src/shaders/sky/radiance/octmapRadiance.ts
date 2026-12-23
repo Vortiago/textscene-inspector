@@ -46,7 +46,7 @@ interface FirstBakeSettings extends RadianceFilterSettings {
 export class OctmapRadiance implements RadianceInPlace {
   readonly layers: SkyLayers;
   private readonly baker: SkyLayerBaker;
-  /** The key of the full bake `layers` hold, null for layers drawn in steps or under no key. */
+  /** The key of the full bake `layers` hold, null for layers drawn in steps, in part or under no key. */
   private heldKey: string | null = null;
   private readonly bake: SkyBake;
   private readonly sampling: ProjectSampling | undefined;
@@ -88,14 +88,15 @@ export class OctmapRadiance implements RadianceInPlace {
     }
     if (key === undefined) this.freeKept();
     else if (this.heldKey !== null) this.keepHeld();
+    this.heldKey = null;
     this.baker.bakeEveryLayer(this.drawnAt(position, energy));
-    this.heldKey = key ?? null;
     this.octmapSky.keepRadiance?.(this.gl, this.layers);
+    this.heldKey = key ?? null;
   }
 
   bakeFirstLayerAgain(position: Readonly<Vector3>, energy: number): void {
-    this.baker.bakeFirstLayer(this.drawnAt(position, energy));
     this.heldKey = null;
+    this.baker.bakeFirstLayer(this.drawnAt(position, energy));
     this.octmapSky.keepRadiance?.(this.gl, this.layers);
   }
 

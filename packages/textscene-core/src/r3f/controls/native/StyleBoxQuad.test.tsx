@@ -10,12 +10,11 @@ import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlace
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { mayDrawStyleBox, StyleBoxQuad } from './StyleBoxQuad';
 import { flatStyleBox } from './styleBoxFlat';
-import { neutralStyleBox } from '../../../resources/styles/stylebox/decode';
 import { canvasColorSpaceOf, CanvasColorSpaceProvider } from '../../canvasColorSpace';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter } from '../../../godot/scene/canvasItem';
 import type { StyleBoxFlatData } from './styleBoxFlat';
-import type { StyleBoxLineBox, StyleBoxTextureBox } from './parseStyleBox';
+import { styleBoxEmptyBox, type StyleBoxLineBox, type StyleBoxTextureBox } from './parseStyleBox';
 import { sRGBChannelToLinear } from '../../../utils/colorSpace';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -429,14 +428,30 @@ describe('<StyleBoxQuad>', () => {
           <StyleBoxQuad styleBox={textureBox()} rect={{ x: 0, y: 0, w: 100, h: 50 }} renderOrder={0} />
         </ResourceLoaderProvider>
       );
-      expect(() => renderer.scene.findByType('Mesh')).toThrow();
+      expect((renderer.scene.findByType('Mesh').instance as THREE.Mesh).visible).toBe(false);
+    });
+
+    it('stays under a mesh of its own render order that mounts before the texture resolves', async () => {
+      const fake = createFakeResourceLoader();
+      const renderer = await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={fake.loader}>
+          <StyleBoxQuad styleBox={textureBox()} rect={{ x: 0, y: 0, w: 100, h: 50 }} renderOrder={0} />
+          <mesh name="text" />
+        </ResourceLoaderProvider>
+      );
+      await ReactThreeTestRenderer.act(async () => fake.textures._resolve(TEX, fakeTexture()));
+      const meshes = renderer.scene.findAllByType('Mesh').map((node) => node.instance as THREE.Mesh);
+      const [drawnFirst, drawnLast] = meshes.sort((a, b) => a.id - b.id);
+      expect((drawnFirst!.material as THREE.MeshBasicMaterial).map).toBeTruthy();
+      expect(drawnFirst!.visible).toBe(true);
+      expect(drawnLast!.name).toBe('text');
     });
   });
 });
 
 describe('mayDrawStyleBox', () => {
   it('is false for an empty box, which draws nothing', () => {
-    expect(mayDrawStyleBox(neutralStyleBox(ZERO_SIDES))).toBe(false);
+    expect(mayDrawStyleBox(styleBoxEmptyBox(ZERO_SIDES))).toBe(false);
   });
 
   it('is true for a filled flat box', () => {

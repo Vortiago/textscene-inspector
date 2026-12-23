@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as utils from './utils.js';
+import type * as valueScan from '../godot/variant/valueScan.js';
 import { TscnParser } from './TscnParser';
 
 const scanned = vi.hoisted(() => ({ chars: 0 }));
 
-vi.mock('./utils.js', async (importOriginal) => {
-  const real = await importOriginal<typeof utils>();
+vi.mock('../godot/variant/valueScan.js', async (importOriginal) => {
+  const real = await importOriginal<typeof valueScan>();
   return {
     ...real,
-    scanValueChunk: (chunk: string, state: utils.ValueScanState) => {
+    scanValueChunk: (chunk: string, state: valueScan.ValueScanState) => {
       scanned.chars += chunk.length;
       return real.scanValueChunk(chunk, state);
     },

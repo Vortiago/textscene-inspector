@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
 import { variant } from './variant';
-import type { ResourceProvider } from '../resources/ResourceProvider';
+import { filesOf } from '../resources/testing/filesOf';
 
 const MAIN = 'res://main.tscn';
 
@@ -20,10 +20,6 @@ window/size/viewport_height=600
 window/size/window_width_override=1000
 window/size/window_height_override=700
 `;
-
-const filesOf = (files: Record<string, string>): ResourceProvider => ({
-  loadResource: async (path) => files[path] ?? null,
-});
 
 const rootWindowOf = (files: Record<string, string>) =>
   openScene({ source: LEVEL, provider: filesOf(files), rootScenePath: MAIN }).getNode('/root');

@@ -88,6 +88,16 @@ describe('<TextRun> over a BMFont', () => {
     expect(await meshes('HzH', { glyphDrawer: 'label3D' })).toHaveLength(1);
   });
 
+  it.each<[string, string, Partial<TextRunProps>]>([
+    ['an outline ring', 'label.cpp:412', { strokeWidthPx: 4 }],
+    ['a shadow', 'label.cpp:400', { isTextShadow: true }],
+  ])(
+    'draws no hex-code box in %s, as Godot draws no glyph without a font there (`%s`)',
+    async (_layer, _cite, props) => {
+      expect(await meshes('HzH', props)).toHaveLength(1);
+    }
+  );
+
   it('builds a mip chain on the page sheet of a mipmapped run', async () => {
     const textureFilter = godotTextureFilterState(TextureFilter.LINEAR_WITH_MIPMAPS);
     const map = materialOf(await mesh('H', { textureFilter, mipmapped: true })).map!;

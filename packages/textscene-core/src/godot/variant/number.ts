@@ -4,6 +4,7 @@
  * cannot drift. {@link TSCN_FLOAT_PATTERN_SOURCE} says why they differ.
  */
 
+import { numberTokenValue } from './numberToken.js';
 import { compositeSpellings } from './variantConversion.js';
 
 /**
@@ -72,6 +73,10 @@ const NON_FINITE_FLOATS: Readonly<Record<string, number>> = {
   nan: NaN,
 };
 
+function isNonFiniteSpelling(text: string): boolean {
+  return Object.hasOwn(NON_FINITE_FLOATS, text);
+}
+
 /**
  * One float component as Godot's tokenizer reads it: the finite grammar plus the spellings
  * of {@link NON_FINITE_FLOATS}, longest first, for the linter (`variant_parser.cpp:552-596`).
@@ -93,26 +98,15 @@ export const TSCN_FLOAT_RE = new RegExp(`^${TSCN_FLOAT_PATTERN_SOURCE}$`);
  */
 export function parseGodotFloat(value: string): number | null {
   const trimmed = value.trim();
-  if (Object.prototype.hasOwnProperty.call(NON_FINITE_FLOATS, trimmed)) {
-    return NON_FINITE_FLOATS[trimmed]!;
-  }
-  // `parseFloat` reads `75abc` as 75. Godot stops the number at `a` (variant_parser.cpp:450)
-  // and glues the rest onto the next assignment's name (:1948). The grammar, not a finiteness
-  // test, refuses JavaScript's `Infinity`, since `1e999` is a legal literal that overflows
-  // in Godot too.
+  if (isNonFiniteSpelling(trimmed)) return NON_FINITE_FLOATS[trimmed]!;
+  // variant_parser.cpp:1948
   if (!TSCN_FLOAT_RE.test(trimmed)) return null;
-  const num = parseFloat(trimmed);
-  return Number.isNaN(num) ? null : num;
+  return numberTokenValue(trimmed);
 }
 
-/**
- * One component the finite grammar already matched: the float twin of `storedInt`. Named, so
- * `godotLiteralGrammar.guard.test.ts` bans a raw `parseFloat` on unvetted text. Use
- * {@link parseGodotFloat} for anything else. A caller feeding three.js checks with
- * {@link allFinite}.
- */
+/** A component that a tuple grammar matched: the float twin of `storedInt`. NaN for `inf` and `nan`. */
 export function matchedFloat(capture: string): number {
-  return parseFloat(capture);
+  return isNonFiniteSpelling(capture) ? NaN : numberTokenValue(capture);
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   themeResolutionScope,
   type ThemeResolutionScope,
 } from '../../../resources/styles/theme/lookup';
+import type { ProjectFonts } from '../../../resources/fonts/font/projectFonts';
 import type { SceneScope } from '../../liveSceneTree';
 import type { ShareNode, SolveNode, ThemedIconRef } from './solveTree';
 import type { ResolvedStyleBox } from './parseStyleBox';
@@ -130,8 +131,12 @@ export function requiredThemeItem<V>(items: Readonly<Record<string, V>>, name: s
 
 export type InternalThemeItems = Pick<SolveNode, 'styleBoxes' | 'colors' | 'constants' | 'icons'>;
 
-/** Written only by `themeItemsOfType`: a parent node is replaced when the scene changes, so its internal Controls resolve once per type and variation. */
-const internalThemeItemsOf = perObject((_parent: ShareNode) => new Map<string, InternalThemeItems>());
+/** Written only by `themeItemsOfType`. A solve tree has one reader and one set of fonts. */
+const themeItemsRead = perObject((_reader: SolveNode['readStyleBoxes']) =>
+  perObject((_fonts: ProjectFonts) =>
+    perObject((_chain: readonly ThemeResource[]) => new Map<string, InternalThemeItems>())
+  )
+);
 
 /**
  * The theme items of a Control of `type` built inside `owner` and never serialised, such as a
@@ -140,7 +145,7 @@ const internalThemeItemsOf = perObject((_parent: ShareNode) => new Map<string, I
  * `variation` is the `theme_type_variation` a constructor sets.
  */
 export function themeItemsOfType(owner: ShareNode, type: string, variation?: string): InternalThemeItems {
-  const byType = internalThemeItemsOf(owner);
+  const byType = themeItemsRead(owner.readStyleBoxes)(owner.projectFonts)(owner.themeChain);
   const key = variation === undefined ? type : `${type}/${variation}`;
   const known = byType.get(key);
   if (known) return known;
