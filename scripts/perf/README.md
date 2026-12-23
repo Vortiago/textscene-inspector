@@ -581,9 +581,11 @@ The three depth-fog checks above must test and keep all three boxes in view on e
 frame. The in-game camera must keep one. Each check requires one world update pass
 and one camera cull per frame, with zero transform or bounds rewrites in the settled
 recording. They use unrounded counts, so one stray update fails the check.
-The freelook check holds W and S together while looking left and back. Otherwise a
-render worker can miss one direction and drift out of view, making an empty frame
-look cheaper.
+
+The [freelook gesture](allocations.md) holds S and W together and turns the view
+by a fraction of a pixel each frame. Keeping all three boxes in view prevents a
+camera that flies past the scene from making the cull look cheaper.
+
 Use `--render-thread page` to check the same work on the page. For edits, [replay a
 sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
 

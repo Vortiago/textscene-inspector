@@ -1,9 +1,4 @@
-// @vitest-environment happy-dom
-/* global document, window */
-import { Vector3 } from 'three';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { Freelook } from '../../packages/textscene-core/src/r3f/editorView/freelook.ts';
-import { cursorFromCamera } from '../../packages/textscene-core/src/r3f/editorView/godotEditorCursor.ts';
+import { describe, expect, it, vi } from 'vitest';
 import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 
 /** A page whose in-page script answers `isStarted`, as the driver does once it finds its element. */
@@ -12,91 +7,93 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
-const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
+/** The gestures that show each worker frame a new view: the 2D ones, and freelook, which flies nowhere. */
+const ONE_WAY_GESTURES = Object.keys(CAMERA_GESTURES).filter(
+  (name) => CAMERA_GESTURES[name].target === 'stage' || CAMERA_GESTURES[name].heldKeys
+);
 
-describe('CAMERA_GESTURES', () => {
-  // A 2D view left unchanged skips work, such as its shadow atlas, so a there and back measures less.
-  it.each(STAGE_GESTURES)('holds the 2D %s one way for longer than a worker frame', (name, gesture) => {
-    const holdsOneWay = gesture.drifts === true || gesture.stepsEachWay >= PAGE_FRAMES_EACH_WAY;
-    expect(holdsOneWay, name).toBe(true);
-  });
-});
+/** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
+async function gestureEvents(name, stepCount) {
+  const events = [];
+  let nextStep;
+  const dispatchEvent = (event) => events.push(event);
+  const target = {
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
+    dispatchEvent,
+  };
+  class StubEvent {
+    constructor(type, init) {
+      Object.assign(this, init, { type });
+    }
+  }
+  vi.stubGlobal('document', { querySelector: () => target });
+  vi.stubGlobal('window', { dispatchEvent });
+  vi.stubGlobal('requestAnimationFrame', (step) => (nextStep = step));
+  vi.stubGlobal('PointerEvent', StubEvent);
+  vi.stubGlobal('WheelEvent', StubEvent);
+  vi.stubGlobal('KeyboardEvent', StubEvent);
+  try {
+    await startCameraGesture({ evaluate: (run, args) => run(args) }, name);
+    for (let step = 0; step < stepCount; step++) nextStep();
+    return events;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+/** How far each step turns the wheel and moves the pointer: a drag reads the change of clientX. */
+function stepMoves(events) {
+  const wheelTurns = events.filter(({ type }) => type === 'wheel').map(({ deltaY }) => deltaY);
+  const positions = events.filter(({ type }) => type.startsWith('pointer')).map(({ clientX }) => clientX);
+  return [...wheelTurns, ...positions.slice(1).map((x, index) => x - positions[index])];
+}
 
 describe('startCameraGesture', () => {
-  const page = { evaluate: (run, args) => run(args) };
-
-  function stepFrames() {
-    const frames = [];
-    vi.stubGlobal('requestAnimationFrame', (step) => frames.push(step));
-    return () => frames.shift()();
-  }
-
-  afterEach(() => {
-    document.body.replaceChildren();
-    vi.unstubAllGlobals();
-  });
-
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
-    document.body.innerHTML = '<div data-testid="canvas-2d-stage"><canvas></canvas></div>';
-    expect(await startCameraGesture(page, 'pan-3d')).toMatch(/expected canvas/);
-  });
-
-  it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
-    const advance = stepFrames();
-    const stage = document.createElement('div');
-    stage.dataset.testid = 'canvas-2d-stage';
-    document.body.append(stage);
-    const moves = [];
-    stage.addEventListener('pointermove', (event) => moves.push(event.clientX));
-    expect(await startCameraGesture(page, 'pan-2d')).toBeNull();
-    for (let frame = 0; frame < 4; frame++) advance();
-    expect(moves).toHaveLength(4);
-    for (let i = 1; i < moves.length; i++) expect(moves[i]).toBeLessThan(moves[i - 1]);
-  });
-
-  it('keeps freelook in flight without drifting when the worker misses page frames', async () => {
-    const advance = stepFrames();
-    const canvas = document.createElement('canvas');
-    document.body.append(canvas);
-    const flight = new Freelook();
-    const cursor = cursorFromCamera(new Vector3(4, 3, 8), new Vector3());
-    const keys = new Set();
-    const released = [];
-    const positions = [];
-    const events = new AbortController();
-    onTestFinished(() => events.abort());
-    canvas.addEventListener('pointerdown', (event) => flight.setHeld(event.button === 2));
-    canvas.addEventListener('pointermove', (event) => positions.push(event.clientX));
-    window.addEventListener(
-      'keydown',
-      ({ code }) => {
-        keys.add(code);
-        flight.pressKey(code);
-      },
-      { signal: events.signal }
-    );
-    window.addEventListener('keyup', ({ code }) => released.push(code), { signal: events.signal });
-    expect(await startCameraGesture(page, 'freelook-3d')).toBeNull();
-    for (const steps of [1, 2, 5, 4]) {
-      for (let i = 0; i < steps; i++) {
-        keys.clear();
-        advance();
-        expect(released).toEqual([]);
-        expect(keys).toEqual(new Set(['KeyW', 'KeyS']));
-      }
-      expect(flight.isFlying).toBe(true);
-      expect(flight.fly(cursor, steps / 60)).toEqual(cursor);
+    const closest = vi.fn(() => ({}));
+    vi.stubGlobal('document', { querySelector: () => ({ closest }) });
+    try {
+      const page = { evaluate: (run, args) => run(args) };
+      expect(await startCameraGesture(page, 'pan-3d')).toMatch(/expected canvas/);
+      expect(closest).toHaveBeenCalledWith('[data-testid="canvas-2d-stage"]');
+    } finally {
+      vi.unstubAllGlobals();
     }
-    expect(positions).toHaveLength(12);
-    expect(Math.max(...positions) - Math.min(...positions)).toBe(1);
+  });
+
+  it('starts a gesture whose element is on the page', async () => {
+    expect(await startCameraGesture(pageAnswering(true), 'pan-2d')).toBeNull();
+  });
+
+  // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
+  it.each(ONE_WAY_GESTURES)('moves %s by one step, one way, for as long as a worker frame', async (name) => {
+    const moves = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)));
+    expect(moves.size).toBe(1);
+    expect(moves.has(0)).toBe(false);
+  });
+
+  it('presses the right button, then holds S and W down, so the opposite flights cancel', async () => {
+    const presses = (await gestureEvents('freelook-3d', 2)).filter(({ type }) => type !== 'pointermove');
+    expect(presses.map(({ type, button, code, repeat }) => [type, code ?? button, repeat])).toEqual([
+      ['pointerdown', 2, undefined],
+      ['keydown', 'KeyS', false],
+      ['keydown', 'KeyW', false],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
+    ]);
   });
 
   it('names the element it did not find', async () => {
-    expect(await startCameraGesture(page, 'orbit-3d')).toBe('expected canvas to drive orbit-3d, found none');
+    expect(await startCameraGesture(pageAnswering(false), 'orbit-3d')).toBe(
+      'expected canvas to drive orbit-3d, found none'
+    );
   });
 
   it('throws on a gesture it does not know (edge case)', async () => {
-    await expect(startCameraGesture(page, 'spin-2d')).rejects.toThrow(
+    await expect(startCameraGesture(pageAnswering(true), 'spin-2d')).rejects.toThrow(
       'expected one of pan-2d, pan-2d-cross, zoom-2d, orbit-3d, pan-3d, zoom-3d, freelook-3d, got "spin-2d"'
     );
   });

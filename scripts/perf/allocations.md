@@ -24,11 +24,8 @@ The heap sample includes the input events. The opening hash checks the initial v
 The report records the gesture name, target, step and inputs so `perf:compare` can reject a
 different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
 
-The `freelook-3d` gesture looks one pixel left and back with the right button down.
-It holds W and S together so each rendered frame exercises flight with zero translation.
-Alternating the keys let a slower render worker miss a direction and fly into different
-shadow splits. The report stores `heldKeys`, so `perf:compare` rejects a pair that mixes
-held keys and the older alternating keys.
+`freelook-3d` holds two opposite flight keys down. Its sample holds a repeat of each key every frame, the
+mouse look and a flight that stands still, not what a moving flight allocates.
 
 To measure a view whose shaders and particle emitters step, add `--play-shaders`. The recorder turns
 Display > Play shaders on after the opening capture, so `TIME` moves through the warmup and the sample.
