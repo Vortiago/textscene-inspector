@@ -79,10 +79,18 @@ describe('drawSortDepth', () => {
   it('measures a skinned instance over its skinned surfaces that the lists leave out', () => {
     const instance = instanceBoxAt(-3);
     const near = skinnedAt(-8, instance);
-    new THREE.Group().add(near, skinnedAt(-12, instance), skinnedAt(-40, instanceBoxAt(-3)));
+    new THREE.Group().add(near, skinnedAt(-12, instance));
     measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
 
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it('measures a skinned instance without the skinned surfaces of another instance beside it', () => {
+    const mesh = skinnedAt(-10, instanceBoxAt(-3));
+    new THREE.Group().add(mesh, skinnedAt(-40, instanceBoxAt(-3)));
+    measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
+
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(10);
   });
 
   it('measures a skinned instance over all its surfaces from the link of one of them', () => {
