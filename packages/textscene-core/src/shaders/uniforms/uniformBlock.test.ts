@@ -146,23 +146,19 @@ describe('UniformBlockNode', () => {
     expect(nextFrame).toEqual(everyIndex);
   });
 
-  it('binds words of a page from their place for a later block they fill', () => {
+  it('refuses words that a block of another size holds', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
-    const [first, second] = [new BlockWords(1), new BlockWords(1)];
-    const larger = nodeIn(program, ['NodeBuffer_object_0'], first, 4);
+    const words = new BlockWords(1);
+    const larger = nodeIn(program, ['NodeBuffer_object_0'], words, 4);
     larger.takesShortWords = true;
-    const filled = nodeIn(program, ['NodeBuffer_object_1'], second);
+    const filled = nodeIn(program, ['NodeBuffer_object_1'], words);
     const renderer = rendererOf(gl, material, program);
-
     draw(larger, renderer, material);
-    larger.wordsOf = () => second;
-    draw(larger, renderer, material);
-    draw(filled, renderer, material);
 
-    const page = gl.bindBufferRange.mock.calls[0]![2];
-    expect(gl.bindBufferRange).toHaveBeenLastCalledWith(gl.UNIFORM_BUFFER, 22, page, 24, 16);
-    expect(gl.bindBufferBase).not.toHaveBeenCalled();
+    expect(() => draw(filled, renderer, material)).toThrow(
+      'expected the 64 byte block that holds the words, got one of 16 bytes'
+    );
   });
 
   it('uploads its words once for every draw of one version, and again after a write', () => {

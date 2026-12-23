@@ -1,14 +1,14 @@
 import { roundUp } from '../template/blockLayout.js';
 import { allocated, LEAST_UNIFORM_BLOCK_BYTES } from './uniformBuffer.js';
 
-/** Fixed: an Adreno driver loses a buffer's copy while a draw of the frame reads it, so no page grows. */
+/** Room for 192 records or more. No page grows: an Adreno driver loses a copy that a drawn buffer feeds. */
 const PAGE_BYTES = 64 * 1024;
 
 /** A draw binds a whole block from a range's offset, so each page keeps one past its last range. */
 const RANGE_BYTES = PAGE_BYTES - LEAST_UNIFORM_BLOCK_BYTES;
 
 /** The bytes that hold a block's words: a buffer, the byte they start at, and how to give them back. */
-export interface ArenaRange {
+export interface WordsPlace {
   readonly buffer: WebGLBuffer;
   readonly at: number;
   readonly remove: () => void;
@@ -27,7 +27,7 @@ export class BlockArena {
    * A range of `bytes` for a block of `blockBytes`, undefined until an upload: a reused one keeps its words.
    * @notPerFrame a block's words take a range once
    */
-  place(bytes: number, blockBytes: number): ArenaRange {
+  place(bytes: number, blockBytes: number): WordsPlace {
     if (blockBytes > LEAST_UNIFORM_BLOCK_BYTES)
       throw new Error(`expected a block of at most ${LEAST_UNIFORM_BLOCK_BYTES} bytes, got ${blockBytes}`);
     const size = roundUp(bytes, this.alignment);
@@ -52,7 +52,7 @@ class ArenaPage {
   constructor(private readonly buffer: WebGLBuffer) {}
 
   /** A free range of `size`, or nothing when the page has no room. */
-  take(size: number): ArenaRange | undefined {
+  take(size: number): WordsPlace | undefined {
     const at = this.freed.get(size)?.pop() ?? this.next(size);
     if (at === undefined) return undefined;
     this.held++;

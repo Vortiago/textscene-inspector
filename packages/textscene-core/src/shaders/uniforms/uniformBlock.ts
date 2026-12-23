@@ -5,7 +5,7 @@ import { Node, NodeUpdateType, UniformArrayNode, type NodeBuilder, type NodeFram
 import { perObject } from '@textscene/utils/perObject';
 import { deletionOf, restoresOf } from '../contextRestores.js';
 import { allocated } from './uniformBuffer.js';
-import { BlockArena, type ArenaRange } from './blockArena.js';
+import { BlockArena, type WordsPlace } from './blockArena.js';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {
@@ -192,12 +192,16 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
     const blockBytes = this.slots * SLOT_BYTES;
     const held = uploaded(gl, context, words, blockBytes);
+    if (held.blockBytes !== blockBytes)
+      throw new Error(
+        `expected the ${held.blockBytes} byte block that holds the words, got one of ${blockBytes} bytes`
+      );
     if (frame.material) keepWhileBound(context, words, held, frame.material);
     const { buffer, at } = held;
     for (let index = 0; index < points.length; index++) {
       const point = points[index]!;
       if (context.bound[point] === buffer && context.boundAt[point] === at) continue;
-      if (held.isInPage) gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, at, blockBytes);
+      if (words.slots < this.slots) gl.bindBufferRange(gl.UNIFORM_BUFFER, point, buffer, at, blockBytes);
       else gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
       context.bound[point] = buffer;
       context.boundAt[point] = at;
@@ -352,9 +356,9 @@ const contextBlocksOf = perObject(
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
 /** A block's words on one context: their buffer or an arena range, and each binding material's release. */
-interface HeldBuffer extends ArenaRange {
-  /** Where the words were placed, not how much of a block they fill: a later block may differ in size. */
-  readonly isInPage: boolean;
+interface HeldBuffer extends WordsPlace {
+  /** The size of the one block that binds the words: a page keeps room past them for that size alone. */
+  readonly blockBytes: number;
   version: number;
   /** Weak: `collected` holds this record while the words live, and a material can reach its words. */
   readonly materials: Set<WeakRef<THREE.Material>>;
@@ -410,13 +414,13 @@ function upload(
  */
 function hold(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords, blockBytes: number) {
   const bytes = words.words.byteLength;
-  const isInPage = bytes < blockBytes;
-  const range = isInPage
-    ? (blocks.arena ??= new BlockArena(gl)).place(bytes, blockBytes)
-    : ownBuffer(gl, bytes);
+  const place =
+    bytes < blockBytes
+      ? (blocks.arena ??= new BlockArena(gl)).place(bytes, blockBytes)
+      : ownBuffer(gl, bytes);
   const held: HeldBuffer = {
-    ...range,
-    isInPage,
+    ...place,
+    blockBytes,
     version: Number.NaN,
     materials: new Set(),
     releases: new WeakMap(),
@@ -427,7 +431,7 @@ function hold(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWor
 }
 
 /** @notPerFrame a block's words take their buffer once */
-function ownBuffer(gl: WebGL2RenderingContext, bytes: number): ArenaRange {
+function ownBuffer(gl: WebGL2RenderingContext, bytes: number): WordsPlace {
   const buffer = allocated(gl, bytes);
   return { buffer, at: 0, remove: deletionOf(gl, 'deleteBuffer', buffer) };
 }
