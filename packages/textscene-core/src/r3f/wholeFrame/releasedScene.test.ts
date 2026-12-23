@@ -82,8 +82,17 @@ function failBuildsOf(material: THREE.Material): void {
   onTestFinished(() => spy.mockRestore());
 }
 
+/** Disposes `material`, and tells whether three drops its shader stages (r187 `WebGLRenderer.js:1188`). */
+function dropsStagesAtDispose(material: THREE.Material & { isShaderMaterial?: boolean }): boolean {
+  let isShaderMaterial = false;
+  material.addEventListener('dispose', () => (isShaderMaterial = material.isShaderMaterial === true));
+  material.dispose();
+  return isShaderMaterial;
+}
+
+// A render that throws leaves three's own lists full, so a weak hold on the material tells nothing here.
 it(
-  'disposes a material whose program failed to build (error path)',
+  'drops the shader stages of a material whose program failed to build (error path)',
   async () => {
     const material = new NodeMaterial();
     failBuildsOf(material);
@@ -92,7 +101,7 @@ it(
     const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.BoxGeometry(), material));
     expect(() => renderer.render(scene, cameraOnScene())).toThrow('a build that fails');
 
-    expect(() => material.dispose()).not.toThrow();
+    expect(dropsStagesAtDispose(material)).toBe(true);
   },
   WHOLE_FRAME_TIMEOUT
 );
