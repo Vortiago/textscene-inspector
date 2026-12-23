@@ -103,12 +103,12 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   },
   {
     uniform: DRAWS_DECALS,
-    godot: 'scene_forward_mobile_inc.glsl:203-209',
+    godot: 'render_forward_mobile.cpp:2370',
     value: ({ holdsDecals = false }) => holdsDecals,
   },
   {
     uniform: DRAWS_REFLECTION_PROBES,
-    godot: 'scene_forward_mobile_inc.glsl:193-196',
+    godot: 'render_forward_mobile.cpp:2369',
     value: ({ holdsReflectionProbes }) => holdsReflectionProbes,
   },
 ];
