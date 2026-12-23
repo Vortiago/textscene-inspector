@@ -24,6 +24,7 @@ import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import type { LiveNode } from '../../../resources/liveNode';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 
 const GLB_PATH = 'res://player.glb';
 // A .glb opened as the scene is its own root, named after the file.
@@ -56,16 +57,6 @@ function makeLoader(glb: THREE.Object3D): ResourceLoader {
   const fake = createFakeResourceLoader();
   fake.glbMeshes.seed(GLB_PATH, glb);
   return fake.loader;
-}
-
-function makeGlbNode(): LiveNode {
-  return {
-    rawProperties: {},
-    name: 'player',
-    type: 'GLBSceneRoot',
-    children: [],
-    properties: { glbPath: GLB_PATH } as Record<string, unknown>,
-  };
 }
 
 // Every mounted root is torn down after its test. A root left alive can still re-render its
@@ -106,7 +97,7 @@ async function mountScene({
   select = GLB_ANIM_PATH,
   slideLoopMode = AnimationLoopMode.LINEAR,
   template,
-  instance = makeGlbNode(),
+  instance = synthesiseGLBScene(GLB_PATH).nodes[0]!,
   loader = makeLoader(template ?? makeAnimatedGlb(slideLoopMode)),
 }: {
   select?: string | null;
@@ -203,7 +194,7 @@ describe('GLBSceneRoot blend shape animation', () => {
         new THREE.VectorKeyframeTrack('Quad.position', [0, 1], [0, 0, 0, 1, 0, 0]),
       ])
     );
-    const instance = makeGlbNode();
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
     instance.rawProperties = { 'blend_shapes/lift': '0.25' };
     const loader = makeLoader(template);
     const renderer = await mountScene({ loader, instance });
@@ -257,7 +248,7 @@ describe('GLBSceneRoot blend shape animation', () => {
         NO_SIDECAR
       );
       const rawProperties = { 'blend_shapes/lift': '0.25' };
-      const instance = makeGlbNode();
+      const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
       if (singleRoot) instance.rawProperties = rawProperties;
       if (mode === 'child override') {
         instance.children.push({

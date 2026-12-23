@@ -9,7 +9,6 @@ import { usePendingLoads, useResourceLoader } from '../resources/ResourceLoaderC
 import { liveTreeOf, type LiveStep, type LiveTreeContext } from './liveSceneTree.js';
 import type { SceneScope, TscnNode, TscnScene } from '../parser/types.js';
 import { liveInstancePath, type LiveNode } from '../resources/liveNode.js';
-import { glbPathOf } from '../resources/glbSceneRoot.js';
 import { hasSceneTileCells } from './liveSceneTiles.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
@@ -539,7 +538,7 @@ export function useLiveStepOf(node: LiveNode, scope: SceneScope): LiveStep {
   const loader = useResourceLoader();
   const project = useProjectTreeSettings();
   const readsCaches =
-    liveInstancePath(node, scope) !== null || glbPathOf(node) !== undefined || hasSceneTileCells(node);
+    liveInstancePath(node, scope) !== null || node.glbPath !== undefined || hasSceneTileCells(node);
   const watched = readsCaches ? loader : null;
   const readAt = useCallback(
     (version: number) => loaderTreesOf(project)(watched, version).stepOf(node, scope),

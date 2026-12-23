@@ -1,20 +1,12 @@
-/**
- * The root `createSceneProcessor` synthesises for a `.glb` or `.gltf` PackedScene. It loads the
- * GLB through `useGlb(path)`, renders it as a `<primitive>`, and drives its clips
- * (ADR-0012) through a `THREE.AnimationMixer` rooted on the GLB object, since the clips bind to
- * the GLB's own node names.
- */
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import * as THREE from 'three';
-import type { NodeComponentProps } from '../../NodeComponentRegistry';
+import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
 import { Node3D } from '../../../nodes/base/node3d/Component';
-import { parseNode3D } from '../../../nodes/base/node3d/parser';
-import { visibilityParentOf } from '../../../godot/scene/visibilityParent';
 import { useVisibilityParent } from '../../visibilityRange/VisibilityParentContext';
 import { GlbMeshInstances } from './GlbMeshInstances';
 import { liveScenePassResults } from '../../liveScenePass';
@@ -70,11 +62,6 @@ import { GlbAttachedChildren } from './GlbAttachedChildren';
 /** One empty list for a GLB still loading, so each hook keyed on `entries` keeps its memo. */
 const NO_ENTRIES: readonly GlbObjectEntry[] = [];
 
-interface GLBSceneRootProperties {
-  /** The ExtResource's `res://` path to the .glb or .gltf file, verbatim. */
-  glbPath: string;
-}
-
 interface PoseInputs {
   playback?: ReturnType<typeof playbackFrames>;
   seats: GlbFrameSeats;
@@ -118,26 +105,18 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
   };
 }
 
-export function GLBSceneRoot({ node, children }: NodeComponentProps) {
-  // createSceneProcessor fills `properties` as a Record, so cast through unknown.
-  const props = node.properties as unknown as GLBSceneRootProperties;
-
+export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: ReactNode }) {
   // The instancing scene's inline override children target nodes inside this GLB, by name, so
   // a baked translation is overridden as in Godot.
   const nodePath = useNodePath();
   const uniquePaths = useUniqueNamePaths(nodePath);
-  const inherited = useVisibilityParent();
-  const { children: overrides, name, rawProperties } = node;
-  const root = useMemo(() => {
-    const own = parseNode3D({ type: 'node', attributes: { name } }, rawProperties).visibility_parent;
-    return {
-      path: nodePath,
-      rawProperties,
-      overrides,
-      visibilityParent: nodePath === null ? null : visibilityParentOf(nodePath, own, inherited, uniquePaths),
-    };
-  }, [nodePath, name, rawProperties, overrides, inherited, uniquePaths]);
-  const result = useGlb(props.glbPath);
+  const visibilityParent = useVisibilityParent();
+  const { children: overrides, rawProperties } = node;
+  const root = useMemo(
+    () => ({ path: nodePath, rawProperties, overrides, visibilityParent }),
+    [nodePath, rawProperties, overrides, visibilityParent]
+  );
+  const result = useGlb(node.isFailedGlb ? undefined : node.glbPath);
   const object = result.value;
 
   // One flattening of the clone, shared by selection, visibility, overrides and material slots.
@@ -297,7 +276,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
   // The host transform also applies to its own children while the file is loading.
   return (
     <Node3D node={node}>
-      {result.status === 'unavailable' ? (
+      {node.isFailedGlb || result.status === 'unavailable' ? (
         <MissingResourcePlaceholder shape="box" />
       ) : (
         object && (

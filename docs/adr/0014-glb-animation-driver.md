@@ -5,7 +5,7 @@ A `.glb`/`.gltf` referenced as a **PackedScene** carries its own **GLB-embedded 
 ## Considered options
 
 - **Reuse the AnimationPlayer slice and its Animation-root name binding (ADR-0011).** Rejected. That path resolves `NodePath("Node:property")` **Track**s through `THREE.PropertyBinding` against an **Animation root**. glTF clips arrive bound to the node names of the GLB, with no `root_node` and no NodePath text to resolve. The Animation-root indirection adds a resolution step they do not need and a synthetic root they do not have.
-- **Bind the driver to the GLBSceneRoot root row.** Rejected. Godot exposes the clips of a GLB on an AnimationPlayer node *inside* the hierarchy, so the tree synthesises that child and the transport binds to *its* selection, where a Godot user clicks. The root row renders the GLB but does not activate the transport by itself.
+- **Bind the driver to the row of the GLB root.** Rejected. Godot exposes the clips of a GLB on an AnimationPlayer node *inside* the hierarchy, so the tree synthesises that child and the transport binds to *its* selection, where a Godot user clicks. The root row renders the GLB but does not activate the transport by itself.
 
 ## Consequences
 

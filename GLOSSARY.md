@@ -18,12 +18,17 @@ _Avoid_: reading a heading as one line.
 One entry in a scene tree, with a `type`, `name`, parent path, `properties`, optional `instance` reference and `children`, which the parser emits as `TscnNode`.
 _Avoid_: "element", "entity".
 
+**Node type** (`type` on a **Node**, a **Live step**'s node and a **node handle**):
+The Godot class of a node, under the name that the `type=` field of a heading gives it. In Godot, a node with `instance=` takes the class of the root it instances, whatever its own heading states.
+A parsed Node with `instance=` and no `type=` reads `Node`, because its file cannot tell the class. The **Live scene tree** settles it. The row of a node inside a GLB is the one exception, because its type is a row name such as `GLBMesh`.
+_Avoid_: the name of what draws a node. `godotType` or `godotClass` for the field.
+
 **SceneGraph** (`core/SceneGraph.ts`):
 The parsed tree of Nodes for one authored root scene, built at parse time and read from `HierarchyContext`.
 _Avoid_: "scene tree" for the data structure (it names the UI panel, `SceneTreeViewer`).
 
 **Live scene tree** (`r3f/liveSceneTree.ts`):
-The runtime tree the user navigates: the **SceneGraph** roots with **PackedScene instancing** folded in and **GLBSceneRoot** internals descended, in one node-path space.
+The runtime tree the user navigates: the **SceneGraph** roots with **PackedScene instancing** folded in and the objects of each **GLB root** below it, in one node-path space.
 Every consumer that renders a subtree descends this tree, because a **SceneGraph** child list shows an instance as a childless node.
 _Avoid_: **SceneGraph** or "scene tree" for this tree.
 
@@ -1249,7 +1254,7 @@ Every consumer takes the merge from its **Live step** so node paths agree. A lon
 _Avoid_: "wrapper node", "prefab flattening", "compose". A merge decision derived again in a consumer.
 
 **GLB root**:
-The node that instances a lone `.glb`, as in Godot. Each GLB object has the path of that node followed by its own, and no row stands for the **GLBSceneRoot**.
+The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D. Each GLB object has the path of that node followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
 The children of a GLB object or of the GLB root stand in one order, whether each is a GLB object, an attached node or a node of the instancing scene. The rows and the viewport share that order.
 _Avoid_: A path segment for the GLB file name. Two paths for one GLB object. A second order for a GLB child.
 
@@ -1320,7 +1325,7 @@ The rule that each consumer chooses a shared texture's wrapping at bind time, ne
 _Avoid_: wrapping set in the loader. A shared cache entry's wrapping changed in place.
 
 **Synthetic render type**:
-A render-only component with no parser and no linter (`GenericNodeFallback`, `GLBSceneRoot`), kept in `r3f/internal/`.
+A render-only component with no parser and no linter (`GenericNodeFallback`, `GLBSceneRoot`), kept in `r3f/internal/`. It draws a node and is never a **Node type**.
 _Avoid_: "default node".
 
 **Shader module** (`shaders/`, ADR-0072):
@@ -1570,6 +1575,7 @@ _Avoid_: this lifecycle for the **AnimationTree driver**.
 
 - "Shape": the CollisionShape3D Node holds a `shape` reference, and the **collision-shape resource** carries the geometry.
 - "Transform container": physics bodies are **transform-only groups**, and "Container" means the 2D layout Controls.
+- "Type": on a node it is the **Node type**, a Godot class. A Variant type is the kind of a value.
 - "Registry": say **NodeRegistry** (parse), **NodeComponentRegistry** (3D render) or **ControlComponentRegistry** (2D render).
 - "id": **UID reference** is the global `uid://`, and `id=` is the per-file resource handle.
 - "AnimationClip": the parsed form is **GodotAnimation**, and the runtime object is always `THREE.AnimationClip`.

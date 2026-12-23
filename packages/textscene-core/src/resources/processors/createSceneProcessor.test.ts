@@ -556,11 +556,6 @@ code = "shader_type canvas_item;"
     });
   });
 
-  /**
-   * A PackedScene reference can point at a .glb / .gltf binary. The processor
-   * branches on the path extension and synthesises a single-node `GLBSceneRoot`
-   * scene, whose component loads through `useResource('GLBMesh', ...)`.
-   */
   describe('GLB / GLTF PackedScene (WI-HALL-3)', () => {
     it('accepts ArrayBuffer content for a .glb path and synthesises a single-node scene', async () => {
       // The provider returns binary for .glb (per
@@ -579,15 +574,9 @@ code = "shader_type canvas_item;"
       expect(scene).toBeDefined();
       expect(scene!.nodes).toHaveLength(1);
       const root = scene!.nodes[0]!;
-      // The synthesised root is the GLBSceneRoot node type: the R3F
-      // dispatcher routes this through the GLBSceneRoot component which
-      // owns the actual GLB load lifecycle.
-      expect(root.type).toBe('GLBSceneRoot');
+      expect(root).toMatchObject({ type: 'Node3D', glbPath: 'res://models/chest.glb' });
       // The basename (no extension) gives the SceneTreeViewer a meaningful label.
       expect(root.name).toBe('chest');
-      // The GLB path is carried verbatim on the synthesised node's
-      // properties so the consumer can load it through useResource.
-      expect((root.properties as Record<string, unknown>).glbPath).toBe('res://models/chest.glb');
       // No children and no resource refs on a synthesised scene: the GLB
       // hierarchy lives inside the THREE.Object3D returned by the
       // GLBMesh processor.
@@ -608,8 +597,11 @@ code = "shader_type canvas_item;"
       processor.request('gltf1');
       const scene = await eventBus.once<TscnScene>('scene', 'loaded', 'gltf1');
 
-      expect(scene!.nodes[0]!.type).toBe('GLBSceneRoot');
-      expect(scene!.nodes[0]!.name).toBe('asset');
+      expect(scene!.nodes[0]).toMatchObject({
+        name: 'asset',
+        type: 'Node3D',
+        glbPath: 'res://models/asset.gltf',
+      });
     });
 
     it('rejects string content for a .glb path with a descriptive error', async () => {

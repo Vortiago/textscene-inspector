@@ -18,13 +18,7 @@ import {
 import { perObject } from '@textscene/utils/perObject';
 import { passesContentTrail, simplifiedLivePath } from '../parser/idTrail.js';
 import { placedBelow, type UniqueNamePaths, type UniqueNameTable } from '../resources/instanceNameTable.js';
-import {
-  LiveTree,
-  holdsInstanceContent,
-  liveTreeOf,
-  type LiveChildGroup,
-  type LiveTreeContext,
-} from './liveSceneTree.js';
+import { LiveTree, liveTreeOf, type LiveChildGroup, type LiveTreeContext } from './liveSceneTree.js';
 import { PACKED_SCENE_NO_OWNER } from '../godot/scene/packedScene.js';
 
 export interface ClaimOwner {
@@ -188,17 +182,22 @@ class OwnerWalk {
     const subRoots = link.step.instancePath ? live.tree.sceneNodes(link.step.instancePath) : undefined;
     // The instance node is the root of what it instances, so it owns the GLB's objects too: they sit
     // directly below it (packed_scene.cpp:261-264).
-    const instanceOwner = subRoots && { path: livePath, roots: subRoots, parent: owner, live };
+    const { uniqueNames } = link.step.node;
+    const contentOwner = subRoots && {
+      path: livePath,
+      roots: subRoots,
+      parent: owner,
+      live,
+      composed: uniqueNames,
+    };
+    // `fileSeating` gives a node that the file above grafted in back to that file.
+    const isInstanceContent = (group: LiveChildGroup) =>
+      group.origin === 'merged' || (uniqueNames !== undefined && group.origin === 'inline');
     const candidates = link.step.groups.map((group) => ({
       group,
-      owner:
-        instanceOwner && holdsInstanceContent(group)
-          ? { ...instanceOwner, composed: link.step.node.uniqueNames }
-          : owner,
+      owner: contentOwner && isInstanceContent(group) ? contentOwner : owner,
     }));
-    const into = instanceOwner
-      ? (candidates.find((c) => holdsInstanceContent(c.group))?.owner ?? owner)
-      : owner;
+    const into = contentOwner && link.step.groups.some(isInstanceContent) ? contentOwner : owner;
     return { owner, into, node, candidates };
   }
 }

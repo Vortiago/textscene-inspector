@@ -7,7 +7,7 @@ import { TscnParser } from '../../../../parser/TscnParser';
 import { importGltfNaming, parseImportFile } from '../../../../parser/importParser';
 import { createGLBMesh } from '../../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../../resources/formats/glb/testing/noSidecar';
-import { synthesiseGLBScene } from '../../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../../resources/glbRoot';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches';
