@@ -19,6 +19,7 @@ import { settleLoads } from './testing/settleLoads';
 import { degToRad } from '../godot/math/math.js';
 import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';
 import { withProject } from './testing/ProjectFixture';
+import { RunningGameScope } from './contexts/EditorHintContext';
 import { waitFor } from '@testing-library/react';
 import {
   directionalShadowAtlasSide,
@@ -387,15 +388,31 @@ describe('useSceneShadowFit', () => {
     expect(spot.shadow.mapSize.x).not.toBe(64);
   });
 
-  it("sizes the directional atlas to the project's directional_shadow/size, as the game view needs", async () => {
+  const sizedTo3000 = withProject('[rendering]\n\nlights_and_shadows/directional_shadow/size=3000\n');
+
+  it("sizes the directional atlas to a running game's directional_shadow/size as written (light_storage.cpp:49)", async () => {
     onTestFinished(() => sizeDirectionalShadowAtlas(4096));
-    const Project = withProject('[rendering]\n\nlights_and_shadows/directional_shadow/size=2048\n');
+    const Project = sizedTo3000;
+    await ReactThreeTestRenderer.create(
+      <Project>
+        <RunningGameScope>
+          <FitScene scene={new THREE.Scene()} />
+        </RunningGameScope>
+      </Project>
+    );
+    await waitFor(() => expect(directionalShadowAtlasSide()).toBe(3000));
+  });
+
+  it('rounds the size up to a power of two in the editor (editor_node.cpp:490, light_storage.cpp:2556)', async () => {
+    onTestFinished(() => sizeDirectionalShadowAtlas(512));
+    sizeDirectionalShadowAtlas(512);
+    const Project = sizedTo3000;
     await ReactThreeTestRenderer.create(
       <Project>
         <FitScene scene={new THREE.Scene()} />
       </Project>
     );
-    await waitFor(() => expect(directionalShadowAtlasSide()).toBe(2048));
+    await waitFor(() => expect(directionalShadowAtlasSide()).toBe(4096));
   });
 
   it('fits nothing for a null scene (edge case)', async () => {

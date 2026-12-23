@@ -123,10 +123,16 @@ describe("a gl_compatibility material's light passes", () => {
     );
   });
 
-  it("filters a later sun's pass at the directional quality, as the first", () => {
-    const softHigh = SHADOW_QUALITIES[ShadowQualityLevel.SOFT_HIGH]!;
-    expect(thirteenTapFilters(fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], softHigh))).toBe(2);
-  });
+  it.each([
+    [ShadowQualityLevel.HARD, 0],
+    [ShadowQualityLevel.SOFT_HIGH, 2],
+  ])(
+    "filters a later sun's pass at directional quality %i as the first, %i 13-tap filters in all",
+    (level, filters) => {
+      const fragment = fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], SHADOW_QUALITIES[level]);
+      expect(thirteenTapFilters(fragment)).toBe(filters);
+    }
+  );
 
   it('names each struct of the two passes once, as GLSL refuses a struct defined twice', () => {
     const structs = fragmentUnder([SHADOWED_SUN, SHADOWED_SUN]).match(/^struct \w+/gm) ?? [];

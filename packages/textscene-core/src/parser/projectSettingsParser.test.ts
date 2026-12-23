@@ -1206,10 +1206,8 @@ describe('projectShadowSettings', () => {
 
   it.each([
     ['1024', 1024],
-    ['300', 512],
-    ['100', 128],
-    ['20000', 32768],
-  ])('rounds a size of %s up to %i, as the editor does (light_storage.cpp:2556)', (size, side) => {
+    ['3000', 3000],
+  ])('reads a size of %s as written, which only the editor rounds', (size, side) => {
     expect(projectShadowSettings({ [SIZE]: size }).directionalSize).toBe(side);
   });
 

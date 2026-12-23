@@ -73,8 +73,9 @@ material's program and uploads its uniforms again, since the lights' state versi
    the camera moves.
 5. Every visible shadowed directional light shares one atlas,
    `rendering/lights_and_shadows/directional_shadow/size` texels square, 4096 by default
-   (`rendering_server.cpp:3704`). The size rounds up to a power of two, as the editor rounds it
-   (`editor_node.cpp:490`, `light_storage.cpp:2556`). Only a light in Godot's
+   (`rendering_server.cpp:3704`). The editor rounds the size up to a power of two
+   (`editor_node.cpp:490`, `light_storage.cpp:2556`), and a running game keeps it as written
+   (`light_storage.cpp:49`). The previewer does the same in each mode. Only a light in Godot's
    shadow list takes a share (`renderer_scene_cull.cpp:3257-3282`). The atlas splits into a grid that doubles its
    columns, then its rows, until it holds every light (`light_storage.cpp:2577-2597`). So two
    lights take its halves by width at full height.
@@ -353,8 +354,10 @@ moves each light's share and keeps the atlas.
 
 Each sun takes a row of Godot's light block, `directional_lights`, and under gl_compatibility a row
 of `directional_shadows` too. Each block holds `MAX_DIRECTIONAL_LIGHTS` rows whatever the scene draws
-(`../../spatial/directionalLights.ts`, `../../spatial/compatibility/directionalShadowRows.ts`). A sun
-adds no uniform of its own, so a program's uniforms do not grow with the count of suns or splits.
+(`../../spatial/directionalLights.ts`, `../../spatial/compatibility/directionalShadowRows.ts`). Under
+Forward+ and Mobile, a program's uniforms do not grow with the count of suns or splits. Under
+gl_compatibility, each later shadowed sun's pass also declares the `directional_pass_N` uniforms of
+its direction, normal bias and four split matrices (`../../spatial/compatibility/directionalPasses.ts`).
 
 ## Where it differs from Godot
 
