@@ -39,8 +39,11 @@ function lengthAfter(countText: string, length: number): number {
 }
 
 function smallestFromEachOn(lengths: readonly number[]): number[] {
-  let smallest = Infinity;
-  return lengths.map((_length, index) => (smallest = Math.min(smallest, lengths.at(-1 - index)!))).reverse();
+  const smallest = [...lengths];
+  for (let index = smallest.length - 2; index >= 0; index--) {
+    smallest[index] = Math.min(smallest[index]!, smallest[index + 1]!);
+  }
+  return smallest;
 }
 
 interface CountedElements {
