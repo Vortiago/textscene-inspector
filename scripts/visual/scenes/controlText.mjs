@@ -25,6 +25,12 @@ export const CONTROL_TEXT_SCENES = [
     name: 'label-custom-font-system-font',
     file: 'custom-font-system-font/unit-custom-font-system-font-label.tscn',
   },
+  // The variables: a tab, a control, a break, a separator, an unassigned character and a joiner on that
+  // SystemFont, in eight text Controls. Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'text-custom-font-system-font-control-characters',
+    file: 'custom-font-system-font/unit-custom-font-system-font-control-characters.tscn',
+  },
   // The one variable: a SystemFont as the project theme's `default_font`, which skips itself and
   // draws `gui/theme/custom_font`.
   { name: 'label-theme-system-font', file: 'theme-system-font/unit-theme-system-font.tscn' },

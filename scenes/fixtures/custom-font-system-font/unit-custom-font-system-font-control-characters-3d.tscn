@@ -1,8 +1,10 @@
 [gd_scene load_steps=6 format=3]
 
-; A TextMesh and a Label3D on the project SystemFont, which has no face. Each TextMesh glyph draws its fallback
-; quad, a tab, a line break and a control included, and a joiner draws none (primitive_meshes.cpp:3363,3546).
-; The Label3D draws nothing.
+; The variables: a tab, a line break, a control and a joiner in a TextMesh, and a tab and a line break in a
+; Label3D, on the project SystemFont, which has no face. Each TextMesh glyph draws its fallback quad and a joiner
+; draws none (primitive_meshes.cpp:3363,3546), which textmesh/build.test.ts checks. The Label3D draws nothing,
+; which TextRun.bitmap.test.tsx checks.
+; No other golden: the other 3D texts of a font with no face hold printable ASCII alone.
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_flat"]
 shading_mode = 0
@@ -28,7 +30,7 @@ depth = 0.0
 
 [sub_resource type="TextMesh" id="TextMesh_joiner"]
 material = SubResource("StandardMaterial3D_flat")
-text = "8\u200cA"
+text = "8‌A"
 font_size = 64
 depth = 0.0
 

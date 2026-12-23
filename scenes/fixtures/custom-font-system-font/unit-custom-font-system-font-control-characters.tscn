@@ -1,7 +1,12 @@
 [gd_scene format=3]
 
-; Each text Control on the project SystemFont, which has no face: Godot draws a hex-code box for a tab, a
-; control, a line break and an unassigned character, and nothing for a joiner (text_server_adv.cpp:6842-6912).
+; The variables: a tab, a control, a line break, a separator, an unassigned character and a joiner, in each of
+; eight text Controls on the project SystemFont, which has no face. Godot draws nothing for a joiner and a
+; hex-code box for each of the others that a line holds (text_server_adv.cpp:6842-6912), which
+; noFaceMetrics.test.ts checks. The box gives a TextEdit row a fraction of ascent, which
+; textedit/nativeSolver.test.ts checks.
+; A character above U+007F stands raw: a scene file reads its escape as a byte (variant_parser.cpp:399-403).
+; No other golden: the other texts of a font with no face hold printable ASCII alone.
 
 [node name="Root" type="Control"]
 anchors_preset = 15
@@ -38,7 +43,7 @@ offset_left = 695.0
 offset_top = 16.0
 offset_right = 905.0
 offset_bottom = 84.0
-text = "a\u0085b\u2028c"
+text = "ab c"
 
 [node name="LabelZeroWidth" type="Label" parent="."]
 layout_mode = 0
@@ -46,7 +51,7 @@ offset_left = 920.0
 offset_top = 16.0
 offset_right = 1130.0
 offset_bottom = 84.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="ButtonTab" type="Button" parent="."]
 layout_mode = 0
@@ -78,7 +83,7 @@ offset_left = 695.0
 offset_top = 94.0
 offset_right = 905.0
 offset_bottom = 162.0
-text = "a\u0085b\u2028c"
+text = "ab c"
 
 [node name="ButtonZeroWidth" type="Button" parent="."]
 layout_mode = 0
@@ -86,7 +91,7 @@ offset_left = 920.0
 offset_top = 94.0
 offset_right = 1130.0
 offset_bottom = 162.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="LinkButtonTab" type="LinkButton" parent="."]
 layout_mode = 0
@@ -118,7 +123,7 @@ offset_left = 695.0
 offset_top = 172.0
 offset_right = 905.0
 offset_bottom = 240.0
-text = "a\u0085b\u2028c"
+text = "ab c"
 
 [node name="LinkButtonZeroWidth" type="LinkButton" parent="."]
 layout_mode = 0
@@ -126,7 +131,7 @@ offset_left = 920.0
 offset_top = 172.0
 offset_right = 1130.0
 offset_bottom = 240.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="RichTextLabelTab" type="RichTextLabel" parent="."]
 layout_mode = 0
@@ -158,7 +163,7 @@ offset_left = 695.0
 offset_top = 250.0
 offset_right = 905.0
 offset_bottom = 318.0
-text = "a\u0085b\u2028c"
+text = "ab c"
 
 [node name="RichTextLabelZeroWidth" type="RichTextLabel" parent="."]
 layout_mode = 0
@@ -166,7 +171,7 @@ offset_left = 920.0
 offset_top = 250.0
 offset_right = 1130.0
 offset_bottom = 318.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="LineEditTab" type="LineEdit" parent="."]
 layout_mode = 0
@@ -198,7 +203,7 @@ offset_left = 695.0
 offset_top = 328.0
 offset_right = 905.0
 offset_bottom = 396.0
-text = "a\u0085b\u2028c"
+text = "ab c"
 
 [node name="LineEditZeroWidth" type="LineEdit" parent="."]
 layout_mode = 0
@@ -206,7 +211,7 @@ offset_left = 920.0
 offset_top = 328.0
 offset_right = 1130.0
 offset_bottom = 396.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="TextEditTab" type="TextEdit" parent="."]
 layout_mode = 0
@@ -238,7 +243,7 @@ offset_left = 695.0
 offset_top = 406.0
 offset_right = 905.0
 offset_bottom = 474.0
-text = "a\u0085b\u2028c"
+text = "a "
 
 [node name="TextEditZeroWidth" type="TextEdit" parent="."]
 layout_mode = 0
@@ -246,7 +251,7 @@ offset_left = 920.0
 offset_top = 406.0
 offset_right = 1130.0
 offset_bottom = 474.0
-text = "a\u200c\u2060\ufeff\u0378b"
+text = "a‌⁠﻿͸b"
 
 [node name="ItemListTab" type="ItemList" parent="."]
 layout_mode = 0
@@ -282,7 +287,7 @@ offset_top = 484.0
 offset_right = 905.0
 offset_bottom = 552.0
 item_count = 1
-item_0/text = "a\u0085b\u2028c"
+item_0/text = "ab c"
 
 [node name="ItemListZeroWidth" type="ItemList" parent="."]
 layout_mode = 0
@@ -291,7 +296,7 @@ offset_top = 484.0
 offset_right = 1130.0
 offset_bottom = 552.0
 item_count = 1
-item_0/text = "a\u200c\u2060\ufeff\u0378b"
+item_0/text = "a‌⁠﻿͸b"
 
 [node name="TabBarTab" type="TabBar" parent="."]
 layout_mode = 0
@@ -327,7 +332,7 @@ offset_top = 562.0
 offset_right = 905.0
 offset_bottom = 630.0
 tab_count = 1
-tab_0/title = "a\u0085b\u2028c"
+tab_0/title = "ab c"
 
 [node name="TabBarZeroWidth" type="TabBar" parent="."]
 layout_mode = 0
@@ -336,4 +341,4 @@ offset_top = 562.0
 offset_right = 1130.0
 offset_bottom = 630.0
 tab_count = 1
-tab_0/title = "a\u200c\u2060\ufeff\u0378b"
+tab_0/title = "a‌⁠﻿͸b"
