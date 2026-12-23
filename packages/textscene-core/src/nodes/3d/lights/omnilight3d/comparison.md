@@ -46,5 +46,6 @@ In a gl_compatibility project, Godot's GLES3 scene shader lights each object wit
 
 - **Not supported** In a gl_compatibility project the light casts no shadow, so it also lights what lies behind a caster.
 - **Approximated** In a gl_compatibility project a light with a shadow looks darker than in Godot, which adds its light in a pass of its own.
+- **Approximated** In a gl_compatibility project a transparent surface under the light looks brighter than in Godot, which blends encoded colour.
 - **Approximated** A gl_compatibility project that sets `rendering/limits/opengl/max_lights_per_object` or `max_renderable_lights` still gets Godot's defaults of 8 and 32.
 - **Editor only** The sphere gizmo and the light-tinted icon appear only in Godot's editor, and here they draw when the Gizmos toggle is on.
