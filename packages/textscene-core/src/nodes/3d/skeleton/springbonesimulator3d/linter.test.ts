@@ -640,6 +640,16 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     ]);
   });
 
+  it('leaves a collision above a count that the mode drops to the report on the mode', () => {
+    const properties = {
+      ...LISTED,
+      'settings/0/collisions/0': 'NodePath("A")',
+      'settings/0/enable_all_child_collisions/x': true,
+      'settings/0/collision_count': 1,
+    };
+    expect(nestedErrors(properties)).toEqual([]);
+  });
+
   it('leaves a write that its mode ignores to the report on the mode', () => {
     expect(nestedErrors({ 'settings/0/joints/0/radius': 0.5 })).toEqual([]);
     expect(nestedErrors({ 'settings/0/collisions/0': 'NodePath("Sphere")' })).toEqual([]);

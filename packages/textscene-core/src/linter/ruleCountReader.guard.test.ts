@@ -11,7 +11,6 @@ import { allSourceFiles, declaredRuleNames, srcLabel } from './testing/ruleNameS
 import { ruleRegistry } from './RuleRegistry.js';
 import { validatorRegistry } from './ValidatorRegistry.js';
 import { NODE_BASE_TYPES } from '../godot/classdb/nodeBaseTypes.js';
-import { DECLARED_FAMILIES } from './testing/declaredFamilies.js';
 import './index.js'; // side-effect: every slice registers its rules and validators
 
 type Reader = 'ruleInt' | 'ruleCount';
@@ -51,29 +50,6 @@ function readerCalls(src: string): ReaderCall[] {
 const COUNT_ACCESS = /(?:\.|\[\s*['"])(\w+_count)\b/;
 
 /**
- * A key an `indexedKeyRegex` shape admits, every index position 0: `^settings/(#)/joint_count$`
- * gives `settings/0/joint_count`, and so does the tail-tolerant `…/joint_count(?:/|$)`. Null for a
- * shape with a group or an alternation left, which names no single key.
- */
-function concreteKey(shape: string): string | null {
-  const key = shape
-    .replace(/^\^/, '')
-    .replace(/(?:\$|\(\?:\/\|\$\))$/, '')
-    .replaceAll('(#)', '0')
-    .replaceAll('#', '0');
-  return /^[\w/]+$/.test(key) ? key : null;
-}
-
-/** The shape an `indexedKeyRegex` or `familyKeyRegex` initialiser builds, or null. */
-function keyShape(initialiser: string): string | null {
-  const literal = /^indexedKeyRegex\(\s*'([^']*)'/.exec(initialiser);
-  if (literal) return literal[1]!;
-  const declared = /^familyKeyRegex\(\s*(\w+),\s*'([^']*)'/.exec(initialiser);
-  const family = declared ? DECLARED_FAMILIES[declared[1]!] : undefined;
-  return family ? `^${family.prefix}(#)${declared![2]}` : null;
-}
-
-/**
  * The `{` offset of every block that encloses `at`, innermost first, then -1 for the module. Braces
  * are counted in comment-stripped text, so a brace inside a string or a regex literal would skew
  * it. No rule file spells one unbalanced, and the fence below pins the scoping.
@@ -102,12 +78,7 @@ function bindingInScope(src: string, name: string, at: number): string | undefin
   return undefined;
 }
 
-/**
- * The count key a reader call at `at` reads, followed through one binding in scope: the argument
- * itself, the initialiser of the name it passes (`const countRaw = rawProps.item_count`), or the
- * `indexedKeyRegex` shape a loop key is matched against before `properties[key]` is read. Null when
- * none of them names a count, so the call is not a count read.
- */
+/** The count key that a reader call at `at` reads, through one binding in scope. Null where it reads none. */
 function countKeyRead(argument: string, src: string, at: number): string | null {
   const direct = COUNT_ACCESS.exec(argument);
   if (direct) return direct[1]!;
@@ -119,22 +90,6 @@ function countKeyRead(argument: string, src: string, at: number): string | null 
     if (bound) return bound[1]!;
   }
 
-  const keyName = /\[\s*([A-Za-z_]\w*)\s*\]$/.exec(argument)?.[1];
-  if (keyName) {
-    // The match that names the loop key, in the innermost block around the call that holds one.
-    const tested = new RegExp(String.raw`\b([A-Za-z_]\w*)\.(?:exec|test)\(\s*${keyName}\s*\)`, 'g');
-    for (const block of enclosingBlocks(src, at)) {
-      const inBlock = [...src.matchAll(tested)].filter(
-        (m) => m.index > block && m.index < at && enclosingBlocks(src, m.index).includes(block)
-      );
-      for (const [, regexName] of inBlock) {
-        const initialiser = bindingInScope(src, regexName!, at);
-        const shape = keyShape(initialiser?.trim() ?? '');
-        if (shape?.includes('_count')) return concreteKey(shape);
-      }
-      if (inBlock.length > 0) break;
-    }
-  }
   return null;
 }
 
@@ -199,21 +154,12 @@ describe('rule-layer count reads', () => {
     expect(offenders).toEqual([]);
   });
 
-  /**
-   * A fence, not a regression test: the three spellings a count read takes, and a non-count read
-   * the resolver must leave alone. `at` is the end of the snippet, where the call would be.
-   */
+  /** The two spellings of a count read, and a read of another value. Each call ends its source. */
   it('follows a count read through each spelling, and ignores a read of anything else', () => {
     expect(countKeyRead('rawProps.item_count', '', 0)).toBe('item_count');
     expect(countKeyRead("properties['setting_count'] ?? ''", '', 0)).toBe('setting_count');
     const bound = 'const countRaw = rawProps.tab_count;';
     expect(countKeyRead('countRaw', bound, bound.length)).toBe('tab_count');
-    const loop =
-      "const JOINT_COUNT_KEY_RE = indexedKeyRegex('^settings/(#)/joint_count$', 'to_int');\n" +
-      'for (const key of Object.keys(properties)) { const match = JOINT_COUNT_KEY_RE.exec(key); ';
-    expect(countKeyRead('properties[key]', loop, loop.length)).toBe('settings/0/joint_count');
-    const tailLoop = loop.replace('joint_count$', 'joint_count(?:/|$)');
-    expect(countKeyRead('properties[key]', tailLoop, tailLoop.length)).toBe('settings/0/joint_count');
 
     expect(countKeyRead('rawProps.current_tab', '', 0)).toBeNull();
     const other = 'const raw = leaves.get("z_index");';

@@ -65,8 +65,12 @@ class ReplayedArray {
     this.length = count;
   }
 
+  /** Takes each write that `count` elements have room for, also one above this line. */
   growTo(count: number): void {
-    if (count > this.length) this.resize(count);
+    if (count <= this.length) return;
+    this.resize(count);
+    for (const write of this.writes.values())
+      if (write.indices[1] < count && write.lostTo === 'early') write.lostTo = null;
   }
 
   setSlot(slot: string, value: number, initial: number): void {

@@ -30,8 +30,14 @@ interface IdleTransition {
   reason: string;
 }
 
-/** What a path of the tree ends in: a clip at any weight, a node that stops the tree, or no node. */
-type ReachedEnd = ClipWeight | InvalidNode | IdleTransition;
+/** A node that the previewer cannot read, such as a blend space. */
+interface UnreadNode {
+  kind: 'unread';
+  weight: number;
+}
+
+/** What a path of the tree ends in: a clip at any weight, or a node that stops the tree or is not read. */
+type ReachedEnd = ClipWeight | InvalidNode | IdleTransition | UnreadNode;
 
 /** Where the walk stands. `treePath` leads to what holds the node: empty at the root, else it ends in `/`. */
 interface Place extends Omit<ClipWeight, 'clip'> {
@@ -47,7 +53,7 @@ export function evaluateTree(root: AnimNode | null, parameters: Record<string, s
   const invalid = ends.find(isInvalid);
   const stop = invalid ?? ends.find(isStop);
   const program = invalid ? [] : mergeByClip(clips);
-  const isCancelled = clips.length > 0 && program.length === 0;
+  const isCancelled = clips.length > 0 && program.length === 0 && !ends.some(isPlayedUnread);
   return {
     program,
     reached: [...new Set(clips.map(({ clip }) => clip))],
@@ -60,7 +66,11 @@ function isClip(end: ReachedEnd): end is ClipWeight {
 }
 
 function isStop(end: ReachedEnd): end is InvalidNode | IdleTransition {
-  return !isClip(end);
+  return !isClip(end) && end.kind !== 'unread';
+}
+
+function isPlayedUnread(end: ReachedEnd): boolean {
+  return !isClip(end) && end.kind === 'unread' && end.weight > WEIGHT_EPSILON;
 }
 
 function isInvalid(end: ReachedEnd): end is InvalidNode {
@@ -68,7 +78,7 @@ function isInvalid(end: ReachedEnd): end is InvalidNode {
 }
 
 function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
-  if (!node) return [];
+  if (!node) return [{ kind: 'unread', weight: place.weight }];
 
   switch (node.kind) {
     case 'invalid':

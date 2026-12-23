@@ -597,6 +597,11 @@ describe('evaluateTree — the clips it reaches', () => {
     expect(evaluateTree(add2, parameters).program).toEqual([{ clip: 'left', weight: 3.5, timeScale: 1 }]);
   });
 
+  it('gives no reason of its own where the weight is on a node that the previewer cannot read', () => {
+    const blend2: AnimNode = { kind: 'blend2', name: 'mix', filtered: false, in0: null, in1: leaf('left') };
+    expect(evaluateTree(blend2, {})).toEqual({ program: [], reached: ['left'], stopReason: null });
+  });
+
   it('says why a tree plays nothing where the weights of its clips cancel', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
     expect(evaluateTree(sub2, { 'less/sub_amount': '1' })).toEqual({
