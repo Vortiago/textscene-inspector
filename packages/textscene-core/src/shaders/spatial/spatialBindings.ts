@@ -350,7 +350,7 @@ function fieldsOf(render: unknown): string {
   if (typeof render !== 'object' || render === null) return String(render);
   let fields = '';
   for (const field in render) fields += fields ? `, ${field}` : field;
-  return `the fields ${fields}`;
+  return fields ? `the fields ${fields}` : 'an object with no fields';
 }
 
 /**

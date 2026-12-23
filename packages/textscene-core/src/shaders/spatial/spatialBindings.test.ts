@@ -858,6 +858,15 @@ describe('the directional soft shadow specialisation', () => {
       'expected a render with holdsReflectionProbes, got the fields drawsDirectionalSoftShadows, directionalLights, volumetricFog'
     );
   });
+
+  it('names a refused render with no fields as an object with none (edge case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+
+    // @ts-expect-error a render states its directional soft shadows, lights and reflection probes
+    expect(() => specialiseSpatial(spatial, {})).toThrow(
+      'expected a render with drawsDirectionalSoftShadows, got an object with no fields'
+    );
+  });
 });
 
 describe('the shadow quality specialisation', () => {
