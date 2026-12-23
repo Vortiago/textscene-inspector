@@ -10,6 +10,7 @@ import {
 } from './droppedWrites.js';
 import { SKIN_BINDS } from '../godot/classdb/handRolledFamilies.js';
 import { ITEM_LIST_ITEMS, OPTION_BUTTON_ITEMS } from '../godot/classdb/propertyListFamilies.js';
+import { mapPropertyWrites } from '../parser/overridePropertyWrites.js';
 import { pastCountArm } from './ruleArms.js';
 
 const BINDS: DroppingFamily<typeof SKIN_BINDS> = {
@@ -19,30 +20,63 @@ const BINDS: DroppingFamily<typeof SKIN_BINDS> = {
 };
 const LOST = 'The setter refuses the index (x.cpp:1), so these bind/<i>/… values are dropped on load.';
 
+/** The properties of a section that writes each pair in this order, a repeated key included. */
+function written(...writes: readonly (readonly [key: string, value: string])[]): Record<string, string> {
+  const numbered = Object.fromEntries(writes.map(([, value], at) => [String(at), value]));
+  return mapPropertyWrites(numbered, (at, value) => ({ key: writes[Number(at)]![0], value }));
+}
+
 describe('droppedWriteMessages', () => {
-  const messages = (properties: Record<string, string>, length: number) =>
-    droppedWriteMessages(BINDS, properties, { key: 'bind_count', length });
+  const messages = (properties: Record<string, string>) =>
+    droppedWriteMessages(BINDS, properties, { key: 'bind_count', after: (count) => Number(count) });
 
   it('names each index past the length', () => {
-    expect(messages({ bind_count: '1', 'bind/1/bone': '0', 'bind/+2/bone': '0' }, 1)).toEqual([
+    expect(messages({ bind_count: '1', 'bind/1/bone': '0', 'bind/+2/bone': '0' })).toEqual([
       `Skin bind index(es) 1, +2 fall outside the length 1 that bind_count sets. ${LOST}`,
     ]);
   });
 
   it('names an in-range index above the length key', () => {
-    expect(messages({ 'bind/0/bone': '0', bind_count: '1', 'bind/0/name': '&"a"' }, 1)).toEqual([
-      `Skin bind index(es) 0 stand above bind_count in the file, where the array is empty. ${LOST}`,
+    expect(messages({ 'bind/0/bone': '0', bind_count: '1', 'bind/0/name': '&"a"' })).toEqual([
+      `Skin bind index(es) 0 stand above bind_count in the file, where the array is too short. ${LOST}`,
     ]);
   });
 
   it('reports an index past the length once, wherever its key stands', () => {
-    expect(messages({ 'bind/5/bone': '0', bind_count: '1' }, 1)).toEqual([
+    expect(messages({ 'bind/5/bone': '0', bind_count: '1' })).toEqual([
       expect.stringContaining('index(es) 5 fall outside the length 1'),
     ]);
   });
 
   it('is empty when the array holds each write', () => {
-    expect(messages({ resource_name: '"a"', bind_count: '1', 'bind/0/bone': '0' }, 1)).toEqual([]);
+    expect(messages({ resource_name: '"a"', bind_count: '1', 'bind/0/bone': '0' })).toEqual([]);
+  });
+
+  it('is empty where a later write of the key lands', () => {
+    const properties = written(['bind/0/name', '&"a"'], ['bind_count', '1'], ['bind/0/name', '&"b"']);
+    expect(messages(properties)).toEqual([]);
+  });
+
+  it('names a write that only a later length makes room for', () => {
+    const properties = written(['bind_count', '1'], ['bind/2/name', '&"c"'], ['bind_count', '3']);
+    expect(messages(properties)).toEqual([expect.stringContaining('index(es) 2 stand above bind_count')]);
+  });
+
+  it('names a write that a lower length cuts before a higher one', () => {
+    const cut = [
+      ['bind_count', '3'],
+      ['bind/2/name', '&"c"'],
+      ['bind_count', '1'],
+    ] as const;
+    expect(messages(written(...cut, ['bind_count', '3']))).toEqual([
+      expect.stringContaining('index(es) 2 stand above bind_count'),
+    ]);
+  });
+
+  it('is empty where one of the lengths is not for a rule to judge', () => {
+    const properties = written(['bind_count', '"six"'], ['bind_count', '1'], ['bind/4/name', '&"c"']);
+    const after = (count: string) => (count === '1' ? 1 : null);
+    expect(droppedWriteMessages(BINDS, properties, { key: 'bind_count', after })).toEqual([]);
   });
 });
 
@@ -71,6 +105,11 @@ describe('droppedWriteRule', () => {
 
   it('reads a negative count as 0, the length its setter keeps', () => {
     expect(rule.check({ bind_count: '-1', 'bind/0/bone': '0' })).toHaveLength(1);
+  });
+
+  it('keeps the length over a later negative count, as the setter does', () => {
+    const properties = written(['bind_count', '1'], ['bind/0/bone', '0'], ['bind_count', '-1']);
+    expect(rule.check(properties)).toEqual([]);
   });
 
   it('reports nothing for a count its validator refuses', () => {
@@ -144,14 +183,14 @@ describe('droppedByPopup', () => {
 
   it('gives its reason to the message of a dropped write', () => {
     const properties = { item_count: '1', 'popup/item_1/text': '"a"' };
-    expect(droppedWriteMessages(items, properties, { key: 'item_count', length: 1 })).toEqual([
+    expect(droppedWriteMessages(items, properties, { key: 'item_count', after: () => 1 })).toEqual([
       expect.stringContaining(items.refusal),
     ]);
   });
 
   it('gives no message for a write that the popup takes', () => {
     const properties = { item_count: '1', 'popup/item_0/text': '"a"' };
-    expect(droppedWriteMessages(items, properties, { key: 'item_count', length: 1 })).toEqual([]);
+    expect(droppedWriteMessages(items, properties, { key: 'item_count', after: () => 1 })).toEqual([]);
   });
 });
 
@@ -168,13 +207,13 @@ describe('droppedByIndexGuard', () => {
 
   it('gives its reason to the message of a dropped write', () => {
     const properties = { bind_count: '1', 'bind/1/bone': '0' };
-    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', length: 1 })).toEqual([
+    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', after: () => 1 })).toEqual([
       expect.stringContaining(binds.refusal),
     ]);
   });
 
   it('gives no message for a write that the array holds', () => {
     const properties = { bind_count: '1', 'bind/0/bone': '0' };
-    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', length: 1 })).toEqual([]);
+    expect(droppedWriteMessages(binds, properties, { key: 'bind_count', after: () => 1 })).toEqual([]);
   });
 });

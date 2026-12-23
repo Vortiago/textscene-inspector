@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { overlayPropertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import { isJointConfigLeaf, writesRefusedByMode } from './settingModes.js';
 
 const INDIVIDUAL = { 'settings/0/individual_config': 'true' };
@@ -31,6 +32,18 @@ describe('writesRefusedByMode', () => {
     const above = { 'settings/0/collision_count': '1' };
     const below = { 'settings/0/collisions/0': 'NodePath("A")' };
     expect(refusedKeys({ ...above, ...LISTED, ...below })).toEqual(['settings/0/collision_count']);
+  });
+
+  it('takes a value whose key stands again where the mode allows it', () => {
+    const refused = { ...INDIVIDUAL, 'settings/0/drag/value': '0.7' };
+    const taken = { 'settings/0/individual_config': 'false', 'settings/0/drag/value': '0.5' };
+    expect(refusedKeys(overlayPropertyWrites(refused, taken))).toEqual([]);
+  });
+
+  it('refuses a value below the second write of the flag, and not below its first', () => {
+    const shared = { 'settings/0/individual_config': 'false', 'settings/0/radius/value': '0.5' };
+    const individual = { ...INDIVIDUAL, 'settings/0/drag/value': '0.7' };
+    expect(refusedKeys(overlayPropertyWrites(shared, individual))).toEqual(['settings/0/drag/value']);
   });
 
   it('names the block, and the setting by its text and its index', () => {

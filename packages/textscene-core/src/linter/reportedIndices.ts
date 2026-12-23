@@ -1,6 +1,4 @@
 import { IS_VALID_INT_RE, stringToInt } from '../godot/string/string.js';
-import { visitIndexedKeys } from '../godot/classdb/indexedKey.js';
-import type { IndexedFamily } from '../godot/classdb/indexedFamily.js';
 import type { ParseError } from './types.js';
 import { keyShapeError } from './validators/propertyError.js';
 
@@ -131,19 +129,6 @@ export function listWrittenIndices(
   // Capped before it is spelled: each `writtenIndex` parses its text twice as a BigInt.
   const shown = firstWritten(written).map(([text, resolved]) => writtenIndex(text, resolved));
   return listIndices(shown, written.size);
-}
-
-/** Each index text that an array of `count` drops, with its index. A negative index is not among them. */
-export function writesPastCount(
-  properties: Readonly<Record<string, string>>,
-  family: IndexedFamily,
-  count: number
-): ReadonlyMap<string, number> {
-  const past = new Map<string, number>();
-  visitIndexedKeys(properties, family.prefix, family.indexParse, (_key, indexText, index) => {
-    if (index >= count) past.set(indexText, index);
-  });
-  return past;
 }
 
 /**

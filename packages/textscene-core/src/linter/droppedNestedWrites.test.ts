@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BONE_TWIST_DISPERSER_3D_SETTINGS } from '../godot/classdb/skeletonModifierFamilies.js';
+import { overlayPropertyWrites } from '../parser/overridePropertyWrites.js';
 import { droppedNestedWriteReport, type NestedArray } from './droppedNestedWrites.js';
 import { groundedArm, pastCountArm } from './ruleArms.js';
 
@@ -73,6 +74,32 @@ describe('droppedNestedWriteReport', () => {
   it('leaves an element the outer array lacks to the report on that array', () => {
     expect(messages({ setting_count: '1', 'settings/1/joints/0/amount': '1' })).toEqual([]);
     expect(messages({ 'settings/0/joints/0/amount': '1', setting_count: '1' })).toEqual([]);
+  });
+
+  it('takes a write whose key stands again below the count', () => {
+    const early = { setting_count: '1', 'settings/0/joints/0/amount': '1' };
+    const below = { 'settings/0/joint_count': '1', 'settings/0/joints/0/amount': '0.5' };
+    expect(messages(overlayPropertyWrites(early, below))).toEqual([]);
+  });
+
+  it('names a write that only a second count makes room for', () => {
+    const short = { setting_count: '1', 'settings/0/joint_count': '1', 'settings/0/joints/2/amount': '1' };
+    expect(messages(overlayPropertyWrites(short, { 'settings/0/joint_count': '3' }))).toEqual([
+      expect.stringContaining('joint(s) 0/2 (setting/joint) stand above the joint_count'),
+    ]);
+  });
+
+  it('leaves a write in an element that a later outer count makes to the report on that array', () => {
+    const early = { setting_count: '1', 'settings/1/joints/0/amount': '1' };
+    expect(messages(overlayPropertyWrites(early, { setting_count: '2' }))).toEqual([]);
+  });
+
+  it('leaves a write in an element that a lower outer count cuts to the report on that array', () => {
+    const cut = { setting_count: '2', 'settings/1/joints/0/amount': '1' };
+    const grown = overlayPropertyWrites(overlayPropertyWrites(cut, { setting_count: '1' }), {
+      setting_count: '2',
+    });
+    expect(messages(grown)).toEqual([]);
   });
 
   it('says nothing where the validator refuses the outer count', () => {

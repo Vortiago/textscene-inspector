@@ -17,12 +17,13 @@ type Write = readonly [key: string, value: string];
 export function visitCountedWrites(
   properties: Record<string, string>,
   countKey: string,
-  visit: (key: string, value: string, keptBelow: number) => void
+  visit: (key: string, value: string, keptBelow: number) => void,
+  after: (countText: string, length: number) => number = lengthAfter
 ): number {
   const runs: { length: number; writes: Write[] }[] = [{ length: 0, writes: [] }];
   for (const [key, value] of propertyWrites(properties)) {
     const run = runs.at(-1)!;
-    if (key === countKey) runs.push({ length: lengthAfter(value, run.length), writes: [] });
+    if (key === countKey) runs.push({ length: after(value, run.length), writes: [] });
     else run.writes.push([key, value]);
   }
   const keptBelow = smallestFromEachOn(runs.map(({ length }) => length));

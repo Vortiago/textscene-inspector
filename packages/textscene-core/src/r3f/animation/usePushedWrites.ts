@@ -103,7 +103,7 @@ export function usePushedWrites<T>(
     // The live playhead, which the playback loop advanced earlier this frame. A paused clip stands
     // on the values it wrote.
     const playing = clip.resolve?.() ?? clip;
-    // Only explicit editor seeks change the counter, so natural loops preserve rotation history.
+    // A seek or a stop changes the counter, and a natural loop does not, so it keeps its rotation history.
     const restarts = playing !== sampledClip.current || seeks !== sampledSeeks.current;
     const time = clipTimeOf(action);
     const movesBack = isMovingBack(action);

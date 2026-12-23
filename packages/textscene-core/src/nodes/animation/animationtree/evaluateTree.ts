@@ -1,6 +1,5 @@
 import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
-import { clamp } from '../../../godot/math/math.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
 
@@ -76,7 +75,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
       return [{ clip: node.clip, weight: place.weight, timeScale: place.timeScale }];
 
     case 'blend2': {
-      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), 0, 1);
+      const amount = numberParam(params, `${pathOf(node, place)}blend_amount`, 0);
       return [
         ...reach(node.in0, params, weighed(place, 1 - amount)),
         ...reach(node.in1, params, weighed(place, amount)),
@@ -84,33 +83,30 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     }
 
     case 'add2': {
-      // THREE mixes no negative weight, so an amount below 0 adds nothing.
-      const amount = Math.max(0, numberParam(params, `${pathOf(node, place)}add_amount`, 0));
+      const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
       return [...reach(node.base, params, place), ...reach(node.add, params, weighed(place, amount))];
     }
 
-    case 'sub2':
-      return [
-        ...reach(node.base, params, place),
-        // THREE mixes no negative weight, so the subtraction is reached and not drawn.
-        ...reach(node.subtracted, params, weighed(place, 0)),
-      ];
+    case 'sub2': {
+      const amount = numberParam(params, `${pathOf(node, place)}sub_amount`, 0);
+      return [...reach(node.base, params, place), ...reach(node.subtracted, params, weighed(place, -amount))];
+    }
 
     case 'add3': {
       const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
       return [
-        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
+        ...reach(node.minus, params, weighed(place, -amount)),
         ...reach(node.base, params, place),
-        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
+        ...reach(node.plus, params, weighed(place, amount)),
       ];
     }
 
     case 'blend3': {
-      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), -1, 1);
+      const amount = numberParam(params, `${pathOf(node, place)}blend_amount`, 0);
       return [
-        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
+        ...reach(node.minus, params, weighed(place, -amount)),
         ...reach(node.base, params, weighed(place, 1 - Math.abs(amount))),
-        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
+        ...reach(node.plus, params, weighed(place, amount)),
       ];
     }
 
@@ -146,8 +142,9 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
   }
 }
 
+/** THREE mixes no negative weight, so an input that Godot subtracts is reached and not drawn. */
 function weighed(place: Place, factor: number): Place {
-  return { ...place, weight: place.weight * factor };
+  return { ...place, weight: place.weight * Math.max(0, factor) };
 }
 
 // animation_tree.cpp:302-309

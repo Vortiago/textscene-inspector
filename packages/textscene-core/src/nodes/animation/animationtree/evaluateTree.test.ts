@@ -45,9 +45,13 @@ describe('evaluateTree — Blend2', () => {
     ]);
   });
 
-  it('clamps blend_amount above 1 to full input 1', () => {
-    expect(evaluateTree(tree(), { 'mix/blend_amount': '2' }).program).toEqual([
-      { clip: 'walk', weight: 1, timeScale: 1 },
+  // animation_blend_tree.cpp:905-907
+  it.each([
+    ['2', 'walk'],
+    ['-1', 'idle'],
+  ])('plays one input at weight 2 at a blend_amount of %s', (amount, clip) => {
+    expect(evaluateTree(tree(), { 'mix/blend_amount': amount }).program).toEqual([
+      { clip, weight: 2, timeScale: 1 },
     ]);
   });
 });
@@ -116,6 +120,16 @@ describe('evaluateTree — Blend3', () => {
     expect(evaluateTree(tree, { 'turn/blend_amount': '-0.25' }).program).toEqual([
       { clip: 'left', weight: 0.25, timeScale: 1 },
       { clip: 'idle', weight: 0.75, timeScale: 1 },
+    ]);
+  });
+
+  // animation_blend_tree.cpp:946-950
+  it.each([
+    ['2', 'right'],
+    ['-2', 'left'],
+  ])('plays one input at weight 2 at a blend_amount of %s', (amount, clip) => {
+    expect(evaluateTree(tree, { 'turn/blend_amount': amount }).program).toEqual([
+      { clip, weight: 2, timeScale: 1 },
     ]);
   });
 });
@@ -521,9 +535,18 @@ describe('evaluateTree — the clips it reaches', () => {
     expect(evaluateTree(add2, {}).reached).toEqual(['left', 'right']);
   });
 
+  // animation_blend_tree.cpp:991
+  it('adds the subtracted input of a Sub2 at a sub_amount below 0', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '-0.5' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+      { clip: 'right', weight: 0.5, timeScale: 1 },
+    ]);
+  });
+
   it('holds the subtracted input of a Sub2, which the program does not play', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
-    expect(evaluateTree(sub2, {})).toMatchObject({
+    expect(evaluateTree(sub2, { 'less/sub_amount': '0.5' })).toMatchObject({
       reached: ['left', 'right'],
       program: [{ clip: 'left', weight: 1, timeScale: 1 }],
     });

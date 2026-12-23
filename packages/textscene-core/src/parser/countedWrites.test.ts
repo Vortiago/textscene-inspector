@@ -88,6 +88,13 @@ describe('visitCountedWrites', () => {
     ]);
   });
 
+  it('takes the length after each count from its caller', () => {
+    const seen: number[] = [];
+    const visit = (_key: string, _value: string, keptBelow: number) => seen.push(keptBelow);
+    expect(visitCountedWrites({ count: '[1, 2]', a: '1' }, 'count', visit, () => 7)).toBe(7);
+    expect(seen).toEqual([7]);
+  });
+
   it('gives the last length, and visits nothing where the count stands alone', () => {
     expect(visits({ count: '2' })).toEqual([]);
     expect(visitCountedWrites({ count: '2' }, 'count', () => {})).toBe(2);

@@ -3,6 +3,7 @@ import { firstSegment, indexedKeyRegex } from '../godot/classdb/indexedKey.js';
 import { stringToInt } from '../godot/string/string.js';
 import { ruleCount, ruleInt } from '../godot/variant/intSlots.js';
 import { fileInt32Argument } from '../godot/variant/variantParser.js';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import type { RawNode } from '../parser/types.js';
 import { listWrittenIndices } from './reportedIndices.js';
 import { armDiagnostic } from './ruleArms.js';
@@ -53,13 +54,14 @@ const singular = (plural: string): string => plural.slice(0, -1);
 
 /** The array of one element, as the lines replayed so far leave it. */
 class ReplayedArray {
-  readonly writes: NestedWrite[] = [];
+  /** By key, so a later write of a key replaces its earlier one. */
+  readonly writes = new Map<string, NestedWrite>();
   private lastCount = 0;
   private length = 0;
   private readonly slots = new Map<string, number>();
 
   resize(count: number): void {
-    for (const write of this.writes) if (write.indices[1] >= count) write.lostTo ??= 'early';
+    for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'early';
     this.lastCount = count;
     this.length = count;
   }
@@ -67,13 +69,13 @@ class ReplayedArray {
   setSlot(slot: string, value: number, initial: number): void {
     if (value === (this.slots.get(slot) ?? initial)) return;
     this.slots.set(slot, value);
-    for (const write of this.writes) write.lostTo ??= 'emptied';
+    for (const write of this.writes.values()) write.lostTo ??= 'emptied';
     this.length = 0;
   }
 
-  write(text: string, indices: readonly [number, number]): void {
+  write(key: string, text: string, indices: readonly [number, number]): void {
     const refusal = indices[1] < this.lastCount ? 'emptied' : 'early';
-    this.writes.push({ text, indices, lostTo: indices[1] < this.length ? null : refusal });
+    this.writes.set(key, { text, indices, lostTo: indices[1] < this.length ? null : refusal });
   }
 
   faultOf({ indices, lostTo }: NestedWrite): NestedFault | null {
@@ -90,10 +92,16 @@ function replayedArrays(
   const elementKey = familyKeyRegex(family, '/(.+)$');
   const nestedPath = indexedKeyRegex(`^${segment}(?:/(#)(?:/(.*))?)?$`, family.indexParse);
   const arrays = new Map<number, ReplayedArray>();
-  let hasElements = false;
+  let length = 0;
+  const resizeElements = (value: string): void => {
+    const count = ruleInt(value);
+    if (count === null || count < 0) return;
+    length = count;
+    for (const [element, array] of arrays) if (element >= length) array.writes.clear();
+  };
 
-  for (const [key, value] of Object.entries(properties)) {
-    if (key === family.countKey.key) hasElements = true;
+  for (const [key, value] of propertyWrites(properties)) {
+    if (key === family.countKey.key) resizeElements(value);
     const [, elementText = '', path] = elementKey.exec(key) ?? [];
     if (path === undefined) continue;
     const element = stringToInt(elementText);
@@ -101,10 +109,10 @@ function replayedArrays(
     const array = arrays.get(element) ?? new ReplayedArray();
     arrays.set(element, array);
 
-    // The report on the elements owns a count that stands above their own count.
+    // The report on the elements owns each write where their own array is too short.
     const count = firstSegment(path) === countLeaf ? ruleInt(value) : null;
     if (count !== null && count >= 0) array.resize(count);
-    if (!hasElements) continue;
+    if (element >= length) continue;
 
     const slot = emptying?.slotOf(path);
     const slotValue = slot ? fileInt32Argument(value) : undefined;
@@ -114,7 +122,8 @@ function replayedArrays(
     if (!nested) continue;
     const [, indexText = '', leaf = ''] = nested;
     const index = stringToInt(indexText);
-    if (index >= 0 && reachesTest(leaf, key)) array.write(`${elementText}/${indexText}`, [element, index]);
+    if (index >= 0 && reachesTest(leaf, key))
+      array.write(key, `${elementText}/${indexText}`, [element, index]);
   }
   return arrays.values();
 }
@@ -130,7 +139,7 @@ function droppedNestedWrites(
     emptied: new Map(),
   };
   for (const array of replayedArrays(properties, nested, elementCount))
-    for (const write of array.writes) {
+    for (const write of array.writes.values()) {
       const fault = array.faultOf(write);
       if (fault) dropped[fault].set(write.text, write.indices);
     }

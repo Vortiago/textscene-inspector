@@ -5,6 +5,7 @@ import { SPRING_BONE_SETTING_FLAGS } from '../../../../godot/scene/skeletonModif
 import { stringToInt } from '../../../../godot/string/string.js';
 import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { fileBoolArgument } from '../../../../godot/variant/variantParser.js';
+import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 
 interface SettingModes {
@@ -93,7 +94,7 @@ export function writesRefusedByMode(
 ): ReadonlyMap<string, RefusedWrite> {
   const modesOf = new Map<number, SettingModes>();
   const refused = new Map<string, RefusedWrite>();
-  for (const [key, value] of Object.entries(properties)) {
+  for (const [key, value] of propertyWrites(properties)) {
     const [, indexText = '', leaf] = SETTING_KEY_RE.exec(key) ?? [];
     if (leaf === undefined) continue;
     const index = stringToInt(indexText);
@@ -101,6 +102,7 @@ export function writesRefusedByMode(
     const modes = modesOf.get(index) ?? INITIAL_MODES;
     const block = refusingBlock(leaf, modes);
     if (block) refused.set(key, { block, indexText, index });
+    else refused.delete(key);
     modesOf.set(index, modesAfter(modes, leaf, value));
   }
   return refused;
