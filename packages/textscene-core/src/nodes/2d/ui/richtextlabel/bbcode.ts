@@ -587,7 +587,10 @@ export function foldCrLf(text: string): string {
  * character (`:6543-6544`), and a close tag counts only when it matches the
  * innermost open tag (`:5386`), so this scans rather than splits.
  */
-export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
+export function parseBBCodeRuns(
+  bbcode: string,
+  hasTexture: (imagePath: string) => boolean = () => true
+): BBCodeRun[] {
   const text = foldCrLf(bbcode);
   const stack: OpenBBCodeTag[] = [];
   const runs: BBCodeRun[] = [];
@@ -684,8 +687,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
     stack.push(tag);
     openedSinceCharacter.push(tag);
     lineFirstItemTags ??= [...stack];
-    // `[img]` opens a tag but no item (`:6145`): its loaded image sets the flags where it is added.
-    if (!STYLING_TAGS.has(tag.name) && tag.name !== 'img') lineHasLayout = true;
+    if (!STYLING_TAGS.has(tag.name)) lineHasLayout = true;
   }
 
   // rich_text_label.cpp:4159-4199
@@ -805,10 +807,10 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
         // the scan resumes there (`rich_text_label.cpp:6026-6031,6145`).
         const imgEnd = nextBracket(text, brkEnd + 1);
         const path = text.slice(brkEnd + 1, imgEnd);
-        // A failed `ResourceLoader::load(image, "Texture2D")` (`:6034`) adds no
-        // image and no glyph, but the tag still opens (`:6145`).
-        if (path !== '') appendObject({ image: parseImgTag(token.slice(1, -1), path) });
-        push(openTag(name, open[2], token));
+        if (path !== '' && hasTexture(path)) appendObject({ image: parseImgTag(token.slice(1, -1), path) });
+        flush();
+        // Not `push`: the tag opens with or without its image, and only the image is an item of the line.
+        stack.push(openTag(name, open[2], token)); // rich_text_label.cpp:6034,6143-6146
         pos = imgEnd;
         continue;
       }

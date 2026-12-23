@@ -110,6 +110,9 @@ function node(props: Partial<RichTextLabelProperties>, overrides: Partial<SolveN
   });
 }
 
+/** What the solve tree gives a label whose `a.png` has loaded. */
+const LOADED_IMAGE: Partial<SolveNode> = { textureSlots: { 'a.png': { x: 64, y: 32 } } };
+
 function ctx(withMeasurer = true): SolveContext {
   return {
     theme: nativeTheme(1),
@@ -317,7 +320,10 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
 
   it("an [img]-only paragraph floors get_minimum_size to the image's OWN box — width the (ceiled) advance, height its own centred ascent+descent", () => {
     const result = richTextLabelMinimumSize(
-      node({ fitContent: true, autowrapMode: 0, bbcodeEnabled: true, text: '[img=10x40]a.png[/img]' }),
+      node(
+        { fitContent: true, autowrapMode: 0, bbcodeEnabled: true, text: '[img=10x40]a.png[/img]' },
+        LOADED_IMAGE
+      ),
       ctx()
     );
     // A solo image's decorated advance is exact (10), and centre/centre on an
@@ -758,15 +764,14 @@ describe('styledTextRuns', () => {
   });
 
   describe('[img]', () => {
-    it('drops the run when imageSizePx cannot resolve it — no width/height/region authored, textureSlots not (yet) resolved, same outcome a failed ResourceLoader::load gives real Godot', () => {
-      const runs = styledTextRuns(
-        node({}),
-        parsedProps({ text: '[img]a.png[/img]', bbcodeEnabled: true }),
-        WHITE,
-        NORMAL
-      );
-      expect(runs).toEqual([]);
-    });
+    it.each(['', '=40x20', '=40', ' height=40', ' region=0,0,8,8'])(
+      'drops [img%s] without a texture, whatever size it authors',
+      (options) => {
+        const text = `[img${options}]a.png[/img]`;
+        const props = parsedProps({ text, bbcodeEnabled: true });
+        expect(styledTextRuns(node({}), props, WHITE, NORMAL)).toEqual([]);
+      }
+    );
 
     it("resolves to the texture's own natural size once buildSolveTree.ts's walk carries it on SolveNode.textureSlots", () => {
       const n = node({}, { textureSlots: { 'a.png': { x: 64, y: 32 } } });
@@ -785,7 +790,7 @@ describe('styledTextRuns', () => {
 
     it('resolves width×height authored on the value form, carrying it as the run — width repurposes fontSizePx (imageObjectFontMetrics doc)', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=40x20]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -801,7 +806,7 @@ describe('styledTextRuns', () => {
 
     it("resolves a %-form width/height against boxWidthPx — RichTextLabel's own p_width, never a height", () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=50%x25%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL,
@@ -812,7 +817,7 @@ describe('styledTextRuns', () => {
 
     it('truncates a %-form size to whole pixels, as `_get_image_size` takes `int` (`rich_text_label.h:741`)', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=33%x7%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL,
@@ -821,19 +826,19 @@ describe('styledTextRuns', () => {
       expect(runs[0]!.image!.sizePx).toEqual({ x: 85, y: 18 });
     });
 
-    it("a %-form dimension resolves to 0 (unresolvable) when boxWidthPx is not yet known (a solve tree's first pass)", () => {
-      const runs = styledTextRuns(
-        node({}),
+    it("takes the texture's own size for a %-form dimension in a first solve pass, which has no box width", () => {
+      const [run] = styledTextRuns(
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=50%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
       );
-      expect(runs).toEqual([]); // width resolves to 0, with no height and no region: unsizable.
+      expect(run!.image!.sizePx).toEqual({ x: 64, y: 32 });
     });
 
     it('takes no bold and no italic, and keeps its own color= apart from the colour of the text around it', () => {
       const [run] = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[b][i][img=10x10 color=#ff0000]a.png[/img][/i][/b]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -845,7 +850,7 @@ describe('styledTextRuns', () => {
     // rich_text_label.cpp:1218,1233-1237
     it('takes the underline and the colour of the tags around it', () => {
       const [run] = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[u][color=#ff0000][img=10x10]a.png[/img][/color][/u]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -855,7 +860,7 @@ describe('styledTextRuns', () => {
 
     it('an image run alongside plain text keeps both, in source order', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: 'hi[img=10x10]a.png[/img]bye', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -870,8 +875,8 @@ describe('styledTextRuns', () => {
 
 describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_size, all six branches)', () => {
   /** The size `styledTextRuns` resolves for one `[img<options>]a.png` run, or null where it drops the run. */
-  function imageRunSize(options: string, naturalSize?: Vector2): Vector2 | null {
-    const n = node({}, naturalSize ? { textureSlots: { 'a.png': naturalSize } } : {});
+  function imageRunSize(options: string, naturalSize: Vector2 = { x: 64, y: 32 }): Vector2 | null {
+    const n = node({}, { textureSlots: { 'a.png': naturalSize } });
     const props = { text: `[img${options}]a.png[/img]`, bbcodeEnabled: true } as RichTextLabelProperties;
     return styledTextRuns(n, props, WHITE, 16)[0]?.image?.sizePx ?? null;
   }
@@ -893,20 +898,8 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
   });
 
   it('a region with zero area (Rect2::has_area() false) is treated as no region at all', () => {
-    expect(imageRunSize(' region=0,0,0,40')).toBeNull();
-    expect(imageRunSize('=40 region=0,0,0,40')).toBeNull();
-  });
-
-  it("null when the size depends on the texture's own natural pixel size and naturalSize is not (yet) known — neither dimension nor a usable region (:4150-4154)", () => {
-    expect(imageRunSize('')).toBeNull();
-  });
-
-  it("null for a lone width with no region and no naturalSize — the OTHER dimension needs the texture's natural size (:4126-4128)", () => {
-    expect(imageRunSize('=40')).toBeNull();
-  });
-
-  it('null for a lone height with no region and no naturalSize (:4133-4135)', () => {
-    expect(imageRunSize(' height=40')).toBeNull();
+    expect(imageRunSize(' region=0,0,0,40')).toEqual({ x: 64, y: 32 });
+    expect(imageRunSize('=40 region=0,0,0,40')).toEqual({ x: 40, y: 20 });
   });
 
   it("width + naturalSize, no region: height keeps the TEXTURE's own aspect (:4126-4128)", () => {
@@ -931,6 +924,7 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
   it('drops an image that is zero on a side (:4211-4212, ERR_FAIL_COND)', () => {
     expect(imageRunSize('', { x: 48, y: 0 })).toBeNull();
     expect(imageRunSize('=50', { x: 48, y: 0 })).toBeNull();
+    expect(imageRunSize('=50x50', { x: 48, y: 0 })).toBeNull();
   });
 
   it("neither dimension nor a region, naturalSize known: the texture's own size verbatim (:4150-4154, p_image->get_size())", () => {
@@ -942,25 +936,19 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
   });
 });
 
-describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_size)', () => {
-  it('requests an [img] with no width/height/region — every _get_image_size branch touching naturalSize', () => {
+describe('richTextLabelTextureSlots', () => {
+  it('requests the texture of an [img]', () => {
     const n = node({ text: '[img]a.png[/img]', bbcodeEnabled: true });
     expect(richTextLabelTextureSlots(n.node)).toEqual([{ key: 'a.png', ref: 'a.png' }]);
   });
 
-  it('does not request an [img] with both width and height authored — naturalSize is never touched (:4121-4123)', () => {
-    const n = node({ text: '[img=40x20]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([]);
-  });
-
-  it('does not request an [img] with a region — the region substitutes for naturalSize on every branch', () => {
-    const n = node({ text: '[img region=0,0,80,40]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([]);
-  });
-
-  it('requests a lone width with no region — the height branch still needs naturalSize (:4126-4128)', () => {
-    const n = node({ text: '[img=40]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([{ key: 'a.png', ref: 'a.png' }]);
+  // rich_text_label.cpp:4210
+  it('requests an [img] that authors its size or a region, since it draws only with a texture', () => {
+    const n = node({ text: '[img=40x20]a.png[/img][img region=0,0,80,40]b.png[/img]', bbcodeEnabled: true });
+    expect(richTextLabelTextureSlots(n.node)).toEqual([
+      { key: 'a.png', ref: 'a.png' },
+      { key: 'b.png', ref: 'b.png' },
+    ]);
   });
 
   it('dedupes repeated refs to one request', () => {
@@ -1704,7 +1692,7 @@ describe('RichTextLabel paragraph alignment', () => {
     function alignmentOf(text: string, horizontalAlignment: number | undefined): number {
       const props = { text, bbcodeEnabled: true, horizontalAlignment } as RichTextLabelProperties;
       // A nested paragraph tag ends the line its outer tag opened, so the text is the last run.
-      return styledTextRuns(node({}), props, WHITE, 16).at(-1)!.alignment;
+      return styledTextRuns(node({}, LOADED_IMAGE), props, WHITE, 16).at(-1)!.alignment;
     }
 
     it('falls back to the node property when no paragraph tag is open', () => {
@@ -1728,6 +1716,12 @@ describe('RichTextLabel paragraph alignment', () => {
       expect(alignmentOf('[b][center]x\ny[/center][/b]', 2)).toBe(1);
       expect(alignmentOf('[b][right][img=8x8]a.png[/img][/right][/b]', 0)).toBe(0);
       expect(alignmentOf('[b][hr align=right][/b]', 0)).toBe(0);
+    });
+
+    it('takes the property when an image without a texture stands between the paragraph tag and the text', () => {
+      expect(alignmentOf('[b][center][img]gone.png[/img]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center][img=40x40]gone.png[/img]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center][img][/img]x[/center][/b]', 2)).toBe(2);
     });
 
     it('ignores a styling tag — only the four push_paragraph tags carry an alignment', () => {
@@ -2928,7 +2922,7 @@ describe('richTextLabelUnderlineAlpha', () => {
 
 describe('runsReadBoxWidth', () => {
   const runsOf = (text: string) =>
-    styledTextRuns(node({}), parsedProps({ text, bbcodeEnabled: true }), WHITE, 18, 200);
+    styledTextRuns(node({}, LOADED_IMAGE), parsedProps({ text, bbcodeEnabled: true }), WHITE, 18, 200);
 
   it('is true for an [img] sized in percent of the box', () => {
     expect(runsReadBoxWidth(runsOf('[img=50%x25%]a.png[/img]'))).toBe(true);

@@ -545,11 +545,16 @@ describe('<RichTextLabel> — [img]', () => {
     return tex;
   }
 
+  /** What the solve tree gives a label once the image at `path` has loaded at this size. */
+  function imageSlot(width: number, height: number, path = IMG): Partial<SolveNode> {
+    return { textureSlots: { [path]: { x: width, y: height } } };
+  }
+
   async function renderImage(
     text: string,
     textureSize: [number, number],
     rect: Rect2 = { x: 0, y: 0, w: 300, h: 200 },
-    overrides: Partial<SolveNode> = {}
+    overrides: Partial<SolveNode> = imageSlot(...textureSize)
   ) {
     const fake = createFakeResourceLoader();
     fake.textures.seed(IMG, fakeTexture(...textureSize));
@@ -584,14 +589,12 @@ describe('<RichTextLabel> — [img]', () => {
   }
 
   it('draws no quad for an unauthored (natural-size) [img] when the SOLVE has not carried its size onto textureSlots yet', async () => {
-    const renderer = await renderImage(`[img]${IMG}[/img]`, [64, 64]);
+    const renderer = await renderImage(`[img]${IMG}[/img]`, [64, 64], undefined, {});
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
   });
 
   it("draws an unauthored (natural-size) [img] at the texture's own size, once buildSolveTree.ts carries it on textureSlots", async () => {
-    const renderer = await renderImage(`[img]${IMG}[/img]`, [64, 64], undefined, {
-      textureSlots: { [IMG]: { x: 64, y: 64 } },
-    });
+    const renderer = await renderImage(`[img]${IMG}[/img]`, [64, 64]);
     const mesh = imageMeshOf(renderer);
     const geometry = mesh.geometry as THREE.PlaneGeometry;
     expect(geometry.parameters.width).toBe(64);
@@ -631,7 +634,7 @@ describe('<RichTextLabel> — [img]', () => {
         <ResourceLoaderProvider loader={fake.loader}>
           <RichTextLabel
             {...painterEnv()}
-            solveNode={solveNode('RTL', { text, bbcodeEnabled: true })}
+            solveNode={solveNode('RTL', { text, bbcodeEnabled: true }, imageSlot(128, 48, path))}
             rect={{ x: 0, y: 0, w: 300, h: 200 }}
             renderOrder={5}
           />
@@ -659,10 +662,11 @@ describe('<RichTextLabel> — [img]', () => {
       <ResourceLoaderProvider loader={fake.loader}>
         <RichTextLabel
           {...painterEnv()}
-          solveNode={solveNode('RTL', {
-            text: `[img width=40 height=20 pad=true${region}]${IMG}[/img]`,
-            bbcodeEnabled: true,
-          })}
+          solveNode={solveNode(
+            'RTL',
+            { text: `[img width=40 height=20 pad=true${region}]${IMG}[/img]`, bbcodeEnabled: true },
+            imageSlot(64, 32)
+          )}
           rect={{ x: 0, y: 0, w: 300, h: 200 }}
           renderOrder={5}
         />
@@ -700,7 +704,11 @@ describe('<RichTextLabel> — [img]', () => {
           <SceneResourcesProvider internalResources={[]} externalResources={[]}>
             <RichTextLabel
               {...painterEnv()}
-              solveNode={solveNode('RTL', { text: TEXT, bbcodeEnabled: true, ...properties })}
+              solveNode={solveNode(
+                'RTL',
+                { text: TEXT, bbcodeEnabled: true, ...properties },
+                imageSlot(64, 64)
+              )}
               rect={{ x: 0, y: 0, w: 300, h: 200 }}
               renderOrder={5}
             />
@@ -740,7 +748,11 @@ describe('<RichTextLabel> — [img]', () => {
         <SceneResourcesProvider internalResources={[]} externalResources={[]}>
           <RichTextLabel
             {...painterEnv()}
-            solveNode={solveNode('RTL', { text: `[img=10x10]${IMG}[/img]`, bbcodeEnabled: true })}
+            solveNode={solveNode(
+              'RTL',
+              { text: `[img=10x10]${IMG}[/img]`, bbcodeEnabled: true },
+              imageSlot(10, 10)
+            )}
             rect={{ x: 0, y: 0, w: 300, h: 200 }}
             renderOrder={5}
           />
@@ -759,10 +771,11 @@ describe('<RichTextLabel> — [img]', () => {
           <RichTextLabel
             {...painterEnv()}
             tint={painterTint({ r: 0.5, g: 0.5, b: 0.5, a: 1 })}
-            solveNode={solveNode('RTL', {
-              text: `[img=10x10 color=#e0a030]${IMG}[/img]`,
-              bbcodeEnabled: true,
-            })}
+            solveNode={solveNode(
+              'RTL',
+              { text: `[img=10x10 color=#e0a030]${IMG}[/img]`, bbcodeEnabled: true },
+              imageSlot(10, 10)
+            )}
             rect={{ x: 0, y: 0, w: 300, h: 200 }}
             renderOrder={5}
           />

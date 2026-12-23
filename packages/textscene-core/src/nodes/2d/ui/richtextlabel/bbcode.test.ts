@@ -490,6 +490,40 @@ describe('parseBBCodeRuns start tags of a paragraph', () => {
   });
 });
 
+// rich_text_label.cpp:6034,6143-6146
+describe('parseBBCodeRuns with an image that has no texture', () => {
+  const runsOf = (source: string, hasTexture = (_path: string) => false) =>
+    parseBBCodeRuns(source, hasTexture).map(({ text, startTags }) => [
+      text,
+      startTags?.map((tag) => tag.name),
+    ]);
+
+  it('adds no run and keeps the text on both sides together', () => {
+    expect(runsOf('x[img=40x40]gone.png[/img]y')).toEqual([['xy', undefined]]);
+  });
+
+  it('leaves the first item of the line to the tag before the image', () => {
+    expect(runsOf('[b][center][img]gone.png[/img]x[/center][/b]')).toEqual([['x', ['b']]]);
+    expect(runsOf('[b][center][img=40x40]gone.png[/img]x[/center][/b]')).toEqual([['x', ['b']]]);
+  });
+
+  it('leaves the line empty, so a paragraph tag after it opens the same line', () => {
+    expect(runsOf('[img]gone.png[/img][center]x[/center]')).toEqual([['x', undefined]]);
+    expect(runsOf('a\n[img][/img][center]x[/center]')).toEqual([
+      ['a\n', undefined],
+      ['x', undefined],
+    ]);
+  });
+
+  it('asks for each path on its own', () => {
+    const isLoaded = (path: string) => path === 'here.png';
+    expect(runsOf('[b][center][img]gone.png[/img][img]here.png[/img]x[/center][/b]', isLoaded)).toEqual([
+      [RICH_TEXT_LABEL_OBJECT_CHAR, ['b']],
+      ['x', undefined],
+    ]);
+  });
+});
+
 // `push_paragraph`'s new line is a `Line`, not an `ITEM_NEWLINE`, so Godot counts no character for it
 // (`rich_text_label.cpp:4097-4103,4089-4091`), unlike a newline in the text.
 describe('parseBBCodeRuns implicit breaks', () => {

@@ -114,62 +114,45 @@ export function richTextLabelTextTheme(n: SolveNode, props: RichTextLabelPropert
 
 // ── [img]: its size, and its width through the shared shaper ──
 
-/**
- * `RichTextLabel::_get_image_size` (`rich_text_label.cpp:4120-4155`). Three
- * branches read the texture's natural size, `SolveNode.textureSlots[path]`.
- * `null` means it cannot be sized yet, and the caller drops the run rather
- * than reserve a wrong box.
- */
+/** Whether a texture of this size gives an image. A texture that still loads has none, like a missing one. */
+// rich_text_label.cpp:4210-4212
+function givesImage(textureSize: Vector2 | null | undefined): textureSize is Vector2 {
+  return !!textureSize && textureSize.x !== 0 && textureSize.y !== 0;
+}
+
+// rich_text_label.cpp:4120-4155
 function imageSizePx(
   widthPx: number,
   heightPx: number,
   region: ParsedImageRegion | undefined,
-  naturalSize?: Vector2 | null
-): Vector2 | null {
+  image: Vector2
+): Vector2 {
   const hasRegion = region !== undefined && region.w > 0 && region.h > 0; // Rect2::has_area().
-  // `add_image` refuses an image that is zero on a side (:4211-4212).
-  const image = naturalSize && naturalSize.x !== 0 && naturalSize.y !== 0 ? naturalSize : null;
   if (widthPx > 0) {
     if (heightPx > 0) return { x: widthPx, y: heightPx };
     if (hasRegion) return { x: widthPx, y: (region!.h * widthPx) / region!.w };
     // The texture's own aspect is integer arithmetic, a region's is not (:4131-4133,4142-4144).
-    if (image) return { x: widthPx, y: Math.trunc((image.y * widthPx) / image.x) };
-    return null;
+    return { x: widthPx, y: Math.trunc((image.y * widthPx) / image.x) };
   }
   if (heightPx > 0) {
     if (hasRegion) return { x: (region!.w * heightPx) / region!.h, y: heightPx };
-    if (image) return { x: Math.trunc((image.x * heightPx) / image.y), y: heightPx };
-    return null;
+    return { x: Math.trunc((image.x * heightPx) / image.y), y: heightPx };
   }
   if (hasRegion) return { x: region!.w, y: region!.h };
   return image;
 }
 
-/**
- * Whether `_get_image_size` reads `p_image->get_width()`/`get_height()`: never
- * with a `region=`, and never with both dimensions authored. A percent
- * dimension counts as authored.
- */
-function imageNeedsNaturalSize(tag: ParsedImgTag): boolean {
-  const hasRegion = tag.region !== undefined && tag.region.w > 0 && tag.region.h > 0;
-  if (hasRegion) return false;
-  return !(tag.width > 0 && tag.height > 0);
-}
-
-/**
- * The `[img]` refs whose natural size this node's BBCode needs, keyed by the
- * raw ref that `styledTextRuns` reads back.
- */
+/** The texture of each `[img]`, keyed by the raw ref that `styledTextRuns` reads back. */
 export const richTextLabelTextureSlots: TextureSlotsFn = (node: TscnNode) => {
   const props = node.properties as RichTextLabelProperties;
   if (!props.bbcodeEnabled || !props.text) return [];
   const seen = new Set<string>();
   const requests: TextureSlotRequest[] = [];
   for (const run of parseBBCodeRuns(props.text)) {
-    const tag = run.image;
-    if (!tag || !tag.path || seen.has(tag.path) || !imageNeedsNaturalSize(tag)) continue;
-    seen.add(tag.path);
-    requests.push({ key: tag.path, ref: tag.path });
+    const path = run.image?.path;
+    if (!path || seen.has(path)) continue;
+    seen.add(path);
+    requests.push({ key: path, ref: path });
   }
   return requests;
 };
@@ -206,7 +189,7 @@ function resolveRule(
     resolveImageDimension(rule.height, rule.heightInPercent, boxWidthPx),
     undefined,
     RULE_TEXTURE_SIZE_PX
-  )!;
+  );
   const spec: ParsedImgTag = {
     path: '',
     width: rule.width,
@@ -265,11 +248,7 @@ function imageBaselineOffsetPx(
   return y;
 }
 
-/**
- * An `[img]`'s resolved draw box. `sizePx` is never `null`: `styledTextRuns`
- * drops an image `imageSizePx` cannot size, as Godot does when
- * `ResourceLoader::load` fails.
- */
+/** The box an `[img]` or an `[hr]` draws in. */
 interface ResolvedImageRun {
   spec: ParsedImgTag;
   sizePx: Vector2;
@@ -440,16 +419,14 @@ function resolveRunFontSizePx(
   return resolved;
 }
 
-/** An `[img]` run's resolved size and spec, or `undefined` while its texture cannot size it. */
 function resolveImage(
   spec: ParsedImgTag,
-  n: SolveNode,
+  textureSize: Vector2,
   boxWidthPx: number | undefined
-): ResolvedImageRun | undefined {
+): ResolvedImageRun {
   const widthPx = resolveImageDimension(spec.width, spec.widthInPercent, boxWidthPx);
   const heightPx = resolveImageDimension(spec.height, spec.heightInPercent, boxWidthPx);
-  const sizePx = imageSizePx(widthPx, heightPx, spec.region, n.textureSlots[spec.path]);
-  return sizePx ? { spec, sizePx } : undefined;
+  return { spec, sizePx: imageSizePx(widthPx, heightPx, spec.region, textureSize) };
 }
 
 /**
@@ -491,7 +468,7 @@ export function styledTextRuns(
   const fontSizePxOf = (bold: boolean, italic: boolean): number =>
     resolveRunFontSizePx(bold, italic, props, normalFontSizePx, n, runFontSizeCache);
   const styled: StyledTextRun[] = [];
-  for (const run of parseBBCodeRuns(raw)) {
+  for (const run of parseBBCodeRuns(raw, (path) => givesImage(n.textureSlots[path]))) {
     const lineTags = run.startTags ?? run.tags;
     const listing = runListing({
       tags: run.tags,
@@ -512,10 +489,8 @@ export function styledTextRuns(
     };
     const image = run.rule
       ? resolveRule(run.rule, boxWidthPx, defaultColor)
-      : run.image && resolveImage(run.image, n, boxWidthPx);
-    if (run.rule || run.image) {
-      // An image that cannot be sized yet is dropped, as a failed load is in Godot.
-      if (!image) continue;
+      : run.image && resolveImage(run.image, n.textureSlots[run.image.path]!, boxWidthPx);
+    if (image) {
       styled.push({
         text: run.text,
         bold: false,

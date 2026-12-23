@@ -31,6 +31,10 @@ and each alignment tag, takes the node's flags and stops. A tab that no stop ali
 A line takes its alignment, direction, flags and stops from the paragraph tags around its first item
 (`:476,587,598-599,756`). So `[b][center]x[/center][/b]` stays at the left, because `[b]` is that item.
 
+An `[img]` with an empty path, a file that does not load or a texture that is zero on a side adds no item
+(`:4210-4212,6034-6035`). It takes no space, whatever size it authors, and the next tag or character can be the first
+item of the line. The previewer lays a label out the same way while an image still loads.
+
 `[hr]` draws the theme's 2 x 2 white `horizontal_rule` icon (`add_hr`, `:4159-4199`), at `width` (90 percent),
 `height` (2 px), `color` and `align`. A percent size truncates to whole pixels (`rich_text_label.h:741`). The text after the tag
 shares the rule's line. A line with no text, object or list item has no height, but it still counts as a line.
