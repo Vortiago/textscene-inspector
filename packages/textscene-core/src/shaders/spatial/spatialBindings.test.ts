@@ -859,12 +859,12 @@ describe('the directional soft shadow specialisation', () => {
     );
   });
 
-  it('names a refused render with no fields as an object with none (edge case)', () => {
+  it('names a refused render with no enumerable fields as an object with none (edge case)', () => {
     const spatial = transpileSpatial(UNSHADED);
 
     // @ts-expect-error a render states its directional soft shadows, lights and reflection probes
     expect(() => specialiseSpatial(spatial, {})).toThrow(
-      'expected a render with drawsDirectionalSoftShadows, got an object with no fields'
+      'expected a render with drawsDirectionalSoftShadows, got an object with no enumerable fields'
     );
   });
 });
