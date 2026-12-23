@@ -9,6 +9,38 @@ const PAGE_FRAMES_EACH_WAY = 12;
 
 const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
 
+/** The events a page gets from each of the first `stepCount` steps of a gesture, one list a step. */
+async function eventsByStep(name, stepCount) {
+  let events = [];
+  let nextStep;
+  const dispatchEvent = (event) => events.push(event);
+  const target = {
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
+    dispatchEvent,
+  };
+  class StubEvent {
+    constructor(type, init) {
+      Object.assign(this, init, { type });
+    }
+  }
+  vi.stubGlobal('document', { querySelector: () => target });
+  vi.stubGlobal('window', { dispatchEvent });
+  vi.stubGlobal('requestAnimationFrame', (step) => (nextStep = step));
+  vi.stubGlobal('PointerEvent', StubEvent);
+  vi.stubGlobal('KeyboardEvent', StubEvent);
+  try {
+    await startCameraGesture({ evaluate: (run, args) => run(args) }, name);
+    return Array.from({ length: stepCount }, () => {
+      events = [];
+      nextStep();
+      return events;
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
 describe('CAMERA_GESTURES', () => {
   // A 2D view left unchanged skips work, such as its shadow atlas, so a there and back measures less.
   it.each(STAGE_GESTURES)('holds the 2D %s one way for longer than a worker frame', (name, gesture) => {
@@ -35,29 +67,18 @@ describe('startCameraGesture', () => {
   });
 
   it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
-    const moves = [];
-    const frames = [];
-    const target = {
-      closest: () => null,
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
-      dispatchEvent: (event) => event.type === 'pointermove' && moves.push(event.movementX),
-    };
-    vi.stubGlobal('document', { querySelector: () => target });
-    vi.stubGlobal('requestAnimationFrame', (step) => frames.push(step));
-    vi.stubGlobal(
-      'PointerEvent',
-      class {
-        constructor(type, init) {
-          Object.assign(this, init, { type });
-        }
+    const moves = (await eventsByStep('pan-2d', 4)).flat().filter(({ type }) => type === 'pointermove');
+    expect(new Set(moves.map(({ movementX }) => movementX)).size).toBe(1);
+  });
+
+  it('holds both flight keys after each freelook step, so a frame of any length flies nowhere', async () => {
+    const held = new Set();
+    for (const events of await eventsByStep('freelook-3d', 4)) {
+      for (const { type, code } of events) {
+        if (type === 'keydown') held.add(code);
+        if (type === 'keyup') held.delete(code);
       }
-    );
-    try {
-      await startCameraGesture({ evaluate: (run, args) => run(args) }, 'pan-2d');
-      for (let frame = 0; frame < 4; frame++) frames.shift()();
-      expect(new Set(moves).size).toBe(1);
-    } finally {
-      vi.unstubAllGlobals();
+      expect([...held].sort()).toEqual(['KeyS', 'KeyW']);
     }
   });
 

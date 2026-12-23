@@ -23,6 +23,8 @@ starts after the opening capture, before the warmup, and sends input each animat
 The heap sample includes the input events. The opening hash checks the initial view only.
 The report records the gesture name, target, step and inputs so `perf:compare` can reject a
 different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
+`freelook-3d` holds opposite flight keys, so the view turns in place at any frame rate. Its sample
+holds no camera travel.
 
 To measure a view whose shaders and particle emitters step, add `--play-shaders`. The recorder turns
 Display > Play shaders on after the opening capture, so `TIME` moves through the warmup and the sample.
