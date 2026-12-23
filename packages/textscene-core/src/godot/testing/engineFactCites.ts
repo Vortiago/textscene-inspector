@@ -10,7 +10,6 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
     'the cite is ThorVG, which Godot only links',
   'nodes/2d/ui/colorpicker/shapes/hsvWheel.ts:WHEEL_FRAGMENT': 'shader code the renderer runs, not a value',
-  'nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts:OK_COLOR_GLSL': 'shader code the renderer runs, not a value',
   'nodes/2d/ui/colorpicker/shapes/okHlRectangle.ts:OK_HL_RECTANGLE_FRAGMENT':
     'shader code the renderer runs, not a value',
   'nodes/2d/ui/colorpicker/shapes/okHsRectangle.ts:OK_HS_RECTANGLE_FRAGMENT':

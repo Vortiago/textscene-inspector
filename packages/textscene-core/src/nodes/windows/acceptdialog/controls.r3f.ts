@@ -16,13 +16,11 @@ import {
 } from './dialogLayout';
 import { dialogInternalControls } from './dialogParts';
 
-/** `dialogs.cpp:339-340,489` */
-const DIALOG_BUTTON_TYPES = ['Button'];
-
 /** Each registry matches one type name exactly. A dialog whose body builds more types lists `Button` too. */
 export function registerDialogControls(
   typeName: string,
-  builtIconTypes: readonly string[] = DIALOG_BUTTON_TYPES
+  // dialogs.cpp:339-340,489
+  builtIconTypes: readonly string[] = ['Button']
 ): void {
   registerInternalControls(typeName, dialogInternalControls, dialogInternalLayout, { builtIconTypes });
   registerWindowControls({
