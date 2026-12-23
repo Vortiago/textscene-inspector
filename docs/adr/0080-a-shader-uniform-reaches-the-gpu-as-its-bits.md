@@ -21,5 +21,5 @@ three r187 copies the uniforms of a node material into a uniform buffer through 
 
 - A shader reads the same bits Godot writes, a NaN payload and a `uint` above 2^24 included.
 - Each uniform costs a 16-byte slot per column and a conversion per read.
-- The decision depends on how three copies a uniform buffer. The uniform probes of `pnpm test:shaders:gpu`, which CI runs on every pull request, fail when that copy changes: the int, uint and bool probes and the NaN array probe read wrong bits.
+- The decision depends on how three copies a uniform buffer. The uniform probes of `pnpm test:shaders:gpu`, which CI runs on every pull request that changes code, fail when that copy changes: the int, uint and bool probes and the NaN array probe read wrong bits.
 - WebGPU copies uniform buffers another way and is untested (#1788).
