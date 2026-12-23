@@ -7,7 +7,9 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
-const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
+const ONE_WAY_GESTURES = Object.entries(CAMERA_GESTURES).filter(
+  ([name, { target }]) => target === 'stage' || name === 'freelook-3d'
+);
 
 /** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
 async function gestureEvents(name, stepCount) {
@@ -28,6 +30,7 @@ async function gestureEvents(name, stepCount) {
   vi.stubGlobal('window', { dispatchEvent });
   vi.stubGlobal('requestAnimationFrame', (step) => (nextStep = step));
   vi.stubGlobal('PointerEvent', StubEvent);
+  vi.stubGlobal('WheelEvent', StubEvent);
   vi.stubGlobal('KeyboardEvent', StubEvent);
   try {
     await startCameraGesture({ evaluate: (run, args) => run(args) }, name);
@@ -39,8 +42,8 @@ async function gestureEvents(name, stepCount) {
 }
 
 describe('CAMERA_GESTURES', () => {
-  // A 2D view left unchanged skips work, such as its shadow atlas, so a there and back measures less.
-  it.each(STAGE_GESTURES)('holds the 2D %s one way for longer than a worker frame', (name, gesture) => {
+  // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
+  it.each(ONE_WAY_GESTURES)('holds %s one way for longer than a worker frame', (name, gesture) => {
     const holdsOneWay = gesture.drifts === true || gesture.stepsEachWay >= PAGE_FRAMES_EACH_WAY;
     expect(holdsOneWay, name).toBe(true);
   });

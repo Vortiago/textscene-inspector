@@ -3,7 +3,7 @@
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
 /** Pixels: a drift of 180 s at 120 frames a second stays under a third of a pixel. */
-const PAN_DRIFT_STEP = 1 / 65536;
+const POINTER_DRIFT_STEP = 1 / 65536;
 /** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
 const ZOOM_DRIFT_STEP = 1 / 4_194_304;
 
@@ -14,7 +14,7 @@ const CROSSING_STEPS_EACH_WAY = 12;
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
   // One way: a worker draws once in several page frames, and there and back would leave its view unchanged.
-  'pan-2d': { target: 'stage', step: PAN_DRIFT_STEP, button: 0, moves: true, drifts: true },
+  'pan-2d': { target: 'stage', step: POINTER_DRIFT_STEP, button: 0, moves: true, drifts: true },
   // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
@@ -30,10 +30,11 @@ export const CAMERA_GESTURES = {
   // One flight key alone moves the view by the worker's frame time, so it holds two opposite ones.
   'freelook-3d': {
     target: 'canvas',
-    step: 1,
+    step: POINTER_DRIFT_STEP,
     button: 2,
     moves: true,
-    // S first: a worker frame between the two presses backs away, where fewer shadows draw.
+    drifts: true,
+    // S first: a worker frame between the two presses backs away, which adds no shadow draw in depth-fog.
     heldKeys: ['KeyS', 'KeyW'],
   },
 };
