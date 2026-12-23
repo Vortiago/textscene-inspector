@@ -141,7 +141,7 @@ export function fontFaceSpacing(font: FontResource | null | undefined): FaceSpac
   return font?.kind === 'file' ? spacingIn(font.properties, 'cache/0/') : NO_FACE_SPACING;
 }
 
-/** `Font::get_spacing`: none for a FontFile, whatever its face draws (`font.h:144`, `font.cpp:3104,3643`). */
+/** `Font::get_spacing` (font.h:144, font.cpp:3104,3643) */
 export function fontReportedSpacing(font: FontResource | null | undefined): FontSpacing {
   const variation = drawnVariation(font);
   return variation ? spacingIn(variation.properties, '').spacing : NO_SPACING;

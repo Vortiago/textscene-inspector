@@ -43,7 +43,7 @@ export const MAX_RASTER_WIDTH_PX = 2048;
 /** Halves to whole texels to mip level 6. */
 const MIP_BLOCK_PX = 64;
 
-/** The block a raster starts at and measures: a font page is a power of two (`text_server_adv.cpp:873`). */
+/** text_server_adv.cpp:873 */
 export function rasterBlockPx(mipmapped: boolean): number {
   return mipmapped ? MIP_BLOCK_PX : 1;
 }
@@ -51,7 +51,7 @@ export function rasterBlockPx(mipmapped: boolean): number {
 /** A pen box counts up to this width: ink has a reach of its own, and a tab or font spacing holds none. */
 const WIDEST_PEN_BOX_PX = MAX_RASTER_WIDTH_PX / 2;
 
-/** The px of the whole blocks that hold `cssPx`, one texel per font pixel (`label_3d.cpp:345-350`). */
+/** label_3d.cpp:345-350 */
 function wholeRasterPx(cssPx: number, blockPx: number): number {
   return Math.max(1, Math.ceil(cssPx / blockPx)) * blockPx;
 }

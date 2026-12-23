@@ -25,14 +25,15 @@ interface WhitespaceRow {
   walkedGlyphCount: number;
 }
 
-/** A tab is whitespace too, and takes that icon without `draw_tabs` (text_server_adv.cpp:6371-6378). */
+/** text_server_adv.cpp:6371-6378 */
 function iconNameOf(char: string, { drawTabs, drawSpaces }: WhitespaceDraws): WhitespaceIconName | null {
   if (drawTabs && isTabChar(char)) return 'tab';
   return drawSpaces && isWhitespace(char) ? 'space' : null;
 }
 
-/** text_edit.cpp:1631,1713-1718: two `int` steps, so a half pixel above the baseline goes down. */
+/** text_edit.cpp:1631,1713-1718 */
 function iconTopPx({ line, textTopPx }: WhitespaceRow, heightPx: number): number {
+  // Truncated apart from the baseline: one truncation of the sum would move a half pixel up.
   const fromBaselinePx = Math.trunc((shapedLineHeightPx(line) - heightPx) / 2 - line.ascentPx);
   return textEditRowBaselinePx(textTopPx, line.ascentPx) + fromBaselinePx - textTopPx;
 }

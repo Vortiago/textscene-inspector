@@ -46,7 +46,7 @@ export type TextMeshFace = FontMetrics & { readonly outlines: SfntOutlines };
 /** The faces of a TextMesh's **Fallback chain**, in the order the shaper tries them. */
 export type TextMeshChain = readonly [TextMeshFace, ...TextMeshFace[]];
 
-/** Whether the shaper gives `glyph` index 0, which adds no vertex (`primitive_meshes.cpp:3363`). */
+/** primitive_meshes.cpp:3363 */
 function hasGlyphIndexZero({ char, controlCodepoint }: GlyphPlacement): boolean {
   const codepoint = char.codePointAt(0)!;
   return controlCodepoint === undefined && (isControlChar(codepoint) || isForcedZeroWidth(codepoint, false));

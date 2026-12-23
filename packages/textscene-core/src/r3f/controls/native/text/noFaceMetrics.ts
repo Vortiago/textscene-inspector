@@ -23,7 +23,7 @@ const NO_GLYPHS: BitmapFont = {
   scaleMode: FixedSizeScaleMode.FIXED_SIZE_SCALE_INTEGER_ONLY,
 };
 
-/** A font file with no bytes has a RID, so breaks, tabs and controls shape (`text_server_adv.cpp:7116`). */
+/** The face of a font file with no bytes: its RID still shapes a break, a tab and a control. */
 export const EMPTY_FACE_METRICS: BitmapFontMetrics = {
   ...createBitmapFontMetrics(NO_GLYPHS),
   // At least 1 px, where a BMFont's integer scale rounds to 0.

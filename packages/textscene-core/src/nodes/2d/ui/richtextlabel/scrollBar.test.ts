@@ -21,7 +21,7 @@ const FONT_SIZE_PX = 16;
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 const BAR = defaultScrollBarBoxes(1).vertical;
 
-/** The default theme's separations (`default_theme.cpp:1217-1218`). */
+/** default_theme.cpp:1217-1218 */
 const NO_SEPARATIONS = { lineSeparationPx: 0, paragraphSeparationPx: 0 };
 
 /** Shapes `text` at the width the scrollbar logic asks for, as the painter does. */
@@ -165,7 +165,7 @@ describe('shapeBesideScrollBar (rich_text_label.cpp:3801-3830)', () => {
   });
 });
 
-// `get_content_height` leaves out last separations that the scroll range counts (`rich_text_label.cpp:555`).
+// rich_text_label.cpp:555
 describe('shapeBesideScrollBar with separations', () => {
   const following = (separations: typeof NO_SEPARATIONS, h: number) =>
     shapeBesideScrollBar(
@@ -249,7 +249,7 @@ describe('shapeBesideScrollBar with scroll_following_visible_characters (rich_te
   });
 });
 
-// The bar reads the size of the control, not of the text rect (`rich_text_label.cpp:3805,3846,8211-8213`).
+// rich_text_label.cpp:3805,3846,8211-8213
 describe('shapeBesideScrollBar with a normal box that has margins', () => {
   /** A 160 px wide text rect 10 px in from the left and 12 px from the top. */
   const inset = (h: number, fields: Partial<LabelBox> = {}) =>

@@ -57,12 +57,12 @@ interface RichTextBox {
   rtl: boolean;
 }
 
-/** `Range` holds the page at 0 or more (`rich_text_label.cpp:3826`, `range.cpp:255`). */
+/** `Range::set_page` (range.cpp:255, rich_text_label.cpp:3826) */
 function pageHeightPx(box: RichTextBox): number {
   return Math.max(0, box.textRect.h);
 }
 
-/** At an edge of the control, not of the text rect (`rich_text_label.cpp:2370-2373,8211-8213`). */
+/** rich_text_label.cpp:2370-2373,8211-8213 */
 function scrollBarPlacement(
   box: RichTextBox,
   scrollHeightPx: number,
@@ -91,7 +91,7 @@ function scrollOffsetOf(box: RichTextBox, scrollHeightPx: number): number {
   return box.scrollFollowingVisibleCharacters ? Math.min(RANGE_DEFAULT_MAX, footPx) : 0;
 }
 
-/** `shapeAt` takes the wrap width, since a `%` image reads it too (`rich_text_label.cpp:503`). */
+/** `shapeAt` takes the wrap width, since a `%` image reads it too. */
 export function shapeBesideScrollBar(
   shapeAt: (wrapWidthPx: number) => RichTextShape,
   box: RichTextBox,
@@ -116,10 +116,10 @@ export function shapeBesideScrollBar(
   }
   const { x: barWidthPx } = scrollBarMinimumSize(true, boxes);
   const wrapWidthPx = richTextWrapWidthPx(box.textRect, barWidthPx);
-  const beside = shapeAt(wrapWidthPx);
+  const beside = shapeAt(wrapWidthPx); // rich_text_label.cpp:503
   const scrollHeightPx = richTextScrollHeightPx(beside.runs, beside.layout);
-  // A `%` image narrows beside the bar, so this can be shorter than the page (`range.cpp:192-196`).
-  const scrollOffsetPx = scrollOffsetOf(box, scrollHeightPx);
+  // A `%` image narrows beside the bar, so the text can be shorter than the page.
+  const scrollOffsetPx = scrollOffsetOf(box, scrollHeightPx); // range.cpp:192-196
   return {
     ...beside,
     wrapWidthPx,

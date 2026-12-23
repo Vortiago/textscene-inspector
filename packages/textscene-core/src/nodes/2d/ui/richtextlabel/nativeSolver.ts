@@ -321,7 +321,7 @@ function contentWidthPx(layout: TextLayoutResult): number {
   return widestPx;
 }
 
-/** `sb_min_size` plus the text (`rich_text_label.cpp:8036-8047`). */
+/** `RichTextLabel::get_minimum_size` (rich_text_label.cpp:8036-8047) */
 export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
   const boxSize = contentMarginSize(richTextLabelStyleBox(n));
   const { x, y } = richTextMinimumSize(n, ctx);
@@ -356,7 +356,7 @@ function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   // and faces do not fit `TextMeasurer`.
   if (!ctx.measureText) return { x: 0, y: 0 };
 
-  // The first pass has no `tentativeRect`, as before Godot's first resize (`rich_text_label.cpp:3873,3880`).
+  // rich_text_label.cpp:3873,3880
   const wrapWidthPx = wraps ? availableWidthPx : undefined;
   const layout = shapeRichText(runs, resolveRichTextFaces(n, richTextStylesInUse(runs)), {
     fontSizePx,
@@ -828,12 +828,12 @@ function richTextLineMetrics(
   return lineMetricsOf(runsByLine(styledRuns)(layout), styledRuns, layout);
 }
 
-/** The height the scroll range covers: the last separations always count (`rich_text_label.cpp:555,3825`). */
+/** rich_text_label.cpp:555,3825 */
 export function richTextScrollHeightPx(styledRuns: readonly StyledTextRun[], layout: RichTextLayout): number {
   return richTextLineTopsPx(richTextLineMetrics(styledRuns, layout), layout).paragraphEndsPx.at(-1)!;
 }
 
-/** The height `fit_content` and `vertical_alignment` take (`rich_text_label.cpp:2606-2612,7498-7503`). */
+/** rich_text_label.cpp:2606-2612,7498-7503 */
 export function richTextContentHeightPx(
   styledRuns: readonly StyledTextRun[],
   layout: RichTextLayout
@@ -850,13 +850,14 @@ function contentHeightPx(
   return scrollHeightPx - lineSpacingPx - paragraphSeparationPx;
 }
 
-/** An empty text still holds one line, of no height (`text_server.cpp:1203-1205`). */
+/** An empty text still holds one line, of no height. */
 function emptyTextHeightPx({ lineSeparationPx, paragraphSeparationPx }: RichTextSeparations): number {
+  // text_server.cpp:1203-1205
   const separations = { lineSpacingPx: lineSeparationPx, paragraphSeparationPx };
   return contentHeightPx(lineSeparationPx + paragraphSeparationPx, separations);
 }
 
-/** Each line's top, and each paragraph's end, where the next one starts (`rich_text_label.h:195-197`). */
+/** `Line::get_height` (rich_text_label.h:195-197) */
 function richTextLineTopsPx(
   lines: readonly Pick<RichTextLineMetrics, 'ascentPx' | 'descentPx'>[],
   layout: RichTextLayout
@@ -872,8 +873,9 @@ function richTextLineTopsPx(
       paragraphEndPx += layout.paragraphSeparationPx;
     }
     topsPx.push(lineTopPx);
-    // A line steps by its bare extent (`rich_text_label.cpp:970`), and `TextParagraph::get_size` ceils each.
+    // rich_text_label.cpp:970
     lineTopPx += line.ascentPx + line.descentPx + layout.lineSpacingPx;
+    // `TextParagraph::get_size` (text_paragraph.cpp:610)
     paragraphEndPx += shapedLineHeightPx(line) + layout.lineSpacingPx;
   });
   paragraphEndsPx.push(paragraphEndPx);
@@ -1041,7 +1043,7 @@ interface RichTextVerticalOffsets {
   vsepPx: number;
 }
 
-/** Floats, unlike Label's ints, and none for a text as tall as the box (`rich_text_label.cpp:2614-2637`). */
+/** Floats, unlike the ints of a Label. */
 function richTextVerticalOffsets(
   contentHeightPx: number,
   boxHeightPx: number,
@@ -1049,6 +1051,7 @@ function richTextVerticalOffsets(
   lineCount: number
 ): RichTextVerticalOffsets {
   const none = { vbeginPx: 0, vsepPx: 0 };
+  // rich_text_label.cpp:2614-2637
   if (boxHeightPx <= contentHeightPx) return none;
 
   switch (alignment ?? VerticalAlignment.VERTICAL_ALIGNMENT_TOP) {
@@ -1104,7 +1107,7 @@ function fitFilledParagraphs(
 /** Without a box, no line falls below it. */
 const NO_BOX: RichTextAlignment = { boxWidthPx: 0, boxHeightPx: Infinity };
 
-/** No paragraph above this one draws, however low its last line reaches (`rich_text_label.cpp:2006-2019`). */
+/** rich_text_label.cpp:2006-2019 */
 function firstDrawnParagraph(paragraphEndsPx: readonly number[], scrollOffsetPx: number): number {
   const paragraphsAbove = countAtOrBelow(paragraphEndsPx, Math.trunc(scrollOffsetPx) - 1);
   return Math.min(paragraphsAbove, paragraphEndsPx.length - 1);
@@ -1131,7 +1134,7 @@ function drawnLineTopsPx(
   return lines.map(({ topPx, ascentPx, descentPx }, lineIndex) => {
     if (lineIndex < firstLine) return undefined;
     const drawnTopPx = topPx + vbeginPx + (lineIndex - firstLine) * vsepPx - scrollOffsetPx;
-    // A line below the box ends its paragraph, a first line the text (`rich_text_label.cpp:973-975,2648`).
+    // rich_text_label.cpp:973-975,2648
     const isBelowBox = drawnTopPx >= boxHeightPx;
     if (startsParagraph(layout.lines, lineIndex)) {
       isTextOver ||= isBelowBox;
@@ -1139,7 +1142,7 @@ function drawnLineTopsPx(
     }
     isParagraphOver ||= isBelowBox;
     const topInControlPx = boxTopPx + drawnTopPx;
-    // Not above the text rect: a line can scroll into the top margin (`rich_text_label.cpp:978`).
+    // rich_text_label.cpp:978
     const isAboveControl = topInControlPx + ascentPx + descentPx <= 0;
     return isParagraphOver || isAboveControl ? undefined : topInControlPx;
   });
@@ -1186,8 +1189,8 @@ export function layoutRichTextRuns(
 
   const placements: RichTextRunPlacement[] = [];
   perLine.forEach((segments, lineIndex) => {
-    // Fractional: Godot floors each glyph, not the line top (`text_server_adv.cpp:4083`).
-    const lineTopPx = lineTopsPx[lineIndex];
+    // Fractional: the draw floors each glyph, not the line top.
+    const lineTopPx = lineTopsPx[lineIndex]; // text_server_adv.cpp:4083
     if (lineTopPx === undefined) return;
     const { ascentPx, descentPx, textAscentPx, textDescentPx } = lineMetrics[lineIndex]!;
     const lineWidthPx = shapedTextSizeWidthPx(layout.lines[lineIndex]?.widthPx ?? 0);

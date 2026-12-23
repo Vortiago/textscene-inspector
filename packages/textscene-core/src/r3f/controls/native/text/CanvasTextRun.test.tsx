@@ -55,7 +55,7 @@ describe('<CanvasTextRun>', () => {
     expect(max.x).toBeLessThan(20_000 + 32);
   });
 
-  // A font page halves to whole texels, as its size is a power of two (`text_server_adv.cpp:871-884`).
+  // text_server_adv.cpp:871-884
   it('holds the mip texels of one raster in each raster of a mipmapped run, down to a block of 64 px', async () => {
     const rasters = await drawnRasters('A'.repeat(1000), undefined, true);
     expect(rasters.length).toBeGreaterThan(1);

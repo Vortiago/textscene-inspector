@@ -192,7 +192,7 @@ export function shapeTextEditLines(
       fontSizePx,
       boxWidthPx: mode === AutowrapMode.AUTOWRAP_OFF ? 0 : wrapWidthPx,
       autowrapMode: mode,
-      // No BREAK_TRIM_*_EDGE_SPACES flag (text_edit.cpp:8550-8564).
+      // text_edit.cpp:8550-8564
       autowrapTrimFlags: 0,
       lineSpacingPx: 0,
       fontMetrics,
@@ -394,7 +394,7 @@ export function textEditRowTextTopPx(bandTopPx: number, rowHeightPx: number, tex
   return Math.trunc(bandTopPx + (rowHeightPx - textHeightPx) / 2);
 }
 
-/** `int ofs_y` drops the fraction of the ascent, as that of a hex-code box (`text_edit.cpp:1631`). */
+/** `int ofs_y` (text_edit.cpp:1631) */
 export function textEditRowBaselinePx(rowTopPx: number, ascentPx: number): number {
   return Math.trunc(rowTopPx + ascentPx);
 }
@@ -457,7 +457,7 @@ export function textEditFirstIndentRow(lineText: string, rowStartIndices: readon
   return firstWrap;
 }
 
-/** A drawn row's left edge, `int char_margin` (text_edit.cpp:1374,1490-1494). */
+/** `int char_margin` (text_edit.cpp:1374,1490-1494) */
 export function textEditRowOriginXPx(
   xMarginBeginPx: number,
   rectWidthPx: number,

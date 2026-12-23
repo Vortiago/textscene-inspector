@@ -206,7 +206,7 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     expect(wrapped.x).toBe(1);
   });
 
-  // Every arm adds the minimum size of the box (`rich_text_label.cpp:8037-8046`).
+  // rich_text_label.cpp:8037-8046
   describe('with a normal box that has margins', () => {
     const normal = flatStyleBox(WHITE, { contentMargin: { left: 10, top: 12, right: 14, bottom: 5 } });
     const padded = (props: Partial<RichTextLabelProperties>) => node(props, { styleBoxes: { normal } });
@@ -972,7 +972,7 @@ describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_si
 
 /** The paragraph at `FONT_SIZE`, wrapped at `boxWidthPx` (0 is unwrapped), as the solve and the painter shape it. */
 const FONT_SIZE = 16;
-/** The default theme's separations (`default_theme.cpp:1217-1218`). */
+/** default_theme.cpp:1217-1218 */
 const NO_SEPARATIONS = { lineSeparationPx: 0, paragraphSeparationPx: 0 };
 const ALL_FACES = resolveRichTextFaces(node({}), richTextStylesInUse(ALL_STYLES));
 
@@ -2250,7 +2250,7 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
   });
 });
 
-/** `line_separation` follows a line, `paragraph_separation` a paragraph (`rich_text_label.h:195-197`). */
+/** `Line::get_height` (rich_text_label.h:195-197) */
 describe('line_separation and paragraph_separation', () => {
   const OPEN = { lineSeparationPx: 8, paragraphSeparationPx: 12 };
   const TIGHT = { lineSeparationPx: -6, paragraphSeparationPx: 20 };

@@ -47,7 +47,7 @@ export interface RichTextFaces {
   readonly boldItalic: FontMetrics;
 }
 
-/** A `FontVariation` of the default theme sets no spacing, and takes none from its base (`font.cpp:3131`). */
+/** font.cpp:3131 */
 function defaultStyleFace(defaultFace: FontMetrics, variation: GlyphVariation): FontMetrics {
   const unspaced = withReportedSpacing(withSpacing(defaultFace, NO_FACE_SPACING), NO_SPACING);
   return withVariation(unspaced, variation);

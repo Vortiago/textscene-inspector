@@ -114,7 +114,7 @@ export interface TextRunProps {
    * positions. The default 0 fills.
    */
   strokeWidthPx?: number;
-  /** A run under the fill in a colour of its own, which draws no hex-code box (`label.cpp:399-403`). */
+  /** A shadow under the fill, which draws no hex-code box. */
   isTextShadow?: boolean;
   /**
    * The Godot code that draws the glyphs, `'canvasItem'` by default (`glyphDrawer.ts`). A canvas item
@@ -542,7 +542,7 @@ export function TextRunMesh({
   useViewportAnisotropy(run.heldTexture);
 
   // `draw_hex_code_box` (`text_server.cpp:771-812`) draws in its caller's colour, this run's `tint`.
-  const isFill = strokeWidthPx === 0 && !isTextShadow;
+  const isFill = strokeWidthPx === 0 && !isTextShadow; // label.cpp:399-417
   const drawsHexCodeBoxes = isFill && GLYPH_DRAWER_RULES[glyphDrawer].drawsHexCodeBoxes;
   const hexBoxRects = useMemo(
     () => (drawsHexCodeBoxes ? collectHexCodeBoxRects(layout, fontSizePx) : []),

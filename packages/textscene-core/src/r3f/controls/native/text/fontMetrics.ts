@@ -44,7 +44,7 @@ export interface FontMetrics {
   readonly descent: number;
   /** Whether the face maps `ch` to a glyph, `_font_has_char`. A face that cannot tell answers true. */
   hasGlyph(ch: string): boolean;
-  /** Whether Godot gives the font no RID, so each character draws as a box (`text_server_adv.cpp:6837`). */
+  /** text_server_adv.cpp:6837 */
   readonly isFaceless?: true;
   /**
    * The glyphs each cluster of a run draws at the default instance, as the face's `GSUB` shapes the
@@ -123,7 +123,7 @@ export interface FontMetrics {
   readonly spacing?: FontSpacing;
   /** `FontVariation.baseline_offset`: a glyph moves down this share of ascent plus descent. Absent is 0. */
   readonly baselineOffset?: number;
-  /** What `Font::get_spacing` answers, which a `FontFile` keeps at 0 (`font.h:144`). Absent is none. */
+  /** What `Font::get_spacing` answers. Absent is none. */
   readonly reportedSpacing?: FontSpacing;
   /**
    * The glyph outlines that the text of an emboldened, sheared or varied canvas face follows. Absent
@@ -719,14 +719,14 @@ export function getFontExtraAdvancePx(embolden: number, fontSizePx: number): num
   return (embolden * fontSizePx) / 64;
 }
 
-/** `get_char_size`, whole where the face has no subpixel positioning (`text_server_adv.cpp:3282-3283`). */
+/** text_server_adv.cpp:3282-3283 */
 export function getFontEmboldenedAdvancePx(metrics: FontMetrics, ch: string, fontSizePx: number): number {
   const advance =
     getFontGlyphAdvancePx(metrics, ch, fontSizePx) + getFontExtraAdvancePx(metrics.embolden ?? 0, fontSizePx);
   return fontUsesSubpixelPositioning(fontSizePx, metrics) ? advance : Math.round(advance);
 }
 
-/** A default tab stop or an indent level (`text_edit.cpp:351`, `rich_text_label.cpp:481,3434`). */
+/** text_edit.cpp:351, rich_text_label.cpp:481,3434 */
 export function getFontTabWidthPx(metrics: FontMetrics, tabSize: number, fontSizePx: number): number {
   const spaceWidthPx =
     getFontEmboldenedAdvancePx(metrics, ' ', fontSizePx) + (metrics.reportedSpacing?.space ?? 0);

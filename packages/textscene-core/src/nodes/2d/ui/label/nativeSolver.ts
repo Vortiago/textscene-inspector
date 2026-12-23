@@ -529,7 +529,7 @@ function labelTextMinimumSize(n: SolveNode, ctx: SolveContext, margin: LabelMarg
 
   const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
   if (autowrapMode !== AutowrapMode.AUTOWRAP_OFF) {
-    // The first pass has no width and shapes unwrapped, as Godot does until a resize (`label.cpp:901-905`).
+    // label.cpp:901-905
     const shapedWidthPx = ctx.tentativeRect?.(n)?.w;
     const wrapped = shapeText(text, {
       fontSizePx,

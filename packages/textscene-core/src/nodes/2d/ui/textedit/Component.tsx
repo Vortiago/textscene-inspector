@@ -364,7 +364,7 @@ export function TextEditBody({
                   props,
                   whitespaceIconSizes
                 ).map(({ name, glyphIndex, rect: iconRect }) => {
-                  // The glyph's own highlight colour tints its icon (text_edit.cpp:1674,1714).
+                  // text_edit.cpp:1674,1714
                   const iconColor = multiplyModulate(
                     childTint.own,
                     textEditGlyphColorAt(

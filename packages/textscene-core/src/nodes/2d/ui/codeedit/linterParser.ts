@@ -30,13 +30,13 @@ function lineLengthGuidelinesValidator(): PropertyValidator {
       );
     }
     if (matched.body === '') return null;
-    // The slot is a `TypedArray<int>` (code_edit.cpp:2499), so only the packed form narrows its elements.
     const bad = badIntElement(
       'line_length_guidelines',
       key,
       line,
       matched.body,
       { format: code, value: 'INVALID_LINE_LENGTH_GUIDELINES_VALUE' },
+      // code_edit.cpp:2499
       matched.flat ? 'int32' : 'int64'
     );
     return bad.error ?? bad.truncated;

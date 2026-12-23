@@ -675,19 +675,18 @@ function specialGlyph(
   if (cp === 0x200b || isTabChar(ch)) return noGlyph(ch, i);
   if (isLinebreak(cp)) return lineBreakGlyph(ch, i, style);
   if (isControlChar(cp)) {
-    // Its notdef glyph counts as valid without `preserve_control` (`text_server_adv.cpp:7116`).
+    // text_server_adv.cpp:7116
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
   if (isNonGraphicWithoutGlyph(ch, face, style.hasNonGraphic)) {
-    // Its notdef glyph counts as valid and keeps no advance (`text_server_adv.cpp:7060`, `:7106-7108`).
-    // With `preserve_control` only a break counts as valid, so it falls back to a box (`:7104`).
+    // text_server_adv.cpp:7060,7104-7108
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
   if (!lacksGlyph(face, ch, style.hasUndrawnGlyph)) return undefined;
   return fontlessGlyph(ch, i, style.sizes[i]!, preserveControl);
 }
 
-/** A character no font draws: its hex-code box, or a blank index 0 (`text_server_adv.cpp:6889-6908`). */
+/** text_server_adv.cpp:6889-6908 */
 function fontlessGlyph(ch: string, i: number, size: number, preserveControl: boolean): BreakGlyph {
   return isForcedZeroWidth(ch.codePointAt(0)!, preserveControl) ? noGlyph(ch, i) : hexCodeBox(ch, i, size);
 }
@@ -1578,7 +1577,7 @@ export function widestLineWidthPx(lines: readonly TextLineLayout[]): number {
   return lines.filter(hasFiniteWidth).reduce((max, line) => Math.max(max, line.widthPx), 0);
 }
 
-/** A tab to an infinite stop leaves a NaN width, which no comparison takes (text_server_adv.cpp:5734). */
+/** A tab to an infinite stop leaves a NaN width. */
 export function hasFiniteWidth({ widthPx }: TextLineLayout): boolean {
-  return Number.isFinite(widthPx);
+  return Number.isFinite(widthPx); // text_server_adv.cpp:5734
 }
