@@ -1,6 +1,7 @@
-; The variables: a StandardMaterial3D with every map but refraction, which moves a material to the alpha
-; pass (scene_shader_forward_clustered.h:279), under every Forward+ scene feature of Godot 4.6.3. Its program
-; passes the harness's 32 texture units, so the ball draws without SSR, as textureUnitFit.contract.test.ts checks.
+; The one variable: a lit program past the harness's 32 texture units, which draws without SSR, as
+; textureUnitFit.contract.test.ts checks. To pass the limit, the ball's StandardMaterial3D holds every map but
+; refraction under every Forward+ scene feature of Godot 4.6.3. Refraction moves a material to the alpha pass
+; (scene_shader_forward_clustered.h:279). A change to any of these maps or features moves this golden too.
 ; No other golden: none holds a program past the harness's 32 texture units.
 
 [gd_scene format=3]
