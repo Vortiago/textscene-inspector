@@ -54,7 +54,11 @@ const compatibility = (source = LIT) => transpileSpatial(source, { renderingMeth
 /** The fragment shader of `source` keyed for a render of `suns`. */
 function fragmentUnder(suns: readonly DirectionalLight[], source = LIT): string {
   const spatial = compatibility(source);
-  specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: suns });
+  specialiseSpatial(spatial, {
+    drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
+    directionalLights: suns,
+  });
   return generatedMaterialProgram(spatial.material).fragment;
 }
 
@@ -107,7 +111,7 @@ const FOG = {
   aerialPerspective: 0,
 } satisfies EnvironmentFog;
 
-const NO_SUN = { drawsDirectionalSoftShadows: false, directionalLights: [] };
+const NO_SUN = { drawsDirectionalSoftShadows: false, directionalLights: [], holdsReflectionProbes: false };
 
 describe("a gl_compatibility material's program key", () => {
   it.each([
@@ -159,6 +163,7 @@ void fragment() { ALBEDO = (wind * tint * colour).rgb; }
   );
   specialiseSpatial(spatial, {
     drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
     directionalLights: [SHADOWED_SUN, SHADOWED_SUN],
     fog: { ...FOG, mode: FogMode.DEPTH },
     sky: { radianceCube: new THREE.WebGLCubeRenderTarget(4).texture } as SceneSky,
@@ -215,7 +220,11 @@ describe("a gl_compatibility MUL material's added passes", () => {
 
   function keyedFor(suns: readonly DirectionalLight[]) {
     const spatial = compatibility(MUL);
-    specialiseSpatial(spatial, { drawsDirectionalSoftShadows: false, directionalLights: suns });
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: suns,
+    });
     return spatial;
   }
 
@@ -241,6 +250,7 @@ describe("a gl_compatibility MUL material's added passes", () => {
     const sky = { radianceCube: new THREE.WebGLCubeRenderTarget(4).texture } as SceneSky;
     specialiseSpatial(spatial, {
       drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
       directionalLights: [SHADOWED_SUN, SHADOWED_SUN],
       sky,
     });

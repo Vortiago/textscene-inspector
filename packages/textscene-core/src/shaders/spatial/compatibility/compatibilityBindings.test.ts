@@ -94,7 +94,12 @@ function written(
     fog,
   };
   // The key picks the light passes, whose program declares the shadow rows the frame fills.
-  specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows: false, directionalLights });
+  specialiseSpatial(spatial, {
+    fog,
+    drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
+    directionalLights,
+  });
   writeSpatialBindings(spatial, scene);
   const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
   const array = (name: string) => (spatial.uniforms.get(name) as { array: unknown[] }).array;
@@ -233,7 +238,12 @@ describe("a gl_compatibility program's sky radiance", () => {
     const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
     camera.position.set(0, 1, 3);
     camera.lookAt(1, 0, 0);
-    const render = { drawsDirectionalSoftShadows: false, directionalLights: [], ...(sky && { sky }) };
+    const render = {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      holdsReflectionProbes: false,
+      ...(sky && { sky }),
+    };
     specialiseSpatial(spatial, render);
     writeSpatialBindings(spatial, {
       camera,
@@ -242,6 +252,7 @@ describe("a gl_compatibility program's sky radiance", () => {
       time: 0,
       ambientLight: new THREE.Color(0.1, 0.2, 0.3),
       emissiveExposure: 1,
+      holdsReflectionProbes: false,
       directionalLights: [],
       hasEnvironment: true,
       ...(sky && { sky }),

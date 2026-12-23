@@ -3,7 +3,7 @@ import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
-import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
+import { sceneHoldsReflectionProbes, sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -14,6 +14,7 @@ import {
 import { writePosedBox } from '../../shaders/spatial/posedBox.js';
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
+import { warnOnEachFit } from './textureUnitWarning.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
 import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
@@ -166,6 +167,7 @@ interface SurfaceDrawState {
   pairedLights: PairedLights | undefined;
   drawsAreaLights: boolean;
   holdsDecals: boolean;
+  holdsReflectionProbes: boolean;
   heldLights: HeldLights | undefined;
   readonly pairedObject: DrawnObject;
 }
@@ -205,10 +207,12 @@ export function spatialSurfaceOf(
     pairedLights: undefined,
     drawsAreaLights: false,
     holdsDecals: false,
+    holdsReflectionProbes: false,
     heldLights: undefined,
     pairedObject: new DrawnObject(),
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
+  warnOnEachFit(shader, spatial);
   setRepeatMaterial(spatial.material, repeatOf(spatial));
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
@@ -249,6 +253,7 @@ function specialiseSurface(state: SurfaceDrawState): void {
     pairedLights: state.pairedLights,
     drawsAreaLights: state.drawsAreaLights,
     holdsDecals: state.holdsDecals,
+    holdsReflectionProbes: state.holdsReflectionProbes,
     heldLights: state.heldLights,
   };
   specialiseSpatial(state.spatial, render);
@@ -313,6 +318,7 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.pairedLights = pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
+  state.holdsReflectionProbes = scene.holdsReflectionProbes === true;
   state.heldLights = scene.heldLights;
   specialiseSurface(state);
 }
@@ -381,6 +387,7 @@ function sceneOf(
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
     holdsDecals: sceneHoldsDecals(scene),
+    holdsReflectionProbes: sceneHoldsReflectionProbes(scene),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,

@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import type { ShaderQuality } from './packedSpecialisation.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import {
   SCENE_BINDINGS,
   beforeEachDraw,
+  fitForward,
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
+import { EVERY_SCREEN_SPACE_EFFECT } from './sceneFeatures.testkit.js';
+import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
 import { renderInGodotRows } from '../pipeline/godotRows.js';
@@ -254,6 +257,7 @@ function written({
     fog,
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
     directionalLights,
+    holdsReflectionProbes: false,
     ...(quality && { quality }),
   });
   const value = (name: string) =>
@@ -351,7 +355,12 @@ describe('the fog bindings', () => {
   it('emits the stages again for the program of a depth fog', () => {
     const spatial = transpileSpatial(UNSHADED);
     const before = spatial.material.fragmentNode;
-    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false, directionalLights: [] });
+    specialiseSpatial(spatial, {
+      fog: DEPTH_FOG,
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
@@ -384,6 +393,134 @@ const SUN: DirectionalLight = {
   bakeMode: 1,
   volumetricFogEnergy: 3,
 };
+
+describe('the decal and probe folds', () => {
+  it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {
+    const spatial = transpileSpatial(LIT);
+    const before = spatial.material.fragmentNode;
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      holdsDecals: false,
+      holdsReflectionProbes: false,
+    });
+    expect(spatial.material.fragmentNode).toBe(before);
+  });
+});
+
+describe('fitForward', () => {
+  /** A lit spatial specialised for a render with every screen-space effect. */
+  function spatialShowingEffects() {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+      screenSpaceEffects: EVERY_SCREEN_SPACE_EFFECT,
+    });
+    return spatial;
+  }
+
+  it('answers that a program at the limit fits (edge case)', () => {
+    expect(fitForward(spatialShowingEffects(), 16, 16, () => 16)).toBe(true);
+  });
+
+  it('answers that a program past the limit fits once it drops a feature', () => {
+    expect(fitForward(spatialShowingEffects(), 17, 16, () => 16)).toBe(true);
+  });
+
+  it('specialises a program past the limit again', () => {
+    const spatial = spatialShowingEffects();
+    const before = spatial.material.fragmentNode;
+
+    fitForward(spatial, 17, 16, () => 16);
+
+    expect(spatial.material.fragmentNode).not.toBe(before);
+  });
+
+  it('drops the first scene feature from a program one sampler past the limit', () => {
+    const spatial = spatialShowingEffects();
+
+    fitForward(spatial, 17, 16, () => 16);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('drops again while the program it builds again stays past the limit', () => {
+    const rebuild = vi.fn().mockReturnValueOnce(17).mockReturnValueOnce(16);
+    const spatial = spatialShowingEffects();
+
+    fitForward(spatial, 18, 16, rebuild);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR', 'SSIL']);
+  });
+
+  it('answers that no program fits when every drop stays past the limit', () => {
+    expect(fitForward(spatialShowingEffects(), 30, 16, () => 30)).toBe(false);
+  });
+
+  it('keeps what an earlier fit dropped when a later fit finds no program that fits', () => {
+    const spatial = spatialShowingEffects();
+    fitForward(spatial, 17, 16, () => 16);
+
+    fitForward(spatial, 30, 16, () => 30);
+
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+  });
+
+  it('specialises a program for its features again when no program the fit builds fits', () => {
+    const spatial = spatialShowingEffects();
+    const specialised = () => [...spatial.specialisations].map(([name, { value }]) => [name, value]);
+    const before = specialised();
+
+    fitForward(spatial, 30, 16, () => 30);
+
+    expect(specialised()).toEqual(before);
+  });
+
+  it('builds the program for its features again when no program the fit builds fits', () => {
+    const spatial = spatialShowingEffects();
+    const specialised = () => [...spatial.specialisations].map(([name, { value }]) => [name, value]);
+    const before = specialised();
+    const builtFor: ReturnType<typeof specialised>[] = [];
+
+    fitForward(spatial, 30, 16, () => {
+      builtFor.push(specialised());
+      return 30;
+    });
+
+    expect(builtFor.at(-1)).toEqual(before);
+  });
+
+  it('builds nothing again when its fit drops nothing (edge case)', () => {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
+    const rebuild = vi.fn(() => 17);
+
+    fitForward(spatial, 17, 16, rebuild);
+
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+
+  it('refuses a spatial with no render yet', () => {
+    expect(fitForward(transpileSpatial(LIT), 17, 16, () => 16)).toBe(false);
+  });
+
+  it('refuses a render that shows no scene feature (edge case)', () => {
+    const spatial = transpileSpatial(LIT);
+    specialiseSpatial(spatial, {
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      directionalLights: [],
+    });
+
+    expect(fitForward(spatial, 17, 16, () => 16)).toBe(false);
+  });
+});
 
 describe('the directional light bindings', () => {
   it('counts the lights that light surfaces', () => {
@@ -701,6 +838,34 @@ describe('the directional soft shadow specialisation', () => {
     >[1];
 
     expect(() => specialiseSpatial(spatial, noLights)).toThrow('expected a render with directionalLights');
+  });
+
+  it('refuses a render that leaves out whether its scene holds a reflection probe, as a bound probe would show nothing (error case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [] };
+
+    // @ts-expect-error a render states whether its scene holds a visible reflection probe
+    expect(() => specialiseSpatial(spatial, render)).toThrow('expected a render with holdsReflectionProbes');
+  });
+
+  it('names the fields of a refused render, not their values, as a texture would write its whole image (edge case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const volume = { toJSON: () => 'every voxel' };
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [], volumetricFog: volume };
+
+    // @ts-expect-error a render states whether its scene holds a visible reflection probe
+    expect(() => specialiseSpatial(spatial, render)).toThrow(
+      'expected a render with holdsReflectionProbes, got the fields drawsDirectionalSoftShadows, directionalLights, volumetricFog'
+    );
+  });
+
+  it('names a refused render with no enumerable fields as an object with none (edge case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+
+    // @ts-expect-error a render states its directional soft shadows, lights and reflection probes
+    expect(() => specialiseSpatial(spatial, {})).toThrow(
+      'expected a render with drawsDirectionalSoftShadows, got an object with no enumerable fields'
+    );
   });
 });
 

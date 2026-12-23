@@ -19,6 +19,7 @@ function surfaceOf(code = LIT, heldLights?: HeldLights) {
   const surface = transpileSpatial(code, { renderingMethod: 'gl_compatibility' });
   specialiseSpatial(surface, {
     drawsDirectionalSoftShadows: false,
+    holdsReflectionProbes: false,
     directionalLights: [],
     ...(heldLights && { heldLights }),
   });
