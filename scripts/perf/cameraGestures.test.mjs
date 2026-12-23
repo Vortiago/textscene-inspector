@@ -7,15 +7,47 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
-const STAGE_GESTURES = Object.entries(CAMERA_GESTURES).filter(([, { target }]) => target === 'stage');
+/** The gestures that show each worker frame a new view: the 2D ones, and freelook, which flies nowhere. */
+const ONE_WAY_GESTURES = Object.keys(CAMERA_GESTURES).filter(
+  (name) => CAMERA_GESTURES[name].target === 'stage' || CAMERA_GESTURES[name].heldKeys
+);
 
-describe('CAMERA_GESTURES', () => {
-  // A 2D view left unchanged skips work, such as its shadow atlas, so a there and back measures less.
-  it.each(STAGE_GESTURES)('holds the 2D %s one way for longer than a worker frame', (name, gesture) => {
-    const holdsOneWay = gesture.drifts === true || gesture.stepsEachWay >= PAGE_FRAMES_EACH_WAY;
-    expect(holdsOneWay, name).toBe(true);
-  });
-});
+/** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
+async function gestureEvents(name, stepCount) {
+  const events = [];
+  let nextStep;
+  const dispatchEvent = (event) => events.push(event);
+  const target = {
+    closest: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
+    dispatchEvent,
+  };
+  class StubEvent {
+    constructor(type, init) {
+      Object.assign(this, init, { type });
+    }
+  }
+  vi.stubGlobal('document', { querySelector: () => target });
+  vi.stubGlobal('window', { dispatchEvent });
+  vi.stubGlobal('requestAnimationFrame', (step) => (nextStep = step));
+  vi.stubGlobal('PointerEvent', StubEvent);
+  vi.stubGlobal('WheelEvent', StubEvent);
+  vi.stubGlobal('KeyboardEvent', StubEvent);
+  try {
+    await startCameraGesture({ evaluate: (run, args) => run(args) }, name);
+    for (let step = 0; step < stepCount; step++) nextStep();
+    return events;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+/** How far each step turns the wheel and moves the pointer: a drag reads the change of clientX. */
+function stepMoves(events) {
+  const wheelTurns = events.filter(({ type }) => type === 'wheel').map(({ deltaY }) => deltaY);
+  const positions = events.filter(({ type }) => type.startsWith('pointer')).map(({ clientX }) => clientX);
+  return [...wheelTurns, ...positions.slice(1).map((x, index) => x - positions[index])];
+}
 
 describe('startCameraGesture', () => {
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
@@ -34,31 +66,24 @@ describe('startCameraGesture', () => {
     expect(await startCameraGesture(pageAnswering(true), 'pan-2d')).toBeNull();
   });
 
-  it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
-    const moves = [];
-    const frames = [];
-    const target = {
-      closest: () => null,
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 10, height: 10 }),
-      dispatchEvent: (event) => event.type === 'pointermove' && moves.push(event.movementX),
-    };
-    vi.stubGlobal('document', { querySelector: () => target });
-    vi.stubGlobal('requestAnimationFrame', (step) => frames.push(step));
-    vi.stubGlobal(
-      'PointerEvent',
-      class {
-        constructor(type, init) {
-          Object.assign(this, init, { type });
-        }
-      }
-    );
-    try {
-      await startCameraGesture({ evaluate: (run, args) => run(args) }, 'pan-2d');
-      for (let frame = 0; frame < 4; frame++) frames.shift()();
-      expect(new Set(moves).size).toBe(1);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
+  it.each(ONE_WAY_GESTURES)('moves %s by one step, one way, for as long as a worker frame', async (name) => {
+    const moves = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)));
+    expect(moves.size).toBe(1);
+    expect(moves.has(0)).toBe(false);
+  });
+
+  it('presses the right button, then holds S and W down, so the opposite flights cancel', async () => {
+    const presses = (await gestureEvents('freelook-3d', 2)).filter(({ type }) => type !== 'pointermove');
+    expect(presses.map(({ type, button, code, repeat }) => [type, code ?? button, repeat])).toEqual([
+      ['pointerdown', 2, undefined],
+      ['keydown', 'KeyS', false],
+      ['keydown', 'KeyW', false],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
+    ]);
   });
 
   it('names the element it did not find', async () => {
