@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { wallQuadSurfaces } from '../../resources/testing/arrayMeshSurfaces';
+import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
+import { tagImportedMaterial } from '../../resources/formats/glb/importedMaterials';
+import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTags';
+import { synthesiseGLBScene } from '../../resources/glbRoot';
+import type { ResourceLoader } from '../../resources/ResourceLoader';
 import type { GlDraw } from './glDraws.testkit';
 import { cameraOnScene, mountWholeFrame, WHOLE_FRAME_TIMEOUT } from './wholeFrame.testkit';
 
@@ -47,14 +53,59 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, ${z})
 ${lines}
 `;
 
-/** The node, the byte offset into the indices and the blend of each alpha draw of a frame. */
-async function alphaDrawsOf(nodes: string): Promise<string[]> {
-  const frame = await mountWholeFrame(MATERIALS + nodes);
+/** The node, the byte offset into the indices and the blend of each alpha draw of a frame of `nodes`. */
+const alphaDrawsOf = (nodes: string): Promise<string[]> => alphaDrawsIn(MATERIALS + nodes);
+
+/** The alpha draws of a frame of `source`, whose files come from `loader`. */
+async function alphaDrawsIn(source: string, loader?: ResourceLoader): Promise<string[]> {
+  const frame = await mountWholeFrame(source, loader);
   const camera = cameraOnScene();
   frame.renderer.render(frame.scene, camera);
   const draws = frame.recorder.drawsOf(() => frame.renderer.render(frame.scene, camera));
   await frame.unmount();
   return draws.filter(isBlended).map(placeOf);
+}
+
+const PANES_GLB = 'res://panes.glb';
+const GLASS = { albedo_color: 'Color(0.3, 0.6, 0.9, 0.5)', transparency: '1' };
+
+/** A glTF mesh of two alpha primitives, the first two metres behind its node and the second in front. */
+function panesGlb(): THREE.Object3D {
+  const root = new THREE.Group();
+  const panes = new THREE.Group();
+  panes.name = 'Panes';
+  const primitives = [-2, 2].map((z, surface) => {
+    const primitive = new THREE.Mesh(
+      new THREE.PlaneGeometry().translate(0, 0, z),
+      new THREE.MeshStandardMaterial()
+    );
+    primitive.name = `Panes surface ${surface}`;
+    return primitive;
+  });
+  panes.add(...primitives);
+  root.add(panes);
+  tagAsLoadedGlb(root, { primitives });
+  // After the tags, which import every material as Godot's default.
+  for (const { material } of primitives) tagImportedMaterial(material, { properties: GLASS, textures: {} });
+  return root;
+}
+
+/** The alpha draws of a frame of the panes GLB, instanced at the origin with no node of its own. */
+function glbAlphaDraws(): Promise<string[]> {
+  const fake = createFakeResourceLoader();
+  fake.scenes.seed(PANES_GLB, synthesiseGLBScene(PANES_GLB));
+  fake.glbMeshes.seed(PANES_GLB, panesGlb());
+  return alphaDrawsIn(
+    `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="${PANES_GLB}" id="panes"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Panes" parent="." instance=ExtResource("panes")]
+`,
+    fake.loader
+  );
 }
 
 const isBlended = (draw: GlDraw): boolean => draw.state.blendFuncSeparate !== undefined;
@@ -84,6 +135,16 @@ describe('the alpha pass', () => {
       const draws = await alphaDrawsOf(meshAt('Two', 0, 'mesh = SubResource("TwoSurfaces")'));
 
       expect(draws).toEqual(['Two at 12', 'Two at 0']);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
+    "draws the later primitive of an imported mesh first, at the depth of the mesh's box",
+    async () => {
+      const draws = await glbAlphaDraws();
+
+      expect(draws).toEqual(['Panes surface 1 at 0', 'Panes surface 0 at 0']);
     },
     WHOLE_FRAME_TIMEOUT
   );

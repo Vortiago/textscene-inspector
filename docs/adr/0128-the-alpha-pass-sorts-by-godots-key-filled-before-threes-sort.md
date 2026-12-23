@@ -17,7 +17,7 @@ three sorts its transparent list by group order, render order, then the depth of
 
 - The render list's sort, which already notes the camera for repeats (ADR-0125), fills each key once a render: the priority, the depth and the draw's place. The comparison then computes nothing.
 - The depth reads the instance's box and node pose through the instance's draw hooks. A draw of no instance measures its own box.
-- A draw's place is its surface index and its pass, kept per drawn object. The base draw, each link and each overlay set their own when they mount.
+- A draw's place is its surface index and its pass, kept per drawn object. The base draw, each link and each overlay set their own when they mount. Each primitive of an imported glTF mesh is a surface of the mesh's instance, in primitive order.
 - Every draw of an instance carries the instance's draw hooks, so the hooks name its instance. At a tie of depth, the instances keep the order in which the render lists first meet them.
 - The overlay draws once for each surface, as Godot adds it once for each.
 - The priority is the render order plus the material's `render_priority`. A Sprite3D and a Label3D set their `render_priority` as the render order. The opaque sort adds the two the same way.
@@ -29,4 +29,3 @@ three sorts its transparent list by group order, render order, then the depth of
 - Godot orders the instances of a tie by its cull. The previewer orders them by the render lists, so two instances at one depth can draw in the other order.
 - Past 16 draws Godot's sort is an introsort, which does not keep the list order of a tie (`sort_array.h:298-302`). The previewer keeps the order of the short list for every length, so a long list of equal keys can draw in another order than Godot.
 - three sorts its transmissive list with the same order, so a transmissive draw gets a key too.
-- An imported GLB mesh that no node of the scene overrides draws with the hooks of one shared instance, which has no box. Each of its primitives sorts at the depth of its own box and at surface 0.
