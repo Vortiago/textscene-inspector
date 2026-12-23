@@ -37,7 +37,10 @@ export function spotShadowDepthBias(shadowBias: number, softShadowScale: number)
   return (shadowBias / 100) * softShadowScale;
 }
 
-/** light_storage.cpp:993, :1015 */
+/**
+ * light_storage.cpp:993, :1015
+ * @perFrame
+ */
 export function searchesBlockers(lightSize: number, shadowBlur: number): boolean {
   // A size without a blur would cost the search and draw the same.
   return lightSize > 0 && shadowBlur > 0;
@@ -46,6 +49,7 @@ export function searchesBlockers(lightSize: number, shadowBlur: number): boolean
 /**
  * light_storage.cpp:986-999, :1015-1022
  * @canonical The `soft_shadow_scale` of an omni, spot or area light's shadow
+ * @perFrame
  */
 export function positionalSoftShadowScale(
   lightSize: number,
