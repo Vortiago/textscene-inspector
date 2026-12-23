@@ -4,7 +4,7 @@ import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
 /** Pixels of the pointer: it travels under a third of one in 180 s at 120 frames a second. */
 const POINTER_DRIFT_STEP = 1 / 65536;
-/** Wheel notches: 180 s at 120 frames a second zooms by 0.04 %, under a third of a pixel at a 2D edge. */
+/** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
 const ZOOM_DRIFT_STEP = 1 / 4_194_304;
 
 /** The pan of the light-edge guard (panLightEdge2DScenario.mjs): 12 steps of 6 px out, then 12 back. */
@@ -13,8 +13,8 @@ const CROSSING_STEPS_EACH_WAY = 12;
 
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
-  // One way unless it sweeps: a worker draws once in several page frames, and there and back hides the move.
-  'pan-2d': { target: 'stage', step: POINTER_DRIFT_STEP, button: 0, moves: true },
+  // One way: a worker draws once in several page frames, and there and back would leave its view unchanged.
+  'pan-2d': { target: 'stage', step: POINTER_DRIFT_STEP, button: 0, moves: true, drifts: true },
   // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
@@ -23,16 +23,17 @@ export const CAMERA_GESTURES = {
     button: 0,
     moves: true,
   },
-  'zoom-2d': { target: 'stage', step: ZOOM_DRIFT_STEP, wheels: true },
-  'orbit-3d': { target: 'canvas', step: POINTER_DRIFT_STEP, button: 1, moves: true },
-  'pan-3d': { target: 'canvas', step: POINTER_DRIFT_STEP, button: 1, shiftKey: true, moves: true },
-  'zoom-3d': { target: 'canvas', step: ZOOM_DRIFT_STEP, wheels: true },
+  'zoom-2d': { target: 'stage', step: ZOOM_DRIFT_STEP, wheels: true, drifts: true },
+  'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
+  'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
+  'zoom-3d': { target: 'canvas', step: 1, wheels: true },
   // One flight key alone moves the view by the worker's frame time, so it holds two opposite ones.
   'freelook-3d': {
     target: 'canvas',
     step: POINTER_DRIFT_STEP,
     button: 2,
     moves: true,
+    drifts: true,
     // S first: a worker frame between the two presses backs away, which adds no shadow draw in depth-fog.
     heldKeys: ['KeyS', 'KeyW'],
   },
@@ -46,7 +47,7 @@ export function cameraGesture(name) {
   return CAMERA_GESTURES[name];
 }
 
-/** A step a frame, one way or in sweeps, keeps windows steady. Null, or why it cannot start. */
+/** A step a frame, there and back unless it drifts, keeps windows steady. Null, or why it cannot start. */
 export async function startCameraGesture(page, name) {
   const gesture = cameraGesture(name);
   const stage = `[data-testid="${CANVAS_2D_TESTIDS.stage}"]`;
@@ -91,9 +92,9 @@ function driveEachFrame({ gesture, selector, stage }) {
   let frame = 0;
   const step = () => {
     frame += 1;
-    const isBack =
-      gesture.stepsEachWay !== undefined && Math.floor((frame - 1) / gesture.stepsEachWay) % 2 === 1;
-    const offset = isBack ? gesture.step : -gesture.step;
+    const sweep = gesture.stepsEachWay ?? 1;
+    const isOut = gesture.drifts || Math.floor((frame - 1) / sweep) % 2 === 0;
+    const offset = isOut ? -gesture.step : gesture.step;
     if (gesture.moves) pointer('pointermove', offset);
     if (gesture.wheels) {
       target.dispatchEvent(

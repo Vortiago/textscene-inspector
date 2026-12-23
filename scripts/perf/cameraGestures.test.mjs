@@ -7,6 +7,11 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
+/** The gestures whose own step is all that moves the view: opposite held keys move nothing. */
+const ONE_WAY_GESTURES = Object.keys(CAMERA_GESTURES).filter(
+  (name) => CAMERA_GESTURES[name].target === 'stage' || CAMERA_GESTURES[name].heldKeys
+);
+
 /** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
 async function gestureEvents(name, stepCount) {
   const events = [];
@@ -62,7 +67,7 @@ describe('startCameraGesture', () => {
   });
 
   // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
-  it.each(Object.keys(CAMERA_GESTURES))('moves %s one way for longer than a worker frame', async (name) => {
+  it.each(ONE_WAY_GESTURES)('moves %s one way for longer than a worker frame', async (name) => {
     const directions = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)).map(Math.sign));
     expect([[-1], [1]]).toContainEqual([...directions]);
   });
