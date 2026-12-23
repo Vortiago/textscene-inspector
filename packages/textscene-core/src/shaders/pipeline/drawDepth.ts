@@ -122,6 +122,18 @@ function writeOwnPose(drawn: THREE.Object3D, target: THREE.Box3): boolean {
 }
 
 /**
+ * Writes the posed box of `drawn`'s instance, or of `drawn` alone while unmeasured. False for no skin.
+ * @perFrame
+ */
+export function writeInstancePose(drawn: THREE.Object3D, target: THREE.Box3): boolean {
+  const instance = repeatInstanceOf(drawn);
+  if (instance && readPose(instance, drawn, target)) return true;
+  if (!writeOwnPose(drawn, target)) return false;
+  instance?.boundPose?.(target);
+  return true;
+}
+
+/**
  * Writes the posed box of `drawn`'s instance, or of `drawn` alone under shared hooks. False for no pose.
  * @perFrame
  */
