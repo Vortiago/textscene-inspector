@@ -30,7 +30,7 @@ import {
   type TextMeasurer,
 } from './solverRegistry';
 import type { SealedHandoff } from './solveHandoff';
-import { askedGroups, withUnaskedMinimums } from './askedGroups';
+import { askedMinimums } from './askedMinimums';
 import { atFirstMeasure, outOfTree, withProjectTheme } from './outOfTree';
 import { internalControlsOf, placeInternalControls } from './internalControls';
 import { resolveControlLayout, type ControlLayoutOrder } from '../controlAnchors.js';
@@ -519,14 +519,12 @@ export function solveControlTree(
     sizeDependent.has(n.path) ? undefined : loading.combinedMinimumSize(n);
 
   const passes: { read: TentativeRects; solved: ReadonlyMap<string, SolvedControl> }[] = [];
-  const groups = askedGroups(roots, ctx.theme);
-  let measured = loading;
-  let solved = solvePass(roots, viewport, measured);
+  let solved = solvePass(roots, viewport, loading);
+  const heldOrMeasured = askedMinimums(roots, loading);
   while (passes.length < MAX_REPEATED_PASSES) {
     const read = tentativeRects(solved);
-    const next = passContext({ tentativeRect: read.rectOf, keptMinimumSize });
-    measured = withUnaskedMinimums(groups, passes.length + 2, measured, next);
-    solved = solvePass(roots, viewport, measured);
+    const measured = passContext({ tentativeRect: read.rectOf, keptMinimumSize });
+    solved = solvePass(roots, viewport, heldOrMeasured(measured));
     passes.push({ read, solved });
     // The next pass would repeat the one found: the last one once the layout settles, else one of a cycle.
     // eslint-disable-next-line work/no-nested-scan -- `passes` holds at most `MAX_REPEATED_PASSES` entries.

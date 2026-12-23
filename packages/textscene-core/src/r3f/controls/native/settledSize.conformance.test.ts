@@ -169,11 +169,13 @@ describe('a ScrollContainer without a horizontal bar, beside a Control that wrap
     raw,
     size,
     tall,
+    beside = '',
   }: {
     type: string;
     raw: string;
     size: number[];
     tall: number[];
+    beside?: string;
   }) {
     const rectOf = solvedRects(`[node name="Row" type="HBoxContainer"]
 offset_right = ${size[0]}.0
@@ -191,7 +193,7 @@ layout_mode = 2
 layout_mode = 2
 size_flags_horizontal = 3
 ${raw}
-`);
+${beside}`);
     return { scroll: rectOf('Row/Scroll'), text: rectOf('Row/Text') };
   }
 
@@ -221,6 +223,110 @@ ${raw}
     const rects = rectsInRow(scene);
     expect(rects.text).toEqual(text);
     expect(rects.scroll?.w).toBe(scene.tall[0]);
+  });
+
+  it.each([
+    { type: 'TextureRect', raw: 'visible = false\ntexture = SubResource("Icon")', width: 149 },
+    { type: 'TextureRect', raw: 'texture = SubResource("Icon")', width: 169 },
+    { type: 'TextEdit', raw: 'custom_minimum_size = Vector2(20, 0)', width: 173 },
+    { type: 'CodeEdit', raw: 'custom_minimum_size = Vector2(20, 0)', width: 173 },
+    { type: 'ItemList', raw: 'custom_minimum_size = Vector2(20, 0)', width: 173 },
+    { type: 'HFlowContainer', raw: '', width: 153 },
+  ])('leaves its bar no room beside a $type of one minimum size too ($raw)', ({ type, raw, width }) => {
+    const rects = rectsInRow({
+      type: 'Label',
+      raw: 'text = "box wizards and lazy then jumps"\nautowrap_mode = 3',
+      size: [width, 119],
+      tall: [36, 189],
+      beside: `\n[node name="Other" type="${type}" parent="."]\nlayout_mode = 2\n${raw}\n`,
+    });
+    expect(rects.text).toEqual({ x: 40, y: 22, w: 109, h: 75 });
+    expect(rects.scroll?.w).toBe(36);
+  });
+
+  it.each([
+    {
+      name: 'a Button that wraps in the same sort',
+      size: [235, 180],
+      tall: [43, 221],
+      type: 'Label',
+      raw: 'text = "jolly and lazy quick fox jugs box jolly over a"\nautowrap_mode = 1',
+      beside: `[node name="Other" type="Button" parent="."]
+layout_mode = 2
+text = "lazy box lazy over here jugs and box jugs"
+autowrap_mode = 2`,
+      scrollWidth: 43,
+    },
+    {
+      name: 'an HFlowContainer whose lines the first sort makes',
+      size: [236, 91],
+      tall: [18, 96],
+      type: 'RichTextLabel',
+      raw: 'fit_content = true\ntext = "brown then fox lazy rests several several rests"',
+      beside: `[node name="Other" type="HFlowContainer" parent="."]
+layout_mode = 2
+
+[node name="Child" type="Control" parent="Other"]
+custom_minimum_size = Vector2(99, 38)
+layout_mode = 2`,
+      scrollWidth: 26,
+    },
+    {
+      name: 'a VBoxContainer whose ItemList the first sort makes taller',
+      size: [209, 108],
+      tall: [28, 192],
+      type: 'RichTextLabel',
+      raw: 'fit_content = true\ntext = "a the box rests here the jolly several jumps and jugs several brown dog a lazy"',
+      beside: `[node name="Other" type="VBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="List" type="ItemList" parent="Other"]
+custom_minimum_size = Vector2(5, 0)
+layout_mode = 2
+auto_height = true
+max_columns = 0
+item_count = 4
+item_0/text = "quick"
+item_1/text = "box"
+item_2/text = "rests"
+item_3/text = "and"`,
+      scrollWidth: 36,
+    },
+    {
+      name: 'a ScrollContainer that the first sort makes wider, with no bar at either size',
+      size: [260, 85],
+      tall: [44, 171],
+      type: 'RichTextLabel',
+      raw: 'fit_content = true\ntext = "with and several rests jolly"',
+      beside: `[node name="Other" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+horizontal_scroll_mode = 0
+
+[node name="Child" type="Control" parent="Other"]
+custom_minimum_size = Vector2(15, 50)
+layout_mode = 2`,
+      scrollWidth: 44,
+    },
+    {
+      name: 'a ScrollContainer that the first sort makes wider, with a bar at the last size alone',
+      size: [213, 83],
+      tall: [35, 158],
+      type: 'RichTextLabel',
+      raw: 'fit_content = true\ntext = "the over jumps box lazy a over lazy lazy with"',
+      beside: `[node name="Other" type="ScrollContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Child" type="Control" parent="Other"]
+custom_minimum_size = Vector2(27, 129)
+layout_mode = 2`,
+      scrollWidth: 43,
+    },
+  ])('is $scrollWidth px wide beside $name', ({ scrollWidth, beside, ...scene }) => {
+    expect(rectsInRow({ ...scene, beside: `\n${beside}\n` }).scroll?.w).toBe(scrollWidth);
   });
 
   it('leaves its bar room where the Label then wraps to another height', () => {

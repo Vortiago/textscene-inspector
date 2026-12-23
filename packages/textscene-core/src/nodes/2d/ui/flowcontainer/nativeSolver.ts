@@ -193,11 +193,13 @@ const flowContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     });
   }
 
-  // `flow_container.cpp:47`
-  if (!sortable.some(isSortableInTree)) return vertical ? { x: 0, y: mainAxisMax } : { x: mainAxisMax, y: 0 };
-
-  // The first pass has no size and never wraps: Godot's first `cached_size` of 0 would collapse the rect.
   const tentative = ctx.tentativeRect?.(n);
+  const isBeforeFirstSort = !tentative && ctx.entered !== undefined;
+  // `flow_container.cpp:47`, `flow_container.cpp:262`
+  if (isBeforeFirstSort || !sortable.some(isSortableInTree)) {
+    return vertical ? { x: 0, y: mainAxisMax } : { x: mainAxisMax, y: 0 };
+  }
+  // A minimum size that is asked for alone, with no solve, has no width to wrap at.
   const currentContainerSize = tentative
     ? Math.trunc(vertical ? tentative.h : tentative.w)
     : Number.POSITIVE_INFINITY;

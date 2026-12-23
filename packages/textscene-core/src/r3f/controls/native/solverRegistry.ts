@@ -77,10 +77,10 @@ export type SizeDependentPredicate = (n: SolveNode) => boolean;
 
 /** When a Control measures the minimum size that its own rect gives, after a resize. */
 export type Remeasure =
-  /** At once, as a Container that asks for it shapes the text. */
-  | 'immediately'
-  /** After the Containers have sorted. */
-  | 'deferred'
+  /** By itself after each one. */
+  | 'afterResize'
+  /** By itself after one that gives it another width. */
+  | 'afterAnotherWidth'
   /** Never by itself, so its Container learns of another size only when it asks. */
   | 'whenAsked';
 
@@ -256,7 +256,7 @@ class ControlSolverRegistry {
   }
 
   remeasureOf(typeName: string): Remeasure {
-    return this.remeasures.get(typeName) ?? 'deferred';
+    return this.remeasures.get(typeName) ?? 'afterResize';
   }
 
   registerLoadedMinimumSize(typeName: string, fn: LoadedMinimumSizeFn): void {
