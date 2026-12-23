@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { InstanceSorting } from '../../../godot/rendering/sortDepth.js';
 
-/** What a geometry instance tells the repeat rule and the alpha sort about its draws in a render. */
+/** What a geometry instance tells the draw pipeline about its draws in the render under way. */
 export interface RepeatInstance {
   /** False for a draw its hooks skip, which Godot's cull leaves out of the render list. */
   isDrawn(): boolean;

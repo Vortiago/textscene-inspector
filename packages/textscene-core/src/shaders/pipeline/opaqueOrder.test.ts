@@ -209,10 +209,10 @@ describe('compareOpaqueOrder', () => {
   });
 
   it('lets the shader rank decide between a render order and an equal material priority', () => {
-    const sprite = { ...ranked({ priority: 0, shaderRank: 2, materialRank: 1 }), renderOrder: 1 };
-    const mesh = ranked({ priority: 1, shaderRank: 1, materialRank: 1 });
+    const mesh = ranked({ priority: 1, shaderRank: 2, materialRank: 1 });
+    const sprite = { ...ranked({ priority: 0, shaderRank: 1, materialRank: 1 }), renderOrder: 1 };
 
-    expect(Math.sign(compareOpaqueOrder(sprite, mesh))).toBe(1);
+    expect(Math.sign(compareOpaqueOrder(sprite, mesh))).toBe(-1);
   });
 
   it('orders two materials of equal ranks by their ids', () => {

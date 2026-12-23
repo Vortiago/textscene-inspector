@@ -43,15 +43,18 @@ describe('instanceSortDepth', () => {
     expect(instanceSortDepth(instance({ usesAabbCenter: false }), view(true))).toBeCloseTo(6.95, 6);
   });
 
-  it('measures an orthogonal view to the corner nearest the camera on every axis', () => {
-    const diagonal: SortView = {
+  it.each([
+    { forward: { x: 1, y: -1, z: 1 }, position: { x: -4, y: 4, z: -4 }, corner: '(0, 1, -1)', ahead: 10 },
+    { forward: { x: -1, y: 1, z: -1 }, position: { x: 6, y: -5, z: 5 }, corner: '(2, -1, 1)', ahead: 12 },
+  ])('measures an orthogonal view to the nearest corner $corner, $ahead / √3 ahead', (diagonal) => {
+    const { x, y, z } = diagonal.forward;
+    const view: SortView = {
       isOrthogonal: true,
-      position: { x: -4, y: 4, z: -4 },
-      forward: { x: 1 / Math.sqrt(3), y: -1 / Math.sqrt(3), z: 1 / Math.sqrt(3) },
+      position: diagonal.position,
+      forward: { x: x / Math.sqrt(3), y: y / Math.sqrt(3), z: z / Math.sqrt(3) },
       near: 1,
     };
 
-    // The nearest corner (0, 1, -1) is 4, 3 and 3 along the axes, so 10 / √3 ahead of the camera.
-    expect(instanceSortDepth(instance(), diagonal)).toBeCloseTo(10 / Math.sqrt(3) - 1, 6);
+    expect(instanceSortDepth(instance(), view)).toBeCloseTo(diagonal.ahead / Math.sqrt(3) - 1, 6);
   });
 });
