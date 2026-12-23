@@ -64,8 +64,7 @@ const MODE_REPORTS: readonly ModeReport[] = [
     fault:
       'carry the shared rotation_axis/radius/stiffness/drag/gravity block below individual_config = true. ' +
       'set_radius and its siblings return before assigning while the config is individual ' +
-      '(spring_bone_simulator_3d.cpp:644), so these values are dropped on load and the ' +
-      'settings/<i>/joints/<j>/… block drives the chain instead.',
+      '(spring_bone_simulator_3d.cpp:644), so these values are dropped on load.',
   },
   {
     block: 'jointConfig',
@@ -90,8 +89,7 @@ const MODE_REPORTS: readonly ModeReport[] = [
     fault:
       'carry an exclude collision list on lines where enable_all_child_collisions is false. ' +
       'set_exclude_collision_path and set_exclude_collision_count return first in that state ' +
-      '(spring_bone_simulator_3d.cpp:1094, :1125), so these lines are dropped on load and only ' +
-      'the explicit collisions list is consulted.',
+      '(spring_bone_simulator_3d.cpp:1094, :1125), so these lines are dropped on load.',
   },
 ];
 

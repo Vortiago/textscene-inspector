@@ -93,6 +93,12 @@ describe('droppedWriteMessages', () => {
         expect.stringContaining('index(es) 4 fall outside the length 1'),
       ]);
     });
+
+    it('is no reason to say that the next length cuts a write', () => {
+      expect(messagesOf(['bind_count', '"six"'], ['bind/4/name', '&"c"'], ['bind_count', '1'])).toEqual([
+        expect.stringContaining('index(es) 4 fall outside the length 1'),
+      ]);
+    });
   });
 });
 

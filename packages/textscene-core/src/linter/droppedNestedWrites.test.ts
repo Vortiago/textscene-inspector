@@ -164,6 +164,13 @@ describe('droppedNestedWriteReport', () => {
     ]);
   });
 
+  it('does not say that a count cuts a write below one that no rule can read', () => {
+    const unread = { setting_count: '1', 'settings/0/joint_count': '"2"', 'settings/0/joints/4/amount': '1' };
+    expect(messages(overlayPropertyWrites(unread, { 'settings/0/joint_count': '1' }))).toEqual([
+      expect.stringContaining('joint(s) 0/4 (setting/joint) stand past'),
+    ]);
+  });
+
   it('takes the writes of its caller in place of those of the node', () => {
     const node = { name: 'N', type: 'BoneTwistDisperser3D', children: [], rawProperties: {} };
     const write = { key: 'k', value: '1', elementText: '0', path: 'joints/0/amount', lands: true };

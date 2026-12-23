@@ -29,7 +29,7 @@ export interface ArrayLength {
 interface DroppedWrite {
   readonly indexText: string;
   readonly index: number;
-  /** Whether the array held it until a lower count. */
+  /** Whether the array held it until a lower count. Not known below a length that no rule can read. */
   readonly isCut: boolean;
 }
 
@@ -55,7 +55,12 @@ function droppedWrites(
     (written, value, keptBelow, lengthAtLine) =>
       visitIndexedKey(written, value, prefix, indexParse, (_key, indexText, index) => {
         if (index < keptBelow) dropped.delete(written);
-        else dropped.set(written, { indexText, index, isCut: index < lengthAtLine });
+        else
+          dropped.set(written, {
+            indexText,
+            index,
+            isCut: lengthAtLine !== Infinity && index < lengthAtLine,
+          });
       }),
     // The validator reports a count that no rule can read, so the array takes each write.
     (value, before) => after(value, before) ?? Infinity

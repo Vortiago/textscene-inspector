@@ -49,8 +49,10 @@ describe('elementWrites', () => {
     });
   });
 
-  it('gives nothing where a rule cannot read one of the counts', () => {
-    const unread = { setting_count: 'many', 'settings/0/a': '1' };
-    expect(lines(unread, { setting_count: '1' })).toEqual({});
+  it.each([
+    ['many', '1'],
+    ['1', 'many'],
+  ])('gives nothing where a rule cannot read one of the counts %s and %s', (first, last) => {
+    expect(lines({ setting_count: first, 'settings/0/a': '1' }, { setting_count: last })).toEqual({});
   });
 });

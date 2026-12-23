@@ -29,7 +29,7 @@ export function elementWrites(
   for (const [key, value] of propertyWrites(properties)) {
     if (key === family.countKey.key) {
       const count = ruleInt(value);
-      // The validator reports it, and no rule knows which later write lands.
+      // The validator reports it, and no rule knows what it leaves of each element.
       if (count === null) return new Map();
       // bone_twist_disperser_3d.cpp:650, ik_modifier_3d.h:98, spring_bone_simulator_3d.cpp:841
       if (count < 0) continue;

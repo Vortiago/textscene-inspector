@@ -666,6 +666,11 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       ['springbonesimulator3d-collision-list-ignored', 'springbonesimulator3d-collision-index-out-of-range'],
     ],
     [
+      'leaves a collision to the report on a count that the mode drops, over a negative one below it',
+      ['all true', 'count 3', 'count -1', 'all false'],
+      ['format:settings/0/collision_count', 'springbonesimulator3d-collision-list-ignored'],
+    ],
+    [
       'errors on a collision past its count, below a larger count that the mode drops',
       ['all true', 'count 3', 'all false', 'count 1'],
       ['springbonesimulator3d-collision-index-out-of-range'],
