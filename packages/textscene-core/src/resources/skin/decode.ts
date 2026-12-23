@@ -7,7 +7,7 @@ import { warn } from '@textscene/utils/logger';
 import { SKIN_BINDS } from '../../godot/classdb/handRolledFamilies.js';
 import { declaredLeafResolver } from '../../godot/classdb/indexedKey.js';
 import { identityTransform3D } from '../../godot/math/transform3d.js';
-import { slotCount, slotInt } from '../../godot/variant/intSlots.js';
+import { slotInt } from '../../godot/variant/intSlots.js';
 import { countedElements } from '../../parser/countedWrites';
 import { unquoteStringName } from '../../parser/utils';
 import { parseTransform3D } from '../../utils/transform';
@@ -22,9 +22,8 @@ const BIND_LEAF = declaredLeafResolver(['bone', 'name', 'pose']);
 
 // skin.cpp:34, :56, :66, :72
 export function decodeSkin(properties: Record<string, string>): SkinBind[] {
-  const count = slotCount(properties[SKIN_BINDS.countKey.key]) ?? 0;
-  const written = countedElements(properties, SKIN_BINDS, BIND_LEAF);
-  return Array.from({ length: count }, (_unused, index) => bindOf(written.get(index)));
+  const { length, elements } = countedElements(properties, SKIN_BINDS, BIND_LEAF);
+  return Array.from({ length }, (_unused, index) => bindOf(elements.get(index)));
 }
 
 /** A bind as `set_bind_count` makes it (`skin.h:38-42`), with the leaves the file wrote over it. */

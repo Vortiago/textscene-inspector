@@ -10,7 +10,6 @@ import {
   readSlotTuple,
   ruleCount,
   ruleInt,
-  slotCount,
   slotInt,
   slotComponents,
   slotComponentsAltered,
@@ -69,10 +68,8 @@ describe('ruleInt and slotInt over a literal the file does not state', () => {
     expect(slotInt('8589934593')).toBe(1);
   });
 
-  it('reads a count the same two ways', () => {
+  it('judges no count that Godot stores as another number', () => {
     expect(ruleCount('4294967297')).toBeNull();
-    expect(slotCount('4294967297')).toBe(1);
-    expect(slotCount('-4294967297')).toBe(0);
   });
 
   it('reads a FLOAT outside the width as nothing in both', () => {

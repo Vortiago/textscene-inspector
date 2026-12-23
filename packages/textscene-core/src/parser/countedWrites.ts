@@ -8,17 +8,28 @@ import {
 import { fileInt32Argument } from '../godot/variant/variantParser.js';
 import { propertyWrites } from './overridePropertyWrites.js';
 
-/** @canonical Visit each write with the length that a count property gives its array at that line, 0 above the count */
+type Write = readonly [key: string, value: string];
+
+/**
+ * `keptBelow` is the smallest length from the write's line on: a later, lower count cuts the element.
+ * @canonical Visit each write beside a count property, and give the length its array ends with
+ */
 export function visitCountedWrites(
   properties: Record<string, string>,
   countKey: string,
-  visit: (key: string, value: string, length: number) => void
-): void {
-  let length = 0;
+  visit: (key: string, value: string, keptBelow: number) => void
+): number {
+  const runs: { length: number; writes: Write[] }[] = [{ length: 0, writes: [] }];
   for (const [key, value] of propertyWrites(properties)) {
-    if (key === countKey) length = lengthAfter(value, length);
-    else visit(key, value, length);
+    const run = runs.at(-1)!;
+    if (key === countKey) runs.push({ length: lengthAfter(value, run.length), writes: [] });
+    else run.writes.push([key, value]);
   }
+  const keptBelow = smallestFromEachOn(runs.map(({ length }) => length));
+  runs.forEach(({ writes }, index) => {
+    for (const [key, value] of writes) visit(key, value, keptBelow[index]!);
+  });
+  return runs.at(-1)!.length;
 }
 
 // item_list.cpp:527
@@ -27,18 +38,28 @@ function lengthAfter(countText: string, length: number): number {
   return count === undefined || count < 0 ? length : count;
 }
 
-/** @canonical The elements a counted family holds: a write lands only where its array is long enough at that line */
+function smallestFromEachOn(lengths: readonly number[]): number[] {
+  let smallest = Infinity;
+  return lengths.map((_length, index) => (smallest = Math.min(smallest, lengths.at(-1 - index)!))).reverse();
+}
+
+interface CountedElements {
+  length: number;
+  elements: Map<number, Map<string, string>>;
+}
+
+/** @canonical The length and the elements a counted family holds: a write lands only where its array is long enough */
 export function countedElements<P extends IndexParse>(
   properties: Record<string, string>,
   family: CountedFamily & { readonly indexParse: P },
   ...leafResolver: P extends 'to_int' ? [LeafResolver] : []
-): Map<number, Map<string, string>> {
+): CountedElements {
   const { prefix, indexParse, countKey } = family;
   const landed: Record<string, string> = {};
-  visitCountedWrites(properties, countKey.key, (key, value, length) =>
+  const length = visitCountedWrites(properties, countKey.key, (key, value, keptBelow) =>
     visitIndexedKey(key, value, prefix, indexParse, (_key, _indexText, index) => {
-      if (index < length) landed[key] = value;
+      if (index < keptBelow) landed[key] = value;
     })
   );
-  return indexedElements(landed, prefix, indexParse, ...leafResolver);
+  return { length, elements: indexedElements(landed, prefix, indexParse, ...leafResolver) };
 }

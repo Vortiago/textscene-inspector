@@ -17,7 +17,6 @@ import {
   SkeletonModification2DExecutionMode,
   SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH,
 } from '../../../godot/scene/skeletonModification2d.js';
-import { slotCount } from '../../../godot/variant/intSlots.js';
 import { nodePathLiteral } from '../../../godot/variant/variantParser.js';
 import { countedElements, visitCountedWrites } from '../../../parser/countedWrites';
 import { boolOr, floatOr, intOr, realOr, realVec2Or } from '../../../parser/valueParsers';
@@ -63,8 +62,8 @@ const MODIFICATION: ResourceKind<Modification2D> = {
 function stackOf(data: Readonly<Record<string, string>>, follow: Follow): ModificationStack2D {
   // `set_modification_count` refuses a negative count (`skeleton_modification_stack_2d.cpp:198`),
   // and `set_modification` an index at or past it (`:183`).
-  const stored = storedSlots(data);
-  const slots = filledSlots(slotCount(data.modification_count) ?? 0, stored.keys());
+  const { length, stored } = storedSlots(data);
+  const slots = filledSlots(length, stored.keys());
   return {
     enabled: boolOr(data.enabled, false),
     strength: strengthOf(data.strength),
@@ -77,14 +76,17 @@ function stackOf(data: Readonly<Record<string, string>>, follow: Follow): Modifi
 const SLOT_PREFIX = 'modifications/';
 
 // skeleton_modification_stack_2d.cpp:47-49, :183
-function storedSlots(data: Readonly<Record<string, string>>): Map<number, string> {
+function storedSlots(data: Readonly<Record<string, string>>): {
+  length: number;
+  stored: Map<number, string>;
+} {
   const stored = new Map<number, string>();
-  visitCountedWrites(data, 'modification_count', (key, value, length) => {
+  const length = visitCountedWrites(data, 'modification_count', (key, value, keptBelow) => {
     if (!key.startsWith(SLOT_PREFIX)) return;
     const slot = stringToInt(key.split('/')[1]!);
-    if (slot < length) stored.set(slot, value);
+    if (slot < keptBelow) stored.set(slot, value);
   });
-  return stored;
+  return { length, stored };
 }
 
 /**
@@ -215,10 +217,9 @@ function jointsOf<Joint>(
   leafResolver: ReturnType<typeof declaredLeafResolver>,
   jointOf: (leaves: Leaves) => Joint
 ): Joint[] {
-  const written = countedElements(data, family, leafResolver);
-  const slots = filledSlots(slotCount(data[family.countKey.key]) ?? 0, written.keys());
-  return slots.map((index) =>
-    jointOf((leaf) => (index === null ? undefined : written.get(index)?.get(leaf)))
+  const { length, elements } = countedElements(data, family, leafResolver);
+  return filledSlots(length, elements.keys()).map((index) =>
+    jointOf((leaf) => (index === null ? undefined : elements.get(index)?.get(leaf)))
   );
 }
 

@@ -8,7 +8,6 @@ import { countedElements } from '../../../parser/countedWrites';
 import { POPUP_MENU_ITEMS } from '../../../godot/classdb/propertyListFamilies';
 import { ITEM_CHECKABLE_TYPE_NAMES, ItemCheckableType } from '../../../godot/scene/popupMenu';
 import { holdsResource } from '../../../godot/scene/resourceLiteral';
-import { slotCount } from '../../../godot/variant/intSlots';
 import { MAX_WALKED_ELEMENTS } from '../../2d/ui/shared/countWalk';
 import { parseWindow } from '../window/parser';
 import type { PopupMenuItem, PopupMenuProperties } from './types';
@@ -18,8 +17,8 @@ import type { PopupMenuItem, PopupMenuProperties } from './types';
  * is dropped, never a grow (`property_list_helper.cpp:58`).
  */
 function parseItems(properties: Record<string, string>, context: string): PopupMenuItem[] {
-  const count = Math.min(slotCount(properties[POPUP_MENU_ITEMS.countKey.key]) ?? 0, MAX_WALKED_ELEMENTS);
-  const declared = countedElements(properties, POPUP_MENU_ITEMS);
+  const { length, elements: declared } = countedElements(properties, POPUP_MENU_ITEMS);
+  const count = Math.min(length, MAX_WALKED_ELEMENTS);
   const items: PopupMenuItem[] = [];
   for (let index = 0; index < count; index++) {
     const leaves = declared.get(index);

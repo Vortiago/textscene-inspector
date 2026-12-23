@@ -89,30 +89,14 @@ export function slotFlags(raw: string | undefined): number | undefined {
   return storedLow32Bits(asFloat, raw) ?? undefined;
 }
 
-/** An array count: the engine refuses a negative one, so the array keeps its default. */
-function nonNegativeCount(count: number | null, whenAbsent: number): number | null {
-  // `null` still means unreadable, and still travels: phase 1 has already
-  // reported that text, and a rule owes silence rather than a second
-  // diagnostic naming a number it had to invent.
-  if (count === null) return null;
-  // Every serialised array count's setter opens with `ERR_FAIL_COND(p_count < 0)` (item_list.cpp:527,
-  // popup_menu.cpp:2698, file_dialog.cpp:2039, tab_bar.cpp:745, option_button.cpp:310,
-  // menu_button.cpp:124, `_set_setting_count` at ik_modifier_3d.h:98), so the array keeps its default.
-  return count < 0 ? whenAbsent : count;
-}
-
 /**
- * The array count a rule may compare against, or `null` for text it must not. A negative count is
- * refused, so a rule reads the default the engine keeps, not the authored number that the
- * `enforced:` validator already reports.
+ * Null for text a rule must not judge. A negative count gives the default, and the validator reports it.
+ * @canonical The length an array count leaves, for a rule
  */
 export function ruleCount(raw: string | undefined, whenAbsent = 0): number | null {
-  return nonNegativeCount(ruleInt(raw, whenAbsent), whenAbsent);
-}
-
-/** {@link ruleCount} as the slot stores it, for the renderer. */
-export function slotCount(raw: string | undefined, whenAbsent = 0): number | null {
-  return nonNegativeCount(slotInt(raw, whenAbsent), whenAbsent);
+  const count = ruleInt(raw, whenAbsent);
+  // item_list.cpp:527, popup_menu.cpp:2698, file_dialog.cpp:2039, tab_bar.cpp:745, option_button.cpp:310
+  return count !== null && count < 0 ? whenAbsent : count;
 }
 
 // vector2i.h:56-57

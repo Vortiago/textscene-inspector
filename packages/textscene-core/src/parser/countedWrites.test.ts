@@ -4,10 +4,10 @@ import { ITEM_LIST_ITEMS } from '../godot/classdb/propertyListFamilies.js';
 import { countedElements, visitCountedWrites } from './countedWrites.js';
 import { overlayPropertyWrites } from './overridePropertyWrites.js';
 
-const held = (properties: Record<string, string>) =>
-  Object.fromEntries(
-    [...countedElements(properties, ITEM_LIST_ITEMS)].map(([index, leaves]) => [index, leaves.get('text')])
-  );
+const held = (properties: Record<string, string>) => {
+  const { elements } = countedElements(properties, ITEM_LIST_ITEMS);
+  return Object.fromEntries([...elements].map(([index, leaves]) => [index, leaves.get('text')]));
+};
 
 describe('countedElements', () => {
   it('holds each write below the count', () => {
@@ -25,20 +25,24 @@ describe('countedElements', () => {
     expect(held({ 'item_0/text': '"a"' })).toEqual({});
   });
 
-  it('keeps the length for a negative count', () => {
-    const base = { item_count: '1', 'item_0/text': '"a"' };
-    const overridden = overlayPropertyWrites(base, { item_count: '-1', 'item_0/text': '"b"' });
-    expect(held(overridden)).toEqual({ 0: '"b"' });
-  });
-
+  // Godot 4.6.3 loads each length and text from an instance override of an ItemList of two.
   it.each([
-    ['"six"', {}],
-    ['Vector2(1, 2)', {}],
-    ['"1"', { 0: '"b"' }],
-  ])('holds the length that Godot converts the count %s to', (count, elements) => {
+    ['-1', 2, { 0: '"b"' }],
+    ['"six"', 0, {}],
+    ['Vector2(1, 2)', 0, {}],
+    ['"1"', 1, { 0: '"b"' }],
+  ])('takes the count %s as the length %i', (count, length, texts) => {
     const base = { item_count: '2', 'item_0/text': '"a"' };
     const overridden = overlayPropertyWrites(base, { item_count: count, 'item_0/text': '"b"' });
-    expect(held(overridden)).toEqual(elements);
+    expect(countedElements(overridden, ITEM_LIST_ITEMS).length).toBe(length);
+    expect(held(overridden)).toEqual(texts);
+  });
+
+  it('drops an element that a lower count cuts, also when a later count grows the array again', () => {
+    const base = { item_count: '2', 'item_0/text': '"a"', 'item_1/text': '"b"' };
+    const cut = overlayPropertyWrites(base, { item_count: '1' });
+    expect(held(cut)).toEqual({ 0: '"a"' });
+    expect(held(overlayPropertyWrites(cut, { item_count: '2' }))).toEqual({ 0: '"a"' });
   });
 
   it('measures each write of an instance override against the length at its own line', () => {
@@ -48,7 +52,11 @@ describe('countedElements', () => {
   });
 
   it('takes the leaf resolver of a to_int family', () => {
-    const binds = countedElements({ bind_count: '1', 'bind/0/bone/x': '3' }, SKIN_BINDS, () => 'bone');
+    const { elements: binds } = countedElements(
+      { bind_count: '1', 'bind/0/bone/x': '3' },
+      SKIN_BINDS,
+      () => 'bone'
+    );
     expect(binds.get(0)?.get('bone')).toBe('3');
   });
 });
@@ -60,7 +68,7 @@ describe('visitCountedWrites', () => {
     return seen;
   };
 
-  it('visits each other write with the length at its line', () => {
+  it('visits each write above the count with 0', () => {
     expect(visits({ a: '1', count: '2', b: '3' })).toEqual([
       ['a', '1', 0],
       ['b', '3', 2],
@@ -71,7 +79,18 @@ describe('visitCountedWrites', () => {
     expect(visits(overlayPropertyWrites({ count: '2' }, { count: '-1', a: '1' }))).toEqual([['a', '1', 2]]);
   });
 
-  it('visits nothing where the count stands alone', () => {
+  it('visits a write with the smallest length from its line on', () => {
+    const cut = overlayPropertyWrites({ count: '3', a: '1' }, { count: '1', b: '2' });
+    expect(visits(overlayPropertyWrites(cut, { count: '2', c: '3' }))).toEqual([
+      ['a', '1', 1],
+      ['b', '2', 1],
+      ['c', '3', 2],
+    ]);
+  });
+
+  it('gives the last length, and visits nothing where the count stands alone', () => {
     expect(visits({ count: '2' })).toEqual([]);
+    expect(visitCountedWrites({ count: '2' }, 'count', () => {})).toBe(2);
+    expect(visitCountedWrites({}, 'count', () => {})).toBe(0);
   });
 });
