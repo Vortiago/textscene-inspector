@@ -2,6 +2,7 @@ import type { CountedFamily, IndexedFamily } from '../godot/classdb/indexedFamil
 import { visitIndexedKey } from '../godot/classdb/indexedKey.js';
 import { ruleInt } from '../godot/variant/intSlots.js';
 import { visitCountedWrites } from '../parser/countedWrites.js';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import type { RawNode } from '../parser/types.js';
 import type { ResourceRule } from './ResourceRuleRegistry.js';
 import { listWrittenIndices } from './reportedIndices.js';
@@ -29,7 +30,7 @@ export interface ArrayLength {
 interface DroppedWrite {
   readonly indexText: string;
   readonly index: number;
-  /** Whether the array held it until a lower count. Not known below a length that no rule can read. */
+  /** Whether the array held it until a lower count. */
   readonly isCut: boolean;
 }
 
@@ -55,15 +56,9 @@ function droppedWrites(
     (written, value, keptBelow, lengthAtLine) =>
       visitIndexedKey(written, value, prefix, indexParse, (_key, indexText, index) => {
         if (index < keptBelow) dropped.delete(written);
-        else
-          dropped.set(written, {
-            indexText,
-            index,
-            isCut: lengthAtLine !== Infinity && index < lengthAtLine,
-          });
+        else dropped.set(written, { indexText, index, isCut: index < lengthAtLine });
       }),
-    // The validator reports a count that no rule can read, so the array takes each write.
-    (value, before) => after(value, before) ?? Infinity
+    (value, before) => after(value, before) ?? before
   );
   const indicesWhere = (test: (write: DroppedWrite) => boolean): Indices =>
     new Map([...dropped.values()].filter(test).map(({ indexText, index }) => [indexText, index]));
@@ -75,13 +70,14 @@ function droppedWrites(
   };
 }
 
-/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, above the array's length, or cut by a lower one */
+/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, above the array's length, or cut by a lower one. None where no rule can read a length */
 export function droppedWriteMessages(
   { family, noun, refusal }: DroppingFamily,
   properties: Properties,
   arrayLength: ArrayLength
 ): string[] {
-  const { key } = arrayLength;
+  const { key, after } = arrayLength;
+  if (propertyWrites(properties).some(([name, value]) => name === key && after(value, 0) === null)) return [];
   const { length, past, early, cut } = droppedWrites(properties, family, arrayLength);
   const report = (indices: Indices, fault: string, reason = refusal): string[] => {
     if (indices.size === 0) return [];

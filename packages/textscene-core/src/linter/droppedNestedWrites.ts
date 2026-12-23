@@ -63,8 +63,7 @@ class ReplayedArray {
   resize(count: number): void {
     this.droppedCount = 0;
     if (count < 0) return;
-    const fault = this.length === Infinity ? 'early' : 'cut';
-    for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= fault;
+    for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'cut';
     this.lastCount = count;
     this.length = count;
   }
@@ -93,18 +92,18 @@ class ReplayedArray {
   }
 }
 
-/** The array of the element at `index`, after each of its lines. */
+/** The array of the element at `index`, after each line. Null where no rule can read a count of it. */
 function replayedArray(
   index: number,
   writes: readonly ElementWrite[],
   { countLeaf, reachesTest, emptying }: NestedArray,
   nestedPath: RegExp
-): ReplayedArray {
+): ReplayedArray | null {
   const array = new ReplayedArray();
   for (const { key, value, elementText, path, lands } of writes) {
     if (firstSegment(path) === countLeaf) {
-      // The validator reports a count that no rule can read, so the array takes each write.
-      const count = ruleInt(value) ?? Infinity;
+      const count = ruleInt(value);
+      if (count === null) return null;
       if (lands) array.resize(count);
       else array.dropCount(count);
     }
@@ -138,6 +137,7 @@ function droppedNestedWrites(
   };
   for (const [index, writes] of elements) {
     const array = replayedArray(index, writes, nested, nestedPath);
+    if (!array) continue;
     for (const write of array.writes.values()) {
       const fault = array.faultOf(write);
       if (fault) dropped[fault].set(write.text, write.indices);

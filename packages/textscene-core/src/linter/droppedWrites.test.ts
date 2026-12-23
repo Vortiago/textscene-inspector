@@ -79,26 +79,13 @@ describe('droppedWriteMessages', () => {
     expect(messages(properties)).toEqual([expect.stringContaining('index(es) 2 stand above a lower')]);
   });
 
-  describe('a length that no rule can read', () => {
-    const readable = (count: string) => (count === '1' ? 1 : null);
-    const messagesOf = (...writes: (readonly [key: string, value: string])[]) =>
-      droppedWriteMessages(BINDS, written(...writes), { key: 'bind_count', after: readable });
-
-    it('takes each write below it', () => {
-      expect(messagesOf(['bind_count', '"six"'], ['bind/4/name', '&"c"'])).toEqual([]);
-    });
-
-    it('holds until the next length', () => {
-      expect(messagesOf(['bind_count', '"six"'], ['bind_count', '1'], ['bind/4/name', '&"c"'])).toEqual([
-        expect.stringContaining('index(es) 4 fall outside the length 1'),
-      ]);
-    });
-
-    it('is no reason to say that the next length cuts a write', () => {
-      expect(messagesOf(['bind_count', '"six"'], ['bind/4/name', '&"c"'], ['bind_count', '1'])).toEqual([
-        expect.stringContaining('index(es) 4 fall outside the length 1'),
-      ]);
-    });
+  it.each([
+    ['above', ['"six"', '1']],
+    ['below', ['1', '"six"']],
+  ])('is empty where no rule can read a length %s another one', (_where, [first, last]) => {
+    const properties = written(['bind_count', first!], ['bind/4/name', '&"c"'], ['bind_count', last!]);
+    const after = (count: string) => (count === '1' ? 1 : null);
+    expect(droppedWriteMessages(BINDS, properties, { key: 'bind_count', after })).toEqual([]);
   });
 });
 

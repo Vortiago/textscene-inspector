@@ -147,27 +147,22 @@ describe('droppedNestedWriteReport', () => {
     expect(messages(overlayPropertyWrites(properties, { setting_count: '-1' }))).toHaveLength(1);
   });
 
-  it('says nothing of an array whose count no rule can read', () => {
+  it.each([
+    ['above', ['"2"', '1']],
+    ['below', ['1', '"2"']],
+  ])('says nothing of an array with a count no rule can read %s another one', (_where, [first, last]) => {
+    const above = { setting_count: '1', 'settings/0/joint_count': first!, 'settings/0/joints/4/amount': '1' };
+    expect(messages(overlayPropertyWrites(above, { 'settings/0/joint_count': last! }))).toEqual([]);
+  });
+
+  it('judges the other arrays where no rule can read the count of one', () => {
     const properties = {
-      setting_count: '1',
+      setting_count: '2',
       'settings/0/joint_count': '"2"',
-      'settings/0/joints/1/amount': '1',
+      'settings/1/joints/4/amount': '1',
     };
-    expect(messages(properties)).toEqual([]);
-  });
-
-  it('judges an array again from a count that a rule can read', () => {
-    const unread = { setting_count: '1', 'settings/0/joint_count': '"2"', 'settings/0/joints/0/amount': '1' };
-    const read = { 'settings/0/joint_count': '1', 'settings/0/joints/4/amount': '1' };
-    expect(messages(overlayPropertyWrites(unread, read))).toEqual([
-      expect.stringContaining('joint(s) 0/4 (setting/joint) stand past'),
-    ]);
-  });
-
-  it('does not say that a count cuts a write below one that no rule can read', () => {
-    const unread = { setting_count: '1', 'settings/0/joint_count': '"2"', 'settings/0/joints/4/amount': '1' };
-    expect(messages(overlayPropertyWrites(unread, { 'settings/0/joint_count': '1' }))).toEqual([
-      expect.stringContaining('joint(s) 0/4 (setting/joint) stand past'),
+    expect(messages(properties)).toEqual([
+      expect.stringContaining('joint(s) 1/4 (setting/joint) stand past'),
     ]);
   });
 
