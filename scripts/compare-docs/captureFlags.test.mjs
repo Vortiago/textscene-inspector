@@ -7,8 +7,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCaptureFlags } from './captureFlags.mjs';
-import { parseArgs as parseCaptureArgs } from './capture/cli.mjs';
-import { parseArgs as parseRecaptureArgs } from './recapture/cli.mjs';
 
 describe('parseCaptureFlags', () => {
   it('selects both sides when no side flag is given', () => {
@@ -29,23 +27,10 @@ describe('parseCaptureFlags', () => {
     expect(() => parseCaptureFlags(['--onl', 'sky'])).toThrow('Unknown flag --onl');
     expect(() => parseCaptureFlags(['--only'])).toThrow('--only needs a name fragment');
   });
-
-  it('accepts a switch only where the caller names it, defaulting it off', () => {
-    expect(parseCaptureFlags([], ['force'])).toEqual({ godot: true, ours: true, only: null, force: false });
-    expect(parseCaptureFlags(['--force'], ['force']).force).toBe(true);
-    expect(() => parseCaptureFlags(['--force'])).toThrow('Unknown flag --force');
-  });
 });
 
-describe('the capture CLIs select sides alike', () => {
-  const COMBINATIONS = [[], ['--godot'], ['--ours'], ['--godot', '--ours'], ['--ours', '--godot']];
-
-  it.each(COMBINATIONS)('capture and recapture agree on %j', (...flags) => {
-    const { godot, ours } = parseCaptureArgs(flags);
-    expect(parseRecaptureArgs(flags)).toEqual({ godot, ours, only: null });
-  });
-
-  it('parses a side flag only in captureFlags.mjs', () => {
+describe('the capture CLIs', () => {
+  it('parse a side flag only in captureFlags.mjs', () => {
     const here = import.meta.dirname;
     const sources = [];
     const walk = (dir) => {

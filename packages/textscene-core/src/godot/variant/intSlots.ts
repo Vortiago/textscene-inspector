@@ -7,7 +7,13 @@ import { matchedFloat, slotTupleRegex } from './number.js';
 import { compositeTypeName, isConvertedSpelling } from './variantConversion.js';
 import { INT32_MAX } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
-import { isAlteredInt, parseSlotInt, statedFromFloat, storedFromFloat } from './intReader.js';
+import {
+  parseSlotInt,
+  statedElement,
+  statedFromFloat,
+  storedFromFloat,
+  storedLow32Bits,
+} from './intReader.js';
 import { scalarSlotValue } from './variantBool.js';
 
 /**
@@ -38,33 +44,20 @@ export interface IntSlotRead {
  * The width goes in, not onto the result: `_to_int`'s FLOAT branch is undefined
  * outside the target type's range, so a uint32 `seed = 4294967295.0` is legal.
  */
-export function readIntSlot(
-  value: string,
-  max?: number | null,
-  width?: IntWidth,
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
-): IntSlotRead {
+export function readIntSlot(value: string, max?: number | null, width?: IntWidth): IntSlotRead {
   const asFloat = scalarSlotValue(value);
   if (asFloat === null) return { asFloat: null, stored: null };
-  return { asFloat, stored: statedFromFloat(asFloat, value, width ?? slotWidth(max), alwaysFloatBranch) };
+  return { asFloat, stored: statedFromFloat(asFloat, value, width ?? slotWidth(max)) };
 }
 
-/**
- * The int a rule may compare, or `null` for anything it must not: an unreadable literal, and one the
- * file does not state ({@link isAlteredInt}), where phase 1 already reports the alteration and a
- * second finding over the wrapped number would repeat it. `whenAbsent` stands for a missing key, where
- * Godot's default is not zero (`hframes` is 1). The renderer reads {@link slotInt}.
- */
+/** The int a rule may compare, or null where the text is unreadable or Godot stores another number. */
 export function ruleInt(
   raw: string | undefined,
   whenAbsent: number | null = null,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
+  width: IntWidth = 'int32'
 ): number | null {
   if (raw === undefined) return whenAbsent;
-  const { stored } = readIntSlot(raw, null, width, alwaysFloatBranch);
+  const { stored } = readIntSlot(raw, null, width);
   return stored === null || Number.isNaN(stored) ? null : stored;
 }
 
@@ -78,56 +71,49 @@ export function ruleInt(
 export function slotInt(
   raw: string | undefined,
   whenAbsent: number | null = null,
-  width: IntWidth = 'int32',
-  /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
-  alwaysFloatBranch = false
+  width: IntWidth = 'int32'
 ): number | null {
   if (raw === undefined) return whenAbsent;
-  const parsed = parseSlotInt(raw, width, alwaysFloatBranch);
+  const parsed = parseSlotInt(raw, width);
   return parsed === null || Number.isNaN(parsed) ? null : parsed;
 }
 
-/** An array count: the engine refuses a negative one, so the array keeps its default. */
-function nonNegativeCount(count: number | null, whenAbsent: number): number | null {
-  // `null` still means unreadable, and still travels: phase 1 has already
-  // reported that text, and a rule owes silence rather than a second
-  // diagnostic naming a number it had to invent.
-  if (count === null) return null;
-  // Every serialised array count's setter opens with `ERR_FAIL_COND(p_count < 0)` (item_list.cpp:527,
-  // popup_menu.cpp:2698, file_dialog.cpp:2039, tab_bar.cpp:745, option_button.cpp:310,
-  // menu_button.cpp:124, `_set_setting_count` at ik_modifier_3d.h:98), so the array keeps its default.
-  return count < 0 ? whenAbsent : count;
+/**
+ * Undefined for no value, for text Godot cannot read and for a FLOAT it cannot convert.
+ * @canonical The flags a BitField slot keeps
+ */
+export function slotFlags(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const asFloat = scalarSlotValue(raw);
+  if (asFloat === null) return undefined;
+  return storedLow32Bits(asFloat, raw) ?? undefined;
 }
 
 /**
- * The array count a rule may compare against, or `null` for text it must not. A negative count is
- * refused, so a rule reads the default the engine keeps, not the authored number that the
- * `enforced:` validator already reports.
+ * Null for text a rule must not judge. A negative count gives the default, and the validator reports it.
+ * @canonical The length an array count leaves, for a rule
  */
 export function ruleCount(raw: string | undefined, whenAbsent = 0): number | null {
-  return nonNegativeCount(ruleInt(raw, whenAbsent), whenAbsent);
+  const count = ruleInt(raw, whenAbsent);
+  // item_list.cpp:527, popup_menu.cpp:2698, file_dialog.cpp:2039, tab_bar.cpp:745, option_button.cpp:310
+  return count !== null && count < 0 ? whenAbsent : count;
 }
 
-/** {@link ruleCount} as the slot stores it, for the renderer. */
-export function slotCount(raw: string | undefined, whenAbsent = 0): number | null {
-  return nonNegativeCount(slotInt(raw, whenAbsent), whenAbsent);
-}
-
-/**
- * One matched component of an `i`-suffixed composite as the int32 Godot stores (`vector2i.h:56-57`),
- * or `null` when no int32 holds it. Narrowed, so renderer and linter read one number. It takes a
- * capture the finite grammar matched: text from a file goes through {@link parseGodotInt}.
- * Whether the file states that number is {@link isAlteredInt}.
- */
+// vector2i.h:56-57
+/** Null where the cast is undefined. */
 export function storedInt(
   text: string | undefined,
   /** See {@link storedFromFloat}: set for a component of a float-typed composite. */
   alwaysFloatBranch = false
 ): number | null {
-  const num = matchedFloat(text ?? '');
-  if (!Number.isFinite(num)) return null;
-  const stored = storedFromFloat(num, text ?? '', 'int32', alwaysFloatBranch);
+  const stored = storedFromFloat(matchedFloat(text ?? ''), text ?? '', 'int32', alwaysFloatBranch);
   return Number.isNaN(stored) ? null : stored;
+}
+
+/** @canonical A component of an `i`-suffixed composite for a rule or a bound, null where Godot stores another */
+export function statedComponent(text: string | undefined): number | null {
+  const stated = statedElement(matchedFloat(text ?? ''));
+  return Number.isNaN(stated) ? null : stated;
 }
 
 /** The `Vector2i` slot grammar: every spelling `can_convert_strict` converts into it. */
@@ -163,12 +149,7 @@ export function slotComponents(
   /** The slot's own type name, such as `Vector2`, not the spelling in the file. */
   floatTypeName: string,
   captures: readonly (string | undefined)[],
-  /**
-   * How a FLOAT component reads, for the caller's grammar: `matchedFloat` for the finite `slotTupleRegex`.
-   * The linter's `makeFloatTupleRegex` admits `inf`/`nan`, which `parseFloat` reads as NaN. NaN in the
-   * result is a legal non-finite float or an altered int, as `stor_fix` (`variant_parser.cpp:149-159`,
-   * `:577-586`) hands `inf` to `_parse_construct<int32_t>` too: {@link slotComponentsAltered} tells them apart.
-   */
+  /** A NaN is a non-finite float or an altered int. {@link slotComponentsAltered} tells them apart. */
   readFloat: (text: string) => number = matchedFloat
 ): number[] {
   const asInt = isConvertedSpelling(floatTypeName, compositeTypeName(literal));
@@ -188,7 +169,7 @@ export function slotComponentsAltered(
   captures: readonly (string | undefined)[]
 ): boolean {
   if (!isConvertedSpelling(floatTypeName, compositeTypeName(literal))) return false;
-  return captures.some((capture) => isAlteredInt(matchedFloat(capture ?? ''), capture ?? '', 'int32'));
+  return captures.some((capture) => statedComponent(capture) === null);
 }
 
 /** A composite literal in a FLOAT slot, as every reader of one sees it. */

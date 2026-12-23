@@ -14,7 +14,7 @@ import { forEachMaterialTexture, forEachSurfaceMaterial } from '../formats/glb/s
 import { isGltfPath } from '../../godot/import/gltf';
 import { gltfResourcePath, selfContainedGlb, type SelfContainedGlb } from '../formats/glb/gltfResources';
 import { importedClip } from '../../godot/import/animationImport.js';
-import { importedLoopMode, setImportedLoopMode } from '../formats/glb/importedLoopMode';
+import { clipLoopMode, setClipLoopMode } from '../../r3f/animation/clipLoopMode';
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
 import { applyRootScale } from '../formats/glb/rootScale';
 import { stampMeshInstanceLayers } from '../formats/glb/meshInstances';
@@ -228,12 +228,12 @@ function nameImportedClips(object: THREE.Object3D, parsed: ParsedImportFile | nu
   // Resolve competing suffixes in Godot's animation list order without reordering the transport.
   const sorted = [...object.animations].sort((a, b) => codePointDifference(a.name, b.name));
   for (const clip of sorted) {
-    const loops = importedLoopMode(clip) === AnimationLoopMode.LINEAR;
+    const loops = clipLoopMode(clip) === AnimationLoopMode.LINEAR;
     const imported = importedClip({ name: clip.name, loops }, options, names);
     names.delete(clip.name);
     names.add(imported.name);
     clip.name = imported.name;
-    setImportedLoopMode(clip, imported.loopMode);
+    setClipLoopMode(clip, imported.loopMode);
   }
   return options;
 }

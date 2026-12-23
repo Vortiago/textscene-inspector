@@ -1,4 +1,5 @@
 import type { TscnNode } from '../../parser/types.js';
+import { projectSetting } from '../../parser/projectSetting.js';
 import { projectEmbedsSubwindows, type ProjectSettings } from '../../parser/projectSettingsParser.js';
 import { parseSubViewport } from '../../nodes/viewport/subviewport/parser.js';
 import { SubViewportUpdateMode } from '../../godot/scene/viewport.js';
@@ -40,7 +41,7 @@ export function rootViewportNode(
     gui_embed_subwindows: String(projectEmbedsSubwindows(settings)),
   };
   for (const [property, setting] of Object.entries(ROOT_PROPERTY_SETTINGS)) {
-    const value = settings?.[setting];
+    const value = projectSetting(settings, setting);
     if (value !== undefined) raw[property] = value;
   }
   const heading = { type: 'node', attributes: { name: ROOT_VIEWPORT_PATH, type: ROOT_TYPE } };

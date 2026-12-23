@@ -9,13 +9,16 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { maxOf, minOf } from '../../../../godot/math/extremes.js';
+import { cMax } from '../../../../godot/math/math';
 import type {
   MinimumSizeFn,
+  SolveContext,
   TextureSlotRequest,
   TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import { themedSlotRequest } from '../../../../r3f/controls/native/solverRegistry';
-import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
+import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
+import type { ShareNode, SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { getFontChainHeightPx, type FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
 import {
   controlBidiOptions,
@@ -40,7 +43,9 @@ import { lineEditDisplayText } from './displayText';
 import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { LINE_EDIT_CLEAR_ICON_NATURAL_SIZE } from './icons';
 import type { LineEditProperties } from './types';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { type Vector2, VECTOR2_ZERO } from '../../../../godot/math/vector';
+import { doubleToInt32 } from '../../../../godot/variant/cInteger';
+import { fittedIconMinimumSize, hasFittedIcon } from './fitIconMinimum';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
@@ -106,7 +111,7 @@ const LINE_EDIT_THEME_KEYS: Record<LineEditTextState, TextThemeKeys> = {
 
 /** This LineEdit's theme font size and colour for `state`: its overrides, else the ancestor Theme chain, else the default theme table. */
 export function lineEditTextTheme(
-  n: SolveNode,
+  n: ShareNode,
   props: LineEditProperties,
   state: LineEditTextState
 ): ResolvedTextTheme {
@@ -141,39 +146,28 @@ export function lineEditSelection(
   return { rect: right > left ? { x: left, w: right - left } : null, selected, unselected };
 }
 
-const EXPAND_MODE_FIT_TO_TEXT = 1;
-const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
-
-/**
- * `LineEdit::_get_right_icon_size` (`line_edit.cpp:373-406`), for `right_icon` and the clear icon
- * alike. `controlSize` matters only for FIT_TO_LINE_EDIT. Null means `get_size()` still reads
- * `Size2()`, which gives `(0, 0)`, the value `get_minimum_size()` always sees. `right_icon_scale`
- * applies only in FIT_TO_LINE_EDIT (`:403`).
- */
+/** `LineEdit::_get_right_icon_size` (`line_edit.cpp:373-406`) */
 export function lineEditRightIconSize(
   naturalSize: Vector2,
   iconExpandMode: number,
   fontHeightPx: number,
-  controlSize: Vector2 | null,
+  controlSize: Vector2,
   rightIconScale: number
 ): Vector2 {
   switch (iconExpandMode) {
-    case EXPAND_MODE_FIT_TO_TEXT:
+    case LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT:
       return { x: fontHeightPx, y: fontHeightPx };
-    case EXPAND_MODE_FIT_TO_LINE_EDIT: {
-      // `get_minimum_size()` runs once, while `size_cache` is still `Size2()` (control.h:218): no
-      // `update_minimum_size()` in `NOTIFICATION_RESIZED` (line_edit.cpp:1327-1330) re-runs it, and
-      // nothing invalidates its cache (control.cpp:1744-1757). So this is always `(0, 0)` here, and
-      // only the draw-time call from `Component.tsx` sees a real `controlSize`.
-      if (!controlSize) return { x: 0, y: 0 };
-      if (naturalSize.x <= 0 || naturalSize.y <= 0) return { x: 0, y: 0 }; // never divide by a degenerate natural size.
-      let iconWidth = (naturalSize.x * controlSize.y) / naturalSize.y;
-      let iconHeight = controlSize.y;
-      if (iconWidth > controlSize.x) {
-        iconWidth = controlSize.x;
-        iconHeight = (naturalSize.y * iconWidth) / naturalSize.x;
+    case LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT: {
+      const width = Math.fround(controlSize.x);
+      const scale = Math.fround(rightIconScale);
+      // No guard on a side of 0, as in Godot: the width is then infinite or NaN, and the caller casts it.
+      let iconHeight = Math.fround(controlSize.y);
+      let iconWidth = Math.fround(Math.fround(naturalSize.x * iconHeight) / naturalSize.y);
+      if (iconWidth > width) {
+        iconWidth = width;
+        iconHeight = Math.fround(Math.fround(naturalSize.y * iconWidth) / naturalSize.x);
       }
-      return { x: iconWidth * rightIconScale, y: iconHeight * rightIconScale };
+      return { x: Math.fround(iconWidth * scale), y: Math.fround(iconHeight * scale) };
     }
     case LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE:
     default:
@@ -232,39 +226,46 @@ function lineEditTextMinimumWidth(field: LineEditField, emWidthPx: number): numb
  * `min_size.height = MAX(shaped height, font->get_height(font_size))`, plus the larger of the `normal`
  * and `read_only` style minimum sizes.
  */
-export const lineEditMinimumSize: MinimumSizeFn = (n, ctx) => {
+export const lineEditMinimumSize: MinimumSizeFn = (n, ctx) =>
+  hasFittedIcon(n)
+    ? fittedIconMinimumSize(n, ctx, (node, size) => minimumSizeAt(node, ctx, size))
+    : minimumSizeAt(n, ctx, VECTOR2_ZERO);
+
+/** A LineEdit's shaped text, or its placeholder, and the width of an em, which its minimum size counts in. */
+const lineEditText = defineShare((n) => {
   const props = n.node.properties as LineEditProperties;
   const { fontSizePx } = lineEditTextTheme(n, props, 'normal');
+  const fontMetrics = resolveNodeFontMetrics(n, LINE_EDIT_THEME_FONT_KEY);
+  // `line_edit.cpp:3104-3112`
+  const { text } = lineEditDisplayText(props);
+  return {
+    shaped: shapeLineEditText(text, props, { ...controlBidiOptions(props, n), fontSizePx, fontMetrics }),
+    emWidthPx: shapeTextLine('W', { fontSizePx, fontMetrics }).widthPx,
+    fontHeightPx: getFontChainHeightPx(fontMetrics, fontSizePx),
+  };
+});
+
+/** `get_minimum_size()` while `get_size()` is `controlSize`, which only a fitted icon reads. */
+function minimumSizeAt(n: SolveNode, ctx: SolveContext, controlSize: Vector2): Vector2 {
+  const props = n.node.properties as LineEditProperties;
+  const { shaped, emWidthPx, fontHeightPx } = lineEditText(n, ctx.theme);
 
   // The draw pass reads only the active box. A wider read-only override floors an editable field too.
   const field = lineEditField(n);
   const styleMinSize = lineEditStyleMinSize(field);
 
-  const fontMetrics = resolveNodeFontMetrics(n, LINE_EDIT_THEME_FONT_KEY);
-  const emSpaceSize = ctx.measureText ? ctx.measureText('W', fontSizePx, 0, fontMetrics).x : 0;
-  const fontHeightPx = getFontChainHeightPx(fontMetrics, fontSizePx);
-  // `_shape()` shapes the text or else the placeholder (`line_edit.cpp:3104-3112`), as the painter does.
-  const { text: displayed } = lineEditDisplayText(props);
-  const shaped = shapeLineEditText(displayed, props, {
-    ...controlBidiOptions(props, n),
-    fontSizePx,
-    fontMetrics,
-  });
-
-  let width = lineEditTextMinimumWidth(field, emSpaceSize);
+  let width = lineEditTextMinimumWidth(field, ctx.measureText ? emWidthPx : 0);
 
   if (props.expandToTextLength && ctx.measureText) {
-    const fullWidthPx = displayed.length ? shapedTextSizeWidthPx(shaped.widthPx) : 0;
+    const fullWidthPx = shapedTextSizeWidthPx(shaped.widthPx);
     const caretWidthPx = requiredThemeItem(n.constants, 'caret_width');
     width = Math.max(width, fullWidthPx + caretWidthPx);
   }
 
-  // Both icons size against no control size: `get_minimum_size()` runs once, under a
-  // `size_cache` of `(0, 0)` (`lineEditRightIconSize`).
   const iconExpandMode = props.iconExpandMode ?? LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE;
   const rightIconScale = props.rightIconScale ?? 1;
   const minimumIconSize = (naturalSize: Vector2) =>
-    lineEditRightIconSize(naturalSize, iconExpandMode, fontHeightPx, null, rightIconScale);
+    lineEditRightIconSize(naturalSize, iconExpandMode, fontHeightPx, controlSize, rightIconScale);
 
   let height = Math.max(shaped.heightPx, fontHeightPx);
   let iconMaxWidth = 0;
@@ -272,14 +273,14 @@ export const lineEditMinimumSize: MinimumSizeFn = (n, ctx) => {
   if (rightIconNaturalSize) {
     const size = minimumIconSize(rightIconNaturalSize);
     height = Math.max(height, size.y);
-    iconMaxWidth = size.x;
+    iconMaxWidth = doubleToInt32(size.x);
   }
   // `icon_max_width` is the max of the two icons, never their sum. The clear button counts even
   // without text: `get_minimum_size` has no `using_placeholder` gate, unlike the draw path.
   if (props.clearButtonEnabled) {
     const size = minimumIconSize(lineEditClearIconSize(n, ctx.theme.scale));
     height = Math.max(height, size.y);
-    iconMaxWidth = Math.max(iconMaxWidth, size.x);
+    iconMaxWidth = doubleToInt32(cMax(iconMaxWidth, size.x));
   }
   width += iconMaxWidth;
 
@@ -287,7 +288,7 @@ export const lineEditMinimumSize: MinimumSizeFn = (n, ctx) => {
     x: styleMinSize.x + width,
     y: styleMinSize.y + height,
   };
-};
+}
 
 // Draw-time layout: the content rect for clipping and the text pen offset.
 
@@ -346,7 +347,7 @@ export function layoutLineEditContent(input: LineEditContentInput): LineEditCont
     case HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER: {
       const totalMargin = styleMargin.left + styleMargin.right;
       const iconTerm = hasIcon ? iconWidthPx : 0;
-      const diff = Math.trunc(rectSize.x - totalMargin - textWidthPx - iconTerm);
+      const diff = doubleToInt32(rectSize.x - totalMargin - textWidthPx - iconTerm);
       const centered = Math.trunc(diff / 2);
       xOfs = styleMargin.left + Math.max(0, centered);
       break;
@@ -366,11 +367,13 @@ export function layoutLineEditContent(input: LineEditContentInput): LineEditCont
   // past it (`:1473-1474`), and CENTER shifts by the icon width (`:1469-1471`).
   if (hasIcon) {
     if (alignment === HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER) {
-      if (rtl) xOfs += iconWidthPx;
+      if (rtl) xOfs = doubleToInt32(xOfs + iconWidthPx);
     } else {
-      xOfs = rtl
-        ? Math.max(styleMargin.left + iconWidthPx, xOfs)
-        : Math.max(styleMargin.left, Math.trunc(xOfs - iconWidthPx - styleMargin.right));
+      xOfs = doubleToInt32(
+        rtl
+          ? cMax(styleMargin.left + iconWidthPx, xOfs)
+          : cMax(styleMargin.left, xOfs - iconWidthPx - styleMargin.right)
+      );
     }
   }
 
@@ -383,7 +386,7 @@ export function layoutLineEditContent(input: LineEditContentInput): LineEditCont
 
   // int ofs_max = width - style->get_margin(SIDE_RIGHT); ofs_max -= right_icon_size.width;
   // (line_edit.cpp:1420,1482). Both truncate, and the icon term applies only when `!rtl` (:1481-1483).
-  const ofsMaxPx = Math.trunc(rectSize.x - styleMargin.right - (hasIcon && !rtl ? iconWidthPx : 0));
+  const ofsMaxPx = doubleToInt32(rectSize.x - styleMargin.right - (hasIcon && !rtl ? iconWidthPx : 0));
 
   return { textOffset: { x: xOfs, y: yOfs }, ofsMaxPx };
 }

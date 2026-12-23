@@ -8,6 +8,7 @@ import type { Read, ScopedReference } from '../../reading';
 import type { AtlasTextureData } from '../atlastexture/types';
 import type { CanvasTextureData } from '../canvastexture/types';
 import type { Curve } from '../../curves/curve/types';
+import type { ImageSize } from '../../formats/image/imageSize';
 import type { CurveTexture, CurveTriple } from '../curvetexture/types';
 import type { GradientTexture1D } from '../gradienttexture1d/types';
 import type { GradientTexture2D, Gradient } from '../gradienttexture2d/types';
@@ -58,8 +59,15 @@ export type Texture2DSource =
   | CurveXYZTextureSource
   | NoiseTexture2DSource
   | EmptyNoiseTexture<NoiseTexture2DData>
+  | PlaceholderTexture2DSource
   | { readonly form: 'image'; readonly image: SavedImage }
   | ViewportTextureSource;
+
+// placeholder_textures.cpp:52-61
+export interface PlaceholderTexture2DSource {
+  readonly form: 'placeholder';
+  readonly texture: ImageSize;
+}
 
 export interface GradientTexture2DSource {
   readonly form: 'gradient';

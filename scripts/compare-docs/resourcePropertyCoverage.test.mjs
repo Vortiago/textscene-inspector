@@ -8,7 +8,7 @@ import { RESOURCE_PROPS_OUT } from './build-node-catalog/paths.mjs';
 
 const CORE = join(import.meta.dirname, '../../packages/textscene-core');
 
-describe('resource property coverage', { timeout: 60_000 }, () => {
+describe('resource property coverage', () => {
   const engine = JSON.parse(readFileSync(RESOURCE_PROPS_OUT, 'utf8'));
 
   // Not `existsSync(dist)`, which skips on no build and passes a stale one. In
@@ -19,8 +19,7 @@ describe('resource property coverage', { timeout: 60_000 }, () => {
   });
 
   let validatorRegistry;
-  // 60s, matching the suite option above, not the 10s hook default: three
-  // ledgers load the barrel at once under a full `--project scripts` run.
+  // 60 s, not the 10 s hook default: three ledgers load the barrel at once in a full run.
   beforeAll(async () => {
     ({ validatorRegistry } = await loadCoreLinter());
   }, 60_000);

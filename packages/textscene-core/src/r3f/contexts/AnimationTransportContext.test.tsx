@@ -93,6 +93,18 @@ describe('AnimationTransportContext — registration (F1)', () => {
     expect(result.current.autoplayClip).toBeNull();
   });
 
+  it('exposes why a registered driver has no clip, until it unregisters', () => {
+    const { result } = renderHook(() => useAnimationTransport(), { wrapper: wrap });
+    const stopReason = '"Tree" has no tree_root, so it plays nothing';
+    let unregister = () => {};
+    act(() => {
+      unregister = result.current.registerPlayer({ clips: [], durations: {}, stopReason });
+    });
+    expect(result.current.stopReason).toBe(stopReason);
+    act(() => unregister());
+    expect(result.current.stopReason).toBeUndefined();
+  });
+
   it('resets to empty when the player unregisters (F4)', () => {
     const { result } = renderHook(() => useAnimationTransport(), { wrapper: wrap });
     let unregister = () => {};
@@ -173,6 +185,20 @@ describe('AnimationTransportContext — controls (F2/F3)', () => {
     const { result } = setup();
     const before = result.current.seeks;
     act(() => result.current.selectClip('walk'));
+    expect(result.current.seeks).not.toBe(before);
+  });
+
+  it('counts a stop, which moves the playhead to 0, as a seek', () => {
+    const { result } = setup();
+    const before = result.current.seeks;
+    act(() => result.current.stop());
+    expect(result.current.seeks).not.toBe(before);
+  });
+
+  it('counts a new player, which starts at 0, as a seek', () => {
+    const { result } = setup();
+    const before = result.current.seeks;
+    act(() => void result.current.registerPlayer(REG));
     expect(result.current.seeks).not.toBe(before);
   });
 

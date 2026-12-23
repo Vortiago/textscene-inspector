@@ -6,9 +6,10 @@ import {
 import { parseHintEnum, parseHintFlags } from '../godot/classdb/enumHint.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { valueTypeOf } from '../godot/classdb/classProperty.js';
+import { propertyIntWidth } from '../godot/classdb/propertyIntWidth.js';
 import { parseRangeHint, type RangeHintBounds } from '../godot/classdb/rangeHint.js';
+import { typedCollectionPrefix } from '../godot/classdb/typedCollection.js';
 import { isRuntimeHandle, VARIANT_TYPE, variantTypeName } from '../godot/variant/variantType.js';
-import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { PropertyValidator } from './propertyValidator.js';
 import { v, type Grounding } from './validators/v.js';
 import { layerBitmask } from './validators/layerBitmask.js';
@@ -16,9 +17,6 @@ import { hintedBitField } from './validators/maskedBitField.js';
 import { RADIAN_ROUNDTRIP_EPSILON } from './validators/v/floats.js';
 import type { EndedGrounding } from './validators/v/grounding.js';
 import { degToRad } from '../godot/math/math.js';
-
-// 32 layers: `-1` and `4294967295` are both the full mask.
-const LAYER_MASK_WIDTH: IntWidth = 'uint32';
 
 const PACKED_FLOAT_EXAMPLE = '0, 1';
 const PACKED_STRING_EXAMPLE = '"a", "b"';
@@ -131,19 +129,19 @@ function flagLabelsOf(hintString: string): Record<number, string> {
 }
 
 function intValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const { name, hint, hintString } = descriptor.property;
-  const width = descriptor.facts?.width;
+  const { name, declaredBy, hint, hintString } = descriptor.property;
   // An empty enum hint is filled at run time (audio_stream_interactive.cpp:430, :494).
   if (hint === PROPERTY_HINT.ENUM && hintString.length > 0) return enumValidator(descriptor);
   if (hint === PROPERTY_HINT.FLAGS) {
     refuseFacts(descriptor, []);
     return hintedBitField(name, { hinted: descriptor.cite, labels: flagLabelsOf(hintString) });
   }
+  const width = propertyIntWidth(declaredBy, name);
   if (LAYER_HINTS.has(hint)) {
-    refuseFacts(descriptor, ['width']);
-    return layerBitmask(name, { hinted: descriptor.cite, width: width ?? LAYER_MASK_WIDTH });
+    refuseFacts(descriptor, []);
+    return layerBitmask(name, { hinted: descriptor.cite, width });
   }
-  refuseFacts(descriptor, ['setter', 'width', 'message']);
+  refuseFacts(descriptor, ['setter', 'message']);
   const { min, max } = rangeOf(descriptor.property) ?? {};
   return v.int(name, {
     min,
@@ -162,12 +160,16 @@ function radianEnds(ends: Ends): Ends {
 }
 
 function floatValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const name = descriptor.property.name;
+  const { name } = descriptor.property;
   const range = rangeOf(descriptor.property);
   if (range?.radiansAsDegrees) {
     refuseFacts(descriptor, []);
     if (range.min !== undefined && range.max !== undefined) {
-      return v.radians(name, { minDeg: range.min, maxDeg: range.max, ...grounding(descriptor, range) });
+      return v.radians(name, {
+        minDeg: range.min,
+        maxDeg: range.max,
+        ...grounding(descriptor, range),
+      });
     }
     const ends = radianEnds(range);
     return v.float(name, { ...ends, ...grounding(descriptor, ends) });
@@ -182,16 +184,29 @@ function floatValidator(descriptor: PropertyDescriptor): PropertyValidator {
   });
 }
 
+// `v.boundedVector*` holds one inclusive threshold for each end: the hint's, or the setter's without a hint.
+function vectorEnds(descriptor: PropertyDescriptor, hint: Ends): Ends {
+  const setter = descriptor.facts?.setter;
+  if (!setter || (!setter.min && !setter.max)) return hint;
+  const isHinted = hint.min !== undefined || hint.max !== undefined;
+  if (isHinted || setter.min?.exclusive || setter.max?.exclusive) refuseFacts(descriptor, []);
+  return { min: setter.min?.at, max: setter.max?.at };
+}
+
 function floatVectorValidator(
   descriptor: PropertyDescriptor,
   plain: (name: string) => PropertyValidator,
   bounded: typeof v.boundedVector3
 ): PropertyValidator {
-  refuseFacts(descriptor, []);
+  refuseFacts(descriptor, ['setter']);
   const name = descriptor.property.name;
-  const range = rangeOf(descriptor.property);
-  if (!range || (range.min === undefined && range.max === undefined)) return plain(name);
-  return bounded(name, { min: range.min, max: range.max, ...grounding(descriptor, range) });
+  const { min, max } = rangeOf(descriptor.property) ?? {};
+  const ends = vectorEnds(descriptor, { min, max });
+  if (ends.min === undefined && ends.max === undefined) {
+    refuseFacts(descriptor, []);
+    return plain(name);
+  }
+  return bounded(name, { ...ends, ...grounding(descriptor, { min, max }) });
 }
 
 // `24/17:Font` names a class, `27/0:` a Variant type with its own hint, and `Image` a class alone.
@@ -204,16 +219,24 @@ function arrayElementType(hintString: string): string {
   return variantTypeName(type!) ?? hintString;
 }
 
+// The getter's `TypedArray<T>` names the element type of a refusing setter whose property states no hint.
+function typedElementOf({ property, facts }: PropertyDescriptor): string | undefined {
+  const { name, hint, hintString, declaredBy } = property;
+  if (hint === PROPERTY_HINT.ARRAY_TYPE && hintString.length > 0) return arrayElementType(hintString);
+  return facts?.setter && typedCollectionPrefix(declaredBy, name)?.slice('Array['.length, -1);
+}
+
 function arrayValidator(descriptor: PropertyDescriptor): PropertyValidator {
-  const { name, hint, hintString } = descriptor.property;
-  const isTyped = hint === PROPERTY_HINT.ARRAY_TYPE && hintString.length > 0;
-  refuseFacts(descriptor, isTyped ? ['setter'] : []);
-  if (!isTyped) return v.arrayLiteral(name);
-  const typedAs = arrayElementType(hintString);
+  const name = descriptor.property.name;
+  const typedAs = typedElementOf(descriptor);
+  refuseFacts(descriptor, typedAs === undefined ? [] : ['setter']);
+  if (typedAs === undefined) return v.arrayLiteral(name);
   const setter = descriptor.facts?.setter;
+  if (!setter) return v.arrayLiteral(name, { typedAs, hinted: descriptor.cite });
+  const enforced = setter.cite;
+  if (typedAs === 'PackedInt32Array') return v.packedInt32Arrays(name, { enforced });
   // A `TypedArray<T>` setter's `Array::assign` fails on another element type (array.cpp:245, :276).
-  if (setter) return v.arrayLiteral(name, { typedAs, enforced: setter.cite });
-  return v.arrayLiteral(name, { typedAs, hinted: descriptor.cite });
+  return v.arrayLiteral(name, { typedAs, enforced });
 }
 
 function objectValidator(descriptor: PropertyDescriptor): PropertyValidator {

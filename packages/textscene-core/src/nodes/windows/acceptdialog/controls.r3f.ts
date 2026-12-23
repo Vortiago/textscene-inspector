@@ -6,7 +6,6 @@
  */
 
 import { registerWindowControls } from '../window/registerWindowControls.r3f';
-import { controlSolverRegistry, type TextureSlotsFn } from '../../../r3f/controls/native/solverRegistry';
 import { registerInternalControls } from '../../../r3f/controls/native/internalControls';
 import { DialogChrome } from './DialogChrome';
 import {
@@ -15,18 +14,15 @@ import {
   dialogLayout,
   dialogLoadedMinimumSize,
 } from './dialogLayout';
-import { dialogInternalControls, dialogTextureSlots } from './dialogParts';
+import { dialogInternalControls } from './dialogParts';
 
-/**
- * Registers the dialog's solver hooks, internal Controls and painter for `typeName`: each registry matches
- * one type name exactly. `textureSlots` replaces the slots of the OK and Cancel buttons for a dialog that adds its own.
- */
+/** Each registry matches one type name exactly. A dialog whose body builds more types lists `Button` too. */
 export function registerDialogControls(
   typeName: string,
-  textureSlots: TextureSlotsFn = dialogTextureSlots
+  // dialogs.cpp:339-340,489
+  builtIconTypes: readonly string[] = ['Button']
 ): void {
-  controlSolverRegistry.registerTextureSlots(typeName, textureSlots);
-  registerInternalControls(typeName, dialogInternalControls, dialogInternalLayout);
+  registerInternalControls(typeName, dialogInternalControls, dialogInternalLayout, { builtIconTypes });
   registerWindowControls({
     typeName,
     Component: DialogChrome,

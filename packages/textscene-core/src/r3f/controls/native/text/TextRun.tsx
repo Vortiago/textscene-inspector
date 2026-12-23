@@ -5,6 +5,7 @@
  * (`text_server.cpp:2386`), so FreeType fills and strokes every glyph from its outline (ADR-0069).
  */
 import BundledCanvasRun from './BundledCanvasRun';
+import CanvasTextRun from './CanvasTextRun';
 import { faceLayouts } from './faceLayouts';
 import type { FontMetrics } from './fontMetrics';
 import { TextRunMesh, type TextRunProps as TextRunMeshProps } from './TextRunMesh';
@@ -26,6 +27,8 @@ export function TextRun({ fallbackMipmaps, ...props }: TextRunProps) {
 }
 
 function FaceRun(props: TextRunMeshProps) {
-  if (props.layout.fontMetrics.kind === 'bundled') return <BundledCanvasRun {...props} />;
+  const { kind } = props.layout.fontMetrics;
+  if (kind === 'bundled') return <BundledCanvasRun {...props} />;
+  if (kind === 'canvas') return <CanvasTextRun {...props} />;
   return <TextRunMesh {...props} />;
 }

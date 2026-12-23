@@ -89,11 +89,12 @@ validatorRegistry.registerAll('LightmapGI', {
   // a hint. `v.int`: the same truncating INT cast as `bounces` above.
   denoiser_range: v.int('denoiser_range', { min: 1, max: 20, hinted: 'lightmap_gi.cpp:1930' }),
 
-  // lightmap_gi.cpp:1931, PROPERTY_HINT_RANGE "0.00001,0.1,0.00001,or_greater".
-  // set_bias (:1739-1742) is `ERR_FAIL_COND(p_bias < 0.00001)`: the floor is
-  // enforced (a literal, not CMP_EPSILON, though they share a value in this
-  // build). `or_greater` leaves the ceiling open.
-  bias: v.float('bias', { min: 0.00001, enforced: 'lightmap_gi.cpp:1740' }),
+  bias: v.float('bias', {
+    enforcedMin: { at: 0.00001 },
+    min: 0.00001,
+    enforced: { min: 'lightmap_gi.cpp:1740' },
+    hinted: { min: 'lightmap_gi.cpp:1931' },
+  }),
 
   // Two tiers on the floor. set_texel_scale:1749 is `ERR_FAIL_COND(p_multiplier <
   // (0.01 - CMP_EPSILON))`, and the hint (:1932, "0.01,100.0,0.01") floors at

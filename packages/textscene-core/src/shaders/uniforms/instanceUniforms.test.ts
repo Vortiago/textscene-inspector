@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { int, real, variant, vector3 } from '../../godot/variant/value/variant.js';
+import { int, real, variant, vector3, type Variant } from '../../godot/variant/value/variant.js';
 import { parsedShader } from '../language/parseShader.js';
 import type { UniformNode } from '../language/shaderTree.js';
 import { GlobalShaderUniforms, globalShaderUniformsOf } from './globalShaderUniforms.js';
 import { InstanceUniforms } from './instanceUniforms.js';
+import { warningsOf } from '../../r3f/testing/logWarnings.js';
 
 /** The uniforms of a spatial shader whose head declares `uniforms`. */
 function uniformsOf(uniforms: string): readonly UniformNode[] {
@@ -16,7 +17,7 @@ function slotFloats(storage: GlobalShaderUniforms, index: number): number[] {
 }
 
 /** An instance of `uniforms` whose materials have finished, with `values` set before. */
-function finished(storage: GlobalShaderUniforms, uniforms: string, values: Record<string, never> = {}) {
+function finished(storage: GlobalShaderUniforms, uniforms: string, values: Record<string, Variant> = {}) {
   const instance = new InstanceUniforms(storage);
   for (const [name, value] of Object.entries(values)) instance.set(name, value);
   instance.materialsStart();
@@ -123,7 +124,7 @@ describe('InstanceUniforms', () => {
 
   it('writes the bits of the value type, not of the uniform type (material_storage.cpp:1867)', () => {
     const storage = new GlobalShaderUniforms();
-    const instance = finished(storage, 'instance uniform float speed;', { speed: int(3) as never });
+    const instance = finished(storage, 'instance uniform float speed;', { speed: int(3) });
 
     expect(storage.words[instance.location * 4]).toBe(3);
   });
@@ -149,5 +150,60 @@ describe('InstanceUniforms', () => {
     const storage = new GlobalShaderUniforms();
 
     expect(finished(storage, 'uniform float speed;').location).toBe(-1);
+  });
+});
+
+describe('InstanceUniforms.materialsAppend of a name another material declares', () => {
+  /** The warnings of an instance whose materials declare `heads`, in append order, after `values` are set. */
+  const appendWarnings = (heads: readonly string[], values: Record<string, Variant> = {}) =>
+    warningsOf(() => {
+      const instance = new InstanceUniforms(new GlobalShaderUniforms());
+      for (const [name, value] of Object.entries(values)) instance.set(name, value);
+      instance.materialsStart();
+      for (const head of heads) instance.materialsAppend(uniformsOf(head));
+    });
+
+  const OTHER_INDICES =
+    "[material] More than one material in instance export the same instance shader uniform 'speed', but they do it with different indices. Only the first one (in order) will display correctly.";
+  const OTHER_TYPES =
+    "[material] More than one material in instance export the same instance shader uniform 'speed', but they do it with different data types. Only the first one (in order) will display correctly.";
+
+  it('warns of another index alone, whatever the type is (instance_uniforms.cpp:61-63)', () => {
+    const first = 'instance uniform float speed : instance_index(0);';
+
+    for (const type of ['float', 'int'])
+      expect(appendWarnings([first, `instance uniform ${type} speed : instance_index(2);`])).toEqual([
+        OTHER_INDICES,
+      ]);
+  });
+
+  it('warns of another data type at the same index (instance_uniforms.cpp:64-66)', () => {
+    expect(appendWarnings(['instance uniform float speed;', 'instance uniform int speed;'])).toEqual([
+      OTHER_TYPES,
+    ]);
+  });
+
+  it('takes a colour for another data type than a vec3 (shader_language.cpp:4989-4994)', () => {
+    expect(
+      appendWarnings(['instance uniform vec3 speed;', 'instance uniform vec3 speed : source_color;'])
+    ).toEqual([OTHER_TYPES]);
+  });
+
+  it('stays silent for two uniform types of one property type (shader_language.cpp:4886)', () => {
+    expect(appendWarnings(['instance uniform bvec2 speed;', 'instance uniform int speed;'])).toEqual([]);
+  });
+
+  it('stays silent for equal declarations', () => {
+    const head = 'instance uniform float speed;';
+    expect(appendWarnings([head, head])).toEqual([]);
+  });
+
+  it('stays silent for a name only the node set before (instance_uniforms.cpp:59-60)', () => {
+    expect(appendWarnings(['instance uniform float speed;'], { speed: int(3) })).toEqual([]);
+  });
+
+  it('warns once of a name however many materials differ', () => {
+    const other = 'instance uniform int speed;';
+    expect(appendWarnings(['instance uniform float speed;', other, other])).toEqual([OTHER_TYPES]);
   });
 });

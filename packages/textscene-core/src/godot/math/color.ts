@@ -282,38 +282,25 @@ export function inverted<C extends ColorChannels>(color: C): C {
   return { ...color, r: 1 - color.r, g: 1 - color.g, b: 1 - color.b };
 }
 
-/** `Color::get_h` (`core/math/color.cpp:136-163`) in the precision `round` gives, 0 for a grey. */
-function hueIn({ r, g, b }: ColorChannels, round: (value: number) => number): number {
-  const max = cMax(cMax(r, g), b);
-  const delta = round(max - cMin(cMin(r, g), b));
-  if (delta === 0) return 0;
-
-  let hue: number;
-  if (r === max) hue = round(round(g - b) / delta);
-  else if (g === max) hue = round(2 + round(round(b - r) / delta));
-  else hue = round(4 + round(round(r - g) / delta));
-
-  hue = round(hue / 6);
-  return hue < 0 ? round(hue + 1) : hue;
-}
-
-/** `Color::get_s` (`core/math/color.cpp:165-174`) in the precision `round` gives, 0 for black. */
-function saturationIn({ r, g, b }: ColorChannels, round: (value: number) => number): number {
-  const max = cMax(cMax(r, g), b);
-  return max !== 0 ? round(round(max - cMin(cMin(r, g), b)) / max) : 0;
-}
-
-const inDouble = (value: number) => value;
-
 /**
- * The hue as a fraction of the circle, in double as the renderer's colours are.
+ * `Color::get_h` color.cpp:136-163
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */
-export const colorHue = (color: ColorChannels): number => hueIn(color, inDouble);
+export function colorHue(color: ColorChannels): number {
+  const { r, g, b } = floatChannels(color);
+  const max = cMax(cMax(r, g), b);
+  const delta = float32(max - cMin(cMin(r, g), b));
+  if (delta === 0) return 0;
 
-/** The hue as a float `Color` reads it, as `Color.h` gives it to a script. */
-export const colorHuef = (color: ColorChannels): number => hueIn(floatChannels(color), float32);
+  let hue: number;
+  if (r === max) hue = float32(float32(g - b) / delta);
+  else if (g === max) hue = float32(2 + float32(float32(b - r) / delta));
+  else hue = float32(4 + float32(float32(r - g) / delta));
+
+  hue = float32(hue / 6);
+  return hue < 0 ? float32(hue + 1) : hue;
+}
 
 /**
  * `Color::get_v` (`core/math/color.cpp:176-180`): the brightest channel.
@@ -325,30 +312,33 @@ export function colorValue({ r, g, b }: ColorChannels): number {
 }
 
 /**
- * The span of the channels over the brightest, in double as the renderer's colours are.
+ * `Color::get_s` color.cpp:165-174
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */
-export const colorSaturation = (color: ColorChannels): number => saturationIn(color, inDouble);
-
-/** The saturation as a float `Color` reads it, as `Color.s` gives it to a script. */
-export const colorSaturationf = (color: ColorChannels): number => saturationIn(floatChannels(color), float32);
+export function colorSaturation(color: ColorChannels): number {
+  const { r, g, b } = floatChannels(color);
+  const max = cMax(cMax(r, g), b);
+  return max !== 0 ? float32(float32(max - cMin(cMin(r, g), b)) / max) : 0;
+}
 
 /**
- * `Color::from_hsv` (`core/math/color.cpp:458-461`, delegating to `set_hsv`, `:182-227`). The alpha
- * is 1, the default of `set_hsv`.
+ * `Color::from_hsv` color.cpp:182-234, :458-461
  *
  * @canonical A colour's hue, saturation and conversion from HSV
  */
-export function hsvToRgb(h: number, s: number, v: number): Rgba {
+export function hsvToRgb(hue: number, saturation: number, value: number): Rgba {
+  const s = float32(saturation);
+  const v = float32(value);
   if (s === 0) return { r: v, g: v, b: v, a: 1 };
-  const hh = (((h * 6) % 6) + 6) % 6;
-  const i = Math.floor(hh);
-  const f = hh - i;
-  const p = v * (1 - s);
-  const q = v * (1 - s * f);
-  const t = v * (1 - s * (1 - f));
-  switch (i) {
+
+  const position = float32(float32(hue) * 6) % 6;
+  const sector = Math.floor(position);
+  const fraction = float32(position - sector);
+  const p = float32(v * float32(1 - s));
+  const q = float32(v * float32(1 - float32(s * fraction)));
+  const t = float32(v * float32(1 - float32(s * float32(1 - fraction))));
+  switch (sector) {
     case 0:
       return { r: v, g: t, b: p, a: 1 };
     case 1:

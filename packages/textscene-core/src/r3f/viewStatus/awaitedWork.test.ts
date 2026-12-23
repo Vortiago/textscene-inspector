@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { probesAwaitingCapture, skiesBehindChange } from './awaitedWork';
+import {
+  noteFramesToConverge,
+  probesAwaitingCapture,
+  skiesBehindChange,
+  takeFramesToConverge,
+} from './awaitedWork';
 
 const renderer = () => ({}) as THREE.WebGLRenderer;
 
@@ -34,5 +39,30 @@ describe('awaited work', () => {
     probesAwaitingCapture.note(gl, new THREE.Scene(), true);
 
     expect(skiesBehindChange.isAwaiting(gl)).toBe(false);
+  });
+});
+
+describe('the frames a view needs to converge', () => {
+  it('are the most a pass noted while the frame drew', () => {
+    const gl = renderer();
+    noteFramesToConverge(gl, 3);
+    noteFramesToConverge(gl, 16);
+    noteFramesToConverge(gl, 1);
+
+    expect(takeFramesToConverge(gl)).toBe(16);
+  });
+
+  it('are none of another view', () => {
+    noteFramesToConverge(renderer(), 16);
+
+    expect(takeFramesToConverge(renderer())).toBe(0);
+  });
+
+  it('last one frame, so a SubViewport that draws once holds no later frame back (edge case)', () => {
+    const gl = renderer();
+    noteFramesToConverge(gl, 16);
+    takeFramesToConverge(gl);
+
+    expect(takeFramesToConverge(gl)).toBe(0);
   });
 });

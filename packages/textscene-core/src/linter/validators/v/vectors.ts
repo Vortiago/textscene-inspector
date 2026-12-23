@@ -1,7 +1,7 @@
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { propertyError } from '../propertyError.js';
 import { tupleComponent } from '../commonValidators.js';
-import { slotComponents, slotComponentsAltered, ruleInt } from '../../../godot/variant/intSlots.js';
+import { slotComponents, slotComponentsAltered, statedComponent } from '../../../godot/variant/intSlots.js';
 import { convertedSpelling, markIntSlot, truncatedComponent } from '../intSlot.js';
 import { floatTupleValidator, makeFloatTupleRegex } from '../floatTupleValidator.js';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../vectorValidators.js';
 import { compositeTypeName, isConvertedSpelling } from '../../../godot/variant/variantConversion.js';
 import { INT_TOKEN_RE } from '../../../godot/variant/number.js';
+import { storedReal } from '../../../godot/math/real.js';
 import { isColorString } from '../../../godot/math/color.js';
 import { STRING_LITERAL_RE } from '../../../godot/string/string.js';
 import { unquoteString } from '../../../parser/utils.js';
@@ -23,7 +24,7 @@ import { accepts, endSeverity, ground, shape, type Grounding } from './grounding
 
 const UNNAMED_COLOR = 'color.cpp:396-402';
 
-/** A refusal that is not a range, on the stored components. Null passes. */
+/** A refusal that is not a range, on the float32 components the slot holds. Null passes. */
 export type ComponentRule = (
   parts: number[],
   written: string
@@ -45,7 +46,7 @@ function componentRule(
     const match = regex.exec(value);
     if (!match) return first;
     const parts = slotComponents(value, typeName, match.slice(1, arity + 1), tupleComponent);
-    const refusal = rule(parts, value);
+    const refusal = rule(parts.map(storedReal), value.trim());
     if (refusal) return propertyError(key, line, refusal.message, valueCode(name), refusal.severity);
     return first;
   };
@@ -81,7 +82,7 @@ function finiteComponents(
     if (!match) return null;
     if (isConvertedSpelling(typeName, compositeTypeName(value))) return null;
     const components = match.slice(1, arity + 1).map((c) => tupleComponent(c));
-    if (components.some((c) => !Number.isFinite(c))) {
+    if (components.some((c) => !Number.isFinite(storedReal(c)))) {
       return propertyError(
         key,
         line,
@@ -137,13 +138,11 @@ function intTuple(
         );
       }
       const components = match.slice(1, arity + 1);
-      // A float spelling holds doubles, so every component takes the `double -> int32` branch.
-      const converted = isConvertedSpelling(typeName, compositeTypeName(value));
-      if (components.some((component) => ruleInt(component, null, 'int32', converted) === null)) {
+      if (components.some((component) => statedComponent(component) === null)) {
         return propertyError(
           key,
           line,
-          `Property '${name}' has a component no integer can hold, got: ${value}`,
+          `Property '${name}' has a component no 32-bit integer can hold, got: ${value}`,
           valueErrorCode,
           'error'
         );
@@ -208,8 +207,9 @@ function boundedFloatVector(
         }
         // An integer spelling narrows to int32 before it widens into this slot.
         const parts = slotComponents(value, typeName, captures, tupleComponent);
-        const belowMin = min !== undefined && parts.some((c) => c < min);
-        const aboveMax = max !== undefined && parts.some((c) => c > max);
+        const stored = parts.map(storedReal);
+        const belowMin = min !== undefined && stored.some((c) => c < storedReal(min));
+        const aboveMax = max !== undefined && stored.some((c) => c > storedReal(max));
         if (belowMin || aboveMax) {
           const bound =
             min !== undefined && max !== undefined

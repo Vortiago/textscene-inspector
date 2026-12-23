@@ -1,5 +1,7 @@
+import { classExists } from '../classdb/classBaseTypes.js';
 import type { RidSourceReading } from './resourceRid.js';
 import { FileContainers } from './fileContainers.js';
+import { doubleToUint64 } from './cInteger.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
@@ -13,7 +15,8 @@ import {
 } from './variantValue.js';
 import { GodotError, ParseError, refusalOf } from './parseError.js';
 import { narrowFloatToInt32 } from './intReader.js';
-import { narrowFloatToInt64, toInt32 } from './intWidth.js';
+import { doubleToInt64 } from './cInteger.js';
+import { toInt32, toUint8 } from './intWidth.js';
 import {
   EXPECTED_TAG_OPEN,
   expectedValue,
@@ -37,11 +40,6 @@ function namedNumber(text: string): number | undefined {
 /** How a constructor argument is stored: `real_t` and `float` are single precision. */
 type Store = 'real' | 'int32' | 'int64' | 'uint8' | 'double';
 
-/** `(int64_t)` of an infinity or a NaN is INT64_MIN on x86, whose low 8 bits are 0. */
-function truncated(value: number): bigint {
-  return Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n;
-}
-
 function stored(value: number, isFloat: boolean, store: Store): number {
   switch (store) {
     case 'real':
@@ -49,11 +47,12 @@ function stored(value: number, isFloat: boolean, store: Store): number {
     case 'double':
       return value;
     case 'int64':
-      return isFloat ? narrowFloatToInt64(value) : value;
+      return isFloat ? Number(doubleToInt64(value)) : value;
     case 'int32':
       return isFloat ? narrowFloatToInt32(value) : toInt32(value);
     case 'uint8':
-      return Number(BigInt.asUintN(8, truncated(value)));
+      // x86_64 has no float-to-byte cast, so a float goes through an int32.
+      return toUint8(isFloat ? narrowFloatToInt32(value) : value); // variant.h:369-370
   }
 }
 
@@ -138,7 +137,7 @@ const BUILTIN_TYPES: ReadonlyMap<string, number> = new Map(
 
 /** What the reader asks its caller: which classes exist, and the file a resource id names. */
 export interface VariantReading {
-  /** Every class exists where it is absent. */
+  /** Absent, `Object()` takes any class, which an extension can add, and a container a class of ClassDB. */
   readonly classExists?: (className: string) => boolean;
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
@@ -155,15 +154,12 @@ export interface VariantReading {
 const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
 
 export class ValueReader {
-  private readonly classExists: (className: string) => boolean;
   private fileContainers: FileContainers | undefined;
 
   constructor(
     private readonly tokens: Tokens,
     private readonly reading: VariantReading
-  ) {
-    this.classExists = reading.classExists ?? (() => true);
-  }
+  ) {}
 
   // Lazy: most values hold no container, and the containers keep several maps.
   private get containers(): FileContainers {
@@ -337,9 +333,8 @@ export class ValueReader {
     if (token.kind === 'parenClose') return { type: T.RID, value: 0 };
     if (token.kind !== 'number') throw new ParseError("Expected number as argument or ')'");
     this.expect('parenClose', "Expected ')'");
-    // variant_parser.cpp:957 reads a uint64; on x86_64 a FLOAT above its range produces zero.
-    const narrowed = token.value >= 2 ** 64 ? 0 : Math.max(-(2 ** 63), Math.trunc(token.value));
-    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(narrowed));
+    // variant_parser.cpp:957
+    const id = BigInt.asIntN(64, token.integer64 ?? doubleToUint64(token.value));
     const value = Number(id);
     return Number.isSafeInteger(value)
       ? { type: T.RID, value }
@@ -351,7 +346,7 @@ export class ValueReader {
     this.expect('parenOpen', "Expected '('");
     const type = this.tokens.next();
     if (type.kind !== 'identifier') throw new ParseError('Expected identifier with type of object');
-    if (!this.classExists(type.text))
+    if (this.reading.classExists?.(type.text) === false)
       throw new ParseError(`Can't instantiate Object() of type '${type.text}'`);
     this.expect('comma', "Expected ',' after object type");
     const properties: [string, VariantValue][] = [];
@@ -420,7 +415,8 @@ export class ValueReader {
     const builtin = BUILTIN_TYPES.get(token.text);
     if (builtin !== undefined) return { builtin };
     if (SCRIPT_TYPE_CALLS.has(token.text) && this.tokens.opensParen()) return this.scriptType(token);
-    return this.classExists(token.text) ? { className: token.text } : undefined;
+    const isClass = this.reading.classExists ?? classExists;
+    return isClass(token.text) ? { className: token.text } : undefined;
   }
 
   // variant_parser.cpp:1366-1369 checks the script before using it as a type.

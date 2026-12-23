@@ -18,6 +18,7 @@ import {
   type KeyframeTrack,
 } from 'three';
 import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
+import { setClipLoopMode } from '../../../r3f/animation/clipLoopMode';
 import type { GodotAnimation } from './animationResolver';
 import type { GodotKeyframe, GodotTrack } from './trackParser';
 import { warn } from '@textscene/utils/logger';
@@ -35,7 +36,9 @@ export function buildClip(animation: GodotAnimation, scenePathOf: ScenePathOf): 
   for (const track of animation.tracks) {
     tracks.push(...buildTracks(track, scenePathOf));
   }
-  return new AnimationClip(animation.name, animation.length, tracks);
+  const clip = new AnimationClip(animation.name, animation.length, tracks);
+  setClipLoopMode(clip, animation.loopMode);
+  return clip;
 }
 
 function buildTracks(track: GodotTrack, scenePathOf: ScenePathOf): KeyframeTrack[] {

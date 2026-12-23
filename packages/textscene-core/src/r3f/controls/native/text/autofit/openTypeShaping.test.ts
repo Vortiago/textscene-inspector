@@ -12,6 +12,7 @@ const GLYPH_A = 3;
 const LIGATURE_GLYPH = 9;
 const LIGATURE_LOOKUP = 4;
 const MULTIPLE_LOOKUP = 2;
+const CHAINED_CONTEXT_LOOKUP = 6;
 
 /** A GSUB table whose `latn` default language turns on `ccmp`, one lookup of `lookupType` over `subtable`. */
 function gsubOf(lookupType: number, subtable: readonly number[]): number[] {
@@ -67,5 +68,12 @@ describe('the auto-hinter GSUB shaper', () => {
     const deletingSubtable = [1, 8, 1, 14, 1, 1, GLYPH_A, 0];
     const face = faceOf(gsubOf(MULTIPLE_LOOKUP, deletingSubtable));
     expect(glyphsOf(face, 'aa')).toEqual([]);
+  });
+
+  it('reads no rule of a chained context at a glyph that does not start it', () => {
+    // Format 3: one input that covers the glyph after A, and more records than the table holds.
+    const truncatedSubtable = [3, 0, 1, 12, 0, 0xffff, 1, 1, GLYPH_A + 1];
+    const face = faceOf(gsubOf(CHAINED_CONTEXT_LOOKUP, truncatedSubtable));
+    expect(glyphsOf(face, 'a')).toEqual([GLYPH_A]);
   });
 });

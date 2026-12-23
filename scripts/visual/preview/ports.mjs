@@ -18,7 +18,6 @@ export const PREVIEW_PORTS = {
   skyCoordsGpu: { port: 4341, envName: 'SKY_COORDS_GPU_PORT' },
   postProcessGpu: { port: 4349, envName: 'POST_PROCESS_GPU_PORT' },
   e2eWeb: { port: 4329, envName: 'E2E_WEB_PORT' },
-  uniformVectors: { port: 4331, envName: 'UNIFORM_VECTORS_PORT' },
   rendererConsumer: { port: 4335, envName: 'RENDERER_CONSUMER_PORT' },
   shaderProbes: { port: 4343, envName: 'SHADER_PROBES_PORT' },
   shaderEndToEnd: { port: 4345, envName: 'SHADER_E2E_PORT' },

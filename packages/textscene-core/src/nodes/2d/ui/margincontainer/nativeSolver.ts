@@ -14,7 +14,7 @@ import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { ContainerLayoutFn, MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 
@@ -65,7 +65,7 @@ export const marginContainerLayout: ContainerLayoutFn = (n, children, contentRec
 
   const out = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     const cp = props(child);
     const hFlags = cp.sizeFlagsHorizontal ?? DEFAULT_SIZE_FLAGS;
     const vFlags = cp.sizeFlagsVertical ?? DEFAULT_SIZE_FLAGS;

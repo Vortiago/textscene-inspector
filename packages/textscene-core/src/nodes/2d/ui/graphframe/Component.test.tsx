@@ -92,6 +92,27 @@ function texturePanel(properties: Partial<GraphFrameProperties> = {}): SolveNode
 }
 
 describe('<GraphFrame> — the two tint arms (graph_frame.cpp:113-126)', () => {
+  it.each([
+    ['StyleBoxLine', true],
+    ['StyleBoxLine', false],
+    ['StyleBoxEmpty', true],
+    ['StyleBoxEmpty', false],
+  ])('draws no body panel for a %s, with tinting on: %s', async (type, tintColorEnabled) => {
+    const node = graphFrame({ tintColorEnabled });
+    const box = [{ id: 'box', type, data: { thickness: '4' } }];
+    const panel = staticSnapshot({}).read(referenceIn('SubResource("box")', [], box), STYLE_BOX).value!;
+    const renderer = await ReactThreeTestRenderer.create(
+      <GraphFrame
+        {...painterEnv()}
+        meta={BAND}
+        solveNode={{ ...node, styleBoxes: { ...node.styleBoxes, panel } }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    expect(chromeMeshes(renderer.scene)).toHaveLength(1);
+  });
+
   /**
    * `:126`: the untinted arm draws `sb_panel_flat` alone, so a StyleBoxTexture
    * `panel` is not drawn, as in the engine, but the titlebar still is. The tinted

@@ -9,7 +9,7 @@ import type * as THREE from 'three';
 import type { TscnNode } from '../../parser/types.js';
 import { useRegisterViewportPass, type ViewportPass } from '../contexts/ViewportPassRegistryContext.js';
 import { usePublishViewportTexture, type ViewportTextureEntry } from '../contexts/ViewportTextureContext.js';
-import { passGate, type TargetRenderState } from './renderGate.js';
+import { passGate, type RenderClear, type TargetRenderState } from './renderGate.js';
 import { collectNestedViewportPaths } from './nestedViewportPaths.js';
 import { clearTarget } from '../offscreen/draw.js';
 import { useTargetViews } from './targetViews.js';
@@ -28,13 +28,10 @@ interface PublishViewportPassOptions {
   isTransparent: boolean;
   /** What the live tree says of the pass's update mode. */
   gate: UpdateGate;
-  /** The renders of `target`, which `render` takes. */
+  /** The renders of `target`. A render counts once the copy views hold it too. */
   renderState: TargetRenderState;
-  /**
-   * This frame's offscreen render, which the copy views fill from after. Never called while
-   * this pass sits in a cycle.
-   */
-  render: () => void;
+  /** Draws the frame offscreen and answers the clear `renderState` began, or null where the pass waits. */
+  render: () => RenderClear | null;
 }
 
 export function usePublishViewportPass({
@@ -68,9 +65,10 @@ export function usePublishViewportPass({
 
   const dependsOn = useMemo(() => collectNestedViewportPaths(node, path), [node, path]);
   const renderViews = useCallback(() => {
-    render();
+    const clear = render();
     views.fill();
-  }, [render, views]);
+    if (clear) renderState.finishRender(clear);
+  }, [render, views, renderState]);
   const viewportPass = useMemo<ViewportPass>(
     () => ({
       dependsOn,

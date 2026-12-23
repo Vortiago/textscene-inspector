@@ -18,8 +18,6 @@ import '../lineedit/index.r3f';
 const THEME = nativeTheme(1);
 const RED = { r: 1, g: 0, b: 0, a: 1 };
 const BLUE = { r: 0, g: 0, b: 1, a: 1 };
-/** The widest button icon with no themed one: the vendored 16. */
-const VENDORED_ICON_WIDTH = 16;
 
 function spinBox(
   props: Partial<SpinBoxProperties> = {},
@@ -100,24 +98,20 @@ describe('the theme items the LineEdit of a SpinBox finds', () => {
 
 describe('the solve of a SpinBox', () => {
   function solvedFieldRect(rtl: boolean) {
-    const n = {
-      ...spinBox(),
-      node: controlNode('Spin', 'SpinBox', { name: 'Spin', offsetRight: 200, offsetBottom: 40 }),
-      rtl,
-    };
+    const n = { ...spinBox({ offsetRight: 200, offsetBottom: 40 }), rtl };
     const solved = solveControlTree(
       [n],
       { x: 0, y: 0, w: 1152, h: 648 },
       createSolveContext(THEME, measureText)
     );
-    return { spin: solved.get('Spin')!.rect, field: solved.get('Spin/@LineEdit')!.rect };
+    return { n, spin: solved.get('Spin')!.rect, field: solved.get('Spin/@LineEdit')!.rect };
   }
 
   it.each([false, true])(
     'gives the field, in the SpinBox space, the rect _compute_sizes gives it, rtl %s (spin_box.cpp:382-397)',
     (rtl) => {
-      const { spin, field } = solvedFieldRect(rtl);
-      const { fieldRect } = spinBoxLayout({ x: spin.w, y: spin.h }, VENDORED_ICON_WIDTH, rtl);
+      const { n, spin, field } = solvedFieldRect(rtl);
+      const { fieldRect } = spinBoxLayout(n, { x: spin.w, y: spin.h }, THEME.scale);
       expect(field).toEqual(fieldRect);
     }
   );

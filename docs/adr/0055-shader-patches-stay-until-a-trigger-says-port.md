@@ -10,7 +10,7 @@
 ## Context
 
 The renderer drew Godot's lit surface by splicing Godot's GLSL into three's built-in shader chunks
-and programs at string anchors. `programInjections.test.ts` lists the program injections.
+and programs at string anchors.
 
 A port of Godot's scene shader into our own `ShaderMaterial` costs 40 to 50 files, and every 3D
 golden moves. The cost grows by about 15% per 20 rendering pull requests. A port now costs about
@@ -20,12 +20,12 @@ the same as a port later, so the calendar does not decide when to port.
 
 Keep the splices while the port runs, and make a missed anchor fail loudly.
 
-- Every edit of a program's text goes through `r3f/programEdit/chunkPatch.ts`. `editedShader`
+- Every edit of a program's text goes through `r3f/programEdit/chunkPatch.ts`. `editedProgram`
   throws when an anchor does not occur exactly once. `installChunkEdits` warns, and the tests
   throw on that warning. `shaderTextSpliceConformance.test.ts` rejects a raw `.replace` on shader
   text.
-- `programInjections.test.ts` applies every program injection to three's real programs. A three.js
-  upgrade then shows a list of failing anchors, not wrong pixels.
+- `editedProgram` runs when three compiles the program, and its error names the program and the
+  anchor. A three.js upgrade that moves an anchor then fails with that name, not with wrong pixels.
 
 The port is TSL node materials. They draw on `WebGLRenderer` through three's `WebGLNodesHandler`,
 and the same nodes draw on `WebGPURenderer` later. A `ShaderMaterial` does not run on the WebGPU

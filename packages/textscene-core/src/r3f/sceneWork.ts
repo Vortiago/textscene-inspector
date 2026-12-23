@@ -36,6 +36,36 @@ export function isViewWorking(work: ViewWork | null): boolean {
   );
 }
 
+/** @perFrame */
+function begunWork(work: ViewWork | null): number {
+  if (work === null) return 0;
+  return work.resources.begun() + work.textures.begun() + work.fonts.begun() + work.modules.begun();
+}
+
+/**
+ * @canonical Whether a view began work between two frames, such as a load that ended before the next one
+ */
+export class WorkBetweenFrames {
+  /** The work begun by the end of the last frame. */
+  private begun: number;
+
+  constructor(private readonly work: ViewWork | null) {
+    this.begun = begunWork(work);
+  }
+
+  /** @perFrame asked once a frame, before it draws */
+  takeBegun(): boolean {
+    const begunBefore = this.begun;
+    this.endFrame();
+    return this.begun !== begunBefore;
+  }
+
+  /** Leaves out the work a frame begins as it draws, as an occluder that moves does in each. @perFrame */
+  endFrame(): void {
+    this.begun = begunWork(this.work);
+  }
+}
+
 /**
  * A null view subscribes to nothing.
  *
@@ -49,11 +79,6 @@ export function subscribeSceneWork(work: ViewWork | null, onChange: () => void):
   return () => stops.forEach((stop) => stop());
 }
 
-/** @perFrame */
-export function totalPendingWork({ resources, textures, fonts, modules }: PendingSceneWork): number {
-  return resources + textures + fonts + modules;
-}
-
 export function isSamePendingWork(a: PendingSceneWork, b: PendingSceneWork): boolean {
   return (
     a.resources === b.resources && a.textures === b.textures && a.fonts === b.fonts && a.modules === b.modules
@@ -61,8 +86,8 @@ export function isSamePendingWork(a: PendingSceneWork, b: PendingSceneWork): boo
 }
 
 /** @perFrame */
-export function hasPendingWork(work: PendingSceneWork): boolean {
-  return totalPendingWork(work) > 0;
+export function hasPendingWork({ resources, textures, fonts, modules }: PendingSceneWork): boolean {
+  return resources + textures + fonts + modules > 0;
 }
 
 export function describePendingWork({ resources, textures, fonts, modules }: PendingSceneWork): string {

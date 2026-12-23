@@ -8,7 +8,7 @@
 import type { PropertyValidator } from '../../../linter/ValidatorRegistry.js';
 import { v, hintedBitField } from '../../../linter/validators/index.js';
 import { propertyError } from '../../../linter/validators/propertyError.js';
-import { parseSlotInt } from '../../../godot/variant/intReader.js';
+import { slotFlags } from '../../../godot/variant/intSlots.js';
 import {
   STENCIL_COMPARE_NAMES,
   STENCIL_FLAG_NAMES,
@@ -20,6 +20,8 @@ function stencilFlags(): PropertyValidator {
   const listed = hintedBitField('stencil_flags', {
     hinted: 'material.cpp:3776',
     labels: STENCIL_FLAG_NAMES,
+    // material.h:847
+    width: 'int32',
   });
 
   const validator: PropertyValidator = (key, value, line) => {
@@ -27,17 +29,14 @@ function stencilFlags(): PropertyValidator {
     // A malformed literal is the one thing that stops the exclusivity check
     // from having a number to read.
     if (unlisted?.severity === 'error') return unlisted;
-    // `listed` errors on anything unreadable or unstorable, so a usable number
-    // reaches here. Read at int64, the width `listed` uses: at int32 a value past
-    // 32 bits reads NaN and drops the warning `listed` produced.
-    const bits = parseSlotInt(value, 'int64');
-    if (bits === null || Number.isNaN(bits)) return null;
-    const stored = stencilFlagsAfterSet(0, bits);
-    if (stored !== bits) {
+    const flags = slotFlags(value);
+    if (flags === undefined) return unlisted;
+    const stored = stencilFlagsAfterSet(0, flags);
+    if (stored !== flags) {
       return propertyError(
         key,
         line,
-        `Property 'stencil_flags' cannot READ and WRITE at once; Godot keeps only READ, so this stores ${stored} rather than ${bits}`,
+        `Property 'stencil_flags' cannot READ and WRITE at once. Godot keeps only READ, so this stores ${stored} rather than ${value.trim()}`,
         'INVALID_STENCIL_FLAGS_VALUE'
       );
     }

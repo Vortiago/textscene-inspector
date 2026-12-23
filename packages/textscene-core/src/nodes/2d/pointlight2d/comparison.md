@@ -234,7 +234,7 @@ shades each one by its normal, then blends them in Godot's order.
 
 ## Canvas template
 
-With `?canvasItem=translated`, a lit item draws once through the canvas template's lit variant, as
+A lit item draws once through the canvas template's lit variant, as
 Godot does (`canvas.glsl:727-850`). The light's row in `light_array` holds its colour, blend mode,
 height and its texture's rect in the light atlas. The item takes the first 15 positional lights that
 meet its rect. A shadowed light draws its occluders into Godot's shadow atlas, which the lit variant

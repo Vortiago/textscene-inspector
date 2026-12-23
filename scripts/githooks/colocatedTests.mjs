@@ -1,15 +1,9 @@
-/**
- * The tests that sit beside a source file: `Name.test.ts` and `Name.<aspect>.test.tsx` beside
- * `Name.ts`. The pre-push hook runs them, which costs seconds. `vitest related` follows the import
- * graph instead, and one core file pulls in about 200 test files.
- */
-
 import { readdirSync } from 'node:fs';
 import { posix } from 'node:path';
 
 const TEST = /\.test\.[cm]?[jt]sx?$/;
 
-/** The stem a test or source file is named for: `TscnParser` for `TscnParser.perf.test.ts`. */
+/** The stem a test or source file is named for, which ends at its first dot. */
 const stemOf = (name) => name.slice(0, name.indexOf('.'));
 
 /**
@@ -26,7 +20,7 @@ export function testsBeside(path, siblings) {
     .map((sibling) => posix.join(dir, sibling));
 }
 
-/** The test files beside `path` on disk. */
+/** The test files beside `path` on disk. `vitest related` runs about 200 test files for one core file. */
 export function readTestsBeside(path) {
   return testsBeside(path, readdirSync(posix.dirname(path)));
 }

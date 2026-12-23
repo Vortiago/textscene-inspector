@@ -10,7 +10,8 @@ import { isEngineTestInput } from '../godot-ref/engineTestInputs.mjs';
 import { hasEngine } from '../godot-ref/engineTools.mjs';
 import { readTestsBeside } from './colocatedTests.mjs';
 import { isNegativeFixture } from './negativeFixtures.mjs';
-import { planChecks, STATIC_GATE } from './prePushPlan.mjs';
+import { planChecks, STATIC_GATE, TREE_SCANS } from './prePushPlan.mjs';
+import { readSourceSweeps } from './sourceSweeps.mjs';
 
 /**
  * Room for the diff of a whole branch. Node's default of 1 MB stops the command with `ENOBUFS`,
@@ -111,5 +112,6 @@ export function planForFiles(files) {
         isEngineTestInput,
         isBundleInput,
         hasEngine,
+        treeScans: [...TREE_SCANS, ...readSourceSweeps(new Set(TREE_SCANS.flatMap(({ tests }) => tests)))],
       });
 }

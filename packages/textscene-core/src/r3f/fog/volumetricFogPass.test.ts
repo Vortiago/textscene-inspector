@@ -156,7 +156,7 @@ const JITTERS = VOLUMETRIC_FOG_TEMPORAL_JITTERS.map(([x, y, z]) => new THREE.Vec
 /** A new view's first render steps, and each still render after it adds one jitter. */
 const RENDERS_TO_SETTLE = 1 + JITTERS.length;
 
-/** Prepares `view` until it stops settling, so the next render starts from a converged view. */
+/** Prepares `view` until it has converged, so the next render starts from its final volume. */
 function settle(
   pass: VolumetricFogPass,
   renderer: RecordingRenderer,
@@ -165,7 +165,7 @@ function settle(
   fog: VolumetricFogInputs
 ) {
   for (let render = 0; render < RENDERS_TO_SETTLE; render++) {
-    if (!pass.prepare(renderer.asWebGL, scene, view, fog)) return;
+    if (pass.prepare(renderer.asWebGL, scene, view, fog) === 0) return;
   }
 }
 
@@ -214,14 +214,14 @@ describe('VolumetricFogPass.prepare', () => {
   it('draws no volume into a viewport with no area, as Godot draws no frame there', () => {
     const renderer = new RecordingRenderer(new THREE.Vector2(0, 0));
 
-    const isSettling = new VolumetricFogPass().prepare(
+    const framesToConverge = new VolumetricFogPass().prepare(
       renderer.asWebGL,
       new THREE.Scene(),
       camera(),
       inputs()
     );
 
-    expect(isSettling).toBe(false);
+    expect(framesToConverge).toBe(0);
     expect(renderer.take()).toEqual({ lightDraws: [], copies: 0 });
   });
 
@@ -229,29 +229,27 @@ describe('VolumetricFogPass.prepare', () => {
     // 1x40 against a side of 4: the ratio is 1 / 20, so the grid's width truncates to 0.
     const renderer = new RecordingRenderer(new THREE.Vector2(1, 40));
 
-    const isSettling = new VolumetricFogPass().prepare(
+    const framesToConverge = new VolumetricFogPass().prepare(
       renderer.asWebGL,
       new THREE.Scene(),
       camera(),
       inputs()
     );
 
-    expect(isSettling).toBe(false);
+    expect(framesToConverge).toBe(0);
     expect(renderer.take()).toEqual({ lightDraws: [], copies: 0 });
   });
 
-  it('adds one jitter a render once the view holds still, as Godot converges, and keeps settling', () => {
+  it('counts down the jitters of a view that holds still, one a render, as Godot converges', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();
     const scene = new THREE.Scene();
     const view = camera();
     const fog = inputs();
-    pass.prepare(renderer.asWebGL, scene, view, fog);
-    renderer.take();
+    const framesToConverge = [pass.prepare(renderer.asWebGL, scene, view, fog)];
+    JITTERS.forEach(() => framesToConverge.push(pass.prepare(renderer.asWebGL, scene, view, fog)));
 
-    const settling = JITTERS.map(() => pass.prepare(renderer.asWebGL, scene, view, fog));
-
-    expect(settling).toEqual([...JITTERS.slice(1).map(() => true), false]);
+    expect(framesToConverge).toEqual([16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
   });
 
   it('draws the 16 jitters in order, each blended at its weight in the history Godot repeats', () => {
@@ -334,7 +332,7 @@ describe('VolumetricFogPass.prepare', () => {
     settle(pass, renderer, scene, view, fog);
     renderer.take();
 
-    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(false);
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(0);
     expect(renderer.take()).toEqual({ lightDraws: [], copies: 0 });
   });
 
@@ -348,7 +346,7 @@ describe('VolumetricFogPass.prepare', () => {
     renderer.take();
 
     moved(view);
-    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(true);
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(JITTERS.length);
     const [draw] = renderer.take().lightDraws;
     const [x, y, z] = VOLUMETRIC_FOG_TEMPORAL_JITTERS[1]!;
     expect(draw).toMatchObject({ historyAmount: 0.6 });
@@ -363,7 +361,7 @@ describe('VolumetricFogPass.prepare', () => {
     const scene = new THREE.Scene();
     const view = camera();
     const fog = inputs({ volumetric_fog_temporal_reprojection_enabled: 'false' });
-    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(false);
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(0);
 
     moved(view);
     pass.prepare(renderer.asWebGL, scene, view, fog);
@@ -402,8 +400,8 @@ describe('VolumetricFogPass.prepare', () => {
     }
     renderer.take();
 
-    expect(pass.prepare(renderer.asWebGL, scene, main, fog)).toBe(false);
-    expect(pass.prepare(renderer.asWebGL, scene, other, fog)).toBe(false);
+    expect(pass.prepare(renderer.asWebGL, scene, main, fog)).toBe(0);
+    expect(pass.prepare(renderer.asWebGL, scene, other, fog)).toBe(0);
     expect(renderer.take().lightDraws).toEqual([]);
   });
 
@@ -591,7 +589,7 @@ describe('VolumetricFogPass.prepare', () => {
     const fog = { ...inputs(), volumes: [timedFogVolume()] };
     settle(pass, renderer, scene, view, fog);
 
-    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(false);
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(0);
   });
 
   it('asks for the next frame while TIME moves under a fog shader that reads it', () => {
@@ -603,7 +601,7 @@ describe('VolumetricFogPass.prepare', () => {
     settle(pass, renderer, scene, view, fog);
 
     canvasShaderTime(renderer.asWebGL).time += 0.5;
-    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(true);
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(JITTERS.length);
   });
 
   it("runs each FogVolume's fog shader into the maps before the light pass reads them", () => {
@@ -615,6 +613,21 @@ describe('VolumetricFogPass.prepare', () => {
       volumes: [volume],
     });
     expect(added.mock.calls.map(([, fog]) => fog)).toEqual([volume.fog]);
+  });
+
+  it('asks for one more frame while TIME moves and no jitter follows it (edge case)', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = {
+      ...inputs({ volumetric_fog_temporal_reprojection_enabled: 'false' }),
+      volumes: [timedFogVolume()],
+    };
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+
+    canvasShaderTime(renderer.asWebGL).time += 0.5;
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(1);
   });
 
   it('holds a still view when a mesh moves and no light shadows the fog (edge case)', () => {

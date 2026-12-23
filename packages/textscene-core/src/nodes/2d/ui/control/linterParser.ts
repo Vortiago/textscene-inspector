@@ -12,7 +12,7 @@ import { THEME_OVERRIDE_VALIDATORS } from '../../../../linter/validators/themeOv
 import {
   arrayLiteralBody,
   nodePathLiteral,
-  TYPED_WRAPPER_RE,
+  arrayElementType,
 } from '../../../../godot/variant/variantParser.js';
 import {
   ACCESSIBILITY_LIVE_NAMES,
@@ -54,8 +54,8 @@ function nodePathArray(name: string): PropertyValidator {
         `INVALID_${upper}_FORMAT`
       );
     }
-    const wrapped = TYPED_WRAPPER_RE.exec(value.trim())?.[1]!.trim();
-    if (wrapped !== undefined && !NODE_PATH_SOURCES.has(wrapped)) {
+    const wrapped = arrayElementType(value);
+    if (wrapped !== null && !NODE_PATH_SOURCES.has(wrapped)) {
       return refuse(
         key,
         line,

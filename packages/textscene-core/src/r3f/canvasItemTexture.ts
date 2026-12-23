@@ -34,19 +34,20 @@ export function useCanvasItemTexture(
   reference: ScopedReference | null,
   redraw?: unknown
 ): CanvasItemTextureResult {
-  return useCanvasItemTextureSampledBy(useNode2DTextureSampler(props), reference, redraw);
+  return useCanvasItemTextureSampledBy(useNode2DTextureSampler(props), reference, { redraw });
 }
 
-/** `useCanvasItemTexture` for an item whose effective sampler is already resolved, as a tile layer's is. */
+/** `useCanvasItemTexture` for a resolved sampler. `readsImage` is for a caller that copies the pixels. */
 export function useCanvasItemTextureSampledBy(
   itemSampler: CanvasItemTextureSampler,
   reference: ScopedReference | null,
-  redraw?: unknown
+  { redraw, readsImage = false }: { redraw?: unknown; readsImage?: boolean } = {}
 ): CanvasItemTextureResult {
   // No view: the slot samples the view of its canvas's colour space.
   const { canvasTexture: slot, ...drawn } = useTexture2D(reference, undefined, redraw, {
     drawBase: false,
     samplePlaceholderSheet: true,
+    bindsCanvasTexture: !readsImage,
   });
   const sampler = useCanvasTextureSampler(itemSampler, slot?.texture);
   // Memoised, so a consumer that memoises on it holds across renders.

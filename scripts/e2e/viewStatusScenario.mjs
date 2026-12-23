@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { readInspectorPanel } from './inspector.mjs';
 import { openFixture } from './openFixture.mjs';
@@ -39,7 +39,7 @@ export async function runViewStatusScenario(browser, baseUrl) {
     fixture: VIEW_STATUS_FIXTURE,
     label: 'view status',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   const emptyTitles = await sectionTitlesOf(page, EMPTY_SHAPE);
   const drawnTitles = await sectionTitlesOf(page, DRAWN_SHAPE);

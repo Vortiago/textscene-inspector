@@ -3,7 +3,6 @@ type: Marker3D
 category: 3D
 status: done
 fixture: unit-marker-3d.tscn
-image: unit-marker-3d
 visual: false
 renders_as: an axis-cross gizmo for every node
 ---

@@ -7,6 +7,7 @@
 
 import { makeFloatTupleRegex } from './validators/floatTupleValidator.js';
 import { tupleComponent } from './validators/commonValidators.js';
+import { storedReal } from '../godot/math/real.js';
 import { type BasisComponents, basisHasUnitScale, basisIsOrthonormal } from '../godot/math/basis.js';
 
 const TRANSFORM3D_REGEX = makeFloatTupleRegex('Transform3D', 12);
@@ -19,7 +20,7 @@ const TRANSFORM3D_REGEX = makeFloatTupleRegex('Transform3D', 12);
 export function transform3DBasis(raw: string): BasisComponents | null {
   const match = TRANSFORM3D_REGEX.exec(raw);
   if (!match) return null;
-  const n = match.slice(1, 10).map(tupleComponent);
+  const n = match.slice(1, 10).map((component) => storedReal(tupleComponent(component)));
   return [n[0]!, n[1]!, n[2]!, n[3]!, n[4]!, n[5]!, n[6]!, n[7]!, n[8]!];
 }
 

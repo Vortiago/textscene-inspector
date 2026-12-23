@@ -5,7 +5,15 @@ import type { Label3DProperties } from './types';
 import { parseGeometryInstance3D } from '../geometryinstance3d/parser';
 import { parseColor, colorOr } from '../../../utils/colorParser';
 import { parseMaterialFor2dFields } from '../../../parser/materialFor2dParser';
-import { boolOr, enumOr, floatOr, intOr, parseOptionalInt, vec2Or } from '../../../parser/valueParsers';
+import {
+  boolOr,
+  enumOr,
+  flagsOr,
+  floatOr,
+  intOr,
+  parseOptionalInt,
+  vec2Or,
+} from '../../../parser/valueParsers';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
 import {
@@ -72,15 +80,14 @@ export function parseLabel3D(heading: ParsedHeading, properties: Record<string, 
       AUTOWRAP_MODES,
       'autowrap_mode'
     ),
-    // The BitField reads 64 bits, and the setter keeps `p_flags & BREAK_TRIM_MASK` (`label_3d.cpp:920`).
+    // label_3d.cpp:920
     autowrap_trim_flags:
-      intOr(properties.autowrap_trim_flags, DEFAULT_AUTOWRAP_TRIM_FLAGS, 'autowrap_trim_flags', 'int64') &
+      flagsOr(properties.autowrap_trim_flags, DEFAULT_AUTOWRAP_TRIM_FLAGS, 'autowrap_trim_flags') &
       BREAK_TRIM_MASK,
-    justification_flags: intOr(
+    justification_flags: flagsOr(
       properties.justification_flags,
       DEFAULT_JUSTIFICATION_FLAGS,
-      'justification_flags',
-      'int64'
+      'justification_flags'
     ),
     offset: vec2Or(properties.offset, { x: 0, y: 0 }, 'offset'),
     render_priority: intOr(properties.render_priority, 0, 'render_priority'),

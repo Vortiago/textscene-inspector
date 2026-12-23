@@ -8,10 +8,16 @@ import * as THREE from 'three';
 import { maxBaselineShiftPx, maxEmboldenGrowthPx } from './canvasVariation';
 import type { ByteColour } from './glyphCoverage';
 import { canvasGlyphPenXPx, faceStrikeSize, subpixelHalfStepPx, type FontMetrics } from './fontMetrics';
-import type { TextLayoutResult } from './textLayout';
+import type { GlyphPlacement, TextLayoutResult } from './textLayout';
 import { lineBaselinesPx, tallestAscentPx } from './lineExtent';
 import { isCanvasFontMetrics, type CanvasFontMetrics } from './runtimeFontMetrics';
-import { hasOwnGlyph, type GlyphPainter, type PlacedGlyph, type RasterFrame } from './glyphPainter';
+import {
+  hasFinitePen,
+  hasOwnGlyph,
+  type GlyphPainter,
+  type PlacedGlyph,
+  type RasterFrame,
+} from './glyphPainter';
 import { hasOutlines, outlineGlyphPainter } from './outlineGlyphPainter';
 import { browserTextPainter } from './browserTextPainter';
 import { blankGlyphPainter } from './blankGlyphPainter';
@@ -31,45 +37,62 @@ import { WHITE_MODULATE } from '../../../canvasItemModulate';
 /** Fixed vertical pad, CSS px, on every raster edge: anti-aliased ink can overshoot a glyph's ascent/descent box. The quad is this much taller than `layout.heightPx` on both edges. */
 const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
 
-/**
- * The whole raster pixels a CSS-px extent needs, one texel per font pixel as Godot caches a glyph
- * (`label_3d.cpp:345-350`). The quad samples the whole canvas, so rounding once, here, for both
- * halves keeps the content box at the quad origin for every padding, and Label3D's outline and
- * fill line up.
- */
-function wholeRasterPx(cssPx: number): number {
-  return Math.max(1, Math.ceil(cssPx));
+/** The least `MAX_TEXTURE_SIZE` of WebGL 2 (OpenGL ES 3.0, table 6.28). */
+export const MAX_RASTER_WIDTH_PX = 2048;
+
+/** Halves to whole texels to mip level 6. */
+const MIP_BLOCK_PX = 64;
+
+/** text_server_adv.cpp:873 */
+export function rasterBlockPx(mipmapped: boolean): number {
+  return mipmapped ? MIP_BLOCK_PX : 1;
+}
+
+/** A pen box counts up to this width: ink has a reach of its own, and a tab or font spacing holds none. */
+const WIDEST_PEN_BOX_PX = MAX_RASTER_WIDTH_PX / 2;
+
+/** label_3d.cpp:345-350 */
+function wholeRasterPx(cssPx: number, blockPx: number): number {
+  return Math.max(1, Math.ceil(cssPx / blockPx)) * blockPx;
 }
 
 export interface CanvasTextCanvasLayout {
-  /** `HTMLCanvasElement#width`: the drawn extent (`drawnExtentPx`), plus both pads and the origin phase, rounded up to a whole pixel. */
+  /** The drawn extent (`drawnExtentPx`), plus both pads and the origin phase, in whole blocks. */
   canvasWidthPx: number;
-  /** `HTMLCanvasElement#height`: `layout.heightPx` plus twice `offsetYPx`, rounded up to a whole pixel. */
+  /** `layout.heightPx` plus twice `offsetYPx`, in whole blocks. */
   canvasHeightPx: number;
-  /**
-   * Where the unpadded content box (x=0 in `layout`) sits in the raster, CSS px: the shear, stroke and
-   * embolden pad, plus the whole pixels of ink left of x=0, less those right of it (`drawnExtentPx`).
-   */
+  /** Where x=0 of `layout` sits in the raster, CSS px: negative for ink that starts past the first block. */
   offsetXPx: number;
   /** Top padding, CSS px: `CANVAS_TEXT_VERTICAL_PAD_PX` plus any outline-stroke reach. */
   offsetYPx: number;
 }
 
-/**
- * Sizes the raster canvas for `layout`, at a synthesised-italic `skew` (0 is
- * upright) and outline `strokeWidthPx` (0 is filled). The horizontal pad is
- * split evenly, so the quad stays centred on the ink of the glyphs (`drawnExtentPx`). Pure: no DOM.
- */
+/** Sizes the raster of `layout` at an italic `skew` (0 is upright) and a `strokeWidthPx` (0 fills). */
 export function computeCanvasTextCanvasLayout(
   layout: TextLayoutResult,
   skew: number,
-  strokeWidthPx = 0,
-  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO
+  strokeWidthPx: number,
+  originPhasePx: Readonly<Vector2>,
+  blockPx: number
 ): CanvasTextCanvasLayout {
+  const { x: padXPx, y: offsetYPx } = rasterPadsPx(layout, skew, strokeWidthPx);
+  const { startPx, endPx } = drawnExtentPx(layout, skew);
+  const rasterLeftPx = Math.floor((Math.floor(startPx) - padXPx) / blockPx) * blockPx;
+  return {
+    // The quad sits `originPhasePx.x` left of the run origin, so the content reaches that much further right.
+    canvasWidthPx: wholeRasterPx(endPx + padXPx - rasterLeftPx + originPhasePx.x, blockPx),
+    canvasHeightPx: wholeRasterPx(layout.heightPx + 2 * offsetYPx, blockPx),
+    offsetXPx: -rasterLeftPx,
+    offsetYPx,
+  };
+}
+
+/** The pad on each edge of the raster of `layout`, in whole px: the shear, the stroke and the embolden. */
+export function rasterPadsPx(layout: TextLayoutResult, skew: number, strokeWidthPx: number): Vector2 {
   // A centred stroke reaches half its width outside the contour on every side,
   // horizontally too, where an upright fill needs no pad.
   const strokePadPx = strokeWidthPx / 2;
-  // An embolden reaches its full growth right and up. The pad is symmetric, so the quad stays centred.
+  // An embolden reaches its full growth right and up.
   const emboldenPadPx = maxEmboldenGrowthPx(layout);
   // A glyph's ink reaches its own descent below its shifted baseline, past the line's box.
   const offsetYPx =
@@ -80,16 +103,7 @@ export function computeCanvasTextCanvasLayout(
   const shearPadPx = Math.abs(skew) * (tallestAscentPx(layout) + offsetYPx);
   // Whole pixels, as Godot draws a glyph texture texel-aligned: a fractional pad puts each texel
   // between two screen pixels, and the linear filter thins every edge.
-  const padXPx = Math.ceil(shearPadPx + strokePadPx + emboldenPadPx);
-  const { startPx, endPx } = drawnExtentPx(layout, skew);
-  const inkLeftPx = Math.floor(startPx);
-  return {
-    // The quad sits `originPhasePx.x` left of the run origin, so the content reaches that much further right.
-    canvasWidthPx: wholeRasterPx(endPx - inkLeftPx + 2 * padXPx + originPhasePx.x),
-    canvasHeightPx: wholeRasterPx(layout.heightPx + 2 * offsetYPx),
-    offsetXPx: padXPx - inkLeftPx,
-    offsetYPx,
-  };
+  return { x: Math.ceil(shearPadPx + strokePadPx + emboldenPadPx), y: offsetYPx };
 }
 
 /**
@@ -107,21 +121,46 @@ const INK_SLACK_RIGHT_PX = 1;
  * its glyphs at their places on the line (`faceLayouts.ts`), so its raster spans them alone. A layout
  * with no glyph spans its width.
  */
-function drawnExtentPx(layout: TextLayoutResult, skew: number): { startPx: number; endPx: number } {
+export function drawnExtentPx(layout: TextLayoutResult, skew: number): PxSpan {
   let startPx = Infinity;
   let endPx = -Infinity;
+  const spanOf = glyphSpanReader(layout, skew);
+  for (const { glyphs } of layout.lines) {
+    for (const glyph of glyphs) {
+      const span = spanOf(glyph);
+      if (!span) continue;
+      startPx = Math.min(startPx, span.startPx);
+      endPx = Math.max(endPx, span.endPx);
+    }
+  }
+  if (startPx !== Infinity) return { startPx, endPx };
+  return { startPx: 0, endPx: Number.isFinite(layout.widthPx) ? layout.widthPx : 0 };
+}
+
+/** The place of an extent on its line, in px from the origin of the run. */
+export interface PxSpan {
+  startPx: number;
+  endPx: number;
+}
+
+/** Reads the span of a glyph of `layout`, ink and pen box, or null for a glyph at an infinite pen. */
+export function glyphSpanReader(
+  layout: TextLayoutResult,
+  skew: number
+): (glyph: GlyphPlacement) => PxSpan | null {
   const lineAscentPx = tallestAscentPx(layout);
   const reachOf = painterOf(canvasFaceOf(layout)).reachReader(skew, lineAscentPx);
   const penBoxOf = blankGlyphPainter.reachReader(skew, lineAscentPx);
-  for (const { glyphs } of layout.lines) {
-    for (const glyph of glyphs) {
-      const { leftPx, rightPx } = hasOwnGlyph(glyph) ? reachOf(glyph) : penBoxOf(glyph);
-      const originX = glyph.x + (glyph.xOffset ?? 0);
-      startPx = Math.min(startPx, originX - leftPx - INK_SLACK_LEFT_PX);
-      endPx = Math.max(endPx, originX + rightPx + INK_SLACK_RIGHT_PX);
-    }
-  }
-  return startPx === Infinity ? { startPx: 0, endPx: layout.widthPx } : { startPx, endPx };
+  return (glyph) => {
+    if (!hasFinitePen(glyph)) return null;
+    const boxed = glyph.advance > WIDEST_PEN_BOX_PX ? { ...glyph, advance: WIDEST_PEN_BOX_PX } : glyph;
+    const { leftPx, rightPx } = hasOwnGlyph(glyph) ? reachOf(boxed) : penBoxOf(boxed);
+    const originX = glyph.x + (glyph.xOffset ?? 0);
+    return {
+      startPx: originX - leftPx - INK_SLACK_LEFT_PX,
+      endPx: originX + rightPx + INK_SLACK_RIGHT_PX,
+    };
+  };
 }
 
 /** The vertex, UV and index buffers of the one quad of a raster. */
@@ -286,8 +325,9 @@ function placeGlyphs(
       (snapsGlyphs ? Math.floor(phase.y + lineBaselinePx + yOffsetPx) : lineBaselinePx + yOffsetPx);
     const itemOriginsPx = snapsGlyphs ? glyphOriginsPx(line, itemOriginPx.x, penSum) : [];
     return line.glyphs.flatMap((placement, index) => {
+      if (!hasOwnGlyph(placement) || !hasFinitePen(placement)) return [];
       // A glyph at an infinite `baseline_offset` lands nowhere on Godot's canvas.
-      if (!hasOwnGlyph(placement) || !Number.isFinite(placement.yOffset ?? 0)) return [];
+      if (!Number.isFinite(placement.yOffset ?? 0)) return [];
       const penX =
         canvasLayout.offsetXPx +
         (snapsGlyphs

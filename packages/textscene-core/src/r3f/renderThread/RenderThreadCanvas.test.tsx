@@ -60,6 +60,26 @@ describe('RenderThreadCanvas', () => {
     expect(mountedModes(worker)).toEqual(['2D']);
   });
 
+  it('has the scene of the page answer under the settings of the game its worker draws', async () => {
+    const files: Record<string, string> = {
+      'res://project.godot': '[gui]\ntheme/custom="res://project.tres"\n',
+      'res://override.cfg': '[gui]\ntheme/custom="res://override.tres"\n',
+    };
+    const loadResource = vi.fn(async (path: string) => files[path] ?? null);
+    const scene = openScene({ source: SCENE, provider: { loadResource } });
+    const missing = () => scene.files().flatMap(({ path, state }) => (state === 'missing' ? [path] : []));
+
+    const { rerender, props } = mount({ scene, mode: '3D' });
+    await vi.waitFor(() => expect(missing()).toEqual(['res://project.tres']));
+    expect(loadResource.mock.calls.flat()).not.toContain('res://override.cfg');
+
+    rerender(<RenderThreadCanvas {...props} mode="in-game" />);
+    await vi.waitFor(() => expect(missing()).toEqual(['res://override.tres']));
+
+    rerender(<RenderThreadCanvas {...props} mode="2D" />);
+    await vi.waitFor(() => expect(missing()).toEqual(['res://project.tres']));
+  });
+
   it('starts one worker for the life of the view, through a new render function', () => {
     const { renderWorker, rerender, props } = mount();
 

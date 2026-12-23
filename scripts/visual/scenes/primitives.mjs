@@ -48,6 +48,12 @@ export const PRIMITIVE_SCENES = [
   // The same scene, plus a Label3D, on a SystemFont as `gui/theme/custom_font`, which has no face:
   // each glyph draws a fallback quad, and the Label3D draws nothing.
   { name: 'text-mesh-custom-font-system-font', file: 'custom-font-system-font/unit-custom-font-system-font-3d.tscn' },
+  // The variables: a tab, a break, a control and a joiner on that SystemFont, in a TextMesh and a Label3D.
+  // Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'text-mesh-custom-font-system-font-control-characters',
+    file: 'custom-font-system-font/unit-custom-font-system-font-control-characters-3d.tscn',
+  },
   { name: 'text-mesh-project-default-font', file: 'project-default-font/unit-text-mesh-project-default-font.tscn' },
   // The one variable: a TextMesh's paragraph direction, language and structured override.
   { name: 'text-mesh-text-direction', file: 'unit-text-mesh-text-direction.tscn', camera: 'Root/Camera3D' },

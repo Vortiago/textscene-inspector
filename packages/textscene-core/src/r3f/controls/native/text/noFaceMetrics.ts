@@ -23,8 +23,11 @@ const NO_GLYPHS: BitmapFont = {
   scaleMode: FixedSizeScaleMode.FIXED_SIZE_SCALE_INTEGER_ONLY,
 };
 
-/** Scaled by the cell size, which is at least 1 px where a BMFont's integer scale rounds to 0. */
-export const NO_FACE_METRICS: BitmapFontMetrics = {
+/** The face of a font file with no bytes: its RID still shapes a break, a tab and a control. */
+export const EMPTY_FACE_METRICS: BitmapFontMetrics = {
   ...createBitmapFontMetrics(NO_GLYPHS),
+  // At least 1 px, where a BMFont's integer scale rounds to 0.
   pxPerUnit: hexCodeBoxCellPx,
 };
+
+export const NO_FACE_METRICS: BitmapFontMetrics = { ...EMPTY_FACE_METRICS, isFaceless: true };

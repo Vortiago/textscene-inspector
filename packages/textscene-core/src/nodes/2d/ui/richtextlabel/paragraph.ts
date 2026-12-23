@@ -188,17 +188,15 @@ function paragraphLanguage(tags: readonly OpenBBCodeTag[], props: ParagraphPrope
   return tag.name === 'lang' ? unquoteMatchedPair(tag.value!) : paragraphBidiOf(tag, props).language;
 }
 
-/**
- * The direction, language and override of the line the tags open on. `_find_direction` takes the
- * innermost paragraph that is not INHERITED, else `text_direction`. `_find_stt` takes the innermost
- * paragraph's parser, and every paragraph shares the node's parser options (`:756-757`).
- */
+/** The direction and override of a line that opens on `lineTags`, and the language of its `itemTags`. */
+// rich_text_label.cpp:599,666,756-757,3507-3558
 export function paragraphBidiOptions(
-  tags: readonly OpenBBCodeTag[],
+  lineTags: readonly OpenBBCodeTag[],
+  itemTags: readonly OpenBBCodeTag[],
   props: ParagraphProperties,
   env: ControlTextEnv
 ): TextBidiOptions {
-  const paragraphs = tags
+  const paragraphs = lineTags
     .filter(isParagraphTag)
     .reverse()
     .map((tag) => paragraphBidiOf(tag, props));
@@ -207,7 +205,7 @@ export function paragraphBidiOptions(
       textDirection:
         paragraphs.find((p) => p.textDirection !== TextDirection.TEXT_DIRECTION_INHERITED)?.textDirection ??
         props.textDirection,
-      language: paragraphLanguage(tags, props),
+      language: paragraphLanguage(itemTags, props),
       structuredTextBidiOverride:
         paragraphs[0]?.structuredTextBidiOverride ?? props.structuredTextBidiOverride,
       structuredTextBidiOverrideOptions: props.structuredTextBidiOverrideOptions,

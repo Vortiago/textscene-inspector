@@ -26,7 +26,7 @@ import { useAtlasTextureCrop } from './useAtlasTextureCrop';
 import { useResource } from './useResource';
 import { TEXTURE_2D } from './textures/texture2d/kind';
 import { peelTexture2D } from './textures/texture2d/peel';
-import type { CanvasTextureMaps, Texture2D } from './textures/texture2d/types';
+import type { CanvasTextureMaps, Texture2D, Texture2DSource } from './textures/texture2d/types';
 import { proceduralTexture2D } from './textures/resolveProceduralTexture';
 import { useByValue } from '../r3f/hooks/useByValue';
 import { sameData } from '../utils/sameData';
@@ -55,23 +55,14 @@ export interface Texture2DResult {
   isArriving: boolean;
   /** Which resource can keep its last image while a replacement builds or uploads. */
   textureOwner?: object;
-  /**
-   * The size Godot reports for the texture: its image's, an AtlasTexture's region's, 0 by 0 for
-   * a ViewportTexture its scene never sets up (`viewport.cpp:150-166`), or the `width` and `height`
-   * of a GradientTexture2D with no gradient (`gradient_texture.cpp:400`). Both sample the placeholder.
-   * Undefined while there is no texture.
-   */
+  /** The size Godot reports, which a texture with no image declares. Undefined with no texture. */
   size?: ImageSize;
-  /**
-   * Set when the slot reaches a texture whose `get_image()` is null, through any wrapper: a
-   * ViewportTexture Godot never sets up (`viewport.cpp:180-186`) or a GradientTexture2D with no
-   * gradient (`gradient_texture.cpp:229-233`). `texture` then samples the placeholder.
-   */
+  /** Godot holds no image for the texture, behind any wrapper, so `texture` is the placeholder. */
   hasNoImage?: true;
   /** The declared size of an uncut placeholder sheet when the reader places its own atlas cell. */
   placeholderSheetSize?: ImageSize;
-  /** The original atlas when drawing a polygon directly on its sheet, canvas_item.cpp:970-991. */
-  polygonAtlas?: AtlasTextureData;
+  /** The atlas that `texture` is the uncut sheet of, for a polygon and for an outer CanvasTexture. */
+  uncutAtlas?: AtlasTextureData;
   /** The sheet size at draw time for a polygon whose UVs the atlas remaps. */
   polygonSheetSize?: ImageSize;
   /** The CanvasTexture the slot names, directly or in its resource file. */
@@ -116,6 +107,8 @@ export interface CanvasTextureAtlas {
 interface Texture2DDrawOptions extends TextureDrawOptions {
   /** A region reader can sample a placeholder directly, without rasterizing the logical cell. */
   readonly samplePlaceholderSheet?: boolean;
+  /** A canvas item binds an outer CanvasTexture by its RID, whose diffuse is the whole sheet. */
+  readonly bindsCanvasTexture?: boolean;
   readonly drawPolygon?: boolean;
 }
 
@@ -159,7 +152,9 @@ function useDrawnTexture2D(
   const uncut = options?.samplePlaceholderSheet && declaredSize;
   const polygon = options?.drawPolygon && atlas;
   // An outer CanvasTexture forwards the cell's size and the sheet's RID, canvas_item.cpp:1793.
-  const drawnAtlas = polygon || (uncut && slot.canvasOutsideAtlas) ? null : atlas;
+  const canvasSheet = slot.canvasOutsideAtlas && (uncut || options?.bindsCanvasTexture);
+  const uncutAtlas = polygon || (canvasSheet && !uncut) ? atlas : null;
+  const drawnAtlas = polygon || canvasSheet ? null : atlas;
   const cropped = useAtlasTextureCrop(uncut ? null : drawnAtlas, source, player, drawBase);
   const sheet = slot.result.texture;
   const sampled = drawnAtlas && !uncut ? cropped : sheet;
@@ -186,7 +181,7 @@ function useDrawnTexture2D(
     texture,
     size,
     ...(placeholderSheetSize && { placeholderSheetSize }),
-    ...(polygon && { polygonAtlas: polygon }),
+    ...(uncutAtlas && { uncutAtlas }),
     ...(polygon && !slot.canvasOutsideAtlas && { polygonSheetSize }),
     canvasTexture: slot.canvasTexture,
     ...(atlasCell && { atlasCell }),
@@ -338,6 +333,22 @@ function atlasCanvasTexture(
   return { ...maps, atlas: { texture: atlas, sheetSize } };
 }
 
+/** The size a source with no image declares, or null for a source that has one or waits for one. */
+function sizeWithNoImage(source: Texture2DSource | null): ImageSize | null {
+  switch (source?.form) {
+    case 'placeholder':
+    case 'emptyNoise':
+      return source.texture;
+    case 'gradient':
+      return source.gradient ? null : source.texture;
+    case 'gradient1D':
+      // gradient_texture.h:63
+      return source.gradient ? null : { width: source.texture.width, height: 1 };
+    default:
+      return null;
+  }
+}
+
 /** The sheet RID and reported data for an existing, scoped Texture2D read. */
 export function useDecodedTexture2DSlot(
   reference: ScopedReference | null,
@@ -348,20 +359,18 @@ export function useDecodedTexture2DSlot(
 ): Texture2DSlot {
   const peeled = useMemo(() => peelTexture2D(read), [read]);
   const { atlas, source: decoded } = peeled;
+  const canvasOutsideAtlas = !!(atlas && peeled.canvasTexture);
 
   // A ViewportTexture names a node, not a file, so it comes from the live registry. The hook runs
   // for every slot, as the rules of hooks ask, and idles on a null path.
   const animated = useAnimatedTexture(
     decoded?.form === 'animated' ? decoded : null,
-    drawBase === 'cell' ? !atlas : drawBase
+    drawBase === 'cell' ? !atlas || canvasOutsideAtlas : drawBase
   );
   const isViewport = decoded?.form === 'viewport';
   const isSetUp = isViewport && decoded.isSetUp;
   const viewport = useViewportTextureSlot(isSetUp ? decoded.viewportPath : null, view);
-  const declaredSize =
-    decoded?.form === 'emptyNoise' || (decoded?.form === 'gradient' && !decoded.gradient)
-      ? decoded.texture
-      : null;
+  const declaredSize = useMemo(() => sizeWithNoImage(decoded), [decoded]);
   const hasNoImage = (isViewport && !isSetUp) || declaredSize !== null;
   const unconfigured = hasNoImage ? texture2DPlaceholder() : null;
 
@@ -392,7 +401,7 @@ export function useDecodedTexture2DSlot(
     source,
     sheetSize,
     declaredSize,
-    canvasOutsideAtlas: !!(atlas && peeled.canvasTexture),
+    canvasOutsideAtlas,
     namesCanvasTexture,
     canvasTexture,
     sourceForm: decoded?.form,

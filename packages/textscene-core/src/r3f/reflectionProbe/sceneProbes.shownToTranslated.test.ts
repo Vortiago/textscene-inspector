@@ -26,7 +26,7 @@ async function probesOver(...probes: ReflectionProbeObject[]) {
   const sceneProbes = new SceneProbes(renderer, scene);
   const settle = () => {
     for (let frame = 0; frame <= COMMIT_FRAMES_AFTER_SETTLE; frame += 1)
-      sceneProbes.update(0, {
+      sceneProbes.update(false, {
         clearColor: new THREE.Color(),
         viewport: rootViewportDescription(null),
         fastFilterQuality: 'low',

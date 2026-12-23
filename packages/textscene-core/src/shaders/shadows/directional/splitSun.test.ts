@@ -141,12 +141,10 @@ describe('followDeclaredLight', () => {
   it('shades with the declared light’s colour, intensity and shadow strength', () => {
     const light = new THREE.DirectionalLight(0x3366ff, 2.5);
     light.shadow.intensity = 0.4;
-    light.shadow.radius = 3;
     const sun = followed(light);
     expect(sun.color.getHex()).toBe(0x3366ff);
     expect(sun.intensity).toBe(2.5);
     expect(sun.shadow.intensity).toBe(0.4);
-    expect(sun.shadow.radius).toBe(3);
   });
 
   it('stands at the direction from the target towards the light', () => {

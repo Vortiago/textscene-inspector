@@ -198,7 +198,7 @@ describe('useBuildSolveTree icons', () => {
       }
     );
     expect(result.current.windows[0]!.textureSlots).toEqual({
-      'built:Button': { x: 24, y: 20 },
+      'built:Button:icon': { x: 24, y: 20 },
     });
   });
 });

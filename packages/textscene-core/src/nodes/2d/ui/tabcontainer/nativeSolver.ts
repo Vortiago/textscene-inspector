@@ -21,8 +21,15 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { internalControlsOf } from '../../../../r3f/controls/native/internalControls';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import {
+  askedWhileHidden,
+  controlProps,
+  isVisibleInTree,
+  type SolveNode,
+} from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { everyChildFills } from '../shared/everyChildFills';
+import { isSortableControl } from '../shared/fitChildInRect';
 import type { TabContainerProperties } from './types';
 import { tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
 // Registers the TabBar this container builds, which its minimum size and its layout read.
@@ -79,12 +86,15 @@ const tabContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     }
   }
 
+  // `tab_container.cpp:293`, `tab_container.cpp:651`
+  const showsPage = isVisibleInTree(n) || n.isAskedWhileHidden === true;
   let largestChildWidth = 0;
   let largestChildHeight = 0;
   for (const child of n.children) {
-    const visible = (child.node.properties as { visible?: boolean }).visible !== false;
-    if (!visible && !useHiddenTabsForMinSize) continue;
-    const cms = ctx.combinedMinimumSize(child);
+    const isShown = showsPage && controlProps(child).visible !== false;
+    if (!isShown && !useHiddenTabsForMinSize) continue;
+    const page = showsPage && !isShown ? askedWhileHidden(child) : child;
+    const cms = ctx.combinedMinimumSize(page);
     largestChildWidth = Math.max(largestChildWidth, cms.x);
     largestChildHeight = Math.max(largestChildHeight, cms.y);
   }
@@ -126,9 +136,9 @@ const tabContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) =>
     h: band.h - panelStyle.contentMargin.top - panelStyle.contentMargin.bottom,
   };
 
-  const rects = new Map<string, Rect2>();
-  for (const { node: child } of children) rects.set(child.path, pageRect);
-  return { rects, meta: tabHeaderHeightChannel.seal(headerHeight) };
+  // `_repaint` (`tab_container.cpp:380-395`)
+  const shown = children.filter(({ node: child }) => isSortableControl(child));
+  return { ...everyChildFills(shown, pageRect), meta: tabHeaderHeightChannel.seal(headerHeight) };
 };
 
 controlSolverRegistry.registerContainerLayout('TabContainer', tabContainerLayout);

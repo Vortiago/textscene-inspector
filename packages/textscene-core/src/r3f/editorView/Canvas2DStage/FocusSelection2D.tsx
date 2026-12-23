@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import { useSelectedNodePathStore } from '../../contexts/SelectionContext.js';
-import { useSharedLiveTree } from '../../useLiveSceneTree.js';
+import { useSolvedLiveTree } from '../../useLiveSceneTree.js';
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext.js';
 import { livePlacements, node2dWorldPosition, node2dWorldTransform } from '../../node2dWorldTransform.js';
 import { resolveLiveEntry } from '../../liveSceneTree.js';
@@ -82,7 +82,7 @@ export function FocusSelection2D() {
   const stage2D = useStage2D();
   const rects = useEditRects();
   const loader = useResourceLoader();
-  const liveTree = useSharedLiveTree();
+  const liveTree = useSolvedLiveTree();
   const { viewportSize } = useProjectSettings();
 
   useLayoutEffect(() => {

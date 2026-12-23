@@ -3,14 +3,13 @@ type: AudioStreamPlayer
 category: Other
 status: linter-only
 fixture: unit-physics-bodies.tscn
-image: unit-physics-bodies
 visual: false
 renders_as: nothing (a non-spatial audio node)
 ---
 
 # AudioStreamPlayer
 
-Plays a non-spatial audio stream and has no runtime visual. The previewer draws nothing for it, reusing the base Node component. The blue slab in both images is the fixture's `Ground` StaticBody3D.
+Plays a non-spatial audio stream and has no runtime visual. The previewer draws nothing for it, reusing the base Node component. The blue slab in the fixture is its `Ground` StaticBody3D.
 
 ## Linting
 

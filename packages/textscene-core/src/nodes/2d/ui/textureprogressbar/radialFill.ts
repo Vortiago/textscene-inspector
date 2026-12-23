@@ -37,7 +37,7 @@ export function normalizeRadialInitialAngle(radialInitialAngle: number | undefin
 
 /** `get_relative_center` (`:245-256`). `null` mirrors `progress.is_null()` (`:246-248`, and the same guard in `unit_val_to_uv`, `:181-183`). */
 export function radialRelativeCenter(textureSize: Vector2, radialCenterOffset: Vector2): Vector2 {
-  if (textureSize.x <= 0 || textureSize.y <= 0) return { x: 0, y: 0 };
+  if (textureSize.x === 0 || textureSize.y === 0) return { x: 0, y: 0 };
   const px = textureSize.x / 2 + radialCenterOffset.x;
   const py = textureSize.y / 2 + radialCenterOffset.y;
   return {

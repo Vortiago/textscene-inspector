@@ -35,8 +35,11 @@ describe('propertyRefusal', () => {
     });
   });
 
-  it('skips a multi-line value', () => {
-    expect(propertyRefusal(property('Node3D', 'visible', '"yes\nno"'))).toBeNull();
+  it('refuses a value over several lines where the value starts', () => {
+    expect(propertyRefusal(property('Node3D', 'visible', '"yes\nno"'))).toMatchObject({
+      line: 4,
+      column: 11,
+    });
   });
 
   it('refuses a one-line value on the line after its key, at the value', () => {

@@ -7,7 +7,12 @@ import type { TscnInternalResource } from '../../../parser/types';
 import { EXT_RESOURCE_CALL_ANYWHERE_RE, dictSubResourceEntries } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
 import { findSubResource } from '../../../resources/SubResourceResolver.js';
-import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation.js';
+import {
+  ANIM_MIN_LENGTH,
+  AnimationLoopMode,
+  isBuiltClipKey,
+  isLibraryKey,
+} from '../../../godot/scene/animation.js';
 import type { AnimationLibraryRef } from './types';
 import { extractNodePathInner, numberOr, parseTracks, trackEnabled, type GodotTrack } from './trackParser';
 
@@ -81,21 +86,38 @@ function audioTrackPaths(data: Readonly<Record<string, string>>): string[] {
   return paths;
 }
 
-/**
- * Whether any of these libraries holds a clip {@link resolveAnimations} cannot enumerate. A clip in
- * its own `.tres` is an `ExtResource`, which {@link parseLibraryData} does not read, so a caller that
- * treats the resolved set as complete would call a live clip name dangling.
- */
-export function hasUnresolvableClips(
+/** Whether the node holds a library in a file, or an inline one that names a clip in a file. */
+export function hasClipsInFiles(
+  rawProperties: Readonly<Record<string, string>>,
   libraries: readonly AnimationLibraryRef[],
   internalResources: readonly TscnInternalResource[]
 ): boolean {
-  return libraries.some((lib) => {
-    const libResource = findSubResource(internalResources, lib.subResourceId);
-    if (!libResource || libResource.type !== 'AnimationLibrary') return false;
-    const dataStr = libResource.data['_data'];
-    return dataStr !== undefined && EXT_RESOURCE_CALL_ANYWHERE_RE.test(dataStr);
-  });
+  const holdsLibraryInFile = Object.entries(rawProperties).some(
+    ([key, value]) => isLibraryKey(key) && EXT_RESOURCE_CALL_ANYWHERE_RE.test(value)
+  );
+  return holdsLibraryInFile || libraries.some((library) => namesClipInFile(library, internalResources));
+}
+
+function namesClipInFile(
+  { subResourceId }: AnimationLibraryRef,
+  internalResources: readonly TscnInternalResource[]
+): boolean {
+  const library = findSubResource(internalResources, subResourceId);
+  if (library?.type !== 'AnimationLibrary') return false;
+  const clips = library.data['_data'];
+  return clips !== undefined && EXT_RESOURCE_CALL_ANYWHERE_RE.test(clips);
+}
+
+/** Whether Godot gives the node a clip that {@link resolveAnimations} leaves out: in a file, or from 3.x. */
+export function hasUnreadClips(
+  rawProperties: Readonly<Record<string, string>>,
+  libraries: readonly AnimationLibraryRef[],
+  internalResources: readonly TscnInternalResource[]
+): boolean {
+  return (
+    Object.keys(rawProperties).some(isBuiltClipKey) ||
+    hasClipsInFiles(rawProperties, libraries, internalResources)
+  );
 }
 
 /**

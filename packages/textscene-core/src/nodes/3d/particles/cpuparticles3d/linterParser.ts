@@ -42,7 +42,11 @@ validatorRegistry.registerAll('CPUParticles3D', {
   preprocess: v.nonNegativeFloat('preprocess', { hinted: 'cpu_particles_3d.cpp:1560' }),
 
   // cpu_particles_3d.cpp:1562: "0,64,0.01". set_speed_scale:126-128 is a bare assignment.
-  speed_scale: v.float('speed_scale', { min: 0, max: 64, hinted: 'cpu_particles_3d.cpp:1562' }),
+  speed_scale: v.float('speed_scale', {
+    min: 0,
+    max: 64,
+    hinted: 'cpu_particles_3d.cpp:1562',
+  }),
   // cpu_particles_3d.cpp:1563: "0,1,0.01". set_explosiveness_ratio:104-107 is bare.
   explosiveness: v.float('explosiveness', {
     min: 0,

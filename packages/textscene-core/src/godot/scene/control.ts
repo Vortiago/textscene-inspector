@@ -2,17 +2,16 @@
 
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 
-/**
- * `Control::SizeFlags` (`scene/gui/control.h:64-69`), the bits the `size_flags_*` properties store.
- * `SIZE_SHRINK_BEGIN = 0` (`control.h:79`) is the empty set and `SIZE_EXPAND_FILL = 3`
- * (`control.h:85`, `control.cpp:4390`) is `EXPAND | FILL`, so neither is a member.
- */
+/** `Control::SizeFlags` (`control.h:78-86`). */
 export const SizeFlags = {
   FILL: 1,
   EXPAND: 2,
   SHRINK_CENTER: 4,
   SHRINK_END: 8,
 } as const;
+
+/** `SIZE_SHRINK_BEGIN` (`control.h:79`). */
+export const SIZE_SHRINK_BEGIN = 0;
 
 /** `SIZE_EXPAND_FILL` (`control.h:85`), the flags a Control that takes its parent's free room sets. */
 export const SIZE_EXPAND_FILL = SizeFlags.EXPAND | SizeFlags.FILL;

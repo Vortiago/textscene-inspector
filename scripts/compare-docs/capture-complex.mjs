@@ -9,8 +9,8 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderReference } from '../godot-ref/run.mjs';
 import { parseCaptureFlags } from './captureFlags.mjs';
+import { renderReferenceImage } from './referenceImage.mjs';
 import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
 import {
   createCaptureContext,
@@ -117,7 +117,7 @@ async function captureGodot(scenes) {
     const scenePath = resolve(REPO_ROOT, c.godot);
     if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
     process.stdout.write(`[complex godot] ${c.slug} … `);
-    await renderReference({
+    await renderReferenceImage({
       scene: scenePath,
       out: join(IMAGES, `${c.slug}-godot.png`),
       mode: c.godotMode ?? c.mode,

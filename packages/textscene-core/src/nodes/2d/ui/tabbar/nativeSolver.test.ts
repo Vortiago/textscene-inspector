@@ -5,6 +5,7 @@ import { defaultStyleBoxesOf } from '../../../../r3f/controls/native/defaultThem
 import {
   computeTabBarDrawLayout,
   ensureNoOverOffset,
+  measureTabSize,
   measureTabSizes,
   placeTabs,
   type TabBarLayoutInput,
@@ -370,6 +371,23 @@ describe('tabBarThemeIconSize (BIND_THEME_ITEM_CUSTOM(..., close_icon, "close") 
   });
 });
 
+// tab_bar.cpp:1215-1223
+describe('measureTabSize', () => {
+  const tab = { naturalWidth: 100, naturalTextWidth: 70 };
+
+  it('trims the title to the room that max_tab_width leaves beside it', () => {
+    expect(measureTabSize(tab, 80)).toEqual({ width: 80, textBudgetPx: 50, truncated: true });
+  });
+
+  it('keeps 1 px of title when the rest of the tab fills max_tab_width', () => {
+    expect(measureTabSize(tab, 20)).toEqual({ width: 31, textBudgetPx: 1, truncated: true });
+  });
+
+  it.each([0, 100])('keeps the natural width at a max_tab_width of %i', (maxTabWidthPx) => {
+    expect(measureTabSize(tab, maxTabWidthPx)).toEqual({ width: 100, textBudgetPx: 70, truncated: false });
+  });
+});
+
 describe('tabBarMinimumSize — a themed "close" icon widens both axes (tab_bar.cpp:44-122)', () => {
   function ctx(): SolveContext {
     return { theme: nativeTheme(1), measureText: null, combinedMinimumSize: () => ({ x: 0, y: 0 }) };
@@ -497,6 +515,12 @@ describe('tabBarMinimumSize — the tab buffer is shaped at theme_cache.font_siz
 
   it('an override of 0 falls through to the theme default (control.cpp:3115)', () => {
     expect(sizeOf(node({ themeOverrideFontSizes: { font_size: 0 } }))).toEqual(sizeOf(node()));
+  });
+
+  it('counts a truncated title at its trimmed width (tab_bar.cpp:80, tab_bar.cpp:1220)', () => {
+    const tabs = [{ title: 'Inventory', tooltip: '', disabled: false }];
+    expect(sizeOf(node({ tabs })).x).toBeGreaterThan(60);
+    expect(sizeOf(node({ tabs, maxTabWidth: 60 })).x).toBe(60);
   });
 
   // `_draw_tab` centres the buffer as `get_margin(SIDE_TOP) + ((sb_rect.size.y - sb_ms.y) -

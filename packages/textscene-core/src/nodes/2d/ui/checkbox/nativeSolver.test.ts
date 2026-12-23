@@ -203,6 +203,11 @@ describe('checkBoxCheckRect (check_box.cpp:126-142)', () => {
     expect(checkBoxCheckRect({ ...n, rtl: true }, THEME, 'checked', RECT_SIZE).x).toBe(150 - 30 - 16);
   });
 
+  it('keeps the signed size of a negative icon, at the offset the largest icon sets', () => {
+    const n = { ...node({}), textureSlots: { unchecked: { x: -48, y: -32 } } };
+    expect(checkBoxCheckRect(n, THEME, 'unchecked', RECT_SIZE)).toEqual({ x: 4, y: 6, w: -48, h: -32 });
+  });
+
   it('draws the current icon at its own size, at the offset the largest icon sets (check_box.cpp:137-142)', () => {
     const n = { ...node({}), textureSlots: { checked: { x: 32, y: 32 } } };
     // The largest icon is 32 px: y = int((28 - 32) / 2) = -2. The unchecked icon keeps its 16 px.

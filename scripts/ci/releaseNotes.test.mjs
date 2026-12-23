@@ -48,12 +48,15 @@ describe('releaseSources', () => {
     ]);
   });
 
-  it('includes the web previewer in the extension release, which ships its build', () => {
-    expect(releaseSources('vscode')).toContain('apps/textscene-web');
-  });
-
-  it('includes the previewer package in the extension release, which bundles the shell', () => {
-    expect(releaseSources('vscode')).toContain('packages/textscene-previewer');
+  it('lists the shell and the renderer for the extension, and no web app, which it does not ship', () => {
+    const [directory, ...bundled] = releaseSources('vscode');
+    expect(directory).toBe('apps/textscene-vscode');
+    expect(bundled.sort()).toEqual([
+      'apps/textscene-renderer',
+      'packages/textscene-core',
+      'packages/textscene-previewer',
+      'packages/textscene-utils',
+    ]);
   });
 });
 

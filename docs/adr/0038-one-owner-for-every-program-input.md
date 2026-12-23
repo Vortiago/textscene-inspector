@@ -10,14 +10,12 @@
     in-place (full text re-sent, React reconciliation), and the web shell re-parses
     whenever its `content` prop changes. Under both, a material stays mounted while the
     props it was compiled from change.
-  - ADR-0031: the resource pipeline builds a `StandardMaterial3D` imperatively and
-    complete, which exempts the `<primitive>` arm below.
   - ADR-0030 and ADR-0066: the per-light cookie quad of the 2D shadow path, memoised on
     each input (its shadow `defines` included) and disposed on replacement, is a named
     imperative exemption.
-  - ADR-0039 (one StandardMaterial3D derivation, two adapters) derives the bag this owner
-    keys, and its `MaterialKey` audit is the field-by-field companion to the term list
-    here.
+  - ADR-0039 (one StandardMaterial3D derivation, two adapters) holds the rule for a uniform in
+    place of a key. ADR-0076 draws every 3D material from Godot's own `MaterialKey`
+    (`shaders/material/materialKey.ts`), so this owner keys the previewer's own materials only.
 
 ## Context
 
@@ -69,8 +67,7 @@ one (`:690-693`), and otherwise looks the key up in a static `shader_map`
 (`scene/resources/canvas_item_material.h:55-71`, `:90-97`). So "the set of props that
 decides a program's identity" is a concept this codebase inherits from the engine it
 ports. The term list below is therefore arbitrated against `WebGLPrograms`, and the
-question is arbitrated against `MaterialKey`. ADR-0039's audit table is that second
-arbitration, field by field.
+question is arbitrated against `MaterialKey`.
 
 The two keys run in opposite directions. Do not conflate them. Godot's key is a sharing
 key: many materials with the same key share one compiled shader, refcounted in
@@ -133,14 +130,13 @@ Two points about that list are decisions, not lookups:
 
 ### Scope, and the one exemption
 
-Each material mounted as a React element whose props are re-parsable, 3D included. The
-3D sites are not a lesser case: `transparent`, `side`, `vertexColors` and the physical
-`> 0` thresholds come off re-parsable properties there too.
+Each material mounted as a React element whose props are re-parsable, 3D included, such as
+a gizmo's.
 
-`ExternalMaterialSlot`'s `<primitive>` arm is the exemption, and only that arm. It does
-not mount a material element. It hands over an object the resource pipeline built
-complete, and a change swaps the object and does not mutate it, which is a remount by
-another name. Its fallback surface goes through the owner like everything else.
+The `<primitive>` of a translated surface (`SpatialShaderSlot.tsx`) is the exemption. It
+does not mount a material element. It hands over a material the shader module built
+complete, and a new key swaps the object and does not mutate it, which is a remount by
+another name.
 
 ### The gate bans a tag spelling; it does not check for named props
 
@@ -180,11 +176,9 @@ the parameters and recompiles in place, where a remount throws the material away
 also cheap to wire: with one owner, the effect's dependency is the single `program.key`
 this decision produces. Two other reasons reject it:
 
-- **The element type already switches.** `StandardMaterialSlot` renders
-  `<meshBasicMaterial>`, `<meshStandardMaterial>` or `<meshPhysicalMaterial>` off the same
-  scalars: the unshaded flag and the physical thresholds. React remounts across a type
-  change whatever the key says, so an in-place recompile would cover some transitions and
-  not others, and the ones it missed would be the least visible.
+- **An element type can switch.** React remounts across a type change whatever the key
+  says, so an in-place recompile would cover some transitions and not others, and the ones
+  it missed would be the least visible.
 - **A prop that stops applying cannot be cleared.** R3F's `applyProps` skips an
   `undefined` value outright, and `canvasMapProps` returns `undefined` defines when
   no map is `NoColorSpace`. So a material whose texture stops needing the define keeps the

@@ -10,13 +10,20 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Rect2 } from '../../../../godot/math/rect2';
+import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import type { MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { TextureRectProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { TextureStretchMode } from '../../../../godot/scene/textureStretch';
 import { TextureRectExpandMode } from '../../../../godot/scene/gui';
-import { FULL_UV_WINDOW, flippedUvWindow, regionUvWindow, type UvWindow } from '../../../../r3f/uvWindow';
+import {
+  canvasRegionUvWindow,
+  FULL_UV_WINDOW,
+  flippedUvWindow,
+  regionUvWindow,
+  type UvWindow,
+} from '../../../../r3f/uvWindow';
 
 /**
  * `TextureRect::get_minimum_size()` (`texture_rect.cpp:107-133`): `Size2()` (`:132`) until a texture
@@ -25,31 +32,24 @@ import { FULL_UV_WINDOW, flippedUvWindow, regionUvWindow, type UvWindow } from '
  */
 export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   const textureSize = n.textureSize;
-  // A cached texture with no image dimensions yields a non-null 0x0 size, which the PROPORTIONAL
-  // branches divide by, as `textureRectDraw` guards against. The NaN would spread into every sibling.
-  if (!textureSize || textureSize.x <= 0 || textureSize.y <= 0) return { x: 0, y: 0 };
+  if (!textureSize) return { x: 0, y: 0 };
   const props = n.node.properties as TextureRectProperties;
-  const tentative = ctx.tentativeRect?.(n);
-  // FIT_* reads the resolved size on the axis it does not drive (`get_size()`, :117,120 and :125,128).
-  // The first pass has no rect and substitutes the texture's size, which the formula makes exact
-  // (nativeSolver.test.ts), so a lone control converges there. The second pass reads `tentative.h`/`tentative.w`.
-  const currentHeight = tentative?.h ?? textureSize.y;
-  const currentWidth = tentative?.w ?? textureSize.x;
+  const rect = measuredRect(n, ctx) ?? ZERO_RECT;
 
   switch (props.expandMode ?? TextureRectExpandMode.EXPAND_KEEP_SIZE) {
     case TextureRectExpandMode.EXPAND_KEEP_SIZE:
       return { x: textureSize.x, y: textureSize.y };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH:
-      return { x: currentHeight, y: 0 };
+      return { x: rect.h, y: 0 };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL: {
       const ratio = textureSize.x / textureSize.y;
-      return { x: currentHeight * ratio, y: 0 };
+      return { x: finiteOrZero(rect.h * ratio), y: 0 };
     }
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT:
-      return { x: 0, y: currentWidth };
+      return { x: 0, y: rect.w };
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT_PROPORTIONAL: {
       const ratio = textureSize.y / textureSize.x;
-      return { x: 0, y: currentWidth * ratio };
+      return { x: 0, y: finiteOrZero(rect.w * ratio) };
     }
     case TextureRectExpandMode.EXPAND_IGNORE_SIZE:
     default:
@@ -57,10 +57,16 @@ export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   }
 };
 
+/** Zero for an infinity too, which Godot keeps: no quad here can draw it. */
+function finiteOrZero(px: number): number {
+  // vector2.h:102
+  return Number.isFinite(px) ? px : 0;
+}
+
 export interface TextureRectDraw {
   /** Where the drawn image's top-left sits, Godot pixels, relative to the control's own top-left. */
   offset: Vector2;
-  /** The drawn image's size, Godot pixels. It may differ from the control's rect. */
+  /** The drawn image's size, Godot pixels, whatever the control's rect. A negative side mirrors. */
   size: Vector2;
   /** A texture-pixel-space UV crop (KEEP_ASPECT_COVERED only). Every other mode samples the whole texture. */
   region?: Rect2;
@@ -84,10 +90,6 @@ export function textureRectDraw(
     region: undefined,
     tile: false,
   };
-
-  // An unset ViewportTexture reports size 0 (`viewport.cpp:156-160`). The aspect modes divide by
-  // it, which Godot's `int` cast of NaN leaves undefined (`:63-69`), so they fill the rect here.
-  const isSizeless = textureSize.x <= 0 || textureSize.y <= 0;
 
   switch (stretchMode ?? TextureStretchMode.STRETCH_SCALE) {
     case TextureStretchMode.STRETCH_SCALE:
@@ -114,7 +116,8 @@ export function textureRectDraw(
 
     case TextureStretchMode.STRETCH_KEEP_ASPECT:
     case TextureStretchMode.STRETCH_KEEP_ASPECT_CENTERED: {
-      if (isSizeless) return fullRect;
+      // A height of zero divides, and C++ leaves Godot's `int` cast of the result undefined.
+      if (textureSize.y === 0) return fullRect;
       // `int tex_width` / `int tex_height` (`texture_rect.cpp:63-69`): both
       // sides of the aspect fit truncate, and so does the `size.height` /
       // `size.width` each falls back to. The offsets below stay fractional:
@@ -140,7 +143,6 @@ export function textureRectDraw(
     }
 
     case TextureStretchMode.STRETCH_KEEP_ASPECT_COVERED: {
-      if (isSizeless) return fullRect;
       const scaleX = rectSize.x / textureSize.x;
       const scaleY = rectSize.y / textureSize.y;
       const scale = Math.max(scaleX, scaleY);
@@ -152,7 +154,8 @@ export function textureRectDraw(
         w: rectSize.x / scale,
         h: rectSize.y / scale,
       };
-      return { offset: { x: 0, y: 0 }, size: { x: rectSize.x, y: rectSize.y }, region, tile: false };
+      // texture_rect.cpp:95-99
+      return region.w > 0 && region.h > 0 ? { ...fullRect, region } : fullRect;
     }
 
     default:
@@ -172,7 +175,7 @@ export interface SampledDraw extends TextureRectDraw {
  */
 function unflippedUvWindow({ tile, size, textureSize, region }: SampledDraw): UvWindow {
   if (tile) return regionUvWindow({ x: 0, y: 0, w: size.x, h: size.y }, textureSize);
-  if (region) return regionUvWindow(region, textureSize);
+  if (region) return canvasRegionUvWindow(region, textureSize);
   return FULL_UV_WINDOW;
 }
 

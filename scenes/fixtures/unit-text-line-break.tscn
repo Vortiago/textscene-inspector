@@ -1,6 +1,6 @@
 ; One variable: a line break in a TextLine text, in LinkButton, FoldableContainer, TabBar and an embedded
 ; Window title, with and without a trim. A TextLine never breaks, so the break takes no room in its
-; one line. No other scene puts a line break in these texts.
+; one line. No other scene trims a text that holds a line break.
 
 [gd_scene format=3]
 

@@ -69,8 +69,7 @@ bands still leave 1.3 counts, for 32x the vertices. The `CANVAS_SRGB_MULTIPLY` d
 selects an sRGB multiply patched into three's own `<color_fragment>`
 (`canvasSrgbMultiply.ts`), not written as a `ShaderMaterial`, so clipping, the tone
 curve and the output encode stay inherited. A hand-written shader
-must re-declare those three stages, and it fails silently when it omits one
-(`msdfMaterial.ts`'s header records all three).
+must re-declare those three stages, and it fails silently when it omits one.
 
 The solve is also more testable. happy-dom has no layout, so a DOM test can assert that a
 Control is in the DOM, but not where. A rect solve is asserted in plain vitest against
@@ -227,9 +226,8 @@ rendering technologies cannot share one tree-order draw, whatever the heuristic.
 
 ## Consequences
 
-- `ControlOverlay`, `ControlDispatcher`, `styleBoxToCss.ts`, `imageToDataUrl.ts`,
-  `createContainerComponent.tsx`'s CSS flex/grid emission and the inline-SVG
-  `feColorMatrix` modulate filter are deleted, not built on.
+- The DOM overlay is deleted, not built on: its dispatcher, its StyleBox to CSS mapping, its CSS
+  flex and grid containers and its inline-SVG modulate filter.
 - `verify:2d` (ADR-0024) and `verify:raster` (ADR-0003's amendment, ADR-0033) retire. The
   visual-golden harness is the only rendering gate 2D UI needs, since native Controls are
   renderer pixels like everything else it covers. 2D-UI fixtures join the golden set

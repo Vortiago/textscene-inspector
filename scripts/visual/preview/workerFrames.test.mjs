@@ -1,4 +1,7 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { REPO_ROOT } from '../../repoRoot.mjs';
+import { isTestFile, readImporters } from '../../sourceTree.mjs';
 import { awaitWorkerAnswer, workerFrameGate } from './workerFrames.mjs';
 
 /** A page whose worker has asked `asks()` frames, read through `evaluate` as the browser counter is. */
@@ -93,5 +96,23 @@ describe('awaitWorkerAnswer', () => {
     );
 
     expect(clock.now()).toBe(3000);
+  });
+});
+
+describe('the scripts that open a context of their own and wait for a worker frame', () => {
+  const OPENS_CONTEXT = /\.newContext\(/;
+  const WAITS_FOR_FRAME = /\b(?:settleCanvas|settledFrame|awaitInputShown|awaitWorkerAnswer)\(/;
+  const roots = ['scripts', 'apps/textscene-web/.claude'].map((dir) => join(REPO_ROOT, dir));
+  const openers = [...readImporters(REPO_ROOT, roots)].filter(
+    ([path, text]) => !isTestFile(path) && OPENS_CONTEXT.test(text) && WAITS_FOR_FRAME.test(text)
+  );
+
+  it('finds the opener of the web gate, so the scan cannot pass on nothing', () => {
+    expect(openers.map(([path]) => path)).toContain('scripts/e2e/openFixture.mjs');
+  });
+
+  it('install the count, without which a wait returns at once', () => {
+    const uncounted = openers.filter(([, text]) => !text.includes('await installWorkerFrameCount(context)'));
+    expect(uncounted.map(([path]) => path)).toEqual([]);
   });
 });

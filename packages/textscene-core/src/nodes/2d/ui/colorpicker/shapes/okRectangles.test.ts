@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OK_HS_RECTANGLE } from './okHsRectangle';
 import { OK_HL_RECTANGLE } from './okHlRectangle';
-import { okhslToSrgb } from '../okhsl';
+import { colorFromOkHsl } from '../../../../../godot/math/okHsl';
 import { controlTree, drawControl } from './shapeDrawing.testkit';
 
 const SQUARE = { x: 0, y: 0, w: 258, h: 256 };
@@ -40,9 +40,9 @@ describe('OK_HS_RECTANGLE', () => {
   it('runs the slider over l at the current h and s, with its line at 1 - l (:568-600)', () => {
     const drawing = drawControl(OK_HS_RECTANGLE, 'value_slider', SLIDER, COLOR);
     expect(drawing.slider!.stops).toEqual([
-      okhslToSrgb(0.5, 0.25, 1),
-      okhslToSrgb(0.5, 0.25, 0.5),
-      okhslToSrgb(0.5, 0.25, 0),
+      colorFromOkHsl({ h: 0.5, s: 0.25, l: 1 }),
+      colorFromOkHsl({ h: 0.5, s: 0.25, l: 0.5 }),
+      colorFromOkHsl({ h: 0.5, s: 0.25, l: 0 }),
     ]);
     expect(drawing.slider!.lineY).toBe(64);
   });
@@ -67,16 +67,16 @@ describe('OK_HL_RECTANGLE', () => {
   it('runs the slider over s at the current h and l, with its line at 1 - s (:654-686)', () => {
     const drawing = drawControl(OK_HL_RECTANGLE, 'value_slider', SLIDER, COLOR);
     expect(drawing.slider!.stops).toEqual([
-      okhslToSrgb(0.5, 1, 0.75),
-      okhslToSrgb(0.5, 0.5, 0.75),
-      okhslToSrgb(0.5, 0, 0.75),
+      colorFromOkHsl({ h: 0.5, s: 1, l: 0.75 }),
+      colorFromOkHsl({ h: 0.5, s: 0.5, l: 0.75 }),
+      colorFromOkHsl({ h: 0.5, s: 0, l: 0.75 }),
     ]);
     expect(drawing.slider!.lineY).toBe(192);
   });
 
   it('draws the line in the inverted from_ok_hsl(h, 1, l) (:684-686)', () => {
     const drawing = drawControl(OK_HL_RECTANGLE, 'value_slider', SLIDER, COLOR);
-    const full = okhslToSrgb(0.5, 1, 0.75);
+    const full = colorFromOkHsl({ h: 0.5, s: 1, l: 0.75 });
     expect(drawing.slider!.lineColor).toEqual({ r: 1 - full.r, g: 1 - full.g, b: 1 - full.b, a: 1 });
   });
 

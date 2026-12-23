@@ -106,8 +106,8 @@ camera_attributes = SubResource("cam_attr_1")
       it('should accept valid camera_attributes ExtResource reference', () => {
         expectClean(`[gd_scene format=3]
 
-[sub_resource type="Environment" id="env_1"]
 [ext_resource type="CameraAttributesPhysical" path="res://camera.tres" id="cam_ext"]
+[sub_resource type="Environment" id="env_1"]
 
 [node name="WorldEnvironment" type="WorldEnvironment"]
 environment = SubResource("env_1")

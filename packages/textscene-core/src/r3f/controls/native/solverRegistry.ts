@@ -32,6 +32,13 @@ export type TextMeasurer = (
   fontMetrics?: FontMetrics
 ) => Vector2;
 
+/** A Control as it enters the tree, before a Container sorts. */
+export interface EnteredControl {
+  /** The size its anchors give, which its minimum size does not floor. */
+  extent(): Vector2;
+  rect(): Rect2;
+}
+
 export interface SolveContext {
   /** The scaled default theme, plain data. */
   theme: NativeTheme;
@@ -46,15 +53,10 @@ export interface SolveContext {
    * `MinimumSizeFn` recurses through this, the one function `solveControlTree` uses.
    */
   combinedMinimumSize(n: SolveNode): Vector2;
-  // A `MinimumSizeFn` that ignores `tentativeRect` has identical inputs in both
-  // passes, so the same output.
-  /**
-   * The rect the first solve pass gave `n`, or `undefined` on the first pass.
-   * A minimum size tied to the control's own `get_size()` (`TextureRect`'s
-   * `EXPAND_FIT_WIDTH`/`FIT_HEIGHT`, `texture_rect.cpp:107-133`) reads it on a second
-   * pass that runs only for a type registered with `registerSizeDependentMinimum`.
-   */
+  /** The rect the last pass gave `n`, for a minimum size that reads `get_size()`. The first pass has none. */
   tentativeRect?(n: SolveNode): Rect2 | undefined;
+  /** `n` as it enters the tree, for a minimum size that the load measures at once. */
+  entered?(n: SolveNode): EnteredControl | undefined;
   /**
    * The visible size of the viewport that embeds the window being wrapped
    * (`Window::get_usable_parent_rect`, `window.cpp:2326-2340`), which a popup's contents minimum
@@ -70,8 +72,17 @@ export interface SolveContext {
  */
 export type MinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2;
 
-/** Whether a node of a size-dependent type reads `SolveContext.tentativeRect` (`registerSizeDependentMinimum`). */
+/** Whether the minimum size of a node reads a rect of an earlier pass. */
 export type SizeDependentPredicate = (n: SolveNode) => boolean;
+
+/** When a Control measures the minimum size that its own rect gives, after a resize. */
+export type Remeasure =
+  /** By itself after each one. */
+  | 'afterResize'
+  /** By itself after one that gives it another width. */
+  | 'afterAnotherWidth'
+  /** Never by itself, so its Container learns of another size only when it asks. */
+  | 'whenAsked';
 
 /** A window's contents minimum from its size at load (`window.cpp:1183-1190`), or `null` for none. */
 export type LoadedMinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2 | null;
@@ -91,20 +102,11 @@ export interface ContainerLayoutResult {
    * It replaces the child's authored scale. A child without an entry keeps its own.
    */
   childScales?: ReadonlyMap<string, Vector2>;
-  /**
-   * False when `Container::fit_child_in_rect` never runs, as in GraphEdit (`graph_edit.h:114`),
-   * a plain `Control` that only places its children: each child then keeps its own rotation and
-   * scale, except the `childScales` entry. Defaults to true.
-   */
+  /** False for a layout without `fit_child_in_rect`, which resets rotation and scale. Defaults to true. */
   resetsChildTransform?: boolean;
 }
 
-/**
- * `Container::fit_child_in_rect` for a registered container: from the content
- * rect (its rect minus chrome) and each child's combined minimum size, every
- * child's rect relative to the container's top-left. Returns a bare map, or a
- * `ContainerLayoutResult` when the painter needs a value; `controlRectSolver.ts` takes either.
- */
+/** The local rect of each child the container sorts. A child left out stays on its own anchors. */
 export type ContainerLayoutFn = (
   n: SolveNode,
   children: readonly { node: SolveNode; minSize: Vector2 }[],
@@ -218,6 +220,8 @@ class ControlSolverRegistry {
   );
   private readonly canvasBoundaryTypes = new Set<string>();
   private readonly sizeDependentMinimumTypes = new Map<string, SizeDependentPredicate>();
+  private readonly remeasures = new Map<string, Remeasure>();
+  private readonly typesThatSortWhenReady = new Set<string>();
 
   /**
    * Declares a type in the Control walk that is not a `CanvasItem`, such as
@@ -238,18 +242,31 @@ class ControlSolverRegistry {
     this.minimumSizeFns.register(typeName, fn);
   }
 
-  /**
-   * Declares a type whose `MinimumSizeFn` reads `SolveContext.tentativeRect`.
-   * `isDependent` narrows the type to the nodes whose minimum does read it: a Button
-   * that does not wrap costs its scene no second pass.
-   */
+  /** Declares the nodes whose minimum size reads an earlier rect. Any other keeps that of the first pass. */
   registerSizeDependentMinimum(typeName: string, isDependent: SizeDependentPredicate = () => true): void {
     this.sizeDependentMinimumTypes.set(typeName, isDependent);
   }
 
-  /** Whether this node's `MinimumSizeFn` reads `SolveContext.tentativeRect`: `solveControlTree` runs its second pass for one. */
+  /** Whether the minimum size of this node reads a rect of an earlier pass, so one pass is not enough. */
   readsTentativeRect(n: SolveNode): boolean {
     return this.sizeDependentMinimumTypes.get(n.node.type)?.(n) ?? false;
+  }
+
+  registerRemeasure(typeName: string, remeasure: Remeasure): void {
+    this.remeasures.set(typeName, remeasure);
+  }
+
+  remeasureOf(typeName: string): Remeasure {
+    return this.remeasures.get(typeName) ?? 'afterResize';
+  }
+
+  /** Declares a Container that sorts its children as it gets ready, before the first sort of the load. */
+  registerSortsWhenReady(typeName: string): void {
+    this.typesThatSortWhenReady.add(typeName);
+  }
+
+  sortsWhenReady(typeName: string): boolean {
+    return this.typesThatSortWhenReady.has(typeName);
   }
 
   registerLoadedMinimumSize(typeName: string, fn: LoadedMinimumSizeFn): void {
@@ -309,6 +326,8 @@ class ControlSolverRegistry {
     this.internalBackPiecesFns.clear();
     this.canvasBoundaryTypes.clear();
     this.sizeDependentMinimumTypes.clear();
+    this.remeasures.clear();
+    this.typesThatSortWhenReady.clear();
   }
 }
 

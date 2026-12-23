@@ -2,7 +2,7 @@ import { htmlColor } from '../../math/color.js';
 import { storedReal } from '../../math/real.js';
 import { hexDigitCodeValue, isDigitCode, isHexDigitCode } from '../../string/charUtils.js';
 import { stringToDouble } from '../../string/strtod.js';
-import { INT64_MAX, INT64_MIN } from '../cInteger.js';
+import { integerToken64 } from '../numberToken.js';
 import { variant, type VariantOf } from '../value/variant.js';
 
 export type Punctuation = '{' | '}' | '[' | ']' | '(' | ')' | ':' | ',' | '.' | '=';
@@ -29,17 +29,6 @@ const isIdentifierStart = (code: number) =>
 // `String::append_utf32` (ustring.cpp:185) stores U+FFFD for a NUL, a surrogate or a code past U+10FFFF.
 const appendedCodePoint = (code: number) =>
   code === 0 || (code & 0xfffff800) === 0xd800 || code > 0x10ffff ? REPLACEMENT_CHARACTER : code;
-
-/** `String::to_int(const char32_t *)` (ustring.cpp:2616) over a token's digits, with its overflow return. */
-function tokenInt(text: string): bigint {
-  const negative = text.startsWith('-');
-  let integer = 0n;
-  for (const digit of negative ? text.slice(1) : text) {
-    if (integer > INT64_MAX / 10n) return negative ? INT64_MIN : INT64_MAX;
-    integer = BigInt.asIntN(64, integer * 10n + BigInt(digit));
-  }
-  return BigInt.asIntN(64, negative ? -integer : integer);
-}
 
 /** `Color::html` (color.cpp:331): a code of any other length gives `Color()`. */
 function htmlTokenColor(text: string): VariantOf<'COLOR'> {
@@ -209,7 +198,7 @@ export class VariantTokenizer {
       text += character;
     }
     this.#saved = code;
-    const value = isFloat ? variant('FLOAT', stringToDouble(text)) : variant('INT', tokenInt(text));
+    const value = isFloat ? variant('FLOAT', stringToDouble(text)) : variant('INT', integerToken64(text));
     return { kind: 'number', value };
   }
 }

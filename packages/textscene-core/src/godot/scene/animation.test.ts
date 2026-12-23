@@ -6,7 +6,32 @@ import {
   ANIMATION_CALLBACK_MODE_METHOD_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_NAMES,
+  isBuiltClipKey,
+  isLibraryKey,
 } from './animation.js';
+
+describe('isLibraryKey', () => {
+  it.each([
+    ['libraries', true],
+    ['libraries/', true],
+    ['libraries/extra', true],
+    ['anims/walk', false],
+    ['speed_scale', false],
+  ])('reads %s as %s', (key, expected) => {
+    expect(isLibraryKey(key)).toBe(expected);
+  });
+});
+
+describe('isBuiltClipKey', () => {
+  it.each([
+    ['anims/walk', true],
+    ['anims/', true],
+    ['anims', false],
+    ['libraries/walk', false],
+  ])('reads %s as %s', (key, expected) => {
+    expect(isBuiltClipKey(key)).toBe(expected);
+  });
+});
 
 describe('AnimationMixer callback mode names', () => {
   it('names each process mode without its prefix', () => {

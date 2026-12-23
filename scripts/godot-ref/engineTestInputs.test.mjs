@@ -1,25 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  importClosure,
   isEngineTestInput,
-  relativeSpecifiers,
   resourceClosure,
   sceneCandidates,
   sceneLiterals,
   wasEngineTestInput,
 } from './engineTestInputs.mjs';
-
-describe('relativeSpecifiers', () => {
-  it('reads an import and a re-export, and leaves a package out', () => {
-    const src = `import { a } from './a.mjs';\nexport { b } from "../b/b.mjs";\nimport { PNG } from 'pngjs';`;
-    expect(relativeSpecifiers(src)).toEqual(['./a.mjs', '../b/b.mjs']);
-  });
-
-  it('reads an import for its side effect and a dynamic import (edge case)', () => {
-    const src = `import './register.mjs';\nconst late = await import('../late/late.mjs');`;
-    expect(relativeSpecifiers(src)).toEqual(['./register.mjs', '../late/late.mjs']);
-  });
-});
 
 describe('sceneLiterals', () => {
   it('reads each scene a source names', () => {
@@ -76,39 +62,6 @@ describe('resourceClosure', () => {
   });
 });
 
-describe('importClosure', () => {
-  const sources = {
-    'scripts/godot-ref/run.engine.test.mjs': `import { r } from './run.mjs';\nimport { m } from '../../core/math.ts';`,
-    'scripts/godot-ref/run.mjs': `import { c } from '../visual/contract.mjs';\nimport { r } from './run.mjs';`,
-    'scripts/visual/contract.mjs': `import { gone } from './gone.js';\nimport shared from '../vitest.shared';`,
-    'scripts/vitest.shared.ts': '',
-    'core/math.ts': `import { v } from './vector.js';`,
-    'core/vector.ts': '',
-    'scripts/godot-ref/diff.mjs': '',
-  };
-  const closure = importClosure(['scripts/godot-ref/run.engine.test.mjs'], (path) => sources[path]);
-
-  it('follows relative imports from the entry, through a cycle', () => {
-    expect([...closure].sort()).toEqual([
-      'core/math.ts',
-      'core/vector.ts',
-      'scripts/godot-ref/run.engine.test.mjs',
-      'scripts/godot-ref/run.mjs',
-      'scripts/visual/contract.mjs',
-      'scripts/vitest.shared.ts',
-    ]);
-  });
-
-  it('takes the TypeScript module a .js specifier stands for', () => {
-    expect(closure.has('core/vector.ts')).toBe(true);
-    expect(closure.has('core/vector.js')).toBe(false);
-  });
-
-  it('leaves out a specifier that names no file (edge case)', () => {
-    expect(closure.has('scripts/visual/gone.js')).toBe(false);
-  });
-});
-
 describe('wasEngineTestInput', () => {
   const scenePaths = new Set(['scenes/fixtures/unit-line2d.tscn']);
 
@@ -138,6 +91,11 @@ describe('isEngineTestInput', () => {
     expect(isEngineTestInput('scripts/godot-ref/vitest.config.ts')).toBe(true);
     expect(isEngineTestInput('vitest.shared.ts')).toBe(true);
     expect(isEngineTestInput('scripts/visual/preview/appContract.mjs')).toBe(true);
+  });
+
+  it('takes the reader of core that the harness loads through Vite', () => {
+    expect(isEngineTestInput('packages/textscene-core/src/resources/projectSettingsFile.ts')).toBe(true);
+    expect(isEngineTestInput('packages/textscene-core/src/godot/variant/configFile.ts')).toBe(true);
   });
 
   it('takes the scenes the tests render, among the harness scenes and the fixtures', () => {

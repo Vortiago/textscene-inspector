@@ -1,6 +1,7 @@
 import { variantEnd } from '../godot/variant/strToVar.js';
 import { SECTION_READING } from '../godot/variant/tagReader.js';
-import { godotIndent, isIncompleteState, scanValueChunk, type ValueScanState } from './utils.js';
+import { isIncompleteState, scanValueChunk, type ValueScanState } from '../godot/variant/valueScan.js';
+import { godotIndent } from './utils.js';
 
 /** A `[` after a token that can end a value, not a typed `Array[` or `Dictionary[`. */
 const MAY_HOLD_HEADING = /[^\s,[(:{]\s*(?<!\b(?:Array|Dictionary))\[/;

@@ -1,11 +1,43 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installUploadProbe, recordUploads } from './textureUploads.mjs';
-import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
-import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
+import { installUploadProbe, joinUploads, recordUploads } from './textureUploads.mjs';
+import { readTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { openFixture, shootCanvas } from '../e2e/openFixture.mjs';
 
 vi.mock('../e2e/openFixture.mjs', () => ({ openFixture: vi.fn(), shootCanvas: vi.fn() }));
+vi.mock('../e2e/textureWorkProbe.mjs', async (original) => ({
+  ...(await original()),
+  readTextureWorkProbe: vi.fn(),
+}));
 vi.mock('../showcase/browser.mjs', () => ({ readRasteriser: async () => ({ renderer: 'WebGL' }) }));
+
+const browser = { version: () => '159' };
+const pageThread = { thread: 'page', timeOrigin: 1000 };
+const workerThread = { thread: 'worker 1', timeOrigin: 1040 };
+
+const upload = (call) => ({ context: 1, texture: 1, bytes: 4, atMs: 0, ms: 0, ...call });
+
+/** A page or a worker whose clock starts at `timeOrigin`, with what its upload probe recorded. */
+const thread = (timeOrigin, uploads) => ({ evaluate: async () => ({ timeOrigin, uploads }) });
+
+const TEXTURE_WORK = { longTasks: [{ startTime: 81, duration: 57 }], workers: 2 };
+
+function openPreview({ page, workers = [] }) {
+  readTextureWorkProbe.mockResolvedValue(TEXTURE_WORK);
+  const context = { close: vi.fn() };
+  const canvas = { evaluate: async (fn) => fn({ width: 20, height: 10 }) };
+  const diagnostics = { pageErrors: [], consoleErrors: [] };
+  const viewportSize = () => ({ width: 400, height: 300 });
+  openFixture.mockResolvedValue({
+    context,
+    canvas,
+    diagnostics,
+    page: { ...page, workers: () => workers, viewportSize },
+  });
+  shootCanvas.mockResolvedValue(Buffer.from('opening'));
+  return { context };
+}
+
+const openedWith = () => openFixture.mock.calls.at(-1)[2];
 
 function context() {
   const update = vi.fn();
@@ -114,11 +146,7 @@ describe('texture upload recording', () => {
     vi.stubGlobal('WebGL2RenderingContext', undefined);
     vi.stubGlobal('__textsceneUploads', undefined);
     installUploadProbe();
-    const context = { close: vi.fn() };
-    const page = { evaluate: async (fn) => fn() };
-    const canvas = { evaluate: async (fn) => fn({ width: 20, height: 10 }) };
-    openFixture.mockResolvedValue({ context, page, canvas });
-    shootCanvas.mockResolvedValue(Buffer.from('opening'));
+    const { context } = openPreview({ page: thread(0, undefined) });
     await expect(recordUploads({}, 'http://localhost', { fixture: 'a.tscn' })).rejects.toThrow(
       'requires WebGL 2'
     );
@@ -126,24 +154,10 @@ describe('texture upload recording', () => {
   });
 
   it('measures only inside a fresh preview and reports the opening image and every submission', async () => {
-    const browser = { version: () => '159' };
-    const context = { close: vi.fn() };
-    const page = {
-      evaluate: vi.fn(async () => ({
-        uploads: [{ bytes: 12 }, { bytes: 8 }, { bytes: null }],
-        textureWork: { longTasks: [{ startTime: 81, duration: 57 }] },
-      })),
-      viewportSize: () => ({ width: 400, height: 300 }),
-    };
-    const canvas = { evaluate: async (fn) => fn({ width: 20, height: 10 }) };
-    const diagnostics = { pageErrors: [], consoleErrors: [] };
-    openFixture.mockResolvedValue({ context, page, canvas, diagnostics });
-    shootCanvas.mockResolvedValue(Buffer.from('opening'));
+    const { context } = openPreview({
+      page: thread(0, [upload({ bytes: 12 }), upload({ bytes: 8 }), upload({ bytes: null })]),
+    });
     const report = await recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
-    expect(openFixture.mock.calls.at(-1)[2].initScripts).toEqual([
-      [installUploadProbe],
-      [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID],
-    ]);
     expect(report).toMatchObject({
       fixture: 'a.tscn',
       browser: '159',
@@ -156,5 +170,76 @@ describe('texture upload recording', () => {
     expect(report.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(report.uploads).toHaveLength(3);
     expect(context.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the threads an upload recording watches', () => {
+  it('counts what the render worker uploads and its jobs beside the page', async () => {
+    openPreview({
+      page: thread(1000, [upload({ bytes: 4, atMs: 90 })]),
+      workers: [thread(1040, [upload({ bytes: 16, atMs: 20 })])],
+    });
+    const report = await recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
+    expect(openedWith().workerScripts).toEqual(openedWith().initScripts);
+    expect(report).toMatchObject({ knownBytes: 20, largestBytes: 16, textureWork: { workers: 2 } });
+    expect(report.uploads.map(({ thread, atMs }) => [thread, atMs])).toEqual([
+      ['worker 1', 60],
+      ['page', 90],
+    ]);
+  });
+
+  it('leaves out a worker that stopped before the read', async () => {
+    const stopped = { evaluate: () => Promise.reject(new Error('Target closed')) };
+    openPreview({ page: thread(0, [upload({})]), workers: [stopped] });
+    const report = await recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
+    expect(report.uploads).toHaveLength(1);
+  });
+
+  it('leaves out a job worker that the render worker started, which no probe is in', async () => {
+    openPreview({
+      page: thread(0, []),
+      workers: [thread(0, undefined), thread(0, [upload({ bytes: 16 })])],
+    });
+    const report = await recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
+    expect(report.uploads).toMatchObject([{ thread: 'worker 1', bytes: 16 }]);
+  });
+
+  it('refuses workers without the probe, as their uploads would read as none', async () => {
+    openPreview({ page: thread(0, []), workers: [thread(0, undefined)] });
+    const recording = recordUploads(browser, 'http://localhost', { fixture: 'a.tscn' });
+    await expect(recording).rejects.toThrow('expected its probe in a worker');
+  });
+
+  it('draws on the page thread on request and names it in the report', async () => {
+    openPreview({ page: thread(0, []) });
+    const run = { fixture: 'a.tscn', renderThread: 'page' };
+    const report = await recordUploads(browser, 'http://localhost', run);
+    expect(openedWith()).toMatchObject({ params: { renderThread: 'page' }, workerScripts: [] });
+    expect(report.renderThread).toBe('page');
+  });
+});
+
+describe('joinUploads', () => {
+  it('gives each context and texture an id of its own across the threads', () => {
+    const page = { ...pageThread, uploads: [upload({ context: 2, texture: 5 })] };
+    const worker = { ...workerThread, uploads: [upload({ context: 1, texture: 1, atMs: 3 })] };
+    expect(joinUploads([page, worker]).map(({ context, texture }) => [context, texture])).toEqual([
+      [2, 5],
+      [3, 6],
+    ]);
+  });
+
+  it('keeps an upload with no texture bound as null', () => {
+    const page = { ...pageThread, uploads: [upload({ texture: 2 })] };
+    const worker = { ...workerThread, uploads: [upload({ texture: null, atMs: 1 })] };
+    expect(joinUploads([page, worker])[1].texture).toBeNull();
+  });
+
+  it('keeps the gap between two calls of a worker to the last digit (edge case)', () => {
+    const uploads = [upload({ atMs: 0.1, ms: 0.2 }), upload({ atMs: 0.30000000000000004 })];
+    const page = { ...pageThread, timeOrigin: 1797962126066.7, uploads: [] };
+    const worker = { ...workerThread, timeOrigin: 1797962126166.9, uploads };
+    const [first, second] = joinUploads([page, worker]);
+    expect(second.atMs - first.atMs).toBeCloseTo(0.2, 9);
   });
 });

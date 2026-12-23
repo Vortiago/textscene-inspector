@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+; The one variable: the view. The fog fills over two seconds of shader `TIME` and starts again. The editor views
+; hold it empty with Play shaders off, and Play shaders runs it.
+; Tests: shaderTimeScenario.test.mjs. The web e2e gate plays it and compares two shots.
+
+[sub_resource type="Shader" id="Shader_pulse"]
+code = "shader_type fog;
+
+void fog() {
+	DENSITY = 4.0 * fract(TIME * 0.5);
+	EMISSION = vec3(fract(TIME * 0.5));
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_pulse"]
+shader = SubResource("Shader_pulse")
+
+[sub_resource type="Environment" id="Environment_fog"]
+background_mode = 1
+background_color = Color(0.05, 0.05, 0.15, 1)
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.0
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_fog")
+
+[node name="FogVolume" type="FogVolume" parent="."]
+size = Vector3(4, 4, 4)
+material = SubResource("ShaderMaterial_pulse")

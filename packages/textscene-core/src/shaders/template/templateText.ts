@@ -1,3 +1,12 @@
+/**
+ * Portions ported from Godot Engine, used under the MIT licence:
+ *
+ *   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+ *   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ *
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 import { AREA_LIGHT_EDITS, AREA_LIGHT_FILES } from './areaLightTemplate.js';

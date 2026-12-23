@@ -12,6 +12,7 @@ import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanvasWalker';
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
+import { resolveParagraphBidi } from '../../../../r3f/controls/native/text/bidi';
 import { Label } from './Component';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import {
@@ -32,6 +33,8 @@ import {
 vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
   default: (await import('../../../../r3f/controls/native/testing/bundledRunStub')).BundledRunStub,
 }));
+
+vi.mock('../../../../r3f/controls/native/text/bidi', { spy: true });
 
 const VIEWPORT: Rect2 = { x: 0, y: 0, w: 1152, h: 648 };
 const THEME = nativeTheme(1);
@@ -76,13 +79,12 @@ describe('<Label> (isolated painter contract)', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
   });
 
-  it('forwards renderOrder to every line mesh, not just the first', async () => {
-    // Asserted on the meshes: `<TextRun>` takes `renderOrder` directly, so no
-    // wrapping group or imperative traverse is involved in getting it there.
+  it('draws the lines from the first to the last, each at an order from its own renderOrder up', async () => {
     const renderer = await render({ text: 'A\nB\nC' });
-    const meshes = renderer.scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh);
-    expect(meshes).toHaveLength(3);
-    for (const mesh of meshes) expect(mesh.renderOrder).toBe(5);
+    const orders = renderer.scene.findAllByType('Mesh').map((m) => (m.instance as THREE.Mesh).renderOrder);
+    expect(orders).toHaveLength(3);
+    expect([...orders, 6]).toEqual([...new Set([...orders, 6])].sort((a, b) => a - b));
+    expect(orders[0]).toBeGreaterThanOrEqual(5);
   });
 
   it('multiplies the resolved text colour by the walker-composed tint, in sRGB', async () => {
@@ -113,12 +115,11 @@ describe('<Label> (isolated painter contract)', () => {
     expect(onlyBundledRun(renderer.scene).tint).toEqual({ r: 1, g: 1, b: 1, a: 1 });
   });
 
-  it('honours horizontal_alignment (1, CENTER): each line group centers independently by its own width', async () => {
+  it('honours horizontal_alignment (1, CENTER): each line centres by its own width', async () => {
     const renderer = await render({ text: 'A\nAB', horizontalAlignment: 1 }, { x: 0, y: 0, w: 200, h: 200 });
-    const groups = renderer.scene.findAllByType('Group').map((g) => g.instance as THREE.Group);
-    const xs = groups.map((g) => g.position.x).sort((a, b) => a - b);
-    // 'A' and 'AB' have different widths, so their center offsets must differ.
-    expect(new Set(xs.map((x) => Math.round(x * 1000))).size).toBeGreaterThan(1);
+    const lineStartsPx = bundledRuns(renderer.scene).map((run) => runGlyphs(run)[0]!.x);
+    // label.cpp:504
+    expect(lineStartsPx).toEqual([94, 89]);
   });
 
   it('honours vertical_alignment (default TOP): the first line group sits at exactly y=0 — no vbegin, and no painter-side anchor folded into the placement', async () => {
@@ -144,6 +145,21 @@ describe('<Label> (isolated painter contract)', () => {
     const wrapped = await render({ text, autowrapMode: 3 }, rect);
     expect(off.scene.findAllByType('Mesh').length).toBe(1);
     expect(wrapped.scene.findAllByType('Mesh').length).toBeGreaterThan(1);
+  });
+
+  it('shapes a wrapping text once for every width it draws at', async () => {
+    const node = solveNode('L', { text: 'AB AB AB', autowrapMode: 3 });
+    const env = painterEnv();
+    const labelAt = (w: number) => (
+      <Label {...env} solveNode={node} rect={{ x: 0, y: 0, w, h: 200 }} renderOrder={0} />
+    );
+    vi.mocked(resolveParagraphBidi).mockClear();
+
+    const renderer = await ReactThreeTestRenderer.create(labelAt(400));
+    await renderer.update(labelAt(25));
+
+    expect(renderer.scene.findAllByType('Mesh').length).toBeGreaterThan(1);
+    expect(resolveParagraphBidi).toHaveBeenCalledTimes(1);
   });
 
   it('reads theme_override_font_sizes/font_size over the theme default', async () => {
@@ -189,6 +205,27 @@ describe('<Label> (isolated painter contract)', () => {
     const renderer = await render({ text: 'A\tB', tabStopsPx: [40] });
     const b = runGlyphs(onlyBundledRun(renderer.scene)).find((glyph) => glyph.char === 'B')!;
     expect(b.x).toBe(40);
+  });
+
+  describe('a right-aligned line past a tab stop of 1e8 px', () => {
+    const renderFarLine = () =>
+      render(
+        { text: 'left\tright', horizontalAlignment: 2, clipText: true, tabStopsPx: [1e8] },
+        { x: 0, y: 0, w: 260, h: 50 }
+      );
+
+    it('draws each glyph at the 32-bit pen of Godot', async () => {
+      const glyphs = runGlyphs(onlyBundledRun((await renderFarLine()).scene));
+      // label.h:199,230
+      expect(glyphs.slice(5, 10).map((glyph) => glyph.x)).toEqual([
+        232, 238.90625, 243.375, 252.25, 262.421875,
+      ]);
+    });
+
+    it('stands at the origin of its item, so no vertex of a glyph in the box is far off', async () => {
+      const groups = (await renderFarLine()).scene.findAllByType('Group');
+      expect(groups.map((group) => (group.instance as THREE.Group).position.x)).toEqual(groups.map(() => 0));
+    });
   });
 
   it('draws an EXTRA mesh, offset by shadow_offset_x/y, when font_shadow_color is set (label.cpp:762-767,828-835)', async () => {

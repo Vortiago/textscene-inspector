@@ -88,8 +88,7 @@ export const scenarios = {
     { dx: 320, dy: 20, steps: 70 }
   ),
 
-  // Layout tour of the Split Dock shell (ADR-0007) and the 2D Control overlay: it orbits the CSG
-  // hallway mockup, switches to a Control dialog scene in the command palette, then flips to 2D.
+  // The Split Dock shell (ADR-0007): an orbit, a scene switch in the command palette, then the 2D view.
   'dcc-layout': {
     label: 'Hallway Mockup',
     caption:
@@ -98,26 +97,19 @@ export const scenarios = {
       await h.poster();
       await h.orbit(page, { dx: 280, dy: 18, steps: 48 });
       await h.selectScene(page, 'Ui Dialog');
-      const btn2d = page.getByRole('button', { name: '2D' });
-      if (await btn2d.count()) await btn2d.first().click();
-      await page.waitForSelector('[data-control-overlay="true"]', { timeout: 15000 }).catch(() => {});
+      await h.open2DView(page, page.getByRole('button', { name: '2D', exact: true }));
       await page.waitForTimeout(2200); // hold on the rendered 2D UI
     },
   },
 
-  // The 2D-UI discoverability hint (ADR-0006): a Control-carrying scene opens in
-  // the default 3D viewport, the "switch to 2D" hint floats over it, and a
-  // click flips to the 2D overlay that renders the dialog.
+  // A CanvasLayer root claims no view, so the scene opens in 3D under the hint (ADR-0006).
   'ui-hint': {
     label: 'Ui Dialog',
     caption:
       'A 2D-UI scene (a field-journal dialog) opens in the default 3D viewport; since it carries Control nodes, the shell floats a "switch to 2D" hint. Clicking the hint flips to the 2D overlay, which renders the dialog faithfully.',
     run: async (page, h) => {
-      await page.waitForTimeout(700); // let the hint appear over the empty 3D viewport
       await h.poster(); // capture the hint
-      const hint = page.getByRole('button', { name: /switch to 2D/i });
-      if (await hint.count()) await hint.first().click();
-      await page.waitForSelector('[data-control-overlay="true"]', { timeout: 15000 }).catch(() => {});
+      await h.open2DView(page, page.getByRole('button', { name: /switch to 2D/i }));
       await page.waitForTimeout(1800); // hold on the rendered 2D dialog
     },
   },

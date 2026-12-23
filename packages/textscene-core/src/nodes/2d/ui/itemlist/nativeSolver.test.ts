@@ -215,3 +215,17 @@ describe('itemListMinimumSize across the value list, at each size the solve asks
     ]);
   });
 });
+
+describe('the texture slots of an ItemList', () => {
+  const themed = { ref: 'SubResource("hint")', resources: solveNode().resources, isHeldLocally: true };
+
+  it('hold the icon of each row and scroll_hint of the theme (item_list.cpp:1713)', () => {
+    const { node: list } = node({ items: [{ text: 'a' }, { text: 'b', icon: 'SubResource("i")' }] });
+    const slots = controlSolverRegistry.textureSlots('ItemList')!(list, { scroll_hint: themed });
+    expect(slots.map((slot) => slot.key)).toEqual(['item_1', 'scroll_hint']);
+  });
+
+  it('hold no scroll_hint without a theme that sets one', () => {
+    expect(controlSolverRegistry.textureSlots('ItemList')!(node().node, {})).toEqual([]);
+  });
+});

@@ -210,6 +210,30 @@ describe('a typed ARRAY and a node slot', () => {
   });
 });
 
+describe('an ARRAY with no element type in its hint', () => {
+  const polygons = descriptorOf('NavigationPolygon', 'polygons');
+
+  it('stays untyped with no hand row: the getter alone does not bound the setter', () => {
+    expectAccepted(descriptorValidator(polygons)!('polygons', '[5]', 1));
+  });
+
+  it('takes the element type of the getter when the hand row states a refusing setter', () => {
+    const validator = descriptorValidator({
+      ...polygons,
+      facts: { setter: { cite: 'navigation_polygon.cpp:98' } },
+    })!;
+    expectError(validator('polygons', '[5]', 1), 'PackedInt32Array', 'navigation_polygon.cpp:98');
+    expectAccepted(validator('polygons', '[PackedInt32Array(0, 1, 2)]', 1));
+  });
+
+  it('refuses a setter fact where no capture names an element type', () => {
+    const animations = descriptorOf('SpriteFrames', 'animations');
+    expect(() =>
+      descriptorValidator({ ...animations, facts: { setter: { cite: 'sprite_frames.cpp:200' } } })
+    ).toThrow('SpriteFrames.animations');
+  });
+});
+
 describe('the hand row folds into the same check', () => {
   const base = descriptorOf('AnimatedTexture', 'frames');
 
@@ -246,11 +270,35 @@ describe('the hand row folds into the same check', () => {
     expectWarning(validator('default_slot', '9', 1), '-1=DOCK_SLOT_NONE');
   });
 
-  it('reads the slot at the width the hand row states', () => {
-    const loopBegin = descriptorOf('AudioStreamWAV', 'loop_begin');
-    expect(check('AudioStreamWAV', 'loop_begin', '4294967296')).toBeAtTier('error');
-    const validator = descriptorValidator({ ...loopBegin, facts: { width: 'int64' } })!;
-    expectAccepted(validator('loop_begin', '4294967296', 1));
+  it('bounds each component of a vector at the end the setter states', () => {
+    const cite = 'rectangle_shape_2d.cpp:61';
+    const validator = descriptorValidator({
+      ...descriptorOf('RectangleShape2D', 'size'),
+      facts: { setter: { cite, min: { at: 0 } } },
+    })!;
+    expectError(validator('size', 'Vector2(1, -1)', 1), '>= 0');
+    expectAccepted(validator('size', 'Vector2(1, 0)', 1));
+    expect(validator.grounding).toEqual({ kind: 'enforced', cite });
+  });
+
+  it('raises the hint ends of a vector when the setter refuses outside them', () => {
+    const validator = descriptorValidator({
+      ...descriptorOf('MeshTexture', 'image_size'),
+      facts: { setter: { cite: 'f.cpp:1' } },
+    })!;
+    expectError(validator('image_size', 'Vector2(64, 20000)', 1), '16384');
+  });
+
+  // `v.boundedVector2` holds one inclusive threshold for each end.
+  it.each([
+    ['an exclusive end', 'RectangleShape2D', 'size', { min: { at: 0, exclusive: true } }],
+    ['an end beside a hint range', 'MeshTexture', 'image_size', { min: { at: -1 } }],
+    ['no end, where the hint has none either', 'RectangleShape2D', 'size', {}],
+  ])('refuses a vector setter with %s', (_case, className, key, ends) => {
+    const facts = { setter: { cite: 'f.cpp:1', ...ends } };
+    expect(() => descriptorValidator({ ...descriptorOf(className, key), facts })).toThrow(
+      `${className}.${key}`
+    );
   });
 
   it('refuses a hand row on a type with no bound to carry it', () => {

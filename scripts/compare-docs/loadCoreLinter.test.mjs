@@ -9,9 +9,7 @@ import { requireFreshDist } from '../distFreshness.mjs';
 
 const CORE = join(import.meta.dirname, '../../packages/textscene-core');
 
-// The first import pulls the whole linter barrel, which exceeds vitest's 5s
-// default. Later tests hit the cache.
-describe('loadCoreLinter', { timeout: 30_000 }, () => {
+describe('loadCoreLinter', () => {
   // Not `existsSync(dist)`, which skips on no build and passes a stale one. In
   // `beforeAll`, not at module scope, where a throw during a concurrent `tsc
   // --build` surfaces as a collection error instead of this message.

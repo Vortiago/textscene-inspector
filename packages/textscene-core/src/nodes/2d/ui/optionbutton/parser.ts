@@ -9,8 +9,8 @@ import { parseOptionalInt } from '../../../../parser/valueParsers';
 import type { OptionItem, OptionButtonProperties } from './types';
 import { parseToggleButton } from '../button/parser';
 import { maxOf } from '../../../../godot/math/extremes.js';
-import { slotCount, slotInt } from '../../../../godot/variant/intSlots.js';
-import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { slotInt } from '../../../../godot/variant/intSlots.js';
+import { countedElements } from '../../../../parser/countedWrites';
 import { OPTION_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { MAX_WALKED_ELEMENTS } from '../shared/countWalk';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
@@ -23,14 +23,11 @@ export function parseOptionButton(
     ...parseToggleButton(heading, properties),
   };
 
-  // A dense array, one slot per index, so `selected`, the raw Godot index, aligns with items[selected]
-  // even when an item omits its text key.
-  const itemCount = slotCount(properties[OPTION_BUTTON_ITEMS.countKey.key]) ?? 0;
   // Read before the item walk, which bounds itself on it.
   result.selected = parseOptionalInt(properties.selected);
   // Grouped by the item `_get_property` resolves each key to: the gate is `is_valid_int()` and the read is
   // `to_int()` (property_list_helper.cpp:53-55), so `popup/item_00/text` and `popup/item_+0/text` are item 0.
-  const declared = indexedElements(properties, OPTION_BUTTON_ITEMS.prefix, OPTION_BUTTON_ITEMS.indexParse);
+  const { length: itemCount, elements: declared } = countedElements(properties, OPTION_BUTTON_ITEMS);
   // Dense only as far as observed: past the last index named or selected, an item renders blank.
   let observed = Math.max(-1, maxOf(declared.keys()));
   const selected = result.selected;
@@ -39,6 +36,7 @@ export function parseOptionButton(
   // (option_button.cpp:433), so it bounds nothing. Past MAX_WALKED_ELEMENTS (countWalk.ts) `items[selected]`
   // is undefined, and the component draws the empty text of any out-of-range `selected`.
   const slots = Math.min(itemCount, observed + 1, MAX_WALKED_ELEMENTS);
+  // One slot per index, so `items[selected]` holds for a raw Godot index after an item with no text.
   const items: OptionItem[] = [];
   for (let i = 0; i < slots; i++) {
     const leaves = declared.get(i);

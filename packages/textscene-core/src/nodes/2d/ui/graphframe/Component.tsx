@@ -15,7 +15,11 @@ import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { isStyleBoxTexture, type ResolvedStyleBox } from '../../../../r3f/controls/native/parseStyleBox';
+import {
+  isStyleBoxFlat,
+  isStyleBoxTexture,
+  type ResolvedStyleBox,
+} from '../../../../r3f/controls/native/parseStyleBox';
 import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
@@ -26,37 +30,31 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { GraphFrameProperties } from './types';
 import { graphElementStyles } from '../graphelement/graphElementStyles';
 import { lightened } from '../../../../godot/math/color';
+import { GRAPH_FRAME_DEFAULT_TINT } from '../../../../godot/scene/graphFrame.js';
 import type { Rgba } from '../../../../godot/math/math';
 
-/**
- * The two tint arms (`graph_frame.cpp:113-124`), picked by the theme slot's kind.
- * A flat panel gets a fresh StyleBox: `bg_color` becomes `tint_color`, and
- * `border_color` keeps the untinted border when selected, else
- * `tint_color.lightened(0.3)` (`:114-119`). A texture panel is modulated (`:120-124`).
- */
-function tintedPanel(base: ResolvedStyleBox, tintColor: Rgba, selected: boolean): ResolvedStyleBox {
-  if (isStyleBoxTexture(base)) {
-    return { ...base, texture: { ...base.texture, modulateColor: tintColor } };
+/** The body box, null where `draw_style_box` gets no box. */
+function bodyPanel(
+  panel: ResolvedStyleBox,
+  tintColor: Rgba | null,
+  isSelected: boolean
+): ResolvedStyleBox | null {
+  // `graph_frame.cpp:113-127`
+  if (tintColor && isStyleBoxTexture(panel)) {
+    return { ...panel, texture: { ...panel.texture, modulateColor: tintColor } };
   }
-  return {
-    ...base,
-    bgColor: tintColor,
-    borderColor: selected ? base.borderColor : lightened(tintColor, 0.3),
-  };
+  if (!isStyleBoxFlat(panel)) return null;
+  if (!tintColor) return panel;
+  const borderColor = isSelected ? panel.borderColor : lightened(tintColor, 0.3);
+  return { ...panel, bgColor: tintColor, borderColor };
 }
 
 export function GraphFrame({ solveNode, tint, rect, theme, renderOrder, meta }: NativeControlComponentProps) {
   const props = painterView<GraphFrameProperties>(solveNode);
   const selected = props.selected === true;
   const styles = graphElementStyles(solveNode);
-  const basePanel = selected ? styles.panelSelected : styles.panel;
-  // `:126`: the untinted arm draws `sb_panel_flat` alone, so a texture panel
-  // with tinting off draws nothing, as in the engine.
-  const tinted = props.tintColorEnabled === true;
-  const panelStyle = tinted
-    ? tintedPanel(basePanel, props.tintColor ?? { r: 0.3, g: 0.3, b: 0.3, a: 0.75 }, selected)
-    : basePanel;
-  const drawsPanel = tinted || !isStyleBoxTexture(panelStyle);
+  const tintColor = props.tintColorEnabled === true ? (props.tintColor ?? GRAPH_FRAME_DEFAULT_TINT) : null;
+  const panelStyle = bodyPanel(selected ? styles.panelSelected : styles.panel, tintColor, selected);
   const titlebarStyle = styles.titlebar;
 
   const { titlebar, body: bodyRect } = titlebarAndBodyRects(rect, titlebarBandHeightChannel.open(meta) ?? 0);
@@ -80,7 +78,7 @@ export function GraphFrame({ solveNode, tint, rect, theme, renderOrder, meta }: 
       {/* `StyleBoxQuad` consumes only the size of the rect it is given (its own
           doc), so a box drawn at an offset inside this control needs that
           offset from the group around it. */}
-      {drawsPanel && (
+      {panelStyle && (
         <CanvasItemGroup position={[bodyRect.x, -bodyRect.y, 0]}>
           <StyleBoxQuad styleBox={panelStyle} color={tint.own} rect={bodyRect} renderOrder={renderOrder} />
         </CanvasItemGroup>

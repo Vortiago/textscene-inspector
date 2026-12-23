@@ -57,6 +57,14 @@ describe('the animation transport relay', () => {
     expect(inWorker.get()).toMatchObject({ playState: 'playing', selectedClip: 'walk', hasPlayer: true });
   });
 
+  it("gives the worker's view why the selected driver has no clip", async () => {
+    const { served, inWorker } = relayed();
+    const stopReason = '"Tree" has no tree_root, so it plays nothing';
+    served.show(pageTransport({ clips: [], selectedClip: null, stopReason }));
+    await delivered();
+    expect(inWorker.get()?.stopReason).toBe(stopReason);
+  });
+
   it("gives the worker no transport while the page has none, so the worker's view keeps its own", async () => {
     const { served, inWorker } = relayed();
     served.show(pageTransport());

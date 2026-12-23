@@ -52,7 +52,7 @@ Strict parsing format-checks these `CSGPolygon3D` properties, plus 1 inherited f
 | `path_u_distance` | float >= 0 | warning below |
 | `polygon` | PackedVector2Array(x, y, …) |  |
 | `smooth_faces` | true or false |  |
-| `spin_degrees` | float 1-360 | error below 0.01, warning below 1, error above 360 |
+| `spin_degrees` | float 1-360 | error at or below 0.01, warning below 1, error above 360 |
 | `spin_sides` | integer 3-64 | error below, warning above |
 
 | Rule | Reports | Severity |
@@ -66,4 +66,4 @@ Strict parsing format-checks these `CSGPolygon3D` properties, plus 1 inherited f
 |  | `geometryinstance3d-visibility-range-end-fade-without-margin` | warning |
 <!-- lint:end -->
 
-The lenient parser falls back silently when a key is absent, and warns then falls back when it is unparseable. A broken `polygon` yields the default unit square, and a broken `depth` its `1.0`. A `path_node` that resolves to no Path3D, or a curve with fewer than two points, renders empty on both sides and is reported by neither.
+The lenient parser falls back silently when a key is absent, and warns then falls back when it is unparseable. A broken `polygon` draws nothing, and a broken `depth` yields its `1.0`. A value that a setter refuses keeps the default: `depth` below 0.001, `spin_degrees` at or below 0.01 or above 360, and `spin_sides` below 3. A `path_node` that resolves to no Path3D, or a curve with fewer than two points, renders empty on both sides and is reported by neither.

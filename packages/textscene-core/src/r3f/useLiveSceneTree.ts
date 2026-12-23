@@ -11,6 +11,7 @@ import type { SceneScope, TscnNode, TscnScene } from '../parser/types.js';
 import { liveInstancePath, type LiveNode } from '../resources/liveNode.js';
 import { hasSceneTileCells } from './liveSceneTiles.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Scene } from '../scene/openScene.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
@@ -352,6 +353,16 @@ const wholeTree = (tree: SharedLiveTree) => tree;
 
 export function useSharedLiveTree(): SharedLiveTree | null {
   return useLiveTreeSelection(wholeTree, Object.is) ?? null;
+}
+
+/** The shared tree over every solved Control, for a reader that places a node: a solve gives a new tree. */
+export function useSolvedLiveTree(): SharedLiveTree | null {
+  const shared = useSharedLiveTree();
+  const controlTransforms = useExternalStoreValue(useControlLocalTransformStore());
+  if (!shared || controlTransforms.size === 0 || shared.ctx.controlTransforms === controlTransforms) {
+    return shared;
+  }
+  return treesOverControlTransforms(shared)(controlTransforms);
 }
 
 /**

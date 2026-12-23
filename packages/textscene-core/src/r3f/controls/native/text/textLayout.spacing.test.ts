@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
-import { getFontChainHeightPx, type FontMetrics } from './fontMetrics';
-import { withHeightSpacing, withSpacing, type FaceSpacing } from './fontSpacing';
+import { getFontChainHeightPx, getFontTabWidthPx, type FontMetrics } from './fontMetrics';
+import { NO_SPACING, withReportedSpacing, withSpacing, type FaceSpacing } from './fontSpacing';
 import { shapeText, type TextLineLayout } from './textLayout';
 
 /** At 20 px every glyph advances 10 px, with an ascent of 16 px and a descent of 4 px. */
@@ -18,9 +18,14 @@ const FACE: FontMetrics = {
 
 function spaced(spacing: Partial<FaceSpacing['spacing']>, baselineOffset = 0): FontMetrics {
   return withSpacing(FACE, {
-    spacing: { top: 0, bottom: 0, space: 0, glyph: 0, ...spacing },
+    spacing: { ...NO_SPACING, ...spacing },
     baselineOffset,
   });
+}
+
+/** `FACE` for a font whose `Font::get_spacing` answers `spacing`. */
+function reporting(spacing: Partial<FaceSpacing['spacing']>): FontMetrics {
+  return withReportedSpacing(FACE, { ...NO_SPACING, ...spacing });
 }
 
 function lineOf(text: string, fontMetrics: FontMetrics): TextLineLayout {
@@ -63,12 +68,30 @@ describe('shapeText — the extra spacing of a face', () => {
     expect([line.ascentPx, line.descentPx]).toEqual([26, 10]);
   });
 
-  it("adds the named font's height spacing to the height of the font", () => {
-    expect(getFontChainHeightPx(withHeightSpacing(FACE, 16), 20)).toBe(36);
+  it("adds the font's reported top and bottom spacing to its height", () => {
+    expect(getFontChainHeightPx(reporting({ top: 10, bottom: 6 }), 20)).toBe(36);
   });
 
   it("leaves a face's own top and bottom spacing out of the height of the font", () => {
     expect(getFontChainHeightPx(spaced({ top: 10, bottom: 6 }), 20)).toBe(20);
+  });
+});
+
+describe('getFontTabWidthPx (text_edit.cpp:351)', () => {
+  it("adds the font's reported space spacing to each space", () => {
+    expect(getFontTabWidthPx(reporting({ space: 3 }), 4, 20)).toBe(4 * (10 + 3));
+  });
+
+  it('is at least 1 px, however negative the spacing', () => {
+    expect(getFontTabWidthPx(reporting({ space: -12 }), 4, 20)).toBe(1);
+  });
+
+  it('leaves out the glyph spacing, which a space takes in the text', () => {
+    expect(getFontTabWidthPx(reporting({ glyph: 3 }), 4, 20)).toBe(40);
+  });
+
+  it('leaves out the spacing a FontFile gives its own face, which Font::get_spacing reports as 0 (font.h:144)', () => {
+    expect(getFontTabWidthPx(spaced({ space: 3 }), 4, 20)).toBe(40);
   });
 });
 

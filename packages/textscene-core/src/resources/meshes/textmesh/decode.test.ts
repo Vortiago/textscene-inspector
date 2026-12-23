@@ -88,6 +88,10 @@ describe('decodeTextMesh', () => {
     });
   });
 
+  it('keeps the flag bits of an integer Godot wraps to INT64_MIN', () => {
+    expect(decodeTextMesh({ justification_flags: '9223372036854775808' }).justificationFlags).toBe(0);
+  });
+
   it('clamps font_size to 1 and 127, the bound of the setter and not of its hint', () => {
     expect([
       decodeTextMesh({ font_size: '0' }).fontSize,

@@ -19,6 +19,11 @@ describe('parsePopupMenu items', () => {
     ]);
   });
 
+  it('drops an item write above item_count, where the menu is empty (measured on 4.6.3)', () => {
+    const items = itemsOf({ 'item_0/text': '"Open"', item_count: '2', 'item_1/text': '"Save"' });
+    expect(items.map((item) => item.text)).toEqual(['', 'Save']);
+  });
+
   it('reads the seven leaves of an item', () => {
     const [item] = itemsOf({
       item_count: '1',

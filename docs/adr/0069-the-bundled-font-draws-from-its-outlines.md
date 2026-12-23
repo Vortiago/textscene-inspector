@@ -61,6 +61,9 @@ ADR-0077).
   read, reaches as far as the ink `measureText` gives. It takes one ascent on each side where that
   ink is of another instance.
 - A glyph with no contour on a face with outlines draws nothing, and spans its pen box.
+- A pen box counts for at most 1,024 px, since a tab or the spacing of a font holds no ink.
+
+A run whose ink is wider than one texture takes several rasters (`textRun.md`).
 
 No table holds an ink box for one font. The bundled font, a scene font and a fallback face all
 take the first rule, in a Control run as in a Label3D.

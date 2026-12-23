@@ -3,7 +3,6 @@ type: CollisionShape2D
 category: 2D
 status: done
 fixture: unit-collisionshape2d.tscn
-image: unit-collisionshape2d
 visual: false
 renders_as: a toggle-gated collision shape
 ---

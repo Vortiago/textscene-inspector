@@ -311,18 +311,52 @@ describe('buildTextMeshSurface missing glyph', () => {
     expect(Array.from(surface.indices)).toEqual([0, 1, 2, 0, 2, 3]);
   });
 
-  // Godot 4.6.3 `TextMesh.get_mesh_arrays()` of "8aA" at 64 px, depth 0, on a SystemFont as the project font.
-  it('places a quad per glyph of a font with no face, at the vertices Godot builds', () => {
+  // Godot 4.6.3 `TextMesh.get_mesh_arrays()` at 64 px and depth 0, on a project font with no face.
+  const quadsOf = (text: string) => {
     const noFace = withOutlines(NO_FACE_METRICS, peekSceneFontOutlines(testSettledFonts(), FACELESS_FONT)!);
-    const properties = decodeTextMesh({ text: '"8aA"', font_size: String(FONT_SIZE), depth: '0.0' });
-    const surface = buildTextMeshSurface(properties, '', [noFace]);
-    const quad = (left: number, right: number) => [left, -0.21, left, 0.39, right, 0.39, right, -0.21];
-    const godot = [...quad(-0.48, -0.16), ...quad(-0.16, 0.16), ...quad(0.16, 0.48)];
-    const xy = Array.from(
-      { length: godot.length },
-      (_v, i) => surface.positions[Math.floor(i / 2) * 3 + (i % 2)]!
+    const properties = decodeTextMesh({ text: JSON.stringify(text), font_size: '64', depth: '0.0' });
+    const { positions } = buildTextMeshSurface(properties, '', [noFace]);
+    return Array.from({ length: positions.length / 12 }, (_v, quad) => [
+      positions[quad * 12]!,
+      positions[quad * 12 + 6]!,
+      positions[quad * 12 + 1]!,
+      positions[quad * 12 + 4]!,
+    ]);
+  };
+  const near = (quads: number[][]) => quads.map((quad) => quad.map((value) => expect.closeTo(value, 6)));
+
+  it.each([
+    ['8aA', 'a glyph'],
+    ['8\tA', 'a tab'],
+    ['8\u0001A', 'a control'],
+  ])('places a quad for each glyph of %j in a font with no face, %s included', (text) => {
+    const [bottom, top] = [-0.21, 0.39];
+    expect(quadsOf(text)).toEqual(
+      near([
+        [-0.48, -0.16, bottom, top],
+        [-0.16, 0.16, bottom, top],
+        [0.16, 0.48, bottom, top],
+      ])
     );
-    expect(xy).toEqual(godot.map((value) => expect.closeTo(value, 6)));
+  });
+
+  it('places a quad for a hard break, at the end of the line it ends', () => {
+    expect(quadsOf('8\nA')).toEqual(
+      near([
+        [-0.32, 0, 0.09, 0.69],
+        [0, 0.32, 0.09, 0.69],
+        [-0.16, 0.16, -0.51, 0.09],
+      ])
+    );
+  });
+
+  it('places no quad for a joiner in a font with no face, which takes glyph index 0', () => {
+    expect(quadsOf('8\u200cA')).toEqual(
+      near([
+        [-0.32, 0, -0.21, 0.39],
+        [0, 0.32, -0.21, 0.39],
+      ])
+    );
   });
 
   // `primitive_meshes.cpp:3559-3562` remaps over the bounds of no outline, +INF to -INF, as the dump shows.

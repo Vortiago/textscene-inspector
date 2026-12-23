@@ -52,10 +52,86 @@ describe('decodeSpriteFrames', () => {
     ]);
   });
 
-  it('returns null when the value parses to no animations at all', () => {
-    // An empty array and unparseable text are the same answer: nothing to show.
-    expect(decodeSpriteFrames({ animations: '[]' }, String)).toBeNull();
-    expect(decodeSpriteFrames({ animations: 'not an animations literal' }, String)).toBeNull();
+  it.each(['[]', 'null', '5'])('holds no animation for %s, which clears the default one', (animations) => {
+    const data = decodeSpriteFrames({ animations }, String);
+    expect(data).toEqual({ animations: new Map(), hasAuthoredAnimations: false });
+  });
+
+  it.each([
+    ['', 'an empty text'],
+    ['not an animations literal', 'a text that is no Variant'],
+    ['[{"frames": [], "loop": true, "name": &"x", "speed": 1.2.3}]', 'a malformed number'],
+  ])('returns null for %j, which Godot cannot load (%s)', (animations) => {
+    expect(decodeSpriteFrames({ animations }, String)).toBeNull();
+  });
+});
+
+// Each expected value is what Godot 4.6.3 holds after it loads the text from a .tres.
+describe('the values decodeSpriteFrames converts', () => {
+  const FRAME = '{"duration": 2.0, "texture": ExtResource("1")}';
+  const written = { frames: `[${FRAME}]`, loop: 'true', name: '&"a"', speed: '5.0' };
+
+  /** The one animation of a list that holds `written` with `changed` in it. */
+  function decoded(changed: Partial<typeof written>): SpriteFramesAnimation {
+    const fields = Object.entries({ ...written, ...changed }).map(([key, text]) => `"${key}": ${text}`);
+    const [animation, ...others] = animationsOf(`[{${fields.join(', ')}}]`).values();
+    expect(others).toEqual([]);
+    return animation!;
+  }
+
+  it('reads frames that a typed array holds', () => {
+    const { frames, durations } = decoded({ frames: `Array[Dictionary]([${FRAME}, ${FRAME}])` });
+    expect(frames).toEqual(['ExtResource("1")', 'ExtResource("1")']);
+    expect(durations).toEqual([2, 2]);
+  });
+
+  it.each(['5', 'NodePath("walk")', 'null'])('stores a name of %s as the empty name', (name) => {
+    expect(decoded({ name }).name).toBe('');
+  });
+
+  it('reads a name that holds the brackets of a list', () => {
+    expect(decoded({ name: '&"a}]"' }).name).toBe('a}]');
+  });
+
+  it.each([
+    ['"8.5"', 8.5],
+    ['true', 1],
+    ['null', 0],
+  ])('reads a speed of %s as %f', (speed, fps) => {
+    expect(decoded({ speed }).fps).toBe(fps);
+  });
+
+  it.each([
+    ['null', false],
+    ['0.5', true],
+    ['"no"', true],
+  ])('reads a loop of %s as %s', (loop, loops) => {
+    expect(decoded({ loop }).loop).toBe(loops);
+  });
+
+  it.each([
+    ['"3.5"', 3.5],
+    ['true', 1],
+    ['null', SPRITE_FRAME_MINIMUM_DURATION],
+    ['-4', SPRITE_FRAME_MINIMUM_DURATION],
+  ])('reads a duration of %s as %f', (duration, expected) => {
+    expect(decoded({ frames: `[{"duration": ${duration}, "texture": null}]` }).durations).toEqual([expected]);
+  });
+
+  it.each([
+    ['5', null],
+    ['ExtResource(7)', 'ExtResource("7")'],
+    ['Resource("res://t.tres")', 'res://t.tres'],
+  ])('reads a texture of %s as %s', (texture, expected) => {
+    expect(decoded({ frames: `[{"duration": 1.0, "texture": ${texture}}]` }).frames).toEqual([expected]);
+  });
+
+  it('keeps the last animation of a name at the place of the first', () => {
+    const list = `[{"frames": [${FRAME}], "loop": true, "name": &"a", "speed": 5.0}, {"frames": [], "loop": true, "name": &"b", "speed": 5.0}, {"frames": [], "loop": true, "name": "a", "speed": 7.0}]`;
+    expect([...animationsOf(list).values()].map(({ name, fps }) => [name, fps])).toEqual([
+      ['a', 7],
+      ['b', 5],
+    ]);
   });
 });
 
@@ -133,13 +209,6 @@ describe('the animations decodeSpriteFrames reads', () => {
     expect(map.get('x')!.durations).toEqual([SPRITE_FRAME_MINIMUM_DURATION, 1]);
   });
 
-  it('falls back to 1.0 for a malformed duration (no Godot counterpart)', () => {
-    const map = animationsOf(
-      '[{"frames": [{"duration": 1.2.3, "texture": ExtResource("1")}], "name": &"x", "speed": 4.0, "loop": true}]'
-    );
-    expect(map.get('x')!.durations).toEqual([1]);
-  });
-
   it('keeps its neighbours when one duration is written `inf`', () => {
     // `add_frame` has no is_finite guard (sprite_frames.cpp:39) and `rtos_fix`
     // spells infinity `inf`, so Godot writes this file. The scan consumes the
@@ -205,7 +274,7 @@ describe('the animations decodeSpriteFrames reads', () => {
     const map = animationsOf(
       '[{"frames": [ ExtResource( "7" ) , {"duration": 0.5, "texture": ExtResource("8")}], "name": &"x", "loop": true, "speed": 5.0}]'
     );
-    expect(map.get('x')!.frames).toEqual(['ExtResource( "7" )', 'ExtResource("8")']);
+    expect(map.get('x')!.frames).toEqual(['ExtResource("7")', 'ExtResource("8")']);
     expect(map.get('x')!.durations).toEqual([1, 0.5]);
   });
 
@@ -236,10 +305,5 @@ describe('the animations decodeSpriteFrames reads', () => {
       '[{"frames": [{"duration": 1.0, "texture": SubResource("AtlasTexture_0ik14")}], "name": &"x", "loop": true, "speed": 5.0}]'
     );
     expect(map.get('x')!.frames).toEqual(['SubResource("AtlasTexture_0ik14")']);
-  });
-
-  it('returns empty for a malformed / empty value', () => {
-    expect(animationsOf('[]').size).toBe(0);
-    expect(animationsOf('').size).toBe(0);
   });
 });

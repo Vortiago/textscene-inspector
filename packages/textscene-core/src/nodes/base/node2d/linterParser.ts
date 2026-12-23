@@ -7,17 +7,17 @@
 import '../../canvasitem/shared/linterParser.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
 import { v } from '../../../linter/validators/index.js';
-import { isZeroApprox } from '../../../godot/math/math.js';
+import { isZeroApproxf } from '../../../godot/math/realMath.js';
 
 // node_2d.cpp:187-199: set_scale substitutes CMP_EPSILON for a component that
 // `Math::is_zero_approx`s ("Avoid having 0 scale values, can lead to errors in
 // physics and rendering."), a silent correction ADR-0032 treats the same as an
 // ERR_FAIL: enforced, stays an error.
 const scaleValidator = v.vector2('scale', {
-  components: ([x, y]) =>
-    isZeroApprox(x!) || isZeroApprox(y!)
+  components: (parts, written) =>
+    parts.some(isZeroApproxf)
       ? {
-          message: `Property 'scale' must have non-zero values, got: Vector2(${x}, ${y}). Zero scale causes rendering issues.`,
+          message: `Property 'scale' must have non-zero values, got: ${written}. Zero scale causes rendering issues.`,
         }
       : null,
   accepts: 'Vector2(x, y), no (near-)zero component',

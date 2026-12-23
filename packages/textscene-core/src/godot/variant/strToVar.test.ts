@@ -37,6 +37,20 @@ describe('strToVar', () => {
     expect(roundTrip('PackedByteArray(inf)')).toBe('PackedByteArray(0)');
   });
 
+  it.each([
+    ['257.0, -1.0, 2147483647.0', '1, 255, 255'],
+    ['2147483649.0, 4294967295.0, 4294967297.0, 1e18, 1e30', '0, 0, 0, 0, 0'],
+    ['-2147483647.0, -2147483649.0', '1, 0'],
+    ['2147483649, 4294967297, -4294967295', '1, 1, 1'],
+  ])('narrows the bytes %s through int32 where they are floats', (written, stored) => {
+    expect(roundTrip(`PackedByteArray(${written})`)).toBe(`PackedByteArray(${stored})`);
+  });
+
+  // Godot 4.6.3 gives `1 / inf` for the first element, so it holds no negative zero.
+  it('casts a fraction between -1 and 0 to a plain zero in an int64 array', () => {
+    expect(strToVar('PackedInt64Array(-0.5, 1.9)')).toMatchObject({ value: [0, 1] });
+  });
+
   it('reads strings, string names and node paths with their escapes', () => {
     expect(roundTrip('"tab\\there \\"q\\" é"')).toBe('"tab\there \\"q\\" é"');
     expect(roundTrip('&"name"')).toBe('&"name"');
@@ -80,6 +94,30 @@ describe('strToVar', () => {
     expect(roundTrip('Dictionary[String, int]({"a": 1})')).toBe('Dictionary[String, int]({\n"a": 1\n})');
   });
 
+  // variant_parser.cpp:1237, :1283, :1371
+  it.each(['Variant', 'NoSuchClass'])('leaves a side typed %s, which is no class, untyped', (name) => {
+    expect(roundTrip(`Array[${name}]([1, "a"])`)).toBe('[1, "a"]');
+    expect(roundTrip(`Dictionary[${name}, ${name}]({"a": 1})`)).toBe('{\n"a": 1\n}');
+    expect(strToVar(`Dictionary[String, ${name}]({"a": 1})`)).toEqual({
+      type: T.DICTIONARY,
+      entries: [
+        [
+          { type: T.STRING, value: 'a' },
+          { type: T.INT, value: 1 },
+        ],
+      ],
+      keyType: { builtin: T.STRING },
+    });
+  });
+
+  it('drops an element that is no object from an array of a class', () => {
+    expect(roundTrip('Array[Node]([1])')).toBe('Array[Node]([])');
+  });
+
+  it('reads an object of any class where the caller names none, as an extension can add it', () => {
+    expect(readVariant('Object(ExtensionClass,"a":1)')).toHaveProperty('value');
+  });
+
   it('writes a packed byte array as a list of bytes, whichever form it read', () => {
     expect(roundTrip('PackedByteArray("AQID")')).toBe('PackedByteArray(1, 2, 3)');
   });
@@ -93,6 +131,20 @@ describe('strToVar', () => {
       'nan',
       '1e-07',
     ]);
+  });
+
+  it.each([
+    'inf_neg',
+    'Vector2(inf_neg, inf)',
+    'Color(inf_neg, 0, nan, 1)',
+    'Plane(inf_neg, 0, 0, inf_neg)',
+    'PackedFloat32Array(inf_neg, 1)',
+    'PackedFloat64Array(inf_neg, inf, nan)',
+    'PackedVector2Array(inf_neg, 0)',
+    '[inf_neg]',
+    '{\ninf_neg: inf_neg\n}',
+  ])('writes the negative infinity of %s in the compatible spelling', (written) => {
+    expect(roundTrip(written)).toBe(written);
   });
 
   it('reads a colour that runs to the end of the text as the end, so the text is not a value', () => {
@@ -260,6 +312,11 @@ describe('ValueReader', () => {
     ['Dictionary[int, String]({1: "a", 1.0: "b"})', '{ 1: "b" }'],
     ['Dictionary[int, int]({1.5: 2.5})', '{ 1: 2 }'],
     ['Vector2i(9007199254740993, 0)', '(1, 0)'],
+    ['Vector2i(6.1e-, 1e-320)', '(61, 0)'],
+    ['PackedByteArray(6.1e-)', '[61]'],
+    ['RID(6.1e-)', 'RID(61)'],
+    ['RID(1e30)', 'RID(0)'],
+    ['RID(0e999)', 'RID(-9223372036854775808)'],
     ['PackedByteArray(9007199254740993)', '[1]'],
     ['PackedInt64Array(9223372036854775807)', '[9223372036854775807]'],
   ])('stores %s as the loader assigns it', (input, printed) => {

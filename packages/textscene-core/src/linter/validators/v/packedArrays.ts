@@ -1,7 +1,7 @@
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { propertyError } from '../propertyError.js';
 import { parseGodotFloat, TSCN_FLOAT_RE } from '../../../godot/variant/number.js';
-import { statedFromFloat } from '../../../godot/variant/intReader.js';
+import { readerLimitedInt, statedElement } from '../../../godot/variant/intReader.js';
 import {
   packedArrayBody,
   packedArrayForms,
@@ -9,14 +9,23 @@ import {
   packedElementType,
   STRING_ARRAY_FORMS,
 } from '../../../godot/variant/variantParser.js';
-import { readerLimitedInt, type IntWidth } from '../../../godot/variant/intWidth.js';
+import { type IntWidth } from '../../../godot/variant/intWidth.js';
 import { dropTrailingComma, splitTopLevel, stringLiteralBodies } from '../../../godot/string/string.js';
 import { readPackedByteArrayLiteral } from '../../../godot/variant/packedBytes.js';
 import { compositeSpellings } from '../../../godot/variant/variantConversion.js';
 import type { ParseError } from '../../types.js';
 import { markIntSlot } from '../intSlot.js';
 import { formatCode, valueCode } from './codes.js';
-import { shape } from './grounding.js';
+import { accepts, shape } from './grounding.js';
+import { arrayLiteralElements, scalarCombinators } from './scalars.js';
+
+/** What each element width calls its type in a message. */
+const ELEMENT_HOLDERS: Readonly<Record<IntWidth, string>> = {
+  uint8: 'byte',
+  int32: '32-bit integer',
+  uint32: 'unsigned 32-bit integer',
+  int64: '64-bit integer',
+};
 
 /** What is wrong with one element of a packed INT array, and which element. */
 interface BadIntElement {
@@ -64,9 +73,9 @@ function scanIntElements(body: string | readonly string[], width: IntWidth = 'in
     // (`variant_parser.cpp:600`) into a `Vector<uint8_t>` (`:650`) through
     // `Variant::operator uint8_t()` (`variant.cpp:1519-1521`), so Godot alters
     // `300`, `-1` and `1000000000` to 44, 255 and 0.
-    const stored = statedFromFloat(asFloat, text, width);
+    const stored = statedElement(asFloat, width);
     if (Number.isNaN(stored)) {
-      const kind = readerLimitedInt(asFloat, width) ? 'beyondReader' : 'unstorable';
+      const kind = readerLimitedInt(asFloat, text, width) ? 'beyondReader' : 'unstorable';
       return { error: { kind, text }, truncated: null };
     }
     if (truncated === null && Number.isFinite(asFloat) && !Number.isInteger(asFloat)) {
@@ -91,7 +100,6 @@ export function badIntElement(
   width: IntWidth = 'int32'
 ): { error: ParseError | null; truncated: ParseError | null } {
   const { error, truncated } = scanIntElements(body, width);
-  const holder = width === 'uint8' ? 'byte' : 'integer';
   return {
     error:
       error === null
@@ -115,7 +123,7 @@ export function badIntElement(
             : propertyError(
                 key,
                 line,
-                `Property '${propertyName}' has an element no ${holder} can hold: "${error.text}"`,
+                `Property '${propertyName}' has an element no ${ELEMENT_HOLDERS[width]} can hold: "${error.text}"`,
                 codes.value,
                 'error'
               ),
@@ -232,7 +240,17 @@ function intElementCodes(name: string): { format: string; value: string } {
   return { format: formatCode(name), value: valueCode(name) };
 }
 
-// Brackets convert (variant.cpp:780-793). Only they allow a trailing comma (variant_parser.cpp:562-571).
+/** @canonical The element texts of an INT array value, or null for text that none of `forms` matches */
+export function intArrayElements(forms: readonly RegExp[], value: string): string[] | null {
+  const parsed = packedArrayBody(forms, value);
+  if (parsed === null) return null;
+  if (parsed.body === '') return [];
+  const elements = parsed.body.split(',');
+  // variant_parser.cpp:562-571
+  return parsed.flat ? elements : dropTrailingComma(elements);
+}
+
+// variant.cpp:780-793
 function packedIntArray(
   name: string,
   wrapper: 'PackedInt32Array' | 'PackedInt64Array',
@@ -242,8 +260,8 @@ function packedIntArray(
   const codes = intElementCodes(name);
   return markIntSlot(
     shape((key, value, line) => {
-      const parsed = packedArrayBody(forms, value);
-      if (parsed === null) {
+      const elements = intArrayElements(forms, value);
+      if (elements === null) {
         return propertyError(
           key,
           line,
@@ -251,16 +269,7 @@ function packedIntArray(
           formatCode(name)
         );
       }
-      if (parsed.body === '') return null;
-      const elements = parsed.body.split(',');
-      const bad = badIntElement(
-        name,
-        key,
-        line,
-        parsed.flat ? elements : dropTrailingComma(elements),
-        codes,
-        width
-      );
+      const bad = badIntElement(name, key, line, elements, codes, width);
       return bad.error ?? bad.truncated;
     }, `int array (${wrapper}(…), Array[int]([…]) or […])`),
     width
@@ -312,6 +321,23 @@ export const packedArrayCombinators = {
   // variant_parser.cpp:1430
   packedInt32Array(name: string): PropertyValidator {
     return packedIntArray(name, 'PackedInt32Array', 'int32');
+  },
+
+  // `enforced` cites a `TypedArray<PackedInt32Array>` setter, whose elements each hold int32.
+  packedInt32Arrays(name: string, opts: { enforced: string }): PropertyValidator {
+    const list = scalarCombinators.arrayLiteral(name, { typedAs: 'PackedInt32Array', ...opts });
+    const ints = packedIntArray(name, 'PackedInt32Array', 'int32');
+    const validator: PropertyValidator = (key, value, line) => {
+      const refused = list(key, value, line);
+      if (refused) return refused;
+      const elements = dropTrailingComma(splitTopLevel(arrayLiteralElements(value)));
+      const reports = elements.map((element) => ints(key, element, line)).filter((report) => report !== null);
+      return reports.find(({ severity }) => severity === 'error') ?? reports[0] ?? null;
+    };
+    validator.grounding = list.grounding;
+    return markIntSlot(
+      accepts(validator, 'Array of PackedInt32Array(i0, i1, …) or bare [i0, i1, …] index lists')
+    );
   },
 
   // variant_parser.cpp:1448

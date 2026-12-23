@@ -23,13 +23,14 @@ variation's font size and colour. The header variations set the size, `GraphFram
 
 A FILL Label fits the lines of each paragraph on its own (`label.cpp:272-319`). The last line of each
 paragraph stays unfitted under the default flags, and a single-line paragraph is fitted.
-The pen of a line sums its advances in 32-bit float from the item origin, as Godot's `Vector2` does (`label.h:197-240`).
+The pen of a line sums its advances in 32-bit float from the line's offset, as Godot's `Vector2` does (`label.h:197-240`).
 A glyph a grown space puts near a quarter pixel picks the same raster as Godot's (`text_server_adv.cpp:4024`).
 The baseline of each line sums down in 32-bit float from the top of the style box (`label.cpp:616,823,887-889`).
 
-A Label draws its layers in Godot's order (`label.cpp:828-883`). The shadow ring and the shadow come first. Then
-each stacked shadow and each stacked outline draw from the last index to the first. The outline comes next, and the fill
-comes last. A ring is a stroked contour with a one-sided radius of `outline_size / 4` px (`text_server_adv.cpp:1383`).
+A Label draws each line whole before the next one (`label.cpp:801`), and the layers of a line in Godot's order
+(`label.cpp:828-883`). The shadow ring and the shadow come first. Then each stacked shadow and each stacked outline
+draw from the last index to the first. The outline comes next, and the fill comes last. A ring is a stroked contour
+with a one-sided radius of `outline_size / 4` px (`text_server_adv.cpp:1383`).
 It draws on the canvas painter for the bundled font and a scene font alike (ADR-0069), as do the fill and the plain
 shadows. Each glyph and ring draw from FreeType's bitmap at the font's `hinting`, as Godot draws them.
 An embolden over the bundled font draws on the canvas painter, which emboldens the outline as
@@ -182,8 +183,9 @@ The lenient parser reads these properties:
 
 An out-of-range `text_direction` becomes AUTO. An out-of-range or unparseable alignment becomes
 `undefined` with no warning. `uppercase` turns on only for a value
-that reads as `true`. `ellipsis_char` keeps only its first character, and a malformed
-`tab_stops` literal leaves tab stops unset.
+that reads as `true`. `ellipsis_char` keeps only its first character. `tab_stops` takes a
+packed array or an Array, such as `[10, 20.5]`, and each element casts to a float. Text that
+Godot cannot parse leaves the tab stops unset.
 
 `visible_characters` and `visible_ratio` derive each other as
 `Label::set_visible_characters`/`set_visible_ratio` do (label.cpp:1285-1327). Whichever
@@ -199,7 +201,10 @@ denominator, the cut at VC_CHARS_BEFORE_SHAPING (`:155-156`) and the budget of
 VC_CHARS_AFTER_SHAPING (`label.h:207`). An astral character, such as an emoji, counts one. An emoji
 the font lacks draws its hex-code box, as Godot draws it on a host with no system font that has it.
 An unassigned code point or a lone surrogate that no font has draws nothing and takes no advance
-(`text_server_adv.cpp:7060,7106-7108`).
+(`text_server_adv.cpp:7060,7106-7108`). In a font with no face, each character draws its hex-code box
+(`text_server_adv.cpp:6842-6912`). A tab, a line break, a control and an unassigned code point do too. A tab draws its box at
+its pen, and the next glyph starts at the tab stop. U+200B to U+200D, U+2060 and U+FEFF draw nothing and take no advance there.
+A shadow and an outline draw no hex-code box (`label.cpp:399-417`).
 
 ## Wrapped lines and the rect
 
@@ -274,8 +279,6 @@ Each script run shapes apart, as Godot's `ScriptIterator` splits the text (`scri
 - **Approximated** A colour strike scaled far down, such as a 136 px strike at 12 px, differs in
   scattered pixels.
 - **Approximated** A `COLR` glyph's layers at the default light hinting can sit up to 0.4 px off.
-- **Approximated** A wrapping Label inside a ScrollContainer can read one line short when
-  the wrap is what makes the scrollbar appear.
 - **Not drawn** `BREAK_TRIM_INDENT` (an `autowrap_trim_flags` bit): a wrapped
   continuation line does not reserve the leading tab/space indent Godot re-applies to it.
 - **Not drawn** The doubled-backslash escapes of `paragraph_separator`, so a literal

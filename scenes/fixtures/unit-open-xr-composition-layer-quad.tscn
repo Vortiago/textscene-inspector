@@ -4,7 +4,7 @@
 
 [node name="XRCamera3D" type="XRCamera3D" parent="."]
 
-[node name="MyOpenXRCompositionLayerQuad" type="OpenXRCompositionLayerQuad" parent="."]
+[node name="MyOpenXRCompositionLayerQuad" type="OpenXRCompositionLayerQuad" parent="." node_paths=PackedStringArray("layer_viewport")]
 layer_viewport = NodePath("SubViewport")
 use_android_surface = false
 protected_content = false

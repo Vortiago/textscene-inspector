@@ -1,15 +1,10 @@
 /**
- * Godot's whole-pixel snap for a Control's drawn transform, from `_update_canvas_item_transform`
- * (`controlPixelSnap.md` quotes it). It lands on the canvas item, never on the rect, so the layout
- * never reads a rounded number. Each CanvasItem snaps its own parent-relative transform, as the
- * nested groups here do. Godot pixels, +Y down: the caller negates Y (`rect.ts`).
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSetting } from '../../../parser/projectSetting.js';
 import type { ProjectSettings } from '../../../parser/projectSettingsParser.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import {
@@ -35,10 +30,7 @@ const SNAP_ROTATION_EPSILON = 0.00001;
  * `main/main.cpp:4577-4578` turns it off.
  */
 export function snapControlsToPixelsEnabled(settings: ProjectSettings | null): boolean {
-  // `_GLOBAL_DEF` keeps the type the file wrote (`project_settings.cpp:1320-1325`),
-  // so the read is `!is_zero()` (`variant_op.cpp:1114-1122`): `=0` disables it as
-  // `=false` does. A missing, empty or unconvertible value keeps the default.
-  return boolSlotValue(settings?.[SNAP_CONTROLS_TO_PIXELS_SETTING]) !== false;
+  return boolSetting(settings, SNAP_CONTROLS_TO_PIXELS_SETTING, true);
 }
 
 /**

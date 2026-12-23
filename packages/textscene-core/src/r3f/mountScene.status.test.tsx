@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountScene, type ViewOptions } from './mountScene';
 import { openScene } from '../scene/openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
+import './nodes/index';
 
 // No WebGL here: the stub draws in software and holds an undrawn mesh typed by its stage.
 vi.mock('@react-three/fiber', async (importOriginal) => {

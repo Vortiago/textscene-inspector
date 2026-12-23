@@ -18,11 +18,7 @@ import './linter';
 import { errorsOf } from '../../../linter/testing/tierLists';
 import { expectWarning } from '../../../linter/testing/validatorCheck.js';
 
-/**
- * Resource definitions appended to accept-case scenes so the required `texture`
- * resolves and the `sprite2d-requires-texture` rule stays quiet. Carries both a
- * SubResource (`tex_1`) and an ExtResource (`ext_1`) so either reference form lints clean.
- */
+/** Both forms of a texture an accept case can name, so `sprite2d-requires-texture` stays quiet. */
 const resources = [
   '[ext_resource type="Texture2D" path="res://icon.png" id="ext_1"]',
   '[sub_resource type="Texture2D" id="tex_1"]',
@@ -36,17 +32,17 @@ describe('Sprite2D Linter', () => {
     it('should pass validation for valid Sprite2D properties', () => {
       expectClean(
         scene(
+          '[ext_resource type="Texture2D" path="res://icon.png" id="texture_1"]',
           node('Sprite2D', {
             texture: 'ExtResource("texture_1")',
             centered: true,
             offset: 'Vector2(0, 0)',
-          }),
-          '[ext_resource type="Texture2D" path="res://icon.png" id="texture_1"]'
+          })
         )
       );
     });
 
-    runPropertyValidation({ nodeType: 'Sprite2D', acceptChild: resources, baseProps: tex }, [
+    runPropertyValidation({ nodeType: 'Sprite2D', prefix: [resources], baseProps: tex }, [
       {
         prop: 'texture',
         valid: ['SubResource("tex_1")', 'ExtResource("ext_1")'],
@@ -184,8 +180,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when texture resource exists (SubResource)', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")' }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")' })
         )
       );
     });
@@ -193,8 +189,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when texture is external resource', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'ExtResource("tex_1")' }),
-          '[ext_resource type="Texture2D" path="res://icon.png" id="tex_1"]'
+          '[ext_resource type="Texture2D" path="res://icon.png" id="tex_1"]',
+          node('Sprite2D', { texture: 'ExtResource("tex_1")' })
         )
       );
     });
@@ -213,8 +209,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when frame is within valid range', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 4, vframes: 3, frame: 11 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 4, vframes: 3, frame: 11 })
         )
       );
     });
@@ -222,8 +218,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when frame is 0 and hframes/vframes are 1 (default)', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', frame: 0 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', frame: 0 })
         )
       );
     });
@@ -246,8 +242,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when frame equals hframes * vframes - 1', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 2, vframes: 2, frame: 3 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 2, vframes: 2, frame: 3 })
         )
       );
     });
@@ -266,8 +262,8 @@ describe('Sprite2D Linter', () => {
     it('passes on the same values with the grid written above frame', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 4, vframes: 1, frame: 3 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 4, vframes: 1, frame: 3 })
         )
       );
     });
@@ -323,13 +319,13 @@ describe('Sprite2D Linter', () => {
     it('should pass when frame_coords is within range', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             hframes: 4,
             vframes: 3,
             frame_coords: 'Vector2i(3, 2)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -348,12 +344,12 @@ describe('Sprite2D Linter', () => {
     it('reports when region_rect is set but region_enabled is false', () => {
       expectDiagnostic(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             region_enabled: false,
             region_rect: 'Rect2(0, 0, 100, 100)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         ),
         {
           ruleName: 'sprite2d-region-configuration',
@@ -367,12 +363,12 @@ describe('Sprite2D Linter', () => {
     it('should pass when region_rect is set with region_enabled true', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             region_enabled: true,
             region_rect: 'Rect2(0, 0, 100, 100)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -380,8 +376,8 @@ describe('Sprite2D Linter', () => {
     it('should pass when region_enabled is true without region_rect', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', region_enabled: true }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', region_enabled: true })
         )
       );
     });
@@ -398,6 +394,7 @@ describe('Sprite2D Linter', () => {
     it('should handle all properties together', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             centered: true,
@@ -410,8 +407,7 @@ describe('Sprite2D Linter', () => {
             vframes: 3,
             frame: 5,
             frame_coords: 'Vector2i(1, 1)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -426,13 +422,13 @@ describe('Sprite2D Linter', () => {
     it('should handle scientific notation in numeric values', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             offset: 'Vector2(1.5e2, 2.0e1)',
             region_enabled: true,
             region_rect: 'Rect2(0, 0, 1e2, 1e2)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -440,14 +436,14 @@ describe('Sprite2D Linter', () => {
     it('should handle boolean properties with proper values', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             centered: true,
             flip_h: false,
             flip_v: true,
             region_enabled: false,
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -455,8 +451,8 @@ describe('Sprite2D Linter', () => {
     it('should handle sprite sheet with maximum valid frame', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 8, vframes: 8, frame: 63 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 8, vframes: 8, frame: 63 })
         )
       );
     });
@@ -464,8 +460,8 @@ describe('Sprite2D Linter', () => {
     it('should handle large hframes and vframes values', () => {
       expectClean(
         scene(
-          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 100, vframes: 100, frame: 9999 }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          '[sub_resource type="Texture2D" id="tex_1"]',
+          node('Sprite2D', { texture: 'SubResource("tex_1")', hframes: 100, vframes: 100, frame: 9999 })
         )
       );
     });
@@ -473,14 +469,14 @@ describe('Sprite2D Linter', () => {
     it('should validate both frame and frame_coords independently', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             hframes: 4,
             vframes: 3,
             frame: 5,
             frame_coords: 'Vector2i(1, 1)',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -488,13 +484,13 @@ describe('Sprite2D Linter', () => {
     it('should handle whitespace in Vector2 and Rect2', () => {
       expectClean(
         scene(
+          '[sub_resource type="Texture2D" id="tex_1"]',
           node('Sprite2D', {
             texture: 'SubResource("tex_1")',
             offset: 'Vector2(  10  ,  20  )',
             region_enabled: true,
             region_rect: 'Rect2(  0  ,  0  ,  100  ,  100  )',
-          }),
-          '[sub_resource type="Texture2D" id="tex_1"]'
+          })
         )
       );
     });
@@ -504,6 +500,7 @@ describe('Sprite2D Linter', () => {
     it('should validate complete sprite sheet configuration', () => {
       expectClean(
         scene(
+          '[ext_resource type="Texture2D" path="res://spritesheet.png" id="spritesheet"]',
           node('Sprite2D', {
             texture: 'ExtResource("spritesheet")',
             centered: true,
@@ -511,8 +508,7 @@ describe('Sprite2D Linter', () => {
             vframes: 4,
             frame: 0,
             frame_coords: 'Vector2i(0, 0)',
-          }),
-          '[ext_resource type="Texture2D" path="res://spritesheet.png" id="spritesheet"]'
+          })
         )
       );
     });
@@ -520,14 +516,14 @@ describe('Sprite2D Linter', () => {
     it('should validate complete region configuration', () => {
       expectClean(
         scene(
+          '[ext_resource type="Texture2D" path="res://atlas.png" id="atlas"]',
           node('Sprite2D', {
             texture: 'ExtResource("atlas")',
             centered: false,
             offset: 'Vector2(16, 16)',
             region_enabled: true,
             region_rect: 'Rect2(32, 64, 32, 32)',
-          }),
-          '[ext_resource type="Texture2D" path="res://atlas.png" id="atlas"]'
+          })
         )
       );
     });

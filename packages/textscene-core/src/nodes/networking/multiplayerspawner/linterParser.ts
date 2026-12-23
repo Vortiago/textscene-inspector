@@ -17,8 +17,9 @@ validatorRegistry.registerAll('MultiplayerSpawner', {
   _spawnable_scenes: v.packedStringArray('_spawnable_scenes', '"res://a.tscn"'),
   // multiplayer_spawner.cpp:168, NODE_PATH, PROPERTY_HINT_NONE.
   spawn_path: v.nodePath('spawn_path'),
-  // multiplayer_spawner.cpp:172, PROPERTY_HINT_RANGE "0,1024,1,or_greater" (or_greater opens the
-  // ceiling). set_spawn_limit is a bare `uint32_t` assignment (multiplayer_spawner.h:104), so the
-  // floor warns, as CPUParticles2D's `seed` does (cpu_particles_2d.cpp:1502).
-  spawn_limit: v.int('spawn_limit', { min: 0, hinted: 'multiplayer_spawner.cpp:172' }),
+  spawn_limit: v.int('spawn_limit', {
+    min: 0,
+    hinted: 'multiplayer_spawner.cpp:172',
+    width: 'uint32' /* multiplayer_spawner.h:104 */,
+  }),
 });

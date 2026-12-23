@@ -326,7 +326,7 @@ describe('src/godot is the one route to an engine fact', () => {
         })
       );
     expect(violations, 'import the enum from godot/ instead').toEqual([]);
-  }, 20000);
+  });
 });
 
 describe('detecting a cited engine constant', () => {
@@ -370,10 +370,10 @@ describe('src/godot declares each cited engine constant', () => {
     const allowed = new Set(exemptSites);
     const violations = found.filter((site) => !allowed.has(site));
     expect(violations, 'declare the fact under godot/ with its cite, and import it').toEqual([]);
-  }, 20000);
+  });
 
   it('lists no exemption that no longer declares a cited constant', () => {
     const stale = exemptSites.filter((site) => !found.includes(site));
     expect(stale, 'remove the entry: the constant moved or lost its cite').toEqual([]);
-  }, 20000);
+  });
 });

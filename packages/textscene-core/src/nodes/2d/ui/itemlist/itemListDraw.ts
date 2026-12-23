@@ -16,6 +16,8 @@ import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxF
 import { soloLineLayout, type TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { lineTopsPx } from '../../../../r3f/controls/native/text/lineExtent';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { SCROLL_HINT_ICON_SIZES } from '../../../../r3f/controls/native/themeIcons';
+import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import type { ResolvedStyleBox } from '../../../../r3f/controls/native/parseStyleBox';
 import type { ScrollBarPairBoxes } from '../shared/scrollBarSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
@@ -40,7 +42,7 @@ import {
 } from './itemListGeometry';
 import { isItemListLabelFillDrawn, itemListDrawnLabel } from './labelDraw';
 import { itemListMirrorX } from './mirrorX';
-import { hasFixedIconSize } from './itemListPack';
+import { hasFixedIconSize, scaledSize } from './itemListPack';
 import { itemListIconSlotKey, itemListLayout, type ItemListLayout, type ItemListRow } from './nativeSolver';
 import { itemListScrollBars, type ItemListScrollBars } from './scrollBars';
 import type { ItemListRuntimeItem, ItemListRuntimeProperties } from './types';
@@ -190,11 +192,12 @@ function drawnRow(frame: DrawFrame, row: ItemListRow, index: number, rect: Rect2
   const fixedColumnWidth = props.fixedColumnWidth ?? 0;
   // Both centring passes read `rect_cache.size` (`item_list.cpp:1553,1556,1649`), never its position.
   const rowSize: Vector2 = { x: rect.w, y: rect.h };
+  const naturalIconSize = n.textureSlots[itemListIconSlotKey(index)] ?? null;
   const iconDraw = itemIconDraw(
     row.hasIcon,
     textShape.iconMode,
     row.iconSize,
-    n.textureSlots[itemListIconSlotKey(index)] ?? null,
+    naturalIconSize && scaledSize(naturalIconSize, props.iconScale ?? 1),
     hasFixedIconSize(props.fixedIconSize),
     rowSize,
     hSeparation,
@@ -267,7 +270,7 @@ function drawnRowsIn(frame: DrawFrame, clip: Rect2): ItemListDrawnRow[] {
   return drawn;
 }
 
-function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDraw {
+function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout, scale: number): ItemListDraw {
   const frame = drawFrame(n, size, layout);
   const { props, origin, contentWidth, barWidth, wraparoundItems } = frame;
   const { packed } = layout;
@@ -291,6 +294,8 @@ function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDr
       boxes: scrollBarBoxes,
       bars: layout.bars,
       scrollHintMode: props.scrollHintMode ?? 0,
+      scrollHintHeight: themedIconSize(n.textureSlots, 'scroll_hint', SCROLL_HINT_ICON_SIZES.vertical, scale)
+        .y,
     }),
     scrollBarBoxes,
     fontSizePx: layout.content.textShape.fontSizePx,
@@ -306,5 +311,5 @@ function drawAt(n: ShareNode, size: Vector2, layout: ItemListLayout): ItemListDr
 
 /** The draw at the painted rect, from the layout share at the same size. */
 export const itemListDraw = defineRectShare((n, size, theme): ItemListDraw =>
-  drawAt(n, size, itemListLayout(n, size, theme))
+  drawAt(n, size, itemListLayout(n, size, theme), theme.scale)
 );

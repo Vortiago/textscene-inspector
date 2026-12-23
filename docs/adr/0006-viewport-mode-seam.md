@@ -47,6 +47,10 @@ component.
 - The view clears the **editor hint** for its subtree (`RunningGameScope`). Every editor-only drawer
   reads that one intent: the view's `show` reads as the game draws, whatever the
   toolbar holds, and the dispatcher binds no pointer handler, so a click selects nothing.
+- The view reads the project's settings under its override files (`GameSettingsProvider`), as a game
+  does. The 3D and 2D modes read `project.godot` alone, as the editor does (`main.cpp:2056`). What the
+  scene answers (`files()` and the root window's `content_scale_size`) follows the game while such a
+  view shows it (`followSceneSettings`), also where a render worker draws that view.
 - Auto-select never picks In-game and never leaves it. In-game hides the gizmos and the navigation
   that a user needs to edit a new scene, so a user picks it by hand. The choice persists as the
   other modes do.
@@ -83,6 +87,11 @@ at the full window size, draws the window with its bars into a target of the win
 that target back, so the PNG has the window's size whatever the pane's. A 3D or 2D capture draws one
 frame of its canvas and reads the canvas in the same task, at the canvas's size, since those modes have
 no window. The status belongs to a view, not to the scene.
+
+A capture of a settled view waits while the view converges, that is, while the volumetric fog adds its
+jitters or the reflection probes capture again. The fog takes 17 frames after a change. The probes take
+10 frames after a load, then one for each probe. A view that changes on every frame, such as a playing
+one, never converges, so the capture reads it after 17 frames that bring the end no nearer.
 
 ## Amendment: the helpers a view draws are one `show` option
 

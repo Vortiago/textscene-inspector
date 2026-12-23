@@ -22,8 +22,10 @@ import { paragraphLineShiftPx } from './text/paragraphLineShift';
 import {
   clampAutowrapMode,
   infersRtl,
-  shapeText,
+  shapeParagraphs,
   shapedTextSizeWidthPx,
+  wrapParagraphs,
+  type ShapedParagraphs,
   type TextLayoutResult,
   type TextLineLayout,
 } from './text/textLayout';
@@ -36,11 +38,10 @@ import {
 } from './text/textOverrun';
 import type { TextBidiOptions } from './text/textBidiOptions';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { type Rgba } from '../../../godot/math/math';
+import { round, type Rgba } from '../../../godot/math/math';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
 import { vector2Max, type Vector2 } from '../../../godot/math/vector';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
-import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 import { BUTTON_MEASURED_BOX_NAMES } from '../../../godot/scene/button.js';
 import { LineBreakFlag } from '../../../godot/text/textServerEnums.js';
 
@@ -118,40 +119,14 @@ interface ButtonLabelShapeOptions {
   fontMetrics: FontMetrics;
   /** The paragraph's direction, language and override ranges (`button.cpp:564-569`). Undefined shapes at AUTO in the root locale. */
   bidi?: TextBidiOptions;
-  /**
-   * The width `Button::_notification` shapes at (`button.cpp:428-432`),
-   * `Math::ceil(MAX(1.0f, drawable_size_remained.width))`. A caller that does not wrap omits it and the
-   * two below.
-   */
-  boxWidthPx?: number;
-  autowrapMode?: EnumValue<typeof AutowrapMode>;
-  /** `autowrap_flags_trim`, ORed onto the break flags at `:560`. Undefined trims both edge spaces, Label's default: `shapeWrappedButtonLabel` passes Button's own. */
-  autowrapTrimFlags?: number;
 }
 
-/** Shapes a Button-family label, the one measure its painters and solvers share. */
-function shapeButtonLabel(text: string, options: ButtonLabelShapeOptions): TextLayoutResult {
-  const {
-    fontSizePx,
-    fontMetrics,
-    bidi,
-    boxWidthPx = 0,
-    autowrapMode = AutowrapMode.AUTOWRAP_OFF,
-    autowrapTrimFlags,
-  } = options;
-  return shapeText(text, {
-    fontSizePx,
-    boxWidthPx,
-    autowrapMode,
-    // Not Label's 3: no Button-family control sets `line_spacing` on its `text_buf`
-    // (`button.cpp`, `check_box.cpp`, `option_button.cpp`).
-    lineSpacingPx: 0,
-    // `TextParagraph` shapes no end glyph, which would add a blank row after a glyph wider than the box.
-    hasEndGlyph: false,
-    fontMetrics,
-    autowrapTrimFlags,
-    ...bidi,
-  });
+/** @canonical Shape the label of a Button-family control once, for `wrapButtonLabel` to wrap at each width */
+export function shapeButtonLabel(
+  text: string,
+  { fontSizePx, fontMetrics, bidi }: ButtonLabelShapeOptions
+): ShapedParagraphs {
+  return shapeParagraphs(text, { fontSizePx, fontMetrics, ...bidi });
 }
 
 /** `Button::autowrap_flags_trim` default (`button.h:48`): end spaces only, where Label also trims start spaces. */
@@ -173,22 +148,18 @@ export function isButtonNodeAutowrapped(n: SolveNode): boolean {
   return isButtonAutowrapped(n.node.properties as ButtonWrapProperties);
 }
 
-/**
- * The one step that shapes a Button-family label for its `autowrap_mode`: Button, CheckBox, CheckButton,
- * MenuButton and OptionButton call it. `options.boxWidthPx` is the width the label wraps at
- * ({@link buttonTextBufWidthPx}); it is ignored at AUTOWRAP_OFF.
- */
-export function shapeWrappedButtonLabel(
-  text: string,
+/** @canonical Wrap the shaped label of a Button-family control at a width, 0 for no wrap */
+export function wrapButtonLabel(
+  label: ShapedParagraphs,
   props: ButtonWrapProperties,
-  options: Omit<ButtonLabelShapeOptions, 'autowrapMode' | 'autowrapTrimFlags'>
+  boxWidthPx: number
 ): TextLayoutResult {
-  const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
-  return shapeButtonLabel(text, {
-    ...options,
-    boxWidthPx: autowrapMode === AutowrapMode.AUTOWRAP_OFF ? 0 : options.boxWidthPx,
-    autowrapMode,
+  return wrapParagraphs(label, {
+    boxWidthPx,
+    autowrapMode: clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF),
     autowrapTrimFlags: props.autowrapTrimFlags ?? BUTTON_DEFAULT_TRIM_FLAGS,
+    // Not Label's 3: no Button-family control sets a `line_spacing` on its `text_buf`.
+    lineSpacingPx: 0,
   });
 }
 
@@ -247,9 +218,8 @@ export function largestThemedIconSize(
   names: readonly string[],
   fallback: Vector2
 ): Vector2 {
-  let largest: Vector2 = { x: 0, y: 0 };
-  for (const name of names) largest = vector2Max(largest, textureSlots[name] ?? fallback);
-  return largest;
+  const sizes = names.map((name) => textureSlots[name] ?? fallback);
+  return sizes.reduce((largest, size) => vector2Max(largest, size));
 }
 
 /** `_set_internal_margin` of one side (`check_box.cpp:96-101`, `check_button.cpp:96-104`): the other stays zero. */
@@ -350,7 +320,7 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
   let drawableHeight = customElementSize.y;
 
   let iconSize: Vector2 | null = null;
-  if (iconNaturalSize && iconNaturalSize.x > 0 && iconNaturalSize.y > 0) {
+  if (iconNaturalSize) {
     let size: Vector2 = iconNaturalSize;
     if (expandIcon) {
       let w = customElementSize.x;
@@ -370,7 +340,7 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
       size = { x: iw, y: ih };
     }
     size = fitIconSize(size, iconMaxWidth);
-    size = { x: Math.round(size.x), y: Math.round(size.y) };
+    size = { x: round(size.x), y: round(size.y) };
     iconSize = size;
   }
 
@@ -433,7 +403,11 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
     if (iconSize && verticalIconAlignment === V_TOP) {
       textOffsetY += customElementSize.y - drawableHeight;
     }
-    textLayout = { offset: { x: textOffsetX, y: textOffsetY }, boxLeftPx };
+    // An expanded icon with a side of 0 has an infinite or NaN size, and text placed by it does not draw.
+    if (Number.isFinite(textOffsetX + textOffsetY)) {
+      // `button.cpp:355,360`
+      textLayout = { offset: { x: textOffsetX, y: textOffsetY }, boxLeftPx };
+    }
   }
 
   const labelBox = textLayout && {
@@ -627,16 +601,14 @@ function buttonContentSize(input: ButtonContentSizeInput): Vector2 {
   return { x: width, y: height };
 }
 
-/**
- * The icon `Button::get_minimum_size_for_text_and_icon` counts (`button.cpp:497-499`): the fitted icon, and
- * none for an `expand_icon`, whose size the box decides, or for an icon with no area.
- */
+/** An icon without an area counts too. The box sizes an `expand_icon`. */
 function buttonMinimumIconSize(
   naturalSize: Vector2 | null,
   expandIcon: boolean,
   iconMaxWidth: number
 ): Vector2 | null {
-  if (expandIcon || !naturalSize || naturalSize.x <= 0 || naturalSize.y <= 0) return null;
+  // `button.cpp:497-499`
+  if (expandIcon || !naturalSize) return null;
   return fitIconSize(naturalSize, iconMaxWidth);
 }
 
@@ -646,25 +618,9 @@ export function buttonContentMinimumSize(
   label: TextLayoutResult | null,
   props: TextClipProperties & ButtonWrapProperties
 ): Vector2 {
-  return minimumSizeOfText(facts, labelMinimumTextSize(label, props), label?.fontHeightPx ?? 0);
-}
-
-/**
- * {@link buttonContentMinimumSize} for a text measured, not shaped: one OptionButton item, which shapes
- * a fresh one-line paragraph (`button.cpp:484-489`, from `option_button.cpp:451`).
- */
-export function measuredContentMinimumSize(
-  facts: ButtonContentFacts,
-  measured: Vector2,
-  props: TextClipProperties & ButtonWrapProperties
-): Vector2 {
-  return minimumSizeOfText(facts, { x: textMinimumWidthPx(measured.x, props), y: measured.y }, measured.y);
-}
-
-function minimumSizeOfText(facts: ButtonContentFacts, textSize: Vector2, lineHeightPx: number): Vector2 {
   return buttonContentSize({
-    textSize,
-    lineHeightPx,
+    textSize: labelMinimumTextSize(label, props),
+    lineHeightPx: label?.fontHeightPx ?? 0,
     hasText: facts.hasText,
     iconSize: buttonMinimumIconSize(facts.iconNaturalSize, facts.expandIcon, facts.iconMaxWidth),
     iconAlignment: facts.iconAlignment,

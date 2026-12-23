@@ -7,14 +7,10 @@
 
 import type * as vscode from 'vscode';
 
-/**
- * Whether the panel bookkeeping can use `value` as a `Uri`. Structural, not
- * `instanceof`: the tests mock `vscode.Uri` as a plain object, not a constructor.
- * It requires `scheme`: the panel map keys on `toString()`, and a bare `{ fsPath }`
- * stringifies to `'[object Object]'`. A real `Uri` has one (`uri.ts` requires it).
- */
+/** Structural, not `instanceof`: the tests mock `vscode.Uri` as a plain object, not a constructor. */
 export function isUri(value: unknown): value is vscode.Uri {
   if (typeof value !== 'object' || value === null) return false;
   const candidate = value as { fsPath?: unknown; scheme?: unknown };
+  // The panel map keys on `toString()`, and a bare `{ fsPath }` stringifies to `'[object Object]'`.
   return typeof candidate.fsPath === 'string' && typeof candidate.scheme === 'string';
 }

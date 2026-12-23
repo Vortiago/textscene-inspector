@@ -82,7 +82,7 @@ describe('Extension', () => {
 
     // A watcher mock, so the test captures each glob's change handlers.
     (vscode.workspace.createFileSystemWatcher as Mock) = vi.fn((pattern: string) => {
-      const handlers: WatcherHandlers = { change: [], create: [], delete: [] };
+      const handlers = watcherHandlers.get(pattern) ?? { change: [], create: [], delete: [] };
       watcherHandlers.set(pattern, handlers);
       const capture = (into: UriHandler[]) =>
         vi.fn((handler: UriHandler) => {
@@ -151,7 +151,7 @@ describe('Extension', () => {
     it('should add disposables to context subscriptions', () => {
       activate(mockContext);
 
-      expect(mockContext.subscriptions.length).toBe(26);
+      expect(mockContext.subscriptions.length).toBe(28);
     });
 
     it('should register a reference provider for Find All References on a res:// path', () => {
@@ -473,6 +473,7 @@ describe('Extension', () => {
         ['**/*', false, true, false],
         [RESOURCE_FILES_PATTERN],
         [PROJECT_FILE_PATTERN],
+        ['**/*', true, false, true],
       ]);
       const [, resourceWatcher, projectFileWatcher] = createWatcher.mock.results.map(
         (result) => result.value
@@ -507,6 +508,32 @@ describe('Extension', () => {
 
       await fire(ANY_PATH_PATTERN, projectUri);
       expect(mockPanel.handleDependencyChange).toHaveBeenCalledWith(projectUri, 'created-or-deleted');
+    });
+
+    it.each([
+      ['a change of', fireChange],
+      ['the creation of', fireCreate],
+      ['the deletion of', fireDelete],
+    ] as const)('routes %s an override file, which can have any name', async (_kind, fire) => {
+      activate(mockContext);
+      openPanelFor('/workspace/scene.tscn');
+
+      const overrides = ['override.cfg', 'settings/game.txt'].map((name) =>
+        createMockUri(`/workspace/${name}`)
+      );
+      for (const uri of overrides) await fire(ANY_PATH_PATTERN, uri);
+
+      expect(mockPanel.handleDependencyChange.mock.calls).toEqual(overrides.map((uri) => [uri, 'changed']));
+    });
+
+    it('routes a change to a file with a watcher of its own once', async () => {
+      activate(mockContext);
+      openPanelFor('/workspace/scene.tscn');
+
+      await fireChange(ANY_PATH_PATTERN, createMockUri('/workspace/textures/wood.PNG'));
+      await fireChange(ANY_PATH_PATTERN, createMockUri('/workspace/project.godot'));
+
+      expect(mockPanel.handleDependencyChange).not.toHaveBeenCalled();
     });
 
     it('routes a changed dependency to the panel for re-fetch', async () => {

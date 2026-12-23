@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TextLineLayout } from './textLayout';
-import { glyphOriginsPx } from './glyphPen';
+import { glyphOriginsPx, linePensPx } from './glyphPen';
 
 const itemSummedOriginsPx = (line: TextLineLayout, originXPx: number) =>
   glyphOriginsPx(line, originXPx, 'fromItemPosition');
@@ -50,16 +50,51 @@ describe("glyphOriginsPx 'alongLine'", () => {
     expect(lineSummedOriginsPx(line, 100.25)[12]).toBe(154.125);
   });
 
-  it('adds the line origin to the pen a holder kept on each glyph (rich_text_label.cpp:1357)', () => {
+  it("adds the glyph's own offset after the line origin", () => {
     const line = lineOf([2, 2]);
-    line.glyphs[0]!.linePenPx = 3.25;
-    line.glyphs[1]!.linePenPx = 5.5;
-    expect(lineSummedOriginsPx(line, 10)).toEqual([13.25, 15.5]);
+    line.glyphs[1]!.xOffset = 0.5;
+    expect(lineSummedOriginsPx(line, 1)).toEqual([1, 3.5]);
+  });
+});
+
+describe("glyphOriginsPx 'atGlyphX'", () => {
+  const placedOriginsPx = (line: TextLineLayout, originXPx: number) =>
+    glyphOriginsPx(line, originXPx, 'atGlyphX');
+
+  it('adds the line origin to the pen in the x of each glyph', () => {
+    expect(placedOriginsPx(lineOf([2.25, 2]), 10)).toEqual([10, 12.25]);
   });
 
   it("adds the glyph's own offset after the line origin", () => {
     const line = lineOf([2, 2]);
     line.glyphs[1]!.xOffset = 0.5;
-    expect(lineSummedOriginsPx(line, 1)).toEqual([1, 3.5]);
+    expect(placedOriginsPx(line, 1)).toEqual([1, 3.5]);
+  });
+
+  it('keeps the pens of a run cut from a far line', () => {
+    const line = lineOf([99999960, 10, 10]);
+    line.glyphs = [
+      { ...line.glyphs[1]!, x: 200 },
+      { ...line.glyphs[2]!, x: 210 },
+    ];
+    expect(placedOriginsPx(line, 0)).toEqual([200, 210]);
+  });
+});
+
+describe('linePensPx', () => {
+  it('starts at the line offset and steps by each advance', () => {
+    expect(linePensPx(lineOf([1.5, 2.25, 4]), 0.25)).toEqual([0.25, 1.75, 4]);
+  });
+
+  it('rounds each step to 32-bit float, whose steps are 8 px at 1e8', () => {
+    // Four glyphs of 10 px, a tab to the stop at 1e8, and two glyphs.
+    const line = lineOf([10, 10, 10, 10, 99999960, 10, 10]);
+    expect(linePensPx(line, -99999792)).toEqual([
+      -99999792, -99999784, -99999776, -99999768, -99999760, 200, 210,
+    ]);
+  });
+
+  it('has no pen for a line without a glyph', () => {
+    expect(linePensPx(lineOf([]), 5)).toEqual([]);
   });
 });

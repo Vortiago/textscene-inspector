@@ -20,10 +20,15 @@ import { themedSlotRequest } from '../../../../r3f/controls/native/solverRegistr
 import type { ShareNode, SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { contentMarginSize, sidesSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import {
+  buttonContentMinimumSize,
   isButtonNodeAutowrapped,
-  measuredContentMinimumSize,
   resolveToggleDrawState,
+  shapeButtonLabel,
+  wrapButtonLabel,
 } from '../../../../r3f/controls/native/buttonBase';
+import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
+import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
+import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
 import { WHITE_MODULATE } from '../../../../r3f/canvasItemModulate';
 import type { NativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { themedIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
@@ -105,6 +110,28 @@ export const optionButtonTextureSlots: TextureSlotsFn = buttonTextureSlotsOf(
 
 const buttonMinimumSize = buttonMinimumSizeOf(OPTION_BUTTON_CLASS);
 
+const NO_LABELS: ReadonlyMap<string, TextLayoutResult> = new Map();
+
+/** The text an item of `text` shapes: an empty one keeps the text of the button, the selected item's. */
+function shapedItemText(text: string, selectedText: string): string {
+  // `button.cpp:485-486`
+  return text || selectedText;
+}
+
+/** The label of each item by the text it shapes, as equal texts shape alike. */
+const itemLabels = defineShare((n): ReadonlyMap<string, TextLayoutResult> => {
+  const props = n.node.properties as OptionButtonProperties;
+  const state = resolveToggleDrawState(props.disabled, props.buttonPressed);
+  const { fontSizePx } = buttonTextTheme(n, props, state);
+  const fontMetrics = resolveNodeFontMetrics(n, BUTTON_THEME_FONT_KEY);
+  const selectedText = buttonShown(OPTION_BUTTON_CLASS, props).text;
+  const texts = new Set((props.items ?? []).map(({ text }) => shapedItemText(text, selectedText)));
+  texts.delete('');
+  const shape = { fontSizePx, fontMetrics, bidi: controlBidiOptions(props, n) };
+  // `button.cpp:484`
+  return new Map([...texts].map((text) => [text, wrapButtonLabel(shapeButtonLabel(text, shape), props, 0)]));
+});
+
 /**
  * `_cached_size` (`option_button.cpp:445-456`): the widest and tallest item, each through
  * `Button::get_minimum_size_for_text_and_icon` with its own text and icon, floored at the `normal` box's
@@ -112,25 +139,11 @@ const buttonMinimumSize = buttonMinimumSizeOf(OPTION_BUTTON_CLASS);
  */
 function longestItemMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   const props = n.node.properties as OptionButtonProperties;
-  const state = resolveToggleDrawState(props.disabled, props.buttonPressed);
-  const { fontSizePx } = buttonTextTheme(n, props, state);
-  const fontMetrics = resolveNodeFontMetrics(n, BUTTON_THEME_FONT_KEY);
-
-  // The facts only an item's text and icon change, and equal texts measure alike.
+  // The facts only an item's text and icon change.
   const buttonFacts = buttonContentFacts(n, ctx.theme, OPTION_BUTTON_CLASS, { x: 0, y: 0 });
   const padding = sidesSize(buttonFacts.styleMargin);
-  const measuredByText = new Map<string, Vector2>();
-  // An empty item text keeps the button's own paragraph, the selected item's text (`button.cpp:485-486`).
   const selectedText = buttonShown(OPTION_BUTTON_CLASS, props).text;
-  const measure = (itemText: string): Vector2 => {
-    const text = itemText || selectedText;
-    if (!ctx.measureText || !text) return { x: 0, y: 0 };
-    const known = measuredByText.get(text);
-    if (known) return known;
-    const size = ctx.measureText(text, fontSizePx, 0, fontMetrics);
-    measuredByText.set(text, size);
-    return size;
-  };
+  const labels = ctx.measureText ? itemLabels(n, ctx.theme) : NO_LABELS;
 
   const longest = contentMarginSize(buttonNormalBox(n));
   for (const [index, { text }] of (props.items ?? []).entries()) {
@@ -143,7 +156,8 @@ function longestItemMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
       hasText: text.length > 0 || selectedText.length > 0,
       iconNaturalSize: n.textureSlots[optionItemIconSlotKey(index)] ?? null,
     };
-    const content = measuredContentMinimumSize(facts, measure(text), props);
+    const label = labels.get(shapedItemText(text, selectedText)) ?? null;
+    const content = buttonContentMinimumSize(facts, label, props);
     longest.x = Math.max(longest.x, padding.x + content.x);
     longest.y = Math.max(longest.y, padding.y + content.y);
   }

@@ -8,7 +8,8 @@
 import type { ParseError } from '../types.js';
 import type { PropertyValidator } from '../ValidatorRegistry.js';
 import { propertyError } from './propertyError.js';
-import { readerLimitedInt, type IntWidth } from '../../godot/variant/intWidth.js';
+import { readerLimitedInt } from '../../godot/variant/intReader.js';
+import { type IntWidth } from '../../godot/variant/intWidth.js';
 import { type IntSlotRead } from '../../godot/variant/intSlots.js';
 import { boolLiteralAsNumber, scalarSlotValue } from '../../godot/variant/variantBool.js';
 
@@ -37,7 +38,7 @@ export function unrepresentableInt(
   // Past 2^53 an int64 slot still holds the value exactly, so the limit is this
   // reader's and only warns. It is not silence: the caller reads NaN as
   // "already reported". At narrower widths the engine alters the value, an error.
-  const beyondReader = readerLimitedInt(scalarSlotValue(value) ?? NaN, width);
+  const beyondReader = readerLimitedInt(scalarSlotValue(value) ?? NaN, value, width);
   if (beyondReader) {
     return propertyError(
       key,

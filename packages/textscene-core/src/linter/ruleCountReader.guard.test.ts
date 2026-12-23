@@ -182,20 +182,13 @@ describe('rule-layer count reads', () => {
 
   it('resolves the counts the rules read, so the sweep cannot pass vacuously', () => {
     const refused = reads.filter((read) => read.refused);
-    // Far below the real count, so it fails only when the resolver or the registry probe breaks. The
-    // PropertyListHelper rules read their count through `writesPastFamilyCount`, which calls `ruleCount`.
+    // Below the real count, so it fails only when the resolver or the registry probe breaks.
     expect(refused.length).toBeGreaterThan(4);
-    // Both resolution paths: a direct `setting_count` read, and a `joint_count` through a loop key.
+    // One read of the property itself, and one of a local bound to it.
     expect(refused).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({
-          rel: 'nodes/3d/skeleton/bonetwistdisperser3d/linter.ts',
-          key: 'setting_count',
-        }),
-        expect.objectContaining({
-          rel: 'nodes/3d/skeleton/bonetwistdisperser3d/linter.ts',
-          key: 'settings/0/joint_count',
-        }),
+        expect.objectContaining({ rel: 'nodes/2d/ui/optionbutton/linter.ts', key: 'item_count' }),
+        expect.objectContaining({ rel: 'nodes/3d/skeleton/iterateik3d/linter.ts', key: 'setting_count' }),
       ])
     );
   });

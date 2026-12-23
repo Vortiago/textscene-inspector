@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
@@ -33,7 +33,7 @@ export async function runZoomButtonsScenario(browser, baseUrl) {
     fixture: FIXTURE_2D,
     label: 'zoom buttons',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const hud = page.getByTestId('canvas-2d-zoom');
   const zoomIn = hud.getByRole('button', { name: 'Zoom in' });
   const zoomOut = hud.getByRole('button', { name: 'Zoom out' });

@@ -547,8 +547,8 @@ function editMetrics(timing, problem) {
 }
 
 function editRun(report, index) {
-  const { passed, cpu, node, browser, vscodeBuild, bundleSha256, extensionSha256, replaySha256, edits } =
-    report ?? {};
+  const { passed, cpu, node, browser, vscodeBuild, renderThread, replaySha256, edits } = report ?? {};
+  const { bundleSha256, extensionSha256 } = report ?? {};
   const web = report?.profile?.host === 'web';
   const problem = (reason) => new Error(`Invalid ${web ? 'web' : 'VS Code'} report ${index + 1}: ${reason}`);
   const digest = (s) => typeof s === 'string' && /^[\da-f]{64}$/.test(s);
@@ -564,7 +564,7 @@ function editRun(report, index) {
   )
     throw problem('expected a passing gate with editor, host, bundle and edits');
 
-  const setup = { cpu, node, browser, vscodeBuild, replaySha256, edits: [] };
+  const setup = { cpu, node, browser, vscodeBuild, renderThread, replaySha256, edits: [] };
   if (web) setup.viewport = report.viewport;
   const rows = new Map();
   for (const edit of edits) {

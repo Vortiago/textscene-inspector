@@ -169,3 +169,9 @@ export const XR_BODY_MODIFIER_BONE_UPDATE_NAMES = relabelEnumNames(
   XR_HAND_MODIFIER_BONE_UPDATE_NAMES,
   (name) => `BONE_UPDATE_${name}`
 );
+
+// ik_modifier_3d.h:50, spring_bone_simulator_3d.h:114, :117
+export const UNSET_CHAIN_BONE = -1;
+
+// spring_bone_simulator_3d.h:130, :145
+export const SPRING_BONE_SETTING_FLAGS = { individualConfig: false, enableAllChildCollisions: true } as const;

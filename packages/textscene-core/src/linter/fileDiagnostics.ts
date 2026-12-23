@@ -126,6 +126,18 @@ export const FILE_DIAGNOSTICS = {
     ruleName: 'resource-type-excluded-by-hint',
     grounding: { kind: 'engine', at: 'editor_resource_picker.cpp:827-833' },
   },
+  /** The unlisted path is set as a NodePath, which an Object property takes as null. */
+  nodeTypedPropertyNotInNodePaths: {
+    severity: 'warning',
+    ruleName: 'node-typed-property-not-in-node-paths',
+    grounding: { kind: 'engine', at: 'packed_scene.cpp:492' },
+  },
+  /** The listed path is set as the node it finds, which a NodePath property takes as the empty path. */
+  nodePathPropertyInNodePaths: {
+    severity: 'warning',
+    ruleName: 'node-path-property-in-node-paths',
+    grounding: { kind: 'engine', at: 'packed_scene.cpp:637' },
+  },
   /**
    * An `[ext_resource]` whose `.glb`/`.gltf` requires a glTF extension outside Godot's importer set, used where a failed
    * load fails the file's load (`usedExtResources.ts`), in a project whose readable `project.godot` enables no editor

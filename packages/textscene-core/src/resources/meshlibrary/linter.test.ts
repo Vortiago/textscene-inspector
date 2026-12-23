@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { validatorRegistry } from '../../linter/ValidatorRegistry';
-import { lint, scene, subResource } from '../../linter/testing/testkit';
+import { lint, node, scene, subResource } from '../../linter/testing/testkit';
 import './linterValidators';
 
 const find = (key: string) => validatorRegistry.findValidator('MeshLibrary', key);
@@ -191,12 +191,15 @@ describe('MeshLibrary item family', () => {
           subResource('MeshLibrary', {
             'item/0/name': '"Floor"',
             'item/0/mesh_transform': identity,
-          })
+          }),
+          node('Node3D')
         )
       )
     ).toHaveLength(0);
 
-    const diagnostics = lint(scene(subResource('MeshLibrary', { 'item/0/mesh_cast_shadow': 9 })));
+    const diagnostics = lint(
+      scene(subResource('MeshLibrary', { 'item/0/mesh_cast_shadow': 9 }), node('Node3D'))
+    );
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]).toBeAtTier('error');
     expect(diagnostics[0]?.message).toContain('mesh_cast_shadow');

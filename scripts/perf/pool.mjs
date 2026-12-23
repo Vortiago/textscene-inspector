@@ -28,24 +28,30 @@ function save(path, value) {
   renameSync(path + '.tmp', path);
 }
 
-function launch({ host, width, manifest, out, port }) {
+export function launchArguments({ host, width, manifest, out, port }) {
+  return [
+    fileURLToPath(new URL('./edits.mjs', import.meta.url)),
+    manifest,
+    '--host',
+    host,
+    '--render-thread',
+    'page',
+    '--jobs',
+    '--job-events',
+    '--job-width',
+    String(width),
+    '--port',
+    String(port),
+    '--out',
+    out,
+  ];
+}
+
+function launch(entry) {
+  const { out } = entry;
   const log = openSync(out + '.log', 'wx');
   try {
-    const args = [
-      fileURLToPath(new URL('./edits.mjs', import.meta.url)),
-      manifest,
-      '--host',
-      host,
-      '--jobs',
-      '--job-events',
-      '--job-width',
-      String(width),
-      '--port',
-      String(port),
-      '--out',
-      out,
-    ];
-    const result = spawnSync(process.execPath, args, { stdio: ['ignore', log, log] });
+    const result = spawnSync(process.execPath, launchArguments(entry), { stdio: ['ignore', log, log] });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`Exit ${result.status ?? result.signal}. See ${out}.log`);
   } finally {

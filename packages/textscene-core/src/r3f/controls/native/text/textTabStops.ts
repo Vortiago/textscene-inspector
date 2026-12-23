@@ -7,6 +7,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { storedReal } from '../../../../godot/math/real';
 import { isTabChar } from './textLayout';
 
 /**
@@ -33,7 +34,7 @@ export function tabAlignAdvances(
         tabIndex += 1;
         if (tabIndex >= tabStopsPx.length) tabIndex = 0;
       }
-      out[i] = tabOff - off;
+      out[i] = storedReal(tabOff - off);
       off = 0;
       continue;
     }

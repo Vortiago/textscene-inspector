@@ -31,7 +31,8 @@ const textureScaleValidator: PropertyValidator = (key, value, line) => {
       'INVALID_TEXTURE_SCALE_FORMAT'
     );
   }
-  if (storedReal(parsed) === 0) {
+  const stored = storedReal(parsed);
+  if (stored === 0) {
     return propertyError(
       key,
       line,
@@ -39,7 +40,7 @@ const textureScaleValidator: PropertyValidator = (key, value, line) => {
       'INVALID_TEXTURE_SCALE_VALUE'
     );
   }
-  if (parsed < TEXTURE_SCALE_HINT_MIN || parsed > TEXTURE_SCALE_HINT_MAX) {
+  if (stored < storedReal(TEXTURE_SCALE_HINT_MIN) || stored > TEXTURE_SCALE_HINT_MAX) {
     return propertyError(
       key,
       line,

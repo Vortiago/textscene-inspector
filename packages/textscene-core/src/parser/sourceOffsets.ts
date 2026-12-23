@@ -1,24 +1,10 @@
 import { isEscapedNewline } from '../godot/variant/tokens.js';
-import { INITIAL_SCAN_STATE, scanValueChunk, stripLineComment } from './utils.js';
+import { withoutComments } from '../godot/variant/valueScan.js';
 
 /** True when line `at` ends on an odd run of backslashes with nothing, not even `\r`, before its `\n`. */
 export function escapesItsNewline(content: string, lineStarts: readonly number[], at: number): boolean {
   const next = lineStarts[at + 1];
   return next !== undefined && isEscapedNewline(content, next - 1);
-}
-
-/** A field over several lines without the `;` comments the tag reader skips, so no read sits in one. */
-export function withoutComments(text: string): string {
-  if (!text.includes(';')) return text;
-  let state = INITIAL_SCAN_STATE;
-  return text
-    .split('\n')
-    .map((part) => {
-      const code = stripLineComment(part, state.inString);
-      state = scanValueChunk(code, state);
-      return code;
-    })
-    .join('\n');
 }
 
 /** True when an awaited value looks like a bare key so the lenient scan can recover. */

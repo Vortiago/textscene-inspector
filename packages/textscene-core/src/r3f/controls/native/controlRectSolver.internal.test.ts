@@ -16,7 +16,7 @@ import type { SolveNode } from './solveTree';
 import { nativeTheme } from './nativeTheme';
 import { measureText } from './text/measurer';
 import { controlNode, solveNode, withThemeItems } from './testing/solveNode';
-import { registerInternalControls } from './internalControls';
+import { internalControlsOf, registerInternalControls } from './internalControls';
 import { defineChannel } from './solveHandoff';
 import './../../controls/index';
 
@@ -74,11 +74,11 @@ describe('the solve of a ConfirmationDialog', () => {
   });
 });
 
-/** Calls of the probe's minimum size. A solve context computes each minimum once, so this counts passes. */
-let probeMinimumCalls = 0;
-controlSolverRegistry.registerMinimumSize('PassCountProbe', () => {
-  probeMinimumCalls += 1;
-  return { x: 0, y: 0 };
+/** Every pass lays the probe's children out once. */
+let probeLayouts = 0;
+controlSolverRegistry.registerContainerLayout('PassCountProbe', () => {
+  probeLayouts += 1;
+  return new Map();
 });
 
 function passesOverDialog(lines: Record<string, string>): number {
@@ -92,9 +92,9 @@ function passesOverDialog(lines: Record<string, string>): number {
   };
   const probe = { ...solveNode(), path: 'Dialog/Probe', node: probeNode as unknown as TscnNode } as SolveNode;
   const dialog = withThemeItems({ ...solveNode(), path: 'Dialog', node, children: [probe] });
-  probeMinimumCalls = 0;
+  probeLayouts = 0;
   solveControlTree([dialog], rect(0, 0, 320, 200), createSolveContext(THEME, measureText));
-  return probeMinimumCalls;
+  return probeLayouts;
 }
 
 describe('the passes of a dialog solve', () => {
@@ -123,5 +123,31 @@ describe('the solve of an internal Control its class hands a value', () => {
     const host = { ...solveNode(), path: 'Host', node: controlNode('Host', 'HostThatSeals') };
     const solved = solveControlTree([host], rect(0, 0, 100, 100), createSolveContext(THEME, measureText));
     expect(placedAt.open(solved.get('Host/@Inner')?.meta)).toBe('Host');
+  });
+});
+
+registerInternalControls(
+  'HostOfDependent',
+  () => [{ mode: 'front', spec: { type: 'DependentProbe', name: 'Inner', properties: { name: 'Inner' } } }],
+  (_host, [inner], { w, h }) => new Map([[inner!.node.path, rect(0, 0, w, h)]])
+);
+controlSolverRegistry.registerMinimumSize('DependentProbe', (n, ctx) => ({
+  x: 0,
+  y: (ctx.tentativeRect?.(n)?.w ?? 0) / 2,
+}));
+controlSolverRegistry.registerSizeDependentMinimum('DependentProbe');
+controlSolverRegistry.registerMinimumSize('HostOfDependent', (n, ctx) =>
+  ctx.combinedMinimumSize(internalControlsOf(n, ctx.theme)[0]!.node)
+);
+
+describe('the solve of a Control whose internal Control reads its own width', () => {
+  it('grows the Control that builds it in the second pass', () => {
+    const host = controlNode('Host', 'HostOfDependent', { offsetRight: 100 });
+    const solved = solveControlTree(
+      [{ ...solveNode(), path: 'Host', node: host }],
+      rect(0, 0, 300, 300),
+      createSolveContext(THEME, measureText)
+    );
+    expect(solved.get('Host')?.rect).toEqual(rect(0, 0, 100, 50));
   });
 });

@@ -102,14 +102,11 @@ describe('AnimationTree Linter', () => {
       });
     });
 
-    // anim_player + active both need a valid tree_root (with its resource) to be
-    // otherwise-valid, so the shared props are lifted to baseProps + acceptChild.
-    // Valid values can emit warnings or info (for example active=false), so accept
-    // is asserted as "no error" rather than fully clean.
+    // A valid value can warn or inform, such as `active = false`, so accept asserts no error.
     runPropertyValidation(
       {
         nodeType: 'AnimationTree',
-        acceptChild: blendTree,
+        prefix: [blendTree],
         baseProps: {
           tree_root: 'SubResource("BlendTree_1")',
           anim_player: 'NodePath("../AnimationPlayer")',

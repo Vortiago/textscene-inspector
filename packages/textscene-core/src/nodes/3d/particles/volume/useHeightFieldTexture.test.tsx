@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useThree, type RootState } from '@react-three/fiber';
 import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { heading } from '../../../../parser/testing/parserKit';
@@ -17,6 +18,8 @@ function heightField(): HeightFieldProperties {
   return parser(heading(TYPE, { name: 'Field' }), {}) as HeightFieldProperties;
 }
 
+afterEach(() => vi.restoreAllMocks());
+
 async function advance(renderer: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>, frames: number) {
   await ReactThreeTestRenderer.act(() => renderer.advanceFrames(frames, 1 / 60));
 }
@@ -24,6 +27,11 @@ async function advance(renderer: Awaited<ReturnType<typeof ReactThreeTestRendere
 function Probe({ properties, textures }: { properties: HeightFieldProperties; textures: THREE.Texture[] }) {
   const texture = useHeightFieldTexture(properties, TRANSFORM);
   if (texture && textures.at(-1) !== texture) textures.push(texture);
+  return null;
+}
+
+function ViewProbe({ onView }: { onView: (view: RootState) => void }) {
+  onView(useThree());
   return null;
 }
 
@@ -65,6 +73,28 @@ describe('useHeightFieldTexture', () => {
     await ReactThreeTestRenderer.act(async () => {
       renderer.scene.instance.add(createFirstOpaqueSentinel('Pass', () => {}));
     });
+    await advance(renderer, 2);
+
+    expect(textures).toHaveLength(1);
+  });
+
+  it('draws the field again after a draw that throws, whose target it frees', async () => {
+    const textures: THREE.Texture[] = [];
+    const properties = heightField();
+    let view!: RootState;
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <ViewProbe onView={(found) => (view = found)} />
+        <Probe properties={properties} textures={textures} />
+      </>
+    );
+    const freed = vi.spyOn(THREE.WebGLRenderTarget.prototype, 'dispose');
+    vi.spyOn(view.gl, 'render').mockImplementationOnce(() => {
+      throw new Error('context lost');
+    });
+    expect(() => view.advance(1)).toThrow('context lost');
+    expect(freed).toHaveBeenCalledOnce();
+
     await advance(renderer, 2);
 
     expect(textures).toHaveLength(1);

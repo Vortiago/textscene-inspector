@@ -1,21 +1,7 @@
-/**
- * What a Control's solver hands its painter. A computation that reads only the
- * node and the theme is a share ({@link defineShare}) that both call, and one that
- * also reads the node's size is a rect share ({@link defineRectShare}). Solve
- * output is a channel ({@link defineChannel}) the solver seals and the painter
- * opens. `solveHandoffConformance.test.ts` guards all three.
- */
-import type { Vector2 } from '../../../godot/math/vector';
+import { vector2Equals, type Vector2 } from '../../../godot/math/vector';
 import type { NativeTheme } from './nativeTheme';
 import type { ShareNode } from './solveTree';
 
-/**
- * What a share's callback may see: a `SolveNode` minus `children`, because
- * `sortableView` (`solveTree.ts:336-339`) hands the solver a copy without the
- * promoted children. `n.node.children`, the raw list, stays legal.
- */
-// A real `SolveNode` is assignable, so a caller passes one unchanged, and the
-// narrowing reaches every helper the callback hands the node to.
 export type { ShareNode };
 
 /** One computation on a {@link ShareNode}, called by a slice's solver and by its painter. */
@@ -23,6 +9,20 @@ export type { ShareNode };
 // passes a `registerSizeDependentMinimum` type forces, and the `measureText`
 // readiness gate differs between solve and paint, so it stays in the solver wrapper.
 type Share<T> = (n: ShareNode, theme: NativeTheme) => T;
+
+/** Written only by `withSharesOf`. */
+// eslint-disable-next-line no-restricted-syntax -- The caller gives the original, so no build can find it.
+const originals = new WeakMap<ShareNode, ShareNode>();
+
+function originalOf(n: ShareNode): ShareNode {
+  return originals.get(n) ?? n;
+}
+
+/** @canonical `copy`, which reads the shares of `n`, for a copy that differs from `n` in no field of a `ShareNode` */
+export function withSharesOf<N extends ShareNode>(n: ShareNode, copy: N): N {
+  originals.set(copy, originalOf(n));
+  return copy;
+}
 
 /** Boxed so a share whose value is `undefined`/`null` is still a cache hit. */
 interface Memoised<T> {
@@ -42,10 +42,11 @@ export function defineShare<T>(compute: Share<T>): Share<T> {
   // Theme identity is stable: `nativeTheme` builds one theme per scale.
   const byNode = new WeakMap<ShareNode, WeakMap<NativeTheme, Memoised<T>>>();
   return (n, theme) => {
-    let byTheme = byNode.get(n);
+    const original = originalOf(n);
+    let byTheme = byNode.get(original);
     if (!byTheme) {
       byTheme = new WeakMap<NativeTheme, Memoised<T>>();
-      byNode.set(n, byTheme);
+      byNode.set(original, byTheme);
     }
     const hit = byTheme.get(theme);
     if (hit) return hit.value;
@@ -58,36 +59,43 @@ export function defineShare<T>(compute: Share<T>): Share<T> {
 /** One layout of a node at a size, called by a slice's solver and by its painter. */
 export type RectShare<T> = (n: ShareNode, size: Vector2, theme: NativeTheme) => T;
 
-interface SizedEntry<T> extends Memoised<T> {
-  readonly size: Vector2;
-}
+/** One layout of a node at a width, `undefined` before a pass gives the node one. */
+export type WidthShare<T> = (n: ShareNode, widthPx: number | undefined, theme: NativeTheme) => T;
 
-/**
- * The sizes a rect share keeps for one node and theme: the tentative size of the second solve
- * pass and the final rect, which the painter asks for too.
- */
-const RECT_SHARE_SIZES = 2;
+/** The extent that the last solve pass read, and the final one, which the painter asks for too. */
+const KEPT_EXTENTS = 2;
 
-/**
- * Declares a rect share: `compute` runs at most once per `(node, theme, size)` while the size is
- * one of the last {@link RECT_SHARE_SIZES} asked for that node and theme. It gets no `SolveContext`,
- * for the reason {@link Share} gives.
- */
-export function defineRectShare<T>(compute: RectShare<T>): RectShare<T> {
-  const entriesOf = defineShare((): SizedEntry<T>[] => []);
-  return (n, size, theme) => {
+/** Declares a share that keeps the values of the last {@link KEPT_EXTENTS} extents. */
+function defineExtentShare<E, T>(
+  areEqual: (a: E, b: E) => boolean,
+  compute: (n: ShareNode, extent: E, theme: NativeTheme) => T
+): (n: ShareNode, extent: E, theme: NativeTheme) => T {
+  const entriesOf = defineShare((): { extent: E; value: T }[] => []);
+  return (n, extent, theme) => {
     const entries = entriesOf(n, theme);
-    const hitAt = entries.findIndex((entry) => entry.size.x === size.x && entry.size.y === size.y);
+    const hitAt = entries.findIndex((entry) => areEqual(entry.extent, extent));
     if (hitAt >= 0) {
       const [hit] = entries.splice(hitAt, 1);
       entries.push(hit!);
       return hit!.value;
     }
-    const value = compute(n, size, theme);
-    entries.push({ size: { x: size.x, y: size.y }, value });
-    if (entries.length > RECT_SHARE_SIZES) entries.shift();
+    const value = compute(n, extent, theme);
+    entries.push({ extent, value });
+    if (entries.length > KEPT_EXTENTS) entries.shift();
     return value;
   };
+}
+
+/** Declares a rect share. It gets no `SolveContext`, for the reason {@link Share} gives. */
+export function defineRectShare<T>(compute: RectShare<T>): RectShare<T> {
+  const share = defineExtentShare(vector2Equals, compute);
+  // A copy: the caller may write its own size later.
+  return (n, { x, y }, theme) => share(n, { x, y }, theme);
+}
+
+/** @canonical Declare a layout that a solver and a painter share for each width of a node */
+export function defineWidthShare<T>(compute: WidthShare<T>): WidthShare<T> {
+  return defineExtentShare(Object.is, compute);
 }
 
 /** Marks a sealed value and names the channel that sealed it. Not exported: the token is the proof, so nothing outside this module forges one. */

@@ -50,7 +50,8 @@ export function rehomeOverride(
       const resource = findSubResource(from.internalResources, ref.id);
       // Claimed before its data is re-homed, so a reference back to it reuses the claimed id.
       if (resource) {
-        addedInternal.push({ ...resource, id, data: rehomeBag(resource.data) });
+        const sourceId = resource.sourceId ?? resource.id;
+        addedInternal.push({ ...resource, id, sourceId, data: rehomeBag(resource.data) });
       }
     }
     return id;

@@ -116,9 +116,8 @@ _Avoid_: **Imported mip chain** for a saved `Image`, whose levels no importer bu
 The pass Godot's texture importer runs on a roughness map's **Imported mip chain** when its **Import sidecar** names a normal map: each level's roughness rises by the spread of the normals it covers.
 _Avoid_: the bare name for the **Screen-space roughness limiter**.
 
-**Screen-space roughness limiter** (`r3f/godotLightFunction.ts`):
+**Screen-space roughness limiter** (`godot/rendering/roughnessLimiter.ts`):
 The shader step that raises a pixel's roughness by how far its normal differs from the normal of its pixel pair.
-Godot takes a fine derivative. WebGL 2 has none, so a pixel with a normal map reads the map one texel along its pair.
 
 **Scene shading** (`SceneShading`, `godot/rendering/sceneShading.ts`):
 The two project settings a renderer builds every scene shader with. `force_vertex_shading` lights each surface at its vertices, as `render_mode vertex_lighting` does. Specular occlusion `enabled` off acts as `specular_occlusion_disabled` on each surface.
@@ -192,7 +191,13 @@ The LightmapGI a node takes its light from, with the node's entry in that bake: 
 **Project settings**:
 `project.godot` at a project's `res://` root, read under the names `ProjectSettings.get_setting()` uses.
 Only settings the previewer honours get a typed reader, and a scene without the file renders at Godot's defaults.
+A reader takes a setting through its feature overrides (`projectSetting`), such as `rendering_method.pc`. The features are those of a game that the desktop editor runs, in the web previewer too.
+The **In-game mode** reads them under the project's **override files**, and the editor's modes do not.
 _Avoid_: "config file" for a `.tscn`. A general settings store.
+
+**Override file** (`godot/project/overrideFiles.ts`):
+A settings file that a game loads over `project.godot`: `res://override.cfg`, then the file that `application/config/project_settings_override` names. Godot's editor loads neither. A missing one is no **Missing resource**.
+_Avoid_: "feature override" for it, which is one setting under a feature's suffix.
 
 **Project default font** (`resources/fonts/font/projectFonts.ts`):
 The font that the **Project settings** name in `gui/theme/custom_font`. A font lookup that no theme answers ends at it, before the bundled Open Sans. A path that does not load keeps the bundled font and is a **Missing resource**.
@@ -371,8 +376,8 @@ A key no hand **Validator** answers takes the check its descriptor implies (`lin
 _Avoid_: "property info", "schema".
 
 **Hand row** (`PropertyFacts`, registered with `registerPropertyFacts`):
-The part of a **Property descriptor** that states only what the engine source says and ClassDB cannot report: the setter's refusal with its `file:line`, the C++ integer width, a message, or the enum constant names.
-_Avoid_: a hand row that restates a hint, or one under a key a hand **Validator** answers, where nothing reads it.
+The part of a **Property descriptor** that states only what the engine source says and ClassDB cannot report: the setter's refusal with its `file:line`, a message, or the enum constant names.
+_Avoid_: a hand row that restates a hint or a C++ width, or one under a key a hand **Validator** answers, where nothing reads it.
 
 **Format-only validator**:
 A **Validator** marked `formatOnly`, which cites nothing because it refuses only unreadable text or a whole value of a type the slot does not convert.
@@ -417,7 +422,7 @@ A rule reports only through its arms (`reportArm`, `armDiagnostic`), and `armEmi
 _Avoid_: a hand-written diagnostic object in a rule.
 
 **Indexed family** (`IndexedFamily` in `godot/classdb/indexedFamily.ts`):
-The `PropertyListHelper` array a class serialises as `<prefix><N>/<leaf>`, declared once with its prefix, index parse, count key, leaves and out-of-bounds policy. The family validator, the past-count **Lint rule** and the parser grouping all derive from that declaration.
+The array a class serialises as `<prefix><N>/<leaf>`, declared once with its prefix, index parse, count key and out-of-bounds policy. The family validator, the past-count **Lint rule** or **Resource rule** and the parser grouping all derive from that declaration.
 _Avoid_: restating a prefix, a count key or a policy beside a validator or a rule.
 
 **Range advisory** (`linter/rangeAdvisory.ts`):
@@ -704,7 +709,7 @@ One thing a host did to an open **scene** since its text, as data: a new source,
 _Avoid_: "patch", "diff" (a command names the act, not a text change).
 
 **Undrawn node** (`UndrawnNode` in `r3f/viewStatus/undrawnNodes.ts`):
-A node the view holds and does not draw: a mesh of a type no slice draws, or a CSG shape whose brush is empty, which Godot warns of (`csg_shape.cpp:982`). The node's details name each reason. The path is absolute, as a node handle gives it.
+A node of the scene that the view does not draw as authored. The reason is a mesh of a type no slice draws, an empty CSG brush, which Godot warns of (`csg_shape.cpp:982`), a failed shader, or a type with no component. The view reads the types from the live scene tree, so it reports one whether or not it mounts the node. The node's details name each reason. The path is absolute, as a node handle gives it.
 
 **Root window** (`rootWindow`, `r3f/gameView/rootWindow.ts`, ADR-0087):
 The window the project opens: its size from `display/window/size/*`, and how `display/window/stretch/*` maps the root viewport into it, with the black bars around it. The pane is not the root window: a pane resize changes only the fit.
@@ -753,6 +758,10 @@ _Avoid_: "warm-up" (no frame is drawn to warm anything).
 **Loading state** (`ViewStatus.loading`, `ViewLoading`, `LoadingScreen`):
 A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0121).
 _Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
+
+**Converging view** (`isConverging` of the view's status store, `noteFramesToConverge`, ADR-0122):
+A settled view whose next frame draws another picture though nothing changes. Its volumetric fog adds the next of 16 jitters, or its reflection probes wait to capture again. Its scene is whole, so the loading screen leaves. The canvas stays busy and a capture waits until the last of those frames. A playing view changes in each frame and never converges, so it counts as final after 17 frames.
+_Avoid_: "settling" (a view settles once its scene is whole). "Pending" (a pending view still waits for work).
 
 **Frame recording** (`recordFrames`):
 The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`. Each recording gives the **busy share** when measurable and the number of frames per display frame. Request a **saturated recording** to draw extra frames.
@@ -856,11 +865,11 @@ _Avoid_: treating it as a resource cache.
 
 **layout_mode**:
 The Godot Control property that records how a node is positioned: `0` free, `1` anchors, `2` container-managed.
-The **Control rect solve** leaves it unread and treats a Control as container-managed when its parent has a registered `ContainerLayoutFn`.
+The **Control rect solve** leaves it unread and treats a Control as container-managed when the `ContainerLayoutFn` of its parent gives it a rect.
 _Avoid_: saying the solve branches on `layout_mode`.
 
 **Anchor / offset**:
-The Godot Control layout properties (`anchors_preset`, `anchor_*`, `offset_*`, `grow_*`) that place a Control whose parent has no registered `ContainerLayoutFn`.
+The Godot Control layout properties (`anchors_preset`, `anchor_*`, `offset_*`, `grow_*`) that place a Control to which no `ContainerLayoutFn` gives a rect. A child of a hidden VBoxContainer is one, because the box does not sort it.
 _Avoid_: "margin". CSS `calc()` or absolute-positioning language.
 
 **StyleBox**:
@@ -872,12 +881,9 @@ A material prop that decides which shader program a material draws with, so a ch
 A **uniform**, such as a colour, changes freely and stays out of the remount key.
 _Avoid_: bare "key". "recompile" for a React remount.
 
-**Triplanar mapping** (`r3f/materials/godotTriplanar.ts`):
+**Triplanar mapping** (`shaders/material/fragmentFunction.ts`):
 A UV set that samples each of its textures at the vertex position on the three axis planes and blends the samples by the normal, as Godot's `uv1_triplanar` and `uv2_triplanar` do. The position is the mesh's own, or the world's under `*_world_triplanar`.
 _Avoid_: "triplanar UV", "box mapping".
-
-**Node pose** (`r3f/materials/nodePose.ts`):
-The node's model as Godot holds it, in a program three draws with a moved `modelMatrix`, such as a billboard's. The draw hooks write it before each draw.
 
 **Collision-shape resource**:
 A `[sub_resource]` that carries collision geometry (`BoxShape3D`, `ConvexPolygonShape3D`, `ConcavePolygonShape3D`), referenced by a **CollisionShape3D** Node through `shape`.
@@ -1309,7 +1315,6 @@ _Avoid_: One pass of each modification. A solve that starts from the solved pose
 
 **Override re-homing** (`rehomeOverride`, carried as `LiveNode.scope`):
 The copy of each resource an override names into the scope of the node it reaches, under a fresh id where that id is taken, so each property resolves in the file that wrote it (ADR-0051).
-Each copy keeps the id its own file wrote as `authoredId`, and the inspector shows that id.
 _Avoid_: one scope stamped over a node two files wrote. A scope tag on `TscnNode`.
 
 **Cyclic instancing** (`SceneScope.instancedScenePaths`):
@@ -1332,10 +1337,6 @@ _Avoid_: "default node".
 **Shader module** (`shaders/`, ADR-0072):
 Godot's shaders for a three.js `WebGLRenderer`, with no React: the scene shader as TSL node materials, the passes that feed it, and the transpiler that turns Godot's shading language into TSL for a user's shader. It imports only three.js, `godot/` and its own files, and `@textscene/three-godot-shaders` publishes it.
 _Avoid_: "TSL spike", "node materials folder". A node file under `r3f/`.
-
-**Lit surface form** (`LitSurfaceForm`, `r3f/litSurface/litSurfaceForm.ts`):
-Which materials draw a lit surface: `patched`, the classic materials with their shader patches, or `nodes`, the **Shader module**. With `nodes`, a StandardMaterial3D or an ORMMaterial3D draws the shader text Godot generates for it (ADR-0076). A ShaderMaterial draws through the **Shader module** in both forms. One switch picks it, the page's `?litSurface=` parameter, read once.
-_Avoid_: "renderer mode", "TSL mode". A prop or a context that carries the form.
 
 **Surface outputs** (ADR-0072, ADR-0076):
 The values Godot's `fragment()` writes, such as `ALBEDO`, `ROUGHNESS` and `NORMAL`. The lighting model of the **Shader module** reads only them, whatever surface fills them, until the transpiled scene **Template** reads them under the names Godot's compiler gives.
@@ -1467,7 +1468,7 @@ A user file that fulfils one `res://` reference, added from a **Missing resource
 _Avoid_: **Uploaded scene** for this.
 
 **Multi-file matching**:
-The one-gesture drop or select contract: the root-most `.tscn` becomes the **Uploaded scene**, and every other file, an **Import sidecar** or `project.godot` included, fulfils a `res://` reference by case-insensitive basename.
+The one-gesture drop or select contract: the root-most `.tscn` becomes the **Uploaded scene**, and every other file fulfils a `res://` reference by case-insensitive basename. An **Import sidecar**, `project.godot` and an **override file** count as references.
 _Avoid_: "import wizard".
 
 **Load outcome** (`resources/loadFailure/`):
@@ -1482,7 +1483,7 @@ _Avoid_: "broken scene", "load error".
 
 **Scene file** (`scene/sceneFiles.ts`, `resources/sceneFiles/`):
 One `res://` file a scene loads, as a row of Godot's Load Errors dialog: its path, type, state (`loading`, `loaded` or `missing`), the files that name it, the reason it fails and the **Sub-resource path**s asked inside it. `scene.files()` gives them by path. The loader's parses and **Load outcome**s fill them, so no view needs to draw.
-The walk starts at the values of the scene after the host's writes, and follows each text file to the files its values read. A file that a heading declares and no value reads is in no list, as in Godot. `res://project.godot` and the files its settings name for every scene are rows too.
+The walk starts at the values of the scene after the host's writes, and follows each text file to the files its values read. A file that a heading declares and no value reads is in no list, as in Godot. `res://project.godot` and the files its settings name for every scene are rows too. While an **In-game mode** view shows the scene, the settings are those of the game, so each **override file** it loads is a row as well.
 
 **Scene failure** (`resources/loadFailure/sceneFailure.ts`):
 The failure through which the game refuses to load the whole scene: Godot's error line with its number, the chain from the file the scene reads, and the cause. `scene.sceneFailure()` gives it for the scene, not for a **Scene file**: it is the first failure in the scene's read order. A `[sub_resource]` read, a `Resource("…")` literal, a `[connection]` `binds=` and the base scene of an inherited scene fail the scene. An `ExtResource` read of any other `[node]` does not (resource_format_text.cpp:647-650).
@@ -1547,6 +1548,7 @@ _Avoid_: the `GLBAnimationPlayer` row as a real **AnimationPlayer** Node.
 
 **AnimationTree driver**:
 An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a blend program evaluated at the authored `parameters/*` state (ADR-0019).
+It plays nothing where the evaluation reaches a clip that driver lacks, and its **Animation transport** entry then holds the reason.
 _Avoid_: **AnimationPlayer** for this driver. A selectable clip list.
 
 **AnimationDriverRegistry** (`AnimationDriverContext`):

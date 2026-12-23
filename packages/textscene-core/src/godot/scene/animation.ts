@@ -1,5 +1,3 @@
-/** Animation facts a scene carries: the AnimatedSprite family's defaults and the AnimationMixer callback modes. */
-
 import { enumNamesByValue, labelEnumNames } from '../classdb/enumNames.js';
 
 /**
@@ -12,6 +10,20 @@ export const DEFAULT_ANIMATION_NAME = 'default';
 
 /** The least length `Animation::set_length` keeps (animation.h:36, animation.cpp:3856). */
 export const ANIM_MIN_LENGTH = 0.001;
+
+// animation_mixer.cpp:55-90
+export const LIBRARY_KEY_PREFIX = 'libraries/';
+export const BUILT_CLIP_KEY_PREFIX = 'anims/';
+
+/** @canonical Whether an AnimationMixer keeps libraries under a raw property key */
+export function isLibraryKey(key: string): boolean {
+  return key === 'libraries' || key.startsWith(LIBRARY_KEY_PREFIX);
+}
+
+/** @canonical Whether a raw property key adds a 3.x clip to the library an AnimationMixer builds */
+export function isBuiltClipKey(key: string): boolean {
+  return key.startsWith(BUILT_CLIP_KEY_PREFIX);
+}
 
 /** `AnimationMixer::AnimationCallbackModeProcess` (`scene/animation/animation_mixer.h:54-58`). */
 export const AnimationCallbackModeProcess = {

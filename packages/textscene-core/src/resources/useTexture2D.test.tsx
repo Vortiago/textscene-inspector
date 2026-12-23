@@ -20,6 +20,7 @@ import { createFakeResourceLoader, withJobRunner } from './testing/createFakeRes
 import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
 import { loadWorkerJobs } from '../workers/loadWorkerJobs';
 import { resetProceduralTextures, type JobRunner } from './textures/proceduralBuilds';
+import { imageSize } from './formats/image/imagePixels';
 import { texture2DPlaceholder } from './textures/texture2DPlaceholder';
 import { SceneStack } from '../r3f/testing/SceneStack';
 
@@ -208,16 +209,16 @@ describe('useTexture2D — reference forms', () => {
     expect(result.current.size).toEqual({ width: 16, height: 16 });
   });
 
-  it('gives the placeholder and the declared size for a GradientTexture2D with no gradient', () => {
-    const noGradient: TscnInternalResource[] = [
-      { id: 'T', type: 'GradientTexture2D', data: { width: '200', height: '120' } },
-    ];
-    const { result } = renderHook(() => useTexture2D(referenceIn('SubResource("T")', [], noGradient)), {
-      wrapper: withLoader(),
-    });
+  it.each([
+    ['GradientTexture2D', { width: '200', height: '120' }, { width: 200, height: 120 }],
+    ['PlaceholderTexture2D', { size: 'Vector2(64, 48)' }, { width: 64, height: 48 }],
+    ['GradientTexture1D', { width: '200' }, { width: 200, height: 1 }],
+  ])('gives the placeholder and the declared size for a %s with no image', (type, data, size) => {
+    const reference = referenceIn('SubResource("T")', [], [{ id: 'T', type, data }]);
+    const { result } = renderHook(() => useTexture2D(reference), { wrapper: withLoader() });
     expect(result.current.texture).toBe(texture2DPlaceholder());
     expect(result.current).toMatchObject({ hasNoImage: true, missing: false });
-    expect(result.current.size).toEqual({ width: 200, height: 120 });
+    expect(result.current.size).toEqual(size);
   });
 
   describe.each(['NoiseTexture2D', 'GradientTexture2D'])('an atlas over an empty %s', (type) => {
@@ -319,6 +320,44 @@ describe('useTexture2D — reference forms', () => {
     expect(result.current.texture).toBeInstanceOf(THREE.DataTexture);
     expect((result.current.texture as THREE.DataTexture).image.width).toBe(16);
     expect(result.current.missing).toBe(false);
+  });
+
+  describe('an AtlasTexture cell for a reader that binds a CanvasTexture by its RID', () => {
+    const resources: TscnInternalResource[] = [
+      ...gradientResources,
+      {
+        id: 'cell',
+        type: 'AtlasTexture',
+        data: { atlas: 'SubResource("GradientTexture2D_a")', region: 'Rect2(4, 2, 6, 5)' },
+      },
+      { id: 'outer', type: 'CanvasTexture', data: { diffuse_texture: 'SubResource("cell")' } },
+    ];
+    const drawn = (id: string, bindsCanvasTexture: boolean) =>
+      renderHook(
+        () =>
+          useTexture2D(referenceIn(`SubResource("${id}")`, [], resources), 'plain', undefined, {
+            drawBase: true,
+            bindsCanvasTexture,
+          }),
+        { wrapper: withLoader() }
+      ).result.current;
+
+    it('is the whole sheet, at the size of the cell, inside a CanvasTexture', () => {
+      const { texture, size, atlasCell, uncutAtlas } = drawn('outer', true);
+      expect(imageSize(texture?.image)).toEqual({ width: 16, height: 16 });
+      expect(size).toEqual({ width: 6, height: 5 });
+      expect(atlasCell).toBeUndefined();
+      expect(uncutAtlas?.region).toEqual({ x: 4, y: 2, width: 6, height: 5 });
+    });
+
+    it.each([
+      ['with no CanvasTexture around it', 'cell', true],
+      ['for a reader that copies the pixels', 'outer', false],
+    ])('is the cut cell %s', (_, id, bindsCanvasTexture) => {
+      const { texture, uncutAtlas } = drawn(id, bindsCanvasTexture);
+      expect(imageSize(texture?.image)).toEqual({ width: 6, height: 5 });
+      expect(uncutAtlas).toBeUndefined();
+    });
   });
 
   it('hands back the CanvasTexture it peeled, with its maps as references in its tables', () => {
@@ -1093,10 +1132,10 @@ noise = SubResource("FastNoiseLite_huop3")
     const { fake, Wrapper } = withLoader();
     fake.resources.seed(
       'res://textures/procedural.tres',
-      parseTresFile(`[gd_resource type="PlaceholderTexture2D" format=3]
+      parseTresFile(`[gd_resource type="MeshTexture" format=3]
 
 [resource]
-size = Vector2(64, 64)
+image_size = Vector2(64, 64)
 `)
     );
 

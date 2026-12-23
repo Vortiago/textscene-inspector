@@ -9,11 +9,29 @@ describe('job recording in a preview', () => {
     vi.stubGlobal('textscene', {
       scene: { revision: () => 5, jobs: (events) => (events ? { ...empty, uploads: [] } : empty) },
     });
-    const gl = { getExtension: () => null, RENDERER: 1, getParameter: () => 'software' };
-    vi.stubGlobal('document', { querySelector: () => ({ getContext: () => gl }) });
-    expect(readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty, gpu: 'software' });
+    vi.stubGlobal('OffscreenCanvas', undefined);
+    expect(readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty, gpu: null });
     expect(readJobSample('events').trace.uploads).toEqual([]);
     expect(() => readJobSample('off')).toThrow(/recorder/);
+  });
+
+  it('names the GPU and the clock of a page whose canvas a render worker holds', () => {
+    const loseContext = vi.fn();
+    const gl = {
+      RENDERER: 1,
+      getParameter: (name) => ({ 1: 'WebKit WebGL', 37446: 'Adapter' })[name],
+      getExtension: (name) =>
+        name === 'WEBGL_lose_context' ? { loseContext } : { UNMASKED_RENDERER_WEBGL: 37446 },
+    };
+    vi.stubGlobal(
+      'OffscreenCanvas',
+      class {
+        getContext = () => gl;
+      }
+    );
+    vi.stubGlobal('textscene', { scene: { revision: () => 1, jobs: () => null } });
+    expect(readJobSample('off')).toMatchObject({ gpu: 'Adapter', timeOrigin: performance.timeOrigin });
+    expect(loseContext).toHaveBeenCalledOnce();
   });
 
   it('refuses an absent, stale or partial trace and missing detail', () => {

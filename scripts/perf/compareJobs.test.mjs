@@ -1308,6 +1308,32 @@ describe('versioned job report comparison', () => {
     expect(() => compareReports([report, report])).toThrow(/recording 1.*uploads order/);
   });
 
+  it('allows calls of the page and of a render worker at the same time', () => {
+    const report = opening('off');
+    report.uploads = [
+      { thread: 'page', atMs: 35, ms: 2, bytes: 4 },
+      { thread: 'worker 1', atMs: 36, ms: 2, bytes: 4 },
+    ];
+    report.knownBytes = 8;
+    expect(compareReports([report, report]).pairs).toBe(1);
+    report.uploads[1].thread = 'page';
+    expect(() => compareReports([report, report])).toThrow(/uploads order/);
+  });
+
+  it('refuses a job trace on the clock of a render worker, which no page time compares with', () => {
+    const report = opening();
+    report.profile.sample.timeOrigin = 500;
+    expect(compareReports([report, report]).pairs).toBe(1);
+    report.profile.sample.timeOrigin = 460;
+    expect(() => compareReports([report, report])).toThrow(/a render worker recorded.*--render-thread page/);
+  });
+
+  it('refuses edits drawn on the page thread beside edits a render worker drew', () => {
+    const onPage = { ...edits(), renderThread: 'page' };
+    expect(compareReports([onPage, onPage]).setup.renderThread).toBe('page');
+    expect(() => compareReports([edits(), onPage])).toThrow(/different environment.*renderThread/);
+  });
+
   it.each(['events', 'jobs'])('rejects a draw after its opening or final edit sample in %s', (mode) => {
     const report = refilter(mode, false);
     report.profile.samples[0].atMs = 39.9;

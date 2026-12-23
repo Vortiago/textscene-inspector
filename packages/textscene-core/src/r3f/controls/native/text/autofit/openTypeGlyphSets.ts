@@ -54,7 +54,7 @@ function inputClassDefAt(dv: DataView, subtable: number, reader: ContextReader):
 function gsubCoverage(dv: DataView, { type, offset }: Subtable): number {
   const isContext = type === GsubType.CONTEXT || type === GsubType.CHAIN_CONTEXT;
   if (isContext && u16(dv, offset) === 3)
-    return offset + contextReaderOf(type === GsubType.CHAIN_CONTEXT).readFormat3(dv, offset).first;
+    return offset + contextReaderOf(type === GsubType.CHAIN_CONTEXT).firstInputOf(dv, offset);
   return offset + u16(dv, offset + 2);
 }
 

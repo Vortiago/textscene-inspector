@@ -122,3 +122,54 @@ describe('IterateIK3D index grammar', () => {
     expect(reportsOf(new Linter().lint(content), RULE, 'warning')).toEqual([]);
   });
 });
+
+describe('IterateIK3D joints against joint_count', () => {
+  const JOINT_RULE = 'iterateik3d-joint-index-out-of-range';
+  const joints = (type: string, properties: string) =>
+    reportsOf(new Linter().lint(scene(type, `setting_count = 1\n${properties}`)), JOINT_RULE, 'error');
+
+  // Godot 4.6.3 keeps the class default for each write that these tests report.
+  it.each(REACHED_TYPES)('errors on a %s joint above the joint_count that sizes its array', (type) => {
+    const [found] = joints(type, 'settings/0/joints/0/rotation_axis = 1\nsettings/0/joint_count = 2\n');
+    expect(found?.message).toContain('joint(s) 0/0 (setting/joint) stand above the joint_count');
+  });
+
+  it('errors on a joint past its joint_count', () => {
+    const [found] = joints(
+      'CCDIK3D',
+      'settings/0/joint_count = 1\nsettings/0/joints/1/limitation/right_axis = 2\n'
+    );
+    expect(found?.message).toContain('joint(s) 0/1 (setting/joint) stand past their own joint_count');
+  });
+
+  it('takes a joint below the joint_count that holds it', () => {
+    const properties = 'settings/0/joint_count = 2\nsettings/0/joints/1/rotation_axis = 1\n';
+    expect(joints('CCDIK3D', properties)).toEqual([]);
+  });
+
+  // Godot 4.6.3 loads each of these files with joint_count 0 and the class default for the joint.
+  describe.each(REACHED_TYPES)('on a %s with a bone below the joints', (type) => {
+    const JOINT = 'settings/0/joint_count = 3\nsettings/0/joints/1/rotation_axis = 1\n';
+
+    it.each([
+      ['root_bone', 'settings/0/end_bone = 2\n', 'settings/0/root_bone = 0\n'],
+      ['end_bone', 'settings/0/root_bone = 0\n', 'settings/0/end_bone = 2\n'],
+    ])('errors on the joint above %s', (_bone, above, below) => {
+      const content = scene(type, `setting_count = 1\n${above}${JOINT}${below}`);
+      const [found] = reportsOf(new Linter().lint(content), 'iterateik3d-joints-emptied', 'error');
+      expect(found?.message).toContain(
+        'joint(s) 0/1 (setting/joint) stand in an array that a root_bone or end_bone'
+      );
+    });
+
+    it('takes the order that Godot writes, and a bone name below the joints', () => {
+      const bones = 'settings/0/root_bone = 0\nsettings/0/end_bone = 2\n';
+      const content = scene(type, `setting_count = 1\n${bones}${JOINT}settings/0/root_bone_name = "A"\n`);
+      expect(reportsOf(new Linter().lint(content), 'iterateik3d-joints-emptied', 'error')).toEqual([]);
+    });
+  });
+
+  it('leaves the derived bone of a joint to the validator that refuses it', () => {
+    expect(joints('CCDIK3D', 'settings/0/joints/0/bone = 1\n')).toEqual([]);
+  });
+});

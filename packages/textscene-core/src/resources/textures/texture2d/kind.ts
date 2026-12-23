@@ -27,6 +27,7 @@ import { readNoiseTexture } from '../noiseSources';
 import { decodeNoiseTexture2D } from '../noisetexture2d/decode';
 import { isSetUp } from '../viewporttexture/localToScene';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
+import { authoredTexture2DSize } from './additionalSizeAtLoad';
 import type { Texture2D } from './types';
 import { ATLAS_TEXTURE_TYPE } from '../../../godot/scene/atlasTexture.js';
 
@@ -100,6 +101,10 @@ const LAYERS: Readonly<Record<string, LayerDecode>> = {
     };
   },
   NoiseTexture2D: ({ properties }, follow) => readNoiseTexture(decodeNoiseTexture2D(properties), follow),
+  PlaceholderTexture2D: ({ properties }) => {
+    const size = authoredTexture2DSize('PlaceholderTexture2D', properties);
+    return size && { form: 'placeholder', texture: { width: size.x, height: size.y } };
+  },
   ImageTexture: ({ properties }, follow) => {
     const image = follow.read(IMAGE, properties.image).value;
     return image && { form: 'image', image };

@@ -9,36 +9,25 @@ describe('positionalShadowDeclaration', () => {
     });
   });
 
-  it('declares the authored normal bias, and the blur as the kernel of a light without a size', () => {
-    // `soft_shadow_scale` is `shadow_blur` times the Soft Low radius of 2.
-    expect(positionalShadowDeclaration({ shadow_normal_bias: 2.5, shadow_blur: 0.5 })).toMatchObject({
-      normalBias: 2.5,
-      softShadowRadius: 1,
-    });
-  });
-
-  it('declares the penumbra of a light with a size and a blur, scaled by the blur alone', () => {
-    expect(positionalShadowDeclaration({ light_size: 0.5, shadow_blur: 2 }).softShadowRadius).toBe(-1);
-  });
-
-  it('filters a light with a size but no blur (edge case)', () => {
-    expect(positionalShadowDeclaration({ light_size: 0.5, shadow_blur: 0 }).softShadowRadius).toBe(0);
-  });
-
-  it('declares the raw bias, blur and transmittance bias a translated surface’s row reads', () => {
-    const declaration = positionalShadowDeclaration({
+  it('declares the raw biases and blur that the light’s row reads', () => {
+    const properties = {
+      shadow_normal_bias: 2.5,
       shadow_bias: 0.3,
       shadow_blur: 1.5,
       shadow_transmittance_bias: 0.2,
+    };
+    expect(positionalShadowDeclaration(properties)).toEqual({
+      normalBias: 2.5,
+      bias: 0.3,
+      blur: 1.5,
+      transmittanceBias: 0.2,
     });
-    expect([declaration.bias, declaration.blur, declaration.transmittanceBias]).toEqual([0.3, 1.5, 0.2]);
   });
 
   it('takes Godot’s class defaults for the properties the scene leaves out (edge case)', () => {
-    // `light_3d.cpp:491` and `:489` set both to 1, and `:478` the size to 0.
+    // light_3d.cpp:491, :489
     expect(positionalShadowDeclaration({})).toEqual({
       normalBias: 1,
-      softShadowRadius: 2,
       blur: 1,
       transmittanceBias: 0.05,
     });
@@ -53,7 +42,7 @@ describe('positionalShadowDeclaration', () => {
   });
 
   it('passes a non-finite blur through (error case)', () => {
-    expect(positionalShadowDeclaration({ shadow_blur: Number.NaN }).softShadowRadius).toBeNaN();
+    expect(positionalShadowDeclaration({ shadow_blur: Number.NaN }).blur).toBeNaN();
   });
 
   it('declares an omni light in Dual Paraboloid mode', () => {

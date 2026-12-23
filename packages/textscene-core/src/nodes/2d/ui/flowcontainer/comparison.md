@@ -42,5 +42,5 @@ subclasses hide it. The solver resolves the orientation of `HFlowContainer` and
 
 ## Known limitations
 
-- **Approximated** A TextureRect child with a `Fit` expand mode inside a multi-line
-  flow is sized like any other child, where Godot keeps its previous frame's size.
+- **Approximated** A TextureRect with a Fit `expand_mode` and anchors of its own has another size when
+  another Container sizes the flow container.

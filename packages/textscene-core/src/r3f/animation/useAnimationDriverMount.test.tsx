@@ -48,6 +48,7 @@ function makeClip(name: string, duration = 1): THREE.AnimationClip {
 interface HarnessProps {
   object: THREE.Object3D | null;
   clips: THREE.AnimationClip[];
+  hasUnreadClips?: boolean;
   isActive: boolean;
   buildMixer?: boolean;
   autoplay?: string;
@@ -80,6 +81,7 @@ function Capture() {
 function Harness({
   object,
   clips,
+  hasUnreadClips = false,
   isActive,
   buildMixer,
   autoplay,
@@ -112,6 +114,7 @@ function Harness({
   capturedResult = useAnimationDriverMount({
     object,
     clips,
+    hasUnreadClips,
     bind: stableBind,
     nodePath: NODE_PATH,
     isActive,
@@ -259,6 +262,17 @@ describe('useAnimationDriverMount — registerDriver (registry publication)', ()
     expect(capturedDriver?.object).toBe(object);
     expect(capturedDriver?.clips).toHaveLength(1);
 
+    await renderer.unmount();
+  });
+
+  it.each([true, false])('publishes hasUnreadClips = %s with the entry', async (hasUnreadClips) => {
+    const renderer = await mountHarness({
+      object: makeObject(),
+      clips: [makeClip('idle')],
+      hasUnreadClips,
+      isActive: false,
+    });
+    expect(capturedDriver?.hasUnreadClips).toBe(hasUnreadClips);
     await renderer.unmount();
   });
 

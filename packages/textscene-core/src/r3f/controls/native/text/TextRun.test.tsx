@@ -58,12 +58,13 @@ function emboldenedLayout(embolden: number) {
   });
 }
 
-function layoutFor(text: string) {
+function layoutFor(text: string, tabStopsPx?: number[]) {
   return shapeText(text, {
     fontSizePx: 16,
     boxWidthPx: 0,
     autowrapMode: AutowrapMode.AUTOWRAP_OFF,
     lineSpacingPx: 3,
+    tabStopsPx,
   });
 }
 
@@ -122,6 +123,11 @@ describe('<TextRun> over the bundled face', () => {
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
   });
 
+  it('draws a run wider than a texture as several rasters', async () => {
+    const renderer = await renderTextRun({ layout: layoutFor('A\tB', [20_000]) });
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
+  });
+
   it('draws an emboldened run as one raster quad, as FreeType emboldens every value', async () => {
     const mesh = await renderedRunMesh({ layout: emboldenedLayout(1.2) });
     expect(mesh.geometry.getAttribute('position').count).toBe(4);
@@ -159,13 +165,14 @@ describe('<TextRun> over a canvas face', () => {
     cssFontFamily: 'scene-font-textrun-test',
   });
 
-  function canvasLayoutFor(text: string) {
+  function canvasLayoutFor(text: string, tabStopsPx?: number[]) {
     return shapeText(text, {
       fontSizePx: 16,
       boxWidthPx: 0,
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       fontMetrics: CANVAS_METRICS,
       lineSpacingPx: 3,
+      tabStopsPx,
     });
   }
 
@@ -203,6 +210,11 @@ describe('<TextRun> over a canvas face', () => {
       expect(map.minFilter).toBe(minFilter);
     }
   );
+
+  it('draws a run wider than a texture as several rasters', async () => {
+    const renderer = await renderTextRun({ layout: canvasLayoutFor('A\tB', [20_000]) });
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(2);
+  });
 
   it('writes the anisotropy of a Nearest with Mipmaps and Anisotropic raster after each upload', async () => {
     const canvas = fakeCanvasRenderer({ isAllocated: false });

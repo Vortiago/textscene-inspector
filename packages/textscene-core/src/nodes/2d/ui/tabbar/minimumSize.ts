@@ -61,7 +61,6 @@ function sizeOf(bar: TabBarFacts, tabs: readonly TabMinimum[]): Vector2 {
   return { x: widestTab + arrowsWidth, y: height };
 }
 
-/** Only `_update_cache` reads `max_tab_width`, so the minimum ignores it. */
 export const tabBarMinimumSize: MinimumSizeFn = (n, ctx) => {
   const bar = tabBarFacts(n, ctx.theme);
   return sizeOf(bar, tabMinimums(bar, ctx.measureText ? tabBarModel(n, ctx.theme) : null));

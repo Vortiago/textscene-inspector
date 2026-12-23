@@ -9,6 +9,7 @@
  */
 
 import { round as godotRound } from '../../../../godot/math/math';
+import { storedReal } from '../../../../godot/math/real';
 import { hexCodeBoxAdvanceSize } from './hexCodeBox';
 import { glyphsDescentPx, lineExtentPx, shapedBlockHeightPx } from './lineExtent';
 import { NO_SPACING, getFontBaselineShiftPx } from './fontSpacing';
@@ -33,15 +34,18 @@ import { getFontRunShaping, type RunCluster } from './glyphRun';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import { tabAlignAdvances } from './textTabStops';
 import { paragraphUnderline } from './paragraphUnderline';
-import { AutowrapMode } from '../../../../godot/text/textServerEnums';
+import {
+  AutowrapMode,
+  DEFAULT_AUTOWRAP_TRIM_FLAGS,
+  LineBreakFlag,
+} from '../../../../godot/text/textServerEnums';
 import { localeLanguage } from '../../../../godot/text/textServer';
 import type { EnumValue } from '../../../../godot/classdb/enumNames.js';
 import { scriptRunIds } from './scriptRuns';
-import { resolveParagraphBidi } from './bidi';
+import { resolveParagraphBidi, type ParagraphBidi } from './bidi';
 import { isDrawnRtl } from './textBidiOptions';
 import type { StructuredTextRange } from '../../../../godot/text/structuredText';
 import { LABEL_PARAGRAPH_TERMINATOR } from '../../../../godot/scene/label.js';
-import { LineBreakFlag } from '../../../../godot/text/textServerEnums.js';
 
 /**
  * Narrows a parsed `autowrap_mode` to the enum, else returns `fallback`, as leniently as
@@ -139,17 +143,9 @@ export interface ShapeTextOptions {
    * drops an empty range (`text_server.cpp:948`), so the terminator gives a blank paragraph its line.
    */
   paragraphSeparator?: string;
-  /**
-   * Whether the paragraph after the last separator also ends with the ZERO WIDTH SPACE. Default
-   * true, as Label does. RichTextLabel adds one only for a `\n` item (`rich_text_label.cpp:626-644`),
-   * so its last paragraph has none.
-   */
-  terminateLastParagraph?: boolean;
-  /**
-   * Whether each paragraph ends with a zero-advance space glyph the break loop measures. Default true.
-   * A `TextParagraph` shapes none: a last glyph wider than the box would otherwise gain a blank row.
-   */
-  hasEndGlyph?: boolean;
+  /** Whether each `\n` gives the ZERO WIDTH SPACE as a span of its own, so the last paragraph has none. */
+  // `rich_text_label.cpp:643`
+  isTerminatorOwnSpan?: boolean;
   /**
    * `Label.tab_stops` and `TextParagraph.tab_stops`, px, applied twice as `Label::_shape` does
    * (`label.cpp:196-198,228-230`): over the paragraph before line breaking, so the aligned advance
@@ -194,7 +190,7 @@ export interface GlyphPlacement {
   advance: number;
   /** Index of the character this glyph shapes in the text `shapeText` took. A paragraph terminator takes its separator's index. Absent on an ellipsis glyph. */
   sourceIndex?: number;
-  /** The control character this glyph draws as a hex-code box (`draw_hex_code_box`), set only when `preserveControl` kept it. */
+  /** The code point this glyph draws as a hex-code box (`draw_hex_code_box`), set where no font draws it. */
   controlCodepoint?: number;
   /** The font glyph the run shaping gives this glyph. Absent for a face whose glyphs this previewer cannot read. */
   glyphIndex?: number;
@@ -211,8 +207,6 @@ export interface GlyphPlacement {
   xOffset?: number;
   /** `y_off`: how far the glyph's origin sits below the baseline, px. Absent for 0. */
   yOffset?: number;
-  /** The 32-bit pen a holder summed along a longer line than this layout (`rich_text_label.cpp:1155`). */
-  linePenPx?: number;
   /** How far the embolden grows this glyph's outline at its own size, px. Absent for a glyph with none. */
   emboldenGrowthPx?: number;
   /** This glyph's own size, px, `gl.font_size` in Godot: it scales the space-shrink floor of `fitLineToWidth` (`text_server_adv.cpp:5659`) and the measured ink. */
@@ -294,7 +288,7 @@ export function startsParagraph(lines: readonly TextLineLayout[], index: number)
 export function shapedTextSizeWidthPx(widthPx: number): number {
   // `GridContainer` truncates each minimum into `Size2i col_minw` (`grid_container.cpp:290`), so a
   // minimum a fraction below the pixel opens every later column one pixel early.
-  return Math.ceil(widthPx);
+  return Math.ceil(storedReal(widthPx));
 }
 
 export interface TextLayoutResult {
@@ -367,7 +361,7 @@ export function soloLineLayout(
  * space-separated text, UAX#14 soft breaks reduce to the space glyph.
  */
 interface BreakFlags {
-  /** BREAK_WORD_BOUND: a space glyph is a safe break point. */
+  /** BREAK_WORD_BOUND: a soft break is a safe break point. */
   wordBound: boolean;
   /** BREAK_GRAPHEME_BOUND: every glyph position is a safe break point. */
   graphemeBound: boolean;
@@ -436,9 +430,11 @@ interface BreakGlyph {
   advance: number;
   isSpace: boolean;
   isHardBreak: boolean;
+  /** `GRAPHEME_IS_BREAK_SOFT`: a word-bound line can end after it. */
+  isSoftBreak?: true;
   /** `GRAPHEME_IS_TAB`, a flag apart from `GRAPHEME_IS_SPACE`. `BREAK_TRIM_INDENT` reads both (`text_server.cpp:1051`). */
   isTab: boolean;
-  /** The codepoint this glyph draws as a hex-code box, set only when `preserveControl` kept a control character. */
+  /** `GlyphPlacement.controlCodepoint`. */
   controlCodepoint?: number;
   /** The outline growth of the embolden that widened `advance`, px. 0 for none. */
   emboldenGrowthPx: number;
@@ -668,23 +664,27 @@ function specialGlyph(
 ): BreakGlyph | undefined {
   const ch = chars[i]!;
   const cp = ch.codePointAt(0)!;
+  const face = style.faces[i]!;
+  if (face.drawsApart?.(ch)) return drawnApartGlyph(ch, i, face, style.sizes[i]!);
+  if (face.isFaceless) return fontlessGlyph(ch, i, style.sizes[i]!, preserveControl);
   // A tab no stop aligns takes its font glyph's width, none (measured: `a<TAB>b` at `tab_size` 0 abuts).
   if (cp === 0x200b || isTabChar(ch)) return noGlyph(ch, i);
   if (isLinebreak(cp)) return lineBreakGlyph(ch, i, style);
-  // Only the "no font has a glyph" case is left (`text_server_adv.cpp:6842-6907`).
   if (isControlChar(cp)) {
-    // Without `preserve_invalid` or `preserve_control`, a control pushes no `Glyph` (`:6844`).
+    // text_server_adv.cpp:7116
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
-  const face = style.faces[i]!;
-  if (face.drawsApart?.(ch)) return drawnApartGlyph(ch, i, face, style.sizes[i]!);
   if (isNonGraphicWithoutGlyph(ch, face, style.hasNonGraphic)) {
-    // Its notdef glyph counts as valid and keeps no advance (`text_server_adv.cpp:7060`, `:7106-7108`).
-    // With `preserve_control` only a break counts as valid, so it falls back to a box (`:7104`).
+    // text_server_adv.cpp:7060,7104-7108
     return preserveControl ? hexCodeBox(ch, i, style.sizes[i]!) : noGlyph(ch, i);
   }
   if (!lacksGlyph(face, ch, style.hasUndrawnGlyph)) return undefined;
-  return hexCodeBox(ch, i, style.sizes[i]!);
+  return fontlessGlyph(ch, i, style.sizes[i]!, preserveControl);
+}
+
+/** text_server_adv.cpp:6889-6908 */
+function fontlessGlyph(ch: string, i: number, size: number, preserveControl: boolean): BreakGlyph {
+  return isForcedZeroWidth(ch.codePointAt(0)!, preserveControl) ? noGlyph(ch, i) : hexCodeBox(ch, i, size);
 }
 
 /** HarfBuzz shapes a break too: it takes its face's glyph advance (`text_server_adv.cpp:7050`). */
@@ -728,7 +728,7 @@ function noGlyph(ch: string, i: number): BreakGlyph {
  * Whether Godot gives each glyph of a cluster that starts with `cp` index 0 and no advance
  * (`text_server_adv.cpp:7052-7055`), whatever glyph the face shapes it with.
  */
-function isForcedZeroWidth(cp: number, preserveControl: boolean): boolean {
+export function isForcedZeroWidth(cp: number, preserveControl: boolean): boolean {
   if (preserveControl) return cp === 0x200b || cp === 0xfeff;
   return (cp >= 0x200b && cp <= 0x200d) || cp === 0x2060 || cp === 0xfeff;
 }
@@ -847,17 +847,8 @@ function pushRunGlyphs(
   pushShapedStretch(glyphs, chars, stretchStart, stretch, style, preserveControl);
 }
 
-/**
- * One glyph per character, a cluster's first character drawing the whole cluster, plus the
- * zero-advance whitespace terminator Label appends (`label.cpp:164`). `chars` are the characters
- * the glyphs draw, mirrored where the level is odd, and `style` sets the size, face and level of each.
- */
-function toBreakGlyphs(
-  chars: ArrayLike<string>,
-  style: RunStyle,
-  preserveControl = false,
-  hasEndGlyph = true
-): BreakGlyph[] {
+/** One glyph per character of `chars`, a cluster's first one drawing the whole cluster. */
+function toBreakGlyphs(chars: ArrayLike<string>, style: RunStyle, preserveControl = false): BreakGlyph[] {
   const glyphs: BreakGlyph[] = [];
   const ranges = runRanges(style, chars.length);
   for (const range of ranges) pushRunGlyphs(glyphs, chars, range, style, preserveControl);
@@ -865,17 +856,29 @@ function toBreakGlyphs(
   placeMarks(glyphs, style);
   roundAdvancesToWholePixels(glyphs, chars, style);
   if (style.faces.some(isSpaced)) applyFontSpacing(glyphs, chars, style, ranges.at(-1));
-  if (!hasEndGlyph) return glyphs;
-  glyphs.push({
-    start: chars.length,
-    end: chars.length + 1,
-    advance: 0,
-    isSpace: true,
-    isHardBreak: false,
-    isTab: false,
-    emboldenGrowthPx: 0,
-  });
   return glyphs;
+}
+
+// `text_server_adv.cpp:6398`
+function markSoftBreaks(glyphs: readonly BreakGlyph[], text: string): void {
+  for (const glyph of glyphs) {
+    if (glyph.isSpace && !glyph.isHardBreak && breaksAfterSpace(text, glyph.end)) glyph.isSoftBreak = true;
+  }
+}
+
+/** Godot breaks each span of another language alone, so a line can also end after the last glyph of one. */
+// `text_server_adv.cpp:6287`
+function markSpanEnd(glyphs: readonly BreakGlyph[], end: number): void {
+  const last = glyphs[end - 1];
+  if (last) last.isSoftBreak = true;
+}
+
+/** Whether the UAX14 rules LB6, LB7, LB18 and LB21 break at `end`, just past a whitespace character. */
+function breaksAfterSpace(text: string, end: number): boolean {
+  const next = text.charCodeAt(end);
+  if (!isWhitespace(next)) return true;
+  if (next === 0x20 || next === 0x200b || isLinebreak(next)) return false;
+  return text[end - 1] === ' ' || text[end - 1] === '\u200b';
 }
 
 /** Ports `text_server_adv.cpp:7092-7110`. Mutates `glyphs`. */
@@ -890,7 +893,7 @@ function applyFontSpacing(
     const glyph = glyphs[i]!;
     if (chars[i] === '' || glyph.isClusterTail) continue;
     const face = style.faces[i]!;
-    if (!face.spacing && !face.baselineOffset) continue;
+    if (face.isFaceless || (!face.spacing && !face.baselineOffset)) continue;
     const spacing = face.spacing ?? NO_SPACING;
     const cp = chars[i]!.codePointAt(0)!;
     const addedPx = spacing.space !== 0 && isWhitespace(cp) ? spacing.space : spacing.glyph;
@@ -1197,7 +1200,7 @@ function roundFaceRun(
  * space. A `width <= 0` disables the overflow check.
  */
 function shapedTextGetLineBreaks(
-  glyphs: BreakGlyph[],
+  glyphs: readonly BreakGlyph[],
   width: number,
   flags: BreakFlags,
   trim: { start: boolean; end: boolean },
@@ -1286,13 +1289,12 @@ function shapedTextGetLineBreaks(
       while (prevSafeBreak < lSize && glyphs[prevSafeBreak]!.end === lineStart) prevSafeBreak++;
       lastSafeBreak = -1;
       width_ = 0;
-      wordCount = 0;
       continue;
     }
 
     // `i >= indent_end` (`text_server.cpp:1169`): a soft break inside the
     // leading indent is not a candidate, so the indent never becomes a row.
-    if (flags.wordBound && g.isSpace && i >= indentEnd) {
+    if (flags.wordBound && g.isSoftBreak && i >= indentEnd) {
       lastSafeBreak = i;
       wordCount++;
     }
@@ -1329,9 +1331,10 @@ function shapedTextGetLineBreaks(
   return lines;
 }
 
-interface ShapedParagraph {
+/** One paragraph of the source text. */
+interface SourceParagraph {
   text: string;
-  /** Index of this paragraph's first character in the whole (post-uppercase) text. */
+  /** Index of its first character in the whole (post-uppercase) text. */
   offset: number;
   terminated: boolean;
 }
@@ -1345,11 +1348,11 @@ function splitParagraphs(
   text: string,
   separator: string | undefined,
   terminateLastParagraph: boolean
-): ShapedParagraph[] {
+): SourceParagraph[] {
   if (separator === undefined || separator === '') {
     return [{ text, offset: 0, terminated: false }];
   }
-  const out: ShapedParagraph[] = [];
+  const out: SourceParagraph[] = [];
   let offset = 0;
   const parts = text.split(separator);
   parts.forEach((part, i) => {
@@ -1376,175 +1379,232 @@ function upperCaseFor(text: string, language: string): string {
 
 /** Shapes `text` into lines and per-glyph placements at `options.fontSizePx`, against `options.fontMetrics` (default `OPEN_SANS_FONT_METRICS`). */
 export function shapeText(text: string, options: ShapeTextOptions): TextLayoutResult {
-  const {
-    fontSizePx,
-    boxWidthPx,
-    autowrapMode,
-    uppercase = false,
-    direction,
-    bidiOverride,
-    language = '',
-    paragraphBidiAt,
-    paragraphIndentPx,
-    lineSpacingPx,
-    fontSizePxAt,
-    fontMetricsAt,
-    spanAt,
-    fontMetrics = OPEN_SANS_FONT_METRICS,
-    paragraphSeparator,
-    terminateLastParagraph = true,
-    tabStopsPx,
-    tabStopsPxAt,
-    autowrapTrimFlags,
-    trimIndent = false,
-    preserveControl = false,
-    breakMandatory = true,
-    hasEndGlyph = true,
-  } = options;
+  return wrapParagraphs(shapeParagraphs(text, options), options);
+}
+
+/** The options that only {@link wrapParagraphs} reads. */
+type WrapOptionName =
+  | 'boxWidthPx'
+  | 'autowrapMode'
+  | 'autowrapTrimFlags'
+  | 'breakMandatory'
+  | 'trimIndent'
+  | 'paragraphIndentPx'
+  | 'lineSpacingPx';
+
+export type WrapParagraphsOptions = Pick<ShapeTextOptions, WrapOptionName>;
+
+export type ShapeParagraphsOptions = Omit<ShapeTextOptions, WrapOptionName>;
+
+/** One paragraph of a text, shaped at no width. */
+interface ShapedParagraph {
+  /** Its text with its terminator, which is in no source text. */
+  text: string;
+  /** Index of its first character in the whole (post-uppercase) text. */
+  offset: number;
+  glyphs: readonly BreakGlyph[];
+  sizes: ArrayLike<number>;
+  faces: readonly FontMetrics[];
+  bidi: ParagraphBidi;
+  /** Whether it is set right to left, which its inferred direction need not follow. */
+  isDrawnRtl: boolean;
+  underline: UnderlinePx;
+  /** Null for a paragraph with no tab stop. */
+  tabStopsPx: readonly number[] | null;
+}
+
+/** A text shaped at no width: `Label::_shape` too shapes a paragraph once and wraps it at each width. */
+// `label.cpp:145,205`
+export interface ShapedParagraphs {
+  /** `TextLayoutResult.shapedText`. */
+  shapedText: string;
+  fontSizePx: number;
+  fontMetrics: FontMetrics;
+  paragraphs: readonly ShapedParagraph[];
+}
+
+/** @canonical Shape the paragraphs of a text once, for `wrapParagraphs` to wrap at each width */
+export function shapeParagraphs(text: string, options: ShapeParagraphsOptions): ShapedParagraphs {
+  const { uppercase = false, language = '', paragraphSeparator, isTerminatorOwnSpan = false } = options;
   // Uppercase before indices are assigned, so a `fontSizePxAt` keyed on the transformed text lines up.
-  const transformed = uppercase ? upperCaseFor(text, language) : text;
-  const flags = { ...breakFlagsForAutowrap(autowrapMode), mandatory: breakMandatory };
-  const trim = {
-    start:
-      autowrapTrimFlags === undefined
-        ? true
-        : (autowrapTrimFlags & LineBreakFlag.TRIM_START_EDGE_SPACES) !== 0,
-    end:
-      autowrapTrimFlags === undefined ? true : (autowrapTrimFlags & LineBreakFlag.TRIM_END_EDGE_SPACES) !== 0,
-  };
-  // AUTOWRAP_OFF never soft-wraps: force an unconstrained width regardless of
-  // what the caller passed, so only the hard-break branch can
-  // start a new line (mirrors Label::_shape() never OR-ing a wrap flag in).
-  const effectiveWidth = autowrapMode === AutowrapMode.AUTOWRAP_OFF ? 0 : boxWidthPx;
-
-  const lines: TextLineLayout[] = [];
-  for (const [paragraphIndex, para] of splitParagraphs(
-    transformed,
-    paragraphSeparator,
-    terminateLastParagraph
-  ).entries()) {
-    // The terminator is in the shaped text but not the source. It takes the style of the separator
-    // it stands for, as RichTextLabel shapes it in the font of its newline (`rich_text_label.cpp:643`).
-    const sourceIndex = (i: number): number => para.offset + Math.min(i, para.text.length);
-    const paraText = para.terminated ? para.text + LABEL_PARAGRAPH_TERMINATOR : para.text;
-    const paragraphBidi = { direction, language, bidiOverride, ...paragraphBidiAt?.(para.offset) };
-    const indentPx = paragraphIndentPx?.(para.offset) ?? 0;
-    // A paragraph inset past the box wraps nowhere, as a box of no width does.
-    const paragraphWidth = effectiveWidth > 0 ? Math.max(0, effectiveWidth - indentPx) : effectiveWidth;
-    const paragraphTabStopsPx = tabStopsPxAt ? tabStopsPxAt(para.offset) : tabStopsPx;
-    const hasTabStops = !!paragraphTabStopsPx && paragraphTabStopsPx.length > 0;
-    const bidi = resolveParagraphBidi(paraText, {
-      direction: paragraphBidi.direction,
-      overrides: paragraphBidi.bidiOverride?.(paraText),
-      language: paragraphBidi.language,
-    });
-    const chars = bidi.glyphChars;
-    const spanFaces = Array.from({ length: paraText.length }, (_v, i) =>
-      fontMetricsAt ? fontMetricsAt(sourceIndex(i)) : fontMetrics
-    );
-    // Most paragraphs draw each character in its span face: no segmenting, which costs 21 µs per 225 characters.
-    const spansDraw = spanFaces.every((face, i) => drawsCluster(face, chars, i, i + 1));
-    const runStyle: RunStyle = {
-      sizes: Array.from({ length: paraText.length }, (_v, i) =>
-        fontSizePxAt ? fontSizePxAt(sourceIndex(i)) : fontSizePx
-      ),
-      faces:
-        !spansDraw && spanFaces.some((face) => face.fallbacks)
-          ? glyphFaces(paraText, spanFaces, chars)
-          : spanFaces,
-      spanFaces,
-      levels: bidi.levels,
-      rangeIds: bidi.rangeIds,
-      spans: spanAt ? Int32Array.from({ length: paraText.length }, (_v, i) => spanAt(sourceIndex(i))) : null,
-      scriptRuns: scriptRunIds(paraText),
-      hasUndrawnGlyph: !spansDraw,
-      hasNonGraphic: NON_GRAPHIC.test(paraText),
-    };
-    const breakGlyphs = toBreakGlyphs(chars, runStyle, preserveControl, hasEndGlyph);
-    const underline = paragraphUnderline({
-      chars,
-      ...runStyle,
-      isUndrawn: (i) => breakGlyphs[i]?.controlCodepoint !== undefined,
-    });
-    // First tab pass: the aligned advance must be in place before line breaking measures it.
-    if (hasTabStops) {
-      // One entry per UTF-16 unit, as `breakGlyphs` holds them: a code-point walk shifts every
-      // advance after an astral character.
-      const paragraphEntries = Array.from({ length: paraText.length }, (_v, i) => ({
-        char: paraText[i]!,
-        advance: breakGlyphs[i]!.advance,
-      }));
-      const aligned = tabAlignAdvances(paragraphEntries, paragraphTabStopsPx!);
-      for (let i = 0; i < aligned.length; i++) breakGlyphs[i]!.advance = aligned[i]!;
-    }
-    for (const [start, end] of shapedTextGetLineBreaks(
-      breakGlyphs,
-      paragraphWidth,
-      flags,
-      trim,
-      trimIndent
-    )) {
-      const clampedEnd = Math.min(end, paraText.length);
-      // Second tab pass: restarts the tab-stop cycle at this line's pen origin.
-      const lineAdvances = hasTabStops
-        ? tabAlignAdvances(
-            Array.from({ length: clampedEnd - start }, (_v, i) => ({
-              char: paraText[start + i]!,
-              advance: breakGlyphs[start + i]!.advance,
-            })),
-            paragraphTabStopsPx!
-          )
-        : null;
-      let penX = 0;
-      // eslint-disable-next-line work/no-nested-scan -- `visualOrder` lists only this line, so the lines sum to the paragraph
-      const glyphs = bidi
-        .visualOrder(start, clampedEnd)
-        .filter((idx) => chars[idx] !== '' && !breakGlyphs[idx]!.isClusterTail)
-        .flatMap((idx): GlyphPlacement[] => {
-          const glyph = breakGlyphs[idx]!;
-          const advance = lineAdvances ? lineAdvances[idx - start]! : glyph.advance;
-          const x = penX;
-          penX += advance;
-          const placed: GlyphPlacement = {
-            char: clusterText(chars, idx, glyph.end),
-            x,
-            advance,
-            controlCodepoint: glyph.controlCodepoint,
-            emboldenGrowthPx: glyph.emboldenGrowthPx || undefined,
-            xOffset: glyph.xOffset,
-            sourceIndex: para.offset + idx,
-            fontSizePx: runStyle.sizes[idx]!,
-            fontMetrics: runStyle.faces[idx]!,
-          };
-          return glyph.glyphs ? clusterPlacements(placed, glyph.glyphs) : [placed];
-        });
-      lines.push({
-        text: paraText.slice(start, clampedEnd),
-        glyphs,
-        widthPx: penX,
-        paragraphIndex,
-        paragraphStart: para.offset,
-        underline,
-        ...(indentPx > 0 && { indentPx }),
-        isRtl: bidi.isRtl,
-        ...(isDrawnRtl(paragraphBidi) && { isDrawnRtl: true }),
-        ...lineExtentPx(glyphs, fontMetrics, fontSizePx),
-      });
-    }
-  }
-
-  const widthPx = widestLineWidthPx(lines);
+  const shapedText = uppercase ? upperCaseFor(text, language) : text;
   return {
-    shapedText: transformed,
+    shapedText,
+    fontSizePx: options.fontSizePx,
+    fontMetrics: options.fontMetrics ?? OPEN_SANS_FONT_METRICS,
+    paragraphs: splitParagraphs(shapedText, paragraphSeparator, !isTerminatorOwnSpan).map((para) =>
+      shapeParagraph(para, options)
+    ),
+  };
+}
+
+function shapeParagraph(para: SourceParagraph, options: ShapeParagraphsOptions): ShapedParagraph {
+  const { direction, language = '', bidiOverride, preserveControl = false } = options;
+  const text = para.terminated ? para.text + LABEL_PARAGRAPH_TERMINATOR : para.text;
+  const paragraphBidi = { direction, language, bidiOverride, ...options.paragraphBidiAt?.(para.offset) };
+  const bidi = resolveParagraphBidi(text, {
+    direction: paragraphBidi.direction,
+    overrides: paragraphBidi.bidiOverride?.(text),
+    language: paragraphBidi.language,
+  });
+  const chars = bidi.glyphChars;
+  const runStyle = paragraphRunStyle(para, text, bidi, options);
+  const glyphs = toBreakGlyphs(chars, runStyle, preserveControl);
+  markSoftBreaks(glyphs, text);
+  if (para.terminated && options.isTerminatorOwnSpan) markSpanEnd(glyphs, para.text.length);
+  const underline = paragraphUnderline({
+    chars,
+    ...runStyle,
+    isUndrawn: (i) => glyphs[i]?.controlCodepoint !== undefined,
+  });
+  const tabStopsPx = options.tabStopsPxAt ? options.tabStopsPxAt(para.offset) : options.tabStopsPx;
+  const hasTabStops = !!tabStopsPx && tabStopsPx.length > 0;
+  // First tab pass: the aligned advance must be in place before line breaking measures it.
+  if (hasTabStops) {
+    // One entry per UTF-16 unit: a code-point walk shifts every advance after an astral character.
+    const aligned = tabAlignAdvances(advancesOf(text, glyphs, 0, text.length), tabStopsPx);
+    for (let i = 0; i < aligned.length; i++) glyphs[i]!.advance = aligned[i]!;
+  }
+  return {
+    text,
+    offset: para.offset,
+    glyphs,
+    sizes: runStyle.sizes,
+    faces: runStyle.faces,
+    bidi,
+    isDrawnRtl: isDrawnRtl(paragraphBidi),
+    underline,
+    tabStopsPx: hasTabStops ? tabStopsPx : null,
+  };
+}
+
+/** What each character of `text`, the shaped text of `para`, shapes with. */
+function paragraphRunStyle(
+  para: SourceParagraph,
+  text: string,
+  bidi: ParagraphBidi,
+  options: ShapeParagraphsOptions
+): RunStyle {
+  const { fontSizePx, fontSizePxAt, fontMetrics = OPEN_SANS_FONT_METRICS, fontMetricsAt, spanAt } = options;
+  // `rich_text_label.cpp:643`
+  const sourceIndex = (i: number): number => para.offset + Math.min(i, para.text.length);
+  const chars = bidi.glyphChars;
+  const spanFaces = Array.from({ length: text.length }, (_v, i) =>
+    fontMetricsAt ? fontMetricsAt(sourceIndex(i)) : fontMetrics
+  );
+  // Most paragraphs draw each character in its span face. Segmenting costs 21 µs per 225 characters.
+  const spansDraw = spanFaces.every((face, i) => drawsCluster(face, chars, i, i + 1));
+  return {
+    sizes: Array.from({ length: text.length }, (_v, i) =>
+      fontSizePxAt ? fontSizePxAt(sourceIndex(i)) : fontSizePx
+    ),
+    faces:
+      !spansDraw && spanFaces.some((face) => face.fallbacks) ? glyphFaces(text, spanFaces, chars) : spanFaces,
+    spanFaces,
+    levels: bidi.levels,
+    rangeIds: bidi.rangeIds,
+    spans: spanAt ? Int32Array.from({ length: text.length }, (_v, i) => spanAt(sourceIndex(i))) : null,
+    scriptRuns: scriptRunIds(text),
+    hasUndrawnGlyph: !spansDraw,
+    hasNonGraphic: NON_GRAPHIC.test(text),
+  };
+}
+
+/** The advance of each character of `text[start, end)`, as `tabAlignAdvances` reads it. */
+function advancesOf(text: string, glyphs: readonly BreakGlyph[], start: number, end: number) {
+  return Array.from({ length: end - start }, (_v, i) => ({
+    char: text[start + i]!,
+    advance: glyphs[start + i]!.advance,
+  }));
+}
+
+/** @canonical Break shaped paragraphs into lines at a width, and place the glyphs of each line */
+export function wrapParagraphs(shaped: ShapedParagraphs, options: WrapParagraphsOptions): TextLayoutResult {
+  const { shapedText, fontSizePx, fontMetrics, paragraphs } = shaped;
+  const { lineSpacingPx } = options;
+  const lines = paragraphs.flatMap((paragraph, index) => wrapParagraph(paragraph, index, shaped, options));
+  return {
+    shapedText,
     lines,
     linePitchPx: getFontLinePitchPx(fontMetrics, fontSizePx, lineSpacingPx),
     fontHeightPx: getFontChainHeightPx(fontMetrics, fontSizePx),
     lineSpacingPx,
-    widthPx,
+    widthPx: widestLineWidthPx(lines),
     heightPx: shapedBlockHeightPx(lines, lineSpacingPx),
     baselineOffsetPx: getFontAscentPx(fontMetrics, fontSizePx),
     fontMetrics,
   };
+}
+
+function wrapParagraph(
+  paragraph: ShapedParagraph,
+  paragraphIndex: number,
+  { fontMetrics, fontSizePx }: ShapedParagraphs,
+  options: WrapParagraphsOptions
+): TextLineLayout[] {
+  const { boxWidthPx, autowrapMode, paragraphIndentPx, autowrapTrimFlags, breakMandatory = true } = options;
+  const flags = { ...breakFlagsForAutowrap(autowrapMode), mandatory: breakMandatory };
+  const trimFlags = autowrapTrimFlags ?? DEFAULT_AUTOWRAP_TRIM_FLAGS;
+  const trim = {
+    start: (trimFlags & LineBreakFlag.TRIM_START_EDGE_SPACES) !== 0,
+    end: (trimFlags & LineBreakFlag.TRIM_END_EDGE_SPACES) !== 0,
+  };
+  // With no wrap mode only a hard break starts a line, whatever width the caller gives.
+  const effectiveWidth = autowrapMode === AutowrapMode.AUTOWRAP_OFF ? 0 : boxWidthPx;
+  const { text, offset, bidi } = paragraph;
+  const indentPx = paragraphIndentPx?.(offset) ?? 0;
+  // A paragraph inset past the box wraps nowhere, as a box of no width does.
+  const width = effectiveWidth > 0 ? Math.max(0, effectiveWidth - indentPx) : effectiveWidth;
+  const ranges = shapedTextGetLineBreaks(paragraph.glyphs, width, flags, trim, options.trimIndent);
+  return ranges.map(([start, end]) => {
+    const { glyphs, widthPx } = placeLine(paragraph, start, end);
+    return {
+      text: text.slice(start, end),
+      glyphs,
+      widthPx,
+      paragraphIndex,
+      paragraphStart: offset,
+      underline: paragraph.underline,
+      ...(indentPx > 0 && { indentPx }),
+      isRtl: bidi.isRtl,
+      ...(paragraph.isDrawnRtl && { isDrawnRtl: true }),
+      ...lineExtentPx(glyphs, fontMetrics, fontSizePx),
+    };
+  });
+}
+
+/** The glyphs of the line `[start, end)` in visual order, each at its pen, and the pen after them. */
+function placeLine(
+  { text, offset, glyphs, sizes, faces, bidi, tabStopsPx }: ShapedParagraph,
+  start: number,
+  end: number
+): { glyphs: GlyphPlacement[]; widthPx: number } {
+  const chars = bidi.glyphChars;
+  // Second tab pass: restarts the tab-stop cycle at this line's pen origin.
+  const lineAdvances = tabStopsPx && tabAlignAdvances(advancesOf(text, glyphs, start, end), tabStopsPx);
+  let penX = 0;
+  const placedGlyphs = bidi
+    .visualOrder(start, end)
+    .filter((idx) => chars[idx] !== '' && !glyphs[idx]!.isClusterTail)
+    .flatMap((idx): GlyphPlacement[] => {
+      const glyph = glyphs[idx]!;
+      const advance = lineAdvances ? lineAdvances[idx - start]! : glyph.advance;
+      const x = penX;
+      penX += advance;
+      const placed: GlyphPlacement = {
+        char: clusterText(chars, idx, glyph.end),
+        x,
+        advance,
+        controlCodepoint: glyph.controlCodepoint,
+        emboldenGrowthPx: glyph.emboldenGrowthPx || undefined,
+        xOffset: glyph.xOffset,
+        sourceIndex: offset + idx,
+        fontSizePx: sizes[idx]!,
+        fontMetrics: faces[idx]!,
+      };
+      return glyph.glyphs ? clusterPlacements(placed, glyph.glyphs) : [placed];
+    });
+  return { glyphs: placedGlyphs, widthPx: penX };
 }
 
 /** The placement of each glyph of the cluster `placed` draws, at its own pen and advance. */
@@ -1570,5 +1630,10 @@ function clusterPlacements(placed: GlyphPlacement, glyphs: readonly ClusterGlyph
 
 /** The width of the widest of `lines`, or 0 for none. */
 export function widestLineWidthPx(lines: readonly TextLineLayout[]): number {
-  return lines.reduce((max, line) => Math.max(max, line.widthPx), 0);
+  return lines.filter(hasFiniteWidth).reduce((max, line) => Math.max(max, line.widthPx), 0);
+}
+
+/** A tab to an infinite stop leaves a NaN width. */
+export function hasFiniteWidth({ widthPx }: TextLineLayout): boolean {
+  return Number.isFinite(widthPx); // text_server_adv.cpp:5734
 }

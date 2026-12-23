@@ -8,6 +8,7 @@ import type { SceneScope, TscnNode } from '../../../parser/types';
 import { perObject } from '@textscene/utils/perObject';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
+import { withSharesOf } from './solveHandoff';
 import type { styleBoxesOn } from './themeItems';
 import type { ProjectFonts } from '../../../resources/fonts/font/projectFonts';
 import type { SettledFonts } from './text/settledFonts';
@@ -80,6 +81,10 @@ export interface SolveNode {
   // `Window`'s visibility, or `true` in a `SubViewport` (`canvas_item.cpp:330-350`).
   // So a Control under a hidden Node3D still draws.
   parentVisibleInTree: boolean;
+  /** Set by `outOfTree`: the node waits to enter the tree, with no size yet and only the project's theme. */
+  isOutOfTree?: true;
+  /** Set by `askedWhileHidden`: an ancestor measures the hidden node once the load has shown its pages. */
+  isAskedWhileHidden?: true;
   /** Where the Control's modulate, `z_final`, material and sampler come from in the walk's tree. */
   inheritance: CanvasInheritance;
   /**
@@ -174,6 +179,11 @@ export interface SolveNode {
   resources: SceneScope;
 }
 
+/** @canonical Whether a Control is visible in the tree (`canvas_item.cpp:62`) */
+export function isVisibleInTree(n: SolveNode): boolean {
+  return n.parentVisibleInTree && controlProps(n).visible !== false;
+}
+
 /**
  * Whether the walker promoted `n` past a non-Control `CanvasItem`. Such a node is
  * a grandchild, so it is not the Control's `data.parent_canvas_item`
@@ -199,8 +209,21 @@ export function isSceneChild(parent: SolveNode, child: SolveNode): boolean {
   return parentPathOf(child.path) === parent.path;
 }
 
-/** A `SolveNode` minus the sortable child list: what a share's callback sees (`solveHandoff.ts`). */
-export type ShareNode = Omit<SolveNode, 'children'>;
+/** What a share may read of a `SolveNode`: the fields that its copies in one solve do not change. */
+export type ShareNode = Omit<
+  SolveNode,
+  'children' | 'parentVisibleInTree' | 'isOutOfTree' | 'isAskedWhileHidden'
+>;
+
+/** @canonical `n` with other children, and with the shares of `n` */
+export function withChildren(n: SolveNode, children: readonly SolveNode[]): SolveNode {
+  return withSharesOf(n, { ...n, children });
+}
+
+/** @canonical A hidden Control as an ancestor that counts it measures it, with each Control below it */
+export const askedWhileHidden = perObject((n: SolveNode): SolveNode =>
+  withSharesOf(n, { ...n, children: n.children.map(askedWhileHidden), isAskedWhileHidden: true })
+);
 
 /**
  * `n` as a walk over `get_child(i)` sees it: `children` without promoted Controls.
@@ -212,7 +235,10 @@ export type ShareNode = Omit<SolveNode, 'children'>;
 // such as `internalControlsOf`'s, holds across calls.
 export const sortableView: (n: SolveNode) => SolveNode = perObject((n) =>
   n.children.some(isPromotedControl)
-    ? { ...n, children: n.children.filter((child) => !isPromotedControl(child)) }
+    ? withChildren(
+        n,
+        n.children.filter((child) => !isPromotedControl(child))
+      )
     : n
 );
 
