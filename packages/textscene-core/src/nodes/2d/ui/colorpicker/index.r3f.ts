@@ -7,6 +7,7 @@ import { controlSolverRegistry } from '../../../../r3f/controls/native/solverReg
 import { registerInternalControls } from '../../../../r3f/controls/native/internalControls';
 import { VBoxContainer } from '../vboxcontainer/Component';
 import {
+  COLOR_PICKER_BUILT_ICON_TYPES,
   colorPickerContainerLayout,
   colorPickerInternalControls,
   colorPickerInternalLayout,
@@ -17,6 +18,8 @@ import {
 controlSolverRegistry.registerMinimumSize('ColorPicker', colorPickerMinimumSize);
 controlSolverRegistry.registerTextureSlots('ColorPicker', colorPickerTextureSlots);
 controlSolverRegistry.registerContainerLayout('ColorPicker', colorPickerContainerLayout);
-registerInternalControls('ColorPicker', colorPickerInternalControls, colorPickerInternalLayout);
+registerInternalControls('ColorPicker', colorPickerInternalControls, colorPickerInternalLayout, {
+  builtIconTypes: COLOR_PICKER_BUILT_ICON_TYPES,
+});
 
 controlComponentRegistry.register({ typeName: 'ColorPicker', Component: VBoxContainer });

@@ -1,9 +1,21 @@
 import { join, resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REPO_ROOT } from './repoRoot.mjs';
 import { sourceServer } from './sourceServer.mjs';
 
 describe('sourceServer', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([undefined, 'production'])('leaves a NODE_ENV of %s to a build its caller starts', async (mode) => {
+    vi.stubEnv('NODE_ENV', mode);
+    const server = await sourceServer();
+    try {
+      expect(process.env.NODE_ENV).toBe(mode);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('loads TypeScript under a supplied root', async () => {
     const server = await sourceServer(join(REPO_ROOT, 'packages', 'textscene-core'));
     try {

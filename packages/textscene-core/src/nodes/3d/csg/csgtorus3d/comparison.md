@@ -36,4 +36,4 @@ Strict parsing format-checks these `CSGTorus3D` properties, plus 1 inherited fro
 |  | `geometryinstance3d-visibility-range-end-fade-without-margin` | warning |
 <!-- lint:end -->
 
-The lenient parser falls back silently when a key is absent, and warns then falls back when it is unparseable. `inner_radius` falls back to `0.5`, `outer_radius` to `1.0`, `sides` to `8` and `ring_sides` to `6`. `smooth_faces` falls back to `true` and `flip_faces` to `false`. Equal radii are not an error on either side, since Godot returns an empty brush and so does the previewer. `operation` is read with `parseOptionalInt` and warns neither way.
+The lenient parser falls back silently when a key is absent, and warns then falls back when it is unparseable. `inner_radius` falls back to `0.5`, `outer_radius` to `1.0`, `sides` to `8` and `ring_sides` to `6`. The two side counts also keep their defaults below 3, because their setters refuse it. `smooth_faces` falls back to `true` and `flip_faces` to `false`. Equal radii are not an error on either side, since Godot returns an empty brush and so does the previewer. `operation` is read with `parseOptionalInt` and warns neither way.

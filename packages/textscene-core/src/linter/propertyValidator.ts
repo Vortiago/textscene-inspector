@@ -3,6 +3,8 @@
  * writes one, while only the linter touches the registry, so the type has its
  * own file. `ValidatorRegistry.ts` re-exports it.
  */
+import type { SetterEnd } from '../godot/classdb/setterEnd.js';
+import type { FloatWidth } from '../godot/variant/floatWidth.js';
 import type { IntWidth } from '../godot/variant/intWidth.js';
 import type { ParseError } from './types.js';
 
@@ -63,6 +65,9 @@ export type PropertyValidator = ((key: string, value: string, line: number) => P
    */
   intSlot?: { cite: string; width: IntWidth };
 
+  /** A scalar float validator's own copy at another width. `ValidatorRegistry` asks for the slot's width. */
+  atWidth?: (width: FloatWidth) => PropertyValidator;
+
   /**
    * The severity each bounded end reports. `grounding.kind` is `enforced` when
    * either end is, but `extra_cull_margin` errors at its floor and warns at its
@@ -81,8 +86,8 @@ export type PropertyValidator = ((key: string, value: string, line: number) => P
     max?: number;
     // The setter's, further out and always an error, present only where they
     // differ: `pitch_scale` is refused at `<= 0` and hinted from 0.01.
-    enforcedMin?: { at: number; exclusive?: boolean };
-    enforcedMax?: { at: number; exclusive?: boolean };
+    enforcedMin?: SetterEnd;
+    enforcedMax?: SetterEnd;
   };
 };
 

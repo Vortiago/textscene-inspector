@@ -61,6 +61,7 @@ import { fitToAspect, fittedAspect } from './projectionFit';
 import { PendingSuspense } from '../../resources/PendingSuspense';
 import { usePublishViewportPass } from './usePublishViewportPass';
 import { useGatedViewport } from './useGatedViewport';
+import type { RenderClear } from './renderGate';
 import { useCanvasPass } from './useCanvasPass';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types';
 import type { Vector2 } from '../../godot/math/vector';
@@ -293,7 +294,7 @@ export function OffscreenViewportPass({
 
   const drawPass = useCallback(() => {
     const toneMap = kind === '3d' ? toneMapStage.current : null;
-    const clear = renderState.takeRender(clearMode, clearColor);
+    const clear = renderState.beginRender(clearMode, clearColor);
     const camera = toneMap ? cameraAtPath(passScene, toneMap.cameraPath) : orthoCamera;
     const exposure = toneMap?.exposure ?? null;
     // Under BG_CANVAS the layers below `behindTo` draw first, and the world shows them as its background.
@@ -342,6 +343,7 @@ export function OffscreenViewportPass({
     } finally {
       if (camera && restoreAspect !== null && restoreAspect !== aspect) fitToAspect(camera, restoreAspect);
     }
+    return clear;
   }, [
     canvasCamera,
     passScene,
@@ -365,12 +367,16 @@ export function OffscreenViewportPass({
   ]);
 
   // The camera is framed before the canvas runs its steps: the light pass reads it.
-  const renderPass = useCallback(() => {
+  const renderPass = useCallback((): RenderClear | null => {
     // A 3D pass waits for its stage, which mounts before the frame that first publishes the target.
-    if (kind === '3d' && !toneMapStage.current) return;
+    if (kind === '3d' && !toneMapStage.current) return null;
     if (kind === '2d') frameCanvas(passScene);
     if (canvasScene) frameCanvas(canvasScene);
-    drawWorld(canvasRender, () => runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, drawPass));
+    let clear: RenderClear | null = null;
+    drawWorld(canvasRender, () =>
+      runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, () => void (clear = drawPass()))
+    );
+    return clear;
   }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender, gl]);
 
   // Consumers sample the texture directly. The ordered driver runs every

@@ -6,8 +6,8 @@
 
 import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
-import { useTexture2D } from '../resources/useTexture2D';
-import type { CanvasTextureAtlas, CanvasTextureSlot, Texture2DResult } from '../resources/useTexture2D';
+import { useTexture2DRid } from '../resources/useTexture2D';
+import type { CanvasTextureAtlas, CanvasTextureSlot } from '../resources/useTexture2D';
 import { useAtlasTextureCrop } from '../resources/useAtlasTextureCrop';
 import { atlasTextureOnSheet } from '../resources/textures/atlastexture/decode';
 import type { AtlasTextureData } from '../resources/textures/atlastexture/types';
@@ -46,21 +46,16 @@ function useCanvasItemSurface(
   const { texture } = slot;
   // Raw in either colour space: the canvas binds a normal and a specular map's own view
   // (`texture_storage.cpp:767,780`).
-  const normal = useTexture2D(slot.normalTexture, 'plain');
-  const specular = useTexture2D(slot.specularTexture, 'plain');
-  const normalCell = useMapCell(unnested(normal), slot.atlas);
-  const specularCell = useMapCell(unnested(specular), slot.atlas);
+  const normal = useTexture2DRid(slot.normalTexture, 'plain');
+  const specular = useTexture2DRid(slot.specularTexture, 'plain');
+  const normalCell = useMapCell(normal.texture, slot.atlas);
+  const specularCell = useMapCell(specular.texture, slot.atlas);
   const normalMap = useRawCanvas2DTexture(normalCell, sampler);
   const specularMap = useRawCanvas2DTexture(specularCell, sampler);
   return useMemo(
     () => (normalMap ? { normalMap, specularMap, specular: canvasTextureSpecular(texture) } : null),
     [normalMap, specularMap, texture]
   );
-}
-
-/** Null for a CanvasTexture, which each map setter refuses (`canvas_item.cpp:1801,1815`). */
-function unnested(map: Texture2DResult): THREE.Texture | null {
-  return map.canvasTexture ? null : map.texture;
 }
 
 /** `map`, or the cell of it that `atlas` cuts while an AtlasTexture draws a cell of the diffuse. */

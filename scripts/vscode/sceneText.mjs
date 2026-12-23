@@ -11,7 +11,7 @@
  * value is never touched. `\` takes the next character, a raw newline too
  * (`variant_parser.cpp:276-290`): core's `STRING_LITERAL_SOURCE`, copied since this runs unbuilt.
  */
-const TEXT_ASSIGNMENT = /^(\s*text = )"(?:[^"\\]|\\[\s\S])*"/gm;
+const TEXT_ASSIGNMENT = /^(\s*text = )"[^"\\]*(?:\\[\s\S][^"\\]*)*"/gm;
 
 /**
  * Empties every `text = "…"` assignment.

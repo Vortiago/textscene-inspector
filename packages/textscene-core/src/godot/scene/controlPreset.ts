@@ -17,3 +17,6 @@ export const CONTROL_PRESET_ANCHORS: Record<number, [number, number, number, num
   14: [0, 0.5, 1, 0.5], // HCENTER_WIDE
   15: [0, 0, 1, 1], // FULL_RECT
 };
+
+// `control.h:122`
+export const PRESET_TOP_LEFT = 0;

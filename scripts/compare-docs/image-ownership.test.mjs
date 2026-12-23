@@ -53,7 +53,7 @@ describe('every published image goes through the guarded writer', () => {
   const here = dirname(fileURLToPath(import.meta.url));
   // The modules that actually hold the write, not the CLI entry points that
   // delegate to them.
-  const WRITERS = ['recapture/oursSide.mjs', 'capture/oursSide.mjs', 'capture-complex.mjs'];
+  const WRITERS = ['recapture/oursSide.mjs', 'capture-complex.mjs'];
 
   it.each(WRITERS)('%s writes captures through writeCaptureImage', (file) => {
     expect(readFileSync(join(here, file), 'utf8')).toContain('writeCaptureImage(');
@@ -66,6 +66,15 @@ describe('every published image goes through the guarded writer', () => {
       .filter((line) => /IMAGES|imgPath|imagePath|-ours|-godot/.test(line));
     expect(raw).toEqual([]);
   });
+
+  it.each(['recapture/godotSide.mjs', 'capture-complex.mjs'])(
+    '%s never lets Godot write over a published image, whose pixels may be the same',
+    (file) => {
+      const source = readFileSync(join(here, file), 'utf8');
+      expect(source).toContain('renderReferenceImage(');
+      expect(source).not.toMatch(/\brenderReference\(/);
+    }
+  );
 
   /**
    * The cause: the first WebGL context in a fresh SwiftShader process can die

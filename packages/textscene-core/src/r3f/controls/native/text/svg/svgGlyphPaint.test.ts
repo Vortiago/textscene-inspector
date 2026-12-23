@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
 import type { ColourBitmap } from '../colour/colourBitmap';
-import { computeCanvasTextCanvasLayout, paintSceneFontCanvas } from '../canvasTextPainter';
+import { paintSceneFontCanvas } from '../canvasTextPainter';
+import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { withVariation } from '../fontMetrics';
 import { createRuntimeFontMetrics } from '../runtimeFontMetrics';
 import type { SfntOutlines } from '../sfntOutlines';
@@ -101,7 +102,7 @@ function paint(text: string, face: ReturnType<typeof svgFace>, strokeWidthPx = 0
     fontMetrics: face,
     lineSpacingPx: 0,
   });
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, strokeWidthPx);
+  const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
   return paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx })!;
 }
 

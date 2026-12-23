@@ -1,14 +1,20 @@
 /** The toolbar a GraphEdit builds (`graph_edit.cpp:3229-3321`), what it sets on each Control, and where it sits. */
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { internalBackSlotOf, internalControlsOf } from '../../../../r3f/controls/native/internalControls';
+import {
+  builtIconRequests,
+  internalBackSlotOf,
+  internalControlsOf,
+} from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { canvasSubOrders, wholeKeySlot } from '../../../../r3f/canvasItemState';
 import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import type { ButtonProperties } from '../button/types';
+import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
+import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { LabelProperties } from '../label/types';
 import type { GraphEditProperties } from './types';
@@ -120,6 +126,17 @@ describe('the toolbar a GraphEdit builds', () => {
     );
     expect([spin.minValue, spin.maxValue, spin.step, spin.value]).toEqual([2, 100, 1, 35]);
   });
+
+  it("sizes the SpinBox buttons by the theme's SpinBox constants", () => {
+    const buttonsWidth = (n: SolveNode) =>
+      spinBoxLayout(item(n, 'snapping_distance_spinbox'), { x: 100, y: 30 }, THEME.scale).upRect.w;
+    const wide = {
+      ...graphEdit(),
+      themeChain: [themeResource({ constants: { SpinBox: { buttons_width: 40 } } })],
+    };
+    expect(buttonsWidth(graphEdit())).toBe(16);
+    expect(buttonsWidth(wide)).toBe(40);
+  });
 });
 
 describe('the toolbar for the GraphEdit properties', () => {
@@ -166,6 +183,19 @@ describe('the toolbar for the GraphEdit properties', () => {
     const g = graphEdit({ zoomMinusDisabled: true });
     expect(propsOf<ButtonProperties>(item(g, 'zoom_minus_button')).disabled).toBe(true);
     expect(propsOf<ButtonProperties>(item(g, 'zoom_plus_button')).disabled).not.toBe(true);
+  });
+});
+
+describe('the snapping SpinBox under a Theme with SpinBox icons', () => {
+  const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
+
+  it('asks for their sizes, and widens the buttons to the widest', () => {
+    const spinBoxIcons: Record<string, ThemedIconRef> = { down_hover: themed };
+    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
+    const [request] = builtIconRequests('GraphEdit', builtIcons);
+    const g = { ...graphEdit(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
+    const spinBox = withThemeItems(item(g, 'snapping_distance_spinbox'));
+    expect(spinBoxLayout(spinBox, { x: 120, y: 31 }, 1).upRect.w).toBe(40);
   });
 });
 

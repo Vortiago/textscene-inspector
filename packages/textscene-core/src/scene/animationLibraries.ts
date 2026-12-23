@@ -1,3 +1,4 @@
+import { BUILT_CLIP_KEY_PREFIX, isBuiltClipKey, LIBRARY_KEY_PREFIX } from '../godot/scene/animation.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import { strToVar } from '../godot/variant/strToVar.js';
 import type { VariantValue } from '../godot/variant/variantValue.js';
@@ -35,13 +36,13 @@ export async function animationLibrariesOf({
       libraries.length = 0;
       for (const [key, library] of value.type === T.DICTIONARY ? value.entries : [])
         await add(nameOf(key), library);
-    } else if (property.startsWith('libraries/')) {
+    } else if (property.startsWith(LIBRARY_KEY_PREFIX)) {
       const name = property.split('/')[1]!;
       // eslint-disable-next-line work/no-nested-scan -- one AnimationPlayer's libraries, read once when its scene loads.
       libraries.splice(0, libraries.length, ...libraries.filter((entry) => entry.name !== name));
       await add(name, value);
       // eslint-disable-next-line work/no-nested-scan -- one AnimationPlayer's libraries, read once when its scene loads.
-    } else if (property.startsWith('anims/') && !libraries.some((entry) => entry.name === '')) {
+    } else if (isBuiltClipKey(property) && !libraries.some((entry) => entry.name === '')) {
       insertSorted(libraries, { name: '', library: BUILT_LIBRARY });
     }
   }
@@ -106,7 +107,7 @@ async function libraryAnimations(
 ): Promise<(readonly [string, VariantValue])[]> {
   if (library === BUILT_LIBRARY) {
     return texts.flatMap(([property, value]) =>
-      property.startsWith('anims/') ? [[property.slice('anims/'.length), value] as const] : []
+      isBuiltClipKey(property) ? [[property.slice(BUILT_CLIP_KEY_PREFIX.length), value] as const] : []
     );
   }
   const path = library.type === T.OBJECT ? library.resource?.path : undefined;

@@ -15,6 +15,6 @@ export interface SpriteFramesAnimation<Frame = unknown> {
 export interface SpriteFramesData<Frame = unknown> {
   /** Animation name to its parsed frames and timing. */
   animations: Map<string, SpriteFramesAnimation<Frame>>;
-  /** False for the constructor's default animation. */
+  /** False for the constructor's default animation, and for a list that holds none. */
   hasAuthoredAnimations: boolean;
 }

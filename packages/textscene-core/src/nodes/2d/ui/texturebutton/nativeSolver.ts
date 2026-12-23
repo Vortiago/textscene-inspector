@@ -110,7 +110,7 @@ export function textureButtonDraw(
     region: undefined,
     tile: false,
   };
-  if (textureSize.x <= 0 || textureSize.y <= 0)
+  if (textureSize.x === 0 || textureSize.y === 0)
     return sizelessDraw(rectSize, textureSize, stretchMode, noDraw);
 
   switch (stretchMode ?? TextureStretchMode.STRETCH_KEEP) {

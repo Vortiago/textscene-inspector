@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { addEffect, useFrame } from '@react-three/fiber';
+import { addEffect, advance, useFrame } from '@react-three/fiber';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { RendererProbe } from '../../testing/recordingWebGL';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
@@ -115,15 +115,44 @@ describe('FrameProfiler', () => {
   });
 });
 
+describe('a burst of extra frames', () => {
+  it('leaves a canvas with Performance off at one frame for each display tick', async () => {
+    const recorded = await profiledView(true);
+    const other = await profiledView(false);
+    recorded.state().frameloop = 'always';
+    try {
+      advance(0);
+      const burst = recordFrames({ frames: 4, saturate: 4 });
+      const stopped = expect(burst).rejects.toThrow('the view closed its profile');
+      advance(16);
+      await Promise.resolve();
+      expect([recorded.frames(), other.frames()]).toEqual([5, 2]);
+      recorded.state().frameloop = 'never';
+      await recorded.unmount();
+      await stopped;
+    } finally {
+      await other.unmount();
+    }
+  });
+});
+
 /** A canvas under a toggle set to `showPerformance`, whose frames a test draws by the second. */
 async function profiledView(showPerformance: boolean) {
   const store = createViewStatusStore();
   const { Probe, state } = r3fStateProbe();
+  let frames = 0;
+  function CountFrames() {
+    useFrame(() => {
+      frames++;
+    });
+    return null;
+  }
   const canvas = (performance: boolean, jobs?: JobView) => (
     <ViewShowProvider show={{ performance }}>
       <ViewStatusProvider store={store}>
         <HierarchyProvider value={{ sceneGraph: null, panelId: 'profile', jobs }}>
           <FrameProfiler />
+          <CountFrames />
           <Probe />
         </HierarchyProvider>
       </ViewStatusProvider>
@@ -133,6 +162,9 @@ async function profiledView(showPerformance: boolean) {
   let drawn = 0;
   return {
     store,
+    state,
+    /** How many frames its subscribers have run. */
+    frames: () => frames,
     /** Draws a second of frames 20 ms apart. `advance` runs R3F's global effects, which mark them. */
     drawSecond() {
       for (let frame = 0; frame < FRAMES_IN_A_SECOND; frame++) state().advance(drawn++ * FRAME_INTERVAL_MS);
@@ -225,6 +257,24 @@ describe('a switch of show.performance', () => {
     await view.switchPerformance(false);
     view.drawSecond();
     expect(view.store.status().frame).not.toHaveProperty('timings');
+    await view.unmount();
+  });
+
+  it('ends a burst, so each later display tick draws one frame', async () => {
+    const view = await profiledView(true);
+    view.state().frameloop = 'always';
+    view.state().advance(0);
+    const burst = recordFrames({ frames: 8, saturate: 4 });
+    const stopped = expect(burst).rejects.toThrow('Performance turned off');
+    view.state().advance(16);
+    await Promise.resolve();
+    expect(view.frames()).toBe(5);
+    await view.switchPerformance(false);
+    await stopped;
+    view.state().advance(32);
+    await Promise.resolve();
+    expect(view.frames()).toBe(6);
+    view.state().frameloop = 'never';
     await view.unmount();
   });
 });

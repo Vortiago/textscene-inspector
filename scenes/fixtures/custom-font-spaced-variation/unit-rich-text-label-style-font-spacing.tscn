@@ -1,0 +1,66 @@
+; The one variable: the spacing of the project's default font, a FontVariation, on a RichTextLabel. The default bold,
+; italics and bold italics are FontVariations of their own over it and set no spacing (default_theme.cpp:1393-1403,
+; font.cpp:3131), so only the normal style draws it. An [indent] around bold text takes it too.
+; Tests: richtextlabel/styleFaces.test.ts for the styles, richtextlabel/nativeSolver.test.ts for the [indent].
+; No other golden: only the project.godot of this directory names a default font with a spacing.
+
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="Normal" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 420.0
+offset_bottom = 70.0
+bbcode_enabled = true
+text = "Wave rift over stone"
+
+[node name="Bold" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 80.0
+offset_right = 420.0
+offset_bottom = 130.0
+bbcode_enabled = true
+text = "[b]Wave rift over stone[/b]"
+
+[node name="Italics" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 140.0
+offset_right = 420.0
+offset_bottom = 190.0
+bbcode_enabled = true
+text = "[i]Wave rift over stone[/i]"
+
+[node name="BoldItalics" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 200.0
+offset_right = 420.0
+offset_bottom = 250.0
+bbcode_enabled = true
+text = "[b][i]Wave rift over stone[/i][/b]"
+
+[node name="Mixed" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 260.0
+offset_right = 420.0
+offset_bottom = 310.0
+bbcode_enabled = true
+text = "plain [b]bold[/b] [i]italics[/i]"
+
+[node name="Indented" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 320.0
+offset_right = 420.0
+offset_bottom = 370.0
+bbcode_enabled = true
+text = "[indent][b]a	b[/b][/indent]"

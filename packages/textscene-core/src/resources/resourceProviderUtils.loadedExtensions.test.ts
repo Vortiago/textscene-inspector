@@ -32,6 +32,11 @@ describe('LOADED_FILE_EXTENSIONS', () => {
     expect(PROVIDED_FILE_EXTENSIONS).toContain('.godot');
   });
 
+  it('offers override.cfg, which only a running game loads', () => {
+    expect(LOADED_FILE_EXTENSIONS).not.toContain('.cfg');
+    expect(PROVIDED_FILE_EXTENSIONS).toContain('.cfg');
+  });
+
   it('lists each extension once, dotted and lowercase', () => {
     expect(new Set(LOADED_FILE_EXTENSIONS).size).toBe(LOADED_FILE_EXTENSIONS.length);
     for (const extension of LOADED_FILE_EXTENSIONS) expect(extension).toMatch(/^\.[a-z0-9_]+$/);

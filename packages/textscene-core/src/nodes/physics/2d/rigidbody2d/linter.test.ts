@@ -72,8 +72,8 @@ max_contacts_reported = 10
         prop: 'inertia',
         valid: [1.0, 0],
         invalid: [
-          { value: -1.0, contains: ['>= 0'] },
-          { value: 'Vector3(1, 1, 1)', contains: ['scalar'] },
+          { value: -1.0, contains: ['non-negative'] },
+          { value: 'Vector3(1, 1, 1)', contains: ['must be a number'] },
         ],
       },
       {

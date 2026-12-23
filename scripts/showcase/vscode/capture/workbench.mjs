@@ -270,7 +270,7 @@ export async function twoPreviews(page, leftFile, rightFile) {
   for (const [i, file] of [leftFile, rightFile].entries()) {
     await openFile(page, file);
     await openPreview(page);
-    await waitForCanvas(page, i + 1);
+    if (!(await waitForCanvas(page, i + 1))) return false;
     // Close the source by NAME, not by "the active editor": the preview it just
     // opened is what the workbench considers active, and closing that would
     // leave the .tscn text in the shot instead of the panel.

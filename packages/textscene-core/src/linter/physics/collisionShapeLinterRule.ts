@@ -14,7 +14,8 @@ import { basisColumnScales } from './basisColumnScales.js';
 import type { PhysicsDim } from './dim.js';
 import { dimSuffix } from './dim.js';
 import { armEmits, groundedArm, reportArm, type RuleArm, type RuleArms } from '../ruleArms.js';
-import { boolSlotValue, scalarSlotValue } from '../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../godot/variant/floatWidth.js';
 
 export function makeCollisionShapeLinterRule(dim: PhysicsDim): LintRule {
   // `one_way_collision` carries PROPERTY_HINT_GROUP_ENABLE for the
@@ -193,11 +194,11 @@ export function makeCollisionShapeLinterRule(dim: PhysicsDim): LintRule {
 
     // one_way_collision_margin set but one_way_collision is false (2D only)
     if (rawProps.one_way_collision_margin && boolSlotValue(rawProps.one_way_collision) !== true) {
-      const margin = scalarSlotValue(rawProps.one_way_collision_margin);
+      const margin = realSlotValue(rawProps.one_way_collision_margin);
       if (margin !== null && margin > 0) {
         report(
           arms.unusedOneWayMargin,
-          `${type} '${node.name}' has 'one_way_collision_margin' set to ${margin}, but 'one_way_collision' is ${rawProps.one_way_collision || 'not set (defaults to false)'}. The margin will have no effect unless 'one_way_collision' is true.`
+          `${type} '${node.name}' has 'one_way_collision_margin' set to ${rawProps.one_way_collision_margin}, but 'one_way_collision' is ${rawProps.one_way_collision || 'not set (defaults to false)'}. The margin will have no effect unless 'one_way_collision' is true.`
         );
       }
     }

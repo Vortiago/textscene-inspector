@@ -14,11 +14,11 @@ import {
   fontVariationOpentype,
   fontVariationSkew,
   fontFaceSpacing,
-  fontHeightSpacingPx,
+  fontReportedSpacing,
   hasBitmap,
 } from './sceneFontResolution';
 import { createBitmapFontMetrics } from './bitmapFontMetrics';
-import { NO_FACE_METRICS } from './noFaceMetrics';
+import { EMPTY_FACE_METRICS, NO_FACE_METRICS } from './noFaceMetrics';
 import { perObject } from '@textscene/utils/perObject';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { warnOnce } from '../../../../utils/warnOnce';
@@ -30,7 +30,7 @@ import {
   type SettledFonts,
 } from './settledFonts';
 import { UNOPENED_FACE_METRICS } from './unopenedFaceMetrics';
-import { withHeightSpacing, withSpacing } from './fontSpacing';
+import { withReportedSpacing, withSpacing } from './fontSpacing';
 import { drawLoad, peekOutlines } from './sceneFontOutlines';
 
 /** One `BitmapFontMetrics` for each decoded BMFont, so a layout memoised on its identity keeps its hits. */
@@ -87,7 +87,7 @@ const NO_LOADS: ReadonlySet<object> = new Set();
 function composedFont(font: FontResource, chain: readonly SettledChainFace[]): ComposedFont {
   const [face, ...fallbacks] = chain.map(({ metrics }) => metrics);
   const composed = withFallbacks(face!, fallbacks);
-  return { status: 'settled', face: withHeightSpacing(composed, fontHeightSpacingPx(font)), chain };
+  return { status: 'settled', face: withReportedSpacing(composed, fontReportedSpacing(font)), chain };
 }
 
 /** What no font draws: the bundled font's face, alone in its chain. */
@@ -189,7 +189,7 @@ function peekFace(
     return withVariation(bitmapMetricsOf(face.bitmap), { embolden: fontVariationEmbolden(font) });
 
   // No bytes, no FreeType face: the face has no glyphs, so each character falls to the chain (`text_server_adv.cpp:1433`).
-  if (face.bytes.byteLength === 0) return NO_FACE_METRICS;
+  if (face.bytes.byteLength === 0) return EMPTY_FACE_METRICS;
   const metrics = fonts.peekFace(face.bytes, nodePath);
   if (metrics === undefined) return null;
   if (metrics === null) return MISSING_FACE;

@@ -13,8 +13,8 @@ validatorRegistry.registerAll('XROrigin3D', {
   // clamps. Both ends are the setter's: xr_nodes.cpp:714 declares no hint, and `min`/`max` are the
   // slots the sheet and the parity gate read as the hint's numbers.
   world_scale: v.float('world_scale', {
-    enforcedMin: { at: 0.01 },
-    enforcedMax: { at: 1000 },
+    enforcedMin: { at: 0.01, clamps: true },
+    enforcedMax: { at: 1000, clamps: true },
     enforced: { min: 'xr_server.cpp:126', max: 'xr_server.cpp:128' },
   }),
   // xr_nodes.cpp:718 ADD_PROPERTY(PropertyInfo(Variant::BOOL, "current"), "set_current", "is_current")

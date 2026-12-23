@@ -1,13 +1,7 @@
-/**
- * Evaluates a resolved AnimationTree (`AnimNode` graph) at the `parameters/*` values saved in the
- * `.tscn`, as the Godot editor's Animation panel does, into a blend program: clips with weights and
- * time scales. Godot's blend math at a clip-weight approximation, without Blend2's per-bone filters:
- * a clip on several paths sums their weights, and a clip whose weight rounds to zero is dropped.
- */
-
-import type { AnimNode } from './treeResources';
+import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
 import { clamp } from '../../../godot/math/math.js';
+import { slotInt } from '../../../godot/variant/intSlots.js';
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
 
 interface ClipWeight {
@@ -18,72 +12,168 @@ interface ClipWeight {
 
 type BlendProgram = ClipWeight[];
 
-const WEIGHT_EPSILON = 1e-4;
-
-export function evaluateTree(root: AnimNode | null, parameters: Record<string, string>): BlendProgram {
-  if (!root) return [];
-  return mergeByClip(evaluate(root, parameters, 1, 1));
+interface TreeEvaluation {
+  /** The clips the tree plays, weighed per clip where Godot weighs per bone. Empty where Godot refuses it. */
+  program: BlendProgram;
+  /** Each clip the tree reaches at any weight, once. Godot plays nothing where its player lacks one. */
+  reached: string[];
+  /** What keeps the tree from a clip, whatever its driver holds. Null where no node of it does. */
+  stopReason: string | null;
 }
 
-/**
- * Accumulate `{clip, weight, timeScale}` contributions for `node`, scaling by
- * the inherited `weight` / `timeScale` from ancestor blends. Parameter keys are
- * the BlendTree-local node name (for example `gun/blend_amount`). Nested-graph
- * parameter scoping is not modelled.
- */
-function evaluate(
-  node: AnimNode | null,
-  params: Record<string, string>,
-  weight: number,
-  timeScale: number
-): ClipWeight[] {
-  if (!node || weight <= WEIGHT_EPSILON) return [];
+const WEIGHT_EPSILON = 1e-4;
+
+/** A Transition that stands on no input. The rest of the tree plays on. */
+interface IdleTransition {
+  kind: 'idle';
+  /** As the `reason` of an {@link InvalidNode}. */
+  reason: string;
+}
+
+/** What a path of the tree ends in: a clip at any weight, a node that stops the tree, or no node. */
+type ReachedEnd = ClipWeight | InvalidNode | IdleTransition;
+
+/** Where the walk stands. `treePath` leads to what holds the node: empty at the root, else it ends in `/`. */
+interface Place extends Omit<ClipWeight, 'clip'> {
+  treePath: string;
+}
+
+const AT_ROOT: Place = Object.freeze({ treePath: '', weight: 1, timeScale: 1 });
+
+/** What the tree does at the saved `parameters/*`. */
+export function evaluateTree(root: AnimNode | null, parameters: Record<string, string>): TreeEvaluation {
+  const ends = reach(root, parameters, AT_ROOT);
+  const clips = ends.filter(isClip);
+  const invalid = ends.find(isInvalid);
+  const stop = invalid ?? ends.find(isStop);
+  return {
+    program: invalid ? [] : mergeByClip(clips),
+    reached: [...new Set(clips.map(({ clip }) => clip))],
+    stopReason: stop?.reason ?? null,
+  };
+}
+
+function isClip(end: ReachedEnd): end is ClipWeight {
+  return 'clip' in end;
+}
+
+function isStop(end: ReachedEnd): end is InvalidNode | IdleTransition {
+  return !isClip(end);
+}
+
+function isInvalid(end: ReachedEnd): end is InvalidNode {
+  return isStop(end) && end.kind === 'invalid';
+}
+
+function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
+  if (!node) return [];
 
   switch (node.kind) {
+    case 'invalid':
+      return [node];
+
     case 'animation':
-      return [{ clip: node.clip, weight, timeScale }];
+      return [{ clip: node.clip, weight: place.weight, timeScale: place.timeScale }];
 
     case 'blend2': {
-      const amount = clamp(numberParam(params, `${node.name}/blend_amount`, 0), 0, 1);
+      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), 0, 1);
       return [
-        ...evaluate(node.in0, params, weight * (1 - amount), timeScale),
-        ...evaluate(node.in1, params, weight * amount, timeScale),
+        ...reach(node.in0, params, weighed(place, 1 - amount)),
+        ...reach(node.in1, params, weighed(place, amount)),
       ];
     }
 
     case 'add2': {
-      // Additive blend: Godot's add_amount is not a [0,1] lerp, so it is not capped
-      // at 1. It floors at 0, since a negative additive weight means nothing here.
-      const amount = Math.max(0, numberParam(params, `${node.name}/add_amount`, 0));
+      // THREE mixes no negative weight, so an amount below 0 adds nothing.
+      const amount = Math.max(0, numberParam(params, `${pathOf(node, place)}add_amount`, 0));
+      return [...reach(node.base, params, place), ...reach(node.add, params, weighed(place, amount))];
+    }
+
+    case 'sub2':
       return [
-        ...evaluate(node.base, params, weight, timeScale),
-        ...evaluate(node.add, params, weight * amount, timeScale),
+        ...reach(node.base, params, place),
+        // THREE mixes no negative weight, so the subtraction is reached and not drawn.
+        ...reach(node.subtracted, params, weighed(place, 0)),
+      ];
+
+    case 'add3': {
+      const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
+      return [
+        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
+        ...reach(node.base, params, place),
+        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
       ];
     }
 
+    case 'blend3': {
+      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), -1, 1);
+      return [
+        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
+        ...reach(node.base, params, weighed(place, 1 - Math.abs(amount))),
+        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
+      ];
+    }
+
+    case 'transition': {
+      const current = currentInput(node, params, pathOf(node, place));
+      // animation_blend_tree.cpp:1373
+      if (!current) return [{ kind: 'idle', reason: `leaves the Transition "${node.name}" on no input` }];
+      const reachedInputs = node.isSynced ? node.inputs : node.inputs.filter((input) => input === current);
+      return reachedInputs.flatMap((input) =>
+        reach(input.node, params, input === current ? place : weighed(place, 0))
+      );
+    }
+
     case 'timescale': {
-      const scale = numberParam(params, `${node.name}/scale`, 1);
-      return evaluate(node.input, params, weight, timeScale * scale);
+      const scale = numberParam(params, `${pathOf(node, place)}scale`, 1);
+      return reach(node.input, params, { ...place, timeScale: place.timeScale * scale });
     }
 
     case 'statemachine': {
-      // Godot scopes the saved state under the node name (`<name>/current_state`);
-      // a top-level tree_root state machine has no name (bare `current_state`).
+      // Godot saves no `current_state` of a machine. Its key here has the local name, not the whole path.
       const key = node.name ? `${node.name}/current_state` : 'current_state';
       const current = stringParam(params, key) ?? node.startState;
       const state = node.states.find((s) => s.name === current) ?? node.states[0];
-      return state ? evaluate(state.node, params, weight, timeScale) : [];
+      if (!state) return [];
+      return reach(state.node, params, { ...place, treePath: `${pathOf(node, place)}${state.name}/` });
     }
 
+    case 'blendtree':
+      return reach(node.output, params, { ...place, treePath: pathOf(node, place) });
+
     case 'passthrough':
-      return evaluate(node.input, params, weight, timeScale);
+      return reach(node.input, params, place);
   }
 }
 
-/** Sum weights of identical clips; the higher-weight path's timeScale wins. */
-function mergeByClip(contributions: ClipWeight[]): BlendProgram {
+function weighed(place: Place, factor: number): Place {
+  return { ...place, weight: place.weight * factor };
+}
+
+// animation_tree.cpp:302-309
+/** The prefix of each parameter of `node`. */
+function pathOf({ name }: NamedNode, { treePath }: Place): string {
+  return name === '' ? treePath : `${treePath}${name}/`;
+}
+
+// animation_blend_tree.cpp:1304-1350
+function currentInput(
+  { inputs, repairsIndex }: TransitionNode,
+  params: Record<string, string>,
+  path: string
+): TransitionInput | undefined {
+  const request = stringParam(params, `${path}transition_request`);
+  const requested = request ? inputs.find((input) => input.name === request) : undefined;
+  // animation_blend_tree.cpp:1181
+  const saved = inputs[slotInt(params[`${path}current_index`]) ?? -1];
+  return requested ?? saved ?? (repairsIndex ? inputs[0] : undefined);
+}
+
+/** Sums the weights of each clip that has any. The timeScale of its heaviest path wins. */
+function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
   const byClip = new Map<string, ClipWeight>();
-  for (const c of contributions) {
+  for (const c of reached) {
+    if (c.weight <= WEIGHT_EPSILON) continue;
     const existing = byClip.get(c.clip);
     if (!existing) {
       byClip.set(c.clip, { ...c });
@@ -92,7 +182,7 @@ function mergeByClip(contributions: ClipWeight[]): BlendProgram {
       existing.weight += c.weight;
     }
   }
-  return [...byClip.values()].filter((c) => c.weight > WEIGHT_EPSILON);
+  return [...byClip.values()];
 }
 
 function numberParam(params: Record<string, string>, key: string, fallback: number): number {

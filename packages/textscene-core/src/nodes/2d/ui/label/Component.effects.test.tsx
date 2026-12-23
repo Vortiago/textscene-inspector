@@ -14,16 +14,17 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import { TRIANGLE_OUTLINES } from '../../../../r3f/controls/native/testing/triangleOutlines';
-import type { FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
+import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { isCanvasFontMetrics } from '../../../../r3f/controls/native/text/runtimeFontMetrics';
 import { useCanvasItemOrigin } from '../../../../r3f/components/CanvasItemGroup';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { Label } from './Component';
 
 interface RunProps {
-  layout: { fontMetrics: FontMetrics };
+  layout: TextLayoutResult;
   tint: Rgba;
   strokeWidthPx?: number;
+  isTextShadow?: boolean;
   outlineColor?: Rgba;
   outlineWidthPx?: number;
   renderOrder?: number;
@@ -109,20 +110,50 @@ describe('<Label> outline ring', () => {
     expect(filled.renderOrder).toBeGreaterThan(rings(runs)[0]!.renderOrder!);
   });
 
-  it('rounds the ring pen at the canvas origin of its fill, so the ring stays on its glyph', async () => {
+  it('draws the ring at the pen of its fill, so the ring stays on its glyph', async () => {
     // label.cpp:796-797: one `ofs.x` per line feeds every draw_text pass, the outline and the fill alike.
     const centred = label({
       ...outlined,
       node: controlNode('L', 'Label', { name: 'L', text: 'A', horizontalAlignment: 1 }),
     });
     const runs = await draw(centred, 2);
-    expect(fill(runs).itemOrigin.x).toBeGreaterThan(0);
-    expect(rings(runs)[0]?.itemOrigin).toEqual(fill(runs).itemOrigin);
+    const firstPenPx = (run: (typeof runs)[number]) => run.layout.lines[0]!.glyphs[0]!.x;
+    expect(firstPenPx(fill(runs))).toBeGreaterThan(0);
+    expect(firstPenPx(rings(runs)[0]!)).toBe(firstPenPx(fill(runs)));
+    expect(rings(runs)[0]!.itemOrigin).toEqual(fill(runs).itemOrigin);
   });
 
   it('draws no ring at outline_size 0', async () => {
     const runs = await draw(label({ colors: { font_outline_color: RED } }), 1);
     expect(rings(runs)).toHaveLength(0);
+  });
+});
+
+// label.cpp:801,828-883
+describe('<Label> lines', () => {
+  const linesOf = (text: string) =>
+    label({
+      node: controlNode('L', 'Label', { name: 'L', text }),
+      colors: { font_outline_color: RED },
+      constants: { outline_size: 8 },
+    });
+
+  it('draws every layer of a line before the next line', async () => {
+    const runs = await draw(linesOf('A\nB'), 4);
+    const inOrder = [...runs].sort((a, b) => a.renderOrder! - b.renderOrder!);
+    const names = inOrder.map(
+      (run) => `${run.strokeWidthPx ? 'ring' : 'fill'} ${run.layout.lines[0]!.glyphs[0]!.char}`
+    );
+    expect(names).toEqual(['ring A', 'fill A', 'ring B', 'fill B']);
+  });
+
+  it('keeps every line of a long label below the next Control', async () => {
+    const LINE_COUNT = 300;
+    const runs = await draw(linesOf(Array(LINE_COUNT).fill('A').join('\n')), LINE_COUNT * 2);
+    const orders = runs.map((run) => run.renderOrder!);
+    expect(new Set(orders).size).toBe(orders.length);
+    expect(Math.min(...orders)).toBeGreaterThanOrEqual(RENDER_ORDER);
+    expect(Math.max(...orders)).toBeLessThan(RENDER_ORDER + 1);
   });
 });
 
@@ -143,6 +174,11 @@ describe('<Label> stacked effects', () => {
     // Stacked ring sizes 20 and 12, base 4: radius = size / 4 px, stroke = twice that (4 * 16 / 64 * 2 = 2).
     expect(runs.map((run) => run.strokeWidthPx ?? 0)).toEqual([2, 0, 10, 6, 2, 0]);
     expect(runs.slice(2, 5).map((run) => run.tint)).toEqual([GREEN, RED, BLACK]);
+  });
+
+  it('draws only the shadow under its ring as a shadow run', async () => {
+    const runs = await draw(stacked, 6);
+    expect(runs.map((run) => run.isTextShadow ?? false)).toEqual([false, true, false, false, false, false]);
   });
 
   it('keeps the draw order in the render order, all of it below the next Control', async () => {

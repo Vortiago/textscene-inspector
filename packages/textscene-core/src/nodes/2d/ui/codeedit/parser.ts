@@ -6,15 +6,15 @@
 import { type ParsedHeading } from '../../../../parser/utils';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import { slotInt } from '../../../../godot/variant/intSlots.js';
+import { packedArrayBody } from '../../../../godot/variant/variantParser.js';
 import { parsePackedStringArray } from '../../../../parser/utils.js';
-import { arrayBody, INT_ARRAY_FORMS } from './arrayForms.js';
+import { INT_ARRAY_FORMS } from './arrayForms.js';
 import { parseTextEdit } from '../textedit/parser';
 import type { CodeEditProperties } from './types';
 
-/** The three spellings an int-array slot accepts (`arrayForms.ts`), narrowed to the numbers `_draw_guidelines` indexes. */
 function parseIntArray(value: string | undefined): number[] | undefined {
   if (value === undefined) return undefined;
-  const body = arrayBody(value, INT_ARRAY_FORMS);
+  const body = packedArrayBody(INT_ARRAY_FORMS, value)?.body;
   if (body === undefined) return undefined;
   return body
     .split(',')
@@ -23,7 +23,7 @@ function parseIntArray(value: string | undefined): number[] | undefined {
     .map((element) => slotInt(element) ?? 0);
 }
 
-/** The three spellings a String-array slot accepts (`arrayForms.ts`). An unreadable value reads as absent, the class default. */
+/** An unreadable value reads as absent, the class default. */
 function parseStringArray(value: string | undefined): string[] | undefined {
   if (value === undefined) return undefined;
   return parsePackedStringArray(value) ?? undefined;

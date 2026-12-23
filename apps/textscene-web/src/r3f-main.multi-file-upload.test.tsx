@@ -309,3 +309,60 @@ describe('no-.tscn drop fulfills missing rows', () => {
     expect(addUploadedFileSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('a dropped file that the project names as its override file', () => {
+  const PROJECT = '[application]\nconfig/project_settings_override="res://settings/game.txt"\n';
+  const named = () => new File(['[gui]\n'], 'game.txt', { type: 'text/plain' });
+  const project = () => new File([PROJECT], 'project.godot');
+
+  async function dropInApp(...drops: File[][]) {
+    const addUploadedFile = vi.spyOn(WebResourceProvider.prototype, 'addUploadedFile');
+    render(<R3FApp />);
+    await waitForScene();
+    for (const files of drops) await act(async () => dropFiles(files));
+    return addUploadedFile;
+  }
+
+  it('lands at its path beside the project file of the same drop', async () => {
+    const file = named();
+    const addUploadedFile = await dropInApp([file, project()]);
+    await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://settings/game.txt', file));
+  });
+
+  it('lands at its path after the project file of an earlier drop', async () => {
+    const file = named();
+    const addUploadedFile = await dropInApp([project()], [file]);
+    await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://settings/game.txt', file));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('lands at its path beside the scene and the project file of the same drop', async () => {
+    const file = named();
+    const scene = new File([SCENE_WITH_TEXTURE], 'with-texture.tscn', { type: 'text/plain' });
+    const addUploadedFile = await dropInApp([file, scene, project()]);
+    await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://settings/game.txt', file));
+  });
+
+  it('lands nowhere when another scene replaces its own before the project file is read', async () => {
+    let answer = (_text: string) => {};
+    const slow = project();
+    vi.spyOn(slow, 'text').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const next = new File([STUB_TSCN.replace('StubRoot', 'NextRoot')], 'next.tscn', { type: 'text/plain' });
+    const file = named();
+    const addUploadedFile = await dropInApp([file, slow], [next]);
+    await waitForScene('NextRoot');
+
+    await act(async () => answer(PROJECT));
+    expect(addUploadedFile).toHaveBeenCalledWith('res://project.godot', slow);
+    expect(addUploadedFile).not.toHaveBeenCalledWith('res://settings/game.txt', file);
+  });
+
+  it('leaves the other files of the drop matched when the project file cannot be read', async () => {
+    const scene = new File([SCENE_WITH_TEXTURE], 'with-texture.tscn', { type: 'text/plain' });
+    const texture = new File(['bytes'], 'player.png', { type: 'image/png' });
+    const unreadable = project();
+    vi.spyOn(unreadable, 'text').mockRejectedValue(new DOMException('gone', 'NotReadableError'));
+    const addUploadedFile = await dropInApp([named(), scene, texture, unreadable]);
+    await waitFor(() => expect(addUploadedFile).toHaveBeenCalledWith('res://textures/player.png', texture));
+  });
+});

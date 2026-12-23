@@ -7,9 +7,13 @@ describe('sizeWithArea', () => {
     expect(sizeWithArea({ width: 24, height: 12 })).toEqual({ x: 24, y: 12 });
   });
 
-  /** An icon of width 0 draws nothing (`button.cpp:369`). */
   it('is null for a size of no area, as an unset ViewportTexture reports', () => {
     expect(sizeWithArea({ width: 0, height: 0 })).toBeNull();
+    expect(sizeWithArea({ width: 24, height: 0 })).toBeNull();
+  });
+
+  it('keeps a negative side, as a PlaceholderTexture2D reports it', () => {
+    expect(sizeWithArea({ width: -24, height: 12 })).toEqual({ x: -24, y: 12 });
   });
 
   it('is null for no size', () => {

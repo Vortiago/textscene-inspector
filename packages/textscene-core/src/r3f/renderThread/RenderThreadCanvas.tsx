@@ -20,6 +20,7 @@ import { TransferredCanvas } from './TransferredCanvas.js';
 import { PageStage2D } from './PageStage2D.js';
 import { useOuterAnimationTransport } from '../contexts/AnimationTransportContext.js';
 import { useFollowedSceneFiles } from '../sceneResourcePipeline.js';
+import { useRunningGame } from '../runningGames.js';
 import { SelectedPathScope } from '../contexts/SelectionContext.js';
 import { liveNodePathOf } from '../../scene/nodePathWalk.js';
 import { whenNodeLoads } from '../../scene/whenNodeLoads.js';
@@ -53,6 +54,7 @@ export function RenderThreadCanvas({
   useEffect(() => thread?.showScene(scene), [thread, scene]);
   useSelectionFrom(thread, scene, onSelect);
   useFollowedSceneFiles(scene);
+  useRunningGame(mode === 'in-game' ? scene : null);
   const transport = useOuterAnimationTransport();
   useEffect(() => thread?.showTransport(transport), [thread, transport]);
   const built = useMemo<WorkerViewOptions>(

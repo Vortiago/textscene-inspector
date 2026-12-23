@@ -1,8 +1,3 @@
-/**
- * A scroll bar is a Control its owner builds (`scroll_container.cpp:917-924`), so it is a canvas item
- * of its own and draws with no material, whatever material the owner carries
- * (`renderer_canvas_cull.cpp:319-324`). An ADD CanvasItemMaterial draws through three.js custom blending.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -80,6 +75,45 @@ layout_mode = 2
     const blendings = blendingsBelow(root, SCROLL_CONTAINER_V_SCROLL_NAME);
     expect(blendings.length).toBeGreaterThan(0);
     expect(new Set(blendings)).toEqual(new Set([THREE.NormalBlending]));
+  });
+});
+
+describe('the material of a scroll hint', () => {
+  /** The blending of every textured mesh of the scene: its hints, for a scene with no other texture. */
+  function hintBlendings(root: THREE.Object3D): THREE.Blending[] {
+    const blendings: THREE.Blending[] = [];
+    root.traverse((o) => {
+      const material = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
+      if (material?.map) blendings.push(material.blending);
+    });
+    return blendings;
+  }
+
+  it("draws a ScrollContainer's hint, a TextureRect, with no material (scroll_container.cpp:905-915)", async () => {
+    const root = await drawn(`[node name="Scroll" type="ScrollContainer"]
+material = SubResource("add")
+offset_right = 100.0
+offset_bottom = 100.0
+scroll_hint_mode = 1
+
+[node name="Big" type="Control" parent="."]
+custom_minimum_size = Vector2(50, 400)
+layout_mode = 2
+`);
+    expect(hintBlendings(root)).toEqual([THREE.NormalBlending]);
+  });
+
+  it("draws an ItemList's hint, its own pixels, with the list's material (item_list.cpp:1718)", async () => {
+    // A row without text is only its 4 px v_separation, and a text run would carry a texture too.
+    const rowCount = 40;
+    const root = await drawn(`[node name="List" type="ItemList"]
+material = SubResource("add")
+offset_right = 100.0
+offset_bottom = 100.0
+scroll_hint_mode = 1
+item_count = ${rowCount}
+`);
+    expect(hintBlendings(root)).toEqual([THREE.CustomBlending]);
   });
 });
 

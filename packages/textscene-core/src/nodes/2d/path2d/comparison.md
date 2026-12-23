@@ -3,7 +3,6 @@ type: Path2D
 category: 2D
 status: done
 fixture: unit-path2d.tscn
-image: unit-path2d
 visual: false
 renders_as: nothing at runtime, a curve gizmo for every node
 ---

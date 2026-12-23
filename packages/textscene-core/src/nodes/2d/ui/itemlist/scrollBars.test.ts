@@ -26,6 +26,7 @@ function scrollBars(overrides: Partial<Parameters<typeof itemListScrollBars>[0]>
     boxes: BOXES,
     bars: scrollBarThicknesses(BOXES),
     scrollHintMode: ItemListScrollHintMode.SCROLL_HINT_MODE_DISABLED,
+    scrollHintHeight: 24,
     ...overrides,
   });
 }
@@ -95,6 +96,11 @@ describe('itemListScrollBars: bottom scroll hint', () => {
       flipH: false,
       flipV: true,
     });
+  });
+
+  it('is as high as the icon of the theme (item_list.cpp:1713,1718)', () => {
+    const themed = { vertical: OVERFLOWING_ROWS, scrollHintMode: both, scrollHintHeight: 40 };
+    expect(scrollBars(themed).bottomHint?.rect).toEqual({ x: 0, y: 40, w: 120, h: 40 });
   });
 
   it('draws for BOTTOM too, and not for TOP or DISABLED (the top hint needs a scroll value above 1)', () => {

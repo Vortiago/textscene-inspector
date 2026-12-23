@@ -7,10 +7,15 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { importClosure } from '../../importClosure.mjs';
 import { newestMtime } from '../../newestMtime.mjs';
+import { bundledPackageDirs } from '../../workspace.mjs';
 import { REPO_ROOT, WEB_DIST_INDEX } from './paths.mjs';
 
 const SKIP_BUILD_VALUES = new Set(['1', 'true', 'yes']);
+
+/** The package whose build writes `dist/`. */
+const WEB_PACKAGE = '@textscene/web-previewer';
 
 /** Set by the first build in this process: only that build can see new source. */
 let isBuiltThisRun = false;
@@ -32,26 +37,25 @@ const isCorpusInput = (name) => !name.endsWith('.md');
 const notTesting = (name) => name !== 'testing';
 
 /** Every tree whose edits must reach `dist/`, with what counts as an input. */
-const BUNDLED_TREES = [
-  // The app bundles workspace dependencies from `dist/`, so an edit needs their build and the app's.
-  { dir: 'packages/textscene-core/src', keep: isBundled, enterDir: notTesting },
-  { dir: 'packages/textscene-previewer/src', keep: isBundled, enterDir: notTesting },
-  { dir: 'packages/textscene-utils/src', keep: isBundled, enterDir: notTesting },
-  { dir: 'apps/textscene-web/src', keep: isBundled, enterDir: notTesting },
+const bundledTrees = () => [
+  ...bundledPackageDirs(WEB_PACKAGE).map((dir) => ({
+    dir: `${dir}/src`,
+    keep: isBundled,
+    enterDir: notTesting,
+  })),
   // `copy-fixtures` stages `scenes/` into `public/fixtures/` at `prebuild`. After an unbuilt edit
   // the deep link still resolves, so the old scene passes and `--update` commits it. `public/` is
   // not walked: its mtimes are stage times, which `predev` moves. `scenes/games/` is deploy-only.
   { dir: 'scenes', keep: isCorpusInput, enterDir: (name) => name !== 'games' },
 ];
 
-/**
- * Single-file inputs: vite's entry document, the build config, and the script that decides which
- * of `scenes/` reaches `public/`.
- */
-const BUNDLED_FILES = [
+/** What the build starts from outside `src/`, the two `prebuild` scripts that write its inputs included. */
+const BUILD_ENTRIES = [
   'apps/textscene-web/index.html',
+  'apps/textscene-web/styles.css',
   'apps/textscene-web/vite.config.ts',
   'apps/textscene-web/scripts/copy-fixtures.js',
+  'scripts/generate-fixtures.js',
 ];
 
 /** Refuses the capture, naming the input the bundle predates. */
@@ -76,7 +80,7 @@ export function assertWebBuildFresh() {
     process.exit(1);
   }
   const builtAt = statSync(WEB_DIST_INDEX).mtimeMs;
-  for (const { dir, keep, enterDir } of BUNDLED_TREES) {
+  for (const { dir, keep, enterDir } of bundledTrees()) {
     const { at, file, failed } = newestMtime(join(REPO_ROOT, dir), keep, enterDir);
     // An incomplete walk reports a low mtime, so `at > builtAt` would read fresh over a directory
     // it never saw.
@@ -86,12 +90,13 @@ export function assertWebBuildFresh() {
     }
     if (at > builtAt) refuseStale(file);
   }
-  for (const rel of BUNDLED_FILES) {
-    const file = join(REPO_ROOT, rel);
-    if (!existsSync(file)) {
-      console.error(`[preview] ${rel} is missing; freshness is unproven`);
-      process.exit(1);
-    }
+  const missing = BUILD_ENTRIES.find((entry) => !existsSync(join(REPO_ROOT, entry)));
+  if (missing) {
+    console.error(`[preview] ${missing} is missing; freshness is unproven`);
+    process.exit(1);
+  }
+  for (const path of importClosure(BUILD_ENTRIES)) {
+    const file = join(REPO_ROOT, path);
     if (statSync(file).mtimeMs > builtAt) refuseStale(file);
   }
 }

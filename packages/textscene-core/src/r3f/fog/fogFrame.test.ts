@@ -11,7 +11,7 @@ import { fogUniforms } from './fogUniforms';
 const renderer = {} as THREE.WebGLRenderer;
 
 function volumePass(): VolumetricFogPass {
-  return { prepare: vi.fn(() => true) } as unknown as VolumetricFogPass;
+  return { prepare: vi.fn(() => 16) } as unknown as VolumetricFogPass;
 }
 
 function settings(properties: Record<string, string>): FogSettings {
@@ -113,7 +113,7 @@ describe('prepareFog', () => {
     expect(fogUniforms.sunSkyColors[0]).toBeCloseTo(exposedIntensity, 5);
   });
 
-  it('prepares the volume only for a volumetric fog, and answers whether it settles', () => {
+  it('prepares the volume only for a volumetric fog, and answers the frames that still redraw it', () => {
     const depthOnly = volumePass();
     expect(
       prepareFog(
@@ -124,7 +124,7 @@ describe('prepareFog', () => {
         depthOnly,
         NO_OBJECTS
       )
-    ).toBe(false);
+    ).toBe(0);
     const volumetric = volumePass();
     expect(
       prepareFog(
@@ -135,7 +135,7 @@ describe('prepareFog', () => {
         volumetric,
         NO_OBJECTS
       )
-    ).toBe(true);
+    ).toBe(16);
 
     expect(depthOnly.prepare).not.toHaveBeenCalled();
     expect(volumetric.prepare).toHaveBeenCalledOnce();

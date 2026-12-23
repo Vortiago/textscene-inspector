@@ -39,13 +39,19 @@ describe('decodeStyleBox', () => {
     expect(decodeStyleBox('StyleBoxLine', {})).toBeNull();
   });
 
-  it('reads a StyleBoxEmpty as drawing nothing, its unset content margins as 0 (edge case)', () => {
-    const box = decodeStyleBox('StyleBoxEmpty', { expand_margin_top: '2' });
+  it('reads a StyleBoxEmpty as its own kind that draws nothing, its unset content margins as 0', () => {
+    const box = decodeStyleBox('StyleBoxEmpty', { content_margin_top: '2' });
 
     expect(box).toMatchObject({
+      styleBoxKind: 'empty',
       drawCenter: false,
-      contentMargin: { left: 0, top: 0, right: 0, bottom: 0 },
-      expandMargin: { left: 0, top: 2, right: 0, bottom: 0 },
+      contentMargin: { left: 0, top: 2, right: 0, bottom: 0 },
     });
+  });
+
+  it('gives a StyleBoxEmpty no expand margin, which only a flat or texture box has (style_box.cpp:130-133)', () => {
+    const box = decodeStyleBox('StyleBoxEmpty', { expand_margin_top: '2' });
+
+    expect(box?.expandMargin).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
   });
 });

@@ -21,7 +21,7 @@ describe('createRemoteViewStatus', () => {
     const status = remote();
     const view = status.viewReplaced();
     status.commandSent();
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     expect(status.source.status().settled).toEqual(FACTS);
   });
 
@@ -30,7 +30,7 @@ describe('createRemoteViewStatus', () => {
     const view = status.viewReplaced();
     status.commandSent();
     status.commandSent();
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     expect(status.source.status().settled).toBeNull();
   });
 
@@ -38,7 +38,7 @@ describe('createRemoteViewStatus', () => {
     const status = remote();
     const old = status.viewReplaced();
     status.viewReplaced();
-    status.reported({ view: old, commands: 0, status: settledStatus });
+    status.reported({ view: old, commands: 0, status: settledStatus, isConverging: false });
     expect(status.source.status()).toBe(EMPTY_VIEW_STATUS);
   });
 
@@ -47,8 +47,8 @@ describe('createRemoteViewStatus', () => {
     const view = status.viewReplaced();
     status.commandSent();
     const settled = status.source.whenSettled();
-    status.reported({ view, commands: 0, status: settledStatus });
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     await expect(settled).resolves.toEqual(FACTS);
   });
 
@@ -58,17 +58,17 @@ describe('createRemoteViewStatus', () => {
     const [old, shown] = [liveScene(), liveScene()];
     status.commandSent();
     status.sceneShown(old);
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     let isSettled = false;
     const settled = status.source.whenSettled(undefined, () => shown).then(() => (isSettled = true));
 
     status.commandSent();
     status.sceneShown(shown);
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     await Promise.resolve();
     expect(isSettled).toBe(false);
 
-    status.reported({ view, commands: 2, status: settledStatus });
+    status.reported({ view, commands: 2, status: settledStatus, isConverging: false });
     await settled;
   });
 
@@ -91,14 +91,14 @@ describe('createRemoteViewStatus', () => {
   it('captures through the worker once the view settles', async () => {
     const status = remote();
     const view = status.viewReplaced();
-    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
     await expect(status.source.captureImage()).resolves.toBe(IMAGE);
   });
 
   it('stays settled while only the view moves, as the scene has nothing left to load', () => {
     const status = remote();
     const view = status.viewReplaced();
-    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
     status.viewChangeSent();
     expect(status.source.status().settled).toEqual(FACTS);
   });
@@ -106,17 +106,25 @@ describe('createRemoteViewStatus', () => {
   it('counts a moved view undrawn until the worker reports it', () => {
     const status = remote();
     const view = status.viewReplaced();
-    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
     status.viewChangeSent();
-    expect(status.isDrawn()).toBe(false);
-    status.reported({ view, commands: 1, status: settledStatus });
-    expect(status.isDrawn()).toBe(true);
+    expect(status.isPictureFinal()).toBe(false);
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
+    expect(status.isPictureFinal()).toBe(true);
+  });
+
+  it('counts no picture final while the worker converges, though the view is settled', () => {
+    const status = remote();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: true });
+    expect(status.source.status().settled).toEqual(FACTS);
+    expect(status.isPictureFinal()).toBe(false);
   });
 
   it('refuses a capture of a moved view the worker has not drawn', async () => {
     const status = remote();
     const view = status.viewReplaced();
-    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
     status.viewChangeSent();
     await expect(status.source.captureImage()).rejects.toThrow('the render worker has not drawn');
   });
@@ -126,8 +134,8 @@ describe('createRemoteViewStatus', () => {
     const view = status.viewReplaced();
     status.viewChangeSent();
     const settled = status.source.whenSettled();
-    status.reported({ view, commands: 0, status: settledStatus });
-    status.reported({ view, commands: 1, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
+    status.reported({ view, commands: 1, status: settledStatus, isConverging: false });
     await expect(settled).resolves.toEqual(FACTS);
   });
 
@@ -136,7 +144,7 @@ describe('createRemoteViewStatus', () => {
     const view = status.viewReplaced();
     let heard = 0;
     status.source.subscribe(() => heard++);
-    status.reported({ view, commands: 0, status: settledStatus });
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
     expect(heard).toBe(1);
   });
 });

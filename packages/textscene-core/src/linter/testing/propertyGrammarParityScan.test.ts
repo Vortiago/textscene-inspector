@@ -143,6 +143,14 @@ describe('scrapeParserReads', () => {
     expect([...scrapeParserReads(parser)].sort()).toEqual(['a', 'item_count']);
   });
 
+  it('reads the count key of a family whose elements the parser counts', () => {
+    const parser = seed({
+      'slice/parser.ts':
+        'export const parse = (properties) => countedElements(properties, ITEM_LIST_ITEMS).length;',
+    });
+    expect([...scrapeParserReads(parser)]).toEqual(['item_count']);
+  });
+
   it('terminates on an import cycle', () => {
     const parser = seed({
       'slice/parser.ts':

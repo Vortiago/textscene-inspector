@@ -71,7 +71,7 @@ const settingLeafValidator = familyValidator(ITERATE_IK_3D_SETTINGS, {
  */
 const JOINT_KEY = familyKeyRegex(ITERATE_IK_3D_SETTINGS, '/joints/#/(.+)$');
 /** `prop = get_slicec('/', 4)` (:45), and `limitation` reads `opt` below itself (:51). */
-const resolveJointLeaf = declaredLeafResolver(Object.keys(JOINT_LEAVES));
+export const resolveIterateJointLeaf = declaredLeafResolver(Object.keys(JOINT_LEAVES));
 /** `what = get_slicec('/', 2)` (:38). */
 const { resolveLeaf: resolveIterateSettingLeaf, ownsKey } = chainIkSubclassSettings(SETTING_LEAVES);
 export { resolveIterateSettingLeaf };
@@ -85,7 +85,7 @@ export { resolveIterateSettingLeaf };
 const settingsValidator = accepts((key, value, line) => {
   const joint = JOINT_KEY.exec(key);
   if (joint) {
-    const leafName = resolveJointLeaf(joint[2]!);
+    const leafName = resolveIterateJointLeaf(joint[2]!);
     if (leafName !== null) {
       // The joint index is deliberately unchecked: each leaf's ERR_FAIL_INDEX
       // sits in its own setter, so there is no single line to cite, and the

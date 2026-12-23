@@ -5,7 +5,7 @@
  */
 
 import { unquoteString } from '../../../parser/utils';
-import { boolOr, enumOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
+import { boolOr, enumOr, flagsOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { clamp } from '../../../godot/math/math';
 import { storedReal, storedVector2 } from '../../../godot/math/real';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
@@ -36,12 +36,10 @@ export function decodeTextMesh(properties: Record<string, string>): TextMeshProp
     isUppercase: boolOr(properties.uppercase, false, 'TextMesh uppercase'),
     lineSpacing: storedReal(floatOr(properties.line_spacing, 0, 'TextMesh line_spacing')),
     autowrapMode: intOr(properties.autowrap_mode, AutowrapMode.AUTOWRAP_OFF, 'TextMesh autowrap_mode'),
-    // A BitField, which Godot reads as 64 bits.
-    justificationFlags: intOr(
+    justificationFlags: flagsOr(
       properties.justification_flags,
       DEFAULT_JUSTIFICATION_FLAGS,
-      'TextMesh justification_flags',
-      'int64'
+      'TextMesh justification_flags'
     ),
     depth: storedReal(Math.max(floatOr(properties.depth, 0.05, 'TextMesh depth'), 0)),
     width: storedReal(floatOr(properties.width, 500, 'TextMesh width')),

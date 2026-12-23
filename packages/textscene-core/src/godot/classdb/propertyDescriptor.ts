@@ -1,13 +1,7 @@
-import type { IntWidth } from '../variant/intWidth.js';
 import { findInClassChain } from './classBaseTypes.js';
 import { findClassProperty, isUncatalogued, type ClassProperty } from './classProperty.js';
 import { CLASSDB_CAPTURE_VERSION } from './classProperties.generated.js';
-
-export interface SetterEnd {
-  readonly at: number;
-  /** `<=`, not `<`: the endpoint is refused too. */
-  readonly exclusive?: boolean;
-}
+import type { SetterEnd } from './setterEnd.js';
 
 /** No end: the setter refuses at the hint's ends. An end: its own limit, and the hint keeps warning. */
 export interface SetterFact {
@@ -19,7 +13,6 @@ export interface SetterFact {
 /** Only what ClassDB cannot report. */
 export interface PropertyFacts {
   readonly setter?: SetterFact;
-  readonly width?: IntWidth;
   readonly message?: string;
   /** `KEEP_WIDTH`, where the capture holds only `Keep Width`. */
   readonly labels?: Readonly<Record<number, string>>;

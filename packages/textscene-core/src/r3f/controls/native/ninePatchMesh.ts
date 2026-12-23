@@ -31,7 +31,8 @@ float patchAxis(float pixel, vec4 axis, float mode, inout int center) {
   center++;
   float lengthPx = drawSize - beginMargin - endMargin;
   float period = size - beginMargin - endMargin;
-  if (period <= 0.0) return clamp(beginMargin * pixelSize, 0.0, 1.0);
+  // GLSL leaves mod(x, 0) undefined.
+  if (period == 0.0) return beginMargin * pixelSize;
   if (mode == ${AxisStretchMode.TILE}.0) return (beginMargin + mod(pixel - beginMargin, period)) * pixelSize;
   float ratio = (pixel - beginMargin) / lengthPx;
   if (mode == ${AxisStretchMode.TILE_FIT}.0) {

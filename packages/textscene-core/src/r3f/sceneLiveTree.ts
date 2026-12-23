@@ -14,7 +14,7 @@ import {
 } from '../parser/projectSettingsParser.js';
 import type { SceneScope, TscnScene } from '../parser/types.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
-import { readProjectSettings } from '../resources/projectSettingsFile.js';
+import type { LoadedSettingsFile } from '../resources/projectSettingsFile.js';
 import { memoisedImport } from '../resources/memoisedImport.js';
 import {
   sceneFailingReads,
@@ -22,8 +22,13 @@ import {
   type FailingReads,
   type FileRead,
 } from '../resources/loadFailure/fileReads.js';
-import { createSceneFileWalk, type WalkInput } from '../resources/sceneFiles/sceneFileWalk.js';
+import {
+  createSceneFileWalk,
+  type WalkInput,
+  type WalkStart,
+} from '../resources/sceneFiles/sceneFileWalk.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
+import { literalPathOf } from '../resources/SubResourceResolver.js';
 import type { GlbPart } from '../scene/nodeHandle.js';
 import type { Scene } from '../scene/openScene.js';
 import {
@@ -36,6 +41,7 @@ import {
 } from '../scene/sceneRuntime.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { scopeOf } from '../resources/liveNode.js';
+import { declaredResourcePath } from '../resources/subResourcePath.js';
 import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { ContainerWrite } from '../core/childVisibility.js';
@@ -57,16 +63,15 @@ import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
 import { liveFilesOf } from './liveFiles.js';
 import { placedPropertiesOf } from './placedProperty.js';
+import { followSceneSettings, type SceneSettings } from './sceneSettings.js';
 
 const loadDefaults = memoisedImport(() => import('./instanceUniforms/declaredDefault.js'));
 
-/** The resource an id of a node's own texts names, in the scene file the node's scope reads. */
+/** The resource an id of a node's own texts names, at its path in the file that wrote it (ADR-0051). */
 function resourceInScope(scope: SceneScope, rootScenePath: string) {
   return (kind: 'ExtResource' | 'SubResource', id: string): ResourceReference | null => {
-    if (kind === 'SubResource')
-      return { path: `${scope.instancedScenePaths?.at(-1) ?? rootScenePath}::${id}` };
-    const ext = scope.externalResources.find((resource) => resource.id === id);
-    return ext ? { path: ext.path } : null;
+    const path = declaredResourcePath(kind, id, scope, rootScenePath);
+    return path === null ? null : { path };
   };
 }
 
@@ -246,7 +251,7 @@ function rootSceneOf(
   scene: Scene,
   graph: SceneGraph,
   loader: ResourceLoader,
-  settings: ProjectRead
+  settings: ProjectSettings | null
 ): RootScene {
   const editablePaths = graph.scenes.get(graph.rootScene)?.editableInstances ?? NO_EDITABLE_PATHS;
   return {
@@ -254,8 +259,8 @@ function rootSceneOf(
     scenePath: scene.rootScenePath,
     editablePaths,
     loader,
-    method: projectRenderingMethod(settings ?? null),
-    settings: settings ?? null,
+    method: projectRenderingMethod(settings),
+    settings,
   };
 }
 
@@ -276,8 +281,33 @@ function projectReads(settings: ProjectSettings | null): FileRead[] {
   return named.flatMap(([path, type]) => (path?.startsWith('res://') ? [{ path, type }] : []));
 }
 
-/** Undefined while the engine reads the project settings, null where the project has none. */
-type ProjectRead = ProjectSettings | null | undefined;
+const settingsFileRead = (path: string): FileRead => ({ path, type: 'ProjectSettings' });
+
+/** The files the settings name, under each settings file that names them. */
+function settingsStarts({ settings, gameFiles }: SceneSettings): WalkStart[] {
+  const reads = projectReads(settings);
+  if (!gameFiles) return [{ owner: PROJECT_FILE_PATH, reads }];
+  const gameReads = [...reads, ...gameFiles.map(({ path }) => settingsFileRead(path))];
+  return gameFiles.map((file) => ({
+    owner: file.path,
+    // eslint-disable-next-line work/no-nested-scan -- three settings files at most, and six reads
+    reads: gameReads.filter(({ path }) => namesFile(file, path)),
+  }));
+}
+
+function namesFile({ writes }: LoadedSettingsFile, path: string): boolean {
+  return writes.some(
+    ([, value]) => value !== null && (value.trim() === path || literalPathOf(value) === path)
+  );
+}
+
+/** What the engine reads of the project for every scene. Built once: a drag asks for it on each frame. */
+const projectStartsOf = perObject((read: SceneSettings): readonly WalkStart[] => {
+  if (read.settings === null && !read.isReading) return [];
+  const settingsFiles = read.gameFiles?.map(({ path }) => path) ?? [PROJECT_FILE_PATH];
+  const engine = { owner: null, reads: settingsFiles.map(settingsFileRead), isReading: read.isReading };
+  return [engine, ...settingsStarts(read)];
+});
 
 /** The root's failing reads, judged on its text: the same while the text stays, however the nodes move. */
 type FailingOf = (root: ParsedScene) => FailingReads;
@@ -298,16 +328,9 @@ function rootInput(root: ParsedScene | undefined, failingOf: FailingOf): WalkInp
   };
 }
 
-function walkInput(graph: SceneGraph | null, settings: ProjectRead, failingOf: FailingOf): WalkInput {
+function walkInput(graph: SceneGraph | null, read: SceneSettings, failingOf: FailingOf): WalkInput {
   const { starts: scene, failing } = rootInput(graph?.scenes.get(graph.rootScene), failingOf);
-  if (settings === null) return { starts: scene, failing };
-  const engine = {
-    owner: null,
-    reads: [{ path: PROJECT_FILE_PATH, type: 'ProjectSettings' }],
-    isReading: settings === undefined,
-  };
-  const project = { owner: PROJECT_FILE_PATH, reads: projectReads(settings ?? null) };
-  return { starts: [...scene, engine, project], failing };
+  return { starts: [...scene, ...projectStartsOf(read)], failing };
 }
 
 /** One entry: a write keeps the root's `fileValues`, so a drag judges the text once. */
@@ -335,25 +358,23 @@ function sceneRuntimeOf(scene: Scene): SceneRuntime {
   };
   const fileWalk = createSceneFileWalk(loader, notifyFiles);
   const failingOf = lastFailingReads();
-  let settings: ProjectRead;
+  const bus = loader.fileEventBus;
+  let read: SceneSettings = { settings: null, gameFiles: null, isReading: bus !== null };
   /** Written only by `files`. A write moves the graph on each drag frame, so equal reads keep the input. */
-  let walked: { graph: SceneGraph | null; settings: ProjectRead; key: string; input: WalkInput } | null =
-    null;
+  let walked: { graph: SceneGraph | null; read: SceneSettings; key: string; input: WalkInput } | null = null;
   let project: ProjectTreeSettings = projectTreeSettings(null);
   let contentScaleSize = projectViewportSize(null);
-  const readProject = async () => {
-    const bus = loader.fileEventBus;
-    settings = bus ? await readProjectSettings(bus) : null;
-    project = projectTreeSettings(settings ?? null);
-    contentScaleSize = projectViewportSize(settings ?? null);
-    notify();
+  const land = (landed: SceneSettings) => {
+    const isChanged = landed.settings !== read.settings;
+    read = landed;
+    if (isChanged) {
+      project = projectTreeSettings(landed.settings);
+      contentScaleSize = projectViewportSize(landed.settings);
+      notify();
+    }
     notifyFiles();
   };
-  const onInvalidated = (path: string) => {
-    if (path === PROJECT_FILE_PATH) void readProject();
-  };
-  void readProject();
-  loader.fileEventBus?.on('invalidated', onInvalidated);
+  const stopSettings = bus && followSceneSettings(scene, bus, land);
   const stopTicks = subscribeToLoadTicks(loader, notify);
   return {
     tree(graph: SceneGraph) {
@@ -362,7 +383,7 @@ function sceneRuntimeOf(scene: Scene): SceneRuntime {
         ? sceneTreeOf(
             liveTreeOf(shared.roots, shared.ctx),
             loader,
-            rootSceneOf(scene, graph, loader, settings),
+            rootSceneOf(scene, graph, loader, read.settings),
             contentScaleSize
           )
         : { ...NO_TREE, contentScaleSize };
@@ -372,10 +393,10 @@ function sceneRuntimeOf(scene: Scene): SceneRuntime {
       return () => listeners.delete(listener);
     },
     files(graph) {
-      if (walked?.graph !== graph || walked.settings !== settings) {
-        const next = walkInput(graph, settings, failingOf);
+      if (walked?.graph !== graph || walked.read !== read) {
+        const next = walkInput(graph, read, failingOf);
         const key = JSON.stringify(next);
-        walked = { graph, settings, key, input: key === walked?.key ? walked.input : next };
+        walked = { graph, read, key, input: key === walked?.key ? walked.input : next };
       }
       return fileWalk.files(walked.input);
     },
@@ -390,7 +411,7 @@ function sceneRuntimeOf(scene: Scene): SceneRuntime {
       fileListeners.clear();
       listeners.clear();
       stopTicks();
-      loader.fileEventBus?.off('invalidated', onInvalidated);
+      stopSettings?.();
     },
   };
 }

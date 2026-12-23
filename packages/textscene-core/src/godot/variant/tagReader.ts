@@ -20,28 +20,33 @@ export function keptField(fields: readonly TagField[], key: string): TagField | 
   return undefined;
 }
 
-/** A tag that reads: its name, its fields in order, the offset just past its `]`, and Godot's line there. */
-export interface ReadTag {
-  readonly name: string;
+/** A tag's fields in order, and the one whose value it stops in, which ends at the refused token. */
+export interface TagFields {
   readonly fields: readonly TagField[];
+  readonly unfinished?: TagField | undefined;
+}
+
+/** A tag that reads: its name, its fields, the offset just past its `]`, and Godot's line there. */
+export interface ReadTag extends TagFields {
+  readonly name: string;
   readonly end: number;
   readonly endLine: number;
 }
 
 /** A tag that stops: Godot's message, code and line, what it read, and the offset of its last token. */
-export interface RefusedTag {
+export interface RefusedTag extends TagFields {
   readonly name: string | undefined;
   readonly error: string;
   readonly code: ParseErrorCode;
   readonly line: number;
-  readonly fields: readonly TagField[];
   readonly stop: number;
 }
 
-/** The name and fields read so far, kept so a refusal can report them. */
+/** What `parse_tag` has read so far, kept so a refusal can report it. */
 interface TagDraft {
   name?: string;
   fields: TagField[];
+  unfinished?: TagField | undefined;
 }
 
 /** The resource parser of each tag after the header: an id reads as `ext_func` reads it. */
@@ -71,13 +76,15 @@ export function readTag(
     return { name: tag.name!, fields: tag.fields, end: tokens.offset, endLine: tokens.line };
   } catch (error) {
     const { message, code } = refusalOf(error);
+    const stop = tokens.tokenStart.offset;
     return {
       name: tag.name,
       error: message,
       code,
       line: tokens.line,
       fields: tag.fields,
-      stop: tokens.tokenStart.offset,
+      unfinished: tag.unfinished && { ...tag.unfinished, end: stop },
+      stop,
     };
   }
 }
@@ -104,14 +111,18 @@ function readBody(tokens: Tokens, values: ValueReader, tag: TagDraft): void {
       continue;
     }
     if (tokens.next().kind !== 'equal') throw new ParseError("Expected '=' after identifier");
-    tag.fields.push(field(tokens, values, token.text));
+    readField(tokens, values, tag, token.text);
   }
 }
 
 /** One field's value, read from the token after its `=`. */
-function field(tokens: Tokens, values: ValueReader, key: string): TagField {
+function readField(tokens: Tokens, values: ValueReader, tag: TagDraft, key: string): void {
   const valueToken = tokens.next();
   const { offset: start, line } = tokens.tokenStart;
+  const field = { key, start, end: start, line };
+  tag.unfinished = field;
   values.value(valueToken);
-  return { key, start, end: tokens.offset, line };
+  field.end = tokens.offset;
+  tag.fields.push(field);
+  tag.unfinished = undefined;
 }

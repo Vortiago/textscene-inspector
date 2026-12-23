@@ -47,6 +47,34 @@ horizontal_alignment = 1
     expect((title?.properties as Record<string, unknown> | undefined)?.text).toBe('Field Notes\nVolume Two');
   });
 
+  // `variant_parser.cpp:279`
+  it.each([
+    ['the first line', 'text = "dog  \n  I"', 'dog  \n  I'],
+    ['the first line after an escaped quote', 'text = "\\"dog\\" \t\nI"', '"dog" \t\nI'],
+    ['the first line after a `;`', 'text = "a ;b  \nI"', 'a ;b  \nI'],
+    ['a later line', 'text = "dog\nI \t\nx"', 'dog\nI \t\nx'],
+    ['a string below its key', 'text =\n"dog  \nI"', 'dog  \nI'],
+  ])('keeps the spaces at the end of %s', (_name, property, text) => {
+    const scene = new TscnParser().parse(
+      `[gd_scene format=3]\n\n[node name="Title" type="Label"]\n${property}\n`
+    );
+    expect(find(scene.nodes, 'Title')?.properties).toMatchObject({ text });
+  });
+
+  it('keeps the spaces at the end of the first line of a value with a quoted key', () => {
+    const scene = new TscnParser().parse(
+      '[gd_scene format=3]\n\n[node name="Title" type="Label"]\n"te\\u0078t" = "dog  \nI"\n'
+    );
+    expect(scene.nodes[0]?.properties).toMatchObject({ text: 'dog  \nI' });
+  });
+
+  it('drops the spaces after the closing quote', () => {
+    const scene = new TscnParser().parse(
+      '[gd_scene format=3]\n\n[node name="Title" type="Label"]\ntext = "dog "  \n'
+    );
+    expect(scene.nodes[0]?.rawProperties?.text).toBe('"dog "');
+  });
+
   it('decodes escape sequences in single-line strings (\\n → newline)', () => {
     const scene = new TscnParser().parse(
       `[gd_scene format=3]\n\n[node name="B" type="Button"]\ntext = "OK\\nCancel"\n`

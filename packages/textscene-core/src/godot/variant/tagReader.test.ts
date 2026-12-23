@@ -34,6 +34,20 @@ describe('readTag', () => {
     });
   });
 
+  it('gives the field a refusal stops in, from its value to the refused token', () => {
+    const text = '[node name="A"\nx=[1, invalid]]';
+    const tag = readTag(text, 0, 4, SECTION_READING);
+
+    expect(tag).toMatchObject({
+      fields: [{ key: 'name' }],
+      unfinished: { key: 'x', start: text.indexOf('[1'), end: text.indexOf('invalid'), line: 5 },
+    });
+  });
+
+  it('gives no unfinished field where a refusal falls between two fields', () => {
+    expect(readTag('[node name="A" 5]', 0, 1, SECTION_READING)).toMatchObject({ unfinished: undefined });
+  });
+
   it('gives a tag whose last number reads past the end of the text a corrupt file', () => {
     expect(readTag('[node x=1', 0, 1, SECTION_READING)).toMatchObject({
       error: "Unexpected EOF while parsing tag 'node'",

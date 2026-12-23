@@ -90,9 +90,10 @@ CPUParticles2D, MeshInstance2D, TileMapLayer or TileMap takes a normal map the s
 
 ## Canvas template
 
-With `?canvasItem=translated`, a lit item draws once through the canvas template's lit variant, as
-Godot does (`canvas.glsl:727-850`). Directional rows come first in `light_array`, and every lit item
-reads them. An item a shadow-casting DirectionalLight2D reaches stays on the classic draw.
+A lit item draws once through the canvas template's lit variant, as Godot does
+(`canvas.glsl:727-850`). Directional rows come first in `light_array`, and every lit item reads them.
+A shadowed DirectionalLight2D draws its occluders into Godot's shadow atlas, after the point lights
+(`renderer_viewport.cpp:439-645`).
 
 ## Linting
 

@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { findCanvas, settledFrame, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
@@ -8,8 +8,11 @@ import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { flipDisplayToggle } from './displayMenu.mjs';
 
 export const SHADER_TIME_FIXTURE = 'in-game/unit-in-game-shader-time.tscn';
+/** Its fog fills with `TIME`, so each frame that plays it draws the volumetric fog again. */
+const PLAYING_FOG_FIXTURE = 'unit-fog-shader-time-pulse.tscn';
 const PLAYER_PATH = 'Main/AnimationPlayer';
 const LABEL = `[shader time] ${SHADER_TIME_FIXTURE}`;
+const FOG_LABEL = `[shader time] ${PLAYING_FOG_FIXTURE}`;
 
 /** The fixture's colour at `TIME` 0: `vec4(0, 0.4, 1, 1)`. */
 export const TIME_ZERO_RGB = [0, 102, 255];
@@ -30,7 +33,7 @@ export async function runShaderTimeScenario(browser, baseUrl) {
     label: 'shader time',
   });
   try {
-    await settleCanvas(page, canvas);
+    await settledFrame(page, canvas);
     await playFromAnimationTab(page);
     const animationPlaying = await twoCentres(page);
     await flipDisplayToggle(page, 'Play shaders');
@@ -41,7 +44,24 @@ export async function runShaderTimeScenario(browser, baseUrl) {
     const reason = await viewStillOpening(page);
     if (reason) throw new Error(`${LABEL}: ${reason}`);
     const game = await twoCentres(page);
-    return { animationPlaying, shadersPlaying, shadersHeld, game, diagnostics };
+    const fog = await playFog(browser, baseUrl);
+    return { animationPlaying, shadersPlaying, shadersHeld, game, fog, diagnostics };
+  } finally {
+    await context.close();
+  }
+}
+
+/** `stillOpening`: why the view of a fog that never stops changing still counts as opening, or null. */
+async function playFog(browser, baseUrl) {
+  const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
+    fixture: PLAYING_FOG_FIXTURE,
+    label: 'shader time',
+  });
+  try {
+    await flipDisplayToggle(page, 'Play shaders');
+    const stillOpening = await viewStillOpening(page);
+    const [first, later] = await twoShots(page, FOG_LABEL);
+    return { stillOpening, isPlaying: !first.equals(later), diagnostics };
   } finally {
     await context.close();
   }
@@ -54,15 +74,17 @@ async function playFromAnimationTab(page) {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
 }
 
-/** The centre of two shots `SHOT_GAP_MS` apart. */
-async function twoCentres(page) {
+/** Two shots of the canvas, `SHOT_GAP_MS` apart. */
+async function twoShots(page, label) {
   const { canvas, reason } = await findCanvas(page);
-  if (reason) throw new Error(`${LABEL}: ${reason}`);
+  if (reason) throw new Error(`${label}: ${reason}`);
   const shooter = targetShooter(canvas);
-  const first = readCentre(await shooter.shoot());
+  const first = await shooter.shoot();
   await page.waitForTimeout(SHOT_GAP_MS);
-  return [first, readCentre(await shooter.shoot())];
+  return [first, await shooter.shoot()];
 }
+
+const twoCentres = async (page) => (await twoShots(page, LABEL)).map(readCentre);
 
 const isSame = (a, b) => a.every((channel, index) => channel === b[index]);
 
@@ -88,5 +110,12 @@ export function checkShaderTime(gate, result) {
     !isSame(gameFirst, gameLater),
     `${LABEL} expected TIME to run in the In-game view with Play shaders off, got ${gameFirst} twice`
   );
+  const { fog } = result;
+  gate.check(
+    fog.stillOpening === null,
+    `${FOG_LABEL} expected a playing fog to leave the canvas idle, got ${fog.stillOpening}`
+  );
+  gate.check(fog.isPlaying, `${FOG_LABEL} expected Play shaders to run TIME in a fog, got one picture twice`);
+  checkDiagnostics(gate, FOG_LABEL, fog.diagnostics);
   checkDiagnostics(gate, '[shader time]', result.diagnostics);
 }

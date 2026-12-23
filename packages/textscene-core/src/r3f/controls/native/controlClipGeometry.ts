@@ -23,12 +23,7 @@ export function withAdditionalClipPlanes(
   return own.length === 0 ? inherited : [...inherited, ...own];
 }
 
-/**
- * The 4 "keep inside" planes for a +Y-down `rect`, negating Y here (`rect.ts`).
- * `clippingPlanes` test the fragment's world position, so planes from a
- * node-local rect need the group's `matrixWorld`. Planes from the absolute
- * canvas rect are already world planes.
- */
+/** Clip planes test a world position, so the planes of a node-local rect need the group's `matrixWorld`. */
 export function localRectClipPlanes(rect: Rect2): THREE.Plane[] {
   const left = rect.x;
   const right = rect.x + rect.w;

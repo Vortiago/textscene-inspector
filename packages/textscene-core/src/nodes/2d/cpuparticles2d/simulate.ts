@@ -54,7 +54,7 @@ import {
 } from '../../shared/cpuparticles/process';
 import { frameSteps } from '../../shared/cpuparticles/frameSteps';
 import { noFrameSteps } from '../../shared/particleSteps/fixedSteps';
-import { orderScratch, sortRowsByKey, type OrderScratch } from '../../shared/gpuparticles/instanceOrder';
+import { orderOldestFirst } from '../../shared/cpuparticles/lifetimeOrder';
 import { colorAt, colorCount, vector2At, vector2Count } from '../../../resources/shapes/packedElements';
 import { degToRad, degToRadf, lerpf, multiplyColor, TAU } from '../../../godot/math/math.js';
 import { storedColor, storedReal as f, storedTransform2D, storedVector2 } from '../../../godot/math/real.js';
@@ -172,7 +172,7 @@ export function settleParticles(authored: ParticleSimInput): SettledParticles | 
     velocityXform: { ...emissionXform, tx: 0, ty: 0 },
     frameRemainder: 0,
     slots: Array.from({ length: pcount }, newSlot),
-    order: orderScratch(pcount),
+    order: [],
   };
 
   const emitter: SettledEmitter = {
@@ -257,7 +257,8 @@ interface SimState {
   frameRemainder: number;
   /** Every slot in draw order, which `particleSlots` writes again in place. */
   slots: RenderedParticle[];
-  order: OrderScratch;
+  /** The particle indices, oldest first, which `collectPose` writes again under LIFETIME. */
+  order: number[];
 }
 
 function newParticle(): Particle {
@@ -727,13 +728,9 @@ const scaleOfAge: Vector2 = { x: 1, y: 1 };
 function collectPose(state: SimState, props: CPUParticles2DProperties): readonly RenderedParticle[] {
   const { particles, slots, order } = state;
   const isByLifetime = props.draw_order === CPUParticles2DDrawOrder.LIFETIME;
-  // SortLifetime compares `time > time`, so oldest first: the key is the negated age.
-  if (isByLifetime) {
-    for (let index = 0; index < particles.length; index++) order.keys[index] = -particles[index]!.time;
-    sortRowsByKey(order, particles.length);
-  }
+  if (isByLifetime) orderOldestFirst(order, particles);
   for (let slot = 0; slot < particles.length; slot++) {
-    const index = isByLifetime ? order.rows[slot]! : slot;
+    const index = isByLifetime ? order[slot]! : slot;
     writeSlot(slots[slot]!, particles[index]!, index);
   }
   return slots;

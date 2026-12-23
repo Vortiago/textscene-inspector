@@ -8,6 +8,8 @@ export { TscnParser } from './parser/TscnParser';
 
 export { isBinaryResourceType } from './resources/resourceProviderUtils';
 
+export { overrideFilePaths, type SettingsFiles } from './resources/projectSettingsFile';
+
 export { parseTscnContent } from './r3f/index';
 
 export { ResourceLoader } from './resources/ResourceLoader';

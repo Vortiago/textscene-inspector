@@ -4,16 +4,27 @@
  * closes over per-render values and is rebuilt on every render.
  */
 
+import { overrideFilePaths, type SettingsFiles } from '@textscene/core';
 import { extResourcePathIn } from '@textscene/core/resources/resPath';
 import { fixtureFileToRes } from './corpusRoot';
 import { info, warn } from '@textscene/utils/logger';
-import { pickRootMostTscn, matchResourceFiles, extResourcePaths, type MatchResult } from './multiFileUpload';
+import {
+  extResourcePaths,
+  fileNamedAs,
+  matchResourceFiles,
+  pickRootMostTscn,
+  type MatchResult,
+} from './multiFileUpload';
 
 export interface FileIngestDeps {
   /** The corpus root of the scene on screen. */
   resourceRoot: string;
   /** The files the scene asked for and did not get, as the scene says now. */
   missingFiles: () => ReadonlySet<string>;
+  /** The active corpus's settings files. */
+  settingsFiles: SettingsFiles;
+  /** Changes with each scene that replaces the one on screen. */
+  sceneSerial: () => number;
   confirmDiscardEdits: () => boolean;
   tearDownIfCrossingCorpus: (nextRoot: string) => void;
   onTscnUpload: (file: File, text: string) => void;
@@ -22,17 +33,13 @@ export interface FileIngestDeps {
   clearUploadError: () => void;
 }
 
-/**
- * The Multi-file matching contract, for a drop and the file input alike. The .tscn
- * no other dropped .tscn references becomes the scene, the first on a tie or cycle.
- * Other files match its ExtResources and the shell's missing paths, each with its import
- * sidecar, and `project.godot`, so repeated drops bring a sub-scene's dependencies. With
- * no .tscn, files fill missing paths and `project.godot`.
- */
+/** The one **Multi-file matching** (GLOSSARY.md) of a drop and the file input. */
 export function createFileIngest(deps: FileIngestDeps): (files: readonly File[]) => Promise<void> {
   const {
     resourceRoot,
     missingFiles,
+    settingsFiles,
+    sceneSerial,
     confirmDiscardEdits,
     tearDownIfCrossingCorpus,
     onTscnUpload,
@@ -41,22 +48,48 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     clearUploadError,
   } = deps;
 
-  // Surfaces one matching round's diagnostics and wires every matched file
-  // into the resource pipeline.
-  function applyMatchResult({ matches, ambiguousMatches, unmatched }: MatchResult) {
+  function uploadMatches({ matches, ambiguousMatches }: MatchResult) {
     for (const { candidates, file } of ambiguousMatches) {
       warn(
         `[MultiFileUpload] Ambiguous basename match for "${file.name}": candidates are ${candidates.join(', ')}. Using first match.`
       );
     }
-    if (unmatched.length > 0) {
-      info(
-        `[MultiFileUpload] ${unmatched.length} dropped file(s) matched no res:// reference and were ignored.`
-      );
-    }
+    if (matches.length > 0) clearUploadError();
     for (const { path, file } of matches) {
       onResourceUpload(path, file);
     }
+  }
+
+  /** The settings can name a file that nothing else names. Null once another scene is on screen. */
+  async function matchOverrideFiles(batch: readonly File[], unnamed: File[]): Promise<MatchResult | null> {
+    const serial = sceneSerial();
+    const overridePaths = await overrideFilePaths(settingsOfBatch(batch, settingsFiles));
+    return serial === sceneSerial() ? matchResourceFiles(overridePaths, unnamed, new Set()) : null;
+  }
+
+  /** How many files matched, or null once another scene is on screen. */
+  async function uploadResources(
+    declaredPaths: readonly string[],
+    files: readonly File[],
+    missingPaths: ReadonlySet<string>
+  ): Promise<number | null> {
+    // Before the wait: a file that lands after it could be for a scene that is gone.
+    const named = matchResourceFiles(declaredPaths, files, missingPaths);
+    uploadMatches(named);
+    if (named.unmatched.length === 0) return named.matches.length;
+
+    const overrides = await matchOverrideFiles(files, named.unmatched);
+    if (!overrides) {
+      info(`[MultiFileUpload] The scene changed, so ${named.unmatched.length} dropped file(s) were ignored.`);
+      return null;
+    }
+    uploadMatches(overrides);
+    if (overrides.unmatched.length > 0) {
+      info(
+        `[MultiFileUpload] ${overrides.unmatched.length} dropped file(s) matched no res:// reference and were ignored.`
+      );
+    }
+    return named.matches.length + overrides.matches.length;
   }
 
   return async function handleFilesUpload(files: readonly File[]) {
@@ -82,13 +115,9 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
 
     if (tscnFiles.length === 0) {
       // With no .tscn, the drop can still fill missing res:// rows.
-      const result = matchResourceFiles([], files, missingPaths);
-      if (result.matches.length === 0) {
+      if ((await uploadResources([], files, missingPaths)) === 0) {
         reportUploadError('No .tscn file found among the dropped/selected files.');
-        return;
       }
-      clearUploadError();
-      applyMatchResult(result);
       return;
     }
 
@@ -120,7 +149,27 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
       const scenePath = fixtureFileToRes(picked.file.name, '');
       const declared = picked.extResourcePaths ?? extResourcePaths(picked.text);
       const paths = declared.map((path) => extResourcePathIn(scenePath, path));
-      applyMatchResult(matchResourceFiles(paths, others, replaceMissingPaths));
+      await uploadResources(paths, others, replaceMissingPaths);
     }
   };
+}
+
+/** The settings files of a batch, over the ones the corpus holds. */
+function settingsOfBatch(batch: readonly File[], held: SettingsFiles): SettingsFiles {
+  return {
+    async tryLoad(path, type) {
+      const file = fileNamedAs(path, batch);
+      return file ? settingsText(file) : held.tryLoad(path, type);
+    },
+  };
+}
+
+/** Null for a file the browser cannot read: a settings file is optional, and the other files still match. */
+async function settingsText(file: File): Promise<string | null> {
+  try {
+    return await file.text();
+  } catch (err) {
+    warn(`[MultiFileUpload] Could not read "${file.name}": ${String(err)}`);
+    return null;
+  }
 }

@@ -1,6 +1,7 @@
 /** The providers a SubViewport's offscreen pass runs under in a test, with the renderer captured. */
 import type { ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useThree, type RootState } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TscnParser } from '../../../parser/TscnParser';
 import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
@@ -151,6 +152,27 @@ export interface FrameControls {
   publishViewportRect(path: string, rect: ViewportRect): void;
   /** Mounts the nodes of `tscn` over the ones mounted, as an edit to the scene does. */
   replaceScene(tscn: string): Promise<void>;
+  /** Makes the next draw that `isFailing` picks throw, which ends its frame there. */
+  failDraw(isFailing: (draw: PassDraw) => boolean): void;
+}
+
+const FAILED_DRAW = 'context lost';
+
+/** Runs a frame whose draw throws. `advanceFrames` runs each subscriber in a promise no caller awaits. */
+function advanceFailingFrame(advance: RootState['advance']): void {
+  try {
+    advance(performance.now());
+  } catch (error) {
+    if (error instanceof Error && error.message === FAILED_DRAW) return;
+    throw error;
+  }
+  throw new Error('expected the frame to throw, got a whole frame');
+}
+
+/** Writes the frame driver of the root into `captured`. */
+function CaptureAdvance({ captured }: { captured: { current: RootState['advance'] | null } }) {
+  captured.current = useThree((state) => state.advance);
+  return null;
 }
 
 /**
@@ -168,6 +190,7 @@ export async function framesOf(
   const captured: { current: THREE.WebGLRenderer | null } = { current: null };
   const animated: { current: AnimatedValueRegistry | null } = { current: null };
   const rectPublisher: { current: RegisterViewportRect | null } = { current: null };
+  const advance: { current: RootState['advance'] | null } = { current: null };
   const parsedFirst = new TscnParser().parse(tscn);
   const sceneGraph = buildSceneGraph(tscnSceneToParsedScene('res://test.tscn', parsedFirst));
   const treeOf = (source: string) => {
@@ -176,6 +199,7 @@ export async function framesOf(
       <HierarchyProvider value={{ sceneGraph, panelId: 'test' }}>
         <AnimatedValueProvider>
           <CaptureAnimatedValues captured={animated} />
+          <CaptureAdvance captured={advance} />
           <ViewportRectProvider>
             <CaptureRectPublisher captured={rectPublisher} />
             <SceneStack workspace="2d" loader={fake.loader} scene={parsed} source={source}>
@@ -198,6 +222,7 @@ export async function framesOf(
     );
   };
   const renderer = await ReactThreeTestRenderer.create(treeOf(tscn));
+  let isFailing: ((draw: PassDraw) => boolean) | null = null;
   const controls: FrameControls = {
     get animated() {
       return animated.current!;
@@ -207,6 +232,7 @@ export async function framesOf(
       await ReactThreeTestRenderer.act(async () => renderer.update(treeOf(source)));
       await settleLoads();
     },
+    failDraw: (picks) => void (isFailing = picks),
   };
   await settleLoads();
   const perFrame: PassDraw[][] = [];
@@ -216,8 +242,8 @@ export async function framesOf(
     await withStubbedGl(
       captured.current!,
       {
-        onRender: (bound, scene, camera) =>
-          draws.push({
+        onRender: (bound, scene, camera) => {
+          const draw: PassDraw = {
             scene,
             camera,
             bound,
@@ -225,9 +251,14 @@ export async function framesOf(
             clearsColor: captured.current!.autoClearColor,
             clearColor: captured.current!.getClearColor(new THREE.Color()).getHexString(),
             reached: meshesReached(scene, camera),
-          }),
+          };
+          draws.push(draw);
+          if (!isFailing?.(draw)) return;
+          isFailing = null;
+          throw new Error(FAILED_DRAW);
+        },
       },
-      () => renderer.advanceFrames(1, 16)
+      () => (isFailing ? advanceFailingFrame(advance.current!) : renderer.advanceFrames(1, 16))
     );
     perFrame.push(draws);
   }

@@ -26,7 +26,7 @@ Strict parsing format-checks these `SoftBody3D` properties, plus 5 inherited fro
 | `drag_coefficient` | float 0-1 | warning |
 | `linear_stiffness` | float 0-1 | warning |
 | `parent_collision_ignore` | NodePath("path/to/node") |  |
-| `pinned_points` | int array ([…] or PackedInt32Array(…)) |  |
+| `pinned_points` | int array (PackedInt32Array(…), Array[int]([…]) or […]) |  |
 | `pressure_coefficient` | float |  |
 | `ray_pickable` | true or false |  |
 | `shrinking_factor` | float |  |
@@ -37,7 +37,8 @@ Strict parsing format-checks these `SoftBody3D` properties, plus 5 inherited fro
 | --- | --- | --- |
 | `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
-| `valid-softbody3d-mesh` (type-family match) | `valid-softbody3d-mesh` | warning |
+| `valid-softbody3d-properties` (type-family match) | `valid-softbody3d-mesh` | warning |
+|  | `softbody3d-attachment-index-out-of-range` | error |
 | `valid-geometryinstance3d-visibility-range` (type-family match) | `geometryinstance3d-visibility-range-end-before-begin` | warning |
 |  | `geometryinstance3d-visibility-range-begin-fade-without-margin` | warning |
 |  | `geometryinstance3d-visibility-range-end-fade-without-margin` | warning |

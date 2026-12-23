@@ -416,6 +416,30 @@ describe('allocatePaintRange', () => {
     expect(allocated.children[0]!.base).toBe(allocated.front.base + allocated.front.size);
   });
 
+  it("puts a clipping TileMap's layers before its authored children, and the TileMap last", () => {
+    // A group owner's children draw first, in index order (lines 471-484). The layers hold the first indices.
+    const { properties, children } = tileMap(3, [
+      node('Marker', 'Sprite2D'),
+      node('Behind', 'Sprite2D', [], { show_behind_parent: true }),
+    ]);
+    const map = node('Map', 'TileMap', children, { ...properties, clip_children: 2 });
+    const range = { base: 10, size: paintRangeSize(map) };
+    const { front, children: runs, self } = allocateNodePaintRange(range, map);
+
+    expect(front).toEqual({ base: range.base, size: 3 });
+    expect(runs.map((run) => run.base)).toEqual([range.base + 3, range.base + 4]);
+    expect(self).toBe(range.base + 5);
+  });
+
+  it("keeps a y-sorting TileMap's layers after it when it clips, since it groups nothing (edge case)", () => {
+    const { properties, children } = tileMap(3, [node('Marker', 'Sprite2D')]);
+    const map = node('Map', 'TileMap', children, { ...properties, clip_children: 2, y_sort_enabled: true });
+    const allocated = allocateNodePaintRange(WHOLE_CANVAS_RANGE, map);
+
+    expect(allocated.self).toBe(0);
+    expect(allocated.front).toEqual({ base: 1, size: 3 });
+  });
+
   it("keeps a TileMap's layers inside a range too small for them", () => {
     // A squeezed range cannot give each layer its own value, but an overrun
     // would draw a layer inside the next sibling's range.
@@ -500,6 +524,15 @@ describe("GraphEdit's listed children", () => {
     const [source, frameA, sink, frameB] = allocated.children.map((range) => range.base);
     expect(allocated.self < frameB! && frameB! < frameA!).toBe(true);
     expect(frameA! < allocated.layer && allocated.layer < source! && source! < sink!).toBe(true);
+  });
+
+  it('keeps the connection layer between the frames and the GraphNodes of a GraphEdit that clips', () => {
+    const clipping = node('Graph', 'GraphEdit', children, { clipChildren: 2 });
+    const allocated = allocateNodePaintRange(WHOLE_CANVAS_RANGE, clipping);
+    const [source, frameA, sink, frameB] = allocated.children.map((range) => range.base);
+    const drawn = [frameB!, frameA!, allocated.layer, source!, sink!, allocated.self];
+
+    expect(drawn).toEqual([...new Set(drawn)].sort((a, b) => a - b));
   });
 
   it('gives a parent with no connection layer its own sequence as the layer', () => {

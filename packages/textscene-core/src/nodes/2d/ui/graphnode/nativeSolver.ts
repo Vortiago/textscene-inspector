@@ -19,7 +19,7 @@ import {
   type ContainerLayoutFn,
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import { registerInternalControls } from '../../../../r3f/controls/native/internalControls';
 import {
   GRAPH_NODE_TITLE_LABEL,
@@ -72,7 +72,7 @@ const graphNodeMinimumSize: MinimumSizeFn = (n, ctx) => {
   let { x: width, y: height } = titlebarMinimumSize(n, ctx);
 
   n.children.forEach((child, i) => {
-    if (!isSortableControl(child)) return;
+    if (!isSortableInTree(child)) return;
     const cms = ctx.combinedMinimumSize(child);
     let w = cms.x + panel.contentMargin.left + panel.contentMargin.right;
     let h = cms.y;
@@ -125,7 +125,7 @@ const graphNodeLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
   let stretchRatioTotal = 0;
 
   children.forEach(({ node: child, minSize }, i) => {
-    if (!isSortableControl(child)) return;
+    if (!isSortableInTree(child)) return;
     const eff = graphNodeEffectiveSlot(props.slots, i);
     const extra = eff.drawStylebox ? slot.contentMargin.top + slot.contentMargin.bottom : 0;
     // `Size2i size`: the row's minimum is whole pixels.

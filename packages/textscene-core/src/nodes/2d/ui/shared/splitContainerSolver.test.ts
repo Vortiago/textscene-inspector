@@ -15,6 +15,7 @@ import { fixturesDir } from '../../../../parser/testing/parserKit';
 import { joinPath } from '../../../../utils/nodePath';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { outOfTree } from '../../../../r3f/controls/native/outOfTree';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
@@ -319,6 +320,37 @@ describe('makeSplitContainerMinimumSize', () => {
 
   it('no children => zero', () => {
     expect(minimumSizeOf(false, 10, [])).toEqual({ x: 0, y: 0 });
+  });
+
+  describe('out of the tree', () => {
+    const box = (path: string, fields: object = {}): SolveNode => {
+      const child = solveNode(`${path}/Tall`, 'Control', { customMinimumSize: { x: 20, y: 100 } });
+      const n = solveNode(path, 'MarginContainer', {}, [child]);
+      return { ...n, node: { ...n.node, ...fields } };
+    };
+    const minimumOutOfTree = (...children: SolveNode[]) => {
+      const container = solveNode(
+        'Split',
+        'HSplitContainer',
+        { themeOverrideConstants: { separation: 12 } },
+        children
+      );
+      const ctx = {
+        ...createSolveContext(nativeTheme(1)),
+        combinedMinimumSize: (n: SolveNode) => (n.children.length > 0 ? { x: 20, y: 100 } : { x: 0, y: 0 }),
+      };
+      return makeSplitContainerMinimumSize(false)(outOfTree(container), ctx);
+    };
+
+    it('measures each child after the first before that child has children of its own', () => {
+      expect(minimumOutOfTree(box('Split/A'), box('Split/B'))).toEqual({ x: 20 + 12, y: 100 });
+      expect(minimumOutOfTree(solveNode('Split/A', 'Control', {}), box('Split/B'))).toEqual({ x: 12, y: 0 });
+    });
+
+    it('measures an instance with the children it has already', () => {
+      const instance = box('Split/B', { uniqueNames: {} });
+      expect(minimumOutOfTree(solveNode('Split/A', 'Control', {}), instance)).toEqual({ x: 12 + 20, y: 100 });
+    });
   });
 });
 

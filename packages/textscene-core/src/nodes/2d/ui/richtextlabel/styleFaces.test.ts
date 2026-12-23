@@ -149,6 +149,31 @@ describe('resolveRichTextFaces', () => {
   });
 });
 
+describe("resolveRichTextFaces — over a project's default font with its own spacing", () => {
+  const spacedFont: FontResource = {
+    kind: 'variation',
+    baseFont: null,
+    fallbacks: [],
+    properties: { spacing_top: '3', spacing_space: '5', baseline_offset: '0.5' },
+  };
+  const faces = facesOf(
+    richTextNode({ projectFonts: { ...NO_PROJECT_FONTS, projectDefaultFont: spacedFont } })
+  );
+
+  it('keeps the spacing on the normal face', () => {
+    expect(faces.normal.spacing).toEqual({ top: 3, bottom: 0, space: 5, glyph: 0 });
+    expect(faces.normal.reportedSpacing).toEqual({ top: 3, bottom: 0, space: 5, glyph: 0 });
+  });
+
+  it.each(['bold', 'italic', 'boldItalic'] as const)(
+    'gives the %s face none, since its FontVariation sets its own (font.cpp:3128-3131)',
+    (style) => {
+      const { spacing, reportedSpacing, baselineOffset } = faces[style];
+      expect([spacing, reportedSpacing, baselineOffset]).toEqual([undefined, undefined, undefined]);
+    }
+  );
+});
+
 describe('resolveRichTextFaces — only the styles a run uses', () => {
   it('leaves a style no run uses at the normal face, and never resolves its font', () => {
     const unusedFont = fontFile(undefined);

@@ -12,7 +12,9 @@ renders_as: an internal LineEdit field plus two arrow stepper icons
 SpinBox is a numeric text input over a Range, with prefix, suffix and arrow-button
 stepping. The field is an internal LineEdit of the `SpinBoxInnerLineEdit` variation (`spin_box.cpp:724-731`),
 which the LineEdit solver sizes and the LineEdit painter draws. It shows the formatted value (`value`
-snapped to `step`, wrapped in `prefix`/`suffix`). The SpinBox painter draws the up/down arrow icons.
+snapped to `step`, wrapped in `prefix`/`suffix`). The SpinBox painter draws the up/down arrow icons. A
+disabled button draws `up_disabled` or `down_disabled`. An `updown` icon with a size replaces both arrows,
+centred on the full height and without their modulate (`spin_box.cpp:489-494`).
 A Theme entry of `SpinBoxInnerLineEdit` reaches the field only when a Theme declares the variation's
 base type, as for any variation (`theme_owner.cpp:201`).
 An arrow is dimmed once the value sits at its bound without `allow_greater`/
@@ -23,6 +25,10 @@ The field shapes its text as an AUTO-direction LineEdit with the project locale.
 locale, a prefix, a suffix or a minus sign lands on the side Godot gives it, even beneath an LTR root
 (`line_edit.cpp:3103-3112`). The `spin-box-direction` golden shows a prefix, a prefixed negative value
 and a suffix.
+The theme constants `buttons_width` and `field_and_buttons_separation` set the width of the buttons and of
+their gap to the field. The widest of the nine icons, the hover and pressed ones included, is the least width
+of a button, unless `set_min_buttons_width_from_icons` is 0 (`spin_box.cpp:413-427`). `buttons_vertical_separation` opens a gap between the buttons, which
+`up_down_buttons_separator` fills (`spin_box.cpp:382-411,481`).
 The default-theme icons are Godot's own ThorVG rasters at theme scale 1, so their anti-aliased edges match. At another `gui/theme/default_theme_scale` the icons and the minimum size scale together. The browser rasters the scaled SVG, so the edge pixels differ by a rim.
 `self_modulate` tints the arrows and their boxes. The field and its number are a child LineEdit and draw without it (`spin_box.cpp:431`, `line_edit.cpp:726`).
 
@@ -61,6 +67,3 @@ keys `value`/`min_value`/`max_value`/`step`/`page`/`exp_edit`/`rounded`/`allow_g
 
 - **Not drawn** Hover, pressed and drag draw states for either arrow button: a static
   preview reaches none of them.
-- **Not drawn** `up_down_buttons_separator`, whose rect takes the zero
-  `buttons_vertical_separation` theme constant (`default_theme.cpp:646`) because no
-  per-node override for it is modelled.

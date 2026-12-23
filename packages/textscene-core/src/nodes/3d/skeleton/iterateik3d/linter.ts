@@ -1,11 +1,5 @@
-/**
- * IterateIK3D's `get_configuration_warnings()` (iterate_ik_3d.cpp:158-167): a setting with an empty
- * `target_node` warns. `_process_ik` abandons such a setting (iterate_ik_3d.cpp:509-511), so the
- * modifier looks configured while doing nothing for that chain. The abstract key reaches CCDIK3D,
- * FABRIK3D and JacobianIK3D through `descendsFromClass`, and none of them overrides the warnings.
- */
-
-import type { LintRule, Diagnostic, RuleContext } from '../../../../linter/types.js';
+import type { LintRule, Diagnostic } from '../../../../linter/types.js';
+import type { RawNode } from '../../../../parser/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { extractNodePath } from '../../../../linter/linterUtils.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
@@ -13,17 +7,39 @@ import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { listIndices, unsatisfiedIndices } from '../../../../linter/reportedIndices.js';
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { ITERATE_IK_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { resolveIterateSettingLeaf } from './linterParser.js';
+import { droppedNestedWriteReport, type NestedArray } from '../../../../linter/droppedNestedWrites.js';
+import { emptiedByBones } from '../shared/jointsEmptiedByBones.js';
+import { resolveIterateJointLeaf, resolveIterateSettingLeaf } from './linterParser.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../../linter/ruleArms.js';
 
 const arms = {
   settingMissingTargetNode: groundedArm('iterateik3d-setting-missing-target-node', {
     kind: 'configuration-warning',
   }),
+  jointIndexOutOfRange: {
+    severity: 'error',
+    ruleName: 'iterateik3d-joint-index-out-of-range',
+    grounding: { kind: 'engine', at: 'iterate_ik_3d.cpp:219' },
+  },
+  jointsEmptied: {
+    severity: 'error',
+    ruleName: 'iterateik3d-joints-emptied',
+    grounding: { kind: 'engine', at: 'chain_ik_3d.cpp:422' },
+  },
 } as const satisfies RuleArms<string>;
 
-function checkIterateIK3D(context: RuleContext): Diagnostic[] {
-  const { node } = context;
+const JOINTS: NestedArray = {
+  family: ITERATE_IK_3D_SETTINGS,
+  segment: 'joints',
+  countLeaf: 'joint_count',
+  refusal: 'Each joint setter tests ERR_FAIL_INDEX(p_joint, joint_settings.size()) (iterate_ik_3d.cpp:219)',
+  reachesTest: (leaf) => resolveIterateJointLeaf(leaf) !== null,
+  emptying: emptiedByBones('chain_ik_3d.cpp:421-422', arms.jointsEmptied),
+};
+
+// `IterateIK3D::get_configuration_warnings` iterate_ik_3d.cpp:158-167
+/** No descendant overrides this warning, so it covers each of them. */
+function missingTargetReport(node: RawNode): Diagnostic[] {
   const rawProps = node.rawProperties;
 
   // Absent means zero: the setting array starts empty (ik_modifier_3d.h:69),
@@ -67,16 +83,19 @@ function checkIterateIK3D(context: RuleContext): Diagnostic[] {
   ];
 }
 
-const iterateIK3DTargetRule: LintRule = {
+const iterateIK3DSettingsRule: LintRule = {
   meta: {
-    name: 'valid-iterateik3d-target-node',
+    name: 'valid-iterateik3d-settings',
     description:
-      'Warns when an IterateIK3D-family setting names no target_node, the configuration Godot itself flags and then skips',
+      'Reports an IterateIK3D-family setting with no target_node, which Godot skips, and a joint write outside the joint_count of its setting, which Godot drops',
     category: 'validation',
     applicableNodeTypeMatcher: (nodeType) => descendsFromClass(nodeType, 'IterateIK3D'),
     emits: armEmits(arms),
   },
-  check: checkIterateIK3D,
+  check: ({ node }) => [
+    ...missingTargetReport(node),
+    ...droppedNestedWriteReport(node, JOINTS, arms.jointIndexOutOfRange),
+  ],
 };
 
-ruleRegistry.register(iterateIK3DTargetRule);
+ruleRegistry.register(iterateIK3DSettingsRule);

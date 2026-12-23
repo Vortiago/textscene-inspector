@@ -6,6 +6,7 @@
  */
 
 import { maxOf } from '../../../../godot/math/extremes.js';
+import { round } from '../../../../godot/math/math.js';
 import { perObject } from '@textscene/utils/perObject';
 import { identityKey } from '../../../../utils/identityKey';
 import { recentlyRead } from '../../../../utils/recentlyRead';
@@ -14,18 +15,13 @@ import type { SizedClusterOffsets } from './fallbackMarkPositioning';
 import type { RunGlyph, RunShaping } from './glyphRun';
 import type { SfntOutlines } from './sfntOutlines';
 import type { StrikeSize } from './strike/strikeSize';
+import { wrappedFace } from './wrappedFace';
 import {
   SUBPIXEL_POSITIONING_ONE_HALF_MAX_SIZE,
   SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE,
 } from '../../../../godot/text/textServerEnums';
 
-/**
- * Which glyph-painting path a `FontMetrics` pairs with, since shaping is font-agnostic but
- * rasterisation is not. `'bundled'` is the baked numbers of the bundled font
- * (`openSansFontMetrics.ts`), which a run draws as the bundled canvas face (`bundledCanvasFace.ts`).
- * `'canvas'` is a face the canvas painter draws into one raster (`runtimeFontMetrics.ts`).
- * `'bitmap'` is a BMFont (`bitmapFontMetrics.ts`) drawn from its page images.
- */
+/** How a face draws: the bundled font's baked numbers, rasters of its glyphs, or a BMFont's page images. */
 type FontMetricsKind = 'bundled' | 'canvas' | 'bitmap';
 
 /**
@@ -49,6 +45,8 @@ export interface FontMetrics {
   readonly descent: number;
   /** Whether the face maps `ch` to a glyph, `_font_has_char`. A face that cannot tell answers true. */
   hasGlyph(ch: string): boolean;
+  /** text_server_adv.cpp:6837 */
+  readonly isFaceless?: true;
   /**
    * The glyphs each cluster of a run draws at the default instance, as the face's `GSUB` shapes the
    * run whole. Absent for a face whose glyphs this previewer cannot read: each cluster draws its
@@ -126,8 +124,8 @@ export interface FontMetrics {
   readonly spacing?: FontSpacing;
   /** `FontVariation.baseline_offset`: a glyph moves down this share of ascent plus descent. Absent is 0. */
   readonly baselineOffset?: number;
-  /** The top plus bottom spacing `Font::get_height` adds, from the named font (`font.cpp:219`). */
-  readonly heightSpacingPx?: number;
+  /** What `Font::get_spacing` answers. Absent is none. */
+  readonly reportedSpacing?: FontSpacing;
   /**
    * The glyph outlines that the text of an emboldened, sheared or varied canvas face follows. Absent
    * for a face that needs none. Null for a font whose outlines this previewer cannot read: its text
@@ -685,7 +683,7 @@ export function getFontChainHeightPx(face: FontMetrics, fontSizePx: number): num
       (entry) => getFontAscentPx(entry, fontSizePx) + getFontDescentPx(entry, fontSizePx)
     )
   );
-  return tallestPx + (face.heightSpacingPx ?? 0);
+  return tallestPx + (face.reportedSpacing?.top ?? 0) + (face.reportedSpacing?.bottom ?? 0);
 }
 
 /** The first face of the **Fallback chain** of `face` that has a glyph for `ch`, or null for none. */
@@ -693,7 +691,6 @@ export function firstFaceWithGlyph(face: FontMetrics, ch: string): FontMetrics |
   return fallbackChainOf(face).find((entry) => entry.hasGlyph(ch)) ?? null;
 }
 
-/** One wrapper per face and fallback list, so a layout memoised on the face keeps its hits. */
 const fallbackWrappersOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
 /**
@@ -707,11 +704,8 @@ export function withFallbacks<Metrics extends FontMetrics>(
   if (fallbacks.length === 0) return face;
   const distinct = [...new Set(fallbacks)].filter((fallback) => fallback !== face);
   if (distinct.length === 0) return face;
-  const byList = fallbackWrappersOf(face);
   const key = distinct.map(identityKey).join(',');
-  let wrapped = byList.get(key);
-  if (!wrapped) byList.set(key, (wrapped = Object.create(face, { fallbacks: { value: distinct } })));
-  return wrapped as Metrics;
+  return wrappedFace(face, fallbackWrappersOf(face), key, { fallbacks: { value: distinct } });
 }
 
 /**
@@ -722,19 +716,18 @@ export function getFontExtraAdvancePx(embolden: number, fontSizePx: number): num
   return (embolden * fontSizePx) / 64;
 }
 
-/** `getFontGlyphAdvancePx` plus the face's own embolden: the advance `get_char_size` reports for a `FontVariation`. */
+/** text_server_adv.cpp:3282-3283 */
 export function getFontEmboldenedAdvancePx(metrics: FontMetrics, ch: string, fontSizePx: number): number {
-  return (
-    getFontGlyphAdvancePx(metrics, ch, fontSizePx) + getFontExtraAdvancePx(metrics.embolden ?? 0, fontSizePx)
-  );
+  const advance =
+    getFontGlyphAdvancePx(metrics, ch, fontSizePx) + getFontExtraAdvancePx(metrics.embolden ?? 0, fontSizePx);
+  return fontUsesSubpixelPositioning(fontSizePx, metrics) ? advance : Math.round(advance);
 }
 
-/**
- * The width of `tab_size` spaces, at least 1: `MAX(1, tab_size * (space width + SPACING_SPACE))`, a
- * TextEdit tab stop and a RichTextLabel tab stop or indent level. `SPACING_SPACE` is 0 for every loaded font.
- */
+/** text_edit.cpp:351, rich_text_label.cpp:481,3434 */
 export function getFontTabWidthPx(metrics: FontMetrics, tabSize: number, fontSizePx: number): number {
-  return Math.max(1, tabSize * getFontEmboldenedAdvancePx(metrics, ' ', fontSizePx));
+  const spaceWidthPx =
+    getFontEmboldenedAdvancePx(metrics, ' ', fontSizePx) + (metrics.reportedSpacing?.space ?? 0);
+  return Math.max(1, tabSize * spaceWidthPx);
 }
 
 /** One repeating stop of `getFontTabWidthPx`, or none: `tab_size <= 0` skips tab alignment. */
@@ -831,7 +824,7 @@ function pairKerning26_6(kerning: PairKerning, unitsPerEm: number, xScale16_16: 
   let kerning26_6 = 0;
   for (const { units, deltaUnits } of kerning) {
     kerning26_6 += Math.floor((units * xMult + 32768) / FIXED_16_16_ONE);
-    if (deltaUnits !== 0) kerning26_6 += roundHalfAwayFromZero(Math.fround(Math.fround(deltaUnits) * xMultf));
+    if (deltaUnits !== 0) kerning26_6 += round(Math.fround(Math.fround(deltaUnits) * xMultf));
   }
   return kerning26_6;
 }
@@ -846,11 +839,6 @@ function harfBuzzScale(unitsPerEm: number, xScale16_16: number): { xMult: number
     xMult: Math.trunc((xScale * FIXED_16_16_ONE) / unitsPerEm),
     xMultf: Math.fround(xScale / unitsPerEm),
   };
-}
-
-/** C's `roundf`: to the nearest whole number, a half away from zero. */
-function roundHalfAwayFromZero(value: number): number {
-  return Math.sign(value) * Math.round(Math.abs(value));
 }
 
 /** The design units of `kerning` with its deltas, for a face that scales by its own `pxPerUnit`. */

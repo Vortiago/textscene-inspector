@@ -19,7 +19,7 @@ import {
 import { SelectionProvider } from '../../contexts/SelectionContext';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
-import { setImportedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
+import { setClipLoopMode } from '../../animation/clipLoopMode';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { blendShapesGlb } from '../../../resources/formats/glb/testing/blendShapesGlb';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
@@ -49,7 +49,7 @@ function makeAnimatedGlb(slideLoopMode: number): THREE.Object3D {
   const idle = new THREE.AnimationClip('idle', 1, [
     new THREE.VectorKeyframeTrack('Mover.position', [0, 1], [0, 0, 0, 0, 0, 0]),
   ]);
-  setImportedLoopMode(slide, slideLoopMode);
+  setClipLoopMode(slide, slideLoopMode);
   root.animations = [idle, slide];
   tagAsLoadedGlb(root);
   return root;

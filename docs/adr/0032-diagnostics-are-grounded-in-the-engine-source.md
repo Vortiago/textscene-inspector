@@ -212,18 +212,36 @@ chooses, and `boundGrounding.test.ts` fails on it.
 `intSlot` is a classification only for a validator with no bounds of its own. Otherwise
 a bounded combinator would inherit a citation that vouches for a type conversion, not for
 its range. It also records the slot's `width`, because the refusable set depends on it.
-`4294967296` is unstorable in an int32 slot and stored exactly in an int64 one, so
-`BitField<T>` properties read at `'int64'`, and all others at `'int32'` or `'uint32'` as
-the setter's signature dictates.
+`4294967296` is unstorable in an int32 slot and stored exactly in an int64 one. The setter's
+signature dictates the width. A `BitField<T>` keeps the bits of its enum (`variant.h:501`), so a
+32-bit enum reads at `'uint32'`, though `BitField<T>` itself holds 64 bits. No property has a
+`BitField<T>` of a 64-bit enum such as `Mesh.ArrayFormat`. ClassDB's property list has no width, so
+`intWidths.generated.ts` holds the widths other than int32 from `--dump-extension-api`.
+`intWidths.guard.test.ts` holds each integer slot of a ClassDB property to that table.
+
+**A float bound compares at the width of the setter's argument.** An official build passes a
+`float` or a `real_t`, so Godot rounds the literal to float32 before the guard reads it. The
+validator rounds the literal and the bound alike: `-1e-46` stores 0, and a floor of 0 accepts it. A
+setter that takes a `double` keeps the literal, so the validator compares the double. ClassDB's
+`--dump-extension-api` tells the two apart, and `doubleProperties.generated.ts` holds the double ones.
+`ValidatorRegistry` asks each float validator for the width of its slot, so no row states one.
+`floatWidths.guard.test.ts` finds a validator that has one width for every slot. A guard that compares
+a float with a double constant can refuse the constant itself: float32 stores `0.01` below the double,
+so `CSGPolygon3D.spin_degrees` refuses it (`csg_shape.cpp:2681`). A row states the end as the C++ does,
+and `v.float` makes it exclusive. A clamp stores the constant instead (`xr_server.cpp:126`), so its row
+says `clamps` and the constant passes.
 
 **The stored value and the alteration finding are two questions.** The shared integer reader
 (`godot/variant/intReader.ts`) answers what Godot stores. An INT literal wraps to the slot's
 width (`T(_data._int)`, `variant.h:367-368`), so `Vector2i(4294967296, 5)` stores `(0, 5)`, and the
 renderer draws that. A FLOAT literal converts only inside the width's range, because the
-conversion is undefined outside it (`variant.h:369-370`). `isAlteredInt` answers whether the file
-states the stored number: an INT literal outside the band the slot round-trips is an alteration,
-an error. The linter reads through `statedFromFloat` and `ruleInt`, which give no number for
-an altered literal, so a bound cannot pass it and the alteration finding is the only one reported.
+conversion is undefined outside it (`variant.h:369-370`). `statedFromFloat` answers whether the
+file states the stored number: an INT literal outside the band the slot round-trips is an alteration,
+an error. It gives no number for an altered literal, so a bound cannot pass it and the alteration
+finding is the only one reported. A scalar 32-bit slot round-trips both spellings of a bit pattern,
+because some getters write it unsigned. An array element and a component of `Vector2i`, `Vector3i` and
+`Rect2i` do not: Godot writes each from an `int32_t` (`variant_parser.cpp:2044-2060`, `:2428`), so
+`statedElement` calls `4294967295` there an alteration of the -1 it stores.
 
 The guard counts hand-rolled validators, not only those built through the DSL. A sweep
 keyed on the DSL alone reads zero while a hand-rolled validator ships an invented bound.

@@ -10,7 +10,7 @@ import './index.linter.js';
 
 describe('RayCast2D semantic rule wiring', () => {
   it('registers the shared rule under valid-raycast2d, for RayCast2D alone', () => {
-    const registered = ruleRegistry.getRules().find((r) => r.meta.name === 'valid-raycast2d');
+    const registered = ruleRegistry.getRule('valid-raycast2d');
     expect(registered?.meta.applicableNodeTypes).toEqual(['RayCast2D']);
   });
 });

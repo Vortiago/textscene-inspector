@@ -3,7 +3,7 @@
  * the three scene back, so a test reads where the tracks moved the nodes.
  */
 
-import { Fragment } from 'react';
+import { Fragment, Profiler } from 'react';
 import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
 import { afterEach, onTestFinished, vi } from 'vitest';
 import type * as THREE from 'three';
@@ -89,7 +89,14 @@ export async function mountWithPlayer(
     workspace = '3d',
     seed,
     withTree = false,
-  }: { workspace?: '2d' | '3d'; seed?: (fake: FakeResourceLoader) => void; withTree?: boolean } = {}
+    onCommit = () => {},
+  }: {
+    workspace?: '2d' | '3d';
+    seed?: (fake: FakeResourceLoader) => void;
+    withTree?: boolean;
+    /** Runs on each React commit that renders a node of the scene. */
+    onCommit?: () => void;
+  } = {}
 ) {
   const fake = createFakeResourceLoader();
   seed?.(fake);
@@ -107,7 +114,9 @@ export async function mountWithPlayer(
               around={(nodes) => (
                 <>
                   <Capture />
-                  {nodes}
+                  <Profiler id="nodes" onRender={onCommit}>
+                    {nodes}
+                  </Profiler>
                 </>
               )}
             />

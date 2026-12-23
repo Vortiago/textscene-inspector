@@ -14,7 +14,10 @@ function marked() {
     capture: async () => ({ width: 1, height: 1, data: new Uint8Array(4) }),
   });
   const canvas = document.createElement('canvas');
-  const unmark = markBusyWhileDrawing(canvas, { status: status.source, isDrawn: status.isDrawn });
+  const unmark = markBusyWhileDrawing(canvas, {
+    status: status.source,
+    isPictureFinal: status.isPictureFinal,
+  });
   return { status, canvas, unmark };
 }
 
@@ -25,21 +28,31 @@ describe('markBusyWhileDrawing', () => {
 
   it('clears the mark once the worker reports the drawn frame settled', () => {
     const { status, canvas } = marked();
-    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus });
+    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus, isConverging: false });
     expect(canvas.getAttribute('aria-busy')).toBe('false');
   });
 
   it('marks the canvas again while the worker has not drawn a view the page moved', () => {
     const { status, canvas } = marked();
-    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus });
+    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus, isConverging: false });
     status.viewChangeSent();
     expect(canvas.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('keeps the mark while the worker converges, such as over the 16 frames of a volumetric fog', () => {
+    const { status, canvas } = marked();
+    const view = status.viewReplaced();
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: true });
+    expect(canvas.getAttribute('aria-busy')).toBe('true');
+
+    status.reported({ view, commands: 0, status: settledStatus, isConverging: false });
+    expect(canvas.getAttribute('aria-busy')).toBe('false');
   });
 
   it('stops following the status once unmarked', () => {
     const { status, canvas, unmark } = marked();
     unmark();
-    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus });
+    status.reported({ view: status.viewReplaced(), commands: 0, status: settledStatus, isConverging: false });
     expect(canvas.getAttribute('aria-busy')).toBe('true');
   });
 });

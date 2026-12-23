@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useWindowedCanvas2DTexture } from '../../canvas2DTextureDecode';
-import { FULL_UV_WINDOW, regionUvWindow } from '../../uvWindow';
+import { canvasRegionUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../uvWindow';
+import { useUvWindow } from '../../useUvWindow';
 import { atlasDraw, atlasRectRegion } from '../../canvasShader/canvasCommands';
 import { applyViewSampler } from '../../../resources/textures/textureView';
 import { retainedImageSize, useWindowedTextureView } from '../../useTextureView';
@@ -22,17 +23,18 @@ import { storedReal } from '../../../godot/math/real';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
+import { scaledIconSizeOf } from './scaledSvgIcon';
 import { themeIconSource } from './themeIconSource';
 import { urlTexture } from '../../../resources/formats/image/urlTexture';
 import type { SolveNode } from './solveTree';
-import { useRectTexture } from './rectTexture';
+import { reportedSizeOf, useRectTexture } from './rectTexture';
 
 /**
  * A vendored icon's pixels come from `themeIconSource` at the project's theme scale, sampled with the
  * owner's filter and repeat. `null` allocates nothing: hook order is fixed, so a conditionally drawn
  * icon (the SplitContainer grabber, hidden by the default `autohide`) would decode an image it never draws.
  */
-export function useOptionalIconTexture(dataUrl: string | null, repeat?: number): THREE.Texture | null {
+function useOptionalIconTexture(dataUrl: string | null, repeat?: number): THREE.Texture | null {
   const viewSampler = useCanvasItemViewSampler(useInheritedTextureSampler(undefined, repeat));
   const { themeScale } = useProjectSettings();
   const texture = useMemo(() => {
@@ -43,14 +45,6 @@ export function useOptionalIconTexture(dataUrl: string | null, repeat?: number):
   useDisposeOnRelease(texture);
   useViewportAnisotropy(texture);
   return texture;
-}
-
-/**
- * For a painter that always draws the icon, so the result is never null. Two names, not an
- * overload: the lint rules read an overload as a redeclaration.
- */
-export function useIconTexture(dataUrl: string): THREE.Texture {
-  return useOptionalIconTexture(dataUrl)!;
 }
 
 type IconDraw = 'draw' | 'draw_rect' | 'draw_rect_region';
@@ -82,25 +76,26 @@ function iconSize(size: Vector2, region: Rect2 | undefined): Vector2 {
     : size;
 }
 
+/** `renderer_canvas_cull.cpp:1539` */
+function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
+  return { x: 0, y: 0, w: Math.abs(w), h: Math.abs(h) };
+}
+
 /** @canonical An icon override, undefined when absent and null while it cannot draw */
 export function useIconOverride(
   icon: ScopedReference | undefined,
   method: IconDraw = 'draw',
-  options?: { tile: Rect2 } | { region: Rect2 | undefined }
+  options?: { tiledSize: Vector2 } | { region: Rect2 | undefined }
 ): IconView | null | undefined {
   const reference =
     icon && holdsResource(icon.ref)
       ? referenceHeldBy(icon.ref, icon.resources, icon.isHeldLocally, icon.origin)
       : null;
-  const { texture, size, sheetCell, isPlaceholder, canvas, missing, textureOwner } = useRectTexture(
-    reference,
-    {
-      drawBase: true,
-    }
-  );
-  // atlas_texture.cpp:166-178, renderer_canvas_render_rd.cpp:2420-2443
+  const { texture, size, atlasCell, sheetCell, isUncut, uncutAtlas, canvas, missing, textureOwner } =
+    useRectTexture(reference, { drawBase: true });
   const framed = !!options && 'region' in options;
-  const tiled = sheetCell || framed ? undefined : options?.tile;
+  // `atlas_texture.cpp:166-178`, `renderer_canvas_render_rd.cpp:2420-2443`
+  const tiled = atlasCell || framed || !options ? undefined : tiledRegion(options.tiledSize);
   const repeat = tiled ? CanvasItemTextureRepeat.ENABLED : undefined;
   const sampler = useCanvasTextureSampler(useInheritedTextureSampler(undefined, repeat), canvas);
   const region =
@@ -108,13 +103,13 @@ export function useIconOverride(
   const naturalSize = size && iconSize({ x: size.width, y: size.height }, region);
   const drawSize = naturalSize && iconDrawSize(naturalSize, sheetCell);
   const draw =
-    drawSize && (region || (isPlaceholder && (sheetCell || method === 'draw_rect_region')))
+    drawSize && (region || (isUncut && (sheetCell || method === 'draw_rect_region')))
       ? iconRegion(method, drawSize, sheetCell, region)
       : undefined;
   const view = useWindowedCanvas2DTexture(
     texture,
     sampler,
-    draw?.source ?? tiled ?? (isPlaceholder || framed ? FULL_UV_WINDOW : null),
+    draw?.source ?? tiled ?? (isUncut || framed ? FULL_UV_WINDOW : null),
     textureOwner
   );
   if (!reference || missing) return undefined;
@@ -126,7 +121,7 @@ export function useIconOverride(
       scaleFrom: method === 'draw' ? undefined : drawSize,
       clipUv: draw.clipUv,
     };
-  const held = retainedImageSize(texture, view);
+  const held = reportedSizeOf(retainedImageSize(texture, view), uncutAtlas);
   return {
     texture: view,
     size: held ? iconSize({ x: held.width, y: held.height }, region) : naturalSize,
@@ -138,14 +133,29 @@ export function useIconOverride(
 export function useNodeIcon(
   icon: ScopedReference | undefined,
   vendoredUrl: string | null,
-  method: IconDraw = 'draw',
-  tile?: Rect2
+  method: IconDraw = 'draw'
 ): IconView | null {
-  const override = useIconOverride(icon, method, tile && { tile });
+  const override = useIconOverride(icon, method);
+  const fallback = useOptionalIconTexture(override === undefined ? vendoredUrl : null);
+  return fallback ? { texture: fallback } : (override ?? null);
+}
+
+/** @canonical Repeat a native icon over `tiledSize`, or stretch it without one */
+export function useTiledNodeIcon(
+  icon: ScopedReference | undefined,
+  vendoredUrl: string | null,
+  authoredSize: Vector2,
+  tiledSize: Vector2 | undefined
+): IconView | null {
+  const override = useIconOverride(icon, 'draw_rect', tiledSize && { tiledSize });
   const fallback = useOptionalIconTexture(
     override === undefined ? vendoredUrl : null,
-    tile ? CanvasItemTextureRepeat.ENABLED : undefined
+    tiledSize ? CanvasItemTextureRepeat.ENABLED : undefined
   );
+  const { themeScale } = useProjectSettings();
+  // The image of a default icon has no size until its data URL loads.
+  const vendoredSize = scaledIconSizeOf(authoredSize, themeScale);
+  useUvWindow(fallback, tiledSize ? regionUvWindow(tiledRegion(tiledSize), vendoredSize) : null);
   return fallback ? { texture: fallback } : (override ?? null);
 }
 
@@ -176,7 +186,7 @@ export function useIconRectVariant(icon: IconView | null): IconView | null {
     // A margin can extend outside the reported size. Only draw_rect cuts it, atlas_texture.cpp:158-178.
     const clipped = draw.source.w !== cell.region.w || draw.source.h !== cell.region.h;
     const image = clipped && imageSize(source.image);
-    const window = image ? regionUvWindow(draw.source, { x: image.width, y: image.height }) : null;
+    const window = image ? canvasRegionUvWindow(draw.source, { x: image.width, y: image.height }) : null;
     return { window, size, atlas: { cell, rect: draw.rect, scaleFrom, clipUv: draw.clipUv } };
   }, [cell, source]);
   const copy = variant?.window ? source : null;

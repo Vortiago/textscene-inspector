@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
@@ -14,7 +14,7 @@ export async function runDragPan2DScenario(browser, baseUrl) {
     fixture: FIXTURE_2D,
     label: 'drag pan 2D',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const travels = [];
   const drag = async () => {
     const before = await frameViewOf(page);

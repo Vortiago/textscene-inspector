@@ -61,6 +61,9 @@ runResourcePropertyValidation('StandardMaterial3D', [
     invalid: [
       // READ together with WRITE: the setter keeps READ alone.
       { value: '3', contains: ['READ and WRITE'], severity: 'error' },
+      // Godot 4.6.3 stores 1 for each of these: every bit is set, READ and WRITE too.
+      { value: '-1', contains: ['stores 1 rather than -1'], severity: 'error' },
+      { value: '9223372036854775807', contains: ['cannot be stored'], severity: 'error' },
       // A bit the flag list does not offer, kept as written.
       { value: '8', contains: ['stencil_flags'], severity: 'warning' },
     ],

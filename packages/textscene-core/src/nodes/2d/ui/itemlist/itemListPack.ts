@@ -16,6 +16,9 @@ import type { ItemListRuntimeItem } from './types';
 
 const { ICON_MODE_TOP } = ItemListIconMode;
 
+/** Godot keeps a size in 32 bits, so the fraction that `int` drops is of the 32-bit value. */
+const float32 = Math.fround;
+
 /** True for a row that names an icon by `item_N/icon` or, in a dialog, by theme icon. */
 export function itemHasIcon(item: ItemListRuntimeItem): boolean {
   return item.icon !== undefined || item.themedIcon !== undefined;
@@ -59,10 +62,14 @@ export function itemIconPackedSize(
 ): Vector2 {
   if (!hasIcon) return { x: 0, y: 0 };
   if (hasFixedIconSize(fixedIconSize)) {
-    return { x: fixedIconSize.x * iconScale, y: fixedIconSize.y * iconScale };
+    return scaledSize(fixedIconSize, iconScale);
   }
-  const nat = naturalSize ?? { x: 0, y: 0 };
-  return { x: nat.x * iconScale, y: nat.y * iconScale };
+  return scaledSize(naturalSize ?? { x: 0, y: 0 }, iconScale);
+}
+
+export function scaledSize({ x, y }: Vector2, iconScale: number): Vector2 {
+  const scale = float32(iconScale);
+  return { x: float32(x * scale), y: float32(y * scale) };
 }
 
 // --- Per-item minimum size --------------------------------------------------
@@ -91,9 +98,9 @@ function itemContentMinSize(input: ItemContentInput, spacing: ItemListSpacing): 
     y = input.iconSize.y;
     if (input.hasText) {
       if (input.iconMode === ICON_MODE_TOP) {
-        y += spacing.iconMargin;
+        y = float32(y + spacing.iconMargin);
       } else {
-        x += spacing.iconMargin;
+        x = float32(x + spacing.iconMargin);
       }
     }
   }
@@ -102,13 +109,13 @@ function itemContentMinSize(input: ItemContentInput, spacing: ItemListSpacing): 
     if (input.iconMode === ICON_MODE_TOP) {
       x = Math.max(x, input.textSize.x);
       if (input.maxTextLines > 0) {
-        y += input.textSize.y + spacing.lineSeparation * input.maxTextLines;
+        y = float32(y + input.textSize.y + spacing.lineSeparation * input.maxTextLines);
       } else {
-        y += input.textSize.y;
+        y = float32(y + input.textSize.y);
       }
     } else {
       y = Math.max(y, input.textSize.y);
-      x += input.textSize.x;
+      x = float32(x + input.textSize.x);
     }
   }
 
@@ -129,8 +136,8 @@ export function itemListMaxColumnWidth(itemSizes: readonly Vector2[], hSeparatio
 export function itemMinimumSize(input: ItemContentInput, spacing: ItemListSpacing): Vector2 {
   const content = itemContentMinSize(input, spacing);
   return {
-    x: content.x + Math.max(0, spacing.hSeparation),
-    y: content.y + Math.max(0, spacing.vSeparation),
+    x: float32(content.x + Math.max(0, spacing.hSeparation)),
+    y: float32(content.y + Math.max(0, spacing.vSeparation)),
   };
 }
 
@@ -196,8 +203,10 @@ export interface ItemListScrollRange {
  */
 export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
   const n = input.itemSizes.length;
-  let fitSize = input.fitSize;
+  let fitSize = Math.trunc(input.fitSize);
   let currentColumns = input.maxColumns > 0 ? input.maxColumns : 0x7fffffff;
+  // One set for every pass: each starts from the sizes the last one wrote.
+  const sizes: Vector2[] = input.itemSizes.map((size) => ({ ...size }));
 
   for (;;) {
     let allFit = true;
@@ -206,7 +215,6 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
     let col = 0;
     let maxW = 0;
     let maxH = 0;
-    const sizes: Vector2[] = input.itemSizes.map((s) => ({ ...s }));
     const positions: Vector2[] = new Array(n);
     const columns: number[] = new Array(n);
     const separators: number[] = [];
@@ -219,18 +227,21 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
       }
 
       if (input.sameColumnWidth) {
+        // `item_list.cpp:1828`
         sizes[i]!.x = input.maxColumnWidth + Math.max(0, input.hSeparation);
       }
       positions[i] = { x: ofsX, y: ofsY };
       columns[i] = col;
 
-      maxH = Math.max(maxH, sizes[i]!.y);
-      ofsX += sizes[i]!.x;
-      maxW = Math.max(maxW, ofsX);
+      // `item_list.cpp:1814-1815`
+      maxH = Math.trunc(Math.max(maxH, sizes[i]!.y));
+      ofsX = float32(ofsX + sizes[i]!.x);
+      maxW = Math.trunc(Math.max(maxW, ofsX));
 
       col++;
       if (col === currentColumns) {
         if (i < n - 1) separators.push(ofsY + maxH);
+        // `item_list.cpp:1844`
         for (let j = i; j >= 0 && col > 0; j--, col--) sizes[j]!.y = maxH;
         ofsX = 0;
         ofsY += maxH;
@@ -246,7 +257,7 @@ export function packItemListRows(input: ItemListPackInput): ItemListPackResult {
 
     // Port the condition as written (`item_list.cpp:1862-1864`): the bar's width comes off on a
     // pass whose content fits, or under RTL, not on one that overflows.
-    if (verticalPage >= verticalMax || input.rtl) fitSize -= input.verticalBarMinWidth;
+    if (verticalPage >= verticalMax || input.rtl) fitSize -= Math.trunc(input.verticalBarMinWidth);
 
     if (!allFit) continue;
 

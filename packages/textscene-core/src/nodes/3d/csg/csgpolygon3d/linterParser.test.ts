@@ -68,9 +68,8 @@ describe('CSGPolygon3D strict validators', () => {
     // csg_shape.cpp:2651, ERR_FAIL_COND(p_depth < 0.001): enforced floor, one
     // step under it.
     ['depth = 0.0009', 'depth'],
-    // csg_shape.cpp:2681, ERR_FAIL_COND(p_spin_degrees < 0.01 || > 360):
-    // enforced both ends, one step outside each.
-    ['spin_degrees = 0.009', 'spin_degrees'],
+    // float32 stores 0.01 below the double 0.01 of the bound.
+    ['spin_degrees = 0.01', 'spin_degrees'], // csg_shape.cpp:2681
     ['spin_degrees = 360.1', 'spin_degrees'],
     // csg_shape.cpp:2692, ERR_FAIL_COND(p_spin_sides < 3): enforced floor.
     ['spin_sides = 2', 'spin_sides'],
@@ -114,7 +113,7 @@ describe('CSGPolygon3D strict validators', () => {
     // the inspector offers: engine-legal, hint-illegal, hence a warning.
     ['depth = 0.001', 'depth'],
     ['depth = 0.005', 'depth'],
-    ['spin_degrees = 0.01', 'spin_degrees'],
+    ['spin_degrees = 0.0100001', 'spin_degrees'],
     ['spin_degrees = 0.5', 'spin_degrees'],
   ])('warns (not errors) on %s, inside the hint-only band', (line, property) => {
     const diagnostics = linter.lint(scene(line));

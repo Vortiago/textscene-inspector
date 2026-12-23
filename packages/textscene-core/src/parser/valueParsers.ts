@@ -8,8 +8,9 @@ import { warn } from '@textscene/utils/logger';
 // These wrap the canonical leaf scanners. One-off structured literals (StyleBox shapes)
 // stay in their slice.
 import { parseVector2, parseVector3 } from './vectors';
+import { isPastEnd, type SetterEnd } from '../godot/classdb/setterEnd.js';
 import { slotTupleRegex, allFinite } from '../godot/variant/number.js';
-import { slotComponents, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
+import { slotComponents, slotFlags, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
 import { type IntWidth } from '../godot/variant/intWidth.js';
 import { isEmptyAabb, type Aabb } from '../godot/math/aabb.js';
 import { fileFloatArgument, nodePathLiteral } from '../godot/variant/variantParser.js';
@@ -172,6 +173,15 @@ export function intOr(
   return parsed;
 }
 
+/** @canonical The flags a BitField slot keeps, or a fallback with a warning */
+export function flagsOr(value: string | undefined, fallback: number, context: string): number {
+  if (value === undefined) return fallback;
+  const flags = slotFlags(value);
+  if (flags !== undefined) return flags;
+  warn(`${context}: invalid flags "${value}", using ${fallback}`);
+  return fallback;
+}
+
 export function boolOr(value: string | undefined, fallback: boolean, context = 'value'): boolean {
   if (value === undefined) return fallback;
   // `boolSlotValue` reads the int and float spellings a BOOL slot converts.
@@ -206,10 +216,10 @@ export function nonNegativeOr(value: string | undefined, fallback: number, conte
   return settableNonNegative(value, context) ?? fallback;
 }
 
-/** The inclusive range a setter accepts. No `max` means only the floor is guarded. */
+/** The range a setter accepts. A bare number is an inclusive end, and no `max` means only a floor. */
 export interface SetterRange {
-  min: number;
-  max?: number;
+  min: number | SetterEnd;
+  max?: number | SetterEnd;
 }
 
 /**
@@ -235,13 +245,27 @@ export function settableFloatOr(
   return unlessRefused(floatOr(value, fallback, context), fallback, range, context);
 }
 
+/** @canonical A `float` setter that refuses a value: {@link settableFloatOr} judged on the single it stores. */
+export function settableRealOr(
+  value: string | undefined,
+  fallback: number,
+  range: SetterRange,
+  context = 'value'
+): number {
+  return unlessRefused(realOr(value, fallback, context), fallback, range, context);
+}
+
+function setterEnd(end: number | SetterEnd): SetterEnd {
+  return typeof end === 'number' ? { at: end } : end;
+}
+
 function unlessRefused(
   value: number,
   fallback: number,
   { min, max = Infinity }: SetterRange,
   context: string
 ): number {
-  if (value >= min && value <= max) return value;
+  if (!isPastEnd(value, 'min', setterEnd(min)) && !isPastEnd(value, 'max', setterEnd(max))) return value;
   warn(`${context}: Godot's setter refuses ${value}, keeping the default ${fallback}`);
   return fallback;
 }

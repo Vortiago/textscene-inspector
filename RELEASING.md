@@ -36,8 +36,8 @@ goes out by hand. npm refuses a `0.0.0` prerelease such as `0.0.0-stage` with a 
 
 ## Tag a release
 
-1. Find the commits since the package's previous tag that touch it or a directory in its
-   `inputs` in `RELEASE_TARGETS`.
+1. Find the commits since the package's previous tag that touch it or a workspace package it
+   bundles. `releasedPackageDirs` in `scripts/workspace.mjs` reads those from the manifests.
 2. Pick the version from them. A breaking change bumps the major, a `feat` the minor, and
    anything else the patch.
 3. Tag `origin/main` and push the tag.

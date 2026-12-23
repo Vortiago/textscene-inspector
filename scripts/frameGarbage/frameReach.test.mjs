@@ -91,13 +91,10 @@ function sourcePaths(root) {
     .filter((path) => path && !/\.test\.|\.testkit\.|\/testing\/|\.d\.ts$/.test(path));
 }
 
-// A cold cache parses every module, 3 s over the repo, so the walk runs in parts under one test's limit.
-const PARTS = 4;
-
 describe('the per-frame reach in the repo', () => {
   const root = findRepoRoot();
   const paths = sourcePaths(root);
-  // Each run parses only the modules that changed, and the parts share what one parsed.
+  // Each run parses only the modules that changed.
   const cache = join(root, 'node_modules/.cache/frame-reach/summaries.json');
   const summaries = loadSummaries(cache);
   afterAll(() => saveSummaries(cache, summaries));
@@ -110,11 +107,7 @@ describe('the per-frame reach in the repo', () => {
     }
   };
 
-  it.each(Array.from({ length: PARTS }, (_, part) => part + 1))(
-    'finds every function a per-frame function calls tagged @perFrame (part %i)',
-    (part) => {
-      const partPaths = paths.filter((_, index) => index % PARTS === part - 1);
-      expect(untaggedCallees(partPaths, read, summaries)).toEqual([]);
-    }
-  );
+  it('finds every function a per-frame function calls tagged @perFrame', () => {
+    expect(untaggedCallees(paths, read, summaries)).toEqual([]);
+  });
 });

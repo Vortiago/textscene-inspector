@@ -56,35 +56,6 @@ describe('collectTargets', () => {
     }
     expect(sampled).toBeGreaterThan(0);
   });
-
-  it('excludes an image basename declared ONLY by no-visual sheets (edge case)', () => {
-    // A no-visual sheet and a visual one can share a basename, and the visual
-    // one earns it a target.
-    const visualByImage = new Map();
-    for (const file of collectSheetFiles()) {
-      const parsed = parseFrontmatter(readFileSync(file, 'utf8'));
-      if (!parsed) continue;
-      const { meta } = parsed;
-      if (!meta.image) continue;
-      if (!visualByImage.has(meta.image)) visualByImage.set(meta.image, false);
-      if (meta.visual !== 'false') visualByImage.set(meta.image, true);
-    }
-    const visualOnlyImages = new Set(
-      [...visualByImage].filter(([, visual]) => visual).map(([image]) => image)
-    );
-
-    const targets = collectTargets();
-    const byImage = new Map(targets.map((t) => [t.image, t]));
-
-    let sampled = 0;
-    for (const [image, everVisual] of visualByImage) {
-      if (everVisual) continue;
-      expect(visualOnlyImages.has(image)).toBe(false);
-      expect(byImage.has(image)).toBe(false);
-      sampled++;
-    }
-    expect(sampled).toBeGreaterThan(0);
-  });
 });
 
 describe('settleTimeoutOf', () => {

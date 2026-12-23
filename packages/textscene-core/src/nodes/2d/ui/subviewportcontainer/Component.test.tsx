@@ -1,8 +1,3 @@
-/**
- * `<SubViewportContainer>`, the native painter (parity table in
- * `../../viewport/subviewport/comparison.md`). It samples `ViewportTextureEntry.texture` directly:
- * every sub-viewport kind publishes a WebGL texture, so there is one consumption path.
- */
 import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';

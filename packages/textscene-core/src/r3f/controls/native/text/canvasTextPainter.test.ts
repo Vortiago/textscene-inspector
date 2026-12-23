@@ -3,12 +3,18 @@ import * as THREE from 'three';
 import {
   canvasGlyphRects,
   computeCanvasTextCanvasLayout,
+  drawnExtentPx,
   buildCanvasGlyphQuadArrays,
   buildCanvasTextQuadArrays,
   createCanvasTextMaterial,
+  glyphSpanReader,
+  MAX_RASTER_WIDTH_PX,
   originPhase,
   paintSceneFontCanvas,
+  rasterBlockPx,
+  rasterPadsPx,
 } from './canvasTextPainter';
+import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { getFontAscentPx, withVariation, type OpentypeCoordinates } from './fontMetrics';
 import type { RunShaping } from './glyphRun';
 import { shapeText } from './textLayout';
@@ -23,7 +29,7 @@ import { placedGlyphBitmap } from './glyphCoverage';
 import type { SfntOutlines } from './sfntOutlines';
 import type { GlyphDrawer } from './glyphDrawer';
 import type { PenSum } from './glyphPen';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 
 const CANVAS_METRICS = createRuntimeFontMetrics({
   hasGlyph: () => true,
@@ -63,11 +69,77 @@ function contentOriginOnQuad(canvasLayout: ReturnType<typeof computeCanvasTextCa
   };
 }
 
+describe('rasterPadsPx', () => {
+  it('pads an upright fill by the vertical overshoot alone', () => {
+    expect(rasterPadsPx(layoutFor('A'), 0, 0)).toEqual({ x: 0, y: 4 });
+  });
+
+  it('pads every edge by half the width of a stroke, in whole pixels', () => {
+    expect(rasterPadsPx(layoutFor('A'), 0, 5)).toEqual({ x: 3, y: 7 });
+  });
+
+  it.each([0.5, -0.5])('pads both sides by the reach of the top row at a skew of %f', (skew) => {
+    // Half of the 13 px ascent and the 4 px overshoot: 8.5 px.
+    expect(rasterPadsPx(layoutFor('A'), skew, 0)).toEqual({ x: 9, y: 4 });
+  });
+});
+
+/** A face whose ink fills each 8 px pen box. */
+const INKED = createRuntimeFontMetrics({
+  hasGlyph: () => true,
+  scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
+  measureWidthUnits: (text) => text.length * 500,
+  measureInkUnits: () => ({ left: 0, right: 500 }),
+  cssFontFamily: 'scene-font-span-test',
+});
+const INKED_LAYOUT = shapeText('AB', {
+  fontSizePx: 16,
+  boxWidthPx: 0,
+  autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+  fontMetrics: INKED,
+  lineSpacingPx: 0,
+});
+
+describe('glyphSpanReader', () => {
+  const GLYPH = INKED_LAYOUT.lines[0]!.glyphs[1]!;
+
+  it('spans the ink and the pen box, with the slack of the pen snap', () => {
+    expect(glyphSpanReader(INKED_LAYOUT, 0)(GLYPH)).toEqual({ startPx: 8 - 2, endPx: 8 + 8 + 1 });
+  });
+
+  it('spans half a raster of a pen box that is wider, which no ink fills', () => {
+    const span = glyphSpanReader(INKED_LAYOUT, 0)({ ...GLYPH, advance: 1e9 });
+    expect(span).toEqual({ startPx: 6, endPx: 8 + MAX_RASTER_WIDTH_PX / 2 + 1 });
+  });
+
+  it.each([Infinity, NaN])('is null for a glyph at the pen %d', (x) => {
+    expect(glyphSpanReader(INKED_LAYOUT, 0)({ ...GLYPH, x })).toBeNull();
+  });
+});
+
+describe('drawnExtentPx', () => {
+  it('spans the ink of every glyph, from the first to the last', () => {
+    // Each glyph is 8 px wide, with a slack of 2 px on its left and 1 px on its right.
+    expect(drawnExtentPx(INKED_LAYOUT, 0)).toEqual({ startPx: -2, endPx: 2 * 8 + 1 });
+  });
+
+  it('spans the width of a layout with no glyph', () => {
+    expect(drawnExtentPx({ ...layoutFor('AB'), lines: [] }, 0)).toEqual({ startPx: 0, endPx: 16 });
+  });
+
+  it('spans nothing for a layout with no glyph and no finite width', () => {
+    expect(drawnExtentPx({ ...layoutFor('AB'), lines: [], widthPx: NaN }, 0)).toEqual({
+      startPx: 0,
+      endPx: 0,
+    });
+  });
+});
+
 describe('computeCanvasTextCanvasLayout', () => {
   // A glyph's ink can pass its pen box by a side bearing, as a `j` does left of the line start.
   it('reaches one ascent and the pen snap past each end of the glyphs of a face that measures no ink, and keeps the content box at the quad origin', () => {
     const layout = layoutFor('AB');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     const reachPx = layout.baselineOffsetPx;
     const inkLeftPx = Math.floor(-reachPx - 2);
     expect(canvasLayout.offsetXPx).toBe(-inkLeftPx);
@@ -75,12 +147,33 @@ describe('computeCanvasTextCanvasLayout', () => {
     expect(contentOriginOnQuad(canvasLayout).x).toBeCloseTo(0, 6);
   });
 
+  describe('with a mip chain', () => {
+    const canvasLayout = computeCanvasTextCanvasLayout(
+      layoutFor('AB'),
+      0,
+      0,
+      VECTOR2_ZERO,
+      rasterBlockPx(true)
+    );
+
+    it('starts at a block at or before the ink, and keeps the content box at the quad origin', () => {
+      const tight = plainCanvasLayout(layoutFor('AB'), 0);
+      expect(canvasLayout.offsetXPx % 64).toBe(0);
+      expect(canvasLayout.offsetXPx).toBeGreaterThanOrEqual(tight.offsetXPx);
+      expect(contentOriginOnQuad(canvasLayout).x).toBeCloseTo(0, 6);
+    });
+
+    it('is whole blocks wide and high', () => {
+      expect([canvasLayout.canvasWidthPx % 64, canvasLayout.canvasHeightPx % 64]).toEqual([0, 0]);
+    });
+  });
+
   it("reaches a face's own ascent where it passes the line's baseline offset", () => {
     const layout = layoutFor('AB');
     const lowBaseline = { ...layout, baselineOffsetPx: 1 };
     const glyph = layout.lines[0]!.glyphs[0]!;
     const inkLeftPx = Math.floor(-getFontAscentPx(glyph.fontMetrics, glyph.fontSizePx) - 2);
-    expect(computeCanvasTextCanvasLayout(lowBaseline, 0).offsetXPx).toBe(-inkLeftPx);
+    expect(plainCanvasLayout(lowBaseline, 0).offsetXPx).toBe(-inkLeftPx);
   });
 
   // A fallback face's run draws at the line's baseline, which the taller first face sets.
@@ -108,7 +201,7 @@ describe('computeCanvasTextCanvasLayout', () => {
     const fallbackGlyph = line.glyphs.find((glyph) => glyph.fontMetrics === shortFace)!;
     const fallbackRun = { ...layout, lines: [{ ...line, glyphs: [fallbackGlyph] }] };
     const inkLeftPx = Math.floor(fallbackGlyph.x - layout.baselineOffsetPx - 2);
-    const canvasLayout = computeCanvasTextCanvasLayout(fallbackRun, 0);
+    const canvasLayout = plainCanvasLayout(fallbackRun, 0);
     expect(canvasLayout.canvasWidthPx).toBe(
       Math.ceil(fallbackGlyph.x + fallbackGlyph.advance + layout.baselineOffsetPx + 1 - inkLeftPx)
     );
@@ -119,9 +212,7 @@ describe('computeCanvasTextCanvasLayout', () => {
     const layout = layoutFor('AB');
     const line = layout.lines[0]!;
     const narrowed = { ...layout, widthPx: 8, lines: [{ ...line, widthPx: 8 }] };
-    expect(computeCanvasTextCanvasLayout(narrowed, 0).canvasWidthPx).toBe(
-      computeCanvasTextCanvasLayout(layout, 0).canvasWidthPx
-    );
+    expect(plainCanvasLayout(narrowed, 0).canvasWidthPx).toBe(plainCanvasLayout(layout, 0).canvasWidthPx);
   });
 
   // A fallback face's own run starts where its first glyph is on the line (`faceLayouts.ts`).
@@ -133,14 +224,14 @@ describe('computeCanvasTextCanvasLayout', () => {
     const shifted = { ...layout, lines: [{ ...line, glyphs: line.glyphs.slice(firstIndex) }] };
     const reachPx = layout.baselineOffsetPx;
     const inkLeftPx = Math.floor(line.glyphs[firstIndex]!.x - reachPx - 2);
-    const canvasLayout = computeCanvasTextCanvasLayout(shifted, 0);
+    const canvasLayout = plainCanvasLayout(shifted, 0);
     expect(canvasLayout.canvasWidthPx).toBe(Math.ceil(layout.widthPx + reachPx + 1 - inkLeftPx));
     expect(contentOriginOnQuad(canvasLayout).x).toBeCloseTo(0, 6);
   });
 
   it('reaches no further at a large line spacing, which moves no ink', () => {
-    const tight = computeCanvasTextCanvasLayout(layoutFor('AB', 0), 0.3);
-    const loose = computeCanvasTextCanvasLayout(layoutFor('AB', 2000), 0.3);
+    const tight = plainCanvasLayout(layoutFor('AB', 0), 0.3);
+    const loose = plainCanvasLayout(layoutFor('AB', 2000), 0.3);
     expect(loose.offsetXPx).toBe(tight.offsetXPx);
     expect(loose.canvasWidthPx).toBe(tight.canvasWidthPx);
   });
@@ -161,7 +252,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       fontMetrics: measured,
       lineSpacingPx: 0,
     });
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     // 100 units at 16 px is 1.6 px left of the first pen, and the second glyph's pen box ends the ink.
     // The pen snap and the hinting take 2 px on the left and 1 px on the right: floor(-3.6) is -4,
     // and 16 + 1 + 4 is 21.
@@ -172,7 +263,7 @@ describe('computeCanvasTextCanvasLayout', () => {
   // The triangle of `TRIANGLE_CONTOURS` spans x from 1 px to 5 px, inside each 8 px pen box.
   it('bounds the raster by the contours a glyph draws, for any face that carries outlines', () => {
     const layout = carrying(layoutFor('AB'), 0, outlinesStub().outlines);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     // The pen boxes span 0 px to 16 px, and the slack adds 2 px on the left and 1 px on the right.
     expect(canvasLayout.offsetXPx).toBe(2);
     expect(canvasLayout.canvasWidthPx).toBe(19);
@@ -184,7 +275,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       points: TRIANGLE_CONTOURS.points.map((point, i) => ({ ...point, x: [-3.5, 20, 3][i]! })),
     };
     const outlines: SfntOutlines = { glyphIndex: () => 7, glyphContours: () => wideContours };
-    const canvasLayout = computeCanvasTextCanvasLayout(carrying(layoutFor('A'), 0, outlines), 0);
+    const canvasLayout = plainCanvasLayout(carrying(layoutFor('A'), 0, outlines), 0);
     // floor(-3.5 - 2) is -6, and 20 + 1 + 6 is 27.
     expect(canvasLayout.offsetXPx).toBe(6);
     expect(canvasLayout.canvasWidthPx).toBe(27);
@@ -207,7 +298,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       fontMetrics: withVariation(measured, { opentype: MONO_INSTANCE, outlines }),
       lineSpacingPx: 0,
     });
-    expect(computeCanvasTextCanvasLayout(layout, 0).offsetXPx).toBe(2);
+    expect(plainCanvasLayout(layout, 0).offsetXPx).toBe(2);
     expect(glyphContours).toHaveBeenCalledWith(7, 16, { embolden: 0, skew: 0, opentype: MONO_INSTANCE });
   });
 
@@ -223,7 +314,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       fontMetrics: withVariation(face, { outlines }),
       lineSpacingPx: 0,
     });
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     expect(canvasLayout.offsetXPx).toBe(2);
     expect(canvasLayout.canvasWidthPx).toBe(19);
   });
@@ -231,7 +322,7 @@ describe('computeCanvasTextCanvasLayout', () => {
   // The bundled face while its outlines load: it draws nothing, so nothing reaches past a pen box.
   it('spans the pen boxes alone on a face with no outlines and no CSS family', () => {
     const layout = { ...layoutFor('AB', 0), fontMetrics: { ...CANVAS_METRICS, cssFontFamily: undefined } };
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     expect(canvasLayout.offsetXPx).toBe(2);
     expect(canvasLayout.canvasWidthPx).toBe(19);
   });
@@ -250,7 +341,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       lineSpacingPx: 0,
     });
     const [glyph] = layout.lines[0]!.glyphs;
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     expect(canvasLayout.offsetXPx).toBe(2);
     expect(canvasLayout.canvasWidthPx).toBe(Math.ceil(glyph!.advance) + 3);
   });
@@ -260,8 +351,8 @@ describe('computeCanvasTextCanvasLayout', () => {
   it('pads a sheared raster by the shear of its top row', () => {
     const layout = layoutFor('AB');
     const strokeWidthPx = 8;
-    const straight = computeCanvasTextCanvasLayout(layout, 0, strokeWidthPx);
-    const skewed = computeCanvasTextCanvasLayout(layout, 0.3, strokeWidthPx);
+    const straight = plainCanvasLayout(layout, 0, strokeWidthPx);
+    const skewed = plainCanvasLayout(layout, 0.3, strokeWidthPx);
     expect(skewed.offsetXPx - straight.offsetXPx).toBe(
       Math.ceil(0.3 * (layout.baselineOffsetPx + straight.offsetYPx))
     );
@@ -269,13 +360,13 @@ describe('computeCanvasTextCanvasLayout', () => {
 
   it('pads a sheared raster at a line spacing that takes the pitch below zero', () => {
     const layout = layoutFor('AB', -100);
-    const straight = computeCanvasTextCanvasLayout(layout, 0);
-    expect(computeCanvasTextCanvasLayout(layout, 0.3).offsetXPx).toBeGreaterThan(straight.offsetXPx);
+    const straight = plainCanvasLayout(layout, 0);
+    expect(plainCanvasLayout(layout, 0.3).offsetXPx).toBeGreaterThan(straight.offsetXPx);
   });
 
   it('widens by the origin phase, which carries the content that far right of the quad', () => {
     const layout = layoutFor('AB');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, 0, { x: 0.25, y: 0 });
+    const canvasLayout = plainCanvasLayout(layout, 0, 0, { x: 0.25, y: 0 });
     const reachPx = layout.baselineOffsetPx;
     const inkLeftPx = Math.floor(-reachPx - 2);
     expect(canvasLayout.canvasWidthPx).toBe(Math.ceil(layout.widthPx + reachPx + 1 - inkLeftPx + 0.25));
@@ -283,8 +374,8 @@ describe('computeCanvasTextCanvasLayout', () => {
 
   it('a nonzero skew widens the canvas symmetrically to fit the sheared ink, and offsets content by the same pad', () => {
     const layout = layoutFor('AB');
-    const straight = computeCanvasTextCanvasLayout(layout, 0);
-    const skewed = computeCanvasTextCanvasLayout(layout, 0.3);
+    const straight = plainCanvasLayout(layout, 0);
+    const skewed = plainCanvasLayout(layout, 0.3);
     const padPx = skewed.offsetXPx - straight.offsetXPx;
     expect(padPx).toBeGreaterThan(0);
     // Symmetric: padding added equally left/right.
@@ -301,7 +392,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       fontMetrics: withVariation(CANVAS_METRICS, { embolden: 1.8 }),
       lineSpacingPx: 3,
     });
-    const canvasLayout = computeCanvasTextCanvasLayout(emboldened, 0.3, 1.5);
+    const canvasLayout = plainCanvasLayout(emboldened, 0.3, 1.5);
     expect(Number.isInteger(canvasLayout.offsetXPx)).toBe(true);
     expect(Number.isInteger(canvasLayout.offsetYPx)).toBe(true);
   });
@@ -316,10 +407,8 @@ describe('computeCanvasTextCanvasLayout', () => {
         lineSpacingPx: 0,
       });
     const shiftPx = Math.abs(shapedAt(-0.35).lines[0]!.glyphs[0]!.yOffset!);
-    const plain = computeCanvasTextCanvasLayout(shapedAt(0), 0);
-    expect(computeCanvasTextCanvasLayout(shapedAt(-0.35), 0).offsetYPx - plain.offsetYPx).toBe(
-      Math.ceil(shiftPx)
-    );
+    const plain = plainCanvasLayout(shapedAt(0), 0);
+    expect(plainCanvasLayout(shapedAt(-0.35), 0).offsetYPx - plain.offsetYPx).toBe(Math.ceil(shiftPx));
   });
 
   it('sizes the raster as an unshifted one and places no glyph at an infinite baseline offset', () => {
@@ -332,15 +421,48 @@ describe('computeCanvasTextCanvasLayout', () => {
         lineSpacingPx: 0,
       });
     const infinite = shapedAt(Infinity);
-    const canvasLayout = computeCanvasTextCanvasLayout(infinite, 0);
-    expect(canvasLayout).toEqual(computeCanvasTextCanvasLayout(shapedAt(0), 0));
+    const canvasLayout = plainCanvasLayout(infinite, 0);
+    expect(canvasLayout).toEqual(plainCanvasLayout(shapedAt(0), 0));
     expect(canvasGlyphRects(infinite, 32, 0, canvasLayout)).toEqual([]);
+  });
+
+  it.each([Infinity, NaN])('spans and places the glyphs before a tab to a stop at %d alone', (stop) => {
+    const shapedAs = (text: string) =>
+      shapeText(text, {
+        fontSizePx: 16,
+        boxWidthPx: 0,
+        autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+        fontMetrics: CANVAS_METRICS,
+        lineSpacingPx: 3,
+        tabStopsPx: [stop],
+      });
+    const [tabbed, plain] = [shapedAs('A\tB'), shapedAs('A')];
+    const canvasLayout = plainCanvasLayout(tabbed, 0);
+    expect(canvasLayout).toEqual(plainCanvasLayout(plain, 0));
+    expect(canvasGlyphRects(tabbed, 16, 0, canvasLayout)).toEqual(
+      canvasGlyphRects(plain, 16, 0, canvasLayout)
+    );
+  });
+
+  it('sizes a raster and places no glyph where an infinite tab stop comes first', () => {
+    const layout = shapeText('\tB', {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      fontMetrics: CANVAS_METRICS,
+      lineSpacingPx: 3,
+      tabStopsPx: [Infinity],
+    });
+    const canvasLayout = plainCanvasLayout(layout, 0);
+    expect(canvasLayout.canvasWidthPx).toBeGreaterThan(0);
+    expect(canvasLayout.canvasWidthPx).toBeLessThan(Infinity);
+    expect(canvasGlyphRects(layout, 16, 0, canvasLayout)).toEqual([]);
   });
 
   it('canvas height always exceeds the layout height by the same fixed vertical pad, independent of skew', () => {
     const layout = layoutFor('AB');
-    const straight = computeCanvasTextCanvasLayout(layout, 0);
-    const skewed = computeCanvasTextCanvasLayout(layout, 0.5);
+    const straight = plainCanvasLayout(layout, 0);
+    const skewed = plainCanvasLayout(layout, 0.5);
     expect(straight.canvasHeightPx).toBeGreaterThan(layout.heightPx);
     expect(straight.canvasHeightPx).toBe(skewed.canvasHeightPx);
   });
@@ -395,7 +517,7 @@ function paintRecording(
     penSum?: PenSum;
   } = {}
 ) {
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx);
+  const canvasLayout = plainCanvasLayout(layout, skew, strokeWidthPx);
   const calls: Call[] = [];
   let matrix = new DOMMatrix();
   const saved: DOMMatrix[] = [];
@@ -459,17 +581,17 @@ function boldLayoutFor(text: string, embolden: number) {
 describe('embolden padding', () => {
   // The growth is 1.2 * 16 / 16 = 1.2 px, which the pad rounds up to 2 whole pixels.
   it('pads the raster by the outline growth on every side, so the grown ink stays inside it', () => {
-    const plain = computeCanvasTextCanvasLayout(layoutFor('AB', 0), 0);
-    const bold = computeCanvasTextCanvasLayout(boldLayoutFor('AB', 1.2), 0);
+    const plain = plainCanvasLayout(layoutFor('AB', 0), 0);
+    const bold = plainCanvasLayout(boldLayoutFor('AB', 1.2), 0);
     expect(bold.offsetXPx).toBe(plain.offsetXPx + 2);
     expect(bold.offsetYPx).toBe(plain.offsetYPx + 2);
   });
 
   it('pads by the largest growth when two glyphs differ', () => {
-    const plain = computeCanvasTextCanvasLayout(layoutFor('AB', 0), 0);
+    const plain = plainCanvasLayout(layoutFor('AB', 0), 0);
     const layout = layoutFor('AB', 0);
     layout.lines[0]!.glyphs[1]!.emboldenGrowthPx = 2;
-    expect(computeCanvasTextCanvasLayout(layout, 0).offsetXPx).toBe(plain.offsetXPx + 2);
+    expect(plainCanvasLayout(layout, 0).offsetXPx).toBe(plain.offsetXPx + 2);
   });
 });
 
@@ -885,8 +1007,8 @@ describe('the outline surface overlays the fill surface exactly', () => {
   // layout, and they line up despite the stroke padding. Fractional line spacing
   // keeps both surfaces off whole pixels.
   const layout = layoutFor('AB', 0.5);
-  const stroked = computeCanvasTextCanvasLayout(layout, 0, 1.5);
-  const filled = computeCanvasTextCanvasLayout(layout, 0, 0);
+  const stroked = plainCanvasLayout(layout, 0, 1.5);
+  const filled = plainCanvasLayout(layout, 0, 0);
 
   it('puts the content-box origin at the same place on a stroked and an unstroked quad', () => {
     const a = contentOriginOnQuad(stroked);
@@ -913,7 +1035,7 @@ describe('originPhase', () => {
 describe('buildCanvasTextQuadArrays', () => {
   it('emits exactly one quad (4 verts, 6 indices) regardless of glyph count', () => {
     const layout = layoutFor('Hello World');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     const arrays = buildCanvasTextQuadArrays(canvasLayout);
     expect(arrays.positions.length).toBe(4 * 3);
     expect(arrays.uvs.length).toBe(4 * 2);
@@ -922,7 +1044,7 @@ describe('buildCanvasTextQuadArrays', () => {
 
   it('the quad spans exactly the PADDED canvas box, in Godot px (+Y down) negated to three-local Y-up, offset so the UNPADDED content still starts at local x=0', () => {
     const layout = layoutFor('AB');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0.3);
+    const canvasLayout = plainCanvasLayout(layout, 0.3);
     const arrays = buildCanvasTextQuadArrays(canvasLayout);
     // Vertex order TL, TR, BL, BR.
     const tlX = arrays.positions[0]!;
@@ -937,7 +1059,7 @@ describe('buildCanvasTextQuadArrays', () => {
   });
 
   it('moves back to the whole pixel at or before a fractional item origin, so each texel lands on a pixel', () => {
-    const canvasLayout = computeCanvasTextCanvasLayout(layoutFor('AB'), 0);
+    const canvasLayout = plainCanvasLayout(layoutFor('AB'), 0);
     const arrays = buildCanvasTextQuadArrays(canvasLayout, { x: 0.25, y: 0.75 });
     expect(arrays.positions[0]).toBeCloseTo(-canvasLayout.offsetXPx - 0.25, 6);
     expect(arrays.positions[1]).toBeCloseTo(canvasLayout.offsetYPx + 0.75, 6);
@@ -945,7 +1067,7 @@ describe('buildCanvasTextQuadArrays', () => {
 
   it('UVs cover the full [0,1] texture with flipY convention (top edge v=1)', () => {
     const layout = layoutFor('AB');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     const arrays = buildCanvasTextQuadArrays(canvasLayout);
     // TL uv
     expect(arrays.uvs[0]).toBe(0);
@@ -960,7 +1082,7 @@ describe('canvasGlyphRects', () => {
   /** `A B` in the triangle face: two glyphs with ink, 16 px apart, and a space between them. */
   function rectsOf(strokeWidthPx: number) {
     const layout = carrying(layoutFor('A B', 0), 0, TRIANGLE_OUTLINES);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, strokeWidthPx);
+    const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
     const rects = canvasGlyphRects(layout, 16, 0, canvasLayout, { strokeWidthPx, glyphDrawer: 'label3D' });
     return { rects, canvasLayout, baselineY: canvasLayout.offsetYPx + layout.baselineOffsetPx };
   }
@@ -983,7 +1105,7 @@ describe('canvasGlyphRects', () => {
         glyphs: line.glyphs.map((glyph) => ({ ...glyph, x: glyph.x + 0.5 })),
       })),
     };
-    const canvasLayout = computeCanvasTextCanvasLayout(betweenPixels, 0);
+    const canvasLayout = plainCanvasLayout(betweenPixels, 0);
 
     const [rect] = canvasGlyphRects(betweenPixels, 16, 0, canvasLayout, { glyphDrawer: 'label3D' });
 
@@ -999,7 +1121,7 @@ describe('canvasGlyphRects', () => {
       lines: base.lines.map((line) => ({ ...line, glyphs })),
     });
     const firstRectX = (layout: typeof base) => {
-      const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+      const canvasLayout = plainCanvasLayout(layout, 0);
       return canvasGlyphRects(layout, 16, 0, canvasLayout)[0]!.x - canvasLayout.offsetXPx;
     };
     const grownSpacePx = 4.15625 + 1 / 3;
@@ -1028,14 +1150,14 @@ describe('canvasGlyphRects', () => {
     });
     const rectsAt = (yOffset: number) => {
       const layout = lowered(yOffset);
-      return canvasGlyphRects(layout, 16, 0, computeCanvasTextCanvasLayout(layout, 0));
+      return canvasGlyphRects(layout, 16, 0, plainCanvasLayout(layout, 0));
     };
     expect(rectsAt(2.6)).toEqual(rectsAt(2));
   });
 
   it('gives a canvas item glyph the grid of the bitmap at its pen', () => {
     const layout = carrying(layoutFor('A', 0), 0, TRIANGLE_OUTLINES);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
     const baselineY = canvasLayout.offsetYPx + layout.baselineOffsetPx;
     const { grid } = placedGlyphBitmap(TRIANGLE_CONTOURS, canvasLayout.offsetXPx, baselineY, 0)!;
 
@@ -1055,14 +1177,14 @@ describe('canvasGlyphRects', () => {
   it('gives a glyph with no contour of a face with outlines no rectangle', () => {
     const empty: SfntOutlines = { glyphIndex: () => 7, glyphContours: () => null };
     const layout = carrying(layoutFor('A', 0), 0, empty);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
 
     expect(canvasGlyphRects(layout, 16, 0, canvasLayout, { glyphDrawer: 'label3D' })).toEqual([]);
   });
 
   it('gives a glyph the browser draws as text the box from its pen to its advance, over the line', () => {
     const layout = layoutFor('A', 0);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
 
     // The ascent 12.8 and the descent 3.2 each round up to a whole pixel: 13 and 4.
     expect(canvasGlyphRects(layout, 16, 0, canvasLayout, { glyphDrawer: 'label3D' })).toEqual([
@@ -1072,7 +1194,7 @@ describe('canvasGlyphRects', () => {
 
   it('grows the box of a glyph the browser strokes by the radius of its ring', () => {
     const layout = layoutFor('A', 0);
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, 4);
+    const canvasLayout = plainCanvasLayout(layout, 0, 4);
 
     expect(
       canvasGlyphRects(layout, 16, 0, canvasLayout, { strokeWidthPx: 4, glyphDrawer: 'label3D' })

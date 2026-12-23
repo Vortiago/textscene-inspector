@@ -23,7 +23,7 @@ export interface ParsedResource {
   readonly headingStop?: HeadingStop;
 }
 
-/** Throws when the content has no [gd_resource] header (not a .tres file). */
+/** Throws when the content gives no [gd_resource] header type. */
 export function parseTresFile(content: string): ParsedResource {
   const { scene } = new TscnParserCore().parse(
     content,
@@ -33,7 +33,8 @@ export function parseTresFile(content: string): ParsedResource {
   const { resourceType } = scene;
 
   if (!resourceType) {
-    throw new UnparsedTextError('Invalid .tres file: missing [gd_resource] header type');
+    const cause = headerRefusal(scene.headingStop) ?? 'missing [gd_resource] header type';
+    throw new UnparsedTextError(`Invalid .tres file: ${cause}`);
   }
 
   return {
@@ -44,6 +45,12 @@ export function parseTresFile(content: string): ParsedResource {
     ...(scene.fileValues ? { fileValues: scene.fileValues } : {}),
     ...(scene.headingStop ? { headingStop: scene.headingStop } : {}),
   };
+}
+
+function headerRefusal(stop: HeadingStop | undefined): string | null {
+  const isRefusedHeader = stop !== undefined && 'readBy' in stop && stop.readBy === 'header';
+  // Godot names no error for a file that ends before its header.
+  return isRefusedHeader && stop.error !== '' ? `${stop.error} at line ${stop.line}` : null;
 }
 
 /** A shader file or include as the resource Godot loads from it, its text the code. */

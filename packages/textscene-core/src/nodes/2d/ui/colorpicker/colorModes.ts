@@ -10,8 +10,9 @@
 import { linearColorToSRGBF32, sRGBColorToLinearF32 } from '../../../../utils/colorSpace';
 import { isColorOverbright } from '../shared/colorOverbright';
 import { stringNum } from '../../../../godot/string/stringNumber';
-import { colorHue, colorSaturation, hsvToRgb } from '../../../../godot/math/color';
-import { okhslToSrgb, srgbToOkhsl } from './okhsl';
+import { colorHue, colorSaturation, colorValue, hsvToRgb } from '../../../../godot/math/color';
+import { storedReal } from '../../../../godot/math/real';
+import { colorFromOkHsl, okHslOfColor } from '../../../../godot/math/okHsl';
 import { COLOR_HUE_STOPS } from './svGradient';
 import type { Rgba } from '../../../../godot/math/math';
 import { ColorPickerColorMode } from '../../../../godot/scene/gui';
@@ -38,7 +39,7 @@ export function extractHsv(normalized: Rgba): HsvColor {
   return {
     h: colorHue(normalized),
     s: colorSaturation(normalized),
-    v: Math.max(normalized.r, normalized.g, normalized.b),
+    v: colorValue(normalized),
   };
 }
 
@@ -69,9 +70,9 @@ function colorIntensity(color: Rgba): number {
   return Math.log2(intensityMultiplier(sRGBColorToLinearF32(color)));
 }
 
-/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`): 0.001 for Linear, 1 for every other mode. */
+/** `ColorMode::get_slider_step` (`color_mode.h:74,96,120,150`) */
 export function colorModeStep(mode: number): number {
-  return mode === ColorPickerColorMode.MODE_LINEAR ? 0.001 : 1;
+  return mode === ColorPickerColorMode.MODE_LINEAR ? storedReal(0.001) : 1;
 }
 
 /** `ColorMode::get_allow_greater` (`color_mode.h:99,124`): only the RGB and Linear modes let a channel pass its max. */
@@ -83,6 +84,11 @@ export interface ColorModeChannel {
   label: string;
   value: number;
   max: number;
+}
+
+/** `color_mode.h:49,52`, `color_picker.h:306` */
+function sliderChannel(label: string, value: number, max: number): ColorModeChannel {
+  return { label, value: storedReal(value), max };
 }
 
 /**
@@ -98,33 +104,33 @@ export function colorModeChannels(
     case ColorPickerColorMode.MODE_HSV: {
       const { h, s, v } = extractHsv(normalized);
       return [
-        { label: 'H', value: s > 0 ? h * 360 : 0, max: 359 },
-        { label: 'S', value: v > 0 ? s * 100 : 0, max: 100 },
-        { label: 'V', value: v * 100, max: 100 },
+        sliderChannel('H', s > 0 ? h * 360 : 0, 359),
+        sliderChannel('S', v > 0 ? s * 100 : 0, 100),
+        sliderChannel('V', v * 100, 100),
       ];
     }
     case ColorPickerColorMode.MODE_LINEAR: {
       const linear = sRGBColorToLinearF32(normalized);
       return [
-        { label: 'R', value: linear.r, max: 1 },
-        { label: 'G', value: linear.g, max: 1 },
-        { label: 'B', value: linear.b, max: 1 },
+        sliderChannel('R', linear.r, 1),
+        sliderChannel('G', linear.g, 1),
+        sliderChannel('B', linear.b, 1),
       ];
     }
     case ColorPickerColorMode.MODE_OKHSL: {
-      const { h, s, l } = srgbToOkhsl(normalized);
+      const { h, s, l } = okHslOfColor(normalized);
       return [
-        { label: 'H', value: s > 0 ? h * 360 : 0, max: 359 },
-        { label: 'S', value: l > 0 ? s * 100 : 0, max: 100 },
-        { label: 'L', value: l * 100, max: 100 },
+        sliderChannel('H', s > 0 ? h * 360 : 0, 359),
+        sliderChannel('S', l > 0 ? s * 100 : 0, 100),
+        sliderChannel('L', l * 100, 100),
       ];
     }
     case ColorPickerColorMode.MODE_RGB:
     default:
       return [
-        { label: 'R', value: normalized.r * 255, max: 255 },
-        { label: 'G', value: normalized.g * 255, max: 255 },
-        { label: 'B', value: normalized.b * 255, max: 255 },
+        sliderChannel('R', normalized.r * 255, 255),
+        sliderChannel('G', normalized.g * 255, 255),
+        sliderChannel('B', normalized.b * 255, 255),
       ];
   }
 }
@@ -132,14 +138,14 @@ export function colorModeChannels(
 /** `ColorMode::get_alpha_slider_max/value` (`color_mode.h:51-52`). Linear overrides both (`:127-128`). */
 export function colorModeAlphaChannel(mode: number, color: Rgba): ColorModeChannel {
   if (mode === ColorPickerColorMode.MODE_LINEAR) {
-    return { label: 'A', value: color.a, max: 1 };
+    return sliderChannel('A', color.a, 1);
   }
-  return { label: 'A', value: color.a * 255, max: 255 };
+  return sliderChannel('A', storedReal(color.a) * 255, 255);
 }
 
 /** The fixed range of `SLIDER_INTENSITY` (`color_picker.cpp:2184-2186`) in every `color_mode`. */
 export function colorModeIntensityChannel(color: Rgba): ColorModeChannel {
-  return { label: 'I', value: colorIntensity(color), max: 10 };
+  return sliderChannel('I', colorIntensity(color), 10);
 }
 
 /**
@@ -189,8 +195,8 @@ function hsvHueChannelLayers(normalized: Rgba): { base: Rgba; stops: Rgba[] } {
  * 412-427`), at the current `okhsl_l`.
  */
 function okhslSaturationGradientStops(normalized: Rgba): [Rgba, Rgba] {
-  const { h, l } = srgbToOkhsl(normalized);
-  return [okhslToSrgb(h, 0, l), okhslToSrgb(h, 1, l)];
+  const { h, l } = okHslOfColor(normalized);
+  return [colorFromOkHsl({ h, s: 0, l }), colorFromOkHsl({ h, s: 1, l })];
 }
 
 /**
@@ -199,8 +205,8 @@ function okhslSaturationGradientStops(normalized: Rgba): [Rgba, Rgba] {
  * as the stops at 0, 0.5 and 1.
  */
 function okhslLightnessGradientStops(normalized: Rgba): [Rgba, Rgba, Rgba] {
-  const { h, s } = srgbToOkhsl(normalized);
-  return [{ r: 0, g: 0, b: 0, a: 1 }, okhslToSrgb(h, s, 0.5), okhslToSrgb(h, s, 1)];
+  const { h, s } = okHslOfColor(normalized);
+  return [{ r: 0, g: 0, b: 0, a: 1 }, colorFromOkHsl({ h, s, l: 0.5 }), colorFromOkHsl({ h, s, l: 1 })];
 }
 
 /**
@@ -209,12 +215,12 @@ function okhslLightnessGradientStops(normalized: Rgba): [Rgba, Rgba, Rgba] {
  * and lightness, `from_ok_hsl(h, slider_sat, okhsl_l)`, and drawn opaque.
  */
 function okhslHueChannelStops(normalized: Rgba): Rgba[] {
-  const { s: sat, l } = srgbToOkhsl(normalized);
+  const { s: sat, l } = okHslOfColor(normalized);
   const precision = 7;
   const stops: Rgba[] = [];
   for (let i = 0; i < precision; i++) {
     const h = i / (precision - 1);
-    stops.push(okhslToSrgb(h, sat, l));
+    stops.push(colorFromOkHsl({ h, s: sat, l }));
   }
   return stops;
 }

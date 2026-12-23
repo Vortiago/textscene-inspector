@@ -25,6 +25,7 @@ import {
   stop,
   select,
   play,
+  seek,
   moveAnimation,
   objectAt,
   playHalfway,
@@ -559,4 +560,120 @@ bone_name = "Sword"`,
       );
     }
   );
+
+  describe('an imported BoneAttachment3D on an external native Skeleton3D', () => {
+    const ON_NATIVE = `external_skeleton = NodePath("../../../Native")
+use_external_skeleton = true`;
+
+    /** A native skeleton that `turn` turns, one that stands still, and the imported Sword with `binding`. */
+    const boundScene = (binding: string) => {
+      const skeleton = (name: string, x: number) => `[node name="${name}" type="Skeleton3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,${x},0,0)
+bones/0/name = "Shoulder"
+bones/0/position = Vector3(0,1,0)
+bones/1/name = "Hand"
+bones/1/parent = 0
+bones/1/position = Vector3(2,0,0)`;
+      return rigScene(
+        turn('Shoulder').replace('Rig/Shoulder', 'Native:Shoulder'),
+        `transform = Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)
+${skeleton('Native', 3)}
+[node name="Attachment" type="BoneAttachment3D" parent="Native"]
+bone_name = "Hand"
+[node name="NativeMarker" type="Node3D" parent="Native/Attachment"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)
+${skeleton('Still', -5)}
+[node name="Sword" parent="Rig/Skeleton3D"]
+bone_name = "Hand"
+${binding}
+[node name="Marker" type="Node3D" parent="Rig/Skeleton3D/Sword"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)`
+      );
+    };
+
+    async function mountBound() {
+      const onCommit = vi.fn();
+      const glb = await skeletonGlb();
+      const mounted = await mountWithPlayer(boundScene(ON_NATIVE), 'Root/AnimationPlayer', {
+        onCommit,
+        seed(fake) {
+          fake.scenes.seed(GLB_PATH, synthesiseGLBScene(GLB_PATH));
+          fake.glbMeshes.seed(GLB_PATH, glb);
+        },
+      });
+      const root = sceneRoot(mounted.renderer);
+      const place = (name: string) => {
+        root.updateMatrixWorld(true);
+        return objectAt(root, name).matrixWorld.toArray();
+      };
+      return { ...mounted, onCommit, place };
+    }
+
+    /** The marker's matrix: the shoulder at (3, 1) turned by `angle`, the hand 2 out, the marker 1 up. */
+    const carriedAt = (angle: number) => {
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const matrix = [
+        cos,
+        sin,
+        0,
+        0,
+        -sin,
+        cos,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3 + 2 * cos - sin,
+        1 + 2 * sin + cos,
+        0,
+        1,
+      ];
+      return matrix.map((value) => expect.closeTo(value, 5));
+    };
+
+    it('follows playback and a seek both ways as a native attachment does', async () => {
+      const { renderer, place } = await mountBound();
+      expect(place('Marker')).toEqual(carriedAt(0));
+      await play();
+      await renderer.advanceFrames(1, 0.25);
+      expect(place('Marker')).toEqual(carriedAt(Math.PI / 4));
+      await pause();
+      for (const [time, angle] of [
+        [0.5, Math.PI / 2],
+        [0.125, Math.PI / 8],
+      ] as const) {
+        await seek(time);
+        await renderer.advanceFrames(1, 0);
+        expect(place('Marker')).toEqual(carriedAt(angle));
+        expect(place('NativeMarker')).toEqual(carriedAt(angle));
+      }
+      await stop();
+      expect(place('Marker')).toEqual(carriedAt(0));
+    });
+
+    it('renders no node again for a sample', async () => {
+      const { renderer, onCommit, place } = await mountBound();
+      await play();
+      await renderer.advanceFrames(1, 0.125);
+      onCommit.mockClear();
+      await renderer.advanceFrames(3, 0.125);
+      expect(place('Marker')).toEqual(carriedAt(Math.PI / 2));
+      expect(onCommit).not.toHaveBeenCalled();
+    });
+
+    it('stands on its new skeleton after the binding changes, while the old one still turns', async () => {
+      const { renderer, place, update } = await mountBound();
+      await play();
+      await renderer.advanceFrames(1, 0.125);
+      await ReactThreeTestRenderer.act(async () => update(boundScene(ON_NATIVE.replace('Native', 'Still'))));
+      const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -5 + 2, 1 + 1, 0, 1];
+      expect(place('Marker')).toEqual(still);
+      await play();
+      await renderer.advanceFrames(1, 0.125);
+      expect(place('NativeMarker')).toEqual(carriedAt(Math.PI / 8));
+      expect(place('Marker')).toEqual(still);
+    });
+  });
 });

@@ -1,0 +1,267 @@
+; The variables: `expand_mode` 2 to 5 on a TextureRect in a flow container of more than one line, the
+; direction of the flow, and its width (settledSize.conformance.test.ts tests each). Godot keeps the size
+; the child has once a second line starts. `RowGrown` is one line in the first sort alone.
+; No other golden: none has a TextureRect with a Fit expand mode in a flow container.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="g"]
+colors = PackedColorArray(1, 0, 0, 1, 0, 1, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="t"]
+gradient = SubResource("g")
+width = 64
+height = 32
+
+[node name="Root" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="RowFitWidth" type="HFlowContainer" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 220.0
+offset_bottom = 120.0
+
+[node name="A" type="ColorRect" parent="RowFitWidth"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowFitWidth"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 2
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="RowFitWidth"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowFitWidthProportional" type="HFlowContainer" parent="."]
+offset_left = 300.0
+offset_top = 20.0
+offset_right = 500.0
+offset_bottom = 120.0
+
+[node name="A" type="ColorRect" parent="RowFitWidthProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowFitWidthProportional"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 3
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="RowFitWidthProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowFitHeight" type="HFlowContainer" parent="."]
+offset_left = 580.0
+offset_top = 20.0
+offset_right = 780.0
+offset_bottom = 120.0
+
+[node name="A" type="ColorRect" parent="RowFitHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowFitHeight"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 4
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="RowFitHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowFitHeightProportional" type="HFlowContainer" parent="."]
+offset_left = 860.0
+offset_top = 20.0
+offset_right = 1060.0
+offset_bottom = 120.0
+
+[node name="A" type="ColorRect" parent="RowFitHeightProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowFitHeightProportional"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 5
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="RowFitHeightProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="ColumnFitWidth" type="VFlowContainer" parent="."]
+offset_left = 20.0
+offset_top = 190.0
+offset_right = 120.0
+offset_bottom = 390.0
+
+[node name="A" type="ColorRect" parent="ColumnFitWidth"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="ColumnFitWidth"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 2
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="ColumnFitWidth"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="ColumnFitWidthProportional" type="VFlowContainer" parent="."]
+offset_left = 190.0
+offset_top = 190.0
+offset_right = 290.0
+offset_bottom = 390.0
+
+[node name="A" type="ColorRect" parent="ColumnFitWidthProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="ColumnFitWidthProportional"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 3
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="ColumnFitWidthProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="ColumnFitHeight" type="VFlowContainer" parent="."]
+offset_left = 360.0
+offset_top = 190.0
+offset_right = 460.0
+offset_bottom = 390.0
+
+[node name="A" type="ColorRect" parent="ColumnFitHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="ColumnFitHeight"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 4
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="ColumnFitHeight"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="ColumnFitHeightProportional" type="VFlowContainer" parent="."]
+offset_left = 530.0
+offset_top = 190.0
+offset_right = 630.0
+offset_bottom = 390.0
+
+[node name="A" type="ColorRect" parent="ColumnFitHeightProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="ColumnFitHeightProportional"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 5
+offset_right = 60.0
+offset_bottom = 50.0
+
+[node name="B" type="ColorRect" parent="ColumnFitHeightProportional"]
+layout_mode = 2
+custom_minimum_size = Vector2(40, 150)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowGrown" type="HFlowContainer" parent="."]
+offset_left = 740.0
+offset_top = 190.0
+offset_right = 1060.0
+offset_bottom = 290.0
+
+[node name="A" type="ColorRect" parent="RowGrown"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowGrown"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 2
+
+[node name="B" type="ColorRect" parent="RowGrown"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowEmpty" type="HFlowContainer" parent="."]
+offset_left = 740.0
+offset_top = 310.0
+offset_right = 940.0
+offset_bottom = 410.0
+
+[node name="A" type="ColorRect" parent="RowEmpty"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowEmpty"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 2
+
+[node name="B" type="ColorRect" parent="RowEmpty"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="RowOneLine" type="HFlowContainer" parent="."]
+offset_left = 740.0
+offset_top = 430.0
+offset_right = 1120.0
+offset_bottom = 530.0
+
+[node name="A" type="ColorRect" parent="RowOneLine"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)
+
+[node name="T" type="TextureRect" parent="RowOneLine"]
+layout_mode = 2
+texture = SubResource("t")
+expand_mode = 2
+
+[node name="B" type="ColorRect" parent="RowOneLine"]
+layout_mode = 2
+custom_minimum_size = Vector2(150, 40)
+color = Color(0.2, 0.5, 0.9, 1)

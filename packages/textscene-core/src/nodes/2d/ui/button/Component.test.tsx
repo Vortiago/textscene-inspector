@@ -7,6 +7,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
@@ -300,6 +301,34 @@ describe('<Button>: the label is cut to its paragraph box whatever clip_text say
     );
     // AUTOWRAP_WORD finds no break in one word, so the untrimmed row is only cut by the draw box.
     expect(inkedGlyphCounts(renderer.scene)).toEqual([2]);
+  });
+});
+
+describe('<Button>: the label beside an expanded icon without an area (button.cpp:355-446)', () => {
+  async function drawnGlyphCounts(properties: Partial<ButtonProperties>) {
+    const n = solveNode({ text: 'Button', icon: OWN_ICON_REF, expandIcon: true, ...properties });
+    const renderer = await ReactThreeTestRenderer.create(
+      <Button
+        {...painterEnv()}
+        solveNode={{ ...n, textureSize: { x: 0, y: 0 } }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    return inkedGlyphCounts(renderer.scene);
+  }
+
+  it('draws no glyph where the 0 / 0 of the icon leaves the text no place', async () => {
+    expect(await drawnGlyphCounts({})).toEqual([]);
+  });
+
+  it('draws the whole label at a left edge that the icon does not move', async () => {
+    const { HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT } = HorizontalAlignment;
+    const counts = await drawnGlyphCounts({
+      alignment: HORIZONTAL_ALIGNMENT_LEFT,
+      iconAlignment: HORIZONTAL_ALIGNMENT_RIGHT,
+    });
+    expect(counts).toEqual(['Button'.length]);
   });
 });
 

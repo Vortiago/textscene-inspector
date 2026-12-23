@@ -1,9 +1,7 @@
 # An uncompiled shader draws Godot's default surface
 
 - Status: Accepted.
-- Related: ADR-0039 (one StandardMaterial3D derivation, two adapters: "Godot's default
-  3D surface" is that derivation's `null` input, which is why both adapters can express
-  it), ADR-0031 (resource slices: the slice claims `ShaderMaterial`, so it routes here and
+- Related: ADR-0039 (one StandardMaterial3D derivation, two adapters), ADR-0031 (resource slices: the slice claims `ShaderMaterial`, so it routes here and
   not to a missing-resources row), ADR-0075 (a user's shader is part of the scene).
 
 ## Context
@@ -37,12 +35,8 @@ That surface is the hardcoded default shader (mid-grey `ALBEDO 0.6`, `ROUGHNESS 
 `METALLIC 0.2`), not a default-constructed `StandardMaterial3D`, which is white and
 matte. A `ShaderMaterial` is not a `StandardMaterial3D`, so to decode its body against
 that schema finds none of the keys it reads and produces the white one. Both paths
-therefore decline the resource, do not decode it, and render the derivation's `null`
-input.
-
-`standardMaterialBags` accepts that `null`, and `materialFromBag` builds the bag it gives.
-An adapter narrower than its own derivation (`standardMaterialBags`) forces callers to reinvent the case it drops, which is what an
-invented surface is.
+therefore decline the resource, do not decode it, and draw Godot's own default shader
+(`GODOT_DEFAULT_SOURCE`, `r3f/spatialShader/surfaceShader.ts`).
 
 ## Consequences
 
@@ -66,7 +60,7 @@ not have, not a position, and this ADR survives it.
 ADR-0075 takes the position: a user's shader is part of the scene, and the renderer draws
 it. This surface then serves only the shader that the renderer cannot draw yet.
 
-This does not extend to 2D. `useCanvasItemMaterial` resolves an uncompiled shader to
-`null` on its own stated grounds, and the shapes differ: a `CanvasItemMaterial` modifies
-how an otherwise-correct sprite composites, so a fall-through leaves the sprite right,
-while a 3D material *is* the surface's whole appearance.
+This does not extend to 2D. An item whose shader cannot draw keeps Godot's default canvas
+shader (`r3f/canvasShader/undrawnShaderWarning.ts`), and the shapes differ: a canvas
+material modifies how an otherwise-correct sprite composites, so a fall-through leaves the
+sprite right, while a 3D material *is* the surface's whole appearance.

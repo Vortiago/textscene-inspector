@@ -13,7 +13,8 @@ import {
   type ParseObserver,
   type SectionType,
 } from '../parser/TscnParserCore.js';
-import { godotIndent, splitLines, stripLineComment, type ParsedHeading } from '../parser/utils.js';
+import { stripLineComment } from '../godot/variant/valueScan.js';
+import { godotIndent, splitLines, type ParsedHeading } from '../parser/utils.js';
 
 /** The four section tags a feature reads, and `other` for the rest (`gd_scene`, `connection`). */
 type SectionKind = 'node' | 'sub_resource' | 'ext_resource' | 'resource' | 'other';

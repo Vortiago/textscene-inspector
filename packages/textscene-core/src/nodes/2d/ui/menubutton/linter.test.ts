@@ -27,7 +27,7 @@ describe('MenuButton semantic rules', () => {
         ruleName: RULE,
         severity: 'error',
         nodeType: 'MenuButton',
-        contains: ['2', 'item_count (2)'],
+        contains: ['2', 'length 2 that item_count sets'],
       }
     );
   });

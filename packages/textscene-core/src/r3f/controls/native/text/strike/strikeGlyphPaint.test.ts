@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
-import { canvasGlyphRects, computeCanvasTextCanvasLayout, paintSceneFontCanvas } from '../canvasTextPainter';
+import { canvasGlyphRects, paintSceneFontCanvas } from '../canvasTextPainter';
+import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { getFontAscentPx, getFontLinePitchPx, getFontRunGlyphAdvancePx, withVariation } from '../fontMetrics';
 import { createRuntimeFontMetrics } from '../runtimeFontMetrics';
 import type { SfntOutlines } from '../sfntOutlines';
@@ -84,7 +85,7 @@ function layoutFor(text: string, face: StrikeFace, fontSizePx: number) {
 
 function paint(text: string, face: StrikeFace, fontSizePx: number, strokeWidthPx = 0): ImageData {
   const layout = layoutFor(text, face, fontSizePx);
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, strokeWidthPx);
+  const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
   return paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx })!;
 }
 
@@ -125,7 +126,7 @@ function offsetLayout(text: string, face: StrikeFace, fontSizePx: number, xOffse
 /** The alpha-weighted mean column of a Label3D raster of `text` with each glyph moved `xOffset` px. */
 function label3DInkCentreX(text: string, face: StrikeFace, fontSizePx: number, xOffset: number): number {
   const layout = offsetLayout(text, face, fontSizePx, xOffset);
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, 0);
+  const canvasLayout = plainCanvasLayout(layout, 0, 0);
   const raster = paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
   let weighted = 0;
   let total = 0;
@@ -174,7 +175,7 @@ describe('a strike glyph in the canvas paint', () => {
     const [line] = shaped.lines;
     const glyphs = line!.glyphs.map((glyph) => ({ ...glyph, xOffset: 0.4 }));
     const layout = { ...shaped, lines: [{ ...line!, glyphs }] };
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0, 0);
     const raster = paintSceneFontCanvas(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
     expect(inkedPixelCount(raster)).toBeGreaterThan(0);
   });
@@ -190,7 +191,7 @@ describe('a strike glyph in the canvas paint', () => {
 
   it('draws its quad over the bitmap and a margin of one texel, at the strike scale', () => {
     const layout = layoutFor('A', strikeFace(), 40);
-    const [rect] = canvasGlyphRects(layout, 40, 0, computeCanvasTextCanvasLayout(layout, 0));
+    const [rect] = canvasGlyphRects(layout, 40, 0, plainCanvasLayout(layout, 0));
     expect([rect!.w, rect!.h]).toEqual([8, 8]);
   });
 

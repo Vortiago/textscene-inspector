@@ -7,23 +7,14 @@ import * as handRolled from '../godot/classdb/handRolledFamilies.js';
 import { DECLARED_FAMILIES } from './testing/declaredFamilies.js';
 import { atLeast, linterDir, walk } from './testing/ruleNameScrape.js';
 import './testing/testkit';
-// The node owners' rules, which `pastCountArmsOf` finds only once they register.
+// The owners' rules, which `pastCountArmsOf` finds only once they register.
 import '../nodes/2d/ui/graphnode/index.linter.js';
 import '../nodes/physics/3d/softbody3d/index.linter.js';
+import '../resources/skin/index.linter.js';
+import '../resources/skeleton/skeletonmodificationstack2d/index.linter.js';
 
 const srcDir = resolve(linterDir, '..');
 const families: IndexedFamily[] = Object.values(handRolled);
-
-const A_RESOURCE = 'a resource, and pastCountDiagnostic takes a node';
-
-/** A `dropped` family with no past-count rule, and why `pastCountDiagnostic` cannot serve it. */
-const DROPPED_WITHOUT_RULE: Readonly<Record<string, string>> = {
-  'SoftBody3D attachments/': 'the bound is the length of an array value, which IndexedFamily cannot name',
-  'Skin bind/': A_RESOURCE,
-  'SkeletonModification2DCCDIK joint_data/': A_RESOURCE,
-  'SkeletonModification2DFABRIK joint_data/': A_RESOURCE,
-  'SkeletonModification2DJiggle joint_data/': A_RESOURCE,
-};
 
 /** A file and prefix whose keys belong to another class's family of the same prefix. */
 const OTHER_OWNERS: Readonly<Record<string, string>> = {
@@ -39,9 +30,8 @@ describe.each(families)('$owner $prefix', (family) => {
     });
     return;
   }
-  it('has a past-count rule, or a named reason it has none', () => {
-    const hasRule = pastCountArmsOf(family).length > 0;
-    expect(hasRule || identity(family) in DROPPED_WITHOUT_RULE).toBe(true);
+  it('has a past-count rule grounded at the declared line', () => {
+    expect(pastCountArmsOf(family)).toHaveLength(1);
   });
 });
 
@@ -54,11 +44,6 @@ function productionSources(): { path: string; src: string }[] {
     src: readFileSync(file, 'utf8'),
   }));
 }
-
-it('names a declared dropped family in each entry of the reasons table', () => {
-  const dropped = families.filter((family) => family.outOfBounds.policy === 'dropped').map(identity);
-  expect(dropped).toEqual(expect.arrayContaining(Object.keys(DROPPED_WITHOUT_RULE)));
-});
 
 describe('the family readers', () => {
   const sources = productionSources();

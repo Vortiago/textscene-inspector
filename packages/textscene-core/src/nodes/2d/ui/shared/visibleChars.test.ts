@@ -18,7 +18,7 @@ function defaultFontLine(text: string, fontSizePxAt?: (charIndex: number) => num
     boxWidthPx: 0,
     autowrapMode: AutowrapMode.AUTOWRAP_OFF,
     lineSpacingPx: 0,
-    terminateLastParagraph: false,
+    isTerminatorOwnSpan: true,
   }).lines;
   return line!;
 }

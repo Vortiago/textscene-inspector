@@ -22,7 +22,19 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | File | Derived from |
 |---|---|
 | `packages/textscene-core/src/godot/scene/easingEquations.ts` | `scene/animation/easing_equations.h` and `scene/animation/tween.cpp` |
-| `packages/textscene-core/src/resources/sky/skyShaders.ts` | `scene/resources/3d/sky_material.cpp` |
+| `packages/textscene-core/src/shaders/sky/materials/proceduralSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`ProceduralSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/panoramaSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PanoramaSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/physicalSkyMaterial.ts` | `scene/resources/3d/sky_material.cpp` (`PhysicalSkyMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/sky/materials/clearColorSky.ts` | `servers/rendering/renderer_rd/environment/sky.cpp` (the sky shader of a clear colour background) |
+| `packages/textscene-core/src/shaders/material/renderModes.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the `render_mode` and `stencil_mode` lines) |
+| `packages/textscene-core/src/shaders/material/materialUniforms.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the uniforms of the generated shader) |
+| `packages/textscene-core/src/shaders/material/vertexFunction.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the generated shader's `vertex()`) |
+| `packages/textscene-core/src/shaders/material/fragmentFunction.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the generated shader's helper functions and the first part of `fragment()`) |
+| `packages/textscene-core/src/shaders/material/fragmentEffects.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader`: the alpha, refraction, fade, surface layer, scattering and detail parts of `fragment()`) |
+| `packages/textscene-core/src/shaders/material/stencilEffect.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_prepare_stencil_effect`) |
+| `packages/textscene-core/src/shaders/canvas/canvasItemMaterialShader.ts` | `scene/resources/canvas_item_material.cpp` (`CanvasItemMaterial::_update_shader`) |
+| `packages/textscene-core/src/shaders/template/templateText.ts` | `canvas.glsl`, `canvas_uniforms_inc.glsl`, `scene_forward_lights_inc.glsl` and `forward_clustered/scene_forward_clustered*.glsl` of `servers/rendering/renderer_rd/shaders/` (the lines that each edit replaces) |
+| `packages/textscene-core/src/godot/rendering/defaultCanvasShader.ts` | `servers/rendering/renderer_rd/renderer_canvas_render_rd.cpp` (the default CanvasGroup shader and the default clip children shader) |
 | `packages/textscene-core/src/shaders/fog/volumetric/volumetricFogProcess.ts` | `servers/rendering/renderer_rd/environment/fog.cpp` (`VolumetricFog::update`, the frame's parameters and pass order) |
 | `packages/textscene-core/src/godot/rendering/environment/skyCoords.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`atan2_approx` and `SKY_COORDS`) |
 | `packages/textscene-core/src/godot/rendering/acosApprox.ts` | `servers/rendering/renderer_rd/shaders/environment/sky.glsl` (`acos_approx`) |
@@ -30,7 +42,6 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/sky/radiance/radianceCopies.ts` | `servers/rendering/renderer_rd/shaders/oct_inc.glsl` and `effects/cube_to_octmap.glsl` (the cube into the octmap) |
 | `packages/textscene-core/src/resources/sky/cubemapFilterShader.ts` | `drivers/gles3/shaders/effects/cubemap_filter.glsl` |
 | `packages/textscene-core/src/r3f/areaLight/ltcIntegral.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (the edge fit, the horizon clip and the LTC integrals for diffuse and specular) |
-| `packages/textscene-core/src/r3f/areaLight/areaLightChunk.ts` | `servers/rendering/renderer_rd/shaders/scene_forward_lights_inc.glsl` (`light_process_area` and `get_omni_attenuation`) |
 | `packages/textscene-core/src/r3f/areaLight/areaTextureFetch.ts` | `servers/rendering/renderer_rd/shaders/area_lights_inc.glsl` (`fetch_ltc_lod` and the form-factor texture fetch) |
 | `packages/textscene-core/src/r3f/areaLight/atlasLayout.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas`: the cell sizes) |
 | `packages/textscene-core/src/r3f/textureAtlas/atlasPacking.ts` | `servers/rendering/renderer_rd/storage_rd/texture_storage.cpp` (`update_area_light_atlas` and `update_decal_atlas`: the best-fit skyline packing and the doubling of the width) |
@@ -61,6 +72,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/reflection/separableFilter.ts` | `servers/rendering/renderer_rd/shaders/effects/screen_space_reflection_filter.glsl` (the Gaussian weights and the roughness radius of the reflection's blur) |
 | `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |
+| `packages/textscene-core/src/godot/math/okHsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`, `get_ok_hsl_h`, `get_ok_hsl_s`, `get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `srgb_to_okhsl`, `okhsl_to_srgb` and their shared helpers) |
 | `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
 | `packages/textscene-core/src/resources/textures/gradienttexture2d/sample.ts` | `scene/resources/gradient.h` (`Gradient::get_color_at_offset`, `transform_color_space`, `inv_transform_color_space`) and `scene/resources/gradient_texture.cpp` (`GradientTexture2D::_get_gradient_offset_at`) |
 | `packages/textscene-core/src/godot/math/color.ts` | `core/math/color_names.inc` (the X11 named-colour table, transcribed verbatim) and `core/math/color.cpp` (`Color::find_named_color`'s name normalisation, `Color::named`, `Color::inverted`) |
@@ -150,7 +162,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/windows/popupmenu/menuDrawing.ts` | `scene/gui/popup_menu.cpp` (`PopupMenu::_draw_items`: separators, check marks, icons and text) |
 | `packages/textscene-core/src/nodes/windows/popupmenu/menuTheme.ts` | `scene/gui/popup_menu.cpp` (the `PopupMenu` theme items) |
 | `packages/textscene-core/src/nodes/windows/window/panelInsets.ts` | `scene/gui/popup.cpp` (`PopupPanel::_update_shadow_offsets`) and `scene/gui/popup_menu.cpp` (`PopupMenu::_update_shadow_offsets`) |
-| `packages/textscene-core/src/nodes/windows/window/contentFill.ts` | `scene/gui/popup.cpp` (`PopupPanel::_get_contents_minimum_size`, `_update_child_rects`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`, `_get_contents_minimum_size`) |
+| `packages/textscene-core/src/nodes/windows/window/largestChildMinimum.ts` | `scene/gui/popup.cpp` (`PopupPanel::_get_contents_minimum_size`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_get_contents_minimum_size`) |
+| `packages/textscene-core/src/nodes/2d/ui/shared/everyChildFills.ts` | `scene/gui/popup.cpp` (`PopupPanel::_update_child_rects`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`) |
 | `packages/textscene-core/src/nodes/windows/acceptdialog/dialogLayout.ts` | `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`, `_get_contents_minimum_size`) |
 | `packages/textscene-core/src/nodes/windows/acceptdialog/dialogParts.ts` | `scene/gui/dialogs.cpp` (`AcceptDialog::AcceptDialog`'s internal Label, Button row and panel, `_update_theme_item_cache`) |
 | `packages/textscene-core/src/nodes/windows/filedialog/body.ts` | `scene/gui/file_dialog.cpp` (`FileDialog::FileDialog`'s Control tree, `update_customization`, `_update_option_controls`) |
@@ -222,6 +235,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/tabcontainer/tabLayout.ts` | `scene/gui/tab_container.cpp` (`TabContainer::_repaint`, `TabContainer::_update_margins`, `TabContainer::_get_tab_height`) |
 | `packages/textscene-core/src/nodes/2d/ui/tabcontainer/loadStrip.ts` | `scene/gui/tab_container.cpp` (`TabContainer::_update_margins`, `TabContainer::add_child_notify`) and `scene/gui/tab_bar.cpp` (`TabBar::ensure_tab_visible`, `TabBar::set_tab_hidden`) |
 | `packages/textscene-core/src/nodes/2d/ui/lineedit/nativeSolver.ts` | `scene/gui/line_edit.cpp` (`LineEdit::get_minimum_size`, `_notification`'s `NOTIFICATION_DRAW` content-rect/alignment/colour selection and its `right_icon`/clear-button inset and caret-fallback math, `LineEdit::_get_right_icon_size`) |
+| `packages/textscene-core/src/nodes/2d/ui/lineedit/fitIconMinimum.ts` | `scene/gui/line_edit.cpp` (`LineEdit::get_minimum_size` at each recompute of a load, `LineEdit::_get_right_icon_size`) and `scene/gui/control.cpp` (`Control::_update_minimum_size`, `Control::_size_changed`) |
 | `packages/textscene-core/src/nodes/2d/ui/textedit/nativeSolver.ts` | `scene/gui/text_edit.cpp` (`TextEdit::get_minimum_size`, `_update_scrollbars`'s `content_size_cache`, `_update_wrap_at_column`, `get_line_height`, `TextEdit::Text::get_line_height`, `adjust_viewport_to_caret`/`_adjust_viewport_to_caret_horizontally`'s own always-(0,0) trace, `_notification`'s `NOTIFICATION_DRAW` `left_margin`/`xmargin_beg`/`xmargin_end` row band, `TextEdit::Text::invalidate_cache`/`invalidate_all_lines`'s tab-align vector) and the bare content-size pad (`text_edit.cpp:8614`) |
 | `packages/textscene-core/src/nodes/2d/ui/textedit/minimap.ts` | `scene/gui/text_edit.cpp` (the minimap arm of `NOTIFICATION_DRAW`: the view rectangle, the row bars, the tab stops and the wrapped-row indent) |
 | `packages/textscene-core/src/nodes/2d/ui/textedit/scrollBars.ts` | `scene/gui/text_edit.cpp` (`_update_scrollbars`'s bar rects, visible rows, total rows and ranges) |
@@ -291,9 +305,13 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/cpuparticles2d/simulate.ts` | `scene/2d/cpu_particles_2d.cpp` (`_particles_process`: the cycle bookkeeping, the restart branch and its emission shapes, the alive branch, the appearance pass, `_update_particle_data_buffer` with `SortLifetime`, and the `_update_internal` preprocess loop) and `core/math/color.cpp` (the YIQ-style hue-rotation basis) |
 | `packages/textscene-core/src/nodes/3d/particles/cpuparticles3d/simulate.ts` | `scene/3d/cpu_particles_3d.cpp` (`_particles_process`, the emission shapes and `_update_particle_data_buffer`) |
 | `packages/textscene-core/src/nodes/shared/cpuparticles/process.ts` | `scene/2d/cpu_particles_2d.cpp` and `scene/3d/cpu_particles_3d.cpp` (the `_update_internal` settle loop, the restart instant and the particle colour) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/parameters.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `rand_from_seed`, `hash` and the ordered display, dynamics and physical draws of `calculate_initial_*_params`) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/birth.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `start()`, `calculate_initial_position` and `get_random_direction_from_spread`) |
-| `packages/textscene-core/src/nodes/shared/gpuparticles/step.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `process()`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialUniforms.ts` | `scene/resources/particle_process_material.cpp` (the uniforms of the generated shader) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialStructs.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's parameter structs, `calculate_initial_*_params` and `process_display_param`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialHelpers.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's noise functions, `rand_from_seed` and `hash`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialPosition.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `calculate_initial_position`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialDisplacement.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `get_random_direction_from_spread` and the displacement functions) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialStart.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `start()`) |
+| `packages/textscene-core/src/shaders/particles/particleProcessMaterialProcess.ts` | `scene/resources/particle_process_material.cpp` (the generated shader's `process()`) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/frames.ts` | `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`_particles_process` frame parameters) and `servers/rendering/renderer_rd/shaders/particles.glsl` (the restart test) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/settle.ts` | `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`update_particles` settle loop) and `servers/rendering/renderer_rd/shaders/particles_copy.glsl` (the instance buffer rows) |
 | `packages/textscene-core/src/nodes/shared/gpuparticles/instanceOrder.ts` | `servers/rendering/renderer_rd/shaders/particles_copy.glsl` (the order of the slots) and `servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` (`particles_set_view_axis` lifetime split) |
@@ -310,7 +328,6 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/internalControls.ts` | `scene/gui/color_picker.cpp` (the constructor's Control tree, `internal_margin` to `perm_hb`, each node's properties, theme overrides and `draw` callbacks; `create_slider`, `_update_controls`, `_update_presets`, `_set_mode_popup_value`) and `scene/gui/color_picker_shape.cpp` (each shape's `_initialize_controls` and `update_theme`) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/draws/SampleDraw.tsx` | `scene/gui/color_picker.cpp` (`ColorPicker::_sample_draw`) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/draws/ChannelGradientDraw.tsx` | `scene/gui/color_mode.cpp` (every `ColorMode::slider_draw`) and `scene/gui/color_picker.cpp` (`_alpha_slider_draw`) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/okhsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`/`get_ok_hsl_h`/`get_ok_hsl_s`/`get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson — `srgb_to_okhsl`/`okhsl_to_srgb` and their shared helpers) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/GradientMesh.tsx` | `scene/gui/color_picker_shape.cpp` and `scene/gui/color_mode.cpp` (the gradients the SV square, hue slider and channel sliders draw) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeDrawing.ts` | `scene/gui/color_picker.cpp` (`_copy_normalized_to_hsv_okhsl`) and `scene/gui/color_picker_shape.cpp` (`draw_cursor`, `draw_circle_cursor`, the cursor clamp of the rectangles, the value sliders' line) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFragment.ts` | `scene/gui/color_picker_shape.cpp` (the `canvas_item` shader frame each shape's fill runs in) |
@@ -330,7 +347,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 Beyond the transcriptions above, property defaults, enum values, default colours and
 editor constants are read from Godot source throughout the codebase and cited per file at
 the point of use, for example `nodes/physics/shared/debugColor.ts`,
-`resources/sky/decode.ts`, `resources/textures/gradienttexture2d/parser.ts`,
+`resources/sky/decode.ts`, `resources/textures/gradienttexture2d/decode.ts`,
 `resources/tileset/tilePlacement.ts` and `r3f/editorView/godotEditorCamera.ts`.
 
 ### Vendored theme icons

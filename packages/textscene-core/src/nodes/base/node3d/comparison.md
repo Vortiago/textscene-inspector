@@ -3,14 +3,13 @@ type: Node3D
 category: 3D
 status: linter-only
 fixture: unit-node3d-basic.tscn
-image: unit-node3d-basic
 visual: false
 renders_as: an invisible transform group
 ---
 
 # Node3D
 
-The base 3D node: a pure transform with no geometry of its own. The previewer renders it as a `<group>` that positions its children, decomposing each `Transform3D` into position, rotation and scale. Both captures show only the preview sky.
+The base 3D node: a pure transform with no geometry of its own. The previewer renders it as a `<group>` that positions its children, decomposing each `Transform3D` into position, rotation and scale.
 
 ## Linting
 

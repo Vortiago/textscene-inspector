@@ -304,14 +304,3 @@ export function dictSubResourceEntries(text: string): Array<{ key: string; id: s
   }
   return entries;
 }
-
-/**
- * A reader of the reference literal held by `"key"` of a Dictionary value, null when the field is
- * absent or holds none. The literal, not the id, for a reader that hands it to {@link resourceRef}
- * later. It keeps the padding tolerance of every reader here: without it a SpriteFrames animation
- * loses frames. A builder, so the caller keeps one instance per key at module scope.
- */
-export function keyedResourceRefReader(key: string): (text: string) => string | null {
-  const re = new RegExp(`"${key}"${WS}:${WS}(${RESOURCE_REF_BODY})`);
-  return (text) => re.exec(text)?.[1] ?? null;
-}

@@ -42,6 +42,11 @@ describe('parseButton', () => {
     expect(p.clipText).toBe(true);
   });
 
+  it('keeps the flag bits of an integer Godot wraps to INT64_MIN', () => {
+    const p = parseButton(h({ name: 'Ok', type: 'Button' }), { autowrap_trim_flags: '9223372036854775808' });
+    expect(p.autowrapTrimFlags).toBe(0);
+  });
+
   it('defaults text_direction to AUTO and language to empty (button.h)', () => {
     const p = parseButton(h({ name: 'Ok', type: 'Button' }), {});
     expect(p.textDirection).toBe(0);

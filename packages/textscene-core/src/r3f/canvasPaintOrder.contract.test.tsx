@@ -8,12 +8,11 @@ import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { NodeDispatcher } from './NodeDispatcher';
-import { ControlCanvasLayer } from './controls/native/ControlCanvasLayer';
+import { createSceneGraphFromTscnScene } from '../core/SceneGraph.testkit';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { TscnParser } from '../parser/TscnParser';
 import { compareKeys, paintKey } from './testing/paintOrder';
-import { SceneStack } from './testing/SceneStack';
+import { DispatchedScene } from './testing/DispatchedScene';
 
 import './nodes/index';
 import './controls/index';
@@ -38,10 +37,7 @@ position = Vector2(320, 200)
 polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
 `;
 
-/**
- * Render world content and Controls together, exactly as `World2DContents` mounts them.
- * Each path in `texturePaths` resolves to a 32x32 texture.
- */
+/** On the shared live tree, so the paint pass gives each key. Each of `texturePaths` is a 32x32 texture. */
 async function renderWorld(
   tscn: string,
   texturePaths: readonly string[] = []
@@ -52,10 +48,12 @@ async function renderWorld(
     seedAtlasTexture(fake, path, 32);
   }
   const renderer = await ReactThreeTestRenderer.create(
-    <SceneStack workspace="2d" loader={fake.loader} scene={parsed}>
-      <NodeDispatcher nodes={parsed.nodes} />
-      <ControlCanvasLayer nodes={parsed.nodes} />
-    </SceneStack>
+    <DispatchedScene
+      sceneGraph={createSceneGraphFromTscnScene(parsed)}
+      workspace="2d"
+      loader={fake.loader}
+      drawsControls
+    />
   );
   await settleLoads();
   const first = (renderer.scene as unknown as { children?: Array<{ instance?: THREE.Object3D }> })

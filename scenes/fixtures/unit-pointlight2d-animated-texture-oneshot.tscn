@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
-; The variables: sprite draw size (FrameSources.test.tsx), light bounds and frozen pixels (lightPassInputs.scene.test.tsx).
+; The variables: sprite draw size (FrameSources.test.tsx), light bounds (lightRows.test.tsx)
+; and frozen pixels (player.test.ts).
 ; Only this golden advances a sprite and its light cookie through a change of image size.
 ; The sprite changes to green in its original square. The light keeps red pixels in the taller frame rectangle.
 

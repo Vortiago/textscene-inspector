@@ -266,6 +266,11 @@ export const SCROLL_HINT_ICONS: ScrollHintIcons = {
   horizontal: vendoredIcon('scroll_hint_horizontal', SCROLL_HINT_HORIZONTAL_B64),
 };
 
+export const SCROLL_HINT_ICON_SIZES = {
+  vertical: { x: 32, y: 24 },
+  horizontal: { x: 24, y: 32 },
+};
+
 /**
  * TabBar's close and scroll-arrow icons (`default_theme.cpp:1034,1036,1039`). `TabContainer` reuses
  * the TabBar painter. The `_highlight` hover pair (`:1035,1037`) is not vended, since a static
@@ -300,7 +305,7 @@ export const COLOR_PICKER_CURSOR_ICON = vendoredIcon('color_picker_cursor', COLO
 export const COLOR_PICKER_CURSOR_BG_ICON = vendoredIcon('color_picker_cursor_bg', COLOR_PICKER_CURSOR_BG_B64);
 
 /** The checkerboard tile's own natural size: 16x16. */
-export const MINI_CHECKERBOARD_SIZE = 16;
+export const MINI_CHECKERBOARD_SIZE = { x: 16, y: 16 };
 
 /** ColorPicker's button and bar icons (`default_theme.cpp:1088-1101`). */
 export const COLOR_PICKER_MENU_ICON = vendoredIcon('tabs_menu_hl', COLOR_PICKER_MENU_B64);

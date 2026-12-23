@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
@@ -18,7 +18,7 @@ export async function runParseErrorScenario(browser, baseUrl) {
     fixture: FIXTURE_2D,
     label: 'parse error',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const readout = page.getByTestId('canvas-2d-zoom').locator('span');
   const opened = await readout.textContent();
   const zoomIn = page.getByTestId('canvas-2d-zoom').getByRole('button', { name: 'Zoom in' });
@@ -32,7 +32,7 @@ export async function runParseErrorScenario(browser, baseUrl) {
   const sawParseError = await appearsWithin(banner);
   await setSource(text);
   await banner.waitFor({ state: 'detached' });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const fixed = await readout.textContent();
   await context.close();
   return { opened, zoomed, sawParseError, fixed, diagnostics };

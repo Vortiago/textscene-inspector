@@ -1146,7 +1146,7 @@ describe('SkyLayer under a change of its lights', () => {
     await update(<LitSky sky={sky} sun={[3, 2, 1]} />);
     await advanceFrames(1);
     for (let render = 0; render < renders; render += 1) fireSceneRender(scene, camera);
-    return recorded;
+    return { ...recorded, scene };
   }
 
   /** Whether a sky holds its view back after each of `renders` renders that follow a move of the sun. */
@@ -1275,6 +1275,66 @@ describe('SkyLayer under a change of its lights', () => {
     expect([recorded.steps, recorded.bakeEnergies]).toEqual([['every layer'], [4]]);
   });
 
+  describe('whose bake throws', () => {
+    /** The steps of `renders` renders of `scene` that follow one whose step in place throws. */
+    function stepsAfterThrow(
+      scene: THREE.Scene,
+      { failNextStep, steps }: ReturnType<typeof recordedEnvironment>,
+      renders: number
+    ): string[] {
+      failNextStep();
+      expect(() => fireSceneRender(scene, camera)).toThrow('context lost');
+      steps.length = 0;
+      for (let render = 0; render < renders; render += 1) fireSceneRender(scene, camera);
+      return steps;
+    }
+
+    it('bakes layer 0 of an Incremental sky again in the next render', async () => {
+      const recorded = await stepsAfterSunMoves(proceduralSky, 0);
+
+      expect(stepsAfterThrow(recorded.scene, recorded, 2)).toEqual(['layer 0', 'filter 1']);
+    });
+
+    it('filters the same layer again in the next render', async () => {
+      const recorded = await stepsAfterSunMoves(proceduralSky, 1);
+
+      expect(stepsAfterThrow(recorded.scene, recorded, 2)).toEqual(['filter 1', 'filter 2']);
+    });
+
+    it('bakes every layer of a Quality sky again in the next render', async () => {
+      const recorded = await stepsAfterSunMoves({ ...proceduralSky, processMode: 'quality' }, 0);
+
+      expect(stepsAfterThrow(recorded.scene, recorded, 2)).toEqual(['every layer']);
+    });
+
+    it('bakes a radiance whose sun moved after its build again, when the first render throws', async () => {
+      const recorded = recordedEnvironment();
+      built.next = recorded.build;
+      const { scene, update, advanceFrames } = await mount(<LitSky sky={proceduralSky} sun={[1, 2, 3]} />);
+      await update(<LitSky sky={proceduralSky} sun={[3, 2, 1]} />);
+      await advanceFrames(1);
+
+      expect(stepsAfterThrow(scene, recorded, 1)).toEqual(['every layer']);
+    });
+
+    it('bakes again for a sun that moves back to where the layers last held it', async () => {
+      const recorded = recordedEnvironment();
+      built.next = recorded.build;
+      const sky: AuthoredSky = { ...proceduralSky, processMode: 'quality' };
+      const { scene, update, advanceFrames } = await mount(<LitSky sky={sky} sun={[1, 2, 3]} />);
+      fireSceneRender(scene, camera);
+      await update(<LitSky sky={sky} sun={[3, 2, 1]} />);
+      await advanceFrames(1);
+      stepsAfterThrow(scene, recorded, 0);
+      await update(<LitSky sky={sky} sun={[1, 2, 3]} />);
+      await advanceFrames(1);
+
+      fireSceneRender(scene, camera);
+
+      expect(recorded.steps).toEqual(['every layer']);
+    });
+  });
+
   it('steps nothing for a sky that reads no lights (edge case)', async () => {
     const { steps } = await stepsAfterSunMoves(panoramaSky, 3);
 
@@ -1293,6 +1353,14 @@ function recordedEnvironment() {
   const bakeEnergies: number[] = [];
   /** The texel key each full bake in place names. */
   const bakeKeys: (string | undefined)[] = [];
+  let isNextStepFailing = false;
+  const record = (step: string) => {
+    if (isNextStepFailing) {
+      isNextStepFailing = false;
+      throw new Error('context lost');
+    }
+    steps.push(step);
+  };
   const build = (gl: THREE.WebGLRenderer): SkyEnvironment => ({
     ...skyEnvironment()(gl),
     setLights: (lights) => {
@@ -1302,15 +1370,20 @@ function recordedEnvironment() {
     },
     radianceInPlace: {
       bakeAgain: (_position, energy, key) => {
-        steps.push('every layer');
+        record('every layer');
         bakeEnergies.push(energy);
         bakeKeys.push(key);
       },
-      bakeFirstLayerAgain: (_position, energy) => steps.push('layer 0') && bakeEnergies.push(energy),
-      filterLayer: (layer) => steps.push(`filter ${layer}`),
+      bakeFirstLayerAgain: (_position, energy) => {
+        record('layer 0');
+        bakeEnergies.push(energy);
+      },
+      filterLayer: (layer) => record(`filter ${layer}`),
     },
   });
-  return { build, steps, lightCounts, lightDirections, lightEnergies, bakeEnergies, bakeKeys };
+  /** Makes the next step of the bake in place throw. */
+  const failNextStep = () => void (isNextStepFailing = true);
+  return { build, steps, failNextStep, lightCounts, lightDirections, lightEnergies, bakeEnergies, bakeKeys };
 }
 
 /** Names the Environment of these tests the world's own, as a probe captures with. */

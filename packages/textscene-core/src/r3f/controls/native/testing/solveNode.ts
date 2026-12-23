@@ -147,6 +147,16 @@ export function controlNode(name: string, type: string, properties: object = {})
   };
 }
 
+/** A Control at `path` with the theme items of its type, and any `SolveNode` field a test sets. */
+export function themedControl(
+  path: string,
+  type: string,
+  properties: object,
+  fields: Partial<SolveNode> = {}
+): SolveNode {
+  return withThemeItems({ ...solveNode(), path, node: controlNode(path, type, properties), ...fields });
+}
+
 /**
  * Assigns each node in a hand-built `SolveNode` tree the draw-sequence run
  * `buildSolveTree` would, so a test can assert paint order. Production allocates

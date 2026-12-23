@@ -297,9 +297,7 @@ describe('the settings/ keys ChainIK3D owns', () => {
   });
 
   it("keeps ChainIK3D's root_bone bound alive after the hop", () => {
-    // `linter/ikSettingsSeam.test.ts` uses this leaf as its canary under the full barrel, and pinning
-    // it here shows a hand-back regression in this scoped run too. root_bone is clamped to -1
-    // (chain_ik_3d.cpp:186-188), so -2 is an error and 3 is clean.
+    // chain_ik_3d.cpp:186-188
     expect(check('settings/0/root_bone', '-2', 'CCDIK3D')).toBeAtTier('error');
     expect(check('settings/0/root_bone', '3', 'CCDIK3D')).toBeNull();
   });

@@ -16,8 +16,7 @@ import {
   STYLE_BOX_FLAT_DEFAULT_BORDER_COLOR,
   STYLE_BOX_FLAT_DEFAULT_SHADOW_COLOR,
 } from '../../../godot/scene/styleBox.js';
-
-const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
+import { styleBoxEmptyBox, type StyleBoxEmptyBox } from './resolved';
 
 const CONTEXT = 'StyleBoxFlat';
 const EMPTY_CONTEXT = 'StyleBoxEmpty';
@@ -33,7 +32,7 @@ export function contentMarginOr(raw: string | undefined, styleMargin: number, co
   return parsed < 0 ? styleMargin : parsed;
 }
 
-/** The base `StyleBox`'s `expand_margin_<side>`, each zero by default. */
+/** The `expand_margin_<side>` of a StyleBoxFlat or StyleBoxTexture, each zero by default. */
 export function expandMarginOf(
   data: Record<string, string>,
   context: string
@@ -46,50 +45,21 @@ export function expandMarginOf(
   };
 }
 
-/**
- * A `StyleBoxLine`/`StyleBoxTexture` wrapper's `StyleBoxFlatData` core. Every
- * field except `contentMargin` is the no-draw neutral `StyleBoxEmpty` uses, so
- * `styleBoxFlatGeometry` emits zero vertices for it.
- */
-export function neutralStyleBox(contentMargin: StyleBoxFlatData['contentMargin']): StyleBoxFlatData {
-  return {
-    bgColor: TRANSPARENT,
-    borderColor: TRANSPARENT,
-    borderWidth: { left: 0, top: 0, right: 0, bottom: 0 },
-    cornerRadius: { topLeft: 0, topRight: 0, bottomRight: 0, bottomLeft: 0 },
-    expandMargin: { left: 0, top: 0, right: 0, bottom: 0 },
-    contentMargin,
-    drawCenter: false,
-    borderBlend: false,
-    antiAliased: false,
-    aaSize: 1,
-    cornerDetail: 1,
-    skew: VECTOR2_ZERO,
-    shadowColor: TRANSPARENT,
-    shadowSize: 0,
-    shadowOffset: VECTOR2_ZERO,
-  };
-}
-
-/**
- * A decoded `StyleBoxEmpty`: `StyleBoxEmpty::draw` is empty, and the base
- * `get_style_margin` is 0, so an unset `content_margin_<side>` resolves to 0.
- * Its `expand_margin_*` is a base `StyleBox` property, so it is kept.
- */
-function decodeEmpty(data: Record<string, string>): StyleBoxFlatData {
-  return {
-    ...neutralStyleBox({
-      left: contentMarginOr(data.content_margin_left, 0, EMPTY_CONTEXT),
-      top: contentMarginOr(data.content_margin_top, 0, EMPTY_CONTEXT),
-      right: contentMarginOr(data.content_margin_right, 0, EMPTY_CONTEXT),
-      bottom: contentMarginOr(data.content_margin_bottom, 0, EMPTY_CONTEXT),
-    }),
-    expandMargin: expandMarginOf(data, EMPTY_CONTEXT),
-  };
+// `StyleBox::get_style_margin` style_box.h:77
+function decodeEmpty(data: Record<string, string>): StyleBoxEmptyBox {
+  return styleBoxEmptyBox({
+    left: contentMarginOr(data.content_margin_left, 0, EMPTY_CONTEXT),
+    top: contentMarginOr(data.content_margin_top, 0, EMPTY_CONTEXT),
+    right: contentMarginOr(data.content_margin_right, 0, EMPTY_CONTEXT),
+    bottom: contentMarginOr(data.content_margin_bottom, 0, EMPTY_CONTEXT),
+  });
 }
 
 /** `null` for a type this slice does not claim, so a caller tells "not ours" from "draws nothing". */
-export function decodeStyleBox(type: string, data: Record<string, string>): StyleBoxFlatData | null {
+export function decodeStyleBox(
+  type: string,
+  data: Record<string, string>
+): StyleBoxFlatData | StyleBoxEmptyBox | null {
   if (type === 'StyleBoxEmpty') return decodeEmpty(data);
   if (type === 'StyleBoxFlat') return decodeFlat(data);
   return null;

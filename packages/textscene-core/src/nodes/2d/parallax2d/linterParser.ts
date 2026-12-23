@@ -16,10 +16,10 @@ import { v } from '../../../linter/validators/index.js';
 const repeatSizeValidator = v.vector2('repeat_size', {
   // `nan` passes, as in every MAX()-clamp validator (FogVolume.size, Decal's
   // fade pair), though the setter's MAX(nan, 0) stores 0.
-  components: (parts) =>
+  components: (parts, written) =>
     parts.some((component) => component < 0)
       ? {
-          message: `Property 'repeat_size' components must be >= 0. Godot's setter clamps a negative component up to 0 (parallax_2d.cpp:165), got: Vector2(${parts.join(', ')})`,
+          message: `Property 'repeat_size' components must be >= 0. Godot's setter clamps a negative component up to 0 (parallax_2d.cpp:165), got: ${written}`,
         }
       : null,
   accepts: 'Vector2(x, y), each >= 0',

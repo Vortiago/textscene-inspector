@@ -50,6 +50,18 @@ page's own canvas.**
   cannot hold it back on a slow GPU. The loading screen then leaves on the frame it covered. The
   stage carries a status element until then, which a capture waits for, as it reads the canvas
   from the screen.
+- **The canvas is busy until its picture is final.** A settled view can still converge: after a
+  change its volumetric fog adds one of 16 jitters a frame, and its reflection probes capture again
+  one a frame. Each of those frames draws another picture.
+  The view stays settled, so the loading screen leaves and an orbit shows no pending work. The
+  worker's report says that the view converges, and the canvas keeps `aria-busy` until a report
+  says it has ended. A reader of the canvas's pixels waits for that mark.
+- **The busy mark ends on a view that plays.** Each pass counts the frames until its final picture:
+  the fog its jitters, the probes the frames that settle a load and one for each capture. A playing
+  view changes in each frame, so its count falls no further and it never converges. After 17 such
+  frames, as many as a still fog takes, its picture counts as final. A change of the page, a move of
+  the editor camera, a scene edit or a load starts those 17 over, so a long orbit stays busy until
+  its fog has converged.
 - **The page owns the browser's defaults.** The page hears the canvas, its window and its document,
   takes each default action the stage takes (wheel scroll, the context menu, a press that starts a
   navigation, the view keys, the freelook toggle) and forwards the event as data. The worker's
@@ -90,15 +102,20 @@ page's own canvas.**
 - **Recording reaches the worker.** `textscene.profile()`, `effectStages()` and Record run record
   the worker's views through the channel. Chrome gives a worker no JS Self-Profiling API, so a run
   in the worker says so in place of the function table, and `?renderThread=page` records one.
+- **The worker's log prints on the page.** The host installs its log adapter on the page, and the
+  worker's module graph has none. So the worker sends each log line with its level, its arguments as
+  texts, and the page logs it at that level. Both threads can parse one scene text. So the warnings
+  of a parse cross with the name of that text, and the page prints them once.
 - **A restored context draws as before.** A context the browser restores keeps no object or state
   of the lost one, on either thread. Code that patches three's state patches the new state, and an
   object that may outlive a restore deletes through `deletionOf`, which a lint rule enforces. The
   `context restore` gate scenario loses and restores the context on both threads. The view is
   pending from the loss until a frame after the restore's React commit, which redoes the lost work.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
-  transfer, a worker with no WebGL2 context and a worker that throws each log the reason and mount
-  the page's canvas. `?renderThread=page` in the web previewer draws on the page, so a measurement
-  compares the two.
+  transfer, a worker with no WebGL2 context and a worker that throws each log the reason as an error
+  and mount the page's canvas. The visual harness fails a capture that logs an error, so no baseline
+  hides a failed worker. `?renderThread=page` in the web previewer draws on the page, so a
+  measurement compares the two.
 
 ## Consequences
 

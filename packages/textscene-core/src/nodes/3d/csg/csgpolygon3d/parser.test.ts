@@ -113,4 +113,20 @@ describe('parseCSGPolygon3D', () => {
     expect(r.parent).toBeUndefined();
     expect(r.transform).toBeUndefined();
   });
+
+  // Godot 4.6.3 printed each stored value after it loaded the written one: its setters take a `float`.
+  it.each([
+    ['depth', 'depth', { 0: 1, 0.0005: 1, '-1': 1, 0.001: Math.fround(0.001) }],
+    [
+      'spin_degrees',
+      'spinDegrees',
+      { 0: 360, 0.01: 360, 0.011: Math.fround(0.011), 360.00001: 360, 361: 360 },
+    ],
+    ['spin_sides', 'spinSides', { 0: 8, 2: 8, 3: 3, 100: 100 }],
+  ] as const)('stores %s as its setter does past an end', (property, field, stored) => {
+    for (const [written, value] of Object.entries(stored)) {
+      const props = parseCSGPolygon3D(heading('CSGPolygon3D', { name: 'P' }), { [property]: written });
+      expect([written, props[field]]).toEqual([written, value]);
+    }
+  });
 });

@@ -33,6 +33,7 @@ import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
 import {
+  glbOverridePath,
   glbLightOverrides,
   applyGlbNodeOverrides,
   hiddenGlbFramePaths,
@@ -47,9 +48,9 @@ import {
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
-import { applyLoopOverride, loopSettingsFor } from '../../animation/loopOverride';
-import { importedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
-import { AnimationLoopMode } from '../../../godot/scene/animation.js';
+import { applyLoopOverride } from '../../animation/loopOverride';
+import { clipLoopMode } from '../../animation/clipLoopMode';
+import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
 import {
   restoreSnapshot,
   snapshotPose,
@@ -212,9 +213,15 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     return {
       clips: list,
       durations: Object.fromEntries(list.map((c) => [c.name, c.duration])),
-      loops: Object.fromEntries(list.map((c) => [c.name, importedLoopMode(c) !== AnimationLoopMode.NONE])),
+      loops: Object.fromEntries(list.map((c) => [c.name, clipLoopMode(c) !== AnimationLoopMode.NONE])),
     };
   }, [object]);
+
+  // The clips come from the glTF file alone, so a library the scene adds to its AnimationPlayer is unread.
+  const hasUnreadClips = overrides.some(
+    (override) =>
+      glbOverridePath(override) === playerPath && Object.keys(override.rawProperties).some(isLibraryKey)
+  );
 
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
@@ -248,6 +255,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     // mixer build on isActive.
     object: object ?? null,
     clips,
+    hasUnreadClips,
     bind,
     // Not the path of the GLB root: the `anim_player` of an AnimationTree names the imported player.
     nodePath: animationPlayerPath,
@@ -271,10 +279,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     speedScale: transport.playbackSpeed,
     mixerRef,
     actionsRef,
-    // 'auto' keeps the loop mode Godot's importer gave the clip. The preview loop override can
-    // force one clamped pass or a repeat.
-    configureAction: (action) =>
-      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(importedLoopMode(action.getClip()))),
+    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
     reconfigureKey: transport.loopOverride,
     reportTime: transport.reportTime,
     restore,

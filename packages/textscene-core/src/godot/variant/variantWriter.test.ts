@@ -3,7 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { typedArray } from './construct/typedContainer';
 import { variant } from './value/variant';
-import { componentLiteral, floatLiteral, variantToText } from './variantWriter';
+import {
+  compatComponentLiteral,
+  compatFloatLiteral,
+  componentLiteral,
+  floatLiteral,
+  variantToText,
+} from './variantWriter';
 
 describe('componentLiteral', () => {
   it('writes zero without its sign', () => {
@@ -58,6 +64,40 @@ describe('floatLiteral', () => {
 
   it('appends nothing to a spelling with a point, an exponent or no digits', () => {
     expect([0.5, Math.fround(1e-7), Infinity].map(floatLiteral)).toEqual(['0.5', '1e-07', 'inf']);
+  });
+});
+
+// Printed by Godot 4.6.3: `var_to_str(Vector2(-INF, 1))` and the others.
+describe('compatComponentLiteral', () => {
+  it('writes a whole number with no point, and zero without its sign', () => {
+    expect([1, -2, -0].map(compatComponentLiteral)).toEqual(['1', '-2', '0']);
+  });
+
+  it('writes a fraction and an exponent as componentLiteral does', () => {
+    expect([1 / 3, 1e20, 1e-7].map(Math.fround).map(compatComponentLiteral)).toEqual([
+      '0.33333334',
+      '1e+20',
+      '1e-07',
+    ]);
+  });
+
+  it('names negative infinity inf_neg, and the other non-finite values as they are', () => {
+    expect([-Infinity, Infinity, NaN].map(compatComponentLiteral)).toEqual(['inf_neg', 'inf', 'nan']);
+  });
+});
+
+// Printed by Godot 4.6.3: `var_to_str(-INF)` and the others.
+describe('compatFloatLiteral', () => {
+  it('appends .0 to a whole number', () => {
+    expect([-2, -0, 123456789].map(compatFloatLiteral)).toEqual(['-2.0', '0.0', '123456789.0']);
+  });
+
+  it('appends nothing to a point or an exponent', () => {
+    expect([1 / 3, 1e15, 1e-7].map(compatFloatLiteral)).toEqual(['0.3333333333333333', '1e+15', '1e-07']);
+  });
+
+  it('appends nothing to a value that is not finite, and names negative infinity inf_neg', () => {
+    expect([-Infinity, Infinity, NaN].map(compatFloatLiteral)).toEqual(['inf_neg', 'inf', 'nan']);
   });
 });
 

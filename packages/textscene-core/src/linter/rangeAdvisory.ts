@@ -6,6 +6,8 @@
  */
 
 import { scalarSlotValue } from '../godot/variant/variantBool.js';
+import { storedFloat, type FloatWidth } from '../godot/variant/floatWidth.js';
+import { propertyFloatWidth } from '../godot/classdb/propertyFloatWidth.js';
 import type { Diagnostic } from './types.js';
 import { reportArm, type RuleArm } from './ruleArms.js';
 import type { RawNode } from '../parser/types.js';
@@ -41,6 +43,13 @@ export type RangeThreshold = OverThreshold | UnderThreshold;
 /** Per-property thresholds: `{ property: [threshold, ...] }`. One per direction. */
 export type RangeAdvisoryTable = Record<string, RangeThreshold[]>;
 
+function isTripped(threshold: RangeThreshold, value: number, width: FloatWidth): boolean {
+  const stored = storedFloat(value, width);
+  if ('over' in threshold) return stored > storedFloat(threshold.over, width);
+  const { under, floor } = threshold;
+  return stored < storedFloat(under, width) && (floor === undefined || stored > storedFloat(floor, width));
+}
+
 /**
  * Report a **Diagnostic** through `arm` for every threshold the node's
  * properties trip. Skips absent or non-numeric properties silently.
@@ -50,18 +59,13 @@ export function rangeAdvisories(node: RawNode, table: RangeAdvisoryTable, arm: W
   for (const [property, thresholds] of Object.entries(table)) {
     const raw = node.rawProperties[property];
     if (raw === undefined) continue;
-    // `scalarSlotValue`, not `parseFloat`: `inf` is a value above every bound,
-    // not an unreadable property. `nan` reads as NaN and trips nothing, since
-    // every comparison against it is false.
+    // `scalarSlotValue`, not `parseFloat`: `inf` is above every bound, and `nan` trips none.
     const value = scalarSlotValue(raw);
     if (value === null) continue;
 
+    const width = propertyFloatWidth(node.type, property);
     for (const threshold of thresholds) {
-      const tripped =
-        'over' in threshold
-          ? value > threshold.over
-          : value < threshold.under && (threshold.floor === undefined || value > threshold.floor);
-      if (tripped) reportArm(diagnostics, arm, node, threshold.message(value));
+      if (isTripped(threshold, value, width)) reportArm(diagnostics, arm, node, threshold.message(value));
     }
   }
   return diagnostics;

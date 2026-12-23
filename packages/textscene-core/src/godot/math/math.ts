@@ -86,6 +86,9 @@ export function clamp(value: number, min: number, max: number): number {
  * `Math::round` (`core/math/math_funcs.h:625-630`): half away from zero, where `Math.round` breaks a
  * tie toward positive infinity. They differ on every negative half, which a glyph advance and a clip
  * rect reach when a Control hangs off the top or left of the canvas.
+ *
+ * @canonical Round to the nearest whole number, a half away from zero
+ * @perFrame
  */
 export function round(value: number): number {
   return value < 0 ? -Math.round(-value) : Math.round(value);

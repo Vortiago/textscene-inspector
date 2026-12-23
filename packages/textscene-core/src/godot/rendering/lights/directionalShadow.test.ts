@@ -4,7 +4,6 @@ import {
   MAX_DIRECTIONAL_LIGHTS,
   blendsSplits,
   centredSplitExtent,
-  directionalShadowBlendStart,
   directionalShadowFade,
   directionalLightsDrawn,
   directionalShadowLightRect,
@@ -213,20 +212,6 @@ describe('blendsSplits', () => {
 
   it('does not blend a split light that does not ask (error case)', () => {
     expect(blendsSplits(2, false)).toBe(false);
-  });
-});
-
-describe('directionalShadowBlendStart', () => {
-  it('starts the blend a tenth short of the split far end', () => {
-    expect(directionalShadowBlendStart(50)).toBe(45);
-  });
-
-  it('starts at zero for a split that ends at zero (edge case)', () => {
-    expect(directionalShadowBlendStart(0)).toBe(0);
-  });
-
-  it('passes nan through (error case)', () => {
-    expect(directionalShadowBlendStart(Number.NaN)).toBeNaN();
   });
 });
 

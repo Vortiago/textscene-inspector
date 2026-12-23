@@ -30,6 +30,21 @@ describe('Timer strict validators', () => {
     });
   });
 
+  // timer.cpp:92-93
+  it.each(['1.5e-308', '1e-320', '0.0000000000000000001'])(
+    'rejects wait_time = %s, which reads as 0',
+    (text) => {
+      expectDiagnostic(scene(node('Timer', { wait_time: text })), { prop: 'wait_time', severity: 'error' });
+    }
+  );
+
+  it('reads wait_time = 1e-308 as above 0', () => {
+    expectDiagnostic(scene(node('Timer', { wait_time: '1e-308' })), {
+      prop: 'wait_time',
+      severity: 'warning',
+    });
+  });
+
   // timer.cpp:93 refuses `<= 0` while the hint (:240,
   // "0.001,4096,0.001,or_greater,exp,suffix:s") floors at 0.001, so (0, 0.001)
   // loads into Godot and the inspector still excludes it.

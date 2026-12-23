@@ -10,8 +10,8 @@ import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
-import { emptyIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
+import { emptyIcon, sizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
 import { decodeStyleBox } from '../../../../resources/styles/stylebox/decode';
 import {
   controlNode,
@@ -25,7 +25,7 @@ import { useControlClipPlanes } from '../../../../r3f/controls/native/controlCli
 import { shapedTextSizeWidthPx } from '../../../../r3f/controls/native/text/textLayout';
 import { ItemList } from './Component';
 import { countTintSplit, splitTints } from '../../../../r3f/controls/native/testing/tintSplit';
-import { ItemListIconMode } from '../../../../godot/scene/gui';
+import { ItemListIconMode, ItemListScrollHintMode } from '../../../../godot/scene/gui';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { shapeItemListText } from './itemText';
 
@@ -187,6 +187,26 @@ describe('<ItemList> — panel + rows', () => {
     expect(map.repeat.toArray()).toEqual([32, 12]);
     expect(map.offset.toArray()).toEqual([0, -11]);
     expect((mesh.geometry as THREE.PlaneGeometry).parameters).toMatchObject({ width: 64, height: 24 });
+    await renderer.unmount();
+  });
+
+  it('fits an icon by its own scaled size, which decides the integer side', async () => {
+    const icon = emptyIcon(undefined, 'NoiseTexture2D', [7, 7]);
+    const node = solveNode(
+      { items: [{ icon: icon.ref }], fixedIconSize: { x: 20, y: 20 }, iconScale: 0.7 },
+      false,
+      { item_0: { x: 7, y: 7 } }
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <ItemList
+        {...painterEnv()}
+        solveNode={{ ...node, resources: icon.resources }}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const { parameters } = findIconMeshes(renderer.scene)[0]!.geometry as THREE.PlaneGeometry;
+    expect(parameters).toMatchObject({ width: 13, height: 14 });
     await renderer.unmount();
   });
 
@@ -563,6 +583,71 @@ describe('<ItemList> — scrollbars', () => {
     const withBar = await guideLineWidths({ items: sixRows });
     expect(withoutBar.length).toBeGreaterThan(0);
     expect(withBar[0]).toBe(withoutBar[0]! - 8);
+  });
+});
+
+/** `item_list.cpp:1708-1721` */
+describe('<ItemList> — scroll hint', () => {
+  const HINTED = {
+    items: Array.from({ length: 12 }, () => ({ text: 'Sword' })),
+    scrollHintMode: ItemListScrollHintMode.SCROLL_HINT_MODE_BOTH,
+  };
+
+  const hintMap = (hint: THREE.Mesh) => (hint.material as THREE.MeshBasicMaterial).map;
+
+  /** The hint is the only mesh with a texture in a list without icons. */
+  async function hintMesh(n: SolveNode): Promise<THREE.Mesh> {
+    const renderer = await ReactThreeTestRenderer.create(
+      <ItemList
+        {...painterEnv()}
+        tint={painterTint({ r: 0.5, g: 1, b: 1, a: 0.5 })}
+        solveNode={n}
+        rect={RECT}
+        renderOrder={0}
+      />
+    );
+    const hints = findIconMeshes(renderer.scene).filter(hintMap);
+    expect(hints).toHaveLength(1);
+    return hints[0]!;
+  }
+
+  async function hintMaterial(colors: SolveNode['colors']): Promise<THREE.MeshBasicMaterial> {
+    const n = solveNode(HINTED);
+    const hint = await hintMesh({ ...n, colors: { ...n.colors, ...colors } });
+    return hint.material as THREE.MeshBasicMaterial;
+  }
+
+  function withThemedHint(properties: Partial<ItemListRuntimeProperties>): SolveNode {
+    return {
+      ...solveNode(properties, false, { scroll_hint: { x: 25, y: 40 } }),
+      icons: { scroll_hint: sizedIcon([25, 40]) },
+    };
+  }
+
+  it('draws scroll_hint of the theme upside down at its own height (item_list.cpp:1713,1718)', async () => {
+    const hint = await hintMesh(withThemedHint(HINTED));
+    hint.updateWorldMatrix(true, false);
+    const top = new THREE.Vector3(0, 0.5, 0).applyMatrix4(hint.matrixWorld);
+    expect(hint.geometry).toMatchObject({ parameters: { width: 200, height: 40 } });
+    expect(new THREE.Vector3().setFromMatrixScale(hint.matrixWorld).y).toBe(1);
+    expect(hint.matrixWorld.determinant()).toBe(-1);
+    expect(top.y).toBe(-80.5);
+    expect(hintMap(hint)!.repeat.toArray()).toEqual([1, 1]);
+  });
+
+  it('repeats scroll_hint over the list under tile_scroll_hint (item_list.cpp:1718)', async () => {
+    const hint = await hintMesh(withThemedHint({ ...HINTED, tileScrollHint: true }));
+    expect(hintMap(hint)!.repeat.toArray()).toEqual([8, 1]);
+  });
+
+  it('is black by default (default_theme.cpp:960)', async () => {
+    expect((await hintMaterial({})).color.getHex()).toBe(0x000000);
+  });
+
+  it('takes scroll_hint_color times the own tint, multiplied in sRGB', async () => {
+    const material = await hintMaterial({ scroll_hint_color: { r: 1, g: 0.5, b: 0, a: 0.5 } });
+    expect(material.color).toEqual(new THREE.Color().setRGB(0.5, 0.5, 0, THREE.SRGBColorSpace));
+    expect(material.opacity).toBe(0.25);
   });
 });
 

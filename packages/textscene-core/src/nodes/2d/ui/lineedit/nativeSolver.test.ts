@@ -33,10 +33,7 @@ import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls
 import { visualChars } from '../../../../r3f/controls/native/text/textLayout.testkit';
 import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { LineEditExpandMode } from '../../../../godot/scene/gui';
-
-// line_edit.h:85-89 numbers ExpandMode from LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE = 0.
-const EXPAND_MODE_FIT_TO_TEXT = 1;
-const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
+import { INT32_MIN } from '../../../../godot/variant/intWidth';
 
 const W_ADVANCE = 1936 * (16 / 2048); // 15.125
 const FONT_HEIGHT = 23; // ceil(2189*16/2048) + ceil(600*16/2048)
@@ -237,29 +234,6 @@ describe('lineEditMinimumSize: right_icon / clear_button_enabled contribution (l
     const result = lineEditMinimumSize(n, ctx());
     expect(result.x).toBeCloseTo(8 + 4 * W_ADVANCE + 16, 6);
   });
-
-  it('FIT_TO_LINE_EDIT contributes nothing on the first pass', () => {
-    const n = {
-      ...node({ iconExpandMode: 2 }),
-      textureSlots: { right_icon: { x: 32, y: 16 } },
-    };
-    const result = lineEditMinimumSize(n, ctx());
-    expect(result.x).toBeCloseTo(8 + 4 * W_ADVANCE, 6);
-    expect(result.y).toBe(8 + FONT_HEIGHT);
-  });
-
-  it('FIT_TO_LINE_EDIT contributes nothing on a second pass either, which another node starts', () => {
-    // `get_minimum_size()` runs once while `size_cache` is `(0, 0)` (`control.h:218`), and
-    // nothing runs it again on a resize (`line_edit.cpp:1327-1330`).
-    const n = {
-      ...node({ iconExpandMode: 2 }),
-      textureSlots: { right_icon: { x: 32, y: 16 } },
-    };
-    const c = { ...ctx(), tentativeRect: () => ({ x: 0, y: 0, w: 100, h: 30 }) };
-    const result = lineEditMinimumSize(n, c);
-    expect(result.x).toBeCloseTo(8 + 4 * W_ADVANCE, 6);
-    expect(result.y).toBe(8 + FONT_HEIGHT);
-  });
 });
 
 describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:373-406)', () => {
@@ -280,7 +254,13 @@ describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:3
 
   it('FIT_TO_TEXT returns a square of the font height, ignoring the natural size', () => {
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_TEXT, 23, { x: 999, y: 999 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT,
+        23,
+        { x: 999, y: 999 },
+        1
+      )
     ).toEqual({
       x: 23,
       y: 23,
@@ -290,42 +270,76 @@ describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:3
   it("FIT_TO_LINE_EDIT scales to the control's own height, preserving aspect, when it fits the width", () => {
     // icon_width = 32*30/16 = 60 (<= control width 100, no clamp); icon_height = 30.
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 100, y: 30 },
+        1
+      )
     ).toEqual({ x: 60, y: 30 });
   });
 
   it("FIT_TO_LINE_EDIT clamps to the control's own width once the height-driven width overflows it", () => {
     // icon_width = 32*30/16 = 60 > control width 40 -> icon_width=40, icon_height = 16*40/32 = 20.
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 40, y: 30 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 40, y: 30 },
+        1
+      )
     ).toEqual({ x: 40, y: 20 });
+  });
+
+  it('FIT_TO_LINE_EDIT keeps the sign of a negative natural size', () => {
+    // icon_width = -32*30/16 = -60, never over the control width; icon_height = 30.
+    expect(
+      lineEditRightIconSize(
+        { x: -32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 40, y: 30 },
+        1
+      )
+    ).toEqual({ x: -60, y: 30 });
   });
 
   it('FIT_TO_LINE_EDIT applies right_icon_scale to its own result only', () => {
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 0.5)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 100, y: 30 },
+        0.5
+      )
     ).toEqual({ x: 30, y: 15 });
   });
 
-  it(
-    'FIT_TO_LINE_EDIT with no control size contributes (0, 0) — Control::get_size() reads ' +
-      'Size2() (control.h:218) until _size_changed() runs, and get_minimum_size() never runs ' +
-      "after a resize (no update_minimum_size() call in LineEdit::_notification's " +
-      'NOTIFICATION_RESIZED, line_edit.cpp:1327-1330) nor is the cached result invalidated by ' +
-      'one (Control::_update_minimum_size_cache/minimum_size_valid, control.cpp:1744-1757) — so ' +
-      "this icon never actually drives LineEdit's own minimum height, only the font does",
-    () => {
-      expect(lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, null, 1)).toEqual({
-        x: 0,
-        y: 0,
-      });
-    }
-  );
-
-  it('a degenerate (zero-height) natural size never divides by zero', () => {
+  it('FIT_TO_LINE_EDIT gives a flat icon the whole width (line_edit.cpp:391-399)', () => {
     expect(
-      lineEditRightIconSize({ x: 0, y: 0 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 1)
-    ).toEqual({ x: 0, y: 0 });
+      lineEditRightIconSize(
+        { x: 30, y: 0 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 240, y: 40 },
+        1
+      )
+    ).toEqual({ x: 240, y: 0 });
+  });
+
+  it('FIT_TO_LINE_EDIT gives an icon with no width the whole height', () => {
+    expect(
+      lineEditRightIconSize(
+        { x: 0, y: 30 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 240, y: 40 },
+        1
+      )
+    ).toEqual({ x: 0, y: 40 });
   });
 });
 
@@ -617,6 +631,57 @@ describe('layoutLineEditContent: NOTIFICATION_DRAW x_ofs/y_ofs (line_edit.cpp:13
 
 describe('layoutLineEditContent: right_icon/clear-button inset (line_edit.cpp:1444-1485)', () => {
   const MARGIN = { left: 4, top: 4, right: 4, bottom: 4 };
+
+  it.each([
+    ['LEFT', 0],
+    ['CENTER', 1],
+    ['RIGHT', 2],
+  ])('%s: a width that is no number leaves no pen room, as its int cast gives', (_name, alignment) => {
+    const { ofsMaxPx, textOffset } = layoutLineEditContent({
+      rectSize: { x: 240, y: 72 },
+      styleMargin: MARGIN,
+      alignment,
+      textWidthPx: 50,
+      textHeightPx: 23,
+      hasIcon: true,
+      iconWidthPx: NaN,
+    });
+    expect(ofsMaxPx).toBe(INT32_MIN);
+    expect(textOffset.x).not.toBeNaN();
+  });
+
+  it('keeps the text in place under RTL for a width that is no number', () => {
+    const { textOffset } = layoutLineEditContent({
+      rectSize: { x: 240, y: 72 },
+      styleMargin: MARGIN,
+      alignment: 0,
+      textWidthPx: 50,
+      textHeightPx: 23,
+      hasIcon: true,
+      iconWidthPx: NaN,
+      rtl: true,
+    });
+    expect(textOffset.x).toBe(186);
+  });
+
+  it.each([
+    // max(4 + 20.75, 200 - 4 - 180)
+    ['LEFT', 0, 180, 24],
+    // 4 + trunc(200 - 8 - 50 - 20.75) / 2, then 20.75 more
+    ['CENTER', 1, 50, 84],
+  ])('%s: x_ofs is an int under RTL too', (_name, alignment, textWidthPx, x) => {
+    const { textOffset } = layoutLineEditContent({
+      rectSize: { x: 200, y: 30 },
+      styleMargin: MARGIN,
+      alignment,
+      textWidthPx,
+      textHeightPx: 23,
+      hasIcon: true,
+      iconWidthPx: 20.75,
+      rtl: true,
+    });
+    expect(textOffset.x).toBe(x);
+  });
 
   it('LEFT: an icon narrows ofsMaxPx but never moves x_ofs off the left margin', () => {
     const result = layoutLineEditContent({

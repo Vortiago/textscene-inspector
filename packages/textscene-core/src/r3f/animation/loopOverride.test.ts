@@ -1,71 +1,45 @@
-/** applyLoopOverride maps the preview loop override to a THREE action's loop. */
-import { describe, expect, it, vi } from 'vitest';
-import { LoopOnce, LoopPingPong, LoopRepeat, type AnimationAction } from 'three';
+import { describe, expect, it } from 'vitest';
+import { AnimationClip, AnimationMixer, LoopOnce, LoopPingPong, LoopRepeat, Object3D } from 'three';
 import { AnimationLoopMode } from '../../godot/scene/animation';
-import {
-  applyLoopOverride,
-  loopsUnderOverride,
-  loopSettingsFor,
-  type ActionLoopSettings,
-} from './loopOverride';
+import type { LoopOverride } from '../contexts/AnimationTransportContext';
+import { setClipLoopMode } from './clipLoopMode';
+import { applyLoopOverride, loopsUnderOverride } from './loopOverride';
 
-function makeAction() {
-  return { setLoop: vi.fn(), clampWhenFinished: false } as unknown as AnimationAction & {
-    setLoop: ReturnType<typeof vi.fn>;
-  };
+function actionOf(loopMode: number) {
+  const clip = new AnimationClip('walk', 1, []);
+  setClipLoopMode(clip, loopMode);
+  return new AnimationMixer(new Object3D()).clipAction(clip);
+}
+
+/** The loop of an action whose clip has `loopMode`, under `override`. */
+function loopUnder(override: LoopOverride, loopMode: number) {
+  const action = actionOf(loopMode);
+  applyLoopOverride(action, override);
+  const { loop, repetitions, clampWhenFinished } = action;
+  return { loop, repetitions, clampWhenFinished };
 }
 
 describe('applyLoopOverride', () => {
-  it("'once' forces a single clamped pass regardless of the authored settings", () => {
-    const action = makeAction();
-    applyLoopOverride(action, 'once', loopSettingsFor(AnimationLoopMode.LINEAR));
-    expect(action.setLoop).toHaveBeenCalledWith(LoopOnce, 1);
-    expect(action.clampWhenFinished).toBe(true);
+  const ONE_CLAMPED_PASS = { loop: LoopOnce, repetitions: 1, clampWhenFinished: true };
+  const REPEAT = { loop: LoopRepeat, repetitions: Infinity, clampWhenFinished: false };
+  const PING_PONG = { loop: LoopPingPong, repetitions: Infinity, clampWhenFinished: false };
+  const VALUE_OUTSIDE_THE_ENUM = 7;
+
+  it.each([
+    [AnimationLoopMode.NONE, ONE_CLAMPED_PASS],
+    [AnimationLoopMode.LINEAR, REPEAT],
+    [AnimationLoopMode.PINGPONG, PING_PONG],
+    [VALUE_OUTSIDE_THE_ENUM, ONE_CLAMPED_PASS],
+  ])("'auto' plays a clip of loop mode %i as Godot does", (loopMode, settings) => {
+    expect(loopUnder('auto', loopMode)).toEqual(settings);
   });
 
-  it("'loop' forces an infinite repeat regardless of the authored settings", () => {
-    const action = makeAction();
-    applyLoopOverride(action, 'loop', { loop: LoopOnce, repetitions: 1, clampWhenFinished: true });
-    expect(action.setLoop).toHaveBeenCalledWith(LoopRepeat, Infinity);
-    expect(action.clampWhenFinished).toBe(false);
+  it("'once' forces one clamped pass on a clip that loops", () => {
+    expect(loopUnder('once', AnimationLoopMode.PINGPONG)).toEqual(ONE_CLAMPED_PASS);
   });
 
-  it("'auto' applies the authored settings unchanged (incl. modes the override can't express)", () => {
-    const authored: ActionLoopSettings = {
-      loop: LoopPingPong,
-      repetitions: Infinity,
-      clampWhenFinished: false,
-    };
-    const action = makeAction();
-    applyLoopOverride(action, 'auto', authored);
-    expect(action.setLoop).toHaveBeenCalledWith(LoopPingPong, Infinity);
-    expect(action.clampWhenFinished).toBe(false);
-  });
-});
-
-describe('loopSettingsFor', () => {
-  it('maps LOOP_NONE to one clamped pass', () => {
-    expect(loopSettingsFor(AnimationLoopMode.NONE)).toEqual({
-      loop: LoopOnce,
-      repetitions: 1,
-      clampWhenFinished: true,
-    });
-  });
-
-  it('maps LOOP_LINEAR to an infinite repeat', () => {
-    expect(loopSettingsFor(AnimationLoopMode.LINEAR)).toEqual({
-      loop: LoopRepeat,
-      repetitions: Infinity,
-      clampWhenFinished: false,
-    });
-  });
-
-  it('maps LOOP_PINGPONG to an infinite ping-pong', () => {
-    expect(loopSettingsFor(AnimationLoopMode.PINGPONG).loop).toBe(LoopPingPong);
-  });
-
-  it('plays a value outside the enum once', () => {
-    expect(loopSettingsFor(7).loop).toBe(LoopOnce);
+  it("'loop' forces an infinite repeat on a clip that does not loop", () => {
+    expect(loopUnder('loop', AnimationLoopMode.NONE)).toEqual(REPEAT);
   });
 });
 

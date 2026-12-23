@@ -26,7 +26,7 @@ import { forEachSurfaceMaterial } from './surfaceMaterials';
 import { cloneImportedMaterial, importGltfMaterials } from './importedMaterials';
 import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
-import { setImportedLoopMode } from './importedLoopMode';
+import { setClipLoopMode } from '../../../r3f/animation/clipLoopMode';
 import { importLightEnergies } from './importedLights';
 import { addTargetTangents } from './targetTangents';
 import {
@@ -213,7 +213,7 @@ function nameClips(clips: THREE.AnimationClip[], names: GltfImportNames['animati
     const stored = names[index];
     if (!stored) return;
     clip.name = stored.name;
-    setImportedLoopMode(clip, stored.loops ? AnimationLoopMode.LINEAR : AnimationLoopMode.NONE);
+    setClipLoopMode(clip, stored.loops ? AnimationLoopMode.LINEAR : AnimationLoopMode.NONE);
   });
 }
 

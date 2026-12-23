@@ -3,14 +3,13 @@ type: Area2D
 category: 2D
 status: linter-only
 fixture: unit-area2d.tscn
-image: unit-area2d
 visual: false
 renders_as: a transform-only Node2D group
 ---
 
 # Area2D
 
-A 2D physics region that detects overlaps. It has no runtime visual, so the previewer mounts it as a transform-only Node2D group (ADR-0008). Both captures are an empty grey frame.
+A 2D physics region that detects overlaps. It has no runtime visual, so the previewer mounts it as a transform-only Node2D group (ADR-0008).
 
 ## Linting
 

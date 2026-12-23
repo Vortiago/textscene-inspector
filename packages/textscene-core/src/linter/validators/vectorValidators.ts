@@ -5,8 +5,8 @@ import { propertyError } from './propertyError.js';
 import { truncatedComponent } from './intSlot.js';
 import { floatTupleValidator, makeFloatTupleRegex } from './floatTupleValidator.js';
 import { tupleComponent } from './commonValidators.js';
-import { readSlotTuple, ruleInt } from '../../godot/variant/intSlots.js';
-import { compositeTypeName, isConvertedSpelling } from '../../godot/variant/variantConversion.js';
+import { storedReal } from '../../godot/math/real.js';
+import { readSlotTuple, statedComponent } from '../../godot/variant/intSlots.js';
 
 /**
  * Vector3 format: Vector3(x, y, z), for the callers that `.exec()` it to reach
@@ -36,11 +36,8 @@ const VECTOR2I_REGEX = makeFloatTupleRegex('Vector2i', 2);
 export function matchVector2i(raw: string): { x: number; y: number } | null {
   const match = VECTOR2I_REGEX.exec(raw);
   if (!match) return null;
-  // A `Vector2(...)` in a Vector2i slot holds doubles, so both components take
-  // the `double -> int32` branch whatever the token looks like.
-  const converted = isConvertedSpelling('Vector2i', compositeTypeName(raw));
-  const x = ruleInt(match[1], null, 'int32', converted);
-  const y = ruleInt(match[2], null, 'int32', converted);
+  const x = statedComponent(match[1]);
+  const y = statedComponent(match[2]);
   return x === null || y === null ? null : { x, y };
 }
 
@@ -69,7 +66,7 @@ function matchFloatTuple(raw: string, regex: RegExp, typeName: string): number[]
   const tuple = readSlotTuple(raw, typeName, regex, tupleComponent);
   // Withheld, not NaN: the engine stores a number, but not the one written, and
   // `_to_int`'s float branch is undefined behaviour (variant.h:369-370).
-  return tuple && !tuple.altered ? tuple.components : null;
+  return tuple && !tuple.altered ? tuple.components.map(storedReal) : null;
 }
 
 /** A `Vector2(x, y)` format validator. */
@@ -109,16 +106,9 @@ export function createVector2iValidator(
       );
     }
 
-    // A non-finite component reads but does not fit: `_parse_construct<int32_t>`
-    // narrows at parse time (variant_parser.cpp:593) to an architecture-specific
-    // value, so the message names the literal. An alteration errors under
-    // ADR-0032, bounded or not.
-    const converted = isConvertedSpelling('Vector2i', compositeTypeName(value));
-    // Truncated toward zero, as the int32 conversion does, so `0.9` is bounded as
-    // the 0 Godot stores. A `Vector2(...)` spelling holds doubles, so
-    // `Vector2(4294967295, 64)` takes the `double -> int32` branch to the UB sentinel.
-    const x = ruleInt(match[1], null, 'int32', converted);
-    const y = ruleInt(match[2], null, 'int32', converted);
+    // The message names the literal: a non-finite one narrows to a number that differs by architecture.
+    const x = statedComponent(match[1]);
+    const y = statedComponent(match[2]);
     if (x === null || y === null) {
       return propertyError(
         key,

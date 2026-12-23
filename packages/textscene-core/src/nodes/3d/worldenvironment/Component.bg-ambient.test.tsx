@@ -1,9 +1,3 @@
-/**
- * The BG ambient reaches an actual `<ambientLight>`, driven from `.tscn` text through the real
- * parser. `renderer.bg-ambient.test.ts` pins the AmbientSource × BGMode table. No golden: beside the
- * editor preview lights (`TscnSceneContents`), a realistic BG ambient does not survive 8-bit
- * quantisation until `background_energy_multiplier` nears 50, so a golden could not fail.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -36,6 +30,7 @@ async function ambientLights(environmentBody: string) {
   return shownAmbientLights(instanceAs<THREE.Scene>(renderer.scene));
 }
 
+// No golden: beside the editor preview lights, 8-bit quantisation hides a realistic background ambient.
 describe('<WorldEnvironment> ambient from the background', () => {
   it('mounts an ambientLight carrying the background colour and energy', async () => {
     const lights = await ambientLights(
