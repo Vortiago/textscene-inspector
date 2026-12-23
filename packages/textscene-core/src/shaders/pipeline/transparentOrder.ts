@@ -4,7 +4,7 @@ import { compareTransparentDraws, type TransparentDrawKey } from '../../godot/re
 import type { SortView } from '../../godot/rendering/sortDepth.js';
 import { drawSortDepth } from './drawDepth.js';
 import { drawOrderOf, drawPriority } from './drawOrder.js';
-import { drawPlaceOf, surfaceIndexOf } from './drawPlace.js';
+import { drawPlaceOf, godotSurfaceIndexOf } from './drawPlace.js';
 import { repeatInstanceOf, type RepeatInstance } from './repeats/repeatSources.js';
 import type { SurfaceDraw } from './repeats/surfaceRepeat.js';
 
@@ -47,7 +47,7 @@ export function fillTransparentKeys(draws: readonly TransparentDraw[], view: Sor
     key.priority = drawPriority(draw.renderOrder, drawOrderOf(draw.material));
     key.depth = draw.geometry ? drawSortDepth(draw.object, draw.geometry, view) : 0;
     key.instanceOrder = instance ? instanceOrderOf(instance) : NO_INSTANCE;
-    key.surfaceIndex = surfaceIndexOf(draw.object, draw.group);
+    key.surfaceIndex = godotSurfaceIndexOf(draw.object, draw.group);
     key.pass = place.pass;
   }
 }

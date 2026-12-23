@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { drawPlaceOf, setDrawPlace, setStandIn, surfaceIndexOf, type DrawPlace } from './drawPlace';
+import {
+  drawPlaceOf,
+  isStandIn,
+  setDrawPlace,
+  setStandIn,
+  godotSurfaceIndexOf,
+  type DrawPlace,
+} from './drawPlace';
 
 const groupAt = (materialIndex: number): THREE.GeometryGroup => ({ start: 0, count: 3, materialIndex });
 
@@ -33,28 +40,28 @@ describe('drawPlaceOf', () => {
   });
 });
 
-describe('surfaceIndexOf', () => {
+describe('godotSurfaceIndexOf', () => {
   it("maps a draw group to Godot's index of its surface", () => {
-    expect(surfaceIndexOf(placed({ pass: 0, surfaceIndices: [4, 7] }), groupAt(1))).toBe(7);
+    expect(godotSurfaceIndexOf(placed({ pass: 0, surfaceIndices: [4, 7] }), groupAt(1))).toBe(7);
   });
 
   it("keeps the group's own index where the place maps none", () => {
-    expect(surfaceIndexOf(placed({ pass: 0 }), groupAt(2))).toBe(2);
+    expect(godotSurfaceIndexOf(placed({ pass: 0 }), groupAt(2))).toBe(2);
   });
 
   it('reads surface 0 for every group of a draw no instance placed, which keeps the push order', () => {
-    expect(surfaceIndexOf(new THREE.Mesh(), groupAt(3))).toBe(0);
+    expect(godotSurfaceIndexOf(new THREE.Mesh(), groupAt(3))).toBe(0);
   });
 
   it('maps a draw of the whole geometry as its first group', () => {
-    expect(surfaceIndexOf(placed({ pass: 0, surfaceIndices: [1] }), null)).toBe(1);
+    expect(godotSurfaceIndexOf(placed({ pass: 0, surfaceIndices: [1] }), null)).toBe(1);
   });
 
   it("maps a stand-in to the surface of the host's group it draws, whatever group three passes", () => {
     const standIn = new THREE.Points();
     setStandIn(standIn, placed({ pass: 0, surfaceIndices: [4, 7] }), 1);
 
-    expect(surfaceIndexOf(standIn, null)).toBe(7);
+    expect(godotSurfaceIndexOf(standIn, null)).toBe(7);
   });
 });
 
@@ -72,6 +79,26 @@ describe('setStandIn', () => {
     setDrawPlace(host, { pass: 3 });
 
     expect(drawPlaceOf(standIn).pass).toBe(3);
+  });
+});
+
+describe('isStandIn', () => {
+  it('tells a stand-in by the host it draws for', () => {
+    const standIn = new THREE.Points();
+    setStandIn(standIn, new THREE.Mesh(), 0);
+
+    expect(isStandIn(standIn)).toBe(true);
+  });
+
+  it('tells a host it is no stand-in', () => {
+    const host = new THREE.Mesh();
+    setStandIn(new THREE.Points(), host, 0);
+
+    expect(isStandIn(host)).toBe(false);
+  });
+
+  it('tells a draw nothing set a host for it is no stand-in', () => {
+    expect(isStandIn(new THREE.Mesh())).toBe(false);
   });
 });
 

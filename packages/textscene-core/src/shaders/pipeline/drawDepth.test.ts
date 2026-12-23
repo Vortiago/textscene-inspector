@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { perObject } from '@textscene/utils/perObject';
 import { skinnedCubeAt } from '../spatial/skinnedCube.testkit';
 import { drawSortDepth, measurePosedInstances, writeInstancePose, POSE_SCOPE } from './drawDepth';
+import { setStandIn } from './drawPlace';
 import { setRepeatInstance, type RepeatInstance } from './repeats/repeatSources';
 import { RepeatView } from './repeats/surfaceRepeat';
 
@@ -105,6 +106,21 @@ describe('drawSortDepth', () => {
     measurePosedInstances({ opaque: [], transparent: [{ object: body }], transmissive: [] });
 
     expect(drawSortDepth(body, body.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it('measures the points of a skinned surface by the pose of their surface alone', () => {
+    const instance = instanceBoxAt(-3);
+    const body = skinnedAt(-8, instance);
+    const points = new THREE.Points(new THREE.BoxGeometry());
+    points.onBeforeRender = body.onBeforeRender;
+    points.position.z = -12;
+    setStandIn(points, body, 0);
+    new THREE.Group().add(body);
+    body.add(points);
+    points.updateMatrixWorld();
+    measurePosedInstances({ opaque: [], transparent: [{ object: body }], transmissive: [] });
+
+    expect(drawSortDepth(body, body.geometry, VIEW)).toBeCloseTo(8);
   });
 
   it('measures a skinned instance over all its surfaces from the link of one of them', () => {

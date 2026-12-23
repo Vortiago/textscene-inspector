@@ -40,6 +40,14 @@ export function setStandIn(drawn: THREE.Object3D, host: THREE.Object3D, drawGrou
 }
 
 /**
+ * True for a draw that stands in for a draw group of its host.
+ * @perFrame
+ */
+export function isStandIn(object: THREE.Object3D): boolean {
+  return standIns.has(object);
+}
+
+/**
  * The place of a draw of `object`, or the place of a draw no instance placed.
  * @perFrame
  */
@@ -51,7 +59,7 @@ export function drawPlaceOf(object: THREE.Object3D): DrawPlace {
  * Godot's surface index of a draw of `group` of `object`.
  * @perFrame
  */
-export function surfaceIndexOf(object: THREE.Object3D, group: THREE.GeometryGroup | null): number {
+export function godotSurfaceIndexOf(object: THREE.Object3D, group: THREE.GeometryGroup | null): number {
   const place = drawPlaceOf(object);
   if (place === UNPLACED) return 0;
   const index = standIns.get(object)?.drawGroup ?? group?.materialIndex ?? 0;

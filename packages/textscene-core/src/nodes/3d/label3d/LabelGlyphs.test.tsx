@@ -17,7 +17,7 @@ import { ShadingMode } from '../../../godot/rendering/materials/shadingMode';
 import { TextureFilter } from '../../../godot/rendering/materials/textureFilter';
 import { Transparency } from '../../../godot/rendering/materials/transparency';
 import { textureParameterOf } from '../../../shaders/material/materialParameters';
-import { surfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
+import { godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
 
 /** The painter's fixed anti-aliasing pad on each vertical raster edge, CSS px. */
 const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
@@ -253,7 +253,7 @@ describe('<LabelGlyphs>', () => {
         labelProperties({ outline_size: 12, outline_modulate: { r: 0, g: 0, b: 0, a: 1 } })
       );
 
-      expect(meshesOf(renderer).map((mesh) => surfaceIndexOf(mesh, null))).toEqual([0, 1]);
+      expect(meshesOf(renderer).map((mesh) => godotSurfaceIndexOf(mesh, null))).toEqual([0, 1]);
     });
 
     it('carries outline_modulate alpha on the outline surface and modulate alpha on the fill', async () => {

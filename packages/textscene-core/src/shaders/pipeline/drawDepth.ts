@@ -6,6 +6,7 @@ import { writePosedBox } from '../spatial/posedBox.js';
 import { instanceWorldBox, repeatInstanceOf, type RepeatInstance } from './repeats/repeatSources.js';
 import { transformBox } from './transformBox.js';
 import type { DrawScope } from './drawScope.js';
+import { isStandIn } from './drawPlace.js';
 import { StatePerRender } from './statePerRender.js';
 
 /** The draws of one render's lists that `measurePosedInstances` reads. */
@@ -133,6 +134,8 @@ function baseSurfaceOf(drawn: THREE.Object3D): THREE.Object3D {
  * @perFrame
  */
 function unionDraws(draw: THREE.Object3D, target: THREE.Box3): void {
+  // The points of a surface skin with it, so their rest box is no box of the instance.
+  if (isStandIn(draw)) return;
   const { geometry } = draw as Partial<THREE.Mesh>;
   if (writeOwnPose(draw, surfacePose)) target.union(surfacePose);
   else if (geometry) target.union(writeGeometryBox(surfacePose, draw, geometry));
