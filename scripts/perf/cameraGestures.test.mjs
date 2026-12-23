@@ -7,10 +7,6 @@ const pageAnswering = (isStarted) => ({ evaluate: async () => isStarted });
 /** Page frames a worker frame spans when the page waits on nothing: twelve hold one direction. */
 const PAGE_FRAMES_EACH_WAY = 12;
 
-const ONE_WAY_GESTURES = Object.entries(CAMERA_GESTURES).filter(
-  ([name, { target }]) => target === 'stage' || name === 'freelook-3d'
-);
-
 /** The events a page gets from the start of a gesture and its first `stepCount` steps, in order. */
 async function gestureEvents(name, stepCount) {
   const events = [];
@@ -41,14 +37,6 @@ async function gestureEvents(name, stepCount) {
   }
 }
 
-describe('CAMERA_GESTURES', () => {
-  // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
-  it.each(ONE_WAY_GESTURES)('holds %s one way for longer than a worker frame', (name, gesture) => {
-    const holdsOneWay = gesture.drifts === true || gesture.stepsEachWay >= PAGE_FRAMES_EACH_WAY;
-    expect(holdsOneWay, name).toBe(true);
-  });
-});
-
 describe('startCameraGesture', () => {
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
     const closest = vi.fn(() => ({}));
@@ -66,9 +54,11 @@ describe('startCameraGesture', () => {
     expect(await startCameraGesture(pageAnswering(true), 'pan-2d')).toBeNull();
   });
 
-  it('drifts a 2D pan one way, so a view drawn once in several page frames still moves', async () => {
-    const moves = (await gestureEvents('pan-2d', 4)).filter(({ type }) => type === 'pointermove');
-    expect(new Set(moves.map(({ movementX }) => movementX)).size).toBe(1);
+  // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
+  it.each(Object.keys(CAMERA_GESTURES))('moves %s one way for longer than a worker frame', async (name) => {
+    const events = await gestureEvents(name, PAGE_FRAMES_EACH_WAY);
+    const steps = events.filter(({ type }) => type === 'pointermove' || type === 'wheel');
+    expect(new Set(steps.map(({ movementX, deltaY }) => movementX ?? deltaY)).size).toBe(1);
   });
 
   it('presses the right button, then S and W, and releases none, so the opposite flights cancel', async () => {
