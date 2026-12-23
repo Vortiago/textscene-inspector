@@ -236,6 +236,39 @@ describe('PackedBounds', () => {
     expect(render()).toBe(false);
     instance.customAabb = null;
     expect(render(() => expect(mesh.intersectsFrustum(shadow)).toBe(true))).toBe(true);
+    instance.placement = livePlacement({ current: mesh }, { current: null });
+    expect(render()).toBe(true);
+  });
+
+  it('tests the grown size before rounding the endpoints of a custom box', () => {
+    const { instance, render } = sceneWithBox();
+    instance.customAabb = { position: { x: 0.3, y: 0.3, z: 0.3 }, size: { x: -1, y: -1, z: -1 } };
+    instance.extraCullMargin = 0.5;
+    expect(instance.isIndexed).toBe(false);
+    expect(render()).toBe(false);
+    instance.extraCullMargin = 0.51;
+    expect(render()).toBe(true);
+  });
+
+  it('invalidates the old shadow once when a moving caster loses its surface', () => {
+    const { scene, mesh, instance, render } = sceneWithBox();
+    const volume = new THREE.Box3(new THREE.Vector3(-2, -2, -2), new THREE.Vector3(2, 2, 2));
+    const changes = new CasterChanges();
+    function check(touches: boolean) {
+      render(() => {
+        changes.update(scene, volume);
+        expect(changes.touches(volume, mesh.layers.mask)).toBe(touches);
+      });
+    }
+    check(true);
+    check(false);
+    instance.customAabb = { position: { x: 0.1, y: 0, z: 0 }, size: { x: 0, y: 0, z: 0 } };
+    check(true);
+    mesh.position.x = 0.2;
+    check(false);
+    instance.extraCullMargin = 0.1;
+    check(true);
+    check(false);
   });
 
   it('includes the extra cull margin until the margin is reset', () => {

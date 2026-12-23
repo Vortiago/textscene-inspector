@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { hasSurface, type Aabb } from '../../godot/math/aabb.js';
 import { transformStoredBox } from '../../shaders/pipeline/transformBox.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
-import { copyAabb, type InstancePlacement } from '../visibilityRange/placements.js';
+import type { InstancePlacement } from '../visibilityRange/placements.js';
 
 /** Written by InstanceBounds.measure and valid until the next measurement. */
 const scratchPose = new THREE.Matrix4();
@@ -10,12 +10,10 @@ const scratchLocal = new THREE.Box3();
 const extent = new THREE.Vector3();
 
 // renderer_scene_cull.cpp:1679,2046, transform_3d.h:209-231
-function orderInvertedBox({ min, max }: THREE.Box3): boolean {
-  if (!hasSurface(extent.subVectors(max, min))) return false;
+function orderInvertedBox({ min, max }: THREE.Box3): void {
   extent.copy(min);
   min.min(max);
   max.max(extent);
-  return true;
 }
 
 interface Source {
@@ -51,12 +49,25 @@ export class InstanceBounds {
       return;
     }
     if (!placement.nodeMatrixWorld(scratchPose)) return this.clear(undefined);
-    if (custom) copyAabb(scratchLocal, custom);
-    else if (!placement.ownAabb(scratchLocal)) return this.clear(undefined);
-    // renderer_scene_cull.cpp:1988-1992,2046
-    if (margin) scratchLocal.expandByScalar(margin);
-    if (scratchLocal.isEmpty() && !orderInvertedBox(scratchLocal)) return this.clear(false);
-    this.update(scratchPose, scratchLocal);
+    if (custom) {
+      scratchLocal.min.copy(custom.position);
+      extent.copy(custom.size);
+    } else {
+      if (!placement.ownAabb(scratchLocal)) return this.clear(undefined);
+      extent.subVectors(scratchLocal.max, scratchLocal.min);
+    }
+    // renderer_scene_cull.cpp:1988-1992,2046, aabb.h:481-488
+    if (margin) {
+      scratchLocal.min.addScalar(-margin);
+      extent.addScalar(2 * margin);
+    }
+    if (custom || margin) scratchLocal.max.addVectors(scratchLocal.min, extent);
+    const surface = hasSurface(extent);
+    if (scratchLocal.isEmpty()) {
+      if (!surface) return this.clear(false);
+      orderInvertedBox(scratchLocal);
+    }
+    this.update(scratchPose, scratchLocal, surface);
   }
 
   private clear(hasSurface: false | undefined): void {
@@ -67,12 +78,12 @@ export class InstanceBounds {
   }
 
   /** @perFrame */
-  private update(matrix: THREE.Matrix4, box: THREE.Box3): void {
+  private update(matrix: THREE.Matrix4, box: THREE.Box3, surface?: boolean): void {
+    // renderer_scene_cull.cpp:1679
+    this.hasSurface = surface ?? !box.min.equals(box.max);
     if (!this.world.isEmpty() && this.pose.equals(matrix) && this.local.equals(box)) return;
     this.pose.copy(matrix);
     this.local.copy(box);
-    // renderer_scene_cull.cpp:1679
-    this.hasSurface = !box.min.equals(box.max);
     // Lamp ties can turn on the last bit of the same box the cull indexes.
     transformStoredBox(this.world.copy(box), matrix);
     this.version++;

@@ -4,7 +4,7 @@ import { isDrawable, type Drawable } from '../../pipeline/drawable.js';
 import { ProjectedObjects } from '../../pipeline/projectedObjects.js';
 import { casterVersionOf } from '../casterInputs.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
-import { casterWorldBox, measuredCasterBox } from '../casterVolume.js';
+import { casterWorldBox, measuredCasterBox, type MeasuredCasterBox } from '../casterVolume.js';
 
 class Caster {
   seen = 0;
@@ -81,7 +81,9 @@ export class CasterChanges {
     if (object.castShadow && isDrawable(object)) this.check(object, measuredCasterBox(object));
   };
 
-  private check(object: Drawable, measured: THREE.Box3 | null): void {
+  private check(object: Drawable, measured: MeasuredCasterBox): void {
+    // An unindexed instance leaves the previous map once, even if its pose keeps moving.
+    if (measured === false) return;
     const version = casterVersionOf(object);
     if (!version) return;
     let caster = this.records.get(object);

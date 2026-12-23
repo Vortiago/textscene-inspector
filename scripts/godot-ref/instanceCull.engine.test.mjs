@@ -53,6 +53,8 @@ it(
       ['line', '0.1, 0, 0, 0, 0.2, 0', 0, true],
       ['cleared', '0, 0, 0, 0, 0, 0', 0, true],
       ['negative', '0.1, 0, 0, -1, -1, -1', 0, false],
+      ['margin-cancels-size', '0.3, 0.3, 0.3, -1, -1, -1', 0.5, false],
+      ['margin-restores-size', '0.3, 0.3, 0.3, -1, -1, -1', 0.51, true],
       ['point-ranged', '0.1, 0, 0, 0, 0, 0', 0, false, range],
       ['negative-size', '0, 0, 0, -1, 1, 1', 0, true, range],
       ['negative-size-partly-grown', '0, 0, 0, -1, 1, 1', 0.25, true, range],
