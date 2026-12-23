@@ -2,8 +2,8 @@
 
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
-/** Pixels: a drift of 180 s at 120 frames a second stays under a third of a pixel. */
-const PAN_DRIFT_STEP = 1 / 65536;
+/** Pixels of the pointer: it travels under a third of one in 180 s at 120 frames a second. */
+const POINTER_DRIFT_STEP = 1 / 65536;
 /** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
 const ZOOM_DRIFT_STEP = 1 / 4_194_304;
 
@@ -14,7 +14,7 @@ const CROSSING_STEPS_EACH_WAY = 12;
 /** The buttons and modifiers are those `resolveNavMode` reads, in godotEditorCursor.ts. */
 export const CAMERA_GESTURES = {
   // One way: a worker draws once in several page frames, and there and back would leave its view unchanged.
-  'pan-2d': { target: 'stage', step: PAN_DRIFT_STEP, button: 0, moves: true, drifts: true },
+  'pan-2d': { target: 'stage', step: POINTER_DRIFT_STEP, button: 0, moves: true, drifts: true },
   // A negative step: the first sweep moves right across the view edge, as the e2e guard's does.
   'pan-2d-cross': {
     target: 'stage',
@@ -27,7 +27,16 @@ export const CAMERA_GESTURES = {
   'orbit-3d': { target: 'canvas', step: 1, button: 1, moves: true },
   'pan-3d': { target: 'canvas', step: 1, button: 1, shiftKey: true, moves: true },
   'zoom-3d': { target: 'canvas', step: 1, wheels: true },
-  'freelook-3d': { target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] },
+  // One flight key alone moves the view by the worker's frame time, so it holds two opposite ones.
+  'freelook-3d': {
+    target: 'canvas',
+    step: POINTER_DRIFT_STEP,
+    button: 2,
+    moves: true,
+    drifts: true,
+    // S first: a worker frame between the two presses backs away, which adds no shadow draw in depth-fog.
+    heldKeys: ['KeyS', 'KeyW'],
+  },
 };
 
 /** @canonical Look up a named editor camera gesture for the browser performance drivers. */
@@ -73,8 +82,13 @@ function driveEachFrame({ gesture, selector, stage }) {
       })
     );
   };
-  const key = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
+  const pressKeys = (repeat) =>
+    gesture.heldKeys?.forEach((code) =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, repeat, bubbles: true }))
+    );
   if (gesture.button !== undefined) pointer('pointerdown', 0);
+  // After the button: freelook hears no flight key until the right button holds it on.
+  pressKeys(false);
   let frame = 0;
   const step = () => {
     frame += 1;
@@ -87,10 +101,8 @@ function driveEachFrame({ gesture, selector, stage }) {
         new WheelEvent('wheel', { ...mouse, clientX: x, deltaY: 100 * offset, cancelable: true })
       );
     }
-    if (gesture.keys) {
-      key('keyup', gesture.keys[frame % 2]);
-      key('keydown', gesture.keys[(frame + 1) % 2]);
-    }
+    // Freelook drops its keys when the window loses focus, and a held key's repeats bring them back.
+    pressKeys(true);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
