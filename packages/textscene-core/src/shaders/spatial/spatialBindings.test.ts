@@ -784,7 +784,7 @@ describe('the directional shadow bindings', () => {
     expect(scales).toEqual([0, 1, 2, 3].map(() => [0.5, 0.25]));
   });
 
-  it("writes the texel size of Godot's default atlas while no light has a shadow", () => {
+  it("writes the texel size of Godot's default atlas when the scene gives no atlas", () => {
     const size = shadowed().value('directional_shadow_pixel_size') as THREE.Vector2;
     expect(size.toArray()).toEqual([1 / 4096, 1 / 4096]);
   });
@@ -938,6 +938,18 @@ describe('the soft shadow kernels', () => {
       [],
       [],
     ]);
+  });
+
+  const positionalUltra = { ...GODOT_SHADER_QUALITY, positionalShadows: ULTRA, directionalShadows: HARD };
+  const directionalUltra = { ...GODOT_SHADER_QUALITY, positionalShadows: HARD, directionalShadows: ULTRA };
+
+  it.each([
+    ['soft_shadow_kernel', positionalUltra],
+    ['penumbra_shadow_kernel', positionalUltra],
+    ['directional_soft_shadow_kernel', directionalUltra],
+    ['directional_penumbra_shadow_kernel', directionalUltra],
+  ])("writes %s from its own setting's row, Soft Ultra beside the other's Hard", (member, quality) => {
+    expect(kernel(quality, member)).toHaveLength(32);
   });
 
   it('writes the same kernel to every draw of a quality, so no frame builds one (edge case)', () => {

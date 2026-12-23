@@ -300,16 +300,16 @@ describe('the shadow of an omni or spot light', () => {
     ['spot', lightAt(0, 0, -4, { isSpot: true, shadow: shadowOf({ blur: 1.5, qualityRadius: 4 }) }), 'spot'],
     ['area', areaLightAt(-4, { shadow: shadowOf({ blur: 1.5, qualityRadius: 4 }) }), 'area'],
   ] as const)(
-    "filters the %s shadow over the project quality's radius, Soft Ultra's 4 (light_storage.cpp:999, :1022)",
+    "filters the %s shadow over the project quality's radius, Soft Ultra's 4 (light_storage.cpp:999, :1022, 4.7.2 :1210)",
     (_, light, kind) => {
       expect(rowOf(positionalLightWords([light], AT_ORIGIN)[kind], 0).floats[48]).toBe(6);
     }
   );
 
-  it("scales a spot shadow's bias by Hard's radius of 1 (light_storage.cpp:1024)", () => {
-    const shadow = shadowOf({ bias: 0.5, blur: 1, qualityRadius: 1 });
+  it("scales a spot shadow's bias by the project quality's radius, Soft High's 3 (light_storage.cpp:1024)", () => {
+    const shadow = shadowOf({ bias: 0.5, blur: 1, qualityRadius: 3 });
     const { spot } = positionalLightWords([lightAt(0, 0, -4, { isSpot: true, shadow })], AT_ORIGIN);
-    expect(rowOf(spot, 0).floats[44]).toBe(f(0.5 / 100));
+    expect(rowOf(spot, 0).floats[44]).toBe(f((0.5 / 100) * 3));
   });
 
   it('keeps the blur alone for a light that searches for blockers, whatever the radius (edge case)', () => {

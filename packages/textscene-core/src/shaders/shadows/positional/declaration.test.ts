@@ -11,7 +11,7 @@ describe('positionalShadowUserData', () => {
     expect(readPositionalShadowDeclaration(light)).toEqual(DECLARATION);
   });
 
-  it('keeps a zero normal bias and a zero blur (edge case)', () => {
+  it('keeps a zero normal bias and a zero quality radius (edge case)', () => {
     const light = new THREE.PointLight();
     light.userData = positionalShadowUserData({ normalBias: 0, qualityRadius: 0 });
     expect(readPositionalShadowDeclaration(light)).toEqual({ normalBias: 0, qualityRadius: 0 });

@@ -113,8 +113,4 @@ describe('shadowKernelsOf', () => {
   it('builds each row once, so every draw of a quality binds the same arrays', () => {
     expect(shadowKernelsOf(DEFAULT_SHADOW_QUALITY)).toBe(shadowKernelsOf(DEFAULT_SHADOW_QUALITY));
   });
-
-  it('gives Hard no soft taps, as its filter takes one hardware sample (edge case)', () => {
-    expect(shadowKernelsOf(SHADOW_QUALITIES[0]!).soft).toEqual([]);
-  });
 });

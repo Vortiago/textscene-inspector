@@ -177,7 +177,7 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect([row('fade_from'), row('fade_to')]).toEqual([-80, -100]);
   });
 
-  it("writes the texel size of Godot's default atlas while no light has a shadow", () => {
+  it("writes the texel size of Godot's default atlas when the scene gives no atlas", () => {
     const { array } = written([SHADOWED_SUN]);
 
     expect(array('DirectionalShadows.directional_shadows.shadow_atlas_pixel_size')[7]).toBe(1 / 4096);

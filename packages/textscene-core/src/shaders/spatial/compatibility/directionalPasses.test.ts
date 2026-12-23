@@ -59,19 +59,25 @@ const firstPass = (flags: number, filter = 0) =>
 
 const compatibility = (source = LIT) => transpileSpatial(source, { renderingMethod: 'gl_compatibility' });
 
-/** The fragment shader of `source` keyed for a render of `suns`. */
-function fragmentUnder(suns: readonly DirectionalLight[], source = LIT): string {
-  const spatial = compatibility(source);
+/** The fragment shader of a lit material keyed for a render of `suns` at a directional quality. */
+function fragmentUnder(
+  suns: readonly DirectionalLight[],
+  directionalShadows = GODOT_SHADER_QUALITY.directionalShadows
+): string {
+  const spatial = compatibility();
   specialiseSpatial(spatial, {
-    drawsDirectionalSoftShadows: false,
-    holdsReflectionProbes: false,
+    ...NO_SUN,
     directionalLights: suns,
+    quality: { ...GODOT_SHADER_QUALITY, directionalShadows },
   });
   return generatedMaterialProgram(spatial.material).fragment;
 }
 
 /** The definitions of `light_compute` in `fragment`: each light pass emits its own. */
 const lightComputes = (fragment: string) => fragment.match(/_results sl\d+_light_compute \(/g)?.length ?? 0;
+
+/** The float32 weight of 13 taps, which only `SHADOW_MODE_PCF_13` writes. */
+const thirteenTapFilters = (fragment: string) => fragment.match(/0\.0769230797/g)?.length ?? 0;
 
 describe('firstPassDefines', () => {
   it("defines the first pass's flags and the suns' soft shadow filter", () => {
@@ -115,6 +121,11 @@ describe("a gl_compatibility material's light passes", () => {
     expect(firstPassDefines(spatial.specialisations, false)).toBe(
       `#define USE_ADDITIVE_LIGHTING\n#define LIGHT_USE_PSSM2\n${filter}`
     );
+  });
+
+  it("filters a later sun's pass at the directional quality, as the first", () => {
+    const softHigh = SHADOW_QUALITIES[ShadowQualityLevel.SOFT_HIGH]!;
+    expect(thirteenTapFilters(fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], softHigh))).toBe(2);
   });
 
   it('names each struct of the two passes once, as GLSL refuses a struct defined twice', () => {
