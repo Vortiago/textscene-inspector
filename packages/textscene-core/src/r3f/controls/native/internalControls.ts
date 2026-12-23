@@ -237,6 +237,8 @@ function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: str
     ...owner,
     path,
     node,
+    // No Node2D stands between it and its owner, whose group applies what the owner skipped.
+    skippedTransform: null,
     children: (spec.children ?? []).map((child) => buildUnder(owner, child, path)),
     styleBoxes: { ...items.styleBoxes, ...pushed.styleBoxes },
     colors: { ...items.colors, ...pushed.colors },

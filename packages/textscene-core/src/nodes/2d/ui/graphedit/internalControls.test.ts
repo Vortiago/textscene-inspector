@@ -7,6 +7,7 @@ import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { canvasSubOrders, wholeKeySlot } from '../../../../r3f/canvasItemState';
+import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import type { ButtonProperties } from '../button/types';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { LabelProperties } from '../label/types';
@@ -169,10 +170,17 @@ describe('the toolbar for the GraphEdit properties', () => {
 });
 
 describe('where the toolbar sits', () => {
+  function solve(g: SolveNode) {
+    return solveControlTree([g], { x: 0, y: 0, w: 600, h: 400 }, createSolveContext(THEME, measureText));
+  }
+
   function solvedPanel(g: SolveNode) {
-    const ctx = createSolveContext(THEME, measureText);
-    const solved = solveControlTree([g], { x: 0, y: 0, w: 600, h: 400 }, ctx);
-    return solved.get(menuPanel(g).path)!.rect;
+    return solve(g).get(menuPanel(g).path)!.rect;
+  }
+
+  function toolbarRects(g: SolveNode) {
+    const solved = solve(g);
+    return ROW.map((name) => solved.get(item(g, name).path)!.rect);
   }
 
   it('places menu_panel at (10, 10) at its minimum size (:3232)', () => {
@@ -186,6 +194,12 @@ describe('where the toolbar sits', () => {
     const g = graphEdit({ offsetRight: 600, offsetBottom: 400 }, true);
     const rect = solvedPanel(g);
     expect(rect.x + rect.w).toBe(590);
+  });
+
+  it('lays the toolbar out alike when a Node2D is the parent of the GraphEdit (container.cpp:143-146)', () => {
+    const g = graphEdit({ offsetRight: 600, offsetBottom: 400 });
+    const promoted = { ...g, skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 500, ty: 50 } };
+    expect(toolbarRects(promoted)).toEqual(toolbarRects(g));
   });
 
   it('draws the toolbar between the scroll bars and the minimap of top_layer (:3211-3329)', () => {

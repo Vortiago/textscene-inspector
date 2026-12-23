@@ -113,6 +113,16 @@ describe('internalControlsOf', () => {
   });
 });
 
+describe('the internal Controls of a Control promoted past a Node2D', () => {
+  const owner = { ...host('HostWithInternals'), skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 40 } };
+  const builtTree = (node: SolveNode): SolveNode[] => [node, ...node.children.flatMap(builtTree)];
+
+  it('skip no transform at any level, as no Node2D stands between them and their owner (canvas_item.cpp:565-571)', () => {
+    const built = internalControlsOf(owner, THEME).flatMap(({ node }) => builtTree(node));
+    expect(built.map((node) => node.skippedTransform)).toEqual([null, null, null]);
+  });
+});
+
 describe('a built internal Control', () => {
   const [field] = internalControlsOf(host('HostThatPushes'), THEME);
 
