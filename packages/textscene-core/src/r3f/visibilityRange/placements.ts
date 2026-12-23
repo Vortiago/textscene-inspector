@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { RefObject } from 'react';
 import type { Aabb } from '../../godot/math/aabb';
+import { writeSurfaceBox } from '../meshes/surfaceBox';
 import { visibleInTree } from '../visibleInTree';
 import type { SkinnedBounds } from '../sceneCull/skinnedBounds';
 
@@ -47,10 +48,7 @@ export function livePlacement(
     nodeMatrixWorld: livePose(nodeRef),
     isVisibleInTree: liveVisibility(nodeRef),
     ownAabb(target) {
-      const box = meshRef.current && geometryBox(meshRef.current.geometry);
-      if (!box) return false;
-      target.copy(box);
-      return true;
+      return meshRef.current !== null && writeSurfaceBox(meshRef.current.geometry, target);
     },
   };
 }
@@ -80,18 +78,13 @@ function unionOfBoxes(
   if (skin) return !target.copy(skin.current()).isEmpty();
   target.makeEmpty();
   for (let i = 0; i < geometries.length; i++) {
-    const box = geometryBox(geometries[i]!);
-    if (box) target.union(box);
+    if (writeSurfaceBox(geometries[i]!, surfaceBox)) target.union(surfaceBox);
   }
   return !target.isEmpty();
 }
 
-/** The box of `geometry`, or null while it holds no vertices. */
-function geometryBox(geometry: THREE.BufferGeometry): THREE.Box3 | null {
-  if (!geometry.getAttribute('position')) return null;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return geometry.boundingBox;
-}
+/** Scratch for one part of `unionOfBoxes`. */
+const surfaceBox = new THREE.Box3();
 
 /** An instance whose box its data gives, or none, under the node object's live pose. */
 export function boxPlacement(

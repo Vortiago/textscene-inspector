@@ -409,6 +409,7 @@ const COMPATIBILITY_SCENES = [
   'spatial-lit-rough-dielectric',
   'spatial-lit-light-function',
   'spatial-lit-vertex-lighting-suns',
+  ...POSITIONAL_SCENES.map(({ name }) => name),
 ].map((name) => ({
   ...FORWARD_SCENES.find((scene) => scene.name === name),
   name: `${name}-compatibility`,

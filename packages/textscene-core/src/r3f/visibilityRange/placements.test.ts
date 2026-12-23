@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { measuredPlacement, partsPlacement } from './placements';
+import { livePlacement, measuredPlacement, partsPlacement } from './placements';
 
 const geometryAt = (x: number) =>
   new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 0, 0), new THREE.Vector3(x + 1, 1, 1)]);
@@ -18,8 +18,31 @@ describe('partsPlacement', () => {
     expect(box.max.x).toBe(6);
   });
 
+  it('gives a flat part a thickness, as a mesh surface has (edge case)', () => {
+    const box = new THREE.Box3();
+
+    partsPlacement(nodeRef, [new THREE.PlaneGeometry(2, 2)]).ownAabb(box);
+
+    expect(box).toEqual(new THREE.Box3(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 0.00001)));
+  });
+
   it('measures no box before a part has vertices (edge case)', () => {
     expect(partsPlacement(nodeRef, [new THREE.BufferGeometry()]).ownAabb(new THREE.Box3())).toBe(false);
+  });
+});
+
+describe('livePlacement', () => {
+  it('gives a flat mesh a thickness, as a mesh surface has (edge case)', () => {
+    const box = new THREE.Box3();
+
+    const mesh = { geometry: new THREE.PlaneGeometry(2, 2) };
+    expect(livePlacement(nodeRef, { current: mesh }).ownAabb(box)).toBe(true);
+
+    expect(box.max.z).toBe(0.00001);
+  });
+
+  it('measures no box before its mesh mounts (edge case)', () => {
+    expect(livePlacement(nodeRef, { current: null }).ownAabb(new THREE.Box3())).toBe(false);
   });
 });
 

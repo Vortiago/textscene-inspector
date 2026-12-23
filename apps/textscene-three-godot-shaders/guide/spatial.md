@@ -6658,6 +6658,277 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-lit-omni-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-range-short-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-range-short-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-range-short-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-attenuation-zero-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-attenuation-zero-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-attenuation-zero-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-attenuation-large-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-attenuation-large-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-attenuation-large-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-energy-large-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-energy-large-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-energy-large-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-negative-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-negative-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-negative-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-size-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-size-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-size-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-culled-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-culled-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-culled-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-narrow-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-narrow-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-narrow-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-wide-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-wide-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-wide-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-angle-attenuation-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-angle-attenuation-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-angle-attenuation-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-specular-large-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.6, 0.3);
+	ROUGHNESS = 0.2;
+	METALLIC = 1.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-specular-large-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-specular-large-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-spot-sun-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-spot-sun-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-spot-sun-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-vertex-lighting-omni-spot-compatibility`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode vertex_lighting;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-vertex-lighting-omni-spot-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-omni-spot-compatibility-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-shadow-sun`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -8980,7 +9251,13 @@ A Forward+ or Mobile program that declares more samplers than `renderer.capabili
 
 In a gl_compatibility project the template is Godot's GLES3 `drivers/gles3/shaders/scene.glsl`. Its base pass lights the suns with no shadow and the first shadowed sun. Each later shadowed sun lights the surface in a pass of its own (`rasterizer_scene_gles3.cpp:3183-3525`). The material sums the passes' colour in one draw. A `blend_mul` surface cannot carry the sum, so it draws the later passes in a second draw that adds, as Godot does (ADR-0096). `followWithAddedPasses(mesh, spatial)` draws that second draw after each colour draw of the material on the mesh, and `disposeSpatial(spatial)` frees both materials and the row textures.
 
-In a gl_compatibility project, the `sky` also holds Godot's GLES3 radiance cube as `radianceCube`. The base pass reads it for the ambient light and the reflection (`rasterizer_scene_gles3.cpp:3087-3090`, ADR-0097). `hasEnvironment` says whether an Environment draws the frame: with none, GLES3 lights no ambient light (`rasterizer_scene_gles3.cpp:1622`). An OmniLight3D or a SpotLight3D lights none there either (#2242).
+In a gl_compatibility project, the `sky` also holds Godot's GLES3 radiance cube as `radianceCube`. The base pass reads it for the ambient light and the reflection (`rasterizer_scene_gles3.cpp:3087-3090`, ADR-0097). `hasEnvironment` says whether an Environment draws the frame: with none, GLES3 lights no ambient light (`rasterizer_scene_gles3.cpp:1622`).
+
+In a gl_compatibility project, an object takes at most 8 OmniLight3Ds and 8 SpotLight3Ds, the ones with the best score (`renderer_scene_cull.cpp:2959-3036`), and `writeSpatialBindings` picks them for each draw.
+
+`pairedObject` is the drawn object: its `box` is the world box of the whole instance, a light's `light_cull_mask` must meet its `layers`, and `lightsBefore` counts the `positionalLights` that come before it in the scene tree. With no `pairedObject`, the draw meets every light whose `light_cull_mask` holds layer 1, and takes 8 of them without a score. When more than 8 lights reach the object, `lightsBefore` and each light's optional `pairingRank`, its place in the order Godot pairs with an object before them all, settle which ones Godot takes. `lightEnergy` on a light is its `light_energy` with no exposure and no distance fade, which the score reads.
+
+In such a project, `specialiseSpatial` takes `heldLights`, whether the scene holds an omni light and a spot light, and leaves the code of an absent type out of the program. An omni or spot light with a `shadow` lights with no shadow.
 
 The transpiler emits the template's light loop and light function, `DIRECTIONAL_LIGHT_BINDINGS`, and Godot's DFG table as a half-float texture. Rows: `spatial render_mode diffuse_lambert`, `spatial render_mode diffuse_lambert_wrap`, `spatial render_mode diffuse_burley`, `spatial render_mode diffuse_toon`, `spatial render_mode specular_schlick_ggx`, `spatial render_mode specular_toon`, `spatial render_mode specular_disabled`, `spatial render_mode shadows_disabled`, `spatial render_mode ambient_light_disabled`, `spatial render_mode debug_shadow_splits`, `spatial render_mode specular_occlusion_disabled`. Godot source: `servers/rendering/shader_types.cpp:241`.
 

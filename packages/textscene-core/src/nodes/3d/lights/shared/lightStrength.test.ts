@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   directionalLightSpecularAmount,
+  lightColor,
   lightShadowOpacity,
   lightIntensity,
   positionalLightSpecularAmount,
@@ -75,4 +76,23 @@ it.each([
   expect(lightIntensity({ ...light, light_negative: true }, type, true)).toBe(-2 * authored);
   expect(lightIntensity({ ...light, light_energy: 0 }, type, true)).toBe(0);
   expect(lightIntensity({ ...light, light_intensity: 0 }, type, true)).toBe(0);
+});
+
+describe('lightColor', () => {
+  const channels = (light_color: string) => lightColor({ light_color }, false).toArray();
+
+  it('holds a colour between two 8-bit steps in linear light', () => {
+    const [r, g, b] = channels('Color(0.3, 0.5, 1, 1)');
+    expect(r).toBeCloseTo(0.073239, 6);
+    expect(g).toBeCloseTo(0.2140411, 6);
+    expect(b).toBe(1);
+  });
+
+  it('keeps a channel over 1 (edge case)', () => {
+    expect(channels('Color(2, 1, 1, 1)')[0]).toBeCloseTo(4.95384575, 5);
+  });
+
+  it('is white for a malformed colour (error case)', () => {
+    expect(channels('invalid')).toEqual([1, 1, 1]);
+  });
 });

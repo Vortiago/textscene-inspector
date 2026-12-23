@@ -13,6 +13,8 @@ import {
   isEmptyAabb,
   mergeAabb,
   mergeAabbInto,
+  surfaceAabbOfPoints,
+  surfaceBoxEnd,
   transformAabb,
   transformAabbInto,
   type Aabb,
@@ -174,6 +176,34 @@ describe('aabbOfPoints', () => {
 
   it('is AABB() for no points (edge case)', () => {
     expect(aabbOfPoints([])).toBe(EMPTY_AABB);
+  });
+});
+
+describe('surfaceBoxEnd', () => {
+  it('leaves a thick side as it is', () => {
+    expect(surfaceBoxEnd(-1, 2)).toBe(2);
+  });
+
+  it('gives a flat side a thickness (edge case)', () => {
+    expect(surfaceBoxEnd(3, 3)).toBe(3.00001);
+  });
+
+  it('widens a side under the least thickness (edge case)', () => {
+    expect(surfaceBoxEnd(0, 0.000001)).toBe(0.00001);
+  });
+});
+
+describe('surfaceAabbOfPoints', () => {
+  it('spans the points', () => {
+    expect(surfaceAabbOfPoints([0, 0, 0, 1, 2, 3])).toEqual(box(0, 0, 0, 1, 2, 3));
+  });
+
+  it('gives points on a plane a thickness above it (edge case)', () => {
+    expect(surfaceAabbOfPoints([-1, 2, -1, 1, 2, 1])).toEqual(box(-1, 2, -1, 2, 0.00001, 2));
+  });
+
+  it('gives one point a thickness on each axis (edge case)', () => {
+    expect(surfaceAabbOfPoints([4, 5, 6])).toEqual(box(4, 5, 6, 0.00001, 0.00001, 0.00001));
   });
 });
 

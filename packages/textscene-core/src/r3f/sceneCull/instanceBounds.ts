@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Aabb } from '../../godot/math/aabb.js';
-import { transformBox } from '../../shaders/pipeline/transformBox.js';
+import { transformStoredBox } from '../../shaders/pipeline/transformBox.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { copyAabb, type InstancePlacement } from '../visibilityRange/placements.js';
 
@@ -60,7 +60,8 @@ export class InstanceBounds {
     if (!this.world.isEmpty() && this.pose.equals(matrix) && this.local.equals(box)) return;
     this.pose.copy(matrix);
     this.local.copy(box);
-    transformBox(this.world.copy(box), matrix);
+    // Lamp ties can turn on the last bit of the same box the cull indexes.
+    transformStoredBox(this.world.copy(box), matrix);
     this.version++;
   }
 }

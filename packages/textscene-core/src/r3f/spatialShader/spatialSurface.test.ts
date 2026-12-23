@@ -13,6 +13,13 @@ import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/default
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
+import { ShadowCastingSetting } from '../../godot/rendering/rendering.js';
+import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting.js';
+import { SkinnedBounds } from '../sceneCull/skinnedBounds.js';
+import { CulledInstance } from '../visibilityRange/culledInstance.js';
+import { partsPlacement } from '../visibilityRange/placements.js';
+import { setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
@@ -170,6 +177,125 @@ describe('surfaceAtlasInputs', () => {
     const box = readWhileDrawing([0, 10], ([first]) => surfaceAtlasInputs.bounds(first!)!.clone());
 
     expect([box.min.x, box.max.x]).toEqual([-0.5, 10.5]);
+  });
+
+  /** A unit box drawn by an instance that covers `instanceBox`. */
+  function drawnByInstance(instanceBox: THREE.Box3): THREE.Mesh {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (target) => void target.copy(instanceBox),
+    });
+    return mesh;
+  }
+
+  it('bounds a draw by its whole instance, which can draw more than one surface', () => {
+    const instanceBox = new THREE.Box3(new THREE.Vector3(-3, 0, -1), new THREE.Vector3(5, 2, 1));
+
+    expect(surfaceAtlasInputs.bounds(drawnByInstance(instanceBox))).toEqual(instanceBox);
+  });
+
+  /** A triangle whose one bone shifts its unit box by 7 along x. */
+  function posedMesh(): THREE.SkinnedMesh {
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-0.5, -0.5, -0.5),
+      new THREE.Vector3(0.5, -0.5, 0.5),
+      new THREE.Vector3(0.5, 0.5, -0.5),
+    ]);
+    const vertices = geometry.getAttribute('position').count;
+    geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
+    const weights = Float32Array.from({ length: vertices * 4 }, (_, lane) => Number(lane % 4 === 0));
+    geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
+    const mesh = new THREE.SkinnedMesh(geometry);
+    const bone = new THREE.Bone();
+    bone.matrixWorld.makeTranslation(7, 0, 0);
+    mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
+    mesh.skeleton.update();
+    return mesh;
+  }
+
+  function placedSkin() {
+    const mesh = posedMesh();
+    const instance = new CulledInstance();
+    const node = new THREE.Group();
+    const placement: { current: THREE.Group | null } = { current: node };
+    const skin = new SkinnedBounds(mesh.geometry, mesh.skeleton, 1);
+    instance.placement = partsPlacement(placement, [mesh.geometry], skin);
+    applyShadowCasting(mesh, rangedShadowCastingEffects(ShadowCastingSetting.ON, instance));
+    return { mesh, instance, node, placement };
+  }
+
+  it('bounds the draw by its pose before its node mounts', () => {
+    const { mesh, placement, instance } = placedSkin();
+    placement.current = null;
+    instance.extraCullMargin = 1;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('takes custom_aabb instead of the pose and follows the latest bone after clearing it', () => {
+    const { mesh, instance } = placedSkin();
+    instance.customAabb = { position: { x: -9, y: -9, z: -9 }, size: { x: 18, y: 18, z: 18 } };
+    const custom = new THREE.Box3(new THREE.Vector3(-9, -9, -9), new THREE.Vector3(9, 9, 9));
+    expect(surfaceAtlasInputs.bounds(mesh)).toEqual(custom);
+
+    mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(-2, 0, 0);
+    mesh.skeleton.update();
+    instance.customAabb = null;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+    expect([box.min.x, box.max.x]).toEqual([-2.5, -1.5]);
+  });
+
+  it('grows the posed box by the margin in node space before it pairs with lamps', () => {
+    const { mesh, instance, node } = placedSkin();
+    node.matrixWorld.makeScale(3, 2, 1).setPosition(9, 0, 0);
+    instance.extraCullMargin = 1;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+    expect(box.min.toArray()).toEqual([25.5, -3, -1.5]);
+    expect(box.max.toArray()).toEqual([34.5, 3, 1.5]);
+  });
+
+  it('pairs both parts by their shared box when only one follows the bone', () => {
+    const { mesh, instance, node } = placedSkin();
+    const rigid = new THREE.Mesh(new THREE.BoxGeometry());
+    const parts = [mesh, rigid].map(({ geometry }, i) => ({
+      geometry,
+      surfaceIndices: [i],
+      materials: [undefined],
+    }));
+    instance.placement = partsPlacement(
+      { current: node },
+      [mesh.geometry, rigid.geometry],
+      new SkinnedBounds(parts, mesh.skeleton, 1)
+    );
+    applyShadowCasting(rigid, rangedShadowCastingEffects(ShadowCastingSetting.ON, instance));
+    for (const draw of [mesh, rigid]) {
+      const box = surfaceAtlasInputs.bounds(draw)!;
+      expect([box.min.x, box.max.x]).toEqual([-0.5, 7.5]);
+    }
+    mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(-3, 0, 0);
+    mesh.skeleton.update();
+    for (const draw of [mesh, rigid]) {
+      const box = surfaceAtlasInputs.bounds(draw)!;
+      expect([box.min.x, box.max.x]).toEqual([-3.5, 0.5]);
+    }
+  });
+
+  it('bounds the emulated points of a skinned host by the pose of the host', () => {
+    const host = posedMesh();
+    drawPoints(host, null, new THREE.MeshBasicMaterial(), 'emulated', new THREE.Scene(), () => true);
+    const box = surfaceAtlasInputs.bounds(host.children[0]!)!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('bounds a draw by its own geometry while its instance has no box', () => {
+    const box = surfaceAtlasInputs.bounds(drawnByInstance(new THREE.Box3()))!;
+
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 0.5]);
   });
 
   it("gives a repeated draw every member's layers", () => {

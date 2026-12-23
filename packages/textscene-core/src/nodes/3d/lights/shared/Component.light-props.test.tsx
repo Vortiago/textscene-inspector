@@ -13,6 +13,7 @@ import type { OmniLight3DProperties } from '../omnilight3d/types';
 import type { SpotLight3DProperties } from '../spotlight3d/types';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { readFogLightDeclaration } from '../../../../r3f/fog/fogLightDeclaration';
+import { surfaceLightEnergy } from '../../../../r3f/surfaceLight/surfaceLight';
 import { skyLightEnergy } from '../../../../r3f/sky/skyLight';
 import { fireSceneRenderFrom } from '../../../../r3f/testing/fireSceneRender';
 import { visualLayersOf } from '../../../../r3f/visualLayers';
@@ -396,4 +397,14 @@ it('updates lux, sky energy, colour and lumens when a project loads and a light 
   expect(sun.intensity).toBe(0);
   expect(skyLightEnergy(sun)).toBe(0);
   await r.unmount();
+});
+
+describe('Lights — surface light declaration', () => {
+  it.each([
+    ['OmniLight3D', <OmniLight3D node={omniNode({ light_energy: 3, light_negative: true })} />, 'PointLight'],
+    ['SpotLight3D', <SpotLight3D node={spotNode({ light_energy: 3, light_negative: true })} />, 'SpotLight'],
+  ])('declares the light_energy of an %s without its sign', async (_type, element, threeType) => {
+    const r = await ReactThreeTestRenderer.create(element);
+    expect(surfaceLightEnergy(instanceAs<THREE.Light>(r.scene.findByType(threeType)))).toBe(3);
+  });
 });

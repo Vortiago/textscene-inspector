@@ -43,6 +43,17 @@ export function repeatInstanceOf(object: THREE.Object3D): RepeatInstance | undef
   return instances.get(object.onBeforeRender);
 }
 
+/**
+ * Writes the box of the whole instance `object` draws a surface of. False for one with no box.
+ * @canonical The world box of a draw's whole instance
+ * @perFrame
+ */
+export function instanceWorldBox(object: THREE.Object3D, target: THREE.Box3): boolean {
+  const instance = repeatInstanceOf(object);
+  instance?.worldBox(target);
+  return instance !== undefined && !target.isEmpty();
+}
+
 export function setRepeatMaterial(material: THREE.Material, repeat: RepeatMaterial): void {
   materials.set(material, repeat);
 }

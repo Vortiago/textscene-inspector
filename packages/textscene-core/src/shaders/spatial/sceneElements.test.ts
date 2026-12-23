@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import type { DecalSource } from './decalOrder.js';
 import type { PositionalLight } from './positionalLights.js';
+import { lightAt } from './positionalLights.testkit.js';
 import type { ReflectionProbes } from './reflectionProbes.js';
 import type { ShownDecals } from './decals.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -88,21 +89,9 @@ function probeAt(z: number, size: number): ReflectionProbes {
 }
 
 function omniScaledBy(scale: number): PositionalLight {
-  return {
-    isSpot: false,
+  return lightAt(0, 0, 0, {
     transform: new THREE.Matrix4().makeTranslation(0, 0, -8).scale(new THREE.Vector3(scale, scale, scale)),
-    energy: 1,
-    color: new THREE.Color(1, 1, 1),
-    range: 5,
-    attenuation: 1,
-    spotAngle: 45,
-    spotAttenuation: 1,
-    size: 0,
-    specular: 0.5,
-    cullMask: 0xfffff,
-    bakeMode: 0,
-    volumetricFogEnergy: 1,
-  };
+  });
 }
 
 /** The module under test and the cluster builds it ran, each from a module of its own. */

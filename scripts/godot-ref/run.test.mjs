@@ -814,6 +814,14 @@ describe('--mode in-game renders the scene as the game starts it', () => {
   });
 });
 
+describe('bootstrapScript — the capture of an opaque viewport', () => {
+  it('holds no alpha, which GLES3 leaves in the image where a surface subtracts', () => {
+    expect(bootstrap()).toContain(
+      '\tif not source.transparent_bg:\n\t\timage.convert(Image.FORMAT_RGB8)\n\treturn image'
+    );
+  });
+});
+
 describe('bootstrapScript — the capture of an HDR viewport', () => {
   it('converts the float image to sRGB before it saves, and the settle comparison reads the raw texels', () => {
     const script = bootstrap();

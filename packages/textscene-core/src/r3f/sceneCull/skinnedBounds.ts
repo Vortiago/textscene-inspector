@@ -9,6 +9,7 @@ import { surfaceStartsOf, vertexStageBones } from '../../shaders/spatial/meshAtt
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
 import { copyAabb } from '../visibilityRange/placements.js';
 import type { SurfacedPart } from '../meshes/meshContent.js';
+import { fitSurfaceBox } from '../meshes/surfaceBox.js';
 
 interface Surface {
   readonly base: THREE.Box3;
@@ -49,6 +50,7 @@ function generatedSurface(
       }
     }
   }
+  fitSurfaceBox(base);
   return { base, bones };
 }
 

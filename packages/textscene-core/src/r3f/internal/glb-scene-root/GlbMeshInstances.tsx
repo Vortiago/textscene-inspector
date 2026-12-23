@@ -20,6 +20,7 @@ import { CulledInstance } from '../../visibilityRange/culledInstance';
 import { registerVisibilityInstance } from '../../visibilityRange/visibilityScene';
 import { UNPLACED, type InstancePlacement } from '../../visibilityRange/placements';
 import { InstanceScope, useInstanceScope } from '../../visibilityRange/geometryInstance';
+import { fitSurfaceBox } from '../../meshes/surfaceBox';
 import { visibleInTree } from '../../visibleInTree';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { childOrders, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
@@ -172,7 +173,7 @@ function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]):
       );
       continue;
     }
-    surfaceBox.copy(primitiveBox(geometry));
+    if (!fitSurfaceBox(surfaceBox.copy(primitiveBox(geometry)))) continue;
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
     box.union(surfaceBox);

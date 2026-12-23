@@ -4,6 +4,7 @@
  * soft shadow.
  */
 
+import { sinReal } from '../../math/realSin.js';
 import { SOFT_LOW_QUALITY_RADIUS } from './softShadowScale.js';
 import { LightBounds } from './lightBounds.js';
 
@@ -69,7 +70,7 @@ export function positionalLightBounds(
   if (spotAngle === null || spotAngle > Math.PI * 0.5) {
     return target.set(range, range, -range, range);
   }
-  const size = Math.sin(spotAngle) * range;
+  const size = sinReal(spotAngle) * range;
   return target.set(size, size, -range, 0);
 }
 

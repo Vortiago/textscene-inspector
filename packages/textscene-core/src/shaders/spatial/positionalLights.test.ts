@@ -1,43 +1,32 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import * as bounds from '../pipeline/transformBox.js';
+import { degToRadf } from '../../godot/math/math.js';
+import { sinReal } from '../../godot/math/realSin.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
+import { GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
 import { buildCluster } from './cluster/cluster.js';
 import {
+  EVERYWHERE,
+  growBoxes,
+  lightBox,
   PAIRED_PROJECTOR,
   PAIRED_SOFT_SHADOWS,
   pairedLightsOf,
   pairedLightsOfFlags,
   RenderLightPairs,
   positionalLightWords,
+  writeLightRow,
   type PositionalLight,
   type PositionalShadow,
 } from './positionalLights.js';
+import { lightAt } from './positionalLights.testkit.js';
 
 /** 4.7.2's `LightData`'s words in std430. */
 const LIGHT_WORDS = 56;
 
 /** A camera at the origin looking down -Z, so view space is world space. */
 const AT_ORIGIN = new THREE.Matrix4();
-
-function lightAt(x: number, y: number, z: number, overrides: Partial<PositionalLight> = {}): PositionalLight {
-  return {
-    isSpot: false,
-    transform: new THREE.Matrix4().makeTranslation(x, y, z),
-    energy: 1,
-    color: new THREE.Color(1, 1, 1),
-    range: 5,
-    attenuation: 1,
-    spotAngle: 45,
-    spotAttenuation: 1,
-    size: 0,
-    specular: 0.5,
-    cullMask: 0xfffff,
-    bakeMode: 2,
-    volumetricFogEnergy: 1,
-    ...overrides,
-  };
-}
 
 /** The floats and words of the row at `index` of `words`. */
 function rowOf(words: Uint32Array, index: number) {
@@ -163,6 +152,82 @@ function shadowOf(overrides: Partial<PositionalShadow> = {}): PositionalShadow {
     ...overrides,
   };
 }
+
+describe('writeLightRow', () => {
+  /** Two rows of GLES3's layout, with `light` in the second. */
+  function secondRowOf(light: PositionalLight) {
+    const words = new Uint32Array(2 * GLES3_LIGHT_DATA_WORDS);
+    const target = { floats: new Float32Array(words.buffer), words };
+    writeLightRow(light, AT_ORIGIN, target, GLES3_LIGHT_DATA_ROW, GLES3_LIGHT_DATA_WORDS);
+    return { words, row: target.floats.subarray(GLES3_LIGHT_DATA_WORDS) };
+  }
+
+  it('writes each member where the layout puts it, from the row it is given', () => {
+    const { words, row } = secondRowOf(
+      lightAt(1, 2, -3, { range: 4, size: 0.5, bakeMode: 1, specular: 0.75, spotAngle: 60 })
+    );
+
+    expect(words.subarray(0, GLES3_LIGHT_DATA_WORDS).every((word) => word === 0)).toBe(true);
+    expect([...row.subarray(0, 8)]).toEqual([1, 2, -3, 0.25, 0, 0, -1, 0.5]);
+    expect([row[13], row[14], words[GLES3_LIGHT_DATA_WORDS + 19]]).toEqual([f(0.5), 1.5, 1]);
+  });
+
+  it('scales the colour by the energy times PI, below zero for a negative light', () => {
+    const { row } = secondRowOf(lightAt(0, 0, 0, { energy: -2, color: new THREE.Color(1, 0.5, 0) }));
+    const { color } = GLES3_LIGHT_DATA_ROW;
+    expect([...row.subarray(color, color + 3)]).toEqual([f(-2 * Math.PI), f(-Math.PI), -0]);
+  });
+
+  it('takes a range of 0 as 0.001 (edge case)', () => {
+    expect(secondRowOf(lightAt(0, 0, 0, { range: 0 })).row[GLES3_LIGHT_DATA_ROW.invRadius]).toBe(1000);
+  });
+});
+
+describe('lightBox', () => {
+  it('holds the box of an omni light in 32 bits, from the range as Godot stores it', () => {
+    const { min, max } = lightBox(lightAt(1.5, 0.6, -2.3, { range: 1.6 }), new THREE.Box3());
+    expect(min.toArray()).toEqual([f(1.5 - f(1.6)), f(f(0.6) - f(1.6)), f(f(-2.3) - f(1.6))]);
+    expect(max.toArray()).toEqual([f(1.5 + f(1.6)), f(f(0.6) + f(1.6)), f(f(-2.3) + f(1.6))]);
+  });
+
+  it('holds the box of a spot light in 32 bits, from the angle as Godot stores it', () => {
+    const { min, max } = lightBox(
+      lightAt(0, 0, 0, { isSpot: true, range: 5.3, spotAngle: 35 }),
+      new THREE.Box3()
+    );
+    const reach = f(sinReal(degToRadf(35)) * f(5.3));
+    expect([min.toArray(), max.toArray()]).toEqual([
+      [-reach, -reach, -f(5.3)],
+      [reach, reach, 0],
+    ]);
+  });
+});
+
+describe('EVERYWHERE', () => {
+  it('meets the box of a light at any distance', () => {
+    expect(EVERYWHERE.intersectsBox(lightBox(lightAt(1e30, 0, -1e30), new THREE.Box3()))).toBe(true);
+  });
+});
+
+describe('growBoxes', () => {
+  it('adds the box it returns to the pool', () => {
+    const pool: THREE.Box3[] = [];
+    expect(growBoxes(pool)).toBe(pool[0]);
+  });
+
+  it('keeps the boxes the pool holds', () => {
+    const held = new THREE.Box3();
+    const pool = [held];
+    growBoxes(pool);
+    expect(pool[0]).toBe(held);
+    expect(pool).toHaveLength(2);
+  });
+
+  it('returns a box of its own on each call (edge case)', () => {
+    const pool: THREE.Box3[] = [];
+    expect(growBoxes(pool)).not.toBe(growBoxes(pool));
+  });
+});
 
 describe('the shadow of an omni or spot light', () => {
   it('writes an omni shadow’s slot, its paraboloid step and Godot’s biases', () => {
@@ -356,7 +421,7 @@ describe('the lights an instance pairs with', () => {
     const soft = lightAt(0, 0, 0, { size: 1 });
     const projector = lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) });
     const masked = { ...projector, cullMask: 2 };
-    const measure = vi.spyOn(bounds, 'transformBox');
+    const measure = vi.spyOn(bounds, 'transformStoredBox');
     try {
       expect(pairedLightsOf([plain, soft, soft, masked, projector], box, 1)).toEqual({
         hasProjector: true,
@@ -439,7 +504,7 @@ describe('RenderLightPairs', () => {
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();
     const light = lightAt(0, 0, 0, { size: 1, cullMask: 4 });
-    const measure = vi.spyOn(bounds, 'transformBox');
+    const measure = vi.spyOn(bounds, 'transformStoredBox');
     try {
       pairs.update([light, lightAt(0, 0, 0)]);
       expect(pairs.hasLayer(1)).toBe(false);
