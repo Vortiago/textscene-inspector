@@ -1,6 +1,7 @@
 import { unquoteLiteral } from '../../../parser/utils';
 import { firstSegment, visitIndexedKey } from '../../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
+import { MAX_WALKED_ELEMENTS } from '../../2d/ui/shared/countWalk';
 
 interface TransitionPorts {
   /** The name of each input, in port order. */
@@ -16,7 +17,7 @@ export function transitionPorts(data: Readonly<Record<string, string>>): Transit
   for (const [key, value] of Object.entries(data)) {
     const literal = unquoteLiteral(value.trim());
     if (key === 'input_count') {
-      resizePorts(names, slotInt(literal) ?? 0);
+      resizePorts(names, Math.min(slotInt(literal) ?? 0, MAX_WALKED_ELEMENTS));
       repairsIndex = true;
       continue;
     }

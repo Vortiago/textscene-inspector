@@ -208,6 +208,16 @@ describe('a settings file that Godot refuses', () => {
     expect(warnings).toEqual([expect.stringContaining('res://project.godot at line 2')]);
   });
 
+  it('gives one warning for a newer project file, to the game alone', async () => {
+    const files = filesOf('config_version=6\n[newer]\na=1\n');
+    expect(await warningsWhile(() => readProjectSettings(files))).toEqual([]);
+    const warnings = await warningsWhile(async () => {
+      await readGameSettings(files);
+      await readGameSettings(files);
+    });
+    expect(warnings).toEqual([expect.stringContaining('res://project.godot at config_version 6')]);
+  });
+
   it('gives a warning for each content, and for each file that holds it', async () => {
     const refused = '[each]\na=]\n';
     const warnings = await warningsWhile(async () => {
@@ -288,15 +298,23 @@ describe('followSettings', () => {
     return { bus, landed, stop };
   }
 
-  it('reads again once a file it asked for arrives, and for no other file', async () => {
+  it('reads again once a file it asked for arrives', async () => {
     const files: Record<string, string> = { 'res://project.godot': '[t]\na=1\n' };
     const { bus, landed } = follow(files);
     await vi.waitFor(() => expect(landed).toEqual([null]));
 
     files['res://override.cfg'] = '[t]\na=2\n';
-    bus.invalidate('res://icon.png');
     bus.invalidate('res://override.cfg');
     await vi.waitFor(() => expect(landed).toEqual([null, { 't/a': '2' }]));
+  });
+
+  it('reads nothing again after a change to another file', async () => {
+    const { bus, landed } = follow({ 'res://project.godot': '[t]\na=1\n' });
+    await vi.waitFor(() => expect(landed).toEqual([null]));
+
+    bus.invalidate('res://icon.png');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(landed).toEqual([null]);
   });
 
   it('lands only the latest of two reads', async () => {

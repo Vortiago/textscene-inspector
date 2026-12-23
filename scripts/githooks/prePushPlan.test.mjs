@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { planChecks, TREE_SCANS } from './prePushPlan.mjs';
-import { findRepoRoot } from '../repoRoot.mjs';
+import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
+import { isTestSuite, readImporters } from '../sourceTree.mjs';
 
 /** A file the real-Godot tests read, in these cases: any file of the harness folder. */
 const isEngineTestInput = (path) => path.startsWith('scripts/godot-ref/');
@@ -19,6 +20,7 @@ const DOCUMENTS = 'scripts/scope-cuts/documents.test.mjs';
 const ADR_NUMBERS = 'scripts/adrNumbers.test.mjs';
 const TEMPLATES_WORKFLOW = 'scripts/ci/godotTemplatesWorkflow.test.mjs';
 const FILE_CITES = 'scripts/deadFileCites.test.mjs';
+const SOURCE_SWEEPS = 'scripts/githooks/sourceSweeps.test.mjs';
 
 /** The scans of nearly every file, of the scenes and of the documents, which the exact plans leave out. */
 const LEFT_OUT = [
@@ -30,6 +32,7 @@ const LEFT_OUT = [
   ADR_NUMBERS,
   TEMPLATES_WORKFLOW,
   FILE_CITES,
+  SOURCE_SWEEPS,
 ];
 const isLeftOut = ({ tests }) => tests.some((test) => LEFT_OUT.includes(test));
 
@@ -173,7 +176,11 @@ describe('planChecks', () => {
   it.each([
     ['scenes/fixtures/edge-a.tscn', FIXTURE_LINT],
     ['scenes/fixtures/unit-a.tres', FIXTURE_LINT],
+    ['scenes/fixtures/negative-fixtures.json', FIXTURE_LINT],
+    ['scenes/fixtures/in-game/project.godot', FIXTURE_LINT],
     ['packages/textscene-core/src/linter/index.ts', FIXTURE_LINT],
+    ['packages/textscene-core/src/linter/testing/slices.ts', SOURCE_SWEEPS],
+    ['packages/textscene-dev-kit/src/repoFiles.ts', SOURCE_SWEEPS],
     ['scenes/fixtures/a.glb', 'packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
     ['scenes/fixtures/a.glb.import', 'scripts/import-sidecar-allowlist.test.mjs'],
     ['docs/adr/0001-x.md', ADR_NUMBERS],
@@ -183,6 +190,19 @@ describe('planChecks', () => {
     ['scripts/visual/baselines/a.png', 'scripts/ci/goldensComment.test.mjs'],
   ])('runs, for a change to %s, the scan %s of its tree', (path, scan) => {
     expect(testRunOf(planWithEveryScan([path]))).toContain(scan);
+  });
+
+  it('runs, for a change to a workflow, each test that reads one', () => {
+    const READS_WORKFLOW =
+      /\bread\w*\((?:new URL|join|resolve)?\(?(?:REPO_ROOT, )?\s*'[^']*\.github\/workflows['/]/;
+    const tests = [...readImporters(REPO_ROOT, [`${REPO_ROOT}/scripts`])].filter(([path]) =>
+      isTestSuite(path)
+    );
+    const readers = tests.flatMap(([path, text]) => (READS_WORKFLOW.test(text) ? [path] : []));
+    expect(readers).toContain(TEMPLATES_WORKFLOW);
+    expect(testRunOf(planWithEveryScan(['.github/workflows/ci.yml']))).toEqual(
+      expect.arrayContaining(readers)
+    );
   });
 
   it('runs no document scan for a document of a package, which the scan does not read (edge case)', () => {

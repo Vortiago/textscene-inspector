@@ -397,11 +397,7 @@ export interface PackedArrayBody {
   body: string;
 }
 
-/**
- * The body of `value` under whichever of {@link packedArrayForms} matches it, or null when none does. It takes the forms,
- * not a type name, so a reader keeps the three RegExps at module scope, and turns the match index into the `flat` flag
- * every reader of a packed slot branches on.
- */
+/** The body of a packed, typed or untyped array literal. An array of an unknown element type is untyped. */
 export function packedArrayBody(forms: readonly RegExp[], value: string): PackedArrayBody | null {
   for (let i = 0; i < forms.length; i++) {
     const match = forms[i]!.exec(value);

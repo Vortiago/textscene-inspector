@@ -6,6 +6,12 @@ import { REPO_ROOT } from './repoRoot.mjs';
 /** A path that opens a code span. `vscode:glob.ts` and a path in `thirdparty/` are of another tree. */
 const FILE_CITE = /`(?!thirdparty\/|\.[\w.]+[`:])((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mjs|md))(?=[`:])/g;
 
+/** A path with a part named `a` or `b` is an example. */
+const EXAMPLE = /(?:^|\/)[ab][./]/;
+
+/** Claude Code loads one from any folder that has it, so a guide names it in a tree with none. */
+const LOADED_WHERE_PRESENT = new Set(['CLAUDE.md', 'CLAUDE.local.md']);
+
 const FENCED_BLOCK = /^ *(```|~~~)[^]*?^ *\1/gm;
 
 /** A record replaced whole keeps the names of its own time. One replaced in part still says what holds. */
@@ -35,11 +41,15 @@ export function commentsOf(source) {
   return spans.map(({ text }, at) => blankLines(codeBefore(at)) + text).join('');
 }
 
-/** Each file that `text` names in a code span outside a fenced block, with its line. */
+const isOfThisTree = (cite) => !EXAMPLE.test(cite) && !LOADED_WHERE_PRESENT.has(cite);
+
+/** Each file of this tree that `text` names in a code span outside a fenced block, with its line. */
 function fileCites(text) {
   const lines = text.replace(FENCED_BLOCK, blankLines).split('\n');
   return lines.flatMap((line, index) =>
-    [...line.matchAll(FILE_CITE)].map(([, cite]) => ({ cite, line: index + 1 }))
+    [...line.matchAll(FILE_CITE)]
+      .map(([, cite]) => ({ cite, line: index + 1 }))
+      .filter(({ cite }) => isOfThisTree(cite))
   );
 }
 
@@ -77,7 +87,9 @@ export function deadFileCites(documents, files, ignoredOf = gitIgnored) {
       .filter(({ cite, places }) => !isPresent(cite, places))
   );
   if (missing.length === 0) return [];
-  const ignored = new Set(ignoredOf(missing.flatMap(({ places }) => places)));
+  // Git refuses to answer for a path outside the repository.
+  const inRepository = missing.flatMap(({ places }) => places).filter((place) => !place.startsWith('../'));
+  const ignored = new Set(inRepository.length > 0 ? ignoredOf(inRepository) : []);
   return missing
     .filter(({ places }) => !places.some((place) => ignored.has(place)))
     .map(({ at, cite }) => `${at}: ${cite}`);

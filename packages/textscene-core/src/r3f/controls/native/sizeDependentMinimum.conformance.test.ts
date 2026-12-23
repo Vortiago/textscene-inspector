@@ -3,7 +3,7 @@ import '../index';
 import { controlComponentRegistry } from '../ControlComponentRegistry';
 import { parseBareNode } from '../testing/probeScene';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
-import { LineEditExpandMode, ScrollMode } from '../../../godot/scene/gui';
+import { LineEditExpandMode, ScrollMode, TextureRectExpandMode } from '../../../godot/scene/gui';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { createSolveContext } from './controlRectSolver';
@@ -28,12 +28,21 @@ const PROPERTIES: object[] = [
   ...Object.values(LineEditExpandMode).flatMap((iconExpandMode) =>
     [0, 1].map((anchorRight) => ({ iconExpandMode, anchorRight, rightIcon: 'SubResource("Icon")' }))
   ),
+  ...Object.values(TextureRectExpandMode).map((expandMode) => ({ expandMode })),
+  ...Object.values(AutowrapMode).map((autowrapMode) => ({
+    fitContent: true,
+    autowrapMode,
+    text: 'Two words',
+  })),
+  { autoHeight: true, maxColumns: 0, items: [{ text: 'One' }, { text: 'Two' }] },
+  { fitContentHeight: true, wrapMode: 1, text: 'Two words' },
 ];
 
 function controlOf(type: string, properties: object): SolveNode {
   const child = themedControl('Probe/Child', 'Control', { customMinimumSize: { x: 80, y: 300 } });
   const own = { ...parseBareNode(type).properties, ...properties };
-  return themedControl('Probe', type, own, { children: [child], textureSlots: { right_icon: ICON_SIZE } });
+  const textures = { textureSize: ICON_SIZE, textureSlots: { right_icon: ICON_SIZE } };
+  return themedControl('Probe', type, own, { children: [child], ...textures });
 }
 
 /** Whether the minimum size of `n` reads a side of its rect of an earlier pass. */
@@ -63,11 +72,19 @@ describe('a Control type whose minimum size reads its own rect', () => {
     expect(undeclared).toEqual([]);
   });
 
-  it.each(['Button', 'Label', 'LineEdit', 'OptionButton', 'ScrollContainer'])(
-    '%s reads it with some properties only',
-    (type) => {
-      const reads = PROPERTIES.map((properties) => readsEarlierRect(controlOf(type, properties)));
-      expect(new Set(reads).size).toBe(2);
-    }
-  );
+  it.each([
+    'Button',
+    'CodeEdit',
+    'ItemList',
+    'Label',
+    'LineEdit',
+    'OptionButton',
+    'RichTextLabel',
+    'ScrollContainer',
+    'TextEdit',
+    'TextureRect',
+  ])('%s reads it with some properties only', (type) => {
+    const reads = PROPERTIES.map((properties) => readsEarlierRect(controlOf(type, properties)));
+    expect(new Set(reads).size).toBe(2);
+  });
 });

@@ -128,9 +128,12 @@ describe('<ColorPickerButton> (isolated painter contract)', () => {
 
     it('never draws under the type of the button, nor from an override on the button', async () => {
       const unthemed = { textureSlots: {} };
-      expect(await indicatorOf('ColorPickerButton', unthemed)).toMatchObject({ width: 16, height: 16 });
-      const overridden = { ...unthemed, icons: { overbright_indicator: icon } };
-      expect(await indicatorOf('Label', overridden)).toMatchObject({ width: 16, height: 16 });
+      const underButton = await indicatorOf('ColorPickerButton', unthemed);
+      const overridden = await indicatorOf('Label', { ...unthemed, icons: { overbright_indicator: icon } });
+      for (const { image, width, height } of [underButton, overridden]) {
+        expect(image).not.toMatchObject({ width: 24 });
+        expect([width, height]).toEqual([16, 16]);
+      }
     });
   });
 

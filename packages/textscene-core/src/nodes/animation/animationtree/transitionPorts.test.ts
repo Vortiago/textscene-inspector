@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_WALKED_ELEMENTS } from '../../2d/ui/shared/countWalk';
 import { transitionPorts } from './transitionPorts';
 
 const FIRST = { 'input_0/name': '"stand"' };
@@ -33,5 +34,9 @@ describe('transitionPorts', () => {
     ['no inputs', {}, [], false],
   ])('reads %s', (_what, data, names, repairsIndex) => {
     expect(transitionPorts(data)).toEqual({ names, repairsIndex });
+  });
+
+  it('ends a huge count at the ceiling of a walk', () => {
+    expect(transitionPorts(count('2000000000')).names).toHaveLength(MAX_WALKED_ELEMENTS);
   });
 });

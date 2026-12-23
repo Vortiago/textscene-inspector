@@ -44,6 +44,16 @@ describe('renderReferenceImage', () => {
     expect(readFileSync(out).equals(greyPng(77))).toBe(true);
   });
 
+  it.each([
+    ['an empty file', Buffer.alloc(0)],
+    ['a cut file', committed.subarray(0, 40)],
+  ])('replaces %s, which a stopped run left', async (_what, damaged) => {
+    writeFileSync(out, damaged);
+    godotDraws(greyPng(76));
+    await renderReferenceImage({ scene: 'a.tscn', out });
+    expect(readFileSync(out).equals(greyPng(76))).toBe(true);
+  });
+
   it('keeps the file and removes its scratch folder when the render fails', async () => {
     let scratch;
     renderReference.mockImplementation(async (options) => {

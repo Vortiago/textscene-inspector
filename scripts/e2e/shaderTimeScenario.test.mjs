@@ -11,7 +11,7 @@ const PASSING = {
   shadersPlaying: RUNNING,
   shadersHeld: [LATER, LATER],
   game: RUNNING,
-  fogStillOpening: null,
+  fog: { stillOpening: null, isPlaying: true, diagnostics: CLEAN_LOAD },
 };
 
 function failuresOf(result) {
@@ -44,10 +44,23 @@ describe('checkShaderTime', () => {
   });
 
   it('fails a playing fog that keeps the canvas busy for good', () => {
-    const fogStillOpening = 'scene still loading after 180000ms: canvas[aria-busy="true"]';
+    const stillOpening = 'scene still loading after 180000ms: canvas[aria-busy="true"]';
 
-    expect(failuresOf({ ...PASSING, fogStillOpening })).toEqual([
+    expect(failuresOf({ ...PASSING, fog: { ...PASSING.fog, stillOpening } })).toEqual([
       expect.stringContaining('playing fog to leave the canvas idle, got scene still loading'),
+    ]);
+  });
+
+  it('fails a fog that stands still under Play shaders', () => {
+    expect(failuresOf({ ...PASSING, fog: { ...PASSING.fog, isPlaying: false } })).toEqual([
+      expect.stringContaining('Play shaders to run TIME in a fog'),
+    ]);
+  });
+
+  it('fails a page of the fog that logs an error', () => {
+    const diagnostics = { ...CLEAN_LOAD, consoleErrors: ['[fog] no program'] };
+    expect(failuresOf({ ...PASSING, fog: { ...PASSING.fog, diagnostics } })).toEqual([
+      expect.stringContaining('[fog] no program'),
     ]);
   });
 

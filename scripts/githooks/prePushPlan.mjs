@@ -41,7 +41,11 @@ const DECOUPLING_INPUT =
 const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${CORE_SOURCE.source}`);
 
 /** The scenes and what lints or parses them, for the tests that run over every stored scene. */
-const SCENE_CORPUS_INPUT = new RegExp(`^scenes/.*\\.(?:tscn|tres)$|${CORE_SOURCE.source}`);
+const SCENE_CORPUS_INPUT = new RegExp(
+  `^scenes/(?:.*\\.(?:tscn|tres)|.*/project\\.godot|fixtures/negative-fixtures\\.json)$|${CORE_SOURCE.source}`
+);
+/** The code whose helpers `sourceSweeps.test.mjs` reads. */
+const SWEEP_HELPERS = /^(?:packages\/textscene-(?:core|dev-kit)\/src|scripts)\/.*\.(?:tsx?|mjs)$/;
 const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
 /** Every document and code file: each can cite a file, and each can be the file that another cites. */
 const CITE_INPUT = /\.(?:md|[cm]?js|[jt]sx?)$/;
@@ -95,7 +99,21 @@ export const TREE_SCANS = [
   { reads: /^docs\/adr\//, tests: ['scripts/adrNumbers.test.mjs'] },
   { reads: DOCUMENT, tests: ['scripts/scope-cuts/documents.test.mjs'] },
   { reads: CITE_INPUT, readsTests: true, tests: ['scripts/deadFileCites.test.mjs'] },
-  { reads: /^\.github\/workflows\//, tests: ['scripts/ci/godotTemplatesWorkflow.test.mjs'] },
+  {
+    reads: /^\.github\/workflows\//,
+    tests: [
+      'scripts/ci/claudeReview.test.mjs',
+      'scripts/ci/docScope.test.mjs',
+      'scripts/ci/godotTemplatesWorkflow.test.mjs',
+      'scripts/ci/goldensComment.test.mjs',
+      'scripts/ci/labelerWorkflow.test.mjs',
+      'scripts/ci/vscodeWorkflow.test.mjs',
+      'scripts/pr-state/prState.test.mjs',
+      'scripts/review-local/reviewSession.test.mjs',
+      'scripts/visual/shards/goldenShards.test.mjs',
+    ],
+  },
+  { reads: SWEEP_HELPERS, tests: ['scripts/githooks/sourceSweeps.test.mjs'] },
 ];
 
 /** The tree scans of `scans` that read any of `paths`. */

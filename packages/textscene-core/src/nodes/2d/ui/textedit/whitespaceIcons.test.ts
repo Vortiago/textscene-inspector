@@ -70,9 +70,9 @@ describe('textEditWhitespaceIcons: where an icon lands (text_edit.cpp:1713-1718)
   });
 
   it('truncates the baseline and the offset from it apart under a fractional ascent', () => {
-    // Baseline trunc(6 + 2.5) = 8, offset trunc((23 - 8) / 2 - 2.5) = 5, so 13 of which 6 are the text top.
-    expect(rectsOf(rowOf(' ', { ascentPx: 2.5, descentPx: 20 }))[0]!.y).toBe(7);
-    // Baseline trunc(6 + 10.4) = 16, offset trunc((16 - 8) / 2 - 10.4) = -6.
-    expect(rectsOf(rowOf(' ', { ascentPx: 10.4, descentPx: 5 }))[0]!.y).toBe(4);
+    // Baseline trunc(6 + 2.6) = 8, offset trunc((23 - 8) / 2 - 2.6) = 4, so 12 of which 6 are the text top.
+    expect(rectsOf(rowOf(' ', { ascentPx: 2.6, descentPx: 19.6 }))[0]!.y).toBe(6);
+    // Baseline trunc(6 + 10.4) = 16, offset trunc((15 - 8) / 2 - 10.4) = -6.
+    expect(rectsOf(rowOf(' ', { ascentPx: 10.4, descentPx: 4.5 }))[0]!.y).toBe(4);
   });
 });

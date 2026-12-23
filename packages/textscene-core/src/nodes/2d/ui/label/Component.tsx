@@ -11,18 +11,17 @@ import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/S
 import { useControlClipPlanes, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import {
   clampAutowrapMode,
-  shapeText,
   soloLineLayout,
+  wrapParagraphs,
   type TextLayoutResult,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { overrunFlagsForBehavior } from '../../../../r3f/controls/native/text/textOverrun';
 import { OutlineRingRun, textLayerRenderOrder } from '../../../../r3f/controls/native/text/OutlinedTextRun';
-import { useControlBidiOptions } from '../../../../r3f/controls/native/text/useControlBidiOptions';
 import { TextRun, type TextRunProps } from '../../../../r3f/controls/native/text/TextRun';
 import {
   labelEffectiveTextTheme,
   labelFontState,
-  labelPreShapeText,
+  labelParagraphs,
   labelShapingWidthPx,
   labelStyleBox,
   labelTextTheme,
@@ -46,7 +45,6 @@ import {
   JustificationFlag,
   DEFAULT_JUSTIFICATION_FLAGS,
 } from '../../../../godot/text/textServerEnums';
-import { LABEL_PARAGRAPH_SEPARATOR } from '../../../../godot/scene/label';
 
 /**
  * The per-line `TextLayoutResult`s, memoised with their placements. `TextRun`
@@ -168,54 +166,36 @@ function LabelText({
     [effectLayers, tint.own, tintColor]
   );
 
-  // VC_CHARS_BEFORE_SHAPING (the default) truncates before shaping: see
-  // `labelPreShapeText`'s own doc; every other behaviour trims at draw time,
-  // below.
-  const text = labelPreShapeText(props.text ?? '', props.visibleCharacters, props.visibleCharactersBehavior);
   // Label's own default is OFF (`label.h`'s `autowrap_mode` initialiser).
   const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
   const isFill = props.horizontalAlignment === HorizontalAlignment.HORIZONTAL_ALIGNMENT_FILL;
-  // Autowrap off reuses `labelUnwrappedShape`, the solve handoff `labelMinimumSize`
-  // shares, already windowed to lines_skipped/max_lines_visible. Autowrap on shapes against
-  // `rect.w`, which no share knows, and shows the lines that fit `rect.h`.
+  // Autowrap on wraps the paragraphs of the solve at `rect.w`, which no share of its lines knows.
   const sharedLayout =
     autowrapMode === AutowrapMode.AUTOWRAP_OFF ? labelUnwrappedShape(solveNode, theme) : null;
-  const bidiOptions = useControlBidiOptions(props, solveNode);
-  const shaped = useMemo(
+  const wrapped = useMemo(
     () =>
       sharedLayout
         ? null
-        : shapeText(text, {
-            fontSizePx: textTheme.fontSizePx,
+        : wrapParagraphs(labelParagraphs(solveNode, theme), {
             boxWidthPx: labelShapingWidthPx(rect.w, contentMargin),
             autowrapMode,
-            lineSpacingPx: textTheme.lineSpacingPx,
-            uppercase: props.uppercase,
-            fontMetrics,
-            paragraphSeparator: props.paragraphSeparator ?? LABEL_PARAGRAPH_SEPARATOR,
-            tabStopsPx: props.tabStopsPx,
             autowrapTrimFlags: props.autowrapTrimFlags,
-            ...bidiOptions,
+            lineSpacingPx: textTheme.lineSpacingPx,
           }),
     [
       sharedLayout,
-      text,
-      textTheme.fontSizePx,
-      textTheme.lineSpacingPx,
+      solveNode,
+      theme,
       rect.w,
       contentMargin,
       autowrapMode,
-      props.uppercase,
-      fontMetrics,
-      props.paragraphSeparator,
-      props.tabStopsPx,
       props.autowrapTrimFlags,
-      bidiOptions,
+      textTheme.lineSpacingPx,
     ]
   );
   // A height change windows the shaped lines again and does not shape them again.
   const shown = useMemo((): WrappedLabelWindow => {
-    if (!shaped)
+    if (!wrapped)
       return { layout: sharedLayout!, trimmedLine: null, hiddenParagraphLines: NO_HIDDEN_PARAGRAPH_LINES };
     const cut = {
       linesSkipped: props.linesSkipped ?? 0,
@@ -223,13 +203,13 @@ function LabelText({
       contentHeightPx: rect.h - contentMargin.top - contentMargin.bottom,
       isFill,
     };
-    return windowWrappedLabel(shaped, cut, {
+    return windowWrappedLabel(wrapped, cut, {
       lineSpacingPx: textTheme.lineSpacingPx,
       paragraphSpacingPx: textTheme.paragraphSpacingPx,
       fontHeightPx: labelFontHeightPx(fontMetrics, textTheme.fontSizePx),
     });
   }, [
-    shaped,
+    wrapped,
     sharedLayout,
     rect.h,
     contentMargin,

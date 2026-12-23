@@ -31,11 +31,12 @@ the tests and of the helpers they import, so a new one needs no entry. `TREE_SCA
 | Code under `src/` of core, the previewer or an app, or under `scripts` | `packages/textscene-core/src/degreeConversion.test.ts` |
 | Code under `packages`, `apps` or `scripts`, or `THIRD-PARTY-NOTICES.md` | `scripts/third-party-notices.test.mjs` |
 | A file in `scripts/visual/scenes/` or `scripts/visual/baselines/` | `scripts/visual/scenes.test.mjs` and `scripts/ci/goldensComment.test.mjs` |
-| A `.tscn` or `.tres` file under `scenes/`, or a source file of core | The fixture lint, the parse of every scene and the paint order of the 2D fixtures |
+| A `.tscn`, `.tres` or `project.godot` file under `scenes/`, `scenes/fixtures/negative-fixtures.json`, or a source file of core | The fixture lint, the parse of every scene and the paint order of the 2D fixtures |
 | A `.glb` fixture, or an `.import` file under `scenes/` | The scan of the GLB node order, or of the import parameters |
 | An ADR, or a document of the root or of `docs/` | The scan of the ADR numbers, and of the scope cuts |
 | A document or a code file, each of which can name a file | `scripts/deadFileCites.test.mjs` |
-| A workflow file | `scripts/ci/godotTemplatesWorkflow.test.mjs` |
+| A workflow file | Each test that reads a workflow |
+| Code of core, the dev kit or `scripts/` that is no test | `scripts/githooks/sourceSweeps.test.mjs` |
 
 A change to a test file runs the code scans of the first two rows, and the decoupling,
 degree-conversion, notices and file name scans. The other rows leave test files out.

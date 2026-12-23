@@ -30,9 +30,25 @@ describe('deadFileCites', () => {
     expect(deadIn('`materials/key.ts`')).toEqual(['docs/adr/0001-a.md:1: materials/key.ts']);
   });
 
+  it.each(['v/gone.ts', 'data/gone.ts', 'docs/CLAUDE.md'])(
+    'refuses a gone file whose path looks like an example or a loaded file: %s',
+    (cite) => {
+      expect(deadIn(`\`${cite}\``)).toEqual([`docs/adr/0001-a.md:1: ${cite}`]);
+    }
+  );
+
   it('reads a path that starts with dots from the folder of its document', () => {
     const guide = 'packages/core/src/shaders/key.md';
     expect(deadIn('`./key.ts` and `../key.ts`', guide)).toEqual([`${guide}:1: ../key.ts`]);
+  });
+
+  it('refuses a path that leaves the repository, with no question to git', () => {
+    const ignoredOf = () => {
+      throw new Error('expected no question');
+    };
+    expect(deadIn('`../../../gone.ts`', undefined, ignoredOf)).toEqual([
+      'docs/adr/0001-a.md:1: ../../../gone.ts',
+    ]);
   });
 
   it('accepts a generated file that git ignores, named from a folder above the document', () => {
@@ -49,7 +65,11 @@ describe('deadFileCites', () => {
     '`vscode:src/vs/base/common/uri.ts`',
     '`.test.ts`',
     'key2.ts',
-  ])('leaves a pattern, a file of another project and plain prose alone: %s', (text) => {
+    '`a.ts`',
+    '`a/b.test.ts`',
+    '`packages/a/src/map.ts:67`',
+    '`CLAUDE.local.md`',
+  ])('leaves a pattern, an example, a file of another project and plain prose alone: %s', (text) => {
     expect(deadIn(text)).toEqual([]);
   });
 

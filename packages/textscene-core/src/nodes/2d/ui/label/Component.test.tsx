@@ -12,6 +12,7 @@ import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanvasWalker';
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
+import { resolveParagraphBidi } from '../../../../r3f/controls/native/text/bidi';
 import { Label } from './Component';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import {
@@ -32,6 +33,8 @@ import {
 vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
   default: (await import('../../../../r3f/controls/native/testing/bundledRunStub')).BundledRunStub,
 }));
+
+vi.mock('../../../../r3f/controls/native/text/bidi', { spy: true });
 
 const VIEWPORT: Rect2 = { x: 0, y: 0, w: 1152, h: 648 };
 const THEME = nativeTheme(1);
@@ -142,6 +145,21 @@ describe('<Label> (isolated painter contract)', () => {
     const wrapped = await render({ text, autowrapMode: 3 }, rect);
     expect(off.scene.findAllByType('Mesh').length).toBe(1);
     expect(wrapped.scene.findAllByType('Mesh').length).toBeGreaterThan(1);
+  });
+
+  it('shapes a wrapping text once for every width it draws at', async () => {
+    const node = solveNode('L', { text: 'AB AB AB', autowrapMode: 3 });
+    const env = painterEnv();
+    const labelAt = (w: number) => (
+      <Label {...env} solveNode={node} rect={{ x: 0, y: 0, w, h: 200 }} renderOrder={0} />
+    );
+    vi.mocked(resolveParagraphBidi).mockClear();
+
+    const renderer = await ReactThreeTestRenderer.create(labelAt(400));
+    await renderer.update(labelAt(25));
+
+    expect(renderer.scene.findAllByType('Mesh').length).toBeGreaterThan(1);
+    expect(resolveParagraphBidi).toHaveBeenCalledTimes(1);
   });
 
   it('reads theme_override_font_sizes/font_size over the theme default', async () => {

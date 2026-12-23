@@ -23,6 +23,8 @@ export interface FileIngestDeps {
   missingFiles: () => ReadonlySet<string>;
   /** The active corpus's settings files. */
   settingsFiles: SettingsFiles;
+  /** Changes with each scene that replaces the one on screen. */
+  sceneSerial: () => number;
   confirmDiscardEdits: () => boolean;
   tearDownIfCrossingCorpus: (nextRoot: string) => void;
   onTscnUpload: (file: File, text: string) => void;
@@ -37,6 +39,7 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     resourceRoot,
     missingFiles,
     settingsFiles,
+    sceneSerial,
     confirmDiscardEdits,
     tearDownIfCrossingCorpus,
     onTscnUpload,
@@ -45,34 +48,48 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     clearUploadError,
   } = deps;
 
-  // Surfaces one matching round's diagnostics and wires every matched file
-  // into the resource pipeline.
-  function applyMatchResult({ matches, ambiguousMatches, unmatched }: MatchResult) {
+  function uploadMatches({ matches, ambiguousMatches }: MatchResult) {
     for (const { candidates, file } of ambiguousMatches) {
       warn(
         `[MultiFileUpload] Ambiguous basename match for "${file.name}": candidates are ${candidates.join(', ')}. Using first match.`
       );
     }
-    if (unmatched.length > 0) {
-      info(
-        `[MultiFileUpload] ${unmatched.length} dropped file(s) matched no res:// reference and were ignored.`
-      );
-    }
+    if (matches.length > 0) clearUploadError();
     for (const { path, file } of matches) {
       onResourceUpload(path, file);
     }
   }
 
-  /** The settings are read only for a file that nothing else names: they can name it as an override file. */
-  async function matchBatch(
+  /** The settings can name a file that nothing else names. Null once another scene is on screen. */
+  async function matchOverrideFiles(batch: readonly File[], unnamed: File[]): Promise<MatchResult | null> {
+    const serial = sceneSerial();
+    const overridePaths = await overrideFilePaths(settingsOfBatch(batch, settingsFiles));
+    return serial === sceneSerial() ? matchResourceFiles(overridePaths, unnamed, new Set()) : null;
+  }
+
+  /** How many files matched, or null once another scene is on screen. */
+  async function uploadResources(
     declaredPaths: readonly string[],
     files: readonly File[],
     missingPaths: ReadonlySet<string>
-  ): Promise<MatchResult> {
-    const result = matchResourceFiles(declaredPaths, files, missingPaths);
-    if (result.unmatched.length === 0) return result;
-    const overridePaths = await overrideFilePaths(settingsOfBatch(files, settingsFiles));
-    return matchResourceFiles([...declaredPaths, ...overridePaths], files, missingPaths);
+  ): Promise<number | null> {
+    // Before the wait: a file that lands after it could be for a scene that is gone.
+    const named = matchResourceFiles(declaredPaths, files, missingPaths);
+    uploadMatches(named);
+    if (named.unmatched.length === 0) return named.matches.length;
+
+    const overrides = await matchOverrideFiles(files, named.unmatched);
+    if (!overrides) {
+      info(`[MultiFileUpload] The scene changed, so ${named.unmatched.length} dropped file(s) were ignored.`);
+      return null;
+    }
+    uploadMatches(overrides);
+    if (overrides.unmatched.length > 0) {
+      info(
+        `[MultiFileUpload] ${overrides.unmatched.length} dropped file(s) matched no res:// reference and were ignored.`
+      );
+    }
+    return named.matches.length + overrides.matches.length;
   }
 
   return async function handleFilesUpload(files: readonly File[]) {
@@ -98,13 +115,9 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
 
     if (tscnFiles.length === 0) {
       // With no .tscn, the drop can still fill missing res:// rows.
-      const result = await matchBatch([], files, missingPaths);
-      if (result.matches.length === 0) {
+      if ((await uploadResources([], files, missingPaths)) === 0) {
         reportUploadError('No .tscn file found among the dropped/selected files.');
-        return;
       }
-      clearUploadError();
-      applyMatchResult(result);
       return;
     }
 
@@ -136,7 +149,7 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
       const scenePath = fixtureFileToRes(picked.file.name, '');
       const declared = picked.extResourcePaths ?? extResourcePaths(picked.text);
       const paths = declared.map((path) => extResourcePathIn(scenePath, path));
-      applyMatchResult(await matchBatch(paths, others, replaceMissingPaths));
+      await uploadResources(paths, others, replaceMissingPaths);
     }
   };
 }

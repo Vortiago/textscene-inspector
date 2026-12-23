@@ -31,11 +31,8 @@ heading, the scene records the stop as `headingStop`. The lenient parser still
 builds the nodes it reads, and the load failure names Godot's error from the
 stop.
 
-**Two classes of property are never format-checked, even by strict.**
-`propertyRefusal` skips validation for a value whose text runs over several
-lines (shader source, long label text) and for any property whose owning type
-is unknown. A value on the line after its key is one line, so it is checked.
-A property override on an instanced child (`instance=`) is therefore never
+**A property whose owning type is unknown is never format-checked, even by
+strict.** A property override on an instanced child (`instance=`) is therefore never
 validated. Existence checks stay silent across an instance boundary on purpose.
 
 **Semantic rules run on every scene the strict parser could build.** A format

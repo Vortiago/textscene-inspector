@@ -267,6 +267,17 @@ export function writeCaptureImage(path, buffer, what) {
 
 /** Writes `buffer` unless `path` holds the same pixels, as two PNG encoders give one picture other bytes. */
 export function writeChangedImage(path, buffer) {
-  if (existsSync(path) && compareImages(readFileSync(path), buffer).changedPixels === 0) return;
+  const held = existsSync(path) ? readFileSync(path) : null;
+  if (held && isDecodable(held) && compareImages(held, buffer).changedPixels === 0) return;
   writeFileSync(path, buffer);
+}
+
+function isDecodable(buffer) {
+  try {
+    PNG.sync.read(buffer);
+    return true;
+  } catch {
+    // A stopped run leaves an empty or a cut file, which the next one writes again.
+    return false;
+  }
 }

@@ -112,10 +112,20 @@ describe('atFirstMeasure', () => {
     expect(atFirstMeasure(control('C', { text: 'a' })).node.properties).not.toHaveProperty('text');
   });
 
-  it('drops the children and the textures', () => {
-    const measured = atFirstMeasure(control('C', {}, { children: [control('C/D')], textureSlots: ICON }));
-    expect(measured.children).toEqual([]);
-    expect(measured.textureSlots).toEqual({});
+  it('drops the children', () => {
+    expect(atFirstMeasure(control('C', {}, { children: [control('C/D')] })).children).toEqual([]);
+  });
+
+  it('drops each resource that a property of the type names', () => {
+    const labelSettings = {} as SolveNode['labelSettings'];
+    const labelSettingsFont = {} as SolveNode['labelSettingsFont'];
+    const loaded = { textureSize: ICON.icon, textureSlots: ICON, labelSettings, labelSettingsFont };
+    expect(atFirstMeasure(control('C', {}, loaded))).toMatchObject({
+      textureSize: null,
+      textureSlots: {},
+      labelSettings: null,
+      labelSettingsFont: null,
+    });
   });
 });
 

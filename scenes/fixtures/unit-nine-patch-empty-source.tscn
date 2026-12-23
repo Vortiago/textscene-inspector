@@ -2,7 +2,7 @@
 ; sends `Rect2()` as the source, which names the whole texture, so the margins count the pixels of the stored image
 ; (renderer_canvas_render_rd.cpp:2564-2574).
 ; Tests: controls/native/ninePatchGeometry.test.ts, textureprogressbar/Component.test.tsx.
-; No other golden: none draws a NinePatchRect or a TextureProgressBar with `nine_patch_stretch`.
+; No other golden: nine-patch-negative-region draws its patches from a texture with a declared size.
 
 [gd_scene format=3]
 

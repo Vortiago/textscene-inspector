@@ -72,7 +72,8 @@ node --input-type=module -e '
 ' /tmp/atlas.json /tmp/field.json
 ```
 
-`textureWork.workers` counts the workers that the drawing thread started. `textureWork.jobs` has one row
+`textureWork.workers` counts the workers that the drawing thread started. A render worker that starts no
+job worker shares no count, so `workers` is then 1, for the render worker itself. `textureWork.jobs` has one row
 each for `noise-texture-2d`, `noise-texture-3d` and `padded-atlas`. The probe matches
 each reply to a request by worker and ID. It retains no input or pixel data.
 

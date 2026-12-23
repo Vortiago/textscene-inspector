@@ -10,6 +10,7 @@ import {
   type ProjectSettings,
   type SettingsFile,
 } from '../parser/projectSettingsParser.js';
+import { perObject } from '@textscene/utils/perObject';
 import { recentlyRead } from '../utils/recentlyRead.js';
 import * as logger from '@textscene/utils/logger';
 import type { FileEventBus } from './FileEventBus.js';
@@ -46,7 +47,7 @@ export async function readGameSettings(files: SettingsFiles): Promise<ProjectSet
 export async function readGameFiles(files: SettingsFiles): Promise<readonly LoadedSettingsFile[] | null> {
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
-  const { writes, refusal } = untilNewerVersion(sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile));
+  const { writes, refusal } = asGameReads(sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile));
   // No game starts from a project file that Godot refuses.
   if (refusal) return null; // project_settings.cpp:853
   const project: readonly LoadedSettingsFile[] = [{ path: PROJECT_FILE_PATH, writes }];
@@ -148,6 +149,13 @@ function sharedParse(path: string, content: string, parse: (content: string) => 
     return file;
   });
 }
+
+/** The project file up to a version the game refuses. One parse is one object, so the refusal warns once. */
+const asGameReads = perObject((project: SettingsFile): SettingsFile => {
+  const read = untilNewerVersion(project);
+  if (read !== project && read.refusal) warnOfRefusedSettings(PROJECT_FILE_PATH, read.refusal);
+  return read;
+});
 
 const parseOverrideFile = (content: string): SettingsFile => untilNewerVersion(parseSettingsFile(content));
 

@@ -58,11 +58,19 @@ export const withProjectTheme = perObject((n: SolveNode): SolveNode => {
   return { ...unthemed, ...themeItemsOfType(unthemed, n.node.type) };
 });
 
+/** The resources that properties of a type name, before one of them is set. */
+const NO_TYPE_RESOURCES = {
+  textureSize: null,
+  textureSlots: {},
+  labelSettings: null,
+  labelSettingsFont: null,
+};
+
 /** @canonical A Control as its layout properties measure it, before the properties of its type and its children */
 export function atFirstMeasure(n: SolveNode): SolveNode {
   const { customMinimumSize, visible, topLevel } = controlProps(n);
   const properties = { name: n.node.name, customMinimumSize, visible, topLevel };
-  return { ...n, node: { ...n.node, properties, children: [] }, textureSlots: {}, children: [] };
+  return { ...n, ...NO_TYPE_RESOURCES, node: { ...n.node, properties, children: [] }, children: [] };
 }
 
 /** `n` as a parent that enters the tree measures it: the parent enters before its children do. */

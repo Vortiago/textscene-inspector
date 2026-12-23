@@ -95,6 +95,7 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
     clearRender,
     reload,
     editedSinceLoad,
+    sceneSerial,
   } = useSceneSource({
     fixtureFile,
     uploadedTscnName,
@@ -203,6 +204,7 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
     resourceRoot,
     missingFiles: () => missingFilesOf(scene),
     settingsFiles: settingsFilesOf(provider),
+    sceneSerial,
     confirmDiscardEdits,
     tearDownIfCrossingCorpus,
     onTscnUpload: handleTscnUpload,

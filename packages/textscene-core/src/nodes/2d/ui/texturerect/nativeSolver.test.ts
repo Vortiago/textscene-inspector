@@ -142,6 +142,15 @@ describe('solveControlTree — the real two-pass solve closes the self-reference
     expect(solved.get('Portrait')?.rect).toEqual({ x: 0, y: 0, w: 500, h: 500 });
   });
 
+  // packed_scene.cpp:492
+  it('sizes an anchors preset before the texture is set, so an ignored texture gives no height', () => {
+    const preset = { layoutMode: 1, anchorsPreset: 10, anchorRight: 1, growHorizontal: 2 };
+    const root = node({ ...preset, expandMode: 1 }, TEXTURE);
+    const solved = solveControlTree([root], VIEWPORT, createSolveContext(nativeTheme(1)));
+
+    expect(solved.get('Portrait')?.rect).toEqual({ x: 0, y: 0, w: 1152, h: 0 });
+  });
+
   it('a tree with no TextureRect at all is unaffected (single pass, unchanged rects)', () => {
     const plain: SolveNode = {
       ...solveNode(),

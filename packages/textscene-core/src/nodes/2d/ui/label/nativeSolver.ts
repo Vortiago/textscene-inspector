@@ -409,27 +409,8 @@ export function windowWrappedLabel(
 
 // visible_characters and visible_characters_behavior: label.cpp:778-883
 
-/**
- * `Label::_shape`'s pre-shape reveal (`label.cpp:155-156`): `txt.substr(0, visible_chars)` before
- * line-breaking, so a typewriter reveal re-wraps as it grows. Other behaviours trim at draw time
- * (`applyVisibleCharsReveal`). An unset or negative `visibleChars` shows all.
- */
-export function labelPreShapeText(
-  text: string,
-  visibleChars: number | undefined,
-  behavior: number | undefined
-): string {
-  if (visibleChars === undefined || visibleChars < 0) return text;
-  if (
-    (behavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING) !==
-    VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING
-  )
-    return text;
-  return sliceCodePoints(text, visibleChars);
-}
-
-/** Label's text shaped at no width, for each width the solve wraps it at. */
-const labelParagraphs = defineShare((n): ShapedParagraphs => {
+/** Label's text shaped at no width, for each width the solve and the painter wrap it at. */
+export const labelParagraphs = defineShare((n): ShapedParagraphs => {
   const props = n.node.properties as LabelProperties;
   return shapeParagraphs(shownLabelText(props), {
     fontSizePx: labelSpacedTextTheme(n).fontSizePx,
@@ -441,9 +422,16 @@ const labelParagraphs = defineShare((n): ShapedParagraphs => {
   });
 });
 
-/** The text a Label shapes, which `visible_characters` cuts before the shaping. */
-function shownLabelText(props: LabelProperties): string {
-  return labelPreShapeText(props.text ?? '', props.visibleCharacters, props.visibleCharactersBehavior);
+// label.cpp:155-156
+function shownLabelText({
+  text = '',
+  visibleCharacters,
+  visibleCharactersBehavior,
+}: LabelProperties): string {
+  if (visibleCharacters === undefined || visibleCharacters < 0) return text;
+  const behavior = visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING;
+  if (behavior !== VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING) return text;
+  return sliceCodePoints(text, visibleCharacters);
 }
 
 function labelSpacedTextTheme(n: ShareNode): LabelEffectiveTextTheme {

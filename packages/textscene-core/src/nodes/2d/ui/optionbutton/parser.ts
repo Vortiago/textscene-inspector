@@ -23,8 +23,6 @@ export function parseOptionButton(
     ...parseToggleButton(heading, properties),
   };
 
-  // A dense array, one slot per index, so `selected`, the raw Godot index, aligns with items[selected]
-  // even when an item omits its text key.
   // Read before the item walk, which bounds itself on it.
   result.selected = parseOptionalInt(properties.selected);
   // Grouped by the item `_get_property` resolves each key to: the gate is `is_valid_int()` and the read is
@@ -38,6 +36,7 @@ export function parseOptionButton(
   // (option_button.cpp:433), so it bounds nothing. Past MAX_WALKED_ELEMENTS (countWalk.ts) `items[selected]`
   // is undefined, and the component draws the empty text of any out-of-range `selected`.
   const slots = Math.min(itemCount, observed + 1, MAX_WALKED_ELEMENTS);
+  // One slot per index, so `items[selected]` holds for a raw Godot index after an item with no text.
   const items: OptionItem[] = [];
   for (let i = 0; i < slots; i++) {
     const leaves = declared.get(i);
