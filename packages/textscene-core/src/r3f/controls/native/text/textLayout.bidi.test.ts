@@ -166,7 +166,7 @@ describe('shapeText — a direction, language and override per paragraph', () =>
     const { lines } = shapeText('ab\n12!', {
       ...BASE,
       paragraphSeparator: '\n',
-      terminateLastParagraph: false,
+      isTerminatorOwnSpan: true,
       paragraphBidiAt: (start) => (start === 0 ? {} : { language: 'he' }),
     });
     expect(visualChars(lines[1]!)).toBe('!12');

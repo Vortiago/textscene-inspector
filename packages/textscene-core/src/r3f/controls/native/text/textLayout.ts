@@ -143,17 +143,9 @@ export interface ShapeTextOptions {
    * drops an empty range (`text_server.cpp:948`), so the terminator gives a blank paragraph its line.
    */
   paragraphSeparator?: string;
-  /**
-   * Whether the paragraph after the last separator also ends with the ZERO WIDTH SPACE. Default
-   * true, as Label does. RichTextLabel adds one only for a `\n` item (`rich_text_label.cpp:626-644`),
-   * so its last paragraph has none.
-   */
-  terminateLastParagraph?: boolean;
-  /**
-   * Whether each paragraph ends with a zero-advance space glyph the break loop measures. Default true.
-   * A `TextParagraph` shapes none: a last glyph wider than the box would otherwise gain a blank row.
-   */
-  hasEndGlyph?: boolean;
+  /** Whether each `\n` gives the ZERO WIDTH SPACE as a span of its own, so the last paragraph has none. */
+  // `rich_text_label.cpp:643`
+  isTerminatorOwnSpan?: boolean;
   /**
    * `Label.tab_stops` and `TextParagraph.tab_stops`, px, applied twice as `Label::_shape` does
    * (`label.cpp:196-198,228-230`): over the paragraph before line breaking, so the aligned advance
@@ -369,7 +361,7 @@ export function soloLineLayout(
  * space-separated text, UAX#14 soft breaks reduce to the space glyph.
  */
 interface BreakFlags {
-  /** BREAK_WORD_BOUND: a space glyph is a safe break point. */
+  /** BREAK_WORD_BOUND: a soft break is a safe break point. */
   wordBound: boolean;
   /** BREAK_GRAPHEME_BOUND: every glyph position is a safe break point. */
   graphemeBound: boolean;
@@ -438,6 +430,8 @@ interface BreakGlyph {
   advance: number;
   isSpace: boolean;
   isHardBreak: boolean;
+  /** `GRAPHEME_IS_BREAK_SOFT`: a word-bound line can end after it. */
+  isSoftBreak?: true;
   /** `GRAPHEME_IS_TAB`, a flag apart from `GRAPHEME_IS_SPACE`. `BREAK_TRIM_INDENT` reads both (`text_server.cpp:1051`). */
   isTab: boolean;
   /** `GlyphPlacement.controlCodepoint`. */
@@ -853,17 +847,8 @@ function pushRunGlyphs(
   pushShapedStretch(glyphs, chars, stretchStart, stretch, style, preserveControl);
 }
 
-/**
- * One glyph per character, a cluster's first character drawing the whole cluster, plus the
- * zero-advance whitespace terminator Label appends (`label.cpp:164`). `chars` are the characters
- * the glyphs draw, mirrored where the level is odd, and `style` sets the size, face and level of each.
- */
-function toBreakGlyphs(
-  chars: ArrayLike<string>,
-  style: RunStyle,
-  preserveControl = false,
-  hasEndGlyph = true
-): BreakGlyph[] {
+/** One glyph per character of `chars`, a cluster's first one drawing the whole cluster. */
+function toBreakGlyphs(chars: ArrayLike<string>, style: RunStyle, preserveControl = false): BreakGlyph[] {
   const glyphs: BreakGlyph[] = [];
   const ranges = runRanges(style, chars.length);
   for (const range of ranges) pushRunGlyphs(glyphs, chars, range, style, preserveControl);
@@ -871,17 +856,29 @@ function toBreakGlyphs(
   placeMarks(glyphs, style);
   roundAdvancesToWholePixels(glyphs, chars, style);
   if (style.faces.some(isSpaced)) applyFontSpacing(glyphs, chars, style, ranges.at(-1));
-  if (!hasEndGlyph) return glyphs;
-  glyphs.push({
-    start: chars.length,
-    end: chars.length + 1,
-    advance: 0,
-    isSpace: true,
-    isHardBreak: false,
-    isTab: false,
-    emboldenGrowthPx: 0,
-  });
   return glyphs;
+}
+
+// `text_server_adv.cpp:6398`
+function markSoftBreaks(glyphs: readonly BreakGlyph[], text: string): void {
+  for (const glyph of glyphs) {
+    if (glyph.isSpace && !glyph.isHardBreak && breaksAfterSpace(text, glyph.end)) glyph.isSoftBreak = true;
+  }
+}
+
+/** Godot breaks each span of another language alone, so a line can also end after the last glyph of one. */
+// `text_server_adv.cpp:6287`
+function markSpanEnd(glyphs: readonly BreakGlyph[], end: number): void {
+  const last = glyphs[end - 1];
+  if (last) last.isSoftBreak = true;
+}
+
+/** Whether the UAX14 rules LB6, LB7, LB18 and LB21 break at `end`, just past a whitespace character. */
+function breaksAfterSpace(text: string, end: number): boolean {
+  const next = text.charCodeAt(end);
+  if (!isWhitespace(next)) return true;
+  if (next === 0x20 || next === 0x200b || isLinebreak(next)) return false;
+  return text[end - 1] === ' ' || text[end - 1] === '\u200b';
 }
 
 /** Ports `text_server_adv.cpp:7092-7110`. Mutates `glyphs`. */
@@ -1292,13 +1289,12 @@ function shapedTextGetLineBreaks(
       while (prevSafeBreak < lSize && glyphs[prevSafeBreak]!.end === lineStart) prevSafeBreak++;
       lastSafeBreak = -1;
       width_ = 0;
-      wordCount = 0;
       continue;
     }
 
     // `i >= indent_end` (`text_server.cpp:1169`): a soft break inside the
     // leading indent is not a candidate, so the indent never becomes a row.
-    if (flags.wordBound && g.isSpace && i >= indentEnd) {
+    if (flags.wordBound && g.isSoftBreak && i >= indentEnd) {
       lastSafeBreak = i;
       wordCount++;
     }
@@ -1429,21 +1425,21 @@ export interface ShapedParagraphs {
 
 /** @canonical Shape the paragraphs of a text once, for `wrapParagraphs` to wrap at each width */
 export function shapeParagraphs(text: string, options: ShapeParagraphsOptions): ShapedParagraphs {
-  const { uppercase = false, language = '', paragraphSeparator, terminateLastParagraph = true } = options;
+  const { uppercase = false, language = '', paragraphSeparator, isTerminatorOwnSpan = false } = options;
   // Uppercase before indices are assigned, so a `fontSizePxAt` keyed on the transformed text lines up.
   const shapedText = uppercase ? upperCaseFor(text, language) : text;
   return {
     shapedText,
     fontSizePx: options.fontSizePx,
     fontMetrics: options.fontMetrics ?? OPEN_SANS_FONT_METRICS,
-    paragraphs: splitParagraphs(shapedText, paragraphSeparator, terminateLastParagraph).map((para) =>
+    paragraphs: splitParagraphs(shapedText, paragraphSeparator, !isTerminatorOwnSpan).map((para) =>
       shapeParagraph(para, options)
     ),
   };
 }
 
 function shapeParagraph(para: SourceParagraph, options: ShapeParagraphsOptions): ShapedParagraph {
-  const { direction, language = '', bidiOverride, preserveControl = false, hasEndGlyph = true } = options;
+  const { direction, language = '', bidiOverride, preserveControl = false } = options;
   const text = para.terminated ? para.text + LABEL_PARAGRAPH_TERMINATOR : para.text;
   const paragraphBidi = { direction, language, bidiOverride, ...options.paragraphBidiAt?.(para.offset) };
   const bidi = resolveParagraphBidi(text, {
@@ -1453,7 +1449,9 @@ function shapeParagraph(para: SourceParagraph, options: ShapeParagraphsOptions):
   });
   const chars = bidi.glyphChars;
   const runStyle = paragraphRunStyle(para, text, bidi, options);
-  const glyphs = toBreakGlyphs(chars, runStyle, preserveControl, hasEndGlyph);
+  const glyphs = toBreakGlyphs(chars, runStyle, preserveControl);
+  markSoftBreaks(glyphs, text);
+  if (para.terminated && options.isTerminatorOwnSpan) markSpanEnd(glyphs, para.text.length);
   const underline = paragraphUnderline({
     chars,
     ...runStyle,
@@ -1559,10 +1557,9 @@ function wrapParagraph(
   const width = effectiveWidth > 0 ? Math.max(0, effectiveWidth - indentPx) : effectiveWidth;
   const ranges = shapedTextGetLineBreaks(paragraph.glyphs, width, flags, trim, options.trimIndent);
   return ranges.map(([start, end]) => {
-    const clampedEnd = Math.min(end, text.length);
-    const { glyphs, widthPx } = placeLine(paragraph, start, clampedEnd);
+    const { glyphs, widthPx } = placeLine(paragraph, start, end);
     return {
-      text: text.slice(start, clampedEnd),
+      text: text.slice(start, end),
       glyphs,
       widthPx,
       paragraphIndex,

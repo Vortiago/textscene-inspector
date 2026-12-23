@@ -2290,7 +2290,7 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
       lineSpacingPx: 0,
       fontMetrics: SHORT_FACE,
       paragraphSeparator: '\n',
-      terminateLastParagraph: false,
+      isTerminatorOwnSpan: true,
     });
     const placements = layoutRichTextRuns(
       [run],

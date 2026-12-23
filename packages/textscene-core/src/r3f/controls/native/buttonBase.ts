@@ -126,8 +126,7 @@ export function shapeButtonLabel(
   text: string,
   { fontSizePx, fontMetrics, bidi }: ButtonLabelShapeOptions
 ): ShapedParagraphs {
-  // `TextParagraph` shapes no end glyph, which would add a blank row after a glyph wider than the box.
-  return shapeParagraphs(text, { fontSizePx, fontMetrics, hasEndGlyph: false, ...bidi });
+  return shapeParagraphs(text, { fontSizePx, fontMetrics, ...bidi });
 }
 
 /** `Button::autowrap_flags_trim` default (`button.h:48`): end spaces only, where Label also trims start spaces. */

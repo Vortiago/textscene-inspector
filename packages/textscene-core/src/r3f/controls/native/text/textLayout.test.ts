@@ -1069,14 +1069,14 @@ describe('shapeText — paragraphSeparator (Label::_shape)', () => {
 
   // RichTextLabel adds its ZWSP for an ITEM_NEWLINE (`rich_text_label.cpp:626-644`), so only a
   // paragraph that a "\n" ends carries one.
-  it('leaves the last paragraph unterminated with terminateLastParagraph false', () => {
+  it('leaves the last paragraph unterminated with a terminator that is a span of its own', () => {
     const layout = shapeText('ab\ncd', {
       fontSizePx: 16,
       boxWidthPx: 0,
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       lineSpacingPx: 0,
       paragraphSeparator: '\n',
-      terminateLastParagraph: false,
+      isTerminatorOwnSpan: true,
     });
     expect(layout.lines.map((l) => l.text)).toEqual([`ab${'\u200b'}`, 'cd']);
   });

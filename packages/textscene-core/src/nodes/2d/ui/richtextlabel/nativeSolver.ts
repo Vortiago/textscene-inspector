@@ -685,7 +685,7 @@ function shapeRichTextParagraphs(
     fontMetrics: faces.normal,
     tabStopsPxAt: tabStopsPxAtFromRuns(runAt, getFontTabStopsPx(faces.normal, tabSize, fontSizePx)),
     paragraphSeparator: '\n',
-    terminateLastParagraph: false,
+    isTerminatorOwnSpan: true,
     paragraphBidiAt: paragraphBidiAtFromRuns(runAt),
   });
   return { shaped, listings: paragraphListings(styledRuns, { faces, tabSize, localizeNumeralSystem }) };

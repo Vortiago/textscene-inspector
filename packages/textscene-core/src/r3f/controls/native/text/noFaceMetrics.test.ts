@@ -18,7 +18,6 @@ function boxesOf(
     lineSpacingPx: 0,
     fontMetrics,
     breakMandatory: false,
-    hasEndGlyph: false,
     ...options,
   });
   return layout.lines[0]!.glyphs.map(({ controlCodepoint, advance }) => [controlCodepoint, advance]);
