@@ -11,7 +11,7 @@ import { openFiles } from './openFiles.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
 import { localFindings, reviewOf, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
+import { readAnswer, readRound, removeAnswer, removeRound, writeRound } from './reviewRound.mjs';
 import {
   parseReviewAnswer,
   parseSubagentReview,
@@ -100,16 +100,19 @@ function logAnswer(branch, code, session, group) {
   if (answer === undefined) {
     return `No answer in ${group.answer} yet: wait for its subagent to end, or start a new one for ${group.prompt}`;
   }
+  let findings;
   try {
-    report(branch, code, reviewOf(group.files, parseSubagentReview(answer), session));
-    return undefined;
+    findings = parseSubagentReview(answer);
   } catch (error) {
+    removeAnswer(group);
     return `Start a new subagent for ${group.prompt}: ${error.message}`;
   }
+  report(branch, code, reviewOf(group.files, findings, session));
+  return undefined;
 }
 
 /** Logs each group whose subagent answered. The log holds the groups done, so a new run skips them. */
-function readAnswers(branch) {
+function logAnswers(branch) {
   const round = readRound(branch);
   if (!isTreeAsRead(round.code)) {
     throw new Error(`${notAsRead(round.code).message}: run \`pnpm review:local --prompts\` for a new round`);
@@ -147,7 +150,7 @@ if (!treeHolds('HEAD')) {
 }
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 if (values.answers) {
-  readAnswers(branch);
+  logAnswers(branch);
 } else {
   const { code, files } = reviewedCode(
     git('merge-base', 'HEAD', values.base ?? 'origin/main'),

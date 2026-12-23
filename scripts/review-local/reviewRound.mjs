@@ -60,3 +60,10 @@ export function readRound(branch) {
  * @param {Round['groups'][number]} group
  */
 export const readAnswer = ({ answer }) => (existsSync(answer) ? readFileSync(answer, 'utf8') : undefined);
+
+/**
+ * The Write tool refuses to replace a file that its session has not read, so a new subagent needs none there.
+ *
+ * @param {Round['groups'][number]} group
+ */
+export const removeAnswer = ({ answer }) => rmSync(answer, { force: true });

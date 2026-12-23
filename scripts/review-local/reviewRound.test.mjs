@@ -3,7 +3,7 @@ import { basename, dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
+import { readAnswer, readRound, removeAnswer, removeRound, writeRound } from './reviewRound.mjs';
 
 const branch = `test/review-round-${process.pid}`;
 const code = { tree: 't1', base: 'b1', commit: 'c1' };
@@ -79,6 +79,19 @@ describe('readAnswer', () => {
     const [written] = write('a.ts').groups;
     writeFileSync(written.answer, 'No finding.\n\n[]');
     expect(readAnswer(written)).toBe('No finding.\n\n[]');
+  });
+
+  it('reads nothing once a refused answer is removed, and keeps the prompt for a new subagent', () => {
+    const [written] = write('a.ts').groups;
+    writeFileSync(written.answer, 'REVIEW.md: not read');
+    removeAnswer(written);
+    expect(readAnswer(written)).toBeUndefined();
+    expect(existsSync(written.prompt)).toBe(true);
+  });
+
+  it('removes no file where no answer is saved (edge case)', () => {
+    const [written] = write('a.ts').groups;
+    expect(() => removeAnswer(written)).not.toThrow();
   });
 
   it('reads nothing while the subagent has not saved its answer (edge case)', () => {

@@ -146,9 +146,10 @@ subagents of your own session:
 5. If you did step 4, go back to step 3.
 
 The `local-review` agent has the model and the effort of the GitHub review, and its prompt holds the
-bar. `--prompts` stops for a changed `.claude` folder too. A subagent reads REVIEW.md from the default
-branch, as the skill does. Its Bash runs any command and it has the Write tool. Only the words of its agent
-and its prompt keep it to reads and the one write of its answer. The `/code-review` skill follows REVIEW.md only in
-a session that starts in the repository, so the subagent checks each finding of the skill against
-REVIEW.md itself. The sessions of the command find more: on one change with 12 known faults, they found
-8 and the subagents found 3.
+bar. `--prompts` stops for a changed `.claude` folder too. The `/code-review` skill follows REVIEW.md
+only in a session that starts in the repository. So the subagent reads REVIEW.md from the default branch,
+and checks each finding of the skill against it.
+
+Its Bash runs any command and it has the Write tool. Only the words of its agent and its prompt keep it
+to reads and the one write of its answer. The sessions of the command find more: on one change with 12
+known faults, they found 8 and the subagents found 3.

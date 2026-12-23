@@ -88,7 +88,7 @@ describe('reviewArguments', () => {
 });
 
 describe('the local-review subagent', () => {
-  const [, frontmatter] = readRepoFile('.claude/agents/local-review.md').split('---\n');
+  const [, frontmatter] = readRepoFile('.claude/agents/local-review.md').split(/^---\r?\n/m);
   const agent = parse(frontmatter);
   const args = reviewArguments(workflow, 'claude/draws');
 
