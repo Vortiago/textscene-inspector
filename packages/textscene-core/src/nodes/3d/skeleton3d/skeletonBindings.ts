@@ -185,8 +185,8 @@ export function posedSkeletonOf(
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    // An `active` toggle keeps the node and changes only the edit count.
-    previous.modifiers.edits.length === modifiers.edits.length &&
+    // An `active` toggle keeps the node list and changes only which nodes edit.
+    sameElements(previous.modifiers.editingNodes, modifiers.editingNodes) &&
     readsHold(previous.modifiers, modifiers, tree, beforeModifiers) &&
     (previous.sampled === sampled ||
       (previous.sampled && sampled && readsHold(previous.sampled, sampled, tree, beforeModifiers)))

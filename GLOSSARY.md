@@ -1269,7 +1269,7 @@ The position, rotation and scale of one bone, each part optional. An AnimationPl
 _Avoid_: A write to the bone table. A pose kept in three bones.
 
 **Bone seat** (`BoneSeat`, `nodes/3d/skeleton3d/useSeatedGroup.ts`):
-Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on a bone pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then a RemoteTransform3D push, then the reset of an active simulator.
+Where a node stands on a bone of a Skeleton3D. A BoneAttachment3D stands on the bone's global pose. A PhysicalBone3D that does not simulate stands on the skeleton's global transform times the bone's global pose times its `body_offset`, orthonormalised (`physical_bone_3d.cpp:96-106`). Where an active simulator binds it, the pose is the one at the simulator's place among the modifiers. Otherwise it is the pose before any modifier. A **Live scene pass** answers the seat by the node's live path, and a clip's **Bone pose** moves the node in place. The patches lay each PhysicalBone3D seat over its transform on entry, then a RemoteTransform3D push, then the reset of an active simulator.
 _Avoid_: The stored transform of a PhysicalBone3D under a simulator. "Seating", which is the parser's.
 
 **Polygon skin** (`skinnedPoints`, `nodes/2d/polygon2d/polygonSkin.ts`):

@@ -683,6 +683,11 @@ ${child}`);
     return liveTreeOf(main.nodes, contextOver(main, {}));
   }
 
+  function posedOver(main: TscnScene) {
+    const tree = liveTreeOf(main.nodes, contextOver(main, {}));
+    return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
+  }
+
   function posedWith(child: string) {
     const tree = treeWith(child);
     return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
@@ -717,13 +722,23 @@ ${child}`);
 [node name="Skeleton3D" type="Skeleton3D" parent="."]
 ${BONES}
 ${SIMULATOR}active = false`);
-    const posed = () => {
-      const tree = liveTreeOf(main.nodes, contextOver(main, {}));
-      return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
-    };
-    expect(posed().hasModifiers).toBe(false);
+    expect(posedOver(main).hasModifiers).toBe(false);
     (main.nodes[0]!.children[0]!.children[0]!.properties as { active: boolean }).active = true;
-    expect(posed().hasModifiers).toBe(true);
+    expect(posedOver(main).hasModifiers).toBe(true);
+  });
+
+  it('poses again when one modifier turns inactive and another active on a posed skeleton (edge case)', () => {
+    const main = parse(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Skeleton3D" type="Skeleton3D" parent="."]
+${BONES}
+${COPY}
+${SIMULATOR}active = false`);
+    const [copy, simulator] = main.nodes[0]!.children[0]!.children;
+    posedOver(main);
+    (copy!.properties as { active: boolean }).active = false;
+    (simulator!.properties as { active: boolean }).active = true;
+    expect(posedOver(main).globalPose(1)).toEqual(posedWith('').globalPose(1));
   });
 
   it('reads the pose after a modifier once the simulator moves below it (edge case)', () => {
@@ -733,13 +748,9 @@ ${SIMULATOR}active = false`);
 ${BONES}
 ${SIMULATOR}${HELD_BODY}${COPY}`);
     const skeleton = main.nodes[0]!.children[0]!;
-    const posed = () => {
-      const tree = liveTreeOf(main.nodes, contextOver(main, {}));
-      return posedSkeletonOf(tree.at('Root/Skeleton3D')!, tree, runPass(liveNodePatches, tree));
-    };
-    posed();
+    posedOver(main);
     skeleton.children.reverse();
-    const below = posed();
+    const below = posedOver(main);
     const simulator = skeleton.children[1]!;
     expect(globalPoseAtSimulator(below.posesUnder(null), simulator, 1)).toEqual(below.globalPose(1));
   });

@@ -41,6 +41,16 @@ describe('modifiersOf', () => {
     expect(modifiers.hasPoseWriter).toBe(false);
   });
 
+  it('names only the nodes that give an edit as editing, in pass order', () => {
+    const { tree, skeleton } = skeletonWith(
+      '[node name="Copy" type="CopyTransformModifier3D" parent="Skeleton3D"]\n' +
+        '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Skeleton3D"]\nactive = false\n'
+    );
+    const modifiers = modifiersOf(skeleton, tree, NO_PATCHES);
+    expect(modifiers.nodes.map((node) => node.name)).toEqual(['Copy', 'Simulator']);
+    expect(modifiers.editingNodes.map((node) => node.name)).toEqual(['Copy']);
+  });
+
   it('reads no skeleton global for a pass that only reads the pose', () => {
     const { tree, skeleton } = skeletonWith(BODY);
     expect(modifiersOf(skeleton, tree, NO_PATCHES).skeletonGlobal).toBeNull();

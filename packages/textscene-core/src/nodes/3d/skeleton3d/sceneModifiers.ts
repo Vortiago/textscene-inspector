@@ -26,6 +26,8 @@ export interface Modifiers {
   edits: PoseModifier[];
   /** Every modifier node in pass order, with the skeleton standing for its own simulator. */
   nodes: TscnNode[];
+  /** The nodes of `nodes` whose reader gives an edit, in pass order. */
+  editingNodes: TscnNode[];
   /** Whether any modifier may write the pose, active or not: it holds a BoneAttachment3D write back. */
   hasPoseWriter: boolean;
   skeletonGlobal: Transform3D | null;
@@ -84,7 +86,14 @@ export function modifiersOf(
     target,
     global: referenceNodeGlobal(tree, placed, modifierPath, target),
   }));
-  const modifiers: Modifiers = { edits: [], nodes: [], hasPoseWriter: false, skeletonGlobal: null, reads };
+  const modifiers: Modifiers = {
+    edits: [],
+    nodes: [],
+    editingNodes: [],
+    hasPoseWriter: false,
+    skeletonGlobal: null,
+    reads,
+  };
   for (const {
     link: { step, path: modifierPath },
     reader,
@@ -106,8 +115,10 @@ export function modifiersOf(
       },
     });
     modifiers.nodes.push(step.node);
-    if (edit?.play) edit.source = { path: modifierPath, properties: step.node.properties };
-    if (edit) modifiers.edits.push(edit);
+    if (!edit) continue;
+    if (edit.play) edit.source = { path: modifierPath, properties: step.node.properties };
+    modifiers.edits.push(edit);
+    modifiers.editingNodes.push(step.node);
   }
   return modifiers;
 }
