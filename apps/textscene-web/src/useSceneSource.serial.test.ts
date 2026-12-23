@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useSceneSource } from './useSceneSource';
-import { UPLOADED_TSCN, VALID_EDIT_TSCN, mockFetchFail } from './useSceneSource.testkit';
+import { DEBOUNCE_MS, useSceneSource } from './useSceneSource';
+import { UPLOADED_TSCN, VALID_EDIT_TSCN, mockFetchFail, settle } from './useSceneSource.testkit';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,9 +30,13 @@ describe('sceneSerial', () => {
     expect(moved(() => result.current.clearRender())).toBe(1);
   });
 
-  it('holds on an edit', () => {
-    const { result, moved } = uploadSource();
-    expect(moved(() => result.current.onBufferChange(VALID_EDIT_TSCN))).toBe(0);
+  it('holds on an edit that reaches the render', async () => {
+    const { result } = uploadSource();
+    const before = result.current.sceneSerial();
+    act(() => result.current.onBufferChange(VALID_EDIT_TSCN));
+    await settle(DEBOUNCE_MS + 50);
+    expect(result.current.forwardedContent).toBe(VALID_EDIT_TSCN);
+    expect(result.current.sceneSerial()).toBe(before);
   });
 
   it('holds on a failed fetch, which keeps the scene on screen', async () => {

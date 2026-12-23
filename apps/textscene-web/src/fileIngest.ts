@@ -60,16 +60,11 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     }
   }
 
-  /** The settings can name a file that nothing else names. */
-  async function matchOverrideFiles(batch: readonly File[], unnamed: File[]): Promise<MatchResult> {
+  /** The settings can name a file that nothing else names. Null once another scene is on screen. */
+  async function matchOverrideFiles(batch: readonly File[], unnamed: File[]): Promise<MatchResult | null> {
+    const serial = sceneSerial();
     const overridePaths = await overrideFilePaths(settingsOfBatch(batch, settingsFiles));
-    return matchResourceFiles(overridePaths, unnamed, new Set());
-  }
-
-  function reportLateFiles({ matches }: MatchResult) {
-    if (matches.length === 0) return;
-    const names = matches.map(({ file }) => file.name).join(', ');
-    reportUploadError(`Another scene opened before ${names} loaded. Drop it again to use it.`);
+    return serial === sceneSerial() ? matchResourceFiles(overridePaths, unnamed, new Set()) : null;
   }
 
   /** How many files matched, or null once another scene is on screen. */
@@ -83,10 +78,9 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
     uploadMatches(named);
     if (named.unmatched.length === 0) return named.matches.length;
 
-    const serial = sceneSerial();
     const overrides = await matchOverrideFiles(files, named.unmatched);
-    if (serial !== sceneSerial()) {
-      reportLateFiles(overrides);
+    if (!overrides) {
+      info(`[MultiFileUpload] The scene changed, so ${named.unmatched.length} dropped file(s) were ignored.`);
       return null;
     }
     uploadMatches(overrides);
