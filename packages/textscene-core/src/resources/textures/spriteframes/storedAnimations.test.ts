@@ -38,6 +38,22 @@ describe('storedAnimations', () => {
     expect(frameCounts(twice)).toEqual([['walk', 1]]);
   });
 
+  // resource_format_text.cpp:107
+  it('keeps the reference text of a resource, its number id included', () => {
+    const frames = '[SubResource("1"), ExtResource(2), Resource("res://a.tres")]';
+    const stored = storedAnimations(`[${animation(frames)}]`)?.get('walk')?.frames;
+    expect(stored?.map((frame) => 'resource' in frame && frame.resource?.path)).toEqual([
+      'SubResource("1")',
+      'ExtResource("2")',
+      'res://a.tres',
+    ]);
+  });
+
+  it('casts the speed and the loop of an animation', () => {
+    const text = '[{ "frames": [], "loop": 0, "name": &"walk", "speed": "8.5" }]';
+    expect(storedAnimations(text)?.get('walk')).toEqual({ frames: [], fps: 8.5, loop: false });
+  });
+
   it('gives the default animation of the constructor where the property is absent', () => {
     expect(frameCounts(undefined)).toEqual([['default', 0]]);
   });
