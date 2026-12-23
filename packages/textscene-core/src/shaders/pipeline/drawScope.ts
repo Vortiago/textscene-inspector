@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
-/** State that one draw sets, which a render, a compile or a scoped draw inside it must not see. */
+/** State that one draw sets, which a render or a compile inside the draw must not see. */
 export interface DrawScope {
   /** Puts the state of the draw in progress away. A render that starts between two draws calls it too. */
   leaveDraw(): void;
