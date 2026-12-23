@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Aabb } from '../../godot/math/aabb.js';
+import { hasSurface, type Aabb } from '../../godot/math/aabb.js';
 import { transformStoredBox } from '../../shaders/pipeline/transformBox.js';
 import { ProjectedObjects } from '../../shaders/pipeline/projectedObjects.js';
 import { copyAabb, type InstancePlacement } from '../visibilityRange/placements.js';
@@ -7,6 +7,16 @@ import { copyAabb, type InstancePlacement } from '../visibilityRange/placements.
 /** Written by InstanceBounds.measure and valid until the next measurement. */
 const scratchPose = new THREE.Matrix4();
 const scratchLocal = new THREE.Box3();
+const extent = new THREE.Vector3();
+
+// renderer_scene_cull.cpp:1679,2046, transform_3d.h:209-231
+function orderInvertedBox({ min, max }: THREE.Box3): boolean {
+  if (!hasSurface(extent.subVectors(max, min))) return false;
+  extent.copy(min);
+  min.min(max);
+  max.max(extent);
+  return true;
+}
 
 interface Source {
   readonly placement: InstancePlacement;
@@ -45,7 +55,10 @@ export class InstanceBounds {
     else if (!placement.ownAabb(scratchLocal)) scratchLocal.makeEmpty();
     // renderer_scene_cull.cpp:1988-1992,2046
     if (margin) scratchLocal.expandByScalar(margin);
-    if (scratchLocal.isEmpty() || !placement.nodeMatrixWorld(scratchPose)) {
+    if (
+      (scratchLocal.isEmpty() && !orderInvertedBox(scratchLocal)) ||
+      !placement.nodeMatrixWorld(scratchPose)
+    ) {
       if (!this.world.isEmpty()) {
         this.world.makeEmpty();
         this.version++;

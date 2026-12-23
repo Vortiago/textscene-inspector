@@ -15,6 +15,13 @@ function triangle(positions: number[], withNormals = true): THREE.BufferGeometry
 }
 
 describe('unwrapInput', () => {
+  it('cannot unwrap an indexed primitive with normals but no positions', () => {
+    const missing = triangle([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    missing.setIndex([0, 1, 2]);
+    missing.deleteAttribute('position');
+    expect(unwrapInput([missing], UNIT_SCALE, DEMO_TEXEL_SIZE)).toBeNull();
+  });
+
   it("hashes the cube's input to the hash of its cache entry", async () => {
     const input = unwrapInput(await demoMeshSurfaces('cube.glb'), UNIT_SCALE, DEMO_TEXEL_SIZE);
 

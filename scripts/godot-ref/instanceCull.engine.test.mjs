@@ -46,19 +46,20 @@ it(
     const edits = boxCullEdits(source, 'Box');
     const boxMesh = 'mesh = SubResource("BoxMesh_1")';
     expect(source).toContain(boxMesh);
-    edits.push({
-      label: 'negative-size-grown',
-      contents: source.replace(
+    for (const [label, size, margin, visible] of [
+      ['negative-size', '-1, 1, 1', 0, true],
+      ['negative-size-partly-grown', '-1, 1, 1', 0.25, true],
+      ['negative-size-grown', '-1, 1, 1', 1, true],
+      ['negative-size-all-axes', '-1, -1, -1', 0.25, false],
+    ]) {
+      const properties = [
         boxMesh,
-        [
-          boxMesh,
-          'visibility_range_end = 50.0',
-          'custom_aabb = AABB(0, 0, 0, -1, 1, 1)',
-          'extra_cull_margin = 1.0',
-        ].join('\n')
-      ),
-      visible: true,
-    });
+        'visibility_range_end = 50.0',
+        `custom_aabb = AABB(0, 0, 0, ${size})`,
+        `extra_cull_margin = ${margin}`,
+      ];
+      edits.push({ label, contents: source.replace(boxMesh, properties.join('\n')), visible });
+    }
     for (const { label, contents } of edits) files[label + '.tscn'] = contents;
     const output = await runGodotScript(probe, files, {
       arguments: [

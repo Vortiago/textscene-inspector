@@ -99,10 +99,12 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
 
   get hasIndexableBounds(): boolean {
     if (this.bounds.currentWorldBox) return this.bounds.hasSurface;
-    if (this.customAabb) return this.extraCullMargin > 0 || hasSurface(this.customAabb.size);
-    return (
-      this.placement.ownAabb(ownBox) && (this.extraCullMargin > 0 || hasSurface(ownBox.getSize(ownSize)))
-    );
+    if (this.customAabb) ownSize.copy(this.customAabb.size);
+    else {
+      if (!this.placement.ownAabb(ownBox)) return false;
+      ownSize.subVectors(ownBox.max, ownBox.min);
+    }
+    return hasSurface(ownSize.addScalar(2 * this.extraCullMargin));
   }
 
   readonly bounds = new InstanceBounds(this);

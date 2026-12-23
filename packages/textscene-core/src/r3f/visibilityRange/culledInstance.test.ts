@@ -63,6 +63,31 @@ describe('CulledInstance.isPlaced', () => {
 });
 
 describe('CulledInstance.worldBox', () => {
+  it('orders the endpoints of each inverted axis after growing a box with a positive side', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: 1, z: -2 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), { customAabb });
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-1, 0, -2]);
+    expect(world.max.toArray()).toEqual([0, 1, 0]);
+    instance.update(PLACE, properties({ customAabb, extraCullMargin: 0.25 }));
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-0.75, -0.25, -1.75]);
+    expect(world.max.toArray()).toEqual([-0.25, 1.25, -0.25]);
+  });
+
+  it('keeps a box with no positive side out of the index after a small margin', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: -1, z: -1 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), {
+      customAabb,
+      extraCullMargin: 0.25,
+    });
+    expect(instance.hasIndexableBounds).toBe(false);
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.isEmpty()).toBe(true);
+  });
+
   it('grows a custom AABB before checking whether the box is empty', () => {
     const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: 1, z: 1 } };
     const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), {

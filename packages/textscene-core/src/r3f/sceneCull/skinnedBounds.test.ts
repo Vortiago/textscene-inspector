@@ -22,6 +22,16 @@ function rig() {
   return new THREE.Skeleton([new THREE.Bone(), new THREE.Bone(), new THREE.Bone()]);
 }
 
+it('leaves a skinned GLB primitive without positions out of the measured box', () => {
+  const geometry = godotSurfacesGeometry([surface()]);
+  geometry.deleteAttribute('position');
+  const mesh = new THREE.SkinnedMesh(geometry);
+  const skeleton = rig();
+  mesh.bind(skeleton);
+  const bounds = new SkinnedBounds(geometry, skeleton, 3, { mesh, owner: mesh });
+  expect(bounds.current().isEmpty()).toBe(true);
+});
+
 it('skips only the generated surface that addresses a missing bind', () => {
   const far = surface();
   far.positions = far.positions.map((x, i) => (i % 3 === 0 ? x + 100 : x));

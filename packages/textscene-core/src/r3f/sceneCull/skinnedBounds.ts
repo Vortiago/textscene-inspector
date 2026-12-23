@@ -56,13 +56,15 @@ function generatedSurface(
 
 /** Only the bind pose belongs to the shared geometry. */
 const surfacesOf = perObject((geometry: THREE.BufferGeometry): Surface[] => {
+  const positions = geometry.getAttribute('position');
+  if (!positions) return [];
   const stored = surfaceSkinBounds(geometry);
   const starts = surfaceStartsOf(geometry);
   const counts = surfaceBoneCounts(geometry);
   return starts.map((start, i) => {
     const saved = stored?.[i];
     if (!saved) {
-      const end = starts[i + 1] ?? geometry.getAttribute('position').count;
+      const end = starts[i + 1] ?? positions.count;
       return generatedSurface(geometry, start, end, counts?.[i]);
     }
     return {

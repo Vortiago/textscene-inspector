@@ -890,14 +890,29 @@ describe('the per-frame scene traversal rule', () => {
     ).toEqual(['sceneTraversal']);
   });
 
+  it('follows the implementation of an overloaded traversal method', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.walk(1); }',
+        '  walk(value: string): void;',
+        '  walk(value: number): void;',
+        '  walk(value: unknown) { this.scene.traverse(draw); }',
+        '}'
+      )
+    ).toEqual(['sceneTraversal']);
+  });
+
   it('keeps a different receiver and a tagged rebuild outside the frame walk', () => {
     expect(
       reportedOn(
         'class Pass {',
         PER_FRAME,
         '  render() { this.collect(); this.rebuild(); }',
-        '  collect() { this.tracked.draw(); }',
         '  static collect() { this.scene.traverse(draw); }',
+        '  collect() { this.tracked.draw(); }',
+        '  draw() { this.scene.traverse(draw); }',
         '  /** @notPerFrame only after a child joins or leaves */',
         '  rebuild() { this.walk(); }',
         '  walk() { this.scene.traverse(draw); }',

@@ -29,10 +29,11 @@ function meshParts(...skinned: boolean[]) {
 
 describe('canvasGeometries', () => {
   it('keeps adjacent surfaces in one shared buffer', () => {
-    const parts = meshParts(false, false);
+    const parts = meshParts(false, false, true);
     const drawn = canvasGeometries(parts);
-    expect(drawn).toHaveLength(1);
-    expect(drawn[0]).toBe(parts[0]!.geometry);
+    expect(drawn).toHaveLength(2);
+    expect(drawn[0]).toBe(parts.find((part) => part.surfaceIndices.length === 2)!.geometry);
+    expect(drawn[1]!.hasAttribute('skinIndex')).toBe(true);
   });
 
   it('paints a rigid surface before the skin that follows it in the mesh', () => {

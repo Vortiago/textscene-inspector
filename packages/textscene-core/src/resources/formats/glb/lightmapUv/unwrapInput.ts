@@ -53,6 +53,7 @@ export function unwrapInput(
   placement: UnwrapPlacement,
   texelSize: number
 ): UnwrapInput | null {
+  if (surfaces.some((geometry) => !geometry.hasAttribute('position'))) return null;
   const surfaceCount = surfaces.findIndex((geometry) => !geometry.getAttribute('normal'));
   const unwrapped = surfaceCount === -1 ? surfaces : surfaces.slice(0, surfaceCount);
   const bareAfter = surfaces.slice(unwrapped.length);

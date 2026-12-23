@@ -27,11 +27,32 @@ describe('recordLoadTimingWhenOn', () => {
     const context = fakeContext();
     const lines = [];
     await recordLoadTimingWhenOn(context, ON, (line) => lines.push(line));
+    expect(context.addInitScript).toHaveBeenCalledOnce();
     const page = new EventEmitter();
     context.emit('page', page);
     logFrom(page, { at: 20, kind: 'navigate', label: '?fixture=lit.tscn' });
     page.emit('console', { text: () => 'an app log line' });
     expect(lines).toEqual(['[load-timing] 20 ms navigate ?fixture=lit.tscn']);
+  });
+
+  it('reports unreadable lines even when only a subscriber records the draws', async () => {
+    const context = fakeContext();
+    const lines = [];
+    const events = [];
+    await recordLoadTimingWhenOn(
+      context,
+      {},
+      (line) => lines.push(line),
+      (event) => events.push(event)
+    );
+    const page = new EventEmitter();
+    context.emit('page', page);
+    page.emit('console', { text: () => LOAD_TIMING_PREFIX + '{cut' });
+    const draw = { kind: 'first-draw', at: 42, worker: true };
+    logFrom(page, draw);
+    page.emit('close');
+    expect(events).toEqual([draw]);
+    expect(lines).toEqual([expect.stringContaining('unread line')]);
   });
 
   it('prints a line it cannot read with the reason, and keeps listening', async () => {

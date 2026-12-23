@@ -746,6 +746,7 @@ function collectMethodCall(callee, sourceCode, methodCalls) {
     const target = member.parent.body.find(
       (part) =>
         part.static === member.static &&
+        isFunction(part.value) &&
         (part.key?.type === 'PrivateIdentifier') === (callee.property.type === 'PrivateIdentifier') &&
         (part.computed ? part.key?.value : part.key?.name) === key
     );

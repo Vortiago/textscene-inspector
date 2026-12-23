@@ -49,9 +49,20 @@ function scrollIfClipped(content: HTMLDivElement | null) {
       panel.scrollHeight > panel.clientHeight || panel.scrollWidth > panel.clientWidth
     );
   });
-  observer.observe(panel);
-  observer.observe(content);
-  return () => observer.disconnect();
+  // Open tables can grow inside a height cap without resizing the panel or its content box.
+  const watchSections = () => {
+    observer.disconnect();
+    observer.observe(panel);
+    observer.observe(content);
+    for (const section of content.children) observer.observe(section);
+  };
+  watchSections();
+  const sections = new MutationObserver(watchSections);
+  sections.observe(content, { childList: true });
+  return () => {
+    sections.disconnect();
+    observer.disconnect();
+  };
 }
 
 /** Null `stats` is a profile that has not published its first window, which shows no `controls`. */

@@ -13,7 +13,7 @@ export async function recordLoadTimingWhenOn(context, env, print = console.log, 
   const enabled = env.TEXTSCENE_LOAD_TIMING === '1';
   if (!enabled && !onEvent) return;
   await startRecorder(context);
-  context.on('page', (page) => printLoadTiming(page, enabled ? print : () => {}, onEvent));
+  context.on('page', (page) => printLoadTiming(page, print, onEvent, enabled));
 }
 
 /** As `recordLoadTimingWhenOn`, for a page already open: its frames loaded after this are recorded. */
@@ -24,7 +24,7 @@ export async function recordPageLoadTimingWhenOn(page, env, print = console.log)
 }
 
 /** Prints each recorded line of `page`, and each load's summary when the page closes. */
-function printLoadTiming(page, print, onEvent) {
+function printLoadTiming(page, print, onEvent, isPrinting = true) {
   const log = (text) => print(`[load-timing] ${text}`);
   const timelines = new Map();
   // A frame's times count from its own start, so its lines name the frame.
@@ -36,11 +36,12 @@ function printLoadTiming(page, print, onEvent) {
     if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
     try {
       const event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
+      onEvent?.(event);
+      if (!isPrinting) return;
       const line = eventLine(event);
       if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
       logSummary(timelines.get(event.frame).add(event), event.frame);
       if (isPrinted(event)) logFor(event.frame)(line);
-      onEvent?.(event);
     } catch (error) {
       // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
       log(`unread line ${JSON.stringify(text)}: ${error.message}`);
