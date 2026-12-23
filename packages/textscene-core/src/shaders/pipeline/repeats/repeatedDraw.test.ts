@@ -236,6 +236,28 @@ describe('drawRepeatsThroughSources', () => {
     expect(drawFieldsOf(run.source)).toEqual([false, undefined, 0, Infinity]);
   });
 
+  it('draws on with its own range after a draw inside it that throws (error path)', () => {
+    const run = runOf(3);
+    run.geometry.setDrawRange(6, 12);
+    let fieldsAfter: ReturnType<typeof drawFieldsOf> | undefined;
+    let isInside = false;
+    const drawOf = (geometry: THREE.BufferGeometry) =>
+      renderer.renderBufferDirect(null!, null!, geometry, null!, new THREE.Object3D(), null!);
+    const renderer = {
+      renderBufferDirect() {
+        if (isInside) throw new Error('a draw that fails');
+        isInside = true;
+        expect(() => drawOf(run.source)).toThrow('a draw that fails');
+        fieldsAfter = drawFieldsOf(run.source);
+      },
+    } as unknown as THREE.WebGLRenderer;
+    drawRepeatsThroughSources(renderer);
+
+    drawOf(run.geometry);
+
+    expect(fieldsAfter).toEqual([true, 3, 6, 12]);
+  });
+
   it('passes any other draw through unchanged', () => {
     const geometry = new THREE.BoxGeometry();
     const { drawn, drawOf } = recordingRenderer();

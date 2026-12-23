@@ -1,5 +1,5 @@
 /**
- * One state for each render inside a render, so a draw keeps its own while the render inside it draws.
+ * One state for each render or draw inside another one, so a draw keeps its own while the inner one draws.
  *
  * @canonical Keep a state for each render inside a render
  */
@@ -9,7 +9,7 @@ export class StatePerRender<State> {
 
   constructor(private readonly emptyState: () => State) {}
 
-  /** The state of the render in progress. */
+  /** The state of the innermost render or draw that entered. */
   now(): State {
     return (this.states[this.depth] ??= this.emptyState());
   }
