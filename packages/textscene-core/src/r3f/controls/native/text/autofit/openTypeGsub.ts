@@ -271,9 +271,10 @@ function matchingRule(
     return input && { rule, input };
   };
   if (format === 3) {
+    // The first input alone: few glyphs of a text start a rule, and each read of a rule allocates.
+    if (coverageIndex(dv, offset + reader.firstInputOf(dv, offset), glyphs[at]!) < 0) return null;
     const rule = reader.readFormat3(dv, offset);
-    if (coverageIndex(dv, offset + rule.first, glyphs[at]!) < 0) return null;
-    return matched(rule, [byCoverage, byCoverage, byCoverage]);
+    return rule.inputCount === 0 ? null : matched(rule, [byCoverage, byCoverage, byCoverage]);
   }
   const coverage = coverageIndex(dv, offset + u16(dv, offset + 2), glyphs[at]!);
   if (coverage < 0) return null;
