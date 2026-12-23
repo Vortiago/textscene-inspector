@@ -7,7 +7,6 @@ import { resolveRelativePath } from '../../../godot/string/nodePath.js';
 import { uniquePathsOfLiteral } from '../../../r3f/nodePathUniqueNames.js';
 import type { PatchLookup } from '../../../r3f/nodePatch.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
-import { liveClassOf } from '../../../resources/liveNode.js';
 import type { Skeleton3DProperties } from './types.js';
 import type { PoseModifierReader } from './poseModifier.js';
 import { animationPass, type AnimatedPose, type PoseModifier } from './skeletonPose.js';
@@ -59,7 +58,7 @@ export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNod
     (link) => {
       const reader = poseModifierOf(link.step.node.type);
       if (reader) children.push({ link, reader });
-      else holdsBody ||= liveClassOf(link.step.node) === 'PhysicalBone3D';
+      else holdsBody ||= link.step.node.type === 'PhysicalBone3D';
     },
     skeleton
   );

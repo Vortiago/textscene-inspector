@@ -1,6 +1,5 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import { isEditableInstanceAt } from './editableInstance.js';
-import { GLB_SCENE_ROOT_TYPE, glbPathOf } from '../resources/glbSceneRoot.js';
 import type { ResourceReference } from '../godot/variant/variantValue.js';
 import {
   projectDefaultEnvironmentPath,
@@ -44,7 +43,6 @@ import { remoteTargetsOf } from '../nodes/shared/remotetransform/remoteTargets.j
 import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisibility.js';
 import {
   awaitedInstanceOf,
-  instancedGltfOf,
   requestGltf,
   requestSceneChain,
   settledMaterialChildren,
@@ -128,13 +126,11 @@ function treeNodeOf(
   const { node, groups, scope } = link.step;
   const parent = ancestors.at(-1) ?? null;
   const frameClass = importedFrameClass(link);
-  // The glTF importer roots a scene at a Node3D (gltf_document.cpp:6885).
-  const isModel = node.type === GLB_SCENE_ROOT_TYPE || instancedGltfOf(link);
   const instanceShaderDefaults = async (name?: string) =>
     (await loadDefaults()).declaredDefaults(tree, link, ancestors, root, name);
   return {
     name: node.name,
-    type: frameClass ?? (isModel ? 'Node3D' : node.type),
+    type: frameClass ?? node.type,
     importedFrame: frameClass !== null,
     rawProperties: node.rawProperties,
     childNames: groups.flatMap((group) => group.children.map((child) => child.name)),
@@ -228,8 +224,8 @@ function sceneTreeOf(
           return null;
         }
         // The root of a glTF the host opens draws the file, and the file's nodes join once it loads.
-        const openedGltfPath = glbPathOf(link.step.node);
-        if (openedGltfPath) requestGltf(loader, openedGltfPath);
+        const { glbPath } = link.step.node;
+        if (glbPath) requestGltf(loader, glbPath);
       }
       return link && treeNodeOf(tree, link, ancestors, root, placed);
     },

@@ -54,7 +54,10 @@ describe('openScene', () => {
 
     expect(scene.parse()).toEqual({ sceneGraph: null, error: null });
     scene.setSource('');
-    expect(scene.parse().sceneGraph?.flattenedNodes[0]?.data.type).toBe('GLBSceneRoot');
+    expect(scene.parse().sceneGraph?.flattenedNodes[0]?.data).toMatchObject({
+      type: 'Node3D',
+      glbPath: rootScenePath,
+    });
     scene.setSource(null);
     expect(scene.parse()).toEqual({ sceneGraph: null, error: null });
   });

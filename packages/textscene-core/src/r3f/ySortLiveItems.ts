@@ -9,7 +9,7 @@ import type { Transform2DColumns } from '../godot/math/transform2d.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { isControlType } from './canvasItemClass.js';
 import { pathsAlong } from './liveNodePatches.js';
-import { liveClassOf, type LiveNode } from '../resources/liveNode.js';
+import type { LiveNode } from '../resources/liveNode.js';
 import type { YSortItem } from './ySortItems.js';
 
 /** The group that draws the node at a scene path, or null while it is not mounted. */
@@ -29,7 +29,7 @@ const rootOrigin = new Vector3();
  */
 export function liveGroupChain(item: YSortItem, basePath: string, groupAt: GroupAt): Object3D[] | null {
   const node = item.node as LiveNode | undefined;
-  if (!node || item.tileData?.rootsSort || descendsFromClass(liveClassOf(node), 'Node3D')) return null;
+  if (!node || item.tileData?.rootsSort || descendsFromClass(node.type, 'Node3D')) return null;
   if (isControlType(node.type)) return null;
   if (node.isUnowned && !node.placedPose) return null;
   const paths = pathsAlong(node.isUnowned ? item.liftedPast : [...item.liftedPast, node], basePath);

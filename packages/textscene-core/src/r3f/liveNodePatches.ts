@@ -9,7 +9,6 @@
 import { isSkeleton3D } from '../nodes/3d/skeleton3d/isSkeleton3D';
 import { poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
-import { liveClassOf } from '../resources/liveNode.js';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import {
@@ -116,7 +115,7 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   let touches = false;
   tree.fold<boolean, void>(false, (link, parentRides, descend) => {
     if (touches) return;
-    const type = liveClassOf(link.step.node);
+    const type = link.step.node.type;
     const rides = type === 'BoneAttachment3D' || (parentRides && parentMoveCarries(view, link, 'Node3D'));
     touches =
       (rides && ends.has(link.path)) ||
@@ -237,7 +236,7 @@ const canTakeByType = new Map<string, boolean>();
  * CSGPolygon3D, which is a Node3D.
  */
 function canTakePatch(node: TscnNode): boolean {
-  const type = liveClassOf(node);
+  const type = node.type;
   let can = canTakeByType.get(type);
   if (can === undefined) {
     can = descendsFromClass(type, 'Node3D') || descendsFromClass(type, 'Node2D');

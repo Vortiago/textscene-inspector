@@ -12,7 +12,7 @@ import { nodeComponentRegistry, type NodeComponentProps } from '../../NodeCompon
 import { compareTreeOrder, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
 import * as visibilityScene from '../../visibilityRange/visibilityScene';
 import { contextOver } from '../../liveSceneTree.testkit';
-import { synthesiseGLBScene } from '../../../resources/processors/createSceneProcessor';
+import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';

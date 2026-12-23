@@ -39,8 +39,8 @@ describe('rendersOwnVisual', () => {
     expect(rendersOwnVisual('Label')).toBe('draws');
   });
 
-  it('reports the synthesised GLB root as drawing', () => {
-    expect(rendersOwnVisual('GLBSceneRoot')).toBe('draws');
+  it('reports the row of a GLB object as drawing', () => {
+    expect(rendersOwnVisual('GLBMesh')).toBe('draws');
   });
 
   it('reports a parsed-but-undrawn type as not-implemented', () => {
