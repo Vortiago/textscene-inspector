@@ -492,10 +492,12 @@ export function styledTextRuns(
     resolveRunFontSizePx(bold, italic, props, normalFontSizePx, n, runFontSizeCache);
   const styled: StyledTextRun[] = [];
   for (const run of parseBBCodeRuns(raw)) {
+    const lineTags = run.startTags ?? run.tags;
     const listing = runListing({
       tags: run.tags,
       startTags: run.startTags,
       openedAtStart: run.openedAtStart,
+      numeralLanguage: paragraphBidiOptions(lineTags, lineTags, props, n).language ?? '',
       defaultColor,
       themeOutline,
       fontSizePxOf,
@@ -503,7 +505,6 @@ export function styledTextRuns(
     const underline = hasOpenTag(run.tags, 'u');
     const colorValue = lastTagValue(run.tags, 'color');
     const color = colorValue !== undefined ? resolveBBColor(colorValue, defaultColor) : defaultColor;
-    const lineTags = run.startTags ?? run.tags;
     const paragraph = {
       alignment: paragraphAlignment(lineTags, props.horizontalAlignment),
       bidi: paragraphBidiOptions(lineTags, run.tags, props, n),

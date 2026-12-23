@@ -45,7 +45,7 @@ interface BBCodeRun {
    * these count no character. Absent when there are none.
    */
   implicitBreaks?: number[];
-  /** The tags at the first item of this run's line, when they leave out a paragraph tag of `tags`. */
+  /** The tags at the first item of this run's line, when they leave out a tag of `tags` the line reads. */
   // rich_text_label.cpp:4096-4108
   startTags?: readonly OpenBBCodeTag[];
   /**
@@ -558,13 +558,16 @@ function sameTags(a: readonly OpenBBCodeTag[], b: readonly OpenBBCodeTag[]): boo
   );
 }
 
-/** Whether the first item of a line leaves out a paragraph tag that is open on `stack`. */
-function leavesOutParagraph(
-  firstItemTags: readonly OpenBBCodeTag[],
-  stack: readonly OpenBBCodeTag[]
-): boolean {
+/** Whether a line reads `tag` from its first item: a paragraph tag, or the language of its list number. */
+// rich_text_label.cpp:257,364,595-601
+function isLineTag({ name }: OpenBBCodeTag): boolean {
+  return PARAGRAPH_TAGS.has(name) || name === 'lang';
+}
+
+/** Whether the first item of a line leaves out an open tag that the line itself reads. */
+function leavesOutLineTag(firstItemTags: readonly OpenBBCodeTag[], stack: readonly OpenBBCodeTag[]): boolean {
   const atFirstItem = new Set(firstItemTags);
-  return stack.some((tag) => PARAGRAPH_TAGS.has(tag.name) && !atFirstItem.has(tag));
+  return stack.some((tag) => isLineTag(tag) && !atFirstItem.has(tag));
 }
 
 /** The next `[` at or after `from`, or the end of the string (`:6026-6029`). */
@@ -620,7 +623,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
     }
     openedSinceCharacter = [];
     lineFirstItemTags ??= [...stack];
-    if (startsRun && !lineHasCharacter && leavesOutParagraph(lineFirstItemTags, stack)) {
+    if (startsRun && !lineHasCharacter && leavesOutLineTag(lineFirstItemTags, stack)) {
       pendingStartTags = lineFirstItemTags;
     }
     lineHasCharacter = true;

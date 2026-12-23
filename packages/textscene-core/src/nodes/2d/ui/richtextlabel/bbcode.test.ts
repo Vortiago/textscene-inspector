@@ -452,6 +452,10 @@ describe('parseBBCodeRuns start tags of a paragraph', () => {
     ]);
   });
 
+  it('leaves out a [lang] that another tag opens the line before', () => {
+    expect(startsOf('[ol][lang=ar]x[/lang][/ol]')[0]).toEqual(['x', ['ol']]);
+  });
+
   it('records none when the paragraph tag opens the line', () => {
     expect(startsOf('[center][b]x[/b][/center]')).toEqual([['x', undefined]]);
     expect(startsOf('[b]a[center]x[/center][/b]')).toEqual([

@@ -2748,6 +2748,13 @@ describe('RichTextLabel lists and indents', () => {
       expect(markersOf('[lang=fa][ol]a\nb[/ol][/lang]', props)).toEqual(['۱. ', '۲. ']);
     });
 
+    // rich_text_label.cpp:257,364
+    it('writes the digits of a [lang] tag inside the list only where the tag opens the line', () => {
+      const props = { localizeNumeralSystem: true, language: 'en' };
+      expect(markersOf('[ol][lang=ar]a[/lang]\nb[/ol]', props)).toEqual(['1. ', '2. ']);
+      expect(markersOf('[ol]a\n[lang=ar]b[/lang][/ol]', props)).toEqual(['1. ', '٢. ']);
+    });
+
     it('writes every digit of a number past nine', () => {
       const props = { localizeNumeralSystem: true, language: 'fa' };
       expect(markersOf('[ol]a\nb\nc\nd\ne\nf\ng\nh\ni\nj[/ol]', props).at(-1)).toBe('۱۰. ');
