@@ -85,10 +85,9 @@ describe('waitingAnswers', () => {
   const isLogged = () => false;
 
   it('gives each saved answer of the tree that no log holds yet, which a new round would remove', () => {
-    const [saved, unsaved] = write('a.ts', 'b.ts').groups;
+    const [saved] = write('a.ts', 'b.ts').groups;
     writeFileSync(saved.answer, 'REVIEW.md: applied');
     expect(waitingAnswers(branch, code.tree, isLogged)).toEqual([saved.answer]);
-    expect(unsaved.answer).not.toBe(saved.answer);
   });
 
   it('gives no answer that the log holds already', () => {

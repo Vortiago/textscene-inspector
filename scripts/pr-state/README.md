@@ -138,7 +138,7 @@ When `claude auth status` shows no sign-in, every session ends with an error. Re
 subagents of your own session:
 
 1. Run `pnpm review:local --prompts`. It writes the prompt of each group in `.review-local/` and prints
-   the path of each. It stops while a saved answer of the last round waits for `--answers`.
+   the path of each. It stops while an answer that a subagent saved for this commit waits for `--answers`.
 2. Start a `local-review` subagent for each prompt, all at once, with the path of its prompt as its task.
    Each subagent saves its answer beside its prompt.
 3. When every subagent has ended, run `pnpm review:local --answers`. It logs each group whose answer reads,

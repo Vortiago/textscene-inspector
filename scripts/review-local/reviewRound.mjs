@@ -72,7 +72,7 @@ export function waitingAnswers(branch, tree, isLogged) {
   const round = readRound(branch);
   if (round.code.tree !== tree) return [];
   return round.groups
-    .filter((group) => !isLogged(group) && readAnswer(group) !== undefined)
+    .filter((group) => !isLogged(group) && existsSync(group.answer))
     .map(({ answer }) => answer);
 }
 

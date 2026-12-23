@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
+import { dirname } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { git, readAt, treeHolds } from '../githooks/changes.mjs';
@@ -88,14 +89,23 @@ async function reviewInSessions(branch, code, groups) {
   );
 }
 
+const isLoggedIn =
+  (log) =>
+  ({ files }) =>
+    unreviewedFiles(log, files).length === 0;
+
+/** A new round, and the end of the last one, would remove its saved answers unread. */
+function assertNoWaitingAnswer(branch, code, log) {
+  const waiting = waitingAnswers(branch, code.tree, isLoggedIn(log));
+  if (waiting.length === 0) return;
+  throw new Error(
+    `expected no answer that waits for \`pnpm review:local --answers\`, found ${waiting.join(', ')}: ` +
+      `run it first, or remove ${dirname(waiting[0])} to drop them`
+  );
+}
+
 /** One prompt for each group, which the thread gives to a subagent of its own. */
-function writePrompts(branch, code, groups, log) {
-  const waiting = waitingAnswers(branch, code.tree, ({ files }) => unreviewedFiles(log, files).length === 0);
-  if (waiting.length > 0) {
-    throw new Error(
-      `expected no answer that waits for \`--answers\`, found ${waiting.join(', ')}: run it first`
-    );
-  }
+function writePrompts(branch, code, groups) {
   const bar = reviewBar(readAt(code.base, GITHUB_REVIEW), branch);
   const promptOf = (files, answer) =>
     subagentPrompt({ bar, root: REPO_ROOT, answer, base: code.base, head: code.commit, files });
@@ -133,7 +143,7 @@ function logAnswers(branch) {
   const log = readReviewLog(branch);
   const session = sessionOf(round.code);
   const failed = round.groups
-    .filter(({ files }) => unreviewedFiles(log, files).length > 0)
+    .filter((group) => !isLoggedIn(log)(group))
     .filter((group) => {
       const nextStep = logAnswer(branch, round.code, session, group);
       if (nextStep) console.error(`\nFor ${groupPaths(group.files)}: ${nextStep}`);
@@ -171,6 +181,7 @@ if (values.answers) {
   );
   if (!values['trust-branch']) assertSessionFilesUnchanged(code.base);
   const log = readReviewLog(branch);
+  if (values.prompts) assertNoWaitingAnswer(branch, code, log);
   const open = openFiles(code, log);
   const groups = groupFiles(open);
   const fixes = open.filter(({ from }) => from !== code.base).length;
@@ -188,7 +199,7 @@ if (values.answers) {
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {
     fetchReviewBar();
-    if (values.prompts) writePrompts(branch, code, groups, log);
+    if (values.prompts) writePrompts(branch, code, groups);
     else await reviewInSessions(branch, code, groups);
   }
 }
