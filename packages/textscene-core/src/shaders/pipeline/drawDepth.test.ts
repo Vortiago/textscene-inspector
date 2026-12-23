@@ -37,6 +37,14 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(6);
   });
 
+  it('measures a draw of an empty geometry to its own origin, as an empty box is a point', () => {
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry());
+    mesh.position.set(0, 0, -7);
+    mesh.updateMatrixWorld();
+
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(7);
+  });
+
   it("measures a draw of an instance to the instance's box", () => {
     const mesh = boxAt(-6, instanceBoxAt(-10));
 

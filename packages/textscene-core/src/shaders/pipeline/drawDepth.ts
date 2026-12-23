@@ -39,11 +39,14 @@ function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined):
 }
 
 /**
- * The instance's box, as Godot's depth reads it, or the geometry's box where the instance has none.
+ * The instance's box, else the geometry's, else the object's origin, as a Godot AABB is never empty.
  * @perFrame
  */
 function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.BufferGeometry): void {
   if (instanceWorldBox(object, box)) return;
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
-  transformBox(box.copy(geometry.boundingBox!), object.matrixWorld);
+  const ownBox = geometry.boundingBox!;
+  // aabb.h:45-46
+  if (ownBox.isEmpty()) box.min.copy(box.max.setFromMatrixPosition(object.matrixWorld));
+  else transformBox(box.copy(ownBox), object.matrixWorld);
 }

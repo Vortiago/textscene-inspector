@@ -11,7 +11,7 @@ import { instanceMatrices } from '../meshes/sharedInstances';
 import { instancesAt, type MeshInstances } from './meshInstances';
 import { particleInstances } from '../../nodes/shared/particles3d/particleInstances';
 import { CPU_PARTICLE_ROWS } from '../../godot/scene/multiMesh';
-import { drawPassOf } from '../../shaders/pipeline/drawPlace';
+import { drawPlaceOf } from '../../shaders/pipeline/drawPlace';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
   BLUE,
@@ -140,7 +140,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
     expect(albedos(link!)).toEqual([BLUE]);
     expect(link!.geometry).toBe(own!.geometry);
     expect(placesOf(link!)).toBe(2);
-    expect(drawPassOf(link!)).toBe(1);
+    expect(drawPlaceOf(link!).pass).toBe(1);
   });
 
   it('draws the link of each surface in the draw group of that surface alone', async () => {
@@ -157,7 +157,7 @@ describe('<SurfacedMeshDrawer> at instances', () => {
     expect(albedos(secondLink!)).toEqual([YELLOW]);
     expect((firstLink!.material as THREE.Material[])[1]!.visible).toBe(false);
     expect((secondLink!.material as THREE.Material[])[0]!.visible).toBe(false);
-    expect([firstLink!, secondLink!].map(drawPassOf)).toEqual([1, 1]);
+    expect([firstLink!, secondLink!].map((draw) => drawPlaceOf(draw).pass)).toEqual([1, 1]);
   });
 
   it('draws the instance materials at every instance: the override, then the overlay and its chain', async () => {

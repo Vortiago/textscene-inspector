@@ -25,20 +25,23 @@ export interface TransparentDrawKey {
   priority: number;
   /** The instance's depth, `instanceSortDepth`. */
   depth: number;
+  /** The instance's place in the list, which keeps the draws of one instance together at a tie of depth. */
+  instance: number;
   /** Godot's index of the surface in its mesh. */
   surfaceIndex: number;
   /** 0 for the surface's own material, then each `next_pass`, the overlay and the overlay's links. */
   pass: number;
 }
 
-// render_forward_clustered.h:713-717, render_forward_clustered.cpp:4147-4148
+// render_forward_clustered.h:713-717, render_forward_clustered.cpp:942, :1089-1185, :4147-4148
 /**
- * A draw goes to the head of its instance's list, and an insertion sort keeps the list order of a tie.
+ * The list holds each instance's draws in turn, newest first, and an insertion sort keeps a tie's order.
  * @perFrame
  */
 export function compareTransparentDraws(a: TransparentDrawKey, b: TransparentDrawKey): number {
   if (a.priority !== b.priority) return a.priority - b.priority;
   if (a.depth !== b.depth) return b.depth - a.depth;
+  if (a.instance !== b.instance) return a.instance - b.instance;
   if (a.surfaceIndex !== b.surfaceIndex) return b.surfaceIndex - a.surfaceIndex;
   return b.pass - a.pass;
 }

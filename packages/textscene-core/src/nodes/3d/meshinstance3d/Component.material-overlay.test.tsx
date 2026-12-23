@@ -16,7 +16,7 @@ import { YAWED } from './testing/yawedTransform';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { drawPassOf } from '../../../shaders/pipeline/drawPlace';
+import { drawPlaceOf } from '../../../shaders/pipeline/drawPlace';
 
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 
@@ -122,7 +122,7 @@ describe('MeshInstance3D — material_overlay', () => {
       })
     );
 
-    expect(drawPassOf(drawn[1]!)).toBeGreaterThan(drawPassOf(drawn[0]!));
+    expect(drawPlaceOf(drawn[1]!).pass).toBeGreaterThan(drawPlaceOf(drawn[0]!).pass);
   });
 
   it('leaves shadow casting to the surface it covers', async () => {

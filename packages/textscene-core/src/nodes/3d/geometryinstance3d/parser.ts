@@ -48,7 +48,8 @@ export function parseGeometryInstance3D(
 /** The shared default where the node sets neither, so most instances hold one object. */
 function parseSorting(properties: Record<string, string>): InstanceSorting {
   const fallback = GEOMETRY_INSTANCE_DEFAULTS.sorting;
-  const { sorting_offset: offset, sorting_use_aabb_center: usesAabbCenter } = properties;
+  const offset = properties.sorting_offset;
+  const usesAabbCenter = properties.sorting_use_aabb_center;
   if (offset === undefined && usesAabbCenter === undefined) return fallback;
   return {
     offset: parseOptionalFloat(offset) ?? fallback.offset,

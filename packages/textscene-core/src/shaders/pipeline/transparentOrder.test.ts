@@ -125,10 +125,26 @@ describe("Godot's alpha order", () => {
     expect(sorted([surfaceDraw, linkDraw])).toEqual([linkDraw, surfaceDraw]);
   });
 
+  it('keeps the draws of each of two instances at one depth together', () => {
+    const [first, second] = [instanceAt(-5), instanceAt(-5)];
+    const [firstSurface, firstLink] = [meshAt(-5, first), meshAt(-5, first)];
+    const [secondSurface, secondLink] = [meshAt(-5, second), meshAt(-5, second)];
+    for (const link of [firstLink, secondLink]) setDrawPlace(link, { pass: 1 });
+    const draws = [firstSurface, secondSurface, firstLink, secondLink].map((mesh) => itemOf(mesh));
+
+    expect(sorted([...draws]).map((draw) => draw.object)).toEqual([
+      firstLink,
+      firstSurface,
+      secondLink,
+      secondSurface,
+    ]);
+  });
+
   it('draws a link of a near instance after the surface of a farther one', () => {
     const near = instanceAt(-3);
     const nearSurface = meshAt(-3, near);
     const nearLink = meshAt(-3, near);
+    setDrawPlace(nearSurface, { pass: 0 });
     setDrawPlace(nearLink, { pass: 1 });
     const farSurface = itemOf(meshAt(-8, instanceAt(-8)));
     const [surfaceDraw, linkDraw] = [itemOf(nearSurface), itemOf(nearLink)];

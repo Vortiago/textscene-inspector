@@ -1,19 +1,20 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { drawPassOf, drawSurfaceIndexOf, setDrawPlace } from './drawPlace';
+import { drawPlaceOf, setDrawPlace, surfaceIndexAt } from './drawPlace';
 
 const groupAt = (materialIndex: number): THREE.GeometryGroup => ({ start: 0, count: 3, materialIndex });
 
-describe('drawPassOf', () => {
-  it('reads the pass a draw was placed at', () => {
+describe('drawPlaceOf', () => {
+  it('reads the place a draw was given', () => {
     const link = new THREE.Mesh();
-    setDrawPlace(link, { pass: 2 });
+    const place = { pass: 2 };
+    setDrawPlace(link, place);
 
-    expect(drawPassOf(link)).toBe(2);
+    expect(drawPlaceOf(link)).toBe(place);
   });
 
   it('reads pass 0 for a draw no instance placed', () => {
-    expect(drawPassOf(new THREE.Mesh())).toBe(0);
+    expect(drawPlaceOf(new THREE.Mesh()).pass).toBe(0);
   });
 
   it('reads the place set last', () => {
@@ -21,34 +22,25 @@ describe('drawPassOf', () => {
     setDrawPlace(draw, { pass: 1 });
     setDrawPlace(draw, { pass: 3 });
 
-    expect(drawPassOf(draw)).toBe(3);
+    expect(drawPlaceOf(draw).pass).toBe(3);
   });
 });
 
-describe('drawSurfaceIndexOf', () => {
+describe('surfaceIndexAt', () => {
   it("maps a draw group to Godot's index of its surface", () => {
-    const part = new THREE.Mesh();
-    setDrawPlace(part, { pass: 0, surfaceIndices: [4, 7] });
-
-    expect(drawSurfaceIndexOf(part, groupAt(1))).toBe(7);
+    expect(surfaceIndexAt({ pass: 0, surfaceIndices: [4, 7] }, groupAt(1))).toBe(7);
   });
 
   it("keeps the group's own index where the place maps none", () => {
-    const mesh = new THREE.Mesh();
-    setDrawPlace(mesh, { pass: 0 });
-
-    expect(drawSurfaceIndexOf(mesh, groupAt(2))).toBe(2);
+    expect(surfaceIndexAt({ pass: 0 }, groupAt(2))).toBe(2);
   });
 
   it('reads surface 0 for every group of a draw no instance placed, which keeps the push order', () => {
-    expect(drawSurfaceIndexOf(new THREE.Mesh(), groupAt(3))).toBe(0);
+    expect(surfaceIndexAt(drawPlaceOf(new THREE.Mesh()), groupAt(3))).toBe(0);
   });
 
   it('maps a draw of the whole geometry as its first group', () => {
-    const glyphs = new THREE.Mesh();
-    setDrawPlace(glyphs, { pass: 0, surfaceIndices: [1] });
-
-    expect(drawSurfaceIndexOf(glyphs, null)).toBe(1);
+    expect(surfaceIndexAt({ pass: 0, surfaceIndices: [1] }, null)).toBe(1);
   });
 });
 

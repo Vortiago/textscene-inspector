@@ -8,7 +8,7 @@ import { setDrawPlace, type DrawPlace } from '../../shaders/pipeline/drawPlace';
 export const NodePoseContext = createContext<PosedLeaf | null>(null);
 NodePoseContext.displayName = 'NodePoseContext';
 
-/** An extra draw's `ref`: its place, and the node pose it releases with the draw or the site. */
+/** An extra draw's `ref`: its place, and the node pose it holds until the draw or the pose changes. */
 export function useExtraDrawRef(place: DrawPlace): (object: THREE.Object3D | null) => void | (() => void) {
   const nodePose = useContext(NodePoseContext);
   return useCallback(

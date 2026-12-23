@@ -9,6 +9,9 @@ export interface DrawPlace {
   readonly surfaceIndices?: readonly number[];
 }
 
+/** A draw no instance placed, such as a canvas item. Each group reads surface 0, so three's order stands. */
+const UNPLACED: DrawPlace = Object.freeze({ pass: 0 });
+
 /** Written only by `setDrawPlace`. A map: the sort reads it for every draw, and a read builds nothing. */
 // eslint-disable-next-line no-restricted-syntax -- `setDrawPlace` writes it, so no read builds a value and perObject does not fit.
 const places = new WeakMap<THREE.Object3D, DrawPlace>();
@@ -22,20 +25,19 @@ export function setDrawPlace(object: THREE.Object3D | null, place: DrawPlace): v
 }
 
 /**
- * The pass of a draw of `object`. A draw that no instance placed, such as a canvas item, draws at pass 0.
+ * The place of a draw of `object`, or the place of a draw no instance placed.
  * @perFrame
  */
-export function drawPassOf(object: THREE.Object3D): number {
-  return places.get(object)?.pass ?? 0;
+export function drawPlaceOf(object: THREE.Object3D): DrawPlace {
+  return places.get(object) ?? UNPLACED;
 }
 
 /**
- * Godot's surface index of a draw of `group`. Every group of a draw no instance placed reads 0.
+ * Godot's surface index of a draw of `group` at `place`.
  * @perFrame
  */
-export function drawSurfaceIndexOf(object: THREE.Object3D, group: THREE.GeometryGroup | null): number {
-  const place = places.get(object);
-  if (!place) return 0;
+export function surfaceIndexAt(place: DrawPlace, group: THREE.GeometryGroup | null): number {
+  if (place === UNPLACED) return 0;
   const index = group?.materialIndex ?? 0;
   return place.surfaceIndices?.[index] ?? index;
 }

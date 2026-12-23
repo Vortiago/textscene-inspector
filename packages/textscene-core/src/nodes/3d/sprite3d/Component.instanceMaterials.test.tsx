@@ -8,7 +8,7 @@ import { subResource } from '../../../testing/subResource';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
-import { drawPassOf } from '../../../shaders/pipeline/drawPlace';
+import { drawPlaceOf } from '../../../shaders/pipeline/drawPlace';
 import { parseSprite3D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
@@ -123,7 +123,7 @@ describe('<Sprite3D> instance materials', () => {
   it('places an alpha-pass overlay a pass past the sprite, which the alpha pass draws first', async () => {
     const [quad, overlay] = await drawnMeshes({ material_overlay: 'SubResource("Mat_alpha_overlay")' });
 
-    expect(drawPassOf(overlay!)).toBeGreaterThan(drawPassOf(quad!));
+    expect(drawPlaceOf(overlay!).pass).toBeGreaterThan(drawPlaceOf(quad!).pass);
   });
 
   it('gives the override no billboard of the sprite', async () => {

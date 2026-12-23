@@ -19,7 +19,7 @@ import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
-import { drawPassOf } from '../../../shaders/pipeline/drawPlace';
+import { drawPlaceOf, surfaceIndexAt } from '../../../shaders/pipeline/drawPlace';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -34,6 +34,11 @@ const INTERNALS = [
   subResource('StandardMaterial3D', 'Mat_blue_alpha', {
     albedo_color: 'Color(0, 0, 1, 0.5)',
     transparency: '1',
+  }),
+  subResource('StandardMaterial3D', 'Mat_yellow_alpha_linked', {
+    albedo_color: 'Color(1, 1, 0, 0.5)',
+    transparency: '1',
+    next_pass: 'SubResource("Mat_blue_alpha")',
   }),
   subResource('StandardMaterial3D', 'Mat_stencil_reader', {
     albedo_color: 'Color(0, 1, 1, 1)',
@@ -265,7 +270,7 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
       material_overlay: 'SubResource("Mat_blue_alpha")',
     });
 
-    expect(drawPassOf(overlay!)).toBeGreaterThan(drawPassOf(road!));
+    expect(drawPlaceOf(overlay!).pass).toBeGreaterThan(drawPlaceOf(road!).pass);
   });
 
   it('draws an overlay that reads the stencil, as every other leaf draws its overlay', async () => {
@@ -287,6 +292,16 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     });
 
     expect([albedoOf(road!), albedoOf(overlay!)]).toEqual([0xff0000, 0x0000ff]);
+  });
+
+  it("places a next_pass link at its surface's index, as the surface's own draw", async () => {
+    const overrides = { 'surface_material_override/1': 'SubResource("Mat_yellow_alpha_linked")' };
+    const renderer = await ReactThreeTestRenderer.create(townStack(twoPrimitiveRoadLoader(), overrides));
+    const second = roadOf(renderer).getObjectByName('road_2')!;
+    await expectAlbedosUnder(second, [0xffff00, 0x0000ff]);
+
+    const draws = second.getObjectsByProperty('isMesh', true);
+    expect(draws.map((draw) => surfaceIndexAt(drawPlaceOf(draw), null))).toEqual([1, 1]);
   });
 
   it('keeps the overlay on its own draws when the override of a road of two primitives changes', async () => {

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { parseTransform3D } from '../../utils/transform';
-import { drawPassOf } from '../../shaders/pipeline/drawPlace';
+import { drawPlaceOf } from '../../shaders/pipeline/drawPlace';
 import { decomposeForR3F } from '../nodeTransform';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
@@ -124,7 +124,7 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     const draws = await boxWith('GreenThenBlueThenYellow');
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [YELLOW]]);
-    expect(draws.map(drawPassOf)).toEqual([0, 1, 2]);
+    expect(draws.map((draw) => drawPlaceOf(draw).pass)).toEqual([0, 1, 2]);
   });
 
   it('draws material_override in place of the material of the part, with the chain of the override', async () => {
@@ -137,7 +137,7 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     const draws = await boxWith('GreenThenBlue', { materialOverlay: 'SubResource("ClearRedThenBlue")' });
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [RED], [BLUE]]);
-    expect(draws.map(drawPassOf)).toEqual([0, 1, 2, 3]);
+    expect(draws.map((draw) => drawPlaceOf(draw).pass)).toEqual([0, 1, 2, 3]);
     expect(draws[2]!.geometry).toBe(BOX);
   });
 

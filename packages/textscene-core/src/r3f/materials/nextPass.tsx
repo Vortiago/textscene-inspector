@@ -296,6 +296,7 @@ export function NextPassChain({
             geometry={geometry}
             attach={surfaceAttach(group, groups.length)}
             surfaceCount={groups.length}
+            surfaceIndices={surfaceIndices}
             draw={draw}
             onOrdinal={onOrdinal}
             primitive={primitive}

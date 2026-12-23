@@ -101,6 +101,17 @@ describe('the alpha pass', () => {
   );
 
   it(
+    'keeps the draws of each of two instances at one depth together (render_forward_clustered.cpp:942)',
+    async () => {
+      const linkedBox = 'mesh = SubResource("Box")\nsurface_material_override/0 = SubResource("Linked")';
+      const draws = await alphaDrawsOf(meshAt('First', 0, linkedBox) + meshAt('Second', 0, linkedBox));
+
+      expect(draws).toEqual(['First at 0, added', 'First at 0', 'Second at 0, added', 'Second at 0']);
+    },
+    WHOLE_FRAME_TIMEOUT
+  );
+
+  it(
     'draws a lower render_priority first, however near',
     async () => {
       const draws = await alphaDrawsOf(
