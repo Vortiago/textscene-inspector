@@ -33,14 +33,15 @@ export interface TransparentDrawKey {
   pass: number;
 }
 
-// render_forward_clustered.h:713-717, render_forward_clustered.cpp:942, :1089-1185, :4147-4148
+// render_forward_clustered.h:713-717, render_forward_clustered.cpp:942, :4147-4148, sort_array.h:298-302
 /**
- * The list holds each instance's draws in turn, newest first, and an insertion sort keeps a tie's order.
+ * The list holds each instance's draws in turn, newest first, and a sort of 16 or fewer keeps a tie's order.
  * @perFrame
  */
 export function compareTransparentDraws(a: TransparentDrawKey, b: TransparentDrawKey): number {
   if (a.priority !== b.priority) return a.priority - b.priority;
   if (a.depth !== b.depth) return b.depth - a.depth;
+  // Godot's introsort can reorder a tie past 16 draws, which the previewer does not copy.
   if (a.instance !== b.instance) return a.instance - b.instance;
   if (a.surfaceIndex !== b.surfaceIndex) return b.surfaceIndex - a.surfaceIndex;
   return b.pass - a.pass;
