@@ -126,13 +126,16 @@ const applyTheBar = ({ root, head }) => [
   'Then check these diffs yourself for each kind of defect that REVIEW.md lists under "What to report".',
 ];
 
-/** The Bash of a subagent runs any command, so only these words keep its review from a write. */
+/** The first line of the last message of a subagent that read REVIEW.md and applied it. */
+const BAR_APPLIED = 'REVIEW.md: applied';
+
+/** The Bash of a subagent runs any command, so only words, here and in its agent, keep it from a write. */
 const readsOnly = (answer) =>
   `Edit no file but ${answer}, run no command that writes, and read and write nothing on GitHub: the review reads the diff and the code alone.`;
 
 /** A copy of the message by the thread would cost its tokens, and could change a finding. */
 const saveTheAnswer = (answer) =>
-  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. Before you end, save that message, whole, in ${answer} with the Write tool.`;
+  `Start your last message with the line \`${BAR_APPLIED}\` once you have read REVIEW.md and applied it. If you cannot read it, start it with \`REVIEW.md: not read\`, and say why. Then give the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. Before you end, save that message, whole, in ${answer} with the Write tool.`;
 
 /**
  * What the subagent of one group reads: the bar and how to apply it, then the arguments of the skill.
@@ -161,15 +164,7 @@ const BAR_LEFT_OUT = /REVIEW\.md (?:wasnt|was not) followed/;
 /** A report about this file quotes that sentence, and the quote ends with it. */
 const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed[.:,]?["”'’`]/g;
 const MARKUP = /[*_`"“”'‘’]/g;
-/** The skill's line in a subagent, which the subagent cites before it applies the bar itself. */
-const SKILL_STARTED_ELSEWHERE =
-  /REVIEW\.md\s+(?:wasnt|was\s+not)\s+followed:\s+this\s+session\s+didnt\s+start\s+in\s+this\s+repository/g;
-
-const plainWords = (words) => words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, '');
-const isBarLeftOut = (words) => BAR_LEFT_OUT.test(plainWords(words));
-/** A subagent cites the skill's line and applies the bar itself. A CLI session that writes it has no bar. */
-const isBarLeftOutBySubagent = (words) =>
-  BAR_LEFT_OUT.test(plainWords(words).replace(SKILL_STARTED_ELSEWHERE, ''));
+const isBarLeftOut = (words) => BAR_LEFT_OUT.test(words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, ''));
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
 
@@ -229,21 +224,20 @@ export function parseReviewAnswer(text) {
   if (denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command))) {
     throw new Error(`${BAR_NOT_FOLLOWED}: ${result}`);
   }
-  return findingsOfReport(result, isBarLeftOut);
+  if (isBarLeftOut(splitReport(result).words)) throw new Error(`${BAR_NOT_FOLLOWED}: ${result}`);
+  return findingsOfReport(result);
 }
 
 const BAR_NOT_FOLLOWED = 'the review did not follow REVIEW.md';
 
 /**
- * The findings of the words that a review ends with. A review that left out its bar or its list throws.
+ * The findings of the words that a review ends with. A review that left out its list throws.
  *
  * @param {string} report - the last message of a session or of a subagent.
- * @param {(words: string) => boolean} isLeftOut - whether the words around the list say the bar was left out.
  * @returns {import('./reviewLog.mjs').ReportedFinding[]}
  */
-function findingsOfReport(report, isLeftOut) {
+function findingsOfReport(report) {
   const { list, words } = splitReport(report);
-  if (isLeftOut(words)) throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
   if (!list) throw new Error(`the review ended with no list of findings: ${report}`);
   if (listsAFinding(words)) {
     throw new Error(`expected every finding in the last list, found others before it: ${report}`);
@@ -251,8 +245,16 @@ function findingsOfReport(report, isLeftOut) {
   return findingsOf(list);
 }
 
-/** @param {string} report - the last message of a subagent, saved in its answer file. */
-export const parseSubagentReview = (report) => findingsOfReport(report, isBarLeftOutBySubagent);
+/**
+ * A subagent cites the line of its skill, which applied no bar, so its own first line says whether it did.
+ *
+ * @param {string} report - the last message of a subagent, saved in its answer file.
+ */
+export function parseSubagentReview(report) {
+  const [firstLine] = report.trimStart().split('\n');
+  if (firstLine.replace(MARKUP, '').trim() !== BAR_APPLIED) throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
+  return findingsOfReport(report);
+}
 
 /** A list that does not read is in no log, so its error holds the words of the review. */
 function findingsOf(list) {

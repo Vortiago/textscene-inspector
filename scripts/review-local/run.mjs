@@ -147,8 +147,10 @@ if (values.answers) {
   console.log(
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
-  if (open.length === 0) removeRound(branch);
-  else {
+  if (open.length === 0) {
+    removeRound(branch);
+    console.log('No file waits for a review, so no session or subagent is needed.');
+  } else {
     fetchReviewBar();
     if (values.prompts) writePrompts(branch, code, groups);
     else await reviewInSessions(branch, code, groups);

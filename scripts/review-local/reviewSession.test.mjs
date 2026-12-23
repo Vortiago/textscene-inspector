@@ -137,9 +137,9 @@ describe('subagentPrompt', () => {
     expect(prompt).toContain('save that message, whole, in /round/1.answer.md with the Write tool');
   });
 
-  it('asks for the words that the parse reads when the bar is missing', () => {
-    expect(() => parseSubagentReview(`REVIEW.md wasn't followed: it is not in the clone.\n\n[]`)).toThrow();
-    expect(prompt).toContain("write that REVIEW.md wasn't followed");
+  it('asks for the first line that the parse reads, and for its other line when REVIEW.md does not read', () => {
+    expect(prompt).toContain('Start your last message with the line `REVIEW.md: applied`');
+    expect(prompt).toContain('start it with `REVIEW.md: not read`');
   });
 });
 
@@ -193,34 +193,36 @@ describe('reviewPrompt', () => {
 describe('parseSubagentReview', () => {
   const reported = { file: 'a/one.ts', line: 7, summary: 'It counts twice.', severity: 'important' };
   const report = (words, findings) => `${words}\n\n\`\`\`json\n${JSON.stringify(findings)}\n\`\`\``;
+  const applied = (words) => `REVIEW.md: applied\n\n${words}`;
 
-  it('gives the findings of the words that a subagent ends with', () => {
-    expect(parseSubagentReview(report('I read both files.', [reported]))).toEqual([
+  it('gives the findings of a report that starts with the line of an applied bar', () => {
+    expect(parseSubagentReview(report(applied('I read both files.'), [reported]))).toEqual([
       { path: 'a/one.ts', line: 7, severity: 'important', summary: 'It counts twice.', scenario: undefined },
     ]);
   });
 
-  it('throws on a review that left out its bar', () => {
-    const words = "REVIEW.md wasn't followed: it is not in the clone.";
-    expect(() => parseSubagentReview(report(words, []))).toThrow('did not follow REVIEW.md');
+  it('reads that line in markup too (edge case)', () => {
+    expect(parseSubagentReview(report('**`REVIEW.md: applied`**', []))).toEqual([]);
+  });
+
+  it('reads a report that cites the line of the skill, which did not apply the bar', () => {
+    const words = "The skill said: REVIEW.md wasn't followed: this session didn't start in this repository.";
+    expect(parseSubagentReview(report(applied(words), []))).toEqual([]);
   });
 
   it.each([
-    `"REVIEW.md wasn't followed: this session didn't start in this repository. Start a session there to follow a REVIEW.md on its default branch."`,
-    `> REVIEW.md wasn’t followed: this session didn’t start in this repository.`,
-    `REVIEW.md wasn't followed: this session didn't start\nin this repository.`,
-  ])('reads a report that cites the line of a skill that started outside the repository, as %s', (line) => {
-    expect(parseSubagentReview(`The skill said:\n${line}\nSo I applied REVIEW.md myself.\n\n[]`)).toEqual([]);
-  });
-
-  it('refuses a report that quotes its own missing bar, with its reason', () => {
-    expect(() => parseSubagentReview(`"REVIEW.md wasn't followed: git show failed."\n\n[]`)).toThrow(
-      'the review did not follow REVIEW.md'
-    );
+    [
+      'says it could not read REVIEW.md',
+      "REVIEW.md: not read, since git show failed.\n\nREVIEW.md wasn't followed.",
+    ],
+    ['leaves out the line', 'I read both files.'],
+    ['puts the line after its words', `I read both files.\n${applied('')}`],
+  ])('throws on a report that %s', (_, words) => {
+    expect(() => parseSubagentReview(report(words, []))).toThrow('the review did not follow REVIEW.md');
   });
 
   it('throws on an answer with no list, such as a summary of the review', () => {
-    expect(() => parseSubagentReview('The review found two faults.')).toThrow(
+    expect(() => parseSubagentReview(applied('The review found two faults.'))).toThrow(
       'the review ended with no list of findings'
     );
   });
