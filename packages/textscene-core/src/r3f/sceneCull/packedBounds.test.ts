@@ -12,7 +12,9 @@ import { positionalShadowUserData } from '../../shaders/shadows/positional/decla
 import { fitScenePositionalShadows } from '../../shaders/shadows/positional/fitScenePositionalShadows.js';
 import { PositionalUpdates } from '../../shaders/shadows/positional/positionalUpdates.js';
 import { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
+import { uncullEveryObject } from '../firstLoad/unculledFrame.js';
 import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting.js';
+import { castsFrom, castsSunShadowFrom, drawsColour } from '../testing/threePasses.js';
 import { CulledInstance } from '../visibilityRange/culledInstance.js';
 import { livePlacement, UNPLACED } from '../visibilityRange/placements.js';
 import { PackedBounds } from './packedBounds.js';
@@ -43,7 +45,7 @@ function sceneWithBox() {
       packed.cull(frustum);
       const list = lists.get(scene, 0);
       list.init();
-      const visible = mesh.intersectsFrustum(frustum);
+      const visible = !mesh.frustumCulled || mesh.intersectsFrustum(frustum);
       list.finish();
       check?.();
       return visible;
@@ -299,11 +301,29 @@ describe('PackedBounds', () => {
     expect(render()).toBe(true);
   });
 
+  it('keeps an unindexed mesh out of both views during the unculled opening frame', () => {
+    const { scene, mesh, instance, camera, render } = sceneWithBox();
+    const other = camera.clone();
+    const restore = uncullEveryObject(scene);
+    const draws = () => [drawsColour(mesh), castsFrom(mesh), castsSunShadowFrom(mesh)];
+    instance.customAabb = { position: { x: 0.1, y: 0, z: 0 }, size: { x: 0, y: 0, z: 0 } };
+    try {
+      for (const view of [camera, other]) {
+        expect(render(() => expect(draws()).toEqual([false, false, false]), view)).toBe(true);
+      }
+      instance.extraCullMargin = 0.5;
+      expect(render(() => expect(draws()).toEqual([true, true, true]))).toBe(true);
+    } finally {
+      restore();
+    }
+    expect(render()).toBe(true);
+  });
+
   it('retains a SHADOWS_ONLY caster box for the current view without drawing colour', () => {
     const { mesh, instance, render } = sceneWithBox();
     expect(render()).toBe(true);
     applyShadowCasting(mesh, rangedShadowCastingEffects(ShadowCastingSetting.SHADOWS_ONLY, instance));
-    expect(render(() => expect(measuredCasterBox(mesh)).not.toBeNull())).toBe(false);
+    expect(render(() => expect(measuredCasterBox(mesh)).toBe(instance.bounds.world))).toBe(false);
     expect(measuredCasterBox(mesh)).toBeNull();
   });
 
@@ -342,7 +362,7 @@ describe('PackedBounds', () => {
     cameraFrustum(light, shadow);
     const draw = (changed: boolean) =>
       render(() => {
-        expect(measuredCasterBox(mesh)).not.toBeNull();
+        expect(measuredCasterBox(mesh)).toBeInstanceOf(THREE.Box3);
         changes.update(scene, volume);
         expect(changes.touches(volume, 1)).toBe(changed);
       });

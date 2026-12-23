@@ -77,16 +77,16 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
   const hooks: SurfaceDrawHooks = {
     /** @perFrame */
     intersectsFrustum(this: THREE.Object3D, frustum) {
-      const { bounds } = instance;
       if (ProjectedObjects.isCollectingView) {
         if (!drawsColour(rule, instance)) return false;
+        const { bounds } = instance;
         if (
           bounds?.view === ProjectedObjects.viewId &&
           bounds.isInView !== undefined &&
           frustum instanceof THREE.Frustum
         )
           return bounds.isInView;
-      } else if (bounds?.hasSurface === false && bounds.currentWorldBox) return false;
+      } else if (isUnindexed(instance)) return false;
       return frustum.intersectsObject(this);
     },
     /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
@@ -116,7 +116,10 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       if (!material) return;
       rule.shadowSide(depthMaterial, material);
       // three gives only a DirectionalLight's shadow an orthographic camera.
-      if (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera) {
+      if (
+        isUnindexed(instance) ||
+        (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
+      ) {
         skipDraw(geometry);
         return;
       }
@@ -165,8 +168,13 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   };
 }
 
+// The opening frame bypasses frustum tests to compile programs, so the draw hooks check this too.
+function isUnindexed({ bounds }: DrawnInstance): boolean {
+  return bounds?.hasSurface === false && bounds.currentWorldBox !== null;
+}
+
 function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
-  return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+  return rule.drawsColour && instance.isVisible && !instance.isOccluded && !isUnindexed(instance);
 }
 
 /** @perFrame */

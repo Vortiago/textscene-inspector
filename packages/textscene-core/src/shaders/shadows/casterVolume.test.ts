@@ -34,9 +34,14 @@ describe('setCasterBounds', () => {
   it('drops the previous view measurement when the instance bounds are invalidated', () => {
     const mesh = surface(4);
     const instance = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(5, 1, 1));
-    const bounds: { currentWorldBox: THREE.Box3 | null } = { currentWorldBox: instance };
+    const bounds: { currentWorldBox: THREE.Box3 | null; hasSurface: boolean } = {
+      currentWorldBox: instance,
+      hasSurface: true,
+    };
     setCasterBounds(mesh.onBeforeShadow, { bounds, worldBox: (out) => out.copy(instance) });
     expect(measuredCasterBox(mesh)).toBe(instance);
+    bounds.hasSurface = false;
+    expect(measuredCasterBox(mesh)).toBe(false);
     bounds.currentWorldBox = null;
     expect(measuredCasterBox(mesh)).toBeNull();
     expect(volume().intersectsObject(mesh)).toBe(true);
