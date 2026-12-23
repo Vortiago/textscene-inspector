@@ -312,6 +312,8 @@ export const CONTROL_WIDGET_SCENES = [
   { name: 'color-picker-shapes-colour', file: 'unit-color-picker-shapes-colour.tscn', mode: '2d' },
   // The one variable is an ancestor Theme that sets the font colours of Label, Button and LineEdit.
   { name: 'color-picker-theme', file: 'unit-color-picker-theme.tscn', mode: '2d' },
+  // The one variable: a Node2D, not a Control, is the parent of the ColorPickers of unit-color-picker.
+  { name: 'color-picker-under-node2d', file: 'unit-color-picker-under-node2d.tscn' },
   // The one variable is a FlatMenuButton box that the shape, mode and menu buttons draw and size by.
   { name: 'color-picker-flat-menu-button', file: 'unit-color-picker-flat-menu-button.tscn', mode: '2d' },
   // The one variable is a TabContainer tab_selected box that the pressed mode button reads.
