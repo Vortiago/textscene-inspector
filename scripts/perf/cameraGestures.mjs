@@ -2,7 +2,7 @@
 
 import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
-/** Pixels: a drift of 180 s at 120 frames a second stays under a third of a pixel. */
+/** Pixels of the pointer: it travels under a third of one in 180 s at 120 frames a second. */
 const POINTER_DRIFT_STEP = 1 / 65536;
 /** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
 const ZOOM_DRIFT_STEP = 1 / 4_194_304;

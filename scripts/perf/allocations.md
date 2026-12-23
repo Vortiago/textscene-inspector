@@ -24,7 +24,7 @@ The heap sample includes the input events. The opening hash checks the initial v
 The report records the gesture name, target, step and inputs so `perf:compare` can reject a
 different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
 `freelook-3d` holds opposite flight keys, so the view turns in place at any frame rate. Its sample
-holds the mouse look, not the allocations of a flight.
+holds the mouse look and a flight that stands still, not what a moving flight allocates.
 
 To measure a view whose shaders and particle emitters step, add `--play-shaders`. The recorder turns
 Display > Play shaders on after the opening capture, so `TIME` moves through the warmup and the sample.
