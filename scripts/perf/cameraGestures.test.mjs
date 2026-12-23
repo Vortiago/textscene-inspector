@@ -37,12 +37,11 @@ async function gestureEvents(name, stepCount) {
   }
 }
 
-/** How far each step turns the wheel, or moves the pointer: a drag reads the change of clientX. */
+/** How far each step turns the wheel and moves the pointer: a drag reads the change of clientX. */
 function stepMoves(events) {
   const wheelTurns = events.filter(({ type }) => type === 'wheel').map(({ deltaY }) => deltaY);
-  if (wheelTurns.length > 0) return wheelTurns;
-  const positions = events.map(({ clientX }) => clientX).filter((x) => x !== undefined);
-  return positions.slice(1).map((x, index) => x - positions[index]);
+  const positions = events.filter(({ type }) => type.startsWith('pointer')).map(({ clientX }) => clientX);
+  return [...wheelTurns, ...positions.slice(1).map((x, index) => x - positions[index])];
 }
 
 describe('startCameraGesture', () => {
@@ -68,12 +67,16 @@ describe('startCameraGesture', () => {
     expect([[-1], [1]]).toContainEqual([...directions]);
   });
 
-  it('presses the right button, then S and W, and releases none, so the opposite flights cancel', async () => {
-    const presses = (await gestureEvents('freelook-3d', 4)).filter(({ type }) => type !== 'pointermove');
-    expect(presses.map(({ type, button, code }) => [type, code ?? button])).toEqual([
-      ['pointerdown', 2],
-      ['keydown', 'KeyS'],
-      ['keydown', 'KeyW'],
+  it('presses the right button, then holds S and W down, so the opposite flights cancel', async () => {
+    const presses = (await gestureEvents('freelook-3d', 2)).filter(({ type }) => type !== 'pointermove');
+    expect(presses.map(({ type, button, code, repeat }) => [type, code ?? button, repeat])).toEqual([
+      ['pointerdown', 2, undefined],
+      ['keydown', 'KeyS', false],
+      ['keydown', 'KeyW', false],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
+      ['keydown', 'KeyS', true],
+      ['keydown', 'KeyW', true],
     ]);
   });
 

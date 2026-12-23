@@ -4,7 +4,7 @@ import { CANVAS_2D_TESTIDS } from '../visual/previewServer.mjs';
 
 /** Pixels of the pointer: it travels under a third of one in 180 s at 120 frames a second. */
 const POINTER_DRIFT_STEP = 1 / 65536;
-/** Wheel notches: a drift of 180 s at 120 frames a second moves a view's edge under a third of a pixel. */
+/** Wheel notches: 180 s at 120 frames a second zooms by 0.04 %, under a third of a pixel at a 2D edge. */
 const ZOOM_DRIFT_STEP = 1 / 4_194_304;
 
 /** The pan of the light-edge guard (panLightEdge2DScenario.mjs): 12 steps of 6 px out, then 12 back. */
@@ -81,14 +81,18 @@ function driveEachFrame({ gesture, selector, stage }) {
       })
     );
   };
-  const pressKey = (code) => window.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+  const pressKeys = (repeat) => {
+    for (const code of gesture.heldKeys ?? [])
+      window.dispatchEvent(new KeyboardEvent('keydown', { code, repeat, bubbles: true }));
+  };
   if (gesture.button !== undefined) pointer('pointerdown', 0);
   // After the button: freelook hears no flight key until the right button holds it on.
-  gesture.heldKeys?.forEach(pressKey);
+  pressKeys(false);
   let frame = 0;
   const step = () => {
     frame += 1;
-    const isBack = gesture.stepsEachWay && Math.floor((frame - 1) / gesture.stepsEachWay) % 2 === 1;
+    const isBack =
+      gesture.stepsEachWay !== undefined && Math.floor((frame - 1) / gesture.stepsEachWay) % 2 === 1;
     const offset = isBack ? gesture.step : -gesture.step;
     if (gesture.moves) pointer('pointermove', offset);
     if (gesture.wheels) {
@@ -96,6 +100,8 @@ function driveEachFrame({ gesture, selector, stage }) {
         new WheelEvent('wheel', { ...mouse, clientX: x, deltaY: 100 * offset, cancelable: true })
       );
     }
+    // Freelook drops its keys when the window loses focus, and a held key's repeats bring them back.
+    pressKeys(true);
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
