@@ -263,3 +263,73 @@ layout_mode = 2
     expect(rectOf('Flow/After')).toEqual({ x: 74, y: 0, w: 64, h: 36 });
   });
 });
+
+// `tab_container.cpp:381`
+describe('a TabContainer that is hidden, which shows its own page once the scene has loaded', () => {
+  const PAGE = 'custom_minimum_size = Vector2(200, 100)\nlayout_mode = 2';
+
+  it.each(['', 'visible = false\n'])(
+    'counts that page for an outer one that reads its hidden tabs (%j)',
+    (visible) => {
+      const rectOf = solvedRects(`[node name="Row" type="HBoxContainer"]
+offset_right = 400.0
+offset_bottom = 60.0
+
+[node name="Tabs" type="TabContainer" parent="."]
+layout_mode = 2
+use_hidden_tabs_for_min_size = true
+
+[node name="A" type="Control" parent="Tabs"]
+layout_mode = 2
+
+[node name="B" type="TabContainer" parent="Tabs"]
+${visible}layout_mode = 2
+
+[node name="Page" type="Control" parent="Tabs/B"]
+${PAGE}
+`);
+      expect(rectOf('Row/Tabs')).toEqual({ x: 0, y: 0, w: 200, h: 162 });
+      expect(rectOf('Row/Tabs/B')).toEqual({ x: 0, y: 0, w: 200, h: 131 });
+    }
+  );
+
+  it('counts that page through a Container on the hidden tab', () => {
+    const rectOf = solvedRects(`[node name="Row" type="HBoxContainer"]
+offset_right = 400.0
+offset_bottom = 60.0
+
+[node name="Tabs" type="TabContainer" parent="."]
+layout_mode = 2
+use_hidden_tabs_for_min_size = true
+
+[node name="A" type="Control" parent="Tabs"]
+layout_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="Tabs"]
+visible = false
+layout_mode = 2
+
+[node name="B" type="TabContainer" parent="Tabs/Box"]
+layout_mode = 2
+
+[node name="Page" type="Control" parent="Tabs/Box/B"]
+${PAGE}
+`);
+    expect(rectOf('Row/Tabs')).toEqual({ x: 0, y: 0, w: 200, h: 162 });
+  });
+
+  it('counts no page in a Container that skips it', () => {
+    const rectOf = solvedRects(`[node name="Row" type="HBoxContainer"]
+offset_right = 400.0
+offset_bottom = 60.0
+
+[node name="B" type="TabContainer" parent="."]
+visible = false
+layout_mode = 2
+
+[node name="Page" type="Control" parent="B"]
+${PAGE}
+`);
+    expect(rectOf('Row/B')).toMatchObject({ h: 31 });
+  });
+});

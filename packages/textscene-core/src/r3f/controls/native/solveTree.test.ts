@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { nativeTheme } from './nativeTheme';
 import { defineShare } from './solveHandoff';
-import { isVisibleInTree, painterView, withChildren } from './solveTree';
+import { askedWhileHidden, isVisibleInTree, painterView, withChildren } from './solveTree';
 import type { SolveNode } from './solveTree';
 import { controlNode, solveNode } from './testing/solveNode';
 
@@ -115,5 +115,29 @@ describe('withChildren', () => {
     const theme = nativeTheme(1);
     expect(share(withChildren(n, [child]), theme)).toBe(share(n, theme));
     expect(calls).toBe(1);
+  });
+});
+
+describe('askedWhileHidden', () => {
+  it('marks the node and each node below it', () => {
+    const n = { ...nodeWith({ visible: false }), children: [nodeWith({ text: 'child' })] };
+    const asked = askedWhileHidden(n);
+    expect([asked, ...asked.children]).toMatchObject([
+      { isAskedWhileHidden: true },
+      { isAskedWhileHidden: true },
+    ]);
+    expect(n).not.toHaveProperty('isAskedWhileHidden');
+  });
+
+  it('gives one object for one node', () => {
+    const n = nodeWith({ visible: false });
+    expect(askedWhileHidden(n)).toBe(askedWhileHidden(n));
+  });
+
+  it('keeps the shares of the node', () => {
+    const share = defineShare(() => ({}));
+    const n = nodeWith({ visible: false });
+    const theme = nativeTheme(1);
+    expect(share(askedWhileHidden(n), theme)).toBe(share(n, theme));
   });
 });

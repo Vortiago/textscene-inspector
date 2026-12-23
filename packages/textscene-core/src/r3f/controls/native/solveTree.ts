@@ -83,6 +83,8 @@ export interface SolveNode {
   parentVisibleInTree: boolean;
   /** Set by `outOfTree`: the node waits to enter the tree, with no size yet and only the project's theme. */
   isOutOfTree?: true;
+  /** Set by `askedWhileHidden`: an ancestor measures the hidden node once the load has shown its pages. */
+  isAskedWhileHidden?: true;
   /** Where the Control's modulate, `z_final`, material and sampler come from in the walk's tree. */
   inheritance: CanvasInheritance;
   /**
@@ -208,12 +210,20 @@ export function isSceneChild(parent: SolveNode, child: SolveNode): boolean {
 }
 
 /** What a share may read of a `SolveNode`: the fields that its copies in one solve do not change. */
-export type ShareNode = Omit<SolveNode, 'children' | 'parentVisibleInTree' | 'isOutOfTree'>;
+export type ShareNode = Omit<
+  SolveNode,
+  'children' | 'parentVisibleInTree' | 'isOutOfTree' | 'isAskedWhileHidden'
+>;
 
 /** @canonical `n` with other children, and with the shares of `n` */
 export function withChildren(n: SolveNode, children: readonly SolveNode[]): SolveNode {
   return withSharesOf(n, { ...n, children });
 }
+
+/** @canonical A hidden Control as an ancestor that counts it measures it, with each Control below it */
+export const askedWhileHidden = perObject((n: SolveNode): SolveNode =>
+  withSharesOf(n, { ...n, children: n.children.map(askedWhileHidden), isAskedWhileHidden: true })
+);
 
 /**
  * `n` as a walk over `get_child(i)` sees it: `children` without promoted Controls.
