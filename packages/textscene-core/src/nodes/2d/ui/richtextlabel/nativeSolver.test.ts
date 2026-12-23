@@ -831,19 +831,26 @@ describe('styledTextRuns', () => {
       expect(runs).toEqual([]); // width resolves to 0, with no height and no region: unsizable.
     });
 
-    it('an image run never carries bold/italic/underline, and its top-level color mirrors the parsed [img] color=', () => {
-      const runs = styledTextRuns(
+    it('takes no bold and no italic, and keeps its own color= apart from the colour of the text around it', () => {
+      const [run] = styledTextRuns(
         node({}),
-        parsedProps({ text: '[img=10x10 color=#ff0000]a.png[/img]', bbcodeEnabled: true }),
+        parsedProps({ text: '[b][i][img=10x10 color=#ff0000]a.png[/img][/i][/b]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
       );
-      expect(runs[0]).toMatchObject({
-        bold: false,
-        italic: false,
-        underline: false,
-        color: { r: 1, g: 0, b: 0, a: 1 },
-      });
+      expect(run).toMatchObject({ bold: false, italic: false, underline: false, color: WHITE });
+      expect(run!.image!.spec.color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    });
+
+    // rich_text_label.cpp:1218,1233-1237
+    it('takes the underline and the colour of the tags around it', () => {
+      const [run] = styledTextRuns(
+        node({}),
+        parsedProps({ text: '[u][color=#ff0000][img=10x10]a.png[/img][/color][/u]', bbcodeEnabled: true }),
+        WHITE,
+        NORMAL
+      );
+      expect(run).toMatchObject({ underline: true, color: { r: 1, g: 0, b: 0, a: 1 } });
     });
 
     it('an image run alongside plain text keeps both, in source order', () => {
@@ -1019,7 +1026,7 @@ describe('styledTextRuns [hr]', () => {
   it('is 90 percent of the box wide and 2px tall, centred, in the default colour (`:5955-5983`)', () => {
     const rule = ruleOf('[hr]', 200, { r: 0.5, g: 0.25, b: 0.125, a: 1 });
     expect(rule.image!.sizePx).toEqual({ x: 180, y: 2 });
-    expect(rule.color).toEqual({ r: 0.5, g: 0.25, b: 0.125, a: 1 });
+    expect(rule.image!.spec.color).toEqual({ r: 0.5, g: 0.25, b: 0.125, a: 1 });
     expect(rule.alignment).toBe(1);
   });
 
@@ -1034,8 +1041,8 @@ describe('styledTextRuns [hr]', () => {
   });
 
   it('reads color, falling back to the default colour for an invalid one (`:5967-5971`)', () => {
-    expect(ruleOf('[hr color=#ff0000]').color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
-    expect(ruleOf('[hr color=nope]').color).toEqual(WHITE);
+    expect(ruleOf('[hr color=#ff0000]').image!.spec.color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    expect(ruleOf('[hr color=nope]').image!.spec.color).toEqual(WHITE);
   });
 
   it('takes the alignment of its own paragraph, whatever surrounds it', () => {

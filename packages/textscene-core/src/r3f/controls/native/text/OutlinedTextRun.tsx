@@ -55,8 +55,6 @@ export function OutlineRingRun({ sizePx, ...run }: OutlineRingRunProps) {
 export type OutlinedTextRunProps = RunLookProps & {
   /** Already tinted. */
   outline: TextOutlineTheme;
-  /** Draws the fill at the order it has over a ring, for a Control that draws between the two. */
-  isFillRaised?: boolean;
 };
 
 /** `layout` as `shaped_text_draw_outline` draws it: each line's `outlineGlyphs` where it has them. */
@@ -96,14 +94,8 @@ export function aboveOutlinedRunRenderOrder(renderOrder: number): number {
   return textLayerRenderOrder(renderOrder, OUTLINED_RUN_LAYERS, OUTLINED_RUN_LAYERS + 1);
 }
 
-export function OutlinedTextRun({
-  layout,
-  outline,
-  isFillRaised,
-  renderOrder = 0,
-  ...run
-}: OutlinedTextRunProps) {
-  const layerCount = isFillRaised || hasOutlineRing(outline) ? OUTLINED_RUN_LAYERS : 1;
+export function OutlinedTextRun({ layout, outline, renderOrder = 0, ...run }: OutlinedTextRunProps) {
+  const layerCount = hasOutlineRing(outline) ? OUTLINED_RUN_LAYERS : 1;
   return (
     <>
       <TextOutlineRing

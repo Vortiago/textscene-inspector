@@ -66,7 +66,8 @@ above the control is never drawn (`:965,973,978-981`), whether or not the contro
 Line height and wrapping follow. `[outline_size=N]` and `[outline_color=C]` draw a ring under the glyphs, and a negative
 size draws none (`:6367-6371`, `:1198-1202`). The theme's `outline_size` and `font_outline_color` are the defaults the tags
 override. The ring takes the alpha of the run's colour (`:1457`).
-A list marker takes the size and outline of its item (`_add_list_prefixes`, `:342-358`, `:1020-1021`).
+A list marker takes the size and outline of its item (`_add_list_prefixes`, `:342-358`, `:1020-1021`). Its ring keeps
+the whole alpha of the outline colour (`:1028,1036`).
 The golden `rich-text-label-font-size-outline` shows each tag.
 
 `visible_characters` and `visible_ratio` derive each other in file order, in single precision
@@ -93,6 +94,12 @@ phantom points that `gvar` moves in a font without `HVAR`. The pair kerning foll
 with its deltas at the instance. A `FontVariation` over another takes its own axis values alone (`font.cpp:3120-3131`).
 The ascent, the descent and the underline stay those of the default instance, as Godot reads them before it
 sets the axes (`text_server_adv.cpp:1515-1518`, `:1948`).
+
+Each wrapped line draws whole before the next one, in the steps of `_draw_line` (`rich_text_label.cpp:968,1071`).
+The outlines come first, then the images and the rules, then the glyphs of each run. An underline draws after the
+last glyph over it, and over each image or rule inside its `[u]` (`:1241-1258,1567-1572`). A list marker draws before
+its line (`:1018-1040`). So where a negative `line_separation` pulls a line up, its outlines and images cover the line
+above it. Every line stays under the scroll bar and the children.
 
 `[u]` draws at the largest underline position and thickness of the fonts a paragraph shapes in. These are each
 span's font and each fallback tried up to the one that draws a glyph (`text_server_adv.cpp:7174-7175`, `:7189-7190`). FreeType
@@ -159,5 +166,7 @@ string against `true`, so an absent property or any other value silently resolve
 
 - **Approximated** Only a subset of BBCode tags is styled, and a tag outside it renders as
   plain text.
+- **Not drawn** The text shadow of `font_shadow_color`, `shadow_offset_x`, `shadow_offset_y` and
+  `shadow_outline_size` (`rich_text_label.cpp:1449-1455,1477-1480`).
 - **Approximated** A base drawn with marks shows or hides whole under the glyph budget, where Godot reveals each mark glyph apart.
 - **Not drawn** The loading bar's right-to-left fill (:2580-2588), since the loading bar is not drawn.

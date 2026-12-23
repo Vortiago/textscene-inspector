@@ -27,6 +27,7 @@ import { richTextLabelMinimumSize } from './nativeSolver';
 import { RichTextLabel } from './Component';
 import { countTintSplit, splitTints } from '../../../../r3f/controls/native/testing/tintSplit';
 import { wholeKeySlot } from '../../../../r3f/canvasItemState';
+import { compareKeys, nearestGroupOrder, paintKey } from '../../../../r3f/testing/paintOrder';
 import {
   controlNode,
   solveNode as emptySolveNode,
@@ -35,6 +36,7 @@ import {
 import {
   bundledRunOf,
   bundledRuns,
+  inkedGlyphCount,
   onlyBundledRun,
   runGlyphs,
 } from '../../../../r3f/controls/native/testing/bundledRunStub';
@@ -72,14 +74,39 @@ function expectedLinear(r: number, g: number, b: number): THREE.Color {
 /** The node's own slot at `renderOrder` 5: its vertical bar draws in it, over the text. */
 const NODE_SLOT = wholeKeySlot(5);
 
-/** The bar's track and grabber meshes: inside the node's slot, above its text, the grabber over the track. */
+/** The bar's track and grabber meshes, each at a canvas key of its own in the node's slot. */
 function barMeshesOf(meshes: THREE.Mesh[]): { tracks: THREE.Mesh[]; grabbers: THREE.Mesh[] } {
-  const inSlot = meshes.filter((m) => 5 < m.renderOrder && m.renderOrder < 6);
-  const orders = [...new Set(inSlot.map((m) => m.renderOrder))].sort((a, b) => a - b);
+  const inSlot = meshes.filter((m) => 5 < nearestGroupOrder(m) && nearestGroupOrder(m) < 6);
+  const keys = [...new Set(inSlot.map(nearestGroupOrder))].sort((a, b) => a - b);
   return {
-    tracks: inSlot.filter((m) => m.renderOrder === orders[0]),
-    grabbers: inSlot.filter((m) => orders.length > 1 && m.renderOrder === orders.at(-1)),
+    tracks: inSlot.filter((m) => nearestGroupOrder(m) === keys[0]),
+    grabbers: inSlot.filter((m) => keys.length > 1 && nearestGroupOrder(m) === keys.at(-1)),
   };
+}
+
+/** What a mesh draws: its glyphs, `outline` and its glyphs, `image`, or `quad` for a line or a box. */
+function drawNameOf(mesh: THREE.Mesh): string {
+  const run = bundledRunOf(mesh);
+  if (!run) return (mesh.material as THREE.MeshBasicMaterial).map ? 'image' : 'quad';
+  const text = runGlyphs(run)
+    .map((glyph) => glyph.char)
+    .join('')
+    .replace(/[\s\u200B]+$/, '');
+  return run.strokeWidthPx ? `outline ${text}` : text;
+}
+
+/** Whether a mesh draws ink. The end of a paragraph after a tag is a run of its own, with none. */
+function drawsInk(mesh: THREE.Mesh): boolean {
+  const run = bundledRunOf(mesh);
+  return !run || inkedGlyphCount(run) > 0;
+}
+
+/** The draws under the scene in the order three paints them, mount order on a tie. */
+function drawsOf(renderer: Awaited<ReturnType<typeof render>>): string[] {
+  return meshesOf(renderer)
+    .filter(drawsInk)
+    .sort((a, b) => compareKeys(paintKey(a), paintKey(b)))
+    .map(drawNameOf);
 }
 
 async function render(
@@ -134,11 +161,15 @@ describe('<RichTextLabel> (isolated painter contract)', () => {
     expect(meshesOf(list)).toHaveLength(meshesOf(plain).length + 2);
   });
 
-  it('forwards renderOrder to every mesh, not just the first', async () => {
-    const renderer = await render({ text: 'plain [b]bold[/b] [i]italic[/i]', bbcodeEnabled: true });
-    const meshes = meshesOf(renderer);
-    expect(meshes.length).toBeGreaterThanOrEqual(3);
-    for (const mesh of meshes) expect(mesh.renderOrder).toBe(5);
+  it("draws every line of a long label in the label's own slot, each piece at an order of its own", async () => {
+    const LINE_COUNT = 300;
+    const text = Array.from({ length: LINE_COUNT }, (_, i) => `[u]a[/u][b]${i}[/b]`).join('\n');
+    const renderer = await render({ text, bbcodeEnabled: true }, { x: 0, y: 0, w: 300, h: 10_000 });
+    const orders = meshesOf(renderer).map((mesh) => mesh.renderOrder);
+    expect(orders.length).toBeGreaterThanOrEqual(LINE_COUNT * 3);
+    expect(new Set(orders).size).toBe(orders.length);
+    expect(Math.min(...orders)).toBeGreaterThan(5);
+    expect(Math.max(...orders)).toBeLessThan(6);
   });
 
   it("draws a plain run and a [b] run, Godot's FreeType embolden, both on the bundled face", async () => {
@@ -182,16 +213,55 @@ describe('<RichTextLabel> (isolated painter contract)', () => {
     expect(strokesOf(underlined)).toHaveLength(1);
   });
 
-  it.each([0, 2])('draws the underline over its glyphs with outline size %i', async (outlineSize) => {
-    const renderer = await render({
-      text: `[outline_size=${outlineSize}][outline_color=red][u]pp[/u][/outline_color][/outline_size]`,
-      bbcodeEnabled: true,
-    });
-    const meshes = meshesOf(renderer);
-    const glyphs = meshes.filter((mesh) => bundledRunOf(mesh) !== undefined);
-    const underline = meshes.find((mesh) => mesh.geometry.type === 'PlaneGeometry')!;
-    expect(glyphs).toHaveLength(outlineSize === 0 ? 1 : 2);
-    for (const glyph of glyphs) expect(underline.renderOrder).toBeGreaterThan(glyph.renderOrder);
+  // rich_text_label.cpp:968,1071
+  it.each([
+    { name: 'the underline over its glyphs', text: '[u]pp[/u]', outlineSize: 0, draws: ['pp', 'quad'] },
+    {
+      name: 'the outline of a line over the text and the underline of the line before',
+      text: '[u]a[/u]\nb',
+      outlineSize: 2,
+      draws: ['outline a', 'a', 'quad', 'outline b', 'b'],
+    },
+    {
+      name: 'the outline of every run of a line under the text of each',
+      text: 'a[b]b[/b]',
+      outlineSize: 2,
+      draws: ['outline a', 'outline b', 'a', 'b'],
+    },
+    {
+      name: 'the marker of an item before the outline of its text',
+      text: '[ul]a[/ul]',
+      outlineSize: 2,
+      draws: ['outline •', '•', 'outline a', 'a'],
+    },
+    {
+      name: 'an underline under the text after it',
+      text: '[u]a[/u][b]b[/b]',
+      outlineSize: 0,
+      draws: ['a', 'quad', 'b'],
+    },
+  ])('draws $name', async ({ text, outlineSize, draws }) => {
+    const constants = { outline_size: outlineSize };
+    expect(drawsOf(await render({ text, bbcodeEnabled: true }, undefined, { constants }))).toEqual(draws);
+  });
+
+  // rich_text_label.cpp:1021-1035,1457
+  it('gives the outline of a run the alpha of its colour, and the outline of a marker none of it', async () => {
+    const faint = { r: 1, g: 1, b: 1, a: 0.5 };
+    const overrides = { constants: { outline_size: 2 }, colors: { default_color: faint } };
+    const text = '[outline_color=red][ul]a[/ul][/outline_color]';
+    const renderer = await render({ text, bbcodeEnabled: true }, undefined, overrides);
+    const outlines = bundledRuns(renderer.scene).filter((run) => run.strokeWidthPx);
+    expect(outlines.map((run) => run.tint)).toEqual([
+      { r: 1, g: 0, b: 0, a: 1 },
+      { r: 1, g: 0, b: 0, a: 0.5 },
+    ]);
+  });
+
+  it('draws the outline of a wrapped line over the text of the line before', async () => {
+    const constants = { outline_size: 2 };
+    const renderer = await render({ text: 'Hello world' }, { x: 0, y: 0, w: 75, h: 100 }, { constants });
+    expect(drawsOf(renderer)).toEqual(['outline Hello', 'Hello', 'outline world', 'world']);
   });
 
   it("draws the underline below the line's own ascent, which a larger run on the line raises (rich_text_label.cpp:1571, :1737)", async () => {
@@ -373,6 +443,35 @@ describe('<RichTextLabel> registered through <ControlCanvasWalker> (end-to-end w
     controlComponentRegistry.clear();
     controlSolverRegistry.clear();
   });
+
+  it('draws the bar and the children of a long label, and its next sibling, over every line of it', async () => {
+    controlComponentRegistry.register({ typeName: 'RichTextLabel', Component: RichTextLabel });
+    const full = { anchorRight: 1, anchorBottom: 1 };
+    const constants = { outline_size: 2 };
+    const text = Array(100).fill('a').join('\n');
+    const child = solveNode('Long/Child', { ...full, text: 'child' }, { constants });
+    const long = solveNode('Long', { ...full, text }, { constants, children: [child] });
+    long.node.children.push(child.node);
+    const next = solveNode('Next', { ...full, text: 'next' }, { constants });
+
+    const renderer = await ReactThreeTestRenderer.create(
+      <ControlCanvasWalker
+        tree={[long, next]}
+        generation={0}
+        viewport={VIEWPORT}
+        theme={THEME}
+        measurer={null}
+      />
+    );
+    const draws = drawsOf(renderer);
+    const afterLines = ['quad', 'quad', 'outline child', 'child', 'outline next', 'next'];
+    const lines = draws.slice(0, -afterLines.length);
+    expect(draws.slice(-afterLines.length)).toEqual(afterLines);
+    expect(lines.length).toBeGreaterThan(50);
+    expect(lines).toEqual(lines.map((_, i) => (i % 2 === 0 ? 'outline a' : 'a')));
+
+    controlComponentRegistry.clear();
+  });
 });
 
 /**
@@ -438,6 +537,7 @@ describe('<RichTextLabel> — scene-font (canvas-kind FontMetrics) text path', (
  */
 describe('<RichTextLabel> — [img]', () => {
   const IMG = 'res://logo.png';
+  const ICON = `[img=10x10]${IMG}[/img]`;
 
   function fakeTexture(width: number, height: number): THREE.Texture {
     const tex = new THREE.Texture();
@@ -461,6 +561,7 @@ describe('<RichTextLabel> — [img]', () => {
             solveNode={solveNode('RTL', { text, bbcodeEnabled: true }, overrides)}
             rect={rect}
             renderOrder={5}
+            slot={NODE_SLOT}
           />
         </SceneResourcesProvider>
       </ResourceLoaderProvider>
@@ -699,34 +800,41 @@ describe('<RichTextLabel> — [img]', () => {
   });
 
   // rich_text_label.cpp:1071-1073,1155,1202
-  describe('draw order in the line', () => {
-    const orderOf = (mesh: THREE.Mesh | undefined) => mesh!.renderOrder;
+  it.each([
+    {
+      name: 'the text over an image, whose texture can mount last',
+      text: `${ICON}hi`,
+      draws: ['image', 'hi'],
+    },
+    { name: 'the text over a rule', text: '[hr width=20]hi', draws: ['quad', 'hi'] },
+    {
+      name: 'an image over the outline of the text beside it',
+      text: `[outline_size=8]hi[/outline_size]${ICON}`,
+      draws: ['outline hi', 'image', 'hi'],
+    },
+    {
+      name: 'an image over the text and the underline of the line before',
+      text: `[u]hi[/u]\n${ICON}`,
+      draws: ['hi', 'quad', 'image'],
+    },
+    {
+      name: 'the outline and the text of a line over an image of the line before',
+      text: `${ICON}\n[outline_size=8]hi[/outline_size]`,
+      draws: ['image', 'outline hi', 'hi'],
+    },
+    {
+      name: 'the underline of the text around an image over the image',
+      text: `[u]a${ICON}b[/u]`,
+      draws: ['image', 'a', 'b', 'quad', 'quad', 'quad'],
+    },
+  ])('draws $name', async ({ text, draws }) => {
+    expect(drawsOf(await renderImage(text, [64, 64]))).toEqual(draws);
+  });
 
-    it('draws the text over the image, whose texture can mount last', async () => {
-      const renderer = await renderImage(`[img=10x10]${IMG}[/img]hi`, [64, 64]);
-      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
-      expect(orderOf(text)).toBeGreaterThan(orderOf(imageMeshOf(renderer)));
-    });
-
-    it('keeps the image at the canvas key of the text, which three sorts by first', async () => {
-      const renderer = await renderImage(`[img=10x10]${IMG}[/img]hi`, [64, 64]);
-      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
-      expect(imageMeshOf(renderer).parent!.renderOrder).toBe(text!.parent!.renderOrder);
-    });
-
-    it('draws the image over the outline of the text', async () => {
-      const text = `[outline_size=8][outline_color=red]hi[/outline_color][/outline_size][img=10x10]${IMG}[/img]`;
-      const renderer = await renderImage(text, [64, 64]);
-      const image = meshesOf(renderer).find((mesh) => mesh.geometry.type === 'PlaneGeometry');
-      const ringOrder = Math.min(...meshesOf(renderer).map(orderOf));
-      expect(orderOf(image)).toBeGreaterThan(ringOrder);
-    });
-
-    it('draws the text over a rule', async () => {
-      const renderer = await renderImage('[hr width=20]hi', [64, 64]);
-      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
-      expect(orderOf(text)).toBeGreaterThan(orderOf(imageMeshOf(renderer)));
-    });
+  it('keeps the image at the canvas key of the text, which three sorts by first', async () => {
+    const renderer = await renderImage(`${ICON}hi`, [64, 64]);
+    const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
+    expect(nearestGroupOrder(imageMeshOf(renderer))).toBe(nearestGroupOrder(text!));
   });
 });
 
@@ -790,7 +898,7 @@ describe('<RichTextLabel> scrollbar (rich_text_label.cpp:3801-3830)', () => {
   const TALL_BOX: Rect2 = { x: 0, y: 0, w: 160, h: 40 };
   const TEXT = 'Wave rift over quiet stone and amber light';
 
-  /** The bar's track and grabber: `renderOrder` 5 is the node's, and the bar draws above its text. */
+  /** The bar's track and grabber. */
   async function barMeshes(properties: Record<string, unknown>, rect: Rect2) {
     const renderer = await render({ text: TEXT, ...properties }, rect);
     return barMeshesOf(meshesOf(renderer));
@@ -832,10 +940,10 @@ describe('<RichTextLabel> scrollbar (rich_text_label.cpp:3801-3830)', () => {
 describe('<RichTextLabel> visible_characters (rich_text_label.cpp:943-947,668-671)', () => {
   const TEXT = 'Hello world';
 
-  /** The text meshes, one per drawn line and run: `renderOrder` 5 is the node's, and the bar draws above it. */
+  /** The text meshes, one per drawn line and run. */
   async function textMeshCount(properties: Record<string, unknown>, rect: Rect2) {
     const renderer = await render({ text: TEXT, ...properties }, rect);
-    return meshesOf(renderer).filter((m) => m.renderOrder === 5).length;
+    return bundledRuns(renderer.scene).length;
   }
 
   it('draws no mesh at zero characters', async () => {

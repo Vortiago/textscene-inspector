@@ -37,7 +37,7 @@ import {
   type TextLineLayout,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { shapedLineHeightPx, type LineExtentPx } from '../../../../r3f/controls/native/text/lineExtent';
-import { linePensPx, type PenSum } from '../../../../r3f/controls/native/text/glyphPen';
+import { linePensPx } from '../../../../r3f/controls/native/text/glyphPen';
 import { justifyParagraphs } from '../../../../r3f/controls/native/text/textJustify';
 import { faceOfStyle, resolveRichTextFaces, richTextStylesInUse, type RichTextFaces } from './styleFaces';
 import {
@@ -500,6 +500,9 @@ export function styledTextRuns(
       themeOutline,
       fontSizePxOf,
     });
+    const underline = hasOpenTag(run.tags, 'u');
+    const colorValue = lastTagValue(run.tags, 'color');
+    const color = colorValue !== undefined ? resolveBBColor(colorValue, defaultColor) : defaultColor;
     const image = run.rule
       ? resolveRule(run.rule, boxWidthPx, defaultColor)
       : run.image && resolveImage(run.image, n, boxWidthPx);
@@ -510,8 +513,8 @@ export function styledTextRuns(
         text: run.text,
         bold: false,
         italic: false,
-        underline: false,
-        color: image.spec.color,
+        underline,
+        color,
         // Carries the object width: `imageObjectFontMetrics`.
         fontSizePx: image.sizePx.x,
         outline: themeOutline,
@@ -524,15 +527,14 @@ export function styledTextRuns(
       continue;
     }
     if (run.text.length === 0) continue;
-    const colorValue = lastTagValue(run.tags, 'color');
     const bold = hasOpenTag(run.tags, 'b');
     const italic = hasOpenTag(run.tags, 'i');
     styled.push({
       text: run.text,
       bold,
       italic,
-      underline: hasOpenTag(run.tags, 'u'),
-      color: colorValue !== undefined ? resolveBBColor(colorValue, defaultColor) : defaultColor,
+      underline,
+      color,
       // `_shape_line` reads the size item after the font item (`rich_text_label.cpp:639-641`).
       fontSizePx: tagFontSizePx(run.tags) ?? fontSizePxOf(bold, italic),
       outline: tagOutline(run.tags, themeOutline, defaultColor),
@@ -740,7 +742,7 @@ export function richTextImageLeftPx(textOriginXPx: number, imageXPx: number, lin
   return storedReal(storedReal(textOriginXPx + storedReal(imageXPx)) + lineOffsetXPx);
 }
 
-/** One line and style run for one `<OutlinedTextRun>`, or an `[img]` when `image` is set, which leaves the text fields unused. */
+/** One style run of a line, a list marker, or an object of the line when `image` is set. */
 export interface RichTextRunPlacement {
   lineIndex: number;
   /** The line's top from the control's top: `RichTextLineMetrics.topPx` plus the `vertical_alignment` shift (`richTextVerticalOffsets`). */
@@ -758,7 +760,8 @@ export interface RichTextRunPlacement {
   layout: TextLayoutResult;
   /** Where `layout`'s x 0 sits from the text origin: the marker's place, or 0 for a run of the line. */
   layoutXPx: number;
-  penSum: PenSum;
+  /** A list marker, which Godot draws from a `TextLine` of its own. */
+  isMarker: boolean;
   image?: RichTextImagePlacement;
 }
 
@@ -1208,7 +1211,7 @@ export function layoutRichTextRuns(
         fontSizePx: marker.fontSizePx,
         layout: marker.layout,
         layoutXPx: markerXPx,
-        penSum: 'alongLine', // rich_text_label.cpp:1030,1038
+        isMarker: true,
       });
     }
     for (const shownSegment of segments) {
@@ -1225,7 +1228,7 @@ export function layoutRichTextRuns(
         fontSizePx: run.fontSizePx,
         layout: soloRunLayout(segment, layout, { ascentPx, descentPx }, penOf),
         layoutXPx: 0,
-        penSum: 'atGlyphX',
+        isMarker: false,
         image: run.image
           ? {
               spec: run.image.spec,
