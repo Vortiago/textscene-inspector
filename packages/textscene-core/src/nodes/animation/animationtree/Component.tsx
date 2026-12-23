@@ -273,9 +273,8 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state,
-      // NaN samples a rebuilt mixer once. A pause reports one clip's time, which moves no other clip.
-      prevTime: mixerRebuilt ? Number.NaN : transport.time,
-      transportTime: transport.time,
+      // A pause reports the time of one clip, which moves no other clip.
+      needsSample: mixerRebuilt,
       clipChanged: false,
       isPlayheadSet,
     });

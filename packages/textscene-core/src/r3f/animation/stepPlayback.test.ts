@@ -8,8 +8,7 @@ function input(overrides: Partial<StepPlaybackInput> = {}): StepPlaybackInput {
   return {
     prevState: 'stopped',
     state: 'stopped',
-    prevTime: 0,
-    transportTime: 0,
+    needsSample: false,
     clipChanged: false,
     isPlayheadSet: false,
     ...overrides,
@@ -68,9 +67,7 @@ describe('stepPlayback — playing → paused', () => {
   });
 
   it('seeks with no flush when the same step sets the playhead, so the live time never replaces the seek', () => {
-    const result = stepPlayback(
-      input({ prevState: 'playing', state: 'paused', transportTime: 1, isPlayheadSet: true })
-    );
+    const result = stepPlayback(input({ prevState: 'playing', state: 'paused', isPlayheadSet: true }));
     expect(result.command).toBe('seek');
     expect(result.flushTime).toBe(false);
   });
@@ -85,38 +82,14 @@ describe('stepPlayback — stopped → paused', () => {
   });
 });
 
-describe('stepPlayback — paused → paused', () => {
-  it('emits hold-paused when the scrub position has not moved', () => {
-    const result = stepPlayback(
-      input({ prevState: 'paused', state: 'paused', prevTime: 0.3, transportTime: 0.3 })
-    );
-    expect(result.command).toBe('hold-paused');
-    expect(result.resume).toBe(false);
-    expect(result.flushTime).toBe(false);
-  });
-
-  it('emits seek when the transport time changed (user scrubbed while paused)', () => {
-    const result = stepPlayback(
-      input({ prevState: 'paused', state: 'paused', prevTime: 0.3, transportTime: 0.7 })
-    );
-    expect(result.command).toBe('seek');
-    expect(result.resume).toBe(false);
-    expect(result.flushTime).toBe(false);
-  });
-
-  it('emits hold-paused on a stop → pause jump with an unmoved playhead (prevTime === transportTime === 0)', () => {
-    // stopped (prevTime=0) → paused (time=0): the time is unchanged, so no seek.
-    const result = stepPlayback(
-      input({ prevState: 'stopped', state: 'paused', prevTime: 0, transportTime: 0 })
-    );
-    expect(result.command).toBe('hold-paused');
-  });
-
-  it('emits seek when the transport scrubs to a new position on first paused entry', () => {
-    const result = stepPlayback(
-      input({ prevState: 'stopped', state: 'paused', prevTime: 0, transportTime: 0.5 })
-    );
-    expect(result.command).toBe('seek');
+describe('stepPlayback — paused, where the pose needs a sample', () => {
+  it.each([
+    ['stopped', false],
+    ['playing', true],
+    ['paused', false],
+  ] as const)('emits seek from %s, with flushTime=%s', (prevState, flushTime) => {
+    const result = stepPlayback(input({ prevState, state: 'paused', needsSample: true }));
+    expect(result).toEqual({ command: 'seek', resume: false, flushTime });
   });
 });
 

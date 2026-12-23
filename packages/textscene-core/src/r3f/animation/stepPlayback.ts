@@ -8,19 +8,15 @@ import type { PlayState } from '../contexts/AnimationTransportContext';
 export interface StepPlaybackInput {
   prevState: PlayState;
   state: PlayState;
-  prevTime: number;
-  transportTime: number;
+  /** True when a pause must sample the pose again: the playhead moved, or the mixer is new. */
+  needsSample: boolean;
   /** True when the selected clip changed this frame. */
   clipChanged: boolean;
-  /** True when a call set the playhead to `transportTime` this frame. */
+  /** True when a call set the playhead this frame. */
   isPlayheadSet: boolean;
 }
 
-/**
- * 'ensure-playing' starts or keeps the action running. 'seek' samples at
- * `transportTime` while paused, and 'hold-paused' keeps it paused. 'stop-and-restore'
- * stops every action and restores the authored pose. 'none': already stopped.
- */
+/** 'seek' samples the pose while paused, 'hold-paused' keeps it, and 'none' is already stopped. */
 type PlaybackCommand = 'ensure-playing' | 'seek' | 'hold-paused' | 'stop-and-restore' | 'none';
 
 interface StepPlaybackResult {
@@ -33,7 +29,7 @@ interface StepPlaybackResult {
 
 /** @perFrame */
 export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
-  const { prevState, state, prevTime, transportTime, clipChanged, isPlayheadSet } = input;
+  const { prevState, state, needsSample, clipChanged, isPlayheadSet } = input;
 
   switch (state) {
     case 'playing': {
@@ -43,12 +39,9 @@ export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
     }
 
     case 'paused': {
-      // Seek when the scrub position changed: on a scrub, and on entry from the
-      // 'stopped' sentinel 0 to another position.
-      const seeked = transportTime !== prevTime || isPlayheadSet;
       // Flush only on the playing → paused edge, and not over a seek the same step makes.
       const flushTime = prevState === 'playing' && !isPlayheadSet;
-      const command = seeked ? 'seek' : 'hold-paused';
+      const command = needsSample || isPlayheadSet ? 'seek' : 'hold-paused';
       return { command, resume: false, flushTime };
     }
 

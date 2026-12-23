@@ -82,8 +82,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: effectiveState,
-      prevTime: prevTimeRef.current,
-      transportTime,
+      needsSample: transportTime !== prevTimeRef.current,
       // Treat an animation change as a "clip changed" so resume fires.
       clipChanged: currentAnim.name !== prevAnimRef.current,
       isPlayheadSet: transport.seeks !== prevSeeksRef.current,

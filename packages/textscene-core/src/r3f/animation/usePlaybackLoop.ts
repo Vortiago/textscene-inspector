@@ -143,9 +143,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: playState,
-      // NaN differs from every time, so a paused rebuild samples its new action once.
-      prevTime: mixerRebuilt ? Number.NaN : prevTimeRef.current,
-      transportTime,
+      needsSample: mixerRebuilt || transportTime !== prevTimeRef.current,
       clipChanged,
       isPlayheadSet,
     });
