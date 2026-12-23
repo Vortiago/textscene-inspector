@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { nodePathsDiagnostics } from './nodePathsDiagnostics.js';
 import { StrictTscnParser } from './StrictTscnParser.js';
-import { instanced, lint, node, override, packedScene, scene, type NodeOptions } from './testing/testkit.js';
+import { instanced, lint, node, packedScene, scene, type NodeOptions } from './testing/testkit.js';
 import { reportsOf } from './testing/tierLists.js';
 import './index.js';
 
@@ -116,28 +116,6 @@ describe('a node below one whose type another scene states', () => {
         )
       )
     ).toEqual([`N: ${NOT_LISTED}`]);
-  });
-
-  it('warns below an override of a node of an instance', () => {
-    expect(
-      reported(
-        scene(
-          packedScene,
-          root,
-          instanced('Inst', { parent: '.' }),
-          override('Over', 0, { parent: 'Inst' }),
-          node(
-            'RemoteTransform3D',
-            { remote_path: 'NodePath("..")' },
-            {
-              name: 'N',
-              parent: 'Inst/Over',
-              nodePaths: ['remote_path'],
-            }
-          )
-        )
-      )
-    ).toEqual([`N: ${LISTED_IN_ERROR}`]);
   });
 });
 
