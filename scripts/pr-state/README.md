@@ -91,9 +91,11 @@ script, name its test. A named test that fails is a fault of the state file, wha
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
 the effort of `.github/workflows/claude-review.yml`. A session reads files and git, starts reviewer
 agents, and has the one fetch that brings it `REVIEW.md`. It edits no file and writes nothing on GitHub.
-It runs no hook and no inline command of the branch. The command stops when a file in a `.claude` folder
-holds a key that could allow the session more, such as `permissions` in the settings or `allowed-tools`
-in a skill.
+It runs no hook and no inline command of the branch.
+
+A session loads the settings, skills and agents of the checked-out branch, and each can allow a session
+more. So the command stops when the branch changes a file in a `.claude` folder. Read those changes. If you
+trust them, run the command again with `--trust-branch`.
 
 The command logs each finished group in `.review-local/`, with git's hashes of each file where its diff
 starts and at the reviewed commit. `pr:state` fails while a changed text file that REVIEW.md covers has no

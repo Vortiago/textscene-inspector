@@ -6,7 +6,6 @@ import process from 'node:process';
 import { parseArgs } from 'node:util';
 import { git, treeHolds } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { assertBranchGrantsNothing, readSessionFiles } from './branchGrants.mjs';
 import { readChangedLines } from './changedLines.mjs';
 import { answerOf } from './claudeSession.mjs';
 import { groupFiles } from './fileGroups.mjs';
@@ -15,6 +14,7 @@ import { reviewedCode } from './reviewedCode.mjs';
 import { localFindings } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+import { assertSessionFilesUnchanged } from './sessionFiles.mjs';
 
 const GITHUB_REVIEW = '.github/workflows/claude-review.yml';
 
@@ -64,13 +64,15 @@ async function reviewFiles(files, { code: { base, commit }, args, isOnChangedLin
   };
 }
 
-const { values } = parseArgs({ options: { base: { type: 'string', default: 'origin/main' } } });
+const { values } = parseArgs({
+  options: { base: { type: 'string', default: 'origin/main' }, 'trust-branch': { type: 'boolean' } },
+});
 if (!treeHolds('HEAD')) {
   throw new Error('expected a clean working tree, since the log names the code by its commit: commit first');
 }
-assertBranchGrantsNothing(readSessionFiles());
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git('rev-parse', 'HEAD'));
+if (!values['trust-branch']) assertSessionFilesUnchanged(code.base);
 const session = {
   code,
   args: reviewArguments(readRepoFile(GITHUB_REVIEW), branch),
