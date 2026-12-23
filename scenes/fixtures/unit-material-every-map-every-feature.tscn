@@ -2,6 +2,7 @@
 ; textureUnitFit.contract.test.ts checks. To pass the limit, the ball's StandardMaterial3D holds every map but
 ; refraction under every Forward+ scene feature of Godot 4.6.3. Refraction moves a material to the alpha pass
 ; (scene_shader_forward_clustered.h:279). A change to any of these maps or features moves this golden too.
+; Temporal reprojection is off: the fog's history holds as many frames as a runner draws before the capture.
 ; No other golden: none holds a program past the harness's 32 texture units.
 
 [gd_scene format=3]
@@ -27,6 +28,7 @@ ssao_enabled = true
 ssil_enabled = true
 volumetric_fog_enabled = true
 volumetric_fog_density = 0.02
+volumetric_fog_temporal_reprojection_enabled = false
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
 size = Vector2(6, 6)
