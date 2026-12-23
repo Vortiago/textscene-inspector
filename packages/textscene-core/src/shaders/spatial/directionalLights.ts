@@ -265,6 +265,7 @@ export function directionalAtlasSideOf(atlas: DirectionalShadowAtlasTextures | u
   return (atlas?.colour.image as { width?: number } | undefined)?.width ?? DIRECTIONAL_SHADOW_SIZE_DEFAULT;
 }
 
+/** Written only by the binding below, as each draw starts. Each uniform it writes holds this vector. */
 const pixelSize = new THREE.Vector2();
 
 /** The members of the scene data the directional shadows read. */

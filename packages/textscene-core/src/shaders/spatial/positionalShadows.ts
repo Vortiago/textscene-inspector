@@ -18,6 +18,7 @@ export interface PositionalShadowAtlasTextures {
   readonly colour: THREE.Texture;
 }
 
+/** Written only by the binding below, as each draw starts. Each uniform it writes holds this vector. */
 const pixelSize = new THREE.Vector2();
 
 /** The members of the scene data the omni and spot shadows read. */
