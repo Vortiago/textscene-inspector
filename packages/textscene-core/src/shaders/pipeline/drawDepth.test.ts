@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { perObject } from '@textscene/utils/perObject';
 import { skinnedCubeAt } from '../spatial/skinnedCube.testkit';
-import { drawSortDepth, measurePosedInstances } from './drawDepth';
+import { drawSortDepth, measurePosedInstances, writeInstancePose } from './drawDepth';
 import { setRepeatInstance, type RepeatInstance } from './repeats/repeatSources';
 import { RepeatView } from './repeats/surfaceRepeat';
 
@@ -160,5 +160,35 @@ describe('drawSortDepth', () => {
     const mesh = boxAt(-6, instanceBoxAt(-10, { sorting, nodeMatrixWorld: () => false }));
 
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(6);
+  });
+});
+
+describe('writeInstancePose', () => {
+  const centreZ = (box: THREE.Box3) => box.getCenter(new THREE.Vector3()).z;
+
+  it('writes the pose this render measured over every skinned surface of the instance', () => {
+    const instance = instanceBoxAt(-3);
+    const near = skinnedAt(-8, instance);
+    new THREE.Group().add(near, skinnedAt(-12, instance));
+    measurePosedInstances({ opaque: [], transparent: [{ object: near }], transmissive: [] });
+    const box = new THREE.Box3();
+    writeInstancePose(near, box);
+
+    expect(centreZ(box)).toBeCloseTo(-10);
+  });
+
+  it('writes nothing for a draw that is not skinned', () => {
+    expect(writeInstancePose(new THREE.Mesh(), new THREE.Box3())).toBe(false);
+  });
+
+  it("writes the draw's own pose where this render did not measure its instance", () => {
+    const instance = instanceBoxAt(-3);
+    const near = skinnedAt(-8, instance);
+    new THREE.Group().add(near, skinnedAt(-12, instance));
+    measurePosedInstances({ opaque: [], transparent: [], transmissive: [] });
+    const box = new THREE.Box3();
+    writeInstancePose(near, box);
+
+    expect(centreZ(box)).toBeCloseTo(-8);
   });
 });

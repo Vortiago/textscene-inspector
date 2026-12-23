@@ -418,7 +418,7 @@ function sceneOf(
 const worldBox = new THREE.Box3();
 
 /**
- * The world box of the whole instance `object` draws a surface of, or of a skinned surface alone.
+ * The world box of the whole instance `object` draws a surface of, under its pose where it is skinned.
  * @perFrame
  */
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
