@@ -697,6 +697,37 @@ describe('<RichTextLabel> — [img]', () => {
     expect(bundledRuns(renderer.scene)).toHaveLength(1);
     expect(meshes.some((mesh) => bundledRunOf(mesh) === undefined)).toBe(true);
   });
+
+  // rich_text_label.cpp:1071-1073,1155,1202
+  describe('draw order in the line', () => {
+    const orderOf = (mesh: THREE.Mesh | undefined) => mesh!.renderOrder;
+
+    it('draws the text over the image, whose texture can mount last', async () => {
+      const renderer = await renderImage(`[img=10x10]${IMG}[/img]hi`, [64, 64]);
+      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
+      expect(orderOf(text)).toBeGreaterThan(orderOf(imageMeshOf(renderer)));
+    });
+
+    it('keeps the image at the canvas key of the text, which three sorts by first', async () => {
+      const renderer = await renderImage(`[img=10x10]${IMG}[/img]hi`, [64, 64]);
+      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
+      expect(imageMeshOf(renderer).parent!.renderOrder).toBe(text!.parent!.renderOrder);
+    });
+
+    it('draws the image over the outline of the text', async () => {
+      const text = `[outline_size=8][outline_color=red]hi[/outline_color][/outline_size][img=10x10]${IMG}[/img]`;
+      const renderer = await renderImage(text, [64, 64]);
+      const image = meshesOf(renderer).find((mesh) => mesh.geometry.type === 'PlaneGeometry');
+      const ringOrder = Math.min(...meshesOf(renderer).map(orderOf));
+      expect(orderOf(image)).toBeGreaterThan(ringOrder);
+    });
+
+    it('draws the text over a rule', async () => {
+      const renderer = await renderImage('[hr width=20]hi', [64, 64]);
+      const text = meshesOf(renderer).find((mesh) => bundledRunOf(mesh));
+      expect(orderOf(text)).toBeGreaterThan(orderOf(imageMeshOf(renderer)));
+    });
+  });
 });
 
 describe('<RichTextLabel> with a normal box (rich_text_label.cpp:2561)', () => {

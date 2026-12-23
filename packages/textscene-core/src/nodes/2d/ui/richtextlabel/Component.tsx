@@ -26,6 +26,7 @@ import { clampAutowrapMode } from '../../../../r3f/controls/native/text/textLayo
 import {
   aboveOutlinedRunRenderOrder,
   OutlinedTextRun,
+  textLayerRenderOrder,
 } from '../../../../r3f/controls/native/text/OutlinedTextRun';
 import { ScrollBarChrome } from '../shared/ScrollChrome';
 import {
@@ -84,7 +85,6 @@ function RichTextImage({
       color={toItemLinear(imageTint)}
       opacity={imageTint.a}
       renderOrder={renderOrder}
-      canvasKey={renderOrder}
     />
   );
 }
@@ -293,6 +293,7 @@ function RichTextBody({
   const textRect = useMemo(() => richTextLabelTextRect(styleBox, ownRect), [styleBox, ownRect]);
   const underlineAlpha = richTextLabelUnderlineAlpha(solveNode);
   const underlineOrder = aboveOutlinedRunRenderOrder(renderOrder); // rich_text_label.cpp:1244,1258,1571
+  const imageOrder = textLayerRenderOrder(renderOrder, 1, 4); // rich_text_label.cpp:1071-1073
 
   const {
     runs,
@@ -337,6 +338,8 @@ function RichTextBody({
     ]
   );
 
+  const hasImage = placements.some(({ image }) => image);
+
   return (
     <>
       {mayDrawStyleBox(styleBox) && (
@@ -350,13 +353,13 @@ function RichTextBody({
             return (
               <CanvasItemGroup key={index} position={[leftPx - textOriginXPx, -(y + placement.image.yPx), 0]}>
                 {placement.image.spec.solid ? (
-                  <RichTextRule placement={placement.image} tint={tint.own} renderOrder={renderOrder} />
+                  <RichTextRule placement={placement.image} tint={tint.own} renderOrder={imageOrder} />
                 ) : (
                   <RichTextImage
                     placement={placement.image}
                     tint={tint.own}
                     resources={solveNode.resources}
-                    renderOrder={renderOrder}
+                    renderOrder={imageOrder}
                   />
                 )}
               </CanvasItemGroup>
@@ -383,6 +386,7 @@ function RichTextBody({
                 layout={placement.layout}
                 penSum={placement.penSum}
                 outline={outline}
+                isFillRaised={hasImage}
                 fontSizePx={placement.fontSizePx}
                 tint={runTint}
                 clippingPlanes={clippingPlanes}
