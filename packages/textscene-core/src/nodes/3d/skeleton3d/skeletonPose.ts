@@ -304,7 +304,7 @@ export class BonePoses {
   /** A valid bone setter dirties the skeleton even when the component keeps its value. */
   didWrite = false;
   private readonly bones: Bone[];
-  /** Written by `globalPoses` and shared by `copy`; every setter and `reset` clear it. */
+  /** Written by `globalPoses` and shared by `copy`. Every setter and `reset` clear it. */
   private cache: readonly Transform3D[] | undefined;
   private retained?: Map<number, Transform3D>;
 
