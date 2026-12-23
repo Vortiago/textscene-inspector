@@ -283,6 +283,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'lends the raycast scratch mesh, which is not React state, the material of the draw it tests, and takes it back in the same call',
+  'packages/textscene-core/src/shaders/pipeline/nodeFrameScope.ts':
+    'gives the node frame of three the material of the draw around a render back, so no mesh slot ever changes',
   'packages/textscene-core/src/shaders/pipeline/passReplay.ts':
     'names the material it redraws to the node frame for one replay, as three does in its own render, so no mesh slot ever changes',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':

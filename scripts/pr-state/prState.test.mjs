@@ -537,6 +537,7 @@ describe('parsePullRequest', () => {
       head: { sha: 'fc7d2f5a' },
       base: { ref: 'main' },
       body: 'Sorts Controls by y.',
+      review_comments: 4,
     });
     expect(parsePullRequest(json)).toEqual({
       number: 1448,
@@ -545,6 +546,7 @@ describe('parsePullRequest', () => {
       headSha: 'fc7d2f5a',
       baseBranch: 'main',
       body: 'Sorts Controls by y.',
+      reviewCommentCount: 4,
     });
   });
 

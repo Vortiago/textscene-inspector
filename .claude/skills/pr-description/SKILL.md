@@ -20,8 +20,9 @@ the `conventional-commits` skill and the body never restates them.
    outcome each. Only commands this repository's own scripts run, that read no secret, and that
    state one thing the body's evidence does not already answer.
 4. After a Claude review, `## Review findings`: a table with one short row for each comment the
-   review left on the PR, and what was done with it (the fix commit, the owning issue, or
-   "declined" with the reason). No row for a local review run. With no comment, one line that names
+   review left on the PR, and what was done with it (the fix commit, the owning issue or the
+   reason for none, "declined" with the test or the measurement that shows it is no fault, or for a
+   nit "left" with the reason). No row for a local review run. With no comment, one line that names
    the head the review read.
 5. End with `Closes #n`, or nothing when the work has no issue.
 

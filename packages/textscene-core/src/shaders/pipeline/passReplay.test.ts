@@ -12,6 +12,9 @@ interface Drawn {
   readonly onNodes?: () => void;
 }
 
+/** What the node frame holds of the draw around a replay. */
+const OUTER_DRAW = { object: 'object', material: 'material', camera: 'camera', scene: 'scene' };
+
 /** A renderer that drew `mesh` once through a program of no attributes, logging each later call. */
 function drawnOnce(mesh: THREE.Mesh, { attributes = [], setValue, onNodes }: Drawn = {}) {
   const calls: string[] = [];
@@ -50,15 +53,16 @@ function drawnOnce(mesh: THREE.Mesh, { attributes = [], setValue, onNodes }: Dra
     },
     info: { render: { calls: 0, triangles: 0 } },
   } as unknown as THREE.WebGLRenderer;
+  const nodeFrame: Record<string, unknown> = { ...OUTER_DRAW };
   registerNodesHandler(renderer, {
     programCache: new WeakMap([[material, new Map([[program, { updateNodes: new Set() }]])]]),
-    nodeFrame: { material: null, object: null },
+    nodeFrame,
     updateNodes: () => {
       calls.push('nodes');
       onNodes?.();
     },
   } as never);
-  return { renderer, calls, drawn };
+  return { renderer, calls, drawn, nodeFrame };
 }
 
 /** A texture's storage, named for its texture, with its upload at version 0. */
@@ -76,47 +80,68 @@ function texture(name: string, version: number): THREE.Texture {
   return made;
 }
 
+const CAMERA = new THREE.Camera();
+
 const passMesh = () => new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
 
 describe('replayPass', () => {
   it("updates the pass's nodes, then sets its uniforms in its program and draws its triangle", () => {
     const mesh = passMesh();
     const { renderer, calls } = drawnOnce(mesh);
-    expect(replayPass(renderer, mesh)).toBe(true);
+    expect(replayPass(renderer, mesh, CAMERA)).toBe(true);
     expect(calls).toEqual(['nodes', 'state', 'use', 'set 2', 'draw']);
+  });
+
+  it('gives the nodes the mesh and the camera of the pass, and the draw around it its own after them', () => {
+    const mesh = passMesh();
+    let inside: unknown;
+    const { renderer, nodeFrame } = drawnOnce(mesh, { onNodes: () => (inside = { ...nodeFrame }) });
+    replayPass(renderer, mesh, CAMERA);
+    expect(inside).toEqual({ object: mesh, material: mesh.material, camera: CAMERA, scene: mesh });
+    expect(nodeFrame).toEqual(OUTER_DRAW);
+  });
+
+  it('gives the draw around it its node frame back after a node update that throws (error path)', () => {
+    const mesh = passMesh();
+    const onNodes = () => {
+      throw new Error('a node that fails');
+    };
+    const { renderer, nodeFrame } = drawnOnce(mesh, { onNodes });
+    expect(() => replayPass(renderer, mesh, CAMERA)).toThrow('a node that fails');
+    expect(nodeFrame).toEqual(OUTER_DRAW);
   });
 
   it('leaves a changed material to three, which builds its program again', () => {
     const mesh = passMesh();
     const { renderer, calls } = drawnOnce(mesh);
     (mesh.material as THREE.Material).needsUpdate = true;
-    expect([replayPass(renderer, mesh), calls]).toEqual([false, []]);
+    expect([replayPass(renderer, mesh, CAMERA), calls]).toEqual([false, []]);
   });
 
   it('draws nothing for a hidden material, as three draws none', () => {
     const mesh = passMesh();
     const { renderer, calls } = drawnOnce(mesh);
     (mesh.material as THREE.Material).visible = false;
-    expect([replayPass(renderer, mesh), calls]).toEqual([false, []]);
+    expect([replayPass(renderer, mesh, CAMERA), calls]).toEqual([false, []]);
   });
 
   it('leaves a material that its node update changed to three', () => {
     const mesh = passMesh();
     const onNodes = () => ((mesh.material as THREE.Material).needsUpdate = true);
     const { renderer, calls } = drawnOnce(mesh, { onNodes });
-    expect([replayPass(renderer, mesh), calls]).toEqual([false, ['nodes']]);
+    expect([replayPass(renderer, mesh, CAMERA), calls]).toEqual([false, ['nodes']]);
   });
 
   it('leaves a program that reads an attribute to three', () => {
     const mesh = passMesh();
     const { renderer } = drawnOnce(mesh, { attributes: ['gl_VertexID', 'position'] });
-    expect(replayPass(renderer, mesh)).toBe(false);
+    expect(replayPass(renderer, mesh, CAMERA)).toBe(false);
   });
 
   it('draws a program whose only attribute is a built-in, which ANGLE lists as active', () => {
     const mesh = passMesh();
     const { renderer } = drawnOnce(mesh, { attributes: ['gl_VertexID'] });
-    expect(replayPass(renderer, mesh)).toBe(true);
+    expect(replayPass(renderer, mesh, CAMERA)).toBe(true);
   });
 
   it('uploads a changed texture before it binds any, so the upload through unit 0 clears none', () => {
@@ -127,7 +152,7 @@ describe('replayPass', () => {
         units.setTexture2D(texture('lut', 1), units.allocateTextureUnit());
       },
     });
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     expect(calls.slice(3, 6)).toEqual(['upload lut', 'bind scene 0', 'bind lut 1']);
   });
 
@@ -138,7 +163,7 @@ describe('replayPass', () => {
       beginDraw: () => calls.push('begin'),
       end: () => calls.push('end'),
     };
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     expect(calls).toEqual(['nodes', 'begin', 'state', 'use', 'set 2', 'draw', 'end']);
   });
 
@@ -152,12 +177,12 @@ describe('replayPass', () => {
         for (const source of active) units.setTexture2D(source, units.allocateTextureUnit());
       },
     });
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     active = [];
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     base.version++;
     active = [base];
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     expect(calls.filter((v) => /^(bind|upload)/.test(v))).toEqual([
       'upload lookup',
       'bind frame 0',
@@ -176,16 +201,16 @@ describe('replayPass', () => {
         if (failing) throw new Error('uniform failed');
       },
     });
-    expect(() => replayPass(renderer, mesh)).toThrow('uniform failed');
+    expect(() => replayPass(renderer, mesh, CAMERA)).toThrow('uniform failed');
     failing = false;
-    expect(replayPass(renderer, mesh)).toBe(true);
+    expect(replayPass(renderer, mesh, CAMERA)).toBe(true);
     expect(calls.filter((v) => v.startsWith('bind'))).toEqual(['bind new 0']);
   });
 
   it("makes three's next draw upload its uniforms again after a replay, once", () => {
     const mesh = passMesh();
     const { renderer, calls } = drawnOnce(mesh);
-    replayPass(renderer, mesh);
+    replayPass(renderer, mesh, CAMERA);
     forgetReplayedProgram(renderer);
     forgetReplayedProgram(renderer);
     expect(calls.filter((call) => call === 'forget')).toHaveLength(1);

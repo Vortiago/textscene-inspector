@@ -19,13 +19,14 @@ function recordingRenderer(onShaderError: unknown = null, maxTextures = MIN_SAMP
   const setNodesHandler = vi.fn();
   const programs = new Map<object, { currentProgram: { program: object } }>();
   const renderer = {
+    render: vi.fn(),
     setNodesHandler,
     debug: { onShaderError },
     properties: {
       has: (material: object) => programs.has(material),
       get: (material: object) => programs.get(material),
     },
-    info: { programs: [] as { program: object; name: string; type: string }[] },
+    info: { programs: [] as { program: object; name: string; type: string }[], render: { frame: 0 } },
     capabilities: { maxTextures },
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, setNodesHandler, programs };
@@ -352,6 +353,30 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
   });
 });
 
+describe('a render inside a draw', () => {
+  it('leaves three no lights of a render that throws (error path)', () => {
+    const { renderer, setNodesHandler } = recordingRenderer();
+    vi.mocked(renderer.render).mockImplementation(() => {
+      beginRender();
+      throw new Error('a render that fails');
+    });
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
+    const lightsOfRenders: unknown[] = [];
+    const finishRender = () => lightsOfRenders.pop();
+    Object.assign(handler, { renderer: { lighting: { finishRender } } });
+    /** What `renderStart` keeps of a render until its `renderEnd` (r187 `WebGLNodesHandler.js:417-441`). */
+    const beginRender = () => {
+      lightsOfRenders.push([]);
+      const { renderStack } = handler as unknown as { renderStack: unknown[] };
+      renderStack.push({ sceneContext: { scene: new THREE.Scene() }, camera: new THREE.Camera() });
+    };
+    beginRender();
+    expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow('a render that fails');
+    expect(lightsOfRenders).toHaveLength(1);
+  });
+});
+
 /** A uniform of a build, of the type three's builder reads to declare it. */
 type BuiltUniform = { readonly type: string };
 
@@ -527,7 +552,6 @@ interface NodeUpdateHook {
 describe('a node update that draws', () => {
   it("keeps the outer draw's run under way through its node update, and ends it after", () => {
     const { renderer, setNodesHandler, programs } = recordingRenderer();
-    (renderer.info as unknown as { render: { frame: number } }).render = { frame: 0 };
     installNodesHandler(renderer);
     const handler = setNodesHandler.mock.calls[0]![0] as NodeUpdateHook;
     const material = new THREE.MeshBasicMaterial();

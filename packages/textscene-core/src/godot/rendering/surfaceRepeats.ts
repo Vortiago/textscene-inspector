@@ -8,8 +8,8 @@ export const MAX_REPEATS = (1 << 20) - 1;
 /** `InstanceData` in std430 bytes (`scene_forward_clustered_inc.glsl:338-353`). */
 export const INSTANCE_DATA_BYTES = 176;
 
-/** `depth_layer` has 4 bits (`render_forward_clustered.h:513`). */
-const DEPTH_LAYERS = 16;
+/** `depth_layer` (`render_forward_clustered.h:514`). */
+const DEPTH_LAYERS = 1 << 4;
 
 /** The fields of `sort_key1` below the material (render_forward_clustered.h:505-519). */
 export interface SurfaceKey {

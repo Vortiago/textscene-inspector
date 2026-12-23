@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
+import { scopeToDraw } from './drawScope.js';
 import {
+  CASTER_SCOPE,
   castCullOf,
   casterScreenNow,
   casterViewportNow,
@@ -12,15 +14,19 @@ import {
   type ShadowCast,
 } from './shadowCasters.js';
 
-/** A renderer whose viewport starts at `start` and whose draw reads the caster viewport. */
-function viewportRenderer(start: readonly number[]) {
+/** A renderer whose viewport starts at `start` and whose draw and render read the caster viewport. */
+function viewportRenderer(start: readonly number[], onDraw = () => {}) {
   const seen: (readonly number[] | null)[] = [];
   const state = { viewport: (_viewport: THREE.Vector4) => {} };
   const renderer = {
     state,
     getContext: () => ({ VIEWPORT: 0x0ba2, getParameter: () => Int32Array.from(start) }),
     getRenderTarget: () => ({ width: 4096, height: 2048 }),
-    renderBufferDirect: () => seen.push(casterViewportNow()?.toArray() ?? null),
+    render: () => seen.push(casterViewportNow()?.toArray() ?? null),
+    renderBufferDirect: () => {
+      onDraw();
+      seen.push(casterViewportNow()?.toArray() ?? null);
+    },
   } as unknown as THREE.WebGLRenderer;
   return { renderer, seen, state };
 }
@@ -51,6 +57,15 @@ describe('casterViewportNow', () => {
       [4096, 4096],
       [2048, 2048],
     ]);
+  });
+
+  it('is null for a render inside a caster draw, which keeps its own after it', () => {
+    const { renderer, seen } = viewportRenderer([0, 0, 64, 64], () =>
+      renderer.render(new THREE.Scene(), new THREE.Camera())
+    );
+    scopeToDraw(renderer, CASTER_SCOPE);
+    drawCaster(renderer);
+    expect(seen).toEqual([null, [64, 64]]);
   });
 
   it('is null outside a caster draw', () => {
