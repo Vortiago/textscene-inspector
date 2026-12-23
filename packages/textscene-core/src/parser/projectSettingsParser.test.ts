@@ -6,6 +6,8 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
+import { PROJECT_FILE_PATH } from '../godot/project/project';
+import { warningsOf } from '../r3f/testing/logWarnings';
 import { PositionalShadowAtlas } from '../godot/rendering/lights/positionalShadowAtlas';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window';
 import {
@@ -278,12 +280,23 @@ describe('parseSettingsFile', () => {
 
 describe('warnOfRefusedSettings', () => {
   it('names the file and where Godot stops', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    warnOfRefusedSettings('res://override.cfg', 'line 2: x');
-    expect(warn).toHaveBeenCalledWith(
-      '[ProjectSettings] Godot stops reading res://override.cfg at line 2: x'
-    );
-    warn.mockRestore();
+    expect(warningsOf(() => warnOfRefusedSettings('res://override.cfg', 'line 2: x'))).toEqual([
+      '[ProjectSettings] Godot stops reading res://override.cfg at line 2: x',
+    ]);
+  });
+
+  it('warns of a file whose version is refused, and not a line of it (error case)', () => {
+    expect(warningsOf(() => warnOfRefusedSettings(PROJECT_FILE_PATH, 'config_version 6'))).toEqual([
+      '[ProjectSettings] Godot stops reading res://project.godot at config_version 6',
+    ]);
+  });
+
+  it('prints nothing while a parse holds its warnings (edge case)', () => {
+    const held = vi.fn();
+    const warn = () =>
+      logger.holdWarnings(() => warnOfRefusedSettings('res://override.cfg', 'line 2: x'), held);
+    expect(warningsOf(warn)).toEqual([]);
+    expect(held).toHaveBeenCalledExactlyOnceWith([[expect.stringContaining('res://override.cfg')]]);
   });
 });
 

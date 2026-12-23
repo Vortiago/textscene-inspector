@@ -47,8 +47,8 @@ export async function readGameFiles(files: SettingsFiles): Promise<readonly Load
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
   const { writes, refusal } = untilNewerVersion(sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile));
-  // No game starts from a project file that Godot refuses (project_settings.cpp:816).
-  if (refusal) return null;
+  // No game starts from a project file that Godot refuses.
+  if (refusal) return null; // project_settings.cpp:853
   const project: readonly LoadedSettingsFile[] = [{ path: PROJECT_FILE_PATH, writes }];
   const loaded = await underOverrideFiles(project, {
     read: writtenSetting,
@@ -153,7 +153,7 @@ function sharedParse(path: string, content: string, parse: (content: string) => 
 
 const parseOverrideFile = (content: string): SettingsFile => untilNewerVersion(parseSettingsFile(content));
 
-/** Godot stops at the version of a file from a newer Godot (project_settings.cpp:977). */
+/** project_settings.cpp:977 */
 function untilNewerVersion(file: SettingsFile): SettingsFile {
   const at = file.writes.findIndex(
     ([name, version]) => name === 'config_version' && Number(version) > PROJECT_CONFIG_VERSION

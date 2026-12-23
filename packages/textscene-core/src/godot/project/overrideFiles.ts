@@ -14,14 +14,14 @@ export interface SettingsLoader<T> {
 }
 
 /**
- * Only a game loads them (main.cpp:2056, project_settings.cpp:829, :872).
+ * main.cpp:2056
  *
- * @canonical A project's settings under its override files
+ * @canonical A project's settings under its override files, as only a game loads them
  */
 export async function underOverrideFiles<T>(project: T, loader: SettingsLoader<T>): Promise<T> {
   if (loader.isOn(project, DISABLE_OVERRIDE_FILES)) return project;
-  const loaded = await loader.loadOver(project, OVERRIDE_FILE_PATH);
+  const loaded = await loader.loadOver(project, OVERRIDE_FILE_PATH); // project_settings.cpp:829
   if (loader.isOn(loaded, DISABLE_OVERRIDE_FILES)) return loaded;
   const named = loader.read(loaded, NAMED_OVERRIDE_FILE);
-  return named ? loader.loadOver(loaded, named) : loaded;
+  return named ? loader.loadOver(loaded, named) : loaded; // project_settings.cpp:872
 }

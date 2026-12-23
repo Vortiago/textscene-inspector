@@ -108,9 +108,10 @@ import {
 /** Each written setting by its full name, a string decoded. `projectSetting` reads one with its overrides. */
 export type ProjectSettings = Readonly<Record<string, string>>;
 
-/** What a settings file writes in file order, and where Godot refuses it (project_settings.cpp:970). */
+/** The writes stand in file order, up to the text that Godot refuses. */
 export interface SettingsFile {
   readonly writes: readonly SettingWrite[];
+  /** project_settings.cpp:972 */
   readonly refusal?: string;
 }
 

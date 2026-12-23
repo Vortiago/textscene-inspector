@@ -45,6 +45,10 @@ describe('fileNamedAs', () => {
   it('takes a path with no folder', () => {
     expect(fileNamedAs('A.CFG', files)).toBe(files[0]);
   });
+
+  it('is undefined for a batch without files', () => {
+    expect(fileNamedAs('res://a.cfg', [])).toBeUndefined();
+  });
 });
 
 describe('pickRootMostTscn', () => {

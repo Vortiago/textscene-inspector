@@ -38,6 +38,16 @@ function matched(pattern: string, files: readonly string[], { dot = false } = {}
 }
 
 describe('isResourceFile', () => {
+  const isResource = (path: string) => isResourceFile({ path } as Uri);
+
+  it('is true for a file that a scene loads, its extension in any case', () => {
+    expect(isResource('/workspace/a/tree.Glb')).toBe(true);
+  });
+
+  it('is false for a file that no scene loads', () => {
+    expect(isResource('/workspace/a/notes.txt')).toBe(false);
+  });
+
   it('is true for the files RESOURCE_FILES_PATTERN matches, and for no other', () => {
     const files = [
       'a/tree.Glb',
@@ -47,9 +57,10 @@ describe('isResourceFile', () => {
       'a/project.godot',
       'glb',
     ];
-    const isMatch = (file: string) => isResourceFile({ path: `/workspace/${file}` } as Uri);
 
-    expect(files.filter(isMatch).sort()).toEqual(matched(RESOURCE_FILES_PATTERN, files));
+    expect(files.filter((file) => isResource(`/workspace/${file}`)).sort()).toEqual(
+      matched(RESOURCE_FILES_PATTERN, files)
+    );
   });
 
   it('is false for a file whose folder alone has the extension of a resource', () => {

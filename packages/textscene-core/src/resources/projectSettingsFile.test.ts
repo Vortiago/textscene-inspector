@@ -254,6 +254,10 @@ describe('readGameFiles', () => {
   it('is null where no override file changes the project', async () => {
     expect(await readGameFiles(filesOf('[t]\na=1\n'))).toBeNull();
   });
+
+  it('is null for a project file that Godot refuses, whatever the override files write', async () => {
+    expect(await readGameFiles(filesOf('[t]\na=]\n', { 'override.cfg': '[t]\na=2\n' }))).toBeNull();
+  });
 });
 
 describe('settingsOver', () => {
@@ -280,6 +284,10 @@ describe('settingsOver', () => {
 
   it('is empty for no file', () => {
     expect(settingsOver([])).toEqual({});
+  });
+
+  it('erases nothing where no earlier file writes the setting', () => {
+    expect(settingsOver([{ path: 'res://override.cfg', writes: [['a', null]] }])).toEqual({});
   });
 });
 

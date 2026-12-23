@@ -61,9 +61,10 @@ export function ProjectSettingsProvider({ children }: ProjectSettingsProviderPro
   return <ProjectSettingsContext.Provider value={value}>{children}</ProjectSettingsContext.Provider>;
 }
 
-/** A running game loads the project's override files, and the editor does not (main.cpp:2056). */
+/** The project's settings under its override files, which the editor does not load. */
 export function GameSettingsProvider({ children }: ProjectSettingsProviderProps) {
   const project = useProjectSettings();
+  // main.cpp:2056
   const game = useSettingsRead(readGameSettings);
   useRunningGame(useOptionalHierarchy()?.scene);
   const isSettled = project.isSettled && game.isSettled;
