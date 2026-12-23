@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
 import { useWindowedCanvas2DTexture } from '../../canvas2DTextureDecode';
-import { canvasRegionUvWindow, FULL_UV_WINDOW } from '../../uvWindow';
+import { canvasRegionUvWindow, FULL_UV_WINDOW, regionUvWindow } from '../../uvWindow';
+import { useUvWindow } from '../../useUvWindow';
 import { atlasDraw, atlasRectRegion } from '../../canvasShader/canvasCommands';
 import { applyViewSampler } from '../../../resources/textures/textureView';
 import { retainedImageSize, useWindowedTextureView } from '../../useTextureView';
@@ -22,6 +23,7 @@ import { storedReal } from '../../../godot/math/real';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
+import { scaledIconSizeOf } from './scaledSvgIcon';
 import { themeIconSource } from './themeIconSource';
 import { urlTexture } from '../../../resources/formats/image/urlTexture';
 import type { SolveNode } from './solveTree';
@@ -75,7 +77,7 @@ function iconSize(size: Vector2, region: Rect2 | undefined): Vector2 {
 }
 
 /** `renderer_canvas_cull.cpp:1539` */
-export function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
+function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
   return { x: 0, y: 0, w: Math.abs(w), h: Math.abs(h) };
 }
 
@@ -131,14 +133,29 @@ export function useIconOverride(
 export function useNodeIcon(
   icon: ScopedReference | undefined,
   vendoredUrl: string | null,
-  method: IconDraw = 'draw',
-  tiledSize?: Vector2
+  method: IconDraw = 'draw'
 ): IconView | null {
-  const override = useIconOverride(icon, method, tiledSize && { tiledSize });
+  const override = useIconOverride(icon, method);
+  const fallback = useOptionalIconTexture(override === undefined ? vendoredUrl : null);
+  return fallback ? { texture: fallback } : (override ?? null);
+}
+
+/** @canonical Repeat a native icon over `tiledSize`, or stretch it without one */
+export function useTiledNodeIcon(
+  icon: ScopedReference | undefined,
+  vendoredUrl: string | null,
+  authoredSize: Vector2,
+  tiledSize: Vector2 | undefined
+): IconView | null {
+  const override = useIconOverride(icon, 'draw_rect', tiledSize && { tiledSize });
   const fallback = useOptionalIconTexture(
     override === undefined ? vendoredUrl : null,
     tiledSize ? CanvasItemTextureRepeat.ENABLED : undefined
   );
+  const { themeScale } = useProjectSettings();
+  // The image of a default icon has no size until its data URL loads.
+  const vendoredSize = scaledIconSizeOf(authoredSize, themeScale);
+  useUvWindow(fallback, tiledSize ? regionUvWindow(tiledRegion(tiledSize), vendoredSize) : null);
   return fallback ? { texture: fallback } : (override ?? null);
 }
 

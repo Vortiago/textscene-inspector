@@ -1,8 +1,7 @@
 import type * as THREE from 'three';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
+import { useTiledNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import type { ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
-import { useTiledIconWindow } from '../../../../r3f/controls/native/useTiledIconWindow';
 import { MINI_CHECKERBOARD_ICON, MINI_CHECKERBOARD_SIZE } from '../../../../r3f/controls/native/themeIcons';
 
 interface AlphaCheckerboardQuadProps {
@@ -30,13 +29,12 @@ export function AlphaCheckerboardQuad({
 }: AlphaCheckerboardQuadProps) {
   const size = { x: width, y: height };
   const shown = width > 0 && height > 0;
-  const icon = useNodeIcon(
+  const icon = useTiledNodeIcon(
     shown ? themed : undefined,
     shown ? MINI_CHECKERBOARD_ICON : null,
-    'draw_rect',
+    MINI_CHECKERBOARD_SIZE,
     size
   );
-  useTiledIconWindow(icon, size, MINI_CHECKERBOARD_SIZE);
   return (
     <PositionedIcon
       rect={{ x: 0, y: 0, w: width, h: height }}

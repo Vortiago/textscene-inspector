@@ -11,8 +11,7 @@ import {
 } from '../../../../r3f/controls/native/controlPixelSnap';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
-import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
-import { useTiledIconWindow } from '../../../../r3f/controls/native/useTiledIconWindow';
+import { useTiledNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import type { ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import { SCROLL_HINT_ICON_SIZES, SCROLL_HINT_ICONS } from '../../../../r3f/controls/native/themeIcons';
@@ -49,8 +48,7 @@ function mirroredHintRect({ rect, flipH, flipV }: ScrollHintPlacement): Rect2 {
 export function ScrollHintChrome({ hint, icon, isTiled, color, chromeSlot }: ScrollHintChromeProps) {
   const axis = hint.vertical ? 'vertical' : 'horizontal';
   const tiledSize = isTiled ? { x: hint.rect.w, y: hint.rect.h } : undefined;
-  const drawnIcon = useNodeIcon(icon, SCROLL_HINT_ICONS[axis], 'draw_rect', tiledSize);
-  useTiledIconWindow(drawnIcon, tiledSize, SCROLL_HINT_ICON_SIZES[axis]);
+  const drawnIcon = useTiledNodeIcon(icon, SCROLL_HINT_ICONS[axis], SCROLL_HINT_ICON_SIZES[axis], tiledSize);
   const linearColor = useItemLinearColor(color);
   const renderOrder = scrollChromeOrders(chromeSlot).hints.key;
   return (
