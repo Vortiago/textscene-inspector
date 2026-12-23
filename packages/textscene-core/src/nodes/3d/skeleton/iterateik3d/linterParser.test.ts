@@ -297,7 +297,7 @@ describe('the settings/ keys ChainIK3D owns', () => {
   });
 
   it("keeps ChainIK3D's root_bone bound alive after the hop", () => {
-    // chain_ik_3d.cpp:186-188 clamps root_bone to -1.
+    // chain_ik_3d.cpp:186-188
     expect(check('settings/0/root_bone', '-2', 'CCDIK3D')).toBeAtTier('error');
     expect(check('settings/0/root_bone', '3', 'CCDIK3D')).toBeNull();
   });

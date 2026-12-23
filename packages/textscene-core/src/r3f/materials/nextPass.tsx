@@ -158,8 +158,9 @@ export type ChainDrawFactory = (spec: ChainDrawSpec) => ReactNode;
 
 const drawAtOnePlace: ChainDrawFactory = (spec) => <ChainDraw {...spec} />;
 
-/** Godot's setter refuses a cycle (material.cpp:39-42), so a hand-written one draws each material once. */
+/** A hand-written cycle, which Godot's setter refuses, draws each material once. */
 function NextPassLink(props: PassProps) {
+  // material.cpp:39-42
   const { source, ordinal, drawsSelf, visited, geometry, onOrdinal, draw } = props;
   const loaded = useMaterial(source);
   // Stable between loads: a re-render of an already-loaded link re-scans nothing.

@@ -5,7 +5,7 @@
  * a cell beside a light's origin projects there.
  */
 export function clampedBilinearDepthGlsl(name: string, texelDepth: string): string {
-  // Godot reads the depth through a linear sampler (volumetric_fog_process.glsl:417, :507, :571).
+  // volumetric_fog_process.glsl:417, :507, :571
   return /* glsl */ `float ${name}( highp sampler2D atlas, vec2 uv ) {
 	ivec2 size = textureSize( atlas, 0 );
 	ivec2 last = size - 1;

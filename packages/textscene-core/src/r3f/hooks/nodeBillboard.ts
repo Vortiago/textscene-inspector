@@ -54,8 +54,9 @@ export function applyBillboard(object: THREE.Object3D, camera: THREE.Camera, mod
   object.matrixWorld.copyPosition(model);
 }
 
-/** False for a camera along world Y, whose cross products are zero (material.cpp:1291-1295). */
+/** False for a camera along world Y, whose cross products are zero. */
 function fixedYBasis(camera: THREE.Matrix4): boolean {
+  // material.cpp:1291-1295
   cameraX.setFromMatrixColumn(camera, 0);
   cameraZ.setFromMatrixColumn(camera, 2);
   axisX.crossVectors(WORLD_UP, cameraZ);

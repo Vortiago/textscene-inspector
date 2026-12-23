@@ -38,7 +38,7 @@ export function spotShadowDepthBias(shadowBias: number, softShadowScale: number)
 }
 
 /**
- * light_storage.cpp:986-999, :1015-1022, and 4.7.2 :1199-1210 for an area light
+ * light_storage.cpp:986-999, :1015-1022, 4.7.2 :1199-1210
  *
  * @canonical The `soft_shadow_scale` of an omni, spot or area light
  * @perFrame

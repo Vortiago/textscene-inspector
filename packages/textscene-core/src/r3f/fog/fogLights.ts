@@ -190,7 +190,7 @@ function writeViewAxis(
   writeVec4(row, texel, axis.x * length, axis.y * length, axis.z * length, w);
 }
 
-/** A slot past the last split repeats it. A depth range is the split's box (light_storage.cpp:726). */
+/** A slot past the last split repeats it. */
 function writeDirectionalShadow(light: THREE.DirectionalLight, camera: THREE.Camera): void {
   const sun = splitSunOf(light);
   if (!sun) return;
@@ -200,6 +200,7 @@ function writeDirectionalShadow(light: THREE.DirectionalLight, camera: THREE.Cam
     writeMatrix(slot, viewToShadow.multiplyMatrices(shadow.getMatrix(slot), camera.matrixWorld));
     const split = shadow.getCamera(Math.min(slot, shadow.splitCount - 1));
     row[FogLightTexel.SHADOW_SPLITS * 4 + slot] = shadow._cascadeData[slot]!.x;
+    // light_storage.cpp:726
     row[FogLightTexel.SHADOW_RANGES * 4 + slot] = split.far - split.near;
   }
   writeVec4(row, FogLightTexel.SHADOW_FADE, shadow.fade.from, shadow.fade.to, 0);

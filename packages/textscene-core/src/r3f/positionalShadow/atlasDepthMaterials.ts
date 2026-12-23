@@ -111,7 +111,7 @@ const FLATTEN_NEAR_CASTERS: ProgramInjection = {
   },
 };
 
-/** Godot's bend, z turned over for the +Z half (`scene_forward_clustered.glsl:503-521`, `:3020`). */
+// scene_forward_clustered.glsl:503-521, :3020
 const paraboloidVertex = (side: ParaboloidSide) => /* glsl */ `#include <project_vertex>
 vec3 paraboloidVertex = mvPosition.xyz;${side < 0 ? '\nparaboloidVertex.z = - paraboloidVertex.z;' : ''}
 paraboloidSide = paraboloidVertex.z;

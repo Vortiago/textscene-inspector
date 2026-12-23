@@ -4,5 +4,6 @@
 import '../control/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 
-// No property serialises the protected `orientation` (separator.h:43, separator.cpp:75-77).
+/** Empty, as no property serialises the protected `orientation`. */
+// separator.h:43, separator.cpp:75-77
 validatorRegistry.registerAll('VSeparator', {});

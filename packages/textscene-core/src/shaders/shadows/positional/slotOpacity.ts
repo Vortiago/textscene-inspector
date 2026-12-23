@@ -16,10 +16,11 @@ export interface ParaboloidShadow extends SlottedShadow {
   slotRect(target: THREE.Vector4): THREE.Vector4 | null;
 }
 
-/** On the prototype, as `LightShadow` assigns `intensity` (light_storage.cpp:948-952, :1027). */
+/** On the prototype, as `LightShadow` assigns `intensity`. */
 export function readIntensityThroughSlot(shadowClass: { prototype: SlottedShadow }): void {
   Object.defineProperty(shadowClass.prototype, 'intensity', {
     get(this: SlottedShadow) {
+      // light_storage.cpp:948-952, :1027
       return this.slot === null ? 0 : this.opacity;
     },
     set(this: SlottedShadow, opacity: number) {
