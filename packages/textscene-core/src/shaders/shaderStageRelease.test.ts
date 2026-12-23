@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
 import { releaseShaderStages } from './shaderStageRelease';
+import { readAtDispose } from './shaderStageRelease.testkit';
 
 type Read = { isShaderMaterial?: boolean };
 
@@ -12,14 +13,6 @@ function builtMaterial(): NodeMaterial {
   const material = new NodeMaterial();
   handler.build(material, new THREE.Mesh(), {});
   return material;
-}
-
-/** What three reads of `material` as it is disposed: whether it drops the shader stages. */
-function readAtDispose(material: THREE.Material): (boolean | undefined)[] {
-  const read: (boolean | undefined)[] = [];
-  material.addEventListener('dispose', () => read.push((material as Read).isShaderMaterial));
-  material.dispose();
-  return read;
 }
 
 describe('releaseShaderStages', () => {

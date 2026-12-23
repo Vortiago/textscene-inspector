@@ -10,7 +10,7 @@ const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 /** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
 export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
 
-/** Listed here and not read from the workflow: a branch can add a tool there that writes. */
+/** Fewer than the workflow allows, whose tools write comments on GitHub. */
 const SESSION_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
 const GIT_READS = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', 'blame'];
 

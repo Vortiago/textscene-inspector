@@ -36,7 +36,7 @@ describe('reviewArguments', () => {
     expect(args).toContain('--strict-mcp-config');
   });
 
-  it('takes no tool from the workflow of the branch', () => {
+  it('takes no tool from the workflow', () => {
     const wider = workflow.replace('--allowedTools "Read,', '--allowedTools "Write,Bash(pnpm:*),Read,');
     expect(wider).not.toBe(workflow);
     expect(reviewArguments(wider, 'claude/draws')).toEqual(args);
