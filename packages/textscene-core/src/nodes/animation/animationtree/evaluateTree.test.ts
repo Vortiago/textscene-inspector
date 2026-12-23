@@ -597,9 +597,23 @@ describe('evaluateTree — the clips it reaches', () => {
     expect(evaluateTree(add2, parameters).program).toEqual([{ clip: 'left', weight: 3.5, timeScale: 1 }]);
   });
 
-  it('gives no reason of its own where the weight is on a node that the previewer cannot read', () => {
-    const blend2: AnimNode = { kind: 'blend2', name: 'mix', filtered: false, in0: null, in1: leaf('left') };
-    expect(evaluateTree(blend2, {})).toEqual({ program: [], reached: ['left'], stopReason: null });
+  const UNREAD = 'has its weight on a node that the previewer cannot read';
+  const CANCELLED: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+  const IDLE: AnimNode = {
+    kind: 'transition',
+    name: 'state',
+    isSynced: false,
+    repairsIndex: false,
+    inputs: [],
+  };
+
+  it.each([
+    ['a clip at weight 0', null, leaf('left'), UNREAD],
+    ['an idle Transition at weight 0', null, IDLE, UNREAD],
+    ['clips that cancel', CANCELLED, null, 'gives no clip a weight above 0'],
+  ])('names what holds the weight of an unread node and %s', (_what, in0, in1, stopReason) => {
+    const blend2: AnimNode = { kind: 'blend2', name: 'mix', filtered: false, in0, in1 };
+    expect(evaluateTree(blend2, { 'less/sub_amount': '1' })).toMatchObject({ program: [], stopReason });
   });
 
   it('says why a tree plays nothing where the weights of its clips cancel', () => {

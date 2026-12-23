@@ -530,6 +530,26 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
   const INDIVIDUAL = { 'settings/0/individual_config': true };
   const LISTED = { 'settings/0/enable_all_child_collisions': false };
 
+  const COLLISION_LINES = {
+    all: (value: string) => `settings/0/enable_all_child_collisions = ${value}`,
+    count: (value: string) => `settings/0/collision_count = ${value}`,
+    path: (value: string) => `settings/0/collisions/0 = NodePath("${value}")`,
+  };
+  /** A scene that writes each line of setting 0, such as `count 1`, in this order. */
+  function simulator(...lines: string[]): string {
+    const body = lines.map((line) => {
+      const [name, value] = line.split(' ') as [keyof typeof COLLISION_LINES, string];
+      return COLLISION_LINES[name](value);
+    });
+    return [
+      '[gd_scene format=3]',
+      '',
+      '[node name="N" type="SpringBoneSimulator3D"]',
+      'setting_count = 1',
+      ...body,
+    ].join('\n');
+  }
+
   it('errors on a joint past its joint_count, and above it', () => {
     const count = { 'settings/0/joint_count': 1 };
     expect(nestedErrors({ ...INDIVIDUAL, ...count, 'settings/0/joints/1/radius': 0.5 })).toEqual([
@@ -621,20 +641,7 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
 
   // Godot 4.6.3 keeps the collision.
   it('takes a collision above a second count that the mode drops', () => {
-    const lines = [
-      'setting_count = 1',
-      'settings/0/enable_all_child_collisions = false',
-      'settings/0/collision_count = 1',
-      'settings/0/collisions/0 = NodePath("A")',
-      'settings/0/enable_all_child_collisions = true',
-      'settings/0/collision_count = 0',
-    ];
-    const content = [
-      '[gd_scene format=3]',
-      '',
-      '[node name="N" type="SpringBoneSimulator3D"]',
-      ...lines,
-    ].join('\n');
+    const content = simulator('all false', 'count 1', 'path A', 'all true', 'count 0');
     expect(lint(content).map(({ ruleName }) => ruleName)).toEqual([
       'springbonesimulator3d-collision-list-ignored',
     ]);
@@ -648,6 +655,21 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       'settings/0/collision_count': 1,
     };
     expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  // Godot 4.6.3 gives an empty path for collision 0 of each file.
+  it.each([
+    ['a landed count below it, and a larger one that the mode drops', ['count 1', 'all true', 'count 2']],
+    [
+      'a count that the mode drops, and the same count where it lands',
+      ['all true', 'count 1', 'all false', 'count 1'],
+    ],
+  ])('errors on a collision above %s', (_what, below) => {
+    const [error, ...rest] = lint(simulator('all false', 'path A', ...below)).filter(({ ruleName }) =>
+      ruleName.endsWith('-collision-index-out-of-range')
+    );
+    expect(rest).toEqual([]);
+    expect(error?.message).toContain('0/0 (setting/collision) stand above the collision_count');
   });
 
   it('leaves a write that its mode ignores to the report on the mode', () => {

@@ -54,7 +54,9 @@ const singular = (plural: string): string => plural.slice(0, -1);
 class ReplayedArray {
   /** By key, so a later write of a key replaces its earlier one. */
   readonly writes = new Map<string, NestedWrite>();
-  private lastCount = 0;
+  /** Null until Godot takes a count. */
+  private lastCount: number | null = null;
+  private droppedCount = 0;
   private length = 0;
   private readonly slots = new Map<string, number>();
 
@@ -65,12 +67,8 @@ class ReplayedArray {
     this.length = count;
   }
 
-  /** Takes each write that `count` elements have room for, also one above this line. */
-  growTo(count: number): void {
-    if (count <= this.length) return;
-    this.resize(count);
-    for (const write of this.writes.values())
-      if (write.indices[1] < count && write.lostTo === 'early') write.lostTo = null;
+  dropCount(count: number): void {
+    this.droppedCount = Math.max(this.droppedCount, count);
   }
 
   setSlot(slot: string, value: number, initial: number): void {
@@ -81,12 +79,15 @@ class ReplayedArray {
   }
 
   write(key: string, text: string, indices: readonly [number, number]): void {
-    const refusal = indices[1] < this.lastCount ? 'emptied' : 'early';
+    const refusal = indices[1] < (this.lastCount ?? 0) ? 'emptied' : 'early';
     this.writes.set(key, { text, indices, lostTo: indices[1] < this.length ? null : refusal });
   }
 
   faultOf({ indices, lostTo }: NestedWrite): NestedFault | null {
-    return indices[1] >= this.lastCount ? 'past' : lostTo;
+    const [, index] = indices;
+    // The report on a dropped count owns each write that no other count makes room for.
+    if (this.lastCount === null && index < this.droppedCount) return null;
+    return index >= (this.lastCount ?? 0) ? 'past' : lostTo;
   }
 }
 
@@ -102,9 +103,8 @@ function replayedArray(
     if (firstSegment(path) === countLeaf) {
       // The validator reports a count that no rule can read, so the array takes each write.
       const count = ruleInt(value) ?? Infinity;
-      // A dropped count has a report of its own, so the array takes each write it would make room for.
       if (lands) array.resize(count);
-      else array.growTo(count);
+      else array.dropCount(count);
     }
     if (!lands) continue;
 

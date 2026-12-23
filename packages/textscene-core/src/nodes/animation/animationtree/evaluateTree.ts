@@ -51,13 +51,11 @@ export function evaluateTree(root: AnimNode | null, parameters: Record<string, s
   const ends = reach(root, parameters, AT_ROOT);
   const clips = ends.filter(isClip);
   const invalid = ends.find(isInvalid);
-  const stop = invalid ?? ends.find(isStop);
   const program = invalid ? [] : mergeByClip(clips);
-  const isCancelled = clips.length > 0 && program.length === 0 && !ends.some(isPlayedUnread);
   return {
     program,
     reached: [...new Set(clips.map(({ clip }) => clip))],
-    stopReason: stop?.reason ?? (isCancelled ? 'gives no clip a weight above 0' : null),
+    stopReason: invalid?.reason ?? (program.length > 0 ? null : unplayedReason(ends)),
   };
 }
 
@@ -65,16 +63,23 @@ function isClip(end: ReachedEnd): end is ClipWeight {
   return 'clip' in end;
 }
 
-function isStop(end: ReachedEnd): end is InvalidNode | IdleTransition {
-  return !isClip(end) && end.kind !== 'unread';
+function isInvalid(end: ReachedEnd): end is InvalidNode {
+  return !isClip(end) && end.kind === 'invalid';
+}
+
+function isIdle(end: ReachedEnd): end is IdleTransition {
+  return !isClip(end) && end.kind === 'idle';
 }
 
 function isPlayedUnread(end: ReachedEnd): boolean {
   return !isClip(end) && end.kind === 'unread' && end.weight > WEIGHT_EPSILON;
 }
 
-function isInvalid(end: ReachedEnd): end is InvalidNode {
-  return isStop(end) && end.kind === 'invalid';
+function unplayedReason(ends: readonly ReachedEnd[]): string | null {
+  if (ends.some(isPlayedUnread)) return 'has its weight on a node that the previewer cannot read';
+  const idle = ends.find(isIdle);
+  if (idle) return idle.reason;
+  return ends.some(isClip) ? 'gives no clip a weight above 0' : null;
 }
 
 function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
