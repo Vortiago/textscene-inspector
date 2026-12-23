@@ -8,7 +8,6 @@ import type { TscnInternalResource } from '../../../parser/types';
 import {
   hasClipsInFiles,
   hasUnreadClips,
-  isLibraryKey,
   resolveAnimations,
   resolveAudioTrackPaths,
 } from './animationResolver';
@@ -723,18 +722,6 @@ describe('a fractional composite keyframe', () => {
       [0, 0, 0],
       [0, 1.5, 0],
     ]);
-  });
-});
-
-describe('isLibraryKey', () => {
-  it.each([
-    ['libraries', true],
-    ['libraries/', true],
-    ['libraries/extra', true],
-    ['anims/walk', false],
-    ['speed_scale', false],
-  ])('reads %s as %s', (key, expected) => {
-    expect(isLibraryKey(key)).toBe(expected);
   });
 });
 

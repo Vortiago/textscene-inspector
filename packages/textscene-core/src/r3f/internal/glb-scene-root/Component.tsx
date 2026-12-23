@@ -54,7 +54,7 @@ import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
 import { applyLoopOverride } from '../../animation/loopOverride';
 import { clipLoopMode } from '../../animation/clipLoopMode';
-import { AnimationLoopMode } from '../../../godot/scene/animation.js';
+import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
 import {
   restoreSnapshot,
   snapshotPose,
@@ -62,7 +62,6 @@ import {
   type PoseSnapshot,
 } from '../../animation/poseSnapshot';
 import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
-import { isLibraryKey } from '../../../nodes/animation/animationplayer/animationResolver';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
 import { pathUnder } from '../../../utils/nodePath';
 

@@ -7,7 +7,12 @@ import type { TscnInternalResource } from '../../../parser/types';
 import { EXT_RESOURCE_CALL_ANYWHERE_RE, dictSubResourceEntries } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
 import { findSubResource } from '../../../resources/SubResourceResolver.js';
-import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation.js';
+import {
+  ANIM_MIN_LENGTH,
+  AnimationLoopMode,
+  isBuiltClipKey,
+  isLibraryKey,
+} from '../../../godot/scene/animation.js';
 import type { AnimationLibraryRef } from './types';
 import { extractNodePathInner, numberOr, parseTracks, trackEnabled, type GodotTrack } from './trackParser';
 
@@ -81,11 +86,6 @@ function audioTrackPaths(data: Readonly<Record<string, string>>): string[] {
   return paths;
 }
 
-/** @canonical Whether an AnimationMixer keeps libraries under a raw property key */
-export function isLibraryKey(key: string): boolean {
-  return key === 'libraries' || key.startsWith('libraries/');
-}
-
 /** Whether the node holds a library in a file, or an inline one that names a clip in a file. */
 export function hasClipsInFiles(
   rawProperties: Readonly<Record<string, string>>,
@@ -115,7 +115,7 @@ export function hasUnreadClips(
   internalResources: readonly TscnInternalResource[]
 ): boolean {
   return (
-    Object.keys(rawProperties).some((key) => key.startsWith('anims/')) ||
+    Object.keys(rawProperties).some(isBuiltClipKey) ||
     hasClipsInFiles(rawProperties, libraries, internalResources)
   );
 }

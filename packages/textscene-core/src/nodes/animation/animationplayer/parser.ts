@@ -11,7 +11,11 @@ import { boolOr, enumOr, floatOr } from '../../../parser/valueParsers';
 import { dictSubResourceEntries, resourceRef } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
 import { type AnimationLibraryRef, type AnimationPlayerProperties } from './types';
-import { AnimationCallbackModeProcess, AnimationCallbackModeMethod } from '../../../godot/scene/animation';
+import {
+  AnimationCallbackModeProcess,
+  AnimationCallbackModeMethod,
+  LIBRARY_KEY_PREFIX,
+} from '../../../godot/scene/animation';
 
 export function parseAnimationPlayer(
   heading: ParsedHeading,
@@ -68,12 +72,12 @@ export function extractLibraries(properties: Record<string, string>): AnimationL
 
   // Expanded slash form: `libraries/<name> = SubResource("id")`.
   for (const key of Object.keys(properties)) {
-    if (!key.startsWith('libraries/')) continue;
+    if (!key.startsWith(LIBRARY_KEY_PREFIX)) continue;
     const raw = properties[key];
     if (raw === undefined) continue;
     const parsed = resourceRef(raw.trim());
     if (parsed?.kind !== 'SubResource') continue;
-    libraries.push({ name: key.slice('libraries/'.length), subResourceId: parsed.id });
+    libraries.push({ name: key.slice(LIBRARY_KEY_PREFIX.length), subResourceId: parsed.id });
   }
 
   // Dictionary form (Godot 4's serialisation), possibly multi-line:
