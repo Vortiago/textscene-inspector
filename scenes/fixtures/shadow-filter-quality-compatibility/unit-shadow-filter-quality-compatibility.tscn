@@ -3,7 +3,7 @@
 ; The variables: a gl_compatibility project with `directional_shadow/soft_shadow_filter_quality` at
 ; Soft Ultra (5), in this folder's project.godot, against the default Soft Low (2). The sun's edge
 ; takes GLES3's 13 taps in place of 5 (rasterizer_scene_gles3.cpp:3521-3525, scene.glsl:1358-1393).
-; A colour background and ambient light, since Godot's GLES3 default sky draws differently (#2254).
+; A colour background and ambient light, since Godot's GLES3 default sky draws differently.
 ; directionalPasses.test.ts checks each quality's filter.
 ; No other golden: every other gl_compatibility golden filters at Soft Low.
 

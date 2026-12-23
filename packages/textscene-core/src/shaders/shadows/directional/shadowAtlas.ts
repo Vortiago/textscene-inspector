@@ -27,10 +27,7 @@ const atlas = createAtlas();
 // Written only by `holdDirectionalShadowAtlas` and `releaseDirectionalShadowAtlas`. Empty frees the GPU.
 const holders = new Set<THREE.LightShadow>();
 
-/**
- * The atlas's side in texels.
- * @perFrame
- */
+/** @perFrame */
 export function directionalShadowAtlasSide(): number {
   return atlas.width;
 }

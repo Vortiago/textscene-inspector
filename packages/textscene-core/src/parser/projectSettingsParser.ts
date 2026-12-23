@@ -350,7 +350,7 @@ export function projectPositionalShadowAtlas(
 
 /** editor_node.cpp:488-495 */
 export interface ShadowProjectSettings {
-  /** The side of the directional shadow atlas. */
+  /** In texels, rounded up to a power of two as the editor rounds it. */
   readonly directionalSize: number;
   readonly directionalQuality: ShadowQuality;
   readonly positionalQuality: ShadowQuality;
