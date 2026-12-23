@@ -24,6 +24,7 @@ import { useEffect, useMemo } from 'react';
 import { useThree } from '@react-three/fiber';
 import {
   DrawnEnvironment,
+  noteEnvironmentChange,
   registerEnvironmentPart,
   ShownEnvironment,
   useEnvironmentKey,
@@ -70,6 +71,14 @@ function ViewedThroughCamera({ world = WORLD_BACKGROUND, camera = CAMERA_BACKGRO
   );
 }
 
+const WORLD = {};
+
+/** A world that owns the Environment `WORLD`. */
+function OwnWorld() {
+  useOwnEnvironment(WORLD);
+  return null;
+}
+
 /** A world that holds `factor` for its view and `world` for its own attributes. */
 function Exposed({ factor, world = factor }: { factor: number; world?: number | null }) {
   useSceneExposure(factor, world);
@@ -110,9 +119,9 @@ async function probesIn(scene: THREE.Scene, ...probes: ReflectionProbeObject[]) 
   const renders = vi.spyOn(renderer, 'render');
   const sceneRenders = () => renders.mock.calls.filter(([rendered]) => rendered === scene).length;
   /** The capture faces one `update` drew. */
-  const facesDrawn = (pending = 0, fastFilterQuality: FastFilterQuality = 'low') => {
+  const facesDrawn = (isWorking = false, fastFilterQuality: FastFilterQuality = 'low') => {
     const before = sceneRenders();
-    sceneProbes.update(pending, {
+    sceneProbes.update(isWorking, {
       clearColor: CLEAR,
       viewport: rootViewportDescription(null),
       fastFilterQuality,
@@ -141,7 +150,7 @@ describe('SceneProbes.update', () => {
   it('captures nothing while a resource is on its way, nor for a few frames after', async () => {
     const { facesDrawn } = await sceneWith(probeObject());
 
-    expect(facesDrawn(1)).toBe(0);
+    expect(facesDrawn(true)).toBe(0);
     expect(Array.from({ length: COMMIT_FRAMES_AFTER_SETTLE - 1 }, () => facesDrawn())).not.toContain(6);
   });
 
@@ -178,7 +187,7 @@ describe('SceneProbes.update', () => {
       fastFilterQuality: 'low' as const,
     };
 
-    sceneProbes.update(0, { ...frame, bakeAtlasLayers: null });
+    sceneProbes.update(false, { ...frame, bakeAtlasLayers: null });
 
     expect(facesDrawn()).toBe(6);
   });
@@ -221,7 +230,7 @@ describe('SceneProbes.update', () => {
     facesDrawn();
     probe.position.x = 3;
     probe.updateMatrixWorld();
-    expect(() => sceneProbes.update(0, FAILING_BAKE_FRAME)).toThrow('context lost');
+    expect(() => sceneProbes.update(false, FAILING_BAKE_FRAME)).toThrow('context lost');
 
     probe.position.x = 0;
     probe.updateMatrixWorld();
@@ -236,7 +245,7 @@ describe('SceneProbes.update', () => {
     facesDrawn();
     probe.position.x = 3;
     probe.updateMatrixWorld();
-    expect(() => sceneProbes.update(0, FAILING_BAKE_FRAME)).toThrow('context lost');
+    expect(() => sceneProbes.update(false, FAILING_BAKE_FRAME)).toThrow('context lost');
 
     drawAtExposure(scene, 4, () => fireSceneRender(scene, new THREE.PerspectiveCamera()));
 
@@ -248,7 +257,7 @@ describe('SceneProbes.update', () => {
     settle();
     facesDrawn();
 
-    facesDrawn(1);
+    facesDrawn(true);
     settle();
 
     expect(facesDrawn()).toBe(6);
@@ -279,7 +288,7 @@ describe('SceneProbes.update', () => {
     facesDrawn();
     facesDrawn();
 
-    facesDrawn(1);
+    facesDrawn(true);
     settle();
     facesDrawn();
     fireSceneRender(scene, new THREE.PerspectiveCamera());
@@ -336,6 +345,75 @@ describe('SceneProbes.holdsProbes', () => {
   });
 });
 
+describe('SceneProbes.framesToCapture', () => {
+  it('counts down from the end of a load to the last capture, one frame a ONCE probe', async () => {
+    const { sceneProbes, facesDrawn } = await sceneWith(probeObject(), probeObject());
+    facesDrawn(true);
+
+    const frames = Array.from({ length: COMMIT_FRAMES_AFTER_SETTLE + 2 }, () => [
+      facesDrawn(),
+      sceneProbes.framesToCapture(),
+    ]);
+
+    const settling = Array.from({ length: COMMIT_FRAMES_AFTER_SETTLE - 1 }, (_, frame) => [0, 10 - frame]);
+    expect(frames).toEqual([...settling, [6, 1], [6, 0], [0, 0]]);
+  });
+
+  it('counts one frame for all ALWAYS probes, which capture together', async () => {
+    const always = () => probeObject({ update_mode: '1' });
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(always(), always(), always());
+    settle();
+
+    expect(sceneProbes.framesToCapture()).toBe(1);
+    facesDrawn();
+    expect(sceneProbes.framesToCapture()).toBe(0);
+  });
+
+  it('counts a probe that the render moved after the captures of its frame', async () => {
+    const probe = probeObject();
+    const { sceneProbes, facesDrawn, settle } = await sceneWith(probe);
+    settle();
+    facesDrawn();
+
+    probe.position.x = 3;
+    probe.updateMatrixWorld();
+
+    expect(sceneProbes.framesToCapture()).toBe(1);
+  });
+
+  it('counts every probe once the render bakes new light into the sky they show', async () => {
+    const world = await ReactThreeTestRenderer.create(<OwnWorld />);
+    const scene = world.scene.instance as THREE.Scene;
+    const { sceneProbes, facesDrawn, settle } = await probesIn(scene, probeObject(), probeObject());
+    settle();
+    facesDrawn();
+    facesDrawn();
+    expect(sceneProbes.framesToCapture()).toBe(0);
+
+    noteEnvironmentChange(scene, WORLD);
+
+    expect(sceneProbes.framesToCapture()).toBe(2);
+  });
+
+  it('counts none in a scene without a visible probe (edge case)', async () => {
+    const probe = probeObject();
+    probe.visible = false;
+    const { sceneProbes, facesDrawn } = await sceneWith(probe);
+    facesDrawn();
+
+    expect(sceneProbes.framesToCapture()).toBe(0);
+  });
+
+  it('counts none before the first frame, nor without a bake, which never captures (edge case)', async () => {
+    const { sceneProbes } = await sceneWith(probeObject());
+    expect(sceneProbes.framesToCapture()).toBe(0);
+
+    sceneProbes.update(false, { ...FAILING_BAKE_FRAME, bakeAtlasLayers: null });
+
+    expect(sceneProbes.framesToCapture()).toBe(0);
+  });
+});
+
 describe('SceneProbes ALWAYS renders', () => {
   it("counts the six faces of each ALWAYS probe for the sky's radiance update", async () => {
     const { scene, facesDrawn } = await sceneWith(probeObject({ update_mode: '1' }));
@@ -376,7 +454,7 @@ describe('SceneProbes ALWAYS renders', () => {
     settle();
     facesDrawn();
 
-    expect(facesDrawn(0, 'high')).toBe(6);
+    expect(facesDrawn(false, 'high')).toBe(6);
   });
 
   it('keeps a ONCE capture when the fast filter quality changes, as its filter reads no table', async () => {
@@ -384,7 +462,7 @@ describe('SceneProbes ALWAYS renders', () => {
     settle();
     facesDrawn();
 
-    expect(facesDrawn(0, 'high')).toBe(0);
+    expect(facesDrawn(false, 'high')).toBe(0);
   });
 
   it('keeps a ONCE capture when the sky state changes', async () => {
@@ -511,7 +589,7 @@ describe('SceneProbes rendering', () => {
     });
     settle();
 
-    sceneProbes.update(0, {
+    sceneProbes.update(false, {
       clearColor: CLEAR,
       viewport: { ...rootViewportDescription(null), mipmapBias: -0.5 },
       fastFilterQuality: 'low',

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  noteConvergingFrame,
+  noteFramesToConverge,
   probesAwaitingCapture,
   skiesBehindChange,
-  takeConvergingFrame,
+  takeFramesToConverge,
 } from './awaitedWork';
 
 const renderer = () => ({}) as THREE.WebGLRenderer;
@@ -42,25 +42,27 @@ describe('awaited work', () => {
   });
 });
 
-describe('a converging frame', () => {
-  it('is one that a pass noted while it drew', () => {
+describe('the frames a view needs to converge', () => {
+  it('are the most a pass noted while the frame drew', () => {
     const gl = renderer();
-    noteConvergingFrame(gl);
+    noteFramesToConverge(gl, 3);
+    noteFramesToConverge(gl, 16);
+    noteFramesToConverge(gl, 1);
 
-    expect(takeConvergingFrame(gl)).toBe(true);
+    expect(takeFramesToConverge(gl)).toBe(16);
   });
 
-  it('is no frame of another view', () => {
-    noteConvergingFrame(renderer());
+  it('are none of another view', () => {
+    noteFramesToConverge(renderer(), 16);
 
-    expect(takeConvergingFrame(renderer())).toBe(false);
+    expect(takeFramesToConverge(renderer())).toBe(0);
   });
 
-  it('lasts one frame, so a SubViewport that draws once holds no later frame back (edge case)', () => {
+  it('last one frame, so a SubViewport that draws once holds no later frame back (edge case)', () => {
     const gl = renderer();
-    noteConvergingFrame(gl);
-    takeConvergingFrame(gl);
+    noteFramesToConverge(gl, 16);
+    takeFramesToConverge(gl);
 
-    expect(takeConvergingFrame(gl)).toBe(false);
+    expect(takeFramesToConverge(gl)).toBe(0);
   });
 });

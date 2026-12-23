@@ -10,7 +10,7 @@ const PANEL_FILL_MS = 6_000;
 // `window` exists only in the browser that runs the init script.
 
 /** Holds each of the page's animation frames back, as a display at a few hertz would. */
-function slowPageFrames(frameMs) {
+export function slowPageFrames(frameMs) {
   const ownFrame = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (callback) => {
     setTimeout(() => ownFrame(callback), frameMs);

@@ -89,9 +89,9 @@ frame of its canvas and reads the canvas in the same task, at the canvas's size,
 no window. The status belongs to a view, not to the scene.
 
 A capture of a settled view waits while the view converges, that is, while the volumetric fog adds its
-jitters or the reflection probes capture again. The fog takes 17 frames after a change. A view that
-changes on every frame, such as a playing one, never converges, so the capture reads it after those 17
-frames.
+jitters or the reflection probes capture again. The fog takes 17 frames after a change. The probes take
+10 frames after a load, then one for each probe. A view that changes on every frame, such as a playing
+one, never converges, so the capture reads it after 17 frames that bring the end no nearer.
 
 ## Amendment: the helpers a view draws are one `show` option
 

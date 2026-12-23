@@ -20,6 +20,13 @@ describe('work count', () => {
     expect(work.pending()).toBe(0);
   });
 
+  it('counts each piece begun, an ended one too', () => {
+    const begunBefore = work.begun();
+    begin()();
+    begin();
+    expect(work.begun() - begunBefore).toBe(2);
+  });
+
   it('ends a piece of work once, however often its end is called', () => {
     begin();
     const end = begin();

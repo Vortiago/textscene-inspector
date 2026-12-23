@@ -56,6 +56,12 @@ page's own canvas.**
   The view stays settled, so the loading screen leaves and an orbit shows no pending work. The
   worker's report says that the view converges, and the canvas keeps `aria-busy` until a report
   says it has ended. A reader of the canvas's pixels waits for that mark.
+- **The busy mark ends on a view that plays.** Each pass counts the frames until its final picture:
+  the fog its jitters, the probes the frames that settle a load and one for each capture. A playing
+  view changes in each frame, so its count falls no further and it never converges. After 17 such
+  frames, as many as a still fog takes, its picture counts as final. A change of the page, a move of
+  the editor camera, a scene edit or a load starts those 17 over, so a long orbit stays busy until
+  its fog has converged.
 - **The page owns the browser's defaults.** The page hears the canvas, its window and its document,
   takes each default action the stage takes (wheel scroll, the context menu, a press that starts a
   navigation, the view keys, the freelook toggle) and forwards the event as data. The worker's

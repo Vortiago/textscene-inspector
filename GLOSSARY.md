@@ -754,8 +754,8 @@ _Avoid_: "warm-up" (no frame is drawn to warm anything).
 A view's state from its scene's attach until its first settled frame, with the project's boot splash (`BootSplash`). A host shows its loading screen while it is set, as Godot shows its boot splash until the first scene has loaded (ADR-0121).
 _Avoid_: "splash screen" for the previewer's screen (Godot's splash is the project setting it draws).
 
-**Converging view** (`isConverging` of the view's status store, `noteConvergingFrame`, ADR-0122):
-A settled view whose next frame draws another picture though nothing changes. Its volumetric fog adds the next of 16 jitters, or its next reflection probe captures again. Its scene is whole, so the loading screen leaves. The canvas stays busy and a capture waits until the last of those frames.
+**Converging view** (`isConverging` of the view's status store, `noteFramesToConverge`, ADR-0122):
+A settled view whose next frame draws another picture though nothing changes. Its volumetric fog adds the next of 16 jitters, or its reflection probes wait to capture again. Its scene is whole, so the loading screen leaves. The canvas stays busy and a capture waits until the last of those frames. A playing view changes in each frame and never converges, so it counts as final after 17 frames.
 _Avoid_: "settling" (a view settles once its scene is whole). "Pending" (a pending view still waits for work).
 
 **Frame recording** (`recordFrames`):

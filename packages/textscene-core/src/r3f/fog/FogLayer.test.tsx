@@ -11,7 +11,7 @@ import { FogLayer } from './FogLayer';
 import { DrawnEnvironment, drawWith, ShownEnvironment } from '../environment/sceneEnvironment';
 import { FogVolumeObject } from './fogVolumeObject';
 import { VolumetricFogPass } from './volumetricFogPass';
-import { takeConvergingFrame } from '../viewStatus/awaitedWork';
+import { takeFramesToConverge } from '../viewStatus/awaitedWork';
 
 const volumetric = createEnvironmentSettings(
   decodeEnvironment({ volumetric_fog_enabled: 'true' }),
@@ -24,8 +24,8 @@ const ENVIRONMENT = {};
 afterEach(() => vi.restoreAllMocks());
 
 /** The fog on a canvas, its volume pass watched, and the canvas's renderer, scene and camera. */
-async function mountedFog({ isSettling = false } = {}) {
-  const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(isSettling);
+async function mountedFog({ framesToConverge = 0 } = {}) {
+  const prepare = vi.spyOn(VolumetricFogPass.prototype, 'prepare').mockReturnValue(framesToConverge);
   let state: RootState | null = null;
   function Capture() {
     state = useThree();
@@ -71,20 +71,20 @@ describe('FogLayer', () => {
     expect(prepare.mock.calls[0]![3].volumes).toEqual([volume]);
   });
 
-  it('notes a converging frame while its volume settles, as the next frame draws another picture', async () => {
-    const { gl, scene, camera } = await mountedFog({ isSettling: true });
+  it('notes the frames that still redraw its volume, as each draws another picture', async () => {
+    const { gl, scene, camera } = await mountedFog({ framesToConverge: 16 });
 
     gl.shadowMap.render([], scene, camera);
 
-    expect(takeConvergingFrame(gl)).toBe(true);
+    expect(takeFramesToConverge(gl)).toBe(16);
   });
 
-  it('notes no converging frame once its volume has settled', async () => {
+  it('notes no frame once its volume is final', async () => {
     const { gl, scene, camera } = await mountedFog();
 
     gl.shadowMap.render([], scene, camera);
 
-    expect(takeConvergingFrame(gl)).toBe(false);
+    expect(takeFramesToConverge(gl)).toBe(0);
   });
 
   it("readies nothing for another scene's shadow pass (edge case)", async () => {

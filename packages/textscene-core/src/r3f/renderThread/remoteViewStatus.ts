@@ -15,7 +15,7 @@ export interface WorkerStatusReport {
   /** The scene commands the worker had applied when it took `status`. */
   commands: number;
   status: ViewStatus;
-  /** The view was settled and its next frame draws another picture. */
+  /** `isConverging` of the worker's status store. */
   isConverging: boolean;
 }
 

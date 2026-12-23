@@ -28,21 +28,22 @@ export const probesAwaitingCapture = createAwaitedWork();
 export const skiesBehindChange = createAwaitedWork();
 
 /** Written by each pass of a frame, and cleared by the report of that frame. */
-const lastFrameOf = perObject((_gl: THREE.WebGLRenderer) => ({ isConverging: false }));
+const lastFrameOf = perObject((_gl: THREE.WebGLRenderer) => ({ framesToConverge: 0 }));
 
 /**
- * @canonical A note that the next frame of a still view draws another picture
+ * @canonical A note of the frames a still view draws after this one until a pass's final picture
  * @perFrame
  */
-export function noteConvergingFrame(gl: THREE.WebGLRenderer): void {
-  lastFrameOf(gl).isConverging = true;
+export function noteFramesToConverge(gl: THREE.WebGLRenderer, frames: number): void {
+  const lastFrame = lastFrameOf(gl);
+  lastFrame.framesToConverge = Math.max(lastFrame.framesToConverge, frames);
 }
 
 // Taken, not kept per owner as awaited work is: a SubViewport that draws once would hold its view for good.
-/** Whether a pass noted the frame `gl` drew last, asked once a frame. @perFrame */
-export function takeConvergingFrame(gl: THREE.WebGLRenderer): boolean {
-  const frame = lastFrameOf(gl);
-  const { isConverging } = frame;
-  frame.isConverging = false;
-  return isConverging;
+/** The most frames a pass noted in the frame `gl` drew last, asked once a frame. @perFrame */
+export function takeFramesToConverge(gl: THREE.WebGLRenderer): number {
+  const lastFrame = lastFrameOf(gl);
+  const { framesToConverge } = lastFrame;
+  lastFrame.framesToConverge = 0;
+  return framesToConverge;
 }

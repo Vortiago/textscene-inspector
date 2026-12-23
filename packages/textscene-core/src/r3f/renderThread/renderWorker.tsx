@@ -143,6 +143,8 @@ export function serveRenderWorker(
   const ownFrames = followPageFrames(endpoint, channel);
   const afterShownFrame = ownFrames && ((task: () => void) => void ownFrames.requestAnimationFrame(task));
   const cameras = relayEditorCameras(channel, createEditorCameras());
+  // The page counts no pointer input, which moves this camera, so its pose tells of the change.
+  cameras.slot('Camera3D').node.observe(() => stage?.store.viewChanged());
   const transport = workerTransport(channel);
   serveFrameRecording(channel);
   decodeImagesOnPage((url, scale) => channel.request('decodeImage', [url, scale]));
@@ -199,6 +201,7 @@ export function serveRenderWorker(
 
   function markApplied(): void {
     applied++;
+    stage?.store.viewChanged();
     report();
   }
 

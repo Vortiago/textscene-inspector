@@ -23,6 +23,18 @@ describe('the frames since a view last had work in flight', () => {
     expect(settledAfter(COMMIT_FRAMES_AFTER_SETTLE)).toBe(true);
   });
 
+  it('counts down to the frame that settles, and stays there', () => {
+    const settle = new SettledFrames();
+    settle.advance(true);
+    expect(settle.framesToSettle).toBe(COMMIT_FRAMES_AFTER_SETTLE);
+
+    settle.advance(false);
+    expect(settle.framesToSettle).toBe(COMMIT_FRAMES_AFTER_SETTLE - 1);
+
+    settledAfter(COMMIT_FRAMES_AFTER_SETTLE, settle);
+    expect(settle.framesToSettle).toBe(0);
+  });
+
   it('counts again from a load that starts after it settled', () => {
     const settle = new SettledFrames();
     settledAfter(COMMIT_FRAMES_AFTER_SETTLE, settle);

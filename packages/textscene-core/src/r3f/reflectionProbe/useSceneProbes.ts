@@ -3,13 +3,13 @@
  * frame. The first holder drives, so a scene with several probes updates them once.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport.js';
 import { useLazyModuleState } from '../../resources/useLazyModule.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler.js';
-import { pendingSceneWork, totalPendingWork } from '../sceneWork.js';
+import { isViewWorking, WorkBetweenFrames } from '../sceneWork.js';
 import { SceneHolding } from '../sceneHolding.js';
 import { useSceneHolder } from '../useSceneHolder.js';
 import { warnOnce } from '../../utils/warnOnce.js';
@@ -21,7 +21,9 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
-import { noteConvergingFrame, probesAwaitingCapture } from '../viewStatus/awaitedWork.js';
+import { noteFramesToConverge, probesAwaitingCapture } from '../viewStatus/awaitedWork.js';
+import { observeSceneRenderEnd } from '../sceneRenderCamera.js';
+import { renderUnderWay } from '../viewportRender/worldRender.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
@@ -54,7 +56,7 @@ export function useSceneProbes(): void {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const work = useViewWork();
-  const [pendingWork] = useState(() => pendingSceneWork(null));
+  const workBetweenFrames = useMemo(() => new WorkBetweenFrames(work), [work]);
   const loaded = useLazyModuleState(loadProbeBake, true);
   const nodesHandler = useNodesHandler(gl);
   const bake = typeof loaded === 'object' && loaded !== null ? loaded.module : null;
@@ -80,17 +82,26 @@ export function useSceneProbes(): void {
 
   // Held frames are not counted: a capture on the first drawn frame breaks the probe goldens.
   useFrame(() => {
+    const isWorking = workBetweenFrames.takeBegun() || isViewWorking(work);
     if (isFirstLoadHeld(gl)) return;
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
-    const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
-    // A frame captures one probe, so the next frame may show another.
-    if (probes.update(pending, frame.current)) {
-      noteConvergingFrame(gl);
-      invalidate();
-    }
+    probes.update(isWorking, frame.current);
     // A failed bake never captures, so it holds no view pending.
     probesAwaitingCapture.note(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });
   useEffect(() => () => probesAwaitingCapture.note(gl, scene, false), [gl, scene]);
+  useEffect(
+    () =>
+      // A render moves the probes and draws the sky, so only its end knows what the next frame captures.
+      observeSceneRenderEnd(scene, () => {
+        if (renderUnderWay()?.probeCapture) return;
+        workBetweenFrames.endFrame();
+        const framesToConverge = probesOfScenes.drivenBy(scene, holder)?.framesToCapture() ?? 0;
+        if (framesToConverge === 0) return;
+        noteFramesToConverge(gl, framesToConverge);
+        invalidate();
+      }),
+    [gl, scene, holder, invalidate, workBetweenFrames]
+  );
 }

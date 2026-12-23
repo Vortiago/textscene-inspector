@@ -8,6 +8,8 @@ import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { flipDisplayToggle } from './displayMenu.mjs';
 
 export const SHADER_TIME_FIXTURE = 'in-game/unit-in-game-shader-time.tscn';
+/** Its fog shader reads `TIME`, so each frame that plays it draws the volumetric fog again. */
+const PLAYING_FOG_FIXTURE = 'unit-fog-shader-time-constants.tscn';
 const PLAYER_PATH = 'Main/AnimationPlayer';
 const LABEL = `[shader time] ${SHADER_TIME_FIXTURE}`;
 
@@ -41,7 +43,22 @@ export async function runShaderTimeScenario(browser, baseUrl) {
     const reason = await viewStillOpening(page);
     if (reason) throw new Error(`${LABEL}: ${reason}`);
     const game = await twoCentres(page);
-    return { animationPlaying, shadersPlaying, shadersHeld, game, diagnostics };
+    const fogStillOpening = await playingFogStillOpening(browser, baseUrl);
+    return { animationPlaying, shadersPlaying, shadersHeld, game, fogStillOpening, diagnostics };
+  } finally {
+    await context.close();
+  }
+}
+
+/** Why the view of a fog that plays still counts as opening, or null: its picture never stops changing. */
+async function playingFogStillOpening(browser, baseUrl) {
+  const { context, page } = await openFixture(browser, baseUrl, {
+    fixture: PLAYING_FOG_FIXTURE,
+    label: 'shader time',
+  });
+  try {
+    await flipDisplayToggle(page, 'Play shaders');
+    return await viewStillOpening(page);
   } finally {
     await context.close();
   }
@@ -87,6 +104,10 @@ export function checkShaderTime(gate, result) {
   gate.check(
     !isSame(gameFirst, gameLater),
     `${LABEL} expected TIME to run in the In-game view with Play shaders off, got ${gameFirst} twice`
+  );
+  gate.check(
+    result.fogStillOpening === null,
+    `[shader time] ${PLAYING_FOG_FIXTURE} expected a playing fog to leave the canvas idle, got ${result.fogStillOpening}`
   );
   checkDiagnostics(gate, '[shader time]', result.diagnostics);
 }
