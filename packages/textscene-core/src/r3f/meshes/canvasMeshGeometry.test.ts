@@ -2,10 +2,58 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   geometryPrimitive,
+  godotSurfaceParts,
   godotSurfacesGeometry,
   type GodotSurface,
 } from '../../resources/meshes/godotSurface';
-import { canvasMeshGeometry } from './canvasMeshGeometry';
+import { canvasGeometries, canvasMeshGeometry } from './canvasMeshGeometry';
+
+function meshParts(...skinned: boolean[]) {
+  const layers = skinned.map((skin, surfaceIndex) => {
+    const colors = new Uint8Array(12);
+    colors[surfaceIndex] = 255;
+    return {
+      surfaceIndex,
+      positions: new Float32Array([0, 0, 0, 0, 1, 0, 3 - surfaceIndex, 0, 0]),
+      colors,
+      indices: [0, 1, 2],
+      ...(skin && { bones: { indices: new Uint16Array(12), weights: new Float32Array(12) } }),
+    };
+  });
+  return godotSurfaceParts(layers).map(({ geometry, surfaces }) => ({
+    geometry,
+    surfaceIndices: surfaces.map((surface) => surface.surfaceIndex),
+    materials: surfaces.map(() => undefined),
+  }));
+}
+
+describe('canvasGeometries', () => {
+  it('keeps adjacent surfaces in one shared buffer', () => {
+    const parts = meshParts(false, false);
+    const drawn = canvasGeometries(parts);
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toBe(parts[0]!.geometry);
+  });
+
+  it('paints a rigid surface before the skin that follows it in the mesh', () => {
+    const parts = meshParts(false, true);
+    const drawn = canvasGeometries(parts);
+    expect(drawn.map((geometry) => geometry.hasAttribute('skinIndex'))).toEqual([false, true]);
+  });
+
+  it('keeps the colours and indices of a skin between two rigid surfaces without editing the mesh', () => {
+    const parts = meshParts(false, true, false);
+    const original = parts.map(({ geometry }) => Array.from(geometry.getIndex()!.array));
+    const drawn = canvasGeometries(parts);
+    expect(drawn.map((geometry) => geometry.getAttribute('position').getX(2))).toEqual([3, 2, 1]);
+    expect(drawn.map((geometry) => geometry.hasAttribute('skinIndex'))).toEqual([false, true, false]);
+    drawn.forEach((geometry, index) => {
+      expect(geometry.getAttribute('color').getComponent(0, index)).toBe(1);
+      expect(Array.from(geometry.getIndex()!.array)).toEqual([0, 2, 1]);
+    });
+    expect(parts.map(({ geometry }) => Array.from(geometry.getIndex()!.array))).toEqual(original);
+  });
+});
 
 /** A quad from (0,10,5) to (100,110,5) with a normal, UVs and colours, as `godotSurfacesGeometry` builds it. */
 function quadGeometry(): THREE.BufferGeometry {

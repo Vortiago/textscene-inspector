@@ -41,8 +41,9 @@ const after = allocation(
 describe('compareReports on frame allocation samples', () => {
   it('keeps alternating freelook flights apart from recordings with both keys held', () => {
     const name = 'freelook-3d';
-    const alternating = { name, target: 'canvas', step: 1, button: 2, moves: true, keys: ['KeyW', 'KeyS'] };
     const current = { name, ...cameraGesture(name) };
+    const { heldKeys, ...motion } = current;
+    const alternating = { ...motion, keys: heldKeys };
     expect(() =>
       compareReports([
         { ...before, gesture: alternating },

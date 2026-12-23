@@ -157,8 +157,7 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   // them: mixing the two across groups looks inconsistent.
   const useDecodedNormals = surfaces.length > 0 && surfaces.every((s) => s.normals);
   const useDecodedTangents = surfaces.length > 0 && surfaces.every((s) => s.tangents);
-  // Skinning is all or nothing: three skins a whole geometry, so a surface without bones would
-  // draw at the origin of bone 0.
+  // godotSurfaceParts separates rigid surfaces because three skins a whole geometry at once.
   const isSkinned = surfaces.length > 0 && surfaces.every((s) => s.bones);
 
   const positions = new Float32Array(totalVertices * 3);
@@ -178,7 +177,7 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     : undefined;
   const indices = indexArray(totalIndices, totalVertices);
   const customs = customArrays(surfaces, totalVertices);
-  // A surface with no bones beside one with them, which skins none, reads zeros (`mesh_storage.cpp:135-157`).
+  // mesh_storage.cpp:135-157
   const vertexStageBones =
     surfaces.some((s) => s.bones) && (!isSkinned || surfaces.some((s) => s.vertexStageBones))
       ? { indices: new Uint16Array(totalVertices * 4), weights: new Float32Array(totalVertices * 4) }

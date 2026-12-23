@@ -28,7 +28,7 @@ import { albedoValues } from '../../../r3f/materials/albedoValues';
 import { useGlyphMaterialProperties } from './glyphMaterial';
 
 export interface LabelGlyphsProps {
-  /** The label's node group, whose parent places it for the scene cull. */
+  /** The scene cull places the glyph box with this node group's world matrix. */
   nodeRef: RefObject<THREE.Object3D | null>;
   properties: Label3DProperties;
 }

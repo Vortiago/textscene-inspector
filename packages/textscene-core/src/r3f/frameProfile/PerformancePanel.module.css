@@ -24,8 +24,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.panel[data-scrollable],
-.panel:has(details[open]) {
+.panel[data-scrollable] {
   pointer-events: auto;
 }
 

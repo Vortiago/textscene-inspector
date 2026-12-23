@@ -104,7 +104,7 @@ export async function replayEdits({
           if (selection === 'jobs') row.submissions = submissionDeltas(sample?.trace, next.trace);
           sample = next;
           samples.push(row);
-          // A worker request between edits would change the gaps between writes.
+          // Read the GPU once to avoid an extra worker request between writes.
           if (samples.length === changes.length + 1) sample.gpu = await frame.evaluate(readJobGpu);
         } else freshSamples.push(row);
       };

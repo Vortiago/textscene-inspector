@@ -16,24 +16,42 @@ export async function runPixelRatioScenario(browser, baseUrl, fixture) {
 }
 
 async function capturedSize(browser, baseUrl, fixture, params) {
+  let navigated = false;
+  let drewAfterNavigation = false;
   const { context, page, canvas } = await openFixture(browser, baseUrl, {
     fixture,
     label: 'pixel ratio',
     deviceScaleFactor: DEVICE_SCALE_FACTOR,
     params,
+    onLoadEvent(event) {
+      if (event.kind === 'navigate') navigated = true;
+      if (
+        navigated &&
+        event.kind === 'first-draw' &&
+        Boolean(event.worker) === (params.renderThread !== 'page')
+      )
+        drewAfterNavigation = true;
+    },
   });
   try {
     await settleCanvas(page, canvas);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Screenshot' }).click();
     const { width, height } = PNG.sync.read(readFileSync(await (await download).path()));
-    return { width, height, gpu: await page.evaluate(readJobGpu) };
+    return { width, height, gpu: await page.evaluate(readJobGpu), navigated, drewAfterNavigation };
   } finally {
     await context.close();
   }
 }
 
 export function checkPixelRatio(gate, { page, worker }) {
+  for (const [thread, result] of Object.entries({ page, worker })) {
+    gate.check(result.navigated, `[load timing] missing navigation for the ${thread} run`);
+    gate.check(
+      result.drewAfterNavigation,
+      `[load timing] missing first draw on the ${thread} after navigation`
+    );
+  }
   gate.check(
     Boolean(page.gpu) && worker.gpu === page.gpu,
     `[pixel ratio] expected the same GPU in both recordings, got page=${page.gpu} and worker=${worker.gpu}`

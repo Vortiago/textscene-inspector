@@ -42,15 +42,15 @@ async function objectAfterFrame(raw: Record<string, string>) {
 }
 
 describe('<Sprite3D> billboard while a texture loads', () => {
-  it('leaves the sprite alone when billboard is DISABLED (the default)', async () => {
-    const object = await objectAfterFrame({ transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)' });
-    expect(object.quaternion.x).toBeCloseTo(0, 6);
-    expect(object.quaternion.y).toBeCloseTo(0, 6);
-    expect(object.quaternion.z).toBeCloseTo(0, 6);
-  });
-
   // sprite_3d.cpp:299
   const yawed = 'Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3, 2, 0)';
+
+  it('leaves the sprite alone when billboard is DISABLED (the default)', async () => {
+    const object = await objectAfterFrame({ transform: yawed });
+    expectAxis(worldAxis(object, 0), [0, 0, -1]);
+    expectAxis(worldAxis(object, 1), [0, 1, 0]);
+    expectAxis(worldAxis(object, 2), [1, 0, 0]);
+  });
 
   it('keeps the authored rotation on the node when ENABLED', async () => {
     const authored = await objectAfterFrame({ transform: yawed });

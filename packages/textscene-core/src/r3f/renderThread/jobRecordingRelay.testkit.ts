@@ -8,9 +8,8 @@ import {
 import { channelPair } from './portChannel.testkit';
 
 /** @canonical Connect a page scene and a drawing scene with their job recording channel */
-export function jobRecordingPair() {
+export function jobRecordingPair(scene = jobScene().scene) {
   const { page, worker } = channelPair<JobRecordingProtocol>();
-  const { scene } = jobScene();
   const drawn = jobScene();
   let applying = Promise.resolve();
   const writer = serveWorkerJobRecording(worker, (task) => {

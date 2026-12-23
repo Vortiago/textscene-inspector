@@ -8,11 +8,12 @@ function startRecorder(target) {
   return target.addInitScript({ content: `(${installPageRecorder})(${args.join(', ')});` });
 }
 
-/** Prints how `context`'s pages load when `TEXTSCENE_LOAD_TIMING=1`. Off by default: it slows first draws. */
-export async function recordLoadTimingWhenOn(context, env, print = console.log) {
-  if (env.TEXTSCENE_LOAD_TIMING !== '1') return;
+/** Records loads for a subscriber or prints them with TEXTSCENE_LOAD_TIMING=1. Both slow first draws. */
+export async function recordLoadTimingWhenOn(context, env, print = console.log, onEvent) {
+  const enabled = env.TEXTSCENE_LOAD_TIMING === '1';
+  if (!enabled && !onEvent) return;
   await startRecorder(context);
-  context.on('page', (page) => printLoadTiming(page, print));
+  context.on('page', (page) => printLoadTiming(page, enabled ? print : () => {}, onEvent));
 }
 
 /** As `recordLoadTimingWhenOn`, for a page already open: its frames loaded after this are recorded. */
@@ -23,7 +24,7 @@ export async function recordPageLoadTimingWhenOn(page, env, print = console.log)
 }
 
 /** Prints each recorded line of `page`, and each load's summary when the page closes. */
-function printLoadTiming(page, print) {
+function printLoadTiming(page, print, onEvent) {
   const log = (text) => print(`[load-timing] ${text}`);
   const timelines = new Map();
   // A frame's times count from its own start, so its lines name the frame.
@@ -39,6 +40,7 @@ function printLoadTiming(page, print) {
       if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
       logSummary(timelines.get(event.frame).add(event), event.frame);
       if (isPrinted(event)) logFor(event.frame)(line);
+      onEvent?.(event);
     } catch (error) {
       // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
       log(`unread line ${JSON.stringify(text)}: ${error.message}`);

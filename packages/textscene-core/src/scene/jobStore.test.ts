@@ -7,7 +7,6 @@ import {
   runImportStep,
   sampleSceneJobs,
   setJobRecorder,
-  showWorkerJobs,
 } from './jobStore.js';
 import type { Scene } from './openScene.js';
 
@@ -39,9 +38,9 @@ describe('requesting a job report', () => {
     await next.recordJobs();
     const stop = registerJobReader(scene, (events) => sampleSceneJobs(previous, events));
     const detach = registerJobReader(scene, (events) => sampleSceneJobs(next, events));
-    stop();
+    stop.remove();
     expect((await sampleSceneJobs(scene, true)).trace).toMatchObject({ jobs: [], uploads: [] });
-    detach();
+    detach.remove();
     expect((await sampleSceneJobs(scene)).trace).toBeNull();
   });
 
@@ -54,7 +53,7 @@ describe('requesting a job report', () => {
     const snapshot = sampleSceneJobs(scene);
     void scene.recordJobs(false);
     await expect(snapshot).rejects.toThrow(/scene changed/);
-    detach();
+    detach.remove();
   });
 
   it('keeps a worker revision distinct from the page and switches back when the view leaves', async () => {
@@ -68,19 +67,41 @@ describe('requesting a job report', () => {
     const worker = await sampleSceneJobs(scene);
     expect(worker.revision).toBe(drawn.revision());
     expect(worker.trace?.revision).toBe(drawn.revision());
-    detach();
+    detach.remove();
     const page = await sampleSceneJobs(scene);
     expect(page.revision).toBe(scene.revision());
     expect(page.trace?.revision).toBe(scene.revision());
   });
 });
 
-describe('showWorkerJobs', () => {
+describe('published worker jobs', () => {
+  function attach(scene: Scene) {
+    const drawn = jobScene().scene;
+    return registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
+  }
+
+  it('keeps each live view’s last frame with its own reader', async () => {
+    const { scene } = jobScene();
+    await scene.recordJobs();
+    const first = attach(scene);
+    const second = attach(scene);
+    const older = workerReport();
+    const newer = workerReport();
+    second.publish(newer);
+    first.publish(older);
+    expect(jobReportOf(scene, true)).toBe(newer);
+    second.remove();
+    expect(jobReportOf(scene, true)).toBe(older);
+    await scene.recordJobs(false);
+    await scene.recordJobs();
+    expect(jobReportOf(scene, true)?.uploads).toEqual([]);
+  });
+
   it('gives the shown report, with its upload events when asked', () => {
     const scene = newScene();
     const report = workerReport();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, report);
+    attach(scene).publish(report);
 
     expect(jobReportOf(scene, true)).toBe(report);
     setJobRecorder(scene);
@@ -89,7 +110,7 @@ describe('showWorkerJobs', () => {
   it('leaves out the upload events unless asked', () => {
     const scene = newScene();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, workerReport());
+    attach(scene).publish(workerReport());
 
     expect(jobReportOf(scene)).not.toHaveProperty('uploads');
     setJobRecorder(scene);
@@ -98,8 +119,9 @@ describe('showWorkerJobs', () => {
   it('shows the recorder again for null', () => {
     const scene = newScene();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, workerReport());
-    showWorkerJobs(scene, null);
+    const view = attach(scene);
+    view.publish(workerReport());
+    view.publish(null);
 
     expect(jobReportOf(scene, true)?.uploads).toEqual([]);
     setJobRecorder(scene);

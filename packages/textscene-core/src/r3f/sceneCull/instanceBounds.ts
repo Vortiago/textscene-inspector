@@ -43,6 +43,8 @@ export class InstanceBounds {
     }
     if (custom) copyAabb(scratchLocal, custom);
     else if (!placement.ownAabb(scratchLocal)) scratchLocal.makeEmpty();
+    // renderer_scene_cull.cpp:1988-1992,2046
+    if (margin) scratchLocal.expandByScalar(margin);
     if (scratchLocal.isEmpty() || !placement.nodeMatrixWorld(scratchPose)) {
       if (!this.world.isEmpty()) {
         this.world.makeEmpty();
@@ -50,8 +52,6 @@ export class InstanceBounds {
       }
       return;
     }
-    // renderer_scene_cull.cpp:1988-1992,2046
-    if (margin) scratchLocal.expandByScalar(margin);
     this.update(scratchPose, scratchLocal);
   }
 

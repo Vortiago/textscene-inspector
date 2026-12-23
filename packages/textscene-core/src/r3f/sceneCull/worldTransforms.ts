@@ -109,10 +109,19 @@ export class WorldTransforms {
   }
 
   constructor(private readonly scene: THREE.Scene) {
-    this.tree = new TrackedObjects(scene, (object): object is THREE.Object3D => {
-      this.poseOf(object).isDirty = true;
-      return true;
-    });
+    this.tree = new TrackedObjects(
+      scene,
+      (object): object is THREE.Object3D => {
+        this.poseOf(object).isDirty = true;
+        return true;
+      },
+      (object) => {
+        // A detached light kept by three must not keep its former parents through the cached pose.
+        const pose = this.poseOf(object);
+        pose.parent = pose.branch = null;
+        pose.start = -1;
+      }
+    );
   }
 
   /** @notPerFrame a change to the hierarchy rebuilds the parent-first order */

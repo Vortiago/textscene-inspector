@@ -13,6 +13,12 @@ function triangle() {
   return geometry;
 }
 
+it('leaves indexed geometry without positions out of the box', () => {
+  const geometry = new THREE.BufferGeometry().setIndex([0, 1, 2]);
+  expect(primitiveBox(geometry).isEmpty()).toBe(true);
+  expect(primitiveVertexSubset(geometry)).toBeNull();
+});
+
 it('bounds each primitive of one shared position accessor by its own indices', () => {
   const near = triangle();
   const far = new THREE.BufferGeometry().setAttribute('position', near.getAttribute('position'));

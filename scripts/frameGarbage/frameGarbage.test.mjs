@@ -877,6 +877,44 @@ describe('the per-frame scene traversal rule', () => {
     );
   });
 
+  it('follows calls on this through a private method and an arrow field of the same pass', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.#collect(); }',
+        '  #collect() { this.walk(); }',
+        '  walk = () => this.scene.traverseVisible(draw);',
+        '}'
+      )
+    ).toEqual(['sceneTraversal']);
+  });
+
+  it('keeps a different receiver and a tagged rebuild outside the frame walk', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.collect(); this.rebuild(); }',
+        '  collect() { this.tracked.draw(); }',
+        '  static collect() { this.scene.traverse(draw); }',
+        '  /** @notPerFrame only after a child joins or leaves */',
+        '  rebuild() { this.walk(); }',
+        '  walk() { this.scene.traverse(draw); }',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        'useFrame(({scene}) => {',
+        '  /** @notPerFrame only after a child joins or leaves */',
+        '  function rebuild() { scene.traverse(visit); }',
+        '  if (changed) rebuild();',
+        '});'
+      )
+    ).toEqual(['closure']);
+  });
+
   it('allows a tracked list, a one-time walk and a walk on a hierarchy change', () => {
     expect(
       reportedOn(

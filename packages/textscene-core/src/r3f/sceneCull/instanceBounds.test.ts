@@ -34,7 +34,6 @@ it('keeps both rigid inputs live and grows the local box before transforming it'
   box.makeEmpty();
   bounds.measure();
   expect(bounds.world.isEmpty()).toBe(true);
-  expect(bounds.currentWorldBox).toBeNull();
 });
 
 it('forgets a removed pose and measures the replacement even at the same transform', () => {

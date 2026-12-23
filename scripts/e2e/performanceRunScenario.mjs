@@ -66,6 +66,7 @@ async function measureAndExpandPanel(panel) {
   const layout = await panel.evaluate((element) => ({
     width: element.clientWidth,
     contentWidth: element.scrollWidth,
+    scrollTop: element.scrollTop,
     bottom: element.getBoundingClientRect().bottom,
     viewportHeight: element.ownerDocument.documentElement.clientHeight,
   }));
@@ -77,12 +78,12 @@ async function measureAndExpandPanel(panel) {
   const record = panel.getByRole('button', { name: 'Record run' });
   const reachedRecord = await page
     .waitForFunction(
-      ([overlay, button]) => {
+      ([overlay, button, before]) => {
         const frame = overlay.getBoundingClientRect();
         const control = button.getBoundingClientRect();
-        return control.top >= frame.top && control.bottom <= frame.bottom;
+        return overlay.scrollTop > before && control.top >= frame.top && control.bottom <= frame.bottom;
       },
-      [await panel.elementHandle(), await record.elementHandle()],
+      [await panel.elementHandle(), await record.elementHandle(), layout.scrollTop],
       { timeout: 5000 }
     )
     .then(

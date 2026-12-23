@@ -12,11 +12,36 @@ import type { Transform3D } from '../../../godot/math/transform3d';
 import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
-import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
+import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses, move as moveAttachment } from './glbBonePoses';
+import { WorldTransforms } from '../../sceneCull/worldTransforms';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
+
+it('tracks a new child of an attachment after restoring its original bone and sibling order', () => {
+  const attachment = new THREE.Group();
+  const sibling = new THREE.Group();
+  const bone = new THREE.Bone().add(attachment, sibling);
+  bone.position.x = 5;
+  const other = new THREE.Bone();
+  const scene = new THREE.Scene().add(bone, other);
+  const transforms = new WorldTransforms(scene);
+  transforms.update();
+  const undo: (() => void)[] = [];
+  moveAttachment(attachment, other, undo);
+  transforms.update();
+  undo[0]!();
+  transforms.update();
+  expect(bone.children[0]).toBe(attachment);
+  const child = new THREE.Mesh();
+  child.position.x = 2;
+  attachment.add(child);
+  transforms.update();
+  expect(transforms.drawables).toEqual([child]);
+  expect(new THREE.Vector3().setFromMatrixPosition(child.matrixWorld).x).toBe(7);
+  expect(transforms.update()).toBe(0);
+});
 
 const pose = (rawProperties: Record<string, string>) => ({
   type: '',

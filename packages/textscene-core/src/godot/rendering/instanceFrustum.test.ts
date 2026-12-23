@@ -31,6 +31,8 @@ describe('InstanceFrustum', () => {
     const box = new Float64Array([0, -1, 0, 0.5, 0, 1]);
     frustum.set([plane(1, -1, 1, -2), ...planes.slice(1)]);
     expect(frustum.intersects(box, 0)).toBe(true);
+    frustum.set([plane(-1, 1, -1, 1), ...planes.slice(1)]);
+    expect(frustum.intersects(box, 0)).toBe(true);
     frustum.set([plane(-1, 1, -1, -2), ...planes.slice(1)]);
     expect(frustum.intersects(box, 0)).toBe(false);
   });

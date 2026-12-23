@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { sampleSceneJobs, setJobRecorder, showWorkerJobs } from '../../scene/jobStore';
+import { registerJobReader, sampleSceneJobs, setJobRecorder } from '../../scene/jobStore';
 import { manualClock } from '../frameProfile/frameProfile.testkit';
 import { JobRecorder } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
@@ -19,7 +19,8 @@ describe('reading jobs between rendered frames', () => {
     const recorder = new JobRecorder(scene.revision, { ...clock, timeOrigin: 1797986930194.3 });
     setJobRecorder(scene, recorder);
     const previous = recorder.snapshot(true);
-    showWorkerJobs(scene, previous);
+    const drawn = jobScene().scene;
+    registerJobReader(scene, (events) => sampleSceneJobs(drawn, events)).publish(previous);
     clock.advance(13861.39990234375);
     const { drop } = noiseSheet(recorder.view());
     onTestFinished(drop);
@@ -56,6 +57,20 @@ describe('reading jobs between rendered frames', () => {
     const { revision, trace } = await sampleSceneJobs(scene);
     expect(revision).toBe(drawn.scene.revision());
     expect(trace?.revision).toBe(revision);
+  });
+
+  it('samples the surviving worker when the newest view of one scene closes', async () => {
+    const { scene, drawn } = jobRecordingPair();
+    await scene.recordJobs();
+    await sampleSceneJobs(scene);
+    const { drop } = noiseSheet(drawn.view());
+    onTestFinished(drop);
+    const next = jobRecordingPair(scene);
+    expect((await sampleSceneJobs(scene)).trace?.jobs).toHaveLength(0);
+    const pending = sampleSceneJobs(scene);
+    next.reader.dispose();
+    await expect(pending).rejects.toThrow(/scene changed/);
+    expect((await sampleSceneJobs(scene)).trace?.jobs).toHaveLength(1);
   });
 
   it('rejects a response that crosses a scene edit or replacement', async () => {

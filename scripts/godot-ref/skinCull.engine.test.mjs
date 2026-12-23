@@ -225,7 +225,7 @@ it(
       'last.tscn': mixedSkinScene(12, true, 'last'),
     };
     const output = await runGodotScript(probe, files, {
-      arguments: ['--rendering-method', 'forward_plus', '--disable-vsync', '--quit-after', '120'],
+      arguments: ['--rendering-method', 'forward_plus', '--disable-vsync'],
     });
     requireGodotVersion(printedField(output, 'VERSION '));
     expect(printedField(output, 'RENDERER ')).toBe('forward_plus');

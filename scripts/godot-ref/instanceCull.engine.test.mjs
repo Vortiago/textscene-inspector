@@ -44,6 +44,21 @@ it(
     const source = await readFile(fixture, 'utf8');
     const files = { 'visible.tscn': source, 'hidden.tscn': hideSceneNode(source, 'Box') };
     const edits = boxCullEdits(source, 'Box');
+    const boxMesh = 'mesh = SubResource("BoxMesh_1")';
+    expect(source).toContain(boxMesh);
+    edits.push({
+      label: 'negative-size-grown',
+      contents: source.replace(
+        boxMesh,
+        [
+          boxMesh,
+          'visibility_range_end = 50.0',
+          'custom_aabb = AABB(0, 0, 0, -1, 1, 1)',
+          'extra_cull_margin = 1.0',
+        ].join('\n')
+      ),
+      visible: true,
+    });
     for (const { label, contents } of edits) files[label + '.tscn'] = contents;
     const output = await runGodotScript(probe, files, {
       arguments: [

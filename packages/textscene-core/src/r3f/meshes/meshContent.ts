@@ -49,10 +49,7 @@ export interface SurfacedPart {
   materials: readonly (ScopedReference | undefined)[];
 }
 
-/**
- * A mesh's surfaces, whichever file holds them. Triangle surfaces and points surfaces draw as
- * different three objects, so a mesh has a part for each kind it holds, triangles first.
- */
+/** Triangles, points and lines in turn, each with its skinned part before its rigid part. */
 export interface SurfacedMesh {
   parts: readonly [SurfacedPart, ...SurfacedPart[]];
 }

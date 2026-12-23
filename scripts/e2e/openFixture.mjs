@@ -25,10 +25,11 @@ export async function openFixture(
     documentHeaders,
     params = {},
     beforeNavigation,
+    onLoadEvent,
   }
 ) {
   const context = await browser.newContext({ viewport, deviceScaleFactor });
-  await recordLoadTimingWhenOn(context, process.env);
+  await recordLoadTimingWhenOn(context, process.env, console.log, onLoadEvent);
   await installWorkerFrameCount(context);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);

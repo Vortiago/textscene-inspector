@@ -1,6 +1,6 @@
 import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../../scene/openScene.js';
-import { jobStoreOf, registerJobReader, showWorkerJobs, type JobSample } from '../../scene/jobStore.js';
+import { jobStoreOf, registerJobReader, type JobSample } from '../../scene/jobStore.js';
 import { configureJobWorkers, pageJobPolicy, type JobWidth } from '../../workers/jobPolicy.js';
 import type { JobReport } from '../frameProfile/jobRecorder.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
@@ -34,22 +34,23 @@ export interface PageJobRecording {
 }
 
 export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>): PageJobRecording {
-  let shown: Scene | null = null;
+  let shown: ReturnType<typeof registerJobReader> | null = null;
   let shownCount = 0;
-  let stopWatching = () => {};
+  let stopWatching: (() => void) | null = null;
   channel.on('jobs', ({ scene, report }) => {
-    if (shown && scene === shownCount) showWorkerJobs(shown, report);
+    if (scene === shownCount) shown?.publish(report);
   });
   function leave(): void {
-    stopWatching();
+    stopWatching?.();
+    stopWatching = null;
+    shown?.remove();
     shown = null;
   }
   return {
     show(scene) {
       leave();
-      shown = scene;
       const id = ++shownCount;
-      const remove = registerJobReader(scene, (events) =>
+      shown = registerJobReader(scene, (events) =>
         channel.request('sampleJobs', [id, events, performance.now()])
       );
       const store = jobStoreOf(scene);
@@ -59,11 +60,7 @@ export function servePageJobRecording(channel: PageChannel<JobRecordingProtocol>
           width: pageJobPolicy().requested,
         });
       send();
-      const unsubscribe = store.subscribe(send);
-      stopWatching = () => {
-        unsubscribe();
-        remove();
-      };
+      stopWatching = store.subscribe(send);
     },
     dispose: leave,
   };

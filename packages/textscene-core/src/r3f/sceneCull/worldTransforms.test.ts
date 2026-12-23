@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BillboardMode } from '../../godot/rendering/materials/billboardMode.js';
 import { placeSkinnedMeshInSkeletonSpace } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { applyBillboard } from '../hooks/nodeBillboard.js';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
 import { WorldTransforms } from './worldTransforms.js';
@@ -11,6 +12,32 @@ function position(object: THREE.Object3D) {
 }
 
 describe('WorldTransforms', () => {
+  it('lets go of a removed camera branch while its detached light stays alive', async () => {
+    const scene = new THREE.Scene();
+    const transforms = new WorldTransforms(scene);
+    const light = new THREE.PointLight();
+    function detach() {
+      const group = new THREE.Group().add(light);
+      const camera = new THREE.PerspectiveCamera().add(group);
+      scene.add(camera);
+      transforms.update();
+      scene.remove(camera);
+      light.removeFromParent();
+      transforms.update();
+      return [new WeakRef(camera), new WeakRef(group)];
+    }
+
+    const removed = detach();
+    await collectGarbage(removed);
+    expect(removed.every((ref) => !ref.deref())).toBe(true);
+
+    scene.position.x = 3;
+    scene.add(light);
+    transforms.update();
+    expect(position(light)).toEqual([3, 0, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+
   it('follows a later sibling space and preserves draw order when its parent moves', () => {
     const space = new THREE.Group();
     const root = new THREE.Group().add(space);

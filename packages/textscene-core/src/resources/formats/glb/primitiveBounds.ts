@@ -22,11 +22,12 @@ export function primitiveVertexSubset(
   const bounds = boundsOf(geometry);
   if (bounds.subset !== undefined) return bounds.subset;
   const index = geometry.getIndex();
-  if (!index) {
+  const positions = geometry.getAttribute('position');
+  if (!index || !positions) {
     bounds.subset = null;
     return null;
   }
-  const count = geometry.getAttribute('position').count;
+  const count = positions.count;
   // gltf_document.cpp:1496-1515
   const used = kept ?? usedVertices(index.array.subarray(0, fullIndexCount(geometry)), count);
   bounds.subset = used.sources.length === count ? null : used.sources;

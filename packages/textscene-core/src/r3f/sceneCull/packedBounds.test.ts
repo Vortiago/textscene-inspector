@@ -117,9 +117,11 @@ describe('PackedBounds', () => {
 
   it('clears the box once when an instance loses its placement', () => {
     const { instance, packed, render } = sceneWithBox();
-    expect(render()).toBe(true);
+    const { bounds } = instance;
+    expect(render(() => expect(bounds.currentWorldBox).toBe(bounds.world))).toBe(true);
+    expect(bounds.currentWorldBox).toBeNull();
     instance.placement = UNPLACED;
-    render();
+    render(() => expect(bounds.currentWorldBox).toBeNull());
     expect(packed).toMatchObject({ tested: 0, updates: 1 });
     expect(instance.bounds.world.isEmpty()).toBe(true);
     render();

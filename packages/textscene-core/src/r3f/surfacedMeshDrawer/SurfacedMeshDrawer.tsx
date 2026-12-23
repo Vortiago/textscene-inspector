@@ -117,10 +117,7 @@ function BodyParts({
   );
 }
 
-/**
- * A part after the first: the points or lines of a mesh that also holds triangles. A child of the body, so
- * it shares the body's place, with passes of its own, as Godot draws the overlay over every surface.
- */
+/** Another primitive or skinning group shares the body's placement and draws its own passes. */
 function LaterPart({ part, skeleton }: { part: MeshPart; skeleton: THREE.Skeleton | null }) {
   const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const drawRef = useRef<DrawnBody | null>(null);

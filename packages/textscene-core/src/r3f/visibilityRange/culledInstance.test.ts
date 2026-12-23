@@ -63,6 +63,18 @@ describe('CulledInstance.isPlaced', () => {
 });
 
 describe('CulledInstance.worldBox', () => {
+  it('grows a custom AABB before checking whether the box is empty', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: 1, z: 1 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), {
+      customAabb,
+      extraCullMargin: 1,
+    });
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-1, -1, -1]);
+    expect(world.max.toArray()).toEqual([0, 2, 2]);
+  });
+
   it('uses the whole node bounds across surfaces and live changes to custom_aabb and extra_cull_margin', () => {
     const instance = instanceWith(placedAt(new THREE.Vector3(2, 0, 0), UNIT_BOX));
     const shadow = rangedShadowCastingEffects(1, instance);
@@ -227,6 +239,21 @@ describe('CulledInstance.isIndexed', () => {
 });
 
 describe('CulledInstance.apply', () => {
+  it('skips unchanged full opacity until a surface joins or the fade changes', () => {
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX));
+    const first: number[] = [];
+    const second: number[] = [];
+    instance.add({ applyFade: (fade) => first.push(fade) });
+    instance.apply(true, 1);
+    instance.apply(true, 1);
+    expect(first).toEqual([1]);
+    instance.add({ applyFade: (fade) => second.push(fade) });
+    instance.apply(true, 1);
+    instance.apply(true, 0.5);
+    expect(second).toEqual([1, 0.5]);
+    expect(first.at(-1)).toBe(0.5);
+  });
+
   it('fades each surface its drawer adds by the range fade and transparency', () => {
     const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), { transparency: 0.5 });
     const fades: number[] = [];

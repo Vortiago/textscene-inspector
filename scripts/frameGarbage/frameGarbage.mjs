@@ -177,12 +177,13 @@ function hookFunction(value, sourceCode) {
 }
 
 /** Those tagged `@perFrame` or given to a hook, and every module function they call or hand on. */
-export function perFrameFunctions(sourceCode, hookValues) {
+export function perFrameFunctions(sourceCode, hookValues, methodCalls) {
   const { scopeManager } = sourceCode;
   const perFrame = new Set();
   const reach = (fn) => {
     if (!fn || perFrame.has(fn) || isColdTagged(fn, sourceCode)) return;
     perFrame.add(fn);
+    methodCalls?.get(fn)?.forEach(reach);
     visitReads(fn, scopeManager, (reference) => {
       reach(functionOf(reference.resolved));
       reach(cachedMethod(reference, sourceCode));
@@ -727,6 +728,37 @@ const noGarbage = {
   },
 };
 
+/** Follow this through arrows up to the class member that supplies its receiver. */
+function collectMethodCall(callee, sourceCode, methodCalls) {
+  if (callee.object.type !== 'ThisExpression') return;
+  const key = callee.computed ? callee.property.value : callee.property.name;
+  if (typeof key !== 'string') return;
+  const callers = [];
+  for (let at = callee.parent; at; at = at.parent) {
+    if (!isFunction(at)) continue;
+    if (isColdTagged(at, sourceCode)) return;
+    callers.push(at);
+    const member = at.parent;
+    if (member.parent?.type !== 'ClassBody') {
+      if (at.type === 'ArrowFunctionExpression') continue;
+      return;
+    }
+    const target = member.parent.body.find(
+      (part) =>
+        part.static === member.static &&
+        (part.key?.type === 'PrivateIdentifier') === (callee.property.type === 'PrivateIdentifier') &&
+        (part.computed ? part.key?.value : part.key?.name) === key
+    );
+    const method = functionIn(target?.value);
+    if (!method) return;
+    for (const caller of callers) {
+      if (!methodCalls.has(caller)) methodCalls.set(caller, new Set());
+      methodCalls.get(caller).add(method);
+    }
+    return;
+  }
+}
+
 const noSceneTraversal = {
   meta: {
     type: 'problem',
@@ -742,17 +774,19 @@ const noSceneTraversal = {
     if (!sourceCode.text.includes('traverse')) return {};
     const collector = rootCollector(sourceCode);
     const walks = [];
+    const methodCalls = new Map();
     return {
       'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression': (fn) => collector.visitFunction(fn),
       [FRAME_HOOK_SITES]: collector.visitHookSite,
       'CallExpression[callee.type="MemberExpression"]'(call) {
         const { callee } = call;
+        collectMethodCall(callee, sourceCode, methodCalls);
         const method = callee.computed ? callee.property.value : callee.property.name;
         if (method === 'traverse' || method === 'traverseVisible') walks.push(call);
       },
       'Program:exit'() {
         if (!walks.length) return;
-        const frames = perFrameFunctions(sourceCode, collector.roots);
+        const frames = perFrameFunctions(sourceCode, collector.roots, methodCalls);
         for (const node of walks) {
           for (let at = node.parent; at; at = at.parent) {
             if (!isFunction(at)) continue;
