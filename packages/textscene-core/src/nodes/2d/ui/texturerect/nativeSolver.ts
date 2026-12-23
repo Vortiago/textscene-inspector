@@ -10,7 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Rect2 } from '../../../../godot/math/rect2';
+import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
 import type { MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { TextureRectProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -33,25 +33,22 @@ export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   const textureSize = n.textureSize;
   if (!textureSize) return { x: 0, y: 0 };
   const props = n.node.properties as TextureRectProperties;
-  const tentative = ctx.tentativeRect?.(n);
-  // The first pass has no size to fit, so it fits the size of the texture.
-  const currentHeight = () => tentative?.h ?? textureSize.y;
-  const currentWidth = () => tentative?.w ?? textureSize.x;
+  const rect = ctx.tentativeRect?.(n) ?? ZERO_RECT;
 
   switch (props.expandMode ?? TextureRectExpandMode.EXPAND_KEEP_SIZE) {
     case TextureRectExpandMode.EXPAND_KEEP_SIZE:
       return { x: textureSize.x, y: textureSize.y };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH:
-      return { x: currentHeight(), y: 0 };
+      return { x: rect.h, y: 0 };
     case TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL: {
       const ratio = textureSize.x / textureSize.y;
-      return { x: finiteOrZero(currentHeight() * ratio), y: 0 };
+      return { x: finiteOrZero(rect.h * ratio), y: 0 };
     }
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT:
-      return { x: 0, y: currentWidth() };
+      return { x: 0, y: rect.w };
     case TextureRectExpandMode.EXPAND_FIT_HEIGHT_PROPORTIONAL: {
       const ratio = textureSize.y / textureSize.x;
-      return { x: 0, y: finiteOrZero(currentWidth() * ratio) };
+      return { x: 0, y: finiteOrZero(rect.w * ratio) };
     }
     case TextureRectExpandMode.EXPAND_IGNORE_SIZE:
     default:

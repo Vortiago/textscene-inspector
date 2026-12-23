@@ -57,36 +57,9 @@ describe('textureRectMinimumSize (texture_rect.cpp:107-133)', () => {
     expect(textureRectMinimumSize(node({ expandMode: 1 }, TEXTURE), ctx())).toEqual({ x: 0, y: 0 });
   });
 
-  it('FIT_WIDTH (2) names WIDTH as the driven axis — height stays 0 (:116-118)', () => {
-    expect(textureRectMinimumSize(node({ expandMode: 2 }, TEXTURE), ctx())).toEqual({ x: 160, y: 0 });
-  });
-
-  it('FIT_HEIGHT (4) names HEIGHT as the driven axis — width stays 0 (:123-125)', () => {
-    expect(textureRectMinimumSize(node({ expandMode: 4 }, TEXTURE), ctx())).toEqual({ x: 0, y: 320 });
-  });
-
-  it(
-    'FIT_WIDTH and FIT_HEIGHT disagree on which axis is 0 (the driver-axis divergence ' +
-      "comparison.md documents against DOM's symmetric `aspect-ratio: 1/1` for both)",
-    () => {
-      const fitWidth = textureRectMinimumSize(node({ expandMode: 2 }, TEXTURE), ctx());
-      const fitHeight = textureRectMinimumSize(node({ expandMode: 4 }, TEXTURE), ctx());
-      expect(fitWidth).not.toEqual(fitHeight);
-      expect(fitWidth.y).toBe(0);
-      expect(fitHeight.x).toBe(0);
-    }
-  );
-
-  it("FIT_WIDTH_PROPORTIONAL (3) collapses to the texture's own width on the driven axis (:119-122)", () => {
-    // Size2(get_size().y * (tex.w/tex.h), 0); substituting textureSize.y for
-    // the unavailable get_size().y: 160 * (320/160) = 320 = textureSize.x.
-    expect(textureRectMinimumSize(node({ expandMode: 3 }, TEXTURE), ctx())).toEqual({ x: 320, y: 0 });
-  });
-
-  it("FIT_HEIGHT_PROPORTIONAL (5) collapses to the texture's own height on the driven axis (:126-129)", () => {
-    // Size2(0, get_size().x * (tex.h/tex.w)); substituting textureSize.x:
-    // 320 * (160/320) = 160 = textureSize.y.
-    expect(textureRectMinimumSize(node({ expandMode: 5 }, TEXTURE), ctx())).toEqual({ x: 0, y: 160 });
+  // `texture_rect.cpp:116`
+  it.each([2, 3, 4, 5])('is no size for the Fit mode %i before a pass solves its size', (expandMode) => {
+    expect(textureRectMinimumSize(node({ expandMode }, TEXTURE), ctx())).toEqual({ x: 0, y: 0 });
   });
 
   it('contributes nothing before the texture has resolved (SolveNode.textureSize === null)', () => {
@@ -157,27 +130,15 @@ describe('textureRectMinimumSize — SolveContext.tentativeRect closes the self-
     });
     expect(textureRectMinimumSize(node({ expandMode: 1 }, TEXTURE), withTentative)).toEqual({ x: 0, y: 0 });
   });
-
-  it("an absent tentativeRect() reading (undefined) falls back to the texture's own size, exactly like a ctx with no tentativeRect at all", () => {
-    const ctxUndefinedTentative: SolveContext = { ...ctx(), tentativeRect: () => undefined };
-    const withField = textureRectMinimumSize(node({ expandMode: 2 }, TEXTURE), ctxUndefinedTentative);
-    const withoutField = textureRectMinimumSize(node({ expandMode: 2 }, TEXTURE), ctx());
-    expect(withField).toEqual(withoutField);
-    expect(withField).toEqual({ x: 160, y: 0 });
-  });
 });
 
 describe('solveControlTree — the real two-pass solve closes the self-reference end-to-end', () => {
   const VIEWPORT: Rect2 = { x: 0, y: 0, w: 1152, h: 648 };
 
-  it('registers TextureRect as size-dependent, so a lone TextureRect tree still needs no second pass to see the SAME number', () => {
-    // Zero-width anchors (raw w=0) and a fixed height (500, from anchorBottom): the first
-    // pass floors width from the texture's height (160), the second from the real height (500).
+  it('gives a lone FIT_WIDTH TextureRect the width of its anchored height, which only a second pass reads', () => {
     const root = node({ expandMode: 2, anchorBottom: 1, offsetBottom: -148 }, TEXTURE);
     const solved = solveControlTree([root], VIEWPORT, createSolveContext(nativeTheme(1)));
 
-    // FIT_WIDTH: minSize.x = get_size().y. The anchored height (500), not the texture's
-    // (160), proves the second pass's `tentativeRect` fed the real value in.
     expect(solved.get('Portrait')?.rect).toEqual({ x: 0, y: 0, w: 500, h: 500 });
   });
 

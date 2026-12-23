@@ -23,6 +23,7 @@ import {
   type ShareNode,
   type SolveNode,
 } from '../../../../r3f/controls/native/solveTree';
+import { wrappingRect } from '../../../../r3f/controls/native/wrappingRect';
 import { getFontChainHeightPx, type FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { peekSettledSceneFontMetrics } from '../../../../r3f/controls/native/text/sceneFontLoader';
@@ -533,7 +534,7 @@ function labelTextMinimumSize(n: SolveNode, ctx: SolveContext, margin: LabelMarg
   const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
   if (autowrapMode !== AutowrapMode.AUTOWRAP_OFF) {
     // label.cpp:901-905
-    const shapedWidthPx = ctx.tentativeRect?.(n)?.w;
+    const shapedWidthPx = wrappingRect(n, ctx)?.w;
     const wrapped = shapeText(text, {
       fontSizePx,
       boxWidthPx: shapedWidthPx === undefined ? 0 : labelShapingWidthPx(shapedWidthPx, margin),

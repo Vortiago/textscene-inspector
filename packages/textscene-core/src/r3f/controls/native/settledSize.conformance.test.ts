@@ -4,6 +4,21 @@ import { solvedRects } from './testing/solvedRects';
 const FOX = '"The quick brown fox jumps over a lazy dog and then rests here"';
 const WIZARDS = '"Several wizards box with jolly extravagant liquor jugs and more words"';
 
+const CROWD = '"brown here jumps over several several jumps"';
+
+/** The rect of a `type` that fills a ScrollContainer of `size`. */
+function rectInScroll({ type, raw, size: [w, h] }: { type: string; raw: string; size: number[] }) {
+  return solvedRects(`[node name="Scroll" type="ScrollContainer"]
+offset_right = ${w}.0
+offset_bottom = ${h}.0
+
+[node name="Child" type="${type}" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+${raw}
+`)('Scroll/Child')!;
+}
+
 const chips = Array.from(
   { length: 6 },
   (_, i) => `[node name="Chip${i}" type="Control" parent="Child"]
@@ -41,18 +56,27 @@ describe('a Control whose minimum size reads its own size, beside the AUTO bar t
     },
     { type: 'HFlowContainer', raw: `\n${chips}`, h: 68 },
   ])('$type takes the height it has at the narrower width', ({ type, raw, h }) => {
-    const rectOf = solvedRects(`[node name="Scroll" type="ScrollContainer"]
-offset_right = 100.0
-offset_bottom = 40.0
-
-[node name="Child" type="${type}" parent="."]
-layout_mode = 2
-size_flags_horizontal = 3
-${raw}
-`);
-    const { h: solvedHeight, ...rest } = rectOf('Scroll/Child')!;
+    const { h: solvedHeight, ...rest } = rectInScroll({ type, raw, size: [100, 40] });
     expect(rest).toEqual({ x: 0, y: 0, w: 92 });
     expect(solvedHeight).toBeCloseTo(h, 4);
+  });
+
+  it.each([
+    { type: 'Label', raw: `text = ${FOX}\nautowrap_mode = 3`, size: [136, 116], h: 127 },
+    { type: 'RichTextLabel', raw: `text = ${FOX}\nfit_content = true`, size: [136, 108], h: 115 },
+    {
+      type: 'TextEdit',
+      raw: `text = ${CROWD}\ncustom_minimum_size = Vector2(41, 0)\nscroll_fit_content_height = true\nwrap_mode = 1`,
+      size: [115, 156],
+      h: 197,
+    },
+  ])('$type keeps the bar of the narrow size it loads with, where it also fits without', (scene) => {
+    expect(rectInScroll(scene)).toEqual({ x: 0, y: 0, w: scene.size[0]! - 8, h: scene.h });
+  });
+
+  it('Button keeps no bar where it also fits without, as it measures after the load', () => {
+    const raw = `text = "several jumps fox jumps several wizards here quick fox here"\nautowrap_mode = 2`;
+    expect(rectInScroll({ type: 'Button', raw, size: [126, 141] })).toEqual({ x: 0, y: 0, w: 126, h: 123 });
   });
 
   it('settles through a flow container that wraps again at the narrower width', () => {
@@ -135,5 +159,38 @@ autowrap_mode = 3
 `);
     expect(rectOf('Root/Line')).toEqual({ x: 0, y: 0, w: 160, h: 63 });
     expect(rectOf('Root/Scroll/Text')).toEqual({ x: 0, y: 0, w: 92, h: 231 });
+  });
+});
+
+describe('a TextureRect with a Fit expand mode in a flow container', () => {
+  const flowOf = (width: number) =>
+    solvedRects(`[node name="Flow" type="HFlowContainer"]
+offset_right = ${width}.0
+offset_bottom = 100.0
+
+[node name="Before" type="Control" parent="."]
+custom_minimum_size = Vector2(30, 20)
+layout_mode = 2
+
+[node name="Fit" type="TextureRect" parent="."]
+layout_mode = 2
+texture = SubResource("Texture")
+expand_mode = 2
+
+[node name="After" type="Control" parent="."]
+custom_minimum_size = Vector2(64, 36)
+layout_mode = 2
+`);
+
+  it('has no size on one of several lines, as it keeps the size it loads with', () => {
+    const rectOf = flowOf(90);
+    expect(rectOf('Flow/Fit')).toEqual({ x: 34, y: 0, w: 0, h: 0 });
+    expect(rectOf('Flow/After')).toEqual({ x: 0, y: 24, w: 64, h: 36 });
+  });
+
+  it('is as wide as the line is high where there is one line', () => {
+    const rectOf = flowOf(200);
+    expect(rectOf('Flow/Fit')).toEqual({ x: 34, y: 0, w: 36, h: 36 });
+    expect(rectOf('Flow/After')).toEqual({ x: 74, y: 0, w: 64, h: 36 });
   });
 });

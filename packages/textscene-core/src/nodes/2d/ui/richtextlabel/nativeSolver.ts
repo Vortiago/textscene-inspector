@@ -20,6 +20,7 @@ import type {
   TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { wrappingRect } from '../../../../r3f/controls/native/wrappingRect';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
@@ -340,11 +341,10 @@ function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
     return wraps ? { x: 1, y: 0 } : { x: 0, y: 0 };
   }
 
-  // Read whatever the autowrap: a `%`-form `[img]` resolves against the
-  // paragraph width, `undefined` on the first pass.
-  const tentativeRect = ctx.tentativeRect?.(n);
+  // Read whatever the autowrap: a `%`-form `[img]` resolves against the paragraph width.
+  const rect = wrappingRect(n, ctx);
   const availableWidthPx =
-    tentativeRect && richTextWrapWidthPx(richTextLabelTextRect(richTextLabelStyleBox(n), tentativeRect), 0);
+    rect && richTextWrapWidthPx(richTextLabelTextRect(richTextLabelStyleBox(n), rect), 0);
   const { fontSizePx, color } = richTextLabelTextTheme(n, props);
   const runs = styledTextRuns(n, props, color, fontSizePx, availableWidthPx);
   const text = plainTextOf(runs);
