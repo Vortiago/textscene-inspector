@@ -68,9 +68,13 @@ describe('startCameraGesture', () => {
     expect(new Set(moves.map(({ movementX }) => movementX)).size).toBe(1);
   });
 
-  it('presses S, then W, and releases neither, so the opposite flights cancel', async () => {
-    const keys = (await gestureEvents('freelook-3d', 4)).filter(({ code }) => code !== undefined);
-    expect(keys.map(({ type, code }) => `${type} ${code}`)).toEqual(['keydown KeyS', 'keydown KeyW']);
+  it('presses the right button, then S and W, and releases none, so the opposite flights cancel', async () => {
+    const presses = (await gestureEvents('freelook-3d', 4)).filter(({ type }) => type !== 'pointermove');
+    expect(presses.map(({ type, button, code }) => [type, code ?? button])).toEqual([
+      ['pointerdown', 2],
+      ['keydown', 'KeyS'],
+      ['keydown', 'KeyW'],
+    ]);
   });
 
   it('names the element it did not find', async () => {
