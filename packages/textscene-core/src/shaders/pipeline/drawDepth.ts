@@ -19,7 +19,7 @@ let measuredRender = 0;
 /** Written only by `notePosedDraws`: a skinned instance's posed box, stale once a later render measures. */
 const posedBoxOf = perObject((_instance: RepeatInstance) => ({ box: new THREE.Box3(), render: -1 }));
 
-/** Scratch, written only by `writeSurfacesPose`: the posed box of one skinned surface. */
+/** Scratch, written only by `unionDraws`: the box of one draw of an instance. */
 const surfacePose = new THREE.Box3();
 
 /** Scratch, written only by `drawSortDepth`: the instance it measures, overwritten by the next. */
@@ -83,7 +83,7 @@ function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): 
 }
 
 /**
- * Writes the union of the posed boxes of the skinned surfaces `drawn` shares its hooks with, listed or not.
+ * Writes the union of the boxes of every draw `drawn` shares its hooks with, listed or not.
  * @perFrame
  */
 function writeSurfacesPose(drawn: THREE.Object3D, target: THREE.Box3): void {
@@ -91,9 +91,9 @@ function writeSurfacesPose(drawn: THREE.Object3D, target: THREE.Box3): void {
   const surface = baseSurfaceOf(drawn);
   // An instance's surfaces are siblings: a glTF mesh's primitives, or a MeshInstance3D's one body.
   const surfaces = surface.parent?.children;
-  if (!surfaces) return unionPose(surface, target);
+  if (!surfaces) return unionDraws(surface, target);
   for (let index = 0; index < surfaces.length; index++) {
-    if (surfaces[index]!.onBeforeRender === drawn.onBeforeRender) unionPose(surfaces[index]!, target);
+    if (surfaces[index]!.onBeforeRender === drawn.onBeforeRender) unionDraws(surfaces[index]!, target);
   }
 }
 
@@ -107,9 +107,19 @@ function baseSurfaceOf(drawn: THREE.Object3D): THREE.Object3D {
   return surface;
 }
 
-/** @perFrame */
-function unionPose(surface: THREE.Object3D, target: THREE.Box3): void {
-  if (writeOwnPose(surface, surfacePose)) target.union(surfacePose);
+// mesh_storage.cpp:722-806
+/**
+ * Unions `draw` and each draw below it with its hooks: a surface three does not skin adds its rest box.
+ * @perFrame
+ */
+function unionDraws(draw: THREE.Object3D, target: THREE.Box3): void {
+  const { geometry } = draw as Partial<THREE.Mesh>;
+  if (writeOwnPose(draw, surfacePose)) target.union(surfacePose);
+  else if (geometry) target.union(writeGeometryBox(surfacePose, draw, geometry));
+  const below = draw.children;
+  for (let index = 0; index < below.length; index++) {
+    if (below[index]!.onBeforeRender === draw.onBeforeRender) unionDraws(below[index]!, target);
+  }
 }
 
 /**
@@ -162,9 +172,22 @@ function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.B
   const instance = repeatInstanceOf(object);
   if (instance && readPose(instance, object, box)) return;
   if (instanceWorldBox(object, box)) return;
+  writeGeometryBox(box, object, geometry);
+}
+
+/**
+ * Writes the world box of `geometry` drawn at `object`, or its origin for an empty one.
+ * @perFrame
+ */
+function writeGeometryBox(
+  box: THREE.Box3,
+  object: THREE.Object3D,
+  geometry: THREE.BufferGeometry
+): THREE.Box3 {
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
   const ownBox = geometry.boundingBox!;
   // aabb.h:45-46
-  if (ownBox.isEmpty()) box.min.copy(box.max.setFromMatrixPosition(object.matrixWorld));
-  else transformBox(box.copy(ownBox), object.matrixWorld);
+  if (!ownBox.isEmpty()) return transformBox(box.copy(ownBox), object.matrixWorld);
+  box.min.copy(box.max.setFromMatrixPosition(object.matrixWorld));
+  return box;
 }

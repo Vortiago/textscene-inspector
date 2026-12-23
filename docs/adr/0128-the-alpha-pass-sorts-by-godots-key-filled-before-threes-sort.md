@@ -16,8 +16,8 @@ three sorts its transparent list by group order, render order, then the depth of
 **Before three sorts a render list, each alpha draw gets Godot's key, and three's transparent sort compares those keys.**
 
 - The render list's sort, which already notes the camera for repeats (ADR-0125), fills each key once a render: the priority, the depth and the draw's place. The comparison then computes nothing.
-- The depth reads the instance's box and node pose through the instance's draw hooks. A draw of no instance measures its own box. A skinned instance measures the box of its skinned draws under their pose, once a render, as a bone change re-measures a Godot instance.
-- A draw's place is its surface index and its pass, kept per drawn object. The base draw, each link and each overlay set their own when they mount. Each primitive of an imported glTF mesh is a surface of the mesh's instance, in primitive order.
+- The depth reads the instance's box and node pose through the instance's draw hooks. A draw of no instance measures its own box. A skinned instance measures the box of all its draws once a render, as a bone change re-measures a Godot instance. A skinned draw adds its posed box, and a draw three does not skin adds its rest box. Its draws pair lights by the same box.
+- A draw's place is its surface index and its pass, kept per drawn object. The base draw, each link and each overlay set their own when they mount. Each primitive of an imported glTF mesh is a surface of the mesh's instance, in primitive order. The points of a surface draw through a child at the place of their surface.
 - Every draw of an instance carries the instance's draw hooks, so the hooks name its instance. At a tie of depth, the instances keep the order in which the render lists first meet them.
 - The overlay draws once for each surface, as Godot adds it once for each.
 - The priority is the render order plus the material's `render_priority`. A Sprite3D and a Label3D set their `render_priority` as the render order. The opaque sort adds the two the same way.

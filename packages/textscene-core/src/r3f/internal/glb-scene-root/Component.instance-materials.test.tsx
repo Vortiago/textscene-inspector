@@ -19,7 +19,7 @@ import { BoundNodeMaterial } from '../../../shaders/uniforms/boundMaterial';
 import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
-import { drawPlaceOf, surfaceIndexAt } from '../../../shaders/pipeline/drawPlace';
+import { drawPlaceOf, surfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -301,7 +301,7 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     await expectAlbedosUnder(second, [0xffff00, 0x0000ff]);
 
     const draws = second.getObjectsByProperty('isMesh', true);
-    expect(draws.map((draw) => surfaceIndexAt(drawPlaceOf(draw), null))).toEqual([1, 1]);
+    expect(draws.map((draw) => surfaceIndexOf(draw, null))).toEqual([1, 1]);
   });
 
   it('keeps the overlay on its own draws when the override of a road of two primitives changes', async () => {

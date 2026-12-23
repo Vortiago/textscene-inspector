@@ -93,6 +93,20 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(10);
   });
 
+  it('measures a skinned instance over the surfaces three does not skin, at their rest box', () => {
+    const instance = instanceBoxAt(-3);
+    const body = skinnedAt(-8, instance);
+    const lines = new THREE.Mesh(new THREE.BoxGeometry());
+    lines.onBeforeRender = body.onBeforeRender;
+    lines.position.z = -12;
+    new THREE.Group().add(body);
+    body.add(lines);
+    lines.updateMatrixWorld();
+    measurePosedInstances({ opaque: [], transparent: [{ object: body }], transmissive: [] });
+
+    expect(drawSortDepth(body, body.geometry, VIEW)).toBeCloseTo(10);
+  });
+
   it('measures a skinned instance over all its surfaces from the link of one of them', () => {
     const instance = instanceBoxAt(-3);
     const near = skinnedAt(-8, instance);
