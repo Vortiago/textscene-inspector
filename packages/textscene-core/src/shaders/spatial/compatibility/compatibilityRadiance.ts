@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
-import type { Specialisation } from '../../template/specialisation.js';
+import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
 import { defaultTexture } from '../../uniforms/defaultTextures.js';
@@ -30,7 +30,7 @@ export const RADIANCE_SPECIALISATION: Binding<Pick<SpatialScene, 'sky'>> = {
 
 /** The base pass's radiance define: Godot reads the cube in the base pass only (`:3452-3453`). */
 export function radianceMapDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
-  return specialisations.get(USES_RADIANCE_MAP)?.value === true ? '#define USE_RADIANCE_MAP\n' : '';
+  return defineWhile(specialisations, USES_RADIANCE_MAP, 'USE_RADIANCE_MAP');
 }
 
 /** @perFrame */

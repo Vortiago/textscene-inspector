@@ -9,7 +9,7 @@ import {
   LIGHT_3D_DEFAULTS,
 } from '../../../../godot/scene/light';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
-import { parseColor, parseColorToHex } from '../../../../utils/colorParser';
+import { parseColor } from '../../../../utils/colorParser';
 import { godotColorToLinear } from '../../../../r3f/godotColor';
 import type { BaseLightProperties } from './types';
 
@@ -46,10 +46,8 @@ export function lightColor(
   properties: Pick<BaseLightProperties, 'light_color' | 'light_temperature'>,
   physical: boolean
 ) {
-  if (!physical) return parseColorToHex(properties.light_color);
-  return godotColorToLinear(
-    correlatedLightColor(parseColor(properties.light_color), properties.light_temperature)
-  );
+  const color = parseColor(properties.light_color);
+  return godotColorToLinear(physical ? correlatedLightColor(color, properties.light_temperature) : color);
 }
 
 /**

@@ -31,5 +31,22 @@ export const LIGHT_DATA_ROW = {
   projectorRect: 52,
 } as const;
 
+/** `LightData`: `rasterizer_scene_gles3.h:183-200` */
+export const GLES3_LIGHT_DATA_WORDS = 20;
+
+/** The first word of each member in a std140 row. */
+export const GLES3_LIGHT_DATA_ROW = {
+  position: 0,
+  invRadius: 3,
+  direction: 4,
+  size: 7,
+  color: 8,
+  attenuation: 11,
+  coneAttenuation: 12,
+  coneAngle: 13,
+  specularAmount: 14,
+  bakeMode: 19,
+} as const;
+
 /** `ReflectionData` in std430 words (`light_data_inc.glsl:37-55`). */
 export const REFLECTION_DATA_WORDS = 36;

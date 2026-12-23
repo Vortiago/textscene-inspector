@@ -18,6 +18,7 @@ import { CulledInstance } from '../../visibilityRange/culledInstance';
 import { registerVisibilityInstance } from '../../visibilityRange/visibilityScene';
 import { UNPLACED, type InstancePlacement } from '../../visibilityRange/placements';
 import { InstanceScope, useInstanceScope } from '../../visibilityRange/geometryInstance';
+import { writeSurfaceBox } from '../../meshes/surfaceBox';
 import { visibleInTree } from '../../visibleInTree';
 import type { NodePlace } from '../../visibilityRange/visibilityScene';
 import { childOrders, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
@@ -175,9 +176,7 @@ function surfacesBox(object: THREE.Object3D, surfaces: readonly MeshSurface[]): 
   const box = new THREE.Box3();
   const surfaceBox = new THREE.Box3();
   for (const surface of surfaces) {
-    const { geometry } = surface;
-    if (!geometry.boundingBox) geometry.computeBoundingBox();
-    surfaceBox.copy(geometry.boundingBox!);
+    if (!writeSurfaceBox(surface.geometry, surfaceBox)) continue;
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
     box.union(surfaceBox);

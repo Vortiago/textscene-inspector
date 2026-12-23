@@ -1,5 +1,5 @@
 import { FOG_SUN_SCATTER_MIN, FogMode } from '../../../godot/rendering/environment/depthFog.js';
-import type { Specialisation } from '../../template/specialisation.js';
+import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { FOG_BINDINGS } from '../fogBindings.js';
@@ -46,15 +46,12 @@ export function specialiseFog(specialisations: ReadonlyMap<string, Specialisatio
   writeBindings(FOG_SPECIALISATIONS, specialisations, scene);
 }
 
-const defineOf = (specialisations: ReadonlyMap<string, Specialisation>, name: string, define: string) =>
-  specialisations.get(name)?.value === true ? `#define ${define}\n` : '';
-
 /** The base pass's fog defines. */
 export function basePassFogDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
-  return addedPassFogDefines(specialisations) + defineOf(specialisations, SUN_SCATTER, 'USE_SUN_SCATTER');
+  return addedPassFogDefines(specialisations) + defineWhile(specialisations, SUN_SCATTER, 'USE_SUN_SCATTER');
 }
 
 /** A later light pass's fog defines: Godot scatters the sun in the base pass only (`:3447-3449`). */
 export function addedPassFogDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
-  return defineOf(specialisations, DEPTH_FOG, 'USE_DEPTH_FOG');
+  return defineWhile(specialisations, DEPTH_FOG, 'USE_DEPTH_FOG');
 }

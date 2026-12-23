@@ -19,6 +19,8 @@ interface SurfaceLightDeclaration {
   readonly cullMask: number;
   /** False for a Sky Only light, which the light buffer skips (`light_storage.cpp:631`). */
   readonly lightsSurfaces: boolean;
+  /** `light_energy` as stored: the intensity also holds the sign, the exposure and the distance fade. */
+  readonly lightEnergy?: number;
 }
 
 const declaration = userDataDeclaration<SurfaceLightDeclaration>(
@@ -38,6 +40,11 @@ const UNDECLARED: SurfaceLightDeclaration = { cullMask: LIGHT_3D_DEFAULTS.cullMa
  */
 export function surfaceLightCullMask(light: THREE.Light): number {
   return (declaration.read(light) ?? UNDECLARED).cullMask;
+}
+
+/** @perFrame */
+export function surfaceLightEnergy(light: THREE.Light): number | undefined {
+  return declaration.read(light)?.lightEnergy;
 }
 
 /** Reads its energy at the draw: the render's exposure scales the intensity after the light pass. */

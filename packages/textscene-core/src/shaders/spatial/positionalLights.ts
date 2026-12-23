@@ -1,14 +1,20 @@
 import * as THREE from 'three';
-import { transformBox } from '../pipeline/transformBox.js';
+import { transformStoredBox } from '../pipeline/transformBox.js';
 import { truncate } from '@textscene/utils/truncate';
-import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
+import { CMP_EPSILON, degToRad, degToRadf } from '../../godot/math/math.js';
+import { storedReal } from '../../godot/math/real.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
-import { LIGHT_DATA_ROW as ROW, LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
+import {
+  LIGHT_DATA_ROW as ROW,
+  LIGHT_DATA_WORDS,
+  type GLES3_LIGHT_DATA_ROW,
+} from '../../godot/rendering/lightData.js';
 import { areaLightBounds } from '../../godot/rendering/lights/areaLightShadow.js';
+import { boxesOverlap } from '../../godot/rendering/lights/objectLights.js';
 import { LightBounds } from '../../godot/rendering/lights/lightBounds.js';
 import { positionalLightBounds } from '../../godot/rendering/lights/positionalShadow.js';
 
@@ -60,6 +66,10 @@ export interface PositionalLight {
   readonly transform: THREE.Matrix4;
   /** `light_energy` times the render's exposure and the distance fade, negative for a negative light. */
   readonly energy: number;
+  /** `light_energy` as stored, which Compatibility ranks lights by. The size of `energy` when left out. */
+  readonly lightEnergy?: number;
+  /** Its place when Compatibility pairs an object before them all. Last in the scene first when left out. */
+  readonly pairingRank?: number;
   /** `light_color`, linear. */
   readonly color: THREE.Color;
   readonly range: number;
@@ -180,11 +190,44 @@ const LIGHT_BIAS = new THREE.Matrix4().fromArray([
 /** `set_depth_correction(false, true, false)` (`light_storage.cpp:1008-1009`). */
 const REVERSED_DEPTH = new THREE.Matrix4().fromArray(compatibilityDepthCorrection(false));
 
+/** The members both renderers' `LightData` holds, each at its first word in a row. */
+type LightRow = Readonly<Record<keyof typeof GLES3_LIGHT_DATA_ROW, number>>;
+
+/**
+ * Writes `light` as `view` sees it into the row of `target` that starts at word `at`.
+ * @perFrame light_storage.cpp:828-891, rasterizer_scene_gles3.cpp:1840-1933
+ */
+export function writeLightRow(
+  light: PositionalLight,
+  view: THREE.Matrix4,
+  { floats, words }: { readonly floats: Float32Array; readonly words: Uint32Array },
+  row: LightRow,
+  at: number
+): void {
+  position.setFromMatrixPosition(light.transform).applyMatrix4(view);
+  direction.set(0, 0, -1).transformDirection(light.transform).transformDirection(view);
+  // `light_storage.cpp:865-885`
+  const energy = light.energy * Math.PI;
+  const { r, g, b } = light.color;
+  position.toArray(floats, at + row.position);
+  floats[at + row.invRadius] = 1 / Math.max(0.001, light.range);
+  direction.toArray(floats, at + row.direction);
+  floats[at + row.size] = light.size;
+  floats[at + row.color] = r * energy;
+  floats[at + row.color + 1] = g * energy;
+  floats[at + row.color + 2] = b * energy;
+  floats[at + row.attenuation] = light.attenuation;
+  floats[at + row.coneAttenuation] = 1 / light.spotAttenuation;
+  floats[at + row.coneAngle] = Math.cos(degToRad(light.spotAngle));
+  floats[at + row.specularAmount] = light.specular * 2;
+  words[at + row.bakeMode] = light.bakeMode;
+}
+
 /** One buffer of light rows in nearest-first order. */
 class LightRows {
   private at = 0;
   words: Uint32Array = NO_WORDS;
-  private floats: Float32Array = new Float32Array(NO_WORDS.buffer);
+  floats: Float32Array = new Float32Array(NO_WORDS.buffer);
 
   /** @perFrame */
   write(
@@ -214,26 +257,9 @@ class LightRows {
   /** @perFrame */
   writeLight(light: PositionalLight, view: THREE.Matrix4): void {
     const { at, floats, words } = this;
-    const radius = Math.max(0.001, light.range);
-    position.setFromMatrixPosition(light.transform).applyMatrix4(view);
-    direction.set(0, 0, -1).transformDirection(light.transform).transformDirection(view);
-    // Without physical light units, the energy takes PI (`light_storage.cpp:865-885`).
-    const energy = light.energy * Math.PI;
-    const { r, g, b } = light.color;
-    position.toArray(floats, at + ROW.position);
-    floats[at + ROW.position + 3] = 1 / radius;
-    direction.toArray(floats, at + ROW.direction);
-    floats[at + ROW.direction + 3] = light.size;
-    floats[at + ROW.color] = r * energy;
-    floats[at + ROW.color + 1] = g * energy;
-    floats[at + ROW.color + 2] = b * energy;
-    floats[at + ROW.color + 3] = light.attenuation;
-    floats[at + ROW.coneAttenuation] = 1 / light.spotAttenuation;
-    floats[at + ROW.coneAngle] = Math.cos(degToRad(light.spotAngle));
-    floats[at + ROW.specularAmount] = light.specular * 2;
+    writeLightRow(light, view, this, ROW, at);
     words[at + ROW.mask] = light.cullMask >>> 0;
     floats[at + ROW.volumetricFogEnergy] = light.volumetricFogEnergy;
-    words[at + ROW.bakeMode] = light.bakeMode;
   }
 
   /** @perFrame 4.7.2 light_storage.cpp:1081-1100,1132-1141 */
@@ -369,14 +395,24 @@ const localBounds = new LightBounds();
 export function lightBox(light: PositionalLight, target: THREE.Box3): THREE.Box3 {
   const { min, max } = light.area
     ? areaLightBounds(light.range, light.area.size, localBounds)
-    : positionalLightBounds(light.range, light.isSpot ? degToRad(light.spotAngle) : null, localBounds);
+    : positionalLightBounds(
+        storedReal(light.range),
+        light.isSpot ? degToRadf(light.spotAngle) : null,
+        localBounds
+      );
   target.min.fromArray(min);
   target.max.fromArray(max);
-  return transformBox(target, light.transform);
+  return transformStoredBox(target, light.transform);
 }
 
+/** Meets every light's box: a draw of instances without a known box pairs as a MultiMesh with no AABB. */
+export const EVERYWHERE = new THREE.Box3(
+  new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+  new THREE.Vector3(Infinity, Infinity, Infinity)
+);
+
 /** @notPerFrame the pool grows only for a new high count of pairing lights */
-function growBoxes(boxes: THREE.Box3[]): THREE.Box3 {
+export function growBoxes(boxes: THREE.Box3[]): THREE.Box3 {
   const box = new THREE.Box3();
   boxes.push(box);
   return box;
@@ -453,7 +489,7 @@ export function pairedLightsOfFlags(flags: number): PairedLights {
   };
 }
 
-/** @perFrame renderer_scene_cull.cpp:166-185,1786 */
+/** @perFrame renderer_scene_cull.cpp:1786, renderer_scene_cull.h:828 */
 function pairedFlagsIn(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
@@ -468,7 +504,7 @@ function pairedFlagsIn(
       (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
     if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
     const world = boxes ? boxes[index]! : lightBox(light, localBox);
-    if (!world.intersectsBox(box)) continue;
+    if (!boxesOverlap(world, box)) continue;
     flags |= adds;
     if (flags === PAIRED_ALL) break;
   }

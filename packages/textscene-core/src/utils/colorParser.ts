@@ -1,8 +1,3 @@
-/**
- * A Godot `Color(r, g, b, a)`: its literal read as channels or as a three.js hex colour, and its
- * channels scaled by an energy as Godot scales them.
- */
-
 import { COLOR_RE } from '../parser/vectors';
 import { matchedFloat, allFinite } from '../godot/variant/number.js';
 import type { Rgba } from '../godot/math/math.js';
@@ -45,20 +40,6 @@ export function colorOr(value: string | undefined, fallback: Rgba): Rgba {
 /** A Color, or opaque white when absent or malformed. */
 export function parseColor(value: string | undefined): Rgba {
   return colorOr(value, { r: 1, g: 1, b: 1, a: 1 });
-}
-
-/** A Color as a three.js hex number: "Color(1, 0.5, 0, 1)" is 0xff8000. White when malformed. */
-export function parseColorToHex(value: string | undefined): number {
-  const color = parseColor(value);
-
-  // Clamp values to 0-1 range before converting to 0-255
-  const clamp = (val: number) => Math.max(0, Math.min(1, val));
-
-  const r = Math.round(clamp(color.r) * 255);
-  const g = Math.round(clamp(color.g) * 255);
-  const b = Math.round(clamp(color.b) * 255);
-
-  return (r << 16) | (g << 8) | b;
 }
 
 /**

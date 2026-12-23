@@ -52,7 +52,11 @@ export function usePositionalLight(
       ...lightSizeUserData(size),
       ...lightBakeModeUserData(properties.light_bake_mode),
       ...visualLayersUserData(properties.layers),
-      ...surfaceLightUserData({ cullMask: properties.light_cull_mask, lightsSurfaces: true }),
+      ...surfaceLightUserData({
+        cullMask: properties.light_cull_mask,
+        lightsSurfaces: true,
+        lightEnergy: properties.light_energy,
+      }),
       ...lightProjectorUserData(projector),
     }),
     [
@@ -65,6 +69,7 @@ export function usePositionalLight(
       properties.light_bake_mode,
       properties.layers,
       properties.light_cull_mask,
+      properties.light_energy,
     ]
   );
   return { intensity, shadowOpacity, userData };

@@ -35,6 +35,6 @@ The defines of a pass come from the scene: the split mode of its sun's shadow, w
 - One uniform holds a sun's caster bias, so each sun with one draws its casters into the atlas in a draw of its own.
 - Each shadowed sun adds one emit of the fragment stage to the program. A scene with more shadowed suns compiles a longer program, but it draws once. A MUL surface under two or more shadowed suns draws twice.
 - A later pass's shadow coordinates are interpolated differently from Godot's. Where the shadow edge crosses a large triangle, the edge can move by a fraction of a texel.
-- Godot's alpha blend in a gl_compatibility project mixes sRGB values. The previewer's frame blends in linear, so a transparent surface differs. #2035 owns this.
-- An omni or spot light does not light a surface yet. #2242 owns this.
+- Godot's alpha blend in a gl_compatibility project mixes sRGB values. The previewer's frame blends in linear, so a transparent surface differs. #2931 owns this.
+- The base pass lights the surface from its omni and spot lights too, without their shadows (ADR-0127). Godot draws a shadowed one in a pass of its own. #2918 owns this.
 - The Godot harness of the shader package runs a gl_compatibility scene with an Environment apart from one without, because GLES3 keeps the last Environment's ambient in a viewport with none (`:1622`).

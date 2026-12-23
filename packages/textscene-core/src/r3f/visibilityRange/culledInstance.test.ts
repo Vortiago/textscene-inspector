@@ -168,6 +168,12 @@ describe('CulledInstance.worldBox', () => {
     expect(box.getCenter(new THREE.Vector3())).toEqual(new THREE.Vector3(3, 0, 0));
   });
 
+  it('holds the box in 32 bits, as Godot stores it', () => {
+    const box = new THREE.Box3();
+    instanceWith(placedAt(new THREE.Vector3(2.3, 0, 0), UNIT_BOX)).worldBox(box);
+    expect(box.min.x).toBe(Math.fround(Math.fround(2.3) + UNIT_BOX.position.x));
+  });
+
   it('takes custom_aabb in place of its own box', () => {
     const custom: Aabb = { position: { x: 0, y: 0, z: 0 }, size: { x: 2, y: 2, z: 2 } };
     const box = new THREE.Box3();
@@ -185,6 +191,46 @@ describe('CulledInstance.worldBox', () => {
     const box = new THREE.Box3();
     instanceWith(placedAt(new THREE.Vector3(0, 2, 0), EMPTY_AABB)).worldBox(box);
     expect([box.min, box.max]).toEqual([new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, 2, 0)]);
+  });
+});
+
+describe('CulledInstance.boundPose', () => {
+  /** What `overrides` make of a pose that spans 4 to 6 on each axis, at a node scaled by 3, 2 and 1. */
+  function boundsOfPose(overrides: Partial<GeometryInstance3DProperties>): number[][] {
+    const placement: InstancePlacement = {
+      ...placedAt(new THREE.Vector3(), UNIT_BOX),
+      nodeMatrixWorld: (target) => (target.makeScale(3, 2, 1).setPosition(9, 0, 0), true),
+    };
+    const box = new THREE.Box3(new THREE.Vector3(4, 4, 4), new THREE.Vector3(6, 6, 6));
+    instanceWith(placement, overrides).boundPose(box);
+    return [box.min.toArray(), box.max.toArray()];
+  }
+
+  it('keeps the box of the pose', () => {
+    expect(boundsOfPose({})).toEqual([
+      [4, 4, 4],
+      [6, 6, 6],
+    ]);
+  });
+
+  it('takes custom_aabb in its place', () => {
+    expect(boundsOfPose({ customAabb: UNIT_BOX })).toEqual([
+      [7.5, -1, -0.5],
+      [10.5, 1, 0.5],
+    ]);
+  });
+
+  it('grows it by the cull margin at the scale of the node', () => {
+    expect(boundsOfPose({ extraCullMargin: 1 })).toEqual([
+      [1, 2, 3],
+      [9, 8, 7],
+    ]);
+  });
+
+  it('keeps the box of the pose before the node has a place (edge case)', () => {
+    const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
+    instanceWith(UNPLACED, { extraCullMargin: 1 }).boundPose(box);
+    expect(box.max.toArray()).toEqual([1, 1, 1]);
   });
 });
 

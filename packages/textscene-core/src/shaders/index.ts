@@ -159,7 +159,7 @@ export {
 export type { PointDraw } from './spatial/spatialPipeline.js';
 export { hasDirectionalSoftShadowAngle, type DirectionalLight } from './spatial/directionalLights.js';
 export { pairedLightsOf, type PositionalLight } from './spatial/positionalLights.js';
-export type { PairedLights, SpecialisedRender } from './spatial/packedSpecialisation.js';
+export type { HeldLights, PairedLights, SpecialisedRender } from './spatial/packedSpecialisation.js';
 export type { SceneSky } from './spatial/sceneSky.js';
 export { withGodotAttributes, withSurfaceStarts, type GodotPrimitive } from './spatial/meshAttributes.js';
 export { InstanceUniforms } from './uniforms/instanceUniforms.js';
@@ -181,6 +181,7 @@ export {
   specialiseSpatial,
   writeSpatialBindings,
   type BackBufferTextures,
+  type PairedObject,
   type SpatialDraw,
   type SpatialScene,
 } from './spatial/spatialBindings.js';
