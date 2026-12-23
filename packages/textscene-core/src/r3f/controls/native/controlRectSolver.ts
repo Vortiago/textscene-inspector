@@ -520,15 +520,15 @@ export function solveControlTree(
 
   const passes: { read: TentativeRects; solved: ReadonlyMap<string, SolvedControl> }[] = [];
   let solved = solvePass(roots, viewport, loading);
-  const heldOrMeasured = askedMinimums(roots, loading);
-  while (passes.length < MAX_REPEATED_PASSES) {
+  const minimums = askedMinimums(roots, loading);
+  for (let pass = 0; pass < MAX_REPEATED_PASSES; pass++) {
     const read = tentativeRects(solved);
     const measured = passContext({ tentativeRect: read.rectOf, keptMinimumSize });
-    solved = solvePass(roots, viewport, heldOrMeasured(measured));
+    solved = solvePass(roots, viewport, minimums.next(measured));
+    if (minimums.hasNews()) continue;
     passes.push({ read, solved });
     // The next pass would repeat the one found: the last one once the layout settles, else one of a cycle.
-    // eslint-disable-next-line work/no-nested-scan -- `passes` holds at most `MAX_REPEATED_PASSES` entries.
-    const repeated = passes.find((pass) => pass.read.holdIn(solved));
+    const repeated = passes.find((earlier) => earlier.read.holdIn(solved));
     if (repeated) return repeated.solved;
   }
   return solved;

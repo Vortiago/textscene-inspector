@@ -362,6 +362,22 @@ expand_mode = 2
   });
 });
 
+it('gives a Container the width that its Fit TextureRect takes in the first sort', () => {
+  const rects = solvedRects(`[node name="Outer" type="HBoxContainer"]
+offset_right = 310.0
+offset_bottom = 125.0
+
+[node name="Inner" type="HBoxContainer" parent="."]
+layout_mode = 2
+
+[node name="Fit" type="TextureRect" parent="Inner"]
+layout_mode = 2
+texture = SubResource("Texture")
+expand_mode = 3
+`);
+  expect(rects('Outer/Inner')).toEqual({ x: 0, y: 0, w: 187, h: 125 });
+});
+
 describe('a TextureRect with a Fit expand mode in a flow container', () => {
   const flowOf = (width: number) =>
     solvedRects(`[node name="Flow" type="HFlowContainer"]

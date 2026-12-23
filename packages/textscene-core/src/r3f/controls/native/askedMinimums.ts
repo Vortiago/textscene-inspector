@@ -24,22 +24,35 @@ interface Askers {
 // `control.cpp:1669`
 type ToldMinimums = Map<string, Vector2>;
 
-/** Gives each pass after `loading` its minimum sizes: the last ones where no Container asks again. */
-export function askedMinimums(
-  roots: readonly SolveNode[],
-  loading: SolveContext
-): (measured: SolveContext) => SolveContext {
+/** The minimum sizes of the passes after the load. */
+interface AskedMinimums {
+  /** The minimum sizes of the next pass: the last ones where no Container asks for those of `measured`. */
+  next(measured: SolveContext): SolveContext;
+  /** Whether a child has yet to tell of its size in the last pass, so another pass can differ. */
+  hasNews(): boolean;
+}
+
+export function askedMinimums(roots: readonly SolveNode[], loading: SolveContext): AskedMinimums {
   const askers = askersOf(roots, loading.theme);
   const told: ToldMinimums = new Map();
-  let last: SolveContext | undefined;
-  return (measured) => {
-    const asking = last
-      ? askingAgain(askers, told, measured)
-      : askingAtFirst(askers, told, afterFirstSort(loading, measured));
-    last = withHeldMinimums(askers, asking, last ?? loading, measured);
-    return last;
+  let last: { held: SolveContext; measured: SolveContext } | undefined;
+  return {
+    next(measured) {
+      const asking = last
+        ? askingAgain(askers, told, measured)
+        : askingAtFirst(askers, told, afterFirstSort(loading, measured));
+      last = { held: withHeldMinimums(askers, asking, last?.held ?? loading, measured), measured };
+      return last.held;
+    },
+    hasNews: () => {
+      const measured = last?.measured ?? loading;
+      return askers.all.some(({ tellers }) => tellers.some((n) => isNews(told, n, measured)));
+    },
   };
 }
+
+const isNews = (told: ToldMinimums, n: SolveNode, measured: SolveContext): boolean =>
+  !vector2Equals(told.get(n.path) ?? VECTOR2_ZERO, measured.combinedMinimumSize(n));
 
 const isContainer = ({ node }: SolveNode): boolean =>
   controlSolverRegistry.containerLayout(node.type) !== undefined;
@@ -93,10 +106,8 @@ function askingAtFirst(askers: Askers, told: ToldMinimums, measured: SolveContex
 /** The Containers that a child tells of another minimum size. A Container in one of them is asked too. */
 function askingAgain({ all }: Askers, told: ToldMinimums, measured: SolveContext): ReadonlySet<Asker> {
   const asking = new Set<Asker>();
-  const isAnother = (n: SolveNode) =>
-    !vector2Equals(told.get(n.path) ?? VECTOR2_ZERO, measured.combinedMinimumSize(n));
   for (const asker of all) {
-    const news = asker.tellers.filter(isAnother);
+    const news = asker.tellers.filter((n) => isNews(told, n, measured));
     for (const n of news) told.set(n.path, measured.combinedMinimumSize(n));
     if (news.length > 0 || (asker.parent && asking.has(asker.parent))) asking.add(asker);
   }

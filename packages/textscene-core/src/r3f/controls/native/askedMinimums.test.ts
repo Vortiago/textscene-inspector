@@ -26,8 +26,8 @@ const contextOf = (sizes: Record<string, Vector2>, width = 10): SolveContext => 
 
 /** The minimum size of `asked` in the last of `passes`, after a load that gives each Control `SMALL`. */
 function minimumAfter(roots: SolveNode[], asked: SolveNode, passes: SolveContext[]): Vector2 {
-  const measure = askedMinimums(roots, contextOf({}));
-  return passes.map((pass) => measure(pass).combinedMinimumSize(asked)).at(-1)!;
+  const minimums = askedMinimums(roots, contextOf({}));
+  return passes.map((pass) => minimums.next(pass).combinedMinimumSize(asked)).at(-1)!;
 }
 
 beforeEach(() => {
@@ -91,6 +91,16 @@ describe('a Container in another one', () => {
     const roots = [nodeOf('outer', 'Row', [silent, nodeOf('row', 'Row')])];
     const grown = contextOf({ row: LARGE });
     expect(minimumAfter(roots, silent, [grown, contextOf({ row: LARGE, silent: LARGE })])).toEqual(LARGE);
+  });
+
+  it('has news until a pass gives its own Container the size of the first sort', () => {
+    const minimums = askedMinimums([nodeOf('outer', 'Row', [nodeOf('row', 'Row')])], contextOf({}));
+    const grown = contextOf({ row: LARGE });
+    const hasNewsAfterEach = [grown, grown].map((pass) => {
+      minimums.next(pass);
+      return minimums.hasNews();
+    });
+    expect(hasNewsAfterEach).toEqual([true, false]);
   });
 
   it('tells of none that it has told before', () => {
