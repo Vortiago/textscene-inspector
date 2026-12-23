@@ -118,17 +118,6 @@ describe('internalControlsOf', () => {
     expect(row!.node.path).toBe('Root/Host/@Row');
     expect(row!.node.children.map((child) => child.path)).toEqual(['Root/Host/@Row/@Ok']);
   });
-
-  // canvas_item.cpp:565-571
-  it('gives each its own parent as parent item, below a parent the walk promoted past a Node2D', () => {
-    const promoted = { ...host('HostWithInternals'), skippedTransform: TRANSFORM2D_IDENTITY };
-    const [front, row] = internalControlsOf(promoted, THEME).map(({ node }) => node);
-    expect([front, row, row!.children[0]].map((built) => built!.skippedTransform)).toEqual([
-      null,
-      null,
-      null,
-    ]);
-  });
 });
 
 describe('the theme icons of a Control the class builds', () => {
@@ -176,6 +165,16 @@ describe('the theme icons of a Control the class builds', () => {
   it('gives a Control with a variation none, as its icons can differ', () => {
     const parent = { ...host('HostThatPushes'), textureSlots: { 'built:LineEdit:clear': { x: 9, y: 9 } } };
     expect(internalControlsOf(parent, THEME)[0]!.node.textureSlots).toEqual({});
+  });
+});
+
+describe('the internal Controls of a Control promoted past a Node2D', () => {
+  const owner = { ...host('HostWithInternals'), skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 40 } };
+  const builtTree = (node: SolveNode): SolveNode[] => [node, ...node.children.flatMap(builtTree)];
+
+  it('skip no transform at any level, as no Node2D stands between them and their owner (canvas_item.cpp:565-571)', () => {
+    const built = internalControlsOf(owner, THEME).flatMap(({ node }) => builtTree(node));
+    expect(built.map((node) => node.skippedTransform)).toEqual([null, null, null]);
   });
 });
 

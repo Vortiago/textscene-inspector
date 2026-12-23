@@ -254,9 +254,9 @@ function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: str
     ...owner,
     path,
     node,
+    // No Node2D stands between it and its owner, whose group applies what the owner skipped.
+    skippedTransform: null,
     children: (spec.children ?? []).map((child) => buildUnder(owner, child, path)),
-    // Its parent item is the Control that builds it, whatever the owner's own is.
-    skippedTransform: null, // canvas_item.cpp:565-571
     styleBoxes: { ...items.styleBoxes, ...pushed.styleBoxes },
     colors: { ...items.colors, ...pushed.colors },
     constants: { ...items.constants, ...pushed.constants },

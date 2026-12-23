@@ -7,11 +7,11 @@ import {
   internalControlsOf,
 } from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
-import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { canvasSubOrders, wholeKeySlot } from '../../../../r3f/canvasItemState';
+import { TRANSFORM2D_IDENTITY } from '../../../../godot/math/transform2d';
 import type { ButtonProperties } from '../button/types';
 import { themeResource } from '../../../../r3f/controls/native/testing/themeResource';
 import { spinBoxLayout } from '../spinbox/nativeSolver';
@@ -200,10 +200,17 @@ describe('the snapping SpinBox under a Theme with SpinBox icons', () => {
 });
 
 describe('where the toolbar sits', () => {
+  function solve(g: SolveNode) {
+    return solveControlTree([g], { x: 0, y: 0, w: 600, h: 400 }, createSolveContext(THEME, measureText));
+  }
+
   function solvedPanel(g: SolveNode) {
-    const ctx = createSolveContext(THEME, measureText);
-    const solved = solveControlTree([g], { x: 0, y: 0, w: 600, h: 400 }, ctx);
-    return solved.get(menuPanel(g).path)!.rect;
+    return solve(g).get(menuPanel(g).path)!.rect;
+  }
+
+  function toolbarRects(g: SolveNode) {
+    const solved = solve(g);
+    return ROW.map((name) => solved.get(item(g, name).path)!.rect);
   }
 
   it('places menu_panel at (10, 10) at its minimum size (:3232)', () => {
@@ -219,19 +226,10 @@ describe('where the toolbar sits', () => {
     expect(rect.x + rect.w).toBe(590);
   });
 
-  // Measured in Godot 4.6.3 on a GraphEdit with no Theme.
-  it('lays the row out in a GraphEdit below a Node2D', () => {
-    const g = {
-      ...graphEdit({ offsetRight: 600, offsetBottom: 400 }),
-      skippedTransform: TRANSFORM2D_IDENTITY,
-    };
-    const solved = solveControlTree(
-      [g],
-      { x: 0, y: 0, w: 600, h: 400 },
-      createSolveContext(THEME, measureText)
-    );
-    const shown = menuPanel(g).children[0]!.children.filter(isShown);
-    expect(shown.map((c) => solved.get(c.path)!.rect.x)).toEqual([0, 28, 56, 84, 112, 140, 230, 258]);
+  it('lays the toolbar out alike when a Node2D is the parent of the GraphEdit (container.cpp:143-146)', () => {
+    const g = graphEdit({ offsetRight: 600, offsetBottom: 400 });
+    const promoted = { ...g, skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 500, ty: 50 } };
+    expect(toolbarRects(promoted)).toEqual(toolbarRects(g));
   });
 
   it('draws the toolbar between the scroll bars and the minimap of top_layer (:3211-3329)', () => {

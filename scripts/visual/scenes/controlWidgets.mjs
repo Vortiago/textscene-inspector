@@ -130,8 +130,6 @@ export const CONTROL_WIDGET_SCENES = [
   // Godot 4.6.3 `--mode 2d`: mean 0.006 of 255 each, the 1/255 rounding floor.
   // The one variable: a Polygon2D below a Control with offsets. Godot probe: the square stands at (80, 40).
   { name: 'control-node2d-child', file: 'unit-node2d-below-control.tscn', mode: '2d' },
-  // The one variable: a Node2D above each Control that builds internal Controls.
-  { name: 'control-internals-below-node2d', file: 'unit-internal-controls-below-node-2d.tscn' },
   // The one variable: the y-sort lifts the Node2D out of a y-sorted Control below a y-sorted Node2D.
   { name: 'control-node2d-child-y-sort', file: 'unit-node2d-below-ysorted-control.tscn', mode: '2d' },
   // The one variable: a Control hands its modulate and z to the Node2D below it. Godot 4.6.3 `--mode 2d`: 1/255.
@@ -326,6 +324,8 @@ export const CONTROL_WIDGET_SCENES = [
   { name: 'color-picker-shapes-colour', file: 'unit-color-picker-shapes-colour.tscn', mode: '2d' },
   // The one variable is an ancestor Theme that sets the font colours of Label, Button and LineEdit.
   { name: 'color-picker-theme', file: 'unit-color-picker-theme.tscn', mode: '2d' },
+  // The one variable: a Node2D, not a Control, is the parent of the ColorPickers of unit-color-picker.
+  { name: 'color-picker-under-node2d', file: 'unit-color-picker-under-node2d.tscn' },
   // The one variable is a FlatMenuButton box that the shape, mode and menu buttons draw and size by.
   { name: 'color-picker-flat-menu-button', file: 'unit-color-picker-flat-menu-button.tscn', mode: '2d' },
   // The one variable is a TabContainer tab_selected box that the pressed mode button reads.
