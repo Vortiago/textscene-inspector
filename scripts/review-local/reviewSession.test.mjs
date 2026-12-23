@@ -138,9 +138,7 @@ describe('subagentPrompt', () => {
   });
 
   it('asks for the words of the skill on REVIEW.md in quotes, which the parse leaves out', () => {
-    expect(prompt).toContain('quote what the skill says of REVIEW.md');
-    const report = `The skill said "REVIEW.md wasn't followed", so I applied it myself.\n\n[]`;
-    expect(parseReview(report)).toEqual([]);
+    expect(prompt).toContain("When you cite the skill's own words on REVIEW.md, quote them.");
   });
 
   it('asks for the words that the parse reads when the bar is missing', () => {
@@ -276,6 +274,8 @@ describe('parseReviewAnswer', () => {
     `"REVIEW.md wasn't followed"`,
     `'REVIEW.md wasn't followed'`,
     "`REVIEW.md wasn't followed`",
+    `"REVIEW.md wasn't followed: this session didn't start in this repository. Start a session there to follow a REVIEW.md on its default branch."`,
+    `“REVIEW.md wasn’t followed: this session didn’t start in this repository.”`,
   ])('reads a report that quotes the sentence in its words, as %s (edge case)', (quote) => {
     const result = `The parser looks for ${quote}.\n${report([])}`;
     expect(parseReviewAnswer(answer({ result }))).toEqual([]);

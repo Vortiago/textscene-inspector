@@ -147,7 +147,8 @@ if (values.answers) {
   console.log(
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
-  if (open.length > 0) {
+  if (open.length === 0) removeRound(branch);
+  else {
     fetchReviewBar();
     if (values.prompts) writePrompts(branch, code, groups);
     else await reviewInSessions(branch, code, groups);

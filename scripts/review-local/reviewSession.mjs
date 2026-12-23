@@ -132,7 +132,7 @@ const readsOnly = (answer) =>
 
 /** A copy of the message by the thread would cost its tokens, and could change a finding. */
 const saveTheAnswer = (answer) =>
-  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. If you name it, quote what the skill says of REVIEW.md. Before you end, save that message, whole, in ${answer} with the Write tool.`;
+  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. When you cite the skill's own words on REVIEW.md, quote them. Before you end, save that message, whole, in ${answer} with the Write tool.`;
 
 /**
  * What the subagent of one group reads: the bar and how to apply it, then the arguments of the skill.
@@ -158,8 +158,9 @@ const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
 
 /** What `/code-review` says of a review with no bar. */
 const BAR_LEFT_OUT = /REVIEW\.md (?:wasnt|was not) followed/;
-/** A report about this file quotes that sentence, and the quote ends with it. */
-const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed[.:,]?["”'’`]/g;
+/** A report quotes that sentence or the skill's whole line, which holds apostrophes but no double quote. */
+const QUOTED_BAR_LEFT_OUT =
+  /["“`]REVIEW\.md (?:wasn['’]t|was not) followed[^"”`\n]*["”`]|['‘]REVIEW\.md (?:wasn['’]t|was not) followed[.:,]?['’]/g;
 const MARKUP = /[*_`"“”'‘’]/g;
 
 const isBarLeftOut = (words) => BAR_LEFT_OUT.test(words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, ''));
