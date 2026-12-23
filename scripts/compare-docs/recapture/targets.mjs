@@ -13,7 +13,6 @@ import {
   parseCompareMarkers,
   parseFrontmatter,
 } from '../sheetSources.mjs';
-import { readRecordedMode } from '../capture/modes.mjs';
 
 /**
  * Seconds of particle settle from a `particles=` attribute. It throws on a typo,
@@ -91,6 +90,16 @@ export const settleTimeoutOf = (fixture, scenes = GOLDEN_SCENES) => {
 };
 
 export const imgPath = (image, side) => join(IMAGES, `${image}-${side}.png`);
+
+/** Holds the workspace Godot drew the image in. The size cannot tell: a 2D frame can have any size. */
+export const modePath = (imageFile) => `${imageFile}.mode`;
+
+export function readRecordedMode(imageFile) {
+  const file = modePath(imageFile);
+  if (!existsSync(file)) return null;
+  const mode = readFileSync(file, 'utf8').trim();
+  return mode === '2d' || mode === '3d' ? mode : null;
+}
 
 /**
  * Which workspace a rendered reference was captured in: Godot's `.mode` sidecar

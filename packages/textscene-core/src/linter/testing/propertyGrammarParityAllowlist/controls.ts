@@ -86,13 +86,8 @@ export const controlAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'scroll_deadzone',
       'scroll_horizontal_custom_step',
       'scroll_vertical_custom_step',
-      // Picks STRETCH_TILE over STRETCH_SCALE on the two hint TextureRects
-      // (scroll_container.cpp:751-752). Both hint icons are uniform along the
-      // tiled axis, so the modes give identical bytes under `pnpm ref:godot`.
-      'tile_scroll_hint',
     ],
-    reason:
-      'Deadzone, wheel step and follow-focus need an interaction to matter, and tiling the scroll hint cannot change a gradient that is uniform along the tiled axis.',
+    reason: 'Deadzone, wheel step and follow-focus need an interaction to matter.',
   },
 
   // Both bases are scene types in their own right and carry a parser, which

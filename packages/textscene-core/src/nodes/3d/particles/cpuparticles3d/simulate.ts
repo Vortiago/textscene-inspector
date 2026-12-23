@@ -103,6 +103,7 @@ import {
   type RestartClock,
   type RestartStep,
 } from '../../../shared/cpuparticles/process';
+import { orderOldestFirst } from '../../../shared/cpuparticles/lifetimeOrder';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 import type { CPUParticles3DSimulation } from './types';
 import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
@@ -935,10 +936,8 @@ function inverseEmissionTransform(global: Transform3D): Transform3D {
 function drawOrder(state: SimState, input: ParticleSim3DInput, viewAxis: Vector3 | null): number[] | null {
   const { sim } = input;
   const { particles, order, depths } = state;
-  for (let index = 0; index < particles.length; index++) order[index] = index;
   if (sim.drawOrder === CPUParticles3DDrawOrder.LIFETIME) {
-    sortedParticles = particles;
-    sortArray(order, olderFirst);
+    orderOldestFirst(order, particles);
     return order;
   }
   if (sim.drawOrder !== CPUParticles3DDrawOrder.VIEW_DEPTH || !viewAxis) return null;
@@ -947,20 +946,17 @@ function drawOrder(state: SimState, input: ParticleSim3DInput, viewAxis: Vector3
     ? normalized(transform3DXform(state.inverseEmission, viewAxis))
     : normalized(viewAxis);
   // Each depth once, not twice per comparison.
-  for (let index = 0; index < particles.length; index++) depths[index] = dot(axis, particles[index]!.origin);
+  for (let index = 0; index < particles.length; index++) {
+    order[index] = index;
+    depths[index] = dot(axis, particles[index]!.origin);
+  }
   sortedDepths = depths;
   sortArray(order, fartherFirst);
   return order;
 }
 
-/** Written by `drawOrder` just before each sort that reads it, so the comparators build no closure. */
-let sortedParticles: readonly Particle[] = [];
+/** Written by `drawOrder` just before the sort that reads it, so the comparator builds no closure. */
 let sortedDepths: readonly number[] = [];
-
-/** `SortLifetime`, the older particle first (`cpu_particles_3d.h:117-123`). */
-function olderFirst(a: number, b: number): boolean {
-  return sortedParticles[a]!.time > sortedParticles[b]!.time;
-}
 
 function fartherFirst(a: number, b: number): boolean {
   return sortedDepths[a]! < sortedDepths[b]!;

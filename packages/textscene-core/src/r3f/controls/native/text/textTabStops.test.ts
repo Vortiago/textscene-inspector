@@ -42,6 +42,15 @@ describe('tabAlignAdvances', () => {
     expect(out).toEqual([10, 3, 7]);
   });
 
+  it('keeps the advance of a tab in 32-bit float, whose steps are 8 px at a stop of 1e8', () => {
+    const entries = [
+      { char: 'A', advance: 5 },
+      { char: '\t', advance: 3 },
+    ];
+    // text_server_adv.cpp:5733
+    expect(tabAlignAdvances(entries, [1e8])).toEqual([5, 99999992]);
+  });
+
   it('any non-positive stop disables alignment entirely, leaving every advance unchanged (text_server_adv.cpp:5700-5704)', () => {
     const out = tabAlignAdvances(
       [

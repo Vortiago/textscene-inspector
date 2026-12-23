@@ -53,11 +53,17 @@ export function readJobSample(mode) {
         (mode === 'events' && !Array.isArray(trace.uploads)))
   )
     throw new Error('Expected a working job recorder matching the selected mode and scene revision');
-  const canvas = globalThis.document.querySelector('canvas[data-engine]');
-  const gl = canvas?.getContext('webgl2');
-  const debug = gl?.getExtension('WEBGL_debug_renderer_info');
-  const gpu = gl ? gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : null;
-  return { atMs, revision, gpu, trace };
+  return { atMs, timeOrigin: performance.timeOrigin, revision, gpu: gpuName(), trace };
+
+  // A context of its own: a canvas that a render worker holds gives the page none.
+  function gpuName() {
+    const gl = globalThis.OffscreenCanvas && new globalThis.OffscreenCanvas(1, 1).getContext('webgl2');
+    if (!gl) return null;
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return name;
+  }
 }
 
 /** @canonical fingerprint the built web preview and its driver machine */

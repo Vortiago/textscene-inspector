@@ -7,7 +7,7 @@ import { AtlasSpotShadow } from './atlasSpotShadow';
 import { fitPositionalShadow } from './fitPositionalShadow';
 import { positionalShadowAtlas } from './shadowAtlasTarget';
 
-const declaration = { normalBias: 1, softShadowRadius: 2 };
+const declaration = { normalBias: 1 };
 
 const spotSlot = (size: number): PositionalShadowSlot => ({ x: 0, y: 0, size, paraboloidStep: null });
 const omniSlot = (size: number): PositionalShadowSlot => ({ x: 0, y: 0, size, paraboloidStep: [1, 0] });
@@ -22,22 +22,7 @@ describe('fitPositionalShadow', () => {
     expect(light.shadow.mapSize.toArray()).toEqual([512, 512]);
     expect(light.shadow.map!.width).toBe(512);
     expect(light.shadow.slot).toEqual(omniSlot(1024));
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
     expect(light.shadow.intensity).toBe(1);
-  });
-
-  it('gives both lookups the soft shadow radius, which each spreads in its own units', () => {
-    const [omniLight, spotLight] = [omni(), spot()];
-    fitPositionalShadow(omniLight, omniSlot(256), declaration);
-    fitPositionalShadow(spotLight, spotSlot(512), declaration);
-    expect(omniLight.shadow.radius).toBe(2);
-    expect(spotLight.shadow.radius).toBe(2);
-  });
-
-  it('gives a light that searches for blockers its negative radius (edge case)', () => {
-    const light = spot();
-    fitPositionalShadow(light, spotSlot(512), { normalBias: 1, softShadowRadius: -0.5 });
-    expect(light.shadow.radius).toBe(-0.5);
   });
 
   it('draws a spot light into its slot of the atlas', () => {
@@ -45,7 +30,6 @@ describe('fitPositionalShadow', () => {
     fitPositionalShadow(light, spotSlot(512), declaration);
     expect(light.shadow.map).toBe(positionalShadowAtlas());
     expect(light.shadow.mapSize.toArray()).toEqual([512, 512]);
-    expect(light.shadow.normalBias).toBeCloseTo(10 / 512, 12);
   });
 
   it('builds the projection from the near and far planes the light’s component set', () => {

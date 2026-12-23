@@ -7,6 +7,7 @@
 import '../visualinstance3d/linterParser.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
 import { FOG_VOLUME_SHAPE_NAMES } from '../../../godot/rendering/environment/fogVolume.js';
+import { storedReal } from '../../../godot/math/real.js';
 import { v } from '../../../linter/validators/index.js';
 
 /**
@@ -16,8 +17,7 @@ import { v } from '../../../linter/validators/index.js';
  * passes, as with Decal's `MAX(p, 0.0)` fades (decal.cpp:89/:98).
  */
 const sizeValidator = v.vector3('size', {
-  components: (parts) => {
-    const written = `Vector3(${parts.join(', ')})`;
+  components: (parts, written) => {
     // `size = size.maxf(0);` (fog_volume.cpp:78) clamps each component, since
     // Vector3::maxf is per-component (core/math/vector3.h:105). `-inf` lands
     // here too: `MAX(-inf, 0)` is 0.
@@ -29,7 +29,7 @@ const sizeValidator = v.vector3('size', {
     // The hint `"0.01,1024,0.01,or_greater"` (fog_volume.cpp:46) floors at 0.01,
     // but nothing enforces it, so [0, 0.01) loads unaltered. `or_greater` opens
     // the 1024 ceiling.
-    if (parts.some((component) => component < 0.01)) {
+    if (parts.some((component) => component < storedReal(0.01))) {
       return {
         message: `Property 'size' components should be >= 0.01 per the editor's range hint (fog_volume.cpp:46); Godot's setter accepts a smaller non-negative value unaltered, got: ${written}`,
         severity: 'warning',

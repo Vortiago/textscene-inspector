@@ -35,6 +35,7 @@
 import type * as THREE from 'three';
 import { applyCsgNormals, emptyBrush, type CsgFaceSoup } from '../smoothNormals';
 import { TAU } from '../../../../godot/math/math.js';
+import { storedReal } from '../../../../godot/math/real.js';
 
 interface CsgSphereSpec {
   radius: number;
@@ -80,6 +81,14 @@ export function buildCsgSphereGeometry(spec: CsgSphereSpec): THREE.BufferGeometr
     face++;
   };
 
+  // csg_shape.cpp:1396
+  /** Single before the radius scales it, because the boolean reads each bit. */
+  const vertexAt = (x: number, y: number, z: number): [number, number, number] => [
+    storedReal(x) * radius,
+    storedReal(y) * radius,
+    storedReal(z) * radius,
+  ];
+
   for (let i = 0; i < rings; i++) {
     // The poles are pinned to exact 0/±1 rather than trusting cos(pi/2) to land on zero;
     // the normal accumulation keys on position, so a pole that missed by one ulp per
@@ -116,10 +125,10 @@ export function buildCsgSphereGeometry(spec: CsgSphereSpec): THREE.BufferGeometr
       const u1 = (j + 1) / radialSegments;
 
       const v: [number, number, number][] = [
-        [x0 * cos0 * radius, sin0 * radius, z0 * cos0 * radius],
-        [x1 * cos0 * radius, sin0 * radius, z1 * cos0 * radius],
-        [x1 * cos1 * radius, sin1 * radius, z1 * cos1 * radius],
-        [x0 * cos1 * radius, sin1 * radius, z0 * cos1 * radius],
+        vertexAt(x0 * cos0, sin0, z0 * cos0),
+        vertexAt(x1 * cos0, sin0, z1 * cos0),
+        vertexAt(x1 * cos1, sin1, z1 * cos1),
+        vertexAt(x0 * cos1, sin1, z0 * cos1),
       ];
       const u: [number, number][] = [
         [u0, v0],

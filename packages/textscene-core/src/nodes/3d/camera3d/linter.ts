@@ -9,7 +9,9 @@ import { nodesDescendingFrom } from '../../../linter/linterUtils.js';
 import { viewportScopeCounter, viewportScopeOf } from '../../../linter/viewportScope.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
-import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../../godot/variant/floatWidth.js';
+import { formatReal } from '../../../godot/math/real.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 import type { RawNode } from '../../../parser/types.js';
 import {
@@ -96,12 +98,9 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
   // omits defaults when serialising, and camera3d/parser.ts defaults it the
   // same way, so an absent key means 75 rather than missing.
 
-  // `scalarSlotValue`, not `parseFloat`, which reads Godot's `inf` / `-inf` / `inf_neg` literals
-  // (variant_parser.cpp:150-155) as NaN and skips the pair the ERR_FAIL_COND refuses. An absent
-  // plane is defaulted, not missing, since Godot omits a property at its default, so `far = 0.05`
-  // alone is the same zero depth range as writing both.
-  const near = rawProps.near === undefined ? CAMERA_3D_NEAR_DEFAULT : scalarSlotValue(rawProps.near);
-  const far = rawProps.far === undefined ? CAMERA_3D_FAR_DEFAULT : scalarSlotValue(rawProps.far);
+  // Godot omits a plane at its default, so `far = 0.05` alone is a zero depth range too.
+  const near = realSlotValue(rawProps.near ?? String(CAMERA_3D_NEAR_DEFAULT));
+  const far = realSlotValue(rawProps.far ?? String(CAMERA_3D_FAR_DEFAULT));
 
   // set_near/set_far (camera_3d.cpp:736, :746) are bare assignments and both hints end in
   // `or_greater` (camera_3d.cpp:685-686), so the pair's tier comes from the `Projection` setter
@@ -116,7 +115,7 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
         diagnostics,
         arms.invalidClippingPlanes,
         node,
-        `Camera3D 'near' clipping plane (${near}) must be below 'far' (${far}). Under the frustum projection Godot refuses the pair outright when 'far' is not greater than 'near', so no projection is built from it.`
+        `Camera3D 'near' clipping plane (${formatReal(near)}) must be below 'far' (${formatReal(far)}). Under the frustum projection Godot refuses the pair outright when 'far' is not greater than 'near', so no projection is built from it.`
       );
     }
     // Perspective: projection.cpp:263 returns when deltaZ (`far - near`, projection.cpp:260) is
@@ -128,7 +127,7 @@ function checkCamera3D(context: RuleContext): Diagnostic[] {
         diagnostics,
         arms.zeroDepthRange,
         node,
-        `Camera3D 'near' and 'far' clipping planes are both ${near}. Under the perspective projection Godot returns on the zero depth range before it writes the matrix, so the pair is dropped and no projection is built from it.`
+        `Camera3D 'near' and 'far' clipping planes are both ${formatReal(near)}. Under the perspective projection Godot returns on the zero depth range before it writes the matrix, so the pair is dropped and no projection is built from it.`
       );
     }
     // Orthogonal: projection.cpp:344 has no guard and divides by `zfar - znear` at :351, storing

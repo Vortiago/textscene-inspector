@@ -439,6 +439,91 @@ describe('parseBBCodeRuns paragraph breaks', () => {
   });
 });
 
+// rich_text_label.cpp:598-599,3492-3505,4106-4108
+describe('parseBBCodeRuns start tags of a paragraph', () => {
+  const startsOf = (source: string) =>
+    parseBBCodeRuns(source).map(({ text, startTags }) => [text, startTags?.map((tag) => tag.name)]);
+
+  it('leaves out a paragraph tag that a styling tag opens the line before', () => {
+    expect(startsOf('[b][center]x[/center][/b]')).toEqual([['x', ['b']]]);
+    expect(startsOf('a\n[b][/b][center]x[/center]')).toEqual([
+      ['a\n', undefined],
+      ['x', ['b']],
+    ]);
+  });
+
+  it('leaves out a [lang] that another tag opens the line before', () => {
+    expect(startsOf('[ol][lang=ar]x[/lang][/ol]')[0]).toEqual(['x', ['ol']]);
+  });
+
+  it('records none when the paragraph tag opens the line', () => {
+    expect(startsOf('[center][b]x[/b][/center]')).toEqual([['x', undefined]]);
+    expect(startsOf('[b]a[center]x[/center][/b]')).toEqual([
+      ['a\n', undefined],
+      ['x', undefined],
+    ]);
+  });
+
+  it('ends the run with its first line, since the next line starts in the whole stack', () => {
+    expect(startsOf('[b][center]x\ny\nz[/center][/b]')).toEqual([
+      ['x\n', ['b']],
+      ['y\nz', undefined],
+    ]);
+  });
+
+  it('keeps a literal bracket in the run of the line it is on', () => {
+    expect(startsOf('[b][center]x[foo]y\nz[/center][/b]')).toEqual([
+      ['x[foo]y\n', ['b']],
+      ['z', undefined],
+    ]);
+  });
+
+  it('marks an image and a rule that start the line, and not the text after them', () => {
+    expect(startsOf('[b][center][img]a.png[/img]x[/center][/b]')).toEqual([
+      [RICH_TEXT_LABEL_OBJECT_CHAR, ['b']],
+      ['x', undefined],
+    ]);
+    expect(startsOf('[b][hr]x[/b]')).toEqual([
+      [RICH_TEXT_LABEL_OBJECT_CHAR, ['b']],
+      ['x', undefined],
+    ]);
+  });
+});
+
+// rich_text_label.cpp:6034,6143-6146
+describe('parseBBCodeRuns with an image that has no texture', () => {
+  const runsOf = (source: string, hasTexture = (_path: string) => false) =>
+    parseBBCodeRuns(source, hasTexture).map(({ text, startTags }) => [
+      text,
+      startTags?.map((tag) => tag.name),
+    ]);
+
+  it('adds no run and keeps the text on both sides together', () => {
+    expect(runsOf('x[img=40x40]gone.png[/img]y')).toEqual([['xy', undefined]]);
+  });
+
+  it('leaves the first item of the line to the tag before the image', () => {
+    expect(runsOf('[b][center][img]gone.png[/img]x[/center][/b]')).toEqual([['x', ['b']]]);
+    expect(runsOf('[b][center][img=40x40]gone.png[/img]x[/center][/b]')).toEqual([['x', ['b']]]);
+  });
+
+  it('leaves the line empty, so a paragraph tag after it opens the same line', () => {
+    expect(runsOf('[img]gone.png[/img][center]x[/center]')).toEqual([['x', undefined]]);
+    expect(runsOf('a\n[img][/img][center]x[/center]')).toEqual([
+      ['a\n', undefined],
+      ['x', undefined],
+    ]);
+  });
+
+  it('asks for each path on its own', () => {
+    const isLoaded = (path: string) => path === 'here.png';
+    expect(runsOf('[b][center][img]gone.png[/img][img]here.png[/img]x[/center][/b]', isLoaded)).toEqual([
+      [RICH_TEXT_LABEL_OBJECT_CHAR, ['b']],
+      ['x', undefined],
+    ]);
+  });
+});
+
 // `push_paragraph`'s new line is a `Line`, not an `ITEM_NEWLINE`, so Godot counts no character for it
 // (`rich_text_label.cpp:4097-4103,4089-4091`), unlike a newline in the text.
 describe('parseBBCodeRuns implicit breaks', () => {
@@ -568,7 +653,7 @@ describe('parseBBCodeRuns [hr]', () => {
 
   it('adds no break before a rule that starts the text or follows only a styling tag (`:4097-4101`)', () => {
     expect(parseBBCodeRuns('[hr]')).toEqual([ruleRun()]);
-    expect(parseBBCodeRuns('[b][/b][hr]')).toEqual([ruleRun()]);
+    expect(parseBBCodeRuns('[b][/b][hr]').map((run) => run.text)).toEqual([RICH_TEXT_LABEL_OBJECT_CHAR]);
   });
 
   it('gives a paragraph tag after a rule its own line, for the rule holds layout', () => {

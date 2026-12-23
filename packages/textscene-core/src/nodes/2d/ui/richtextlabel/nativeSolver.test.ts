@@ -10,7 +10,7 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import { shapeText, type TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
+import { shapeText } from '../../../../r3f/controls/native/text/textLayout';
 import {
   getFontAscentPx,
   withVariation,
@@ -31,13 +31,18 @@ import {
   richTextLabelTextureSlots,
   shapeRichText,
   richTextContentHeightPx,
+  richTextImageLeftPx,
   richTextLabelUnderlineAlpha,
+  richTextScrollHeightPx,
+  richTextSeparations,
   runsReadBoxWidth,
+  type RichTextLayout,
 } from './nativeSolver';
 import { type ParsedImageAlignment, type ParsedImgTag } from './bbcode';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
+import { flatStyleBox } from '../../../../r3f/controls/native/styleBoxFlat';
 import { resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { RichTextReveal } from './visibleCharacters';
 import { AutowrapMode, VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../../godot/classdb/enumNames.js';
@@ -105,6 +110,9 @@ function node(props: Partial<RichTextLabelProperties>, overrides: Partial<SolveN
   });
 }
 
+/** What the solve tree gives a label whose `a.png` has loaded. */
+const LOADED_IMAGE: Partial<SolveNode> = { textureSlots: { 'a.png': { x: 64, y: 32 } } };
+
 function ctx(withMeasurer = true): SolveContext {
   return {
     theme: nativeTheme(1),
@@ -140,7 +148,7 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     });
   });
 
-  it("is (1, 0) for empty text even WITH fit_content (get_content_height: to_line===0 short-circuits to 0, unlike Label's font-height-for-empty-text fallback)", () => {
+  it('is (1, 0) for empty text even WITH fit_content: its one line has no height, unlike the line of an empty Label', () => {
     expect(richTextLabelMinimumSize(node({ fitContent: true }), ctx())).toEqual({ x: 1, y: 0 });
     expect(richTextLabelMinimumSize(node({ fitContent: true, text: '' }), ctx())).toEqual({ x: 1, y: 0 });
   });
@@ -150,6 +158,16 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
       x: 0,
       y: 0,
     });
+  });
+
+  it('fit_content takes the width of the lines with no infinite tab stop, whose width is a NaN in Godot', () => {
+    const lines = (text: string) =>
+      richTextLabelMinimumSize(
+        node({ fitContent: true, text, autowrapMode: 0, tabStopsPx: [Infinity] }),
+        ctx()
+      );
+    expect(lines('A\tBcd').x).toBe(0);
+    expect(lines('A\tBcd\nAB').x).toBe(lines('AB').x);
   });
 
   it('fit_content + autowrap OFF: width is the natural line width, height is ONE line at 23px (not 26 — no line_separation)', () => {
@@ -190,6 +208,39 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
     });
     expect(wrapped.y).toBe(2 * OWN_LINE_PITCH);
     expect(wrapped.x).toBe(1);
+  });
+
+  // rich_text_label.cpp:8037-8046
+  describe('with a normal box that has margins', () => {
+    const normal = flatStyleBox(WHITE, { contentMargin: { left: 10, top: 12, right: 14, bottom: 5 } });
+    const padded = (props: Partial<RichTextLabelProperties>) => node(props, { styleBoxes: { normal } });
+
+    it('adds the margins without fit_content', () => {
+      expect(richTextLabelMinimumSize(padded({ text: 'AB' }), ctx())).toEqual({ x: 24 + 1, y: 17 });
+      expect(richTextLabelMinimumSize(padded({ text: 'AB', autowrapMode: 0 }), ctx())).toEqual({
+        x: 24,
+        y: 17,
+      });
+    });
+
+    it('adds the margins to the text under fit_content, and to no text', () => {
+      const fitted = padded({ text: 'AB', autowrapMode: 0, fitContent: true });
+      expect(richTextLabelMinimumSize(fitted, ctx())).toEqual({
+        x: 24 + AB_SHAPED_WIDTH,
+        y: 17 + OWN_LINE_PITCH,
+      });
+      expect(richTextLabelMinimumSize(padded({ fitContent: true }), ctx())).toEqual({ x: 25, y: 17 });
+    });
+
+    it('wraps the text in the text rect of the resolved width (rich_text_label.cpp:3844,3873)', () => {
+      const heightAt = (w: number) =>
+        richTextLabelMinimumSize(padded({ fitContent: true, text: 'AB AB' }), {
+          ...ctx(),
+          tentativeRect: () => ({ x: 0, y: 0, w, h: 400 }),
+        }).y;
+      expect(heightAt(24 + 50)).toBe(17 + OWN_LINE_PITCH);
+      expect(heightAt(24 + 30)).toBe(17 + 2 * OWN_LINE_PITCH);
+    });
   });
 
   it('fit_content + autowrap ON: the FIRST pass, with no resolved width yet, reports the unwrapped height', () => {
@@ -269,7 +320,10 @@ describe('richTextLabelMinimumSize (rich_text_label.cpp:8036-8047)', () => {
 
   it("an [img]-only paragraph floors get_minimum_size to the image's OWN box — width the (ceiled) advance, height its own centred ascent+descent", () => {
     const result = richTextLabelMinimumSize(
-      node({ fitContent: true, autowrapMode: 0, bbcodeEnabled: true, text: '[img=10x40]a.png[/img]' }),
+      node(
+        { fitContent: true, autowrapMode: 0, bbcodeEnabled: true, text: '[img=10x40]a.png[/img]' },
+        LOADED_IMAGE
+      ),
       ctx()
     );
     // A solo image's decorated advance is exact (10), and centre/centre on an
@@ -710,15 +764,14 @@ describe('styledTextRuns', () => {
   });
 
   describe('[img]', () => {
-    it('drops the run when imageSizePx cannot resolve it — no width/height/region authored, textureSlots not (yet) resolved, same outcome a failed ResourceLoader::load gives real Godot', () => {
-      const runs = styledTextRuns(
-        node({}),
-        parsedProps({ text: '[img]a.png[/img]', bbcodeEnabled: true }),
-        WHITE,
-        NORMAL
-      );
-      expect(runs).toEqual([]);
-    });
+    it.each(['', '=40x20', '=40', ' height=40', ' region=0,0,8,8'])(
+      'drops [img%s] without a texture, whatever size it authors',
+      (options) => {
+        const text = `[img${options}]a.png[/img]`;
+        const props = parsedProps({ text, bbcodeEnabled: true });
+        expect(styledTextRuns(node({}), props, WHITE, NORMAL)).toEqual([]);
+      }
+    );
 
     it("resolves to the texture's own natural size once buildSolveTree.ts's walk carries it on SolveNode.textureSlots", () => {
       const n = node({}, { textureSlots: { 'a.png': { x: 64, y: 32 } } });
@@ -737,7 +790,7 @@ describe('styledTextRuns', () => {
 
     it('resolves width×height authored on the value form, carrying it as the run — width repurposes fontSizePx (imageObjectFontMetrics doc)', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=40x20]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -753,7 +806,7 @@ describe('styledTextRuns', () => {
 
     it("resolves a %-form width/height against boxWidthPx — RichTextLabel's own p_width, never a height", () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=50%x25%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL,
@@ -764,7 +817,7 @@ describe('styledTextRuns', () => {
 
     it('truncates a %-form size to whole pixels, as `_get_image_size` takes `int` (`rich_text_label.h:741`)', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=33%x7%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL,
@@ -773,34 +826,41 @@ describe('styledTextRuns', () => {
       expect(runs[0]!.image!.sizePx).toEqual({ x: 85, y: 18 });
     });
 
-    it("a %-form dimension resolves to 0 (unresolvable) when boxWidthPx is not yet known (a solve tree's first pass)", () => {
-      const runs = styledTextRuns(
-        node({}),
+    it("takes the texture's own size for a %-form dimension in a first solve pass, which has no box width", () => {
+      const [run] = styledTextRuns(
+        node({}, LOADED_IMAGE),
         parsedProps({ text: '[img=50%]a.png[/img]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
       );
-      expect(runs).toEqual([]); // width resolves to 0, with no height and no region: unsizable.
+      expect(run!.image!.sizePx).toEqual({ x: 64, y: 32 });
     });
 
-    it('an image run never carries bold/italic/underline, and its top-level color mirrors the parsed [img] color=', () => {
-      const runs = styledTextRuns(
-        node({}),
-        parsedProps({ text: '[img=10x10 color=#ff0000]a.png[/img]', bbcodeEnabled: true }),
+    it('takes no bold and no italic, and keeps its own color= apart from the colour of the text around it', () => {
+      const [run] = styledTextRuns(
+        node({}, LOADED_IMAGE),
+        parsedProps({ text: '[b][i][img=10x10 color=#ff0000]a.png[/img][/i][/b]', bbcodeEnabled: true }),
         WHITE,
         NORMAL
       );
-      expect(runs[0]).toMatchObject({
-        bold: false,
-        italic: false,
-        underline: false,
-        color: { r: 1, g: 0, b: 0, a: 1 },
-      });
+      expect(run).toMatchObject({ bold: false, italic: false, underline: false, color: WHITE });
+      expect(run!.image!.spec.color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    });
+
+    // rich_text_label.cpp:1218,1233-1237
+    it('takes the underline and the colour of the tags around it', () => {
+      const [run] = styledTextRuns(
+        node({}, LOADED_IMAGE),
+        parsedProps({ text: '[u][color=#ff0000][img=10x10]a.png[/img][/color][/u]', bbcodeEnabled: true }),
+        WHITE,
+        NORMAL
+      );
+      expect(run).toMatchObject({ underline: true, color: { r: 1, g: 0, b: 0, a: 1 } });
     });
 
     it('an image run alongside plain text keeps both, in source order', () => {
       const runs = styledTextRuns(
-        node({}),
+        node({}, LOADED_IMAGE),
         parsedProps({ text: 'hi[img=10x10]a.png[/img]bye', bbcodeEnabled: true }),
         WHITE,
         NORMAL
@@ -815,8 +875,8 @@ describe('styledTextRuns', () => {
 
 describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_size, all six branches)', () => {
   /** The size `styledTextRuns` resolves for one `[img<options>]a.png` run, or null where it drops the run. */
-  function imageRunSize(options: string, naturalSize?: Vector2): Vector2 | null {
-    const n = node({}, naturalSize ? { textureSlots: { 'a.png': naturalSize } } : {});
+  function imageRunSize(options: string, naturalSize: Vector2 = { x: 64, y: 32 }): Vector2 | null {
+    const n = node({}, { textureSlots: { 'a.png': naturalSize } });
     const props = { text: `[img${options}]a.png[/img]`, bbcodeEnabled: true } as RichTextLabelProperties;
     return styledTextRuns(n, props, WHITE, 16)[0]?.image?.sizePx ?? null;
   }
@@ -838,20 +898,8 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
   });
 
   it('a region with zero area (Rect2::has_area() false) is treated as no region at all', () => {
-    expect(imageRunSize(' region=0,0,0,40')).toBeNull();
-    expect(imageRunSize('=40 region=0,0,0,40')).toBeNull();
-  });
-
-  it("null when the size depends on the texture's own natural pixel size and naturalSize is not (yet) known — neither dimension nor a usable region (:4150-4154)", () => {
-    expect(imageRunSize('')).toBeNull();
-  });
-
-  it("null for a lone width with no region and no naturalSize — the OTHER dimension needs the texture's natural size (:4126-4128)", () => {
-    expect(imageRunSize('=40')).toBeNull();
-  });
-
-  it('null for a lone height with no region and no naturalSize (:4133-4135)', () => {
-    expect(imageRunSize(' height=40')).toBeNull();
+    expect(imageRunSize(' region=0,0,0,40')).toEqual({ x: 64, y: 32 });
+    expect(imageRunSize('=40 region=0,0,0,40')).toEqual({ x: 40, y: 20 });
   });
 
   it("width + naturalSize, no region: height keeps the TEXTURE's own aspect (:4126-4128)", () => {
@@ -860,6 +908,23 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
 
   it("height + naturalSize, no region: width keeps the texture's own aspect (:4133-4135)", () => {
     expect(imageRunSize(' height=20', { x: 80, y: 40 })).toEqual({ x: 40, y: 20 });
+  });
+
+  it("truncates a side that keeps the texture's own aspect (:4133,4144, `int` arithmetic)", () => {
+    expect(imageRunSize('=50', { x: 48, y: 32 })).toEqual({ x: 50, y: 33 });
+    expect(imageRunSize(' height=50', { x: 32, y: 48 })).toEqual({ x: 33, y: 50 });
+  });
+
+  it('keeps the signs of a negative natural size in the aspect', () => {
+    expect(imageRunSize('=50', { x: -48, y: -32 })).toEqual({ x: 50, y: 33 });
+    expect(imageRunSize('=50', { x: 48, y: -32 })).toEqual({ x: 50, y: -33 });
+    expect(imageRunSize('', { x: -48, y: 32 })).toEqual({ x: -48, y: 32 });
+  });
+
+  it('drops an image that is zero on a side (:4211-4212, ERR_FAIL_COND)', () => {
+    expect(imageRunSize('', { x: 48, y: 0 })).toBeNull();
+    expect(imageRunSize('=50', { x: 48, y: 0 })).toBeNull();
+    expect(imageRunSize('=50x50', { x: 48, y: 0 })).toBeNull();
   });
 
   it("neither dimension nor a region, naturalSize known: the texture's own size verbatim (:4150-4154, p_image->get_size())", () => {
@@ -871,25 +936,19 @@ describe('styledTextRuns [img] size (rich_text_label.cpp:4120-4155 _get_image_si
   });
 });
 
-describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_size)', () => {
-  it('requests an [img] with no width/height/region — every _get_image_size branch touching naturalSize', () => {
+describe('richTextLabelTextureSlots', () => {
+  it('requests the texture of an [img]', () => {
     const n = node({ text: '[img]a.png[/img]', bbcodeEnabled: true });
     expect(richTextLabelTextureSlots(n.node)).toEqual([{ key: 'a.png', ref: 'a.png' }]);
   });
 
-  it('does not request an [img] with both width and height authored — naturalSize is never touched (:4121-4123)', () => {
-    const n = node({ text: '[img=40x20]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([]);
-  });
-
-  it('does not request an [img] with a region — the region substitutes for naturalSize on every branch', () => {
-    const n = node({ text: '[img region=0,0,80,40]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([]);
-  });
-
-  it('requests a lone width with no region — the height branch still needs naturalSize (:4126-4128)', () => {
-    const n = node({ text: '[img=40]a.png[/img]', bbcodeEnabled: true });
-    expect(richTextLabelTextureSlots(n.node)).toEqual([{ key: 'a.png', ref: 'a.png' }]);
+  // rich_text_label.cpp:4210
+  it('requests an [img] that authors its size or a region, since it draws only with a texture', () => {
+    const n = node({ text: '[img=40x20]a.png[/img][img region=0,0,80,40]b.png[/img]', bbcodeEnabled: true });
+    expect(richTextLabelTextureSlots(n.node)).toEqual([
+      { key: 'a.png', ref: 'a.png' },
+      { key: 'b.png', ref: 'b.png' },
+    ]);
   });
 
   it('dedupes repeated refs to one request', () => {
@@ -909,6 +968,8 @@ describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_si
 
 /** The paragraph at `FONT_SIZE`, wrapped at `boxWidthPx` (0 is unwrapped), as the solve and the painter shape it. */
 const FONT_SIZE = 16;
+/** default_theme.cpp:1217-1218 */
+const NO_SEPARATIONS = { lineSpacingPx: 0, paragraphSeparationPx: 0 };
 const ALL_FACES = resolveRichTextFaces(node({}), richTextStylesInUse(ALL_STYLES));
 
 function shapeRuns(
@@ -918,14 +979,16 @@ function shapeRuns(
     autowrapMode?: EnumValue<typeof AutowrapMode>;
     faces?: ReturnType<typeof resolveRichTextFaces>;
     tabSize?: number;
+    separations?: ReturnType<typeof richTextSeparations>;
   } = {}
-): TextLayoutResult {
+): RichTextLayout {
   const { boxWidthPx = 0, autowrapMode = AutowrapMode.AUTOWRAP_OFF, faces = ALL_FACES } = options;
   return shapeRichText(runs, faces, {
     fontSizePx: FONT_SIZE,
     boxWidthPx,
     autowrapMode,
     tabSize: options.tabSize,
+    ...(options.separations ?? NO_SEPARATIONS),
   });
 }
 
@@ -951,7 +1014,7 @@ describe('styledTextRuns [hr]', () => {
   it('is 90 percent of the box wide and 2px tall, centred, in the default colour (`:5955-5983`)', () => {
     const rule = ruleOf('[hr]', 200, { r: 0.5, g: 0.25, b: 0.125, a: 1 });
     expect(rule.image!.sizePx).toEqual({ x: 180, y: 2 });
-    expect(rule.color).toEqual({ r: 0.5, g: 0.25, b: 0.125, a: 1 });
+    expect(rule.image!.spec.color).toEqual({ r: 0.5, g: 0.25, b: 0.125, a: 1 });
     expect(rule.alignment).toBe(1);
   });
 
@@ -966,8 +1029,8 @@ describe('styledTextRuns [hr]', () => {
   });
 
   it('reads color, falling back to the default colour for an invalid one (`:5967-5971`)', () => {
-    expect(ruleOf('[hr color=#ff0000]').color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
-    expect(ruleOf('[hr color=nope]').color).toEqual(WHITE);
+    expect(ruleOf('[hr color=#ff0000]').image!.spec.color).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    expect(ruleOf('[hr color=nope]').image!.spec.color).toEqual(WHITE);
   });
 
   it('takes the alignment of its own paragraph, whatever surrounds it', () => {
@@ -1108,8 +1171,9 @@ describe('layoutRichTextRuns', () => {
     text: string,
     boxWidthPx = 0,
     autowrapMode: EnumValue<typeof AutowrapMode> = AutowrapMode.AUTOWRAP_OFF
-  ): TextLayoutResult {
-    return shapeText(text, { fontSizePx: FONT_SIZE, boxWidthPx, autowrapMode, lineSpacingPx: 0 });
+  ): RichTextLayout {
+    const layout = shapeText(text, { fontSizePx: FONT_SIZE, boxWidthPx, autowrapMode, lineSpacingPx: 0 });
+    return { ...layout, paragraphSeparationPx: 0 };
   }
 
   it('returns no placements for empty text (one line, zero glyphs, nothing to attribute)', () => {
@@ -1523,7 +1587,7 @@ describe('underlineRectPx', () => {
       'quad spans 18.4765625..19.4765625 (rich_text_label.cpp:1243-1244: MAX(1.0, uth) floors ' +
       '0.390625 to a 1px width, centred on the segment), which contains exactly one pixel centre, 18.5.',
     () => {
-      const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1);
+      const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, VECTOR2_ZERO);
       expect(rect).not.toBeNull();
       expect(rect!.topPx).toBe(18);
       expect(rect!.heightPx).toBe(1);
@@ -1531,25 +1595,25 @@ describe('underlineRectPx', () => {
   );
 
   it('is one row LOWER at 18px, where the same quad spans 18.5986..19.5986 and the only centre inside it is 19.5 — the half-a-stroke rebase (sfobjs.c:1424-1425) is what decides which of the two rows, so dropping it moves the rule visibly', () => {
-    const rect = underlineRectPx(GLYPHS, 18, METRICS_18, 1);
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_18, 1, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(19);
     expect(rect!.heightPx).toBe(1);
   });
 
   it("tracks the line's own baseline exactly — the same offset from it at every line ascent, the invariant a fractional line origin would break", () => {
     for (const ascentPx of [17, 18, 20, 26]) {
-      expect(underlineRectPx(GLYPHS, ascentPx, METRICS_16, 1)!.topPx).toBe(ascentPx);
+      expect(underlineRectPx(GLYPHS, ascentPx, METRICS_16, 1, VECTOR2_ZERO)!.topPx).toBe(ascentPx);
     }
   });
 
   it('scales the stroke by the theme base scale before the 1 px floor (rich_text_label.cpp:1243): at scale 2 and 32 px, 0.78125 grows to 1.5625 and covers two rows', () => {
-    const rect = underlineRectPx(GLYPHS, 35, { positionPx: 1.953125, thicknessPx: 0.78125 }, 2);
+    const rect = underlineRectPx(GLYPHS, 35, { positionPx: 1.953125, thicknessPx: 0.78125 }, 2, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(36);
     expect(rect!.heightPx).toBe(2);
   });
 
   it('snaps a genuinely thick rule to every row its quad covers, never to a fixed 1: a 3px stroke centred at 18.9765625 spans 17.4765625..20.4765625, whose covered centres are 17.5, 18.5 and 19.5 (20.5 falls outside)', () => {
-    const rect = underlineRectPx(GLYPHS, 18, { positionPx: 0.9765625, thicknessPx: 3 }, 1);
+    const rect = underlineRectPx(GLYPHS, 18, { positionPx: 0.9765625, thicknessPx: 3 }, 1, VECTOR2_ZERO);
     expect(rect!.topPx).toBe(17);
     expect(rect!.heightPx).toBe(3);
   });
@@ -1568,15 +1632,28 @@ describe('underlineRectPx', () => {
       ],
       18,
       METRICS_16,
-      1
+      1,
+      VECTOR2_ZERO
     );
     // ceil(10.4-0.5)=10 .. ceil(23.2-0.5)-1=22: columns 10..22 inclusive.
     expect(rect!.x0).toBe(10);
     expect(rect!.x1).toBe(23);
   });
 
+  it('covers the columns the stroke has in the control, where the text rect starts at a fraction', () => {
+    // 16.75 to 29.75 covers the columns 17 to 29, which stand 10.25 to 23.25 past 6.75.
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, { x: 6.75, y: 0 });
+    expect([rect!.x0, rect!.x1]).toEqual([10.25, 23.25]);
+  });
+
+  it('covers the row the stroke has in the control, where the line starts at a fraction', () => {
+    // 4.75 + 18.4765625 = 23.2265625 to 24.2265625 covers row 23, which stands 18.25 past 4.75.
+    const rect = underlineRectPx(GLYPHS, 18, METRICS_16, 1, { x: 0, y: 4.75 });
+    expect([rect!.topPx, rect!.heightPx]).toEqual([18.25, 1]);
+  });
+
   it('returns null for an empty glyph list (nothing to underline)', () => {
-    expect(underlineRectPx([], 18, METRICS_16, 1)).toBeNull();
+    expect(underlineRectPx([], 18, METRICS_16, 1, VECTOR2_ZERO)).toBeNull();
   });
 });
 
@@ -1615,7 +1692,7 @@ describe('RichTextLabel paragraph alignment', () => {
     function alignmentOf(text: string, horizontalAlignment: number | undefined): number {
       const props = { text, bbcodeEnabled: true, horizontalAlignment } as RichTextLabelProperties;
       // A nested paragraph tag ends the line its outer tag opened, so the text is the last run.
-      return styledTextRuns(node({}), props, WHITE, 16).at(-1)!.alignment;
+      return styledTextRuns(node({}, LOADED_IMAGE), props, WHITE, 16).at(-1)!.alignment;
     }
 
     it('falls back to the node property when no paragraph tag is open', () => {
@@ -1633,6 +1710,20 @@ describe('RichTextLabel paragraph alignment', () => {
       expect(alignmentOf('[fill]x[/fill]', 0)).toBe(3);
     });
 
+    // rich_text_label.cpp:598,4106-4108
+    it('takes the property on a line that a styling tag opens before the paragraph tag', () => {
+      expect(alignmentOf('[b][center]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center]x\ny[/center][/b]', 2)).toBe(1);
+      expect(alignmentOf('[b][right][img=8x8]a.png[/img][/right][/b]', 0)).toBe(0);
+      expect(alignmentOf('[b][hr align=right][/b]', 0)).toBe(0);
+    });
+
+    it('takes the property when an image without a texture stands between the paragraph tag and the text', () => {
+      expect(alignmentOf('[b][center][img]gone.png[/img]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center][img=40x40]gone.png[/img]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center][img][/img]x[/center][/b]', 2)).toBe(2);
+    });
+
     it('ignores a styling tag — only the four push_paragraph tags carry an alignment', () => {
       // `[b]`/`[u]`/`[color]` are `push_bold`/`push_underline`/`push_color`,
       // not `push_paragraph`, so none creates an ITEM_PARAGRAPH.
@@ -1641,15 +1732,16 @@ describe('RichTextLabel paragraph alignment', () => {
   });
 
   /** One 16px run of `text` at `alignment`, shaped unwrapped. */
-  function singleRun(text: string, alignment: number) {
+  function singleRun(text: string, alignment: number, tabStopsPx?: number[]) {
     const runs = [textRun({ text, fontSizePx: 16, alignment })];
     const layout = shapeText(text, {
       fontSizePx: 16,
       boxWidthPx: 0,
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       lineSpacingPx: 0,
+      tabStopsPx,
     });
-    return { runs, layout };
+    return { runs, layout: { ...layout, paragraphSeparationPx: 0 } };
   }
 
   // In Godot, "Hello" in a 300x150 RichTextLabel inks x 1..38, 131..168 and 261..298
@@ -1676,6 +1768,39 @@ describe('RichTextLabel paragraph alignment', () => {
     it('takes the whole slack for RIGHT', () => {
       expect(offsetX(2, 200)).toBe(108);
     });
+
+    // rich_text_label.cpp:984,1008,1012,1155,1508
+    it.each([
+      ['RIGHT', 2, 'left\tright', -99999776, [232, 238.90625, 243.375, 252.25, 262.421875]],
+      [
+        'CENTER',
+        1,
+        'left\tmiddle\tright',
+        -99999888,
+        [120, 135.265625, 139.734375, 149.703125, 159.671875, 164.140625],
+      ],
+    ])('sums the pens of a far %s line in 32-bit float', (_name, alignment, text, offsetXPx, pensPx) => {
+      const { runs, layout } = singleRun(text, alignment, [1e8]);
+      const [placement] = layoutRichTextRuns(runs, layout, { boxWidthPx: 260, boxHeightPx: TALL_BOX_PX });
+      const pastTheTab = placement!.layout.lines[0]!.glyphs.slice(5, 5 + pensPx.length);
+      expect(placement!.lineOffsetXPx).toBe(offsetXPx);
+      expect(pastTheTab.map((glyph) => glyph.x)).toEqual(pensPx);
+    });
+
+    // rich_text_label.cpp:597,993,1008,1012
+    it.each([
+      ['LEFT', 0, 10.25],
+      ['CENTER', 1, 58.25],
+      ['RIGHT', 2, 108],
+    ])(
+      'keeps the fraction of an indent of 10.25 px: a %s (%i) line starts at %d',
+      (_name, alignment, startPx) => {
+        const { runs, layout } = singleRun('Threat level', alignment);
+        const lines = layout.lines.map((line) => ({ ...line, indentPx: 10.25 }));
+        const box = { boxWidthPx: 200, boxHeightPx: TALL_BOX_PX };
+        expect(layoutRichTextRuns(runs, { ...layout, lines }, box)[0]!.lineOffsetXPx).toBe(startPx);
+      }
+    );
 
     it('leaves LEFT at the origin whatever the box width is', () => {
       expect(offsetX(0, 0)).toBe(0);
@@ -1727,13 +1852,13 @@ describe('RichTextLabel paragraph alignment', () => {
 
     it('halves the slack for CENTER and takes all of it for BOTTOM', () => {
       // 300 - 3 * 23 = 231 of slack.
-      expect(lineTops('A\nB\nC', 1, 300)).toEqual([115, 138, 161]);
+      expect(lineTops('A\nB\nC', 1, 300)).toEqual([115.5, 138.5, 161.5]);
       expect(lineTops('A\nB\nC', 2, 300)).toEqual([231, 254, 277]);
     });
 
     it('spreads the slack between the gaps for FILL, without truncating the gap', () => {
       // `float vsep` (`:1628`), not Label's `int`: 115.5 per gap puts the third line at 46 + 231.
-      expect(lineTops('A\nB\nC', 3, 300)).toEqual([0, 138, 277]);
+      expect(lineTops('A\nB\nC', 3, 300)).toEqual([0, 138.5, 277]);
     });
 
     // `[font_size][/font_size][p]` leaves an empty text buffer: no height, but a line for `lines` (`:1643-1648`).
@@ -1782,6 +1907,28 @@ describe('RichTextLabel paragraph alignment', () => {
       expect(placements.map((p) => p.lineTopPx)).toEqual([-6, 17]);
     });
 
+    describe('below the top margin of a normal box', () => {
+      const topsBelow = (boxTopPx: number, fields: { boxHeightPx: number; scrollOffsetPx?: number }) => {
+        const { runs, layout } = singleRun('A\nB\nC', 0);
+        return layoutRichTextRuns(runs, layout, { boxWidthPx: 0, boxTopPx, ...fields }).map(
+          (p) => p.lineTopPx
+        );
+      };
+
+      it('starts the lines at the top of the text rect, fraction included', () => {
+        expect(topsBelow(12, { boxHeightPx: 300 })).toEqual([12, 35, 58]);
+        expect(topsBelow(4.75, { boxHeightPx: 300 })).toEqual([4.75, 27.75, 50.75]);
+      });
+
+      it('draws no line at or below the bottom of the text rect (rich_text_label.cpp:965,973)', () => {
+        expect(topsBelow(12, { boxHeightPx: 46 })).toEqual([12, 35]);
+      });
+
+      it('draws a line that has scrolled into the top margin (rich_text_label.cpp:978)', () => {
+        expect(topsBelow(12, { boxHeightPx: 40, scrollOffsetPx: 23 })).toEqual([-11, 12, 35]);
+      });
+    });
+
     it('stays TOP-aligned when the text is TALLER than its box, whatever the alignment', () => {
       // `:1630`'s `text_rect.size.y > total_height` guard. Label has none and
       // pulls its text upward here.
@@ -1818,6 +1965,7 @@ describe('RichTextLabel paragraph alignment', () => {
         fontSizePx: 16,
         boxWidthPx: 0,
         autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+        ...NO_SEPARATIONS,
       });
       const GLYPHS_RTL = 4;
       // 5 glyphs at 0.34 allow 1, taken from the back: only "C" shows.
@@ -1830,7 +1978,7 @@ describe('RichTextLabel paragraph alignment', () => {
     });
 
     it('aligns a shown prefix inside the box by the height of the whole text', () => {
-      // CENTER puts the 69px text of three lines at 115 in a 300px box; the one-line prefix alone would sit at 138.
+      // CENTER puts the 69px text of three lines at 115.5 in a 300px box, and one line alone at 138.5.
       const { runs, layout } = singleRun('A', 0);
       const [placement] = layoutRichTextRuns(runs, layout, {
         boxWidthPx: 0,
@@ -1838,7 +1986,7 @@ describe('RichTextLabel paragraph alignment', () => {
         verticalAlignment: 1,
         fullText: { heightPx: 69, lineCount: 3 },
       });
-      expect(placement!.lineTopPx).toBe(115);
+      expect(placement!.lineTopPx).toBe(115.5);
     });
   });
 });
@@ -2013,6 +2161,22 @@ describe('RichTextLabel paragraph direction', () => {
     expect(visualLines(runsOf({ text: '[p dir=rtl]ab![/p]\nab!' }))).toEqual(['\u200b!ab', 'ab!']);
   });
 
+  // rich_text_label.cpp:599,666,756
+  it('reads the direction, not the language, from the first item of the line', () => {
+    expect(visualLines(runsOf({ text: '[b][p dir=rtl]ab!\nab![/p][/b]' }))).toEqual(['ab!\u200b', '!ab']);
+    expect(runsOf({ text: '[b][p dir=rtl lang=he]a[/p][/b]' })[0]!.bidi).toMatchObject({
+      direction: AUTO,
+      language: 'he',
+    });
+  });
+
+  // rich_text_label.cpp:476,587
+  it('reads the tab stops and the justification from the first item of the line', () => {
+    const [first, later] = runsOf({ text: '[b][p tab_stops=90 jst=w]a\nb[/p][/b]' });
+    expect(first).toMatchObject({ tabStopsPx: [], justificationFlags: PARSED_DEFAULTS.justificationFlags });
+    expect(later).toMatchObject({ tabStopsPx: [90], justificationFlags: 2 });
+  });
+
   it('shapes the whole text in text_direction without BBCode', () => {
     expect(visualLines(runsOf({ text: 'ab!', bbcodeEnabled: false, textDirection: RTL }))).toEqual(['!ab']);
   });
@@ -2100,7 +2264,7 @@ describe('richTextContentHeightPx — a glyph from a fallback face', () => {
       fontMetrics: face,
     });
     // ceil(4096 * 16 / 2048) + ceil(1024 * 16 / 2048) = 32 + 8.
-    expect(richTextContentHeightPx([run], layout)).toBe(40);
+    expect(richTextContentHeightPx([run], { ...layout, paragraphSeparationPx: 0 })).toBe(40);
   });
 });
 
@@ -2126,9 +2290,13 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
       lineSpacingPx: 0,
       fontMetrics: SHORT_FACE,
       paragraphSeparator: '\n',
-      terminateLastParagraph: false,
+      isTerminatorOwnSpan: true,
     });
-    const placements = layoutRichTextRuns([run], layout, { boxWidthPx, boxHeightPx: TALL_BOX_PX });
+    const placements = layoutRichTextRuns(
+      [run],
+      { ...layout, paragraphSeparationPx: 0 },
+      { boxWidthPx, boxHeightPx: TALL_BOX_PX }
+    );
     return placements.map((placement) => placement.lineTopPx);
   }
 
@@ -2137,8 +2305,140 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
     expect(lineTopsOf('A一\nA一', TALL_BOX_PX)).toEqual([0, 32]);
   });
 
-  it('steps the wrapped lines of one paragraph by the bare 31.5 px, drawn at its floor', () => {
-    expect(lineTopsOf('A一 A一', 40)).toEqual([0, 31]);
+  it('steps the wrapped lines of one paragraph by the bare 31.5 px', () => {
+    expect(lineTopsOf('A一 A一', 40)).toEqual([0, 31.5]);
+  });
+});
+
+/** `Line::get_height` (rich_text_label.h:195-197) */
+describe('line_separation and paragraph_separation', () => {
+  const OPEN = { lineSpacingPx: 8, paragraphSeparationPx: 12 };
+  const TIGHT = { lineSpacingPx: -6, paragraphSeparationPx: 20 };
+  /** Narrower than two letters, so each letter is a line of its own. */
+  const ONE_LETTER_PX = 12;
+
+  function shapedLetters(text: string, separations: ReturnType<typeof richTextSeparations>) {
+    const runs = [textRun({ text, fontSizePx: FONT_SIZE })];
+    const autowrapMode = AutowrapMode.AUTOWRAP_WORD;
+    return { runs, layout: shapeRuns(runs, { boxWidthPx: ONE_LETTER_PX, autowrapMode, separations }) };
+  }
+
+  function lineTops(
+    text: string,
+    separations: ReturnType<typeof richTextSeparations>,
+    box: { boxHeightPx?: number; verticalAlignment?: number; scrollOffsetPx?: number } = {}
+  ): number[] {
+    const { runs, layout } = shapedLetters(text, separations);
+    const alignment = { boxWidthPx: ONE_LETTER_PX, boxHeightPx: TALL_BOX_PX, ...box };
+    return layoutRichTextRuns(runs, layout, alignment).map((p) => p.lineTopPx);
+  }
+
+  it('reads both theme constants of the label', () => {
+    const label = node({}, { constants: { line_separation: 8, paragraph_separation: 12 } });
+    expect(richTextSeparations(label)).toEqual(OPEN);
+  });
+
+  it('takes the constants of the default theme for a label that sets none', () => {
+    expect(richTextSeparations(node({}))).toEqual(NO_SEPARATIONS);
+  });
+
+  it('throws for a node whose theme items lack a separation', () => {
+    expect(() => richTextSeparations({ constants: { line_separation: 8 } })).toThrow(
+      /"paragraph_separation"/
+    );
+  });
+
+  it('steps a line by line_separation and a paragraph by both (rich_text_label.cpp:970,2656)', () => {
+    expect(lineTops('A A\nB\nC', OPEN)).toEqual([0, 31, 74, 117]);
+    expect(lineTops('A A\nB\nC', TIGHT)).toEqual([0, 17, 54, 91]);
+  });
+
+  it('counts the last separations in the content height (rich_text_label.cpp:7502)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', OPEN);
+    expect(richTextContentHeightPx(runs, layout)).toBe(117 + 23 + 8 + 12);
+  });
+
+  it('leaves the last separations out of the content height for a negative line_separation (rich_text_label.cpp:7500)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', TIGHT);
+    expect(richTextContentHeightPx(runs, layout)).toBe(91 + 23);
+  });
+
+  it('counts the last separations in the scroll height (rich_text_label.cpp:555)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', OPEN);
+    expect(richTextScrollHeightPx(runs, layout)).toBe(117 + 23 + 8 + 12);
+  });
+
+  it('counts the last separations in the scroll height for a negative line_separation too', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', TIGHT);
+    expect(richTextScrollHeightPx(runs, layout)).toBe(91 + 23 - 6 + 20);
+  });
+
+  it('holds only the separations of one line in the scroll height of an empty text (text_server.cpp:1203-1205)', () => {
+    expect(richTextScrollHeightPx([], shapeRuns([], { separations: OPEN }))).toBe(8 + 12);
+  });
+
+  it('grows a fit_content label by its theme constants', () => {
+    const height = (constants: Record<string, number>) => {
+      const label = node({ text: 'A\nB\nC', fitContent: true, autowrapMode: 0 }, { constants });
+      return richTextLabelMinimumSize(label, ctx()).y;
+    };
+    expect(height({})).toBe(3 * 23);
+    expect(height({ line_separation: 8, paragraph_separation: 12 })).toBe(3 * 43);
+  });
+
+  // `pnpm ref:godot` draws a PanelContainer around each empty label 20 px and 0 px tall.
+  it.each([
+    [8, 12, 20],
+    [-4, 12, 0],
+  ])('gives an empty fit_content label at %i and %i a height of %i', (line, paragraph, height) => {
+    const constants = { line_separation: line, paragraph_separation: paragraph };
+    const label = node({ text: '', fitContent: true }, { constants });
+    expect(richTextLabelMinimumSize(label, ctx())).toEqual({ x: 1, y: height });
+  });
+
+  it('aligns by the content height (rich_text_label.cpp:2606-2637)', () => {
+    // Slack: 300 - 129 = 171 for OPEN, and 300 - 97 = 203 for TIGHT.
+    const at = (verticalAlignment: number) => ({ boxHeightPx: 300, verticalAlignment });
+    expect(lineTops('A\nB\nC', OPEN, at(1))).toEqual([85.5, 128.5, 171.5]);
+    expect(lineTops('A\nB\nC', OPEN, at(2))).toEqual([171, 214, 257]);
+    expect(lineTops('A\nB\nC', OPEN, at(3))).toEqual([0, 128.5, 257]);
+    expect(lineTops('A\nB\nC', TIGHT, at(2))).toEqual([203, 240, 277]);
+  });
+
+  it('draws no paragraph whose next one starts above the scroll offset, though its last line reaches past it (rich_text_label.cpp:2007-2019)', () => {
+    // Steps of 11: the second paragraph starts at 11, above the offset, and the first line ends at 23.
+    const overlapping = { lineSpacingPx: -12, paragraphSeparationPx: 0 };
+    const box = { boxHeightPx: 32, scrollOffsetPx: 12 };
+    expect(lineTops('A\nB\nC\nD', overlapping, box)).toEqual([-1, 10, 21]);
+  });
+
+  it('keeps the last paragraph, however far the offset (rich_text_label.cpp:2019)', () => {
+    const overlapping = { lineSpacingPx: -12, paragraphSeparationPx: 0 };
+    expect(lineTops('A\nB', overlapping, { boxHeightPx: 32, scrollOffsetPx: 23 })).toEqual([-12]);
+  });
+
+  it('stops at the first line below the box, though a later one steps back up into it (rich_text_label.cpp:973-975)', () => {
+    // The second paragraph starts at 43 and its lines step up by 7: 43, 36.
+    const rising = { lineSpacingPx: -30, paragraphSeparationPx: 50 };
+    expect(lineTops('A\nB B', rising, { boxHeightPx: 40 })).toEqual([0]);
+    expect(lineTops('A\nB B', rising, { boxHeightPx: 44 })).toEqual([0, 43, 36]);
+  });
+
+  it('drops the lines of a paragraph after one below the box, and draws the paragraph after it (rich_text_label.cpp:973-975)', () => {
+    const rising = { lineSpacingPx: -30, paragraphSeparationPx: 0 };
+    const tall = textRun({ text: 'A ', fontSizePx: 48 });
+    const runs = [tall, textRun({ text: 'B B\nC', fontSizePx: FONT_SIZE })];
+    const layout = shapeRuns(runs, {
+      boxWidthPx: ONE_LETTER_PX,
+      autowrapMode: AutowrapMode.AUTOWRAP_WORD,
+      separations: rising,
+    });
+    const topsIn = (boxHeightPx: number) =>
+      layoutRichTextRuns(runs, layout, { boxWidthPx: ONE_LETTER_PX, boxHeightPx }).map((p) => p.lineTopPx);
+    // The tall first line puts the second one low. Each line after it steps up by 30 - 23.
+    const secondTopPx = layout.lines[0]!.ascentPx + layout.lines[0]!.descentPx - 30;
+    expect(topsIn(TALL_BOX_PX)).toEqual([0, secondTopPx, secondTopPx - 7, secondTopPx - 14]);
+    expect(topsIn(secondTopPx)).toEqual([0, secondTopPx - 14]);
   });
 });
 
@@ -2249,16 +2549,19 @@ describe('RichTextLabel lists and indents', () => {
   function listPlacements(
     text: string,
     props: Partial<RichTextLabelProperties> = {},
-    reveal?: RichTextReveal
+    reveal?: RichTextReveal,
+    fontOverrides?: SolveNode['fontOverrides']
   ) {
     const label = { text, bbcodeEnabled: true, ...props } as RichTextLabelProperties;
-    const runs = styledTextRuns(node(label), label, WHITE, FONT_SIZE, BOX_WIDTH_PX);
-    const layout = shapeRichText(runs, resolveRichTextFaces(node(label), richTextStylesInUse(runs)), {
+    const labelNode = node(label, fontOverrides && { fontOverrides });
+    const runs = styledTextRuns(labelNode, label, WHITE, FONT_SIZE, BOX_WIDTH_PX);
+    const layout = shapeRichText(runs, resolveRichTextFaces(labelNode, richTextStylesInUse(runs)), {
       fontSizePx: FONT_SIZE,
       boxWidthPx: BOX_WIDTH_PX,
       autowrapMode: AutowrapMode.AUTOWRAP_WORD_SMART,
       tabSize: props.tabSize,
       localizeNumeralSystem: props.localizeNumeralSystem,
+      ...NO_SEPARATIONS,
     });
     return layoutRichTextRuns(runs, layout, { boxWidthPx: BOX_WIDTH_PX, boxHeightPx: TALL_BOX_PX, reveal });
   }
@@ -2328,6 +2631,21 @@ describe('RichTextLabel lists and indents', () => {
     expect(textAndOffset(listPlacements('[indent]a[/indent]', { tabSize: 2 }))).toEqual([['a', 8]]);
     expect(textAndOffset(listPlacements('[indent]a[/indent]', { tabSize: 0 }))).toEqual([['a', 1]]);
   });
+
+  it.each(['[indent]a[/indent]', '[indent][b]a[/b][/indent]', '[ol type=1]a[/ol]'])(
+    'widens the margin of %s by the space spacing of the font around it',
+    (text) => {
+      const spaced: FontResource = {
+        kind: 'variation',
+        baseFont: null,
+        fallbacks: [],
+        properties: { spacing_space: '5' },
+      };
+      const insetOf = (font?: FontResource) =>
+        listPlacements(text, {}, undefined, font && { normal_font: font })[0]!.lineOffsetXPx;
+      expect(insetOf(spaced) - insetOf()).toBe(4 * 5);
+    }
+  );
 
   it('draws the bullet right-aligned in the inset, and the text after it', () => {
     expect(textAndOffset(listPlacements('[ul]a[/ul]'))).toEqual([
@@ -2422,6 +2740,13 @@ describe('RichTextLabel lists and indents', () => {
     it('writes the digits of a [lang] tag over the label language', () => {
       const props = { localizeNumeralSystem: true, language: 'ar' };
       expect(markersOf('[lang=fa][ol]a\nb[/ol][/lang]', props)).toEqual(['۱. ', '۲. ']);
+    });
+
+    // rich_text_label.cpp:257,364
+    it('writes the digits of a [lang] tag inside the list only where the tag opens the line', () => {
+      const props = { localizeNumeralSystem: true, language: 'en' };
+      expect(markersOf('[ol][lang=ar]a[/lang]\nb[/ol]', props)).toEqual(['1. ', '2. ']);
+      expect(markersOf('[ol]a\n[lang=ar]b[/lang][/ol]', props)).toEqual(['1. ', '٢. ']);
     });
 
     it('writes every digit of a number past nine', () => {
@@ -2523,9 +2848,9 @@ describe('RichTextLabel lists and indents', () => {
   it('sums each pen from the line offset across its style runs (`rich_text_label.cpp:1155,1508`)', () => {
     const [first, second] = listPlacements('[center]ab[color=red]cd[/color][/center]');
     const [a, b] = first!.layout.lines[0]!.glyphs;
-    expect(a!.linePenPx).toBe(Math.fround(first!.lineOffsetXPx));
-    expect(second!.layout.lines[0]!.glyphs[0]!.linePenPx).toBe(
-      Math.fround(Math.fround(a!.linePenPx! + Math.fround(a!.advance)) + Math.fround(b!.advance))
+    expect(a!.x).toBe(Math.fround(first!.lineOffsetXPx));
+    expect(second!.layout.lines[0]!.glyphs[0]!.x).toBe(
+      Math.fround(Math.fround(a!.x + Math.fround(a!.advance)) + Math.fround(b!.advance))
     );
   });
 });
@@ -2560,6 +2885,21 @@ describe('richTextLabelMinimumSize with a list', () => {
   });
 });
 
+// rich_text_label.cpp:1098
+describe('richTextImageLeftPx', () => {
+  it('adds the text origin, the place in the line and the line offset', () => {
+    expect(richTextImageLeftPx(4, 20.25, 10.5)).toBe(34.75);
+  });
+
+  it('adds the text origin to the place first, in floats that step by 8 px at 1e8', () => {
+    expect(richTextImageLeftPx(5.5, 1e8, -99999776)).toBe(232);
+  });
+
+  it('rounds the place in the line to 32-bit float', () => {
+    expect(richTextImageLeftPx(0, 100000001.8125, -99999776)).toBe(224);
+  });
+});
+
 describe('richTextLabelUnderlineAlpha', () => {
   it("reads the default theme's underline_alpha of 50 as half opacity", () => {
     expect(richTextLabelUnderlineAlpha(node({}))).toBe(0.5);
@@ -2582,7 +2922,7 @@ describe('richTextLabelUnderlineAlpha', () => {
 
 describe('runsReadBoxWidth', () => {
   const runsOf = (text: string) =>
-    styledTextRuns(node({}), parsedProps({ text, bbcodeEnabled: true }), WHITE, 18, 200);
+    styledTextRuns(node({}, LOADED_IMAGE), parsedProps({ text, bbcodeEnabled: true }), WHITE, 18, 200);
 
   it('is true for an [img] sized in percent of the box', () => {
     expect(runsReadBoxWidth(runsOf('[img=50%x25%]a.png[/img]'))).toBe(true);

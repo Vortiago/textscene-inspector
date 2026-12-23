@@ -1,0 +1,19 @@
+; A res:// root of its own, because an override file is read from the root of the PROJECT. The
+; window's width stays, its height comes from override.cfg and its clear colour from the named file.
+
+config_version=5
+
+[application]
+
+config/name="In-game override files"
+config/features=PackedStringArray("4.6")
+config/project_settings_override="res://settings/named.txt"
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.8, 0.1, 0.1, 1)

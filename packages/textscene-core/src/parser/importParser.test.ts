@@ -609,6 +609,12 @@ describe('importCubemap', () => {
     expect(importCubemap(sidecar('cubemap_texture'))?.hasMipmaps).toBe(true);
   });
 
+  it('keeps every mip level whatever `mipmaps/limit` says (resource_importer_layered_texture.cpp:262, :303)', () => {
+    expect(importCubemap(sidecar('cubemap_texture', 'mipmaps/generate=true', 'mipmaps/limit=2'))).toEqual(
+      importCubemap(sidecar('cubemap_texture', 'mipmaps/generate=true'))
+    );
+  });
+
   it('imports no cubemap under another importer (error case)', () => {
     expect(importCubemap(sidecar('3d_texture', 'slices/arrangement=1'))).toBeNull();
   });

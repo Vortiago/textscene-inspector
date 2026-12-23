@@ -36,6 +36,7 @@ describeKindFromEveryOrigin([
     className: 'StyleBoxEmpty',
     body: 'content_margin_top = 2',
     expected: expect.objectContaining({
+      styleBoxKind: 'empty',
       drawCenter: false,
       contentMargin: { left: 0, top: 2, right: 0, bottom: 0 },
     }),

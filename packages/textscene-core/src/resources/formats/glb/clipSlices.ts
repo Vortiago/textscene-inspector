@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ClipSlice } from '../../../godot/import/animationImport.js';
-import { setImportedLoopMode } from './importedLoopMode';
+import { setClipLoopMode } from '../../../r3f/animation/clipLoopMode';
 
 // GLTFLoader installs this factory on the track, including its custom CUBICSPLINE interpolant.
 type GltfTrack = THREE.KeyframeTrack & { createInterpolant(): THREE.Interpolant };
@@ -100,7 +100,7 @@ export class ClipBakePlan {
         const times = from > end ? new Float32Array([0, to - from]) : samples.map((time) => time - from);
         const tracks = clip.tracks.map((track, i) => bakeTrack(track, inputs[i]!, samples, times));
         result.clip = new THREE.AnimationClip(name, result.duration, tracks);
-        setImportedLoopMode(result.clip, result.loopMode);
+        setClipLoopMode(result.clip, result.loopMode);
       });
       return result;
     });

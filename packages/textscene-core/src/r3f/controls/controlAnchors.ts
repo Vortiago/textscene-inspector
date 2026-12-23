@@ -6,13 +6,14 @@
  */
 
 import type { ControlProperties } from '../../nodes/2d/ui/control/types.js';
+import { type Vector2, VECTOR2_ZERO, vector2Max } from '../../godot/math/vector.js';
 import {
   GrowDirection,
   LAYOUT_MODE_POSITION,
   CONTROL_DEFAULT_ANCHORS,
   CONTROL_DEFAULT_OFFSETS,
 } from '../../godot/scene/control.js';
-import { CONTROL_PRESET_ANCHORS } from '../../godot/scene/controlPreset.js';
+import { CONTROL_PRESET_ANCHORS, PRESET_TOP_LEFT } from '../../godot/scene/controlPreset.js';
 
 /**
  * Whether `Control::_set_anchors_layout_preset`, the setter bound to `anchors_preset`,
@@ -26,6 +27,12 @@ function presetApplies(p: ControlProperties): boolean {
   // (`scene/resources/packed_scene.cpp:492` versus `:541`), so the serialised
   // `layout_mode` is the gate. None, or CONTAINER (2), keeps it closed.
   return p.layoutMode === 1 || p.layoutMode === 3;
+}
+
+/** The `anchors_preset` that `p` applies, or `undefined` for none, as for `-1` and for one out of 0..15. */
+export function appliedPreset(p: ControlProperties): number | undefined {
+  if (!presetApplies(p) || p.anchorsPreset === undefined) return undefined;
+  return CONTROL_PRESET_ANCHORS[p.anchorsPreset] ? p.anchorsPreset : undefined;
 }
 
 /**
@@ -42,12 +49,8 @@ function resolveAnchors(p: ControlProperties): [number, number, number, number] 
   if (hasExplicit) {
     return [p.anchorLeft ?? 0, p.anchorTop ?? 0, p.anchorRight ?? 0, p.anchorBottom ?? 0];
   }
-  // Out of 0..15 the default stays: `-1` returns early (`control.cpp:983-989`), and
-  // `set_anchors_preset` refuses the rest (`ERR_FAIL_INDEX((int)p_preset, 16)`).
-  if (presetApplies(p) && p.anchorsPreset !== undefined && CONTROL_PRESET_ANCHORS[p.anchorsPreset]) {
-    return CONTROL_PRESET_ANCHORS[p.anchorsPreset]!;
-  }
-  return [0, 0, 0, 0];
+  const preset = appliedPreset(p);
+  return preset === undefined ? [0, 0, 0, 0] : CONTROL_PRESET_ANCHORS[preset]!;
 }
 
 /**
@@ -69,7 +72,7 @@ const MINSIZE_PRESETS = new Set([9, 10, 11, 12, 13, 14, 15]);
  */
 function resolveOffsets(
   p: ControlProperties,
-  presetTimeMinimumSize: () => { x: number; y: number }
+  presetTimeMinimumSize: () => Vector2
 ): [number, number, number, number] {
   const authored: [number, number, number, number] = [
     p.offsetLeft ?? 0,
@@ -77,15 +80,18 @@ function resolveOffsets(
     p.offsetRight ?? 0,
     p.offsetBottom ?? 0,
   ];
-  const preset = p.anchorsPreset;
+  const preset = appliedPreset(p);
   // These place a rect of the virtual minimum where the size floor places the
   // combined one, so they move a pixel only when an authored `grow_*`
   // contradicts the preset.
-  if (!presetApplies(p) || preset === undefined || !CONTROL_PRESET_ANCHORS[preset]) return authored;
+  if (preset === undefined) return authored;
 
   // The `ADD_PROPERTY` order in control.cpp is the editor's save order, which
   // Godot's parser never enforces on a hand-edited file.
-  const derived = presetDerivedOffsets(preset, presetTimeMinimumSize);
+  const derived = presetDerivedOffsets(
+    preset,
+    MINSIZE_PRESETS.has(preset) ? presetTimeMinimumSize() : VECTOR2_ZERO
+  );
   return [
     p.offsetLeft ?? derived[0],
     p.offsetTop ?? derived[1],
@@ -94,38 +100,19 @@ function resolveOffsets(
   ];
 }
 
-/**
- * `set_offsets_preset` for `preset` alone. Outside the tree the parent rect is
- * `Rect2()`, so only the `new_size` term survives, and each switch partitions presets
- * as `set_anchors_preset` does: begin, centre and end are `0, -size/2, -size` on
- * left and top, and `+size, +size/2, 0` on right and bottom.
- * @param sizeAtPresetTime `get_size()`, which `KEEP_SIZE` reads: the orphan `size_cache`
- *   in a file-order replay, and (0, 0) in editor-save order, where the preset precedes
- *   every offset.
- */
-function presetDerivedOffsets(
-  preset: number,
-  presetTimeMinimumSize: () => { x: number; y: number },
-  sizeAtPresetTime: { x: number; y: number } = { x: 0, y: 0 }
-): [number, number, number, number] {
+/** The offsets `set_offsets_preset` gives a node of `size`, whose parent rect is empty out of the tree. */
+function presetDerivedOffsets(preset: number, size: Vector2): [number, number, number, number] {
   const [al, at, ar, ab] = CONTROL_PRESET_ANCHORS[preset]!;
-  const size = MINSIZE_PRESETS.has(preset) ? presetTimeMinimumSize() : sizeAtPresetTime;
   // `0 - x`, not a unary minus: a zero-size begin edge stays +0, and -0 fails a
   // deep-equality assertion.
   return [0 - size.x * al, 0 - size.y * at, size.x * (1 - ar), size.y * (1 - ab)];
 }
 
-/**
- * `get_size()` for a node that has never been in a tree. `Control::_size_changed`
- * writes `data.size_cache` outside its `is_inside_tree()` guard, so an earlier
- * `set_offset` gives an orphan a real size: with a zero parent rect every
- * `edge_pos` is the offset itself, floored at the combined minimum.
- */
-function orphanSizeCache(state: ControlLayoutState, min: { x: number; y: number }): { x: number; y: number } {
-  return {
-    x: Math.max(state.offsets[2] - state.offsets[0], min.x),
-    y: Math.max(state.offsets[3] - state.offsets[1], min.y),
-  };
+/** `get_size()` out of the tree: the extent of the offsets once a setter has sized the node, else zero. */
+function sizeOutOfTree(state: ControlLayoutState, presetTimeMinimumSize: () => Vector2): Vector2 {
+  if (!state.isSized) return VECTOR2_ZERO;
+  const [left, top, right, bottom] = state.offsets;
+  return vector2Max({ x: right - left, y: bottom - top }, presetTimeMinimumSize());
 }
 
 const { GROW_DIRECTION_BEGIN, GROW_DIRECTION_END, GROW_DIRECTION_BOTH } = GrowDirection;
@@ -188,7 +175,7 @@ function resolveGrowDirection(p: ControlProperties): [number, number] {
   // `_set_anchors_layout_preset` ends with `set_grow_direction_preset`
   // (`control.cpp:1032`), behind the `presetApplies` gate. A preset outside 0..15,
   // `-1` included (`:983-989`), matches no `case` and keeps the struct default.
-  const preset = presetApplies(p) ? p.anchorsPreset : undefined;
+  const preset = appliedPreset(p);
   const h = preset !== undefined ? PRESET_GROW_HORIZONTAL[preset] : undefined;
   const v = preset !== undefined ? PRESET_GROW_VERTICAL[preset] : undefined;
   return [p.growHorizontal ?? h ?? GROW_DIRECTION_END, p.growVertical ?? v ?? GROW_DIRECTION_END];
@@ -216,6 +203,8 @@ interface ControlLayoutState {
   offsets: [number, number, number, number];
   growHorizontal: number;
   growVertical: number;
+  /** Whether a setter has run `_size_changed`, which sizes a node out of the tree too. */
+  isSized: boolean;
 }
 
 function initialControlLayoutState(): ControlLayoutState {
@@ -225,28 +214,8 @@ function initialControlLayoutState(): ControlLayoutState {
     offsets: [...CONTROL_DEFAULT_OFFSETS],
     growHorizontal: GROW_DIRECTION_END,
     growVertical: GROW_DIRECTION_END,
+    isSized: false,
   };
-}
-
-/**
- * `Control::_set_layout_mode` with `p_mode == LAYOUT_MODE_POSITION` (0) always runs
- * (`control.cpp:919-935`, the reset at `:927-930`) `set_anchors_and_offsets_preset(PRESET_TOP_LEFT,
- * PRESET_MODE_KEEP_SIZE)` then `set_grow_direction_preset(PRESET_TOP_LEFT)`. It wipes
- * earlier `anchor_*`/`offset_*`/`grow_*` with no `stored_layout_mode` gate (ADR-0035).
- */
-function applyLayoutModePositionReset(
-  state: ControlLayoutState,
-  presetTimeMinimumSize: () => { x: number; y: number }
-): void {
-  // Resolved once per event: the size cache floors at it, and a MINSIZE preset
-  // would re-run the unmemoised solve. TOP_LEFT is `KEEP_SIZE`, so its `new_size`
-  // is the orphan `size_cache` an earlier `set_offset` wrote, not zero.
-  const minimumSize = presetTimeMinimumSize();
-  const sizeAtPresetTime = orphanSizeCache(state, minimumSize);
-  state.anchors = [...CONTROL_DEFAULT_ANCHORS];
-  state.offsets = presetDerivedOffsets(0, () => minimumSize, sizeAtPresetTime);
-  state.growHorizontal = PRESET_GROW_HORIZONTAL[0]!;
-  state.growVertical = PRESET_GROW_VERTICAL[0]!;
 }
 
 /**
@@ -258,17 +227,18 @@ function applyLayoutModePositionReset(
 function applyAnchorsPreset(
   state: ControlLayoutState,
   preset: number,
-  presetTimeMinimumSize: () => { x: number; y: number }
+  presetTimeMinimumSize: () => Vector2
 ): void {
   const anchors = CONTROL_PRESET_ANCHORS[preset];
   if (!anchors) return;
-  // One resolve per event, as in `applyLayoutModePositionReset`.
-  const minimumSize = presetTimeMinimumSize();
-  const sizeAtPresetTime = orphanSizeCache(state, minimumSize);
+  const size = MINSIZE_PRESETS.has(preset)
+    ? presetTimeMinimumSize()
+    : sizeOutOfTree(state, presetTimeMinimumSize);
   state.anchors = [...anchors];
-  state.offsets = presetDerivedOffsets(preset, () => minimumSize, sizeAtPresetTime);
+  state.offsets = presetDerivedOffsets(preset, size);
   state.growHorizontal = PRESET_GROW_HORIZONTAL[preset]!;
   state.growVertical = PRESET_GROW_VERTICAL[preset]!;
+  state.isSized = true;
 }
 
 const ANCHOR_KEY_SIDE: Record<string, number> = {
@@ -301,7 +271,7 @@ function offsetValue(p: ControlProperties, side: number): number | undefined {
 export function resolveControlLayout(
   p: ControlProperties,
   orderedKeys: ControlLayoutOrder,
-  presetTimeMinimumSize: () => { x: number; y: number }
+  presetTimeMinimumSize: () => Vector2
 ): ControlLayoutResolution {
   if (!orderedKeys) {
     const [growHorizontal, growVertical] = resolveGrowDirection(p);
@@ -319,8 +289,9 @@ export function resolveControlLayout(
     if (key === 'layout_mode') {
       if (p.layoutMode === undefined) continue; // unparseable: no event
       state.storedLayoutMode = p.layoutMode;
+      // `control.cpp:927`
       if (state.storedLayoutMode === LAYOUT_MODE_POSITION) {
-        applyLayoutModePositionReset(state, presetTimeMinimumSize);
+        applyAnchorsPreset(state, PRESET_TOP_LEFT, presetTimeMinimumSize);
       }
       continue;
     }
@@ -345,15 +316,21 @@ export function resolveControlLayout(
     if (Object.hasOwn(OFFSET_KEY_SIDE, key)) {
       const side = OFFSET_KEY_SIDE[key]!;
       const v = offsetValue(p, side);
-      if (v !== undefined) state.offsets[side] = v;
+      if (v === undefined || v === state.offsets[side]) continue;
+      state.offsets[side] = v;
+      state.isSized = true;
       continue;
     }
     if (key === 'grow_horizontal') {
-      if (p.growHorizontal !== undefined) state.growHorizontal = p.growHorizontal;
+      if (p.growHorizontal === undefined || p.growHorizontal === state.growHorizontal) continue;
+      state.growHorizontal = p.growHorizontal;
+      state.isSized = true;
       continue;
     }
     if (key === 'grow_vertical') {
-      if (p.growVertical !== undefined) state.growVertical = p.growVertical;
+      if (p.growVertical === undefined || p.growVertical === state.growVertical) continue;
+      state.growVertical = p.growVertical;
+      state.isSized = true;
     }
   }
 

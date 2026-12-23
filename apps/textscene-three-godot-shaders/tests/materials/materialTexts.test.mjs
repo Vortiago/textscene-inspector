@@ -35,9 +35,6 @@ const textsByHash = new Map(
   generated.filter((made) => hashOf(made.text) === made.hash).map((made) => [made.hash, made.text])
 );
 
-/** A parse of each of the 9,493 distinct texts takes about 6 s alone, more beside the other test files. */
-const PARSE_ALL_TIMEOUT_MS = 60_000;
-
 /** The states of a parse that agrees with Godot's compiler. */
 const AGREES = ['transpiled', 'refused as Godot refuses'];
 
@@ -55,19 +52,15 @@ describe("BaseMaterial3D's shader text", () => {
     });
   });
 
-  it(
-    "parses each distinct text Godot accepts, and refuses each other with Godot's message and line",
-    () => {
-      const disagreements = Object.entries(answers.materials.verdicts)
-        .filter(([hash]) => textsByHash.has(hash))
-        .map(([hash, verdict]) => ({
-          hash,
-          outcome: judge(verdictOfText(verdict), parserVerdict(textsByHash.get(hash))),
-        }))
-        .filter(({ outcome }) => !AGREES.includes(outcome.state))
-        .map(({ hash, outcome }) => `${hash}: ${outcome.detail}`);
-      expect(disagreements).toEqual([]);
-    },
-    PARSE_ALL_TIMEOUT_MS
-  );
+  it("parses each distinct text Godot accepts, and refuses each other with Godot's message and line", () => {
+    const disagreements = Object.entries(answers.materials.verdicts)
+      .filter(([hash]) => textsByHash.has(hash))
+      .map(([hash, verdict]) => ({
+        hash,
+        outcome: judge(verdictOfText(verdict), parserVerdict(textsByHash.get(hash))),
+      }))
+      .filter(({ outcome }) => !AGREES.includes(outcome.state))
+      .map(({ hash, outcome }) => `${hash}: ${outcome.detail}`);
+    expect(disagreements).toEqual([]);
+  });
 });

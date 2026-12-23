@@ -27,7 +27,7 @@ describe('PopupMenu semantic rules', () => {
         ruleName: 'popupmenu-item-index-out-of-range',
         severity: 'error',
         nodeType: 'PopupMenu',
-        contains: ['2', 'item_count (2)'],
+        contains: ['2', 'length 2 that item_count sets'],
       }
     );
   });
@@ -122,7 +122,9 @@ describe('PopupMenu index spelling in the message', () => {
       scene(node('PopupMenu', { item_count: 2, 'item_4294967298/text': '"x"' })),
       { ruleName: 'popupmenu-item-index-out-of-range', severity: 'error' }
     );
-    expect(diagnostic.message).toContain('index(es) 4294967298 (stored as 2) fall outside item_count (2)');
+    expect(diagnostic.message).toContain(
+      'index(es) 4294967298 (stored as 2) fall outside the length 2 that item_count sets'
+    );
   });
 
   it('names a zero-padded index as written, beside the plain spelling of another item', () => {
@@ -144,7 +146,7 @@ describe('PopupMenu index grammar', () => {
       ruleName: 'popupmenu-item-index-out-of-range',
       severity: 'error',
       nodeType: 'PopupMenu',
-      contains: ['2', 'item_count (1)'],
+      contains: ['2', 'length 1 that item_count sets'],
     });
   });
 });

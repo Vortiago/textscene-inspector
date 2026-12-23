@@ -19,8 +19,9 @@ import {
   itemTextDrawOffset,
 } from './itemListGeometry';
 import { ItemListIconMode } from '../../../../godot/scene/gui';
+import type { Rect2 } from '../../../../godot/math/rect2';
 import type { Vector2 } from '../../../../godot/math/vector';
-import type { ItemListScrollRange } from './itemListPack';
+import { itemIconPackedSize, type ItemListScrollRange } from './itemListPack';
 
 const { ICON_MODE_LEFT } = ItemListIconMode;
 
@@ -45,6 +46,27 @@ describe('itemIconDraw with fixed_icon_size (_adjust_to_max_size, item_list.cpp:
 
   it('degenerates to a zero rect for a zero-size source (edge case)', () => {
     expect(fittedRect({ x: 0, y: 0 })).toEqual({ x: 2, y: 0, w: 0, h: 0 });
+  });
+
+  describe('at an icon_scale with a fraction', () => {
+    type Side = readonly [x: number, y: number];
+    const vector = ([x, y]: Side): Vector2 => ({ x, y });
+
+    // The rects a Texture2D with its own `_draw_rect_region` receives in Godot 4.6.3, from the row's origin.
+    it.each<{ icon: Side; fixed: Side; scale: number; rowHeight: number; rect: Rect2 }>([
+      { icon: [8, 8], fixed: [16, 16], scale: 1.3, rowHeight: 24, rect: { x: 2, y: 1, w: 20, h: 20 } },
+      { icon: [8, 8], fixed: [16, 16], scale: 0.73, rowHeight: 15, rect: { x: 2, y: 1, w: 11, h: 11 } },
+      { icon: [16, 32], fixed: [20, 30], scale: 2.04, rowHeight: 65, rect: { x: 7, y: 1, w: 30, h: 61 } },
+      { icon: [100, 37], fixed: [16, 16], scale: 1.3, rowHeight: 24, rect: { x: 2, y: 7, w: 20, h: 7 } },
+      { icon: [7, 7], fixed: [20, 20], scale: 0.7, rowHeight: 18, rect: { x: 2, y: 2, w: 13, h: 14 } },
+      { icon: [7, 7], fixed: [20, 30], scale: 0.7, rowHeight: 25, rect: { x: 2, y: 6, w: 14, h: 13 } },
+      { icon: [33, 24], fixed: [10, 10], scale: 1.15, rowHeight: 15, rect: { x: 2, y: 3, w: 11, h: 7 } },
+    ])('draws $icon in $fixed at $scale with int sides', ({ icon, fixed, scale, rowHeight, rect }) => {
+      const packed = itemIconPackedSize(true, null, vector(fixed), scale);
+      const own = itemIconPackedSize(true, vector(icon), undefined, scale);
+      const row = { x: 600, y: rowHeight };
+      expect(itemIconDraw(true, ICON_MODE_LEFT, packed, own, true, row, 4, 4, 4).rect).toEqual(rect);
+    });
   });
 });
 

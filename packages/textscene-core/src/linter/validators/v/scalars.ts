@@ -16,11 +16,17 @@ import {
   JACKETED_STRING_RE,
   NODE_PATH_LITERAL_RE,
   TYPED_WRAPPER_RE,
+  arrayElementType,
   arrayLiteralBody,
+  isScriptType,
 } from '../../../godot/variant/variantParser.js';
 import { unquoteString } from '../../../parser/utils.js';
 import { codePointCount } from '../../../godot/string/codePoints.js';
-import { classInheritanceChain } from '../../../godot/classdb/classBaseTypes.js';
+import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.js';
+import { classExists, classInheritanceChain } from '../../../godot/classdb/classBaseTypes.js';
+import { readVariant } from '../../../godot/variant/strToVar.js';
+import { canAssignTypedElement, canConvertStrict } from '../../../godot/variant/variantCast.js';
+import { VARIANT_TYPE, variantTypeName, variantTypeOfName } from '../../../godot/variant/variantType.js';
 import { valueCode } from './codes.js';
 
 /**
@@ -149,10 +155,7 @@ type TypedArraySlot = { typedAs: string } & (
   { enforced: string; hinted?: never } | { hinted: string; enforced?: never }
 );
 
-/**
- * The typed half of {@link scalarCombinators.arrayLiteral}: a wrapper naming
- * another element type is refused at the slot's tier, with its citation.
- */
+// A bare setter stores every element, so only an `enforced` slot reads the elements.
 function typedArrayLiteral(
   name: string,
   typed: TypedArraySlot,
@@ -160,27 +163,63 @@ function typedArrayLiteral(
   description: string
 ): PropertyValidator {
   const cite = typed.enforced ?? typed.hinted!;
-  const severity = typed.enforced !== undefined ? 'error' : 'warning';
+  const isEnforced = typed.enforced !== undefined;
   const validator: PropertyValidator = (key, value, line) => {
     const unreadable = readable(key, value, line);
     if (unreadable) return unreadable;
-    const wrapper = TYPED_WRAPPER_RE.exec(value.trim())?.[1]!.trim();
-    if (wrapper === undefined || isRelatedClass(wrapper, typed.typedAs)) return null;
+    const other = otherWrapper(value, typed) ?? (isEnforced ? refusedElement(value, typed.typedAs) : null);
+    if (other === null) return null;
     return propertyError(
       key,
       line,
-      `Property '${name}' holds ${typed.typedAs} elements, got an Array[${wrapper}] (${cite})`,
+      `Property '${name}' holds ${typed.typedAs} elements, got ${other} (${cite})`,
       valueCode(name),
-      severity
+      isEnforced ? 'error' : 'warning'
     );
   };
-  validator.grounding = { kind: typed.enforced !== undefined ? 'enforced' : 'hinted', cite };
+  validator.grounding = { kind: isEnforced ? 'enforced' : 'hinted', cite };
   return accepts(validator, description);
+}
+
+function otherWrapper(value: string, { typedAs, enforced }: TypedArraySlot): string | null {
+  const wrapper = arrayElementType(value);
+  if (wrapper === null || isRelatedClass(wrapper, typedAs)) return null;
+  if (isScriptType(wrapper) && classExists(typedAs)) return null;
+  if (enforced !== undefined && isConvertedBuiltin(wrapper, typedAs)) return null;
+  return `an Array[${wrapper}]`;
 }
 
 // `Array::assign` takes a wrapper class on either side of the element class (array.cpp:232-243).
 function isRelatedClass(wrapper: string, element: string): boolean {
   return classInheritanceChain(wrapper).includes(element) || classInheritanceChain(element).includes(wrapper);
+}
+
+// array.cpp:267
+function isConvertedBuiltin(wrapper: string, element: string): boolean {
+  const from = variantTypeOfName(wrapper);
+  const to = variantTypeOfName(element);
+  return !!from && !!to && canConvertStrict(VARIANT_TYPE[from], VARIANT_TYPE[to]);
+}
+
+/** True where each element opens with `T(`, which gives a `T` or fails to parse. A `;` can hide a comma. */
+function buildsEachElement(value: string, element: string): boolean {
+  if (value.includes(';')) return false;
+  const elements = dropTrailingComma(splitTopLevel(arrayLiteralElements(value)));
+  return elements.every((text) => text.trimStart().startsWith(`${element}(`));
+}
+
+// array.cpp:237-238, :260-261
+/** The first alone: one refused element empties the whole array. */
+function refusedElement(value: string, element: string): string | null {
+  // The parse of 4000 polygons takes 12 ms, on each lint.
+  if (buildsEachElement(value, element)) return null;
+  const read = readVariant(value, { classExists });
+  if (!('value' in read) || read.value.type !== VARIANT_TYPE.ARRAY) return null;
+  const builtin = variantTypeOfName(element);
+  const target = builtin ? { builtin: VARIANT_TYPE[builtin] } : { className: element };
+  const { elements } = read.value;
+  const index = elements.findIndex((candidate) => !canAssignTypedElement(candidate, target));
+  return index === -1 ? null : `${variantTypeName(elements[index]!.type)} at index ${index}`;
 }
 
 /**

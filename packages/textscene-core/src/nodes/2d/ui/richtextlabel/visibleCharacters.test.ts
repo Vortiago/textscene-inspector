@@ -37,7 +37,7 @@ function shape(text: string, boxWidthPx = 0, spanAt?: (charIndex: number) => num
     lineSpacingPx: 0,
     spanAt,
     paragraphSeparator: '\n',
-    terminateLastParagraph: false,
+    isTerminatorOwnSpan: true,
   });
 }
 

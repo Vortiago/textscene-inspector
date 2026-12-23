@@ -3,7 +3,6 @@ type: NavigationObstacle3D
 category: 3D
 status: linter-only
 fixture: unit-navigation-obstacle-3d.tscn
-image: unit-navigation-obstacle-3d
 visual: false
 renders_as: a transform-only group (no runtime visual)
 ---

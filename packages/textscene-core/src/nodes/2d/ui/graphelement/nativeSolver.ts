@@ -18,7 +18,7 @@ import {
   type ContainerLayoutFn,
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableInTree } from '../shared/fitChildInRect';
 import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
 
 function hFlagsOf(n: SolveNode): number {
@@ -55,7 +55,7 @@ controlSolverRegistry.registerMinimumSize('GraphElement', graphElementMinimumSiz
 const graphElementLayout: ContainerLayoutFn = (n, children, contentRect) => {
   const rects = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     rects.set(child.path, fitChildInRect(contentRect, minSize, hFlagsOf(child), vFlagsOf(child), n.rtl));
   }
   return rects;

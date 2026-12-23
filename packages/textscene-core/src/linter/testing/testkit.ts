@@ -26,6 +26,8 @@ export interface NodeOptions {
   name?: string;
   /** Parent path, such as `'.'` for a child of the root node. Omitted, a root node. */
   parent?: string;
+  /** The names in the `node_paths=` list. Omitted, a heading with no list. */
+  nodePaths?: readonly string[];
 }
 
 /** Build one `[node ...]` heading plus its property lines (no trailing blank line). */
@@ -57,8 +59,10 @@ function heading(attributes: string, props: Record<string, PropValue>, options: 
   // `!== undefined`, not truthiness: Godot reads an empty `parent=""`
   // differently from no `parent` at all.
   const parentAttr = options.parent !== undefined ? ` parent="${options.parent}"` : '';
+  const listed = options.nodePaths?.map((name) => `"${name}"`).join(', ');
+  const nodePathsAttr = listed === undefined ? '' : ` node_paths=PackedStringArray(${listed})`;
   const lines = Object.entries(props).map(([key, value]) => `${key} = ${renderValue(value)}`);
-  return [`[node ${attributes}${parentAttr}]`, ...lines].join('\n');
+  return [`[node ${attributes}${parentAttr}${nodePathsAttr}]`, ...lines].join('\n');
 }
 
 /**

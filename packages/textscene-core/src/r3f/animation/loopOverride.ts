@@ -11,9 +11,10 @@ import {
   type AnimationActionLoopStyles,
 } from 'three';
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
+import { clipLoopMode } from './clipLoopMode.js';
 import type { LoopOverride } from '../contexts/AnimationTransportContext.js';
 
-export interface ActionLoopSettings {
+interface ActionLoopSettings {
   loop: AnimationActionLoopStyles;
   repetitions: number;
   clampWhenFinished: boolean;
@@ -41,10 +42,10 @@ const LOOP_PINGPONG_SETTINGS: ActionLoopSettings = Object.freeze({
 });
 
 /**
- * Maps a Godot `Animation::LoopMode` to THREE action loop settings. LOOP_PINGPONG bounces forward
- * and backward as Godot's does. A value outside the enum plays once, as LOOP_NONE.
+ * A value outside the enum plays once, as LOOP_NONE.
+ * @perFrame
  */
-export function loopSettingsFor(loopMode: number): ActionLoopSettings {
+function loopSettingsFor(loopMode: number): ActionLoopSettings {
   switch (loopMode) {
     case AnimationLoopMode.PINGPONG:
       return LOOP_PINGPONG_SETTINGS;
@@ -55,15 +56,20 @@ export function loopSettingsFor(loopMode: number): ActionLoopSettings {
   }
 }
 
-export function applyLoopOverride(
-  action: AnimationAction,
-  override: LoopOverride,
-  authored: ActionLoopSettings
-): void {
-  const settings =
-    override === 'once' ? LOOP_ONCE_SETTINGS : override === 'loop' ? LOOP_REPEAT_SETTINGS : authored;
+/**
+ * @canonical The loop of a clip's action, from the clip's loop mode or the override in its place
+ * @perFrame
+ */
+export function applyLoopOverride(action: AnimationAction, override: LoopOverride): void {
+  const settings = loopSettingsUnder(override, clipLoopMode(action.getClip()));
   action.setLoop(settings.loop, settings.repetitions);
   action.clampWhenFinished = settings.clampWhenFinished;
+}
+
+/** @perFrame */
+function loopSettingsUnder(override: LoopOverride, loopMode: number): ActionLoopSettings {
+  if (override === 'auto') return loopSettingsFor(loopMode);
+  return override === 'once' ? LOOP_ONCE_SETTINGS : LOOP_REPEAT_SETTINGS;
 }
 
 /**

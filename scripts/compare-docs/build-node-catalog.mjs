@@ -7,9 +7,12 @@
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import {
-  dumpNodePropertyMethods,
+  doublePropertiesFromApi,
+  dumpExtensionApi,
   enumerateGodotNodes,
   godotVersion,
+  intWidthsFromApi,
+  propertyMethodsFromApi,
   supportedTypes,
 } from './build-node-catalog/classdb.mjs';
 import { EXTRA_CLASSES, RESOURCE_CLASSES } from './build-node-catalog/extraClasses.mjs';
@@ -18,6 +21,8 @@ import { attachLinks } from './build-node-catalog/links.mjs';
 import {
   CATALOG_OUT,
   CLASSES_OUT,
+  DOUBLE_PROPERTIES_OUT,
+  INT_WIDTHS_OUT,
   NODE_DEFAULTS_OUT,
   PROPERTY_METHODS_OUT,
   PROPS_OUT,
@@ -51,61 +56,46 @@ function writeJson(out, value) {
   writeFileSync(out, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-/** One row per class, each class's rows sorted by name. */
-function writeProperties(properties, out) {
-  const sorted = Object.fromEntries(
-    Object.entries(sortedByKey(properties)).map(([className, rows]) => [
-      className,
-      [...rows].sort((a, b) => byName(a.name, b.name)),
-    ])
+const sortedNames = (names) => [...names].sort(byName);
+const sortedRows = (rows) => [...rows].sort(([a], [b]) => byName(a, b));
+
+function sortedByClass(table, sortRows) {
+  return Object.fromEntries(
+    Object.entries(sortedByKey(table)).map(([className, rows]) => [className, sortRows(rows)])
   );
+}
+
+function writeProperties(out, properties) {
+  const sorted = sortedByClass(properties, (rows) => [...rows].sort((a, b) => byName(a.name, b.name)));
   writeJson(out, sorted);
   const count = Object.values(sorted).reduce((sum, rows) => sum + rows.length, 0);
   console.log(`Wrote ${out} - ${Object.keys(sorted).length} classes, ${count} properties.`);
 }
 
+function writeClasses(out, classes) {
+  writeJson(out, classes);
+  console.log(`Wrote ${out} - ${Object.keys(classes).length} classes.`);
+}
+
 /** Every engine table from one enumeration, since one run yields them all. */
 function writeEngineTables(enumerated) {
-  writeProperties(enumerated.properties, PROPS_OUT);
-  writeProperties(enumerated.resourceProperties, RESOURCE_PROPS_OUT);
-  const bases = sortedByKey(enumerated.resourceBases);
-  writeJson(RESOURCE_BASES_OUT, bases);
-  console.log(`Wrote ${RESOURCE_BASES_OUT} - ${Object.keys(bases).length} classes.`);
+  writeProperties(PROPS_OUT, enumerated.properties);
+  writeProperties(RESOURCE_PROPS_OUT, enumerated.resourceProperties);
+  writeClasses(RESOURCE_BASES_OUT, sortedByKey(enumerated.resourceBases));
   writeGetters(enumerated.resourceGetters);
-  const classes = sortedByKey(enumerated.allClasses);
-  writeJson(CLASSES_OUT, classes);
-  console.log(`Wrote ${CLASSES_OUT} - ${Object.keys(classes).length} classes.`);
+  writeClasses(CLASSES_OUT, sortedByKey(enumerated.allClasses));
   writeDefaults(enumerated.nodeDefaults);
-  writePropertyMethods(dumpNodePropertyMethods());
+  const api = dumpExtensionApi();
+  writeClasses(PROPERTY_METHODS_OUT, sortedByClass(propertyMethodsFromApi(api), sortedRows));
+  writeClasses(DOUBLE_PROPERTIES_OUT, sortedByClass(doublePropertiesFromApi(api), sortedNames));
+  writeClasses(INT_WIDTHS_OUT, sortedByClass(intWidthsFromApi(api), sortedByKey));
 }
 
-/** Each class's rows sorted by name. */
-function writePropertyMethods(table) {
-  const sorted = Object.fromEntries(
-    Object.entries(sortedByKey(table)).map(([className, rows]) => [
-      className,
-      [...rows].sort(([a], [b]) => byName(a, b)),
-    ])
-  );
-  writeJson(PROPERTY_METHODS_OUT, sorted);
-  console.log(`Wrote ${PROPERTY_METHODS_OUT} - ${Object.keys(sorted).length} classes.`);
-}
-
-/** Each table sorted by class and by property, so a regenerated file diffs by content. */
 function writeDefaults({ declared, overrides, derived }) {
-  const byClass = (table) =>
-    Object.fromEntries(
-      Object.entries(sortedByKey(table)).map(([className, values]) => [className, sortedByKey(values)])
-    );
   const defaults = {
-    declared: byClass(declared),
-    overrides: byClass(overrides),
-    derived: Object.fromEntries(
-      Object.entries(sortedByKey(derived)).map(([className, rows]) => [
-        className,
-        [...rows].sort(([a], [b]) => byName(a, b)),
-      ])
-    ),
+    declared: sortedByClass(declared, sortedByKey),
+    overrides: sortedByClass(overrides, sortedByKey),
+    derived: sortedByClass(derived, sortedRows),
   };
   writeJson(NODE_DEFAULTS_OUT, defaults);
   console.log(`Wrote ${NODE_DEFAULTS_OUT} - ${Object.keys(defaults.declared).length} declaring classes.`);
@@ -113,15 +103,8 @@ function writeDefaults({ declared, overrides, derived }) {
 
 function writeGetters({ collections, variant_properties }) {
   const getters = {
-    collections: Object.fromEntries(
-      Object.entries(sortedByKey(collections)).map(([className, slots]) => [className, sortedByKey(slots)])
-    ),
-    variantProperties: Object.fromEntries(
-      Object.entries(sortedByKey(variant_properties)).map(([className, names]) => [
-        className,
-        [...names].sort(byName),
-      ])
-    ),
+    collections: sortedByClass(collections, sortedByKey),
+    variantProperties: sortedByClass(variant_properties, sortedNames),
   };
   writeJson(RESOURCE_GETTERS_OUT, getters);
   const classCount = (table) => Object.keys(table).length;

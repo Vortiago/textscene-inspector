@@ -177,8 +177,6 @@ export function scrollBarGrabberRect(
   return { x: grabber.offset + left, y: 0, w: grabber.size, h: size.y };
 }
 
-export const SCROLL_HINT_HORIZONTAL_WIDTH = 24;
-
 /** One `scroll_hint_*` TextureRect that `_update_scroll_hints` left visible. */
 export interface ScrollHintPlacement {
   /** This hint's rect relative to the ScrollContainer's own top-left, as the anchors compute it. A vertical hint is twice the container wide (`scroll_container.cpp:625`), cut back by the clip. */

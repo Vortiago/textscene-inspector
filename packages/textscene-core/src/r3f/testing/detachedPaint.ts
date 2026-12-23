@@ -11,6 +11,7 @@ import {
   canvasRootRanges,
   hostsOwnCanvas,
   packPaintRanges,
+  paintRangeSize,
   pieceSize,
   paintLayoutOf,
   WHOLE_CANVAS_RANGE,
@@ -21,6 +22,7 @@ import { isViewportBoundary } from '../viewportRender/viewportBoundary';
 import type { CanvasItemPaint } from '../canvasItemPass/canvasItemPaint';
 import type { PaintFrame } from '../canvasItemPass/nodePaint';
 import type { DetachedPaint } from '../canvasItemPass/detachedPaintSlot';
+import { paintRoomOf } from '../canvasItemPass/paintRoom';
 import { inSortOrder } from '../ySortOrder';
 
 /** `allocatePaintRange` for `node`'s own children, with the layout the node declares. */
@@ -28,23 +30,37 @@ export function allocateNodePaintRange(range: PaintRange, node: TscnNode): Alloc
   return allocatePaintRange(range, node.children, paintLayoutOf(node, node.children));
 }
 
-const NO_CANVAS_ROOTS: ReadonlyMap<TscnNode, PaintRange> = new Map();
+type RunsByNode = ReadonlyMap<TscnNode, PaintRange>;
+
+const NO_RUNS: RunsByNode = new Map();
 
 /** The frame of a detached subtree whose root owns `range`, where `canvasRoots` take theirs. */
-export function detachedFrame(
-  range: PaintRange,
-  canvasRoots: ReadonlyMap<TscnNode, PaintRange> = NO_CANVAS_ROOTS
-): PaintFrame {
-  return { kind: 'detached', range, canvasRoots };
+export function detachedFrame(range: PaintRange, canvasRoots: RunsByNode = NO_RUNS): PaintFrame {
+  return { kind: 'detached', range, canvasRoots, front: NO_RUNS };
 }
 
-/** The run a frame gives its root: a detached frame's own, or the whole canvas. */
-function rangeOf(frame: PaintFrame): PaintRange {
-  return frame.kind === 'tree' ? WHOLE_CANVAS_RANGE : frame.range;
+/** The frame of the detached `root`, which owns `range`. */
+function frameOf(root: TscnNode, range: PaintRange, canvasRoots: RunsByNode): PaintFrame {
+  return { kind: 'detached', range, canvasRoots, front: frontRunsOf(root, range) };
 }
 
-function canvasRootsOf(frame: PaintFrame): ReadonlyMap<TscnNode, PaintRange> {
-  return frame.kind === 'detached' ? frame.canvasRoots : NO_CANVAS_ROOTS;
+/** The run of each internal front child of `node`, which owns `range`, as the paint pass packs them. */
+function frontRunsOf(node: TscnNode, range: PaintRange): RunsByNode {
+  const front = paintRoomOf(node.type).frontChildren?.(node) ?? [];
+  if (front.length === 0) return NO_RUNS;
+  const room = allocateNodePaintRange(range, node).front;
+  const ranges = packPaintRanges(room, front.map(paintRangeSize), room.base);
+  return new Map(front.map((child, index) => [child, ranges[index]!]));
+}
+
+/** The run a frame gives `node`: a detached frame's own or an internal front child's, or the whole canvas. */
+function rangeOf(frame: PaintFrame, node: TscnNode): PaintRange {
+  if (frame.kind === 'tree') return WHOLE_CANVAS_RANGE;
+  return (frame.kind === 'detached' && frame.front.get(node)) || frame.range;
+}
+
+function canvasRootsOf(frame: PaintFrame): RunsByNode {
+  return frame.kind === 'detached' ? frame.canvasRoots : NO_RUNS;
 }
 
 /** The paint of `node` owning `range`, and the run each child owns. */
@@ -66,7 +82,7 @@ function localPaint(range: PaintRange, node: TscnNode): { paint: CanvasItemPaint
 }
 
 export const DETACHED_PAINT: DetachedPaint = {
-  nodePaint: (frame, node) => localPaint(rangeOf(frame), node).paint,
+  nodePaint: (frame, node) => localPaint(rangeOf(frame, node), node).paint,
 
   childFrames(frame, node, paint) {
     const { children } = localPaint(paint.range, node);
@@ -75,7 +91,7 @@ export const DETACHED_PAINT: DetachedPaint = {
       : canvasRootsOf(frame);
     return {
       children: node.children.map((child, index) =>
-        detachedFrame(canvasRoots.get(child) ?? children[index]!, canvasRoots)
+        frameOf(child, canvasRoots.get(child) ?? children[index]!, canvasRoots)
       ),
       tail: detachedFrame(paint.tail, canvasRoots),
     };
@@ -84,7 +100,7 @@ export const DETACHED_PAINT: DetachedPaint = {
   rootFrames(roots) {
     const ranges = allocatePaintRange(WHOLE_CANVAS_RANGE, roots).children;
     const canvasRoots = canvasRootRanges(roots, ranges);
-    return roots.map((root, index) => detachedFrame(canvasRoots.get(root) ?? ranges[index]!, canvasRoots));
+    return roots.map((root, index) => frameOf(root, canvasRoots.get(root) ?? ranges[index]!, canvasRoots));
   },
 
   // The runs packed in sort order after the node's own sequence, as one flat sort orders them.

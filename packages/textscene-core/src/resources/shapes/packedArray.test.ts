@@ -28,6 +28,11 @@ describe('parsePackedFloat32Array', () => {
     expect(parsePackedFloat32Array('[]')).toEqual([]);
   });
 
+  it('reads an Array[Variant], which Godot leaves untyped (variant_parser.cpp:1371)', () => {
+    expect(parsePackedFloat32Array('Array[Variant]([0, 0.5])')).toEqual([0, 0.5]);
+    expect([...parsePackedVector2Array('Array[Variant]([Vector2(1, 2)])')]).toEqual([1, 2]);
+  });
+
   it('returns an empty array for an empty literal', () => {
     expect(parsePackedFloat32Array('PackedFloat32Array()')).toEqual([]);
   });

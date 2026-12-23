@@ -28,6 +28,10 @@ tints it, and a `CanvasItemMaterial` sets its `light_mode` and `blend_mode`. Wit
 Node2D between them. Its `z_index` adds onto its parent's z, or replaces it when `z_as_relative`
 is off, as for a Node2D.
 
+A value that a setter refuses leaves the default: `texture_filter = 7` keeps Parent, and `z_index = 5000`
+keeps 0. The same holds for `texture_repeat`, `clip_children` and `layout_direction`. A refused
+`grow_horizontal` or `grow_vertical` keeps the direction of the anchors preset.
+
 With `y_sort_enabled` the Control sorts its children by y, as any canvas item does. A Control
 child sorts on the origin of its canvas item: its solved position plus its pivot translation,
 snapped as it draws. A Node2D child sorts on its position. Equal ys keep tree order. A y-sorted

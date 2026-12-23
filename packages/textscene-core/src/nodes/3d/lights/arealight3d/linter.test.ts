@@ -40,7 +40,7 @@ describe('AreaLight3D Linter', () => {
       );
     });
 
-    runPropertyValidation({ nodeType: 'AreaLight3D', acceptChild: textures }, [
+    runPropertyValidation({ nodeType: 'AreaLight3D', prefix: [textures] }, [
       {
         // light_3d.cpp:389 hints "0,16,0.001,or_greater" and Light3D::set_param:36
         // guards the param index, not the value, so a negative energy warns.

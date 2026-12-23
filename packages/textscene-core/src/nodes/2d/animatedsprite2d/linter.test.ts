@@ -20,6 +20,8 @@ const spriteFrames = '[sub_resource type="SpriteFrames" id="frames_1"]';
 const extFrames = '[ext_resource type="SpriteFrames" path="res://animations.tres" id="frames_1"]';
 /** Reference to the sub-resource above. Added to accept-case nodes so they are otherwise valid. */
 const withFrames = { sprite_frames: 'SubResource("frames_1")' };
+/** The linter does not read another file, so any frame may be in range here. */
+const withExtFrames = { sprite_frames: 'ExtResource("frames_1")' };
 
 describe('AnimatedSprite2D Linter', () => {
   describe('Strict Parser Validation (Format)', () => {
@@ -63,44 +65,41 @@ describe('AnimatedSprite2D Linter', () => {
       });
     });
 
-    runPropertyValidation(
-      { nodeType: 'AnimatedSprite2D', acceptChild: spriteFrames, baseProps: withFrames },
-      [
-        { prop: 'animation', valid: ['"walk"', '""', '"default"'] },
-        {
-          prop: 'frame',
-          valid: [5, 0],
-          // A reject node carries no `sprite_frames`, so the dropped-write rule
-          // fires beside the validator and a `frame` lookup finds it first.
-          // Naming the phase pins each case to the diagnostic it is about.
-          invalid: [
-            { value: -1, ruleName: 'format:frame', contains: ['frame', 'non-negative'] },
-            { value: 1.5, ruleName: 'format:frame', contains: ['frame', 'integer'] },
-          ],
-        },
-        {
-          prop: 'centered',
-          valid: [true, false],
-          invalid: [{ value: 1, severity: 'warning', contains: ['centered', 'converts'] }],
-        },
-        {
-          prop: 'offset',
-          valid: ['Vector2(10, 20)', 'Vector2(-10, -20)', 'Vector2(10.5, 20.75)'],
-          invalid: [{ value: '"10, 20"', contains: ['offset', 'Vector2'] }],
-        },
-        {
-          prop: 'flip_h',
-          valid: [true],
-          invalid: [{ value: 1, severity: 'warning', contains: ['flip_h', 'converts'] }],
-        },
-        {
-          prop: 'flip_v',
-          valid: [false],
-          invalid: [{ value: 'yes', contains: ['flip_v', 'boolean'] }],
-        },
-        { prop: 'autoplay', valid: ['"idle"', '""'] },
-      ]
-    );
+    runPropertyValidation({ nodeType: 'AnimatedSprite2D', prefix: [spriteFrames], baseProps: withFrames }, [
+      { prop: 'animation', valid: ['"walk"', '""', '"default"'] },
+      {
+        prop: 'frame',
+        valid: [5, 0],
+        // The SpriteFrames lacks this animation, so no last frame bounds the value.
+        with: { animation: '"walk"' }, // animated_sprite_2d.cpp:370
+        // A reject node names no `sprite_frames`, so the dropped-write rule reports `frame` too.
+        invalid: [
+          { value: -1, ruleName: 'format:frame', contains: ['frame', 'non-negative'] },
+          { value: 1.5, ruleName: 'format:frame', contains: ['frame', 'integer'] },
+        ],
+      },
+      {
+        prop: 'centered',
+        valid: [true, false],
+        invalid: [{ value: 1, severity: 'warning', contains: ['centered', 'converts'] }],
+      },
+      {
+        prop: 'offset',
+        valid: ['Vector2(10, 20)', 'Vector2(-10, -20)', 'Vector2(10.5, 20.75)'],
+        invalid: [{ value: '"10, 20"', contains: ['offset', 'Vector2'] }],
+      },
+      {
+        prop: 'flip_h',
+        valid: [true],
+        invalid: [{ value: 1, severity: 'warning', contains: ['flip_h', 'converts'] }],
+      },
+      {
+        prop: 'flip_v',
+        valid: [false],
+        invalid: [{ value: 'yes', contains: ['flip_v', 'boolean'] }],
+      },
+      { prop: 'autoplay', valid: ['"idle"', '""'] },
+    ]);
 
     describe('speed_scale validation', () => {
       it('should accept positive speed_scale', () => {
@@ -256,7 +255,7 @@ describe('AnimatedSprite2D Linter', () => {
     });
 
     it('passes on the same values with sprite_frames written above frame', () => {
-      expectClean(scene(spriteFrames, node('AnimatedSprite2D', { ...withFrames, frame: 2 })));
+      expectClean(scene(extFrames, node('AnimatedSprite2D', { ...withExtFrames, frame: 2 })));
     });
 
     it('stays silent on frame 0, the value the node already holds', () => {
@@ -274,6 +273,27 @@ describe('AnimatedSprite2D Linter', () => {
         0
       );
     });
+  });
+
+  it('errors on a frame past the last frame, where Godot 4.6.3 keeps the last one', () => {
+    expectDiagnostic(scene(spriteFrames, node('AnimatedSprite2D', { ...withFrames, frame: 2 })), {
+      ruleName: 'animatedsprite2d-frame-past-end',
+      severity: 'error',
+      contains: ["'frame' is set to 2", '"default" has 0 frame(s)', 'loads with frame 0'],
+    });
+  });
+
+  it('takes a frame of a SpriteFrames in another file, which the linter does not read', () => {
+    expectClean(
+      scene(extFrames, node('AnimatedSprite2D', { ...withExtFrames, animation: '&"walk"', frame: 9 }))
+    );
+  });
+
+  it('errors on a frame above the animation that resets it', () => {
+    expectDiagnostic(
+      scene(spriteFrames, node('AnimatedSprite2D', { ...withFrames, frame: 2, animation: '&"walk"' })),
+      { ruleName: 'animatedsprite2d-frame-reset', severity: 'error', contains: ['frame', "'animation'"] }
+    );
   });
 
   describe('Edge Cases', () => {

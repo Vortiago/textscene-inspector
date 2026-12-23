@@ -5,7 +5,8 @@
  */
 import { useMemo } from 'react';
 import { useBundledCanvasFace } from './bundledCanvasFace';
-import { TextRunMesh, type TextRunProps } from './TextRunMesh';
+import CanvasTextRun from './CanvasTextRun';
+import type { TextRunProps } from './TextRunMesh';
 import { usePendingWhile } from '../../../../resources/usePendingWhile';
 
 /** Draws nothing while the outlines of the bundled font or the project settings load, and counts as a pending load meanwhile. */
@@ -16,5 +17,5 @@ export default function BundledCanvasRun({ layout, ...run }: TextRunProps) {
   usePendingWhile(isLoading);
   // The canvas face keeps the baked advances, so the layout of the bundled face places its glyphs.
   const canvasLayout = useMemo(() => face && { ...layout, fontMetrics: face }, [layout, face]);
-  return canvasLayout ? <TextRunMesh {...run} layout={canvasLayout} /> : null;
+  return canvasLayout ? <CanvasTextRun {...run} layout={canvasLayout} /> : null;
 }

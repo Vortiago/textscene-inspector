@@ -8,6 +8,8 @@ import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from '../../godot
 import { parseGodotFloat } from '../../godot/variant/number.js';
 import { readIntSlot, slotWidth } from '../../godot/variant/intSlots.js';
 import { type IntWidth } from '../../godot/variant/intWidth.js';
+import { isPastEnd, type SetterEnd } from '../../godot/classdb/setterEnd.js';
+import { storedFloat, type FloatWidth } from '../../godot/variant/floatWidth.js';
 
 /**
  * One capture group of an already-matched float tuple, as a number. The regex
@@ -75,8 +77,8 @@ export function createEnumValidator(
    * hints 0-3 and its `ERR_FAIL_COND` refuses only below -1, so -1 warns from
    * `min` instead of erroring.
    */
-  enforcedMin?: EnforcedEnd,
-  enforcedMax?: EnforcedEnd
+  enforcedMin?: SetterEnd,
+  enforcedMax?: SetterEnd
 ): PropertyValidator {
   const validator: PropertyValidator = (key, value, line) => {
     const read = readIntSlot(value, max);
@@ -120,18 +122,6 @@ export function createEnumValidator(
   return validator;
 }
 
-/**
- * The setter's own limit at one end, where it sits outside the hint's. Both
- * tiers are reachable: `AudioStreamPlayer.pitch_scale` is refused at `<= 0` and
- * hinted from 0.01, so 0.005 loads but warns.
- */
-export interface EnforcedEnd {
-  /** The limit itself. */
-  at: number;
-  /** `ERR_FAIL_COND(x <= at)` rather than `< at`: the endpoint is refused too. */
-  exclusive?: boolean;
-}
-
 /** What a numeric range validator checks, and how it reports each end. */
 interface NumericRangeSpec {
   propertyName: string;
@@ -145,13 +135,15 @@ interface NumericRangeSpec {
    * without that ceiling needs this declaration.
    */
   width?: IntWidth;
+  /** The C++ float type of a float slot, `float32` when absent. */
+  floatWidth?: FloatWidth;
   /**
    * The setter's floor, below `min`. Anything under it errors whatever
    * `minSeverity` says, and the band up to `min` still reports at that tier.
    */
-  enforcedMin?: EnforcedEnd;
+  enforcedMin?: SetterEnd;
   /** The setter's ceiling, above `max`. */
-  enforcedMax?: EnforcedEnd;
+  enforcedMax?: SetterEnd;
   parseAsInt?: boolean;
   /** Replaces the derived text on the outer ends only. */
   message?: string;
@@ -170,7 +162,7 @@ interface NumericRangeSpec {
 }
 
 /** `must be greater than 3` / `must be at least 3`, per exclusivity. */
-function refusalMessage(propertyName: string, end: EnforcedEnd, side: 'min' | 'max', num: number): string {
+function refusalMessage(propertyName: string, end: SetterEnd, side: 'min' | 'max', num: number): string {
   const relation =
     side === 'min' ? (end.exclusive ? 'greater than' : 'at least') : end.exclusive ? 'less than' : 'at most';
   // Not "refuses the write": the enforced tier covers a setter that alters the
@@ -179,28 +171,22 @@ function refusalMessage(propertyName: string, end: EnforcedEnd, side: 'min' | 'm
   return `Property '${propertyName}' must be ${relation} ${end.at} (got ${num}); Godot does not store this value.`;
 }
 
-/**
- * The setter's refusal at one end, or `null` when the value clears it. The
- * comparison and its wording live together, since an exclusive polarity is
- * easy to get backwards at a max end.
- */
+/** A number at the width of its slot. An integer is there already. */
+type Narrowing = (value: number) => number;
+
+const asRead: Narrowing = (value) => value;
+
+/** The setter's refusal at one end, or `null` when the value clears it. */
 function enforcedEndRefusal(
   propertyName: string,
-  end: EnforcedEnd | undefined,
+  end: SetterEnd | undefined,
   side: 'min' | 'max',
   num: number,
+  narrow: Narrowing = asRead,
   override?: string
 ): string | null {
   if (!end) return null;
-  const refused =
-    side === 'min'
-      ? end.exclusive
-        ? num <= end.at
-        : num < end.at
-      : end.exclusive
-        ? num >= end.at
-        : num > end.at;
-  if (!refused) return null;
+  if (!isPastEnd(narrow(num), side, { ...end, at: narrow(end.at) })) return null;
   return override ?? refusalMessage(propertyName, end, side, num);
 }
 
@@ -219,7 +205,10 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
     errorCodeValue = 'INVALID_VALUE',
     minSeverity: valueSeverity = 'error',
     maxSeverity = valueSeverity,
+    floatWidth = 'float32',
   } = spec;
+  // Both sides: a float32 `0.01` is below the double `0.01`, though Godot stores one number for the two.
+  const narrow: Narrowing = parseAsInt ? asRead : (value) => storedFloat(value, floatWidth);
   const validator: PropertyValidator = (key, value, line) => {
     // `inf`/`nan` are legal in either slot, so a parsed NaN falls through to
     // the range checks, which it never trips. `read` is null for a float slot,
@@ -255,11 +244,11 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
     // The setter's own ends first: they are the more severe tier, and the band
     // between them and the hint's ends is what the outer checks below report.
     const refusal =
-      enforcedEndRefusal(propertyName, enforcedMin, 'min', num, enforcedMessage) ??
-      enforcedEndRefusal(propertyName, enforcedMax, 'max', num, enforcedMessage);
+      enforcedEndRefusal(propertyName, enforcedMin, 'min', num, narrow, enforcedMessage) ??
+      enforcedEndRefusal(propertyName, enforcedMax, 'max', num, narrow, enforcedMessage);
     if (refusal) return propertyError(key, line, refusal, errorCodeValue);
 
-    if (min !== null && num < min) {
+    if (min !== null && narrow(num) < narrow(min)) {
       // The per-node linter tests assert this wording.
       let defaultMsg: string;
       if (max !== null) {
@@ -272,7 +261,7 @@ export function createNumericRangeValidator(spec: NumericRangeSpec): PropertyVal
       return propertyError(key, line, customMessage || defaultMsg, errorCodeValue, valueSeverity);
     }
 
-    if (max !== null && num > max) {
+    if (max !== null && narrow(num) > narrow(max)) {
       const defaultMsg =
         min !== null
           ? `Property '${propertyName}' must be between ${min} and ${max} (got ${num})`

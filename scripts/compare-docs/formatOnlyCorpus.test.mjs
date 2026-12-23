@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { applicableEntries, corpusRefusals } from './formatOnlyCorpus.mjs';
+import { applicableEntries, corpusRefusals, overSeveralLines } from './formatOnlyCorpus.mjs';
 import { FORMAT_ONLY_CORPUS } from './formatOnlyCorpus.data.mjs';
 import { ENGINE_CITE_RE } from '../../packages/textscene-core/src/linter/testing/engineCite.ts';
 
@@ -44,6 +44,16 @@ function scratch(accepts, tags = { formatOnly: true }) {
 }
 
 const row = (label, type, hint = 0, hint_string = '') => ({ label, type, hint, hint_string });
+
+describe('overSeveralLines', () => {
+  it('breaks the line at each bracket and comma', () => {
+    expect(overSeveralLines('Array[int]([1, 2])')).toBe('Array[\nint\n](\n[\n1,\n 2\n]\n)');
+  });
+
+  it('leaves a string as it is, an escaped quote included', () => {
+    expect(overSeveralLines('"a, \\"[b]\\""')).toBe('"a, \\"[b]\\""');
+  });
+});
 
 describe('applicableEntries', () => {
   it('gives an untyped slot every entry of its Variant type', () => {

@@ -18,7 +18,7 @@ import { controlProps, type SolveNode } from '../../../../r3f/controls/native/so
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import type { ContainerLayoutFn, MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 
@@ -79,7 +79,7 @@ export const panelContainerLayout: ContainerLayoutFn = (n, children, rect) => {
 
   const out = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     out.set(child.path, fitChild(child, minSize, contentRect, n.rtl));
   }
   return out;

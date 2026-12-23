@@ -120,7 +120,6 @@ export function followDeclaredLight(
   sun.color.copy(light.color);
   sun.intensity = light.intensity;
   sun.shadow.intensity = light.shadow.intensity;
-  sun.shadow.radius = light.shadow.radius;
   sun.matrixWorld.makeTranslation(
     lightPosition.x - targetPosition.x,
     lightPosition.y - targetPosition.y,

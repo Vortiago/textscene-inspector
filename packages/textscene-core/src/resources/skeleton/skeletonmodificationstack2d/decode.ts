@@ -4,8 +4,8 @@
  * and the `_set` of each `skeleton_modification_2d_*.cpp`).
  */
 
-import { declaredLeafResolver, indexedElements } from '../../../godot/classdb/indexedKey.js';
-import type { IndexedFamily } from '../../../godot/classdb/indexedFamily.js';
+import { declaredLeafResolver } from '../../../godot/classdb/indexedKey.js';
+import type { CountedFamily } from '../../../godot/classdb/indexedFamily.js';
 import {
   SKELETON_MODIFICATION_2D_CCDIK_JOINTS,
   SKELETON_MODIFICATION_2D_FABRIK_JOINTS,
@@ -17,8 +17,8 @@ import {
   SkeletonModification2DExecutionMode,
   SKELETON_MODIFICATION_STACK_2D_DEFAULT_STRENGTH,
 } from '../../../godot/scene/skeletonModification2d.js';
-import { slotCount } from '../../../godot/variant/intSlots.js';
 import { nodePathLiteral } from '../../../godot/variant/variantParser.js';
+import { countedElements, visitCountedWrites } from '../../../parser/countedWrites';
 import { boolOr, floatOr, intOr, realOr, realVec2Or } from '../../../parser/valueParsers';
 import type { Follow, ResourceKind } from '../../reading';
 import type {
@@ -62,8 +62,8 @@ const MODIFICATION: ResourceKind<Modification2D> = {
 function stackOf(data: Readonly<Record<string, string>>, follow: Follow): ModificationStack2D {
   // `set_modification_count` refuses a negative count (`skeleton_modification_stack_2d.cpp:198`),
   // and `set_modification` an index at or past it (`:183`).
-  const stored = storedSlots(data);
-  const slots = filledSlots(slotCount(data.modification_count) ?? 0, stored.keys());
+  const { length, stored } = storedSlots(data);
+  const slots = filledSlots(length, stored.keys());
   return {
     enabled: boolOr(data.enabled, false),
     strength: strengthOf(data.strength),
@@ -75,17 +75,18 @@ function stackOf(data: Readonly<Record<string, string>>, follow: Follow): Modifi
 
 const SLOT_PREFIX = 'modifications/';
 
-/**
- * The reference each `modifications/<i>` key stores, by the slot `_set` writes it to:
- * `get_slicec('/', 1).to_int()` (`skeleton_modification_stack_2d.cpp:47-49`). A later key of one
- * slot replaces an earlier one.
- */
-function storedSlots(data: Readonly<Record<string, string>>): Map<number, string> {
+// skeleton_modification_stack_2d.cpp:47-49, :183
+function storedSlots(data: Readonly<Record<string, string>>): {
+  length: number;
+  stored: Map<number, string>;
+} {
   const stored = new Map<number, string>();
-  for (const key of Object.keys(data)) {
-    if (key.startsWith(SLOT_PREFIX)) stored.set(stringToInt(key.split('/')[1]!), data[key]!);
-  }
-  return stored;
+  const length = visitCountedWrites(data, 'modification_count', (key, value, keptBelow) => {
+    if (!key.startsWith(SLOT_PREFIX)) return;
+    const slot = stringToInt(key.split('/')[1]!);
+    if (slot < keptBelow) stored.set(slot, value);
+  });
+  return { length, stored };
 }
 
 /**
@@ -212,14 +213,13 @@ const FABRIK_LEAF = declaredLeafResolver([
 /** One joint per chain slot. `_set` drops a joint past the length, and a negative length leaves none. */
 function jointsOf<Joint>(
   data: Readonly<Record<string, string>>,
-  family: IndexedFamily & { readonly countKey: { readonly key: string } },
+  family: CountedFamily & { readonly indexParse: 'to_int' },
   leafResolver: ReturnType<typeof declaredLeafResolver>,
   jointOf: (leaves: Leaves) => Joint
 ): Joint[] {
-  const written = indexedElements(data, family.prefix, family.indexParse, leafResolver);
-  const slots = filledSlots(slotCount(data[family.countKey.key]) ?? 0, written.keys());
-  return slots.map((index) =>
-    jointOf((leaf) => (index === null ? undefined : written.get(index)?.get(leaf)))
+  const { length, elements } = countedElements(data, family, leafResolver);
+  return filledSlots(length, elements.keys()).map((index) =>
+    jointOf((leaf) => (index === null ? undefined : elements.get(index)?.get(leaf)))
   );
 }
 

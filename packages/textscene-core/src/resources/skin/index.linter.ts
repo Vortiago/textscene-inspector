@@ -4,3 +4,4 @@
  */
 
 import './linterValidators.js';
+import './bindPastCount.js';

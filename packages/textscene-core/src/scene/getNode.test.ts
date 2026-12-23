@@ -2,13 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
 import { cachedUniqueNameOwnership } from '../utils/uniqueNames';
-import type { ResourceProvider } from '../resources/ResourceProvider';
+import { filesOf } from '../resources/testing/filesOf';
 
 const MAIN = 'res://main.tscn';
-
-const filesOf = (files: Record<string, string>): ResourceProvider => ({
-  loadResource: async (path) => files[path] ?? null,
-});
 
 const LEVEL = `[gd_scene format=3]
 

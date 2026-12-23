@@ -33,25 +33,28 @@ export function positionalShadowNormalBias(normalBias: number, slotSize: number)
  * A spot light's depth bias: `shadow_bias / 100` (`light_storage.cpp:971`) times
  * `soft_shadow_scale`, which only the spot branch applies (`:1024`). The lookup adds it to the
  * reversed clip depth before the perspective divide (`scene_forward_lights_inc.glsl:786-787`).
+ * @perFrame
  */
 export function spotShadowDepthBias(shadowBias: number, softShadowScale: number): number {
   return (shadowBias / 100) * softShadowScale;
 }
 
-/** The lookup's soft shadow: the penumbra's `size`, zero for PCF, and the kernel's `scale`. */
-export interface PositionalSoftShadow {
-  size: number;
-  scale: number;
+/**
+ * light_storage.cpp:986-999, :1015-1022, 4.7.2 :1199-1210
+ *
+ * @canonical The `soft_shadow_scale` of an omni, spot or area light
+ * @perFrame
+ */
+export function positionalSoftShadowScale(lightSize: number, shadowBlur: number): number {
+  return searchesForBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * SOFT_LOW_QUALITY_RADIUS;
 }
 
 /**
- * A light with a `light_size` and a `shadow_blur` searches for blockers and spreads its penumbra
- * over its size. Any other light filters at `shadow_blur` times the quality radius
- * (`light_storage.cpp:986-999`, `:1015-1022`, 4.7.2 `:1199-1210` for an area light).
+ * A size without a blur costs the search and draws the same.
+ * @perFrame
  */
-export function positionalSoftShadow(lightSize: number, shadowBlur: number): PositionalSoftShadow {
-  if (lightSize > 0 && shadowBlur > 0) return { size: lightSize, scale: shadowBlur };
-  return { size: 0, scale: shadowBlur * SOFT_LOW_QUALITY_RADIUS };
+export function searchesForBlockers(lightSize: number, shadowBlur: number): boolean {
+  return lightSize > 0 && shadowBlur > 0;
 }
 
 /**

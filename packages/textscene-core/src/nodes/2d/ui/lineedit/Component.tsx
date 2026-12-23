@@ -162,7 +162,7 @@ export function LineEdit({ solveNode, tint, rect, renderOrder, theme }: NativeCo
   );
 
   const right = useNodeReference(props.rightIcon, solveNode.resources);
-  const shown = hasIcon && iconSize.x > 0 && iconSize.y > 0;
+  const shown = hasIcon && Number.isFinite(iconSize.x) && iconSize.x !== 0 && iconSize.y !== 0;
   const selected = activeIcon === 'clear' ? solveNode.icons.clear : right;
   const activeIconTexture = useNodeIcon(
     shown ? selected : undefined,

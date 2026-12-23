@@ -25,7 +25,7 @@ describe('ItemList semantic rules', () => {
         ruleName: 'itemlist-item-index-out-of-range',
         severity: 'error',
         nodeType: 'ItemList',
-        contains: ['2', 'item_count (2)'],
+        contains: ['2', 'length 2 that item_count sets'],
       }
     );
   });
@@ -57,7 +57,7 @@ describe('ItemList semantic rules', () => {
       (d) => d.ruleName === 'itemlist-item-index-out-of-range'
     );
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]!.message).toContain('item_count (0)');
+    expect(diagnostics[0]!.message).toContain('length 0 that item_count sets');
   });
 
   it('leaves a negative index to the per-property validator', () => {
@@ -140,7 +140,9 @@ describe('ItemList index spelling in the message', () => {
       scene(node('ItemList', { item_count: 1, 'item_4294967297/text': '"x"' })),
       { ruleName: 'itemlist-item-index-out-of-range', severity: 'error' }
     );
-    expect(diagnostic.message).toContain('index(es) 4294967297 (stored as 1) fall outside item_count (1)');
+    expect(diagnostic.message).toContain(
+      'index(es) 4294967297 (stored as 1) fall outside the length 1 that item_count sets'
+    );
   });
 
   // INT64_MIN (ustring.cpp:2284) keeps 0 in its low 32 bits, so the write lands on item 0.
@@ -200,7 +202,7 @@ describe('ItemList index grammar', () => {
       ruleName: 'itemlist-item-index-out-of-range',
       severity: 'error',
       nodeType: 'ItemList',
-      contains: ['2', 'item_count (1)'],
+      contains: ['2', 'length 1 that item_count sets'],
     });
   });
 });

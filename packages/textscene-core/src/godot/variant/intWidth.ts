@@ -54,11 +54,7 @@ export const INT32_MIN = -2147483648;
 export const INT32_MAX = 2147483647;
 /** The widest value a `uint32_t` slot holds. */
 export const UINT32_MAX = 4294967295;
-/**
- * int64's own range is [-2^63, 2^63), but past 2^53 a double no longer holds the integer the file
- * states. The reader's limit is the tighter of the two, so it is the bound, and `storedFromFloat`
- * and `statedFromFloat` refuse past it at every width.
- */
+/** The int64 values a double holds exactly, so {@link statedFromFloat} stops there. */
 const INT64_MIN = Number.MIN_SAFE_INTEGER;
 const INT64_MAX = Number.MAX_SAFE_INTEGER;
 
@@ -98,27 +94,10 @@ export const ROUND_TRIPS: Record<IntWidth, readonly [number, number]> = {
   int64: [INT64_MIN, INT64_MAX],
 };
 
-/**
- * `int64_t`'s own range. The reader stops at the safe-integer band, and Godot holds the gap to 2^63
- * exactly. The top includes the double `2^63`: the top ~1024 int64 values, `9223372036854775807`
- * among them, round to it, and an exclusive bound would call INT64_MAX an error. The saturating
- * `9223372036854775808` reads the same, and its warning (no bound is checked) is true either way.
- */
 const INT64_TRUE_MIN = -(2 ** 63);
 const INT64_TRUE_LIMIT = 2 ** 63;
 
-/** @canonical The float-to-int64 cast in Godot's x86_64 build (variant.h:369-370). */
-export function narrowFloatToInt64(value: number): number {
-  return value >= INT64_TRUE_MIN && value < INT64_TRUE_LIMIT ? Math.trunc(value) : INT64_TRUE_MIN;
-}
-
-/**
- * Whether a refusal is this reader's limit rather than an engine alteration: {@link statedFromFloat}
- * gives NaN for both. At uint8, int32 and uint32 the type is narrower than a double, so NaN means the
- * engine altered it. At int64 only the double loses a value inside the type's range. Past 2^63 a FLOAT
- * is undefined (`variant.h:369-370`) and an INT saturates (`ustring.cpp:2650-2658`), both alterations.
- */
-export function readerLimitedInt(asFloat: number, width: IntWidth): boolean {
-  if (width !== 'int64') return false;
-  return Number.isFinite(asFloat) && asFloat >= INT64_TRUE_MIN && asFloat <= INT64_TRUE_LIMIT;
+// variant.h:369-370
+export function isInInt64(value: number): boolean {
+  return value >= INT64_TRUE_MIN && value < INT64_TRUE_LIMIT;
 }

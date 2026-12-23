@@ -183,8 +183,9 @@ describe('fitDirectionalShadowBox', () => {
     expect([box.far - box.near, box.zRange]).toEqual([box.right - box.left + 20, box.far - box.near]);
   });
 
-  it('keeps the declared bias, as its depth range is Godot’s', () => {
-    expect(fit().bias).toBe(-0.0003);
+  it('turns the declared depth bias into world units over the depth of the box', () => {
+    const box = fit();
+    expect(box.depthBias).toBeCloseTo(0.0003 * (box.far - box.near), 12);
   });
 
   it('spans the sphere’s diameter alone when the pancake size is zero (edge case)', () => {

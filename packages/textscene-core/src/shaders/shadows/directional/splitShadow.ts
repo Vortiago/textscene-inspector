@@ -17,11 +17,7 @@ import { DirectionalCasterCull } from './casterPlanes.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './shadowAtlas.js';
 
-/**
- * Every shadow on the sun path holds this many slots, because the shader finds a light's slots at
- * `shadowIndex * SUN_LIGHT_CASCADES` (`splitShadowChunk.ts`). A light with fewer splits leaves the
- * slots past its last split undrawn.
- */
+/** The volumetric fog reads this many slots of each sun, and the slots past the last split stay undrawn. */
 const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 
 /** A plane that every point lies behind. */
@@ -54,18 +50,8 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   /** How many slots draw a split: 1, 2 or 4. */
   splitCount = SPLIT_SLOTS;
 
-  /**
-   * One vec4 per slot, read by name into `sunShadowCascade` (r187 `WebGLLights.js:315`). The fitter
-   * writes them, in the layout `fitDirectionalShadowSplits.ts` documents, before the shadow's
-   * first render.
-   */
+  /** three reads one vec4 for each slot by this name: the split's far end in x, its normal bias in z. */
   readonly _cascadeData: THREE.Vector4[] = [];
-
-  /**
-   * Each slot's range start, which the blocker search measures from (`sunShadowUniforms.ts`), in the
-   * layout `fitDirectionalShadowSplits.ts` documents. The fitter writes it with `_cascadeData`.
-   */
-  readonly rangeBegins = new THREE.Vector4();
 
   /** Godot's `shadow_bias` of each slot in world units, which the fitter writes with `_cascadeData`. */
   readonly depthBiases = new THREE.Vector4();
@@ -210,7 +196,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     return false;
   }
 
-  /** The world-to-atlas matrix of `slot`, which `sunShadowUniforms.ts` hands the lookup as rows. */
+  /** The world-to-atlas matrix of `slot`, which the volumetric fog looks up through. */
   getMatrix(slot = 0): THREE.Matrix4 {
     return this.splitMatrices[slot]!;
   }

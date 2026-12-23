@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { ClipBakeBudget } from './applyClipSlices';
 import { sliceClip } from './testing/sliceClip';
-import { importedLoopMode } from './importedLoopMode';
+import { clipLoopMode } from '../../../r3f/animation/clipLoopMode';
 
 const move = new THREE.AnimationClip('move', 2, [
   new THREE.VectorKeyframeTrack('Box.position', [0, 1, 2], [0, 0, 0, 10, 0, 0, 0, 0, 0]),
@@ -80,7 +80,7 @@ describe('sliceClip against Godot 4.6.3 with the optimizer off', () => {
     const clip = sliceClip(move, [slice], fps)[0]!;
     expect(clip.name).toBe(slice.name);
     expect(clip.duration).toBeCloseTo(duration, 4);
-    expect(importedLoopMode(clip)).toBe(slice.loopMode);
+    expect(clipLoopMode(clip)).toBe(slice.loopMode);
     expect(clip.tracks.map((track) => track.name)).toEqual(['Box.position', 'Box.scale']);
     for (const [i, track] of clip.tracks.entries()) {
       expect(track).toBeInstanceOf(THREE.VectorKeyframeTrack);
@@ -173,7 +173,7 @@ describe('asset bake budget', () => {
       mesh.animations = sources;
       new ClipBakeBudget().apply(mesh, options, 'asset.gltf');
       expect(mesh.animations).toBe(sources);
-      expect(sources.map(importedLoopMode)).toEqual([0, 0]);
+      expect(sources.map(clipLoopMode)).toEqual([0, 0]);
       expect(evaluate).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(/asset.gltf.*last.*38925002.*33554432/));
     } finally {

@@ -1,6 +1,8 @@
 export {
+  isStyleBoxFlat,
   isStyleBoxLine,
   isStyleBoxTexture,
+  styleBoxEmptyBox,
   styleBoxLineBox,
   type ResolvedStyleBox,
   type StyleBoxLineBox,

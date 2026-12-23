@@ -22,7 +22,7 @@ function resolveSpecifier(files, fromPath, specifier) {
 }
 
 /**
- * The tree file at `base`. Bundler resolution maps `x.js` to `x.ts`, and `dir` to `dir/index.ts`.
+ * The tree file at `base`. Bundler resolution maps a `.js` path to its source, and a folder to its index.
  *
  * @canonical Resolve a module path to a file of a source tree read into memory
  */

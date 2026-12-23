@@ -62,6 +62,15 @@ describe('parseOptionButton', () => {
     expect(p.items?.[p.selected!]?.text).toBe('Hard');
   });
 
+  it('drops an item write above item_count, where the popup is empty (measured on 4.6.3)', () => {
+    const p = parseOptionButton(h({ name: 'Early', type: 'OptionButton' }), {
+      'popup/item_0/text': '"Easy"',
+      item_count: '2',
+      'popup/item_1/text': '"Hard"',
+    });
+    expect(p.items?.map((item) => item.text)).toEqual(['', 'Hard']);
+  });
+
   it('leaves selected undefined when the key is absent', () => {
     const p = parseOptionButton(h({ name: 'NoSel', type: 'OptionButton' }), {
       item_count: '1',

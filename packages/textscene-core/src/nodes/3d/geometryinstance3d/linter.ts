@@ -4,11 +4,12 @@
  * ported: they read the project's renderer setting, which a single `.tscn` lacks.
  */
 
-import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../../godot/variant/floatWidth.js';
+import { formatReal } from '../../../godot/math/real.js';
 import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
-import { isZeroApprox } from '../../../godot/math/math.js';
+import { isZeroApproxf } from '../../../godot/math/realMath.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 
@@ -30,11 +31,11 @@ const FADE_DEPENDENCIES = 2;
 /** `Math::is_zero_approx`, against the engine's own tolerance. */
 function isZeroish(raw: string | undefined): boolean {
   if (raw === undefined) return true;
-  const n = scalarSlotValue(raw);
+  const n = realSlotValue(raw);
   // Unreadable text is not a distance the fade can start from, so it reads as
   // the zero default. `nan` is a value the slot holds, and `is_zero_approx`
   // says false for it, so it must reach the comparison instead.
-  return n === null || isZeroApprox(n);
+  return n === null || isZeroApproxf(n);
 }
 
 function checkGeometryInstance3D(context: RuleContext): Diagnostic[] {
@@ -56,8 +57,8 @@ function checkGeometryInstance3D(context: RuleContext): Diagnostic[] {
   // scene/3d/visual_instance_3d.cpp: !is_zero_approx(visibility_range_end) &&
   // visibility_range_end <= visibility_range_begin
   if (!isZeroish(props.visibility_range_end)) {
-    const end = scalarSlotValue(props.visibility_range_end!);
-    const begin = scalarSlotValue(props.visibility_range_begin ?? '0');
+    const end = realSlotValue(props.visibility_range_end!);
+    const begin = realSlotValue(props.visibility_range_begin ?? '0');
     // No finiteness guard: `end <= begin` is false when either side is `nan`,
     // in JS as in C++, and an infinite begin is the engine's own warning
     // (visual_instance_3d.cpp:512).
@@ -66,7 +67,7 @@ function checkGeometryInstance3D(context: RuleContext): Diagnostic[] {
         diagnostics,
         arms.endBeforeBegin,
         node,
-        `${node.type} visibility range's End distance (${end}) is set to a non-zero value, but is lower than or equal to the Begin distance (${begin}). This means the node will never be visible. Set End to 0 or to a value greater than Begin.`
+        `${node.type} visibility range's End distance (${formatReal(end)}) is set to a non-zero value, but is lower than or equal to the Begin distance (${formatReal(begin)}). This means the node will never be visible. Set End to 0 or to a value greater than Begin.`
       );
     }
   }

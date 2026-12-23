@@ -78,7 +78,7 @@ describe('optionbutton-item-index-out-of-range', () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toBeAtTier('error');
     expect(found[0]!.message).toContain('3');
-    expect(found[0]!.message).toContain('item_count (1)');
+    expect(found[0]!.message).toContain('length 1 that item_count sets');
   });
 
   it('reports a key when item_count is absent, since the popup then holds no item', () => {

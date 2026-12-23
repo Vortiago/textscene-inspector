@@ -1,8 +1,3 @@
-/**
- * Linter: empty input, a scene with no nodes, a rule that reports several
- * diagnostics at once.
- */
-
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Linter } from './Linter.js';
 import { ruleRegistry } from './RuleRegistry.js';
@@ -27,26 +22,40 @@ describe('Linter', () => {
       expect(diagnostics[0]).toBeAtTier('error');
     });
 
-    it('should handle scene with no nodes', () => {
-      const content = `[gd_scene load_steps=1 format=3]
-`;
-
+    it.each([
+      ['gd_scene', 1, '[gd_scene format=3]\n; the end\n'],
+      [
+        'ext_resource',
+        3,
+        '[gd_scene format=3]\n\n  [ext_resource type="Texture2D" path="res://icon.png" id="1"]\n',
+      ],
+      [
+        'sub_resource',
+        3,
+        '[gd_scene format=3]\n\n  [sub_resource type="BoxMesh" id="1"]\nsize = Vector3(1, 1, 1)\n',
+      ],
+    ])('reports one error at a [%s] heading that ends the file', (type, line, content) => {
       const diagnostics = linter.lint(content);
 
-      expect(diagnostics).toHaveLength(0);
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({
+        message: `Godot reads another heading after [${type}] and stops at the end of the file`,
+        location: { line, column: content.split('\n')[line - 1]!.indexOf('[') + 1 },
+      });
+      expect(diagnostics[0]).toBeAtTier('error');
     });
 
-    it('should handle scene with only resources (no nodes)', () => {
-      const content = `[gd_scene load_steps=2 format=3]
+    it.each([
+      '[gd_scene format=3]\n[node name="Root" type="Node3D"]',
+      '[gd_resource type="Resource" format=3]\n[resource]',
+    ])('reports nothing for %j, whose last heading Godot accepts at the end of the file', (content) => {
+      expect(linter.lint(content)).toEqual([]);
+    });
 
-[ext_resource type="Texture2D" path="res://icon.png" id="1"]
+    it('reports only the header refusal of a header that ends the file', () => {
+      const messages = linter.lint('[gd_scene format=5]\n').map(({ message }) => message);
 
-[sub_resource type="BoxMesh" id="1"]
-`;
-
-      const diagnostics = linter.lint(content);
-
-      expect(diagnostics).toHaveLength(0);
+      expect(messages).toEqual(['Invalid file header: Saved with newer format version']);
     });
 
     it('should handle rules that return empty diagnostic arrays', () => {

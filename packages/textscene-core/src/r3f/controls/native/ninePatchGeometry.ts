@@ -27,7 +27,7 @@ export interface NinePatchInput {
    * (`scene/resources/texture.cpp:85-89`), so an unset region draws the whole texture.
    */
   regionOffset: { x: number; y: number };
-  /** The source window's size; equals `textureSize` when no region is authored. */
+  /** The source window's size. */
   regionSize: { x: number; y: number };
   margin: NinePatchMargins;
   axisH: EnumValue<typeof AxisStretchMode>;
@@ -114,37 +114,20 @@ function solveAxisCells(
 
   const midDestLen = endDestStart - beginW;
   if (midDestLen > 0) {
-    const midSourceLen = regionSize - marginBegin - marginEnd;
+    // Margins past the source end the span before its start, so the source runs backwards.
     const midSrcStart = regionOrigin + marginBegin;
     const midSrcEnd = regionOrigin + regionSize - marginEnd;
-
-    if (midSourceLen > 0) {
-      // TILE crops the last repeat. TILE_FIT stretches each full strip to its share of the span.
-      const width = mode === AxisStretchMode.TILE ? midSourceLen : midDestLen / count;
-      for (let i = 0; i < count; i++) {
-        const destStart = beginW + i * width;
-        const destEnd = i + 1 === count ? endDestStart : beginW + (i + 1) * width;
-        cells.push({
-          destStart,
-          destEnd,
-          srcStart: midSrcStart,
-          srcEnd:
-            mode === AxisStretchMode.TILE && i + 1 === count
-              ? midSrcStart + (destEnd - destStart)
-              : midSrcEnd,
-          isMiddle: true,
-        });
-      }
-    } else {
-      // The margins consume the whole source region, so the shader divides by a
-      // non-positive `midSourceLen`, undefined in GLSL. Sample the nearest
-      // valid texel rather than propagate a NaN UV.
-      const clampedSrc = regionOrigin + Math.min(Math.max(marginBegin, 0), regionSize);
+    // TILE crops the last repeat. TILE_FIT stretches each full strip to its share of the span.
+    const width = mode === AxisStretchMode.TILE ? regionSize - marginBegin - marginEnd : midDestLen / count;
+    for (let i = 0; i < count; i++) {
+      const destStart = beginW + i * width;
+      const destEnd = i + 1 === count ? endDestStart : beginW + (i + 1) * width;
+      const isCropped = mode === AxisStretchMode.TILE && i + 1 === count;
       cells.push({
-        destStart: beginW,
-        destEnd: endDestStart,
-        srcStart: clampedSrc,
-        srcEnd: clampedSrc,
+        destStart,
+        destEnd,
+        srcStart: midSrcStart,
+        srcEnd: isCropped ? midSrcStart + (destEnd - destStart) : midSrcEnd,
         isMiddle: true,
       });
     }
@@ -181,24 +164,28 @@ function pushQuad(
   buf.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
 }
 
-/**
- * Builds a nine-patch's draw geometry. Empty buffers for a degenerate dest rect
- * or an empty source window. The caller guards "no texture".
- */
-export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffers {
+/** `renderer_canvas_render_rd.cpp:2564-2574` */
+function withWholeTextureForNoSource(input: NinePatchInput): NinePatchInput {
+  const { regionOffset, regionSize, textureSize } = input;
+  const hasSource = regionOffset.x !== 0 || regionOffset.y !== 0 || regionSize.x !== 0 || regionSize.y !== 0;
+  return hasSource ? input : { ...input, regionSize: textureSize };
+}
+
+/** Empty buffers for a destination without an area. The caller guards "no texture". */
+export function ninePatchGeometry(patch: NinePatchInput): NinePatchGeometryBuffers {
   const buffers: NinePatchGeometryBuffers = { positions: [], indices: [], uvs: [] };
+  const input = withWholeTextureForNoSource(patch);
   const { rectSize, textureSize, regionOffset, regionSize, margin, axisH, axisV, drawCenter } = input;
   if (textureSize.x <= 0 || textureSize.y <= 0) return buffers;
-  if (regionSize.x === 0 && regionSize.y === 0) return buffers;
 
-  if (rectSize.x <= 0 || rectSize.y <= 0 || regionSize.x < 0 || regionSize.y < 0) return buffers;
+  if (rectSize.x <= 0 || rectSize.y <= 0) return buffers;
   if (!drawCenter && !(margin.left || margin.right || margin.top || margin.bottom)) return buffers;
   const columns = middleCount(rectSize.x, regionSize.x, margin.left, margin.right, axisH);
   const rows = middleCount(rectSize.y, regionSize.y, margin.top, margin.bottom, axisV);
   if (columns === null || rows === null) {
     pushQuad(buffers, 0, rectSize.x, 0, rectSize.y, 0, 1, 1, 0);
     buffers.tiled = input;
-    return buffers;
+    return mirrored(buffers, input);
   }
 
   const xCells = solveAxisCells(
@@ -235,5 +222,18 @@ export function ninePatchGeometry(input: NinePatchInput): NinePatchGeometryBuffe
     }
   }
 
+  return mirrored(buffers, input);
+}
+
+/** `canvas.glsl:199` */
+function mirrored(
+  buffers: NinePatchGeometryBuffers,
+  { rectSize, regionSize }: NinePatchInput
+): NinePatchGeometryBuffers {
+  const { positions } = buffers;
+  for (let i = 0; i < positions.length; i += 3) {
+    if (regionSize.x < 0) positions[i] = rectSize.x - positions[i]!;
+    if (regionSize.y < 0) positions[i + 1] = rectSize.y - positions[i + 1]!;
+  }
   return buffers;
 }

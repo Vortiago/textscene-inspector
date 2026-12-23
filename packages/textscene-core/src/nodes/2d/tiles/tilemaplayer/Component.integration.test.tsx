@@ -120,7 +120,7 @@ describe('isometric dungeon integration', () => {
     await vi.waitFor(() => expect(mountedSlots()).toHaveLength(batches), { timeout: 20_000 });
     const rects = mountedSlots().reduce((sum, slot) => sum + slot.commands.length, 0);
     expect(rects).toBe(props.cells!.length);
-  }, 30_000);
+  });
 
   it('declares each rendering quadrant of the floor as a lit item of its own', async () => {
     const { floor, quadrants } = floorQuadrants();

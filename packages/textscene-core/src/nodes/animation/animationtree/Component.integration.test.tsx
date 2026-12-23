@@ -21,6 +21,7 @@ import {
   type AnimationTransport,
 } from '../../../r3f/contexts/AnimationTransportContext';
 import { AnimationDriverProvider } from '../../../r3f/contexts/AnimationDriverContext';
+import { AnimationLoopMode } from '../../../godot/scene/animation';
 
 import '../../../r3f/nodes/index';
 
@@ -106,6 +107,20 @@ describe('AnimationTree integration — unit-animation-tree-state-machine.tscn',
     await renderer.unmount();
   });
 
+  // The idle clip rises to y 0.7 at 0.5 s and is back on y 0.5 at its end.
+  it.each([
+    ['holds the end of an idle clip that does not loop', AnimationLoopMode.NONE, 0.5],
+    ['wraps an idle clip that loops', AnimationLoopMode.LINEAR, 0.7],
+  ])('%s', async (_what, loopMode, y) => {
+    const source = readFileSync(resolve(fixturesDir(), 'unit-animation-tree-state-machine.tscn'), 'utf8');
+    const scene = new TscnParser().parse(source.replaceAll('loop_mode = 1', `loop_mode = ${loopMode}`));
+    const renderer = await mountScene(scene);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(6, 0.25);
+    expect(meshY(renderer)).toBeCloseTo(y);
+    await renderer.unmount();
+  });
+
   it('registers a transport entry only while selected (active-gated, like AnimationPlayer)', async () => {
     const renderer = await mountFixture('unit-animation-tree-state-machine.tscn', { select: null });
     expect(transport.hasPlayer).toBe(false);
@@ -171,6 +186,35 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.25);
     expect(meshY(renderer)).toBeGreaterThan(0.5);
+    await renderer.unmount();
+  });
+});
+
+describe('AnimationTree integration — a clip of a library in a file', () => {
+  const EXTRA_CLIP = 'extra/wave';
+
+  /** The blend fixture with its second clip renamed to {@link EXTRA_CLIP}, and `library` on its player. */
+  function sceneWithExtraClip(library: string): TscnScene {
+    const source = readFileSync(resolve(fixturesDir(), 'unit-animation-tree-state-machine.tscn'), 'utf8')
+      .replace(
+        /^(\[gd_scene[^\n]*\]\n)/,
+        '$1\n[ext_resource type="AnimationLibrary" path="res://extra.res" id="1_extra"]\n'
+      )
+      .replace(/animation = &"idle"/, `animation = &"${EXTRA_CLIP}"`)
+      .replace(/(\[node name="AnimationPlayer"[^\n]*\]\n)/, `$1${library}`);
+    expect(source).toContain(EXTRA_CLIP);
+    return new TscnParser().parse(source);
+  }
+
+  it('is unread where the player holds the library', async () => {
+    const renderer = await mountScene(sceneWithExtraClip('libraries/extra = ExtResource("1_extra")\n'));
+    expect(transport.stopReason).toContain('reaches no clip that the previewer reads');
+    await renderer.unmount();
+  });
+
+  it('is missing where the player holds no such library', async () => {
+    const renderer = await mountScene(sceneWithExtraClip(''));
+    expect(transport.stopReason).toContain(`reaches the clip "${EXTRA_CLIP}"`);
     await renderer.unmount();
   });
 });

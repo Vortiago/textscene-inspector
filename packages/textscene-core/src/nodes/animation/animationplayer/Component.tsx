@@ -23,7 +23,7 @@ import { useGlbRegistry } from '../../../r3f/contexts/GlbRegistryContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
 import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
-import { applyLoopOverride, loopSettingsFor } from '../../../r3f/animation/loopOverride';
+import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { useAnimationDriverMount } from '../../../r3f/animation/useAnimationDriverMount';
 import { restoreSnapshot, snapshotPose, type PoseSnapshot } from '../../../r3f/animation/poseSnapshot';
 import {
@@ -47,7 +47,7 @@ import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
-import { resolveAnimations } from './animationResolver';
+import { hasUnreadClips, resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
 import { AnimationCallbackModeProcess, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import { buildClip } from './clipBuilder';
@@ -87,6 +87,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const animations = useMemo(
     () => resolveAnimations(properties.libraries, internalResources),
     [properties.libraries, internalResources]
+  );
+  const holdsUnreadClips = useMemo(
+    () => hasUnreadClips(node.rawProperties, properties.libraries, internalResources),
+    [node.rawProperties, properties.libraries, internalResources]
   );
 
   // The scene path `root_node` names from this player, or null when it leaves the scene.
@@ -139,12 +143,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // viewport's own scene.
   const mixerRoot = useThree((state) => state.scene);
 
-  // Loop modes indexed by clip name; configureAction below closes over the
-  // memo (usePlaybackLoop reads the latest closure each frame).
-  const loopModes = useMemo(
-    () => new Map<string, number>(animations.map((a) => [a.name, a.loopMode])),
-    [animations]
-  );
   const loops = useMemo(
     () => Object.fromEntries(animations.map((a) => [a.name, a.loopMode !== AnimationLoopMode.NONE])),
     [animations]
@@ -190,6 +188,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     object: mixerRoot,
     library: animations,
     clips,
+    hasUnreadClips: holdsUnreadClips,
     bind,
     nodePath,
     // Registration stays on selection: Godot lists an inactive player's animations, and an
@@ -250,11 +249,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
         : undefined,
     mixerRef,
     actionsRef,
-    configureAction: (action, clipName) => {
-      // 'auto' keeps the clip's authored Godot loop_mode (through loopSettingsFor).
-      const authoredMode = loopModes.get(clipName) ?? AnimationLoopMode.NONE;
-      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(authoredMode));
-    },
+    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
     reconfigureKey: transport.loopOverride,
     reportTime: transport.reportTime,
     restore,

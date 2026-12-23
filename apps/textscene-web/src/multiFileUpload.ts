@@ -1,11 +1,5 @@
-/**
- * Multi-file upload: pick the active `.tscn` of a dropped or selected batch, and
- * match every other file to a `res://` path by case-insensitive basename, so a
- * scene and its textures, or a sub-scene's dependencies, arrive in one gesture.
- * `createFileIngest` states the contract.
- */
 import { TscnParser } from '@textscene/core';
-import { importSidecarPath, PROJECT_FILE_PATH } from '@textscene/core/godot';
+import { importSidecarPath, OVERRIDE_FILE_PATH, PROJECT_FILE_PATH } from '@textscene/core/godot';
 
 /** A non-`.tscn` file matched to the `res://` path it fulfills. */
 export interface ResourceFileMatch {
@@ -105,14 +99,15 @@ export function pickRootMostTscn(filesWithText: readonly { file: File; text: str
   return { ...pick.entry, ambiguous: candidates.length !== 1, extResourcePaths: pick.paths };
 }
 
-/**
- * Matches each file in `others` to a `res://` path by case-insensitive basename:
- * first the active scene's `extResourcePaths` (`[]` with no scene) and `project.godot`,
- * then `missingPaths`, each path with its import sidecar. A basename shared in the winning
- * tier takes the first candidate, and a file matching nothing lands in `unmatched`.
- */
+/** The first file of `files` with the basename of `path`, in any case. */
+export function fileNamedAs(path: string, files: readonly File[]): File | undefined {
+  const name = basename(path).toLowerCase();
+  return files.find((file) => file.name.toLowerCase() === name);
+}
+
+/** By basename in any case: `declaredPaths` and the settings files first, then `missingPaths`. */
 export function matchResourceFiles(
-  extResources: readonly string[],
+  declaredPaths: readonly string[],
   others: readonly File[],
   missingPaths: ReadonlySet<string>
 ): MatchResult {
@@ -122,7 +117,10 @@ export function matchResourceFiles(
 
   // Priority tiers: the first tier with any basename match wins for a file
   // (first-declared candidate wins within the tier).
-  const tiers = [[...withSidecars(extResources), PROJECT_FILE_PATH], withSidecars(Array.from(missingPaths))];
+  const tiers = [
+    [...withSidecars(declaredPaths), PROJECT_FILE_PATH, OVERRIDE_FILE_PATH],
+    withSidecars(Array.from(missingPaths)),
+  ];
 
   for (const file of others) {
     const nameLower = file.name.toLowerCase();

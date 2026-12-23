@@ -43,6 +43,16 @@ and no draw call. Measured on lavapipe, 200 runs of 640 x 80 px draw a frame in 
 each and 26 ms with one raster for all. That is 0.025 ms for each run, and an upper bound, as a
 packed atlas samples distinct regions too. A packed atlas would also repack on every text change.
 
+A run wider than 2,048 px, the least `MAX_TEXTURE_SIZE` of WebGL 2, takes several rasters, and one
+mesh for each (`rasterLayouts.ts`). A texture past the limit of the GPU does not upload, and its quad
+draws an opaque black bar. Each glyph draws in one raster, as Godot draws each glyph in a quad of its
+own. A tab or a font's spacing counts for at most 1,024 px of a raster, since it holds no ink.
+
+A raster with a mip chain starts at a multiple of 64 px from the origin of the run, and its width and its height are
+multiples of 64 px (`rasterBlockPx`). Each level up to level 6 then averages whole texels, as in a page of a Godot font,
+whose size is a power of two (`text_server_adv.cpp:871-884`). So the rasters of a wide run hold the texels of one raster. A
+level of another width stretches its texels, by another factor in each raster.
+
 ## The canvas raster sits on whole item pixels
 
 Godot draws a glyph at scale 1 at the floored `cpos` (`text_server_adv.cpp:4082-4084`), in the

@@ -4,6 +4,7 @@ import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { useSnapshotRead, type Read, type ScopedReference } from '../../reading';
 import { SPRITE_FRAMES, type SpriteFrames } from './kind';
 import { loadedSprite, type LoadingSprite } from './loadingSprite';
+import type { SpriteFramesAnimation } from './types';
 
 /**
  * The sprite the file writes leave, each SpriteFrames read by its own ref. Null while one loads.
@@ -11,7 +12,7 @@ import { loadedSprite, type LoadingSprite } from './loadingSprite';
  */
 export function useLoadedSprite(
   raw: Readonly<Record<string, string>>
-): LoadingSprite<ScopedReference> | null {
+): LoadingSprite<SpriteFramesAnimation<ScopedReference>> | null {
   const writes = useMemo(() => propertyWrites(raw), [raw]);
   return useSnapshotRead(
     useCallback(

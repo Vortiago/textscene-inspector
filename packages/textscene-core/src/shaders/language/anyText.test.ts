@@ -11,7 +11,7 @@ import { treeFault } from './treeCheck.js';
 const TIME_LIMIT_MS = 500;
 
 const CASES_PER_KIND = 400;
-// Each text has its own limit, so one kind may take their sum: 400 long repeats near the default 5 s.
+// Each text has its own limit, so one kind may take their sum.
 const KIND_TIME_LIMIT_MS = CASES_PER_KIND * TIME_LIMIT_MS;
 
 /** A seeded random source (mulberry32), so a failing case repeats. */

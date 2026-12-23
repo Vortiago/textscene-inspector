@@ -11,4 +11,5 @@ export interface ScrollContainerProperties extends ControlProperties {
   drawFocusBorder?: boolean;
   /** Godot ScrollHintMode (0 DISABLED, 1 ALL, 2 TOP_AND_LEFT, 3 BOTTOM_AND_RIGHT), `scroll_container.h:52-57,91`. */
   scrollHintMode?: number;
+  tileScrollHint?: boolean;
 }

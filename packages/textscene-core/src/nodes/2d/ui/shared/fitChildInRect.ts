@@ -60,7 +60,7 @@ export function fitChildInRect(
   return { x, y, w, h };
 }
 
-/** Whether a container gives this child a slot: its own `visible` only (container.cpp:148-150). */
+/** `SortableVisibilityMode::VISIBLE` (`container.cpp:148`) */
 export function isSortableControl(node: SolveNode): boolean {
   // A promoted child is a grandchild that `get_child(i)` never yields. A `top_level` one fails
   // `if (!c || c->is_set_as_top_level())` ahead of every visibility mode (`container.cpp:144-146`),
@@ -68,4 +68,9 @@ export function isSortableControl(node: SolveNode): boolean {
   if (isPromotedControl(node)) return false;
   if (isTopLevelItem(node.node)) return false;
   return (node.node.properties as ControlProperties).visible !== false;
+}
+
+/** @canonical Whether a container sorts a child: `SortableVisibilityMode::VISIBLE_IN_TREE` (`container.cpp:151`) */
+export function isSortableInTree(node: SolveNode): boolean {
+  return isSortableControl(node) && node.parentVisibleInTree;
 }

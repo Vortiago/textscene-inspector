@@ -588,7 +588,12 @@ export async function driveScene(options) {
       // Drop the raw .tscn editor so the webview fills the editor area: a
       // half-width canvas makes small text unreadable in the screenshot.
       await palette(page, 'View: Close Editors in Other Groups');
-      await waitForSizedCanvas(frame, 20_000);
+      if (!(await waitForSizedCanvas(frame, 20_000))) {
+        report.sizedCanvas = false;
+        throw new Error(
+          'expected a sized canvas once the other editors closed, got none in 20 s (see report.json)'
+        );
+      }
     }
     if (prepareLayout) {
       // Toasts (git-repository prompts, extension notices) float OVER the

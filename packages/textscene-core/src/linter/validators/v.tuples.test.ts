@@ -50,14 +50,17 @@ describe('v.vector2 / v.vector2i / v.vector3', () => {
     expect(v.rect2i('region')('region', 'Rect2i(0, 0, abc, 16)', 1)).not.toBeNull();
   });
 
-  it('rect2i follows the composite type, not the token, into the int32 branch', () => {
-    // A `Rect2(...)` in a Rect2i slot holds four doubles, so every component
-    // narrows through `double -> int32`: `4294967295` reaches the UB sentinel,
-    // while the `Rect2i` spelling of the same digits wraps an int64 to -1.
-    const converted = v.rect2i('region')('region', 'Rect2(0, 0, 4294967295, 16)', 1);
-    expect(converted).toBeAtTier('error');
-    expect(converted?.code).toBe('INVALID_REGION_VALUE');
-    expect(v.rect2i('region')('region', 'Rect2i(0, 0, 4294967295, 16)', 1)).toBeNull();
+  // Godot 4.6.3 stores -1 for the Rect2i spelling, and an undefined double-to-int32 cast for the Rect2 one.
+  it.each(['Rect2(0, 0, 4294967295, 16)', 'Rect2i(0, 0, 4294967295, 16)'])(
+    'rect2i errors on %s, whose third component no int32 holds',
+    (literal) => {
+      const error = v.rect2i('region')('region', literal, 1);
+      expect(error).toBeAtTier('error');
+      expect(error?.code).toBe('INVALID_REGION_VALUE');
+    }
+  );
+
+  it('rect2i takes a Rect2 spelling whose components fit', () => {
     expect(v.rect2i('region')('region', 'Rect2(0, 0, 320, 16)', 1)).toBeNull();
   });
 

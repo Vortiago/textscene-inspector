@@ -90,11 +90,19 @@ describe('MultiplayerSpawner strict validators', () => {
     expect(check('spawn_path', 'SpawnRoot')).not.toBeNull();
   });
 
-  it('warns spawn_limit below 0 (hinted, bare uint32_t setter) with no upper bound', () => {
-    expect(check('spawn_limit', '0')).toBeNull();
-    expect(check('spawn_limit', '1024')).toBeNull();
-    expect(check('spawn_limit', '999999')).toBeNull();
-    expect(check('spawn_limit', '-1')).toBeAtTier('warning');
+  it.each(['0', '1024', '999999', '4294967295.0'])(
+    'accepts spawn_limit = %s, which a uint32_t keeps',
+    (value) => {
+      expect(check('spawn_limit', value)).toBeNull();
+    }
+  );
+
+  it('accepts spawn_limit = -1, which Godot stores and writes as 4294967295', () => {
+    expect(check('spawn_limit', '-1')).toBeNull();
+  });
+
+  it('errors on spawn_limit = 4294967297, which stores 1', () => {
+    expect(check('spawn_limit', '4294967297')).toBeAtTier('error');
   });
 
   it('accepts the typed and bare spellings the slot converts', () => {

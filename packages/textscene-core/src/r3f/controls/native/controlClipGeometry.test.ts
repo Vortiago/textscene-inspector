@@ -26,8 +26,7 @@ describe('withAdditionalClipPlanes', () => {
 });
 
 describe('localRectClipPlanes', () => {
-  // A Rect2 is Godot pixels, +Y down (`rect.ts`). The planes negate Y, so a
-  // point is kept if and only if it falls inside the rect once Y is negated.
+  // A Rect2 is +Y down and the planes negate Y, so a kept point falls inside the rect once Y is negated.
   const rect: Rect2 = { x: 100, y: 50, w: 200, h: 80 }; // local x in [100,300], y in [50,130]
 
   function distances(planes: readonly THREE.Plane[], x: number, y: number): number[] {

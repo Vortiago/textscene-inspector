@@ -1,11 +1,3 @@
-/**
- * Godot's lightmap read in three's lit programs: a lightmapped surface's ambient is its texel of the
- * atlas, at its UV2 placed by its user rect and slice (`scene_forward_clustered.glsl:1835-1876`).
- * Scene and sky ambient give way to it (`:1739-1759`), and so does a ReflectionProbe's
- * (`probeShaderChunk.ts`). three's irradiance is Godot's ambient times PI. The bake's shadowmask
- * replaces or darkens a sun's real-time shadow at the same UV2 (`:2252-2273`, `:2483-2492`).
- */
-
 import type { Material } from 'three';
 import type { LightmapAssignment } from './sceneLightmaps';
 

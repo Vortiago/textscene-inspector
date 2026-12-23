@@ -1,10 +1,5 @@
-/**
- * The three **solve handoff** forms (GLOSSARY.md, "Solve handoff"): a **share** (one computation
- * both the solver and the painter call), a **rect share** (a share at one size) and a **channel**
- * (a value the solver seals and the painter opens).
- */
 import { describe, expect, it } from 'vitest';
-import { defineChannel, defineRectShare, defineShare } from './solveHandoff';
+import { defineChannel, defineRectShare, defineShare, defineWidthShare, withSharesOf } from './solveHandoff';
 import { nativeTheme } from './nativeTheme';
 import { controlNode, solveNode } from './testing/solveNode';
 import type { SolveNode } from './solveTree';
@@ -55,7 +50,7 @@ describe('defineShare', () => {
     expect(calls).toBe(2);
   });
 
-  it('recomputes for a different node object — `sortableView` mints a fresh one when a child is promoted (`solveTree.ts:336-339`)', () => {
+  it('recomputes for a different node object', () => {
     let calls = 0;
     const share = defineShare(() => ({ shaped: ++calls }));
     const theme = nativeTheme(1);
@@ -179,6 +174,83 @@ describe('defineRectShare', () => {
     share(n, { x: 1, y: 1 }, theme);
     share(n, { x: 1, y: 1 }, theme);
     expect(calls).toBe(1);
+  });
+});
+
+describe('defineWidthShare', () => {
+  function countingShare() {
+    const counter = { calls: 0 };
+    const share = defineWidthShare((_n, widthPx) => ({ widthPx, call: ++counter.calls }));
+    return { share, counter };
+  }
+
+  it('computes once for the same width twice', () => {
+    const { share, counter } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    expect(share(n, 10, theme)).toBe(share(n, 10, theme));
+    expect(counter.calls).toBe(1);
+  });
+
+  it('holds no width and a width of 0 apart', () => {
+    const { share } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    expect(share(n, undefined, theme).widthPx).toBeUndefined();
+    expect(share(n, 0, theme).widthPx).toBe(0);
+  });
+
+  it('keeps a width that is not a number, as a scene can give one', () => {
+    const { share, counter } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    share(n, NaN, theme);
+    share(n, NaN, theme);
+    expect(counter.calls).toBe(1);
+  });
+});
+
+describe('withSharesOf', () => {
+  const countingShare = () => {
+    const counter = { calls: 0 };
+    return { share: defineShare(() => ++counter.calls), counter };
+  };
+
+  it('gives a copy the value that its original computed', () => {
+    const { share, counter } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    share(n, theme);
+    share(withSharesOf(n, { ...n }), theme);
+    expect(counter.calls).toBe(1);
+  });
+
+  it('gives the original the value that its copy computed', () => {
+    const { share, counter } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    share(withSharesOf(n, { ...n }), theme);
+    share(n, theme);
+    expect(counter.calls).toBe(1);
+  });
+
+  it('reaches the original through a copy of a copy', () => {
+    const { share, counter } = countingShare();
+    const n = node();
+    const theme = nativeTheme(1);
+    const copy = withSharesOf(n, { ...n });
+    share(withSharesOf(copy, { ...copy }), theme);
+    share(n, theme);
+    expect(counter.calls).toBe(1);
+  });
+
+  it('leaves a copy of its own that no one links', () => {
+    const { share, counter } = countingShare();
+    const n = withSharesOf(node(), node());
+    const theme = nativeTheme(1);
+    share(n, theme);
+    share({ ...n }, theme);
+    expect(counter.calls).toBe(2);
   });
 });
 

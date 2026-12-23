@@ -5,7 +5,8 @@
 
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
 import { v } from '../../../../linter/validators/index.js';
-import { CMP_EPSILON, isZeroApprox } from '../../../../godot/math/math.js';
+import { CMP_EPSILON } from '../../../../godot/math/math.js';
+import { isZeroApproxf } from '../../../../godot/math/realMath.js';
 
 /**
  * A gravity direction, which `set_gravity_direction` and `set_joint_gravity_direction` refuse
@@ -20,7 +21,7 @@ export function nonZeroVector3(name: string, cite: string): PropertyValidator {
     // No `finite:` cite: `abs(nan)` and `abs(inf)` both fail `< CMP_EPSILON`, so Godot's guard
     // passes a non-finite vector, and the component grammar lets such a value reach this bound.
     components: (components) =>
-      components.every(isZeroApprox)
+      components.every(isZeroApproxf)
         ? {
             message:
               `Property '${name}' must not be the zero vector: Godot's setter fails ` +

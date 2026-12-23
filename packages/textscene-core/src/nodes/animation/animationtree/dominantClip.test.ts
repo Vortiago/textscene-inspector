@@ -39,8 +39,7 @@ describe('dominantActionTime', () => {
   });
 
   it('returns null (never a fabricated 0) when the dominant clip has no resolved action', () => {
-    // A blend program can name a clip the resolved driver does not carry: the mount effect's
-    // `clips.find` builds no action for it, so `dominant` is set but `actions` has no entry.
+    // A frame can run after a driver brings a new program and before the effect builds its mixer.
     const actions = new Map([['left', makeAction(0.1)]]);
     expect(dominantActionTime({ clip: 'right' }, actions)).toBeNull();
   });

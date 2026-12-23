@@ -30,7 +30,12 @@ import {
   NODE_DEFAULTS_MODULE_OUT,
   PROPERTY_METHODS_MODULE_OUT,
   renderFromPropertyMethodCaptures,
+  DOUBLE_PROPERTIES_MODULE_OUT,
+  renderFromDoublePropertyCaptures,
+  INT_WIDTHS_MODULE_OUT,
+  renderFromIntWidthCaptures,
 } from './build-node-base-types.mjs';
+import { doublePropertiesFromApi, intWidthsFromApi } from './build-node-catalog/classdb.mjs';
 import { RESOURCE_CLASSES } from './build-node-catalog/extraClasses.mjs';
 import { PROPS_OUT, RESOURCE_BASES_OUT, RESOURCE_PROPS_OUT } from './build-node-catalog/paths.mjs';
 
@@ -79,6 +84,91 @@ describe('setterlessProperties', () => {
       Node2D: [{ name: 'position', type: 5, hint: 0, hint_string: '' }],
     };
     expect(setterlessProperties(rows, {})).toEqual({ ShapeCast2D: ['collision_result'] });
+  });
+});
+
+describe('doublePropertiesFromApi', () => {
+  const setter = (name, meta) => ({ name, arguments: [{ name: 'value', type: 'float', meta }] });
+  const api = {
+    classes: [
+      { name: 'Object' },
+      { name: 'Node', inherits: 'Object' },
+      { name: 'Resource', inherits: 'Object' },
+      {
+        name: 'Timer',
+        inherits: 'Node',
+        properties: [
+          { name: 'wait_time', setter: 'set_wait_time' },
+          { name: 'scale', setter: 'set_scale' },
+          { name: 'time_left' },
+        ],
+        methods: [setter('set_wait_time', 'double'), setter('set_scale', 'float')],
+      },
+      {
+        name: 'Stream',
+        inherits: 'Resource',
+        properties: [{ name: 'bpm', setter: 'set_bpm' }],
+        methods: [setter('set_bpm', 'double')],
+      },
+      {
+        name: 'Engine',
+        inherits: 'Object',
+        properties: [{ name: 'time_scale', setter: 'set_time_scale' }],
+        methods: [setter('set_time_scale', 'double')],
+      },
+    ],
+  };
+
+  it('lists the double setters of Node and Resource classes alone', () => {
+    expect(doublePropertiesFromApi(api)).toEqual({ Timer: ['wait_time'], Stream: ['bpm'] });
+  });
+});
+
+describe('intWidthsFromApi', () => {
+  const apiOf = (type, meta) => ({
+    classes: [
+      { name: 'Node' },
+      { name: 'Object' },
+      ...['Node', 'Object'].map((inherits) => ({
+        name: `${inherits}Child`,
+        inherits,
+        properties: [
+          { name: 'slot', setter: 'set_slot' },
+          { name: 'wait_time', setter: 'set_wait_time' },
+          { name: 'read_only' },
+        ],
+        methods: [
+          {
+            name: 'set_slot',
+            arguments: [
+              { type: 'int', meta: 'int32' },
+              { type, meta },
+            ],
+          },
+          { name: 'set_wait_time', arguments: [{ type: 'float', meta: 'double' }] },
+        ],
+      })),
+    ],
+  });
+
+  it.each([
+    ['int', 'int64', 'int64'],
+    ['int', 'uint32', 'uint32'],
+    ['bitfield::MouseButtonMask', undefined, 'uint32'],
+  ])('states the width of a setter that takes %s (%s) on a Node class', (type, meta, width) => {
+    expect(intWidthsFromApi(apiOf(type, meta))).toEqual({ NodeChild: { slot: width } });
+  });
+
+  it.each([
+    ['int', 'int32'],
+    ['int', 'char32'],
+    ['enum::Key', undefined],
+  ])('leaves out a setter that takes %s (%s), which reads as int32', (type, meta) => {
+    expect(intWidthsFromApi(apiOf(type, meta))).toEqual({});
+  });
+
+  it('throws on a width that no slot reader has', () => {
+    expect(() => intWidthsFromApi(apiOf('int', 'uint16'))).toThrow('NodeChild.slot takes uint16');
   });
 });
 
@@ -174,6 +264,14 @@ describe('deriveBaseTypes', () => {
 
   it('the committed propertyMethods.generated.ts matches the captures', () => {
     expect(readFileSync(PROPERTY_METHODS_MODULE_OUT, 'utf8')).toBe(renderFromPropertyMethodCaptures());
+  });
+
+  it('the committed doubleProperties.generated.ts matches the captures', () => {
+    expect(readFileSync(DOUBLE_PROPERTIES_MODULE_OUT, 'utf8')).toBe(renderFromDoublePropertyCaptures());
+  });
+
+  it('the committed intWidths.generated.ts matches the captures', () => {
+    expect(readFileSync(INT_WIDTHS_MODULE_OUT, 'utf8')).toBe(renderFromIntWidthCaptures());
   });
 
   it('the committed variantProperties.generated.ts matches the captures', () => {

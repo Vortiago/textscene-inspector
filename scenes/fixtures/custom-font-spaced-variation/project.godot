@@ -1,0 +1,13 @@
+; A res:// root of its own, because `gui/theme/custom_font` is a PROJECT setting and no .tscn can
+; carry one. The project font is a FontVariation over a FontFile, with a spacing and a baseline offset.
+
+config_version=5
+
+[application]
+
+config/name="Custom font spaced variation"
+config/features=PackedStringArray("4.6")
+
+[gui]
+
+theme/custom_font="res://spaced_font.tres"

@@ -3,14 +3,13 @@ type: AudioStreamPlayer2D
 category: 2D
 status: linter-only
 fixture: unit-audio-stream-player-2d.tscn
-image: unit-audio-stream-player-2d
 visual: false
 renders_as: an invisible Node2D transform group
 ---
 
 # AudioStreamPlayer2D
 
-A positional audio emitter with no runtime visual. The previewer reuses the Node2D transform-group component (ADR-0008), which positions its children and draws nothing itself. Both images are an empty scene.
+A positional audio emitter with no runtime visual. The previewer reuses the Node2D transform-group component (ADR-0008), which positions its children and draws nothing itself.
 
 ## Linting
 

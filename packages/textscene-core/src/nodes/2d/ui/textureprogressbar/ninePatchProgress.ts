@@ -26,12 +26,7 @@ interface NinePatchStretchedDraw {
   margin: NinePatchMargin;
 }
 
-/**
- * `progressOffset` is `null` for under and over (`:421` offsets only `progress`), else
- * `texture_progress_offset`. `ratio` is `1.0` for under and over (a full nine-patch, `:439,445`),
- * else `get_as_ratio()`. `fillMode` is read only when `ratio < 1.0`, and never a radial mode (`:452`),
- * so the `default` arms (`:346`, `:313-317,411-415`) are kept for fidelity but never run.
- */
+/** `progressOffset` is null for a layer that does not draw the progress texture (`:421`). */
 export function drawNinePatchStretched(
   textureSize: Vector2,
   stretchMargin: NinePatchMargin,

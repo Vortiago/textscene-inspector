@@ -7,25 +7,11 @@ import { parseStructuredTextOverride } from '../../../../parser/structuredTextOv
 import type { LabelProperties } from './types';
 import { resolveLabelVisibleChars } from '../shared/visibleChars';
 import { parseControl } from '../control/parser';
+import { slotFlags } from '../../../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
-import { packedArrayBody, packedArrayForms } from '../../../../godot/variant/variantParser.js';
-import { floatElements } from '../../../../resources/shapes/packedArray';
+import { fileFloat32ArrayArgument } from '../../../../godot/variant/variantParser.js';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { codePointCount, sliceCodePoints } from '../../../../godot/string/codePoints.js';
-
-const PACKED_FLOAT32_ARRAY_FORMS = packedArrayForms('PackedFloat32Array');
-
-/** `Label.tab_stops`: a plain `PackedFloat32Array(...)` literal. The lenient parser leaves anything else undefined. */
-function parseTabStops(value: string | undefined): number[] | undefined {
-  if (value === undefined) return undefined;
-  const matched = packedArrayBody(PACKED_FLOAT32_ARRAY_FORMS, value);
-  if (!matched || matched.body === '') return undefined;
-  try {
-    return matched.flat ? floatElements(matched.body, 'PackedFloat32Array', value) : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /**
  * Godot's `Label` constructor calls `set_v_size_flags(SIZE_SHRINK_CENTER)`, so a Label in a box
@@ -54,11 +40,9 @@ export function parseLabel(heading: ParsedHeading, properties: Record<string, st
   if (properties.ellipsis_char !== undefined) {
     result.ellipsisChar = sliceCodePoints(unquoteStringName(properties.ellipsis_char), 1) || undefined;
   }
-  // int64: a `BitField` slot, as the validator declares it. Otherwise a value past 2^31 reads as a
-  // different number than Godot stores.
-  result.justificationFlags = parseOptionalInt(properties.justification_flags, 'int64');
-  result.tabStopsPx = parseTabStops(properties.tab_stops);
-  result.autowrapTrimFlags = parseOptionalInt(properties.autowrap_trim_flags, 'int64');
+  result.justificationFlags = slotFlags(properties.justification_flags);
+  result.tabStopsPx = fileFloat32ArrayArgument(properties.tab_stops);
+  result.autowrapTrimFlags = slotFlags(properties.autowrap_trim_flags);
   // label.cpp:1198-1205: assigned unconditionally. `c_unescape()` is not ported (comparison.md), so a
   // doubly-escaped literal (`"\\n"`) stays literal.
   if (properties.paragraph_separator !== undefined) {

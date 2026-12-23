@@ -11,23 +11,23 @@ import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/S
 import { useControlClipPlanes, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import {
   clampAutowrapMode,
-  shapeText,
   soloLineLayout,
+  wrapParagraphs,
   type TextLayoutResult,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { overrunFlagsForBehavior } from '../../../../r3f/controls/native/text/textOverrun';
 import { OutlineRingRun, textLayerRenderOrder } from '../../../../r3f/controls/native/text/OutlinedTextRun';
-import { useControlBidiOptions } from '../../../../r3f/controls/native/text/useControlBidiOptions';
 import { TextRun, type TextRunProps } from '../../../../r3f/controls/native/text/TextRun';
 import {
   labelEffectiveTextTheme,
   labelFontState,
-  labelPreShapeText,
+  labelParagraphs,
   labelShapingWidthPx,
   labelStyleBox,
   labelTextTheme,
   labelUnwrappedShape,
   layoutLabelLines,
+  lineAtPens,
   windowWrappedLabel,
   NO_HIDDEN_PARAGRAPH_LINES,
   labelFontHeightPx,
@@ -45,7 +45,6 @@ import {
   JustificationFlag,
   DEFAULT_JUSTIFICATION_FLAGS,
 } from '../../../../godot/text/textServerEnums';
-import { LABEL_PARAGRAPH_SEPARATOR } from '../../../../godot/scene/label';
 
 /**
  * The per-line `TextLayoutResult`s, memoised with their placements. `TextRun`
@@ -59,32 +58,23 @@ function useSoloLineLayouts(placements: LabelLinePlacement[], layout: TextLayout
   );
 }
 
-type LayerRunsProps = Pick<TextRunProps, 'fontSizePx' | 'clippingPlanes' | 'renderOrder'> & {
+type LineLayerProps = Pick<TextRunProps, 'layout' | 'fontSizePx' | 'clippingPlanes' | 'renderOrder'> & {
   layer: LabelEffectLayer;
-  placements: LabelLinePlacement[];
-  lineLayouts: TextLayoutResult[];
+  /** The top of the line. */
+  lineYPx: number;
 };
 
-/** One layer on every line. A ring strokes on the canvas painter, a plain layer draws on the painter of its font. */
-function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
-  return placements.map((placement, index) => (
-    <CanvasItemGroup
-      key={index}
-      position={[placement.x + layer.offset.x, -(placement.y + layer.offset.y), 0]}
-    >
+/** One layer of one line. A ring strokes on the canvas painter, the others draw on that of the font. */
+function LineLayer({ layer, lineYPx, ...run }: LineLayerProps) {
+  return (
+    <CanvasItemGroup position={[layer.offset.x, -(lineYPx + layer.offset.y), 0]}>
       {layer.kind === 'ring' ? (
-        <OutlineRingRun
-          {...run}
-          layout={lineLayouts[index]!}
-          tint={layer.color}
-          sizePx={layer.ringSizePx}
-          penSum="fromItemPosition"
-        />
+        <OutlineRingRun {...run} tint={layer.color} sizePx={layer.ringSizePx} penSum="atGlyphX" />
       ) : (
-        <TextRun {...run} layout={lineLayouts[index]!} tint={layer.color} penSum="fromItemPosition" />
+        <TextRun {...run} tint={layer.color} isTextShadow={layer.kind === 'shadow'} penSum="atGlyphX" />
       )}
     </CanvasItemGroup>
-  ));
+  );
 }
 
 export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
@@ -176,54 +166,36 @@ function LabelText({
     [effectLayers, tint.own, tintColor]
   );
 
-  // VC_CHARS_BEFORE_SHAPING (the default) truncates before shaping: see
-  // `labelPreShapeText`'s own doc; every other behaviour trims at draw time,
-  // below.
-  const text = labelPreShapeText(props.text ?? '', props.visibleCharacters, props.visibleCharactersBehavior);
   // Label's own default is OFF (`label.h`'s `autowrap_mode` initialiser).
   const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
   const isFill = props.horizontalAlignment === HorizontalAlignment.HORIZONTAL_ALIGNMENT_FILL;
-  // Autowrap off reuses `labelUnwrappedShape`, the solve handoff `labelMinimumSize`
-  // shares, already windowed to lines_skipped/max_lines_visible. Autowrap on shapes against
-  // `rect.w`, which no share knows, and shows the lines that fit `rect.h`.
+  // Autowrap on wraps the paragraphs of the solve at `rect.w`, which no share of its lines knows.
   const sharedLayout =
     autowrapMode === AutowrapMode.AUTOWRAP_OFF ? labelUnwrappedShape(solveNode, theme) : null;
-  const bidiOptions = useControlBidiOptions(props, solveNode);
-  const shaped = useMemo(
+  const wrapped = useMemo(
     () =>
       sharedLayout
         ? null
-        : shapeText(text, {
-            fontSizePx: textTheme.fontSizePx,
+        : wrapParagraphs(labelParagraphs(solveNode, theme), {
             boxWidthPx: labelShapingWidthPx(rect.w, contentMargin),
             autowrapMode,
-            lineSpacingPx: textTheme.lineSpacingPx,
-            uppercase: props.uppercase,
-            fontMetrics,
-            paragraphSeparator: props.paragraphSeparator ?? LABEL_PARAGRAPH_SEPARATOR,
-            tabStopsPx: props.tabStopsPx,
             autowrapTrimFlags: props.autowrapTrimFlags,
-            ...bidiOptions,
+            lineSpacingPx: textTheme.lineSpacingPx,
           }),
     [
       sharedLayout,
-      text,
-      textTheme.fontSizePx,
-      textTheme.lineSpacingPx,
+      solveNode,
+      theme,
       rect.w,
       contentMargin,
       autowrapMode,
-      props.uppercase,
-      fontMetrics,
-      props.paragraphSeparator,
-      props.tabStopsPx,
       props.autowrapTrimFlags,
-      bidiOptions,
+      textTheme.lineSpacingPx,
     ]
   );
   // A height change windows the shaped lines again and does not shape them again.
   const shown = useMemo((): WrappedLabelWindow => {
-    if (!shaped)
+    if (!wrapped)
       return { layout: sharedLayout!, trimmedLine: null, hiddenParagraphLines: NO_HIDDEN_PARAGRAPH_LINES };
     const cut = {
       linesSkipped: props.linesSkipped ?? 0,
@@ -231,13 +203,13 @@ function LabelText({
       contentHeightPx: rect.h - contentMargin.top - contentMargin.bottom,
       isFill,
     };
-    return windowWrappedLabel(shaped, cut, {
+    return windowWrappedLabel(wrapped, cut, {
       lineSpacingPx: textTheme.lineSpacingPx,
       paragraphSpacingPx: textTheme.paragraphSpacingPx,
       fontHeightPx: labelFontHeightPx(fontMetrics, textTheme.fontSizePx),
     });
   }, [
-    shaped,
+    wrapped,
     sharedLayout,
     rect.h,
     contentMargin,
@@ -313,16 +285,13 @@ function LabelText({
   // one draw loop. `visibleCharacters`/`visibleRatio` are `parseLabel`'s final
   // numbers, and VC_CHARS_BEFORE_SHAPING, the default, already ran before shaping.
   const revealedPlacements = useMemo(() => {
-    const revealed = applyVisibleCharsReveal(
-      placements.map((placement) => placement.line),
-      {
-        behavior: props.visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING,
-        text: layout.shapedText,
-        visibleChars: props.visibleCharacters,
-        visibleRatio: props.visibleRatio,
-        rtl: solveNode.rtl,
-      }
-    );
+    const revealed = applyVisibleCharsReveal(placements.map(lineAtPens), {
+      behavior: props.visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING,
+      text: layout.shapedText,
+      visibleChars: props.visibleCharacters,
+      visibleRatio: props.visibleRatio,
+      rtl: solveNode.rtl,
+    });
     return placements.map((placement, index) => ({ ...placement, line: revealed[index]! }));
   }, [
     placements,
@@ -335,18 +304,20 @@ function LabelText({
 
   const lineLayouts = useSoloLineLayouts(revealedPlacements, layout);
 
-  // Each run takes `renderOrder` itself, since three never inherits it, and sits in a
-  // `<CanvasItemGroup>`, since three reads the nearest group's order first and a bare `<group>`
-  // resets it to zero (`r3f/canvasPaintOrder.ts`).
-  return layers.map((layer, layerIndex) => (
-    <LayerRuns
-      key={layerIndex}
+  const lineLayers = revealedPlacements.flatMap(({ y }, lineIndex) =>
+    layers.map((layer, layerIndex) => ({ key: `${lineIndex}-${layerIndex}`, y, layer, lineIndex }))
+  );
+
+  // label.cpp:801,828-883
+  return lineLayers.map(({ key, y, layer, lineIndex }, index) => (
+    <LineLayer
+      key={key}
       layer={layer}
-      placements={revealedPlacements}
-      lineLayouts={lineLayouts}
+      lineYPx={y}
+      layout={lineLayouts[lineIndex]!}
       fontSizePx={textTheme.fontSizePx}
       clippingPlanes={clippingPlanes}
-      renderOrder={textLayerRenderOrder(renderOrder, layerIndex, layers.length)}
+      renderOrder={textLayerRenderOrder(renderOrder, index, lineLayers.length)}
     />
   ));
 }

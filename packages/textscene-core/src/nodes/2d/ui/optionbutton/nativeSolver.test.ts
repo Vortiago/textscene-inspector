@@ -161,6 +161,15 @@ describe('optionButtonMinimumSize (option_button.cpp:50-68, fit_to_longest_item=
     expect(result.y).toBe(8 + FONT_HEIGHT);
   });
 
+  // `button.cpp:489`
+  it('measures an item of more lines with the autowrap_trim_flags of the button', () => {
+    const items = [{ text: 'x\n\ny  ', id: 0 }];
+    const heightWith = (autowrapTrimFlags?: number) =>
+      optionButtonMinimumSize(node({ items, autowrapTrimFlags }), ctx()).y;
+    expect(heightWith(0)).toBe(77);
+    expect(heightWith()).toBe(54);
+  });
+
   it('treats an absent measurer as "no item contributes text width" — margin+arrow floor still returns', () => {
     const items = [{ text: 'AB', id: 0 }];
     const result = optionButtonMinimumSize(node({ items, selected: 0 }), ctx(false));

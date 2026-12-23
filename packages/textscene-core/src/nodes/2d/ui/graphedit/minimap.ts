@@ -17,7 +17,7 @@ import type { ControlProperties } from '../control/types';
 import type { GraphElementProperties } from '../graphelement/types';
 import type { GraphFrameProperties } from '../graphframe/types';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
-import { isStyleBoxLine, isStyleBoxTexture } from '../../../../r3f/controls/native/parseStyleBox';
+import { isStyleBoxFlat } from '../../../../r3f/controls/native/parseStyleBox';
 import type { GraphEditProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
@@ -223,16 +223,12 @@ interface GraphEditElementView {
   minimapElements: MinimapElement[];
 }
 
-/**
- * The fill `_minimap_draw` gives an element (`graph_edit.cpp:1834-1840,1860-1864`): the `bg_color` of
- * `panel_selected` or `panel`, or a frame's enabled tint. `null` keeps the `node` box's fill under a panel
- * that is not a StyleBoxFlat. A resolved StyleBoxEmpty reads as a clear StyleBoxFlat, so it sets a clear
- * fill where Godot keeps the node box's.
- */
+/** The fill of an element's rect, null for the `node` box's own. */
 function minimapElementColor(element: SolveNode): Rgba | null {
+  // `graph_edit.cpp:1835-1842,1861-1865`
   const props = element.node.properties as GraphFrameProperties;
   const panel = requiredThemeItem(element.styleBoxes, props.selected === true ? 'panel_selected' : 'panel');
-  if (isStyleBoxTexture(panel) || isStyleBoxLine(panel)) return null;
+  if (!isStyleBoxFlat(panel)) return null;
   if (element.node.type === 'GraphFrame' && props.tintColorEnabled) {
     return props.tintColor ?? GRAPH_FRAME_DEFAULT_TINT;
   }

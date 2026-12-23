@@ -71,6 +71,8 @@ export class TemplateSdf implements CanvasSdfRead {
     if (this.texture && sameElements(key, this.drawnKey) && sameShapes(occluders, this.drawnShapes)) return;
     this.pending.size = view.size;
     this.pending.settings = settings;
+    // A draw that throws leaves part of an SDF in the target, so no key stays kept.
+    this.forget();
     withFrameStep(gl, '2D SDF', this.drawSdf, gl);
     this.nextKey = this.drawnKey;
     this.drawnKey = key;
@@ -86,7 +88,7 @@ export class TemplateSdf implements CanvasSdfRead {
     this.texture = sdf.texture;
   };
 
-  /** Draws the SDF again at the next render: a restored context holds a blank target. */
+  /** Draws the SDF again at the next render: the target no longer holds it. */
   forget(): void {
     truncate(this.drawnKey, 0);
   }

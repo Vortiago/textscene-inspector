@@ -1,12 +1,9 @@
-/**
- * `painterView`'s runtime contract: the view carries no `modulate` or
- * `selfModulate`, and it is the same object on every call for one property bag,
- * because painters memoise on props identity. A per-call copy breaks the second.
- */
 import { describe, expect, it } from 'vitest';
 
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
-import { painterView } from './solveTree';
+import { nativeTheme } from './nativeTheme';
+import { defineShare } from './solveHandoff';
+import { askedWhileHidden, isVisibleInTree, painterView, withChildren } from './solveTree';
 import type { SolveNode } from './solveTree';
 import { controlNode, solveNode } from './testing/solveNode';
 
@@ -78,5 +75,69 @@ describe('painterView', () => {
 
   it('narrows an empty bag to an empty view rather than failing', () => {
     expect(painterView<ControlProperties>(nodeWith({}))).toEqual({});
+  });
+});
+
+// `canvas_item.cpp:62`
+describe('isVisibleInTree', () => {
+  it('holds for a visible node below visible ones', () => {
+    expect(isVisibleInTree(nodeWith({}))).toBe(true);
+    expect(isVisibleInTree(nodeWith({ visible: true }))).toBe(true);
+  });
+
+  it('is false for a node that is hidden itself', () => {
+    expect(isVisibleInTree(nodeWith({ visible: false }))).toBe(false);
+  });
+
+  it('is false below a hidden node', () => {
+    expect(isVisibleInTree({ ...nodeWith({ visible: true }), parentVisibleInTree: false })).toBe(false);
+  });
+});
+
+describe('withChildren', () => {
+  const child = nodeWith({ text: 'child' });
+
+  it('gives a copy the children, and leaves the node its own', () => {
+    const n = nodeWith({ text: 'a' });
+    expect(withChildren(n, [child]).children).toEqual([child]);
+    expect(n.children).toEqual([]);
+  });
+
+  it('keeps each other field of the node', () => {
+    const n = { ...nodeWith({ text: 'a' }), children: [child] };
+    expect(withChildren(n, [])).toEqual({ ...n, children: [] });
+  });
+
+  it('keeps the shares of the node', () => {
+    let calls = 0;
+    const share = defineShare(() => ++calls);
+    const n = nodeWith({ text: 'a' });
+    const theme = nativeTheme(1);
+    expect(share(withChildren(n, [child]), theme)).toBe(share(n, theme));
+    expect(calls).toBe(1);
+  });
+});
+
+describe('askedWhileHidden', () => {
+  it('marks the node and each node below it', () => {
+    const n = { ...nodeWith({ visible: false }), children: [nodeWith({ text: 'child' })] };
+    const asked = askedWhileHidden(n);
+    expect([asked, ...asked.children]).toMatchObject([
+      { isAskedWhileHidden: true },
+      { isAskedWhileHidden: true },
+    ]);
+    expect(n).not.toHaveProperty('isAskedWhileHidden');
+  });
+
+  it('gives one object for one node', () => {
+    const n = nodeWith({ visible: false });
+    expect(askedWhileHidden(n)).toBe(askedWhileHidden(n));
+  });
+
+  it('keeps the shares of the node', () => {
+    const share = defineShare(() => ({}));
+    const n = nodeWith({ visible: false });
+    const theme = nativeTheme(1);
+    expect(share(askedWhileHidden(n), theme)).toBe(share(n, theme));
   });
 });

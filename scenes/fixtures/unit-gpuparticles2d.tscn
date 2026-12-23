@@ -2,7 +2,7 @@
 ; rotated and stretched in global coordinates, so its particles keep the canvas axes
 ; (instanceCopy.test.ts, "copyInstances in the node"). Local: rotated in local coordinates, so its
 ; particles turn with it (the same tests). Flipbook: a 2 by 2 sheet through a CanvasItemMaterial,
-; random angles, REVERSE_LIFETIME order (instanceCopy.test.ts by lifetime, canvasParticles.test.ts).
+; random angles, REVERSE_LIFETIME order (instanceCopy.test.ts by lifetime, liveCanvasParticles.test.tsx).
 ; Untextured: the 1 by 1 quad scaled up, INDEX order (gpuparticles2d.test.ts). No other golden draws
 ; a GPUParticles2D.
 [gd_scene load_steps=8 format=3]

@@ -33,6 +33,7 @@ import { createFileIngest } from './fileIngest';
 import { useFileDrop } from './useFileDrop';
 import { useUploadError } from './useUploadError';
 import { FIXTURE_LOADING_TESTID } from './fixtureLoadingTestId';
+import type { SettingsFiles } from '@textscene/core';
 import { warn } from '@textscene/utils/logger';
 import { Toolbar } from './R3FToolbar';
 import styles from './r3f-main.module.css';
@@ -94,6 +95,7 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
     clearRender,
     reload,
     editedSinceLoad,
+    sceneSerial,
   } = useSceneSource({
     fixtureFile,
     uploadedTscnName,
@@ -201,6 +203,8 @@ export function R3FApp({ renderWorker = null }: { renderWorker?: RenderWorkerSta
   const handleFilesUpload = createFileIngest({
     resourceRoot,
     missingFiles: () => missingFilesOf(scene),
+    settingsFiles: settingsFilesOf(provider),
+    sceneSerial,
     confirmDiscardEdits,
     tearDownIfCrossingCorpus,
     onTscnUpload: handleTscnUpload,
@@ -359,6 +363,11 @@ export function mountR3F(container: HTMLElement, renderWorker: RenderWorkerStart
       <R3FApp renderWorker={renderWorker} />
     </StrictMode>
   );
+}
+
+/** An override file is optional, so a host that fails to answer for one holds none. */
+function settingsFilesOf(provider: WebResourceProvider): SettingsFiles {
+  return { tryLoad: (path, type) => provider.loadResource(path, type).catch(() => null) };
 }
 
 /** A provider object for one corpus, over the app's provider, which reads the active corpus root. */

@@ -8,6 +8,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { LineEditExpandMode } from '../../../../godot/scene/gui';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
@@ -44,6 +45,7 @@ import {
   iconUploads,
   oversizedIcon,
 } from '../../../../r3f/controls/native/testing/ownIcon';
+import { subResource } from '../../../../testing/subResource';
 import * as atlasBuild from '../../../../resources/textures/atlastexture/build';
 
 // A run of the bundled face is a stub mesh that carries its props, so no test decodes the font.
@@ -562,6 +564,37 @@ describe('<LineEdit> — right_icon', () => {
       (m) => (m.material as THREE.MeshBasicMaterial).map
     );
     expect(icon!.parent!.position.y).toBe(-26.5);
+    await renderer.unmount();
+  });
+
+  it('mirrors an icon of negative width at its position past the right margin', async () => {
+    const sheet = subResource('PlaceholderTexture2D', 'sheet', { size: 'Vector2(-48, 32)' });
+    const n = {
+      ...solveNode({ rightIcon: 'SubResource("sheet")', text: 'x' }, { normal: styleBox() }),
+      resources: { internalResources: [sheet], externalResources: [] },
+      textureSlots: { right_icon: { x: -48, y: 32 } },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <LineEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 200, h: 68 }} renderOrder={0} />
+    );
+    const [mesh] = findControlQuadMeshes(renderer.scene);
+    mesh!.updateWorldMatrix(true, false);
+    const { min, max } = new THREE.Box3().setFromObject(mesh!);
+    const rightMargin = 4;
+    // line_edit.cpp:1457
+    const left = 200 - -48 - rightMargin;
+    expect([min.x, max.x, max.y, min.y]).toEqual([left, left + 48, -18, -50]);
+    await renderer.unmount();
+  });
+
+  it.each([
+    ['no height', { x: 30, y: 0 }],
+    ['no area', { x: 0, y: 0 }],
+  ])('draws neither text nor icon for a fitted icon with %s', async (_name, iconSize) => {
+    const fitted = { text: 'Hi', iconExpandMode: LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT };
+    const renderer = await renderWithIcon(fitted, { ...RECT, w: 512.5, h: 40 }, iconSize);
+    expect(findControlQuadMeshes(renderer.scene)).toEqual([]);
+    expect(inkedGlyphCount(onlyBundledRun(renderer.scene))).toBe(0);
     await renderer.unmount();
   });
 

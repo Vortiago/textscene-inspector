@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../../nodes/2d/ui/control/types';
-import { resolveControlLayout } from './controlAnchors';
+import { appliedPreset, resolveControlLayout } from './controlAnchors';
 import { controlProps } from '../../nodes/2d/ui/control/testing/controlProps';
 
 const BEGIN = 0;
@@ -573,6 +573,28 @@ describe('resolveControlLayout — file-order simulation (ADR-0035, Option B)', 
     expect(result.growVertical).toBe(1);
   });
 
+  // `control.cpp:927`
+  it.each<[string, Partial<ControlProperties>, number[]]>([
+    ['nothing is authored before it', {}, [0, 0, 0, 0]],
+    ['an offset before it has the value it had', { offsetLeft: 0 }, [0, 0, 0, 0]],
+    ['a grow direction before it has the value it had', { growVertical: 1 }, [0, 0, 0, 0]],
+    ['an offset before it changes', { offsetRight: 20 }, [0, 0, 30, 12]],
+    ['a grow direction before it changes', { growHorizontal: 0 }, [0, 0, 30, 12]],
+  ])('layout_mode = 0 keeps the size the node has where %s', (_name, before, offsets) => {
+    const keys = {
+      offsetLeft: 'offset_left',
+      offsetRight: 'offset_right',
+      growHorizontal: 'grow_horizontal',
+      growVertical: 'grow_vertical',
+    };
+    const orderedKeys = [...Object.keys(before).map((key) => keys[key as keyof typeof keys]), 'layout_mode'];
+    const result = resolveControlLayout(props({ ...before, layoutMode: 0 }), orderedKeys, () => ({
+      x: 30,
+      y: 12,
+    }));
+    expect(result.offsets).toEqual(offsets);
+  });
+
   it('an explicitly authored layout_mode = 0 does NOT wipe values authored after it', () => {
     const p = props({ layoutMode: 0, offsetLeft: 40 });
     const orderedKeys = ['layout_mode', 'offset_left'];
@@ -595,6 +617,27 @@ describe('resolveControlLayout — file-order simulation (ADR-0035, Option B)', 
     const result = resolveControlLayout(p, orderedKeys, () => ({ x: 0, y: 0 }));
     expect(result.offsets[0]).toBe(5);
     expect(Number.isNaN(result.anchors[0])).toBe(false);
+  });
+});
+
+describe('appliedPreset', () => {
+  it('is the preset under each layout mode that applies one', () => {
+    expect(GATED_IN.map((layoutMode) => appliedPreset(props({ anchorsPreset: 0, layoutMode })))).toEqual([
+      0, 0,
+    ]);
+    expect(appliedPreset(props({ anchorsPreset: 15, layoutMode: 1 }))).toBe(15);
+  });
+
+  it('is undefined under each layout mode that applies none', () => {
+    for (const layoutMode of [undefined, 0, 2]) {
+      expect(appliedPreset(props({ anchorsPreset: 15, layoutMode }))).toBeUndefined();
+    }
+  });
+
+  it('is undefined for no preset, the custom one and one out of the table', () => {
+    for (const anchorsPreset of [undefined, -1, 16]) {
+      expect(appliedPreset(props({ anchorsPreset, layoutMode: 1 }))).toBeUndefined();
+    }
   });
 });
 

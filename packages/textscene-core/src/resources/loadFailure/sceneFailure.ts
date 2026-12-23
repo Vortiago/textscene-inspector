@@ -1,8 +1,8 @@
 import type { SceneFailure, SceneFile } from '../../scene/sceneFiles.js';
 import { resourceFilePath } from '../subResourcePath.js';
 import type { FailingFileRead, ParseStop } from './fileReads.js';
-import type { IncompleteHeading, MisplacedHeading, UnparsedHeading } from '../../parser/headingOrder.js';
-import { headerRefusalMessage } from '../../parser/headingOrder.js';
+import type { IncompleteHeading, UnparsedHeading } from '../../parser/headingOrder.js';
+import { headerRefusalMessage, misplacedMessage } from '../../parser/headingOrder.js';
 import { ERROR_NAMES } from '../../godot/variant/parseError.js';
 
 /** The root scene, its reads that fail the whole scene in file order, and the read that stops its parse. */
@@ -57,7 +57,7 @@ function godotStopLine(scenePath: string, stop: ParseStop): string {
   const at = `${scenePath}:${stop.line}`;
   if ('headerReason' in stop)
     return `${at} - Parse Error: ${headerRefusalMessage(stop.type, stop.headerReason)}.`;
-  if ('reason' in stop) return `${at} - Parse Error: ${misplacedError(stop)}.`;
+  if ('reason' in stop) return `${at} - Parse Error: ${misplacedMessage(stop)}.`;
   if ('readBy' in stop) return unparsedLine(at, stop);
   if ('missing' in stop) return incompleteLine(scenePath, at, stop);
   const { read, place, isOpeningTag } = stop;
@@ -94,12 +94,4 @@ function incompleteLine(scenePath: string, at: string, { type, missing }: Incomp
   if (type === 'editable') return `${at} - Parse Error: Missing '${missing}' field from editable tag.`;
   if (type === 'gd_resource') return `${at} - Parse Error: Missing '${missing}' field in 'gd_resource' tag.`;
   return `${at} - Parse Error: Missing '${missing}' in external resource tag.`;
-}
-
-/** The loader's error for a heading it refuses (resource_format_text.cpp:415, :724, :840, :871, :903). */
-function misplacedError({ type, reason }: MisplacedHeading): string {
-  if (reason === 'extra tag') return 'Extra tag found when parsing main resource file';
-  if (reason === 'resource in scene') return "Unexpected 'resource' tag in a scene file";
-  if (reason === 'node in resource') return "Unexpected 'node' tag in a resource file";
-  return `Unknown tag '${type}' in file`;
 }

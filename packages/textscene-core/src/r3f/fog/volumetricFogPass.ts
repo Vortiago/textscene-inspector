@@ -320,9 +320,7 @@ export class VolumetricFogPass {
   }
 
   /**
-   * Readies the volume and the composite's uniforms for a render of `scene` through `camera`, into
-   * the renderer's current target and viewport. Answers whether the volume is still settling, when
-   * the next frame redraws it. A grid with an empty side leaves the composite without a volume.
+   * Readies the volume for a render into the current target, and answers the frames that still redraw it.
    * @perFrame
    */
   prepare(
@@ -330,11 +328,11 @@ export class VolumetricFogPass {
     scene: THREE.Scene,
     camera: THREE.Camera,
     inputs: VolumetricFogInputs
-  ): boolean {
+  ): number {
     renderer.getCurrentViewport(this.viewport);
-    if (this.viewport.z < 1 || this.viewport.w < 1) return false;
+    if (this.viewport.z < 1 || this.viewport.w < 1) return 0;
     const grid = volumetricFogGrid({ width: this.viewport.z, height: this.viewport.w }, inputs.project);
-    if (grid.width < 1 || grid.height < 1) return false;
+    if (grid.width < 1 || grid.height < 1) return 0;
     const state = this.viewOf(scene, camera);
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
@@ -360,7 +358,7 @@ export class VolumetricFogPass {
     this.copied = state;
     this.writeLookup(inputs);
     // A paused clock holds TIME, so only a moving one asks for the next frame.
-    return state.isSettling || hasTimeMovedNow;
+    return Math.max(state.jittersToConverge, Number(hasTimeMovedNow));
   }
 
   /** @perFrame */

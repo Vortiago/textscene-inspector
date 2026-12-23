@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { visualLayersOf } from '../../../../r3f/visualLayers';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -63,6 +64,12 @@ const GRADIENT_RESOURCES: TscnInternalResource[] = [
   { id: 'Gradient_1', type: 'Gradient', data: { colors: 'PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)' } },
   { id: 'GradientTexture2D_1', type: 'GradientTexture2D', data: { gradient: 'SubResource("Gradient_1")' } },
 ];
+
+/** Renders `scene` in the commit that mounts it, before React runs any passive cleanup. */
+function DrawsInCommit({ scene }: { scene: THREE.Scene }) {
+  useLayoutEffect(() => fireSceneRenderFrom(scene, 12), [scene]);
+  return null;
+}
 
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
@@ -191,20 +198,12 @@ describe('<AreaLight3D>', () => {
     expect(areaShadowOf(renderer).bias).toBe(0.1);
   });
 
-  it('declares its shadow to the fitter, a penumbra of its size times the blur alone', async () => {
+  it('declares its shadow to the fitter, with its blur and its normal bias', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <AreaLight3D node={makeNode({ shadow_enabled: true, shadow_blur: 1.5, shadow_normal_bias: 2 })} />
     );
     const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, softShadowRadius: -0.75 });
-  });
-
-  it('filters a light without a size at the blur times the quality radius (edge case)', async () => {
-    const renderer = await ReactThreeTestRenderer.create(
-      <AreaLight3D node={makeNode({ shadow_enabled: true, light_size: 0 })} />
-    );
-    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)?.softShadowRadius).toBe(2);
+    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, blur: 1.5 });
   });
 
   it('carries area_range, area_attenuation and light_specular to the shader', async () => {
@@ -248,6 +247,23 @@ describe('<AreaLight3D>', () => {
     // smoothstep(0, 1, 1 - (12 - 10) / 4) is 0.5, and the shadow is past 6 + 4.
     expect(light.intensity).toBeCloseTo(0.5 * LIGHT_INTENSITY_SCALE, 6);
     expect(areaShadowOf(renderer).opacity).toBe(0);
+  });
+
+  it('unmounts while its distance fade is on, after its shadow is detached (error case)', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <AreaLight3D node={makeNode({ distance_fade_enabled: true })} />
+    );
+
+    await expect(renderer.unmount()).resolves.toBeUndefined();
+  });
+
+  it('stops its distance fade before a frame can draw without its shadow (edge case)', async () => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <AreaLight3D node={makeNode({ distance_fade_enabled: true })} />
+    );
+    const scene = renderer.scene.instance as THREE.Scene;
+
+    await expect(renderer.update(<DrawsInCommit scene={scene} />)).resolves.toBeUndefined();
   });
 
   it('puts its area_texture in the area light atlas', async () => {

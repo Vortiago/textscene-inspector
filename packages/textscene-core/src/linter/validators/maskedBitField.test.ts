@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { hintedBitField, maskedBitField } from './maskedBitField.js';
-import { expectWarning } from '../testing/validatorCheck.js';
+import { expectError, expectWarning } from '../testing/validatorCheck.js';
 
 // BREAK_TRIM_INDENT | BREAK_TRIM_START_EDGE_SPACES | BREAK_TRIM_END_EDGE_SPACES
 // (servers/text/text_server.h:120).
@@ -87,10 +87,12 @@ describe('maskedBitField', () => {
       expect(error?.message).toContain('Godot stores 224');
     });
 
-    it('rejects a value past 32 bits without wrapping into a false pass', () => {
-      // 2^32 + 32 has bits inside the mask; an int32 `& ~mask` would read 32
-      // and pass it.
-      expect(run('4294967328')?.code).toBe('INVALID_AUTOWRAP_TRIM_FLAGS_VALUE');
+    it('rejects a value past 32 bits, though the bits the enum keeps lie inside the mask', () => {
+      // variant.h:501
+      expectError(
+        maskOnly('autowrap_trim_flags', String(2 ** 32 + 32), 7),
+        'cannot be stored in an integer slot'
+      );
     });
 
     it.each(['', ' ', 'abc', '0x20'])('rejects %o as a format error', (value) => {
@@ -175,10 +177,16 @@ describe('hintedBitField', () => {
     expect(run('two')).toBeAtTier('error');
   });
 
-  it('keeps a value past 32 bits, because the field is int64', () => {
-    // `BitField<T>` is int64 and this setter bare-assigns, so 2^32 + 1 is
-    // stored intact and only the hint warns.
-    expect(run('4294967297')).toBeAtTier('warning');
+  // variant.h:501
+  it.each(['4294967297', '4294967296', '4294967297.0'])(
+    'errors on %s, whose bits past 32 the enum drops',
+    (value) => {
+      expectError(run(value), 'cannot be stored in an integer slot');
+    }
+  );
+
+  it('warns on a FLOAT that names every bit, which the enum keeps', () => {
+    expect(run('4294967295.0')).toBeAtTier('warning');
   });
 
   it('carries the hinted grounding, so boundGrounding counts it as audited', () => {
@@ -186,26 +194,20 @@ describe('hintedBitField', () => {
   });
 });
 
-describe('a mask that keeps a bit past 32', () => {
-  // `BitField<T>` is int64 and the engine states such bits:
-  // `RenderingServer::ArrayFormat` sets one at 35 and asserts its own 64-bit
-  // width (servers/rendering/rendering_server.h:351, :357).
-  const wide = maskedBitField('flags', 2 ** 32 + 192, {
-    enforced: 'label.cpp:63',
-    labels: { 64: 'START_EDGE', 128: 'END_EDGE' },
-    hintedBits: 192,
+describe('a flags slot whose setter takes an int', () => {
+  const dropMode = hintedBitField('drop_mode_flags', {
+    hinted: 'tree.cpp:6816',
+    labels: { 1: 'DROP_MODE_ON_ITEM', 2: 'DROP_MODE_INBETWEEN' },
+    width: 'int32',
   });
 
-  it('warns on a kept bit past 32 that the hint does not offer', () => {
-    // An int32 `&` reads 2^32 as 0, so the hint arm must refuse a value wider
-    // than the bits it offers.
-    const diagnostic = wide('flags', String(2 ** 32), 5);
-    expect(diagnostic).toBeAtTier('warning');
-    expect(diagnostic?.code).toBe('INVALID_FLAGS_VALUE');
+  it('errors on a FLOAT past int32, which the conversion does not carry', () => {
+    // Godot 4.6.3 stores -2147483648.
+    expectError(dropMode('drop_mode_flags', '4294967295.0', 1), 'cannot be stored in an integer slot');
   });
 
-  it('stays silent on a value inside the bits the hint offers', () => {
-    expect(wide('flags', '192', 5)).toBeNull();
+  it('declares the width it reads', () => {
+    expect(dropMode.intSlot?.width).toBe('int32');
   });
 });
 

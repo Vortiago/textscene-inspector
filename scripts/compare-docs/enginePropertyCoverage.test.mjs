@@ -29,8 +29,7 @@ function coveredClasses(nodeRegistry, declaringTypes, baseChainOf) {
   return covered;
 }
 
-// Loading the built barrel exceeds vitest's 5s default under a full run.
-describe('engine property coverage', { timeout: 60_000 }, () => {
+describe('engine property coverage', () => {
   const engine = JSON.parse(readFileSync(PROPS_OUT, 'utf8'));
 
   // Not `existsSync(dist)`, which skips on no build and passes a stale one. In

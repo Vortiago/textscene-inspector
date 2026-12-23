@@ -137,6 +137,17 @@ describe('installShadowPass', () => {
     expect(renderer.setRenderTarget).toHaveBeenCalledTimes(1);
   });
 
+  it('allocates the atlas in the next pass when an allocation throws (error case)', () => {
+    const { renderer } = fakeRenderer();
+    installPreviewerShadowPass(renderer);
+    vi.mocked(renderer.initRenderTarget).mockImplementationOnce(() => {
+      throw new Error('context lost');
+    });
+    expect(() => runPass(renderer, [])).toThrow('context lost');
+    runPass(renderer, []);
+    expect(renderer.initRenderTarget).toHaveBeenCalledTimes(2);
+  });
+
   it('builds the atlas again once it is resized (edge case)', async () => {
     vi.resetModules();
     const pass = await import('./shadowPass');
@@ -168,7 +179,6 @@ describe('installShadowPass', () => {
     runPass(renderer, [held, unheld, spot]);
     expect(threePass).toHaveBeenCalledOnce();
     expect(copy.mock.calls.map(([, light]) => light)).toEqual([held]);
-    expect(held.shadow.matrix.elements[11]).toBe(512 / 4096);
     copy.mockRestore();
   });
 

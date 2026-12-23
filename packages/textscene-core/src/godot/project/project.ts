@@ -10,6 +10,9 @@ export const PROJECT_FILE_NAME = 'project.godot';
 /** {@link PROJECT_FILE_NAME} as the `res://` path a provider loads. */
 export const PROJECT_FILE_PATH = `res://${PROJECT_FILE_NAME}`;
 
+/** `ProjectSettings::CONFIG_VERSION` (`project_settings.h:160`). */
+export const PROJECT_CONFIG_VERSION = 5;
+
 /**
  * The `res://` path of the project's data directory: `.godot`, or `godot` when
  * `application/config/use_hidden_project_data_directory` is false (`project_settings.cpp:60-61`, `:879-880`). The

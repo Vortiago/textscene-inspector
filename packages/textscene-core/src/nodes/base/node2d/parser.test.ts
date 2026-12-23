@@ -73,6 +73,11 @@ describe('parseNode2D', () => {
     expect(set.texture_repeat).toBe(2);
   });
 
+  it('keeps the default z_index for a value set_z_index refuses (canvas_item.cpp:668-669)', () => {
+    const zIndexOf = (z_index: string) => parseNode2D(heading('Node2D', { name: 'N' }), { z_index }).z_index;
+    expect(['-4097', '-4096', '4096', '4097'].map(zIndexOf)).toEqual([0, -4096, 4096, 0]);
+  });
+
   it('parses clip_children, which defaults to DISABLED and keeps the default past CLIP_CHILDREN_MAX', () => {
     // `set_clip_children_mode` fails on a value at or past `CLIP_CHILDREN_MAX` (`canvas_item.cpp:1733`).
     const clip = (value?: string) =>

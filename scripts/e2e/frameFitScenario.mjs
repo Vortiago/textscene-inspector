@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { FRAME_ON_OPEN_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { awaitInputShown, expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
@@ -30,7 +30,7 @@ async function runOrthographicFocus(browser, baseUrl) {
     viewport: TALL_VIEWPORT,
     initScripts: [[setStorage, ['tsi.dockWidth', String(WIDEST_DOCK_PX)]]],
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, FRAMED);
   const box = await canvas.boundingBox();
@@ -50,7 +50,7 @@ async function openedSpan(browser, baseUrl, isFramedOnOpen) {
     label: `frame fit open ${isFramedOnOpen ? 'framed' : 'unframed'}`,
     initScripts: [[setStorage, [FRAME_ON_OPEN_STORAGE_KEY, String(isFramedOnOpen)]]],
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await page.waitForTimeout(FRAME_ON_OPEN_SETTLE_MS);
   const { width } = await canvas.boundingBox();
   const span = redSpan(await shootStill(page, canvas), width);
