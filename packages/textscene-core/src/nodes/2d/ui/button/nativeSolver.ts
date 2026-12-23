@@ -17,6 +17,7 @@ import type {
 import {
   defineRectShare,
   defineShare,
+  defineWidthShare,
   type RectShare,
   type ShareNode,
 } from '../../../../r3f/controls/native/solveHandoff';
@@ -36,7 +37,8 @@ import {
   layoutButtonContent,
   pickButtonStyleBox,
   resolveToggleDrawState,
-  shapeWrappedButtonLabel,
+  shapeButtonLabel,
+  wrapButtonLabel,
   withReservedElementSize,
   wrappedLabelWidthPx,
   type ButtonContentFacts,
@@ -206,28 +208,6 @@ function buttonStyle(n: ShareNode): ButtonStyle {
   return { state, box, margin };
 }
 
-/**
- * A Button's label shaped at `boxWidthPx`, 0 for no wrap. `null` for empty text, which neither the
- * solver nor the painter draws. Only the shares below call it, so one shaping serves both.
- */
-function buttonLabelShape(n: ShareNode, buttonClass: ButtonClass, boxWidthPx = 0): TextLayoutResult | null {
-  const props = n.node.properties as ButtonProperties;
-  const { text } = buttonShown(buttonClass, props);
-  // Resolved for empty text too: an unresolvable font then warns whatever the button shows.
-  const fontMetrics = resolveNodeFontMetrics(n, BUTTON_THEME_FONT_KEY);
-  if (text.length === 0) return null;
-  const state = resolveToggleDrawState(props.disabled, props.buttonPressed);
-  const { fontSizePx } = buttonTextTheme(n, props, state);
-  // Not `ctx.measureText`: its `Vector2` drops the layout the painter needs, and its readiness
-  // gate belongs to the solver. The painter shapes unconditionally.
-  return shapeWrappedButtonLabel(text, props, {
-    fontSizePx,
-    fontMetrics,
-    bidi: controlBidiOptions(props, n),
-    boxWidthPx,
-  });
-}
-
 /** `h_separation` of `n` (`button.cpp:394`). */
 export function buttonHSeparation(n: Pick<SolveNode, 'constants'>): number {
   return requiredThemeItem(n.constants, 'h_separation');
@@ -292,24 +272,25 @@ function perButtonClass<T>(define: (buttonClass: ButtonClass) => T): (buttonClas
   };
 }
 
-/** A Button's label shaped with no wrap: the first solve pass, and the label of a Button that does not wrap. */
-const buttonUnwrappedLabelOf = perButtonClass((buttonClass) =>
-  defineShare((n) => buttonLabelShape(n, buttonClass))
+/** A Button's label shaped at no width, or null for empty text, which nothing draws. */
+const buttonParagraphsOf = perButtonClass((buttonClass) =>
+  defineShare((n) => {
+    const props = n.node.properties as ButtonProperties;
+    const { text } = buttonShown(buttonClass, props);
+    // Resolved for empty text too: an unresolvable font then warns whatever the button shows.
+    const fontMetrics = resolveNodeFontMetrics(n, BUTTON_THEME_FONT_KEY);
+    if (text.length === 0) return null;
+    const state = resolveToggleDrawState(props.disabled, props.buttonPressed);
+    const { fontSizePx } = buttonTextTheme(n, props, state);
+    return shapeButtonLabel(text, { fontSizePx, fontMetrics, bidi: controlBidiOptions(props, n) });
+  })
 );
 
-/**
- * A Button's label wrapped at the last wrap width asked for. The width alone is the key: a wrapping
- * Button whose height follows its minimum is laid out at two heights and one width.
- */
-const buttonWrappedLabelsOf = perButtonClass((buttonClass) =>
-  defineShare((n) => {
-    let last: { wrapWidthPx: number; label: TextLayoutResult | null } | null = null;
-    return (wrapWidthPx: number) => {
-      if (last?.wrapWidthPx !== wrapWidthPx) {
-        last = { wrapWidthPx, label: buttonLabelShape(n, buttonClass, wrapWidthPx) };
-      }
-      return last.label;
-    };
+/** A Button's label at a wrap width. The first solve pass and a Button that does not wrap give none. */
+const buttonLabelOf = perButtonClass((buttonClass) =>
+  defineWidthShare((n, wrapWidthPx = 0, theme): TextLayoutResult | null => {
+    const label = buttonParagraphsOf(buttonClass)(n, theme);
+    return label && wrapButtonLabel(label, n.node.properties as ButtonProperties, wrapWidthPx);
   })
 );
 
@@ -323,12 +304,10 @@ export const buttonLayoutOf = perButtonClass((buttonClass): RectShare<ButtonLayo
     const props = n.node.properties as ButtonProperties;
     const facts = buttonContentFacts(n, theme, buttonClass, size);
     const isWrapped = isButtonAutowrapped(props);
+    const labelAt = (wrapWidthPx: number | undefined) => buttonLabelOf(buttonClass)(n, wrapWidthPx, theme);
     // A wrapping label reads the unwrapped one only for an expanded icon's height.
-    const unwrapped =
-      !isWrapped || props.expandIcon === true ? buttonUnwrappedLabelOf(buttonClass)(n, theme) : null;
-    const label = isWrapped
-      ? buttonWrappedLabelsOf(buttonClass)(n, theme)(wrappedLabelWidthPx(facts, unwrapped))
-      : unwrapped;
+    const unwrapped = !isWrapped || props.expandIcon === true ? labelAt(undefined) : null;
+    const label = isWrapped ? labelAt(wrappedLabelWidthPx(facts, unwrapped)) : unwrapped;
     const { state, box } = buttonStyle(n);
     return {
       facts,
@@ -380,7 +359,7 @@ function buttonMinimumInputs(
   }
   return {
     facts: buttonContentFacts(n, ctx.theme, buttonClass, VECTOR2_ZERO),
-    label: ctx.measureText ? buttonUnwrappedLabelOf(buttonClass)(n, ctx.theme) : null,
+    label: ctx.measureText ? buttonLabelOf(buttonClass)(n, undefined, ctx.theme) : null,
   };
 }
 

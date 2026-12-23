@@ -10,7 +10,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import type { MinimumSizeFn, SolveContext } from '../../../../r3f/controls/native/solverRegistry';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { defineShare, defineWidthShare, type WidthShare } from '../../../../r3f/controls/native/solveHandoff';
+import type { ShareNode, SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   getFontTabStopsPx,
@@ -24,9 +25,11 @@ import {
 } from '../../../../r3f/controls/native/text/textBidiOptions';
 import {
   clampAutowrapMode,
-  shapeText,
+  shapeParagraphs,
   shapedTextSizeWidthPx,
+  wrapParagraphs,
   type GlyphPlacement,
+  type ShapedParagraphs,
   type TextLayoutResult,
   type TextLineLayout,
 } from '../../../../r3f/controls/native/text/textLayout';
@@ -54,7 +57,7 @@ import {
 export const TEXT_EDIT_THEME_FONT_KEY = 'font';
 
 /** `line_spacing`, the gap each row adds under its text (`text_edit.cpp:4104`). */
-export function textEditLineSpacingPx(n: SolveNode): number {
+export function textEditLineSpacingPx(n: ShareNode): number {
   return requiredThemeItem(n.constants, 'line_spacing');
 }
 
@@ -113,7 +116,7 @@ const TEXT_EDIT_THEME_KEYS: Record<TextEditTextState, TextThemeKeys> = {
 
 /** This node's theme font size and colour for `state`: its overrides, else the ancestor Theme chain, else the default theme table. CodeEdit shares it. */
 export function textEditTextTheme(
-  n: SolveNode,
+  n: ShareNode,
   props: TextEditProperties,
   state: TextEditTextState
 ): ResolvedTextTheme {
@@ -170,42 +173,89 @@ export function shapeTextEditLines(
   lines: readonly string[],
   options: TextEditShapeOptions
 ): TextEditLineLayout[] {
-  const {
-    fontSizePx,
-    fontMetrics,
-    wrapMode,
-    autowrapMode,
-    wrapWidthPx = 0,
-    tabStopsPx = [],
-    preserveControl = false,
-    indentWrappedLines = false,
-    bidi,
-    placeholder = false,
-  } = options;
+  return wrapTextEditLines(shapeTextEditParagraphs(lines, options), options);
+}
+
+type TextEditWrapOptionName = 'wrapMode' | 'autowrapMode' | 'wrapWidthPx' | 'indentWrappedLines';
+
+/** Shapes each of `lines` once, for `wrapTextEditLines` to wrap at each width. */
+function shapeTextEditParagraphs(
+  lines: readonly string[],
+  options: Omit<TextEditShapeOptions, TextEditWrapOptionName>
+): ShapedParagraphs[] {
+  const { fontSizePx, fontMetrics, tabStopsPx, preserveControl, bidi, placeholder } = options;
   const lineBidi = placeholder ? { ...bidi, bidiOverride: undefined } : bidi;
-  const mode =
+  return lines.map((line) =>
+    shapeParagraphs(line, { fontSizePx, fontMetrics, tabStopsPx, preserveControl, ...lineBidi })
+  );
+}
+
+function wrapTextEditLines(
+  paragraphs: readonly ShapedParagraphs[],
+  options: Pick<TextEditShapeOptions, TextEditWrapOptionName>
+): TextEditLineLayout[] {
+  const { wrapMode, wrapWidthPx = 0, indentWrappedLines } = options;
+  const autowrapMode =
     wrapMode === 1
-      ? clampAutowrapMode(autowrapMode, AutowrapMode.AUTOWRAP_WORD_SMART)
+      ? clampAutowrapMode(options.autowrapMode, AutowrapMode.AUTOWRAP_WORD_SMART)
       : AutowrapMode.AUTOWRAP_OFF;
   let row = 0;
-  return lines.map((line) => {
-    const layout = shapeText(line, {
-      fontSizePx,
-      boxWidthPx: mode === AutowrapMode.AUTOWRAP_OFF ? 0 : wrapWidthPx,
-      autowrapMode: mode,
+  return paragraphs.map((paragraph) => {
+    const layout = wrapParagraphs(paragraph, {
+      boxWidthPx: wrapWidthPx,
+      autowrapMode,
       // text_edit.cpp:8550-8564
       autowrapTrimFlags: 0,
       lineSpacingPx: 0,
-      fontMetrics,
-      tabStopsPx,
-      preserveControl,
       trimIndent: indentWrappedLines,
-      ...lineBidi,
     });
     const entry: TextEditLineLayout = { layout, startRow: row };
     row += layout.lines.length;
     return entry;
   });
+}
+
+/** The rows a TextEdit solves with. */
+interface TextEditSolvedRows {
+  lineLayouts: TextEditLineLayout[];
+  rowHeightPx: number;
+}
+
+/** Declares the rows of a class at each wrap width. Only CodeEdit takes its tab size from its scene. */
+export function defineTextEditRows(
+  tabSizeOf: (props: TextEditProperties) => number | undefined
+): WidthShare<TextEditSolvedRows> {
+  const shapedBuffer = defineShare((n) => {
+    const props = n.node.properties as TextEditProperties;
+    const { lines, isPlaceholder } = textEditDrawnLines(props.text, props.placeholderText);
+    const shape = textEditShape(n, tabSizeOf(props));
+    return { ...shape, paragraphs: shapeTextEditParagraphs(lines, { ...shape, placeholder: isPlaceholder }) };
+  });
+  return defineWidthShare((n, wrapWidthPx, theme) => {
+    const { wrapMode, autowrapMode, indentWrappedLines } = n.node.properties as TextEditProperties;
+    const { paragraphs, fontMetrics, fontSizePx } = shapedBuffer(n, theme);
+    const wrap = { wrapMode, autowrapMode, indentWrappedLines, wrapWidthPx };
+    const lineLayouts = wrapTextEditLines(paragraphs, wrap);
+    const rowHeightPx = textEditRowHeightPx(lineLayouts, fontMetrics, fontSizePx, textEditLineSpacingPx(n));
+    return { lineLayouts, rowHeightPx };
+  });
+}
+
+/** The font of a TextEdit, and what else shapes each line of its buffer. */
+export function textEditShape(
+  n: ShareNode,
+  tabSize: number | undefined
+): Omit<TextEditShapeOptions, TextEditWrapOptionName> {
+  const props = n.node.properties as TextEditProperties;
+  const { fontSizePx } = textEditTextTheme(n, props, resolveTextEditStyleState(props.editable));
+  const fontMetrics = resolveNodeFontMetrics(n, TEXT_EDIT_THEME_FONT_KEY);
+  return {
+    fontSizePx,
+    fontMetrics,
+    tabStopsPx: textEditTabStopsPx(tabSize, fontMetrics, fontSizePx),
+    preserveControl: props.drawControlChars,
+    bidi: controlBidiOptions(props, n),
+  };
 }
 
 /**
@@ -289,53 +339,35 @@ export function textEditTabStopsPx(
 export function textEditMinimumSizeWith(
   n: SolveNode,
   ctx: SolveContext,
-  props: TextEditProperties,
-  styleBox: StyleBoxFlatData,
-  gutterBandWidthOf: () => number,
-  tabSize?: number
+  rows: ReturnType<typeof defineTextEditRows>,
+  gutterBandWidthOf: () => number
 ): Vector2 {
-  const styleMin = contentMarginSize(styleBox);
-  const state = resolveTextEditStyleState(props.editable);
-  const { fontSizePx } = textEditTextTheme(n, props, state);
-  const fontMetrics = resolveNodeFontMetrics(n, TEXT_EDIT_THEME_FONT_KEY);
-  const lineSpacingPx = textEditLineSpacingPx(n);
-
+  const props = n.node.properties as TextEditProperties;
+  const styleMin = contentMarginSize(
+    requiredThemeItem(n.styleBoxes, resolveTextEditStyleState(props.editable))
+  );
   if (!props.fitContentWidth && !props.fitContentHeight) return styleMin;
   // Read only past the guard: a CodeEdit band shapes the whole buffer.
   const gutterBandWidthPx = gutterBandWidthOf();
+  const minimapWidthPx = props.minimapWidth ?? TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX;
 
   const rectWidthPx = measuredRect(n, ctx)?.w;
   const wrapWidthPx =
     rectWidthPx === undefined
-      ? 0
+      ? undefined
       : textEditWrapWidthPx(rectWidthPx, {
           styleMinWidthPx: styleMin.x,
           gutterBandWidthPx,
-          minimapWidthPx: props.minimapWidth ?? TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX,
+          minimapWidthPx,
           drawMinimap: props.minimapDraw,
           wrapOffsetPx: textEditWrapOffsetPx(n),
         });
-  const effectiveWrapMode = rectWidthPx === undefined ? 0 : props.wrapMode;
-
-  const { lines, isPlaceholder } = textEditDrawnLines(props.text, props.placeholderText);
-  const lineLayouts = shapeTextEditLines(lines, {
-    fontSizePx,
-    fontMetrics,
-    wrapMode: effectiveWrapMode,
-    autowrapMode: props.autowrapMode,
-    wrapWidthPx,
-    tabStopsPx: textEditTabStopsPx(tabSize, fontMetrics, fontSizePx),
-    preserveControl: props.drawControlChars,
-    indentWrappedLines: props.indentWrappedLines,
-    bidi: controlBidiOptions(props, n),
-    placeholder: isPlaceholder,
-  });
-  const rowHeightPx = textEditRowHeightPx(lineLayouts, fontMetrics, fontSizePx, lineSpacingPx);
+  const { lineLayouts, rowHeightPx } = rows(n, wrapWidthPx, ctx.theme);
   const content = textEditContentSize(
     lineLayouts,
     rowHeightPx,
     gutterBandWidthPx,
-    props.minimapWidth ?? TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX,
+    minimapWidthPx,
     props.minimapDraw
   );
 
@@ -345,12 +377,11 @@ export function textEditMinimumSizeWith(
   };
 }
 
-export const textEditMinimumSize: MinimumSizeFn = (n, ctx) => {
-  const props = n.node.properties as TextEditProperties;
-  const state = resolveTextEditStyleState(props.editable);
-  const styleBox = requiredThemeItem(n.styleBoxes, state);
-  return textEditMinimumSizeWith(n, ctx, props, styleBox, () => 0);
-};
+/** A plain TextEdit reads its tab size from no `.tscn` property. */
+const textEditRows = defineTextEditRows(() => undefined);
+
+export const textEditMinimumSize: MinimumSizeFn = (n, ctx) =>
+  textEditMinimumSizeWith(n, ctx, textEditRows, () => 0);
 
 interface TextEditDrawLayout {
   /** `Math.ceil(style->get_margin(SIDE_LEFT))` (`text_edit.cpp:938`), plus any gutter width/padding this caller passes in. */

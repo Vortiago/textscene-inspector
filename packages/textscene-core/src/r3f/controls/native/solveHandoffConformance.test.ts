@@ -39,7 +39,7 @@ const SOURCE_ROOT = join(import.meta.dirname, '../../..');
 const HANDOFF_FILES = ['nativeSolver.ts', 'internalControls.ts', 'Component.tsx'];
 
 /** A share's own module, under any name: it declares a share. */
-const DECLARES_SHARE = /\bdefine(?:Rect)?Share\s*(?:<[^>]*>)?\s*\(/;
+const DECLARES_SHARE = /\bdefine(?:Rect|Width)?Share\s*(?:<[^>]*>)?\s*\(/;
 
 /** Read once: the tree cannot change mid-run, and each scan reads all of it. */
 const HANDOFF_SOURCES: SourceFile[] = walkSources([UI_ROOT], isProductionSource).filter(
@@ -64,7 +64,7 @@ function codeLines(source: string): (string | null)[] {
  */
 function shareCallbacks(source: string): { line: number; body: string }[] {
   const found: { line: number; body: string }[] = [];
-  const opener = /\bdefine(?:Rect)?Share\s*(?:<[^>]*>)?\s*\(/g;
+  const opener = /\bdefine(?:Rect|Width)?Share\s*(?:<[^>]*>)?\s*\(/g;
   let match: RegExpExecArray | null;
   while ((match = opener.exec(source)) !== null) {
     const start = match.index + match[0].length;

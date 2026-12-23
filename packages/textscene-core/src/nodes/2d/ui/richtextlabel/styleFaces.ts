@@ -4,7 +4,7 @@
  * where no theme defines it, the key ends at a `FontVariation` over the default font that
  * `scene/theme/default_theme.cpp:1366-1403` builds.
  */
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { ShareNode } from '../../../../r3f/controls/native/solveTree';
 import {
   withVariation,
   type FontMetrics,
@@ -54,7 +54,7 @@ function defaultStyleFace(defaultFace: FontMetrics, variation: GlyphVariation): 
 }
 
 /** A style no run uses keeps the normal face, so its font never loads. A painter reads these each render. */
-export function resolveRichTextFaces(n: SolveNode, inUse: RichTextStylesInUse): RichTextFaces {
+export function resolveRichTextFaces(n: ShareNode, inUse: RichTextStylesInUse): RichTextFaces {
   const normal = resolveNodeFontMetrics(n, RICH_TEXT_LABEL_NORMAL_FONT_KEY);
   const styled = (
     isUsed: boolean,

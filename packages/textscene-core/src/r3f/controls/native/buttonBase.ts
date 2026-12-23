@@ -22,8 +22,10 @@ import { paragraphLineShiftPx } from './text/paragraphLineShift';
 import {
   clampAutowrapMode,
   infersRtl,
-  shapeText,
+  shapeParagraphs,
   shapedTextSizeWidthPx,
+  wrapParagraphs,
+  type ShapedParagraphs,
   type TextLayoutResult,
   type TextLineLayout,
 } from './text/textLayout';
@@ -40,7 +42,6 @@ import { round, type Rgba } from '../../../godot/math/math';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
 import { vector2Max, type Vector2 } from '../../../godot/math/vector';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
-import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 import { BUTTON_MEASURED_BOX_NAMES } from '../../../godot/scene/button.js';
 import { LineBreakFlag } from '../../../godot/text/textServerEnums.js';
 
@@ -118,40 +119,15 @@ interface ButtonLabelShapeOptions {
   fontMetrics: FontMetrics;
   /** The paragraph's direction, language and override ranges (`button.cpp:564-569`). Undefined shapes at AUTO in the root locale. */
   bidi?: TextBidiOptions;
-  /**
-   * The width `Button::_notification` shapes at (`button.cpp:428-432`),
-   * `Math::ceil(MAX(1.0f, drawable_size_remained.width))`. A caller that does not wrap omits it and the
-   * two below.
-   */
-  boxWidthPx?: number;
-  autowrapMode?: EnumValue<typeof AutowrapMode>;
-  /** `autowrap_flags_trim`, ORed onto the break flags at `:560`. Undefined trims both edge spaces, Label's default: `shapeWrappedButtonLabel` passes Button's own. */
-  autowrapTrimFlags?: number;
 }
 
-/** Shapes a Button-family label, the one measure its painters and solvers share. */
-function shapeButtonLabel(text: string, options: ButtonLabelShapeOptions): TextLayoutResult {
-  const {
-    fontSizePx,
-    fontMetrics,
-    bidi,
-    boxWidthPx = 0,
-    autowrapMode = AutowrapMode.AUTOWRAP_OFF,
-    autowrapTrimFlags,
-  } = options;
-  return shapeText(text, {
-    fontSizePx,
-    boxWidthPx,
-    autowrapMode,
-    // Not Label's 3: no Button-family control sets `line_spacing` on its `text_buf`
-    // (`button.cpp`, `check_box.cpp`, `option_button.cpp`).
-    lineSpacingPx: 0,
-    // `TextParagraph` shapes no end glyph, which would add a blank row after a glyph wider than the box.
-    hasEndGlyph: false,
-    fontMetrics,
-    autowrapTrimFlags,
-    ...bidi,
-  });
+/** @canonical Shape the label of a Button-family control once, for `wrapButtonLabel` to wrap at each width */
+export function shapeButtonLabel(
+  text: string,
+  { fontSizePx, fontMetrics, bidi }: ButtonLabelShapeOptions
+): ShapedParagraphs {
+  // `TextParagraph` shapes no end glyph, which would add a blank row after a glyph wider than the box.
+  return shapeParagraphs(text, { fontSizePx, fontMetrics, hasEndGlyph: false, ...bidi });
 }
 
 /** `Button::autowrap_flags_trim` default (`button.h:48`): end spaces only, where Label also trims start spaces. */
@@ -173,22 +149,18 @@ export function isButtonNodeAutowrapped(n: SolveNode): boolean {
   return isButtonAutowrapped(n.node.properties as ButtonWrapProperties);
 }
 
-/**
- * The one step that shapes a Button-family label for its `autowrap_mode`: Button, CheckBox, CheckButton,
- * MenuButton and OptionButton call it. `options.boxWidthPx` is the width the label wraps at
- * ({@link buttonTextBufWidthPx}); it is ignored at AUTOWRAP_OFF.
- */
-export function shapeWrappedButtonLabel(
-  text: string,
+/** @canonical Wrap the shaped label of a Button-family control at a width, 0 for no wrap */
+export function wrapButtonLabel(
+  label: ShapedParagraphs,
   props: ButtonWrapProperties,
-  options: Omit<ButtonLabelShapeOptions, 'autowrapMode' | 'autowrapTrimFlags'>
+  boxWidthPx: number
 ): TextLayoutResult {
-  const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
-  return shapeButtonLabel(text, {
-    ...options,
-    boxWidthPx: autowrapMode === AutowrapMode.AUTOWRAP_OFF ? 0 : options.boxWidthPx,
-    autowrapMode,
+  return wrapParagraphs(label, {
+    boxWidthPx,
+    autowrapMode: clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF),
     autowrapTrimFlags: props.autowrapTrimFlags ?? BUTTON_DEFAULT_TRIM_FLAGS,
+    // Not Label's 3: no Button-family control sets a `line_spacing` on its `text_buf`.
+    lineSpacingPx: 0,
   });
 }
 
@@ -647,25 +619,9 @@ export function buttonContentMinimumSize(
   label: TextLayoutResult | null,
   props: TextClipProperties & ButtonWrapProperties
 ): Vector2 {
-  return minimumSizeOfText(facts, labelMinimumTextSize(label, props), label?.fontHeightPx ?? 0);
-}
-
-/**
- * {@link buttonContentMinimumSize} for a text measured, not shaped: one OptionButton item, which shapes
- * a fresh one-line paragraph (`button.cpp:484-489`, from `option_button.cpp:451`).
- */
-export function measuredContentMinimumSize(
-  facts: ButtonContentFacts,
-  measured: Vector2,
-  props: TextClipProperties & ButtonWrapProperties
-): Vector2 {
-  return minimumSizeOfText(facts, { x: textMinimumWidthPx(measured.x, props), y: measured.y }, measured.y);
-}
-
-function minimumSizeOfText(facts: ButtonContentFacts, textSize: Vector2, lineHeightPx: number): Vector2 {
   return buttonContentSize({
-    textSize,
-    lineHeightPx,
+    textSize: labelMinimumTextSize(label, props),
+    lineHeightPx: label?.fontHeightPx ?? 0,
     hasText: facts.hasText,
     iconSize: buttonMinimumIconSize(facts.iconNaturalSize, facts.expandIcon, facts.iconMaxWidth),
     iconAlignment: facts.iconAlignment,

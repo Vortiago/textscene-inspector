@@ -2,6 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import type { Vector2 } from '../../../godot/math/vector';
 import { GrowDirection, LAYOUT_MODE_POSITION } from '../../../godot/scene/control';
 import { appliedPreset } from '../controlAnchors';
+import { withSharesOf } from './solveHandoff';
 import { controlProps, type SolveNode } from './solveTree';
 import { themeItemsOfType } from './themeItems';
 
@@ -27,16 +28,35 @@ export function isMeasuredOutOfTree(n: SolveNode): boolean {
   return p.layoutMode === LAYOUT_MODE_POSITION || appliedPreset(p) !== undefined;
 }
 
+/** Whether `n` and the project give each theme item of its type one value. */
+function hasProjectTheme(n: SolveNode): boolean {
+  const { themeTypeVariation, themeOverrideFontSizes } = controlProps(n);
+  if (themeTypeVariation !== undefined || themeOverrideFontSizes !== undefined) return false;
+  if (n.themeChain.length > 0 || Object.keys(n.fontOverrides).length > 0) return false;
+  const items = themeItemsOfType(n, n.node.type);
+  return THEME_ITEM_KINDS.every((kind) => hasSameItems(n[kind], items[kind]));
+}
+
+const THEME_ITEM_KINDS = ['styleBoxes', 'colors', 'constants', 'icons'] as const;
+
+function hasSameItems(a: Readonly<Record<string, unknown>>, b: Readonly<Record<string, unknown>>): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
+}
+
+const NO_THEMES: SolveNode['themeChain'] = [];
+
 /** @canonical A Control with the theme of the project, which it holds until `THEME_CHANGED` */
-export function withProjectTheme(n: SolveNode): SolveNode {
+export const withProjectTheme = perObject((n: SolveNode): SolveNode => {
+  if (hasProjectTheme(n)) return n;
   const properties = {
     ...n.node.properties,
     themeTypeVariation: undefined,
     themeOverrideFontSizes: undefined,
   };
-  const unthemed = { ...n, node: { ...n.node, properties }, themeChain: [], fontOverrides: {} };
+  const unthemed = { ...n, node: { ...n.node, properties }, themeChain: NO_THEMES, fontOverrides: {} };
   return { ...unthemed, ...themeItemsOfType(unthemed, n.node.type) };
-}
+});
 
 /** @canonical A Control as its layout properties measure it, before the properties of its type and its children */
 export function atFirstMeasure(n: SolveNode): SolveNode {
@@ -48,8 +68,9 @@ export function atFirstMeasure(n: SolveNode): SolveNode {
 /** `n` as a parent that enters the tree measures it: the parent enters before its children do. */
 export const outOfTree = perObject((n: SolveNode): SolveNode => {
   if (n.isOutOfTree) return n;
-  const waiting: SolveNode = { ...withProjectTheme(n), parentVisibleInTree: false, isOutOfTree: true };
+  const themed = withProjectTheme(n);
+  const waiting: SolveNode = { ...themed, parentVisibleInTree: false, isOutOfTree: true };
   // `control.cpp:1678`
   if (isMeasuredOutOfTree(n)) return atFirstMeasure(waiting);
-  return { ...waiting, children: n.children.map(outOfTree) };
+  return withSharesOf(themed, { ...waiting, children: n.children.map(outOfTree) });
 });

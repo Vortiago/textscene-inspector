@@ -7,9 +7,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   hasFiniteWidth,
   isForcedZeroWidth,
+  shapeParagraphs,
   shapeText,
   shapedTextSizeWidthPx,
   soloLineLayout,
+  wrapParagraphs,
 } from './textLayout';
 import { OPEN_SANS_METRICS } from './openSansMetrics';
 import { withVariation, type FontMetrics } from './fontMetrics';
@@ -698,6 +700,35 @@ describe('shapeText — TextLayoutResult.fontMetrics / baselineOffsetPx (the sha
     expect(layout.lines[0]!.glyphs[0]!.advance).toBeCloseTo(8, 10);
     // ceil(800 * 16/1000) = 13.
     expect(layout.baselineOffsetPx).toBe(13);
+  });
+});
+
+describe('shapeParagraphs and wrapParagraphs', () => {
+  const TEXT = 'some words that wrap\na\tsecond line';
+  const SHAPE = { fontSizePx: 16, paragraphSeparator: '\n', tabStopsPx: [40] };
+
+  it.each([0, 1, 60, 90, 400])(
+    'give the layout of shapeText from one shaping at a width of %d px',
+    (boxWidthPx) => {
+      const shaped = shapeParagraphs(TEXT, SHAPE);
+      wrapParagraphs(shaped, { boxWidthPx: 33, autowrapMode: 1, lineSpacingPx: 0 });
+      const wrap = { boxWidthPx, autowrapMode: 3 as const, lineSpacingPx: 3 };
+      expect(wrapParagraphs(shaped, wrap)).toEqual(shapeText(TEXT, { ...SHAPE, ...wrap }));
+    }
+  );
+
+  it('keep the text that uppercase changes', () => {
+    const shaped = shapeParagraphs('straße', { fontSizePx: 16, uppercase: true });
+    expect(wrapParagraphs(shaped, { boxWidthPx: 0, autowrapMode: 0, lineSpacingPx: 0 }).shapedText).toBe(
+      'STRASSE'
+    );
+  });
+
+  it('give an empty text one line', () => {
+    const shaped = shapeParagraphs('', { fontSizePx: 16 });
+    expect(wrapParagraphs(shaped, { boxWidthPx: 10, autowrapMode: 3, lineSpacingPx: 0 }).lines).toHaveLength(
+      1
+    );
   });
 });
 

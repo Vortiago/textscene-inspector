@@ -8,6 +8,7 @@ import type { SceneScope, TscnNode } from '../../../parser/types';
 import { perObject } from '@textscene/utils/perObject';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
+import { withSharesOf } from './solveHandoff';
 import type { styleBoxesOn } from './themeItems';
 import type { ProjectFonts } from '../../../resources/fonts/font/projectFonts';
 import type { SettledFonts } from './text/settledFonts';
@@ -206,8 +207,13 @@ export function isSceneChild(parent: SolveNode, child: SolveNode): boolean {
   return parentPathOf(child.path) === parent.path;
 }
 
-/** A `SolveNode` minus the sortable child list: what a share's callback sees (`solveHandoff.ts`). */
-export type ShareNode = Omit<SolveNode, 'children'>;
+/** What a share may read of a `SolveNode`: the fields that its copies in one solve do not change. */
+export type ShareNode = Omit<SolveNode, 'children' | 'parentVisibleInTree' | 'isOutOfTree'>;
+
+/** @canonical `n` with other children, and with the shares of `n` */
+export function withChildren(n: SolveNode, children: readonly SolveNode[]): SolveNode {
+  return withSharesOf(n, { ...n, children });
+}
 
 /**
  * `n` as a walk over `get_child(i)` sees it: `children` without promoted Controls.
@@ -219,7 +225,10 @@ export type ShareNode = Omit<SolveNode, 'children'>;
 // such as `internalControlsOf`'s, holds across calls.
 export const sortableView: (n: SolveNode) => SolveNode = perObject((n) =>
   n.children.some(isPromotedControl)
-    ? { ...n, children: n.children.filter((child) => !isPromotedControl(child)) }
+    ? withChildren(
+        n,
+        n.children.filter((child) => !isPromotedControl(child))
+      )
     : n
 );
 

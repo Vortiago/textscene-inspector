@@ -13,7 +13,9 @@ import {
   textEditWrapWidthPx,
   shapeTextEditLines,
   textEditMinimumSize,
+  defineTextEditRows,
   textEditMinimumSizeWith,
+  textEditShape,
   layoutTextEditDrawBand,
   textEditCurrentLineXPx,
   textEditRowOriginXPx,
@@ -217,6 +219,57 @@ describe('shapeTextEditLines', () => {
   });
 });
 
+describe('defineTextEditRows', () => {
+  const TEXT = 'some words that wrap\nand a second line';
+  const theme = nativeTheme(1);
+  const rowsAt = (widthPx: number | undefined, props: Partial<TextEditProperties> = {}) =>
+    defineTextEditRows(() => undefined)(node({ text: TEXT, wrapMode: 1, ...props }), widthPx, theme);
+  const rowCount = ({ lineLayouts }: ReturnType<typeof rowsAt>) =>
+    lineLayouts.reduce((count, { layout }) => count + layout.lines.length, 0);
+
+  it('gives each line of the buffer one row where no pass gave a width', () => {
+    expect(rowCount(rowsAt(undefined))).toBe(2);
+  });
+
+  it('wraps at the width, and gives each line its first row', () => {
+    const rows = rowsAt(80);
+    expect(rowCount(rows)).toBeGreaterThan(2);
+    expect(rows.lineLayouts[1]!.startRow).toBe(rows.lineLayouts[0]!.layout.lines.length);
+  });
+
+  it('wraps no buffer that has wrap_mode off', () => {
+    expect(rowCount(rowsAt(80, { wrapMode: 0 }))).toBe(2);
+  });
+
+  it('puts the tab stops at the tab size of the class', () => {
+    const widthAt = (tabSize: number) => {
+      const n = node({ text: 'a\tb' });
+      return defineTextEditRows(() => tabSize)(n, undefined, theme).lineLayouts[0]!.layout.widthPx;
+    };
+    expect(widthAt(8)).toBeGreaterThan(widthAt(4));
+  });
+});
+
+describe('textEditShape', () => {
+  const shape = (props: Partial<TextEditProperties> = {}, tabSize?: number) =>
+    textEditShape(node(props), tabSize);
+
+  it('takes the font size of the node over that of the theme', () => {
+    expect(shape().fontSizePx).toBe(16);
+    expect(shape({ themeOverrideFontSizes: { font_size: 30 } }).fontSizePx).toBe(30);
+  });
+
+  it('spaces the tab stops by the tab size', () => {
+    const [stopPx] = shape({}, 4).tabStopsPx!;
+    expect(shape({}, 8).tabStopsPx).toEqual([stopPx! * 2]);
+  });
+
+  it('keeps the control characters that draw_control_chars shows', () => {
+    expect(shape({ drawControlChars: true }).preserveControl).toBe(true);
+    expect(shape().preserveControl).toBeFalsy();
+  });
+});
+
 describe('textEditMinimumSize with fit_content (text_edit.cpp:8601-8614)', () => {
   const STYLE_MIN = TEXT_EDIT_BOXES.normal!.contentMargin;
   const STYLE_MIN_X = STYLE_MIN.left + STYLE_MIN.right;
@@ -250,9 +303,9 @@ describe('textEditMinimumSize with fit_content (text_edit.cpp:8601-8614)', () =>
       text: 'a',
       fitContentWidth: true,
     });
-    const box = TEXT_EDIT_BOXES.normal!;
-    const withoutGutter = textEditMinimumSizeWith(node(props), ctx(), props, box, () => 0).x;
-    expect(textEditMinimumSizeWith(node(props), ctx(), props, box, () => 5).x).toBe(withoutGutter + 5);
+    const rows = defineTextEditRows(() => undefined);
+    const withoutGutter = textEditMinimumSizeWith(node(props), ctx(), rows, () => 0).x;
+    expect(textEditMinimumSizeWith(node(props), ctx(), rows, () => 5).x).toBe(withoutGutter + 5);
   });
 
   it('adds minimap_width into the width only when draw_minimap is set', () => {

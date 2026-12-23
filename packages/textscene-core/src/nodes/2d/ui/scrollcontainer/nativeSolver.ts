@@ -14,7 +14,6 @@ import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   themedSlotRequests,
   type ContainerLayoutFn,
@@ -34,7 +33,7 @@ import {
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { ScrollContainerProperties } from './types';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { ScrollContainerScrollHintMode, ScrollMode } from '../../../../godot/scene/gui';
 import { clampRangeValue } from '../shared/range';
@@ -113,32 +112,46 @@ function takesRoom(barMode: number, isOverflowing: () => boolean): boolean {
   return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
 }
 
+/** The size along an axis whose bar can show. Its minimum leaves out the children, so it measures none. */
+function sizeBeforeSortPx(n: SolveNode, ctx: SolveContext, axis: 'x' | 'y'): number {
+  const rect = ctx.tentativeRect?.(n);
+  if (rect) return axis === 'x' ? rect.w : rect.h;
+  const extent = ctx.entered?.(n)?.extent();
+  if (!extent) return Infinity;
+  const custom = props(n).customMinimumSize ?? VECTOR2_ZERO;
+  return Math.max(extent[axis], marginSize(scrollContainerMargins(n))[axis], custom[axis]);
+}
+
+const marginSize = ({ left, top, right, bottom }: ScrollContainerMargins): Vector2 => ({
+  x: left + right,
+  y: top + bottom,
+});
+
 export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   // `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`)
   const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
-  const size = measuredRect(n, ctx);
 
   let x = 0;
   let y = 0;
 
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
-    if (takesRoom(vMode, () => size !== undefined && largest.y > size.h)) {
+    if (takesRoom(vMode, () => largest.y > sizeBeforeSortPx(n, ctx, 'y'))) {
       x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + scrollBarSeparation(n).x;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
-    if (takesRoom(hMode, () => size !== undefined && largest.x > size.w)) {
+    if (takesRoom(hMode, () => largest.x > sizeBeforeSortPx(n, ctx, 'x'))) {
       y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + scrollBarSeparation(n).y;
     }
   }
 
   // `min_size += margins.position + margins.size` (`scroll_container.cpp:74-75`) sits outside
   // both DISABLED branches, so it applies whatever the scroll modes say.
-  const margins = scrollContainerMargins(n);
-  return { x: x + margins.left + margins.right, y: y + margins.top + margins.bottom };
+  const margins = marginSize(scrollContainerMargins(n));
+  return { x: x + margins.x, y: y + margins.y };
 };
 
 /** Both hint nodes' states after `_update_scroll_hints` (`scroll_container.cpp:606-658`); `null` where `set_visible(false)` was called. */

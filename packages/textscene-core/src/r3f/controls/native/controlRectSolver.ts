@@ -12,7 +12,14 @@
 
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import type { LiveNode } from '../../../resources/liveNode';
-import { controlLayoutOrder, controlProps, isLaidOutChild, sortableView, type SolveNode } from './solveTree';
+import {
+  controlLayoutOrder,
+  controlProps,
+  isLaidOutChild,
+  sortableView,
+  withChildren,
+  type SolveNode,
+} from './solveTree';
 import type { NativeTheme } from './nativeTheme';
 import { tentativeRects, type TentativeRects } from './tentativeRects';
 import {
@@ -476,7 +483,7 @@ function enteringMinimumSizeIn({
     combinedMinimumSize: (child) => waiting.combinedMinimumSize(outOfTree(child)),
   };
   // `node.cpp:349`
-  return (n) => combinedMinimumSize({ ...n, children: n.children.map(outOfTree) }, entering);
+  return (n) => combinedMinimumSize(withChildren(n, n.children.map(outOfTree)), entering);
 }
 
 /** The size the anchors of `n` give, which takes the parent only where they stretch `n`. */

@@ -14,16 +14,17 @@ import {
   layoutButtonContent,
   pickButtonStyleBox,
   resolveToggleDrawState,
-  measuredContentMinimumSize,
   tintColor,
   trimButtonLabel,
   type ButtonContentInput,
+  shapeButtonLabel,
+  wrapButtonLabel,
 } from './buttonBase';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
 import { shapeText, type TextLayoutResult, type TextLineLayout } from './text/textLayout';
 import { visualChars } from './text/textLayout.testkit';
 import { OPEN_SANS_FONT_METRICS } from './text/openSansFontMetrics';
-import { AutowrapMode, OverrunBehavior } from '../../../godot/text/textServerEnums';
+import { AutowrapMode, LineBreakFlag, OverrunBehavior } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
 const {
@@ -693,6 +694,34 @@ function lineOf(text: string): TextLineLayout {
   return { text, glyphs, widthPx: glyphs.length * 10, paragraphIndex: 0, ascentPx: 15, descentPx: 5 };
 }
 
+describe('wrapButtonLabel: one shaping wrapped at each width', () => {
+  const label = shapeButtonLabel('Press this button', {
+    fontSizePx: 16,
+    fontMetrics: OPEN_SANS_FONT_METRICS,
+  });
+  const linesAt = (props: Parameters<typeof wrapButtonLabel>[1], widthPx: number) =>
+    wrapButtonLabel(label, props, widthPx).lines.length;
+
+  it('wraps at the width in each wrap mode', () => {
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 60)).toBe(3);
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 400)).toBe(1);
+  });
+
+  it('keeps one line at a width of 0, and without a wrap mode', () => {
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 0)).toBe(1);
+    expect(linesAt({}, 60)).toBe(1);
+  });
+
+  // `button.cpp:560`
+  it('trims the end spaces of a line alone, unless autowrap_trim_flags says more', () => {
+    const spaced = shapeButtonLabel('a\n  b', { fontSizePx: 16, fontMetrics: OPEN_SANS_FONT_METRICS });
+    const secondWidthPx = (autowrapTrimFlags?: number) =>
+      wrapButtonLabel(spaced, { autowrapTrimFlags }, 0).lines[1]!.widthPx;
+    const START_AND_END = LineBreakFlag.TRIM_START_EDGE_SPACES | LineBreakFlag.TRIM_END_EDGE_SPACES;
+    expect(secondWidthPx()).toBeGreaterThan(secondWidthPx(START_AND_END));
+  });
+});
+
 describe('buttonDrawnLabel: each line cut to the paragraph box as TextParagraph::draw cuts it', () => {
   const WIDE = lineOf('abcdefghij');
 
@@ -739,14 +768,14 @@ describe('buttonDrawnLabel: each line cut to the paragraph box as TextParagraph:
 });
 
 /** The label width of a text-only minimum size: no style margin, icon or separation adds to it. */
-const labelWidthKept = (props: Parameters<typeof measuredContentMinimumSize>[2]) =>
-  measuredContentMinimumSize(
+const labelWidthKept = (props: Parameters<typeof buttonContentMinimumSize>[2]) =>
+  buttonContentMinimumSize(
     { ...BASE_INPUT, styleMargin: { left: 0, top: 0, right: 0, bottom: 0 } },
-    { x: 40.2, y: 20 },
+    { widthPx: 40.2, heightPx: 20, fontHeightPx: 20 } as TextLayoutResult,
     props
   ).x;
 
-describe('measuredContentMinimumSize: the label width a minimum size keeps (button.cpp:493-495)', () => {
+describe('buttonContentMinimumSize: the label width a minimum size keeps (button.cpp:493-495)', () => {
   it('keeps the measured width, ceiled, with no clipping property', () => {
     expect(labelWidthKept({})).toBe(41);
   });

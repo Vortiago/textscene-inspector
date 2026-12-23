@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { atFirstMeasure, isMeasuredOutOfTree, offsetExtent, outOfTree, withProjectTheme } from './outOfTree';
+import { nativeTheme } from './nativeTheme';
+import { defineShare } from './solveHandoff';
 import type { SolveNode } from './solveTree';
 import { themedControl } from './testing/solveNode';
 import { themeResource } from './testing/themeResource';
@@ -83,6 +85,23 @@ describe('withProjectTheme', () => {
   });
 });
 
+describe('withProjectTheme on a node of the project theme', () => {
+  it('gives the node itself', () => {
+    const n = control('C', { text: 'a' });
+    expect(withProjectTheme(n)).toBe(n);
+  });
+
+  it.each<[string, Partial<ControlProperties>, Partial<SolveNode>]>([
+    ['a variation', { themeTypeVariation: 'Flat' }, {}],
+    ['a font size of its own', { themeOverrideFontSizes: { font_size: 16 } }, {}],
+    ['a Theme above it', {}, { themeChain: [themeResource({})] }],
+    ['a constant of its own', {}, { constants: { h_separation: 99 } }],
+  ])('gives a copy for %s', (_what, properties, fields) => {
+    const n = control('C', properties, fields);
+    expect(withProjectTheme(n)).not.toBe(n);
+  });
+});
+
 describe('atFirstMeasure', () => {
   it('keeps the properties of a Control that a minimum size reads', () => {
     const properties = { customMinimumSize: { x: 5, y: 6 }, visible: false, topLevel: true };
@@ -120,5 +139,14 @@ describe('outOfTree', () => {
     const n = control('C');
     expect(outOfTree(n)).toBe(outOfTree(n));
     expect(outOfTree(outOfTree(n))).toBe(outOfTree(n));
+  });
+
+  it('shares what the node computes, unless the project theme gives other items', () => {
+    const share = defineShare((n) => ({ path: n.path }));
+    const theme = nativeTheme(1);
+    const plain = control('C');
+    const themed = control('T', { themeOverrideFontSizes: { font_size: 30 } });
+    expect(share(outOfTree(plain), theme)).toBe(share(plain, theme));
+    expect(share(outOfTree(themed), theme)).not.toBe(share(themed, theme));
   });
 });

@@ -19,19 +19,22 @@ import type {
   TextureSlotRequest,
   TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { defineShare, defineWidthShare } from '../../../../r3f/controls/native/solveHandoff';
+import type { ShareNode, SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
 import {
   clampAutowrapMode,
-  shapeText,
+  shapeParagraphs,
+  wrapParagraphs,
   hasFiniteWidth,
   shapedTextSizeWidthPx,
   soloLineLayout,
   startsParagraph,
   type GlyphPlacement,
+  type ShapedParagraphs,
   type ShapeTextOptions,
   type TextLayoutResult,
   type TextLineLayout,
@@ -108,7 +111,7 @@ const RICH_TEXT_LABEL_THEME_KEYS: TextThemeKeys = {
 export const RICH_TEXT_LABEL_DEFAULT_AUTOWRAP = AutowrapMode.AUTOWRAP_WORD_SMART;
 
 /** This node's font size and colour: its overrides, else the ancestor Theme chain, else the default theme table. */
-export function richTextLabelTextTheme(n: SolveNode, props: RichTextLabelProperties): ResolvedTextTheme {
+export function richTextLabelTextTheme(n: ShareNode, props: RichTextLabelProperties): ResolvedTextTheme {
   return resolveTextTheme(n, props, RICH_TEXT_LABEL_THEME_KEYS);
 }
 
@@ -259,11 +262,7 @@ const imageObjectFontMetrics = perObject(wrapForImageObject);
 
 const isImageObject = (ch: string): boolean => ch === RICH_TEXT_LABEL_OBJECT_CHAR;
 
-/**
- * One wrapper per face, so `shapeText` sees the same face on every call and its memo keeps hits. An
- * image has no outline, so it draws in the face with its outlines and no variation: no embolden,
- * skew or instance advance replaces the image width.
- */
+/** One wrapper per face, so the shaper's memos hit. No variation of the face replaces the image width. */
 function wrapForImageObject(base: FontMetrics): FontMetrics {
   // A fractional width skips the whole-pixel round, and the size change at each
   // edge resets the remainder and kerning, as a separate shaped run would.
@@ -310,6 +309,41 @@ export const richTextLabelMinimumSize: MinimumSizeFn = (n, ctx) => {
   return { x: x + boxSize.x, y: y + boxSize.y };
 };
 
+/** Whether a run changes with the box width: an `[img]` or an `[hr]` sized in percent. */
+const readsBoxWidth = defineShare((n) => {
+  const { bbcodeEnabled, text = '' } = n.node.properties as RichTextLabelProperties;
+  if (!bbcodeEnabled) return false;
+  return parseBBCodeRuns(text).some(({ image, rule }) => {
+    const sized = image ?? rule;
+    return sized !== undefined && (sized.widthInPercent || sized.heightInPercent);
+  });
+});
+
+/** The runs of a RichTextLabel in a box `boxWidthPx` wide, shaped at no width. */
+const shapedRuns = defineWidthShare((n, boxWidthPx) => {
+  const props = n.node.properties as RichTextLabelProperties;
+  const { fontSizePx, color } = richTextLabelTextTheme(n, props);
+  const runs = styledTextRuns(n, props, color, fontSizePx, boxWidthPx);
+  const faces = resolveRichTextFaces(n, richTextStylesInUse(runs));
+  const { tabSize, localizeNumeralSystem } = props;
+  const shape = { fontSizePx, tabSize, localizeNumeralSystem };
+  return { runs, paragraphs: shapeRichTextParagraphs(runs, faces, shape) };
+});
+
+/** The runs of a RichTextLabel in a box `boxWidthPx` wide, and their lines. */
+const solvedRichText = defineWidthShare((n, boxWidthPx, theme) => {
+  const { autowrapMode, autowrapTrimFlags } = n.node.properties as RichTextLabelProperties;
+  const { runs, paragraphs } = shapedRuns(n, readsBoxWidth(n, theme) ? boxWidthPx : undefined, theme);
+  const layout = wrapRichText(paragraphs, {
+    // `rich_text_label.cpp:3873`, `rich_text_label.cpp:3880`
+    boxWidthPx: boxWidthPx ?? 0,
+    autowrapMode: clampAutowrapMode(autowrapMode, RICH_TEXT_LABEL_DEFAULT_AUTOWRAP),
+    autowrapTrimFlags,
+    ...richTextSeparations(n),
+  });
+  return { runs, layout };
+});
+
 /** The minimum size of the text alone. */
 function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   const props = n.node.properties as RichTextLabelProperties;
@@ -320,45 +354,19 @@ function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
     return wraps ? { x: 1, y: 0 } : { x: 0, y: 0 };
   }
 
-  // Read whatever the autowrap: a `%`-form `[img]` resolves against the paragraph width.
   const rect = measuredRect(n, ctx);
   const availableWidthPx =
     rect && richTextWrapWidthPx(richTextLabelTextRect(richTextLabelStyleBox(n), rect), 0);
-  const { fontSizePx, color } = richTextLabelTextTheme(n, props);
-  const runs = styledTextRuns(n, props, color, fontSizePx, availableWidthPx);
-  const text = plainTextOf(runs);
-
-  const separations = richTextSeparations(n);
-  if (text.length === 0) {
-    return { x: wraps ? 1 : 0, y: emptyTextHeightPx(separations) };
+  const { runs, layout } = solvedRichText(n, availableWidthPx, ctx.theme);
+  if (layout.shapedText.length === 0) {
+    return { x: wraps ? 1 : 0, y: emptyTextHeightPx(richTextSeparations(n)) };
   }
 
-  // No text engine, no measurement. `shapeRichText` shapes directly, since per-character sizes
-  // and faces do not fit `TextMeasurer`.
+  // No text engine, no measurement.
   if (!ctx.measureText) return { x: 0, y: 0 };
 
-  // rich_text_label.cpp:3873,3880
-  const wrapWidthPx = wraps ? availableWidthPx : undefined;
-  const layout = shapeRichText(runs, resolveRichTextFaces(n, richTextStylesInUse(runs)), {
-    fontSizePx,
-    boxWidthPx: wrapWidthPx ?? 0,
-    autowrapMode: wrapWidthPx === undefined ? AutowrapMode.AUTOWRAP_OFF : autowrapMode,
-    tabSize: props.tabSize,
-    autowrapTrimFlags: props.autowrapTrimFlags,
-    localizeNumeralSystem: props.localizeNumeralSystem,
-    ...separations,
-  });
-  const measured = {
-    // `get_content_width` maxes `TS->shaped_text_get_size(lines_rid[i])`
-    // (`text_paragraph.cpp:601-608`): the ceiled extent.
-    x: contentWidthPx(layout),
-    y: richTextContentHeightPx(runs, layout),
-  };
-
-  if (wraps) {
-    return { x: 1, y: measured.y };
-  }
-  return { x: measured.x, y: measured.y };
+  // `text_paragraph.cpp:601-608`
+  return { x: wraps ? 1 : contentWidthPx(layout), y: richTextContentHeightPx(runs, layout) };
 }
 
 // ── Draw time: BBCode to styled runs to per-line placements ──
@@ -402,7 +410,7 @@ function resolveRunFontSizePx(
   italic: boolean,
   props: RichTextLabelProperties,
   normalFontSizePx: number,
-  n: SolveNode,
+  n: ShareNode,
   cache: Map<string, number>
 ): number {
   if (!bold && !italic) return normalFontSizePx;
@@ -436,7 +444,7 @@ function resolveImage(
  * sizes a `%`-form `[img]`, `undefined` on the first solve pass.
  */
 export function styledTextRuns(
-  n: SolveNode,
+  n: ShareNode,
   props: RichTextLabelProperties,
   defaultColor: Rgba,
   normalFontSizePx: number,
@@ -548,10 +556,7 @@ function plainTextOf(styledRuns: readonly StyledTextRun[]): string {
   return styledRuns.map((run) => run.text).join('');
 }
 
-/**
- * One value per character of the concatenated text of `styledRuns`, the shape `shapeText`'s
- * per-character options take. An index past the end takes the last character's value.
- */
+/** The value of the run each character of `styledRuns` is in. An index past the end takes the last one. */
 function perCharacter<T>(
   styledRuns: readonly StyledTextRun[],
   valueOf: (run: StyledTextRun) => T
@@ -564,18 +569,13 @@ function perCharacter<T>(
   return (charIndex) => (charIndex < values.length ? values[charIndex] : values.at(-1));
 }
 
-/** The per-character `fontSizePxAt` for `shapeText`. 0 for no runs. */
+/** The font size of the run each character is in, 0 for no runs. */
 function fontSizePxAtFromRuns(styledRuns: readonly StyledTextRun[]): (charIndex: number) => number {
   const sizeAt = perCharacter(styledRuns, (run) => run.fontSizePx);
   return (charIndex) => sizeAt(charIndex) ?? 0;
 }
 
-/**
- * The per-character `fontMetricsAt` for `shapeText`: each character takes the face of its run
- * (`faceOfStyle`), and an `[img]` placeholder the normal face with the image's advance
- * (`imageObjectFontMetrics`). Past the end, and for no runs, it is the last run's face and the
- * normal one.
- */
+/** The face of the run each character is in. An `[img]` takes the normal face with its own advance. */
 function fontMetricsAtFromRuns(
   styledRuns: readonly StyledTextRun[],
   faces: RichTextFaces
@@ -586,7 +586,7 @@ function fontMetricsAtFromRuns(
   return (charIndex) => faceAt(charIndex) ?? faces.normal;
 }
 
-/** The per-character `spanAt` for `shapeText`: the index of each character's run, which Godot shapes apart. */
+/** The index of the run each character is in, which Godot shapes apart. */
 function spanAtFromRuns(styledRuns: readonly StyledTextRun[]): (charIndex: number) => number {
   const indexOfRun = new Map(styledRuns.map((run, index) => [run, index]));
   const spanAt = perCharacter(styledRuns, (run) => indexOfRun.get(run)!);
@@ -613,18 +613,13 @@ function runAtFromRuns(styledRuns: readonly StyledTextRun[]): RunAt {
   return (charIndex) => runs[Math.max(0, countAtOrBelow(starts, charIndex) - 1)];
 }
 
-/**
- * The per-paragraph `paragraphBidiAt` for `shapeText`: each paragraph takes the options of the run
- * its first character is in, as a line reads them from its first item (`rich_text_label.cpp:598-599`).
- */
+/** The bidi options of the run each paragraph starts in. */
+// `rich_text_label.cpp:598-599`
 function paragraphBidiAtFromRuns(runAt: RunAt): (paragraphStart: number) => TextBidiOptions {
   return (paragraphStart) => runAt(paragraphStart)?.bidi ?? {};
 }
 
-/**
- * The per-paragraph `tabStopsPxAt` for `shapeText`: each paragraph takes the stops of the run it
- * starts in, and a paragraph with none takes `defaultStopsPx`.
- */
+/** The tab stops of the run each paragraph starts in, or `defaultStopsPx` for a run with none. */
 function tabStopsPxAtFromRuns(
   runAt: RunAt,
   defaultStopsPx: readonly number[]
@@ -651,12 +646,18 @@ export function richTextSeparations(n: Pick<SolveNode, 'constants'>): RichTextSe
   };
 }
 
-/** What `shapeRichText` takes from the control: its box, and the values that shape the text. */
-interface RichTextShapeOptions
-  extends
-    Pick<ShapeTextOptions, 'fontSizePx' | 'boxWidthPx' | 'autowrapMode'>,
-    Pick<RichTextLabelProperties, 'tabSize' | 'autowrapTrimFlags' | 'localizeNumeralSystem'>,
-    RichTextSeparations {}
+type RichTextParagraphOptions = Pick<ShapeTextOptions, 'fontSizePx'> &
+  Pick<RichTextLabelProperties, 'tabSize' | 'localizeNumeralSystem'>;
+
+type RichTextWrapOptions = Pick<ShapeTextOptions, 'boxWidthPx' | 'autowrapMode'> &
+  Pick<RichTextLabelProperties, 'autowrapTrimFlags'> &
+  RichTextSeparations;
+
+/** The text of a RichTextLabel shaped at no width. */
+interface RichTextParagraphs {
+  shaped: ShapedParagraphs;
+  listings: ReadonlyMap<number, ParagraphListing>;
+}
 
 /**
  * Shapes the whole paragraph once, each character at the size and in the face of its run, so line
@@ -665,31 +666,40 @@ interface RichTextShapeOptions
 export function shapeRichText(
   styledRuns: readonly StyledTextRun[],
   faces: RichTextFaces,
-  options: RichTextShapeOptions
+  options: RichTextParagraphOptions & RichTextWrapOptions
 ): RichTextLayout {
-  const { fontSizePx, boxWidthPx, autowrapMode, autowrapTrimFlags, lineSpacingPx, paragraphSeparationPx } =
-    options;
-  const tabSize = options.tabSize ?? RICH_TEXT_LABEL_DEFAULT_TAB_SIZE;
+  return wrapRichText(shapeRichTextParagraphs(styledRuns, faces, options), options);
+}
+
+function shapeRichTextParagraphs(
+  styledRuns: readonly StyledTextRun[],
+  faces: RichTextFaces,
+  { fontSizePx, localizeNumeralSystem, tabSize = RICH_TEXT_LABEL_DEFAULT_TAB_SIZE }: RichTextParagraphOptions
+): RichTextParagraphs {
   const runAt = runAtFromRuns(styledRuns);
-  const listings = paragraphListings(styledRuns, {
-    faces,
-    tabSize,
-    localizeNumeralSystem: options.localizeNumeralSystem,
-  });
-  const layout = shapeText(plainTextOf(styledRuns), {
+  const shaped = shapeParagraphs(plainTextOf(styledRuns), {
     fontSizePx,
-    boxWidthPx,
-    autowrapMode,
-    lineSpacingPx,
     fontSizePxAt: fontSizePxAtFromRuns(styledRuns),
     fontMetricsAt: fontMetricsAtFromRuns(styledRuns, faces),
     spanAt: spanAtFromRuns(styledRuns),
     fontMetrics: faces.normal,
     tabStopsPxAt: tabStopsPxAtFromRuns(runAt, getFontTabStopsPx(faces.normal, tabSize, fontSizePx)),
-    autowrapTrimFlags,
     paragraphSeparator: '\n',
     terminateLastParagraph: false,
     paragraphBidiAt: paragraphBidiAtFromRuns(runAt),
+  });
+  return { shaped, listings: paragraphListings(styledRuns, { faces, tabSize, localizeNumeralSystem }) };
+}
+
+function wrapRichText(
+  { shaped, listings }: RichTextParagraphs,
+  { boxWidthPx, autowrapMode, autowrapTrimFlags, lineSpacingPx, paragraphSeparationPx }: RichTextWrapOptions
+): RichTextLayout {
+  const layout = wrapParagraphs(shaped, {
+    boxWidthPx,
+    autowrapMode,
+    autowrapTrimFlags,
+    lineSpacingPx,
     paragraphIndentPx: (paragraphStart) => listings.get(paragraphStart)?.indentPx ?? 0,
   });
   return { ...layout, paragraphSeparationPx, listings: listings.size > 0 ? listings : undefined };
@@ -935,11 +945,7 @@ const runsByLine = perObject((styledRuns: readonly StyledTextRun[]) =>
   )
 );
 
-/**
- * Splits each shaped line back into its style runs by each glyph's `sourceIndex`. `shapeText`
- * shapes the whole text once so line breaks see its full width, and this split is not a Godot
- * port. It also tells which font sizes land on each line.
- */
+/** Splits each line back into its runs by each glyph's `sourceIndex`. Godot keeps its runs apart. */
 function attributeRunsToLines(
   styledRuns: readonly StyledTextRun[],
   layout: TextLayoutResult

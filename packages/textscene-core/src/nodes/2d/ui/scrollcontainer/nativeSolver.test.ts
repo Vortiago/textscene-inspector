@@ -129,6 +129,41 @@ describe('scrollContainerMinimumSize beside an AUTO bar (scroll_container.cpp:57
     expect(minimumAt(n, 10, 300)).toEqual({ x: 80 + left + right, y: top + bottom });
   });
 
+  describe('before a pass has solved it', () => {
+    const entersAt = (n: SolveNode, x: number, y: number) => {
+      const entered = () => ({
+        extent: () => ({ x, y }),
+        rect: () => {
+          throw new Error('expected no child measured for the size on entry, found the rect read');
+        },
+      });
+      return scrollContainerMinimumSize(n, { ...ctx(), entered });
+    };
+
+    it('compares the size its anchors and offsets give', () => {
+      const n = scrollContainer({ horizontalScrollMode: 0 }, [child]);
+      expect(entersAt(n, 0, 299)).toEqual({ x: 80 + THICKNESS, y: 0 });
+      expect(entersAt(n, 0, 300)).toEqual({ x: 80, y: 0 });
+    });
+
+    // `control.cpp:1744`
+    it('raises that size to custom_minimum_size', () => {
+      const wide = scrollContainer({ horizontalScrollMode: 0, customMinimumSize: { x: 0, y: 300 } }, [child]);
+      const tall = scrollContainer({ verticalScrollMode: 0, customMinimumSize: { x: 80, y: 0 } }, [child]);
+      expect(entersAt(wide, 0, 0)).toEqual({ x: 80, y: 0 });
+      expect(entersAt(tall, 0, 0)).toEqual({ x: 0, y: 300 });
+    });
+
+    // `scroll_container.cpp:74`
+    it('raises that size to its margins', () => {
+      const flat = leaf('Scroll/Child', { customMinimumSize: { x: 80, y: 1 } });
+      const n = scrollContainer({ horizontalScrollMode: 0, drawFocusBorder: true }, [flat]);
+      const { left, right, top, bottom } = n.styleBoxes.focus!.contentMargin;
+      expect(top + bottom).toBeGreaterThan(1);
+      expect(entersAt(n, 0, 0)).toEqual({ x: 80 + left + right, y: top + bottom });
+    });
+  });
+
   it('never adds a SHOW_NEVER bar', () => {
     const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 3 }, [child]);
     expect(minimumAt(n, 10, 110)).toEqual({ x: 80, y: 0 });

@@ -9,24 +9,22 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { formatControlNumber, type Numerals } from '../../../../godot/text/numberFormat';
-import type { MinimumSizeFn, SolveContext } from '../../../../r3f/controls/native/solverRegistry';
+import type { MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
 import {
-  resolveTextEditStyleState,
-  textEditTextTheme,
+  defineTextEditRows,
   textEditUnwrappedRowHeightPx,
   textEditMinimumSizeWith,
-  textEditTabStopsPx,
-  TEXT_EDIT_THEME_FONT_KEY,
+  textEditShape,
   textEditLineSpacingPx,
 } from '../textedit/nativeSolver';
-import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
+import { shapeTextLine } from '../../../../r3f/controls/native/text/textLine';
 import { shapedTextSizeWidthPx } from '../../../../r3f/controls/native/text/textLayout';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { CodeEditProperties } from './types';
 import type { Rgba } from '../../../../godot/math/math';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
-import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import {
   CODE_EDIT_LINE_NUMBERS_MIN_DIGITS_DEFAULT,
   CODE_EDIT_LINE_NUMBER_PADDING_DEFAULT,
@@ -123,28 +121,21 @@ function codeEditLines(props: CodeEditProperties): string[] {
   return (props.text ?? '').split('\n');
 }
 
+const codeEditRows = defineTextEditRows((props) => (props as CodeEditProperties).indentSize);
+
 /** This node's row height and a '0' glyph's advance: the two font-derived inputs `codeEditGutterBand` needs. */
-function codeEditFontMetrics(
-  n: SolveNode,
-  ctx: SolveContext,
-  props: CodeEditProperties
-): { rowHeightPx: number; charWidth0Px: number } {
-  const state = resolveTextEditStyleState(props.editable);
-  const { fontSizePx } = textEditTextTheme(n, props, state);
-  const fontMetrics = resolveNodeFontMetrics(n, TEXT_EDIT_THEME_FONT_KEY);
-  // `get_line_height()` reads the buffer, never the placeholder (`text_edit.cpp:136-148`, `:4103`).
-  const lines = codeEditLines(props);
-  const shape = {
-    fontSizePx,
-    fontMetrics,
-    tabStopsPx: textEditTabStopsPx(props.indentSize, fontMetrics, fontSizePx),
-    preserveControl: props.drawControlChars,
-    bidi: controlBidiOptions(props, n),
+const codeEditGutterFont = defineShare((n, theme) => {
+  const props = n.node.properties as CodeEditProperties;
+  const shape = textEditShape(n, props.indentSize);
+  const { fontSizePx, fontMetrics } = shape;
+  return {
+    // `text_edit.cpp:136-148`, `text_edit.cpp:4103`
+    rowHeightPx: props.text
+      ? codeEditRows(n, undefined, theme).rowHeightPx
+      : textEditUnwrappedRowHeightPx([''], shape, textEditLineSpacingPx(n)),
+    charWidth0Px: shapeTextLine('0', { fontSizePx, fontMetrics }).widthPx,
   };
-  const rowHeightPx = textEditUnwrappedRowHeightPx(lines, shape, textEditLineSpacingPx(n));
-  const charWidth0Px = ctx.measureText ? ctx.measureText('0', fontSizePx, 0, fontMetrics).x : 0;
-  return { rowHeightPx, charWidth0Px };
-}
+});
 
 /**
  * The line-numbers gutter's left edge: `gutter_offset` accumulated over the drawn gutters before it
@@ -197,14 +188,12 @@ export function codeEditGutterCellTextTopPx(
 /** `CodeEdit::get_minimum_size`: TextEdit's, with this node's gutter band folded in. */
 export const codeEditMinimumSize: MinimumSizeFn = (n, ctx) => {
   const props = n.node.properties as CodeEditProperties;
-  const state = resolveTextEditStyleState(props.editable);
-  const styleBox = requiredThemeItem(n.styleBoxes, state);
   const gutterBandWidthOf = () => {
-    const { rowHeightPx, charWidth0Px } = codeEditFontMetrics(n, ctx, props);
+    const { rowHeightPx, charWidth0Px } = codeEditGutterFont(n, ctx.theme);
     const lineCount = Math.max(1, codeEditLines(props).length);
-    return codeEditGutterBand(props, rowHeightPx, charWidth0Px, lineCount).totalWidthPx;
+    return codeEditGutterBand(props, rowHeightPx, ctx.measureText ? charWidth0Px : 0, lineCount).totalWidthPx;
   };
-  return textEditMinimumSizeWith(n, ctx, props, styleBox, gutterBandWidthOf, props.indentSize);
+  return textEditMinimumSizeWith(n, ctx, codeEditRows, gutterBandWidthOf);
 };
 
 /** `folded_code_region_color` with its alpha floored at 0.4, as `_fold_gutter_draw_callback` floors it (`code_edit.cpp:1636-1637`). */

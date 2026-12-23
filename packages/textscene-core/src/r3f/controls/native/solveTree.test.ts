@@ -1,12 +1,9 @@
-/**
- * `painterView`'s runtime contract: the view carries no `modulate` or
- * `selfModulate`, and it is the same object on every call for one property bag,
- * because painters memoise on props identity. A per-call copy breaks the second.
- */
 import { describe, expect, it } from 'vitest';
 
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
-import { isVisibleInTree, painterView } from './solveTree';
+import { nativeTheme } from './nativeTheme';
+import { defineShare } from './solveHandoff';
+import { isVisibleInTree, painterView, withChildren } from './solveTree';
 import type { SolveNode } from './solveTree';
 import { controlNode, solveNode } from './testing/solveNode';
 
@@ -94,5 +91,29 @@ describe('isVisibleInTree', () => {
 
   it('is false below a hidden node', () => {
     expect(isVisibleInTree({ ...nodeWith({ visible: true }), parentVisibleInTree: false })).toBe(false);
+  });
+});
+
+describe('withChildren', () => {
+  const child = nodeWith({ text: 'child' });
+
+  it('gives a copy the children, and leaves the node its own', () => {
+    const n = nodeWith({ text: 'a' });
+    expect(withChildren(n, [child]).children).toEqual([child]);
+    expect(n.children).toEqual([]);
+  });
+
+  it('keeps each other field of the node', () => {
+    const n = { ...nodeWith({ text: 'a' }), children: [child] };
+    expect(withChildren(n, [])).toEqual({ ...n, children: [] });
+  });
+
+  it('keeps the shares of the node', () => {
+    let calls = 0;
+    const share = defineShare(() => ++calls);
+    const n = nodeWith({ text: 'a' });
+    const theme = nativeTheme(1);
+    expect(share(withChildren(n, [child]), theme)).toBe(share(n, theme));
+    expect(calls).toBe(1);
   });
 });
