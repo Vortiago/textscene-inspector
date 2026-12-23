@@ -1,6 +1,6 @@
 import { holdWarnings, warn, type Warning } from '@textscene/utils/logger';
 
-/** What one parse warned of. `source` names the text: a scene source, or a heading laid on an instance. */
+/** What one parse warned of. `source` names the text: a scene, a settings file or an instance heading. */
 export interface ParseWarnings {
   source: string;
   warnings: readonly Warning[];
@@ -17,7 +17,7 @@ let release: (parse: ParseWarnings) => void = printParseWarnings;
 /**
  * Runs `parse`. A page and its render worker each parse the texts both hold, and warn once between them.
  *
- * @canonical The warnings of a scene text's parse, which the page and its render worker both run
+ * @canonical The warnings of the parse of a text, which the page and its render worker both run
  */
 export function withParseWarnings<T>(source: string, parse: () => T): T {
   return holdWarnings(parse, (warnings) => release({ source, warnings }));

@@ -2,14 +2,15 @@ import { storedSettings, type SettingWrite } from '../godot/project/features.js'
 import { underOverrideFiles } from '../godot/project/overrideFiles.js';
 import { PROJECT_CONFIG_VERSION, PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
+import { withParseWarnings } from '../parser/parseWarnings.js';
 import { projectSetting } from '../parser/projectSetting.js';
 import {
-  parseProjectSettings,
   parseSettingsFile,
   warnOfRefusedSettings,
   type ProjectSettings,
   type SettingsFile,
 } from '../parser/projectSettingsParser.js';
+import { recentlyRead } from '../utils/recentlyRead.js';
 import * as logger from '@textscene/utils/logger';
 import type { FileEventBus } from './FileEventBus.js';
 import { RES_SCHEME } from './resPath.js';
@@ -28,11 +29,11 @@ export interface LoadedSettingsFile {
 export async function readProjectSettings(files: SettingsFiles): Promise<ProjectSettings | null> {
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
-  const parsed = parseProjectSettings(content);
-  if (parsed) {
-    logger.info(`[ProjectSettings] Loaded ${Object.keys(parsed).length} settings from ${PROJECT_FILE_PATH}`);
-  }
-  return parsed;
+  const { writes } = sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile);
+  if (writes.length === 0) return null;
+  const settings = storedSettings(writes);
+  logger.info(`[ProjectSettings] Loaded ${Object.keys(settings).length} settings from ${PROJECT_FILE_PATH}`);
+  return settings;
 }
 
 /** The settings a game of the project runs with, or null where no override file is over the project's own. */
@@ -45,7 +46,7 @@ export async function readGameSettings(files: SettingsFiles): Promise<ProjectSet
 export async function readGameFiles(files: SettingsFiles): Promise<readonly LoadedSettingsFile[] | null> {
   const content = await readText(files, PROJECT_FILE_PATH);
   if (content === null) return null;
-  const { writes, refusal } = untilNewerVersion(parseSettingsFile(content));
+  const { writes, refusal } = untilNewerVersion(sharedParse(PROJECT_FILE_PATH, content, parseSettingsFile));
   // No game starts from a project file that Godot refuses (project_settings.cpp:816).
   if (refusal) return null;
   const project: readonly LoadedSettingsFile[] = [{ path: PROJECT_FILE_PATH, writes }];
@@ -124,8 +125,7 @@ async function readOverrideFile(files: SettingsFiles, path: string): Promise<Loa
   if (!path.startsWith(RES_SCHEME)) return null;
   const content = await readText(files, path);
   if (content === null) return null;
-  const { writes, refusal } = untilNewerVersion(parseSettingsFile(content));
-  if (refusal) warnOfRefusedSettings(path, refusal);
+  const { writes } = sharedParse(path, content, parseOverrideFile);
   logger.info(`[ProjectSettings] Loaded ${writes.length} settings from ${path}`);
   return { path, writes };
 }
@@ -134,6 +134,24 @@ async function readText(files: SettingsFiles, path: string): Promise<string | nu
   const content = await files.tryLoad(path, 'ProjectSettings');
   return typeof content === 'string' ? content : null;
 }
+
+/** Room for the files of two projects, each with its project file and the two override files a game loads. */
+const SHARED_PARSES = 6;
+
+const recentParse = recentlyRead<string, SettingsFile>(SHARED_PARSES);
+
+/** One parse for all readers of a text: the view, its scene and a drop each read it, and a parse warns. */
+function sharedParse(path: string, content: string, parse: (content: string) => SettingsFile): SettingsFile {
+  return recentParse(`${path}\n${content}`, () =>
+    withParseWarnings(path, () => {
+      const file = parse(content);
+      if (file.refusal) warnOfRefusedSettings(path, file.refusal);
+      return file;
+    })
+  );
+}
+
+const parseOverrideFile = (content: string): SettingsFile => untilNewerVersion(parseSettingsFile(content));
 
 /** Godot stops at the version of a file from a newer Godot (project_settings.cpp:977). */
 function untilNewerVersion(file: SettingsFile): SettingsFile {

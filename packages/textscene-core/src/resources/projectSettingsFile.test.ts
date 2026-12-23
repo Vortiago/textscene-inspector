@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '@textscene/utils/logger';
+import { describe, expect, it, vi } from 'vitest';
+import { printWorkerParseWarnings } from '../parser/parseWarnings';
 import { projectSetting } from '../parser/projectSetting';
+import { warningsWhile } from '../r3f/testing/logWarnings';
 import { FileEventBus } from './FileEventBus';
 import {
   followSettings,
@@ -146,10 +147,6 @@ const MEASURED: Record<string, Measured> = {
 };
 
 describe('readGameSettings', () => {
-  beforeEach(() => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {});
-  });
-
   it.each(Object.entries(MEASURED))('reads %s as a game does', async (_, { project, beside, godot }) => {
     const files = filesOf(project, beside);
     const settings = (await readGameSettings(files)) ?? (await readProjectSettings(files));
@@ -189,10 +186,52 @@ describe('readGameSettings', () => {
       expect(files.asked).toEqual(['res://project.godot', 'res://override.cfg']);
     }
   );
+});
 
-  it('names the file and the line where Godot stops', async () => {
-    await readGameSettings(filesOf('[t]\na=1\n', { 'override.cfg': '[t]\na=]\n' }));
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('res://override.cfg at line 2'));
+describe('a settings file that Godot refuses', () => {
+  it('gives one warning for an override file, to the paths of the override files and to the game', async () => {
+    const files = () => filesOf('[t]\na=1\n', { 'override.cfg': '[once]\na=]\n' });
+    const warnings = await warningsWhile(async () => {
+      await overrideFilePaths(files());
+      await readGameSettings(files());
+      await readGameFiles(files());
+    });
+    expect(warnings).toEqual([expect.stringContaining('res://override.cfg at line 2')]);
+  });
+
+  it('gives one warning for the project file, to the editor and to the game', async () => {
+    const files = filesOf('[once]\na=]\n');
+    const warnings = await warningsWhile(async () => {
+      await readProjectSettings(files);
+      await readGameSettings(files);
+      await readProjectSettings(files);
+    });
+    expect(warnings).toEqual([expect.stringContaining('res://project.godot at line 2')]);
+  });
+
+  it('gives a warning for each content, and for each file that holds it', async () => {
+    const refused = '[each]\na=]\n';
+    const warnings = await warningsWhile(async () => {
+      await readGameSettings(filesOf('[t]\na=1\n', { 'override.cfg': refused }));
+      await readGameSettings(filesOf('[t]\na=1\n', { 'override.cfg': `; edited\n${refused}` }));
+      await readProjectSettings(filesOf(refused));
+    });
+    expect(warnings).toEqual([
+      expect.stringContaining('res://override.cfg at line 2'),
+      expect.stringContaining('res://override.cfg at line 3'),
+      expect.stringContaining('res://project.godot at line 2'),
+    ]);
+  });
+
+  it('gives none to the page for a file that its render worker warned of first', async () => {
+    const files = filesOf('[t]\na=1\n', { 'override.cfg': 'config_version=6\n' });
+    const ofWorker =
+      '[ProjectSettings] Godot stops reading res://override.cfg at config_version 6, newer than 5';
+    const warnings = await warningsWhile(async () => {
+      printWorkerParseWarnings({ source: 'res://override.cfg', warnings: [[ofWorker]] });
+      await readGameSettings(files);
+    });
+    expect(warnings).toEqual([ofWorker]);
   });
 });
 

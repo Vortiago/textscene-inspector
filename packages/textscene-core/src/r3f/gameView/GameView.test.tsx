@@ -8,6 +8,7 @@ import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene, type Scene } from '../../scene/openScene';
 import { variant } from '../../scene/variant';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
+import { warningsWhile } from '../testing/logWarnings';
 import { settleLoads } from '../testing/settleLoads';
 import { presentRootTarget } from './presentRootTarget';
 import '../nodes';
@@ -107,5 +108,14 @@ describe('GameCanvasContents', () => {
     await renderer.unmount();
     await vi.waitFor(() => expect(missing()).toEqual(['res://project.tres']));
     expect(await windowSize()).toEqual(variant('Vector2i(400, 300)'));
+  });
+
+  it.each([
+    ['project.godot', { 'res://project.godot': '[t]\na=]\n', 'res://override.cfg': '[t]\nb=2\n' }],
+    ['override.cfg', { 'res://project.godot': '[t]\na=1\n', 'res://override.cfg': '[t]\nb=]\n' }],
+  ])('warns once of a refused %s, which the view and the scene both read', async (name, files) => {
+    const warnings = await warningsWhile(async () => (await mountGame(EMPTY, filesOf(files))).unmount());
+
+    expect(warnings).toEqual([expect.stringContaining(`Godot stops reading res://${name} at line 2`)]);
   });
 });
