@@ -20,6 +20,7 @@ import { isLight } from '../../shaders/shadows/isLight.js';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame.js';
 import { acquireVolumetricFogPass } from './sharedVolumetricFogPass.js';
+import { noteConvergingFrame } from '../viewStatus/awaitedWork.js';
 import { perObject } from '@textscene/utils/perObject';
 import { isFogVolume, type FogVolumeObject } from './fogVolumeObject.js';
 import type { DepthFog, VolumetricFog } from '../../resources/environment/types.js';
@@ -75,7 +76,9 @@ export function FogLayer({ depth, volumetric }: FogLayerProps) {
         volumes: isVolumetric ? volumes.current() : NO_VOLUMES,
         exposure,
       };
-      if (prepareFog(gl, scene, camera, fog, pass, objects)) invalidate();
+      if (!prepareFog(gl, scene, camera, fog, pass, objects)) return;
+      noteConvergingFrame(gl);
+      invalidate();
     };
     const stopRegistering = registerEnvironmentPart(scene, environment, () => {
       // After the shadow pass, so the fog reads this render's shadow maps, and each light's distance

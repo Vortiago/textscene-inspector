@@ -15,6 +15,8 @@ export interface WorkerStatusReport {
   /** The scene commands the worker had applied when it took `status`. */
   commands: number;
   status: ViewStatus;
+  /** The view was settled and its next frame draws another picture. */
+  isConverging: boolean;
 }
 
 export interface RemoteViewStatus {
@@ -23,8 +25,8 @@ export interface RemoteViewStatus {
   commandSent(): void;
   /** The page moved the view the worker draws: a capture waits for it, and the scene stays settled. */
   viewChangeSent(): void;
-  /** Whether the worker has drawn everything the page sent, a moved view included. */
-  isDrawn(): boolean;
+  /** Whether the worker has drawn everything the page sent, a moved view included, and has converged. */
+  isPictureFinal(): boolean;
   /** The page sent the worker `scene`, counted as a command: a wait for that scene settles on it. */
   sceneShown(scene: LiveScene): void;
   /** A new stage or scene replaces the view. Returns its number, which its reports carry. */
@@ -88,7 +90,7 @@ export function createRemoteViewStatus({ capture }: { capture(): Promise<RgbaIma
       sent++;
       changed();
     },
-    isDrawn,
+    isPictureFinal: () => isDrawn() && !latest!.isConverging,
     sceneShown(scene) {
       live = scene;
       changed();

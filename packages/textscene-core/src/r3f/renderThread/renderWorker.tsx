@@ -163,7 +163,8 @@ export function serveRenderWorker(
   function report(): void {
     jobs.report();
     if (!stage) return;
-    stage.drawn.report({ view: stage.view, commands: applied, status: stage.store.status() });
+    const { view, store, drawn } = stage;
+    drawn.report({ view, commands: applied, status: store.status(), isConverging: store.isConverging() });
   }
 
   channel.on('environment', (environment) => servePageEnvironment(environment));

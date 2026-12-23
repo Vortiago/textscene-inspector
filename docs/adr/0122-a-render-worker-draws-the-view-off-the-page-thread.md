@@ -50,6 +50,12 @@ page's own canvas.**
   cannot hold it back on a slow GPU. The loading screen then leaves on the frame it covered. The
   stage carries a status element until then, which a capture waits for, as it reads the canvas
   from the screen.
+- **The canvas is busy until its picture is final.** A settled view can still converge: after a
+  change its volumetric fog adds one of 16 jitters a frame, and its reflection probes capture again
+  one a frame. Each of those frames draws another picture.
+  The view stays settled, so the loading screen leaves and an orbit shows no pending work. The
+  worker's report says that the view converges, and the canvas keeps `aria-busy` until a report
+  says it has ended. A reader of the canvas's pixels waits for that mark.
 - **The page owns the browser's defaults.** The page hears the canvas, its window and its document,
   takes each default action the stage takes (wheel scroll, the context menu, a press that starts a
   navigation, the view keys, the freelook toggle) and forwards the event as data. The worker's

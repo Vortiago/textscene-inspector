@@ -14,16 +14,19 @@ import { useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
 import type { ProbeFrame } from './sceneProbes';
+import { takeConvergingFrame } from '../viewStatus/awaitedWork';
+import { r3fStateProbe } from '../testing/R3FStateProbe';
 
 const updates = vi.hoisted(() => [] as number[]);
 const frames = vi.hoisted(() => [] as ProbeFrame[]);
+const captures = vi.hoisted(() => ({ isStale: false }));
 
 vi.mock('./sceneProbes', () => ({
   SceneProbes: class {
     update(pendingResources: number, frame: ProbeFrame): boolean {
       updates.push(pendingResources);
       frames.push(frame);
-      return false;
+      return captures.isStale;
     }
     hasUncapturedProbe(): boolean {
       return false;
@@ -89,6 +92,34 @@ describe('useSceneProbes', () => {
 
   it('reports a texture build as pending', async () => {
     expect(await pendingSeenInOneFrame((work) => ends.push(work.textures.begin()))).toBe(1);
+  });
+});
+
+describe('a frame that captures a probe again', () => {
+  afterEach(() => void (captures.isStale = false));
+
+  /** Whether one frame is converging, when the probes capture in it or not. */
+  async function isConvergingFrame(isStale: boolean): Promise<boolean> {
+    const { Probe, state } = r3fStateProbe();
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <Probe />
+        <Holder />
+      </>
+    );
+    captures.isStale = isStale;
+    await renderer.advanceFrames(1, 16);
+    const isConverging = takeConvergingFrame(state().gl);
+    await renderer.unmount();
+    return isConverging;
+  }
+
+  it('is converging, as the next frame can capture the next probe', async () => {
+    expect(await isConvergingFrame(true)).toBe(true);
+  });
+
+  it('is not converging once each probe holds its capture', async () => {
+    expect(await isConvergingFrame(false)).toBe(false);
   });
 });
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  CAPTURE_CONVERGING_FRAMES,
   createViewStatusStore,
   whenSettledOn,
   type DrawnFrame,
@@ -26,6 +27,7 @@ function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): Dr
     isAwaitingProbes: false,
     isAwaitingSky: false,
     isAwaitingRestore: false,
+    isConverging: false,
     work,
     facts: FACTS,
   };
@@ -385,6 +387,49 @@ describe('the capture of a view', () => {
     expect(reads).toBe(1);
   });
 
+  it('waits for the picture a still view converges on, such as the volumetric fog', async () => {
+    const status = attachedStatus();
+    const read = vi.fn(() => PIXELS);
+    status.readWith(read);
+    status.frameDrawn({ ...frameOf(1), isConverging: true });
+    const image = status.captureImage();
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+
+    drawFrame(status);
+    await expect(image).resolves.toBe(PIXELS);
+  });
+
+  it('reads a view that never converges, as a playing one, after the frames a still view takes', async () => {
+    const status = attachedStatus();
+    const read = vi.fn(() => PIXELS);
+    status.readWith(read);
+    const convergingFrame = { ...frameOf(1), isConverging: true };
+    status.frameDrawn(convergingFrame);
+    const image = status.captureImage();
+    for (let frame = 1; frame < CAPTURE_CONVERGING_FRAMES; frame++) status.frameDrawn(convergingFrame);
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+
+    status.frameDrawn(convergingFrame);
+    await expect(image).resolves.toBe(PIXELS);
+  });
+
+  it('counts no frame below full size, as a full-size frame converges anew (edge case)', async () => {
+    const status = attachedStatus();
+    const read = vi.fn(() => PIXELS);
+    status.readWith(read);
+    const convergingFrame = { ...frameOf(1), isConverging: true };
+    status.frameDrawn({ ...convergingFrame, isFullSize: false });
+    void status.captureImage();
+    for (let frame = 0; frame < CAPTURE_CONVERGING_FRAMES; frame++)
+      status.frameDrawn({ ...convergingFrame, isFullSize: false });
+
+    status.frameDrawn(convergingFrame);
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('waits for a reader, and reads once a view gives one', async () => {
     const status = attachedStatus();
     drawFrame(status);
@@ -419,6 +464,39 @@ describe('the capture of a view', () => {
     const image = status.captureImage();
     detach!();
     await expect(image).rejects.toThrow('expected the view to stay mounted until its capture');
+  });
+});
+
+describe('a view that converges', () => {
+  it('is settled, as its scene is whole, and converging until a frame changes no more', () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isConverging: true });
+    expect([status.settled(), status.isConverging()]).toEqual([FACTS, true]);
+
+    drawFrame(status);
+    expect([status.settled(), status.isConverging()]).toEqual([FACTS, false]);
+  });
+
+  it('tells its subscribers when it starts and when it ends, and of no frame between', () => {
+    const status = attachedStatus();
+    drawFrame(status);
+    const heard = vi.fn();
+    status.subscribe(heard);
+    // One record filled in place, as a view reports its frames.
+    const frame = { ...frameOf(1), isConverging: true };
+    status.frameDrawn(frame);
+    status.frameDrawn(frame);
+    expect(heard).toHaveBeenCalledTimes(1);
+
+    frame.isConverging = false;
+    status.frameDrawn(frame);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not converging while it is pending, which says more (edge case)', () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingSky: true, isConverging: true });
+    expect(status.isConverging()).toBe(false);
   });
 });
 

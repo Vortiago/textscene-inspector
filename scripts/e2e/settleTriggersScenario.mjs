@@ -9,6 +9,10 @@ import { openFixture, shootCanvas } from './openFixture.mjs';
 /** A shader floor, a decal texture and two suns: each trigger below has something to change. */
 export const SETTLE_TRIGGERS_FIXTURE = 'unit-spatial-shader-decal.tscn';
 const SWAPPED_FIXTURE = { file: 'unit-box-mesh.tscn', label: 'Box Mesh' };
+/** Its fog draws another picture in each of the 16 frames after the first whole one. */
+const FOGGED_FIXTURE = { file: 'unit-volumetric-fog-shadow.tscn', label: 'Volumetric Fog Shadow' };
+/** A frame of the converging fog moves a channel by 1 or 2 of 255, under the default of `diffMask`. */
+const FOG_THRESHOLD = 0;
 const FIXTURE_TEXT = readFileSync(join(REPO_ROOT, 'scenes/fixtures', SETTLE_TRIGGERS_FIXTURE), 'utf8');
 const LIGHT_LINE =
   'transform = Transform3D(0.866025, -0.25, 0.433013, 0, 0.866025, 0.5, -0.5, -0.433013, 0.75, 0, 5, 0)';
@@ -106,6 +110,7 @@ export const TRIGGERS = [
   { name: 'texture edit', apply: uploadTexture },
   { name: 'visibility change', apply: hideAndShow, isViewKept: true },
   { name: 'scene swap', apply: (page) => swapScene(page, SWAPPED_FIXTURE) },
+  { name: 'volumetric fog', apply: (page) => swapScene(page, FOGGED_FIXTURE), threshold: FOG_THRESHOLD },
 ];
 
 /** The pixels a later frame changes in the settled shot after each trigger, as a settle means whole. */
@@ -119,14 +124,14 @@ export async function runSettleTriggersScenario(browser, baseUrl) {
     let shot = await shootCanvas(page, 'settle triggers, open');
     const changed = {};
     const unmoved = [];
-    for (const { name, apply, isViewKept } of TRIGGERS) {
+    for (const { name, apply, isViewKept, threshold } of TRIGGERS) {
       await apply(page);
       const settledShot = await shootSettled(page, `settle triggers, ${name}`);
       // A trigger that left the view as it was proves nothing about its settle.
       if (!isViewKept && settledShot.equals(shot)) unmoved.push(name);
       await page.waitForTimeout(STILL_MS);
       shot = await shootCanvas(page, `settle triggers, ${name}`);
-      changed[name] = diffMask(settledShot, shot).diffPixels;
+      changed[name] = diffMask(settledShot, shot, threshold).diffPixels;
     }
     return { changed, unmoved, diagnostics };
   } finally {

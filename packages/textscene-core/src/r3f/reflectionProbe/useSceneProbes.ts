@@ -21,7 +21,7 @@ import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { isFirstLoadHeld } from '../firstLoad/firstLoadGate.js';
-import { probesAwaitingCapture } from '../viewStatus/awaitedWork.js';
+import { noteConvergingFrame, probesAwaitingCapture } from '../viewStatus/awaitedWork.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
@@ -76,7 +76,11 @@ export function useSceneProbes(): void {
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
     const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
-    if (probes.update(pending, frame.current)) invalidate();
+    // A frame captures one probe, so the next frame may show another.
+    if (probes.update(pending, frame.current)) {
+      noteConvergingFrame(gl);
+      invalidate();
+    }
     // A failed bake never captures, so it holds no view pending.
     probesAwaitingCapture.note(gl, scene, loadFailure === null && probes.hasUncapturedProbe());
   });

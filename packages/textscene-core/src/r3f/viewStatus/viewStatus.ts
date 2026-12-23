@@ -1,4 +1,5 @@
 import { createExternalStore } from '@textscene/utils/externalStore';
+import { VOLUMETRIC_FOG_TEMPORAL_JITTERS } from '../../godot/rendering/environment/volumetricFog.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import {
   describePendingWork,
@@ -9,6 +10,9 @@ import {
 import type { FrameStats } from '../frameProfile/frameStats.js';
 import type { BootSplash } from '../../parser/projectBootSplash.js';
 import { createUndrawnNodes, type UndrawnNode, type UndrawnReason } from './undrawnNodes.js';
+
+/** The frames a still view's volumetric fog takes to converge: one step, then one for each jitter. */
+export const CAPTURE_CONVERGING_FRAMES = 1 + VOLUMETRIC_FOG_TEMPORAL_JITTERS.length;
 
 export interface ViewSettled {
   /** Godot readies each script before the first frame (`node.cpp:273`), and this view runs none. */
@@ -79,6 +83,8 @@ export interface DrawnFrame {
   isAwaitingSky: boolean;
   /** The context is lost, or restored before React redid the work the loss undid, such as a sky's bake. */
   isAwaitingRestore: boolean;
+  /** The next frame of a still view draws another picture, such as the volumetric fog's next jitter. */
+  isConverging: boolean;
   work: PendingSceneWork;
   facts: ViewSettled;
 }
@@ -103,12 +109,14 @@ export interface ViewStatusStore {
   freelookChanged(freelook: ViewFreelook | null): void;
   /** Null while pending, and with no view attached. The drawn frame's own facts, so a hook renders once. */
   settled(): ViewSettled | null;
+  /** A settled view whose next frame draws another picture: its scene is whole, its pixels are not final. */
+  isConverging(): boolean;
   /** An attached view that has not settled: no view at all waits on nothing. */
   isPending(): boolean;
   subscribe(listener: () => void): () => void;
   /** Pending until a view of `shown()`, read at each change, settles. Rejects once `signal` aborts. */
   whenSettled(signal?: AbortSignal, shown?: () => LiveScene): Promise<ViewSettled>;
-  /** Rejects before the view settles, and names the pending work. */
+  /** Waits for a converging view's last picture. Rejects before it settles, and names the pending work. */
   captureImage(): Promise<RgbaImage>;
   isCapturePending(): boolean;
   /** Null while another view is attached: one status serves one view. */
@@ -121,6 +129,8 @@ export interface ViewStatusStore {
 
 interface PendingCapture {
   image: Promise<RgbaImage>;
+  /** The full-size frames it still waits for a converging view, which a playing one never ends. */
+  framesToConverge: number;
   resolve(pixels: RgbaImage): void;
   reject(error: Error): void;
 }
@@ -160,6 +170,7 @@ export function createViewStatusStore(): ViewStatusStore {
   let lastFrame: DrawnFrame | null = null;
   // What subscribers last heard, so a view that settles again on the same facts still tells them.
   let announced: ViewSettled | null = null;
+  let isAnnouncedConverging = false;
   let capture: PendingCapture | null = null;
   let reader: (() => RgbaImage) | null = null;
   let isReadQueued = false;
@@ -202,6 +213,8 @@ export function createViewStatusStore(): ViewStatusStore {
       ? lastFrame!.facts
       : null;
 
+  const isConverging = () => settled() !== null && lastFrame!.isConverging;
+
   const notify = () => {
     shown = null;
     announcements.set(announcements.get() + 1);
@@ -209,6 +222,7 @@ export function createViewStatusStore(): ViewStatusStore {
 
   function announce(now = settled()): void {
     announced = now;
+    isAnnouncedConverging = isConverging();
     if (now && loadMs === null) loadMs = performance.now() - attachedAt;
     if (now) loadedScene = live;
     notify();
@@ -216,7 +230,7 @@ export function createViewStatusStore(): ViewStatusStore {
 
   function publish(): void {
     const now = settled();
-    if (now !== announced) announce(now);
+    if (now !== announced || isConverging() !== isAnnouncedConverging) announce(now);
   }
 
   function status(): ViewStatus {
@@ -270,13 +284,17 @@ export function createViewStatusStore(): ViewStatusStore {
       resolve = onResolve;
       reject = onReject;
     });
-    capture = { image, resolve, reject };
+    capture = { image, framesToConverge: CAPTURE_CONVERGING_FRAMES, resolve, reject };
     notify();
     queueRead();
     return image;
   }
 
-  const isCaptureDue = () => capture !== null && lastFrame?.isFullSize === true && settled() !== null;
+  const isCaptureDue = () =>
+    capture !== null &&
+    lastFrame?.isFullSize === true &&
+    settled() !== null &&
+    (!lastFrame.isConverging || capture.framesToConverge <= 0);
 
   // A microtask, so a frame that makes a capture due finishes before the read draws its own.
   function queueRead(): void {
@@ -330,6 +348,7 @@ export function createViewStatusStore(): ViewStatusStore {
 
   function frameDrawn(drawn: DrawnFrame): void {
     lastFrame = drawn;
+    if (capture && drawn.isFullSize && isConverging()) capture.framesToConverge--;
     workChanged(drawn.work);
     publish();
     queueRead();
@@ -360,6 +379,7 @@ export function createViewStatusStore(): ViewStatusStore {
       notify();
     },
     settled,
+    isConverging,
     isPending: () => live !== null && settled() === null,
     subscribe: announcements.subscribe,
     whenSettled,

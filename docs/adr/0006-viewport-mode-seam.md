@@ -88,6 +88,11 @@ that target back, so the PNG has the window's size whatever the pane's. A 3D or 
 frame of its canvas and reads the canvas in the same task, at the canvas's size, since those modes have
 no window. The status belongs to a view, not to the scene.
 
+A capture of a settled view waits while the view converges, that is, while the volumetric fog adds its
+jitters or the reflection probes capture again. The fog takes 17 frames after a change. A view that
+changes on every frame, such as a playing one, never converges, so the capture reads it after those 17
+frames.
+
 ## Amendment: the helpers a view draws are one `show` option
 
 The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
