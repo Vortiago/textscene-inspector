@@ -400,6 +400,11 @@ available. A measured interval can round to zero.
 | Upload | Image and mip backing buffers identify WebGL submissions for this view. `firstUploadMs`, `lastUploadMs`, `uploads`, `uploadBytes` and `uploadCpuMs` cover calls to submit those texels. If more calls follow the first frame, `lastUploadAtFrameMs` preserves the last submission end known at that frame. Optional `uploads[]` entries give the job, delivery index, view, revision, start, bytes and CPU duration of each call. |
 | Frame | `firstFrame`, `frameRevision` and `frameMs` come from the first reported view frame whose draw bound the result. A held or blank frame gives no credit. Neither a WebGL call returning nor a reported draw measures GPU completion or display presentation. |
 
+Synchronous import steps such as mesh LOD generation run once on the loading thread.
+The importer receives the result at `endedMs`. The comparison counts execution time and
+bytes in the edit that contains the whole step, from `queuedMs` to `endedMs`. These steps
+have no texture application, delivery, upload or first sampled frame.
+
 An AtlasTexture crop, a copy with reversed rows and a frozen animated frame keep their source
 job through the copy. Upload bytes count the actual submitted levels, so a crop can upload
 less than the original sheet. If a view also uploads the sheet, both submissions count.
