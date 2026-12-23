@@ -1738,9 +1738,12 @@ export function godotSpawnPlan(
 /** The longest that a render takes: an import and a draw, each of which can hang once. */
 export const RENDER_BUDGET_MS = 2 * 2 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
 
-/** Whether `timeout(1)` ended the pass: 124 on SIGTERM, or 137 on SIGKILL, which a full memory gives too. */
-export function passTimedOut(status, elapsedMs) {
-  return status === 124 || (status === 137 && elapsedMs >= ENGINE_TIMEOUT_S * 1000);
+/** Tells the limit of `timeout(1)` from a SIGKILL before it, which the system sends where memory runs out. */
+export function earlyEnd({ status, signal }, elapsedMs) {
+  // `timeout -k` kills its own group, so its SIGKILL comes as a signal. A shell reports its child's as 137.
+  const gotSigkill = status === 137 || signal === 'SIGKILL';
+  const timedOut = status === 124 || (gotSigkill && elapsedMs >= ENGINE_TIMEOUT_S * 1000);
+  return { timedOut, wasKilled: gotSigkill && !timedOut };
 }
 
 /** Memoised so the probe costs one spawn per process, not one per pass. */
@@ -1752,9 +1755,9 @@ function hasGroupTimeout() {
   return groupTimeoutAvailable;
 }
 
-/** True when an engine pass ended without finishing: the group killer reaped it, or it never spawned. */
+/** True when an engine pass ended without finishing: something killed it, or it never spawned. */
 export function enginePassStalled(result) {
-  return result.timedOut || result.error != null;
+  return result.timedOut || result.wasKilled || result.error != null;
 }
 
 /**
@@ -1784,11 +1787,11 @@ export function renderPass({ run, hasImage }) {
   return run();
 }
 
-/** Why a stalled pass ended: the group killer's expiry, or the spawn error (a missing binary or the backstop). */
+/** Why a stalled pass ended. A spawn error is a missing binary or the backstop. */
 function stallReason(result) {
-  return result.timedOut
-    ? `did not finish within ${ENGINE_TIMEOUT_S}s and its process group was reaped`
-    : `failed: ${result.error.message}`;
+  if (result.timedOut) return `did not finish within ${ENGINE_TIMEOUT_S}s and its process group was reaped`;
+  if (result.wasKilled) return `got a SIGKILL before its limit of ${ENGINE_TIMEOUT_S}s`;
+  return `failed: ${result.error.message}`;
 }
 
 /** Run one engine pass with the reference harness's display, driver and timeout handling. */
@@ -1806,13 +1809,11 @@ export function runGodot(args, { display, screen = null, onHostGpu = false }) {
     timeout: plan.timeoutMs,
     env: plan.env,
   });
-  // `error` carries a spawn failure (ENOENT for a missing godot or xvfb-run, or the backstop),
-  // where `status` is null. `timedOut` names the group killer's expiry, which exits non-zero and
-  // would otherwise read as an engine crash.
+  // `error` carries a spawn failure: ENOENT for a missing godot or xvfb-run, or the backstop.
   return {
     status: result.status,
     error: result.error ?? null,
-    timedOut: passTimedOut(result.status, performance.now() - startedAt),
+    ...earlyEnd(result, performance.now() - startedAt),
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
   };

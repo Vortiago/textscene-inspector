@@ -5,6 +5,7 @@
  * carries no `default_environment`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
@@ -26,6 +27,7 @@ import {
   EDITOR_CAMERA_DIRECTION,
   EDITOR_CAMERA_DISTANCE,
   EDITOR_FOV,
+  earlyEnd,
   enginePassStalled,
   ENGINE_KILL_AFTER_S,
   ENGINE_TIMEOUT_S,
@@ -51,7 +53,6 @@ import {
   NEVER_SETTLES_CAPTURE_FRAME,
   CONVERGENCE_FRAMES,
   renderArgv,
-  passTimedOut,
   renderPass,
   renderingDeviceMessage,
   renderingMethodFallbackMessage,
@@ -998,16 +999,26 @@ describe('an expired engine pass is reaped as a process group', () => {
   });
 });
 
+/** What `runGodot` returns for a pass that finished, with only the fields under test spelled out. */
+const pass = (fields) => ({
+  status: 0,
+  error: null,
+  timedOut: false,
+  wasKilled: false,
+  stdout: '',
+  stderr: '',
+  ...fields,
+});
+
 /**
  * A stalled import leaves assets unimported, and the render would save a picture without them as
  * the reference.
  */
 describe('a stalled import pass is never rendered over', () => {
-  const pass = (fields) => ({ status: 0, error: null, timedOut: false, stdout: '', stderr: '', ...fields });
   const stalledPass = pass({ status: 124, timedOut: true, stderr: 'importing fonts' });
 
-  it.each([124, 137])('classifies exit %i as stalled', (status) => {
-    expect(enginePassStalled(pass({ status, timedOut: true }))).toBe(true);
+  it.each(['timedOut', 'wasKilled'])('classifies a pass that %s as stalled', (end) => {
+    expect(enginePassStalled(pass({ [end]: true }))).toBe(true);
   });
 
   it('classifies a spawn error as stalled', () => {
@@ -1024,6 +1035,13 @@ describe('a stalled import pass is never rendered over', () => {
       new RegExp(`import pass did not finish within ${ENGINE_TIMEOUT_S}s[\\s\\S]*importing fonts`)
     );
     expect(runs).toBe(2);
+  });
+
+  it('throws naming the SIGKILL after the system kills both imports', async () => {
+    const run = () => pass({ status: 137, wasKilled: true });
+    await expect(importAssets({ run, restage: async () => {} })).rejects.toThrow(
+      `import pass got a SIGKILL before its limit of ${ENGINE_TIMEOUT_S}s on two tries`
+    );
   });
 
   it('restages a clean project before the second try', async () => {
@@ -1043,22 +1061,32 @@ describe('a stalled import pass is never rendered over', () => {
   });
 });
 
-describe('passTimedOut', () => {
+describe('earlyEnd', () => {
   const LIMIT_MS = ENGINE_TIMEOUT_S * 1000;
+  const hasTimeout = spawnSync('timeout', ['--version']).status === 0;
+  const IGNORES_SIGTERM = ['bash', '-c', 'trap "" TERM; sleep 20'];
+  const expired = { timedOut: true, wasKilled: false };
+  const killed = { timedOut: false, wasKilled: true };
+  const finished = { timedOut: false, wasKilled: false };
 
   it.each([
-    ['the SIGTERM of the limit', 124, LIMIT_MS, true],
-    ['the SIGKILL after the limit', 137, LIMIT_MS + ENGINE_KILL_AFTER_S * 1000, true],
-    ['a SIGKILL before the limit', 137, 20_000, false],
-    ['a crash', 139, LIMIT_MS, false],
-  ])('reads %s', (_what, status, elapsedMs, isExpiry) => {
-    expect(passTimedOut(status, elapsedMs)).toBe(isExpiry);
+    ['the SIGTERM of the limit', { status: 124, signal: null }, LIMIT_MS, expired],
+    ['a SIGKILL of the engine before the limit', { status: null, signal: 'SIGKILL' }, 20_000, killed],
+    ['a SIGKILL that a shell reports before the limit', { status: 137, signal: null }, 20_000, killed],
+    ['a crash', { status: null, signal: 'SIGSEGV' }, LIMIT_MS, finished],
+    ['an exit', { status: 1, signal: null }, LIMIT_MS, finished],
+  ])('reads %s', (_what, result, elapsedMs, end) => {
+    expect(earlyEnd(result, elapsedMs)).toEqual(end);
+  });
+
+  it.skipIf(!hasTimeout)('reads the SIGKILL that timeout(1) sends to an engine that ignores SIGTERM', () => {
+    const result = spawnSync('timeout', ['-k', '0.2', '0.2', ...IGNORES_SIGTERM]);
+    expect(earlyEnd(result, LIMIT_MS)).toEqual(expired);
   });
 });
 
 describe('renderPass', () => {
-  const pass = (fields) => ({ status: 0, timedOut: false, error: null, stdout: '', stderr: '', ...fields });
-  const hung = pass({ status: 124, timedOut: true, stderr: 'the last line of the engine' });
+  const hung = pass({ status: 124, timedOut: true, stdout: 'an engine line', stderr: 'a wrapper line' });
   const drawn = pass();
   const passes = (...results) => vi.fn(() => results.shift());
   const noImage = () => false;
@@ -1078,11 +1106,12 @@ describe('renderPass', () => {
     renderPass({ run: passes(hung, drawn), hasImage: noImage });
     const [[warning]] = console.warn.mock.calls;
     expect(warning).toContain(`did not finish within ${ENGINE_TIMEOUT_S}s`);
-    expect(warning).toContain('the last line of the engine');
+    expect(warning).toContain('an engine line');
+    expect(warning).toContain('a wrapper line');
   });
 
   it('gives the second hang to its caller', () => {
-    const second = pass({ status: 137, timedOut: true });
+    const second = pass({ status: null, timedOut: true });
     const run = passes(hung, second);
     expect(renderPass({ run, hasImage: noImage })).toBe(second);
     expect(run).toHaveBeenCalledTimes(2);
@@ -1100,6 +1129,7 @@ describe('renderPass', () => {
 
   it.each([
     ['a crash', pass({ status: 1 })],
+    ['an engine that the system kills', pass({ status: 137, wasKilled: true })],
     ['a missing engine', pass({ status: null, error: new Error('spawn godot ENOENT') })],
   ])('does not repeat %s', (_what, result) => {
     const run = passes(result);
