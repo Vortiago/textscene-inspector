@@ -10,6 +10,7 @@ import {
   projectionZNear,
 } from '../../../godot/rendering/cameraProjection.js';
 import { surfaceIndexOf } from '../surfaceIndex.js';
+import { drawSkeleton } from '../drawable.js';
 import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
 import {
@@ -155,7 +156,7 @@ function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry)
   const { isSkinnedMesh, isInstancedMesh, isBatchedMesh } = object as Partial<
     THREE.SkinnedMesh & THREE.InstancedMesh & THREE.BatchedMesh
   >;
-  if (isSkinnedMesh || isInstancedMesh || isBatchedMesh) return false;
+  if (isSkinnedMesh || isInstancedMesh || isBatchedMesh || drawSkeleton(object)) return false;
   const { morphAttributes } = geometry;
   if (morphAttributes.position !== undefined || morphAttributes.normal !== undefined) return false;
   return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry !== true;

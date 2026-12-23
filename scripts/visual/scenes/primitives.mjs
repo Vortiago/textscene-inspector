@@ -15,6 +15,8 @@ export const PRIMITIVE_SCENES = [
   { name: 'array-mesh-lines', file: 'unit-array-mesh-lines.tscn' },
   // The same surfaces under textured, emissive, metal, additive, alpha and vertex-colour materials, and an odd index count.
   { name: 'array-mesh-lines-materials', file: 'unit-array-mesh-lines-materials.tscn' },
+  // The one variable: a rigid triangle followed by skinned points and a line strip.
+  { name: 'array-mesh-skinned-parts', file: 'unit-array-mesh-skinned-parts.tscn', camera: 'Root/Camera3D' },
   { name: 'point-mesh', file: 'unit-point-mesh.tscn' },
   { name: 'point-mesh-gridmap', file: 'unit-point-mesh-gridmap.tscn' },
   // An ArrayMesh lines surface as a MeshLibrary item, at four cells, one turned a half turn about Y.

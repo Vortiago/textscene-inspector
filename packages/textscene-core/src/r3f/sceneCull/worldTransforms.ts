@@ -12,7 +12,8 @@ const plain = THREE.Object3D.prototype;
 class Pose {
   parent: Pose | null = null;
   branch: Pose | null = null;
-  end = 0;
+  start = -1;
+  branchWrites = 0;
   isDirty = true;
   worldMethod = plain.updateMatrixWorld;
   private updatesLocalMatrix = true;
@@ -100,6 +101,7 @@ export class WorldTransforms {
   readonly visibleInTree = visibleInTree;
   private readonly poseOf = perObject((object: THREE.Object3D) => new Pose(object));
   private readonly skins: { frame: Pose; branch: Pose }[] = [];
+  private hasLateSpace = false;
   private version = -1;
 
   get drawables(): readonly Drawable[] | null {
@@ -116,10 +118,21 @@ export class WorldTransforms {
   /** @notPerFrame a change to the hierarchy rebuilds the parent-first order */
   private place(object: THREE.Object3D, parent: Pose | null, branch: Pose | null, index: number): number {
     const pose = this.poseOf(object);
+    pose.start = index;
     this.poses[index++] = pose;
     if (isDrawable(object)) this.surfaces.push(object);
     const isAnchor = object instanceof SpaceAnchoredObject;
     pose.parent = isAnchor ? object.space && this.poseOf(object.space) : parent;
+    if (
+      isAnchor &&
+      pose.parent &&
+      (pose.parent.start >= pose.start || this.poses[pose.parent.start] !== pose.parent)
+    ) {
+      this.hasLateSpace = true;
+      // Inside the same recursive update the anchor must compose again once the space is current.
+      for (let at = pose.parent.object.parent; branch && at; at = at.parent)
+        if (at === branch.object) branch = null;
+    }
     if (pose.worldMethod !== object.updateMatrixWorld) pose.isDirty = true;
     pose.worldMethod = object.updateMatrixWorld;
     // A camera applies its offsets after its children have taken their transforms.
@@ -127,15 +140,37 @@ export class WorldTransforms {
     const frame = placedMeshFrame(object);
     if (frame) this.skins.push({ frame: this.poseOf(frame), branch: pose.branch ?? pose });
     for (const child of object.children) index = this.place(child, pose, pose.branch, index);
-    pose.end = index;
+    if (pose.branch === pose) pose.branchWrites = index - pose.start;
     return index;
+  }
+
+  /** @notPerFrame order transforms by space while keeping drawables in tree order */
+  private orderBySpace(): void {
+    const groups = new Map<Pose, Pose[]>();
+    for (const pose of this.poses) {
+      const head = pose.branch ?? pose;
+      if (head === pose) groups.set(head, [pose]);
+      else groups.get(head)!.push(pose);
+    }
+    let index = 0;
+    const place = (pose: Pose): void => {
+      const head = pose.branch ?? pose;
+      const members = groups.get(head);
+      if (!members) return;
+      groups.delete(head);
+      for (const member of members) if (member.parent) place(member.parent);
+      for (const member of members) this.poses[index++] = member;
+    };
+    for (const head of groups.keys()) place(head);
   }
 
   /** @notPerFrame after a change to the hierarchy or an object's world transform method */
   private rebuild(): void {
     this.skins.length = 0;
     this.surfaces.length = 0;
+    this.hasLateSpace = false;
     truncate(this.poses, this.place(this.scene, null, null, 0));
+    if (this.hasLateSpace) this.orderBySpace();
     this.version = this.tree.version;
   }
 
@@ -148,7 +183,11 @@ export class WorldTransforms {
     // three exposes mutable local components, including writes without a React commit.
     for (let i = 0; i < poses.length; i++) {
       const pose = poses[i]!;
-      if (pose.worldMethod !== pose.object.updateMatrixWorld) this.rebuild();
+      if (pose.worldMethod !== pose.object.updateMatrixWorld) {
+        this.rebuild();
+        i = -1;
+        continue;
+      }
       if (pose.hasChanged()) {
         (pose.branch ?? pose).isDirty = true;
         hasChanges = true;
@@ -163,8 +202,8 @@ export class WorldTransforms {
       if (!pose.isDirty) continue;
       if (pose.branch === pose) {
         pose.object.updateMatrixWorld(true);
-        writes += pose.end - i;
-        for (; i + 1 < pose.end; i++) poses[i + 1]!.isDirty = true;
+        writes += pose.branchWrites;
+        while (poses[i + 1]?.branch === pose) poses[++i]!.isDirty = true;
       } else {
         pose.object.updateWorldMatrix(false, false, true);
         pose.object.matrixWorldNeedsUpdate = false;

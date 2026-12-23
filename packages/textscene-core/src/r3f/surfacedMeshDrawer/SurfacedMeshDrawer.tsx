@@ -11,7 +11,6 @@ import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { InstancePasses } from '../materials/InstancePasses';
 import type { ScopedReference } from '../../resources/reading';
 import { drawnElementOf } from '../materials/nextPass';
-import { drawnTag } from '../meshes/meshContent';
 import { node3dGroupSpread, type NodeTransform } from '../nodeTransform';
 import { drawHookProps } from '../shadowCasting';
 import { useInstanceDraw, type OwnInstanceDraw } from '../visibilityRange/geometryInstance';
@@ -28,8 +27,7 @@ export interface MeshPart {
   surfaceIndices?: readonly number[];
 }
 
-/** What a mesh at one place draws its triangles or its points as. */
-type DrawnBody = THREE.Mesh | THREE.Points;
+export type DrawnBody = THREE.Mesh | THREE.Points | THREE.LineSegments;
 
 /** The object of a mesh drawn once: the first part's draw, which holds every later part. */
 interface MeshBody {
@@ -43,7 +41,7 @@ interface MeshBody {
 interface AtOnePlace {
   instances?: undefined;
   body?: MeshBody;
-  /** The skeleton that skins the first part's triangles, or null for an unskinned draw. */
+  /** Shared by the parts with weights. */
   skeleton?: THREE.Skeleton | null;
   /**
    * The instance has no bounds, so Godot places none of its surfaces. The body stays the object
@@ -77,6 +75,11 @@ export function SurfacedMeshDrawer(props: SurfacedMeshDrawerProps) {
 /** The spread of a body with no transform of its own, which leaves the object's defaults alone. */
 const AT_PARENT = {};
 
+// mesh_storage.cpp:1213
+function skinOf(part: MeshPart | undefined, skeleton: AtOnePlace['skeleton']) {
+  return skeleton && part?.geometry.hasAttribute('skinIndex') ? skeleton : null;
+}
+
 function BodyParts({
   parts,
   body = {},
@@ -88,10 +91,11 @@ function BodyParts({
   const ownRef = useRef<DrawnBody | null>(null);
   const bodyRef = body.ref ?? ownRef;
   const [first, ...later] = parts;
+  const firstSkin = skinOf(first, skeleton);
   // The body is the first part's draw, and a mesh holds its triangles before its points.
   const { Drawn, skin } = drawnElementOf(
     first === undefined ? 'triangles' : geometryPrimitive(first.geometry),
-    skeleton
+    firstSkin
   );
   const placed = body.transform ? node3dGroupSpread(body.transform) : AT_PARENT;
   return (
@@ -105,8 +109,9 @@ function BodyParts({
       {...drawHookProps(shadow)}
       userData={drawnUserData(layers, instanceUniforms)}
     >
-      {first && !isUnplaced && <PartPasses part={first} drawRef={bodyRef} skeleton={skeleton} />}
-      {!isUnplaced && later.map((part, index) => <LaterPart key={index} part={part} />)}
+      {first && !isUnplaced && <PartPasses part={first} drawRef={bodyRef} skeleton={firstSkin} />}
+      {!isUnplaced &&
+        later.map((part, index) => <LaterPart key={index} part={part} skeleton={skinOf(part, skeleton)} />)}
       {children}
     </Drawn>
   );
@@ -116,13 +121,18 @@ function BodyParts({
  * A part after the first: the points or lines of a mesh that also holds triangles. A child of the body, so
  * it shares the body's place, with passes of its own, as Godot draws the overlay over every surface.
  */
-function LaterPart({ part }: { part: MeshPart }) {
+function LaterPart({ part, skeleton }: { part: MeshPart; skeleton: THREE.Skeleton | null }) {
   const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const drawRef = useRef<DrawnBody | null>(null);
-  const Drawn = drawnTag(geometryPrimitive(part.geometry));
+  const { Drawn, skin } = drawnElementOf(geometryPrimitive(part.geometry), skeleton);
   return (
-    <Drawn ref={drawRef} {...drawHookProps(shadow)} userData={drawnUserData(layers, instanceUniforms)}>
-      <PartPasses part={part} drawRef={drawRef} />
+    <Drawn
+      {...skin}
+      ref={drawRef}
+      {...drawHookProps(shadow)}
+      userData={drawnUserData(layers, instanceUniforms)}
+    >
+      <PartPasses part={part} drawRef={drawRef} skeleton={skeleton} />
     </Drawn>
   );
 }

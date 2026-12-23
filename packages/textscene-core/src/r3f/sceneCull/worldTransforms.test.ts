@@ -11,6 +11,87 @@ function position(object: THREE.Object3D) {
 }
 
 describe('WorldTransforms', () => {
+  it('follows a later sibling space and preserves draw order when its parent moves', () => {
+    const space = new THREE.Group();
+    const root = new THREE.Group().add(space);
+    const leaf = new THREE.Mesh();
+    const anchor = new SpaceAnchoredObject(space).add(leaf);
+    const sibling = new THREE.Mesh();
+    const scene = new THREE.Scene().add(anchor, sibling, root);
+    const transforms = new WorldTransforms(scene);
+    space.position.x = 3;
+    leaf.position.z = 1;
+    transforms.update();
+    expect(position(leaf)).toEqual([3, 0, 1]);
+    expect(transforms.drawables).toEqual([leaf, sibling]);
+    root.position.y = 7;
+    transforms.update();
+    expect(position(leaf)).toEqual([3, 7, 1]);
+    expect(transforms.update()).toBe(0);
+    scene.add(anchor);
+    root.position.x = 1;
+    transforms.update();
+    expect(position(leaf)).toEqual([4, 7, 1]);
+    expect(transforms.drawables).toEqual([sibling, leaf]);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('follows a chain of spaces across a camera branch and settles after a move', () => {
+    const space = new THREE.Group();
+    const camera = new THREE.PerspectiveCamera().add(space);
+    const middle = new SpaceAnchoredObject(space);
+    const leaf = new THREE.Mesh();
+    const anchor = new SpaceAnchoredObject(middle).add(leaf);
+    const scene = new THREE.Scene().add(anchor, middle, camera);
+    const transforms = new WorldTransforms(scene);
+    camera.position.z = 10;
+    space.position.y = 4;
+    middle.position.x = 1;
+    expect(transforms.update()).toBe(6);
+    expect(position(leaf)).toEqual([1, 4, 10]);
+    expect(transforms.update()).toBe(0);
+    camera.position.z = 5;
+    expect(transforms.update()).toBe(5);
+    expect(position(leaf)).toEqual([1, 4, 5]);
+    expect(position(camera)).toEqual([0, 0, 5]);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('propagates a later space into a camera branch without moving its other children', () => {
+    const space = new THREE.Group();
+    const leaf = new THREE.Mesh();
+    const sibling = new THREE.Mesh();
+    const anchor = new SpaceAnchoredObject(space).add(leaf);
+    const camera = new THREE.PerspectiveCamera().add(anchor, sibling);
+    const scene = new THREE.Scene().add(camera, space);
+    const transforms = new WorldTransforms(scene);
+    camera.position.x = 7;
+    space.position.x = 3;
+    expect(transforms.update()).toBe(6);
+    expect(position(leaf)).toEqual([3, 0, 0]);
+    expect(position(sibling)).toEqual([7, 0, 0]);
+    space.position.x = 4;
+    transforms.update();
+    expect(position(leaf)).toEqual([4, 0, 0]);
+    expect(position(sibling)).toEqual([7, 0, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+
+  it('reads a later space under the same camera when the camera moves', () => {
+    const space = new THREE.Group();
+    const anchor = new SpaceAnchoredObject(space);
+    const camera = new THREE.PerspectiveCamera().add(anchor, space);
+    const scene = new THREE.Scene().add(camera);
+    const transforms = new WorldTransforms(scene);
+    space.position.x = 3;
+    transforms.update();
+    expect(position(anchor)).toEqual([3, 0, 0]);
+    camera.position.y = 5;
+    transforms.update();
+    expect(position(anchor)).toEqual([3, 5, 0]);
+    expect(transforms.update()).toBe(0);
+  });
+
   it('updates the moved branch and respects top_level under a moving world root', () => {
     const world = new THREE.Group();
     const parent = new THREE.Group();

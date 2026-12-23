@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, it } from 'vitest';
 import { skinnedRigGlb } from '../../packages/textscene-core/src/resources/formats/glb/testing/skinnedRigGlb.ts';
 import { mixedSkinScene } from '../../packages/textscene-core/src/nodes/3d/testing/mixedSkin.testkit.ts';
@@ -12,6 +13,67 @@ import {
   requireGodotVersion,
   runGodotScript,
 } from '../godot-probes/godotRun.mjs';
+
+const partsProbe = `extends Node
+
+func picture():
+    for i in ${FRAMES_BEFORE_READ}:
+        await RenderingServer.frame_post_draw
+    var image = get_viewport().get_texture().get_image()
+    var half_size = Vector2i(image.get_width(), image.get_height() / 2)
+    return [
+        image.get_region(Rect2i(Vector2i.ZERO, half_size)).get_data(),
+        image.get_region(Rect2i(Vector2i(0, half_size.y), half_size)).get_data(),
+    ]
+
+func _ready():
+    print("VERSION ", Engine.get_version_info().string)
+    print("RENDERER ", RenderingServer.get_current_rendering_method())
+    var scene = load("res://parts.tscn").instantiate()
+    var camera = scene.get_node("Camera3D")
+    camera.position.x = 0.75
+    camera.size = 1.5
+    var mesh = scene.get_node("Mesh")
+    var rig = scene.get_node("Rig")
+    mesh.hide()
+    add_child(scene)
+    var empty = await picture()
+    mesh.show()
+    var posed = await picture()
+    var states = { "points": posed[0] != empty[0], "line": posed[1] != empty[1] }
+    rig.set_bone_pose_position(0, Vector3.ZERO)
+    states["rest"] = await picture() == empty
+    rig.set_bone_pose_position(0, Vector3(6, 0, 0))
+    states["returned"] = await picture() == posed
+    mesh.skeleton = NodePath("")
+    states["unbound"] = await picture() == empty
+    print("STATES ", JSON.stringify(states))
+    get_tree().quit()
+`;
+
+it(
+  'poses the points and line strip after a rigid first surface and releases them on unbind',
+  async () => {
+    const scene = new URL('../../scenes/fixtures/unit-array-mesh-skinned-parts.tscn', import.meta.url);
+    const output = await runGodotScript(
+      partsProbe,
+      { 'parts.tscn': await readFile(scene, 'utf8') },
+      {
+        arguments: ['--rendering-method', 'forward_plus', '--disable-vsync', '--quit-after', '120'],
+      }
+    );
+    requireGodotVersion(printedField(output, 'VERSION '));
+    expect(printedField(output, 'RENDERER ')).toBe('forward_plus');
+    expect(JSON.parse(printedField(output, 'STATES '))).toEqual({
+      points: true,
+      line: true,
+      rest: true,
+      returned: true,
+      unbound: true,
+    });
+  },
+  2 * SPAWN_BACKSTOP_MS
+);
 
 const probe = `extends Node
 

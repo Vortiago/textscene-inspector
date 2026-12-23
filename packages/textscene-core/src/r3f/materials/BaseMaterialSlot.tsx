@@ -11,7 +11,6 @@ interface BaseMaterialSlotProps {
   materialValues?: Readonly<Record<string, ParameterValue>>;
   /** The parameters the node sets on the material's shader itself, such as Label3D's font texture. */
   values?: Readonly<Record<string, ParameterValue>>;
-  /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
   /** The surface holds blend shapes, which its draw's weights mix in. */
   blendShapes?: boolean;

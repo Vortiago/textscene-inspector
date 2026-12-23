@@ -9,6 +9,9 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseTscnContent } from '../../../scene/parseScene';
+import { readFixture } from '../../../linter/testing/fixtureCheck';
+import { WorldEnvironmentScope } from '../../../r3f/environment/WorldEnvironmentScope';
+import { drawSkeleton } from '../../../shaders/pipeline/drawable';
 import type { SceneGraph } from '../../../core/SceneGraph';
 import { DispatchedScene } from '../../../r3f/testing/DispatchedScene';
 import { cameraCull } from '../../../r3f/testing/cameraCull';
@@ -85,6 +88,51 @@ function vertexOf(mesh: THREE.SkinnedMesh, index: number): number[] {
 }
 
 describe('MeshInstance3D bound to a Skeleton3D', () => {
+  it('moves the points and lines after a rigid blend shape with the same pose as the cull box', async () => {
+    const source = readFixture('unit-array-mesh-skinned-parts.tscn');
+    const loader = loaderServing();
+    const view = (x: number, bound = true) => (
+      <DispatchedScene
+        sceneGraph={parsed(
+          source
+            .replace(/^bones\/0\/position\s*=.+$/m, `bones/0/position = Vector3(${x}, 0, 0)`)
+            .replace(/^skeleton\s*=.+$/m, `skeleton = NodePath("${bound ? '../Rig' : ''}")`)
+        )}
+        loader={loader}
+        around={(nodes) => <WorldEnvironmentScope world="root">{nodes}</WorldEnvironmentScope>}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(6));
+    onTestFinished(() => renderer.unmount());
+    await settleLoads();
+    const scene = instanceAs<THREE.Scene>(renderer.scene);
+    const camera = new THREE.OrthographicCamera(-0.6, 0.6, 1, -1, 0.1, 10);
+    camera.position.set(0.75, 0, 5);
+    const visible = cameraCull(scene, camera);
+    for (const x of [6, 0, 6]) {
+      await renderer.update(view(x));
+      await settleLoads();
+      const body = scene.getObjectByName('Mesh')!;
+      expect(body).toBeInstanceOf(THREE.Mesh);
+      expect(body).not.toBeInstanceOf(THREE.SkinnedMesh);
+      for (const type of ['Points', 'LineSegments']) {
+        const part = body.getObjectByProperty('type', type)!;
+        expect(visible(part), type).toBe(x === 6);
+        const skeleton = drawSkeleton(part);
+        expect(skeleton, type).toBeInstanceOf(THREE.Skeleton);
+        const posed = new THREE.Matrix4().fromArray(skeleton!.boneMatrices!);
+        expect(new THREE.Vector3().setFromMatrixPosition(posed).x, type).toBeCloseTo(x);
+      }
+    }
+    await renderer.update(view(6, false));
+    await settleLoads();
+    for (const type of ['Points', 'LineSegments']) {
+      const part = scene.getObjectByName('Mesh')!.getObjectByProperty('type', type)!;
+      expect(visible(part), type).toBe(false);
+      expect(drawSkeleton(part)).toBeNull();
+    }
+  });
+
   it.each(['first', 'last'] as const)('skips the %s surface when a joint exceeds the skin', async (which) => {
     const renderer = await renderContent(mixedSkinScene(12, true, which) + 'visibility_range_end = 11.2\n');
     onTestFinished(() => renderer.unmount());

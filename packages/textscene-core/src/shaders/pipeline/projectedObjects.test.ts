@@ -19,6 +19,63 @@ function push(
 }
 
 describe('ProjectedObjects', () => {
+  it('preserves the outer list through raw nested renders of the same scene', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const other = new THREE.PerspectiveCamera();
+    const lists = listsForContext();
+    const a = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const b = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(a, b);
+    const projected = new ProjectedObjects(scene);
+    projected.begin(camera, lists);
+    try {
+      const outer = lists.get(scene, 0);
+      const inside = lists.get(scene, 1);
+      outer.init();
+      push(outer, a, camera, 4);
+      inside.init();
+      push(inside, b, other, 9);
+      inside.finish();
+      expect(ProjectedObjects.forView(scene, camera)).toBeNull();
+      outer.finish();
+      for (const empty of [false, true]) {
+        inside.init();
+        expect(ProjectedObjects.isCollectingView).toBe(false);
+        if (!empty) push(inside, b, other);
+        inside.finish();
+        expect(ProjectedObjects.forView(scene, other)).toBeNull();
+        const view = ProjectedObjects.forView(scene, camera);
+        expect(view?.objects).toEqual([a]);
+        expect(view?.orders).toEqual([4]);
+      }
+    } finally {
+      projected.end();
+    }
+  });
+
+  it('leaves a different camera out when a before-render hook draws first', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const lists = listsForContext();
+    const projected = new ProjectedObjects(scene);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    projected.begin(camera, lists);
+    try {
+      const list = lists.get(scene, 0);
+      list.init();
+      push(list, mesh, new THREE.PerspectiveCamera());
+      list.finish();
+      expect(ProjectedObjects.forView(scene, camera)).toBeNull();
+      list.init();
+      push(list, mesh, camera);
+      list.finish();
+      expect(ProjectedObjects.forView(scene, camera)?.objects).toEqual([mesh]);
+    } finally {
+      projected.end();
+    }
+  });
+
   it('reuses the current view before sorting, with the original camera and one entry per object', () => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();

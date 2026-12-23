@@ -39,19 +39,16 @@ import { MaterialPass, MaterialSurface } from '../instanceUniforms/materialOrder
 import { OVERLAY_SURFACE } from '../../shaders/uniforms/materialOrder';
 import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords';
 
-/**
- * The element and bind props of a draw the base draws: `THREE.Points` for a points
- * surface, and a detached `THREE.SkinnedMesh` for a skinned one, as the skin matrices
- * stay in mesh space and the node's transform applies after them.
- *
- * @canonical The drawn element of a surface draw
- */
+/** @canonical The drawn element and mesh-space skin binding of a surface */
 export function drawnElementOf(primitive: SurfacePrimitive, skeleton: THREE.Skeleton | null | undefined) {
-  // Only a triangle surface skins: three has no skinned points or line segments.
   if (skeleton && primitive === 'triangles') {
     return { Drawn: 'skinnedMesh' as const, skin: { skeleton, bindMode: THREE.DetachedBindMode } };
   }
-  return { Drawn: drawnTag(primitive), skin: {} };
+  // R3F skips undefined props. Clear the native line or point draw's skin when a save unbinds it.
+  return {
+    Drawn: drawnTag(primitive),
+    skin: primitive === 'triangles' ? {} : { godotSkeleton: skeleton ?? null },
+  };
 }
 
 /** What every chain draw shares with the base it covers. */
@@ -120,12 +117,7 @@ function ChainDraw({
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
     >
-      <SurfaceMaterialSlot
-        source={source}
-        attach={attach}
-        skinned={Drawn === 'skinnedMesh'}
-        blendShapes={blendShapes}
-      />
+      <SurfaceMaterialSlot source={source} attach={attach} skinned={!!skeleton} blendShapes={blendShapes} />
     </Drawn>
   );
 }

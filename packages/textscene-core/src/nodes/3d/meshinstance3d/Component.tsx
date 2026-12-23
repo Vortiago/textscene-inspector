@@ -1,11 +1,3 @@
-/**
- * Renders a Godot MeshInstance3D through the surfaced mesh drawer: the geometry `useMeshContent`
- * reads, or a magenta wireframe placeholder for a GLB, a mesh type no slice builds, or an
- * unresolvable mesh. A node with no `mesh` draws nothing. A node bound to a Skeleton3D draws its
- * triangles as a THREE.SkinnedMesh.
- */
-
-import * as THREE from 'three';
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { MeshInstance3DProperties } from './types';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -15,7 +7,11 @@ import { useResourceResolution } from '../../../resources/useSubOrExtResource';
 import { useMeshContent, type SurfacedMesh, type SurfacedPart } from '../../../r3f/meshes/meshContent';
 import { nodeMaterial } from '../../../r3f/materials/materialReference';
 import type { ScopedReference } from '../../../resources/reading';
-import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
+import {
+  SurfacedMeshDrawer,
+  type DrawnBody,
+  type MeshPart,
+} from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
 import { isOutgrownBySkin, useSkinSkeleton } from '../../../r3f/meshes/skinSkeleton';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useMeshSkin } from './useMeshSkin';
@@ -26,9 +22,6 @@ import { boxPlacement, partsPlacement, UNPLACED } from '../../../r3f/visibilityR
 import { SkinnedBounds } from '../../../r3f/sceneCull/skinnedBounds';
 import { EMPTY_AABB } from '../../../godot/math/aabb';
 import { hasInstanceVertices } from '../../../resources/meshes/godotSurface';
-
-/** What a MeshInstance3D mounts: a mesh draws triangles, a PointMesh draws points. */
-type DrawnMesh = THREE.Mesh | THREE.Points;
 
 /** Literal-only, so its key is constant and it never remounts. */
 const UNRESOLVED_MESH_MATERIAL = wireGizmoProgram(0xff00ff);
@@ -66,7 +59,7 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
   );
 
   // The ref lands on the body the drawer mounts, which the instance's placement measures.
-  const meshRef = useRef<DrawnMesh | null>(null);
+  const meshRef = useRef<DrawnBody | null>(null);
 
   // The box covers every part, not the body's alone, as Godot's does.
   const drawnParts = content.kind === 'surfaced' ? content.mesh.parts : NO_SURFACED_PARTS;
@@ -115,7 +108,7 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
     <SurfacedMeshDrawer
       parts={parts}
       body={{ ref: meshRef, name: node.name, transform }}
-      skeleton={parts[0]?.geometry.hasAttribute('skinIndex') ? skeleton : null}
+      skeleton={skeleton}
       // The skin leaves the instance without bounds.
       isUnplaced={isUnplaced}
     >

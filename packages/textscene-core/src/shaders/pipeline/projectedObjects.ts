@@ -18,6 +18,8 @@ export class ProjectedObjects {
   private static active: ProjectedObjects | null = null;
   private outer: ProjectedObjects | null = null;
   private camera: THREE.Camera | null = null;
+  private lists: THREE.WebGLRenderLists | null = null;
+  private foreignCamera = false;
   private sources: SceneDrawables | null = null;
   private view = 0;
   private isCollecting = false;
@@ -39,20 +41,27 @@ export class ProjectedObjects {
     ProjectedObjects.active = this;
     this.view = ++nextView;
     this.camera = camera;
+    this.lists = lists;
     this.sources = sources;
     this.isReady = false;
     this.isCollecting = false;
   }
 
   /** @perFrame */
-  startList(): void {
+  startList(lists: THREE.WebGLRenderLists): boolean {
+    if (lists !== this.lists || this.isCollecting || this.isReady) return false;
+    this.foreignCamera = false;
     this.count = 0;
-    this.isReady = false;
     this.isCollecting = true;
+    return true;
   }
 
   /** @perFrame */
-  push(object: THREE.Object3D, order: number): void {
+  push(object: THREE.Object3D, order: number, camera: THREE.Camera): void {
+    if (camera !== this.camera) {
+      this.foreignCamera = true;
+      return;
+    }
     if (!this.isCollecting || !isDrawable(object) || this.objects[this.count - 1] === object) return;
     this.orders[this.count] = order;
     this.objects[this.count++] = object;
@@ -63,7 +72,7 @@ export class ProjectedObjects {
     this.isCollecting = false;
     truncate(this.objects, this.count);
     truncate(this.orders, this.count);
-    this.isReady = true;
+    this.isReady = !this.foreignCamera;
   }
 
   /** @perFrame */
@@ -71,6 +80,7 @@ export class ProjectedObjects {
     if (this.isCollecting) this.finishList();
     ProjectedObjects.active = this.outer;
     this.outer = this.camera = this.sources = null;
+    this.lists = null;
     truncate(this.objects, 0);
     truncate(this.orders, 0);
   }
@@ -108,7 +118,7 @@ const observeLists = perObject((lists: THREE.WebGLRenderLists) => {
   lists.get = (scene, depth) => {
     const list = get(scene, depth);
     if (ProjectedObjects.forScene(scene) && !seen.has(list)) {
-      watchList(scene, list);
+      watchList(lists, scene, list);
       seen.add(list);
     }
     return list;
@@ -116,7 +126,8 @@ const observeLists = perObject((lists: THREE.WebGLRenderLists) => {
 });
 
 /** @notPerFrame once per list three creates */
-function watchList(scene: THREE.Scene, list: THREE.WebGLRenderList): void {
+function watchList(lists: THREE.WebGLRenderLists, scene: THREE.Scene, list: THREE.WebGLRenderList): void {
+  let owner: ProjectedObjects | null = null;
   const init = list.init.bind(list);
   const finish = list.finish.bind(list);
   // r187 WebGLRenderLists.js:122 takes a camera absent from the types.
@@ -125,14 +136,16 @@ function watchList(scene: THREE.Scene, list: THREE.WebGLRenderList): void {
   const push = typed.push.bind(list);
   list.init = () => {
     init();
-    ProjectedObjects.forScene(scene)?.startList();
+    const view = ProjectedObjects.forScene(scene);
+    owner = view?.startList(lists) ? view : null;
   };
   typed.push = (object, geometry, material, order, z, group, camera) => {
-    ProjectedObjects.forScene(scene)?.push(object, order);
+    owner?.push(object, order, camera);
     push(object, geometry, material, order, z, group, camera);
   };
   list.finish = () => {
-    ProjectedObjects.forScene(scene)?.finishList();
+    owner?.finishList();
+    owner = null;
     finish();
   };
 }

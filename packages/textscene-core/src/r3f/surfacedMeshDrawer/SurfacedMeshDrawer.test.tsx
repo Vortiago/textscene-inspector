@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { parseTransform3D } from '../../utils/transform';
 import { nextPassRenderOrder } from '../materials/passOrder';
 import { decomposeForR3F } from '../nodeTransform';
+import { markDrawnPrimitive } from '../../resources/meshes/godotSurface';
+import { drawSkeleton } from '../../shaders/pipeline/drawable';
 import { SurfacedMeshDrawer } from './SurfacedMeshDrawer';
 import {
   BLACK,
@@ -26,6 +28,16 @@ import {
 } from './testing/drawerHost';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
+
+function weightedBox() {
+  const geometry = new THREE.BoxGeometry();
+  const count = geometry.getAttribute('position').count;
+  const weights = new THREE.Float32BufferAttribute(new Float32Array(count * 4), 4);
+  for (let i = 0; i < count; i++) weights.setX(i, 1);
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute('skinWeight', weights);
+  return geometry;
+}
 
 const AT_1_2_3 = decomposeForR3F(parseTransform3D('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)'));
 
@@ -164,13 +176,29 @@ describe('<SurfacedMeshDrawer> at one place', () => {
   it('skins a chain link by the skeleton that skins the body', async () => {
     const skeleton = new THREE.Skeleton([new THREE.Bone()]);
     const renderer = await renderUnderInstance(
-      <AtOnePlace parts={[boxOf(BOX, 'GreenThenBlue')]} skeleton={skeleton} />
+      <AtOnePlace parts={[boxOf(weightedBox(), 'GreenThenBlue')]} skeleton={skeleton} />
     );
 
     const [body, link] = drawn<THREE.SkinnedMesh>(renderer, 'SkinnedMesh');
     expect(body!.skeleton).toBe(skeleton);
     expect(link!.skeleton).toBe(skeleton);
     expect(albedos(link!)).toEqual([BLUE]);
+  });
+
+  it.each([
+    ['points', 'Points'],
+    ['lines', 'LineSegments'],
+  ] as const)('skins both passes of a %s body and leaves a rigid part alone', async (primitive, type) => {
+    const skeleton = new THREE.Skeleton([new THREE.Bone()]);
+    const part = weightedBox();
+    markDrawnPrimitive(part, primitive);
+    const renderer = await renderUnderInstance(
+      <AtOnePlace parts={[boxOf(part, 'GreenThenBlue'), boxOf(BOX, 'Green')]} skeleton={skeleton} />
+    );
+    const draws = drawn(renderer, type);
+    expect(draws).toHaveLength(2);
+    for (const draw of draws) expect(drawSkeleton(draw)).toBe(skeleton);
+    expect(drawSkeleton(drawn(renderer)[0]!)).toBeNull();
   });
 
   it("carries the instance's layers to its extra draws, which decals and probes filter on", async () => {

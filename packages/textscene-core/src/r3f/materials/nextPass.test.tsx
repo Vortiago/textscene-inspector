@@ -18,10 +18,14 @@ describe('drawnElementOf', () => {
     expect(skin).toEqual({ skeleton, bindMode: THREE.DetachedBindMode });
   });
 
-  it('skins a points draw by nothing: a point skinned is not a point draw', () => {
-    const { Drawn, skin } = drawnElementOf('points', skeleton);
-    expect(Drawn).toBe('points');
-    expect(skin).toEqual({});
+  it.each([
+    ['points', 'points'],
+    ['lines', 'lineSegments'],
+  ] as const)('keeps the %s primitive when a pass uses the surface skeleton', (primitive, tag) => {
+    const { Drawn, skin } = drawnElementOf(primitive, skeleton);
+    expect(Drawn).toBe(tag);
+    expect(skin).toEqual({ godotSkeleton: skeleton });
+    expect(drawnElementOf(primitive, null).skin).toEqual({ godotSkeleton: null });
   });
 
   it('draws a lines surface as line segments', () => {

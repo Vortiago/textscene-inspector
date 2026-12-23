@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'reac
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
-import { drawnElementOf, NextPassChain } from './nextPass';
+import { NextPassChain } from './nextPass';
 import { orderByPass } from './passOrder';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
@@ -82,7 +82,7 @@ export function InstancePasses(props: InstancePassesProps) {
         <SurfaceMaterialSlots
           sources={sources}
           surfaceIndices={surfaceIndices}
-          skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
+          skinned={!!skeleton}
           blendShapes={blendShapes}
         />
       )}
