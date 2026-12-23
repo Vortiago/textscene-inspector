@@ -1,10 +1,8 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import process from 'node:process';
 import { parseArgs } from 'node:util';
-import { git, treeHolds } from '../githooks/changes.mjs';
+import { git, readAt, treeHolds } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { readChangedLines } from './changedLines.mjs';
 import { answerOf } from './claudeSession.mjs';
@@ -17,8 +15,6 @@ import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } fr
 import { assertSessionFilesUnchanged } from './sessionFiles.mjs';
 
 const GITHUB_REVIEW = '.github/workflows/claude-review.yml';
-
-const readRepoFile = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
 /** The limit of the GitHub review's job. A session past it is stuck. */
 const SESSION_LIMIT_MS = 30 * 60 * 1000;
@@ -75,7 +71,7 @@ const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git
 if (!values['trust-branch']) assertSessionFilesUnchanged(code.base);
 const session = {
   code,
-  args: reviewArguments(readRepoFile(GITHUB_REVIEW), branch),
+  args: reviewArguments(readAt(code.base, GITHUB_REVIEW), branch),
   isOnChangedLine: readChangedLines(code.base, code.commit),
 };
 const log = readReviewLog(branch);

@@ -19,6 +19,7 @@ tables name, also a test that starts Godot.
 - `--base` is not `<branch>` or `origin/<branch>` of the branch that the pull request goes into.
 - A changed text file that REVIEW.md covers has no local review of its present text.
 - One of the three tables leaves a finding, a repeated kind of fault or a case of the family open.
+- The tables change while the command runs their tests.
 
 The report lists the checks and the startup failures of the head, but they do not make it fail. A run that
 `workflow_run` starts, such as Labeler, uses the commit of the default branch: check it in GitHub Actions.
@@ -105,13 +106,13 @@ script, name its test. A named test that fails is a fault of the state file, wha
 ## The local review
 
 `pnpm review:local` starts one `/code-review` for each group of changed files, with the bar, the model and
-the effort of `.github/workflows/claude-review.yml`. A session reads files and git, starts reviewer
+the effort that `.github/workflows/claude-review.yml` has at the base. A session reads files and git, starts reviewer
 agents, and has the one fetch that brings it `REVIEW.md`. It edits no file and writes nothing on GitHub.
 It runs no hook and no inline command of the branch.
 
 A session loads the project instructions, settings, skills and agents of the checked-out branch, and each
 can change what the session does or may do. The command trusts the ones of the base, and stops when the
-branch changes a `.claude` folder, an `AGENTS.md` or a `CLAUDE.md`. Read those changes. If you trust them,
+branch changes a `.claude` folder, an `AGENTS.md`, a `CLAUDE.md` or a `CLAUDE.local.md`. Read those changes. If you trust them,
 run the command again with `--trust-branch`.
 
 The command logs each finished group in `.review-local/`, with git's hashes of each file where its diff
