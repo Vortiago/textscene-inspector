@@ -29,6 +29,7 @@ import {
   labelUnwrappedShape,
   labelTextTheme,
   layoutLabelLines,
+  lineAtPens,
   windowWrappedLabel,
   labelFontHeightPx,
   labelPreShapeText,
@@ -716,6 +717,23 @@ describe('layoutLabelLines — horizontal origins vs Godot 4.6.3 (label.cpp:487-
       expect(placements[0]!.line.widthPx).toBe(expected);
     }
   );
+
+  // The offset is 32-bit float before `int`, and floats step by 8 px at 1e8 and by 16 px at 2e8.
+  it.each([
+    ['H_RIGHT', 2, 100000050, -99999792],
+    ['H_CENTER', 1, 200000050, -99999896],
+  ])('%s (%i) places a line of %i px in a box of 260 px at %i', (_name, alignment, lineWidthPx, expected) => {
+    const [placement] = layoutLabelLines(lineOfWidth(lineWidthPx), 260, 100, alignment, undefined);
+    expect(placement!.x).toBe(expected);
+  });
+
+  it.each([
+    ['H_RIGHT', 2, -2147483648],
+    ['H_CENTER', 1, -1073741824],
+  ])('%s (%i) puts a place below the range of int at its lowest value: %i', (_name, alignment, expected) => {
+    const [placement] = layoutLabelLines(lineOfWidth(4e9), 260, 100, alignment, undefined);
+    expect(placement!.x).toBe(expected);
+  });
 
   it('a floor would put H_RIGHT a whole pixel left of the engine at every fractional difference', () => {
     expect(originAt(20.5, 2)).toBe(-49);
@@ -1698,5 +1716,34 @@ describe('labelUnwrappedShape — direction, language and structured override (l
   it('runs each paragraph through the structured parser and its options (label.cpp:195)', () => {
     expect(visual({ text: 'שלום/abc', textDirection: 2, structuredTextBidiOverride: 2 })).toBe('םולש/abc');
     expect(visual({ text: 'שלום/abc', textDirection: 2 })).toBe('abc/םולש');
+  });
+});
+
+describe('lineAtPens', () => {
+  function firstLineAtPens(text: string, alignment: number, tabStopsPx?: number[]) {
+    const layout = shapeText(text, {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      lineSpacingPx: 3,
+      tabStopsPx,
+    });
+    const placement = layoutLabelLines(layout, 260, 50, alignment, undefined)[0]!;
+    return { placement, pensPx: lineAtPens(placement).glyphs.map((glyph) => glyph.x) };
+  }
+
+  it('starts the pens at the place of the line', () => {
+    // `A` is 10.578125 px wide, and `AB` 21.125 px.
+    expect(firstLineAtPens('AB', 1).pensPx.slice(0, 2)).toEqual([119, 129.578125]);
+  });
+
+  it('sums the pens past a far tab stop in 32-bit float, whose steps are 8 px at 1e8', () => {
+    // label.h:199,230
+    expect(firstLineAtPens('A\tB', 2, [1e8]).pensPx.slice(0, 3)).toEqual([-99999760, -99999752, 240]);
+  });
+
+  it('leaves the glyphs of the placement at their places in the line', () => {
+    const { placement } = firstLineAtPens('AB', 1);
+    expect(placement.line.glyphs[0]!.x).toBe(0);
   });
 });

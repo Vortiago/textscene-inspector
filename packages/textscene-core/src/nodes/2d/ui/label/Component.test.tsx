@@ -113,12 +113,11 @@ describe('<Label> (isolated painter contract)', () => {
     expect(onlyBundledRun(renderer.scene).tint).toEqual({ r: 1, g: 1, b: 1, a: 1 });
   });
 
-  it('honours horizontal_alignment (1, CENTER): each line group centers independently by its own width', async () => {
+  it('honours horizontal_alignment (1, CENTER): each line centres by its own width', async () => {
     const renderer = await render({ text: 'A\nAB', horizontalAlignment: 1 }, { x: 0, y: 0, w: 200, h: 200 });
-    const groups = renderer.scene.findAllByType('Group').map((g) => g.instance as THREE.Group);
-    const xs = groups.map((g) => g.position.x).sort((a, b) => a - b);
-    // 'A' and 'AB' have different widths, so their center offsets must differ.
-    expect(new Set(xs.map((x) => Math.round(x * 1000))).size).toBeGreaterThan(1);
+    const lineStartsPx = bundledRuns(renderer.scene).map((run) => runGlyphs(run)[0]!.x);
+    // label.cpp:504
+    expect(lineStartsPx).toEqual([94, 89]);
   });
 
   it('honours vertical_alignment (default TOP): the first line group sits at exactly y=0 — no vbegin, and no painter-side anchor folded into the placement', async () => {
@@ -189,6 +188,27 @@ describe('<Label> (isolated painter contract)', () => {
     const renderer = await render({ text: 'A\tB', tabStopsPx: [40] });
     const b = runGlyphs(onlyBundledRun(renderer.scene)).find((glyph) => glyph.char === 'B')!;
     expect(b.x).toBe(40);
+  });
+
+  describe('a right-aligned line past a tab stop of 1e8 px', () => {
+    const renderFarLine = () =>
+      render(
+        { text: 'left\tright', horizontalAlignment: 2, clipText: true, tabStopsPx: [1e8] },
+        { x: 0, y: 0, w: 260, h: 50 }
+      );
+
+    it('draws each glyph at the 32-bit pen of Godot', async () => {
+      const glyphs = runGlyphs(onlyBundledRun((await renderFarLine()).scene));
+      // label.h:199,230
+      expect(glyphs.slice(5, 10).map((glyph) => glyph.x)).toEqual([
+        232, 238.90625, 243.375, 252.25, 262.421875,
+      ]);
+    });
+
+    it('stands at the origin of its item, so no vertex of a glyph in the box is far off', async () => {
+      const groups = (await renderFarLine()).scene.findAllByType('Group');
+      expect(groups.map((group) => (group.instance as THREE.Group).position.x)).toEqual(groups.map(() => 0));
+    });
   });
 
   it('draws an EXTRA mesh, offset by shadow_offset_x/y, when font_shadow_color is set (label.cpp:762-767,828-835)', async () => {

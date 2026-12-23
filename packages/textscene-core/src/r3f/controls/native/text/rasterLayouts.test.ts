@@ -45,13 +45,13 @@ describe('rasterLayouts', () => {
   });
 
   it('gives the glyphs on each side of a wide tab a raster of their own, at their places', () => {
-    const layouts = rasterLayouts(shaped('A\tB', { tabStopsPx: [1e9] }), 0, 1);
+    const layouts = rasterLayouts(shaped('A\tB', { tabStopsPx: [2 ** 20] }), 0, 1);
     expect(placesOf(layouts)).toEqual([
       [
         ['A', 0],
         ['\t', 8],
       ],
-      [['B', 1e9]],
+      [['B', 2 ** 20]],
     ]);
   });
 

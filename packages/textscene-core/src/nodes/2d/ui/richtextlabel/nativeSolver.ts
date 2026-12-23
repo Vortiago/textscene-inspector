@@ -10,6 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { RICH_TEXT_LABEL_STYLE_FONT_SIZE_KEYS } from '../../../../godot/scene/richTextLabel.js';
+import { storedReal } from '../../../../godot/math/real';
 import type { TscnNode } from '../../../../parser/types';
 import { perObject } from '@textscene/utils/perObject';
 import type {
@@ -35,6 +36,7 @@ import {
   type TextLineLayout,
 } from '../../../../r3f/controls/native/text/textLayout';
 import { shapedLineHeightPx, type LineExtentPx } from '../../../../r3f/controls/native/text/lineExtent';
+import { linePensPx, type PenSum } from '../../../../r3f/controls/native/text/glyphPen';
 import { justifyParagraphs } from '../../../../r3f/controls/native/text/textJustify';
 import { faceOfStyle, resolveRichTextFaces, richTextStylesInUse, type RichTextFaces } from './styleFaces';
 import {
@@ -732,12 +734,18 @@ export interface RichTextImagePlacement {
   heightPx: number;
 }
 
+/** The left edge of an `[img]` in the control. `imageXPx` is its place in the line. */
+export function richTextImageLeftPx(textOriginXPx: number, imageXPx: number, lineOffsetXPx: number): number {
+  // rich_text_label.cpp:1098
+  return storedReal(storedReal(textOriginXPx + storedReal(imageXPx)) + lineOffsetXPx);
+}
+
 /** One line and style run for one `<OutlinedTextRun>`, or an `[img]` when `image` is set, which leaves the text fields unused. */
 export interface RichTextRunPlacement {
   lineIndex: number;
   /** The line's top from the control's top: `RichTextLineMetrics.topPx` plus the `vertical_alignment` shift (`richTextVerticalOffsets`). */
   lineTopPx: number;
-  /** The line's left offset, per line since each aligns by its own width (`richTextHorizontalOffsetPx`). */
+  /** The line's left offset, per line since each aligns by its own width (`richTextLineOffsetPx`). */
   lineOffsetXPx: number;
   /** The paragraph's underline position and thickness for an `[u]` run, else null. */
   underline: UnderlinePx | null;
@@ -750,6 +758,7 @@ export interface RichTextRunPlacement {
   layout: TextLayoutResult;
   /** Where `layout`'s x 0 sits from the text origin: the marker's place, or 0 for a run of the line. */
   layoutXPx: number;
+  penSum: PenSum;
   image?: RichTextImagePlacement;
 }
 
@@ -763,14 +772,10 @@ function soloRunLayout(
   segment: RunLineSegment,
   parentLayout: TextLayoutResult,
   { ascentPx, descentPx }: LineExtentPx,
-  linePen: LinePen
+  penOf: ReadonlyMap<GlyphPlacement, number>
 ): TextLayoutResult {
   const { text } = segment;
-  const glyphs = segment.glyphs.map((glyph) => ({
-    ...glyph,
-    x: glyph.x + linePen.offsetXPx,
-    linePenPx: linePen.pensPx.get(glyph)!,
-  }));
+  const glyphs = segment.glyphs.map((glyph) => ({ ...glyph, x: penOf.get(glyph)! }));
   // The right edge from the text origin: a raster sized to the run's own span would clip it mid-line.
   const lastGlyph = glyphs.at(-1);
   const widthPx = lastGlyph ? lastGlyph.x + lastGlyph.advance : 0;
@@ -782,21 +787,9 @@ function soloRunLayout(
   );
 }
 
-/** A line's offset from the text origin, and the 32-bit pen Godot sums from it to each glyph. */
-interface LinePen {
-  offsetXPx: number;
-  pensPx: ReadonlyMap<GlyphPlacement, number>;
-}
-
-/** `off_step` starts at the line offset and adds each glyph's advance (`rich_text_label.cpp:1155,1508`). */
-function linePenOf(line: TextLineLayout, offsetXPx: number): LinePen {
-  const pensPx = new Map<GlyphPlacement, number>();
-  let pen = Math.fround(offsetXPx);
-  for (const glyph of line.glyphs) {
-    pensPx.set(glyph, pen);
-    pen = Math.fround(pen + Math.fround(glyph.advance));
-  }
-  return { offsetXPx, pensPx };
+function pensByGlyph(line: TextLineLayout, lineOffsetXPx: number): Map<GlyphPlacement, number> {
+  const pensPx = linePensPx(line, lineOffsetXPx);
+  return new Map(line.glyphs.map((glyph, i) => [glyph, pensPx[i]!]));
 }
 
 /** One wrapped line's vertical metrics, recomputed per line (`text_server_adv.cpp:5486-5487`), unlike the underline's. */
@@ -1005,34 +998,32 @@ const {
   HORIZONTAL_ALIGNMENT_FILL,
 } = HorizontalAlignment;
 
-/**
- * A line's left offset: the arms of `_draw_line` (`rich_text_label.cpp:987-1014`), not
- * `TextParagraph::draw` (`scene/resources/text_paragraph.cpp:989-1023`), whose guards at `:1004`
- * and `:990` it lacks. `isRtl` is the direction the paragraph sets, `text_buf->get_direction()`
- * (`:940`), so an AUTO paragraph stays at the left. An overflowing line hangs off the leading edge,
- * clipped at `:8225`. `lineWidthPx` is ceiled, as `:984` reads it.
- */
-function richTextHorizontalOffsetPx(
+/** The width of the text, and where a paragraph starts in it, px. */
+interface ParagraphBoxPx {
+  widthPx: number;
+  indentPx: number;
+}
+
+/** Where a line starts. `isRtl` is the direction the paragraph sets, so an AUTO paragraph stays left. */
+function richTextLineOffsetPx(
   lineWidthPx: number,
-  boxWidthPx: number,
+  box: ParagraphBoxPx,
   alignment: number,
   isRtl: boolean
 ): number {
-  // `_draw_line` takes the width less the scrollbar's and the paragraph's inset, which the caller
-  // passes as `boxWidthPx`.
+  const indentPx = storedReal(box.indentPx);
+  // rich_text_label.h:672,678, rich_text_label.cpp:597
+  const paragraphWidthPx = storedReal(Math.trunc(box.widthPx) - indentPx);
+  // rich_text_label.cpp:984,988-1015
+  const slackPx = storedReal(paragraphWidthPx - lineWidthPx);
+  const leftPx = isRtl ? 0 : indentPx;
   switch (alignment) {
     case HORIZONTAL_ALIGNMENT_CENTER:
-      // Floored as Godot floors the glyph (`text_server_adv.cpp:4084`), which absorbs
-      // the `int p_width` (`rich_text_label.h:672,678`) but not the line's ceil
-      // (`text_paragraph.cpp:773-779`, `text_server_adv.cpp:7524-7537`). Label
-      // truncates instead, a pixel apart on an overflowing line.
-      return Math.floor((boxWidthPx - lineWidthPx) / 2);
+      return storedReal(leftPx + Math.floor(slackPx / 2));
     case HORIZONTAL_ALIGNMENT_RIGHT:
-      return isRtl ? 0 : Math.floor(boxWidthPx - lineWidthPx);
-    case HORIZONTAL_ALIGNMENT_LEFT:
-    case HORIZONTAL_ALIGNMENT_FILL:
+      return isRtl ? 0 : storedReal(leftPx + slackPx);
     default:
-      return isRtl ? Math.floor(boxWidthPx - lineWidthPx) : 0;
+      return isRtl ? slackPx : leftPx;
   }
 }
 
@@ -1193,15 +1184,12 @@ export function layoutRichTextRuns(
     const lineTopPx = lineTopsPx[lineIndex]; // text_server_adv.cpp:4083
     if (lineTopPx === undefined) return;
     const { ascentPx, descentPx, textAscentPx, textDescentPx } = measure.lines[lineIndex]!;
-    const lineWidthPx = shapedTextSizeWidthPx(layout.lines[lineIndex]?.widthPx ?? 0);
-    const isRtl = isDrawnRtl(paragraphRunOf(lineIndex)?.bidi ?? {});
-    // The text rect starts after the inset, or ends before it under RTL (`:988-996`).
-    const indentPx = layout.lines[lineIndex]?.indentPx ?? 0;
-    const lineOffsetXPx =
-      (isRtl ? 0 : indentPx) +
-      richTextHorizontalOffsetPx(lineWidthPx, boxWidthPx - indentPx, alignmentOfLine(lineIndex), isRtl);
     const line = layout.lines[lineIndex]!;
-    const linePen = linePenOf(line, lineOffsetXPx);
+    const lineWidthPx = shapedTextSizeWidthPx(line.widthPx);
+    const isRtl = isDrawnRtl(paragraphRunOf(lineIndex)?.bidi ?? {});
+    const paragraphBox = { widthPx: boxWidthPx, indentPx: line.indentPx ?? 0 };
+    const lineOffsetXPx = richTextLineOffsetPx(lineWidthPx, paragraphBox, alignmentOfLine(lineIndex), isRtl);
+    const penOf = pensByGlyph(line, lineOffsetXPx);
     const marker = startsParagraph(layout.lines, lineIndex)
       ? layout.listings?.get(line.paragraphStart!)?.marker
       : undefined;
@@ -1209,7 +1197,7 @@ export function layoutRichTextRuns(
       !marker || !revealing || isPrefixShown(revealing.counted, revealing.reveal, line, revealing.glyphs);
     if (marker && isMarkerShown) {
       // Beside the text, on the side it starts from (`:1021-1038`).
-      const markerXPx = isRtl ? lineOffsetXPx + lineWidthPx : lineOffsetXPx - marker.widthPx;
+      const markerXPx = storedReal(isRtl ? lineOffsetXPx + lineWidthPx : lineOffsetXPx - marker.widthPx);
       placements.push({
         lineIndex,
         lineTopPx,
@@ -1220,6 +1208,7 @@ export function layoutRichTextRuns(
         fontSizePx: marker.fontSizePx,
         layout: marker.layout,
         layoutXPx: markerXPx,
+        penSum: 'alongLine', // rich_text_label.cpp:1030,1038
       });
     }
     for (const shownSegment of segments) {
@@ -1234,8 +1223,9 @@ export function layoutRichTextRuns(
         color: run.color,
         outline: run.outline,
         fontSizePx: run.fontSizePx,
-        layout: soloRunLayout(segment, layout, { ascentPx, descentPx }, linePen),
+        layout: soloRunLayout(segment, layout, { ascentPx, descentPx }, penOf),
         layoutXPx: 0,
+        penSum: 'atGlyphX',
         image: run.image
           ? {
               spec: run.image.spec,

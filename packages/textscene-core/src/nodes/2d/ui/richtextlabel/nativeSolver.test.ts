@@ -31,6 +31,7 @@ import {
   richTextLabelTextureSlots,
   shapeRichText,
   richTextContentHeightPx,
+  richTextImageLeftPx,
   richTextLabelUnderlineAlpha,
   richTextScrollHeightPx,
   richTextSeparations,
@@ -1722,13 +1723,14 @@ describe('RichTextLabel paragraph alignment', () => {
   });
 
   /** One 16px run of `text` at `alignment`, shaped unwrapped. */
-  function singleRun(text: string, alignment: number) {
+  function singleRun(text: string, alignment: number, tabStopsPx?: number[]) {
     const runs = [textRun({ text, fontSizePx: 16, alignment })];
     const layout = shapeText(text, {
       fontSizePx: 16,
       boxWidthPx: 0,
       autowrapMode: AutowrapMode.AUTOWRAP_OFF,
       lineSpacingPx: 0,
+      tabStopsPx,
     });
     return { runs, layout: { ...layout, paragraphSeparationPx: 0 } };
   }
@@ -1757,6 +1759,39 @@ describe('RichTextLabel paragraph alignment', () => {
     it('takes the whole slack for RIGHT', () => {
       expect(offsetX(2, 200)).toBe(108);
     });
+
+    // rich_text_label.cpp:984,1008,1012,1155,1508
+    it.each([
+      ['RIGHT', 2, 'left\tright', -99999776, [232, 238.90625, 243.375, 252.25, 262.421875]],
+      [
+        'CENTER',
+        1,
+        'left\tmiddle\tright',
+        -99999888,
+        [120, 135.265625, 139.734375, 149.703125, 159.671875, 164.140625],
+      ],
+    ])('sums the pens of a far %s line in 32-bit float', (_name, alignment, text, offsetXPx, pensPx) => {
+      const { runs, layout } = singleRun(text, alignment, [1e8]);
+      const [placement] = layoutRichTextRuns(runs, layout, { boxWidthPx: 260, boxHeightPx: TALL_BOX_PX });
+      const pastTheTab = placement!.layout.lines[0]!.glyphs.slice(5, 5 + pensPx.length);
+      expect(placement!.lineOffsetXPx).toBe(offsetXPx);
+      expect(pastTheTab.map((glyph) => glyph.x)).toEqual(pensPx);
+    });
+
+    // rich_text_label.cpp:597,993,1008,1012
+    it.each([
+      ['LEFT', 0, 10.25],
+      ['CENTER', 1, 58.25],
+      ['RIGHT', 2, 108],
+    ])(
+      'keeps the fraction of an indent of 10.25 px: a %s (%i) line starts at %d',
+      (_name, alignment, startPx) => {
+        const { runs, layout } = singleRun('Threat level', alignment);
+        const lines = layout.lines.map((line) => ({ ...line, indentPx: 10.25 }));
+        const box = { boxWidthPx: 200, boxHeightPx: TALL_BOX_PX };
+        expect(layoutRichTextRuns(runs, { ...layout, lines }, box)[0]!.lineOffsetXPx).toBe(startPx);
+      }
+    );
 
     it('leaves LEFT at the origin whatever the box width is', () => {
       expect(offsetX(0, 0)).toBe(0);
@@ -2781,9 +2816,9 @@ describe('RichTextLabel lists and indents', () => {
   it('sums each pen from the line offset across its style runs (`rich_text_label.cpp:1155,1508`)', () => {
     const [first, second] = listPlacements('[center]ab[color=red]cd[/color][/center]');
     const [a, b] = first!.layout.lines[0]!.glyphs;
-    expect(a!.linePenPx).toBe(Math.fround(first!.lineOffsetXPx));
-    expect(second!.layout.lines[0]!.glyphs[0]!.linePenPx).toBe(
-      Math.fround(Math.fround(a!.linePenPx! + Math.fround(a!.advance)) + Math.fround(b!.advance))
+    expect(a!.x).toBe(Math.fround(first!.lineOffsetXPx));
+    expect(second!.layout.lines[0]!.glyphs[0]!.x).toBe(
+      Math.fround(Math.fround(a!.x + Math.fround(a!.advance)) + Math.fround(b!.advance))
     );
   });
 });
@@ -2815,6 +2850,21 @@ describe('richTextLabelMinimumSize with a list', () => {
     const props = { text: '[ul]a[/ul]', bbcodeEnabled: true, fitContent: true, autowrapMode: 0 };
     // 16 margin + 11 marker + 'a' ceiled to 10, as `get_content_width` truncates the sum into an int.
     expect(richTextLabelMinimumSize(node(props), ctx()).x).toBe(37);
+  });
+});
+
+// rich_text_label.cpp:1098
+describe('richTextImageLeftPx', () => {
+  it('adds the text origin, the place in the line and the line offset', () => {
+    expect(richTextImageLeftPx(4, 20.25, 10.5)).toBe(34.75);
+  });
+
+  it('adds the text origin to the place first, in floats that step by 8 px at 1e8', () => {
+    expect(richTextImageLeftPx(5.5, 1e8, -99999776)).toBe(232);
+  });
+
+  it('rounds the place in the line to 32-bit float', () => {
+    expect(richTextImageLeftPx(0, 100000001.8125, -99999776)).toBe(224);
   });
 });
 

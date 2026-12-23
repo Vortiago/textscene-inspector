@@ -9,6 +9,7 @@
  */
 
 import { round as godotRound } from '../../../../godot/math/math';
+import { storedReal } from '../../../../godot/math/real';
 import { hexCodeBoxAdvanceSize } from './hexCodeBox';
 import { glyphsDescentPx, lineExtentPx, shapedBlockHeightPx } from './lineExtent';
 import { NO_SPACING, getFontBaselineShiftPx } from './fontSpacing';
@@ -211,8 +212,6 @@ export interface GlyphPlacement {
   xOffset?: number;
   /** `y_off`: how far the glyph's origin sits below the baseline, px. Absent for 0. */
   yOffset?: number;
-  /** The 32-bit pen a holder summed along a longer line than this layout (`rich_text_label.cpp:1155`). */
-  linePenPx?: number;
   /** How far the embolden grows this glyph's outline at its own size, px. Absent for a glyph with none. */
   emboldenGrowthPx?: number;
   /** This glyph's own size, px, `gl.font_size` in Godot: it scales the space-shrink floor of `fitLineToWidth` (`text_server_adv.cpp:5659`) and the measured ink. */
@@ -294,7 +293,7 @@ export function startsParagraph(lines: readonly TextLineLayout[], index: number)
 export function shapedTextSizeWidthPx(widthPx: number): number {
   // `GridContainer` truncates each minimum into `Size2i col_minw` (`grid_container.cpp:290`), so a
   // minimum a fraction below the pixel opens every later column one pixel early.
-  return Math.ceil(widthPx);
+  return Math.ceil(storedReal(widthPx));
 }
 
 export interface TextLayoutResult {

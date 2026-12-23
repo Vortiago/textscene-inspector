@@ -35,6 +35,7 @@ import {
   type TextLayoutResult,
   type TextLineLayout,
 } from '../../../../r3f/controls/native/text/textLayout';
+import { linePensPx } from '../../../../r3f/controls/native/text/glyphPen';
 import { justifyParagraphs } from '../../../../r3f/controls/native/text/textJustify';
 import { linesHeightPx, type LineExtentPx } from '../../../../r3f/controls/native/text/lineExtent';
 import {
@@ -45,7 +46,9 @@ import {
   type TextThemeProps,
 } from '../../../../r3f/controls/native/textTheme';
 import type { LabelProperties } from './types';
+import { storedReal } from '../../../../godot/math/real';
 import { sliceCodePoints } from '../../../../godot/string/codePoints.js';
+import { doubleToInt32 } from '../../../../godot/variant/cInteger.js';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
@@ -604,12 +607,11 @@ function horizontalOffsetPx(
   // `rtl_layout` swaps the two arms outright (`:481-497`): LEFT takes the
   // trailing-edge expression and RIGHT takes `style->get_offset().x`. CENTER carries no margin. FILL's own arm reads
   // the inferred paragraph direction instead (`:472-478`).
-  const trailingEdge = Math.trunc(boxWidthPx - margin.right - lineWidthPx);
+  const trailingEdge = doubleToInt32(storedReal(storedReal(boxWidthPx - margin.right) - lineWidthPx));
   const leadingEdge = margin.left;
   switch (alignment ?? H_LEFT) {
     case H_CENTER:
-      // Transcribed as written: `trunc(trunc(d) / 2)` equals `trunc(d / 2)` for every real d.
-      return Math.trunc(Math.trunc(boxWidthPx - lineWidthPx) / 2);
+      return Math.trunc(doubleToInt32(storedReal(boxWidthPx - lineWidthPx)) / 2);
     case H_RIGHT:
       return rtl ? leadingEdge : trailingEdge;
     case H_LEFT:
@@ -619,6 +621,12 @@ function horizontalOffsetPx(
     default:
       return 0;
   }
+}
+
+/** The line with each glyph at its pen in the Label: a far group would hold vertices that the GPU rounds. */
+export function lineAtPens({ x, line }: LabelLinePlacement): TextLineLayout {
+  const pensPx = linePensPx(line, x);
+  return { ...line, glyphs: line.glyphs.map((glyph, i) => ({ ...glyph, x: pensPx[i]! })) };
 }
 
 /** The two directions `_get_line_rect`'s x reads (`label.cpp:470-471`), and the autowrap gate of FILL's arm. */

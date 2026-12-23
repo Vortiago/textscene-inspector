@@ -23,7 +23,7 @@ variation's font size and colour. The header variations set the size, `GraphFram
 
 A FILL Label fits the lines of each paragraph on its own (`label.cpp:272-319`). The last line of each
 paragraph stays unfitted under the default flags, and a single-line paragraph is fitted.
-The pen of a line sums its advances in 32-bit float from the item origin, as Godot's `Vector2` does (`label.h:197-240`).
+The pen of a line sums its advances in 32-bit float from the line's offset, as Godot's `Vector2` does (`label.h:197-240`).
 A glyph a grown space puts near a quarter pixel picks the same raster as Godot's (`text_server_adv.cpp:4024`).
 The baseline of each line sums down in 32-bit float from the top of the style box (`label.cpp:616,823,887-889`).
 
@@ -278,8 +278,6 @@ Each script run shapes apart, as Godot's `ScriptIterator` splits the text (`scri
 - **Approximated** A colour strike scaled far down, such as a 136 px strike at 12 px, differs in
   scattered pixels.
 - **Approximated** A `COLR` glyph's layers at the default light hinting can sit up to 0.4 px off.
-- **Approximated** A right-aligned line past a tab stop of 10,000,000 px or more stands 1 to 32 px off, where
-  Godot rounds each pen to a 32-bit float.
 - **Approximated** A wrapping Label inside a ScrollContainer can read one line short when
   the wrap is what makes the scrollbar appear.
 - **Not drawn** `BREAK_TRIM_INDENT` (an `autowrap_trim_flags` bit): a wrapped

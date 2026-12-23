@@ -28,6 +28,7 @@ import {
   labelTextTheme,
   labelUnwrappedShape,
   layoutLabelLines,
+  lineAtPens,
   windowWrappedLabel,
   NO_HIDDEN_PARAGRAPH_LINES,
   labelFontHeightPx,
@@ -68,17 +69,14 @@ type LayerRunsProps = Pick<TextRunProps, 'fontSizePx' | 'clippingPlanes' | 'rend
 /** One layer on every line. A ring strokes on the canvas painter, the others draw on that of the font. */
 function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
   return placements.map((placement, index) => (
-    <CanvasItemGroup
-      key={index}
-      position={[placement.x + layer.offset.x, -(placement.y + layer.offset.y), 0]}
-    >
+    <CanvasItemGroup key={index} position={[layer.offset.x, -(placement.y + layer.offset.y), 0]}>
       {layer.kind === 'ring' ? (
         <OutlineRingRun
           {...run}
           layout={lineLayouts[index]!}
           tint={layer.color}
           sizePx={layer.ringSizePx}
-          penSum="fromItemPosition"
+          penSum="atGlyphX"
         />
       ) : (
         <TextRun
@@ -86,7 +84,7 @@ function LayerRuns({ layer, placements, lineLayouts, ...run }: LayerRunsProps) {
           layout={lineLayouts[index]!}
           tint={layer.color}
           isTextShadow={layer.kind === 'shadow'}
-          penSum="fromItemPosition"
+          penSum="atGlyphX"
         />
       )}
     </CanvasItemGroup>
@@ -319,16 +317,13 @@ function LabelText({
   // one draw loop. `visibleCharacters`/`visibleRatio` are `parseLabel`'s final
   // numbers, and VC_CHARS_BEFORE_SHAPING, the default, already ran before shaping.
   const revealedPlacements = useMemo(() => {
-    const revealed = applyVisibleCharsReveal(
-      placements.map((placement) => placement.line),
-      {
-        behavior: props.visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING,
-        text: layout.shapedText,
-        visibleChars: props.visibleCharacters,
-        visibleRatio: props.visibleRatio,
-        rtl: solveNode.rtl,
-      }
-    );
+    const revealed = applyVisibleCharsReveal(placements.map(lineAtPens), {
+      behavior: props.visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING,
+      text: layout.shapedText,
+      visibleChars: props.visibleCharacters,
+      visibleRatio: props.visibleRatio,
+      rtl: solveNode.rtl,
+    });
     return placements.map((placement, index) => ({ ...placement, line: revealed[index]! }));
   }, [
     placements,

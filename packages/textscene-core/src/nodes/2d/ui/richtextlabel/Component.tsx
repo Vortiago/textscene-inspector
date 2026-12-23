@@ -32,6 +32,7 @@ import {
   richTextLabelUnderlineAlpha,
   RICH_TEXT_LABEL_DEFAULT_AUTOWRAP,
   layoutRichTextRuns,
+  richTextImageLeftPx,
   richTextLabelTextTheme,
   runsReadBoxWidth,
   richTextSeparations,
@@ -345,11 +346,9 @@ function RichTextBody({
         {placements.map((placement, index) => {
           const y = placement.lineTopPx;
           if (placement.image) {
+            const leftPx = richTextImageLeftPx(textOriginXPx, placement.image.xPx, placement.lineOffsetXPx);
             return (
-              <CanvasItemGroup
-                key={index}
-                position={[placement.lineOffsetXPx + placement.image.xPx, -(y + placement.image.yPx), 0]}
-              >
+              <CanvasItemGroup key={index} position={[leftPx - textOriginXPx, -(y + placement.image.yPx), 0]}>
                 {placement.image.spec.solid ? (
                   <RichTextRule placement={placement.image} tint={tint.own} renderOrder={renderOrder} />
                 ) : (
@@ -382,6 +381,7 @@ function RichTextBody({
             <CanvasItemGroup key={index} position={[placement.layoutXPx, -y, 0]}>
               <OutlinedTextRun
                 layout={placement.layout}
+                penSum={placement.penSum}
                 outline={outline}
                 fontSizePx={placement.fontSizePx}
                 tint={runTint}

@@ -14,14 +14,14 @@ import {
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
 import { TRIANGLE_OUTLINES } from '../../../../r3f/controls/native/testing/triangleOutlines';
-import type { FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
+import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import { isCanvasFontMetrics } from '../../../../r3f/controls/native/text/runtimeFontMetrics';
 import { useCanvasItemOrigin } from '../../../../r3f/components/CanvasItemGroup';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { Label } from './Component';
 
 interface RunProps {
-  layout: { fontMetrics: FontMetrics };
+  layout: TextLayoutResult;
   tint: Rgba;
   strokeWidthPx?: number;
   isTextShadow?: boolean;
@@ -110,15 +110,17 @@ describe('<Label> outline ring', () => {
     expect(filled.renderOrder).toBeGreaterThan(rings(runs)[0]!.renderOrder!);
   });
 
-  it('rounds the ring pen at the canvas origin of its fill, so the ring stays on its glyph', async () => {
+  it('draws the ring at the pen of its fill, so the ring stays on its glyph', async () => {
     // label.cpp:796-797: one `ofs.x` per line feeds every draw_text pass, the outline and the fill alike.
     const centred = label({
       ...outlined,
       node: controlNode('L', 'Label', { name: 'L', text: 'A', horizontalAlignment: 1 }),
     });
     const runs = await draw(centred, 2);
-    expect(fill(runs).itemOrigin.x).toBeGreaterThan(0);
-    expect(rings(runs)[0]?.itemOrigin).toEqual(fill(runs).itemOrigin);
+    const firstPenPx = (run: (typeof runs)[number]) => run.layout.lines[0]!.glyphs[0]!.x;
+    expect(firstPenPx(fill(runs))).toBeGreaterThan(0);
+    expect(firstPenPx(rings(runs)[0]!)).toBe(firstPenPx(fill(runs)));
+    expect(rings(runs)[0]!.itemOrigin).toEqual(fill(runs).itemOrigin);
   });
 
   it('draws no ring at outline_size 0', async () => {

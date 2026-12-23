@@ -831,6 +831,11 @@ describe('shapedTextSizeWidthPx (text_server_adv.cpp:7524-7537)', () => {
     expect(shapedTextSizeWidthPx(-2.25)).toBe(-2);
   });
 
+  it('rounds the width to 32-bit float before the ceil, whose steps are 8 px at 1e8', () => {
+    expect(shapedTextSizeWidthPx(100000050)).toBe(100000048);
+    expect(shapedTextSizeWidthPx(70.0000001)).toBe(70);
+  });
+
   it("is the ceil of shapeText's own raw advance sum, for text of the bundled font", () => {
     const layout = shapeText('Master volume', {
       fontSizePx: 16,
