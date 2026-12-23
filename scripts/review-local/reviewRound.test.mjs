@@ -36,6 +36,14 @@ describe('the round of a branch', () => {
     expect(existsSync(earlier.answer)).toBe(false);
   });
 
+  it('names the answer files of each round apart, so a late answer of an earlier round is none of a later one', () => {
+    const [earlier] = write('a.ts').groups;
+    const [later] = write('a.ts').groups;
+    writeFileSync(earlier.answer, 'REVIEW.md: applied\n\n[]');
+    expect(later.answer).not.toBe(earlier.answer);
+    expect(() => readAnswer(later)).toThrow(later.answer);
+  });
+
   it('asks for the prompts first when no round is written', () => {
     expect(() => readRound(branch)).toThrow('run `pnpm review:local --prompts` first');
   });

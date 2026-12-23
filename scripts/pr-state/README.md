@@ -123,6 +123,15 @@ Claude or a Codex review.
 A session also names, for each test that the diff adds or changes, a change of the code that makes the test
 fail. A test with no such change is an important finding.
 
+The first review of a file reads its whole change. After a fix, the next run reads only what changed in
+the file since its last review, and asks what the fix breaks or leaves half fixed. A second review of a
+whole file finds something new each time in code that the fix did not touch, so it never ends. A fix is a
+new commit: after an amend the run reads from the last review that the branch still holds. When main
+changes the file too, a merge of main starts its review again. The command first prints the important and
+the pre-existing findings of earlier reviews, since a fix can close one of them alone. You are done when
+each important and each pre-existing finding is fixed, declined with its proof or filed, and no file waits
+for a review. A nit needs no fix.
+
 ### With no sign-in of `claude`
 
 When `claude auth status` shows no sign-in, every session ends with an error. Review the groups in
@@ -133,7 +142,8 @@ subagents of your own session:
 2. Start a `local-review` subagent for each prompt, all at once, with the path of its prompt as its task.
    Each subagent saves its answer beside its prompt.
 3. Run `pnpm review:local --answers`. It logs each group whose answer reads.
-4. If a group failed, start a new subagent for its prompt, and run step 3 again.
+4. If a group failed, start a new subagent for its prompt.
+5. Run `pnpm review:local --answers` again.
 
 The `local-review` agent has the model and the effort of the GitHub review, and its prompt holds the
 bar. `--prompts` stops for a changed `.claude` folder too. A subagent reads REVIEW.md from the default
@@ -142,12 +152,3 @@ and its prompt keep it to reads and the one write of its answer. The `/code-revi
 a session that starts in the repository, so the subagent checks each finding of the skill against
 REVIEW.md itself. The sessions of the command find more: on one change with 12 known faults, they found
 8 and the subagents found 3.
-
-The first review of a file reads its whole change. After a fix, the next run reads only what changed in
-the file since its last review, and asks what the fix breaks or leaves half fixed. A second review of a
-whole file finds something new each time in code that the fix did not touch, so it never ends. A fix is a
-new commit: after an amend the run reads from the last review that the branch still holds. When main
-changes the file too, a merge of main starts its review again. The command first prints the important and
-the pre-existing findings of earlier reviews, since a fix can close one of them alone. You are done when
-each important and each pre-existing finding is fixed, declined with its proof or filed, and no file waits
-for a review. A nit needs no fix.

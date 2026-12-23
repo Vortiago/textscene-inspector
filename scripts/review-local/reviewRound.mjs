@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { logPathOf, readJson, writeJson } from './reviewLogFile.mjs';
@@ -30,10 +31,12 @@ export const removeRound = (branch) => rmSync(roundPathOf(branch), { recursive: 
 export function writeRound(branch, code, groups, promptOf) {
   removeRound(branch);
   mkdirSync(roundPathOf(branch), { recursive: true });
+  // A subagent of an earlier round can still be at work, and must not answer for a group of this one.
+  const id = randomUUID().slice(0, 8);
   const round = {
     code,
     groups: groups.map((files, index) => {
-      const pathOf = (kind) => join(roundPathOf(branch), `${index + 1}.${kind}.md`);
+      const pathOf = (kind) => join(roundPathOf(branch), `${id}-${index + 1}.${kind}.md`);
       writeFileSync(pathOf('prompt'), promptOf(files, pathOf('answer')));
       return { files, prompt: pathOf('prompt'), answer: pathOf('answer') };
     }),

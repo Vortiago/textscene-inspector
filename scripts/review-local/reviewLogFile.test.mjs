@@ -1,8 +1,8 @@
 import { readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
+import { logPathOf, readJson, readReviewLog, writeJson, writeReviewLog } from './reviewLogFile.mjs';
 
 const branch = `test/review-log-${process.pid}`;
 const review = (commit) => ({
@@ -55,5 +55,25 @@ describe('logPathOf', () => {
 
   it('puts the file of a branch with a slash in the folder itself (edge case)', () => {
     expect(dirname(logPathOf('claude/draws'))).toBe(dirname(logPathOf('main')));
+  });
+});
+
+describe('readJson and writeJson', () => {
+  const path = join(dirname(logPathOf(branch)), `test-json-${process.pid}`, 'value.json');
+  afterEach(() => rmSync(dirname(path), { recursive: true, force: true }));
+
+  it('reads back the value that a write left, in a folder the write made', () => {
+    writeJson(path, { groups: [1, 2] });
+    expect(readJson(path, 'a round')).toEqual({ groups: [1, 2] });
+  });
+
+  it('reads nothing where no file is (edge case)', () => {
+    expect(readJson(path, 'a round')).toBeUndefined();
+  });
+
+  it('names the content and the file of a value that does not read', () => {
+    writeJson(path, {});
+    writeFileSync(path, '{ "groups":');
+    expect(() => readJson(path, 'a round')).toThrow(`expected the JSON of a round in ${path}`);
   });
 });

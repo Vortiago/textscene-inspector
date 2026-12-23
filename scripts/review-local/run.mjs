@@ -97,7 +97,9 @@ function writePrompts(branch, code, groups) {
 /** Logs each group whose subagent answered. The log holds the groups done, so a new run skips them. */
 function readAnswers(branch) {
   const round = readRound(branch);
-  if (!isTreeAsRead(round.code)) throw notAsRead(round.code);
+  if (!isTreeAsRead(round.code)) {
+    throw new Error(`${notAsRead(round.code).message}: run \`pnpm review:local --prompts\` for a new round`);
+  }
   const log = readReviewLog(branch);
   const session = sessionOf(round.code);
   const failed = round.groups

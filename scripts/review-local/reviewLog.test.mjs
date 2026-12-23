@@ -40,6 +40,11 @@ describe('reviewOf', () => {
       findings: [finding({ line: 7 }), finding({ line: 9, isOnChangedLine: false })],
     });
   });
+
+  it('logs a group with no finding as read (edge case)', () => {
+    const session = { code: { base: 'b1', commit: 'c1' }, isOnChangedLine: () => true };
+    expect(reviewOf([ONE], [], session)).toEqual({ base: 'b1', commit: 'c1', files: [ONE], findings: [] });
+  });
 });
 
 describe('unreviewedFiles', () => {
