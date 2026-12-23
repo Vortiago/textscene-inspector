@@ -30,29 +30,24 @@ describe('vitestRuns', () => {
 
   it('runs the tests that need Godot with their own configuration', () => {
     const [plain, engine] = vitestRuns([reference('a.test.ts', 'a'), ENGINE]);
-    expect(plain).toEqual({ options: ['--testNamePattern', expect.any(String)], paths: ['a.test.ts'] });
+    expect(plain).toEqual({ path: 'a.test.ts', options: ['--testNamePattern', expect.any(String)] });
+    expect(engine.path).toBe(ENGINE.path);
     expect(engine.options.slice(-2)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts']);
-    expect(engine.paths).toEqual([ENGINE.path]);
-  });
-
-  it('starts no run with no file, which would run every test', () => {
-    expect(vitestRuns([ENGINE])).toHaveLength(1);
-    expect(vitestRuns([reference('a.test.ts', 'a')])).toHaveLength(1);
   });
 
   it('runs a file once, and only the cases that the names match', () => {
-    const [{ options, paths }] = vitestRuns([
+    const runs = vitestRuns([
       reference('a.test.ts', 'hooks > keeps (a)'),
+      reference('b.test.ts', 'hooks > keeps a'),
       reference('a.test.ts', 'hooks > keeps b'),
     ]);
-    const pattern = new RegExp(options[1]);
-    const isRun = (fullName) => pattern.test(fullName);
-    expect(['hooks > keeps (a)', 'hooks > keeps b', 'hooks > keeps a'].map(isRun)).toEqual([
-      true,
-      true,
-      false,
+    expect(runs.map(({ path }) => path)).toEqual(['a.test.ts', 'b.test.ts']);
+    const pattern = new RegExp(runs[0].options[1]);
+    const names = ['hooks > keeps (a)', 'hooks > keeps b', 'hooks > keeps a'];
+    expect(names.filter((fullName) => pattern.test(fullName))).toEqual([
+      'hooks > keeps (a)',
+      'hooks > keeps b',
     ]);
-    expect(paths).toEqual(['a.test.ts']);
   });
 
   it('runs each case of a named suite, and none of a suite whose name only holds the same words', () => {
@@ -61,7 +56,7 @@ describe('vitestRuns', () => {
     expect(names.filter((fullName) => new RegExp(options[1]).test(fullName))).toEqual(['hooks > keeps a']);
   });
 
-  it('starts none for no file at all (edge case)', () => {
+  it('starts none for no file, which would run every test (edge case)', () => {
     expect(vitestRuns([])).toEqual([]);
   });
 });

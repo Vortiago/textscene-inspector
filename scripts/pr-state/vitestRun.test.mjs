@@ -101,6 +101,25 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     });
   });
 
+  it('runs no case of a named file that only another file names', () => {
+    const root = folderWith({
+      'parse.test.mjs': `it('reads', () => {});\n`,
+      'print.test.mjs': `it('reads', () => { throw new Error('not named'); });\nit('writes', () => {});\n`,
+      'vitest.config.mjs': PLAIN_CONFIG,
+    });
+    const references = [
+      { path: 'parse.test.mjs', name: 'reads' },
+      { path: 'print.test.mjs', name: 'writes' },
+    ];
+    expect(runNamedTests(references, root)).toEqual({
+      passedCases: new Map([
+        ['parse.test.mjs', ['reads']],
+        ['print.test.mjs', ['writes']],
+      ]),
+      testFaults: [],
+    });
+  });
+
   it('gives a file that does not load as a fault, beside the cases of the others', () => {
     const root = folderWith({
       'gone.test.mjs': `import './gone.mjs';\n${SUITE}`,

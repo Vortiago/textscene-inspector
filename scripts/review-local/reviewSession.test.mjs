@@ -252,6 +252,12 @@ describe('parseReviewAnswer', () => {
       'Reached maximum number of turns',
     ],
     [
+      'a review that stopped with an empty result',
+      answer({ is_error: true, result: '', errors: ['the service is overloaded'] }),
+      'the service is overloaded',
+    ],
+    ['a completed review with no text', answer({ result: undefined }), 'expected the text of a review'],
+    [
       'a review with no list of findings, with its last words',
       answer({ result: `${'A long report. '.repeat(20)}It counts twice.` }),
       'It counts twice.',

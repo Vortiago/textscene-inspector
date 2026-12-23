@@ -156,6 +156,7 @@ export function parseReviewAnswer(text) {
   if (isError || subtype !== 'success') {
     throw new Error(`the review did not complete: ${failureReason(answer)}`);
   }
+  if (typeof result !== 'string') throw new Error(`expected the text of a review, got: ${text}`);
   const isBarRefused = denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command));
   const { list, words } = splitReport(result);
   if (isBarRefused || isBarLeftOut(words)) {

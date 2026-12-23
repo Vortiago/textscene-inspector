@@ -6,8 +6,8 @@ import { REPO_ROOT } from '../repoRoot.mjs';
 /** On Windows an npm install writes a script, and Node starts none without a shell. */
 const NOT_FOUND = 'expected `claude` on the PATH, on Windows the `claude.exe` of the native install';
 
-/** Why the session of a JSON answer failed: some answers hold a list of errors and no result. */
-export const failureReason = ({ result, errors, subtype }) => result ?? errors?.join(', ') ?? subtype;
+/** Why the session of a JSON answer failed: some answers hold a list of errors beside no result. */
+export const failureReason = ({ result, errors, subtype }) => result || errors?.join(', ') || subtype;
 
 /** With `verbose` on in a user's own settings, the answer is every message, and its result is the last. */
 export function resultOf(answer) {

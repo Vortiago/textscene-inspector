@@ -13,27 +13,20 @@ export function testReference(cell) {
   return path && isTestSuite(path) && isPathFromRoot(path) ? { path, name } : null;
 }
 
-const isEngineTest = ({ path }) => path.endsWith('.engine.test.mjs');
+/** The unit tests leave out the ones that start Godot. */
+const configOf = (path) =>
+  path.endsWith('.engine.test.mjs') ? ['--config', 'scripts/godot-ref/vitest.config.ts'] : [];
 
 /** Vitest tests a pattern against the full name of a case, in the form that a table writes it. */
 const patternOf = ({ name }) => `^${RegExp.escape(name)}(?: > |$)`;
 
-function runOf(references, options) {
-  return {
-    options: ['--testNamePattern', references.map(patternOf).join('|'), ...options],
-    paths: [...new Set(references.map(({ path }) => path))],
-  };
-}
-
-/** Each vitest run for `references`: the unit run leaves out the tests that start Godot. */
+/** One vitest run for each file of `references`: a name pattern holds for every file of its run. */
 export function vitestRuns(references) {
-  const { engine = [], unit = [] } = Object.groupBy(references, (reference) =>
-    isEngineTest(reference) ? 'engine' : 'unit'
-  );
-  return [
-    ...(unit.length > 0 ? [runOf(unit, [])] : []),
-    ...(engine.length > 0 ? [runOf(engine, ['--config', 'scripts/godot-ref/vitest.config.ts'])] : []),
-  ];
+  const referencesByPath = Object.groupBy(references, ({ path }) => path);
+  return Object.entries(referencesByPath).map(([path, ofFile]) => ({
+    path,
+    options: ['--testNamePattern', ofFile.map(patternOf).join('|'), ...configOf(path)],
+  }));
 }
 
 /** The cases of `cases` that `name` names: every case of a suite, or one case by its whole name. */

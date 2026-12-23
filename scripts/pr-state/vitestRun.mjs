@@ -14,7 +14,7 @@ const MAX_ERROR_BYTES = 64 * 1024 * 1024;
 
 const NO_RESULTS = JSON.stringify({ testResults: [] });
 
-function runVitest({ options, paths }, root) {
+function runVitest({ path, options }, root) {
   const directory = mkdtempSync(join(tmpdir(), 'pr-state-'));
   try {
     const report = join(directory, 'vitest.json');
@@ -22,7 +22,7 @@ function runVitest({ options, paths }, root) {
     const reporters = ['--no-color', '--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
     const { status, signal, error, stderr } = spawnSync(
       process.execPath,
-      [VITEST, 'run', ...reporters, ...options, ...paths],
+      [VITEST, 'run', ...reporters, ...options, path],
       { cwd: root, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: MAX_ERROR_BYTES }
     );
     const json = existsSync(report) ? readFileSync(report, 'utf8') : NO_RESULTS;
@@ -30,9 +30,7 @@ function runVitest({ options, paths }, root) {
     if (status === 0 || results.testFaults.length > 0) return results;
     return {
       ...results,
-      testFaults: [
-        `vitest failed on ${paths.join(', ')}: ${error ?? (signal ? `stopped by ${signal}` : stderr)}`,
-      ],
+      testFaults: [`vitest failed on ${path}: ${error ?? (signal ? `stopped by ${signal}` : stderr)}`],
     };
   } finally {
     rmSync(directory, { recursive: true });
