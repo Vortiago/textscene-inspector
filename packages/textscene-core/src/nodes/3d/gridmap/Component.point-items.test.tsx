@@ -79,7 +79,7 @@ describe('<GridMap> item with an inline PointMesh', () => {
     };
     expect([boundingBox.min.toArray(), boundingBox.max.toArray()]).toEqual([
       [1, 1, 1],
-      [3, 1, 1],
+      [3, 1, 1].map((side) => expect.closeTo(side, 4)),
     ]);
   });
 

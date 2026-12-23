@@ -13,9 +13,9 @@ import { surfaceIndexOf } from '../surfaceIndex.js';
 import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
 import {
+  instanceWorldBox,
   repeatInstanceOf,
   type RepeatFlags,
-  type RepeatInstance,
   type RepeatMaterial,
 } from './repeatSources.js';
 
@@ -118,7 +118,7 @@ export function fillSurfaceRepeat(
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
   key.surfaceIndex = group ? surfaceIndexOf(geometry.groups, group) : WHOLE_GEOMETRY;
-  fillWorldBox(repeat.box, instance, object, geometry);
+  fillWorldBox(repeat.box, object, geometry);
   repeat.isDrawn = instance?.isDrawn() ?? true;
   key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
   key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
@@ -128,14 +128,8 @@ export function fillSurfaceRepeat(
  * The instance's box, as Godot's depth reads it, or the geometry's box where the instance has none.
  * @perFrame
  */
-function fillWorldBox(
-  box: THREE.Box3,
-  instance: RepeatInstance | undefined,
-  object: THREE.Object3D,
-  geometry: THREE.BufferGeometry
-): void {
-  instance?.worldBox(box);
-  if (instance && !box.isEmpty()) return;
+function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.BufferGeometry): void {
+  if (instanceWorldBox(object, box)) return;
   if (geometry.boundingBox === null) geometry.computeBoundingBox();
   transformBox(box.copy(geometry.boundingBox!), object.matrixWorld);
 }

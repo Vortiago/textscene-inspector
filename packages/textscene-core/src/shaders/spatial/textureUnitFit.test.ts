@@ -44,6 +44,7 @@ function renderOfDraw(draw: number): EverySpecialisedField {
     drawsAreaLights: true,
     holdsDecals: true,
     holdsReflectionProbes: true,
+    heldLights: { omni: draw % 2 === 0, spot: true },
     drawsDirectionalSoftShadows: true,
   };
 }

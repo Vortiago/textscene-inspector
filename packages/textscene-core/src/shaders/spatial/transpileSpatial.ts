@@ -23,6 +23,7 @@ import {
   type ShaderOptions,
 } from '../language/parseShader.js';
 import { emitTemplateStage, type ProgramResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
+import type { TemplateBlock } from '../template/templateBlock.js';
 import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.js';
 import { godotId } from '../template/godotIds.js';
@@ -96,6 +97,8 @@ export interface TranspiledSpatial {
   readonly material: BoundNodeMaterial;
   /** The template's uniforms of both stages, by `instance.member`: `scene_data_block.data.time`. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The template's uniform blocks, by instance name: a caller can point one at words many draws share. */
+  readonly blocks: ReadonlyMap<string, TemplateBlock>;
   /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
   readonly drawHooks: DrawHooks;
   /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
@@ -275,6 +278,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   const spatial: TranspiledSpatial = {
     material,
     uniforms: resources.uniforms.byName,
+    blocks: resources.uniforms.blocks,
     drawHooks: resources.uniforms.drawHooks,
     specialisations: resources.uniforms.specialisations,
     textures: resources.textures,
