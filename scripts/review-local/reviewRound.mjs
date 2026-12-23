@@ -62,6 +62,21 @@ export function readRound(branch) {
 export const readAnswer = ({ answer }) => (existsSync(answer) ? readFileSync(answer, 'utf8') : undefined);
 
 /**
+ * The saved answers of a round of `tree` whose group no log holds yet: a new round would remove them unread.
+ *
+ * @param {string} tree
+ * @param {(group: Round['groups'][number]) => boolean} isLogged
+ */
+export function waitingAnswers(branch, tree, isLogged) {
+  if (!existsSync(roundFileOf(branch))) return [];
+  const round = readRound(branch);
+  if (round.code.tree !== tree) return [];
+  return round.groups
+    .filter((group) => !isLogged(group) && readAnswer(group) !== undefined)
+    .map(({ answer }) => answer);
+}
+
+/**
  * The Write tool refuses to replace a file that its session has not read, so a new subagent needs none there.
  *
  * @param {Round['groups'][number]} group

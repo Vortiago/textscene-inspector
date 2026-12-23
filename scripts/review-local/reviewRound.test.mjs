@@ -3,7 +3,14 @@ import { basename, dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { logPathOf, readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { readAnswer, readRound, removeAnswer, removeRound, writeRound } from './reviewRound.mjs';
+import {
+  readAnswer,
+  readRound,
+  removeAnswer,
+  removeRound,
+  waitingAnswers,
+  writeRound,
+} from './reviewRound.mjs';
 
 const branch = `test/review-round-${process.pid}`;
 const code = { tree: 't1', base: 'b1', commit: 'c1' };
@@ -71,6 +78,33 @@ describe('the round of a branch', () => {
     const [{ prompt }] = write('a.ts').groups;
     expect(dirname(dirname(prompt))).toBe(dirname(logPathOf(branch)));
     expect(basename(dirname(prompt))).toMatch(/^test%2Freview-round-\d+\.round$/);
+  });
+});
+
+describe('waitingAnswers', () => {
+  const isLogged = () => false;
+
+  it('gives each saved answer of the tree that no log holds yet, which a new round would remove', () => {
+    const [saved, unsaved] = write('a.ts', 'b.ts').groups;
+    writeFileSync(saved.answer, 'REVIEW.md: applied');
+    expect(waitingAnswers(branch, code.tree, isLogged)).toEqual([saved.answer]);
+    expect(unsaved.answer).not.toBe(saved.answer);
+  });
+
+  it('gives no answer that the log holds already', () => {
+    const [saved] = write('a.ts').groups;
+    writeFileSync(saved.answer, 'REVIEW.md: applied');
+    expect(waitingAnswers(branch, code.tree, (group) => group.answer === saved.answer)).toEqual([]);
+  });
+
+  it('gives none for a round of another tree, whose answers no log can take (edge case)', () => {
+    const [saved] = write('a.ts').groups;
+    writeFileSync(saved.answer, 'REVIEW.md: applied');
+    expect(waitingAnswers(branch, 't2', isLogged)).toEqual([]);
+  });
+
+  it('gives none where no round is written (edge case)', () => {
+    expect(waitingAnswers(branch, code.tree, isLogged)).toEqual([]);
   });
 });
 

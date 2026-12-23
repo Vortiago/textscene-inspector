@@ -11,7 +11,14 @@ import { openFiles } from './openFiles.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
 import { localFindings, reviewOf, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { readAnswer, readRound, removeAnswer, removeRound, writeRound } from './reviewRound.mjs';
+import {
+  readAnswer,
+  readRound,
+  removeAnswer,
+  removeRound,
+  waitingAnswers,
+  writeRound,
+} from './reviewRound.mjs';
 import {
   parseReviewAnswer,
   parseSubagentReview,
@@ -82,7 +89,13 @@ async function reviewInSessions(branch, code, groups) {
 }
 
 /** One prompt for each group, which the thread gives to a subagent of its own. */
-function writePrompts(branch, code, groups) {
+function writePrompts(branch, code, groups, log) {
+  const waiting = waitingAnswers(branch, code.tree, ({ files }) => unreviewedFiles(log, files).length === 0);
+  if (waiting.length > 0) {
+    throw new Error(
+      `expected no answer that waits for \`--answers\`, found ${waiting.join(', ')}: run it first`
+    );
+  }
   const bar = reviewBar(readAt(code.base, GITHUB_REVIEW), branch);
   const promptOf = (files, answer) =>
     subagentPrompt({ bar, root: REPO_ROOT, answer, base: code.base, head: code.commit, files });
@@ -175,7 +188,7 @@ if (values.answers) {
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {
     fetchReviewBar();
-    if (values.prompts) writePrompts(branch, code, groups);
+    if (values.prompts) writePrompts(branch, code, groups, log);
     else await reviewInSessions(branch, code, groups);
   }
 }
