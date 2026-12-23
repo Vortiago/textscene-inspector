@@ -37,6 +37,10 @@ describe('reviewArguments', () => {
     expect(valueOf(args, '--disallowedTools')).toBe('Bash(git *--output*)');
   });
 
+  it('runs no hook of the branch it reviews', () => {
+    expect(JSON.parse(valueOf(args, '--settings'))).toEqual({ disableAllHooks: true });
+  });
+
   it('throws on a workflow with no review step', () => {
     expect(() => reviewArguments('jobs: {}', 'main')).toThrow(
       'expected the claude_args of the step "claude" in the review workflow'

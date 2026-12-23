@@ -16,6 +16,9 @@ export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/orig
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
 const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
 
+/** A hook in the settings of the branch is a command, and it runs before the tool rules apply. */
+const NO_HOOKS = JSON.stringify({ disableAllHooks: true });
+
 /** Reads the value of a flag that the GitHub review passes to Claude. */
 function workflowArguments(workflow) {
   const step = parse(workflow).jobs?.review?.steps?.find(({ id }) => id === 'claude');
@@ -48,6 +51,7 @@ export function reviewArguments(workflow, branch) {
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
     ...['--append-system-prompt', bar, '--allowedTools', tools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
+    ...['--settings', NO_HOOKS],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
     ...['--permission-mode', 'dontAsk', '--setting-sources', 'project', '--strict-mcp-config'],
   ];
