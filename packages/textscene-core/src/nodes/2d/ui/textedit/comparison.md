@@ -153,8 +153,8 @@ space of the stop (`text_edit.cpp:351`).
 - **Approximated** A wrapped row under a right-to-left layout sits about one space width too far right.
 - **Approximated** Above 20 px a tab stop keeps the unrounded space advance, where Godot
   rounds it to a whole pixel (`text_server_adv.cpp:3282-3283`).
-- **Approximated** At theme scale 2, a line wraps beside the scroll bar its wrapping shows,
-  where the Godot capture ignores the bar.
+- **Approximated** A line wraps beside the scroll bar its wrapping shows, where Godot ignores the bar
+  until the TextEdit draws a second time (`text_edit.cpp:8536-8584`).
 - **Not drawn** The right-to-left mouse mirror (text_edit.cpp:2241,2516,4956), hit tests
   (:5024,8213-8215), empty-line caret (:1781) and end-of-line selection rect (:1517),
   which need pointer, caret or selection state.

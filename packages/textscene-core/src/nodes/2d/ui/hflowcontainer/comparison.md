@@ -38,5 +38,4 @@ orientation to horizontal. Only strict rejects the key.
 
 ## Known limitations
 
-- **Approximated** A TextureRect child with a `Fit` expand mode inside a multi-line
-  flow is sized like any other child, where Godot keeps its previous frame's size.
+None known.
