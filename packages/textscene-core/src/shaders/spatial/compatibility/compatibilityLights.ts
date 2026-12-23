@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
+import { readsLight } from '../../pipeline/unlitMaterials.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
@@ -71,9 +72,10 @@ const DRAWN_LIGHT_BINDINGS: readonly Binding<undefined>[] = [
  * @perFrame
  */
 export function bindPositionalLights(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  if (scene.drawsColour === false || !readsLight(spatial.material)) return;
   const omniRows = spatial.blocks.get('OmniLightData');
   const spotRows = spatial.blocks.get('SpotLightData');
-  if (scene.drawsColour === false || !(omniRows || spotRows)) return;
+  if (!(omniRows || spotRows)) return;
   const lights = scene.positionalLights ?? NO_LIGHTS;
   // Read before `showLights`, which sorts by the ranks the scene writes as it counts `lightsBefore`.
   const { box, layers, lightsBefore } = (lights.length > 0 && scene.pairedObject) || ANY_OBJECT;

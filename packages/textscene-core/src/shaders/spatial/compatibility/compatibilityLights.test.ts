@@ -128,16 +128,14 @@ describe('bindPositionalLights', () => {
     expect([drawnLights(surface, 'omni'), drawnLights(surface, 'spot')]).toEqual([[], []]);
   });
 
-  it('measures no object in a render with no light', () => {
+  it.each([
+    ['a render with no light', LIT, []],
+    ['an unshaded surface, whose program reads no light', UNSHADED, [left]],
+  ])('measures no object for %s', (_, code, lights) => {
     const box = vi.fn(() => new THREE.Box3());
     const pairedObject = Object.defineProperty({ ...objectAt(0) }, 'box', { get: box });
-    bindPositionalLights(surfaceOf(), sceneOf([], { pairedObject }));
+    bindPositionalLights(surfaceOf(code), sceneOf(lights, { pairedObject }));
     expect(box).not.toHaveBeenCalled();
-  });
-
-  it('binds nothing to an unshaded surface, whose program reads no light (edge case)', () => {
-    const surface = surfaceOf(UNSHADED);
-    expect(() => bindPositionalLights(surface, sceneOf([left]))).not.toThrow();
   });
 });
 

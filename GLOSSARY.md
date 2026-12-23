@@ -1156,6 +1156,9 @@ _Avoid_: "texture budget", which names no part of the code.
 Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each omni light, spot light, decal and probe box (ADR-0108).
 _Avoid_: "Cluster", which is a run of text characters.
 
+**Lamp**:
+An OmniLight3D or a SpotLight3D: a light with a place and a range. A DirectionalLight3D is a sun.
+
 **Light pairing** (`shaders/spatial/positionalLights.ts`):
 The omni and spot lights whose box overlaps an instance's world box and whose cull mask holds its layers (`renderer_scene_cull.cpp:166-211`). A paired light with a size or a projector turns on that branch of the instance's program. In a gl_compatibility project an instance pairs with at most 8 lights of each type, picked by score. A tie keeps the lights Godot pairs first: the ones after the instance in the scene by **Pairing rank**, then the ones before it, last first.
 _Avoid_: "Light culling", which is the cluster's work per fragment.
