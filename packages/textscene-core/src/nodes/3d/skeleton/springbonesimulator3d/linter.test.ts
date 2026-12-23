@@ -313,7 +313,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
         ),
         {
           ruleName: 'springbonesimulator3d-collision-list-ignored',
-          contains: ['spring_bone_simulator_3d.cpp:1094-1096'],
+          contains: ['spring_bone_simulator_3d.cpp:1094, :1125'],
         }
       );
     });
@@ -460,7 +460,7 @@ describe('SpringBoneSimulator3D key tails', () => {
           [key]: key.includes('count') ? 1 : 'NodePath("Sphere")',
         })
       ),
-      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: ['1094-1096'] }
+      { ruleName: 'springbonesimulator3d-collision-list-ignored', contains: [':1094, :1125'] }
     );
   });
 });
@@ -659,6 +659,11 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
       'leaves a collision past its count to the report on a larger count that the mode drops',
       ['count 1', 'all true', 'count 3', 'all false'],
       ['springbonesimulator3d-collision-list-ignored'],
+    ],
+    [
+      'errors on a collision past the second of two counts that the mode drops',
+      ['all true', 'count 3', 'count 1', 'all false'],
+      ['springbonesimulator3d-collision-list-ignored', 'springbonesimulator3d-collision-index-out-of-range'],
     ],
     [
       'errors on a collision past its count, below a larger count that the mode drops',

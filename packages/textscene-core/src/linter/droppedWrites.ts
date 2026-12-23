@@ -64,9 +64,9 @@ function droppedWrites(
     new Map([...dropped.values()].filter(test).map(({ indexText, index }) => [indexText, index]));
   return {
     length,
-    past: indicesWhere(({ index }) => index >= length),
+    past: indicesWhere(({ index, isCut }) => index >= length && !isCut),
     early: indicesWhere(({ index, isCut }) => index < length && !isCut),
-    cut: indicesWhere(({ index, isCut }) => index < length && isCut),
+    cut: indicesWhere(({ isCut }) => isCut),
   };
 }
 

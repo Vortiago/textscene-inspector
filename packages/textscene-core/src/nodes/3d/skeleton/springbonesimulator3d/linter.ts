@@ -88,9 +88,9 @@ const MODE_REPORTS: readonly ModeReport[] = [
     block: 'excludedCollisions',
     arm: arms.collisionListIgnored,
     fault:
-      'carry an exclude collision list below enable_all_child_collisions = false. ' +
-      'set_exclude_collision_path returns before storing the path in that state ' +
-      '(spring_bone_simulator_3d.cpp:1094-1096), so these exclusions are dropped on load and only ' +
+      'carry an exclude collision list on lines where enable_all_child_collisions is false. ' +
+      'set_exclude_collision_path and set_exclude_collision_count return first in that state ' +
+      '(spring_bone_simulator_3d.cpp:1094, :1125), so these lines are dropped on load and only ' +
       'the explicit collisions list is consulted.',
   },
 ];

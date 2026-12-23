@@ -55,21 +55,21 @@ class ReplayedArray {
   /** By key, so a later write of a key replaces its earlier one. */
   readonly writes = new Map<string, NestedWrite>();
   private lastCount = 0;
-  /** The largest count that Godot drops below the last one that it takes. */
-  private droppedCount = 0;
+  /** By key: each count that Godot drops below the last one that reaches the setter. */
+  private readonly droppedCounts = new Map<string, number>();
   private length = 0;
   private readonly slots = new Map<string, number>();
 
   resize(count: number): void {
-    this.droppedCount = 0;
+    this.droppedCounts.clear();
     if (count < 0) return;
     for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'cut';
     this.lastCount = count;
     this.length = count;
   }
 
-  dropCount(count: number): void {
-    this.droppedCount = Math.max(this.droppedCount, count);
+  dropCount(key: string, count: number): void {
+    this.droppedCounts.set(key, count);
   }
 
   setSlot(slot: string, value: number, initial: number): void {
@@ -86,9 +86,9 @@ class ReplayedArray {
 
   faultOf({ indices, lostTo }: NestedWrite): NestedFault | null {
     const [, index] = indices;
-    if (index < this.lastCount) return lostTo;
+    if (index < this.lastCount || lostTo === 'cut') return lostTo;
     // The report on a dropped count owns each write that only this count makes room for.
-    return index < this.droppedCount ? null : 'past';
+    return [...this.droppedCounts.values()].some((count) => index < count) ? null : 'past';
   }
 }
 
@@ -105,7 +105,7 @@ function replayedArray(
       // The validator reports a count that no rule can read, so the array takes each write.
       const count = ruleInt(value) ?? Infinity;
       if (lands) array.resize(count);
-      else array.dropCount(count);
+      else array.dropCount(key, count);
     }
     if (!lands) continue;
 

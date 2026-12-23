@@ -28,8 +28,9 @@ export function elementWrites(
   let length = 0;
   for (const [key, value] of propertyWrites(properties)) {
     if (key === family.countKey.key) {
-      // The validator reports a count that no rule can read, so each element exists until the next count.
-      const count = ruleInt(value) ?? Infinity;
+      const count = ruleInt(value);
+      // The validator reports it, and no rule knows which later write lands.
+      if (count === null) return new Map();
       // bone_twist_disperser_3d.cpp:650, ik_modifier_3d.h:98, spring_bone_simulator_3d.cpp:841
       if (count < 0) continue;
       if (count < length) dropWritesFrom(elements, count);
@@ -43,7 +44,6 @@ export function elementWrites(
     elements.set(element, writes);
     writes.push({ key, value, elementText, path, lands: element < length });
   }
-  if (length === Infinity) return new Map();
   return new Map([...elements].filter(([element]) => element < length));
 }
 

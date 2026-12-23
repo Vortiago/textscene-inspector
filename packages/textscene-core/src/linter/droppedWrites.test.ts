@@ -74,6 +74,11 @@ describe('droppedWriteMessages', () => {
     ]);
   });
 
+  it('names the lower length as the reason where it is the last one', () => {
+    const properties = written(['bind_count', '3'], ['bind/2/name', '&"c"'], ['bind_count', '1']);
+    expect(messages(properties)).toEqual([expect.stringContaining('index(es) 2 stand above a lower')]);
+  });
+
   describe('a length that no rule can read', () => {
     const readable = (count: string) => (count === '1' ? 1 : null);
     const messagesOf = (...writes: (readonly [key: string, value: string])[]) =>

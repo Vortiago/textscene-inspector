@@ -127,6 +127,13 @@ describe('droppedNestedWriteReport', () => {
     ]);
   });
 
+  it('names the lower count as the reason where it is the last one', () => {
+    const sized = { setting_count: '1', 'settings/0/joint_count': '3', 'settings/0/joints/2/amount': '1' };
+    expect(messages(overlayPropertyWrites(sized, { 'settings/0/joint_count': '1' }))).toEqual([
+      expect.stringContaining('joint(s) 0/2 (setting/joint) stand above a lower joint_count'),
+    ]);
+  });
+
   it('names a write past the length where a negative count replaces one that Godot drops', () => {
     const early = { 'settings/0/joint_count': '3', setting_count: '1' };
     const below = { 'settings/0/joint_count': '-1', 'settings/0/joints/0/amount': '1' };
