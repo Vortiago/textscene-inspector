@@ -35,7 +35,7 @@ import {
 import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
 import { resolveTreeRoot } from './treeResources';
-import { evaluateTree, reachedClips, treeStopReason } from './evaluateTree';
+import { evaluateTree } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
 import { dominantActionTime, dominantClip } from './dominantClip';
 import type { AnimationTreeProperties } from './types';
@@ -115,14 +115,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   // Resolve the tree and evaluate it at the authored `parameters/*` state, since a static
   // previewer has no game script driving the parameters. Both are pure, so the blend program is
   // stable across renders unless the scene or the parameters change.
-  const evaluated = useMemo(() => {
-    const root = resolveTreeRoot(properties.tree_root, internalResources);
-    return {
-      program: evaluateTree(root, properties.parameters),
-      reached: reachedClips(root, properties.parameters),
-      stopReason: treeStopReason(root, properties.parameters),
-    };
-  }, [properties.tree_root, properties.parameters, internalResources]);
+  const evaluated = useMemo(
+    () => evaluateTree(resolveTreeRoot(properties.tree_root, internalResources), properties.parameters),
+    [properties.tree_root, properties.parameters, internalResources]
+  );
 
   // Resolve `anim_player` to a node path and look up the driver there.
   const treeNames = useUniqueNamePaths(nodePath);

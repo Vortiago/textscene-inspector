@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { evaluateTree, reachedClips, treeStopReason } from './evaluateTree';
+import { evaluateTree } from './evaluateTree';
 import { resolveTreeRoot, type AnimNode, type TransitionNode } from './treeResources';
 import type { AnimationTreeProperties } from './types';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -17,11 +17,11 @@ const leaf = (clip: string): AnimNode => ({ kind: 'animation', clip });
 
 describe('evaluateTree — leaf', () => {
   it('plays a single clip at full weight and unit time scale', () => {
-    expect(evaluateTree(leaf('idle'), {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(leaf('idle'), {}).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
   });
 
   it('returns an empty program for a null tree', () => {
-    expect(evaluateTree(null, {})).toEqual([]);
+    expect(evaluateTree(null, {}).program).toEqual([]);
   });
 });
 
@@ -35,18 +35,18 @@ describe('evaluateTree — Blend2', () => {
   });
 
   it('plays only input 0 at the default blend_amount of 0', () => {
-    expect(evaluateTree(tree(), {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(tree(), {}).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
   });
 
   it('splits weight by blend_amount', () => {
-    expect(evaluateTree(tree(), { 'mix/blend_amount': '0.25' })).toEqual([
+    expect(evaluateTree(tree(), { 'mix/blend_amount': '0.25' }).program).toEqual([
       { clip: 'idle', weight: 0.75, timeScale: 1 },
       { clip: 'walk', weight: 0.25, timeScale: 1 },
     ]);
   });
 
   it('clamps blend_amount above 1 to full input 1', () => {
-    expect(evaluateTree(tree(), { 'mix/blend_amount': '2' })).toEqual([
+    expect(evaluateTree(tree(), { 'mix/blend_amount': '2' }).program).toEqual([
       { clip: 'walk', weight: 1, timeScale: 1 },
     ]);
   });
@@ -55,7 +55,7 @@ describe('evaluateTree — Blend2', () => {
 describe('evaluateTree — Add2', () => {
   it('keeps the base at full weight and scales the additive input', () => {
     const node: AnimNode = { kind: 'add2', name: 'gun', base: leaf('idle'), add: leaf('shoot') };
-    expect(evaluateTree(node, { 'gun/add_amount': '0.5' })).toEqual([
+    expect(evaluateTree(node, { 'gun/add_amount': '0.5' }).program).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 },
       { clip: 'shoot', weight: 0.5, timeScale: 1 },
     ]);
@@ -73,18 +73,18 @@ describe('evaluateTree — Add3', () => {
 
   // animation_blend_tree.cpp:861-872
   it('plays its second input alone at the default add_amount of 0', () => {
-    expect(evaluateTree(tree, {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(tree, {}).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
   });
 
   it('adds its third input for an amount above 0', () => {
-    expect(evaluateTree(tree, { 'lean/add_amount': '0.25' })).toEqual([
+    expect(evaluateTree(tree, { 'lean/add_amount': '0.25' }).program).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 },
       { clip: 'right', weight: 0.25, timeScale: 1 },
     ]);
   });
 
   it('adds its first input for an amount below 0', () => {
-    expect(evaluateTree(tree, { 'lean/add_amount': '-0.25' })).toEqual([
+    expect(evaluateTree(tree, { 'lean/add_amount': '-0.25' }).program).toEqual([
       { clip: 'left', weight: 0.25, timeScale: 1 },
       { clip: 'idle', weight: 1, timeScale: 1 },
     ]);
@@ -102,18 +102,18 @@ describe('evaluateTree — Blend3', () => {
 
   // animation_blend_tree.cpp:942-955
   it('plays its second input alone at the default blend_amount of 0', () => {
-    expect(evaluateTree(tree, {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(tree, {}).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
   });
 
   it('blends from its second input to its third above 0', () => {
-    expect(evaluateTree(tree, { 'turn/blend_amount': '0.25' })).toEqual([
+    expect(evaluateTree(tree, { 'turn/blend_amount': '0.25' }).program).toEqual([
       { clip: 'idle', weight: 0.75, timeScale: 1 },
       { clip: 'right', weight: 0.25, timeScale: 1 },
     ]);
   });
 
   it('blends from its second input to its first below 0', () => {
-    expect(evaluateTree(tree, { 'turn/blend_amount': '-0.25' })).toEqual([
+    expect(evaluateTree(tree, { 'turn/blend_amount': '-0.25' }).program).toEqual([
       { clip: 'left', weight: 0.25, timeScale: 1 },
       { clip: 'idle', weight: 0.75, timeScale: 1 },
     ]);
@@ -137,7 +137,7 @@ describe('evaluateTree — Transition', () => {
   }
 
   function playedClips(repairsIndex: boolean, parameters: Record<string, string>): string[] {
-    return evaluateTree(transition(repairsIndex), parameters).map(({ clip }) => clip);
+    return evaluateTree(transition(repairsIndex), parameters).program.map(({ clip }) => clip);
   }
 
   // animation_blend_tree.cpp:1328-1350
@@ -190,12 +190,12 @@ describe('evaluateTree — Transition', () => {
   });
 
   it('plays nothing with no inputs', () => {
-    expect(evaluateTree({ ...transition(true), inputs: [] }, {})).toEqual([]);
+    expect(evaluateTree({ ...transition(true), inputs: [] }, {}).program).toEqual([]);
   });
 
   it('leaves the rest of the tree playing where it stands on no input', () => {
     const add2: AnimNode = { kind: 'add2', name: 'lean', base: leaf('run'), add: transition(false) };
-    expect(evaluateTree(add2, { 'lean/add_amount': '1' })).toEqual([
+    expect(evaluateTree(add2, { 'lean/add_amount': '1' }).program).toEqual([
       { clip: 'run', weight: 1, timeScale: 1 },
     ]);
   });
@@ -204,7 +204,7 @@ describe('evaluateTree — Transition', () => {
 describe('evaluateTree — TimeScale', () => {
   it('multiplies the time scale of its input', () => {
     const node: AnimNode = { kind: 'timescale', name: 'scale', input: leaf('run') };
-    expect(evaluateTree(node, { 'scale/scale': '1.5' })).toEqual([
+    expect(evaluateTree(node, { 'scale/scale': '1.5' }).program).toEqual([
       { clip: 'run', weight: 1, timeScale: 1.5 },
     ]);
   });
@@ -222,11 +222,11 @@ describe('evaluateTree — StateMachine', () => {
   };
 
   it('plays the start state when no current_state is authored', () => {
-    expect(evaluateTree(sm, {})).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(sm, {}).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1 }]);
   });
 
   it('honors an authored current_state parameter (top-level, bare key)', () => {
-    expect(evaluateTree(sm, { current_state: '&"walk"' })).toEqual([
+    expect(evaluateTree(sm, { current_state: '&"walk"' }).program).toEqual([
       { clip: 'walk', weight: 1, timeScale: 1 },
     ]);
   });
@@ -241,10 +241,10 @@ describe('evaluateTree — StateMachine', () => {
         { name: 'walk', node: leaf('walk') },
       ],
     };
-    expect(evaluateTree(nested, { 'sm/current_state': '&"walk"' })).toEqual([
+    expect(evaluateTree(nested, { 'sm/current_state': '&"walk"' }).program).toEqual([
       { clip: 'walk', weight: 1, timeScale: 1 },
     ]);
-    expect(evaluateTree(nested, { current_state: '&"walk"' })).toEqual([
+    expect(evaluateTree(nested, { current_state: '&"walk"' }).program).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 }, // falls back to startState
     ]);
   });
@@ -258,7 +258,7 @@ describe('evaluateTree — the parameters of a nested tree', () => {
   );
 
   function xPerStep(root: AnimNode | null, parameters: Record<string, string>): number {
-    return evaluateTree(root, parameters).reduce(
+    return evaluateTree(root, parameters).program.reduce(
       (x, { clip, weight, timeScale }) => x + weight * timeScale * X_PER_STEP[clip]!,
       0
     );
@@ -469,7 +469,7 @@ describe('evaluateTree — the parameters of a nested tree', () => {
       ...mixTree('nested', 'AnimationNodeTransition', ['left', 'right']),
       treeHolding('root', 'inner', 'nested'),
     ]);
-    expect(reachedClips(root, { [key]: '1' })).toEqual(clips);
+    expect(evaluateTree(root, { [key]: '1' }).reached).toEqual(clips);
   });
 
   it('reads a key that the scene stores in quotes', () => {
@@ -502,7 +502,7 @@ tree_root = SubResource("root")
   });
 });
 
-describe('reachedClips', () => {
+describe('evaluateTree — the clips it reaches', () => {
   const blend2: AnimNode = {
     kind: 'blend2',
     name: 'mix',
@@ -513,18 +513,20 @@ describe('reachedClips', () => {
 
   // `blend_input` animation_tree.cpp:189
   it.each(['0', '0.25', '1'])('holds both inputs of a Blend2 at blend_amount %s', (blendAmount) => {
-    expect(reachedClips(blend2, { 'mix/blend_amount': blendAmount })).toEqual(['left', 'right']);
+    expect(evaluateTree(blend2, { 'mix/blend_amount': blendAmount }).reached).toEqual(['left', 'right']);
   });
 
   it('holds the added input of an Add2 at add_amount 0', () => {
     const add2: AnimNode = { kind: 'add2', name: 'lean', base: leaf('left'), add: leaf('right') };
-    expect(reachedClips(add2, {})).toEqual(['left', 'right']);
+    expect(evaluateTree(add2, {}).reached).toEqual(['left', 'right']);
   });
 
   it('holds the subtracted input of a Sub2, which the program does not play', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
-    expect(reachedClips(sub2, {})).toEqual(['left', 'right']);
-    expect(evaluateTree(sub2, {})).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(sub2, {})).toMatchObject({
+      reached: ['left', 'right'],
+      program: [{ clip: 'left', weight: 1, timeScale: 1 }],
+    });
   });
 
   it.each(['add3', 'blend3'] as const)('holds all three inputs of an %s at an amount of 0', (kind) => {
@@ -535,23 +537,25 @@ describe('reachedClips', () => {
       base: leaf('idle'),
       plus: leaf('right'),
     };
-    expect(reachedClips(threeWay, {})).toEqual(['left', 'idle', 'right']);
+    expect(evaluateTree(threeWay, {}).reached).toEqual(['left', 'idle', 'right']);
   });
 
   it('holds only the current input of a Transition', () => {
-    expect(reachedClips(transition(false), { 'state/current_index': '1' })).toEqual(['right']);
+    expect(evaluateTree(transition(false), { 'state/current_index': '1' }).reached).toEqual(['right']);
   });
 
   // animation_blend_tree.cpp:1377-1384
   it('holds every input of a Transition with `sync` on, and plays only the current one', () => {
     const parameters = { 'state/current_index': '1' };
-    expect(reachedClips(transition(true), parameters)).toEqual(['left', 'right']);
-    expect(evaluateTree(transition(true), parameters)).toEqual([{ clip: 'right', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(transition(true), parameters)).toMatchObject({
+      reached: ['left', 'right'],
+      program: [{ clip: 'right', weight: 1, timeScale: 1 }],
+    });
   });
 
   // animation_blend_tree.cpp:1373
   it('holds no input of a Transition with `sync` on that stands on none', () => {
-    expect(reachedClips(transition(true), {})).toEqual([]);
+    expect(evaluateTree(transition(true), {}).reached).toEqual([]);
   });
 
   it('holds only the current state of a state machine', () => {
@@ -564,11 +568,11 @@ describe('reachedClips', () => {
         { name: 'go', node: leaf('right') },
       ],
     };
-    expect(reachedClips(machine, {})).toEqual(['left']);
+    expect(evaluateTree(machine, {}).reached).toEqual(['left']);
   });
 
   it('holds each clip once', () => {
-    expect(reachedClips({ ...blend2, in1: leaf('left') }, {})).toEqual(['left']);
+    expect(evaluateTree({ ...blend2, in1: leaf('left') }, {}).reached).toEqual(['left']);
   });
 
   function transition(isSynced: boolean): AnimNode {
@@ -596,7 +600,7 @@ describe('evaluateTree — a node Godot refuses to play', () => {
 
   // animation_tree.cpp:180, :685
   it('plays nothing where the tree reaches one, even at no weight', () => {
-    expect(evaluateTree(invalidAtZero, {})).toEqual([]);
+    expect(evaluateTree(invalidAtZero, {}).program).toEqual([]);
   });
 
   it('plays on where the tree does not reach it', () => {
@@ -609,11 +613,11 @@ describe('evaluateTree — a node Godot refuses to play', () => {
         { name: 'go', node: invalidAtZero },
       ],
     };
-    expect(evaluateTree(machine, {})).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+    expect(evaluateTree(machine, {}).program).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
   });
 });
 
-describe('treeStopReason', () => {
+describe('evaluateTree — the reason it stops', () => {
   const invalid: AnimNode = { kind: 'invalid', reason: 'reaches input 1' };
   const onNoInput: AnimNode = {
     kind: 'transition',
@@ -624,20 +628,20 @@ describe('treeStopReason', () => {
   };
 
   it('names the node Godot refuses to play', () => {
-    expect(treeStopReason(invalid, {})).toBe('reaches input 1');
+    expect(evaluateTree(invalid, {}).stopReason).toBe('reaches input 1');
   });
 
   it('names a Transition that stands on no input', () => {
-    expect(treeStopReason(onNoInput, {})).toBe('leaves the Transition "state" on no input');
+    expect(evaluateTree(onNoInput, {}).stopReason).toBe('leaves the Transition "state" on no input');
   });
 
   it('prefers the node that stops the whole tree', () => {
     const add2: AnimNode = { kind: 'add2', name: 'lean', base: onNoInput, add: invalid };
-    expect(treeStopReason(add2, {})).toBe('reaches input 1');
+    expect(evaluateTree(add2, {}).stopReason).toBe('reaches input 1');
   });
 
   it('is null where the tree reaches neither', () => {
-    expect(treeStopReason(leaf('left'), {})).toBeNull();
+    expect(evaluateTree(leaf('left'), {}).stopReason).toBeNull();
   });
 });
 
@@ -650,7 +654,7 @@ describe('evaluateTree — duplicate clip merging', () => {
       in0: leaf('idle'),
       in1: leaf('idle'),
     };
-    expect(evaluateTree(node, { 'mix/blend_amount': '0.5' })).toEqual([
+    expect(evaluateTree(node, { 'mix/blend_amount': '0.5' }).program).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 },
     ]);
   });
@@ -700,7 +704,7 @@ describe('evaluateTree — platformer blend tree (real fixture)', () => {
 
   it('resolves and evaluates to idle at 1.5x with the authored parameter state', () => {
     const root = resolveTreeRoot('SubResource("23")', resources);
-    expect(evaluateTree(root, authoredParams)).toEqual([{ clip: 'idle', weight: 1, timeScale: 1.5 }]);
+    expect(evaluateTree(root, authoredParams).program).toEqual([{ clip: 'idle', weight: 1, timeScale: 1.5 }]);
   });
 
   it('switches to the run clip when the run/speed branch is driven up (runtime parity)', () => {
@@ -709,7 +713,7 @@ describe('evaluateTree — platformer blend tree (real fixture)', () => {
       ...authoredParams,
       'run/blend_amount': '1.0',
       'speed/blend_amount': '1.0',
-    });
+    }).program;
     // run(1.0) → speed(1.0) → Animation 2 (run clip); gun/state still 0 so this branch reaches output.
     expect(program).toEqual([{ clip: 'run', weight: 1, timeScale: 1.5 }]);
   });
@@ -726,7 +730,7 @@ describe('a blend parameter the tokenizer cannot read', () => {
       in1: leaf('walk'),
     };
 
-    expect(evaluateTree(tree, { 'mix/blend_amount': '0.5abc' })).toEqual([
+    expect(evaluateTree(tree, { 'mix/blend_amount': '0.5abc' }).program).toEqual([
       { clip: 'idle', weight: 1, timeScale: 1 },
     ]);
   });

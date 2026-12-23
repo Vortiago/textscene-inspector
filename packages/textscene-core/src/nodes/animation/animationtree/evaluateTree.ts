@@ -12,6 +12,15 @@ interface ClipWeight {
 
 type BlendProgram = ClipWeight[];
 
+interface TreeEvaluation {
+  /** The clips the tree plays, weighed per clip where Godot weighs per bone. Empty where Godot refuses it. */
+  program: BlendProgram;
+  /** Each clip the tree reaches at any weight, once. Godot plays nothing where its player lacks one. */
+  reached: string[];
+  /** What keeps the tree from a clip, whatever its driver holds. Null where no node of it does. */
+  stopReason: string | null;
+}
+
 const WEIGHT_EPSILON = 1e-4;
 
 /** A Transition that stands on no input. The rest of the tree plays on. */
@@ -31,38 +40,29 @@ interface Place extends Omit<ClipWeight, 'clip'> {
 
 const AT_ROOT: Place = Object.freeze({ treePath: '', weight: 1, timeScale: 1 });
 
-/** The clips the tree plays at the saved `parameters/*`, weighed per clip where Godot weighs per bone. */
-export function evaluateTree(root: AnimNode | null, parameters: Record<string, string>): BlendProgram {
-  const reached = reach(root, parameters, AT_ROOT);
-  return reached.some(isInvalid) ? [] : mergeByClip(reached.filter(isClip));
-}
-
-/** The name of each clip the tree reaches, once. Godot plays nothing where its player lacks one. */
-export function reachedClips(root: AnimNode | null, parameters: Record<string, string>): string[] {
-  return [
-    ...new Set(
-      reach(root, parameters, AT_ROOT)
-        .filter(isClip)
-        .map(({ clip }) => clip)
-    ),
-  ];
-}
-
-/** What keeps the tree from a clip, whatever its driver holds. Null where no node of it does. */
-export function treeStopReason(root: AnimNode | null, parameters: Record<string, string>): string | null {
-  const stops = reach(root, parameters, AT_ROOT).filter(
-    (end): end is Exclude<ReachedEnd, ClipWeight> => !isClip(end)
-  );
-  const stop = stops.find(isInvalid) ?? stops[0];
-  return stop ? stop.reason : null;
+/** What the tree does at the saved `parameters/*`. */
+export function evaluateTree(root: AnimNode | null, parameters: Record<string, string>): TreeEvaluation {
+  const ends = reach(root, parameters, AT_ROOT);
+  const clips = ends.filter(isClip);
+  const invalid = ends.find(isInvalid);
+  const stop = invalid ?? ends.find(isStop);
+  return {
+    program: invalid ? [] : mergeByClip(clips),
+    reached: [...new Set(clips.map(({ clip }) => clip))],
+    stopReason: stop?.reason ?? null,
+  };
 }
 
 function isClip(end: ReachedEnd): end is ClipWeight {
   return 'clip' in end;
 }
 
+function isStop(end: ReachedEnd): end is InvalidNode | IdleTransition {
+  return !isClip(end);
+}
+
 function isInvalid(end: ReachedEnd): end is InvalidNode {
-  return !isClip(end) && end.kind === 'invalid';
+  return isStop(end) && end.kind === 'invalid';
 }
 
 function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
