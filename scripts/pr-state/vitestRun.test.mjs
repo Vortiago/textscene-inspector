@@ -120,6 +120,17 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     });
   });
 
+  it('gives no fault for a file that no name asks for, whose path holds the path of a named one', () => {
+    const root = folderWith({
+      'draw.test.mjs': `it('draws', () => {});\n`,
+      'withdraw.test.mjs': `import './gone.mjs';\n`,
+      'vitest.config.mjs': PLAIN_CONFIG,
+    });
+    const { passedCases, testFaults } = runNamedTests([{ path: 'draw.test.mjs', name: 'draws' }], root);
+    expect(passedCases.get('draw.test.mjs')).toEqual(['draws']);
+    expect(testFaults).toEqual([]);
+  });
+
   it('gives a file that does not load as a fault, beside the cases of the others', () => {
     const root = folderWith({
       'gone.test.mjs': `import './gone.mjs';\n${SUITE}`,

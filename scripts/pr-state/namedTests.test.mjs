@@ -30,24 +30,29 @@ describe('vitestRuns', () => {
 
   it('runs the tests that need Godot with their own configuration', () => {
     const [plain, engine] = vitestRuns([reference('a.test.ts', 'a'), ENGINE]);
-    expect(plain).toEqual({ path: 'a.test.ts', options: ['--testNamePattern', expect.any(String)] });
-    expect(engine.path).toBe(ENGINE.path);
+    expect(plain).toEqual({ options: ['--testNamePattern', expect.any(String)], paths: ['a.test.ts'] });
     expect(engine.options.slice(-2)).toEqual(['--config', 'scripts/godot-ref/vitest.config.ts']);
+    expect(engine.paths).toEqual([ENGINE.path]);
+  });
+
+  it('starts no run with no file, which would run every test', () => {
+    expect(vitestRuns([ENGINE])).toHaveLength(1);
+    expect(vitestRuns([reference('a.test.ts', 'a')])).toHaveLength(1);
   });
 
   it('runs a file once, and only the cases that the names match', () => {
-    const runs = vitestRuns([
+    const [{ options, paths }] = vitestRuns([
       reference('a.test.ts', 'hooks > keeps (a)'),
-      reference('b.test.ts', 'hooks > keeps a'),
       reference('a.test.ts', 'hooks > keeps b'),
     ]);
-    expect(runs.map(({ path }) => path)).toEqual(['a.test.ts', 'b.test.ts']);
-    const pattern = new RegExp(runs[0].options[1]);
-    const names = ['hooks > keeps (a)', 'hooks > keeps b', 'hooks > keeps a'];
-    expect(names.filter((fullName) => pattern.test(fullName))).toEqual([
-      'hooks > keeps (a)',
-      'hooks > keeps b',
+    const pattern = new RegExp(options[1]);
+    const isRun = (fullName) => pattern.test(fullName);
+    expect(['hooks > keeps (a)', 'hooks > keeps b', 'hooks > keeps a'].map(isRun)).toEqual([
+      true,
+      true,
+      false,
     ]);
+    expect(paths).toEqual(['a.test.ts']);
   });
 
   it('runs each case of a named suite, and none of a suite whose name only holds the same words', () => {
@@ -56,7 +61,7 @@ describe('vitestRuns', () => {
     expect(names.filter((fullName) => new RegExp(options[1]).test(fullName))).toEqual(['hooks > keeps a']);
   });
 
-  it('starts none for no file, which would run every test (edge case)', () => {
+  it('starts none for no file at all (edge case)', () => {
     expect(vitestRuns([])).toEqual([]);
   });
 });
@@ -85,6 +90,10 @@ describe('testResults', () => {
       json: JSON.stringify({ testResults: files }),
       words: 'the words of vitest',
       root: '/repo',
+      references: [
+        { path: 'a/b.test.ts', name: 'hooks' },
+        { path: 'a/b.test.ts', name: 'runs alone' },
+      ],
     });
   const FILE = {
     name: '/repo/a/b.test.ts',
@@ -101,6 +110,7 @@ describe('testResults', () => {
     expect(resultsOf(FILE)).toEqual({
       passedCases: new Map([['a/b.test.ts', ['hooks > in a frame > keeps a', 'runs alone']]]),
       testFaults: [],
+      hasFailedFile: false,
     });
   });
 
@@ -112,11 +122,17 @@ describe('testResults', () => {
     expect(passedCases.get('a/b.test.ts')).toHaveLength(2);
   });
 
+  it('gives no fault for a failed case that no name asks for, and says that a file failed', () => {
+    const file = { ...FILE, status: 'failed', assertionResults: [assertion([], 'draws', 'failed')] };
+    expect(resultsOf(file)).toMatchObject({ testFaults: [], hasFailedFile: true });
+  });
+
   it('gives the message of a file that fails with no failed case', () => {
     const file = { ...FILE, status: 'failed', message: 'Cannot find module', assertionResults: [] };
     expect(resultsOf(file)).toEqual({
       passedCases: new Map([['a/b.test.ts', []]]),
       testFaults: ['a/b.test.ts failed: Cannot find module'],
+      hasFailedFile: true,
     });
   });
 
@@ -130,6 +146,6 @@ describe('testResults', () => {
   });
 
   it('throws on a report that does not read', () => {
-    expect(() => testResults({ json: '', words: '', root: '/repo' })).toThrow(SyntaxError);
+    expect(() => testResults({ json: '', words: '', root: '/repo', references: [] })).toThrow(SyntaxError);
   });
 });
