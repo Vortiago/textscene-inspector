@@ -26,6 +26,9 @@ build/
 coverage/
 .vitest/
 
+# The findings of `pnpm review:local`, one log for each branch.
+.review-local/
+
 # The ESLint cache. Prettier keeps its cache in node_modules/.cache/.
 .eslintcache
 

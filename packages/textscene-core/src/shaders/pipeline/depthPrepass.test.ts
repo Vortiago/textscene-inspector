@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { colourDepthOf, createDepthPrepass, setPrepassDraw, type DepthPrepassOptions } from './depthPrepass';
+import {
+  createDepthPrepass,
+  DEPTH_ONLY_SCOPE,
+  setPrepassDraw,
+  type DepthPrepassOptions,
+} from './depthPrepass';
+import { scopeToDraw } from './drawScope';
 
 interface RecordedDraw {
   readonly object: THREE.Object3D;
@@ -14,9 +20,12 @@ interface RecordedDraw {
 /** A renderer on the GPU `gpu` that records each draw instead of drawing it. Null names no GPU. */
 function recordingRenderer(draws: RecordedDraw[], gpu: () => string | null): THREE.WebGLRenderer {
   const gl = { RENDERER: 0x1f01, getParameter: gpu };
-  return {
+  const renderer = {
     domElement: { width: 800 },
     getContext: () => gl,
+    /** Draws the scene, which is one mesh. */
+    render: (mesh: THREE.Mesh, camera: THREE.Camera) =>
+      renderer.renderBufferDirect(camera, null!, mesh.geometry, mesh.material as THREE.Material, mesh, null!),
     renderBufferDirect(
       _camera: THREE.Camera,
       _scene: THREE.Scene,
@@ -35,6 +44,8 @@ function recordingRenderer(draws: RecordedDraw[], gpu: () => string | null): THR
       });
     },
   } as unknown as THREE.WebGLRenderer;
+  scopeToDraw(renderer, DEPTH_ONLY_SCOPE);
+  return renderer;
 }
 
 /** A mesh at the origin, in front of {@link CAMERA}. */
@@ -126,17 +137,10 @@ describe('createDepthPrepass', () => {
     expect(material.colorWrite).toBe(true);
   });
 
-  it('draws a surface again in a render nested inside one whose prepass has changed its depth', () => {
-    const material = new THREE.MeshBasicMaterial();
-    const outer = prepassScene(FORWARD_PLUS, meshOf(material));
-    const inner = prepassScene(FORWARD_PLUS, meshOf(material));
-    outer.reach(outer.prepass.first);
-    inner.reach(inner.prepass.first);
-    expect(inner.draws[0]).toMatchObject({ material, colorWrite: false, depthWrite: true });
-    inner.reach(inner.prepass.last);
-    expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
-    outer.reach(outer.prepass.last);
-    expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
+  it('gives a render inside a prepass draw the colour of the material, and the draw none after it', () => {
+    const mesh = meshOf(new THREE.MeshBasicMaterial());
+    mesh.onBeforeRender = (renderer, _scene, camera) => renderer.render(mesh, camera);
+    expect(prepassDraws(mesh).map(({ colorWrite }) => colorWrite)).toEqual([true, false]);
   });
 
   it('draws the material its maker set, such as the shared default material', () => {
@@ -205,14 +209,6 @@ describe('createDepthPrepass', () => {
     expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
     reach(prepass.last);
     expect(material).toMatchObject({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
-  });
-
-  it("keeps a surface's own depth state readable while the prepass's state holds", () => {
-    const material = new THREE.MeshBasicMaterial();
-    const { prepass, reach } = prepassScene(FORWARD_PLUS, meshOf(material));
-    reach(prepass.first);
-    expect(colourDepthOf(material)).toEqual({ depthFunc: THREE.LessEqualDepth, depthWrite: true });
-    expect(material).toMatchObject({ depthFunc: THREE.EqualDepth, depthWrite: false });
   });
 
   it('runs its draws inside `timed`', () => {

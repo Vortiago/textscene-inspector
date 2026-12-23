@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { installGodotShading } from './godotShading';
 import { disposeSky } from './sky/transpileSky';
+import { restoreDrawnRange, skipDraw } from './pipeline/drawnRange';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder';
 
 /** WebGL 2's `MAX_VERTEX_OUTPUT_COMPONENTS` and `MAX_FRAGMENT_INPUT_COMPONENTS`. */
@@ -22,7 +23,9 @@ function rendererWithSlots(varyingSlots: number) {
   const renderBufferDirect = vi.fn();
   const shadowMap = { render: vi.fn() };
   const setMaterial = vi.fn();
+  const render = vi.fn();
   const renderer = {
+    render,
     state: { setMaterial },
     setNodesHandler,
     setOpaqueSort,
@@ -34,6 +37,7 @@ function rendererWithSlots(varyingSlots: number) {
   };
   return {
     renderer: renderer as unknown as THREE.WebGLRenderer,
+    render,
     renderBufferDirect,
     getParameter,
     setNodesHandler,
@@ -84,6 +88,20 @@ describe('installGodotShading', () => {
     const { renderer, setMaterial } = rendererWithSlots(16);
     installGodotShading(renderer);
     expect(renderer.state.setMaterial).not.toBe(setMaterial);
+  });
+
+  it('keeps the range of a skipped draw from a render inside it', () => {
+    const { renderer, render } = rendererWithSlots(16);
+    const geometry = new THREE.BufferGeometry();
+    render.mockImplementation(() => expect(geometry.drawRange.count).toBe(Infinity));
+    installGodotShading(renderer);
+
+    skipDraw(geometry);
+    renderer.render(new THREE.Scene(), new THREE.Camera());
+
+    expect(render).toHaveBeenCalledOnce();
+    expect(geometry.drawRange.count).toBe(0);
+    restoreDrawnRange();
   });
 
   it("refuses varyings past the GL context's slots on a compatibility project", () => {
