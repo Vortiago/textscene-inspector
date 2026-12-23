@@ -37,6 +37,14 @@ async function gestureEvents(name, stepCount) {
   }
 }
 
+/** How far each step turns the wheel, or moves the pointer: a drag reads the change of clientX. */
+function stepMoves(events) {
+  const wheelTurns = events.filter(({ type }) => type === 'wheel').map(({ deltaY }) => deltaY);
+  if (wheelTurns.length > 0) return wheelTurns;
+  const positions = events.map(({ clientX }) => clientX).filter((x) => x !== undefined);
+  return positions.slice(1).map((x, index) => x - positions[index]);
+}
+
 describe('startCameraGesture', () => {
   it('keeps a 3D drag off the canvas of a 2D stage', async () => {
     const closest = vi.fn(() => ({}));
@@ -56,9 +64,8 @@ describe('startCameraGesture', () => {
 
   // A view left unchanged can skip work, such as a 2D shadow atlas, so a there and back measures less.
   it.each(Object.keys(CAMERA_GESTURES))('moves %s one way for longer than a worker frame', async (name) => {
-    const events = await gestureEvents(name, PAGE_FRAMES_EACH_WAY);
-    const steps = events.filter(({ type }) => type === 'pointermove' || type === 'wheel');
-    expect(new Set(steps.map(({ movementX, deltaY }) => movementX ?? deltaY)).size).toBe(1);
+    const directions = new Set(stepMoves(await gestureEvents(name, PAGE_FRAMES_EACH_WAY)).map(Math.sign));
+    expect([[-1], [1]]).toContainEqual([...directions]);
   });
 
   it('presses the right button, then S and W, and releases none, so the opposite flights cancel', async () => {
