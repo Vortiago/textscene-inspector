@@ -15,20 +15,20 @@ import type { ItemListScrollRange } from './itemListPack';
 
 const { ICON_MODE_TOP } = ItemListIconMode;
 
+/** A 32-bit product or quotient can fall below the integer that the 64-bit one reaches. */
+const float32 = Math.fround;
+
 // --- Draw-time per-item geometry (item_list.cpp:1536-1691) ----------------
 
-/**
- * `_adjust_to_max_size` (`item_list.cpp:1186-1197`): fits `size` inside
- * `maxSize`, preserving aspect, centred. Every `int(...)` cast in the source
- * truncates toward zero.
- */
+/** `item_list.cpp:1186-1197` */
 function adjustToMaxSize(size: Vector2, maxSize: Vector2): Rect2 {
+  // An icon with no size would divide by zero.
   if (size.y === 0 || size.x === 0) return { x: 0, y: 0, w: 0, h: 0 };
-  let texWidth = Math.trunc((size.x * maxSize.y) / size.y);
-  let texHeight = maxSize.y;
+  let texWidth = Math.trunc(float32(float32(size.x * maxSize.y) / size.y));
+  let texHeight = Math.trunc(maxSize.y);
   if (texWidth > maxSize.x) {
-    texWidth = maxSize.x;
-    texHeight = Math.trunc((size.y * texWidth) / size.x);
+    texWidth = Math.trunc(maxSize.x);
+    texHeight = Math.trunc(float32(float32(size.y * texWidth) / size.x));
   }
   const ofsX = Math.trunc((maxSize.x - texWidth) / 2);
   const ofsY = Math.trunc((maxSize.y - texHeight) / 2);
@@ -50,7 +50,7 @@ export function itemIconDraw(
   hasIcon: boolean,
   iconMode: number,
   packedIconSize: Vector2,
-  naturalSize: Vector2 | null,
+  scaledNaturalSize: Vector2 | null,
   fixedIconSizeSet: boolean,
   itemRectSize: Vector2,
   hSeparation: number,
@@ -70,8 +70,8 @@ export function itemIconDraw(
   }
 
   let rect: Rect2 = { x, y, w: packedIconSize.x, h: packedIconSize.y };
-  if (fixedIconSizeSet && naturalSize) {
-    const adj = adjustToMaxSize(naturalSize, packedIconSize);
+  if (fixedIconSizeSet && scaledNaturalSize) {
+    const adj = adjustToMaxSize(scaledNaturalSize, packedIconSize);
     rect = { x: rect.x + adj.x, y: rect.y + adj.y, w: adj.w, h: adj.h };
   }
 

@@ -36,8 +36,8 @@ interface BakedSky {
 
 /** What the layers of a radiance drew last, written only by `bakeSky` and `SkyBake.step`. */
 interface DrawnLayers {
-  /** The light data layer 0 drew with, at the exposure of the render that drew it. */
-  lightData: string;
+  /** The light data layer 0 drew with, at its render's exposure. Null after a bake that threw. */
+  lightData: string | null;
   /** Whether a render has stepped the radiance since its build. */
   isStepped: boolean;
   /** Whether the other layers filter from a layer 0 that changed. */
@@ -174,16 +174,18 @@ class SkyBake {
     if (!baked) return false;
     const { drawn, radianceInPlace } = baked;
     const isFirstStep = !drawn.isStepped;
-    drawn.isStepped = true;
+    let isDrawn = false;
+    if (radianceInPlace) {
+      this.showLightsAt(render.exposure);
+      isDrawn = isFirstStep
+        ? redrawBuild(radianceInPlace, drawn, draw, render.brightness)
+        : drawStep(radianceInPlace, drawn, step, draw, render.brightness);
+    }
     // A first step that bakes nothing keeps the build's energies, as Godot keeps the bake of a clean sky.
     if (!isFirstStep) stepEnergies(drawn.energies, step, render.brightness);
-    else if (step.kind === 'bake') drawn.energies.fill(render.brightness);
-    if (!radianceInPlace) return false;
-    this.showLightsAt(render.exposure);
-    if (!isFirstStep) return drawStep(radianceInPlace, drawn, step, draw, render.brightness);
-    const isRedrawn = redrawBuild(radianceInPlace, drawn, draw, render.brightness);
-    if (isRedrawn) drawn.energies.fill(render.brightness);
-    return isRedrawn;
+    else if (isDrawn || step.kind === 'bake') drawn.energies.fill(render.brightness);
+    drawn.isStepped = true;
+    return isDrawn;
   }
 
   dispose(): void {
@@ -239,8 +241,9 @@ function redrawBuild(
   energy: number
 ): boolean {
   if (!draw.isDrawnEachBake && drawn.lightData === draw.lightData) return false;
-  drawn.lightData = draw.lightData;
+  drawn.lightData = null;
   inPlace.bakeAgain(draw.position, energy, texelKeyOf(draw, energy));
+  drawn.lightData = draw.lightData;
   return true;
 }
 
@@ -261,9 +264,10 @@ function drawStep(
   const isChanged = draw.isDrawnEachBake || drawn.lightData !== draw.lightData;
   drawn.isFiltering = isChanged && step.isFirstLayerOnly;
   if (!isChanged) return false;
-  drawn.lightData = draw.lightData;
+  drawn.lightData = null;
   if (step.isFirstLayerOnly) inPlace.bakeFirstLayerAgain(draw.position, energy);
   else inPlace.bakeAgain(draw.position, energy, texelKeyOf(draw, energy));
+  drawn.lightData = draw.lightData;
   return true;
 }
 

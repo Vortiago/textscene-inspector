@@ -4,8 +4,18 @@
  * where no theme defines it, the key ends at a `FontVariation` over the default font that
  * `scene/theme/default_theme.cpp:1366-1403` builds.
  */
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { withVariation, type FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
+import type { ShareNode } from '../../../../r3f/controls/native/solveTree';
+import {
+  withVariation,
+  type FontMetrics,
+  type GlyphVariation,
+} from '../../../../r3f/controls/native/text/fontMetrics';
+import {
+  NO_FACE_SPACING,
+  NO_SPACING,
+  withReportedSpacing,
+  withSpacing,
+} from '../../../../r3f/controls/native/text/fontSpacing';
 import type { StyledTextRun } from './nativeSolver';
 import {
   resolveNodeFontMetrics,
@@ -37,8 +47,14 @@ export interface RichTextFaces {
   readonly boldItalic: FontMetrics;
 }
 
+/** font.cpp:3131 */
+function defaultStyleFace(defaultFace: FontMetrics, variation: GlyphVariation): FontMetrics {
+  const unspaced = withReportedSpacing(withSpacing(defaultFace, NO_FACE_SPACING), NO_SPACING);
+  return withVariation(unspaced, variation);
+}
+
 /** A style no run uses keeps the normal face, so its font never loads. A painter reads these each render. */
-export function resolveRichTextFaces(n: SolveNode, inUse: RichTextStylesInUse): RichTextFaces {
+export function resolveRichTextFaces(n: ShareNode, inUse: RichTextStylesInUse): RichTextFaces {
   const normal = resolveNodeFontMetrics(n, RICH_TEXT_LABEL_NORMAL_FONT_KEY);
   const styled = (
     isUsed: boolean,
@@ -48,13 +64,13 @@ export function resolveRichTextFaces(n: SolveNode, inUse: RichTextStylesInUse): 
   return {
     normal,
     bold: styled(inUse.bold, RICH_TEXT_LABEL_BOLD_FONT_KEY, (base) =>
-      withVariation(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN })
+      defaultStyleFace(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN })
     ),
     italic: styled(inUse.italic, ITALICS_FONT_KEY, (base) =>
-      withVariation(base, { skew: RICH_TEXT_LABEL_ITALIC_SKEW })
+      defaultStyleFace(base, { skew: RICH_TEXT_LABEL_ITALIC_SKEW })
     ),
     boldItalic: styled(inUse.boldItalic, BOLD_ITALICS_FONT_KEY, (base) =>
-      withVariation(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN, skew: RICH_TEXT_LABEL_ITALIC_SKEW })
+      defaultStyleFace(base, { embolden: RICH_TEXT_LABEL_BOLD_EMBOLDEN, skew: RICH_TEXT_LABEL_ITALIC_SKEW })
     ),
   };
 }

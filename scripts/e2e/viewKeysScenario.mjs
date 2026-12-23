@@ -1,4 +1,4 @@
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { awaitInputShown, expandAllTreeRows, selectOutlinerNode, treeRow } from './outliner.mjs';
 import { openFixture, shootStill } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
@@ -33,7 +33,7 @@ async function run3D(browser, baseUrl) {
     fixture: INSTANCE_CLICK_FIXTURE,
     label: 'view keys 3D',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, FOCUSED_3D);
   await page.mouse.move(0, 0);
@@ -59,7 +59,7 @@ async function run2D(browser, baseUrl) {
     fixture: FIXTURE_2D,
     label: 'view keys 2D',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, FOCUSED_2D);
   const stage = page.getByTestId('canvas-2d-stage');

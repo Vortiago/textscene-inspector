@@ -1,4 +1,5 @@
 import { getFontAscentPx, getFontDescentPx, type FontMetrics, type FontSpacing } from './fontMetrics';
+import { wrappedFace } from './wrappedFace';
 import { perObject } from '@textscene/utils/perObject';
 
 export const NO_SPACING: FontSpacing = Object.freeze({ top: 0, bottom: 0, space: 0, glyph: 0 });
@@ -11,25 +12,22 @@ export interface FaceSpacing {
 
 export const NO_FACE_SPACING: FaceSpacing = Object.freeze({ spacing: NO_SPACING, baselineOffset: 0 });
 
-function isUnspaced({ spacing, baselineOffset }: FaceSpacing): boolean {
-  return (
-    baselineOffset === 0 &&
-    spacing.top === 0 &&
-    spacing.bottom === 0 &&
-    spacing.space === 0 &&
-    spacing.glyph === 0
-  );
+function isUnspaced({ top, bottom, space, glyph }: FontSpacing): boolean {
+  return top === 0 && bottom === 0 && space === 0 && glyph === 0;
 }
 
-function spacingKey({ spacing, baselineOffset }: FaceSpacing): string {
-  return `${spacing.top},${spacing.bottom},${spacing.space},${spacing.glyph},${baselineOffset}`;
+function spacingKey({ top, bottom, space, glyph }: FontSpacing): string {
+  return `${top},${bottom},${space},${glyph}`;
+}
+
+function faceSpacingKey({ spacing, baselineOffset }: FaceSpacing): string {
+  return `${spacingKey(spacing)},${baselineOffset}`;
 }
 
 export function faceSpacingOf(face: FontMetrics): FaceSpacing {
   return { spacing: face.spacing ?? NO_SPACING, baselineOffset: face.baselineOffset ?? 0 };
 }
 
-/** One wrapper per face and spacing, so a layout memoised on the face keeps its hits. */
 const spacedFacesOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
 /**
@@ -40,18 +38,12 @@ export function withSpacing<Metrics extends FontMetrics>(
   metrics: Metrics,
   faceSpacing: FaceSpacing
 ): Metrics {
-  const key = spacingKey(faceSpacing);
-  if (spacingKey(faceSpacingOf(metrics)) === key) return metrics;
-  const byKey = spacedFacesOf(metrics);
-  let spaced = byKey.get(key);
-  if (!spaced) {
-    spaced = Object.create(metrics, {
-      spacing: { value: isUnspaced(faceSpacing) ? undefined : faceSpacing.spacing },
-      baselineOffset: { value: faceSpacing.baselineOffset || undefined },
-    }) as FontMetrics;
-    byKey.set(key, spaced);
-  }
-  return spaced as Metrics;
+  const key = faceSpacingKey(faceSpacing);
+  if (faceSpacingKey(faceSpacingOf(metrics)) === key) return metrics;
+  return wrappedFace(metrics, spacedFacesOf(metrics), key, {
+    spacing: { value: isUnspaced(faceSpacing.spacing) ? undefined : faceSpacing.spacing },
+    baselineOffset: { value: faceSpacing.baselineOffset || undefined },
+  });
 }
 
 /** The ascent a glyph of `face` gives its line (`text_server_adv.cpp:5161`). */
@@ -73,22 +65,16 @@ export function getFontBaselineShiftPx(face: FontMetrics, fontSizePx: number): n
   );
 }
 
-/** One wrapper per face and height spacing, so a layout memoised on the face keeps its hits. */
-const heightSpacedFacesOf = perObject((_face: FontMetrics) => new Map<number, FontMetrics>());
+const reportingFacesOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
-/** `metrics` whose `Font::get_height` adds `heightSpacingPx`. */
-export function withHeightSpacing<Metrics extends FontMetrics>(
+/** @canonical put what a font's get_spacing answers on a face */
+export function withReportedSpacing<Metrics extends FontMetrics>(
   metrics: Metrics,
-  heightSpacingPx: number
+  reportedSpacing: FontSpacing
 ): Metrics {
-  if ((metrics.heightSpacingPx ?? 0) === heightSpacingPx) return metrics;
-  const byPx = heightSpacedFacesOf(metrics);
-  let spaced = byPx.get(heightSpacingPx);
-  if (!spaced) {
-    spaced = Object.create(metrics, {
-      heightSpacingPx: { value: heightSpacingPx || undefined },
-    }) as FontMetrics;
-    byPx.set(heightSpacingPx, spaced);
-  }
-  return spaced as Metrics;
+  const key = spacingKey(reportedSpacing);
+  if (spacingKey(metrics.reportedSpacing ?? NO_SPACING) === key) return metrics;
+  return wrappedFace(metrics, reportingFacesOf(metrics), key, {
+    reportedSpacing: { value: isUnspaced(reportedSpacing) ? undefined : reportedSpacing },
+  });
 }

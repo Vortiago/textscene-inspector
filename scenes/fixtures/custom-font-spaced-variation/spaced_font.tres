@@ -1,0 +1,10 @@
+[gd_resource type="FontVariation" load_steps=2 format=3]
+
+[ext_resource type="FontFile" path="res://fonts/montserrat-semibold-subset.ttf" id="1_base"]
+
+[resource]
+base_font = ExtResource("1_base")
+spacing_glyph = 3
+spacing_space = 6
+spacing_top = 4
+baseline_offset = 0.1

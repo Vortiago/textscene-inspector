@@ -1,4 +1,5 @@
 import { recordPreview } from './recordPreview.mjs';
+import { renderThreadParams } from './renderThread.mjs';
 import { cameraGesture, startCameraGesture } from './cameraGestures.mjs';
 import { allocationReport } from './heapProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
@@ -75,7 +76,7 @@ export async function recordAllocations(
   { fixture, frames: requestedFrames, gesture, playShaders, renderThread }
 ) {
   // The heap sample reads the page's thread only, so a view drawn in the render worker needs `page`.
-  const params = renderThread ? { renderThread } : {};
+  const params = renderThreadParams(renderThread);
   const options = { fixture, label: 'frame allocations', params };
   return recordPreview(browser, baseUrl, options, async ({ context, page }) => {
     // With Play shaders on, TIME moves, so every shader and particle emitter that reads it steps.
@@ -88,7 +89,7 @@ export async function recordAllocations(
     return {
       ...(gesture === undefined ? {} : { gesture: { name: gesture, ...cameraGesture(gesture) } }),
       ...(playShaders && { playShaders }),
-      ...(renderThread && { renderThread }),
+      ...params,
       warmup: STEADY_FRAMES,
       requestedFrames,
       frames,

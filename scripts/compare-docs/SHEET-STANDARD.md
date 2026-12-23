@@ -4,10 +4,10 @@ A comparison sheet shows how this previewer renders one Godot node type, or one
 resource type (StandardMaterial3D, Environment, …), against real Godot. Resource
 sheets sit under `category: Resources` in the left menu beside the nodes.
 
-A script makes the screenshots (`scripts/compare-docs/capture.mjs`) and commits
-them under `docs/comparison/images/`. A sheet never creates or edits an image. It
-only references the two images the script made, by fixed path. A new run of the
-capture script refreshes every screenshot and changes no sheet.
+`pnpm recapture` makes the screenshots and writes them to `docs/comparison/images/`,
+which Git tracks. A sheet never creates or edits an image. It only references the two
+images the command made, by fixed path. A new run refreshes every screenshot and
+changes no sheet.
 
 A sheet is slice content. It documents the `parser.ts` / `linterParser.ts`
 beside it, so it lives in the slice as
@@ -158,7 +158,7 @@ optional, and a sheet that needs none of them carries none of them.
 
 | Key | Use |
 | --- | --- |
-| `visual: false` | A plain capture has nothing worth comparing, so the gallery prints "No visual output" instead of an empty image pair, and the sheet is exempt from the image-exists check. |
+| `visual: false` | A plain capture has nothing worth comparing, so the gallery prints "No visual output" instead of an empty image pair. The sheet names no `image:`, because nothing shows one. |
 | `group: Lighting` | Overrides the nav grouping the catalog derives from the ancestor chain. |
 | `camera: 4,3,6` | The capture's camera position, for a scene the default framing suits badly. |
 

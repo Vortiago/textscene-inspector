@@ -1,11 +1,3 @@
-/**
- * The GLB processor reads an **Import sidecar**'s `_subresources` material remaps.
- * `scenes/demos/3d/ragdoll_physics/characters/mannequiny.glb.import` repoints each
- * base-colourless glTF material at a `res://materials/*.tres`, so without the remap
- * the mannequins render white where Godot draws them blue. The processor tags each
- * remapped surface with its `.tres` address, and the scene root draws that material
- * through the one material path (`Component.import-material.test.tsx`).
- */
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { FileEventBus } from '../FileEventBus';

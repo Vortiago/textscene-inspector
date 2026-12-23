@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { planChecks, TREE_SCANS } from './prePushPlan.mjs';
-import { findRepoRoot } from '../repoRoot.mjs';
+import { findRepoRoot, REPO_ROOT } from '../repoRoot.mjs';
+import { isTestSuite, readImporters } from '../sourceTree.mjs';
 
 /** A file the real-Godot tests read, in these cases: any file of the harness folder. */
 const isEngineTestInput = (path) => path.startsWith('scripts/godot-ref/');
@@ -14,9 +15,26 @@ const SOURCE_DECOUPLING = 'scripts/godot-source-decoupling.test.mjs';
 const DEGREE_CONVERSION = 'packages/textscene-core/src/degreeConversion.test.ts';
 const NOTICES = 'scripts/third-party-notices.test.mjs';
 
-/** The scans that read nearly every file, which the exact plans below leave out. */
-const isRepositoryScan = ({ tests }) =>
-  tests.includes(SOURCE_DECOUPLING) || tests.includes(NOTICES) || tests.includes(DEGREE_CONVERSION);
+const FIXTURE_LINT = 'packages/textscene-core/src/linter/fixtureLint.test.ts';
+const DOCUMENTS = 'scripts/scope-cuts/documents.test.mjs';
+const ADR_NUMBERS = 'scripts/adrNumbers.test.mjs';
+const TEMPLATES_WORKFLOW = 'scripts/ci/godotTemplatesWorkflow.test.mjs';
+const FILE_CITES = 'scripts/deadFileCites.test.mjs';
+const SOURCE_SWEEPS = 'scripts/githooks/sourceSweeps.test.mjs';
+
+/** The scans of nearly every file, of the scenes and of the documents, which the exact plans leave out. */
+const LEFT_OUT = [
+  SOURCE_DECOUPLING,
+  NOTICES,
+  DEGREE_CONVERSION,
+  FIXTURE_LINT,
+  DOCUMENTS,
+  ADR_NUMBERS,
+  TEMPLATES_WORKFLOW,
+  FILE_CITES,
+  SOURCE_SWEEPS,
+];
+const isLeftOut = ({ tests }) => tests.some((test) => LEFT_OUT.includes(test));
 
 const plan = (
   changed,
@@ -24,7 +42,7 @@ const plan = (
   isNegativeFixture = () => false,
   testsBeside = () => [],
   hasEngine = false,
-  treeScans = TREE_SCANS.filter((scan) => !isRepositoryScan(scan))
+  treeScans = TREE_SCANS.filter((scan) => !isLeftOut(scan))
 ) =>
   planChecks({
     changed,
@@ -136,11 +154,11 @@ describe('planChecks', () => {
   });
 
   it('runs the scene list test for a change to a visual chapter', () => {
-    expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toEqual([SCENE_LIST]);
+    expect(testRunOf(plan(['scripts/visual/scenes/lighting.mjs']))).toContain(SCENE_LIST);
   });
 
   it('runs the scene list test for a baseline added without a chapter change', () => {
-    expect(testRunOf(plan(['scripts/visual/baselines/lighting-omni.png']))).toEqual([SCENE_LIST]);
+    expect(testRunOf(plan(['scripts/visual/baselines/lighting-omni.png']))).toContain(SCENE_LIST);
   });
 
   it('runs the sheet scan for a change to a comparison sheet or the README', () => {
@@ -153,6 +171,59 @@ describe('planChecks', () => {
     for (const path of ['scripts/bake.mjs', 'docs/adr/0001-x.md', 'apps/textscene-web/src/a.test.ts']) {
       expect(testRunOf(planWithEveryScan([path])), path).toContain(SOURCE_DECOUPLING);
     }
+  });
+
+  it.each([
+    ['scenes/fixtures/edge-a.tscn', FIXTURE_LINT],
+    ['scenes/fixtures/unit-a.tres', FIXTURE_LINT],
+    ['scenes/fixtures/negative-fixtures.json', FIXTURE_LINT],
+    ['scenes/fixtures/in-game/project.godot', FIXTURE_LINT],
+    ['packages/textscene-core/src/linter/index.ts', FIXTURE_LINT],
+    ['packages/textscene-core/src/linter/testing/slices.ts', SOURCE_SWEEPS],
+    ['packages/textscene-dev-kit/src/repoFiles.ts', SOURCE_SWEEPS],
+    ['packages/textscene-core/src/linter/settingsFamilySeam.test.ts', SOURCE_SWEEPS],
+    ['scenes/fixtures/a.glb', 'packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
+    ['scenes/fixtures/a.glb.import', 'scripts/import-sidecar-allowlist.test.mjs'],
+    ['docs/adr/0001-x.md', ADR_NUMBERS],
+    ['docs/adr/0001-x.md', DOCUMENTS],
+    ['RELEASING.md', DOCUMENTS],
+    ['.github/workflows/ci.yml', TEMPLATES_WORKFLOW],
+    ['scripts/visual/baselines/a.png', 'scripts/ci/goldensComment.test.mjs'],
+  ])('runs, for a change to %s, the scan %s of its tree', (path, scan) => {
+    expect(testRunOf(planWithEveryScan([path]))).toContain(scan);
+  });
+
+  it('runs, for a change to a workflow, each test that reads one', () => {
+    const READS_WORKFLOW =
+      /\bread\w*\(\s*(?:(?:new URL|join|resolve)\(\s*)?(?:REPO_ROOT,\s*)?'[^']*\.github\/workflows['/]/;
+    const tests = [...readImporters(REPO_ROOT, [`${REPO_ROOT}/scripts`])].filter(([path]) =>
+      isTestSuite(path)
+    );
+    const readers = tests.flatMap(([path, text]) => (READS_WORKFLOW.test(text) ? [path] : []));
+    expect(readers).toEqual(
+      expect.arrayContaining([TEMPLATES_WORKFLOW, 'scripts/pr-state/prState.test.mjs'])
+    );
+    expect(testRunOf(planWithEveryScan(['.github/workflows/ci.yml']))).toEqual(
+      expect.arrayContaining(readers)
+    );
+  });
+
+  it('runs no document scan for a document of a package, which the scan does not read (edge case)', () => {
+    expect(testRunOf(planWithEveryScan(['packages/textscene-core/README.md']))).not.toContain(DOCUMENTS);
+  });
+
+  it.each([
+    'packages/textscene-core/src/shaders/shadows/positional/positionalShadow.md',
+    'packages/textscene-core/src/r3f/ySort.ts',
+    'packages/textscene-core/src/r3f/ySort.test.tsx',
+    'scripts/sceneSettings.mjs',
+    'apps/textscene-linter/bin/tscn-lint.js',
+  ])('runs the scan of the file names when %s goes', (path) => {
+    expect(testRunOf(plan([], [path], undefined, undefined, false, TREE_SCANS))).toContain(FILE_CITES);
+  });
+
+  it('runs the scan of the file names for a change to a guide beside its code', () => {
+    expect(testRunOf(planWithEveryScan(['packages/textscene-core/src/r3f/sort.md']))).toContain(FILE_CITES);
   });
 
   it('runs no source decoupling scan for a deleted file, which cannot bring Godot source in', () => {
@@ -197,17 +268,27 @@ describe('planChecks', () => {
     expect(existsSync(`${findRepoRoot()}/${test}`)).toBe(true);
   });
 
+  it.each(TREE_SCANS.filter(({ readsTests }) => readsTests).flatMap(({ tests }) => tests))(
+    'has a row in the hook guide for %s, which a change to a test file runs too',
+    (test) => {
+      expect(readFileSync(`${findRepoRoot()}/githooks/README.md`, 'utf8')).toContain(`| \`${test}\` |`);
+    }
+  );
+
   it('runs no tree scan for a change outside the trees they read (edge case)', () => {
     expect(testRunOf(plan(['packages/textscene-core/README.md']))).toEqual([]);
     expect(testRunOf(plan(['scripts/x.mjs']))).toEqual([]);
   });
 
-  it.each(['scripts/visual/preview/paths.mjs', 'scripts/newestMtime.mjs', 'scripts/repoRoot.mjs'])(
-    'runs the web build test for a change to %s',
-    (path) => {
-      expect(plan([path])).toContain(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
-    }
-  );
+  it.each([
+    'scripts/visual/preview/paths.mjs',
+    'scripts/importClosure.mjs',
+    'scripts/newestMtime.mjs',
+    'scripts/repoRoot.mjs',
+    'scripts/workspace.mjs',
+  ])('runs the web build test for a change to %s', (path) => {
+    expect(plan([path])).toContain(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
+  });
 
   it('runs the web build test once when the guard and an import both change', () => {
     const guard = 'scripts/visual/preview/webBuild.mjs';
@@ -326,6 +407,7 @@ describe('planChecks', () => {
       isEngineTestInput,
       isBundleInput,
       hasEngine: () => false,
+      treeScans: [],
     }).map((command) => command.join(' '));
     expect(commands).toContain('pnpm comments:check --base b1 --base m1 --head h1');
     expect(commands).toContain('pnpm exports:check --base b1 --base m1 --head h1');
@@ -342,6 +424,7 @@ describe('planChecks', () => {
       isEngineTestInput,
       isBundleInput,
       hasEngine: () => false,
+      treeScans: [],
     }).map((command) => command.join(' '));
     expect(commands).toContain('pnpm check:bundle-size:push --head h1');
   });
@@ -362,6 +445,11 @@ describe('planChecks', () => {
     expect(plan(['scripts/visual/scenes/geometry.mjs'])).toContain('pnpm check:goldens');
     expect(plan(['scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
     expect(plan(['package.json', 'scenes/fixtures/unit-box.tscn'])).toContain('pnpm check:goldens');
+  });
+
+  it('checks the fixtures when a test they can cite goes', () => {
+    expect(plan([], ['packages/textscene-core/src/a.test.ts'])).toContain('pnpm check:goldens');
+    expect(plan(['packages/textscene-core/src/a.test.ts'])).not.toContain('pnpm check:goldens');
   });
 
   it('reads no @canonical tags for code outside the roots the list reads', () => {

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { THEME_ICON_RASTERS } from './themeIconRasters.generated';
 import { CHECK_BOX_ICONS } from './themeIcons';
 import { scaledSvgDataUrl } from './scaledSvgIcon';
-import { useIconTexture, useNodeIcon } from './useIconTexture';
+import { useNodeIcon } from './useIconTexture';
 
 const project = vi.hoisted(() => ({ themeScale: 1 }));
 
@@ -30,13 +30,15 @@ function loadedUrl(render: () => unknown): string {
 
 describe('the vendored icon hooks', () => {
   it('load the raster Godot draws at theme scale 1', () => {
-    expect(loadedUrl(() => useIconTexture(CHECK_BOX_ICONS.checked))).toBe(THEME_ICON_RASTERS.checked);
+    expect(loadedUrl(() => useNodeIcon(undefined, CHECK_BOX_ICONS.checked)!.texture)).toBe(
+      THEME_ICON_RASTERS.checked
+    );
   });
 
   it('load the scaled SVG at theme scale 1.5, in useNodeIcon too', () => {
     project.themeScale = 1.5;
 
-    expect(loadedUrl(() => useIconTexture(CHECK_BOX_ICONS.checked))).toBe(
+    expect(loadedUrl(() => useNodeIcon(undefined, CHECK_BOX_ICONS.checked)!.texture)).toBe(
       scaledSvgDataUrl(CHECK_BOX_ICONS.checked, 1.5)
     );
     expect(loadedUrl(() => useNodeIcon(undefined, CHECK_BOX_ICONS.checked))).toBe(

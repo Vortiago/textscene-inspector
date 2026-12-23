@@ -11,6 +11,7 @@ import {
   TEXT_EDIT_GLYPH_ICONS,
   TAB_BAR_ICONS,
   SCROLL_HINT_ICONS,
+  SCROLL_HINT_ICON_SIZES,
   TAB_BAR_ICON_SIZE,
   MINI_CHECKERBOARD_ICON,
   COLOR_PICKER_OVERBRIGHT_ICON,
@@ -236,8 +237,7 @@ describe('ColorPicker/ColorPickerButton icons', () => {
     const svg = decodeSvg(MINI_CHECKERBOARD_ICON);
     expect(svg).toContain('<svg');
     const { width, height } = svgSize(svg);
-    expect(width).toBe(MINI_CHECKERBOARD_SIZE);
-    expect(height).toBe(MINI_CHECKERBOARD_SIZE);
+    expect({ x: width, y: height }).toEqual(MINI_CHECKERBOARD_SIZE);
   });
 
   it('COLOR_PICKER_OVERBRIGHT_ICON is 16x16: default_theme.cpp:1098', () => {
@@ -314,12 +314,9 @@ describe('GraphEdit/GraphEditMinimap icons', () => {
 describe('SCROLL_HINT_ICONS', () => {
   // scene/theme/default_theme.cpp:667-668: ScrollContainer registers exactly
   // these two icon keys, each 1:1 with `scene/theme/icons/<key>.svg`.
-  it('vertical is the 32x24 fade `_update_scroll_hints` reads get_height() off (scroll_container.cpp:627)', () => {
-    expect(svgSize(decodeSvg(SCROLL_HINT_ICONS.vertical))).toEqual({ width: 32, height: 24 });
-  });
-
-  it('horizontal is the 24x32 fade it reads get_width() off (scroll_container.cpp:643)', () => {
-    expect(svgSize(decodeSvg(SCROLL_HINT_ICONS.horizontal))).toEqual({ width: 24, height: 32 });
+  it.each(['vertical', 'horizontal'] as const)('%s has the size its SVG declares', (axis) => {
+    const { width, height } = svgSize(decodeSvg(SCROLL_HINT_ICONS[axis]));
+    expect({ x: width, y: height }).toEqual(SCROLL_HINT_ICON_SIZES[axis]);
   });
 
   it('both are gradients from white at alpha 0.3 to alpha 0, which is what makes the two stretch modes identical', () => {

@@ -9,7 +9,10 @@ import {
   checkGoldenHeaders,
   checkLocalGoldenHeaders,
   goldenHeaderErrors,
+  unknownTestCites,
 } from './goldenHeaders.mjs';
+
+const TRACKED = ['src/box.test.tsx', 'scripts/frame.engine.test.mjs', 'apps/web/view.spec.ts'];
 
 function check(header, names = ['first', 'second'], file = 'unit-box-mesh.tscn') {
   const checkout = fixtureCheckout('', file);
@@ -17,9 +20,14 @@ function check(header, names = ['first', 'second'], file = 'unit-box-mesh.tscn')
   return goldenHeaderErrors(
     names.map((name) => ({ name, file })),
     new Set(['first']),
-    ['src/box.test.tsx', 'scripts/frame.engine.test.mjs', 'apps/web/view.spec.ts'],
     checkout.root
   );
+}
+
+function unknownCites(text) {
+  const checkout = fixtureCheckout('', 'unit-box-mesh.tscn');
+  writeFileSync(checkout.file, text);
+  return unknownTestCites(TRACKED, checkout.root);
 }
 
 const LABELS = '; The one variable: a box mesh.\n; No other golden: none draws a box.\n';
@@ -47,13 +55,6 @@ it('requires a line that says why no other golden shows the variable', () => {
   ]);
 });
 
-it('checks every reference on a new registration of an existing scene', () => {
-  expect(check(`${LABELS}; box.test.tsx and wrong/box.test.tsx, missing.test.ts`)).toEqual([
-    'second: unit-box-mesh.tscn header cites unknown test wrong/box.test.tsx',
-    'second: unit-box-mesh.tscn header cites unknown test missing.test.ts',
-  ]);
-});
-
 it('requires a header reference even when a node mentions a tracked test', () => {
   expect(check(`${LABELS}[gd_scene format=3]\n[node name="Root"]\n; box.test.tsx`)).toEqual([
     'second: unit-box-mesh.tscn header must cite a tracked test file',
@@ -63,6 +64,24 @@ it('requires a header reference even when a node mentions a tracked test', () =>
 it('leaves unchanged registrations and intentional errors alone', () => {
   expect(check('', ['first'])).toEqual([]);
   expect(check('', ['second'], 'edge-invalid-transform.tscn')).toEqual([]);
+});
+
+describe('unknownTestCites', () => {
+  it('names each test that a fixture cites and no tracked file is', () => {
+    expect(unknownCites('; box.test.tsx and wrong/box.test.tsx, missing.test.ts')).toEqual([
+      'scenes/fixtures/unit-box-mesh.tscn cites unknown test wrong/box.test.tsx',
+      'scenes/fixtures/unit-box-mesh.tscn cites unknown test missing.test.ts',
+    ]);
+  });
+
+  it('reads the comments below the first section too', () => {
+    expect(unknownCites('[gd_scene format=3]\n[node name="Root"]\n; missing.test.ts')).toHaveLength(1);
+  });
+
+  it('accepts a cite by name or by path, and text that is no comment (edge case)', () => {
+    const text = '; box.test.tsx, web/view.spec.ts.\n[node name="missing.test.ts"]';
+    expect(unknownCites(text)).toEqual([]);
+  });
 });
 
 describe('chapterEntryErrors', () => {

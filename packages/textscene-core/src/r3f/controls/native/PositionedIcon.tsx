@@ -41,8 +41,8 @@ export function PositionedIcon({
   const atlas = isIcon ? texture.atlas : undefined;
   const placed = atlas ? iconRect(rect, atlas) : rect;
   // Mirror the margin too, atlas_texture.cpp:212-222, renderer_canvas_cull.cpp:1638.
-  const flipH = isIcon && placed.w < 0;
-  const flipV = isIcon && placed.h < 0;
+  const flipH = placed.w < 0;
+  const flipV = placed.h < 0;
   const x = flipH ? placed.x - rect.w : placed.x;
   const y = flipV ? placed.y - rect.h : placed.y;
   return (

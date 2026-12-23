@@ -9,9 +9,9 @@ import {
   INITIAL_SCAN_STATE,
   isIncompleteState,
   scanValueChunk,
-  unquoteLiteral,
   type ValueScanState,
-} from './utils';
+} from '../godot/variant/valueScan.js';
+import { unquoteLiteral } from './utils';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
@@ -233,7 +233,8 @@ export function importCubemap(parsed: ParsedImportFile | null): LayeredImport | 
   return slices ? { slices, hasMipmaps: generatesMipmaps(parsed) } : null;
 }
 
-/** `mipmaps/generate`, on unless the sidecar turns it off (`resource_importer_layered_texture.cpp:154`). */
+// resource_importer_layered_texture.cpp:154, :303
+/** Godot reads no `mipmaps/limit`. */
 function generatesMipmaps(parsed: ParsedImportFile): boolean {
   return boolSlotValue(parsed.params['mipmaps/generate']) ?? true;
 }

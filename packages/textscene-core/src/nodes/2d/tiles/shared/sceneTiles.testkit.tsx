@@ -239,7 +239,15 @@ offset_bottom = 46.0
 color = Color(0, 0, 1, 1)
 `;
 
-/** The `[ext_resource]` and `[sub_resource]` headings of a TileSet with the scene tiles 1 to 5 and 7 to 20 in source 0. */
+/** Scene tile 21: a 10x10 polygon root with `use_parent_material = true`. */
+const PARENT_MATERIAL_SCENE = `[gd_scene format=3]
+
+[node name="Root" type="Polygon2D"]
+use_parent_material = true
+polygon = PackedVector2Array(0, 0, 10, 0, 10, 10, 0, 10)
+`;
+
+/** The resource headings of a TileSet with the scene tiles 1 to 5 and 7 to 21 in source 0. */
 export const SCENE_TILESET_RESOURCES = `[ext_resource type="PackedScene" path="res://polygon.tscn" id="1"]
 [ext_resource type="PackedScene" path="res://offset.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://control.tscn" id="3"]
@@ -259,6 +267,7 @@ export const SCENE_TILESET_RESOURCES = `[ext_resource type="PackedScene" path="r
 [ext_resource type="PackedScene" path="res://cyclic.tscn" id="17"]
 [ext_resource type="PackedScene" path="res://missing-sub-scene.tscn" id="18"]
 [ext_resource type="PackedScene" path="res://sorted-control-root.tscn" id="19"]
+[ext_resource type="PackedScene" path="res://parent-material.tscn" id="20"]
 
 [sub_resource type="TileSetScenesCollectionSource" id="scenes"]
 scenes/1/scene = ExtResource("1")
@@ -280,6 +289,7 @@ scenes/17/scene = ExtResource("16")
 scenes/18/scene = ExtResource("17")
 scenes/19/scene = ExtResource("18")
 scenes/20/scene = ExtResource("19")
+scenes/21/scene = ExtResource("20")
 
 [sub_resource type="TileSet" id="tileset"]
 tile_size = Vector2i(64, 64)
@@ -306,6 +316,7 @@ const TILE_SCENES: Record<string, string> = {
   'res://cyclic.tscn': CYCLIC_SCENE,
   'res://missing-sub-scene.tscn': MISSING_SUB_SCENE_SCENE,
   'res://sorted-control-root.tscn': SORTED_CONTROL_ROOT_SCENE,
+  'res://parent-material.tscn': PARENT_MATERIAL_SCENE,
 };
 
 /** What the viewport and the Scene dock see of the rendered scene. */

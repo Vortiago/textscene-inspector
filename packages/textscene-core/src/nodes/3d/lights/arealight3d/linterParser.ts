@@ -12,10 +12,10 @@ import { v } from '../../../../linter/validators/index.js';
  * property's PROPERTY_HINT_LINK (:767) is a UI toggle, not a second bound.
  */
 const areaSizeValidator = v.vector2('area_size', {
-  components: (parts) =>
+  components: (parts, written) =>
     parts.some((component) => component < 0)
       ? {
-          message: `Property 'area_size' components must be >= 0. Godot's setter clamps a negative component up to 0 (4.7.2: light_3d.cpp:724), got: Vector2(${parts.join(', ')})`,
+          message: `Property 'area_size' components must be >= 0. Godot's setter clamps a negative component up to 0 (4.7.2: light_3d.cpp:724), got: ${written}`,
         }
       : null,
   accepts: 'Vector2(x, y), each >= 0',

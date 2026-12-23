@@ -1,8 +1,3 @@
-/**
- * The reflection every lit program reads of the screen-space reflection (`ssrSceneChunk.ts`): the
- * reflection of the render that draws.
- */
-
 import * as THREE from 'three';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
 import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';

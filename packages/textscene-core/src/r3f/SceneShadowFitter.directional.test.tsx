@@ -172,7 +172,7 @@ light_angular_distance = 5.0
     renderThrough(renderer, cameraAt(0));
     const shadow = splitSunOf(onlyDirectionalLight(renderer))!.shadow;
     expect(shadow.softShadowAngle).toBeCloseTo(Math.tan(degToRad(5)), 6);
-    expect(shadow.rangeBegins.toArray().some((rangeBegin) => rangeBegin !== 0)).toBe(true);
+    expect(shadow.godotRangeBegins.toArray().some((rangeBegin) => rangeBegin !== 0)).toBe(true);
   });
 
   it('sets no soft shadow angle for a sun whose blur is zero, as Godot takes the PCF (edge case)', async () => {
@@ -353,7 +353,7 @@ describe('useSceneShadowFit', () => {
     const sun = declaredLight(1);
     const spot = new THREE.SpotLight(0xffffff, 1, 8, Math.PI / 4);
     spot.castShadow = true;
-    spot.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+    spot.userData = positionalShadowUserData({ normalBias: 1 });
     spot.shadow.mapSize.set(64, 64);
     own.add(sun, spot, spot.target);
     await ReactThreeTestRenderer.create(<FitScene scene={own} />);

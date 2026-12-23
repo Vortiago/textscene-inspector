@@ -6,7 +6,7 @@ import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import type { RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import { readSettledFont } from './sceneFontLoader';
 import { createSettledFonts, readWithSettledFonts, UNOPENED_FACE, type SettledFonts } from './settledFonts';
-import { NO_FACE_METRICS } from './noFaceMetrics';
+import { EMPTY_FACE_METRICS } from './noFaceMetrics';
 import { UNOPENED_FACE_METRICS } from './unopenedFaceMetrics';
 import { handLoader, type HandLoader } from './settledFonts.testkit';
 import { fontFile } from './sfntOutlines.testkit';
@@ -149,8 +149,8 @@ describe('readSettledFont', () => {
 
     expect(readSettledFont(fonts, font, 'Label')).toMatchObject({
       status: 'settled',
-      face: NO_FACE_METRICS,
-      chain: [{ font, metrics: NO_FACE_METRICS }],
+      face: EMPTY_FACE_METRICS,
+      chain: [{ font, metrics: EMPTY_FACE_METRICS }],
     });
   });
 

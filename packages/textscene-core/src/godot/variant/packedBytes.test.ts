@@ -28,6 +28,19 @@ describe('parsePackedByteArrayBody', () => {
     expect([...parsePackedByteArrayBody('-1, 256')!]).toEqual([255, 0]);
   });
 
+  it('keeps the low byte of an element past the integers a double holds (edge case)', () => {
+    expect(parsePackedByteArrayBody('9223372036854775807, 9223372036854775808, 9007199254740993')).toEqual(
+      new Uint8Array([255, 0, 1])
+    );
+  });
+
+  // Godot 4.6.3 printed these bytes from `str_to_var` on x86_64.
+  it('converts a FLOAT past a byte through int32 (edge case)', () => {
+    expect([...parsePackedByteArrayBody('300.0, -1.0, 4294967297.0, 1e20, inf')!]).toEqual([
+      44, 255, 0, 0, 0,
+    ]);
+  });
+
   it('reads an empty array', () => {
     expect(parsePackedByteArrayBody('')).toHaveLength(0);
   });

@@ -7,8 +7,14 @@
 import { describe, it, expect } from 'vitest';
 import { TscnParser } from '../../../parser/TscnParser';
 import type { TscnInternalResource } from '../../../parser/types';
-import { resolveTreeRoot } from './treeResources';
+import { resolveTreeRoot, type AnimNode } from './treeResources';
 import { subResource } from '../../../testing/subResource';
+
+/** The node on the output of a root that is a BlendTree. */
+function outputOf(root: AnimNode | null): AnimNode {
+  if (root?.kind !== 'blendtree') throw new Error(`expected a BlendTree at the root, got ${root?.kind}`);
+  return root.output;
+}
 
 describe('resolveTreeRoot — leaves', () => {
   it('resolves an AnimationNodeAnimation reference to an animation leaf', () => {
@@ -32,9 +38,7 @@ describe('resolveTreeRoot — blend tree', () => {
       }),
     ];
 
-    const root = resolveTreeRoot('SubResource("tree")', resources);
-
-    expect(root).toEqual({
+    expect(outputOf(resolveTreeRoot('SubResource("tree")', resources))).toEqual({
       kind: 'blend2',
       name: 'mix',
       filtered: false,
@@ -54,12 +58,113 @@ describe('resolveTreeRoot — blend tree', () => {
       }),
     ];
 
-    const root = resolveTreeRoot('SubResource("tree")', resources);
-
-    expect(root).toEqual({
+    expect(outputOf(resolveTreeRoot('SubResource("tree")', resources))).toEqual({
       kind: 'timescale',
       name: 'scale',
       input: { kind: 'animation', clip: 'run' },
+    });
+  });
+});
+
+describe('resolveTreeRoot — a BlendTree inside another node', () => {
+  const nested = [
+    subResource('AnimationNodeAnimation', 'idle', { animation: '&"idle"' }),
+    subResource('AnimationNodeBlendTree', 'nested', {
+      'nodes/a/node': 'SubResource("idle")',
+      node_connections: '[&"output", 0, &"a"]',
+    }),
+  ];
+  const IDLE = { kind: 'animation', clip: 'idle' };
+
+  it('keeps its name in the BlendTree that holds it', () => {
+    const root = resolveTreeRoot('SubResource("tree")', [
+      ...nested,
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/inner/node': 'SubResource("nested")',
+        node_connections: '[&"output", 0, &"inner"]',
+      }),
+    ]);
+    expect(root).toEqual({
+      kind: 'blendtree',
+      name: '',
+      output: { kind: 'blendtree', name: 'inner', output: IDLE },
+    });
+  });
+
+  it('has the name of its state on the state alone', () => {
+    const root = resolveTreeRoot('SubResource("sm")', [
+      ...nested,
+      subResource('AnimationNodeStateMachine', 'sm', { 'states/walk/node': 'SubResource("nested")' }),
+    ]);
+    expect(root).toMatchObject({
+      kind: 'statemachine',
+      states: [{ name: 'walk', node: { kind: 'blendtree', name: '', output: IDLE } }],
+    });
+  });
+});
+
+describe('resolveTreeRoot — blend tree nodes with three inputs', () => {
+  const clips = ['a', 'b', 'c'].map((clip) =>
+    subResource('AnimationNodeAnimation', clip, { animation: `&"${clip}"` })
+  );
+
+  /** The output `mix` of a BlendTree, a node of `type` with `clips` on its first three ports. */
+  function outputWithInputs(type: string, data: Record<string, string> = {}) {
+    const root = resolveTreeRoot('SubResource("tree")', [
+      ...clips,
+      subResource(type, 'mix', data),
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/mix/node': 'SubResource("mix")',
+        'nodes/a/node': 'SubResource("a")',
+        'nodes/b/node': 'SubResource("b")',
+        'nodes/c/node': 'SubResource("c")',
+        node_connections: '[&"output", 0, &"mix", &"mix", 0, &"a", &"mix", 1, &"b", &"mix", 2, &"c"]',
+      }),
+    ]);
+    return outputOf(root);
+  }
+
+  it.each([
+    ['AnimationNodeAdd3', 'add3'],
+    ['AnimationNodeBlend3', 'blend3'],
+  ])('wires the three ports of an %s', (type, kind) => {
+    expect(outputWithInputs(type)).toEqual({
+      kind,
+      name: 'mix',
+      minus: { kind: 'animation', clip: 'a' },
+      base: { kind: 'animation', clip: 'b' },
+      plus: { kind: 'animation', clip: 'c' },
+    });
+  });
+
+  it.each([
+    ['true', true],
+    ['false', false],
+  ])(
+    'wires the inputs of a Transition in port order with sync = %s, each with its name',
+    (sync, isSynced) => {
+      const names = { 'input_0/name': '"stand"', 'input_1/name': '"go"', 'input_2/name': '"fly"' };
+      expect(outputWithInputs('AnimationNodeTransition', { ...names, sync })).toEqual({
+        kind: 'transition',
+        name: 'mix',
+        isSynced,
+        repairsIndex: false,
+        inputs: [
+          { name: 'stand', node: { kind: 'animation', clip: 'a' } },
+          { name: 'go', node: { kind: 'animation', clip: 'b' } },
+          { name: 'fly', node: { kind: 'animation', clip: 'c' } },
+        ],
+      });
+    }
+  );
+
+  it('gives a Transition the inputs that only its count adds, and the repair of its index', () => {
+    expect(outputWithInputs('AnimationNodeTransition', { input_count: '1' })).toEqual({
+      kind: 'transition',
+      name: 'mix',
+      isSynced: false,
+      repairsIndex: true,
+      inputs: [{ name: 'state_0', node: { kind: 'animation', clip: 'a' } }],
     });
   });
 });
@@ -90,6 +195,88 @@ describe('resolveTreeRoot — state machine', () => {
   });
 });
 
+describe('resolveTreeRoot — an input Godot refuses to play', () => {
+  const idle = subResource('AnimationNodeAnimation', 'idle', { animation: '&"idle"' });
+  const unconnected = (input: string) => ({
+    kind: 'invalid',
+    reason: `reaches ${input}, which nothing is connected to`,
+  });
+
+  /** The output `mix` of a BlendTree, a node of `type` with nothing on any port. */
+  function outputWithNoInputs(type: string) {
+    const root = resolveTreeRoot('SubResource("tree")', [
+      subResource(type, 'mix', {}),
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/mix/node': 'SubResource("mix")',
+        node_connections: '[&"output", 0, &"mix"]',
+      }),
+    ]);
+    return outputOf(root);
+  }
+
+  /** A BlendTree with `connections`, which holds the clip node `a` and a node `file` from a file. */
+  function rootWithConnections(connections: string) {
+    return resolveTreeRoot('SubResource("tree")', [
+      idle,
+      subResource('AnimationNodeBlendTree', 'tree', {
+        'nodes/a/node': 'SubResource("idle")',
+        'nodes/file/node': 'ExtResource("1_file")',
+        node_connections: connections,
+      }),
+    ]);
+  }
+
+  // animation_blend_tree.cpp:125
+  it.each([['&""'], [undefined]])('is an animation node whose animation is %s', (animation) => {
+    const data: Record<string, string> = animation === undefined ? {} : { animation };
+    const resources = [subResource('AnimationNodeAnimation', 'a', data)];
+    expect(resolveTreeRoot('SubResource("a")', resources)).toEqual({
+      kind: 'invalid',
+      reason: 'reaches an animation node that names no clip',
+    });
+  });
+
+  it('is the output of a BlendTree with nothing connected to it', () => {
+    expect(outputOf(rootWithConnections('[]'))).toEqual(unconnected('the output of a BlendTree'));
+  });
+
+  // animation_blend_tree.cpp:1616
+  it('is an input connected to a node the BlendTree does not hold', () => {
+    const root = rootWithConnections('[&"output", 0, &"gone"]');
+    expect(outputOf(root)).toEqual(unconnected('the output of a BlendTree'));
+  });
+
+  it('is not an input connected to a node from a file, which is unread', () => {
+    expect(rootWithConnections('[&"output", 0, &"file"]')).toBeNull();
+  });
+
+  it.each([['AnimationNodeOneShot'], ['AnimationNodeTimeSeek']])(
+    'is the unconnected input of an %s',
+    (type) => {
+      expect(outputWithNoInputs(type)).toMatchObject({
+        kind: 'passthrough',
+        input: unconnected('input 0 of "mix"'),
+      });
+    }
+  );
+
+  it.each([['AnimationNodeBlendSpace1D'], ['AnimationNodeExtension']])(
+    'is not the first port of an %s, which may have no inputs',
+    (type) => {
+      expect(outputWithNoInputs(type)).toMatchObject({ kind: 'passthrough', input: null });
+    }
+  );
+
+  it('is each unconnected input of a Sub2', () => {
+    expect(outputWithNoInputs('AnimationNodeSub2')).toEqual({
+      kind: 'sub2',
+      name: 'mix',
+      base: unconnected('input 0 of "mix"'),
+      subtracted: unconnected('input 1 of "mix"'),
+    });
+  });
+});
+
 /**
  * A node name may hold `"`: `add_node` refuses only `/` and `output`
  * (animation_blend_tree.cpp:1490-1493), and `property_name_encode` escapes it into a quoted key
@@ -108,8 +295,10 @@ animation = &"idle"
 "nodes/Say \\"hi\\"/node" = SubResource("clip")
 node_connections = [&"output", 0, &"Say \\"hi\\""]
 `);
-    const root = resolveTreeRoot('SubResource("tree")', resources);
-    expect(root).toEqual({ kind: 'animation', clip: 'idle' });
+    expect(outputOf(resolveTreeRoot('SubResource("tree")', resources))).toEqual({
+      kind: 'animation',
+      clip: 'idle',
+    });
   });
 
   it('starts a StateMachine at a state whose name holds an escaped quote', () => {
@@ -136,8 +325,10 @@ animation = &"idle"
 nodes/clip/node = SubResource("clip")
 node_connections = [&"output", 0, &"clip"]
 `);
-    const root = resolveTreeRoot('SubResource("tree")', resources);
-    expect(root).toEqual({ kind: 'animation', clip: 'idle' });
+    expect(outputOf(resolveTreeRoot('SubResource("tree")', resources))).toEqual({
+      kind: 'animation',
+      clip: 'idle',
+    });
   });
 });
 
@@ -188,9 +379,7 @@ describe('resolveTreeRoot — cyclic sub-resource references', () => {
       }),
     ];
 
-    const root = resolveTreeRoot('SubResource("tree")', resources);
-
-    expect(root).toEqual({
+    expect(outputOf(resolveTreeRoot('SubResource("tree")', resources))).toEqual({
       kind: 'blend2',
       name: 'mix',
       filtered: false,

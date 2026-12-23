@@ -7,16 +7,12 @@ import {
   isViewWorking,
   pendingSceneWork,
   subscribeSceneWork,
-  totalPendingWork,
+  WorkBetweenFrames,
 } from './sceneWork';
 
 const NO_WORK = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 describe('pending scene work', () => {
-  it('sums every kind of work', () => {
-    expect(totalPendingWork({ resources: 2, textures: 1, fonts: 3, modules: 0 })).toBe(6);
-  });
-
   it('has work while any kind is pending, and none at zero', () => {
     expect(hasPendingWork({ ...NO_WORK, fonts: 1 })).toBe(true);
     expect(hasPendingWork(NO_WORK)).toBe(false);
@@ -57,6 +53,41 @@ describe('pending scene work', () => {
 
   it('describes no work as an empty text', () => {
     expect(describePendingWork(NO_WORK)).toBe('');
+  });
+});
+
+describe('the work between two frames', () => {
+  const KINDS = ['resources', 'textures', 'fonts', 'modules'] as const;
+
+  it.each(KINDS)('shows a piece of %s that began and ended there, once', (kind) => {
+    const work = createViewWork();
+    const between = new WorkBetweenFrames(work);
+    work[kind].begin()();
+
+    expect([between.takeBegun(), between.takeBegun()]).toEqual([true, false]);
+  });
+
+  it('leaves out the work that the last frame began as it drew', () => {
+    const work = createViewWork();
+    const between = new WorkBetweenFrames(work);
+    work.resources.begin()();
+    between.endFrame();
+
+    expect(between.takeBegun()).toBe(false);
+  });
+
+  it('leaves out the work of a view from before it watched (edge case)', () => {
+    const work = createViewWork();
+    work.resources.begin()();
+
+    expect(new WorkBetweenFrames(work).takeBegun()).toBe(false);
+  });
+
+  it('is none outside a view (error case)', () => {
+    const between = new WorkBetweenFrames(null);
+    between.endFrame();
+
+    expect(between.takeBegun()).toBe(false);
   });
 });
 

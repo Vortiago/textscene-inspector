@@ -1,9 +1,15 @@
 /** `defaultThemeRecords.ts`: the drawn boxes the theme walk hands a Control. */
 import { describe, expect, it } from 'vitest';
 import { defaultThemeAt } from '../../../godot/scene/defaultTheme/defaultTheme';
+import { isStyleBoxFlat } from './parseStyleBox';
 import { defaultColorsOf, defaultStyleBoxesOf } from './defaultThemeRecords';
 
 describe('defaultStyleBoxesOf', () => {
+  it('tells an empty box of the table from a flat one, so a StyleBoxFlat cast can fail', () => {
+    const { titlebar, panel } = defaultStyleBoxesOf(defaultThemeAt(1)).GraphFrame!;
+    expect([titlebar, panel].map((box) => isStyleBoxFlat(box!))).toEqual([false, true]);
+  });
+
   it('freezes a drawn box, so a reader cannot edit the margins another reader sees', () => {
     const margin = defaultStyleBoxesOf(defaultThemeAt(1)).FlatMenuButton!.normal!.contentMargin as {
       left: number;

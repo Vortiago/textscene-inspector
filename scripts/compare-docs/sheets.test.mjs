@@ -7,7 +7,7 @@
 import { findScene } from '../visual/findScene.mjs';
 import { describe, expect, it } from 'vitest';
 import { readFile, rm } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
@@ -23,7 +23,9 @@ import { nodeComponentRegistry } from '../../packages/textscene-core/src/r3f/Nod
 import '../../packages/textscene-core/src/r3f/controls/index.ts';
 import { controlComponentRegistry } from '../../packages/textscene-core/src/r3f/controls/ControlComponentRegistry.ts';
 import { findProseViolations, formatViolation, proseBlocks } from './sheetProse.mjs';
+import { collectTargets } from './recapture/targets.mjs';
 import {
+  IMAGES_DIR,
   LINT_EXEMPT_CATEGORIES as LINT_EXEMPT,
   collectSheetFiles,
   findCommentedFrontmatterKeys,
@@ -159,6 +161,21 @@ describe('comparison sheets', () => {
       }
     }
     expect(missing.sort()).toEqual([]);
+  });
+
+  it('names no image on a sheet without a visual, whose image nothing shows', () => {
+    const named = sheets
+      .filter((s) => s.meta.visual === 'false' && s.meta.image)
+      .map((s) => `${s.label}: ${s.meta.image}`);
+    expect(named.sort()).toEqual([]);
+  });
+
+  it('holds no image that no sheet has captured, so `pnpm recapture` keeps each one current', () => {
+    const captured = new Set(collectTargets().map((target) => target.image));
+    const stray = readdirSync(IMAGES_DIR).filter(
+      (file) => !captured.has(file.replace(/-(?:godot|ours)\.\w+(?:\.mode)?$/, ''))
+    );
+    expect(stray.sort()).toEqual([]);
   });
 
   it('renders the header pair of a sheet that ALSO has sections', async () => {

@@ -1,9 +1,11 @@
 # Texture slot colour spaces
 
-`textureBinding.ts` gives each StandardMaterial3D texture slot the colour space
-its Godot sampler reads in. The slot and the texture's format decide it
-together, so it overrides the producer's tag. A `source_color` slot reads sRGB
-only when the texture has an sRGB view. Every other slot reads raw.
+Each StandardMaterial3D texture slot reads its texture in the colour space its
+Godot sampler reads in. The hints of the sampler in Godot's shader text and the
+texture's format decide it together. The sampler reads a copy of its own
+(`shaders/uniforms/samplerUniform.ts`, ADR-0081), so the producer's tag does not
+count. A `source_color` slot reads sRGB only when the texture has an sRGB view.
+Every other slot reads raw.
 
 ## Why a `source_color` sampler reads sRGB
 
@@ -26,7 +28,7 @@ rendering device makes that view only for a format with an sRGB variant
 `formatHasSrgbView` in `godot/rendering/srgbView.ts` lists them.
 
 Each producer records the format Godot holds its image in
-(`recordGodotFormat`), and `sourceColorSpace` reads it:
+(`recordGodotFormat`), which marks a texture with no sRGB view:
 
 | Producer          | Format                                                           |
 | ----------------- | ---------------------------------------------------------------- |
@@ -139,6 +141,3 @@ Every other sampler carries `hint_default_white`, `hint_default_black`,
 | :1156 | `texture_subsurface_transmittance` |                         |
 | :1165 | `texture_backlight`                |                         |
 | :1172 | `texture_heightmap`                | `hint_default_black`    |
-
-`SLOT_READS_SOURCE_COLOR` is exhaustive over `TextureSlot`, so a new slot fails
-to compile until someone reads Godot's shader for it.

@@ -1,9 +1,3 @@
-/**
- * A texture view protects the identity-equality contract: a consumer that needs different sampler
- * state gets one clone, however many reasons diverge, and a consumer that needs none gets the
- * original. Which colour space a slot requires is tested in `standardmaterial3d/textureBinding.ts`.
- */
-
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {

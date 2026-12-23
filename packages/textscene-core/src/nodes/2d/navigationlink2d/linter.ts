@@ -8,8 +8,8 @@ import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
 import { matchVector2 } from '../../../linter/validators/index.js';
-import { isEqualApprox } from '../../../godot/math/math.js';
-import { VECTOR2_ZERO, type Vector2 } from '../../../godot/math/vector.js';
+import { formatReal } from '../../../godot/math/real.js';
+import { VECTOR2_ZERO, vector2IsEqualApprox, type Vector2 } from '../../../godot/math/vector.js';
 
 const arms = {
   coincidentEndpoints: groundedArm('navigationlink2d-coincident-endpoints', {
@@ -24,14 +24,6 @@ function readPosition(properties: Record<string, string>, key: string): Vector2 
   return matchVector2(raw);
 }
 
-/**
- * core/math/vector2.cpp:193-195, Vector2::is_equal_approx: per component, with a
- * tolerance scaled by the left operand, so `start_position` goes first.
- */
-function isEqualApproxVector2(left: Vector2, right: Vector2): boolean {
-  return isEqualApprox(left.x, right.x) && isEqualApprox(left.y, right.y);
-}
-
 function checkNavigationLink2D(context: RuleContext): Diagnostic[] {
   const { node } = context;
   const properties = node.rawProperties;
@@ -41,13 +33,13 @@ function checkNavigationLink2D(context: RuleContext): Diagnostic[] {
   // A malformed literal is the format validator's finding, not this rule's;
   // it stays silent rather than double-reporting or guessing a comparison.
   if (!start || !end) return [];
-  if (!isEqualApproxVector2(start, end)) return [];
+  if (!vector2IsEqualApprox(start, end)) return [];
 
   return [
     armDiagnostic(
       arms.coincidentEndpoints,
       node,
-      `NavigationLink2D '${node.name}' has start_position and end_position at the same point (Vector2(${start.x}, ${start.y})), so it routes nowhere. Godot's own configuration warning: "NavigationLink2D start position should be different than the end position to be useful."`
+      `NavigationLink2D '${node.name}' has start_position and end_position at the same point (Vector2(${formatReal(start.x)}, ${formatReal(start.y)})), so it routes nowhere. Godot's own configuration warning: "NavigationLink2D start position should be different than the end position to be useful."`
     ),
   ];
 }

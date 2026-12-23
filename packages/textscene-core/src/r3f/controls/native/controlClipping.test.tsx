@@ -85,6 +85,19 @@ describe('useWorldClipPlanes', () => {
     expect(constants(captured)).toEqual([-699, 1102, 605, -361]);
   });
 
+  it('settles on a Control as wide as an infinite minimum size, whose clip holds a NaN', async () => {
+    let publications = 0;
+    await mount(
+      <Harness
+        rect={{ x: 0, y: 0, w: Infinity, h: 20 }}
+        world={[0, 0]}
+        onPlanes={() => (publications += 1)}
+      />
+    );
+    // The empty clip of the first render, then the measured one.
+    expect(publications).toBe(2);
+  });
+
   it('agrees with a rounded edge when the origin is already whole', async () => {
     let captured: readonly THREE.Plane[] = [];
     await mount(

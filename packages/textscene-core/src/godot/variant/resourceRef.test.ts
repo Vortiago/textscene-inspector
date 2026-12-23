@@ -13,7 +13,6 @@ import {
   EXT_RESOURCE_CALL_ANYWHERE_RE,
   dictSubResourceEntries,
   isPathResourceLiteral,
-  keyedResourceRefReader,
   openResourceRef,
   renameResourceRefs,
   resourceRef,
@@ -148,7 +147,6 @@ describe('the anchored and anywhere readers agree on whitespace', () => {
       { key: '', id: '3' },
       { key: 'b', id: 'x' },
     ]);
-    expect(keyedResourceRefReader('texture')('{ "texture": ExtResource(1) }')).toBe('ExtResource(1)');
   });
 });
 
@@ -170,24 +168,6 @@ describe('dictSubResourceEntries', () => {
   it('is stateless across calls, with a shared `g` instance behind it', () => {
     const dict = '{ "a": SubResource("x") }';
     for (let i = 0; i < 3; i++) expect(dictSubResourceEntries(dict)).toHaveLength(1);
-  });
-});
-
-describe('keyedResourceRefReader', () => {
-  const texture = keyedResourceRefReader('texture');
-
-  it('hands back the literal, padding kept, for a reader that stores references undecoded', () => {
-    expect(texture('{ "texture": ExtResource( "2" ), "duration": 1.0 }')).toBe('ExtResource( "2" )');
-  });
-
-  it('reads null for an absent key and for a slot holding no reference', () => {
-    expect(texture('{ "duration": 1.0 }')).toBeNull();
-    expect(texture('{ "texture": null }')).toBeNull();
-  });
-
-  // No `g` flag, so one instance per key carries no `lastIndex` between frames.
-  it('is stateless across calls', () => {
-    for (let i = 0; i < 3; i++) expect(texture('{ "texture": ExtResource("2") }')).toBe('ExtResource("2")');
   });
 });
 

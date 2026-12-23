@@ -3,29 +3,24 @@
  * resources those scenes load. The pre-push plan and CI run the tests for a change to one of them.
  */
 
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
+import { importClosure, readRepoFile } from '../importClosure.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { ENGINE_TEST_FILE } from './engineTools.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
 
 const HARNESS_DIR = 'scripts/godot-ref';
-/** The configuration of the engine run and the global setup it names, which no test imports. */
-const ENGINE_RUN_ENTRIES = [`${HARNESS_DIR}/vitest.config.ts`, `${HARNESS_DIR}/engineTestSetup.mjs`];
+/** What no test imports: the engine run's configuration, its global setup and the reader that Vite loads. */
+const ENGINE_RUN_ENTRIES = [
+  `${HARNESS_DIR}/vitest.config.ts`,
+  `${HARNESS_DIR}/engineTestSetup.mjs`,
+  'packages/textscene-core/src/resources/projectSettingsFile.ts',
+];
 /** Where a test finds a scene it names without a folder: its own scenes first, then the fixtures. */
 const SCENE_DIRS = [`${HARNESS_DIR}/scenes`, 'scenes/fixtures'];
 /** A text resource, which can load further resources. Any other file is a leaf. */
 const TEXT_RESOURCE = /\.(?:tscn|tres)$/;
-
-/**
- * The relative specifiers `src` imports or re-exports from: after `from`, in an import for its
- * side effect, and in a dynamic import.
- */
-export function relativeSpecifiers(src) {
-  return [...src.matchAll(/\b(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g)].map(
-    ([, specifier]) => specifier
-  );
-}
 
 /** The scene paths `src` names as string literals. */
 export function sceneLiterals(src) {
@@ -61,42 +56,7 @@ export function resourceClosure(scenes, readSource, rootOf) {
   return seen;
 }
 
-/**
- * The paths a specifier can name: itself, the TypeScript module a `.js` specifier stands for, or
- * the one a specifier without an extension stands for.
- */
-function sourceCandidates(path) {
-  if (path.endsWith('.js')) return [path, path.replace(/\.js$/, '.ts'), path.replace(/\.js$/, '.tsx')];
-  return /\.(?:[cm]?[jt]s|tsx|json)$/.test(path) ? [path] : [`${path}.ts`, `${path}/index.ts`, path];
-}
-
-/**
- * `entries` and every module they import through relative specifiers, as repository paths.
- * `readSource` answers undefined for a path that is no file. A `.js` specifier counts as the
- * TypeScript module it stands for, and the closure leaves out a specifier that names no file.
- */
-export function importClosure(entries, readSource) {
-  const seen = new Set();
-  const visit = (specified) => {
-    const path = sourceCandidates(specified).find(
-      (candidate) => seen.has(candidate) || readSource(candidate) !== undefined
-    );
-    if (path === undefined || seen.has(path)) return;
-    seen.add(path);
-    for (const specifier of relativeSpecifiers(readSource(path))) {
-      visit(posix.join(posix.dirname(path), specifier));
-    }
-  };
-  entries.forEach(visit);
-  return seen;
-}
-
 const repoPath = (file) => relative(REPO_ROOT, file).replaceAll('\\', '/');
-
-function readRepoFile(path) {
-  const file = join(REPO_ROOT, path);
-  return statSync(file, { throwIfNoEntry: false })?.isFile() ? readFileSync(file, 'utf8') : undefined;
-}
 
 /**
  * Whether the removed file `path` may have been an input: a file of the harness, or a scene the

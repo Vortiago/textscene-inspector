@@ -43,6 +43,16 @@ describeKindFromEveryOrigin([
       animations: [{ name: 'default', frames: [], durations: [], fps: 5, loop: true }],
     },
   },
+  {
+    kind: SPRITE_FRAMES,
+    className: 'SpriteFrames',
+    body: 'animations = [{"frames": Array[Dictionary]([{"duration": 1.0, "texture": Resource("res://walk.png")}]), "loop": true, "name": &"walk", "speed": 8.0}]',
+    summarise: summary,
+    expected: {
+      hasAuthoredAnimations: true,
+      animations: [{ name: 'walk', frames: ['res://walk.png'], durations: [1], fps: 8, loop: true }],
+    },
+  },
 ]);
 
 const FRAMES_FILE = `[gd_resource type="SpriteFrames" format=3]
@@ -89,8 +99,17 @@ it('gives the same value object after an unrelated file loads', async () => {
   expect(read()).toBe(first);
 });
 
-it('declines a SpriteFrames whose animation list holds no animation', () => {
+it('holds no animation for a SpriteFrames whose animation list is empty', () => {
   const scene = sceneTables('[sub_resource type="SpriteFrames" id="sf"]\nanimations = []');
+
+  expect(staticSnapshot({}).read(nodeReference('SubResource("sf")', scene), SPRITE_FRAMES)).toMatchObject({
+    status: 'loaded',
+    value: { animations: new Map() },
+  });
+});
+
+it('declines a SpriteFrames whose animation list Godot cannot read', () => {
+  const scene = sceneTables('[sub_resource type="SpriteFrames" id="sf"]\nanimations = [1.2.3]');
 
   expect(staticSnapshot({}).read(nodeReference('SubResource("sf")', scene), SPRITE_FRAMES)).toMatchObject({
     status: 'unavailable',

@@ -29,8 +29,8 @@ runResourcePropertyValidation(
   {
     // The reference cases name these, so the declared-id pass stays quiet.
     prefix: [
-      '[sub_resource type="Material" id="Mat_2"]',
       '[ext_resource type="Material" path="res://m.tres" id="1_abc"]',
+      '[sub_resource type="Material" id="Mat_2"]',
     ],
   }
 );

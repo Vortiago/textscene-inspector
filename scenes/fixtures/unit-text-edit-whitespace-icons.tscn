@@ -1,0 +1,226 @@
+; The variables: `draw_tabs` and `draw_spaces`, the `tab` and `space` icons and `line_spacing` of a TextEdit. Godot
+; centres each icon on the text height of its row, not on the row height, which holds the spacing too
+; (text_edit.cpp:1713-1718). Each whitespace character takes the space icon, a tab too while `draw_tabs` is off
+; (text_server_adv.cpp:6371-6378).
+; Tests: textedit/whitespaceIcons.test.ts, textedit/Component.test.tsx.
+; No other golden: only text-edit-overflow sets `draw_tabs`, and its walk stops before the tab.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="G_Tab"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.9, 0.3, 0.2, 1, 0.2, 0.6, 0.9, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Tab"]
+gradient = SubResource("G_Tab")
+width = 11
+height = 9
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="G_Space"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.35, 0.65)
+colors = PackedColorArray(0.3, 0.8, 0.4, 1, 0.8, 0.3, 0.8, 1, 0.95, 0.85, 0.2, 1)
+
+[sub_resource type="GradientTexture2D" id="Space"]
+gradient = SubResource("G_Space")
+width = 5
+height = 6
+fill_from = Vector2(0, 0)
+fill_to = Vector2(1, 1)
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="SpacingDefault" type="TextEdit" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 290.0
+offset_bottom = 145.0
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="SpacingDefaultThemed" type="TextEdit" parent="."]
+offset_left = 20.0
+offset_top = 310.0
+offset_right = 290.0
+offset_bottom = 435.0
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing0" type="TextEdit" parent="."]
+offset_left = 310.0
+offset_top = 20.0
+offset_right = 580.0
+offset_bottom = 145.0
+theme_override_constants/line_spacing = 0
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing0Themed" type="TextEdit" parent="."]
+offset_left = 310.0
+offset_top = 310.0
+offset_right = 580.0
+offset_bottom = 435.0
+theme_override_constants/line_spacing = 0
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing5" type="TextEdit" parent="."]
+offset_left = 600.0
+offset_top = 20.0
+offset_right = 870.0
+offset_bottom = 145.0
+theme_override_constants/line_spacing = 5
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing5Themed" type="TextEdit" parent="."]
+offset_left = 600.0
+offset_top = 310.0
+offset_right = 870.0
+offset_bottom = 435.0
+theme_override_constants/line_spacing = 5
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing12" type="TextEdit" parent="."]
+offset_left = 20.0
+offset_top = 160.0
+offset_right = 290.0
+offset_bottom = 285.0
+theme_override_constants/line_spacing = 12
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing12Themed" type="TextEdit" parent="."]
+offset_left = 20.0
+offset_top = 450.0
+offset_right = 290.0
+offset_bottom = 575.0
+theme_override_constants/line_spacing = 12
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing21" type="TextEdit" parent="."]
+offset_left = 310.0
+offset_top = 160.0
+offset_right = 580.0
+offset_bottom = 285.0
+theme_override_constants/line_spacing = 21
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing21Themed" type="TextEdit" parent="."]
+offset_left = 310.0
+offset_top = 450.0
+offset_right = 580.0
+offset_bottom = 575.0
+theme_override_constants/line_spacing = 21
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing30" type="TextEdit" parent="."]
+offset_left = 600.0
+offset_top = 160.0
+offset_right = 870.0
+offset_bottom = 285.0
+theme_override_constants/line_spacing = 30
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="Spacing30Themed" type="TextEdit" parent="."]
+offset_left = 600.0
+offset_top = 450.0
+offset_right = 870.0
+offset_bottom = 575.0
+theme_override_constants/line_spacing = 30
+theme_override_icons/space = SubResource("Space")
+theme_override_icons/tab = SubResource("Tab")
+text = "a b  c
+	Tab bed
+	 x y"
+draw_tabs = true
+draw_spaces = true
+
+[node name="SpacesOnly" type="TextEdit" parent="."]
+offset_left = 890.0
+offset_top = 20.0
+offset_right = 1140.0
+offset_bottom = 145.0
+text = "a	b  c
+no break em space"
+draw_spaces = true
+
+[node name="TabsOnly" type="TextEdit" parent="."]
+offset_left = 890.0
+offset_top = 160.0
+offset_right = 1140.0
+offset_bottom = 285.0
+text = "a	b  c
+no break em space"
+draw_tabs = true
+
+[node name="RightToLeft" type="TextEdit" parent="."]
+offset_left = 12.0
+offset_top = 310.0
+offset_right = 262.0
+offset_bottom = 435.0
+layout_direction = 3
+text = "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d
+a b	c"
+draw_tabs = true
+draw_spaces = true

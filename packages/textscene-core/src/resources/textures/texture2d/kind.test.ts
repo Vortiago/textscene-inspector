@@ -285,6 +285,17 @@ describe('TEXTURE_2D of each form', () => {
     expect(inline(chain)).toMatchObject({ form: 'gradient', gradient: null, texture: { width: 32 } });
   });
 
+  // placeholder_textures.h:39, placeholder_textures.cpp:40-46
+  it.each([
+    ['size = Vector2(64, 16)', { width: 64, height: 16 }],
+    ['size = Vector2(33.7, 21.4)', { width: 33, height: 21 }],
+    ['', { width: 1, height: 1 }],
+  ])('reads the size a PlaceholderTexture2D declares (%s)', (size, texture) => {
+    const chain = [{ className: 'PlaceholderTexture2D', id: 't', body: size }];
+    expect(inline(chain)).toEqual({ form: 'placeholder', texture });
+    expect(eachInItsOwnFile(chain)).toEqual(inline(chain));
+  });
+
   it.each(['', 'noise = null'])('reads a NoiseTexture2D without a source (%s)', (assignment) => {
     const chain = [{ className: 'NoiseTexture2D', id: 't', body: `width = 32\n${assignment}` }];
     expect(inline(chain)).toMatchObject({ form: 'emptyNoise', texture: { width: 32 } });

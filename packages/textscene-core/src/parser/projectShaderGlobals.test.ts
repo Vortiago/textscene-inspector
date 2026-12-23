@@ -23,6 +23,23 @@ describe('projectGlobalShaderBuffer globals', () => {
     expect(globals.map(({ name }) => name)).toEqual(['b', 'a']);
   });
 
+  it('gives a global the value of its override, and each override a global of its own name', () => {
+    const globals = globalsOf(
+      ['tint', 1, 'tint.pc', 2, 'lone.pc', 3, 'web', 4, 'web.web', 5]
+        .map((part) =>
+          typeof part === 'string' ? `${part}={\n"type": "float",\n` : `"value": ${part}.0\n}\n`
+        )
+        .join('')
+    );
+    expect(globals.map(({ name, value }) => [name, value.value])).toEqual([
+      ['tint', 2],
+      ['tint.pc', 2],
+      ['lone.pc', 3],
+      ['web', 4],
+      ['web.web', 5],
+    ]);
+  });
+
   it('reads a sampler value as the path of its texture', () => {
     expect(globalsOf('tex={\n"type": "sampler2D",\n"value": "res://atlas.png"\n}\n')).toEqual([
       { name: 'tex', type: 'sampler2D', value: variant('STRING', 'res://atlas.png') },

@@ -15,7 +15,7 @@ and the caller throws or warns and falls back.
 | `-?`                | `-` is consumed at :420. `+` is not, because a digit must follow (:424).                          | `+3` fails the load with `Unexpected character` (:506).                  |
 | `\d+`               | Required: `.` starts neither a digit nor an identifier.                                           | `.5` fails the load. `5.` loads as 5.                                    |
 | `(?:\.\d*)?`        | `READING_INT` takes one `.` into `READING_DEC` (:442), with zero or more digits.                  |                                                                          |
-| `(?:[eE][-+]?\d*)?` | `READING_EXP` (:466-472) takes one sign and zero or more digits, and `as_double` reads the token. | `1e`, `1e-` and `5.e2` load as 1, 1 and 500, as `parseFloat` reads them. |
+| `(?:[eE][-+]?\d*)?` | `READING_EXP` (:466-472) takes one sign and zero or more digits, and `as_double` reads the token. | `1e`, `1e-` and `5.e2` load as 1, 1 and 500. `6.1e-` loads as 61.        |
 
 The mantissa is `\d+(?:\.\d*)?`, not `\d+\.?\d*`. The second form splits a digit
 run in O(n) ways, so a long run with a non-matching tail in untrusted input
@@ -25,6 +25,24 @@ The pattern is finite by choice, and narrower than Godot. It refuses `inf`,
 `-inf`, `inf_neg` and `nan`, so a decoder falls back to its default (`allFinite`
 in `number.ts` says why). `parseVector2` and `parseOptionalRect2` also test the
 result of `matchedFloat`. The linter uses `TSCN_FLOAT_PATTERN_SOURCE`.
+
+## `numberTokenValue`: the double a number token gives
+
+An INT token goes through `as_int`, which saturates past int64 (`ustring.cpp:2651-2668`). A FLOAT token
+goes through `built_in_strtod` (`ustring.cpp:2365`), which is not correctly rounded.
+`godot/string/strtod.ts` ports it. `parseFloat` gives another number in these cases:
+
+| Case                                                       | Source     | Measured                                                                          |
+| ---------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
+| The exponent less the number of decimals is less than -308 | :2559-2568 | `1e-308` loads as 1e-308. `1.5e-308`, `100e-310` and `1e-320` load as 0.          |
+| The first 18 digits are zeros                              | :2474-2476 | `0.00000000000000001` loads as 1e-17. One more zero after the point loads as 0.   |
+| No digit follows the `e`                                   | :2526-2528 | The decimals keep no scale: `6.1e-` loads as 61, and `61.25e-` as 6125.           |
+| The mantissa is 0 and the exponent is more than 308        | :2559-2568 | `0e999` loads as `nan`.                                                           |
+| The exponent does not fit an int32                         | :2530-2533 | The exponent wraps: `1e4294967296` loads as 1.                                    |
+| The text has 16 digits or more, or an exponent             |            | The last bit can differ.                                                          |
+
+A text of at most 16 characters with no exponent is the same number in both, so `parseFloat` reads it.
+It is the common case of a packed array.
 
 ## `TSCN_FLOAT_PATTERN_SOURCE`: one float component as the linter reads it
 

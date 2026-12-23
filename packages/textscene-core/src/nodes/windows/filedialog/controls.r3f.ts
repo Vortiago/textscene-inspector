@@ -3,10 +3,11 @@
 import { registerDialogControls } from '../acceptdialog/controls.r3f';
 import { registerDialogBody } from '../acceptdialog/dialogParts';
 import { controlSolverRegistry } from '../../../r3f/controls/native/solverRegistry';
-import { fileDialogBody, fileDialogTextureSlots } from './body';
+import { FILE_DIALOG_BUILT_ICON_TYPES, fileDialogBody, fileDialogTextureSlots } from './body';
 import { fileDialogFolders, resolveFileDialog } from './resolve';
 
-registerDialogControls('FileDialog', fileDialogTextureSlots);
+controlSolverRegistry.registerTextureSlots('FileDialog', fileDialogTextureSlots);
+registerDialogControls('FileDialog', FILE_DIALOG_BUILT_ICON_TYPES);
 registerDialogBody('FileDialog', fileDialogBody);
 controlSolverRegistry.registerDirectoryResolver('FileDialog', {
   folders: fileDialogFolders,

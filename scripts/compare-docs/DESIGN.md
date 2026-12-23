@@ -75,8 +75,9 @@ capture setting. Both sides therefore render that rectangle, 1:1:
   `DEFAULT_VIEWPORT_*`, 1152×648, `projectSettingsParser.ts`), with no
   `Camera3D`, no preview sun and no preview environment. Those belong to
   `Node3DEditor`, and 2D lighting is the scene's own business. `run.mjs` picks
-  that path from the scene root (`is CanvasItem`, plus `CanvasLayer`), the rule
-  that `workspaceForScene.ts` mirrors. `--mode 2d|3d` forces it.
+  that path from the scene root (`is CanvasItem`, plus `CanvasLayer`).
+  `WorkspaceAutoSelect.tsx` opens the 2D workspace for a `CanvasItem` root and keeps the
+  current one for a `CanvasLayer`. `--mode 2d|3d` forces it.
 - **Ours** opens the 2D stage at zoom 1, with the world origin at the stage
   origin (`tsi.fitOnOpen2D=false`, the 2D counterpart of frame-on-open). It
   paints out the stage's chrome (grid, viewport outline and dimension label,
@@ -93,7 +94,7 @@ capture setting. Both sides therefore render that rectangle, 1:1:
   that has already claimed the viewport leaves its offset behind.
 
 **Godot decides whether a fixture is 2D or 3D**, because it knows its own class
-hierarchy. Our side must agree. `capture.mjs` asks the page which workspace it
+hierarchy. Our side must agree. `pnpm recapture` asks the page which workspace it
 opened (`readViewportMode`) and fails the pair when the two differ, rather than
 pair two differently framed images. `findCanvas2DFrame` rejects a frame that is not
 its declared project-viewport rectangle at one uniform scale of 1 or less, a

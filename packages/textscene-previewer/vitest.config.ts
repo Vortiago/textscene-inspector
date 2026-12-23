@@ -7,6 +7,7 @@ export default mergeConfig(
     test: {
       name: 'textscene-previewer',
       environment: 'happy-dom',
+      include: ['src/**/*.{test,spec}.{ts,tsx}'],
       pool: 'vmThreads',
       // Core's setup for a test that mounts the view, which the shell's tests do.
       setupFiles: ['../textscene-core/view-test-setup.ts'],

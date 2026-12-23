@@ -5,7 +5,7 @@
  */
 
 import type { Diagnostic, LintRule, RuleContext } from '../../../../linter/types.js';
-import { pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
+import { droppedByHelper, droppedWriteReport } from '../../../../linter/droppedWrites.js';
 import { TAB_BAR_TABS } from '../../../../godot/classdb/propertyListFamilies.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
@@ -54,16 +54,7 @@ function checkCurrentTab({ node }: RuleContext): Diagnostic[] {
 // (tab_bar.cpp:2189). Only TabContainer enables out-of-bounds assign (tab_container.cpp:1294).
 // Godot's saver never writes this: `tabs.resize(p_count)` (tab_bar.cpp:755) keeps both in step.
 function checkTabIndices({ node }: RuleContext): Diagnostic[] {
-  return pastCountDiagnostic(
-    node,
-    TAB_BAR_TABS,
-    arms.tabIndexOutOfRange,
-    (indices, count) =>
-      `TabBar '${node.name}' sets properties on tab index(es) ${indices} but declares only ${count} tab(s) (tab_count).`,
-    'PropertyListHelper::_get_property returns null for an index at or past the array length ' +
-      '(property_list_helper.cpp:58) and TabBar never enables out-of-bounds assignment, so these ' +
-      'tab_<idx>/… values are silently dropped on load.'
-  );
+  return droppedWriteReport(node, droppedByHelper(TAB_BAR_TABS, 'tab'), arms.tabIndexOutOfRange);
 }
 
 function checkTabBar(context: RuleContext): Diagnostic[] {

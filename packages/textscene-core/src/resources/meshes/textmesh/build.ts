@@ -24,6 +24,7 @@ import { hexCodeBoxAdvanceSize } from '../../../r3f/controls/native/text/hexCode
 import type { SfntOutlines } from '../../../r3f/controls/native/text/sfntOutlines';
 import {
   isControlChar,
+  isForcedZeroWidth,
   shapedTextSizeWidthPx,
   type GlyphPlacement,
 } from '../../../r3f/controls/native/text/textLayout';
@@ -45,8 +46,11 @@ export type TextMeshFace = FontMetrics & { readonly outlines: SfntOutlines };
 /** The faces of a TextMesh's **Fallback chain**, in the order the shaper tries them. */
 export type TextMeshChain = readonly [TextMeshFace, ...TextMeshFace[]];
 
-/** U+200B has no glyph to draw: the shaper gives it an advance of 0 (`textLayout.ts`). */
-const ZERO_WIDTH_SPACE = 0x200b;
+/** primitive_meshes.cpp:3363 */
+function hasGlyphIndexZero({ char, controlCodepoint }: GlyphPlacement): boolean {
+  const codepoint = char.codePointAt(0)!;
+  return controlCodepoint === undefined && (isControlChar(codepoint) || isForcedZeroWidth(codepoint, false));
+}
 
 /** A glyph on the page: `x` is its pen origin and `y` its baseline, in metres. */
 interface Origin {
@@ -179,8 +183,7 @@ function placeGlyphs(
       properties.offset.x * pixelSize;
     const baseline = lineTop - line.ascentPx * pixelSize;
     for (const glyph of line.glyphs) {
-      const codepoint = glyph.char.codePointAt(0)!;
-      if (isControlChar(codepoint) || codepoint === ZERO_WIDTH_SPACE) continue;
+      if (hasGlyphIndexZero(glyph)) continue;
       const origin = {
         x: startX + (glyph.x + (glyph.xOffset ?? 0)) * pixelSize,
         y: baseline - (glyph.yOffset ?? 0) * pixelSize,
@@ -188,7 +191,7 @@ function placeGlyphs(
       const mesh = meshOf(glyph);
       if (mesh) placed.push({ ...origin, mesh });
       else {
-        const box = hexCodeBoxAdvanceSize(properties.fontSize, codepoint);
+        const box = hexCodeBoxAdvanceSize(properties.fontSize, glyph.char.codePointAt(0)!);
         placed.push({ ...origin, box: { x: box.x * pixelSize, y: box.y * pixelSize } });
       }
     }

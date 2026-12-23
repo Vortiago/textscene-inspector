@@ -67,20 +67,32 @@ export function useHeightFieldTexture(
     if (!transform || !drawn || isFirstLoadHeld(gl)) return;
     drawn.tracked.current();
     if (drawn.tracked.version === drawn.drawnAt) return;
-    drawn.drawnAt = drawn.tracked.version;
-    const fieldSize = gpuParticlesCollisionHeightFieldSize(properties.size, properties.resolution);
     // A new texture each draw: the field changed, so each paired emitter settles again.
-    const drawnTarget = createHeightTarget(fieldSize[0], fieldSize[1]);
-    drawHeightField(
-      gl,
-      scene,
-      drawnTarget,
-      properties.heightfieldMask,
-      heightFieldCamera(properties.size, transform)
-    );
-    setTarget(drawnTarget);
+    setTarget(drawnHeightField(gl, scene, properties, transform));
+    drawn.drawnAt = drawn.tracked.version;
   });
   return target?.texture ?? null;
+}
+
+/**
+ * The field in a target the caller frees.
+ * @notPerFrame the field draws once for each change of its tracked version
+ */
+function drawnHeightField(
+  gl: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  { size, resolution, heightfieldMask }: HeightFieldProperties,
+  transform: Transform3D
+): THREE.WebGLRenderTarget {
+  const [width, height] = gpuParticlesCollisionHeightFieldSize(size, resolution);
+  const target = createHeightTarget(width, height);
+  try {
+    drawHeightField(gl, scene, target, heightfieldMask, heightFieldCamera(size, transform));
+  } catch (error) {
+    target.dispose();
+    throw error;
+  }
+  return target;
 }
 
 function createHeightTarget(width: number, height: number): THREE.WebGLRenderTarget {

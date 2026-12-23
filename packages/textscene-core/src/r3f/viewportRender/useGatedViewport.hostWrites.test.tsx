@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { propertyWriteRevision } from '../../scene/writeRevisions';
 import { openScene } from '../../scene/openScene';
 import { SubViewportClearMode, SubViewportUpdateMode } from '../../godot/scene/viewport';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { useViewportRenderState } from './useGatedViewport';
+import { finishedRender } from './renderGate.testkit';
 
 const SOURCE = `[gd_scene format=3]
 [node name="Root" type="Node"]
@@ -26,7 +26,7 @@ async function spentPass() {
   const { result } = renderHook(() => useViewportRenderState('Root/Window', SubViewportUpdateMode.ONCE), {
     wrapper,
   });
-  const clear = () => result.current.takeRender(SubViewportClearMode.ONCE, new Color()).clears;
+  const clear = () => finishedRender(result.current, SubViewportClearMode.ONCE).clears;
   expect(clear()).toBe(true);
   expect(clear()).toBe(false);
   expect(result.current.hasRendered).toBe(true);
@@ -45,7 +45,7 @@ describe('a spent viewport pass', () => {
       await scene.getNode('Window').set(property, SubViewportUpdateMode.ONCE);
     });
     const second = scene.written();
-    result.current.takeRender(SubViewportClearMode.ONCE, new Color());
+    finishedRender(result.current, SubViewportClearMode.ONCE);
     await act(async () => {
       scene.setSource(SOURCE + '\n');
     });

@@ -1,5 +1,6 @@
 import { narrowFloatToInt32 } from './intReader.js';
-import { narrowFloatToInt64, toInt32 } from './intWidth.js';
+import { doubleToInt64 } from './cInteger.js';
+import { toInt32 } from './intWidth.js';
 import { VARIANT_TYPE } from './variantType.js';
 import { classInheritanceChain } from '../classdb/classBaseTypes.js';
 import {
@@ -303,7 +304,7 @@ export function toFloat(value: VariantValue): number {
 function intArgument(value: VariantValue): Extract<VariantValue, { type: typeof T.INT }> {
   if (value.type === T.INT) return value;
   if (value.type === T.STRING) return int64Value(stringToInt64(value.value));
-  if (value.type === T.FLOAT) return int64Value(BigInt(narrowFloatToInt64(value.value)));
+  if (value.type === T.FLOAT) return int64Value(doubleToInt64(value.value));
   return { type: T.INT, value: Number(value.type === T.BOOL && value.value) };
 }
 
@@ -314,11 +315,10 @@ function int64Value(exact: bigint): Extract<VariantValue, { type: typeof T.INT }
     : { type: T.INT, value: n, exactInteger: String(exact) };
 }
 
-function elementsOf(value: VariantValue): readonly VariantValue[] | undefined {
+/** @canonical The elements a Variant passes to an Array setter argument (variant.cpp:2135-2141) */
+export function arrayElements(value: VariantValue): readonly VariantValue[] {
   if (value.type === T.ARRAY) return value.elements;
-  return isPackedNumberType(value.type) || value.type === T.PACKED_STRING_ARRAY
-    ? packedElements(value)
-    : undefined;
+  return isPackedNumberType(value.type) || value.type === T.PACKED_STRING_ARRAY ? packedElements(value) : [];
 }
 
 /** A packed array of `type` from Variants, each element cast as `Vector::set(i, Variant)` casts it. */
@@ -384,7 +384,7 @@ export function castVariant(value: VariantValue, to: number): VariantValue {
     case T.DICTIONARY:
       return { type: T.DICTIONARY, entries: [] };
     case T.ARRAY:
-      return { type: T.ARRAY, elements: elementsOf(value) ?? [] };
+      return { type: T.ARRAY, elements: arrayElements(value) };
   }
-  return packedOf(to, elementsOf(value) ?? []);
+  return packedOf(to, arrayElements(value));
 }

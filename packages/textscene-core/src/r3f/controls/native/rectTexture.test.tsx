@@ -14,7 +14,9 @@ import { referenceIn } from '../../../resources/reading/scopedReference.testkit'
 import { subResource } from '../../../testing/subResource';
 import { styleBoxTextureBox } from '../../../resources/styles/stylebox/resolved';
 import { decodeStyleBoxTexture } from '../../../resources/styles/stylebox/texture';
+import { decodeAtlasTexture } from '../../../resources/textures/atlastexture/decode';
 import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
+import { reportedSizeOf } from './rectTexture';
 import { StyleBoxQuad } from './StyleBoxQuad';
 import {
   emptyIcon,
@@ -125,6 +127,23 @@ it('places a scaled icon by the source region when a negative margin leaves its 
   expect(mesh.material.map!.repeat.toArray()).toEqual([0.25, 0.25]);
   expect(mesh.material.map!.offset.toArray()).toEqual([0.25, 0.25]);
   await renderer.unmount();
+});
+
+describe('reportedSizeOf', () => {
+  const sheet = { width: 64, height: 48 };
+  const atlas = (region: string) => decodeAtlasTexture({ atlas: 'ExtResource("a")', region });
+
+  it('is the cell of an uncut sheet, and the sheet on an axis the region leaves at 0', () => {
+    expect(reportedSizeOf(sheet, atlas('Rect2(4, 2, 24, 0)'))).toEqual({ width: 24, height: 48 });
+  });
+
+  it('is the image of a texture with no atlas', () => {
+    expect(reportedSizeOf(sheet, undefined)).toBe(sheet);
+  });
+
+  it('is nothing before the image loads', () => {
+    expect(reportedSizeOf(undefined, atlas('Rect2(0, 0, 24, 20)'))).toBeUndefined();
+  });
 });
 
 describe('a radial atlas fill uploading its sheet', () => {
@@ -446,10 +465,11 @@ describe.each([
       }
       const renderer = await ReactThreeTestRenderer.create(scene(true));
       const maps = () =>
-        renderer.scene.findAllByType('Mesh').map(({ instance }) => {
-          const material = (instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
-          return material.map! as THREE.DataTexture;
-        });
+        renderer.scene
+          .findAllByType('Mesh')
+          .map(({ instance }) => instance as THREE.Mesh)
+          .filter((mesh) => mesh.visible)
+          .map((mesh) => (mesh.material as THREE.MeshBasicMaterial).map! as THREE.DataTexture);
       const first = maps();
       expect(first).toHaveLength(progress ? 3 : 1);
       if (change === 'empty noise') {

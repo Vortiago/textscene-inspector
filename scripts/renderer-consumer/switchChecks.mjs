@@ -2,7 +2,7 @@ import { attachDiagnostics, loggedErrors } from '../visual/previewServer.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
 import { pollInk } from './pollInk.mjs';
 import { stillShot } from './stillShot.mjs';
-import { CUBE_INK_FLOOR, BAR_INK_FLOOR } from './switchFailures.mjs';
+import { BAR_INK_FLOOR, CUBE_INK_FLOOR } from './inkFailures.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
 
 /* global document, requestAnimationFrame, window */

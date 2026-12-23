@@ -9,7 +9,7 @@ import type { Diagnostic, LintRule, RuleContext } from '../../../../linter/types
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { ruleCount, ruleInt } from '../../../../godot/variant/intSlots.js';
 import { pastCountArm, armDiagnostic, armEmits, type RuleArms } from '../../../../linter/ruleArms.js';
-import { droppedByPopup, pastCountDiagnostic } from '../../../../linter/reportedIndices.js';
+import { droppedByPopup, droppedWriteReport } from '../../../../linter/droppedWrites.js';
 import { OPTION_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
 
 const arms = {
@@ -27,13 +27,8 @@ const arms = {
  * helper drops the write (property_list_helper.cpp:58). linterParser.ts reports a negative index.
  */
 function checkItemIndices({ node }: RuleContext): Diagnostic[] {
-  return pastCountDiagnostic(
-    node,
-    OPTION_BUTTON_ITEMS,
-    arms.itemIndexOutOfRange,
-    (indices, count) => `OptionButton item index(es) ${indices} fall outside item_count (${count}).`,
-    droppedByPopup(OPTION_BUTTON_ITEMS, 'its popup (option_button.cpp:168)')
-  );
+  const items = droppedByPopup(OPTION_BUTTON_ITEMS, 'its popup (option_button.cpp:168)');
+  return droppedWriteReport(node, items, arms.itemIndexOutOfRange);
 }
 
 function checkSelected(context: RuleContext): Diagnostic[] {

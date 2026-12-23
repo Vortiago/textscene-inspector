@@ -4,6 +4,8 @@
  * in the generated `## Linting` table.
  */
 
+import type { SetterEnd } from '../../../godot/classdb/setterEnd.js';
+
 /** Convert `cast_shadow` → `CAST_SHADOW`, for the codes derived below. */
 function upper(name: string): string {
   return name.toUpperCase();
@@ -23,18 +25,12 @@ export function valueCode(name: string): string {
   return formatCode(name, 'VALUE');
 }
 
-/** One end of a numeric domain, from either tier. */
-interface RangeEnd {
-  at: number;
-  exclusive?: boolean;
-}
-
 /**
  * The tighter of two ends at the same side, `exclusive` breaking a tie. Unlike
  * `outerEndIsReachable` (grounding.ts), which asks only whether a band is
  * non-empty, this is where the endpoint decides.
  */
-function tighter(hint: RangeEnd | undefined, setter: RangeEnd | undefined, end: 'min' | 'max') {
+function tighter(hint: SetterEnd | undefined, setter: SetterEnd | undefined, end: 'min' | 'max') {
   if (!hint) return setter;
   if (!setter) return hint;
   const setterIsInside = end === 'min' ? setter.at > hint.at : setter.at < hint.at;
@@ -53,8 +49,8 @@ export function numericRange(
   min?: number,
   max?: number,
   ends: {
-    enforcedMin?: RangeEnd;
-    enforcedMax?: RangeEnd;
+    enforcedMin?: SetterEnd;
+    enforcedMax?: SetterEnd;
   } = {}
 ): string {
   const lo = tighter(min !== undefined ? { at: min } : undefined, ends.enforcedMin, 'min');

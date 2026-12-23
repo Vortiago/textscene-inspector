@@ -46,9 +46,14 @@ describe('AnimationPanel — timecode', () => {
 });
 
 describe('AnimationPanel — empty state', () => {
-  it('shows an empty message when no clips are registered', () => {
-    renderPanel(null);
-    expect(screen.getByText(/no animations/i)).toBeDefined();
+  it('says that a selected player has no animations, whatever other players the scene holds', () => {
+    renderPanel({ clips: [], durations: {} });
+    expect(screen.getByText('The selected node has no animations.')).toBeDefined();
+  });
+
+  it('says what stops a selected AnimationTree', () => {
+    renderPanel({ clips: [], durations: {}, stopReason: '"Tree" has no tree_root, so it plays nothing' });
+    expect(screen.getByText('"Tree" has no tree_root, so it plays nothing.')).toBeDefined();
   });
 });
 

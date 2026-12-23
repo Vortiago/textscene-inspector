@@ -22,8 +22,8 @@ describe('VoxelGI semantic rules', () => {
   it('does not warn when data is set', () => {
     expectNoDiagnostic(
       scene(
-        node('VoxelGI', { size: 'Vector3(10, 10, 10)', data: 'SubResource("1")' }),
-        '[sub_resource type="VoxelGIData" id="1"]'
+        '[sub_resource type="VoxelGIData" id="1"]',
+        node('VoxelGI', { size: 'Vector3(10, 10, 10)', data: 'SubResource("1")' })
       ),
       { ruleName: RULE_NAME }
     );

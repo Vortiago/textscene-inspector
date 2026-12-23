@@ -10,7 +10,9 @@ import { ResourceLoader } from '../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { PROJECT_FILE_PATH } from '../../godot/project/project.js';
-import { ProjectSettingsProvider, useProjectSettings } from './ProjectSettingsContext';
+import { OVERRIDE_FILE_PATH } from '../../godot/project/overrideFiles.js';
+import { createPendingProbe } from '../../resources/testing/pendingProbe';
+import { GameSettingsProvider, ProjectSettingsProvider, useProjectSettings } from './ProjectSettingsContext';
 import { HierarchyProvider } from './HierarchyContext';
 import { openScene } from '../../scene/openScene';
 
@@ -67,6 +69,16 @@ describe('ProjectSettingsProvider', () => {
     mountWith(fakeProvider({ [PROJECT_FILE_PATH]: DEMO_PROJECT }));
     await waitFor(() => expect(screen.getByTestId('scale').textContent).toBe('2'));
     expect(screen.getByTestId('name').textContent).toBe('GUI in 3D');
+  });
+
+  it('asks for no override file, which the editor does not load', async () => {
+    const provider = fakeProvider({
+      [PROJECT_FILE_PATH]: DEMO_PROJECT,
+      [OVERRIDE_FILE_PATH]: '[gui]\ntheme/default_theme_scale=4.0\n',
+    });
+    mountWith(provider);
+    await waitFor(() => expect(screen.getByTestId('scale').textContent).toBe('2'));
+    expect(provider.calls).toEqual([PROJECT_FILE_PATH]);
   });
 
   it('stays at 1.0 when the project has no such key', async () => {
@@ -228,5 +240,137 @@ describe('ProjectSettingsProvider', () => {
     render(<Probe />);
     expect(screen.getByTestId('scale').textContent).toBe('1');
     expect(screen.getByTestId('name').textContent).toBe('none');
+  });
+});
+
+describe('GameSettingsProvider', () => {
+  const OVERRIDE = '[gui]\ntheme/default_theme_scale=4.0\n';
+  const NAMED = 'res://settings/game.txt';
+
+  function mountGame(files: Record<string, string>, provider: ResourceProvider = fakeProvider(files)) {
+    const bus = new FileEventBus(provider);
+    const loader = new ResourceLoader(bus);
+    loader.setProvider(provider);
+    const pending = createPendingProbe();
+    const seen: { scale: number; isSettled: boolean }[] = [];
+    function Log() {
+      const { themeScale, isSettled } = useProjectSettings();
+      seen.push({ scale: themeScale, isSettled });
+      return null;
+    }
+    const tree = (scene?: ReturnType<typeof openScene>) => (
+      <ResourceLoaderProvider loader={loader}>
+        <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
+          <ProjectSettingsProvider>
+            <pending.Probe />
+            <GameSettingsProvider>
+              <Probe />
+              <Log />
+            </GameSettingsProvider>
+          </ProjectSettingsProvider>
+        </HierarchyProvider>
+      </ResourceLoaderProvider>
+    );
+    return { bus, pending, seen, tree, ...render(tree()) };
+  }
+
+  const scaleBecomes = (scale: string) =>
+    waitFor(() => expect(screen.getByTestId('scale').textContent).toBe(scale));
+
+  it('puts override.cfg over the project, and keeps what it does not write', async () => {
+    mountGame({ [PROJECT_FILE_PATH]: DEMO_PROJECT, [OVERRIDE_FILE_PATH]: OVERRIDE });
+    await scaleBecomes('4');
+    expect(screen.getByTestId('name').textContent).toBe('GUI in 3D');
+  });
+
+  it('gives the settings of the project itself where it has no override file', async () => {
+    const { seen } = mountGame({ [PROJECT_FILE_PATH]: DEMO_PROJECT });
+    await waitFor(() => expect(seen.at(-1)).toEqual({ scale: 2, isSettled: true }));
+  });
+
+  // project_settings.cpp:977
+  it('gives the settings of the project itself where no game starts from its newer version', async () => {
+    const newer = DEMO_PROJECT.replace('config_version=5', 'config_version=6');
+    const { seen } = mountGame({ [PROJECT_FILE_PATH]: newer, [OVERRIDE_FILE_PATH]: OVERRIDE });
+    await waitFor(() => expect(seen.at(-1)).toEqual({ scale: 2, isSettled: true }));
+  });
+
+  it('is unsettled, and a pending load of its view, until the override file lands', async () => {
+    let land = (_: string) => {};
+    const override = new Promise<string>((resolve) => (land = resolve));
+    const { pending, seen } = mountGame(
+      {},
+      { loadResource: async (path) => (path === PROJECT_FILE_PATH ? DEMO_PROJECT : override) }
+    );
+    await scaleBecomes('2');
+    expect(pending.pending()).toBe(1);
+    expect(seen.at(-1)).toEqual({ scale: 2, isSettled: false });
+
+    land(OVERRIDE);
+    await scaleBecomes('4');
+    expect(pending.pending()).toBe(0);
+    expect(seen.at(-1)).toEqual({ scale: 4, isSettled: true });
+  });
+
+  it('reads an override file again when it changes, and shows no other scale before', async () => {
+    const files = { [PROJECT_FILE_PATH]: DEMO_PROJECT, [OVERRIDE_FILE_PATH]: OVERRIDE };
+    const { bus, seen } = mountGame(files);
+    await scaleBecomes('4');
+    const change = seen.length;
+
+    files[OVERRIDE_FILE_PATH] = OVERRIDE.replace('4.0', '5.0');
+    bus.invalidate(OVERRIDE_FILE_PATH);
+    await scaleBecomes('5');
+    expect(seen.slice(change).map(({ scale }) => scale)).not.toContain(2);
+  });
+
+  it('reads the named file again when it changes, a file under any name', async () => {
+    const project = DEMO_PROJECT.replace(
+      '[application]\n',
+      `[application]\nconfig/project_settings_override="${NAMED}"\n`
+    );
+    const files: Record<string, string> = { [PROJECT_FILE_PATH]: project };
+    const { bus } = mountGame(files);
+    await scaleBecomes('2');
+
+    files[NAMED] = OVERRIDE;
+    bus.invalidate(NAMED);
+    await scaleBecomes('4');
+  });
+
+  it('gives the settings of the project again once the override file is removed', async () => {
+    const files: Record<string, string> = {
+      [PROJECT_FILE_PATH]: DEMO_PROJECT,
+      [OVERRIDE_FILE_PATH]: OVERRIDE,
+    };
+    const { bus } = mountGame(files);
+    await scaleBecomes('4');
+
+    delete files[OVERRIDE_FILE_PATH];
+    bus.invalidate(OVERRIDE_FILE_PATH);
+    await scaleBecomes('2');
+  });
+
+  it('reads the override files of the project of a new scene', async () => {
+    const files: Record<string, string> = {
+      [PROJECT_FILE_PATH]: DEMO_PROJECT,
+      [OVERRIDE_FILE_PATH]: OVERRIDE,
+    };
+    const { bus, rerender, tree } = mountGame(files);
+    await scaleBecomes('4');
+
+    delete files[OVERRIDE_FILE_PATH];
+    bus.clearCache(OVERRIDE_FILE_PATH);
+    rerender(tree(openScene({ source: '', provider: fakeProvider(files) })));
+    await scaleBecomes('2');
+  });
+
+  it('is safe without a provider', () => {
+    render(
+      <GameSettingsProvider>
+        <Probe />
+      </GameSettingsProvider>
+    );
+    expect(screen.getByTestId('scale').textContent).toBe('1');
   });
 });

@@ -7,57 +7,11 @@
 
 import '../../../3d/meshinstance3d/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
-import { accepts, layerBitmask, propertyError, v } from '../../../../linter/validators/index.js';
+import { layerBitmask, v } from '../../../../linter/validators/index.js';
 import { familyRouteKey, familyValidator } from '../../../../linter/validators/indexedFamily.js';
 import { SOFT_BODY_3D_ATTACHMENTS } from '../../../../godot/classdb/handRolledFamilies.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { badIntElement } from '../../../../linter/validators/v/packedArrays.js';
-import { markIntSlot } from '../../../../linter/validators/intSlot.js';
-import { packedArrayLiteral } from '../../../../godot/variant/variantParser.js';
 import { SOFT_BODY_DISABLE_MODE_NAMES } from '../../../../godot/scene/physicsBody.js';
-
-/**
- * `pinned_points` and `attachments/<i>/*` reach a `.tscn` through a hand-rolled
- * `_set`/`_get`/`_get_property_list` override (soft_body_3d.cpp:129-184), with no
- * `ADD_PROPERTY` and no XML `<member>` (propertyListRouteCoverage.test.ts).
- */
-const PINNED_POINTS_FORMS: readonly RegExp[] = [
-  /^\s*\[([\s\S]*)\]\s*$/,
-  packedArrayLiteral('PackedInt32Array'),
-];
-
-/**
- * `_get` (:150-161) builds an untyped `Array`, so Godot writes a bare `[…]`, though
- * soft_body_3d.cpp:176 declares PACKED_INT32_ARRAY. `PackedInt32Array(…)` loads too
- * (variant.cpp:2135-2141). The setter (:186-219) clamps no index, so only the
- * format is checked.
- */
-const pinnedPointsValidator: PropertyValidator = accepts((key, value, line) => {
-  let body: string | undefined;
-  for (const form of PINNED_POINTS_FORMS) {
-    const match = form.exec(value);
-    if (match) {
-      body = match[1]!.trim();
-      break;
-    }
-  }
-  if (body === undefined) {
-    return propertyError(
-      key,
-      line,
-      `Property 'pinned_points' must be an int array like [0, 3, 7] or PackedInt32Array(0, 3, 7), got: "${value}"`,
-      'INVALID_PINNED_POINTS_FORMAT'
-    );
-  }
-  if (body === '') return null;
-  const bad = badIntElement('pinned_points', key, line, body, {
-    format: 'INVALID_PINNED_POINTS_FORMAT',
-    value: 'INVALID_PINNED_POINTS_VALUE',
-  });
-  return bad.error ?? bad.truncated;
-}, 'int array ([…] or PackedInt32Array(…))');
-// An INT slot, not format-only: an index no int32 holds reads and is altered.
-markIntSlot(pinnedPointsValidator);
 
 /**
  * `attachments/<i>/*` leaves (soft_body_3d.cpp:178-183): `point_index`
@@ -158,9 +112,8 @@ validatorRegistry.registerAll('SoftBody3D', {
     enforced: { min: 'godot_soft_body_3d.cpp:905' },
   }),
 
-  // soft_body_3d.cpp:176 (_get_property_list) / :150-161 (_get) / :186-219
-  // (_set): see pinnedPointsValidator.
-  pinned_points: pinnedPointsValidator,
+  // `_set` clamps no index, so the validator checks the format alone.
+  pinned_points: v.packedInt32Array('pinned_points'), // soft_body_3d.cpp:176, :186-219
   // soft_body_3d.cpp:178-183 (_get_property_list): see attachmentsValidator.
   [familyRouteKey(SOFT_BODY_3D_ATTACHMENTS)]: attachmentsValidator,
 });

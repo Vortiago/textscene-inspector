@@ -1,17 +1,18 @@
 /** The Controls a ColorPicker builds (`color_picker.cpp:2070-2307`), what it sets on them, and the size they give it. */
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
-import { internalControlsOf } from '../../../../r3f/controls/native/internalControls';
+import { builtIconRequests, internalControlsOf } from '../../../../r3f/controls/native/internalControls';
 import { createSolveContext, solveControlTree } from '../../../../r3f/controls/native/controlRectSolver';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import type { SolveNode, ThemedIconRef } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { COLOR_PICKER_BAR_ARROW_ICON } from '../../../../r3f/controls/native/themeIcons';
 import { themeItemsOfType } from '../../../../r3f/controls/native/themeItems';
 import { ColorPickerColorMode, ColorPickerShape } from '../../../../godot/scene/gui';
 import type { ButtonProperties } from '../button/types';
 import type { LineEditProperties } from '../lineedit/types';
+import { spinBoxLayout } from '../spinbox/nativeSolver';
 import type { SpinBoxProperties } from '../spinbox/types';
 import type { HSliderProperties } from '../hslider/types';
 import { ChannelGradientDraw } from './draws/ChannelGradientDraw';
@@ -213,11 +214,11 @@ describe('the slider grid', () => {
     expect(value.alignment).toBe(2);
   });
 
-  it('runs alpha to 1 at step 0.001 in Linear mode (color_mode.h:120,127)', () => {
+  it('runs alpha to 1 at the float step 0.001 in Linear mode (color_mode.h:120,127)', () => {
     const alpha = propsOf<HSliderProperties>(
       at(picker({ colorMode: ColorPickerColorMode.MODE_LINEAR }), 'slider_gc', 'slider_4')
     );
-    expect([alpha.maxValue, alpha.step, alpha.allowGreater]).toEqual([1, 0.001, false]);
+    expect([alpha.maxValue, alpha.step, alpha.allowGreater]).toEqual([1, Math.fround(0.001), false]);
   });
 
   it('runs intensity from -10 to 10 with a "+" prefix at 0 (:2183-2187, :729)', () => {
@@ -260,6 +261,15 @@ describe('the slider grid', () => {
     expect(at(n, 'sample_hbc', 'sample').textureSlots.overbright_indicator).toEqual({ x: 24, y: 20 });
   });
 
+  it('hands each value box the sizes of the SpinBox icons a Theme gives', () => {
+    const themed = { ref: 'SubResource("a")', resources: solveNode().resources, isHeldLocally: true };
+    const spinBoxIcons: Record<string, ThemedIconRef> = { updown: themed };
+    const builtIcons = (type: string) => (type === 'SpinBox' ? spinBoxIcons : {});
+    const [request] = builtIconRequests('ColorPicker', builtIcons);
+    const n = { ...picker(), textureSlots: { [request!.key]: { x: 40, y: 10 } } };
+    expect(at(n, 'slider_gc', 'value_0').textureSlots).toEqual({ updown: { x: 40, y: 10 } });
+  });
+
   it('truncates the scaled grabber_offset, as add_theme_constant_override takes an int (control.h:682)', () => {
     const [margin] = internalControlsOf(picker(), nativeTheme(1.1));
     const sliders = margin!.node.children[0]!.children.find((c) => c.node.name === 'slider_gc')!;
@@ -272,6 +282,48 @@ describe('the slider grid', () => {
     expect(slider.defaultIcons).toBeUndefined();
     expect(slider.constants.grabber_offset).toBe(0);
     expect(slider.draws).toBeUndefined();
+  });
+});
+
+// Each text is that of the value box in Godot 4.6.3, for the row's `color` and `color_mode`.
+const VALUE_BOX_TEXTS = [
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_RGB', texts: ['77', '153', '230', '+ 0.0', '230'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_HSV', texts: ['210', '67', '90', '+ 0.0', '230'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_LINEAR', texts: ['0.073', '0.319', '0.787', '+ 0.0', '0.9'] },
+  { color: '0.3, 0.6, 0.9, 0.9', mode: 'MODE_OKHSL', texts: ['251', '79', '62', '+ 0.0', '230'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_RGB', texts: ['26', '178', '89', '+ 0.0', '179'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_HSV', texts: ['145', '86', '70', '+ 0.0', '179'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_LINEAR', texts: ['0.01', '0.448', '0.1', '+ 0.0', '0.7'] },
+  { color: '0.1, 0.7, 0.35, 0.7', mode: 'MODE_OKHSL', texts: ['151', '98', '62', '+ 0.0', '179'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_RGB', texts: ['255', '46', '7', '+ 2.309', '77'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_HSV', texts: ['9', '97', '100', '+ 2.309', '77'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_LINEAR', texts: ['1.0', '0.027', '0.002', '+ 2.309', '0.3'] },
+  { color: '2, 0.4, 0.1, 0.3', mode: 'MODE_OKHSL', texts: ['32', '100', '59', '+ 2.309', '77'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_RGB', texts: ['128', '128', '128', '+ 0.0', '128'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_HSV', texts: ['0', '0', '50', '+ 0.0', '128'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_LINEAR', texts: ['0.214', '0.214', '0.214', '+ 0.0', '0.5'] },
+  { color: '0.5, 0.5, 0.5, 0.5', mode: 'MODE_OKHSL', texts: ['0', '0', '53', '+ 0.0', '128'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_RGB', texts: ['230', '77', '178', '+ 0.0', '26'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_HSV', texts: ['320', '67', '90', '+ 0.0', '26'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_LINEAR', texts: ['0.787', '0.073', '0.448', '+ 0.0', '0.1'] },
+  { color: '0.9, 0.3, 0.7, 0.1', mode: 'MODE_OKHSL', texts: ['344', '83', '61', '+ 0.0', '26'] },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_RGB', texts: ['31', '116', '201', '+ 0.0', '140'] },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_HSV', texts: ['210', '84', '79', '+ 0.0', '140'] },
+  {
+    color: '0.123, 0.456, 0.789, 0.55',
+    mode: 'MODE_LINEAR',
+    texts: ['0.014', '0.176', '0.585', '+ 0.0', '0.55'],
+  },
+  { color: '0.123, 0.456, 0.789, 0.55', mode: 'MODE_OKHSL', texts: ['253', '88', '49', '+ 0.0', '140'] },
+] as const;
+
+describe('the text of the value boxes', () => {
+  it.each(VALUE_BOX_TEXTS)("is Godot's for Color($color) in $mode", ({ color, mode, texts }) => {
+    const grid = at(picker({ color: `Color(${color})`, colorMode: ColorPickerColorMode[mode] }), 'slider_gc');
+    const shown = grid.children
+      .filter((child) => child.node.type === 'SpinBox')
+      .map((box) => propsOf<LineEditProperties>(internalControlsOf(box, THEME)[0]!.node).text);
+    expect(shown).toEqual(texts);
   });
 });
 
@@ -325,6 +377,17 @@ describe("the picker's Buttons read the theme an authored Button reads", () => {
 
   it("gives a mode button the theme's Button focus colour", () => {
     expect(at(themed(), 'mode_hbc', 'mode_btn_2').colors.font_focus_color).toEqual(GREEN);
+  });
+
+  it("sizes a row's SpinBox buttons by the theme's SpinBox constants", () => {
+    const buttonsWidth = (n: SolveNode) =>
+      spinBoxLayout(at(n, 'slider_gc', 'value_0'), { x: 100, y: 30 }, THEME.scale).upRect.w;
+    const wide = {
+      ...picker(),
+      themeChain: [themeResource({ constants: { SpinBox: { buttons_width: 40 } } })],
+    };
+    expect(buttonsWidth(picker())).toBe(16);
+    expect(buttonsWidth(wide)).toBe(40);
   });
 
   it("gives a mode button, which sets no icon of its own, the theme's Button icon", () => {

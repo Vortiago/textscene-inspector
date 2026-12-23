@@ -124,6 +124,23 @@ describe('trimLine', () => {
     expect(result.widthPx).toBeCloseTo(8 * 10.578125 + 13, 10);
   });
 
+  it('counts and draws the ellipsis at a whole pixel above 20 px (text_server_adv.cpp:3282-3283,6046)', () => {
+    const shaped = shapeText('AAAAAAAAAAAA', {
+      fontSizePx: 28,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      lineSpacingPx: 0,
+    }).lines[0]!;
+    const flags = overrunFlagsForBehavior(OverrunBehavior.OVERRUN_TRIM_ELLIPSIS);
+    const options = { fontMetrics: OPEN_SANS_FONT_METRICS, fontSizePx: 28 };
+    const result = trimLine(shaped, 150, flags, options, inferredPlacement);
+
+    // Godot 4.6.3 trims this TextLine at glyph 6 and gives it a width of 134.
+    expect(drawnText(result)).toBe('AAAAAA…');
+    expect(result.widthPx).toBe(134);
+    expect(result.glyphs.at(-1)!.advance).toBe(23);
+  });
+
   it('marks only the appended ellipsis glyphs, which the draw clip leaves uncut', () => {
     const result = trim('AAAAAAAAAAAA', 100, overrunFlagsForBehavior(OverrunBehavior.OVERRUN_TRIM_ELLIPSIS));
     expect(result.glyphs.map((glyph) => glyph.isEllipsis === true)).toEqual([

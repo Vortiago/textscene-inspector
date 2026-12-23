@@ -10,6 +10,7 @@
 
 import { scaledIconSizeOf } from '../../../../r3f/controls/native/scaledSvgIcon';
 import type { TscnNode } from '../../../../parser/types';
+import type { LiveNode } from '../../../../resources/liveNode';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -23,7 +24,7 @@ import type {
 import { themedSlotRequest } from '../../../../r3f/controls/native/solverRegistry';
 import type { ControlProperties } from '../control/types';
 import { splitOffsetsOf, type SplitContainerProperties } from './splitContainer';
-import { fitChildInRect, hasFlag, isSortableControl } from './fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
 import { SplitContainerDraggerVisibility } from '../../../../godot/scene/gui';
@@ -398,16 +399,11 @@ interface SplitContainerBoundary {
  */
 export const splitContainerBoundaryChannel = defineChannel<SplitContainerBoundary>('SplitContainer.boundary');
 
-/**
- * Builds the `ContainerLayoutFn` for a split axis. No chrome insets the children, so
- * `contentRect`'s width and height are the rect to split, and its `x`/`y` (this node's
- * parent-relative offset) must not leak into a child's local rect. An invisible child is
- * skipped (`isSortableControl`, as `_add_valid_child`'s `is_visible()` gate, `:966-968`).
- */
+/** `_resort` (`split_container.cpp:711`) */
 export function makeSplitContainerLayout(vertical: boolean): ContainerLayoutFn {
   return (n, children, contentRect, ctx) => {
     const props = n.node.properties as SplitContainerProperties;
-    const sortable = children.filter(({ node }) => isSortableControl(node));
+    const sortable = children.filter(({ node }) => isSortableInTree(node));
     const separation = separationOf(n, ctx, vertical);
     const inputs = sortable.map(({ node, minSize }) => toChildInput(node, minSize));
     const offsets = splitOffsetsOf(props);
@@ -443,12 +439,21 @@ export function makeSplitContainerLayout(vertical: boolean): ContainerLayoutFn {
   };
 }
 
+/** `child` as it joins its parent: the load adds a scene node before its children, an instance with them. */
+function asAdded(child: SolveNode): SolveNode {
+  const isInstance = (child.node as LiveNode).uniqueNames !== undefined;
+  return child.isOutOfTree && !isInstance ? { ...child, children: [] } : child;
+}
+
 /** Builds the `MinimumSizeFn` for a split axis: this container's own contribution to `Control::get_combined_minimum_size` when it is itself a child. */
 export function makeSplitContainerMinimumSize(vertical: boolean): MinimumSizeFn {
   return (n, ctx) => {
     const separation = separationOf(n, ctx, vertical);
     const sortable = n.children.filter(isSortableControl);
-    const childMinSizes = sortable.map((child) => ctx.combinedMinimumSize(child));
+    // `split_container.cpp:543`
+    const childMinSizes = sortable.map((child, index) =>
+      ctx.combinedMinimumSize(index > 0 ? asAdded(child) : child)
+    );
     return splitContainerMinimumSize(vertical, separation, childMinSizes);
   };
 }

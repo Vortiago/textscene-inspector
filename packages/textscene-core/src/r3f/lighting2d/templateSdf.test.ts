@@ -105,6 +105,20 @@ describe('TemplateSdf', () => {
     expect(drawn).toHaveLength(2);
   });
 
+  it('draws the inputs it kept again once a draw of other inputs throws', () => {
+    const sdf = readSdf();
+    const casters = [casterAt(0)];
+    sdf.draw(GL, VIEW, casters, SETTINGS);
+    vi.mocked(CanvasSdf.prototype.draw).mockImplementationOnce(() => {
+      throw new Error('context lost');
+    });
+    expect(() => sdf.draw(GL, VIEW, casters, { oversize: 3, scale: 1 })).toThrow('context lost');
+
+    sdf.draw(GL, VIEW, casters, SETTINGS);
+
+    expect(drawn).toHaveLength(2);
+  });
+
   it('stops binding the SDF once its last reader goes', () => {
     const sdf = new TemplateSdf();
     const remove = sdf.addReader(new THREE.Object3D(), newSdf);

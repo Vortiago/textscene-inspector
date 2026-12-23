@@ -20,9 +20,9 @@ Strict parsing format-checks these `OpenXRCompositionLayerEquirect` properties, 
 | --- | --- | --- |
 | `central_horizontal_angle` | float > 0 | error at or below 0 |
 | `fallback_segments` | integer > 0 | error at or below 0 |
-| `lower_vertical_angle` | float > 0, <= 1.5707963267948966 | error at or below 0, error above 1.5707963267948966 |
+| `lower_vertical_angle` | float > 0, < 1.5707963267948966 | error at or below 0, error at or above 1.5707963267948966 |
 | `radius` | float > 0 | error at or below 0 |
-| `upper_vertical_angle` | float > 0, <= 1.5707963267948966 | error at or below 0, error above 1.5707963267948966 |
+| `upper_vertical_angle` | float > 0, < 1.5707963267948966 | error at or below 0, error at or above 1.5707963267948966 |
 
 | Rule | Reports | Severity |
 | --- | --- | --- |

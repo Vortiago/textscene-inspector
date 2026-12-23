@@ -53,6 +53,10 @@ describe('the lit colour pass of a render with every screen-space effect and vol
   it('leaves a material 3 of the 16 fragment units', () => {
     expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(3);
   });
+
+  it('takes no fragment uniform vector, since a uniform block holds each value', () => {
+    expect(program.fragment.match(/^\s*uniform\s+(?![iu]?sampler)\w+\s+\w+/gm)).toBeNull();
+  });
 });
 
 describe('the lit colour pass of a lightmapped draw', () => {

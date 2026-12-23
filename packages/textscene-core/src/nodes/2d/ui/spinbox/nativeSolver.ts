@@ -11,7 +11,6 @@
  */
 import { stringNum } from '../../../../godot/string/stringNumber';
 import { formatControlNumber } from '../../../../godot/text/numberFormat';
-import { defaultConstant } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
 import { themedSlotRequests } from '../../../../r3f/controls/native/solverRegistry';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
@@ -35,55 +34,83 @@ import type { Rgba } from '../../../../godot/math/math';
 import { RANGE_DEFAULT_STEP } from '../../../../godot/scene/range';
 import { SPIN_BOX_FIELD_VARIATION } from '../../../../godot/scene/spinBox';
 import { stepDecimals } from '../../../../godot/math/doubleMath';
+import { maxOf } from '../../../../godot/math/extremes';
 
-/** Godot never scales `buttons_width` or `field_and_buttons_separation`. */
-const SPIN_BOX_BUTTONS_WIDTH = defaultConstant('SpinBox', 'buttons_width');
-const SPIN_BOX_FIELD_BUTTONS_SEPARATION = defaultConstant('SpinBox', 'field_and_buttons_separation');
 /** `value_up.svg`/`value_down.svg` (`scene/theme/icons/`) declare `width="16" height="8"`. */
 const SPIN_BOX_ARROW_ICON_SIZE: Vector2 = { x: 16, y: 8 };
 
-/** An arrow's top-left in its button's rect: `Point2i` centring, integer division (`spin_box.cpp:475-476`, `:490-491`). */
-export function spinBoxArrowPosition(button: Rect2, iconSize: Vector2): Vector2 {
-  return {
-    x: button.x + Math.trunc((button.w - iconSize.x) / 2),
-    y: button.y + Math.trunc((button.h - iconSize.y) / 2),
-  };
+/** `spin_box.cpp:475-478,490-491` */
+export function spinBoxIconRect(box: Rect2, { x: w, y: h }: Vector2): Rect2 {
+  return { x: box.x + Math.trunc((box.w - w) / 2), y: box.y + Math.trunc((box.h - h) / 2), w, h };
 }
 
-/** `up`/`down`: `BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, SpinBox, up_icon, "up")` (and `down`, `spin_box.cpp:690,694`). The hover, pressed and disabled variants and the deprecated `updown` are never drawn, as in `Component.tsx`. */
-type SpinBoxIconName = 'up' | 'down';
-const SPIN_BOX_ICON_NAMES: readonly SpinBoxIconName[] = ['up', 'down'];
+export type SpinBoxDirection = 'up' | 'down';
+export type SpinBoxButtonState = 'normal' | 'disabled';
 
-/** Which of `up`/`down` have a themed answer, for `SolveNode.textureSlots`. */
-export const spinBoxTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) => {
-  return themedSlotRequests(SPIN_BOX_ICON_NAMES, themedIcons);
-};
+/** The hover and pressed icons count for the width of the buttons, and no still frame draws them. */
+const ARROW_ICON_NAMES = [
+  'up',
+  'up_hover',
+  'up_pressed',
+  'up_disabled',
+  'down',
+  'down_hover',
+  'down_pressed',
+  'down_disabled',
+] as const;
 
-/** This icon's resolved size: themed if `SolveNode.textureSlots` resolved it, else the vendored default at `scale`. */
-export function spinBoxIconSize(
+type SpinBoxArrowIcon = (typeof ARROW_ICON_NAMES)[number];
+
+const SPIN_BOX_ICON_NAMES = ['updown', ...ARROW_ICON_NAMES] as const;
+
+export const spinBoxTextureSlots: TextureSlotsFn = (_node, themedIcons = {}) =>
+  themedSlotRequests(SPIN_BOX_ICON_NAMES, themedIcons);
+
+/** `spin_box.cpp:446-449,460-463` */
+export function spinBoxArrowIcon(direction: SpinBoxDirection, state: SpinBoxButtonState): SpinBoxArrowIcon {
+  return state === 'disabled' ? `${direction}_disabled` : direction;
+}
+
+export function spinBoxArrowSize(
   n: Pick<SolveNode, 'textureSlots'>,
-  name: SpinBoxIconName,
+  name: SpinBoxArrowIcon,
   scale: number
 ): Vector2 {
   return themedIconSize(n.textureSlots, name, SPIN_BOX_ARROW_ICON_SIZE, scale);
 }
 
-/** `SpinBox::_get_widest_button_icon_width` (`spin_box.cpp:411-424`) over `up`/`down`, the icons this codebase draws. */
-export function spinBoxWidestButtonIconWidth(n: Pick<SolveNode, 'textureSlots'>, scale: number): number {
-  return Math.max(spinBoxIconSize(n, 'up', scale).x, spinBoxIconSize(n, 'down', scale).x);
+/** Null while the deprecated `updown` is unassigned: its default is empty. */
+export function spinBoxUpdownSize({ textureSlots }: Pick<SolveNode, 'textureSlots'>): Vector2 | null {
+  // `spin_box.cpp:530`
+  const size = textureSlots.updown;
+  return size && (size.x !== 0 || size.y !== 0) ? size : null;
 }
 
-/**
- * `SpinBox::_compute_sizes` (`spin_box.cpp:382-397`) with the default theme's
- * `set_min_buttons_width_from_icons = 1`, since a SpinBox's per-node theme-constant overrides are
- * not modelled. `widestIconWidth` is `spinBoxWidestButtonIconWidth`'s.
- */
-function spinBoxButtonsBlockWidth(widestIconWidth: number): number {
-  return Math.max(SPIN_BOX_BUTTONS_WIDTH, widestIconWidth) + SPIN_BOX_FIELD_BUTTONS_SEPARATION;
+/** `_get_widest_button_icon_width` (`spin_box.cpp:413-427`). */
+function spinBoxWidestButtonIconWidth(n: Pick<SolveNode, 'textureSlots'>, scale: number): number {
+  const arrowWidths = ARROW_ICON_NAMES.map((name) => spinBoxArrowSize(n, name, scale).x);
+  return Math.max(spinBoxUpdownSize(n)?.x ?? 0, maxOf(arrowWidths));
 }
 
-/** The table's `SpinBox/buttons_vertical_separation`. No per-node theme-constant override is modelled. */
-const SPIN_BOX_BUTTONS_VERTICAL_SEPARATION = defaultConstant('SpinBox', 'buttons_vertical_separation');
+type SpinBoxThemed = Pick<SolveNode, 'constants' | 'textureSlots'>;
+
+/** The width at the end of the SpinBox that the field leaves free. */
+interface SpinBoxButtonsBlock {
+  buttonsWidth: number;
+  /** `field_and_buttons_separation`, the gap between the field and the buttons. */
+  gapWidth: number;
+}
+
+/** `spin_box.cpp:382-391,401` */
+function spinBoxButtonsBlock(n: SpinBoxThemed, scale: number): SpinBoxButtonsBlock {
+  const wantedWidth = requiredThemeItem(n.constants, 'buttons_width');
+  const fitsIcons =
+    requiredThemeItem(n.constants, 'set_min_buttons_width_from_icons') !== 0 || wantedWidth < 0;
+  return {
+    buttonsWidth: fitsIcons ? Math.max(wantedWidth, spinBoxWidestButtonIconWidth(n, scale)) : wantedWidth,
+    gapWidth: requiredThemeItem(n.constants, 'field_and_buttons_separation'),
+  };
+}
 
 interface SpinBoxLayout {
   /** The internal field's rect: `line_edit`'s full-rect preset with a right offset of `-buttons_block_width` (`spin_box.cpp:394-395`). */
@@ -92,34 +119,37 @@ interface SpinBoxLayout {
   upRect: Rect2;
   /** The down (decrement) button's own rect. */
   downRect: Rect2;
-  /** `field_and_buttons_separator`'s rect (`spin_box.cpp:409-410,482`), the full-height gap between the field and the buttons block. `up_down_buttons_separator` is not exposed: its height is `SPIN_BOX_BUTTONS_VERTICAL_SEPARATION` (0), so it has zero area. */
+  /** Both buttons and the gap between them. */
+  buttonsRect: Rect2;
+  /** `spin_box.cpp:408,481` */
+  upAndDownButtonsSeparatorRect: Rect2;
+  /** `spin_box.cpp:409-410,482` */
   fieldAndButtonsSeparatorRect: Rect2;
 }
 
-/**
- * `SpinBox::_compute_sizes`'s geometry (`spin_box.cpp:382-410`). The buttons read `Size2i size =
- * get_size()`, truncated toward zero. The field is the LineEdit at full-rect anchors and offsets
- * `[0, -buttons_block_width]` (`:394-395`), so it keeps the fractional size. `rtl` puts the buttons
- * block at x 0 and the separator after it (`:403,409`).
- */
-export function spinBoxLayout(rectSize: Vector2, widestIconWidth: number, rtl = false): SpinBoxLayout {
+/** `spin_box.cpp:394-411` */
+export function spinBoxLayout(
+  n: SpinBoxThemed & Pick<SolveNode, 'rtl'>,
+  rectSize: Vector2,
+  scale: number
+): SpinBoxLayout {
   const w = Math.trunc(rectSize.x);
   const h = Math.trunc(rectSize.y);
-  const blockWidth = spinBoxButtonsBlockWidth(widestIconWidth);
-  const buttonsWidth = blockWidth - SPIN_BOX_FIELD_BUTTONS_SEPARATION;
-  const buttonsLeft = rtl ? 0 : w - buttonsWidth;
-  const vSep = Math.min(Math.max(SPIN_BOX_BUTTONS_VERTICAL_SEPARATION, 0), h);
-  const buttonUpHeight = Math.trunc((h - vSep) / 2);
-  const buttonDownHeight = h - buttonUpHeight - vSep;
-  const secondButtonTop = h - buttonDownHeight;
-
-  const separatorLeft = rtl ? buttonsWidth : Math.max(0, w - blockWidth);
+  const { buttonsWidth, gapWidth } = spinBoxButtonsBlock(n, scale);
+  const blockWidth = buttonsWidth + gapWidth;
+  const buttonsLeft = n.rtl ? 0 : w - buttonsWidth;
+  const gapLeft = n.rtl ? buttonsWidth : w - blockWidth;
+  const gapHeight = Math.min(Math.max(requiredThemeItem(n.constants, 'buttons_vertical_separation'), 0), h);
+  const upHeight = Math.trunc((h - gapHeight) / 2);
+  const downTop = upHeight + gapHeight;
 
   return {
-    fieldRect: spinBoxFieldRect(rectSize, blockWidth, rtl),
-    upRect: { x: buttonsLeft, y: 0, w: buttonsWidth, h: buttonUpHeight },
-    downRect: { x: buttonsLeft, y: secondButtonTop, w: buttonsWidth, h: buttonDownHeight },
-    fieldAndButtonsSeparatorRect: { x: separatorLeft, y: 0, w: SPIN_BOX_FIELD_BUTTONS_SEPARATION, h },
+    fieldRect: spinBoxFieldRect(rectSize, blockWidth, n.rtl),
+    upRect: { x: buttonsLeft, y: 0, w: buttonsWidth, h: upHeight },
+    downRect: { x: buttonsLeft, y: downTop, w: buttonsWidth, h: h - downTop },
+    buttonsRect: { x: buttonsLeft, y: 0, w: buttonsWidth, h },
+    upAndDownButtonsSeparatorRect: { x: buttonsLeft, y: upHeight, w: buttonsWidth, h: gapHeight },
+    fieldAndButtonsSeparatorRect: { x: gapLeft, y: 0, w: gapWidth, h },
   };
 }
 
@@ -156,8 +186,6 @@ function spinBoxDisplayText(props: SpinBoxProperties, resolvedValue: number, loc
   return text;
 }
 
-export type SpinBoxButtonState = 'normal' | 'disabled';
-
 /** `is_fully_disabled = !is_editable()` (`spin_box.cpp:444`): gates both buttons whatever their own state. */
 function spinBoxFullyDisabled(props: SpinBoxProperties): boolean {
   return props.editable === false;
@@ -178,15 +206,14 @@ export function spinBoxDownButtonState(props: SpinBoxProperties, resolvedValue: 
   return spinBoxRangeButtonState(resolvedValue, props.minValue ?? 0, props.allowLesser === true);
 }
 
-const SPIN_BOX_ICON_COLOR_KEYS: Record<'up' | 'down', Record<SpinBoxButtonState, string>> = {
+const SPIN_BOX_ICON_COLOR_KEYS: Record<SpinBoxDirection, Record<SpinBoxButtonState, string>> = {
   up: { normal: 'up_icon_modulate', disabled: 'up_disabled_icon_modulate' },
   down: { normal: 'down_icon_modulate', disabled: 'down_disabled_icon_modulate' },
 };
 
-/** The arrow's modulate for `direction` and `state`. The icon is the same either way, and only the modulate differs. */
 export function spinBoxIconColor(
   colors: SolveNode['colors'],
-  direction: 'up' | 'down',
+  direction: SpinBoxDirection,
   state: SpinBoxButtonState
 ): Rgba {
   return requiredThemeItem(colors, SPIN_BOX_ICON_COLOR_KEYS[direction][state]);
@@ -220,8 +247,7 @@ const spinBoxInternalControls: InternalControlsFn = (spinBox) => {
 
 /** `_compute_sizes` (`:382-397`): the field fills the SpinBox less the buttons block. */
 const spinBoxInternalLayout: InternalLayoutFn = (spinBox, internals, rect, ctx) => {
-  const widestIconWidth = spinBoxWidestButtonIconWidth(spinBox, ctx.theme.scale);
-  const { fieldRect } = spinBoxLayout({ x: rect.w, y: rect.h }, widestIconWidth, spinBox.rtl);
+  const { fieldRect } = spinBoxLayout(spinBox, { x: rect.w, y: rect.h }, ctx.theme.scale);
   return new Map(internals.map(({ node }) => [node.path, fieldRect]));
 };
 
@@ -229,10 +255,8 @@ const spinBoxInternalLayout: InternalLayoutFn = (spinBox, internals, rect, ctx) 
 export const spinBoxMinimumSize: MinimumSizeFn = (n, ctx) => {
   const [field] = internalControlsOf(n, ctx.theme);
   const fieldMin = field ? ctx.combinedMinimumSize(field.node) : VECTOR2_ZERO;
-  return {
-    x: fieldMin.x + spinBoxButtonsBlockWidth(spinBoxWidestButtonIconWidth(n, ctx.theme.scale)),
-    y: fieldMin.y,
-  };
+  const { buttonsWidth, gapWidth } = spinBoxButtonsBlock(n, ctx.theme.scale);
+  return { x: fieldMin.x + buttonsWidth + gapWidth, y: fieldMin.y };
 };
 
 registerInternalControls('SpinBox', spinBoxInternalControls, spinBoxInternalLayout);

@@ -13,37 +13,43 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { canvasMapProps } from '../../canvas2DTextureDecode';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
-import { useIconTexture, useOptionalIconTexture, useNodeIcon } from './useIconTexture';
+import { useNodeIcon, useTiledNodeIcon } from './useIconTexture';
 import { fakeCanvasRenderer } from '../../testing/fakeCanvasRenderer';
 import { InheritedFrom, inheritedState } from '../../testing/inheritedFrom';
 import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../godot/scene/canvasItem';
 import type { ThemedIconRef } from './solveTree';
+import type { Vector2 } from '../../../godot/math/vector';
 import type { TscnInternalResource } from '../../../parser/types';
+import type * as ProjectSettingsContext from '../../contexts/ProjectSettingsContext';
 import { iconUploads, OWN_ICON_REF, OWN_ICON_SCOPE } from './testing/ownIcon';
 
 const ICON = 'data:image/svg+xml;base64,PHN2Zy8+';
 
-afterEach(() => vi.restoreAllMocks());
+const project = vi.hoisted(() => ({ themeScale: 1 }));
 
-describe('useIconTexture', () => {
-  it('loads nothing at all for a null url — no decode, no GPU texture', () => {
-    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+vi.mock('../../contexts/ProjectSettingsContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProjectSettingsContext>();
+  return {
+    ...actual,
+    useProjectSettings: () => ({ ...actual.useProjectSettings(), themeScale: project.themeScale }),
+  };
+});
 
-    const { result } = renderHook(() => useOptionalIconTexture(null));
+afterEach(() => {
+  vi.restoreAllMocks();
+  project.themeScale = 1;
+});
 
-    expect(result.current).toBeNull();
-    expect(load).not.toHaveBeenCalled();
-  });
-
+describe('the vendored icon of useNodeIcon', () => {
   it('loads once for a url and hands back a texture the 2D canvas samples undecoded', () => {
-    const { result } = renderHook(() => useIconTexture(ICON));
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture);
 
     expect(result.current).not.toBeNull();
     expect(result.current!.colorSpace).toBe(THREE.NoColorSpace);
   });
 
   it('holds that tag against a reassignment, which a `map` gets on every commit', () => {
-    const { result } = renderHook(() => useIconTexture(ICON));
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture);
 
     result.current!.colorSpace = THREE.SRGBColorSpace;
 
@@ -51,7 +57,9 @@ describe('useIconTexture', () => {
   });
 
   it('turns on the sRGB multiply every painter draws it through', () => {
-    const { result } = renderHook(() => canvasMapProps(useIconTexture(ICON), canvasColorSpaceOf(false)));
+    const { result } = renderHook(() =>
+      canvasMapProps(useNodeIcon(undefined, ICON)!.texture, canvasColorSpaceOf(false))
+    );
 
     expect(result.current.defines).toEqual({ CANVAS_SRGB_MULTIPLY: '' });
   });
@@ -59,8 +67,8 @@ describe('useIconTexture', () => {
   it('memoises on the url, so a re-render with the same icon does not reload', () => {
     const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
 
-    const { result, rerender } = renderHook(({ url }) => useOptionalIconTexture(url), {
-      initialProps: { url: ICON as string | null },
+    const { result, rerender } = renderHook(({ url }) => useNodeIcon(undefined, url)!.texture, {
+      initialProps: { url: ICON },
     });
     const first = result.current;
     rerender({ url: ICON });
@@ -81,7 +89,7 @@ describe('useIconTexture', () => {
         children
       );
 
-    const { result } = renderHook(() => useIconTexture(ICON), { wrapper });
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture, { wrapper });
 
     expect([result.current.magFilter, result.current.minFilter]).toEqual([
       THREE.NearestFilter,
@@ -109,18 +117,29 @@ describe('useIconTexture', () => {
           children
         )
       );
-    const { result } = renderHook(() => useIconTexture(ICON), { wrapper });
+    const { result } = renderHook(() => useNodeIcon(undefined, ICON)!.texture, { wrapper });
 
     result.current.onUpdate!(result.current);
 
     expect(canvas.gl.texParameterf).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('useNodeIcon', () => {
+  it('loads nothing at all for a null url — no decode, no GPU texture', () => {
+    const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
+
+    const { result } = renderHook(() => useNodeIcon(undefined, null));
+
+    expect(result.current).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
 
   it('disposes the texture when the icon turns off, rather than leaking it', async () => {
-    const { result, rerender } = renderHook(({ url }) => useOptionalIconTexture(url), {
+    const { result, rerender } = renderHook(({ url }) => useNodeIcon(undefined, url), {
       initialProps: { url: ICON as string | null },
     });
-    const texture = result.current!;
+    const texture = result.current!.texture;
     const dispose = vi.spyOn(texture, 'dispose');
 
     rerender({ url: null });
@@ -129,9 +148,7 @@ describe('useIconTexture', () => {
     expect(result.current).toBeNull();
     expect(dispose).toHaveBeenCalled();
   });
-});
 
-describe('useNodeIcon', () => {
   it.each(['null', 'nil', '  '])('draws the theme fallback for an empty %j override', (ref) => {
     const load = vi.spyOn(THREE.TextureLoader.prototype, 'load');
     const icon = { ref, resources: OWN_ICON_SCOPE, isHeldLocally: true };
@@ -280,10 +297,10 @@ describe('useNodeIcon', () => {
     const resources = { externalResources: [], internalResources };
     const icon = { ref: 'SubResource("cell")', resources, isHeldLocally: true };
     const sheet = { ...icon, ref: 'SubResource("sheet")' };
-    const tile = { x: 0, y: 0, w: 64, h: 32 };
+    const tiledSize = { x: 64, y: 32 };
     const { result, rerender } = renderHook(() => ({
-      clipped: useNodeIcon(icon, null, 'draw_rect', tile),
-      tiled: useNodeIcon(sheet, null, 'draw_rect', tile),
+      clipped: useTiledNodeIcon(icon, null, tiledSize, tiledSize),
+      tiled: useTiledNodeIcon(sheet, null, tiledSize, tiledSize),
     }));
     const clipped = result.current.clipped!;
     const tiled = result.current.tiled!.texture;
@@ -351,5 +368,52 @@ describe('useNodeIcon', () => {
 
     expect(result.current).not.toBeNull();
     expect(load).toHaveBeenCalled();
+  });
+});
+
+describe('useTiledNodeIcon', () => {
+  const AUTHORED_SIZE = { x: 20, y: 10 };
+  const SIZED_ICON = `data:image/svg+xml;base64,${btoa('<svg width="20" height="10"/>')}`;
+  const windowOf = (tiledSize: Vector2 | undefined) => {
+    const { result } = renderHook(() => useTiledNodeIcon(undefined, SIZED_ICON, AUTHORED_SIZE, tiledSize));
+    const { repeat, offset, wrapS } = result.current!.texture;
+    return { repeat: repeat.toArray(), offset: offset.toArray(), wrapS };
+  };
+
+  it('repeats a default icon by its authored size, from the top left', () => {
+    expect(windowOf({ x: 90, y: 30 })).toEqual({
+      repeat: [4.5, 3],
+      offset: [0, -2],
+      wrapS: THREE.RepeatWrapping,
+    });
+  });
+
+  it('repeats a default icon by its size at the theme scale', () => {
+    project.themeScale = 2;
+    expect(windowOf({ x: 90, y: 30 }).repeat).toEqual([2.25, 1.5]);
+  });
+
+  // renderer_canvas_cull.cpp:1539
+  it('samples the same texels for a mirrored rect, whose size is negative', () => {
+    expect(windowOf({ x: -90, y: 30 })).toEqual(windowOf({ x: 90, y: 30 }));
+    expect(windowOf({ x: 90, y: -30 })).toEqual(windowOf({ x: 90, y: 30 }));
+  });
+
+  it('keeps a part of a pixel', () => {
+    expect(windowOf({ x: 0.5, y: 7.25 }).repeat).toEqual([0.025, 0.725]);
+  });
+
+  it('stretches a default icon without a tiled size', () => {
+    expect(windowOf(undefined)).toEqual({ repeat: [1, 1], offset: [0, 0], wrapS: THREE.ClampToEdgeWrapping });
+  });
+
+  it('draws nothing while the icon of a theme loads', () => {
+    const { loader } = createFakeResourceLoader();
+    const wrapper = ({ children }: { children: ReactNode }) =>
+      createElement(ResourceLoaderProvider, { loader, children });
+    const icon = { ref: OWN_ICON_REF, resources: OWN_ICON_SCOPE, isHeldLocally: true };
+    const tiledSize = { x: 90, y: 30 };
+    const { result } = renderHook(() => useTiledNodeIcon(icon, ICON, AUTHORED_SIZE, tiledSize), { wrapper });
+    expect(result.current).toBeNull();
   });
 });

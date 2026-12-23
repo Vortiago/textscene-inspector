@@ -58,6 +58,8 @@ export interface RunListing {
   frames: readonly IndentFrame[];
   /** The frames of the tags a line that starts at this run's first character has, when they differ from `frames`. */
   startFrames?: readonly IndentFrame[];
+  /** The language a line that starts in this run writes its number in. */
+  numeralLanguage: string;
   /** The marker's style on a line whose first character is text: the outermost colour, the run's font. */
   textRowMarker: MarkerStyle;
   /** The marker's style on an empty line that starts at this run's first character. */
@@ -71,6 +73,7 @@ export interface RunListingInputs {
   startTags: readonly OpenBBCodeTag[] | undefined;
   /** `BBCodeRun.openedAtStart`. */
   openedAtStart: readonly OpenBBCodeTag[] | undefined;
+  numeralLanguage: string;
   defaultColor: Rgba;
   /** The control's `outline_size` and `font_outline_color`, which a marker takes where no tag sets them (`:1020-1021`). */
   themeOutline: TextOutlineTheme;
@@ -202,6 +205,7 @@ export function runListing(inputs: RunListingInputs): RunListing | undefined {
   return {
     frames,
     startFrames,
+    numeralLanguage: inputs.numeralLanguage,
     textRowMarker: textRowMarkerStyle(inputs),
     emptyRowMarkerAtStart: emptyRowMarkerStyle(inputs, openedAtStart, startTags ?? tags),
     emptyRowMarkerLater: emptyRowMarkerStyle(inputs, [], tags),
@@ -465,7 +469,7 @@ export function paragraphListings(
     [firstRow, ...(rowsOfList.get(list) ?? [])].forEach((rowIndex, position) => {
       const row = rows[rowIndex]!;
       const numerals = {
-        locale: row.run.bidi.language ?? '',
+        locale: row.run.listing!.numeralLanguage,
         localizeNumeralSystem: context.localizeNumeralSystem,
       };
       const text = markerText(kinds, [position + 1, ...outerIndexes], numerals);

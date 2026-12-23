@@ -1,4 +1,4 @@
-import { findCanvas, gotoFixture, settleCanvas } from '../visual/previewServer.mjs';
+import { findCanvas, gotoFixture, settledFrame } from '../visual/previewServer.mjs';
 import {
   formatMatrix,
   installViewMatrixProbe,
@@ -24,7 +24,7 @@ async function openSettled(page, baseUrl, fixture) {
   await gotoFixture(page, baseUrl, fixture);
   const { canvas, reason } = await findCanvas(page);
   if (reason) throw new Error(`[reopen] ${fixture}: ${reason}`);
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   return canvas;
 }
 
@@ -38,7 +38,7 @@ export async function runReopenScenario(browser, baseUrl) {
     initScripts: [[installViewMatrixProbe, undefined]],
     workerScripts: [[installViewMatrixProbe, undefined]],
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   const opened3D = await viewMatrixOf(page);
   await navigate(page, canvas);
   await page.waitForTimeout(STORE_WAIT_MS);

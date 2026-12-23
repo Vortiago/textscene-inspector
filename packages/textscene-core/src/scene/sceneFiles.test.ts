@@ -5,15 +5,12 @@ import { openScene, type Scene } from './openScene';
 import type { SceneFile } from './sceneFiles';
 import { variant } from './variant';
 import { resourcePipelineOf } from '../r3f/sceneResourcePipeline';
+import { runningGamesOf } from '../r3f/runningGames';
 import type { ResourceProvider } from '../resources/ResourceProvider';
+import { filesOf } from '../resources/testing/filesOf';
 
 const MAIN = 'res://main.tscn';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
-
-/** A provider that answers only the files it holds, and lists no folder. */
-function filesOf(files: Record<string, string | ArrayBuffer>): ResourceProvider {
-  return { loadResource: async (path) => files[path] ?? null };
-}
 
 /** The files once none is loading. A notice of a change comes in a frame. */
 function whenFiles(
@@ -257,6 +254,56 @@ material_overlay = ExtResource("2")
         addresses: [],
       },
     ]);
+  });
+
+  describe('while a running game shows it', () => {
+    const LABEL = '[gd_scene format=3]\n\n[node name="Main" type="Label"]\n';
+    const NAMED = 'config/project_settings_override="game.cfg"';
+
+    function runningScene(files: Record<string, string>): Scene {
+      const scene = openScene({ source: LABEL, provider: filesOf(files) });
+      runningGamesOf(scene).set(1);
+      return scene;
+    }
+
+    const ownersByPath = (files: readonly SceneFile[]) =>
+      Object.fromEntries(files.map(({ path, owners }) => [path, owners]));
+
+    it('names the settings files the game loads, and what they name under the file that names it', async () => {
+      const scene = runningScene({
+        'res://project.godot': `[application]\n${NAMED}\n[gui]\ntheme/custom="res://old.tres"\n`,
+        'res://override.cfg': '[gui]\ntheme/custom="res://new.tres"\ntheme/custom_font="res://body.ttf"\n',
+        'res://game.cfg': '[gui]\ntheme/custom_font="res://body.ttf"\n',
+      });
+      expect(ownersByPath(await whenFilesLoaded(scene))).toEqual({
+        'res://project.godot': [],
+        'res://override.cfg': [],
+        'res://game.cfg': ['res://project.godot'],
+        'res://new.tres': ['res://override.cfg'],
+        'res://body.ttf': ['res://override.cfg', 'res://game.cfg'],
+      });
+    });
+
+    it('names no override file the project lacks, as Godot reports none', async () => {
+      const scene = runningScene({ 'res://project.godot': `[application]\n${NAMED}\n` });
+      expect(ownersByPath(await whenFilesLoaded(scene))).toEqual({ 'res://project.godot': [] });
+    });
+
+    it('counts the settings as loading until the override file lands', async () => {
+      let land = (_: string) => {};
+      const override = new Promise<string>((resolve) => (land = resolve));
+      const loadResource = async (path: string) =>
+        path === 'res://override.cfg' ? override : path === 'res://project.godot' ? 'a=1' : null;
+      const scene = openScene({ source: LABEL, provider: { loadResource } });
+      runningGamesOf(scene).set(1);
+      const settingsState = () => scene.files().find(({ path }) => path === 'res://project.godot')?.state;
+      scene.files();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(settingsState()).toBe('loading');
+
+      land('[gui]\ntheme/custom="res://new.tres"\n');
+      expect(Object.keys(ownersByPath(await whenFilesLoaded(scene)))).toContain('res://new.tres');
+    });
   });
 
   it('leaves out a file the scene declares and no value reads, as Godot reports none', async () => {

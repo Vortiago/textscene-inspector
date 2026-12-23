@@ -12,10 +12,7 @@ export function dominantClip<C extends { readonly weight: number }>(program: rea
 }
 
 /**
- * The dominant clip's live playhead, the `liveTime` for `stepPlayback`. `null` means no live
- * playhead to flush, never a fabricated `0`: a blend program can name a clip the driver lacks, so
- * `dominant` is set but `actions` has no entry. A `0` there would snap the paused readout to zero
- * on the next playing-to-paused edge.
+ * The clip time of the dominant clip, or null, never 0, where the mixer has no action for it.
  * @perFrame
  */
 export function dominantActionTime(

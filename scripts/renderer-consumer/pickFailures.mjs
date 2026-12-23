@@ -1,3 +1,5 @@
+import { BAR_INK_FLOOR, CUBE_INK_FLOOR, inkFailures } from './inkFailures.mjs';
+
 /** A box outline of the unit cube draws a few hundred green pixels, and no other node draws green. */
 export const OUTLINE_FLOOR = 100;
 
@@ -19,8 +21,12 @@ function outlineFailure(label, outline, isOutlined) {
 
 /** One line per click whose pick or outline differs from the editor's in its mode, or none. */
 export function pickFailures({ results, errors }) {
-  const { unselected, onCube, onNothing, hostSelected, onNothingHostOwned, on2D, onInGame } = results;
+  const { drawnInk, unselected, onCube, onNothing, hostSelected, onNothingHostOwned, on2D, onInGame } =
+    results;
   return [
+    ...inkFailures('3D', drawnInk['3D'], CUBE_INK_FLOOR),
+    ...inkFailures('2D', drawnInk['2D'], BAR_INK_FLOOR),
+    ...inkFailures('in-game', drawnInk['in-game'], BAR_INK_FLOOR),
     ...outlineFailure('before a click', unselected, false),
     ...picksFailure('a click on the cube', onCube, [CUBE_PATH]),
     ...outlineFailure('a click on the cube', onCube.outline, true),

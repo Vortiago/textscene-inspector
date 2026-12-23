@@ -188,9 +188,9 @@ describe('An Environment saved as a .tres', () => {
   function tresScene(): string {
     return `[gd_scene format=3]
 
-[sub_resource type="BoxMesh" id="BoxMesh_1"]
-
 [ext_resource type="Environment" path="res://environment.tres" id="1_env"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
 
 [node name="Root" type="Node3D"]
 

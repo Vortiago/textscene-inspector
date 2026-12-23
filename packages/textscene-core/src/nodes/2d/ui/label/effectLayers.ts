@@ -9,13 +9,13 @@ import type { LabelSettingsResource } from '../../../../resources/styles/labelse
 import { labelOutlineTheme, labelShadowTheme } from './nativeSolver';
 
 export interface LabelEffectLayer {
-  /** A `ring` strokes the glyph contour. A `plain` layer draws the glyphs in `color`. */
-  kind: 'ring' | 'plain';
+  /** A `ring` strokes the glyph contour. The other two draw the glyphs in `color`. */
+  kind: 'ring' | 'shadow' | 'fill';
   /** Before the Label's modulate. */
   color: Rgba;
   /** Where the layer sits against the fill, px. */
   offset: Vector2;
-  /** `outline_size` of a ring, px. 0 for a plain layer. */
+  /** `outline_size` of a ring, px. 0 for another layer. */
   ringSizePx: number;
 }
 
@@ -25,13 +25,13 @@ function ring(color: Rgba, ringSizePx: number, offset: Vector2 = NO_OFFSET): Lab
   return { kind: 'ring', color, offset, ringSizePx };
 }
 
-function plain(color: Rgba, offset: Vector2): LabelEffectLayer {
-  return { kind: 'plain', color, offset, ringSizePx: 0 };
+function shadow(color: Rgba, offset: Vector2): LabelEffectLayer {
+  return { kind: 'shadow', color, offset, ringSizePx: 0 };
 }
 
 /** The fill: the last layer, in the Label's own colour at no offset. */
 export function labelFillLayer(color: Rgba): LabelEffectLayer {
-  return plain(color, NO_OFFSET);
+  return { kind: 'fill', color, offset: NO_OFFSET, ringSizePx: 0 };
 }
 
 /** `label.cpp:829-836`: the shadow ring needs a non-zero alpha, the shadow itself a positive one. */
@@ -39,7 +39,7 @@ function baseShadowLayers(n: SolveNode): LabelEffectLayer[] {
   const { size, color, offset } = labelShadowTheme(n);
   const layers: LabelEffectLayer[] = [];
   if (color.a !== 0 && size > 0) layers.push(ring(color, size, offset));
-  if (color.a > 0) layers.push(plain(color, offset));
+  if (color.a > 0) layers.push(shadow(color, offset));
   return layers;
 }
 
@@ -49,7 +49,7 @@ function stackedShadowLayers(settings: LabelSettingsResource): LabelEffectLayer[
     .reverse()
     .flatMap(({ offset, color, outlineSize }) => [
       ...(outlineSize > 0 ? [ring(color, outlineSize, offset)] : []),
-      plain(color, offset),
+      shadow(color, offset),
     ]);
 }
 

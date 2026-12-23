@@ -10,6 +10,12 @@ import { anyCase } from './anyCaseGlob';
  */
 export const RESOURCE_FILES_PATTERN = `**/*.{${LOADED_FILE_EXTENSIONS.map((extension) => anyCase(extension.slice(1))).join(',')}}`;
 
+/** Whether RESOURCE_FILES_PATTERN matches the file. */
+export function isResourceFile(uri: Uri): boolean {
+  const path = uri.path.toLowerCase();
+  return LOADED_FILE_EXTENSIONS.some((extension) => path.endsWith(extension));
+}
+
 /** The project file watcher in extension.ts feeds the previews and diagnostics. */
 export const PROJECT_FILE_PATTERN = `**/${PROJECT_FILE_NAME}`;
 

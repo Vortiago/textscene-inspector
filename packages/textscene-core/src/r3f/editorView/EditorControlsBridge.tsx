@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } fro
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useOptionalSelection } from '../contexts/SelectionContext.js';
 import { useRegisterFreelook } from './FreelookContext.js';
-import { EditorControlsHandle, isDrawingPreview } from './EditorControlsHandle.js';
+import { EditorControlsHandle } from './EditorControlsHandle.js';
+import { isDrawingPreview } from '../cameraPreview.js';
 import { editorCamera3D } from './editorCamera/editorCamera3D.js';
 import { useEditorCameras } from './editorCamera/EditorCamerasContext.js';
 import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';

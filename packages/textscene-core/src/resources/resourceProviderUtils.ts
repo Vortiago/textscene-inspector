@@ -17,6 +17,7 @@ import {
   GODOT_TEXT_RESOURCE_EXTENSIONS,
   IMPORT_SIDECAR_SUFFIX,
 } from '../godot/project/resourceFormats.js';
+import { OVERRIDE_FILE_PATH } from '../godot/project/overrideFiles.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { NATIVE_TEXTURE_EXTENSIONS } from './formats/image/extensions';
 
@@ -47,13 +48,13 @@ const UNOWNED_BINARY_TYPES: readonly string[] = [
 /** Audio containers and the headers read for native texture metadata. */
 const UNOWNED_BINARY_EXTENSIONS: readonly string[] = ['.wav', '.ogg', '.mp3', ...NATIVE_TEXTURE_EXTENSIONS];
 
-/**
- * Every file extension a host provider may be asked for: a scene's resources, the
- * project file, and the unowned binary formats it still fetches as bytes. A host's file
- * picker accepts these.
- */
+/** What a host's file picker accepts. A project can name an override file with an extension not in it. */
 export const PROVIDED_FILE_EXTENSIONS: readonly string[] = [
-  ...new Set([...LOADED_FILE_EXTENSIONS, fileExtension(PROJECT_FILE_PATH)!, ...UNOWNED_BINARY_EXTENSIONS]),
+  ...new Set([
+    ...LOADED_FILE_EXTENSIONS,
+    ...[PROJECT_FILE_PATH, OVERRIDE_FILE_PATH].map((path) => fileExtension(path)!),
+    ...UNOWNED_BINARY_EXTENSIONS,
+  ]),
 ];
 
 /**

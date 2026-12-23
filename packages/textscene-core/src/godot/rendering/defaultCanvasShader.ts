@@ -1,3 +1,12 @@
+/**
+ * Portions ported from Godot Engine, used under the MIT licence:
+ *
+ *   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
+ *   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ *
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 /** Godot's default canvas shader, a version with empty slots (`renderer_canvas_render_rd.cpp:1762`). */
 export const DEFAULT_CANVAS_SHADER = 'shader_type canvas_item;\n';
 

@@ -7,7 +7,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PLUGIN_PROBE_PATHS, ProjectPluginProbes } from './projectPlugins.js';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
-import { PLAIN_PROJECT_FILE, memoryProject, unlistableProject } from './testing/memoryProject.js';
+import { PLAIN_PROJECT_FILE, memoryProject } from './testing/memoryProject.js';
+import { filesOf } from '../resources/testing/filesOf.js';
 
 function mayExtend(provider: ResourceProvider): Promise<boolean> {
   return new ProjectPluginProbes().probe(provider)();
@@ -65,7 +66,7 @@ describe('ProjectPluginProbes.probe', () => {
   });
 
   it('reads nothing for a provider that cannot list, since no file it reads can change the answer', async () => {
-    const provider = unlistableProject({ 'res://project.godot': PLAIN_PROJECT_FILE });
+    const provider = filesOf({ 'res://project.godot': PLAIN_PROJECT_FILE });
     const load = vi.spyOn(provider, 'loadResource');
 
     expect(await mayExtend(provider)).toBe(true);
@@ -74,9 +75,9 @@ describe('ProjectPluginProbes.probe', () => {
 
   it('is true for a provider that cannot list, or whose listing gives null or rejects', async () => {
     const files = { 'res://project.godot': PLAIN_PROJECT_FILE };
-    expect(await mayExtend(unlistableProject(files))).toBe(true);
-    expect(await mayExtend({ ...unlistableProject(files), listFiles: async () => null })).toBe(true);
-    const rejecting = { ...unlistableProject(files), listFiles: () => Promise.reject(new Error('denied')) };
+    expect(await mayExtend(filesOf(files))).toBe(true);
+    expect(await mayExtend({ ...filesOf(files), listFiles: async () => null })).toBe(true);
+    const rejecting = { ...filesOf(files), listFiles: () => Promise.reject(new Error('denied')) };
     expect(await mayExtend(rejecting)).toBe(true);
   });
 

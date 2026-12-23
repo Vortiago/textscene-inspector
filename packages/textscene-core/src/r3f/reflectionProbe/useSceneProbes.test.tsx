@@ -14,19 +14,26 @@ import type { ViewWork } from '../../resources/viewWork';
 import { sceneHoldsReflectionProbes, useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
-import type { ProbeFrame } from './sceneProbes';
+import { SceneProbes, type ProbeFrame } from './sceneProbes';
+import { takeFramesToConverge } from '../viewStatus/awaitedWork';
+import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
+import { drawAsProbeCapture } from '../testing/worldRenders';
+import { r3fStateProbe } from '../testing/R3FStateProbe';
 
-const updates = vi.hoisted(() => [] as number[]);
+const updates = vi.hoisted(() => [] as boolean[]);
 const frames = vi.hoisted(() => [] as ProbeFrame[]);
+const captures = vi.hoisted(() => ({ framesLeft: 0 }));
 /** Whether the mocked probes hold a probe. A test that needs one sets it, and `afterEach` clears it. */
 const probes = vi.hoisted(() => ({ areHeld: false }));
 
 vi.mock('./sceneProbes', () => ({
   SceneProbes: class {
-    update(pendingResources: number, frame: ProbeFrame): boolean {
-      updates.push(pendingResources);
+    update(isWorking: boolean, frame: ProbeFrame): void {
+      updates.push(isWorking);
       frames.push(frame);
-      return false;
+    }
+    framesToCapture(): number {
+      return captures.framesLeft;
     }
     hasUncapturedProbe(): boolean {
       return false;
@@ -67,15 +74,15 @@ async function readyHolder() {
   return { renderer, work };
 }
 
-/** The pending count the probes hear in one frame, after `startWork` starts work in the view. */
-async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () => {}): Promise<number> {
+/** Whether the probes hear of work in each of the two frames after `startWork` ran between frames. */
+async function workHeardInTwoFrames(startWork: (work: ViewWork, scene: THREE.Scene) => void = () => {}) {
   const { renderer, work } = await readyHolder();
-  startWork(work());
+  startWork(work(), renderer.scene.instance as unknown as THREE.Scene);
   updates.length = 0;
-  await renderer.advanceFrames(1, 16);
-  const seen = updates.at(-1);
+  await renderer.advanceFrames(2, 16);
+  const heard = [...updates];
   await renderer.unmount();
-  return seen ?? Number.NaN;
+  return heard;
 }
 
 const ends: Array<() => void> = [];
@@ -85,12 +92,25 @@ afterEach(() => {
 });
 
 describe('useSceneProbes', () => {
-  it('reports nothing pending once no work is in flight', async () => {
-    expect(await pendingSeenInOneFrame()).toBe(0);
+  it('reports no work once none is in flight', async () => {
+    expect(await workHeardInTwoFrames()).toEqual([false, false]);
   });
 
-  it('reports a scene font load as pending, so a probe does not bake the fallback text', async () => {
-    expect(await pendingSeenInOneFrame((work) => ends.push(work.fonts.begin()))).toBe(1);
+  it('reports a scene font load as work, so a probe does not bake the fallback text', async () => {
+    expect(await workHeardInTwoFrames((work) => ends.push(work.fonts.begin()))).toEqual([true, true]);
+  });
+
+  it('reports a load that starts and ends between two frames, once', async () => {
+    expect(await workHeardInTwoFrames((work) => work.resources.begin()())).toEqual([true, false]);
+  });
+
+  it('reports no work that a frame starts and ends itself, as an occluder that moves does', async () => {
+    const buildInRender = (work: ViewWork, scene: THREE.Scene) => {
+      work.resources.begin()();
+      fireSceneRenderEnd(scene, new THREE.PerspectiveCamera());
+    };
+
+    expect(await workHeardInTwoFrames(buildInRender)).toEqual([false, false]);
   });
 
   it("filters with Godot's default low-quality taps in a project that sets none", async () => {
@@ -102,8 +122,63 @@ describe('useSceneProbes', () => {
     expect(frames.at(-1)?.fastFilterQuality).toBe('low');
   });
 
-  it('reports a texture build as pending', async () => {
-    expect(await pendingSeenInOneFrame((work) => ends.push(work.textures.begin()))).toBe(1);
+  it('reports a texture build as work', async () => {
+    expect(await workHeardInTwoFrames((work) => ends.push(work.textures.begin()))).toEqual([true, true]);
+  });
+});
+
+describe('the frames a view waits for its probes', () => {
+  afterEach(() => void (captures.framesLeft = 0));
+
+  /** The frames noted in a scene of `holders` probes whose next captures take `framesLeft`, by `render`. */
+  async function framesNoted(
+    framesLeft: number,
+    render: (scene: THREE.Scene) => void = renderScene,
+    holders = 1
+  ): Promise<number> {
+    const { Probe, state } = r3fStateProbe();
+    const renderer = await ReactThreeTestRenderer.create(
+      <>
+        <Probe />
+        {Array.from({ length: holders }, (_, index) => (
+          <Holder key={index} />
+        ))}
+      </>
+    );
+    const { gl, scene } = state();
+    takeFramesToConverge(gl);
+    captures.framesLeft = framesLeft;
+    render(scene);
+    const noted = takeFramesToConverge(gl);
+    await renderer.unmount();
+    return noted;
+  }
+
+  function renderScene(scene: THREE.Scene): void {
+    fireSceneRender(scene, new THREE.PerspectiveCamera());
+    fireSceneRenderEnd(scene, new THREE.PerspectiveCamera());
+  }
+
+  const CAPTURE = { isInterior: false, hasShadows: false, isRealTime: false, meshLodThreshold: 1 };
+
+  it('are those until the last capture shows, as each frame before it draws old reflections', async () => {
+    expect(await framesNoted(38)).toBe(38);
+  });
+
+  it('are none once each probe holds its capture', async () => {
+    expect(await framesNoted(0)).toBe(0);
+  });
+
+  it('are asked once a render, by the probe that drives the others', async () => {
+    const framesToCapture = vi.spyOn(SceneProbes.prototype, 'framesToCapture');
+
+    await framesNoted(38, renderScene, 3);
+
+    expect(framesToCapture).toHaveBeenCalledOnce();
+  });
+
+  it('are not asked by the render of a capture, which the frame makes before its view (edge case)', async () => {
+    expect(await framesNoted(38, (scene) => drawAsProbeCapture(CAPTURE, () => renderScene(scene)))).toBe(0);
   });
 });
 

@@ -124,6 +124,29 @@ describe('decodeModificationStack', () => {
     }
   );
 
+  it('drops a modification above modification_count, where the stack is empty (measured on 4.6.3)', () => {
+    const pools = poolsOf([
+      sub('stack', 'SkeletonModificationStack2D', {
+        'modifications/0': 'SubResource("jiggle")',
+        modification_count: '1',
+      }),
+      sub('jiggle', 'SkeletonModification2DJiggle', {}),
+    ]);
+
+    expect(decodeModificationStack('SubResource("stack")', pools)!.modifications).toEqual([null]);
+  });
+
+  it.each([
+    ['SkeletonModification2DCCDIK', 'ccdik_data_chain_length'],
+    ['SkeletonModification2DFABRIK', 'fabrik_data_chain_length'],
+  ] as const)(
+    'drops a %s joint above %s, where the chain is empty (measured on 4.6.3)',
+    (type, lengthKey) => {
+      const chain = decodeOne(type, { 'joint_data/0/bone_index': '2', [lengthKey]: '1' });
+      expect(chain).toMatchObject({ joints: [{ bone: { index: -1 } }] });
+    }
+  );
+
   it('reads the slot of a key as to_int does, so `modifications/01` fills slot 1', () => {
     const pools = poolsOf([
       sub('stack', 'SkeletonModificationStack2D', {

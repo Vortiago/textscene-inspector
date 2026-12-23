@@ -246,3 +246,29 @@ describe('where a refused heading stops, as Godot 4.6.3 loads it', () => {
     }
   );
 });
+
+/** A header that only a value's `]` ends, and what Godot 4.6.3 prints, `@` for the file. */
+const HEADERS_CLOSED_BY_A_VALUE: Record<string, readonly [header: string, godot: string]> = {
+  missing_file: [
+    'type="Resource" format=3 x=[Resource("res://gone.tres")]',
+    "@:1 - Parse Error: Can't load resource at path: res://gone.tres with uid: .",
+  ],
+  first_of_two_missing_files: [
+    'type="Resource" x=[Resource("res://gone.tres")] y=[Resource("res://gone2.tres")]',
+    "@:1 - Parse Error: Can't load resource at path: res://gone.tres with uid: .",
+  ],
+  type_after_the_missing_file: [
+    'x=[Resource("res://gone.tres")] type="Resource" y=[2]',
+    "@:1 - Parse Error: Can't load resource at path: res://gone.tres with uid: .",
+  ],
+  no_file: ['type="Resource" format=3 x=[1]', '@:2 - Parse Error: Expected identifier.'],
+  no_file_and_a_blank_line: ['type="Resource" x=[1]\n', '@:3 - Parse Error: Expected identifier.'],
+};
+
+describe('a [gd_resource] header with no bracket of its own, as Godot 4.6.3 loads it', () => {
+  it.each(Object.entries(HEADERS_CLOSED_BY_A_VALUE))('%s', (name, [header, godot]) => {
+    const path = `res://${name}.tres`;
+    const text = `[gd_resource ${header}\n[resource]\n`;
+    expect(previewerLoadResult({ path, text })).toBe(godot.replace('@', path));
+  });
+});

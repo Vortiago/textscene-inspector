@@ -17,12 +17,16 @@ import {
 } from '../../../../r3f/controls/native/controlRectSolver';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import {
+  isScrollContainerSizeDependent,
   scrollContainerMinimumSize,
   scrollContainerLayout,
   scrollContainerScrollBars,
   scrollContainerLayoutChannel,
+  scrollContainerTextureSlots,
 } from './nativeSolver';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
+import { sizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import { ScrollMode } from '../../../../godot/scene/gui';
 
 /** The child-rects half of `scrollContainerLayout`. */
 function layoutRects(...args: Parameters<typeof scrollContainerLayout>): ReadonlyMap<string, Rect2> {
@@ -30,8 +34,7 @@ function layoutRects(...args: Parameters<typeof scrollContainerLayout>): Readonl
 }
 
 const THEME = nativeTheme(1);
-// A scrollbar's thickness is 2 * contentMargin = 8 at scale 1
-// (scroll_bar.cpp::get_minimum_size, scroll_container.h:104-105 default 0 separation).
+// A scrollbar's thickness is 2 * contentMargin = 8 at scale 1 (scroll_bar.cpp::get_minimum_size).
 const THICKNESS = 8;
 
 function ctx() {
@@ -46,12 +49,17 @@ function leaf(name: string, props: Partial<ControlProperties> = {}): SolveNode {
   });
 }
 
-function scrollContainer(props: Partial<ScrollContainerProperties>, children: SolveNode[]): SolveNode {
+function scrollContainer(
+  props: Partial<ScrollContainerProperties>,
+  children: SolveNode[],
+  overrides: Partial<SolveNode> = {}
+): SolveNode {
   return withThemeItems({
     ...solveNode(),
     path: 'Scroll',
     node: controlNode('Scroll', 'ScrollContainer', { name: 'Scroll', ...props }),
     children,
+    ...overrides,
   });
 }
 
@@ -88,6 +96,106 @@ describe('scrollContainerMinimumSize (scene/gui/scroll_container.cpp::get_minimu
     const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 0 }, [a, b, hidden]);
     expect(scrollContainerMinimumSize(n, ctx())).toEqual({ x: 100, y: 80 });
   });
+});
+
+describe('scrollContainerMinimumSize beside an AUTO bar (scroll_container.cpp:57-71)', () => {
+  const child = leaf('Scroll/Child', { customMinimumSize: { x: 80, y: 300 } });
+  const minimumAt = (n: SolveNode, w: number, h: number) =>
+    scrollContainerMinimumSize(n, { ...ctx(), tentativeRect: () => ({ x: 0, y: 0, w, h }) });
+  const separated = { constants: { scrollbar_h_separation: 20, scrollbar_v_separation: 20 } };
+
+  it('adds the vertical bar to the width while the content is higher than the container', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0 }, [child]);
+    expect(minimumAt(n, 10, 110)).toEqual({ x: 80 + THICKNESS, y: 0 });
+    expect(minimumAt(n, 10, 300)).toEqual({ x: 80, y: 0 });
+  });
+
+  it('adds the horizontal bar to the height while the content is wider than the container', () => {
+    const n = scrollContainer({ verticalScrollMode: 0 }, [child]);
+    expect(minimumAt(n, 70, 10)).toEqual({ x: 0, y: 300 + THICKNESS });
+    expect(minimumAt(n, 80, 10)).toEqual({ x: 0, y: 300 });
+  });
+
+  it('adds the separation of the bar', () => {
+    const wide = scrollContainer({ horizontalScrollMode: 0 }, [child], separated);
+    const tall = scrollContainer({ verticalScrollMode: 0 }, [child], separated);
+    expect(minimumAt(wide, 10, 110)).toEqual({ x: 80 + THICKNESS + 20, y: 0 });
+    expect(minimumAt(tall, 70, 10)).toEqual({ x: 0, y: 300 + THICKNESS + 20 });
+  });
+
+  it('compares the whole size, not the size inside the focus margins (scroll_container.cpp:55)', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0, drawFocusBorder: true }, [child]);
+    const { left, right, top, bottom } = n.styleBoxes.focus!.contentMargin;
+    expect(minimumAt(n, 10, 300)).toEqual({ x: 80 + left + right, y: top + bottom });
+  });
+
+  describe('before a pass has solved it', () => {
+    const entersAt = (n: SolveNode, x: number, y: number) => {
+      const entered = () => ({
+        extent: () => ({ x, y }),
+        rect: () => {
+          throw new Error('expected no child measured for the size on entry, found the rect read');
+        },
+      });
+      return scrollContainerMinimumSize(n, { ...ctx(), entered });
+    };
+
+    it('compares the size its anchors and offsets give', () => {
+      const n = scrollContainer({ horizontalScrollMode: 0 }, [child]);
+      expect(entersAt(n, 0, 299)).toEqual({ x: 80 + THICKNESS, y: 0 });
+      expect(entersAt(n, 0, 300)).toEqual({ x: 80, y: 0 });
+    });
+
+    // `control.cpp:1744`
+    it('raises that size to custom_minimum_size', () => {
+      const wide = scrollContainer({ horizontalScrollMode: 0, customMinimumSize: { x: 0, y: 300 } }, [child]);
+      const tall = scrollContainer({ verticalScrollMode: 0, customMinimumSize: { x: 80, y: 0 } }, [child]);
+      expect(entersAt(wide, 0, 0)).toEqual({ x: 80, y: 0 });
+      expect(entersAt(tall, 0, 0)).toEqual({ x: 0, y: 300 });
+    });
+
+    // `scroll_container.cpp:74`
+    it('raises that size to its margins', () => {
+      const flat = leaf('Scroll/Child', { customMinimumSize: { x: 80, y: 1 } });
+      const n = scrollContainer({ horizontalScrollMode: 0, drawFocusBorder: true }, [flat]);
+      const { left, right, top, bottom } = n.styleBoxes.focus!.contentMargin;
+      expect(top + bottom).toBeGreaterThan(1);
+      expect(entersAt(n, 0, 0)).toEqual({ x: 80 + left + right, y: top + bottom });
+    });
+  });
+
+  it('never adds a SHOW_NEVER bar', () => {
+    const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 3 }, [child]);
+    expect(minimumAt(n, 10, 110)).toEqual({ x: 80, y: 0 });
+  });
+});
+
+// scroll_container.cpp:57-72
+describe('isScrollContainerSizeDependent', () => {
+  const { DISABLED, AUTO, SHOW_ALWAYS, SHOW_NEVER, RESERVE } = ScrollMode;
+  const readsSize = (horizontalScrollMode?: number, verticalScrollMode?: number) =>
+    isScrollContainerSizeDependent(scrollContainer({ horizontalScrollMode, verticalScrollMode }, []));
+
+  it('holds where one axis is DISABLED and the other is AUTO, stored or by default', () => {
+    expect(readsSize(DISABLED, AUTO)).toBe(true);
+    expect(readsSize(AUTO, DISABLED)).toBe(true);
+    expect(readsSize(DISABLED)).toBe(true);
+    expect(readsSize(undefined, DISABLED)).toBe(true);
+  });
+
+  it('is false where no axis is DISABLED, and where both are', () => {
+    expect(readsSize()).toBe(false);
+    expect(readsSize(AUTO, SHOW_ALWAYS)).toBe(false);
+    expect(readsSize(DISABLED, DISABLED)).toBe(false);
+  });
+
+  it.each([SHOW_ALWAYS, SHOW_NEVER, RESERVE])(
+    'is false beside a bar of mode %i, which no size decides',
+    (mode) => {
+      expect(readsSize(DISABLED, mode)).toBe(false);
+      expect(readsSize(mode, DISABLED)).toBe(false);
+    }
+  );
 });
 
 describe('scrollContainerScrollBars (scroll_container.cpp::_update_scrollbars/_update_scrollbar_position, scroll_bar.cpp)', () => {
@@ -399,6 +507,65 @@ describe('ScrollContainer under RTL', () => {
   });
 });
 
+describe('ScrollContainer scrollbar_h_separation and scrollbar_v_separation', () => {
+  const OWN_RECT: Rect2 = { x: 0, y: 0, w: 300, h: 200 };
+  const SHOW_BOTH = { horizontalScrollMode: 2, verticalScrollMode: 2 };
+  const separated = (h: number, v: number) => ({
+    constants: { scrollbar_h_separation: h, scrollbar_v_separation: v },
+  });
+
+  /** The rect of a child that fills and expands beside both bars. */
+  function filledRect(overrides: Partial<SolveNode>): Rect2 {
+    const child = leaf('Scroll/Child', { sizeFlagsHorizontal: 3, sizeFlagsVertical: 3 });
+    const n = scrollContainer(SHOW_BOTH, [child], overrides);
+    const children = [{ node: child, minSize: { x: 0, y: 0 } }];
+    return layoutRects(n, children, OWN_RECT, ctx()).get('Scroll/Child')!;
+  }
+
+  it.each([
+    [10, 20],
+    [-4, -6],
+  ])(
+    'keeps h %i beside the vertical bar and v %i above the horizontal one (scroll_container.cpp:354,358)',
+    (h, v) => {
+      const size = { w: 300 - THICKNESS - h, h: 200 - THICKNESS - v };
+      expect(filledRect(separated(h, v))).toEqual({ x: 0, y: 0, ...size });
+    }
+  );
+
+  it('moves the child past the bar and its separation under RTL (scroll_container.cpp:357-363)', () => {
+    expect(filledRect({ ...separated(10, 20), rtl: true }).x).toBe(THICKNESS + 10);
+  });
+
+  it('moves neither bar (scroll_container.cpp:284-308)', () => {
+    const bars = (overrides: Partial<SolveNode>) => {
+      const { horizontal, vertical } = scrollContainerScrollBars(
+        scrollContainer(SHOW_BOTH, [], overrides),
+        ctx(),
+        OWN_RECT
+      );
+      return [horizontal.rect, vertical.rect];
+    };
+    expect(bars(separated(10, 20))).toEqual(bars({}));
+  });
+
+  it('adds the separation of a reserved bar to the minimum size (scroll_container.cpp:61,69)', () => {
+    const child = leaf('Scroll/Child', { customMinimumSize: { x: 120, y: 90 } });
+    const wide = scrollContainer(
+      { horizontalScrollMode: 0, verticalScrollMode: 2 },
+      [child],
+      separated(10, 20)
+    );
+    const tall = scrollContainer(
+      { horizontalScrollMode: 2, verticalScrollMode: 0 },
+      [child],
+      separated(10, 20)
+    );
+    expect(scrollContainerMinimumSize(wide, ctx())).toEqual({ x: 120 + THICKNESS + 10, y: 0 });
+    expect(scrollContainerMinimumSize(tall, ctx())).toEqual({ x: 0, y: 90 + THICKNESS + 20 });
+  });
+});
+
 /**
  * `draw_focus_border` reaches a still frame only through `_get_margins`
  * (`:103-130`). The focus panel needs focus (`scroll_container.cpp:474-475`:
@@ -550,11 +717,71 @@ describe('ScrollContainer.scroll_hint_mode (scroll_container.cpp::_update_scroll
     ).not.toBeNull();
   });
 
+  describe('with the icons of a theme', () => {
+    /** Different on both axes, so a swapped axis shows. */
+    const ICON_SIZES = {
+      scroll_hint_vertical: { x: 30, y: 40 },
+      scroll_hint_horizontal: { x: 17, y: 50 },
+    };
+
+    function themedHints(props: Partial<ScrollContainerProperties>, minSize: { x: number; y: number }) {
+      const child = leaf('Scroll/Child', { customMinimumSize: minSize });
+      const n = scrollContainer({ scrollHintMode: 1, ...props }, [child], { textureSlots: ICON_SIZES });
+      return scrollContainerScrollBars(n, ctx(), RECT).hints;
+    }
+
+    it('takes the height of scroll_hint_vertical (scroll_container.cpp:627,636)', () => {
+      const { topLeft, bottomRight } = themedHints({ scrollVertical: 100 }, { x: 100, y: 500 });
+      expect(topLeft?.rect).toEqual({ x: 0, y: 0, w: 600, h: 40 });
+      expect(bottomRight?.rect).toEqual({ x: 0, y: 160, w: 600, h: 40 });
+    });
+
+    it('takes the width of scroll_hint_horizontal (scroll_container.cpp:643,652)', () => {
+      const { topLeft, bottomRight } = themedHints({ scrollHorizontal: 100 }, { x: 900, y: 50 });
+      expect(topLeft?.rect).toEqual({ x: 0, y: 0, w: 17, h: 200 });
+      expect(bottomRight?.rect).toEqual({ x: 283, y: 0, w: 17, h: 200 });
+    });
+  });
+
+  it('scales the default icons with the theme (default_theme.cpp:82-84)', () => {
+    const child = leaf('Scroll/Child', { customMinimumSize: { x: 100, y: 500 } });
+    const n = scrollContainer({ scrollHintMode: 1 }, [child]);
+    const { bottomRight } = scrollContainerScrollBars(n, createSolveContext(nativeTheme(2)), RECT).hints;
+    expect(bottomRight?.rect).toEqual({ x: 0, y: 152, w: 600, h: 48 });
+  });
+
   it('swaps which end SCROLL_HINT_MODE_TOP_AND_LEFT names on the horizontal axis under RTL (scroll_container.cpp:641,651)', () => {
     const child = leaf('Scroll/Child', { customMinimumSize: { x: 900, y: 50 } });
     const n = { ...scrollContainer({ scrollHintMode: 2 }, [child]), rtl: true };
     // TOP_AND_LEFT reads as "bottom and right" on an RTL horizontal axis, so
     // the end the content continues past is hinted rather than the origin.
     expect(scrollContainerScrollBars(n, ctx(), RECT).hints.bottomRight).not.toBeNull();
+  });
+});
+
+// scroll_container.cpp:876-877
+describe('scrollContainerTextureSlots', () => {
+  const { node } = scrollContainer({}, []);
+  const vertical = sizedIcon([30, 40]);
+  const horizontal = sizedIcon([17, 50]);
+
+  it('asks for the size of both hint icons', () => {
+    const themedIcons = { scroll_hint_horizontal: horizontal, scroll_hint_vertical: vertical };
+    expect(scrollContainerTextureSlots(node, themedIcons).map(({ key }) => key)).toEqual([
+      'scroll_hint_vertical',
+      'scroll_hint_horizontal',
+    ]);
+  });
+
+  it('asks for none where the theme sets neither, which leaves the default icons', () => {
+    expect(scrollContainerTextureSlots(node)).toEqual([]);
+    expect(scrollContainerTextureSlots(node, {})).toEqual([]);
+  });
+
+  it('asks for the one that the theme sets, and for no icon of another name', () => {
+    const themedIcons = { scroll_hint_horizontal: horizontal, scroll_hint: vertical };
+    expect(scrollContainerTextureSlots(node, themedIcons).map(({ key }) => key)).toEqual([
+      'scroll_hint_horizontal',
+    ]);
   });
 });

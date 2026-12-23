@@ -566,6 +566,17 @@ describe('settleParticles', () => {
     }
   });
 
+  // Godot 4.6.3: `Array.sort_custom`, which runs `SortArray`, turns 17 or more equal items round.
+  it.each([
+    [16, Array.from({ length: 16 }, (_, index) => index)],
+    [20, Array.from({ length: 20 }, (_, index) => 19 - index)],
+  ])('orders %d particles of one age as SortArray leaves equal items', (amount, order) => {
+    const burst = { amount: String(amount), draw_order: '1', explosiveness: '1', preprocess: '0.5' };
+    const pose = settledPose(input({ props: props(burst) }));
+    expect(new Set(pose.map(({ age }) => age)).size).toBe(1);
+    expect(pose.map(({ index }) => index)).toEqual(order);
+  });
+
   it('keeps index order under draw_order = Index', () => {
     const pose = settledPose(input({ props: props({ amount: '24', draw_order: '0' }) }));
     for (let i = 1; i < pose.length; i++) {

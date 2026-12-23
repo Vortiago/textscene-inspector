@@ -34,7 +34,7 @@ afterEach(() => {
 
 describe('<TscnCanvas renderWorker>', () => {
   it('draws on the page when the worker does not start', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
 
     render(
       <TscnCanvas
@@ -56,7 +56,7 @@ describe('<TscnCanvas renderWorker>', () => {
 
   it('draws on the page when the worker cannot draw, such as with no WebGL2 context', () => {
     transferableCanvases();
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    vi.spyOn(logger, 'error').mockImplementation(() => {});
     const worker = fakeRenderWorker();
     render(<TscnCanvas scene={openRoot()} renderWorker={() => worker} />);
     expect(document.querySelector('canvas[data-render-thread]')).not.toBeNull();
@@ -65,7 +65,17 @@ describe('<TscnCanvas renderWorker>', () => {
 
     expect(screen.queryByTestId('page-canvas')).not.toBeNull();
     expect(worker.isTerminated).toBe(true);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Error creating WebGL context.'));
+  });
+
+  it('logs a worker that fails as an error, which fails a capture of the view the page then draws', () => {
+    transferableCanvases();
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    const worker = fakeRenderWorker();
+    render(<TscnCanvas scene={openRoot()} renderWorker={() => worker} />);
+
+    act(() => worker.emit({ kind: 'event', name: 'failure', payload: 'Uncaught TypeError' }));
+
+    expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Uncaught TypeError'));
   });
 
   it('ends the worker when the view unmounts', () => {

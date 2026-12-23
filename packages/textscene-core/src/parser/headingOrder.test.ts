@@ -1,11 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { headingOrder } from './headingOrder.js';
+import { headingOrder, misplacedMessage } from './headingOrder.js';
 
 function misplacedIn(...types: string[]) {
   const order = headingOrder();
   types.forEach((type, index) => order.read(type, index + 1));
   return order.stop();
 }
+
+describe('misplacedMessage', () => {
+  // Godot 4.6.3 printed each one when it loaded the file.
+  it.each([
+    ['editable', 'unknown tag', "Unknown tag 'editable' in file"],
+    ['resource', 'resource in scene', "Unexpected 'resource' tag in a scene file"],
+    ['node', 'node in resource', "Unexpected 'node' tag in a resource file"],
+    ['sub_resource', 'extra tag', 'Extra tag found when parsing main resource file'],
+  ] as const)('names a [%s] heading refused as %j in the words of Godot', (type, reason, message) => {
+    expect(misplacedMessage({ type, reason })).toBe(message);
+  });
+});
 
 describe('headingOrder', () => {
   it('answers the type of the last heading read', () => {

@@ -33,4 +33,30 @@ describe('createRawNode', () => {
   it('leaves the parent unset for an empty parent=', () => {
     expect(nodeOf({ name: 'Box', type: 'Node3D', parent: '' }).parent).toBeUndefined();
   });
+
+  it('takes the names its node_paths list holds, escapes decoded', () => {
+    expect(
+      nodeOf({ name: 'Box', type: 'Node3D', node_paths: 'PackedStringArray("a", "\\u0062")' }).nodePaths
+    ).toEqual(['a', 'b']);
+  });
+
+  it('takes the names of a bare array, which Godot converts', () => {
+    expect(nodeOf({ name: 'Box', type: 'Node3D', node_paths: '["a"]' }).nodePaths).toEqual(['a']);
+  });
+
+  it('has an empty list for a heading with none', () => {
+    const { nodePaths, hasUnreadableNodePaths } = nodeOf({ name: 'Box', type: 'Node3D' });
+    expect(nodePaths).toEqual([]);
+    expect(hasUnreadableNodePaths).toBeUndefined();
+  });
+
+  it.each(['5', '"a"', 'PackedStringArray(a)', '[&"a"]'])(
+    'has an empty list marked unreadable for node_paths=%s',
+    (node_paths) => {
+      expect(nodeOf({ name: 'Box', type: 'Node3D', node_paths })).toMatchObject({
+        nodePaths: [],
+        hasUnreadableNodePaths: true,
+      });
+    }
+  );
 });

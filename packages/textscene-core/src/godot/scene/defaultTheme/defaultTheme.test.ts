@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import measured from '../defaultTheme.godot.json';
 import type { Rgba } from '../../math/math.js';
-import {
-  defaultConstant,
-  defaultThemeAt,
-  type DefaultStyleBox,
-  type DefaultThemeType,
-  type Sides,
-} from './defaultTheme.js';
+import { defaultThemeAt, type DefaultStyleBox, type DefaultThemeType, type Sides } from './defaultTheme.js';
 import { typeItems } from './typeItems.js';
 import { defaultThemeVariationBase } from './variations.js';
 
@@ -130,23 +124,5 @@ describe('defaultThemeAt', () => {
     expect(() => {
       margin.left = 0;
     }).toThrow(TypeError);
-  });
-});
-
-describe('defaultConstant', () => {
-  it('reads a constant of the table at scale 1', () => {
-    expect(defaultConstant('SpinBox', 'buttons_width')).toBe(16);
-  });
-
-  it('names the type and the constant it misses', () => {
-    expect(() => defaultConstant('SpinBox', 'no_such_constant')).toThrow(
-      'expected SpinBox to hold the constant no_such_constant, found '
-    );
-  });
-
-  it('throws for a type the table leaves out', () => {
-    expect(() => defaultConstant('Icons', 'anything')).toThrow(
-      'expected the default theme to hold the type Icons'
-    );
   });
 });

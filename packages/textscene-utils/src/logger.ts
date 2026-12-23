@@ -9,6 +9,8 @@ export interface LogAdapter {
 }
 
 let adapter: LogAdapter | null = null;
+/** Written only by `withoutWarnings`, while its call runs. */
+let areWarningsDropped = false;
 
 export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
@@ -46,11 +48,22 @@ export function info(message: string, ...args: unknown[]): void {
 }
 
 export function warn(message: string, ...args: unknown[]): void {
-  log('warn', message, args);
+  if (!areWarningsDropped) log('warn', message, args);
 }
 
 export function error(message: string, ...args: unknown[]): void {
   log('error', message, args);
+}
+
+/** @canonical Run a call and drop the warnings it logs */
+export function withoutWarnings<T>(run: () => T): T {
+  const wereDropped = areWarningsDropped;
+  areWarningsDropped = true;
+  try {
+    return run();
+  } finally {
+    areWarningsDropped = wereDropped;
+  }
 }
 
 /**

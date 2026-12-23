@@ -23,7 +23,7 @@ Godot's RD canvas batches the instances of several items in one draw, so each in
 
 ## Consequences
 
-- The lit canvas program reads one fragment sampler less: `canvasFit.test.ts` counts 11 of 16 samplers and 7 of 12 uniform blocks left to a material.
+- The lit canvas program reads one fragment sampler less: `canvasFit.test.ts` counts 11 of 16 samplers and 9 of 12 uniform blocks left to a material.
 - The light count follows the context, so the program key holds it.
 - A lit rect draw binds one more uniform block, which takes one of the 12 a fragment stage may read and uploads only when the item's lights change.
 - On a context whose uniform block holds less than 64 KiB, a render takes 64 lights, as Godot's GLES3 renderer does, against the 256 of Forward+.

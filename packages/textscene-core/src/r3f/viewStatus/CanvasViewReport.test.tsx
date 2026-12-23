@@ -15,6 +15,7 @@ import { r3fStateProbe } from '../testing/R3FStateProbe';
 import { CanvasViewReport } from './CanvasViewReport';
 import { ViewStatusProvider } from './ViewStatusContext';
 import { createViewStatusStore, type ViewStatusStore } from './viewStatus';
+import { noteFramesToConverge } from './awaitedWork';
 import { usePendingWhile } from '../../resources/usePendingWhile';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { useProceduralTexture } from '../../resources/useProceduralTexture';
@@ -360,6 +361,18 @@ describe('the settled signal of an editor view', () => {
     await settle();
 
     expect(status.settled()).not.toBeNull();
+  });
+
+  it('is converging after a frame a pass noted, until a frame none noted', async () => {
+    const { status, gl, frames, settle, drawFrame } = await mountEditor(NO_CAMERA);
+    await settle();
+    frames.onFrame = () => noteFramesToConverge(gl, 1);
+    await drawFrame();
+    expect(status.isConverging()).toBe(true);
+
+    frames.onFrame = undefined;
+    await drawFrame();
+    expect(status.isConverging()).toBe(false);
   });
 
   it('reports a frame once its render has drawn it', async () => {

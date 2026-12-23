@@ -123,6 +123,24 @@ describe('parseControl', () => {
       expect(p.textureRepeat).toBe(1);
     });
 
+    it.each([
+      ['z_index', 'zIndex', '4096', 4096, ['4097', '-4097']],
+      ['texture_filter', 'textureFilter', '6', 6, ['7', '-1']],
+      ['texture_repeat', 'textureRepeat', '3', 3, ['4', '-1']],
+      ['layout_direction', 'layoutDirection', '4', 4, ['5', '-1']],
+      ['grow_horizontal', 'growHorizontal', '2', 2, ['3', '-1']],
+      ['grow_vertical', 'growVertical', '2.9', 2, ['3', '-1']],
+    ] as const)(
+      'keeps the default of %s for a value its setter refuses',
+      (property, field, last, held, refused) => {
+        const read = (properties: Record<string, string>) =>
+          parseControl(heading('Control', { name: 'C' }), properties)[field];
+
+        expect(read({ [property]: last })).toBe(held);
+        expect(refused.map((value) => read({ [property]: value }))).toEqual([read({}), read({})]);
+      }
+    );
+
     it('parses z_as_relative, a CanvasItem property every Control has (scene/main/canvas_item.cpp:1482)', () => {
       expect(parseControl(heading('Control', { name: 'Abs' }), { z_as_relative: 'false' }).zAsRelative).toBe(
         false

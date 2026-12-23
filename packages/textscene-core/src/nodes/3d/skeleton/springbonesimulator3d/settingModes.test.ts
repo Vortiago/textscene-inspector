@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { isJointConfigLeaf, writesRefusedByMode } from './settingModes.js';
+
+const INDIVIDUAL = { 'settings/0/individual_config': 'true' };
+const LISTED = { 'settings/0/enable_all_child_collisions': 'false' };
+
+const refusedKeys = (properties: Record<string, string>, settingCount = 1) => [
+  ...writesRefusedByMode(properties, settingCount).keys(),
+];
+
+describe('writesRefusedByMode', () => {
+  it('refuses a shared value below individual_config, and not above it', () => {
+    const above = { 'settings/0/radius/value': '0.5' };
+    const below = { 'settings/0/drag/value': '0.7' };
+    expect(refusedKeys({ ...above, ...INDIVIDUAL, ...below })).toEqual(['settings/0/drag/value']);
+  });
+
+  it('refuses an excluded collision below the line that turns the flag off, and not above it', () => {
+    const above = { 'settings/0/exclude_collision_count': '1' };
+    const below = { 'settings/0/exclude_collisions/0': 'NodePath("A")' };
+    expect(refusedKeys({ ...above, ...LISTED, ...below })).toEqual(['settings/0/exclude_collisions/0']);
+  });
+
+  it('refuses a joint value above individual_config, and not below it', () => {
+    const above = { 'settings/0/joints/0/radius': '0.5' };
+    const below = { 'settings/0/joints/0/drag': '0.7' };
+    expect(refusedKeys({ ...above, ...INDIVIDUAL, ...below })).toEqual(['settings/0/joints/0/radius']);
+  });
+
+  it('refuses a collision above the line that turns the flag off, and not below it', () => {
+    const above = { 'settings/0/collision_count': '1' };
+    const below = { 'settings/0/collisions/0': 'NodePath("A")' };
+    expect(refusedKeys({ ...above, ...LISTED, ...below })).toEqual(['settings/0/collision_count']);
+  });
+
+  it('names the block, and the setting by its text and its index', () => {
+    const properties = { 'settings/0/individual_config': 'true', 'settings/00/drag/value': '0.7' };
+    expect([...writesRefusedByMode(properties, 1).values()]).toEqual([
+      { block: 'sharedConfig', indexText: '00', index: 0 },
+    ]);
+  });
+
+  it('starts each setting in the modes of the constructor', () => {
+    const properties = {
+      ...INDIVIDUAL,
+      'settings/1/radius/value': '0.5',
+      'settings/1/joints/0/radius': '0.5',
+      'settings/1/collision_count': '1',
+    };
+    expect(refusedKeys(properties, 2)).toEqual(['settings/1/joints/0/radius', 'settings/1/collision_count']);
+  });
+
+  // Godot 4.6.3 reads each of these flags as it stands here.
+  it.each([
+    ['"yes"', true],
+    ['""', false],
+    ['null', false],
+    ['2.5', true],
+    ['Vector3(0, 0, 0)', false],
+    ['[1]', true],
+  ])('casts the flag %s to a boolean, as `_set` does', (flag, isIndividual) => {
+    const properties = { 'settings/0/individual_config': flag, 'settings/0/radius/value': '0.5' };
+    expect(refusedKeys(properties)).toEqual(isIndividual ? ['settings/0/radius/value'] : []);
+  });
+
+  it('keeps the mode where Godot cannot read the flag (error case)', () => {
+    const properties = { 'settings/0/individual_config': 'yes', 'settings/0/radius/value': '0.5' };
+    expect(refusedKeys(properties)).toEqual([]);
+  });
+
+  it('leaves a setting past the count to the report on the count', () => {
+    expect(refusedKeys({ 'settings/1/joints/0/radius': '0.5' })).toEqual([]);
+  });
+});
+
+describe('isJointConfigLeaf', () => {
+  it('takes a leaf that the config mode gates', () => {
+    expect(isJointConfigLeaf('radius')).toBe(true);
+  });
+
+  // spring_bone_simulator_3d.cpp:123
+  it('takes a gated leaf with a tail, which `_set` does not read', () => {
+    expect(isJointConfigLeaf('radius/extra')).toBe(true);
+  });
+
+  it('leaves out the bone of a joint, which no setter reads', () => {
+    expect(isJointConfigLeaf('bone')).toBe(false);
+  });
+});

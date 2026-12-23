@@ -3,7 +3,7 @@ import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { armEmits, pastCountArm, type RuleArms } from '../../../../linter/ruleArms.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
 import { LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
-import { pastCountReport } from '../shared/pastCount.js';
+import { droppedSettingReport } from '../shared/droppedSettings.js';
 
 const arms = {
   chainIndexOutOfRange: pastCountArm(
@@ -22,7 +22,7 @@ const limitAngularVelocityModifier3DChainIndexRule: LintRule = {
     emits: armEmits(arms),
   },
   check: ({ node }) =>
-    pastCountReport(node, LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS, arms.chainIndexOutOfRange),
+    droppedSettingReport(node, LIMIT_ANGULAR_VELOCITY_MODIFIER_3D_CHAINS, arms.chainIndexOutOfRange),
 };
 
 ruleRegistry.register(limitAngularVelocityModifier3DChainIndexRule);

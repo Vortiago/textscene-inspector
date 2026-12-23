@@ -31,7 +31,7 @@ describe('testsNamedIn', () => {
 });
 
 describe('gitFacts', () => {
-  /** A pull request of two commits on a main that holds `old.ts`: a reviewer read the first commit. */
+  /** A pull request of two commits on a main that holds one file: a reviewer read the first commit. */
   function pullRequest() {
     const { git, commit } = gitRepository();
     const base = commit('old.ts', '\n\none\ntwo\n');

@@ -162,13 +162,13 @@ describe('Node2D Linter', () => {
       expectClean(scene(node('Node2D', { scale: 'Vector2(nan, 1)' })));
     });
 
-    it('names the non-finite component as a number when the OTHER one is zero', () => {
+    it('names the literal as written when a component beside the zero is non-finite', () => {
       const diagnostic = expectDiagnostic(scene(node('Node2D', { scale: 'Vector2(inf, 0)' })), {
         ruleName: 'format:scale',
         severity: 'error',
         contains: ['scale', 'non-zero'],
       });
-      expect(diagnostic.message).toContain('Vector2(Infinity, 0)');
+      expect(diagnostic.message).toContain('Vector2(inf, 0)');
     });
 
     it('should detect invalid scale format', () => {

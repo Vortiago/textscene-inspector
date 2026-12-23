@@ -12,7 +12,7 @@ import { solveNode, withThemeItems } from '../../../r3f/controls/native/testing/
 import '../../../parser/TscnParser';
 import '../../../r3f/controls/index';
 import { solvedDialog } from '../acceptdialog/testing/solvedDialog';
-import { internalControlNode } from '../../../r3f/controls/native/internalControls';
+import { builtIconRequests, internalControlNode } from '../../../r3f/controls/native/internalControls';
 import type { NativeTheme } from '../../../r3f/controls/native/nativeTheme';
 import type { ButtonProperties } from '../../2d/ui/button/types';
 import type { LineEditProperties } from '../../2d/ui/lineedit/types';
@@ -264,7 +264,7 @@ describe('FileDialog built Button icon sizes', () => {
     ...fileDialog(CASES.open!),
     themeChain: [themeResource({ icons: { OptionButton: { icon: 'ExtResource("1")' } } })],
     icons: { back_folder: themedIcon },
-    textureSlots: { 'built:OptionButton': FILTER_ICON, back_folder: TOOLBAR_ICON },
+    textureSlots: { 'built:OptionButton:icon': FILTER_ICON, back_folder: TOOLBAR_ICON },
   };
   const bodyControl = (name: string) => {
     const size = wrappedWindowSize(themed, THEME, measureText, EMBEDDER);
@@ -294,10 +294,8 @@ describe('FileDialog built Button classes', () => {
     'requests the theme icon of every Button class the %s body builds without an icon',
     (name) => {
       const dialog = fileDialog(CASES[name]!);
-      const requested = fileDialogTextureSlots(dialog.node, {}, () => ({ icon: themedIcon })).map(
-        ({ key }) => key
-      );
-      const built = withoutOwnIcon(bodyTree(dialog, THEME)).map(({ node }) => `built:${node.type}`);
+      const requested = builtIconRequests('FileDialog', () => ({ icon: themedIcon })).map(({ key }) => key);
+      const built = withoutOwnIcon(bodyTree(dialog, THEME)).map(({ node }) => `built:${node.type}:icon`);
       expect(requested).toEqual(expect.arrayContaining(built));
     }
   );

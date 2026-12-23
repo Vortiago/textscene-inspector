@@ -397,6 +397,11 @@ describe('Control Linter', () => {
       expectError(report, 'array.cpp:260-261');
     });
 
+    it('reads the elements of a wrapper class Godot does not know, which it leaves untyped', () => {
+      const literal = 'Array[Nonexistent]([NodePath("a")])';
+      expect(nodePathArray()('accessibility_controls_nodes', literal, 1)).toBeNull();
+    });
+
     it('errors on a wrapper whose element type does not convert', () => {
       // array.cpp:275-277: "Cannot assign contents of Array[StringName] to Array[NodePath]".
       const report = nodePathArray()('accessibility_controls_nodes', 'Array[StringName]([])', 1);

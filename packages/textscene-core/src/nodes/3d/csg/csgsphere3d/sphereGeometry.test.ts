@@ -46,6 +46,18 @@ describe('buildCsgSphereGeometry', () => {
     }
   });
 
+  it('rounds the unit vertex before the radius scales it, as Godot 4.6.3 meshes a radius of 1.3', () => {
+    const drawn = vertices(build({ radius: Math.fround(1.3), radialSegments: 32, rings: 16 }));
+    const measured = [
+      [-0.6005216836929321, -0.7222412824630737, -0.8987441658973694],
+      [-0.7643190622329712, -0.7222412824630737, -0.7643190622329712],
+      [-0.9015759229660034, -0.9192387461662292, -0.1793345957994461],
+      [-0.6005216836929321, -1.0809104442596436, -0.40125572681427],
+    ];
+
+    for (const vertex of measured) expect(drawn.map((v) => v.toArray())).toContainEqual(vertex);
+  });
+
   it('gives sin to X and cos to Z, so the first segment starts on +Z', () => {
     // Godot's comment: "We give sin to X and cos to Z on purpose. This allows UVs to be
     // CCW on +X so it maps to images well." longitude 0 therefore lands on +Z.

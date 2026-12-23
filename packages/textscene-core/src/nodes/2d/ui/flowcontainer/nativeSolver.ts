@@ -13,19 +13,21 @@
 import { isZeroApprox } from '../../../../godot/math/math';
 import type { ControlProperties } from '../control/types';
 import type { FlowContainerProperties } from './types';
-import type { Rect2 } from '../../../../godot/math/rect2';
+import type { TextureRectProperties } from '../texturerect/types';
+import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   controlSolverRegistry,
   type ContainerLayoutFn,
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, hasFlag, isSortableControl, isSortableInTree } from '../shared/fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
-import { FlowContainerLastWrapAlignment } from '../../../../godot/scene/gui';
+import { FlowContainerLastWrapAlignment, TextureRectExpandMode } from '../../../../godot/scene/gui';
 
 const LAST_WRAP_ALIGNMENT_BEGIN = 1;
 const LAST_WRAP_ALIGNMENT_CENTER = 2;
@@ -192,10 +194,13 @@ const flowContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     });
   }
 
-  // `cached_size` (`flow_container.h:52`, default 0) depends on the node's own size, so the
-  // size-dependent registration below runs a second pass with `tentativeRect`. The first
-  // pass has no size and uses Infinity, which never wraps: Godot's 0 would collapse the rect.
   const tentative = ctx.tentativeRect?.(n);
+  const isBeforeFirstSort = !tentative && ctx.entered !== undefined;
+  // `flow_container.cpp:47`, `flow_container.cpp:262`
+  if (isBeforeFirstSort || !sortable.some(isSortableInTree)) {
+    return vertical ? { x: 0, y: mainAxisMax } : { x: mainAxisMax, y: 0 };
+  }
+  // A minimum size that is asked for alone, with no solve, has no width to wrap at.
   const currentContainerSize = tentative
     ? Math.trunc(vertical ? tentative.h : tentative.w)
     : Number.POSITIVE_INFINITY;
@@ -264,13 +269,23 @@ function alignmentOffset(
   }
 }
 
-/**
- * `FlowContainer::_resort` (`flow_container.cpp:45-265`): the wrap pass, then a
- * second pass that places each child: line alignment, cross-axis fill, `EXPAND`
- * share, `reverse_fill` and `fit_child_in_rect`. `contentRect` is the real rect on
- * both solve passes, so no size needs a stand-in.
- */
-const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
+// `flow_container.cpp:212`
+const FITTED_EXPAND_MODES: ReadonlySet<number | undefined> = new Set([
+  TextureRectExpandMode.EXPAND_FIT_WIDTH,
+  TextureRectExpandMode.EXPAND_FIT_WIDTH_PROPORTIONAL,
+  TextureRectExpandMode.EXPAND_FIT_HEIGHT,
+  TextureRectExpandMode.EXPAND_FIT_HEIGHT_PROPORTIONAL,
+]);
+
+function isFittedTextureRect({ node }: SolveNode): boolean {
+  return (
+    node.type === 'TextureRect' &&
+    FITTED_EXPAND_MODES.has((node.properties as TextureRectProperties).expandMode)
+  );
+}
+
+// `flow_container.cpp:45`
+const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
   const vertical = orientationOf(n);
   const hSep = requiredThemeItem(n.constants, 'h_separation');
   const vSep = requiredThemeItem(n.constants, 'v_separation');
@@ -279,7 +294,7 @@ const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
   const reverseFill = props(n).reverseFill === true;
   const rtl = n.rtl;
 
-  const sortable = children.filter(({ node }) => isSortableControl(node));
+  const sortable = children.filter(({ node }) => isSortableInTree(node));
   const out = new Map<string, Rect2>();
   if (sortable.length === 0) return out;
 
@@ -319,10 +334,12 @@ const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
     let childW = msc.x;
     let childH = msc.y;
 
-    // Not ported: the TextureRect "Fit" case (flow_container.cpp:207-222) reads the child's rect
-    // from a previous frame. Godot calls it a "Temporary fix for editor crash" (flow_container.cpp:207-
-    // 222).
-    if (vertical) {
+    // `flow_container.cpp:219`
+    if (lines.length > 1 && isFittedTextureRect(child)) {
+      const { w, h } = measuredRect(child, ctx) ?? ZERO_RECT;
+      childW = Math.trunc(w);
+      childH = Math.trunc(h);
+    } else if (vertical) {
       const hFlags = hFlagsOf(child);
       if (
         hasFlag(hFlags, SizeFlags.FILL) ||

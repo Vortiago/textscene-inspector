@@ -9,7 +9,8 @@ import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter
 import { nodesOfType } from '../../../linter/linterUtils.js';
 import { viewportScopeCounter, viewportScopeOf } from '../../../linter/viewportScope.js';
 import { ruleInt } from '../../../godot/variant/intSlots.js';
-import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { realSlotValue } from '../../../godot/variant/floatWidth.js';
 import type { RawNode } from '../../../parser/types.js';
 
 const arms = {
@@ -59,7 +60,7 @@ const countEnabledCamerasInScope = viewportScopeCounter((roots) =>
 function smoothingIsFrozen(rawProps: Record<string, string>, enabledKey: string, speedKey: string): boolean {
   const raw = rawProps[speedKey];
   if (boolSlotValue(rawProps[enabledKey]) !== true || raw === undefined) return false;
-  return scalarSlotValue(raw) === 0;
+  return realSlotValue(raw) === 0;
 }
 
 function checkCamera2D(context: RuleContext): Diagnostic[] {

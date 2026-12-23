@@ -6,7 +6,7 @@
  */
 
 import { splitTopLevel } from '../string/string.js';
-import { packedArrayBody, packedElementType } from './variantParser.js';
+import { arrayElementType, packedArrayBody, packedElementType } from './variantParser.js';
 
 const WS = '\\s*';
 
@@ -21,9 +21,10 @@ export function dictPackedField(key: string, packedTypeName: string): (text: str
   // Sticky, so each tests one key's value alone. A read sets `lastIndex` first and never yields.
   const packedOpener = new RegExp(`${packedTypeName}${WS}\\(`, 'y');
   const bracketed = new RegExp(
-    `Array${WS}\\[${WS}${element}${WS}\\]${WS}\\(${WS}\\[[^[\\]]*\\]${WS}\\)|\\[[^[\\]]*\\]`,
+    `Array${WS}\\[[^[\\]]+\\]${WS}\\(${WS}\\[[^[\\]]*\\]${WS}\\)|\\[[^[\\]]*\\]`,
     'y'
   );
+  const holdsElements = (value: string) => [null, element].includes(arrayElementType(value));
   return (text) => {
     // A packed body runs to the first `)`, so a call that opens past the last `)` never closes. A
     // `[^)]*` search would rescan to the end from each such call, in quadratic time.
@@ -38,8 +39,8 @@ export function dictPackedField(key: string, packedTypeName: string): (text: str
         continue;
       }
       bracketed.lastIndex = valueStart;
-      const value = bracketed.exec(text);
-      if (value !== null) return value[0];
+      const value = bracketed.exec(text)?.[0];
+      if (value !== undefined && holdsElements(value)) return value;
     }
     return null;
   };

@@ -767,6 +767,27 @@ initial_velocity_max = 1.0
         expect([png.width, png.height]).toEqual([800, 300]);
       });
 
+      it('reads the feature overrides and the override.cfg that a game loads', async () => {
+        const { png } = await renderProject({
+          'project.godot': `_custom_features="demo"\n${display(['window/size/viewport_width.demo=400'])}`,
+          'override.cfg': display(['window/size/viewport_height=300']),
+          'main.tscn': main,
+        });
+        expect([png.width, png.height]).toEqual([400, 300]);
+      });
+
+      it('is the asked size outside the game, over the overrides of the project', async () => {
+        const { png } = await renderProject(
+          {
+            'project.godot': display(['window/size/viewport_width.pc=640']),
+            'override.cfg': display(['window/size/viewport_height=200']),
+            'main.tscn': main,
+          },
+          { mode: '3d', width: 400, height: 300 }
+        );
+        expect([png.width, png.height]).toEqual([400, 300]);
+      });
+
       it('fills the window outside the kept aspect with black bars', async () => {
         const { png, at } = await renderProject({
           'project.godot': display([

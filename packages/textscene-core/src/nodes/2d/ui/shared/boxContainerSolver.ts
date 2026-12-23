@@ -16,7 +16,7 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { ContainerLayoutFn, MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { ControlProperties } from '../control/types';
 import type { BoxContainerProperties } from './boxContainer';
-import { isSortableControl } from './fitChildInRect';
+import { isSortableControl, isSortableInTree } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO } from '../../../../godot/scene/control';
 
@@ -72,17 +72,12 @@ function toChildInput(node: SolveNode, minSize: Vector2): BoxChildInput {
   };
 }
 
-/**
- * Builds the `ContainerLayoutFn` for a box axis. BoxContainer has no chrome, so only the content
- * rect's width and height are read: its `x`/`y` place this node in its parent, and every rect is
- * local. An invisible child (`isSortableControl`, `_resort`'s first filter) claims no slot,
- * separation or stretch share, and `controlRectSolver.ts` floors it to an unpainted zero rect.
- */
+/** Each child rect is local, so the `x` and `y` of the content rect go unread. */
 export function makeBoxContainerLayout(vertical: boolean): ContainerLayoutFn {
   return (n, children, contentRect) => {
     const separation = separationOf(n);
     const alignment = alignmentOf(n);
-    const sortable = children.filter(({ node }) => isSortableControl(node));
+    const sortable = children.filter(({ node }) => isSortableInTree(node));
     const inputs = sortable.map(({ node, minSize }) => toChildInput(node, minSize));
 
     const rects = resortBoxContainer(
@@ -100,10 +95,11 @@ export function makeBoxContainerLayout(vertical: boolean): ContainerLayoutFn {
   };
 }
 
-/** Builds the `MinimumSizeFn` for a box axis: this container's own contribution to `Control::get_combined_minimum_size` when it is itself a child. The same sortable-child filter as the layout (`BoxContainer::get_minimum_size` skips invisible children too). */
+/** A box hidden in the tree sorts no child but still counts each one here. */
 export function makeBoxContainerMinimumSize(vertical: boolean): MinimumSizeFn {
   return (n, ctx) => {
     const separation = separationOf(n);
+    // `box_container.cpp:246`
     const childMinSizes = n.children.filter(isSortableControl).map((child) => ctx.combinedMinimumSize(child));
     return boxContainerMinimumSize(vertical, separation, childMinSizes);
   };

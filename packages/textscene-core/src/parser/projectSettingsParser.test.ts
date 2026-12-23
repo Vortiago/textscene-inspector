@@ -4,7 +4,10 @@
  * (`ThemeDB::initialize_theme()` in `scene/theme/theme_db.cpp`), clamped to 0.5-8 by
  * `make_default_theme` (`scene/theme/default_theme.cpp:1369`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
+import { PROJECT_FILE_PATH } from '../godot/project/project';
+import { warningsOf } from '../r3f/testing/logWarnings';
 import { PositionalShadowAtlas } from '../godot/rendering/lights/positionalShadowAtlas';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window';
 import {
@@ -18,6 +21,9 @@ import {
   declaredAutoloads,
   enabledEditorPlugins,
   parseProjectSettings,
+  parseSettingsFile,
+  settingsOfWrites,
+  warnOfRefusedSettings,
   type ProjectSettings,
   projectExtensionListPath,
   projectLayoutDirectionEnv,
@@ -99,6 +105,15 @@ describe('parseProjectSettings', () => {
     expect(settings?.['application/run/main_scene']).toBe('res://gui_in_3d.tscn');
   });
 
+  it.each([
+    ['[my-plugin]', 'my-plugin/x'],
+    ['[ spaced name ]', 'spaced name/x'],
+    ['[a\\]b] ; note', 'a\\]b/x'],
+    ['[]', 'before/x'],
+  ])('reads the section %s to its closing bracket, as Godot does', (heading, name) => {
+    expect(parseProjectSettings(`[before]\n${heading}\nx=5\n`)).toEqual({ [name]: '5' });
+  });
+
   it('keeps a key above the first heading under its bare name', () => {
     expect(parseProjectSettings(GUI_IN_3D)?.['config_version']).toBe('5');
   });
@@ -107,6 +122,11 @@ describe('parseProjectSettings', () => {
     const settings = parseProjectSettings(GUI_IN_3D);
     expect(settings?.['rendering/renderer/rendering_method']).toBe('gl_compatibility');
     expect(settings?.['rendering/renderer/rendering_method.mobile']).toBe('gl_compatibility');
+  });
+
+  it('drops a setting a later null erases, and keeps the string "null"', () => {
+    const settings = parseProjectSettings('[test]\na=1\na=null\nb="null"\n');
+    expect(settings).toEqual({ 'test/b': 'null' });
   });
 
   it('unquotes strings and leaves every other value form verbatim', () => {
@@ -130,22 +150,51 @@ describe('parseProjectSettings', () => {
     expect(settings?.['input/ui_default']).toBe('ui_accept');
   });
 
-  it('keeps a value whose trailing quote is escaped as written, since it never closes', () => {
-    const settings = parseProjectSettings('[application]\n\nconfig/name="unclosed\\"\n');
-    expect(settings?.['application/config/name']).toBe('"unclosed\\"');
+  it('reads a string that wraps over lines whole, whatever each line looks like', () => {
+    const settings = parseProjectSettings(
+      '[application]\nconfig/description="A demo.\n\n[Press F1 for help]\nEnjoy."\nrun/main_scene="res://main.tscn"\n'
+    );
+    expect(settings).toEqual({
+      'application/config/description': 'A demo.\n\n[Press F1 for help]\nEnjoy.',
+      'application/run/main_scene': 'res://main.tscn',
+    });
   });
 
-  it('keeps only the first line of a wrapped quoted value, and does not crash on it', () => {
-    // Godot wraps `config/description` without escaping the newline. The
-    // continuation has no `=`, so it is skipped: no setting this previewer reads is
-    // multi-line.
-    const settings = parseProjectSettings(GUI_IN_3D);
-    expect(settings?.['application/config/description']).toBe(
-      '"A demo showing a GUI instanced within a 3D scene using viewports,'
-    );
-    expect(Object.keys(settings ?? {})).not.toContain(
-      'as well as forwarding mouse and keyboard input to the GUI."'
-    );
+  // Godot 4.6.3 printed each value through `get_setting_with_override`.
+  it.each([
+    ['an escaped quote', 'a="say \\"\n[x]\nb=1\n\\" end"', 'say "\n[x]\nb=1\n" end'],
+    ['a StringName', 'a=&"one\n[x]\ntwo"', 'one\n[x]\ntwo'],
+    ['a constructor', 'a=NodePath("x\n[y]\n")', 'NodePath("x\n[y]\n")'],
+    ['a comment sign', 'a="x ; y\n; [z]\nb=5"', 'x ; y\n; [z]\nb=5'],
+    ['an open bracket', 'a="x { [ ("', 'x { [ ('],
+    ['an array', 'a=["]\n[q]\n"]', '["]\n[q]\n"]'],
+    ['an indented line', 'a=["x\n  y ; z", ; note ]\n 2]', '["x\n  y ; z", \n 2]'],
+  ])('reads a string to its end: %s', (_case, assignment, a) => {
+    expect(parseProjectSettings(`[t]\n${assignment}\nc=2\n`)).toEqual({ 't/a': a, 't/c': '2' });
+  });
+
+  it.each([
+    ['two settings and a heading on one line', '[t] a=1 b=2 [u] c=3', { 't/a': '1', 't/b': '2', 'u/c': '3' }],
+    ['a key, its = and its value on lines of their own', '[t]\na\n=\n5', { 't/a': '5' }],
+    ['a heading over two lines', '[a\nb]\nc=2', { 'a\nb/c': '2' }],
+    ['a value with no key', '[t]\na=1\n=5\nb=2', { 't/a': '1', 't/b': '2' }],
+    ['a heading after a word with no =', '[t]\njunk\n[u]\nb=2', { 't/junk[u]b': '2' }],
+  ])('reads %s as Godot does', (_case, content, settings) => {
+    expect(parseProjectSettings(content)).toEqual(settings);
+  });
+
+  it.each([
+    ['a value Godot refuses', 'b=foo', "line 3: Unexpected identifier 'foo'"],
+    ['a string that never closes', 'b="foo\\"', "line 5: Expected value, got 'ERROR'"],
+    ['a quoted key that never closes', '"b=1', 'line 5: Unterminated string'],
+    ['a heading that never closes', '[u', 'line 3: Unexpected EOF while parsing simple tag'],
+  ])('keeps the settings before %s, none after it, and warns', (_case, refused, warning) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    expect(parseProjectSettings(`[t]\na=1\n${refused}\nc=2\n`)).toEqual({ 't/a': '1' });
+    expect(warn.mock.calls).toEqual([
+      [`[ProjectSettings] Godot stops reading res://project.godot at ${warning}`],
+    ]);
+    warn.mockRestore();
   });
 
   it('reads a value whose brackets stay open at the end of a line on to the line that closes them', () => {
@@ -193,11 +242,84 @@ describe('parseProjectSettings', () => {
     expect(settings).toEqual({ 'gui/foo': '1' });
   });
 
+  it('reads a value without the comment after it', () => {
+    const settings = parseProjectSettings('[a]\nb=500 ; the booth\nc="x;y";z\nd=[ ; ]\n1]\ne=2');
+    expect(settings).toEqual({ 'a/b': '500', 'a/c': 'x;y', 'a/d': '[ \n1]', 'a/e': '2' });
+  });
+
   it('returns null for text that carries no setting at all', () => {
     expect(parseProjectSettings('')).toBeNull();
     expect(parseProjectSettings('not an ini file at all')).toBeNull();
     // Headings alone are not settings.
     expect(parseProjectSettings('[gui]\n[rendering]\n')).toBeNull();
+  });
+});
+
+describe('parseSettingsFile', () => {
+  it('keeps each write in file order, an erasure and a second write of a name included', () => {
+    expect(parseSettingsFile('v=5\n[t]\na=1\na=null\na="x"\n')).toEqual({
+      writes: [
+        ['v', '5', '5'],
+        ['t/a', '1', '1'],
+        ['t/a', null, 'null'],
+        ['t/a', 'x', '"x"'],
+      ],
+    });
+  });
+
+  it('gives the writes before the text Godot refuses, and where that is', () => {
+    expect(parseSettingsFile('[t]\na=1\nb=]\nc=2\n')).toEqual({
+      writes: [['t/a', '1', '1']],
+      refusal: expect.stringMatching(/^line 3: /),
+    });
+  });
+
+  it('writes nothing for an empty file', () => {
+    expect(parseSettingsFile('')).toEqual({ writes: [] });
+  });
+});
+
+describe('settingsOfWrites', () => {
+  it('is null for no writes, as for a project with no settings', () => {
+    expect(settingsOfWrites([])).toBeNull();
+  });
+
+  it('holds the last value of a name written twice', () => {
+    expect(
+      settingsOfWrites([
+        ['t/a', '1'],
+        ['t/b', '2'],
+        ['t/a', '3'],
+      ])
+    ).toEqual({ 't/a': '3', 't/b': '2' });
+  });
+
+  it('is empty, not null, where the last write erases the one setting', () => {
+    expect(
+      settingsOfWrites([
+        ['t/a', '1'],
+        ['t/a', null],
+      ])
+    ).toEqual({});
+  });
+});
+
+describe('warnOfRefusedSettings', () => {
+  it('names the file and where Godot stops', () => {
+    expect(warningsOf(() => warnOfRefusedSettings('res://override.cfg', 'line 2: x'))).toEqual([
+      '[ProjectSettings] Godot stops reading res://override.cfg at line 2: x',
+    ]);
+  });
+
+  it('warns of a file whose version is refused, and not a line of it (error case)', () => {
+    expect(warningsOf(() => warnOfRefusedSettings(PROJECT_FILE_PATH, 'config_version 6'))).toEqual([
+      '[ProjectSettings] Godot stops reading res://project.godot at config_version 6',
+    ]);
+  });
+
+  it('prints nothing while a caller drops the warnings of a parse (edge case)', () => {
+    const warn = () => warnOfRefusedSettings('res://override.cfg', 'line 2: x');
+    expect(warningsOf(() => logger.withoutWarnings(warn))).toEqual([]);
   });
 });
 
@@ -554,11 +676,13 @@ describe('projectMsaaModes', () => {
     });
   });
 
-  it('ignores a feature-tagged override, which the desktop editor does not take', () => {
-    expect(projectMsaaModes({ 'rendering/anti_aliasing/quality/msaa_3d.web': '2' })).toEqual({
-      msaa2D: 0,
-      msaa3D: 0,
-    });
+  it('reads an override for a desktop feature, and none for the web', () => {
+    expect(
+      projectMsaaModes({
+        'rendering/anti_aliasing/quality/msaa_2d.web': '2',
+        'rendering/anti_aliasing/quality/msaa_3d.pc': '2',
+      })
+    ).toEqual({ msaa2D: 0, msaa3D: 2 });
   });
 });
 
@@ -610,8 +734,20 @@ describe('projectViewportSize', () => {
     expect(projectViewportSize({ 'display/window/size/viewport_width': '800.6' }).width).toBe(800);
   });
 
-  it('refuses a spelling Godot’s tokenizer does not read', () => {
-    expect(projectViewportSize({ 'display/window/size/viewport_width': '0o1000' }).width).toBe(1152);
+  // Godot 4.6.3 printed each as the `content_scale_size` of the root window.
+  it.each([
+    ['the low 32 bits of a larger integer', '4294967616', 320],
+    ['a BOOL', 'true', 1],
+    ['the digits of a hexadecimal string', '"0x140"', 140],
+    ['the digits of a string with a unit', '"320 px"', 320],
+  ])('reads %s, as an INT slot converts it', (_case, written, width) => {
+    const settings = parseProjectSettings(`[display]\nwindow/size/viewport_width=${written}\n`);
+    expect(projectViewportSize(settings).width).toBe(width);
+  });
+
+  it.each(['0x140', '1e10', 'inf'])('takes the default for %s, which gives no size above 0', (written) => {
+    const settings = parseProjectSettings(`[display]\nwindow/size/viewport_width=${written}\n`);
+    expect(projectViewportSize(settings).width).toBe(1152);
   });
 
   it('reads the keys as `parseProjectSettings` names them, section prefix and all', () => {
@@ -742,6 +878,13 @@ describe('declaredAutoloads', () => {
       '[autoload]\n\nGlobals="*res://globals.gd"\nImporter="res://importer.tscn"\n'
     );
     expect(declaredAutoloads(settings)).toEqual(['Globals', 'Importer']);
+  });
+
+  it('names each override of an entry as an entry of its own, as Godot adds one node for each', () => {
+    const settings = parseProjectSettings(
+      '[autoload]\nGame="*res://a.gd"\nGame.pc="*res://b.gd"\nOnly.pc="*res://c.gd"\nWebby.web="*res://d.gd"\n'
+    );
+    expect(declaredAutoloads(settings)).toEqual(['Game', 'Game.pc', 'Only.pc', 'Webby.web']);
   });
 
   it('is empty for a project without an [autoload] section, and for none at all', () => {
@@ -996,11 +1139,15 @@ describe('projectRenderingMethod', () => {
     expect(methods).toEqual(['vulkan', '', 'Forward_Plus']);
   });
 
-  it('reads no feature override, as a mobile one never applies on a desktop', () => {
+  it.each([
+    ['keeps the plain method beside a mobile override', '.mobile="mobile"', 'forward_plus'],
+    ['keeps the plain method beside a web override', '.web="gl_compatibility"', 'forward_plus'],
+    ['takes a desktop override', '.pc="mobile"', 'mobile'],
+  ])('%s', (_case, override, method) => {
     const settings = parseProjectSettings(
-      '[rendering]\n\nrenderer/rendering_method="forward_plus"\nrenderer/rendering_method.mobile="gl_compatibility"\n'
+      `[rendering]\n\nrenderer/rendering_method="forward_plus"\nrenderer/rendering_method${override}\n`
     );
-    expect(projectRenderingMethod(settings)).toBe('forward_plus');
+    expect(projectRenderingMethod(settings)).toBe(method);
   });
 });
 

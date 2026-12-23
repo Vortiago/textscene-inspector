@@ -14,12 +14,14 @@ import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
 import {
   clipTimeOf,
-  isOnReturnPass,
+  notePlayhead,
   seekAction,
   standAt,
   startAction,
+  startBackwardPass,
   startForwardPass,
   switchLoopForward,
+  type DrawnPlayhead,
 } from './actionHelpers';
 
 export interface PlaybackLoopParams {
@@ -62,7 +64,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
-  const drawnRef = useRef({ time: 0, isOnReturnPass: false });
+  const drawnRef = useRef<DrawnPlayhead>({ time: 0, isOnReturnPass: false });
 
   /** Written only by the frame below: what the callbacks it hands to the mixer read. */
   const frameRef = useRef<{
@@ -104,8 +106,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const timeScale = isBackward(speedScale) ? -1 : 1;
     const mixer = mixerRef.current;
     if (!mixer) return;
-    // A rebuilt mixer, such as one that bound a late target, holds fresh actions at time 0 with
-    // nothing configured, so it resumes from the transport as a clip switch would.
+    // A rebuilt mixer, such as one that bound a late target, holds fresh actions that nothing configured.
     const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
     prevMixerRef.current = mixer;
     const action = selectedClip ? (actionsRef.current.get(selectedClip) ?? null) : null;
@@ -132,7 +133,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     prevReconfigureKeyRef.current = params.reconfigureKey;
 
     const isPlayheadSet = (params.seeks ?? 0) !== prevSeeksRef.current;
-    prevSeeksRef.current = params.seeks ?? 0;
+    // A stopped player draws no seek, so the play that follows starts from it.
+    if (playState !== 'stopped') prevSeeksRef.current = params.seeks ?? 0;
     // Restore the drawn time and pass before a pause holds the discrete key or a resume starts forward.
     const carryDrawn = mixerRebuilt && !clipChanged && !isPlayheadSet && prevStateRef.current !== 'stopped';
     if (action && carryDrawn) {
@@ -142,10 +144,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: playState,
-      // NaN differs from every time, so a paused rebuild samples its new action once.
-      prevTime: mixerRebuilt ? Number.NaN : prevTimeRef.current,
-      transportTime,
-      liveTime: action ? clipTimeOf(action) : null,
+      needsSample: mixerRebuilt || transportTime !== prevTimeRef.current,
       clipChanged,
       isPlayheadSet,
     });
@@ -165,9 +164,11 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           startAction(action, { timeScale });
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
+        // A forward pass that starts over leaves the action running, so `startAction` never sees its reset.
+        if (action) startBackwardPass(action);
         updateMixer(delta * Math.abs(speedScale), isPlayheadSet || clipChanged);
         if (action) {
-          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          notePlayhead(action, drawnRef.current);
           params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
         }
         break;
@@ -178,7 +179,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           const seekTime = carryDrawn && step.flushTime ? clipTimeOf(action) : transportTime;
           seekAction(action, seekTime, { timeScale });
           updateMixer(0, true);
-          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          notePlayhead(action, drawnRef.current);
         }
         break;
       }

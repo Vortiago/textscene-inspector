@@ -8,7 +8,7 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
-import { pastCountDiagnostic } from '../../../linter/reportedIndices.js';
+import { droppedByHelper, droppedWriteReport } from '../../../linter/droppedWrites.js';
 import { FILE_DIALOG_OPTIONS } from '../../../godot/classdb/propertyListFamilies.js';
 import { pastCountArm, armEmits, type RuleArms } from '../../../linter/ruleArms.js';
 
@@ -23,12 +23,7 @@ function checkFileDialog({ node }: RuleContext): Diagnostic[] {
   // An absent `option_count` is Godot's default 0, the empty `Vector<Option> options` the class
   // constructs with. A key with no leaf, such as `option_3/`, names no option. A negative index is
   // the dispatcher's branch in linterParser.ts, so one refusal is not reported twice.
-  return pastCountDiagnostic(
-    node,
-    FILE_DIALOG_OPTIONS,
-    arms.optionIndexOutOfRange,
-    (indices, count) => `FileDialog option index(es) ${indices} fall outside option_count (${count}).`
-  );
+  return droppedWriteReport(node, droppedByHelper(FILE_DIALOG_OPTIONS, 'option'), arms.optionIndexOutOfRange);
 }
 
 const fileDialogValidationRule: LintRule = {

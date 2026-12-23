@@ -4,7 +4,7 @@
  * (`pnpm ref:godot --mode 2d`) for the same TileSet, in Godot's y-down pixels.
  */
 import { describe, it, expect, vi } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { onlySlot, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { resolvePathFromObject } from '../../../../r3f/hooks/resolvePathFromObject';
 import {
@@ -97,6 +97,25 @@ describe('TileMapLayer scene tiles', () => {
   it('tints a Control root by the modulate of the layer it sits in', async () => {
     const renderer = await render([cell(0, 1, 2)], 'modulate = Color(1, 1, 1, 0.5)');
     expect((onlyMesh(renderer).material as THREE.MeshBasicMaterial).opacity).toBeCloseTo(0.5, 6);
+  });
+
+  // tile_map_layer.cpp:1651, renderer_canvas_cull.cpp:319-323
+  it.each([
+    ['takes', 'with', 21, { blending: THREE.CustomBlending, blendDst: THREE.OneFactor }],
+    ['does not take', 'without', 4, { blending: THREE.NormalBlending }],
+  ])('%s the ADD material of the layer for a root %s use_parent_material', async (_, __, tile, blend) => {
+    const scene = `[gd_scene format=3]
+
+${SCENE_TILESET_RESOURCES}
+[sub_resource type="CanvasItemMaterial" id="add"]
+blend_mode = 1
+
+[node name="Layer" type="TileMapLayer"]
+material = SubResource("add")
+tile_set = SubResource("tileset")
+`;
+    const { renderer } = await renderSceneTiles(scene, { prepare: withCells([cell(0, 0, tile)]) });
+    expect(onlyMesh(renderer).material).toMatchObject(blend);
   });
 
   it('draws no instance for a scene whose loaded root is a plain Node', async () => {
@@ -276,7 +295,7 @@ polygon = PackedVector2Array(0, 0, 10, 0, 10, 10, 0, 10)
     const stacked = Array.from({ length: 400 }, (_, i) => cell(i % 40, Math.floor(i / 40), 10));
     const widths = boxesInPaintOrder(await render(stacked)).map(([, , width]) => width);
     expect(widths.filter((width, i) => width !== [30, 20, 10][i % 3])).toEqual([]);
-  }, 30_000);
+  });
 
   it('draws a Control root of a y-sorted layer at the cell', async () => {
     const renderer = await render([cell(0, 1, 2)], 'y_sort_enabled = true\n');

@@ -10,9 +10,8 @@ import type {
   Sides,
 } from '../../../godot/scene/defaultTheme/defaultTheme';
 import type { Rgba } from '../../../godot/math/math';
-import { neutralStyleBox } from '../../../resources/styles/stylebox/decode';
 import { perObject } from '@textscene/utils/perObject';
-import { styleBoxLineBox } from './parseStyleBox';
+import { styleBoxEmptyBox, styleBoxLineBox } from './parseStyleBox';
 import { flatStyleBox, freezeStyleBox, ZERO_SIDES, type StyleBoxFlatData } from './styleBoxFlat';
 import { lineStyleMargin } from '../../../resources/styles/stylebox/line';
 
@@ -32,7 +31,7 @@ function effectiveMargin(margin: Sides, styleMargin: Sides): Sides {
 /** One drawn box for each table box, so a box two types share stays one object. */
 const drawnBox = perObject((box: DefaultStyleBox): StyleBoxFlatData => {
   if (box.kind === 'empty')
-    return freezeStyleBox(neutralStyleBox(effectiveMargin(box.contentMargin, ZERO_SIDES)));
+    return freezeStyleBox(styleBoxEmptyBox(effectiveMargin(box.contentMargin, ZERO_SIDES)));
   if (box.kind === 'line') {
     const { color, thickness, vertical, growBegin, growEnd } = box;
     const margin = effectiveMargin(box.contentMargin, lineStyleMargin(vertical, thickness));

@@ -3,7 +3,12 @@ import { EMPTY_VIEW_STATUS, type ViewSettled, type ViewStatus } from '../viewSta
 import type { WorkerStatusReport } from './remoteViewStatus.js';
 import { drawnStatusReport } from './drawnStatusReport.js';
 
-const reportOf = (status: ViewStatus): WorkerStatusReport => ({ view: 1, commands: 0, status });
+const reportOf = (status: ViewStatus): WorkerStatusReport => ({
+  view: 1,
+  commands: 0,
+  status,
+  isConverging: false,
+});
 const UNSETTLED = reportOf(EMPTY_VIEW_STATUS);
 const SETTLED = reportOf({ ...EMPTY_VIEW_STATUS, loading: null, settled: {} as ViewSettled });
 
@@ -117,6 +122,23 @@ describe('drawnStatusReport', () => {
     runTasks();
 
     expect(sent.at(-1)).toEqual(later);
+    expect(fences()).toBe(2);
+  });
+
+  it('fences the frame a view converged on, though no command came after the frame before it', () => {
+    const { sent, report, runTasks, finishGpu, fences } = harness();
+    const converging = { ...SETTLED, isConverging: true };
+
+    report(converging);
+    runTasks();
+    report(SETTLED);
+    finishGpu();
+    runTasks();
+    expect(sent).toEqual([converging]);
+
+    runTasks();
+    runTasks();
+    expect(sent).toEqual([converging, SETTLED]);
     expect(fences()).toBe(2);
   });
 

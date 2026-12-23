@@ -35,6 +35,13 @@ describe('recordOptions', () => {
     expect(() => recordOptions(['a.tscn', '--uploads', '--out', ''])).toThrow();
   });
 
+  it('draws on the page thread for an upload recording on request', () => {
+    const args = ['a.tscn', '--uploads', '--render-thread'];
+    expect(recordOptions([...args, 'page']).renderThread).toBe('page');
+    expect(recordOptions(['a.tscn', '--uploads'])).not.toHaveProperty('renderThread');
+    expect(() => recordOptions([...args, 'worker'])).toThrow(/page/);
+  });
+
   it('samples CPU stacks only when requested for an upload recording', () => {
     expect(recordOptions(['a.tscn', '--uploads', '--cpu'])).toMatchObject({ uploads: true, cpu: true });
     expect(recordOptions(['a.tscn', '--uploads']).cpu).toBeUndefined();

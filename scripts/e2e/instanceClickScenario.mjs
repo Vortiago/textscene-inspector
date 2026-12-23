@@ -1,5 +1,5 @@
 import { PNG } from 'pngjs';
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import {
   awaitInputShown,
   checkNodePaths,
@@ -73,7 +73,7 @@ export async function runInstanceClickScenario(browser, baseUrl) {
     fixture: INSTANCE_CLICK_FIXTURE,
     label: 'instance click',
   });
-  await settleCanvas(page, canvas);
+  await settledFrame(page, canvas);
   await expandAllTreeRows(page);
   const rows = await readOutlinerPaths(page);
   const centres = redBoxCentres(await shootStill(page, canvas));

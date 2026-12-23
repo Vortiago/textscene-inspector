@@ -14,7 +14,15 @@ on whichever axis overflows. `scroll_hint_mode` adds the theme's edge fade over 
 side the content continues past. `draw_focus_border` insets the content and both
 scrollbars by the focus style's margins. A right-to-left `layout_direction` moves
 the vertical scrollbar to the left edge and shifts the content past the strip it
-reserves.
+reserves. `scrollbar_h_separation` and `scrollbar_v_separation` widen the strip that each scrollbar
+reserves, and move no scrollbar.
+
+The icon `scroll_hint_vertical` gives the fade at the top and at the bottom, and its height. The icon
+`scroll_hint_horizontal` gives the fade at the left and at the right, and its width. Without an icon from a
+theme, each fade is the default gradient. The bottom and the right fade mirror their icon. `tile_scroll_hint`
+repeats the icon over the fade, and an `AtlasTexture` still stretches. `scroll_hint_vertical_color` and
+`scroll_hint_horizontal_color` tint the fades.
+
 `self_modulate` does not tint the scroll bars or the scroll hints, which are child Controls (`scroll_container.cpp:909-924`).
 
 ## Linting

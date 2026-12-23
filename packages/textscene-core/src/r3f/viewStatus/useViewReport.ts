@@ -12,7 +12,7 @@ import { projectBootSplash } from '../../parser/projectBootSplash.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
 import { useAwaitedYield } from '../preview/usePreviewYield.js';
 import { useThree } from '@react-three/fiber';
-import { probesAwaitingCapture, skiesBehindChange } from './awaitedWork.js';
+import { probesAwaitingCapture, skiesBehindChange, takeFramesToConverge } from './awaitedWork.js';
 import { useContextRestores } from '../hooks/useContextRestores.js';
 import type * as THREE from 'three';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
@@ -81,6 +81,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     isAwaitingProbes: false,
     isAwaitingSky: false,
     isAwaitingRestore: false,
+    framesToConverge: 0,
     work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
@@ -97,6 +98,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.isAwaitingProbes = probesAwaitingCapture.isAwaiting(gl);
     frame.isAwaitingSky = skiesBehindChange.isAwaiting(gl);
     frame.isAwaitingRestore = isAwaitingRestore.current;
+    frame.framesToConverge = takeFramesToConverge(gl);
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);

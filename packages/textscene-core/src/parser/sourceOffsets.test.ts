@@ -6,7 +6,6 @@ import {
   lineAndColumnOf,
   lineStartsOf,
   opensKey,
-  withoutComments,
 } from './sourceOffsets';
 
 describe('lineStartsOf', () => {
@@ -71,20 +70,6 @@ describe('escapedNewlinesIn', () => {
 
   it('skips a newline after an even run of backslashes', () => {
     expect(escapedNewlinesIn('a\\\\\nb')).toEqual([]);
-  });
-});
-
-describe('withoutComments', () => {
-  it('drops a `;` comment from each line', () => {
-    expect(withoutComments('x="a" ; one\ny=1 ; two')).toBe('x="a" \ny=1 ');
-  });
-
-  it('keeps text with no `;` as it is', () => {
-    expect(withoutComments('x="a"\ny=1')).toBe('x="a"\ny=1');
-  });
-
-  it('keeps a `;` inside a string that runs over a newline', () => {
-    expect(withoutComments('x="a\n;b" ; c')).toBe('x="a\n;b" ');
   });
 });
 

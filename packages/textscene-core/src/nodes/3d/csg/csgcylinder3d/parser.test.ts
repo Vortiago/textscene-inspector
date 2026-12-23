@@ -60,4 +60,22 @@ describe('parseCSGCylinder3D', () => {
     expect(Number.isNaN(props.radius)).toBe(false);
     expect(warnSpy).toHaveBeenCalled();
   });
+
+  // Godot 4.6.3 printed each stored value after it loaded the written one.
+  it.each([
+    ['0', 8],
+    ['2.9', 8],
+    ['3', 3],
+    ['100', 100],
+  ])('stores sides = %s as %d, for a setter that refuses fewer than 3', (sides, stored) => {
+    expect(parseCSGCylinder3D(heading('CSGCylinder3D', { name: 'Cyl' }), { sides }).sides).toBe(stored);
+  });
+
+  it('keeps a radius and a height below 0, which their setters store', () => {
+    const props = parseCSGCylinder3D(heading('CSGCylinder3D', { name: 'Cyl' }), {
+      radius: '-1',
+      height: '-2',
+    });
+    expect([props.radius, props.height]).toEqual([-1, -2]);
+  });
 });

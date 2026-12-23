@@ -13,6 +13,8 @@ A PrimitiveMesh that builds a flat or deep surface from the outlines of a font's
 
 Each script run shapes apart, as Godot's `ScriptIterator` splits the text (`text_server_adv.cpp:7346-7352`), so kerning and the
 rounding remainder stop where the script changes. An unassigned code point that no font has takes no advance.
+In a font with no face, each character draws its hex-code box (`primitive_meshes.cpp:3546-3549`). A tab, a line break, a
+control and an unassigned code point do too. U+200B to U+200D, U+2060 and U+FEFF draw nothing there (`primitive_meshes.cpp:3363`).
 
 ## Linting
 

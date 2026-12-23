@@ -209,6 +209,29 @@ describe('AnimationPlayer playback (E)', () => {
     expect(targetX(renderer)).toBeCloseTo(0);
   });
 
+  it.each([0, 1])('starts from 0 when it is selected again, %i frames after each step', async (frames) => {
+    const renderer = await mountScene();
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(3, 0.1);
+    await setSelection('Root/SomethingElse');
+    await renderer.advanceFrames(frames, 0.1);
+    await setSelection(AP_PATH);
+    await renderer.advanceFrames(frames, 0.1);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(1);
+  });
+
+  it('starts from 0 when a stop and a play share a frame', async () => {
+    const renderer = await mountScene();
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(3, 0.1);
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(1);
+  });
+
   it('composes 3D rotation in Godot YXZ Euler order (fidelity)', async () => {
     const renderer = await mountScene({ autoplay: 'tilt' }, ROT_INTERNAL);
     const target = renderer.scene.findByProps({ name: 'Target' }).instance as THREE.Object3D;

@@ -884,14 +884,30 @@ describe('saturated recordings', () => {
     await extra;
   });
 
-  it('cancels a queued burst when the profile stops', async () => {
+  it.each([
+    ['the profile stops', 'stop', 'the view closed its profile'],
+    ['Performance turns off', 'stopTimings', 'Performance turned off'],
+  ] as const)('cancels a queued burst when %s', async (_what, stop, reason) => {
     const draw = vi.fn();
     const live = view(draw);
     const result = recordFrames({ frames: 4, saturate: 4 });
     live.tick();
-    live.profile.stop();
-    await expect(result).rejects.toThrow('the view closed its profile');
+    live.profile[stop]();
+    await expect(result).rejects.toThrow(reason);
     expect(draw).not.toHaveBeenCalled();
+  });
+
+  it('stops between extra frames when Performance turns off', async () => {
+    const draw = vi.fn(() => {
+      live.profile.stopTimings();
+    });
+    const live = view(draw);
+    const result = recordFrames({ frames: 8, saturate: 4 });
+    live.tick();
+    await expect(result).rejects.toThrow('Performance turned off');
+    live.tick();
+    await Promise.resolve();
+    expect(draw).toHaveBeenCalledTimes(1);
   });
 
   it('stops between extra frames when the view is hidden', async () => {

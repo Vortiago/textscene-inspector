@@ -58,7 +58,11 @@ validatorRegistry.registerAll('GPUParticles2D', {
 
   // gpu_particles_2d.cpp:951 hints "0,64,0.01", closed both ends.
   // set_speed_scale (gpu_particles_2d.cpp:252-254) assigns unconditionally.
-  speed_scale: v.float('speed_scale', { min: 0, max: 64, hinted: 'gpu_particles_2d.cpp:951' }),
+  speed_scale: v.float('speed_scale', {
+    min: 0,
+    max: 64,
+    hinted: 'gpu_particles_2d.cpp:951',
+  }),
 
   // gpu_particles_2d.cpp:952 hints "0,1,0.01", closed both ends.
   // set_explosiveness_ratio (gpu_particles_2d.cpp:104-106) assigns unconditionally.

@@ -49,6 +49,14 @@ export function headerRefusalMessage(type: string, headerReason: InvalidHeader['
     : `Unrecognized file type '${type}'`;
 }
 
+/** @canonical Godot's error message for a misplaced heading (resource_format_text.cpp:415, :724, :840, :871, :903) */
+export function misplacedMessage({ type, reason }: Pick<MisplacedHeading, 'type' | 'reason'>): string {
+  if (reason === 'extra tag') return 'Extra tag found when parsing main resource file';
+  if (reason === 'resource in scene') return "Unexpected 'resource' tag in a scene file";
+  if (reason === 'node in resource') return "Unexpected 'node' tag in a resource file";
+  return `Unknown tag '${type}' in file`;
+}
+
 /** The headings the loader takes next: `[ext_resource]`, then `[sub_resource]`, then the main tag. */
 type Phase = 'ext_resource' | 'sub_resource' | 'node' | 'resource';
 

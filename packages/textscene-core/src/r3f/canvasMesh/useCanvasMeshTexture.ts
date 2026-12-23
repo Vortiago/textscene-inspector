@@ -21,7 +21,8 @@ import { textureState, type CanvasMeshTextureState } from './canvasMeshTextureSt
 export interface LoadedCanvasMeshTexture {
   source: THREE.Texture | null;
   size: ImageSize | undefined;
-  hasNoImage: boolean;
+  /** Whether the image is not cut to `size`. */
+  isUncut: boolean;
 }
 
 export interface CanvasMeshTextureSlot {
@@ -72,14 +73,16 @@ export function useCanvasMeshTexture(
     missing,
     isCyclic = false,
     isArriving,
-    hasNoImage,
+    hasNoImage = false,
+    uncutAtlas,
     sampler,
     canvasTexture,
     atlasCell,
   } = useCanvasItemTexture(props, reference, redraw);
+  const isUncut = hasNoImage || uncutAtlas !== undefined;
   const window = useMemo(
-    () => windowOf?.({ source, size, hasNoImage: hasNoImage ?? false }) ?? null,
-    [windowOf, source, size, hasNoImage]
+    () => windowOf?.({ source, size, isUncut }) ?? null,
+    [windowOf, source, size, isUncut]
   );
   const pixelRect = useMemo(() => spriteFrame && size && frameRectPx(size, spriteFrame), [size, spriteFrame]);
   const state = textureState({

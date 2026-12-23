@@ -56,8 +56,7 @@ const depthColor = new THREE.Color();
 const towards = new THREE.Vector3();
 
 /**
- * Writes the fog's uniforms for a render of `scene` through `camera`, and draws what they sample.
- * Answers whether the volume is still settling, when the next frame redraws it.
+ * Readies the fog for a render of `scene`, and answers the frames that still redraw a still view's volume.
  * @perFrame
  */
 export function prepareFog(
@@ -67,10 +66,10 @@ export function prepareFog(
   settings: FogSettings,
   pass: VolumetricFogPass,
   { lights, casters, volumes, exposure }: FogInputs
-): boolean {
+): number {
   writeDepthFog(settings.depth, camera);
   writeSuns(lights, exposure);
-  if (!settings.volumetric) return false;
+  if (!settings.volumetric) return 0;
   return pass.prepare(renderer, scene, camera, {
     fog: settings.volumetric,
     project: settings.project,

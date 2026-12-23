@@ -91,6 +91,8 @@ export function scrapeParserProps(src: string, comparesKeys = false): Set<string
   }
   const countKeyRe = /\bproperties\[([A-Z][A-Z0-9_]*)\.countKey\.key\]/g;
   while ((m = countKeyRe.exec(src)) !== null) props.add(familyCountKey(m[1]!));
+  const countedRe = /\bcountedElements\(properties, ([A-Z][A-Z0-9_]*)/g;
+  while ((m = countedRe.exec(src)) !== null) props.add(familyCountKey(m[1]!));
   // `key.startsWith(PARAMS)` under `const PARAMS = 'params/'` reads the family `params/*`.
   const prefixRe = /\bconst ([A-Z][A-Z0-9_]*) = '([a-z_]+\/)';/g;
   while ((m = prefixRe.exec(src)) !== null) if (src.includes(`startsWith(${m[1]})`)) props.add(`${m[2]}*`);

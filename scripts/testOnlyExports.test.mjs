@@ -9,12 +9,6 @@ import { coreTestOnlyExports, KEPT_TEST_ONLY_EXPORTS } from './testOnlyExports.c
 import { testOnlyExports } from './testOnlyExports.mjs';
 
 /**
- * The scan of the real tree parses over 5,000 TypeScript files of core and of its importers. That is real work: it
- * took 7.5 seconds on a slow container, past vitest's 5 second default, so the case that scans it gets room.
- */
-const TREE_SCAN_TIMEOUT_MS = 60_000;
-
-/**
  * A scan of `files`, the tree at `core/` built to `core-dist/`, with `importers` outside it and
  * `entries` as its package entry points.
  */
@@ -28,13 +22,9 @@ function scan(files, { importers = {}, entries = {} } = {}) {
 }
 
 describe('testOnlyExports over @textscene/core', () => {
-  it(
-    'finds no value export that only tests import, beyond the kept ones',
-    () => {
-      expect(coreTestOnlyExports()).toEqual(KEPT_TEST_ONLY_EXPORTS);
-    },
-    TREE_SCAN_TIMEOUT_MS
-  );
+  it('finds no value export that only tests import, beyond the kept ones', () => {
+    expect(coreTestOnlyExports()).toEqual(KEPT_TEST_ONLY_EXPORTS);
+  });
 });
 
 describe('testOnlyExports', () => {

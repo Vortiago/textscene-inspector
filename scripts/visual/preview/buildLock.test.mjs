@@ -300,7 +300,7 @@ it('admits four contenders one at a time after the holder dies', async () => {
   );
   expect(results).toEqual(Array(4).fill([0, null]));
   expect(existsSync(lock)).toBe(false);
-}, 15_000);
+});
 
 it('keeps a build step and its children under the lock after the harness exits', async () => {
   const { root, lock } = checkout();
