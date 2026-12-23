@@ -23,6 +23,7 @@ starts after the opening capture, before the warmup, and sends input each animat
 The heap sample includes the input events. The opening hash checks the initial view only.
 The report records the gesture name, target, step and inputs so `perf:compare` can reject a
 different movement pattern. Use `pnpm ref:diff <fixture.tscn> --views` to check camera images.
+
 `freelook-3d` holds two opposite flight keys down. Its sample holds a repeat of each key every frame, the
 mouse look and a flight that stands still, not what a moving flight allocates.
 
