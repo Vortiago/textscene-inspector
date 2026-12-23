@@ -5,8 +5,10 @@ import { isJointConfigLeaf, writesRefusedByMode } from './settingModes.js';
 const INDIVIDUAL = { 'settings/0/individual_config': 'true' };
 const LISTED = { 'settings/0/enable_all_child_collisions': 'false' };
 
+const counted = (properties: Record<string, string>, settingCount = 1) =>
+  overlayPropertyWrites({ setting_count: String(settingCount) }, properties);
 const refusedKeys = (properties: Record<string, string>, settingCount = 1) => [
-  ...writesRefusedByMode(properties, settingCount).keys(),
+  ...writesRefusedByMode(counted(properties, settingCount)).keys(),
 ];
 
 describe('writesRefusedByMode', () => {
@@ -48,7 +50,7 @@ describe('writesRefusedByMode', () => {
 
   it('names the block, and the setting by its text and its index', () => {
     const properties = { 'settings/0/individual_config': 'true', 'settings/00/drag/value': '0.7' };
-    expect([...writesRefusedByMode(properties, 1).values()]).toEqual([
+    expect([...writesRefusedByMode(counted(properties)).values()]).toEqual([
       { block: 'sharedConfig', indexText: '00', index: 0 },
     ]);
   });
@@ -79,6 +81,18 @@ describe('writesRefusedByMode', () => {
   it('keeps the mode where Godot cannot read the flag (error case)', () => {
     const properties = { 'settings/0/individual_config': 'yes', 'settings/0/radius/value': '0.5' };
     expect(refusedKeys(properties)).toEqual([]);
+  });
+
+  // Godot 4.6.3 keeps the drag in each of these.
+  it('reads no mode from a line above setting_count, which Godot drops', () => {
+    const properties = { ...INDIVIDUAL, setting_count: '1', 'settings/0/drag/value': '0.7' };
+    expect([...writesRefusedByMode(properties).keys()]).toEqual([]);
+  });
+
+  it('starts a setting that a lower count cuts in the modes of the constructor', () => {
+    const cut = overlayPropertyWrites(counted(INDIVIDUAL), { setting_count: '0' });
+    const regrown = overlayPropertyWrites(cut, { setting_count: '1', 'settings/0/drag/value': '0.7' });
+    expect([...writesRefusedByMode(regrown).keys()]).toEqual([]);
   });
 
   it('leaves a setting past the count to the report on the count', () => {

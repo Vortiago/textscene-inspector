@@ -3,7 +3,6 @@ import type { RawNode } from '../../../../parser/types.js';
 import { ruleRegistry } from '../../../../linter/RuleRegistry.js';
 import { listWrittenIndices } from '../../../../linter/reportedIndices.js';
 import { descendsFromClass } from '../../../../godot/classdb/classBaseTypes.js';
-import { ruleCount } from '../../../../godot/variant/intSlots.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { droppedSettingReport } from '../shared/droppedSettings.js';
 import { emptiedByBones } from '../shared/jointsEmptiedByBones.js';
@@ -144,9 +143,7 @@ function droppedArrayWrites(node: RawNode, refused: RefusedWrites): Diagnostic[]
 
 function checkSpringBoneSimulator3D({ node }: RuleContext): Diagnostic[] {
   const outside = droppedSettingReport(node, SPRING_BONE_SIMULATOR_3D_SETTINGS, arms.settingIndexOutOfRange);
-  const settingCount = ruleCount(node.rawProperties.setting_count);
-  if (settingCount === null) return outside;
-  const refused = writesRefusedByMode(node.rawProperties, settingCount);
+  const refused = writesRefusedByMode(node.rawProperties);
   return [...outside, ...refusedByModeReport(node, refused), ...droppedArrayWrites(node, refused)];
 }
 

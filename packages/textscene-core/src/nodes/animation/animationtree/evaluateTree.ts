@@ -95,18 +95,18 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     case 'add3': {
       const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
       return [
-        ...reach(node.minus, params, weighed(place, -amount)),
+        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
         ...reach(node.base, params, place),
-        ...reach(node.plus, params, weighed(place, amount)),
+        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
       ];
     }
 
     case 'blend3': {
       const amount = numberParam(params, `${pathOf(node, place)}blend_amount`, 0);
       return [
-        ...reach(node.minus, params, weighed(place, -amount)),
+        ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
         ...reach(node.base, params, weighed(place, 1 - Math.abs(amount))),
-        ...reach(node.plus, params, weighed(place, amount)),
+        ...reach(node.plus, params, weighed(place, Math.max(0, amount))),
       ];
     }
 
@@ -142,9 +142,9 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
   }
 }
 
-/** THREE mixes no negative weight, so an input that Godot subtracts is reached and not drawn. */
+/** The sign stays, since Godot adds an input that two nodes subtract. */
 function weighed(place: Place, factor: number): Place {
-  return { ...place, weight: place.weight * Math.max(0, factor) };
+  return { ...place, weight: place.weight * factor };
 }
 
 // animation_tree.cpp:302-309
@@ -166,11 +166,10 @@ function currentInput(
   return requested ?? saved ?? (repairsIndex ? inputs[0] : undefined);
 }
 
-/** Sums the weights of each clip that has any. The timeScale of its heaviest path wins. */
+/** The heaviest path of a clip gives its timeScale. THREE mixes no weight below 0, so such a sum goes. */
 function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
   const byClip = new Map<string, ClipWeight>();
   for (const c of reached) {
-    if (c.weight <= WEIGHT_EPSILON) continue;
     const existing = byClip.get(c.clip);
     if (!existing) {
       byClip.set(c.clip, { ...c });
@@ -179,7 +178,7 @@ function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
       existing.weight += c.weight;
     }
   }
-  return [...byClip.values()];
+  return [...byClip.values()].filter(({ weight }) => weight > WEIGHT_EPSILON);
 }
 
 function numberParam(params: Record<string, string>, key: string, fallback: number): number {

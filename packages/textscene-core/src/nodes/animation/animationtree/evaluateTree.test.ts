@@ -544,6 +544,42 @@ describe('evaluateTree — the clips it reaches', () => {
     ]);
   });
 
+  // Godot 4.6.3 gives 1, -0.5 and 0.25, and the program leaves out the negative one.
+  it('adds an input that two nodes subtract', () => {
+    const inner: AnimNode = { kind: 'sub2', name: 'b', base: leaf('idle'), subtracted: leaf('right') };
+    const outer: AnimNode = { kind: 'sub2', name: 'a', base: leaf('left'), subtracted: inner };
+    expect(evaluateTree(outer, { 'a/sub_amount': '0.5', 'b/sub_amount': '0.5' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+      { clip: 'right', weight: 0.25, timeScale: 1 },
+    ]);
+  });
+
+  it.each(['add3', 'blend3'] as const)(
+    'plays no outer input that is off, of an inner %s below a Sub2',
+    (kind) => {
+      const inner: AnimNode = {
+        kind,
+        name: 'b',
+        minus: leaf('idle'),
+        base: leaf('still'),
+        plus: leaf('right'),
+      };
+      const outer: AnimNode = { kind: 'sub2', name: 'a', base: leaf('left'), subtracted: inner };
+      for (const amount of ['0.5', '-0.5']) {
+        const parameters = { 'a/sub_amount': '0.5', 'b/add_amount': amount, 'b/blend_amount': amount };
+        expect(evaluateTree(outer, parameters).program).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+      }
+    }
+  );
+
+  // Godot 4.6.3 plays the clip at 0.75.
+  it('takes the subtracted share of a clip from its added one', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '0.25' }).program).toEqual([
+      { clip: 'left', weight: 0.75, timeScale: 1 },
+    ]);
+  });
+
   it('holds the subtracted input of a Sub2, which the program does not play', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
     expect(evaluateTree(sub2, { 'less/sub_amount': '0.5' })).toMatchObject({

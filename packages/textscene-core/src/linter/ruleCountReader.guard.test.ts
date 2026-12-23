@@ -183,7 +183,7 @@ describe('rule-layer count reads', () => {
   it('resolves the counts the rules read, so the sweep cannot pass vacuously', () => {
     const refused = reads.filter((read) => read.refused);
     // Below the real count, so it fails only when the resolver or the registry probe breaks.
-    expect(refused.length).toBeGreaterThan(4);
+    expect(refused.length).toBeGreaterThan(3);
     // One read of the property itself, and one of a local bound to it.
     expect(refused).toEqual(
       expect.arrayContaining([

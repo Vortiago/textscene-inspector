@@ -1,11 +1,9 @@
-import { familyKeyRegex } from '../../../../godot/classdb/indexedFamily.js';
 import { declaredLeafResolver, firstSegment, indexedKeyRegex } from '../../../../godot/classdb/indexedKey.js';
 import { SPRING_BONE_SIMULATOR_3D_SETTINGS } from '../../../../godot/classdb/skeletonModifierFamilies.js';
 import { SPRING_BONE_SETTING_FLAGS } from '../../../../godot/scene/skeletonModifier.js';
-import { stringToInt } from '../../../../godot/string/string.js';
 import { SECTION_READING } from '../../../../godot/variant/tagReader.js';
 import { fileBoolArgument } from '../../../../godot/variant/variantParser.js';
-import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
+import { elementWrites } from '../../../../linter/elementWrites.js';
 import { SETTING_LEAVES } from './settingLeaves.js';
 
 interface SettingModes {
@@ -29,7 +27,6 @@ const INITIAL_MODES: SettingModes = {
   takesAllChildren: SPRING_BONE_SETTING_FLAGS.enableAllChildCollisions,
 };
 
-const SETTING_KEY_RE = familyKeyRegex(SPRING_BONE_SIMULATOR_3D_SETTINGS, '/(.+)$');
 // `prop = get_slicec('/', 4)` (:123), so `joints/0/radius/extra` reaches set_joint_radius.
 const JOINT_KEY_RE = indexedKeyRegex('^joints/#/([^/]+)', 'to_int');
 const resolveSettingLeaf = declaredLeafResolver(Object.keys(SETTING_LEAVES));
@@ -88,22 +85,16 @@ function refusingBlock(leaf: string, modes: SettingModes): ModeBlock | null {
 }
 
 /** Each write, by its key, that a setter of an existing setting drops for the mode at its own line. */
-export function writesRefusedByMode(
-  properties: Properties,
-  settingCount: number
-): ReadonlyMap<string, RefusedWrite> {
-  const modesOf = new Map<number, SettingModes>();
+export function writesRefusedByMode(properties: Properties): ReadonlyMap<string, RefusedWrite> {
   const refused = new Map<string, RefusedWrite>();
-  for (const [key, value] of propertyWrites(properties)) {
-    const [, indexText = '', leaf] = SETTING_KEY_RE.exec(key) ?? [];
-    if (leaf === undefined) continue;
-    const index = stringToInt(indexText);
-    if (index < 0 || index >= settingCount) continue;
-    const modes = modesOf.get(index) ?? INITIAL_MODES;
-    const block = refusingBlock(leaf, modes);
-    if (block) refused.set(key, { block, indexText, index });
-    else refused.delete(key);
-    modesOf.set(index, modesAfter(modes, leaf, value));
+  for (const [index, writes] of elementWrites(properties, SPRING_BONE_SIMULATOR_3D_SETTINGS)) {
+    let modes = INITIAL_MODES;
+    for (const { key, value, elementText, path } of writes.filter(({ lands }) => lands)) {
+      const block = refusingBlock(path, modes);
+      if (block) refused.set(key, { block, indexText: elementText, index });
+      else refused.delete(key);
+      modes = modesAfter(modes, path, value);
+    }
   }
   return refused;
 }

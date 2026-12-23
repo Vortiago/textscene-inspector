@@ -43,14 +43,14 @@ describe('transitionPorts', () => {
 
   // Godot 4.6.3 gives each of these.
   it.each([
-    ['a name above and below the count', { ...FIRST, ...count('1') }, { 'input_0/name': '"b"' }, ['b']],
+    ['a name before a refused one', FIRST, { 'input_0/name': '"s.0"' }, ['stand']],
     [
       'a lower count before a higher one',
       { ...FIRST, ...SECOND, ...count('1') },
       count('2'),
       ['stand', 'state_1'],
     ],
-    ['a name twice', FIRST, { ...SECOND, 'input_0/name': '"b"' }, ['b', 'go']],
+    ['a new name before its first port', { ...SECOND, ...FIRST }, { 'input_1/name': '"b"' }, ['stand', 'b']],
   ])('replays %s in file order', (_what, above, below, names) => {
     expect(transitionPorts(overlayPropertyWrites(above, below)).names).toEqual(names);
   });

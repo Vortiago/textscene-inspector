@@ -23,7 +23,7 @@ export interface DroppingFamily<F extends IndexedFamily = IndexedFamily> {
 /** The property that sets the length of a family's array. */
 export interface ArrayLength {
   readonly key: string;
-  /** The length a write of `value` leaves, or null for a value that its own validator reports. */
+  /** The length a write of `value` leaves, or null for a value that no rule can read as a length. */
   readonly after: (value: string, length: number) => number | null;
 }
 
@@ -58,7 +58,7 @@ function droppedWrites(
   };
 }
 
-/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, or above the array's length. None for a length that its own validator reports */
+/** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, or above the array's length. None where no rule can read a length */
 export function droppedWriteMessages(
   { family, noun, refusal }: DroppingFamily,
   properties: Properties,

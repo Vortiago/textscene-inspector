@@ -102,6 +102,29 @@ describe('droppedNestedWriteReport', () => {
     expect(messages(grown)).toEqual([]);
   });
 
+  it('starts an element that a lower outer count cuts with an empty array again', () => {
+    const sized = { setting_count: '2', 'settings/1/joint_count': '2' };
+    const regrown = overlayPropertyWrites(overlayPropertyWrites(sized, { setting_count: '1' }), {
+      setting_count: '2',
+      'settings/1/joints/0/amount': '1',
+    });
+    expect(messages(regrown)).toEqual([expect.stringContaining('joint(s) 1/0 (setting/joint) stand past')]);
+  });
+
+  it('keeps the elements over a later negative outer count, as the setter does', () => {
+    const properties = { setting_count: '1', 'settings/0/joints/4/amount': '1' };
+    expect(messages(overlayPropertyWrites(properties, { setting_count: '-1' }))).toHaveLength(1);
+  });
+
+  it('says nothing of an array whose count no rule can read', () => {
+    const properties = {
+      setting_count: '1',
+      'settings/0/joint_count': '"2"',
+      'settings/0/joints/1/amount': '1',
+    };
+    expect(messages(properties)).toEqual([]);
+  });
+
   it('says nothing where the validator refuses the outer count', () => {
     expect(messages({ setting_count: 'many', 'settings/0/joints/0/amount': '1' })).toEqual([]);
   });
@@ -165,6 +188,18 @@ describe('droppedNestedWriteReport on an array that a sibling empties', () => {
     expect(messages({ ...grown, ...ROOT }, EMPTIED)).toEqual([
       expect.stringContaining('above the joint_count that sizes their array'),
     ]);
+  });
+
+  // Godot 4.6.3 gives setting 1 a root of -1 again, and keeps the one joint.
+  it('starts an element that a lower outer count cuts with the initial value again', () => {
+    const rooted = { setting_count: '2', 'settings/1/root': '5' };
+    const below = {
+      'settings/1/joint_count': '1',
+      'settings/1/joints/0/amount': '1',
+      'settings/1/root': '-1',
+    };
+    const cut = overlayPropertyWrites(rooted, { setting_count: '1' });
+    expect(messages(overlayPropertyWrites(cut, { setting_count: '2', ...below }), EMPTIED)).toEqual([]);
   });
 
   it('empties only the array of its own element', () => {
