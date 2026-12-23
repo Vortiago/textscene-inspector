@@ -13,8 +13,8 @@ import { localFindings, reviewOf, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
 import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
 import {
-  parseReview,
   parseReviewAnswer,
+  parseSubagentReview,
   REVIEW_BAR_FETCH,
   reviewArguments,
   reviewBar,
@@ -104,7 +104,7 @@ function readAnswers(branch) {
     .filter(({ files }) => unreviewedFiles(log, files).length > 0)
     .filter((group) => {
       try {
-        report(branch, round.code, reviewOf(group.files, parseReview(readAnswer(group)), session));
+        report(branch, round.code, reviewOf(group.files, parseSubagentReview(readAnswer(group)), session));
         return false;
       } catch (error) {
         console.error(

@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { parse } from 'yaml';
 import {
-  parseReview,
   parseReviewAnswer,
+  parseSubagentReview,
   REVIEW_BAR_FETCH,
   reviewArguments,
   reviewBar,
@@ -137,12 +137,8 @@ describe('subagentPrompt', () => {
     expect(prompt).toContain('save that message, whole, in /round/1.answer.md with the Write tool');
   });
 
-  it('asks for the words of the skill on REVIEW.md in quotes, which the parse leaves out', () => {
-    expect(prompt).toContain("When you cite the skill's own words on REVIEW.md, quote them.");
-  });
-
   it('asks for the words that the parse reads when the bar is missing', () => {
-    expect(() => parseReview(`REVIEW.md wasn't followed: it is not in the clone.\n\n[]`)).toThrow();
+    expect(() => parseSubagentReview(`REVIEW.md wasn't followed: it is not in the clone.\n\n[]`)).toThrow();
     expect(prompt).toContain("write that REVIEW.md wasn't followed");
   });
 });
@@ -194,23 +190,37 @@ describe('reviewPrompt', () => {
   });
 });
 
-describe('parseReview', () => {
+describe('parseSubagentReview', () => {
   const reported = { file: 'a/one.ts', line: 7, summary: 'It counts twice.', severity: 'important' };
   const report = (words, findings) => `${words}\n\n\`\`\`json\n${JSON.stringify(findings)}\n\`\`\``;
 
   it('gives the findings of the words that a subagent ends with', () => {
-    expect(parseReview(report('I read both files.', [reported]))).toEqual([
+    expect(parseSubagentReview(report('I read both files.', [reported]))).toEqual([
       { path: 'a/one.ts', line: 7, severity: 'important', summary: 'It counts twice.', scenario: undefined },
     ]);
   });
 
   it('throws on a review that left out its bar', () => {
-    const words = "REVIEW.md wasn't followed: this session didn't start in this repository.";
-    expect(() => parseReview(report(words, []))).toThrow('did not follow REVIEW.md');
+    const words = "REVIEW.md wasn't followed: it is not in the clone.";
+    expect(() => parseSubagentReview(report(words, []))).toThrow('did not follow REVIEW.md');
+  });
+
+  it.each([
+    `"REVIEW.md wasn't followed: this session didn't start in this repository. Start a session there to follow a REVIEW.md on its default branch."`,
+    `> REVIEW.md wasn’t followed: this session didn’t start in this repository.`,
+    `REVIEW.md wasn't followed: this session didn't start\nin this repository.`,
+  ])('reads a report that cites the line of a skill that started outside the repository, as %s', (line) => {
+    expect(parseSubagentReview(`The skill said:\n${line}\nSo I applied REVIEW.md myself.\n\n[]`)).toEqual([]);
+  });
+
+  it('refuses a report that quotes its own missing bar, with its reason', () => {
+    expect(() => parseSubagentReview(`"REVIEW.md wasn't followed: git show failed."\n\n[]`)).toThrow(
+      'the review did not follow REVIEW.md'
+    );
   });
 
   it('throws on an answer with no list, such as a summary of the review', () => {
-    expect(() => parseReview('The review found two faults.')).toThrow(
+    expect(() => parseSubagentReview('The review found two faults.')).toThrow(
       'the review ended with no list of findings'
     );
   });
@@ -274,8 +284,6 @@ describe('parseReviewAnswer', () => {
     `"REVIEW.md wasn't followed"`,
     `'REVIEW.md wasn't followed'`,
     "`REVIEW.md wasn't followed`",
-    `"REVIEW.md wasn't followed: this session didn't start in this repository. Start a session there to follow a REVIEW.md on its default branch."`,
-    `“REVIEW.md wasn’t followed: this session didn’t start in this repository.”`,
   ])('reads a report that quotes the sentence in its words, as %s (edge case)', (quote) => {
     const result = `The parser looks for ${quote}.\n${report([])}`;
     expect(parseReviewAnswer(answer({ result }))).toEqual([]);
