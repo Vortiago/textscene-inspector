@@ -22,7 +22,6 @@ import {
 } from '../visual/preview/appContract.mjs';
 import {
   bootstrapScript,
-  DEFAULT_RENDERING_METHOD,
   defaultOutPath,
   EDITOR_CAMERA_DIRECTION,
   EDITOR_CAMERA_DISTANCE,
@@ -36,7 +35,6 @@ import {
   godotSpawnPlan,
   gpuTimeSizeMessage,
   canvas2DSizeFor,
-  projectViewportSizeOf,
   frameSizeOf,
   gpuTimeFramesAt,
   rootWindowTimedSizeMessage,
@@ -64,7 +62,6 @@ import {
   harnessWarnings,
   parseCall,
   parseSet,
-  projectWindowSizeOf,
   renderReference,
 } from './run.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
@@ -91,14 +88,14 @@ function bootstrap(overrides = {}) {
   });
 }
 
+/** What a `project.godot` of the text `ini` writes. */
+const writesOf = (ini) => parseSettingsFile(ini).writes;
+
 /**
  * The harness runs under plain node, so it copies the previewer's editor-camera constants by
  * hand. Only this test pins the copies together: a one-sided edit makes `ref:godot` and `ref:ours`
  * frame different pictures while both appear to work, such as fov 75 against fov 70.
  */
-/** What a `project.godot` of the text `ini` writes. */
-const writesOf = (ini) => parseSettingsFile(ini).writes;
-
 describe('editor-camera constants mirror the previewer', () => {
   it('matches godotEditorCamera.ts', async () => {
     const { editorCameraDirection, editorCameraPosition, EDITOR_CAMERA_FOV } =
@@ -648,51 +645,6 @@ describe('projectConfig', () => {
       expect(gameIni).toMatch(/window_width_override=1920/);
       expect(gameIni).toMatch(/window_height_override=1080/);
       expect(gameIni).not.toMatch(/window\/size\/mode=/);
-    });
-  });
-});
-
-describe('projectWindowSizeOf', () => {
-  it('is the viewport size when the project sets no override', () => {
-    expect(projectWindowSizeOf([])).toEqual({ width: 1152, height: 648 });
-    expect(
-      projectWindowSizeOf(
-        writesOf('[display]\nwindow/size/viewport_width=400\nwindow/size/viewport_height=300')
-      )
-    ).toEqual({
-      width: 400,
-      height: 300,
-    });
-  });
-
-  it('is the override when both axes set one, even a smaller one', () => {
-    const ini = '[display]\nwindow/size/window_width_override=320\nwindow/size/window_height_override=200';
-    expect(projectWindowSizeOf(writesOf(ini))).toEqual({ width: 320, height: 200 });
-  });
-
-  it('truncates a fractional override, as the engine reads an INT setting', () => {
-    expect(projectWindowSizeOf(writesOf('[display]\nwindow/size/window_width_override=800.6'))).toEqual({
-      width: 800,
-      height: 648,
-    });
-  });
-
-  it('reads a feature override that is on in the game, and none that is off', () => {
-    const ini = [
-      '_custom_features="demo"',
-      '[display]',
-      'window/size/viewport_width=400',
-      'window/size/viewport_width.web=500',
-      'window/size/viewport_width.demo=600 ; the demo booth',
-      'window/size/viewport_height.x86_64=200',
-    ].join('\n');
-    expect(projectWindowSizeOf(writesOf(ini))).toEqual({ width: 600, height: 200 });
-  });
-
-  it('takes an override on one axis alone, as the engine does', () => {
-    expect(projectWindowSizeOf(writesOf('[display]\nwindow/size/window_width_override=1920'))).toEqual({
-      width: 1920,
-      height: 648,
     });
   });
 });
@@ -1247,30 +1199,12 @@ describe('--rendering-driver', () => {
  * method that drew the frame with the one it asked for.
  */
 describe('a renderer fallback', () => {
-  it('asks for Forward+ when neither the flag nor the project names a method', () => {
-    expect(requestedRenderingMethod([], null)).toBe(DEFAULT_RENDERING_METHOD);
-    expect(DEFAULT_RENDERING_METHOD).toBe('forward_plus');
-  });
-
-  it("asks for the source project's method", () => {
-    const ini = '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\n';
-    expect(requestedRenderingMethod(writesOf(ini), null)).toBe('gl_compatibility');
-  });
-
-  it('asks for the method of an override that the desktop run reads', () => {
-    const ini =
-      '[rendering]\nrenderer/rendering_method="mobile"\nrenderer/rendering_method.linuxbsd="gl_compatibility"\n';
-    expect(requestedRenderingMethod(writesOf(ini), null)).toBe('gl_compatibility');
+  it("asks for the source project's method without a driver", () => {
+    expect(requestedRenderingMethod('gl_compatibility', null)).toBe('gl_compatibility');
   });
 
   it("asks for the method of the driver the flag names, over the project's", () => {
-    const ini = '[rendering]\nrenderer/rendering_method="mobile"\n';
-    expect(requestedRenderingMethod(writesOf(ini), 'opengl3')).toBe('gl_compatibility');
-  });
-
-  it("ignores the project's per-platform override, which a desktop run does not read (edge case)", () => {
-    const ini = '[rendering]\nrenderer/rendering_method.mobile="gl_compatibility"\n';
-    expect(requestedRenderingMethod(writesOf(ini), null)).toBe(DEFAULT_RENDERING_METHOD);
+    expect(requestedRenderingMethod('mobile', 'opengl3')).toBe('gl_compatibility');
   });
 
   it('answers when the engine drew with the method asked for', () => {
@@ -1479,11 +1413,6 @@ describe('--gpu-time measures Godot on the host GPU', () => {
 
   it('accepts a recording at the asked size', () => {
     expect(gpuTimeSizeMessage([1073, 1830], { width: 1073, height: 1830 })).toBeNull();
-  });
-
-  it("draws a reference 2D arm at the project's viewport size", () => {
-    const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
-    expect(projectViewportSizeOf(writesOf(ini))).toEqual({ width: 640, height: 480 });
   });
 
   const DEFAULT_LAYOUT = { width: 1152, height: 648 };

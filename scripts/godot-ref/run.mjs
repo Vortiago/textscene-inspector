@@ -35,7 +35,7 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
-import { gameWrites, projectWrites, readSetting, withoutSettings } from './projectSettings.mjs';
+import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -147,12 +147,6 @@ const IN_GAME_IGNORED = [
  */
 export const DRIVER_NAMES = ['vulkan', 'd3d12', 'metal', 'opengl3', 'opengl3_angle', 'opengl3_es'];
 
-/**
- * The method a project that names none asks for, and the one the editor renders a 3D scene with.
- * main.cpp:2582 pairs it with the vulkan driver.
- */
-export const DEFAULT_RENDERING_METHOD = 'forward_plus';
-
 export const RENDERING_DRIVERS = {
   vulkan: 'forward_plus',
   d3d12: 'forward_plus',
@@ -162,10 +156,9 @@ export const RENDERING_DRIVERS = {
   opengl3_es: 'gl_compatibility',
 };
 
-/** The method of `--rendering-driver`, else of the source project, else the default. */
-export function requestedRenderingMethod(writes, renderingDriver) {
-  if (renderingDriver) return RENDERING_DRIVERS[renderingDriver];
-  return readSetting(writes, 'rendering/renderer/rendering_method') ?? DEFAULT_RENDERING_METHOD;
+/** The method of `--rendering-driver`, else of the source project. */
+export function requestedRenderingMethod(projectMethod, renderingDriver) {
+  return renderingDriver ? RENDERING_DRIVERS[renderingDriver] : projectMethod;
 }
 
 /**
@@ -613,34 +606,6 @@ function refuseUntimed({ probes, renderingDriver }) {
   if (probes.length > 0) {
     throw new Error('--gpu-time cannot take --probe: the picture comes from the host GPU, not lavapipe.');
   }
-}
-
-/**
- * The source project's `display/window/size/viewport_*`, or Godot's default pair: the rect a 2D
- * scene is composed against and a root Control anchors to. The 3D path pins its own frame size to
- * stay comparable run to run, but an override here would lay a 2D scene out differently. It reads
- * the keys of `projectViewportSize` (`parser/projectSettingsParser.ts`) without a build step.
- */
-export function projectViewportSizeOf(writes) {
-  return {
-    width: windowSizeSetting(writes, 'viewport_width') ?? CANVAS_2D_CAPTURE.width,
-    height: windowSizeSetting(writes, 'viewport_height') ?? CANVAS_2D_CAPTURE.height,
-  };
-}
-
-/** A `display/window/size/<key>` pixel count, or null when it is unset, not a number or not above 0. */
-function windowSizeSetting(writes, key) {
-  const whole = Math.trunc(Number(readSetting(writes, `display/window/size/${key}`)));
-  return Number.isFinite(whole) && whole > 0 ? whole : null;
-}
-
-/** The window the project opens: each axis its override above 0, else the viewport's (main.cpp:2635-2644). */
-export function projectWindowSizeOf(writes) {
-  const viewport = projectViewportSizeOf(writes);
-  return {
-    width: windowSizeSetting(writes, 'window_width_override') ?? viewport.width,
-    height: windowSizeSetting(writes, 'window_height_override') ?? viewport.height,
-  };
 }
 
 /** The size the project asks for. The root-window arm and a timed run pin the window to it. */
@@ -2000,15 +1965,15 @@ async function renderInto(
 
   // main.cpp:2056
   const writes = await (previews && !inGame ? projectWrites(root) : gameWrites(root));
-  const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(writes, renderingDriver));
+  const { viewportSize: layout2DSize, windowSize, renderingMethod } = await frameSettings(writes);
+  const requestedMethod = requestedRenderingMethod(renderingMethod, renderingDriver);
+  const untimed = onHostGpu && untimedMethodMessage(requestedMethod);
   if (untimed) throw new Error(untimed);
-  if (viewCapture && requestedRenderingMethod(writes, renderingDriver) !== 'forward_plus')
+  if (viewCapture && requestedMethod !== 'forward_plus')
     throw new Error('--capture-dir requires Forward+ on Vulkan');
-  const layout2DSize = projectViewportSizeOf(writes);
   const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
-  const windowSize = projectWindowSizeOf(writes);
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
     await cp(root, work, { recursive: true, dereference: true });
@@ -2110,10 +2075,7 @@ async function renderInto(
   }
 
   const rendererReport = existsSync(rendererOut) ? JSON.parse(await readFile(rendererOut, 'utf8')) : null;
-  const fallback = renderingMethodFallbackMessage(
-    requestedRenderingMethod(writes, renderingDriver),
-    rendererReport
-  );
+  const fallback = renderingMethodFallbackMessage(requestedMethod, rendererReport);
   if (fallback) await refuse(fallback, { renderingMethodFallback: true });
   // A timed run measures the host GPU, so any device passes.
   const device = onHostGpu ? null : renderingDeviceMessage(rendererReport);

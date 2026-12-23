@@ -737,8 +737,20 @@ describe('projectViewportSize', () => {
     expect(projectViewportSize({ 'display/window/size/viewport_width': '800.6' }).width).toBe(800);
   });
 
-  it('refuses a spelling Godot’s tokenizer does not read', () => {
-    expect(projectViewportSize({ 'display/window/size/viewport_width': '0o1000' }).width).toBe(1152);
+  // Godot 4.6.3 printed each as the `content_scale_size` of the root window.
+  it.each([
+    ['the low 32 bits of a larger integer', '4294967616', 320],
+    ['a BOOL', 'true', 1],
+    ['the digits of a hexadecimal string', '"0x140"', 140],
+    ['the digits of a string with a unit', '"320 px"', 320],
+  ])('reads %s, as an INT slot converts it', (_case, written, width) => {
+    const settings = parseProjectSettings(`[display]\nwindow/size/viewport_width=${written}\n`);
+    expect(projectViewportSize(settings).width).toBe(width);
+  });
+
+  it.each(['0x140', '1e10', 'inf'])('takes the default for %s, which gives no size above 0', (written) => {
+    const settings = parseProjectSettings(`[display]\nwindow/size/viewport_width=${written}\n`);
+    expect(projectViewportSize(settings).width).toBe(1152);
   });
 
   it('reads the keys as `parseProjectSettings` names them, section prefix and all', () => {

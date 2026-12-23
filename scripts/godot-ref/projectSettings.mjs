@@ -1,10 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import {
-  featureOverrides,
-  storedSettings,
-} from '../../packages/textscene-core/src/godot/project/features.ts';
+import { storedSettings } from '../../packages/textscene-core/src/godot/project/features.ts';
 import { cEscapeMultiline } from '../../packages/textscene-core/src/godot/string/escapes.ts';
 import { sourceServer } from '../sourceServer.mjs';
 
@@ -14,14 +11,22 @@ const CORE = '/packages/textscene-core/src';
 const BARE_NAME = /^(?:(?!["=;[\]])[!-~])+$/;
 
 /** Written by the first read. Vite takes a second to load core, so each later read shares it. */
-let coreReader;
+let loadedReader;
+const coreReader = () => (loadedReader ??= loadCoreReader());
 
 async function loadCoreReader() {
   const server = await sourceServer();
   try {
-    const { parseSettingsFile } = await server.ssrLoadModule(`${CORE}/parser/projectSettingsParser.ts`);
+    const { parseSettingsFile, projectRenderingMethod, projectViewportSize, projectWindowSize } =
+      await server.ssrLoadModule(`${CORE}/parser/projectSettingsParser.ts`);
     const { readGameFiles } = await server.ssrLoadModule(`${CORE}/resources/projectSettingsFile.ts`);
-    return { parseSettingsFile, readGameFiles };
+    return {
+      parseSettingsFile,
+      projectRenderingMethod,
+      projectViewportSize,
+      projectWindowSize,
+      readGameFiles,
+    };
   } finally {
     await server.close();
   }
@@ -33,13 +38,13 @@ async function loadCoreReader() {
  * @canonical What a `project.godot` on disk writes, for a harness script
  */
 export async function projectWrites(root) {
-  const { parseSettingsFile } = await (coreReader ??= loadCoreReader());
+  const { parseSettingsFile } = await coreReader();
   return parseSettingsFile((await textAt(root, 'res://project.godot')) ?? '').writes;
 }
 
 /** `projectWrites` and what the override files that a game loads write over them. */
 export async function gameWrites(root) {
-  const { readGameFiles } = await (coreReader ??= loadCoreReader());
+  const { readGameFiles } = await coreReader();
   const loaded = await readGameFiles({ tryLoad: (path) => textAt(root, path) });
   return loaded ? loaded.flatMap(({ writes }) => writes) : projectWrites(root);
 }
@@ -49,10 +54,15 @@ async function textAt(root, resPath) {
   return existsSync(path) ? readFile(path, 'utf8') : null;
 }
 
-/** `name` as the running project reads it, a string without its quotes, or undefined for no such write. */
-export function readSetting(writes, name) {
+/** What a project of these `writes` draws its frame with. */
+export async function frameSettings(writes) {
+  const { projectRenderingMethod, projectViewportSize, projectWindowSize } = await coreReader();
   const settings = storedSettings(writes);
-  return featureOverrides(settings).get(name) ?? settings[name];
+  return {
+    viewportSize: projectViewportSize(settings),
+    windowSize: projectWindowSize(settings),
+    renderingMethod: projectRenderingMethod(settings),
+  };
 }
 
 /** `writes` as text with no heading, less each setting `isDropped` names and all its feature overrides. */

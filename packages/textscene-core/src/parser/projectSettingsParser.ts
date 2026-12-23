@@ -6,7 +6,8 @@
 import { STRING_ARRAY_FORMS, packedArrayBody } from '../godot/variant/variantParser.js';
 import { DEFAULT_MESH_LOD_THRESHOLD } from '../godot/rendering/meshLod.js';
 import { OCCLUSION_RAYS_PER_THREAD_DEFAULT } from '../godot/rendering/occlusion/raycastBuffer.js';
-import { STRING_LITERAL_RE, dropTrailingComma, splitTopLevel } from '../godot/string/string.js';
+import { STRING_LITERAL_RE, dropTrailingComma, splitTopLevel, stringToInt } from '../godot/string/string.js';
+import { scalarSlotValue } from '../godot/variant/variantBool.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../godot/rendering/lights/shadowCasterCull.js';
 import {
   DEFAULT_FAST_FILTER_QUALITY,
@@ -168,12 +169,8 @@ export interface ProjectViewportSize {
   height: number;
 }
 
-/**
- * `display/window/size/viewport_*`: the rect a 2D scene is composed against and a root
- * Control anchors to. Per axis, as Godot falls back per setting. Both settings are INT
- * (`project_settings.cpp:1711-1712`), so a fraction truncates. An unreadable or
- * non-positive value takes the default: a zero-width viewport cannot be laid out.
- */
+// project_settings.cpp:1711
+/** An axis of 0 or less takes its default, unlike in Godot, since no scene lays out on an empty side. */
 export function projectViewportSize(settings: ProjectSettings | null): ProjectViewportSize {
   return {
     width: windowSizeOr(settings, 'viewport_width', PROJECT_DEFAULT_VIEWPORT_WIDTH),
@@ -183,7 +180,11 @@ export function projectViewportSize(settings: ProjectSettings | null): ProjectVi
 
 /** A `display/window/size/<key>` pixel count above 0, else `fallback`. */
 function windowSizeOr(settings: ProjectSettings | null, key: string, fallback: number): number {
-  return positiveOr(parseOptionalInt(projectSetting(settings, `display/window/size/${key}`)), fallback);
+  const text = projectSetting(settings, `display/window/size/${key}`);
+  if (text === undefined) return fallback;
+  const isNumber = scalarSlotValue(text) !== null;
+  // variant.h:361
+  return positiveOr(isNumber ? parseOptionalInt(text) : stringToInt(text), fallback);
 }
 
 function positiveOr(value: number | undefined, fallback: number): number {

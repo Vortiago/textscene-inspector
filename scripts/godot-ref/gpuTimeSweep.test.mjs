@@ -76,17 +76,12 @@ describe('--gpu-time render outcome', () => {
   });
 
   it.each([
-    ['', null, OK],
-    ['[rendering]\nrenderer/rendering_method="forward_plus"', null, OK],
-    ['[rendering]\nrenderer/rendering_method="mobile"', null, OK],
-    [
-      '[rendering]\nrenderer/rendering_method="gl_compatibility"',
-      null,
-      'cannot time the gl_compatibility method',
-    ],
-    ['[rendering]\nrenderer/rendering_method="gl_compatibility"', 'vulkan', OK],
-  ])('untimed method for project %j and driver %s', (ini, driver, refusal) => {
-    const message = untimedMethodMessage(requestedRenderingMethod(writesOf(ini), driver));
+    ['forward_plus', null, OK],
+    ['mobile', null, OK],
+    ['gl_compatibility', null, 'cannot time the gl_compatibility method'],
+    ['gl_compatibility', 'vulkan', OK],
+  ])('untimed method for a %s project and driver %s', (projectMethod, driver, refusal) => {
+    const message = untimedMethodMessage(requestedRenderingMethod(projectMethod, driver));
     if (refusal === OK) expect(message).toBeNull();
     else expect(message).toContain(refusal);
   });

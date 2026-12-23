@@ -2,7 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { gameWrites, projectWrites, readSetting, withoutSettings } from './projectSettings.mjs';
+import { storedSettings } from '../../packages/textscene-core/src/godot/project/features.ts';
+import { projectSetting } from '../../packages/textscene-core/src/parser/projectSetting.ts';
+import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
 
 const none = () => false;
 
@@ -21,7 +23,7 @@ async function writesOf(ini) {
   return projectWrites(root);
 }
 
-const settingsOf = (writes, names) => names.map((name) => readSetting(writes, name));
+const settingsOf = (writes, names) => names.map((name) => projectSetting(storedSettings(writes), name));
 
 describe('projectWrites', () => {
   it('reads each setting of a line, and one beside its heading', async () => {
@@ -41,7 +43,7 @@ describe('projectWrites', () => {
 
   it('is the project file alone, beside an override.cfg', async () => {
     await place({ 'override.cfg': '[a]\nb=2' });
-    expect(readSetting(await writesOf('[a]\nb=1'), 'a/b')).toBe('1');
+    expect(settingsOf(await writesOf('[a]\nb=1'), ['a/b'])).toEqual(['1']);
   });
 
   it('is empty in a folder with no project file', async () => {
@@ -71,18 +73,59 @@ describe('gameWrites', () => {
   });
 });
 
-describe('readSetting', () => {
-  it('is undefined for a setting no write gives', () => {
-    expect(readSetting([['a/b', '1', '1']], 'a/c')).toBeUndefined();
-    expect(readSetting([], 'a/b')).toBeUndefined();
+describe('frameSettings', () => {
+  const settingsOfFrame = async (ini) => frameSettings(await writesOf(ini));
+
+  it('is the size and the method of Godot for a project that names none', async () => {
+    const size = { width: 1152, height: 648 };
+    expect(await frameSettings([])).toEqual({
+      viewportSize: size,
+      windowSize: size,
+      renderingMethod: 'forward_plus',
+    });
   });
 
-  it('reads the first override in the file whose feature is on', async () => {
-    expect(readSetting(await writesOf('[a]\nb=1\nb.web=2\nb.pc=3\nb.linuxbsd=4'), 'a/b')).toBe('3');
+  it('is what the project names, the window its own size over the viewport', async () => {
+    const ini = [
+      '[display]',
+      'window/size/viewport_width=400',
+      'window/size/viewport_height=300',
+      'window/size/window_width_override=320',
+      '[rendering]',
+      'renderer/rendering_method="gl_compatibility"',
+    ].join('\n');
+    expect(await settingsOfFrame(ini)).toEqual({
+      viewportSize: { width: 400, height: 300 },
+      windowSize: { width: 320, height: 300 },
+      renderingMethod: 'gl_compatibility',
+    });
   });
 
-  it('reads no setting after a null', async () => {
-    expect(readSetting(await writesOf('[a]\nb=1\nb=null'), 'a/b')).toBeUndefined();
+  it('reads each feature override that a desktop run turns on, and none that it leaves off', async () => {
+    const ini = [
+      '_custom_features="demo"',
+      '[display]',
+      'window/size/viewport_width=400',
+      'window/size/viewport_width.web=500',
+      'window/size/viewport_width.demo=600 ; the demo booth',
+      '[rendering]',
+      'renderer/rendering_method.mobile="gl_compatibility"',
+      'renderer/rendering_method.linuxbsd="mobile"',
+    ].join('\n');
+    const { viewportSize, renderingMethod } = await settingsOfFrame(ini);
+    expect([viewportSize.width, renderingMethod]).toEqual([600, 'mobile']);
+  });
+
+  // Godot 4.6.3 printed each as the `content_scale_size` of the root window.
+  it.each([
+    ['true', 1],
+    ['4294967616', 320],
+    ['"0x140"', 140],
+    ['"320 px"', 320],
+    ['320.9', 320],
+  ])('reads a viewport width of %s as %i', async (written, width) => {
+    const { viewportSize } = await settingsOfFrame(`[display]\nwindow/size/viewport_width=${written}`);
+    expect(viewportSize.width).toBe(width);
   });
 });
 
