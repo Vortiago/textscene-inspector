@@ -260,8 +260,8 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
 export function fileInt32Argument(raw: string): number | undefined {
-  const stored = slotInt(raw);
-  if (stored !== null) return stored;
+  const asFloat = scalarSlotValue(raw);
+  if (asFloat !== null) return slotInt(raw) ?? narrowFloatToInt32(asFloat);
   const parsed = readVariant(raw, SECTION_READING);
   if ('error' in parsed) return undefined;
   if (parsed.value.type === VARIANT_TYPE.STRING) return stringToInt(parsed.value.value);
