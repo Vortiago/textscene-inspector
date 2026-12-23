@@ -60,9 +60,6 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
    */
   readonly _cascadeData: THREE.Vector4[] = [];
 
-  /** Each slot's range start, which the blocker search measures from, written with `_cascadeData`. */
-  readonly rangeBegins = new THREE.Vector4();
-
   /** Godot's `shadow_bias` of each slot in world units, which the fitter writes with `_cascadeData`. */
   readonly depthBiases = new THREE.Vector4();
 

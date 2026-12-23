@@ -228,32 +228,15 @@ describe('fitDirectionalShadowSplits', () => {
     expect(slots[2]![3]).toBe(NO_BLEND);
   });
 
-  it('writes each split’s range start, moved away from the light by its bias in world units', () => {
-    const { boxes, rangeBegins } = fit(fitInput());
-    boxes.forEach((box, split) => {
-      expect(rangeBegins[split]).toBeCloseTo(box.rangeBegin + box.bias * (box.far - box.near), 12);
-    });
+  it("writes each split's range start, the light side of its box, unmoved by the bias (light_storage.cpp:727)", () => {
+    const { boxes, godotRangeBegins } = fit(fitInput(declaring({ depthBias: -0.006 })));
+    expect(godotRangeBegins.slice(0, boxes.length)).toEqual(boxes.map((box) => box.rangeBegin));
   });
 
-  it('moves each range start in proportion to the declared bias', () => {
-    const shiftFor = (depthBias: number) => {
-      const { boxes, rangeBegins } = fit(fitInput(declaring({ depthBias })));
-      return rangeBegins[0]! - boxes[0]!.rangeBegin;
-    };
-    expect(shiftFor(-0.006)).toBeLessThan(0);
-    expect(shiftFor(-0.006)).toBeCloseTo(2 * shiftFor(-0.003), 9);
-  });
-
-  it('keeps the range start of a light with no bias (edge case)', () => {
-    const { boxes, rangeBegins } = fit(fitInput(declaring({ depthBias: 0 })));
-    expect(rangeBegins[0]).toBe(boxes[0]!.rangeBegin);
-  });
-
-  it('repeats the last split’s range start past it (edge case)', () => {
-    const { rangeBegins } = fit(fitInput(declaring({ splitCount: 2 })));
-    expect(rangeBegins).toHaveLength(4);
-    expect(rangeBegins[2]).toBe(rangeBegins[1]);
-    expect(rangeBegins[3]).toBe(rangeBegins[1]);
+  it("repeats the last split's range start past it (edge case)", () => {
+    const { godotRangeBegins } = fit(fitInput(declaring({ splitCount: 2 })));
+    expect(godotRangeBegins).toHaveLength(4);
+    expect([godotRangeBegins[2], godotRangeBegins[3]]).toEqual([godotRangeBegins[1], godotRangeBegins[1]]);
   });
 
   it('answers null when a split gets no finite box (error case)', () => {

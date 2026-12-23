@@ -232,7 +232,6 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   for (let index = 0; index < splits.slots.length; index++) {
     sun.shadow._cascadeData[index]!.fromArray(splits.slots[index]!);
   }
-  sun.shadow.rangeBegins.fromArray(splits.rangeBegins);
   sun.shadow.depthBiases.fromArray(splits.depthBiases);
   sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
   sun.shadow.zRanges.fromArray(splits.zRanges);

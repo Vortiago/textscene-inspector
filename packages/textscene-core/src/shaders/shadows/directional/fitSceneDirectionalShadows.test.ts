@@ -232,7 +232,7 @@ describe('fitSceneDirectionalShadows with splits', () => {
   it('writes each split’s range start, which the blocker search reads', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
     fitRender(scene, viewingCamera());
-    const { rangeBegins } = splitSunOf(light)!.shadow;
+    const { godotRangeBegins: rangeBegins } = splitSunOf(light)!.shadow;
     expect(rangeBegins.toArray().every(Number.isFinite)).toBe(true);
     expect(rangeBegins.x).not.toBe(rangeBegins.w);
   });
