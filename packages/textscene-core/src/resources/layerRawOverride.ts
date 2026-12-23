@@ -39,16 +39,15 @@ export function layerRawOverride(
   // A spread alone leaves a rewritten key in its old position among aliases.
   const rawProperties = readsRepeatedWrites ? overlayPropertyWrites(held, written) : { ...held, ...written };
   keepHeadingLine(seat.rawProperties, rawProperties);
-  const properties = parser(headingOf(seat, base.type), rawProperties, {
-    held: base.properties,
-    written,
-    ...phase,
-    line: headingLine(overrideRaw),
-    file: headingFile(overrideRaw),
-  });
   return {
     rawProperties,
-    properties,
+    properties: parser(headingOf(seat, base.type), rawProperties, {
+      held: base.properties,
+      written,
+      ...phase,
+      line: headingLine(overrideRaw),
+      file: headingFile(overrideRaw),
+    }),
     // An override that writes keys leaves neither file's order, so a file-order-sensitive
     // resolver falls back to editor save order (ADR-0035). One that writes none keeps the base's.
     rawPropertiesOrderReliable:
