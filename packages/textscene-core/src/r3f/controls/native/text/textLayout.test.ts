@@ -239,6 +239,13 @@ describe('isForcedZeroWidth (text_server_adv.cpp:7052)', () => {
   it('leaves out the joiners where the holder keeps controls', () => {
     expect(FORMAT_CHARACTERS.filter((cp) => isForcedZeroWidth(cp, true))).toEqual([0x200b, 0xfeff]);
   });
+
+  it.each([false, true])(
+    'is no letter, tab, control or unassigned character at preserveControl %s',
+    (kept) => {
+      expect([0x41, 0x09, 0x01, 0x0378].filter((cp) => isForcedZeroWidth(cp, kept))).toEqual([]);
+    }
+  );
 });
 
 describe('shapeText — the ascent and descent of a line with a hex-code box (text_server_adv.cpp:6891-6892)', () => {
@@ -1088,7 +1095,6 @@ describe('shapeText — tab_stops (ShapeTextOptions.tabStopsPx, label.cpp:196-19
 
   it('takes the width of a line past an infinite stop into no widest line', () => {
     const { lines, widthPx } = shapeText('A\tB\nB', { ...opts, tabStopsPx: [Infinity] });
-    expect(lines.map(hasFiniteWidth)).toEqual([false, true]);
     expect(widthPx).toBe(lines[1]!.widthPx);
   });
 
@@ -1096,6 +1102,29 @@ describe('shapeText — tab_stops (ShapeTextOptions.tabStopsPx, label.cpp:196-19
     const withoutOption = shapeText('A\tB', opts);
     const withEmptyStops = shapeText('A\tB', { ...opts, tabStopsPx: [] });
     expect(withEmptyStops.lines[0]!.glyphs[1]!.advance).toBe(withoutOption.lines[0]!.glyphs[1]!.advance);
+  });
+});
+
+describe('hasFiniteWidth (text_server_adv.cpp:5730-5734)', () => {
+  const lineOf = (text: string, tabStopsPx: number[]) =>
+    shapeText(text, {
+      fontSizePx: 16,
+      boxWidthPx: 0,
+      autowrapMode: AutowrapMode.AUTOWRAP_OFF,
+      lineSpacingPx: 0,
+      tabStopsPx,
+    }).lines[0]!;
+
+  it('is true for a line whose tab reaches a stop', () => {
+    expect(hasFiniteWidth(lineOf('A\tB', [15]))).toBe(true);
+  });
+
+  it('is false for a line whose tab reaches for an infinite stop', () => {
+    expect(hasFiniteWidth(lineOf('A\tB', [Infinity]))).toBe(false);
+  });
+
+  it('is true for an empty line, which is 0 px wide', () => {
+    expect(hasFiniteWidth(lineOf('', [Infinity]))).toBe(true);
   });
 });
 

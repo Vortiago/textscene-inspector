@@ -75,6 +75,11 @@ describe('rasterPadsPx', () => {
   it('pads every edge by half the width of a stroke, in whole pixels', () => {
     expect(rasterPadsPx(layoutFor('A'), 0, 5)).toEqual({ x: 3, y: 7 });
   });
+
+  it.each([0.5, -0.5])('pads both sides by the reach of the top row at a skew of %f', (skew) => {
+    // Half of the 13 px ascent and the 4 px overshoot: 8.5 px.
+    expect(rasterPadsPx(layoutFor('A'), skew, 0)).toEqual({ x: 9, y: 4 });
+  });
 });
 
 describe('glyphSpanReader', () => {

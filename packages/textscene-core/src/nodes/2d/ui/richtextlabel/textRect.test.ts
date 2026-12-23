@@ -23,11 +23,20 @@ describe('richTextLabelStyleBox', () => {
   it('is an empty box with no margins by default (default_theme.cpp:1186)', () => {
     expect(richTextLabelStyleBox(label()).contentMargin).toEqual({ left: 0, top: 0, right: 0, bottom: 0 });
   });
+
+  it('throws for a node whose theme items lack the box', () => {
+    expect(() => richTextLabelStyleBox({ ...label(), styleBoxes: {} })).toThrow(/"normal"/);
+  });
 });
 
 describe('richTextLabelTextRect', () => {
   it('starts at the offset of the box and loses its minimum size', () => {
     expect(richTextLabelTextRect(PADDED, { w: 140, h: 80 })).toEqual({ x: 10, y: 12, w: 116, h: 63 });
+  });
+
+  it('is the whole control for a box with no margins', () => {
+    const rect = richTextLabelTextRect(flatStyleBox(BLACK), { w: 140, h: 80 });
+    expect(rect).toEqual({ x: 0, y: 0, w: 140, h: 80 });
   });
 
   it('goes negative in a control smaller than the margins', () => {
@@ -44,5 +53,9 @@ describe('richTextWrapWidthPx', () => {
 
   it('leaves out the scroll bar beside the text (rich_text_label.cpp:3963)', () => {
     expect(richTextWrapWidthPx(textRect, 8)).toBe(108);
+  });
+
+  it('truncates towards zero for a bar wider than the text rect', () => {
+    expect(richTextWrapWidthPx({ ...textRect, w: 5.25 }, 8)).toBe(-2);
   });
 });

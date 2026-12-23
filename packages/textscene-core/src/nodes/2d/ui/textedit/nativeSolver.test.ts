@@ -431,6 +431,10 @@ describe('textEditCurrentLineXPx (text_edit.cpp:1404-1409)', () => {
 });
 
 describe('textEditRowBaselinePx (text_edit.cpp:1376,1631)', () => {
+  it('stands a whole ascent below the top of the row', () => {
+    expect(textEditRowBaselinePx(8, 17)).toBe(25);
+  });
+
   it('drops the fraction of the ascent, as an int holds the baseline', () => {
     expect(textEditRowBaselinePx(8, 12.75)).toBe(20);
   });

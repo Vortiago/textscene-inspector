@@ -2276,7 +2276,16 @@ describe('line_separation and paragraph_separation', () => {
   it('reads both theme constants of the label', () => {
     const label = node({}, { constants: { line_separation: 8, paragraph_separation: 12 } });
     expect(richTextSeparations(label)).toEqual(OPEN);
+  });
+
+  it('takes the constants of the default theme for a label that sets none', () => {
     expect(richTextSeparations(node({}))).toEqual(NO_SEPARATIONS);
+  });
+
+  it('throws for a node whose theme items lack a separation', () => {
+    expect(() => richTextSeparations({ constants: { line_separation: 8 } })).toThrow(
+      /"paragraph_separation"/
+    );
   });
 
   it('steps a line by line_separation and a paragraph by both (rich_text_label.cpp:970,2656)', () => {
@@ -2294,11 +2303,18 @@ describe('line_separation and paragraph_separation', () => {
     expect(richTextContentHeightPx(runs, layout)).toBe(91 + 23);
   });
 
-  it('counts the last separations in the scroll height, whatever their sign (rich_text_label.cpp:555)', () => {
-    const open = shapedLetters('A A\nB\nC', OPEN);
-    const tight = shapedLetters('A A\nB\nC', TIGHT);
-    expect(richTextScrollHeightPx(open.runs, open.layout)).toBe(117 + 23 + 8 + 12);
-    expect(richTextScrollHeightPx(tight.runs, tight.layout)).toBe(91 + 23 - 6 + 20);
+  it('counts the last separations in the scroll height (rich_text_label.cpp:555)', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', OPEN);
+    expect(richTextScrollHeightPx(runs, layout)).toBe(117 + 23 + 8 + 12);
+  });
+
+  it('counts the last separations in the scroll height for a negative line_separation too', () => {
+    const { runs, layout } = shapedLetters('A A\nB\nC', TIGHT);
+    expect(richTextScrollHeightPx(runs, layout)).toBe(91 + 23 - 6 + 20);
+  });
+
+  it('holds only the separations of one line in the scroll height of an empty text (text_server.cpp:1203-1205)', () => {
+    expect(richTextScrollHeightPx([], shapeRuns([], { separations: OPEN }))).toBe(8 + 12);
   });
 
   it('grows a fit_content label by its theme constants', () => {
