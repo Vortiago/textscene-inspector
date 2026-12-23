@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_SCAN_STATE, isIncompleteState, scanValueChunk, stripLineComment } from './valueScan';
+import {
+  INITIAL_SCAN_STATE,
+  isIncompleteState,
+  scanValueChunk,
+  stripLineComment,
+  withoutComments,
+} from './valueScan';
 
 describe('scanValueChunk', () => {
   const scan = (...lines: string[]) =>
@@ -52,5 +58,19 @@ describe('stripLineComment', () => {
   });
   it('leaves `#` alone — it opens a colour literal, not a comment (variant_parser.cpp:241)', () => {
     expect(stripLineComment('color = #ff0000')).toBe('color = #ff0000');
+  });
+});
+
+describe('withoutComments', () => {
+  it('drops a `;` comment from each line', () => {
+    expect(withoutComments('x="a" ; one\ny=1 ; two')).toBe('x="a" \ny=1 ');
+  });
+
+  it('keeps text with no `;` as it is', () => {
+    expect(withoutComments('x="a"\ny=1')).toBe('x="a"\ny=1');
+  });
+
+  it('keeps a `;` inside a string that runs over a newline', () => {
+    expect(withoutComments('x="a\n;b" ; c')).toBe('x="a\n;b" ');
   });
 });

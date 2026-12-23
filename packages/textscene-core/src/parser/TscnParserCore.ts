@@ -48,6 +48,7 @@ import {
   isIncompleteState,
   scanValueChunk,
   stripLineComment,
+  withoutComments,
   type ValueScanState,
 } from '../godot/variant/valueScan.js';
 import {
@@ -70,7 +71,6 @@ import {
   lineAndColumnOf,
   lineStartsOf,
   opensKey,
-  withoutComments,
 } from './sourceOffsets.js';
 import { closesBeforeBracket, headingAfterValue, headingInLastChunk } from './headingAfterValue.js';
 import { seatScene, type SceneSeating } from './sceneTreeBuilder.js';

@@ -3,7 +3,7 @@ import { readAssignmentName } from './assignmentName.js';
 import { ParseError, refusalOf } from './parseError.js';
 import { ValueReader } from './strToVar.js';
 import { Tokens } from './tokens.js';
-import { scanValueChunk, stripLineComment } from './valueScan.js';
+import { withoutComments } from './valueScan.js';
 import { VARIANT_TYPE } from './variantType.js';
 
 export interface ConfigAssignment {
@@ -81,15 +81,4 @@ function readValue(text: string, tokens: Tokens): Pick<ConfigAssignment, 'value'
     default:
       return { value: written, written };
   }
-}
-
-function withoutComments(value: string): string {
-  if (!value.includes(';')) return value;
-  let inString = false;
-  const lines = value.split('\n').map((line) => {
-    const code = stripLineComment(line, inString);
-    ({ inString } = scanValueChunk(code, { inString, depth: 0 }));
-    return code;
-  });
-  return lines.join('\n');
 }

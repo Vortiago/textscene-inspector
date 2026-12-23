@@ -50,3 +50,17 @@ export function stripLineComment(line: string, inString = false): string {
   }
   return line;
 }
+
+/** @canonical text over several lines of a Godot text file without its comments */
+export function withoutComments(text: string): string {
+  if (!text.includes(';')) return text;
+  let state = INITIAL_SCAN_STATE;
+  return text
+    .split('\n')
+    .map((part) => {
+      const code = stripLineComment(part, state.inString);
+      state = scanValueChunk(code, state);
+      return code;
+    })
+    .join('\n');
+}
