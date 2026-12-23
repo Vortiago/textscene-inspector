@@ -2,7 +2,7 @@
 
 ; The variables: the alpha order of a next_pass link, of two surfaces, of an overlay on each surface, of
 ; render_priority, of sorting_offset and of sorting_use_aabb_center.
-; alphaOrder.test.ts checks the first five on three's renderer, and sortDepth.test.ts the last two.
+; alphaOrder.test.ts checks the first five on three's renderer. sortDepth.test.ts measures the last two.
 ; No other golden: no other captured scene overlaps alpha draws of different instances by these keys.
 ; Top row: a red link of a near quad over a far blue quad, two equal surfaces (red over blue), and the
 ; same with a green overlay on each. Bottom row: a near red quad at priority -1 under a far blue one, a
