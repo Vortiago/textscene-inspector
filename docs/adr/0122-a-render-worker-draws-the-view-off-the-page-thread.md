@@ -100,9 +100,10 @@ page's own canvas.**
   `context restore` gate scenario loses and restores the context on both threads. The view is
   pending from the loss until a frame after the restore's React commit, which redoes the lost work.
 - **The fallback is the page's thread.** A worker that does not start, a canvas that does not
-  transfer, a worker with no WebGL2 context and a worker that throws each log the reason and mount
-  the page's canvas. `?renderThread=page` in the web previewer draws on the page, so a measurement
-  compares the two.
+  transfer, a worker with no WebGL2 context and a worker that throws each log the reason as an error
+  and mount the page's canvas. The visual harness fails a capture that logs an error, so no baseline
+  hides a failed worker. `?renderThread=page` in the web previewer draws on the page, so a
+  measurement compares the two.
 
 ## Consequences
 
