@@ -342,13 +342,18 @@ export interface ShadowProjectSettings {
 export function projectShadowSettings(settings: ProjectSettings | null): ShadowProjectSettings {
   const quality = (kind: 'directional' | 'positional'): ShadowQuality => {
     const key = `${SHADOW_SETTING}${kind}_shadow/soft_shadow_filter_quality`;
-    const level = enumOr(settings?.[key], DEFAULT_SHADOW_QUALITY_LEVEL, SHADOW_QUALITY_LEVELS, key);
+    const level = enumOr(
+      projectSetting(settings, key),
+      DEFAULT_SHADOW_QUALITY_LEVEL,
+      SHADOW_QUALITY_LEVELS,
+      key
+    );
     return SHADOW_QUALITIES[level]!;
   };
   return {
     // A size under 1 gives Godot no atlas, a rare case that keeps the default.
     directionalSize: positiveOr(
-      parseOptionalInt(settings?.[`${SHADOW_SETTING}directional_shadow/size`]),
+      parseOptionalInt(projectSetting(settings, `${SHADOW_SETTING}directional_shadow/size`)),
       DIRECTIONAL_SHADOW_SIZE_DEFAULT
     ),
     directionalQuality: quality('directional'),

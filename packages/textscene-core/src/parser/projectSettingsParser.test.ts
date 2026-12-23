@@ -1382,6 +1382,17 @@ describe('projectShadowSettings', () => {
   it.each(['6', '-1'])('takes Soft Low for a quality of %s, outside the enum', (quality) => {
     expect(projectShadowSettings({ [POSITIONAL]: quality }).positionalQuality.radius).toBe(2);
   });
+
+  it('takes the override of a feature the desktop editor runs with (project_settings.cpp:410)', () => {
+    const settings = { [SIZE]: '1024', [`${SIZE}.pc`]: '2048', [`${DIRECTIONAL}.pc`]: '5' };
+    const { directionalSize, directionalQuality } = projectShadowSettings(settings);
+    expect([directionalSize, directionalQuality.level]).toEqual([2048, 5]);
+  });
+
+  it('keeps the plain value beside the override of a mobile feature (edge case)', () => {
+    const settings = { [POSITIONAL]: '0', [`${POSITIONAL}.mobile`]: '5' };
+    expect(projectShadowSettings(settings).positionalQuality.level).toBe(0);
+  });
 });
 
 describe('projectTimeRolloverSeconds', () => {
