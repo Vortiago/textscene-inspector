@@ -82,36 +82,20 @@ const fixScope = (base) => [
 
 /** @typedef {{ base: string, head: string, files: { path: string, from: string }[] }} Change */
 
-const skillArguments = ({ base, head }) => `high --include-nits --max-findings all ${base}...${head}`;
+/** What `findingOf` reads. A review left to its own words names them otherwise, such as `text`. */
+const FINDING_FIELDS =
+  '`file`, `line`, `severity` (`important`, `nit` or `pre_existing`), `summary` and `failure_scenario`';
 
 /**
- * What one session of the CLI reads: the skill's command, then the diff of each file of its group.
+ * What `/code-review` reads after its name: the level and the change, then the diff of each file of its group.
  *
  * @param {Change} change - `from` is the base, or the commit of the file's last review.
  */
-export const reviewPrompt = (change) =>
-  [`/code-review ${skillArguments(change)}`, ...reviewRequest(change)].join('\n');
-
-/** A subagent expands no command in its prompt and has no system prompt of the workflow. */
-const skillCall = (change) =>
-  `Call the Skill tool for the skill \`code-review\` with the arguments \`${skillArguments(change)}\`, and follow it.`;
-
-/** A subagent has the tools of the thread that starts it, and Bash runs any command. */
-const WRITES_NOTHING = 'Edit no file, run no command that writes, and write nothing on GitHub.';
-
-/**
- * What a subagent of a thread reads for one group: the bar, the skill, then what a session of the CLI reads.
- *
- * @param {Change & { bar: string }} change - `bar` is the text of `reviewBar`.
- */
-export const subagentPrompt = ({ bar, ...change }) =>
-  [bar, '', skillCall(change), WRITES_NOTHING, ...reviewRequest(change)].join('\n');
-
-/** @param {Change} change */
-function reviewRequest({ base, head, files }) {
+function skillArguments({ base, head, files }) {
   const isFix = ({ from }) => from !== base;
   const diffOf = ({ from, path }) => commandLine(['git', 'diff', from, head, '--', path]);
   return [
+    `high --include-nits --max-findings all ${base}...${head}`,
     '',
     'Review only these diffs. Other sessions review the other files of the change:',
     '',
@@ -122,8 +106,46 @@ function reviewRequest({ base, head, files }) {
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
     TESTS_THAT_CANNOT_FAIL,
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
-  ];
+    `Give each finding the fields ${FINDING_FIELDS}.`,
+  ].join('\n');
 }
+
+/** @param {Change} change */
+export const reviewPrompt = (change) => `/code-review ${skillArguments(change)}`;
+
+/** `/code-review` follows REVIEW.md only in a session that started in the repository, and a thread's did not. */
+const applyTheBar = ({ root, head }) => [
+  `Work in ${root}, whose working tree holds ${head}. Call the Skill tool for the skill \`code-review\`, with every line below the line as its arguments.`,
+  'Its session cannot follow REVIEW.md, so read REVIEW.md and AGENTS.md yourself. Check each finding of the skill against the code, and keep each one that clears REVIEW.md.',
+  // Each session of the skill reads the whole change, and the owner of a file can miss what another found.
+  'Keep a finding in a file of another group too.',
+  'Then check these diffs yourself for each kind of defect that REVIEW.md lists under "What to report".',
+];
+
+/** A subagent has the tools of the thread that starts it, and Bash runs any command. */
+const READS_ONLY =
+  'Edit no file, run no command that writes, and read and write nothing on GitHub: the review reads the diff and the code alone.';
+
+/** The thread copies the last message into a file, and a short one costs it less. */
+const LAST_MESSAGE = `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why.`;
+
+/**
+ * What a subagent of a thread reads for one group: the bar and how to apply it, then the arguments of the skill.
+ *
+ * @param {Change & { bar: string, root: string }} change - `bar` is the text of `reviewBar`, `root` the clone.
+ */
+export const subagentPrompt = ({ bar, root, ...change }) =>
+  [
+    bar,
+    '',
+    ...applyTheBar({ root, head: change.head }),
+    READS_ONLY,
+    LAST_MESSAGE,
+    '',
+    '---',
+    '',
+    skillArguments(change),
+  ].join('\n');
 
 /** The line a JSON list starts on, at any indent. A Markdown link starts with a bracket too. */
 const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;

@@ -82,9 +82,10 @@ async function reviewInSessions(branch, code, groups) {
 /** One prompt for each group, which the thread gives to a subagent of its own. */
 function writePrompts(branch, code, groups) {
   const bar = reviewBar(readAt(code.base, GITHUB_REVIEW), branch);
+  const root = git('rev-parse', '--show-toplevel');
   const prompts = groups.map((files) => ({
     files,
-    prompt: subagentPrompt({ bar, base: code.base, head: code.commit, files }),
+    prompt: subagentPrompt({ bar, root, base: code.base, head: code.commit, files }),
   }));
   const round = writeRound(branch, code, prompts);
   console.log(

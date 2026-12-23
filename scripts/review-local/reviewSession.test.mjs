@@ -85,8 +85,8 @@ describe('the local-review subagent', () => {
   const agent = parse(frontmatter);
   const args = reviewArguments(workflow, 'claude/draws');
 
-  it('has the tools of a session of the CLI, none of which edits a file', () => {
-    expect(agent.tools.split(', ')).toEqual(valueOf(args, '--tools').split(','));
+  it('reads, searches, runs git, starts reviewer agents and the skill, and has no other tool', () => {
+    expect(agent.tools.split(', ')).toEqual(['Read', 'Glob', 'Grep', 'Agent', 'Skill', 'Bash']);
   });
 
   it('has the model and the effort of the GitHub review', () => {
@@ -97,25 +97,39 @@ describe('the local-review subagent', () => {
 describe('subagentPrompt', () => {
   const change = { base: 'b1', head: 'h1', files: [{ path: 'a/one.ts', from: 'b1' }] };
   const bar = reviewBar(workflow, 'claude/draws');
-  const prompt = subagentPrompt({ bar, ...change });
+  const prompt = subagentPrompt({ bar, root: '/clone', ...change });
 
   it('starts with the bar that a session of the CLI has in its system prompt', () => {
     expect(bar).toBe(valueOf(reviewArguments(workflow, 'claude/draws'), '--append-system-prompt'));
     expect(prompt.startsWith(`${bar}\n`)).toBe(true);
   });
 
-  it('asks for the skill and the arguments that a session of the CLI starts with', () => {
-    const [command] = reviewPrompt(change).split('\n');
-    const skill = command.replace('/code-review ', 'the skill `code-review` with the arguments `');
-    expect(prompt).toContain(`${skill}\``);
+  it('ends with the arguments that a session of the CLI gives the skill, below a line', () => {
+    expect(prompt.endsWith(`\n---\n\n${reviewPrompt(change).slice('/code-review '.length)}`)).toBe(true);
   });
 
-  it('asks for the diffs and the answer that a session of the CLI reads', () => {
-    expect(prompt).toContain(reviewPrompt(change).split('\n').slice(1).join('\n'));
+  it('works in the clone that holds the reviewed commit', () => {
+    expect(prompt).toContain('Work in /clone, whose working tree holds h1.');
   });
 
-  it('asks for a review that edits no file and writes nothing on GitHub', () => {
-    expect(prompt).toContain('Edit no file, run no command that writes, and write nothing on GitHub.');
+  it('applies REVIEW.md to the findings of the skill, which cannot follow it in a thread', () => {
+    expect(prompt).toContain('read REVIEW.md and AGENTS.md yourself');
+    expect(prompt).toContain('keep each one that clears REVIEW.md');
+  });
+
+  it('keeps a finding of the skill in a file of another group, which reads the whole change', () => {
+    expect(prompt).toContain('Keep a finding in a file of another group too.');
+  });
+
+  it('asks for a review that edits no file and reads nothing on GitHub', () => {
+    expect(prompt).toContain(
+      'Edit no file, run no command that writes, and read and write nothing on GitHub'
+    );
+  });
+
+  it('asks for the words that the parse reads when the bar is missing', () => {
+    expect(() => parseReview(`REVIEW.md wasn't followed: it is not in the clone.\n\n[]`)).toThrow();
+    expect(prompt).toContain("write that REVIEW.md wasn't followed");
   });
 });
 
@@ -149,8 +163,11 @@ describe('reviewPrompt', () => {
     );
   });
 
-  it('asks for the block that the answer is read from', () => {
+  it('asks for the block that the answer is read from, with the fields of each finding', () => {
     expect(promptFor(NEW)).toContain('```json');
+    expect(promptFor(NEW)).toContain(
+      '`file`, `line`, `severity` (`important`, `nit` or `pre_existing`), `summary`'
+    );
   });
 
   it('asks of each changed test for a change of the code that makes it fail, and calls one with none important', () => {
