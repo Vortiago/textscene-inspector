@@ -75,8 +75,6 @@ export {
   setStoredDepthRead,
   ShaderClock,
   ShadingLanguageError,
-  SHADOW_QUALITIES,
-  ShadowQualityLevel,
   sizeDirectionalShadowAtlas,
   SKY_BINDINGS,
   skyMaterialShader,
@@ -221,7 +219,6 @@ export type {
   ShaderSource,
   ShadowAtlasRead,
   ShadowOccluder,
-  ShadowQuality,
   SkyDraw,
   SkyFog,
   SkyLight,
@@ -266,6 +263,9 @@ export { textToVariant } from '@textscene/core/godot/variantReader';
 export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';
 // An Environment's `tonemap_mode`, which `environmentToneMap` reads, and its `glow_blend_mode`.
 export { GlowBlendMode, ToneMapper } from '@textscene/core/godot';
+// The rows of the two `soft_shadow_filter_quality` settings, which a render's `quality` holds.
+export { SHADOW_QUALITIES, ShadowQualityLevel } from '@textscene/core/godot';
+export type { ShadowQuality } from '@textscene/core/godot';
 // The volumetric fog reads the project's `rendering/environment/volumetric_fog/*` settings.
 export type { VolumetricFogProjectSettings } from '@textscene/core/godot';
 export { FogVolumeShape, VOLUMETRIC_FOG_DEFAULTS, volumetricFogDetailSpread } from '@textscene/core/godot';
