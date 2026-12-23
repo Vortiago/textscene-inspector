@@ -11,7 +11,7 @@
  */
 import type { MinimumSizeFn, SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { wrappingRect } from '../../../../r3f/controls/native/wrappingRect';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   getFontTabStopsPx,
   getFontChainHeightPx,
@@ -304,7 +304,7 @@ export function textEditMinimumSizeWith(
   // Read only past the guard: a CodeEdit band shapes the whole buffer.
   const gutterBandWidthPx = gutterBandWidthOf();
 
-  const rectWidthPx = wrappingRect(n, ctx)?.w;
+  const rectWidthPx = measuredRect(n, ctx)?.w;
   const wrapWidthPx =
     rectWidthPx === undefined
       ? 0

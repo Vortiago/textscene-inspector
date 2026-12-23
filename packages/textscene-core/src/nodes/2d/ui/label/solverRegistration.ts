@@ -9,3 +9,5 @@ controlSolverRegistry.registerMinimumSize('Label', labelMinimumSize);
 // With autowrap on, the minimum height is the text wrapped at this control's
 // width, which only a completed pass knows (`SolveContext.tentativeRect`).
 controlSolverRegistry.registerSizeDependentMinimum('Label', isLabelAutowrapped);
+// `label.cpp:901`
+controlSolverRegistry.registerRemeasure('Label', 'immediately');

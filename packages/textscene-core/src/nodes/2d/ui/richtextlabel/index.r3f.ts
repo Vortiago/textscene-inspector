@@ -16,3 +16,5 @@ controlSolverRegistry.registerTextureSlots('RichTextLabel', richTextLabelTexture
 // this control's width, which only a completed pass knows: it reads
 // `SolveContext.tentativeRect`, as Label does.
 controlSolverRegistry.registerSizeDependentMinimum('RichTextLabel');
+// `rich_text_label.cpp:2481`
+controlSolverRegistry.registerRemeasure('RichTextLabel', 'immediately');

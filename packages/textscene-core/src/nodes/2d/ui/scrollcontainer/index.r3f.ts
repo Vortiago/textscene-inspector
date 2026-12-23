@@ -22,6 +22,8 @@ controlComponentRegistry.register({
 });
 controlSolverRegistry.registerMinimumSize('ScrollContainer', scrollContainerMinimumSize);
 controlSolverRegistry.registerSizeDependentMinimum('ScrollContainer', isScrollContainerSizeDependent);
+// `scroll_container.cpp:603`
+controlSolverRegistry.registerRemeasure('ScrollContainer', 'whenAsked');
 controlSolverRegistry.registerContainerLayout('ScrollContainer', scrollContainerLayout);
 controlSolverRegistry.registerTextureSlots('ScrollContainer', scrollContainerTextureSlots);
 controlSolverRegistry.registerInternalBackPieces('ScrollContainer', scrollContainerInternalBackPieces);

@@ -75,6 +75,15 @@ export type MinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2;
 /** Whether the minimum size of a node reads a rect of an earlier pass. */
 export type SizeDependentPredicate = (n: SolveNode) => boolean;
 
+/** When a Control measures the minimum size that its own rect gives, after a resize. */
+export type Remeasure =
+  /** At once, as a Container that asks for it shapes the text. */
+  | 'immediately'
+  /** After the Containers have sorted. */
+  | 'deferred'
+  /** Never by itself, so its Container learns of another size only when it asks. */
+  | 'whenAsked';
+
 /** A window's contents minimum from its size at load (`window.cpp:1183-1190`), or `null` for none. */
 export type LoadedMinimumSizeFn = (n: SolveNode, ctx: SolveContext) => Vector2 | null;
 
@@ -211,6 +220,7 @@ class ControlSolverRegistry {
   );
   private readonly canvasBoundaryTypes = new Set<string>();
   private readonly sizeDependentMinimumTypes = new Map<string, SizeDependentPredicate>();
+  private readonly remeasures = new Map<string, Remeasure>();
 
   /**
    * Declares a type in the Control walk that is not a `CanvasItem`, such as
@@ -239,6 +249,14 @@ class ControlSolverRegistry {
   /** Whether the minimum size of this node reads a rect of an earlier pass, so one pass is not enough. */
   readsTentativeRect(n: SolveNode): boolean {
     return this.sizeDependentMinimumTypes.get(n.node.type)?.(n) ?? false;
+  }
+
+  registerRemeasure(typeName: string, remeasure: Remeasure): void {
+    this.remeasures.set(typeName, remeasure);
+  }
+
+  remeasureOf(typeName: string): Remeasure {
+    return this.remeasures.get(typeName) ?? 'deferred';
   }
 
   registerLoadedMinimumSize(typeName: string, fn: LoadedMinimumSizeFn): void {
@@ -298,6 +316,7 @@ class ControlSolverRegistry {
     this.internalBackPiecesFns.clear();
     this.canvasBoundaryTypes.clear();
     this.sizeDependentMinimumTypes.clear();
+    this.remeasures.clear();
   }
 }
 

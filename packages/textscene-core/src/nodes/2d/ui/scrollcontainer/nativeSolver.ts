@@ -14,6 +14,7 @@ import type { ControlProperties } from '../control/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   themedSlotRequests,
   type ContainerLayoutFn,
@@ -112,12 +113,11 @@ function takesRoom(barMode: number, isOverflowing: () => boolean): boolean {
   return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
 }
 
-/** The first pass has no size yet, so no AUTO bar takes room in it. */
 export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   // `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`)
   const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
-  const size = ctx.tentativeRect?.(n);
+  const size = measuredRect(n, ctx);
 
   let x = 0;
   let y = 0;

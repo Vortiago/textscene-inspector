@@ -20,7 +20,7 @@ import type {
   TextureSlotsFn,
 } from '../../../../r3f/controls/native/solverRegistry';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { wrappingRect } from '../../../../r3f/controls/native/wrappingRect';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
@@ -342,7 +342,7 @@ function richTextMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   }
 
   // Read whatever the autowrap: a `%`-form `[img]` resolves against the paragraph width.
-  const rect = wrappingRect(n, ctx);
+  const rect = measuredRect(n, ctx);
   const availableWidthPx =
     rect && richTextWrapWidthPx(richTextLabelTextRect(richTextLabelStyleBox(n), rect), 0);
   const { fontSizePx, color } = richTextLabelTextTheme(n, props);

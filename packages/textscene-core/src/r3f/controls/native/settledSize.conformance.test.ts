@@ -162,6 +162,75 @@ autowrap_mode = 3
   });
 });
 
+describe('a ScrollContainer without a horizontal bar, beside a Control that wraps', () => {
+  /** The rects of a ScrollContainer that holds a Control of `tall`, and of a `type` that takes the rest. */
+  function rectsInRow({
+    type,
+    raw,
+    size,
+    tall,
+  }: {
+    type: string;
+    raw: string;
+    size: number[];
+    tall: number[];
+  }) {
+    const rectOf = solvedRects(`[node name="Row" type="HBoxContainer"]
+offset_right = ${size[0]}.0
+offset_bottom = ${size[1]}.0
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="Tall" type="Control" parent="Scroll"]
+custom_minimum_size = Vector2(${tall.join(', ')})
+layout_mode = 2
+
+[node name="Text" type="${type}" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+${raw}
+`);
+    return { scroll: rectOf('Row/Scroll'), text: rectOf('Row/Text') };
+  }
+
+  it.each([
+    {
+      type: 'Label',
+      raw: 'text = "box wizards and lazy then jumps"\nautowrap_mode = 3',
+      size: [149, 119],
+      tall: [36, 189],
+      text: { x: 40, y: 22, w: 109, h: 75 },
+    },
+    {
+      type: 'CheckBox',
+      raw: 'text = "a here wizards then several dog box wizards over several rests"\nautowrap_mode = 3',
+      size: [133, 55],
+      tall: [23, 66],
+      text: { x: 27, y: 0, w: 106, h: 215 },
+    },
+    {
+      type: 'TextEdit',
+      raw: 'text = "fox box jumps a lazy dog several here over box lazy over jolly and"\nwrap_mode = 1\nscroll_fit_content_height = true',
+      size: [101, 131],
+      tall: [43, 198],
+      text: { x: 47, y: 0, w: 54, h: 494 },
+    },
+  ])('leaves its bar no room where the $type has the same height beside it', ({ text, ...scene }) => {
+    const rects = rectsInRow(scene);
+    expect(rects.text).toEqual(text);
+    expect(rects.scroll?.w).toBe(scene.tall[0]);
+  });
+
+  it('leaves its bar room where the Label then wraps to another height', () => {
+    const raw = 'text = "box rests box jolly lazy jolly then and jugs box here box a a"\nautowrap_mode = 1';
+    const rects = rectsInRow({ type: 'Label', raw, size: [172, 103], tall: [12, 236] });
+    expect(rects.text).toEqual({ x: 24, y: 1, w: 148, h: 101 });
+    expect(rects.scroll?.w).toBe(20);
+  });
+});
+
 describe('a TextureRect with a Fit expand mode in a flow container', () => {
   const flowOf = (width: number) =>
     solvedRects(`[node name="Flow" type="HFlowContainer"]
