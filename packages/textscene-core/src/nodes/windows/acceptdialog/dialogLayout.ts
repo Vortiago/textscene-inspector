@@ -24,7 +24,8 @@ import type {
 } from '../../../r3f/controls/native/solverRegistry';
 import { contentMarginSize } from '../../../r3f/controls/native/styleBoxFlat';
 import { labelMinimumSize } from '../../2d/ui/label/nativeSolver';
-import { everyChildFills, largestLaidOutChildMinimum } from '../window/contentFill';
+import { everyChildFills } from '../../2d/ui/shared/everyChildFills';
+import { largestLaidOutChildMinimum } from '../window/largestChildMinimum';
 import { windowContentScale } from '../window/contentScale';
 import type { WindowProperties } from '../window/types';
 import type { DialogProperties } from './parser';

@@ -161,7 +161,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/windows/popupmenu/menuDrawing.ts` | `scene/gui/popup_menu.cpp` (`PopupMenu::_draw_items`: separators, check marks, icons and text) |
 | `packages/textscene-core/src/nodes/windows/popupmenu/menuTheme.ts` | `scene/gui/popup_menu.cpp` (the `PopupMenu` theme items) |
 | `packages/textscene-core/src/nodes/windows/window/panelInsets.ts` | `scene/gui/popup.cpp` (`PopupPanel::_update_shadow_offsets`) and `scene/gui/popup_menu.cpp` (`PopupMenu::_update_shadow_offsets`) |
-| `packages/textscene-core/src/nodes/windows/window/contentFill.ts` | `scene/gui/popup.cpp` (`PopupPanel::_get_contents_minimum_size`, `_update_child_rects`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`, `_get_contents_minimum_size`) |
+| `packages/textscene-core/src/nodes/windows/window/largestChildMinimum.ts` | `scene/gui/popup.cpp` (`PopupPanel::_get_contents_minimum_size`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_get_contents_minimum_size`) |
+| `packages/textscene-core/src/nodes/2d/ui/shared/everyChildFills.ts` | `scene/gui/popup.cpp` (`PopupPanel::_update_child_rects`) and `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`) |
 | `packages/textscene-core/src/nodes/windows/acceptdialog/dialogLayout.ts` | `scene/gui/dialogs.cpp` (`AcceptDialog::_update_child_rects`, `_get_contents_minimum_size`) |
 | `packages/textscene-core/src/nodes/windows/acceptdialog/dialogParts.ts` | `scene/gui/dialogs.cpp` (`AcceptDialog::AcceptDialog`'s internal Label, Button row and panel, `_update_theme_item_cache`) |
 | `packages/textscene-core/src/nodes/windows/filedialog/body.ts` | `scene/gui/file_dialog.cpp` (`FileDialog::FileDialog`'s Control tree, `update_customization`, `_update_option_controls`) |

@@ -23,6 +23,7 @@ import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
+import { everyChildFills } from '../shared/everyChildFills';
 import { isSortableControl } from '../shared/fitChildInRect';
 import type { TabContainerProperties } from './types';
 import { tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
@@ -129,8 +130,7 @@ const tabContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) =>
 
   // `_repaint` (`tab_container.cpp:380-395`)
   const shown = children.filter(({ node: child }) => isSortableControl(child));
-  const rects = new Map(shown.map(({ node: child }) => [child.path, pageRect]));
-  return { rects, meta: tabHeaderHeightChannel.seal(headerHeight), resetsChildTransform: false };
+  return { ...everyChildFills(shown, pageRect), meta: tabHeaderHeightChannel.seal(headerHeight) };
 };
 
 controlSolverRegistry.registerContainerLayout('TabContainer', tabContainerLayout);

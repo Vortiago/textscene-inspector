@@ -1,19 +1,15 @@
 /**
- * The two steps a Window's content rect takes for the Controls it holds: size the largest, give each
- * the same rect.
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { isLaidOutChild, type SolveNode } from '../../../r3f/controls/native/solveTree';
-import type { ContainerLayoutResult, SolveContext } from '../../../r3f/controls/native/solverRegistry';
+import type { SolveContext } from '../../../r3f/controls/native/solverRegistry';
 
-/** The largest combined minimum on each axis among the children `parent` lays out (`popup.cpp:270-292`, `dialogs.cpp:281-300`). */
+/** `popup.cpp:270-292`, `dialogs.cpp:281-300` */
 export function largestLaidOutChildMinimum(
   parent: SolveNode,
   ctx: Pick<SolveContext, 'combinedMinimumSize'>
@@ -27,13 +23,4 @@ export function largestLaidOutChildMinimum(
     y = Math.max(y, childMin.y);
   }
   return { x, y };
-}
-
-// popup.cpp:365-366, dialogs.cpp:257-258
-/** The rotation of a child stays as it is. */
-export function everyChildFills(
-  children: readonly { node: SolveNode }[],
-  rect: Rect2
-): ContainerLayoutResult {
-  return { rects: new Map(children.map(({ node }) => [node.path, rect])), resetsChildTransform: false };
 }
