@@ -140,7 +140,7 @@ describe('the alpha pass', () => {
   );
 
   it(
-    "draws the later primitive of an imported mesh first, at the depth of the mesh's box",
+    'draws the later primitive of an imported mesh first, as surfaces of one instance',
     async () => {
       const draws = await glbAlphaDraws();
 

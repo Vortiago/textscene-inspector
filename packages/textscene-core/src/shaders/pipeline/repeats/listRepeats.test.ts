@@ -6,9 +6,11 @@ import { repeatedDrawOf } from './repeatedDraw';
 import type { RepeatableDraw } from './repeatRuns';
 import { repeatInstanceOf, setRepeatInstance, setRepeatMaterial } from './repeatSources';
 import type { TransparentDraw } from '../transparentOrder';
+import { skinnedCubeAt } from '../../spatial/skinnedCube.testkit';
 
 const GEOMETRY = new THREE.BoxGeometry();
 const CAMERA = new THREE.PerspectiveCamera(70, 1, 0.05, 4000);
+const ONE = new THREE.Vector3(1, 1, 1);
 
 /** A renderer with three's own lists, which is all the install reads. */
 function rendererWithLists(): THREE.WebGLRenderer {
@@ -142,6 +144,23 @@ describe('installListRepeats', () => {
     sortedList(renderer, new THREE.Scene(), meshes, recordDepths);
 
     expect(depthsAtSort.map(Math.round).sort((x, y) => x - y)).toEqual([5, 9]);
+  });
+
+  it('keys a skinned alpha draw at the depth of its pose, which its rest box does not follow', () => {
+    const renderer = rendererWithLists();
+    const mesh = Object.assign(skinnedCubeAt(-10), {
+      material: new THREE.MeshBasicMaterial({ transparent: true }),
+    });
+    mesh.onBeforeRender = () => {};
+    setRepeatInstance(mesh.onBeforeRender, {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (box: THREE.Box3) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, -3), ONE),
+    });
+
+    const list = sortedList(renderer, new THREE.Scene(), [mesh]);
+
+    expect((list.transparent[0] as TransparentDraw).transparentKey?.depth).toBeCloseTo(10);
   });
 
   it('keys each transmissive draw, which three sorts in the alpha order', () => {
