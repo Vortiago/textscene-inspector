@@ -8,6 +8,21 @@ the empty tables.
 Run it on a clean working tree, and keep the file outside the repository. It runs the tests that the
 tables name, also a test that starts Godot.
 
+## When it fails
+
+- No Claude and no Codex review passed on the head. A Claude review counts when the `claude-review` label
+  starts it. A `/claude-review` comment runs on the commit of the default branch, so it does not count.
+- The body gives an added limit line no owner.
+- A scope cut names no owner in the body, in an added line of a document or in an issue that the pull
+  request closes.
+- The head on GitHub is not the local one, or the working tree has a change.
+- `--base` is not `<branch>` or `origin/<branch>` of the branch that the pull request goes into.
+- A changed text file that REVIEW.md covers has no local review of its present text.
+- One of the three tables leaves a finding, a repeated kind of fault or a case of the family open.
+
+The report lists the checks and the startup failures of the head, but they do not make it fail. A run that
+`workflow_run` starts, such as Labeler, uses the commit of the default branch: check it in GitHub Actions.
+
 ## The family
 
 One row for each case of the engine code that the change ports: an overload, a light type, an import
@@ -94,9 +109,10 @@ the effort of `.github/workflows/claude-review.yml`. A session reads files and g
 agents, and has the one fetch that brings it `REVIEW.md`. It edits no file and writes nothing on GitHub.
 It runs no hook and no inline command of the branch.
 
-A session loads the settings, skills and agents of the checked-out branch, and each can allow a session
-more. The command trusts the ones of the base, and stops when the branch changes a file in a `.claude`
-folder. Read those changes. If you trust them, run the command again with `--trust-branch`.
+A session loads the project instructions, settings, skills and agents of the checked-out branch, and each
+can change what the session does or may do. The command trusts the ones of the base, and stops when the
+branch changes a `.claude` folder, an `AGENTS.md` or a `CLAUDE.md`. Read those changes. If you trust them,
+run the command again with `--trust-branch`.
 
 The command logs each finished group in `.review-local/`, with git's hashes of each file where its diff
 starts and at the reviewed commit. `pr:state` fails while a changed text file that REVIEW.md covers has no

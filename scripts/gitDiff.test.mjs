@@ -21,6 +21,12 @@ describe('hunksOf', () => {
     ]);
   });
 
+  it('names a deleted and a new file by the side that has a path', () => {
+    const diff = ['--- a/gone.ts', '+++ /dev/null', '@@ -1 +0,0 @@', '-old', '--- /dev/null', '+++ b/new.ts'];
+    const paths = hunksOf([...diff, '@@ -0,0 +1 @@', '+new'].join('\n')).map(({ path }) => path);
+    expect(paths).toEqual(['gone.ts', 'new.ts']);
+  });
+
   it('gives none for a file with no hunk, such as a renamed one (edge case)', () => {
     expect(hunksOf('diff --git a/a.ts b/b.ts\nrename from a.ts\nrename to b.ts')).toEqual([]);
   });

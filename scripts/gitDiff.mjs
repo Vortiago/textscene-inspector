@@ -21,11 +21,19 @@ function unquotedPath(path) {
   return Buffer.concat(bytes).toString('utf8');
 }
 
+const FILE_HEADER = /^(?:---|\+\+\+) /;
+
+/** Undefined for `/dev/null`, the side on which a new or a deleted file has no path. */
+function pathOfHeader(header) {
+  const named = unquotedPath(header.slice('+++ '.length).replace(PATH_SPACE_TAB, ''));
+  return named === '/dev/null' ? undefined : named.slice('b/'.length);
+}
+
 /** Git leaves a count of 1 out of a hunk header. */
 const countOf = (digits) => (digits === undefined ? 1 : Number(digits));
 
 /**
- * Each hunk, by its lines in the new file. An added `+++ ` in a body is no header.
+ * Each hunk, by its lines in the new file. A deleted file keeps its old path.
  *
  * @canonical Read the hunks of a unified diff
  */
@@ -47,8 +55,8 @@ export function hunksOf(diff) {
       oldLeft = countOf(header[1]);
       newLeft = countOf(header[3]);
       hunks.push({ path, start: Number(header[2]), count: newLeft, body: [] });
-    } else if (text.startsWith('+++ ')) {
-      path = unquotedPath(text.slice('+++ '.length).replace(PATH_SPACE_TAB, '')).slice('b/'.length);
+    } else if (FILE_HEADER.test(text)) {
+      path = pathOfHeader(text) ?? path;
     }
   }
   return hunks;

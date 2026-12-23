@@ -15,20 +15,24 @@ function branchOfRepository() {
 }
 
 describe('assertSessionFilesUnchanged', () => {
-  it('accepts a branch that leaves the .claude folders as its base has them', () => {
+  it('accepts a branch that leaves what a session loads as its base has it', () => {
     const { commit, check } = branchOfRepository();
     commit('src/draw.mjs');
     expect(() => check()).not.toThrow();
   });
 
-  it.each(['.claude/settings.json', '.claude/skills/draw/SKILL.md', 'apps/web/.claude/agents/draw.md'])(
-    'throws on a branch that changes %s (error path)',
-    (path) => {
-      const { commit, check } = branchOfRepository();
-      commit(path);
-      expect(() => check()).toThrow(`The branch changes what a review session loads:\n${path}\n`);
-    }
-  );
+  it.each([
+    '.claude/settings.json',
+    '.claude/skills/draw/SKILL.md',
+    'apps/web/.claude/agents/draw.md',
+    'AGENTS.md',
+    'src/CLAUDE.md',
+    'CLAUDE.local.md',
+  ])('throws on a branch that changes %s (error path)', (path) => {
+    const { commit, check } = branchOfRepository();
+    commit(path);
+    expect(() => check()).toThrow(`The branch changes what a review session loads:\n${path}\n`);
+  });
 
   it.each(['.claude/skills/src', 'src/.claude'])('throws on %s as a link to a folder (edge case)', (path) => {
     const { dir, git, check } = branchOfRepository();

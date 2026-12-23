@@ -1,10 +1,13 @@
 import { git } from '../githooks/changes.mjs';
 
-/** The folder can be a link, and a disk of Windows or macOS finds it in any case. */
-const SESSION_FILES = [':(top,glob,icase)**/.claude', ':(top,glob,icase)**/.claude/**'];
+/** What a session loads on its own. `.claude` can be a link to a folder. */
+const LOADED = ['.claude', '.claude/**', 'AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md'];
+
+/** In any folder and in any case, as a disk of Windows or macOS finds them. */
+const SESSION_FILES = LOADED.map((path) => `:(top,glob,icase)**/${path}`);
 
 /**
- * Throws when the branch changes a file in a `.claude` folder, since a session loads what is there.
+ * Throws when the branch changes a file that a review session loads on its own.
  *
  * @param {string} base - the commit whose files are trusted.
  */

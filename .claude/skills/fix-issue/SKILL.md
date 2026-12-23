@@ -108,16 +108,17 @@ request. If a hook or a CI job fails, fix the cause and push again.
 
 1. Commit with a conventional message. See the `conventional-commits` skill.
 2. Run `pnpm review:local`.
-3. If you fix an important or a pre-existing finding, commit the fix and go back to step 2.
-4. Push the branch.
-5. If the branch has no pull request, open one with `Closes #<n>` in the body.
-6. If no Claude review of the head started, take the `claude-review` label off and add it again.
-7. If the Claude review has an important or a pre-existing finding to fix, commit the fix, with those
-   of the nits, and go back to step 2. With nits alone, push nothing: a push needs one more review.
-8. Reply to each comment and resolve it. See the `pr-description` skill.
-9. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
-10. If step 9 leads to a commit, go back to step 2.
-11. Report the result to the user: for a rendering change, the measurement against Godot first. Do
+3. If it has an important or a pre-existing finding to fix, commit the fix.
+4. If you made a commit in step 3, go back to step 2.
+5. Push the branch.
+6. If the branch has no pull request, open one with `Closes #<n>` in the body.
+7. If no Claude review of the head started, take the `claude-review` label off and add it again.
+8. If that review has an important or a pre-existing finding to fix, commit the fix with those of the nits.
+9. If you made a commit in step 8, go back to step 2. Push no fix of nits alone: a push needs one more review.
+10. Reply to each comment and resolve it. See the `pr-description` skill.
+11. Run `pnpm pr:state --pr <n> --out <file>` and close what it lists. See `scripts/pr-state/README.md`.
+12. If step 11 leads to a commit, go back to step 2.
+13. Report the result to the user: for a rendering change, the measurement against Godot first. Do
     not start the next issue.
 
 Keep the `in-progress` label while the pull request is open, so that no other session
