@@ -503,6 +503,12 @@ export function styledTextRuns(
     const underline = hasOpenTag(run.tags, 'u');
     const colorValue = lastTagValue(run.tags, 'color');
     const color = colorValue !== undefined ? resolveBBColor(colorValue, defaultColor) : defaultColor;
+    const lineTags = run.startTags ?? run.tags;
+    const paragraph = {
+      alignment: paragraphAlignment(lineTags, props.horizontalAlignment),
+      bidi: paragraphBidiOptions(lineTags, run.tags, props, n),
+      ...paragraphShapeOptions(lineTags, props),
+    };
     const image = run.rule
       ? resolveRule(run.rule, boxWidthPx, defaultColor)
       : run.image && resolveImage(run.image, n, boxWidthPx);
@@ -518,10 +524,8 @@ export function styledTextRuns(
         // Carries the object width: `imageObjectFontMetrics`.
         fontSizePx: image.sizePx.x,
         outline: themeOutline,
-        alignment: paragraphAlignment(run.tags, props.horizontalAlignment),
-        bidi: paragraphBidiOptions(run.tags, props, n),
+        ...paragraph,
         listing,
-        ...paragraphShapeOptions(run.tags, props),
         image,
       });
       continue;
@@ -538,10 +542,8 @@ export function styledTextRuns(
       // `_shape_line` reads the size item after the font item (`rich_text_label.cpp:639-641`).
       fontSizePx: tagFontSizePx(run.tags) ?? fontSizePxOf(bold, italic),
       outline: tagOutline(run.tags, themeOutline, defaultColor),
-      alignment: paragraphAlignment(run.tags, props.horizontalAlignment),
-      bidi: paragraphBidiOptions(run.tags, props, n),
+      ...paragraph,
       listing,
-      ...paragraphShapeOptions(run.tags, props),
       zeroHeightBreak: run.zeroHeightBreak,
       implicitBreaks: run.implicitBreaks,
     });

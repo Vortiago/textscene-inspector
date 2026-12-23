@@ -30,6 +30,12 @@ function tagsOf(bbcode: string) {
   return parseBBCodeRuns(bbcode).at(-1)!.tags;
 }
 
+type BidiInputs = Parameters<typeof paragraphBidiOptions>;
+
+function bidiOf(tags: BidiInputs[0], props: BidiInputs[2], env: BidiInputs[3]) {
+  return paragraphBidiOptions(tags, tags, props, env);
+}
+
 describe('paragraphAlignment', () => {
   it('gives a bare [p] LEFT over the node alignment (`rich_text_label.cpp:5747`)', () => {
     expect(paragraphAlignment(tagsOf('[p]x[/p]'), RIGHT)).toBe(LEFT);
@@ -43,7 +49,7 @@ describe('paragraphAlignment', () => {
 
 describe('paragraphBidiOptions direction, `_find_direction` (`:3507-3525`)', () => {
   function directionOf(bbcode: string, textDirection = AUTO, layout = LTR_LAYOUT): number | undefined {
-    return paragraphBidiOptions(tagsOf(bbcode), { ...PROPS, textDirection }, layout).direction;
+    return bidiOf(tagsOf(bbcode), { ...PROPS, textDirection }, layout).direction;
   }
 
   it('takes text_direction outside a paragraph, INHERITED as the layout direction', () => {
@@ -72,7 +78,7 @@ describe('paragraphBidiOptions direction, `_find_direction` (`:3507-3525`)', () 
 
 describe('paragraphBidiOptions language, `_find_language` (`:3543-3558`)', () => {
   function languageOf(bbcode: string, language = 'de'): string | undefined {
-    return paragraphBidiOptions(tagsOf(bbcode), { ...PROPS, language }, LTR_LAYOUT).language;
+    return bidiOf(tagsOf(bbcode), { ...PROPS, language }, LTR_LAYOUT).language;
   }
 
   it('takes the node language outside a paragraph, else the locale', () => {
@@ -94,6 +100,16 @@ describe('paragraphBidiOptions language, `_find_language` (`:3543-3558`)', () =>
     expect(languageOf('[p x]x[/p]')).toBe('de');
   });
 
+  it('takes the tags of the item, not those of the line', () => {
+    const { language, direction } = paragraphBidiOptions(
+      tagsOf('x'),
+      tagsOf('[p dir=rtl lang=he]x[/p]'),
+      PROPS,
+      LTR_LAYOUT
+    );
+    expect({ language, direction }).toEqual({ language: 'he', direction: AUTO });
+  });
+
   it('takes the innermost [lang] or paragraph', () => {
     expect(languageOf('[p lang=he][lang=ar]x[/lang][/p]')).toBe('ar');
     expect(languageOf('[lang=ar][p lang=he]x[/p][/lang]')).toBe('he');
@@ -103,7 +119,7 @@ describe('paragraphBidiOptions language, `_find_language` (`:3543-3558`)', () =>
 describe('paragraphBidiOptions override, `_find_stt` (`:3528-3541`)', () => {
   const FILE_PROPS = { ...PROPS, structuredTextBidiOverride: FILE };
   function overrideOf(bbcode: string) {
-    return paragraphBidiOptions(tagsOf(bbcode), FILE_PROPS, LTR_LAYOUT).bidiOverride;
+    return bidiOf(tagsOf(bbcode), FILE_PROPS, LTR_LAYOUT).bidiOverride;
   }
 
   it('takes the node override outside a paragraph and in an alignment tag', () => {
@@ -115,12 +131,10 @@ describe('paragraphBidiOptions override, `_find_stt` (`:3528-3541`)', () => {
     expect(overrideOf('[p]x[/p]')).toBeUndefined();
     expect(overrideOf('[p dir=rtl]x[/p]')).toBeUndefined();
     const fileRanges = overrideOf('x')!('a/b');
-    expect(paragraphBidiOptions(tagsOf('[p st=f]x[/p]'), PROPS, LTR_LAYOUT).bidiOverride!('a/b')).toEqual(
+    expect(bidiOf(tagsOf('[p st=f]x[/p]'), PROPS, LTR_LAYOUT).bidiOverride!('a/b')).toEqual(fileRanges);
+    expect(bidiOf(tagsOf('[p bidi_override=file]x[/p]'), PROPS, LTR_LAYOUT).bidiOverride!('a/b')).toEqual(
       fileRanges
     );
-    expect(
-      paragraphBidiOptions(tagsOf('[p bidi_override=file]x[/p]'), PROPS, LTR_LAYOUT).bidiOverride!('a/b')
-    ).toEqual(fileRanges);
   });
 });
 
@@ -230,11 +244,7 @@ describe('the [hr] paragraph', () => {
   });
 
   it('takes direction AUTO and the locale as language, whatever the node sets', () => {
-    const options = paragraphBidiOptions(
-      hrTags('[hr]'),
-      { ...PROPS, textDirection: RTL, language: 'de' },
-      LTR_LAYOUT
-    );
+    const options = bidiOf(hrTags('[hr]'), { ...PROPS, textDirection: RTL, language: 'de' }, LTR_LAYOUT);
     expect(options.direction).toBe(AUTO);
     expect(options.language).toBe('en');
   });

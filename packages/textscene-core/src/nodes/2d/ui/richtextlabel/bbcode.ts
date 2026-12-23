@@ -45,11 +45,8 @@ interface BBCodeRun {
    * these count no character. Absent when there are none.
    */
   implicitBreaks?: number[];
-  /**
-   * Set only when a line starts at this run's first character and its first item leaves an indent or a
-   * list of `tags` out: the tags open at that item (`Line::from`). A styling tag that opens the line before
-   * a list is that item (`rich_text_label.cpp:4096-4103`). A line that starts later in the run has all of `tags`.
-   */
+  /** The tags at the first item of this run's line, when they leave out a paragraph tag of `tags`. */
+  // rich_text_label.cpp:4096-4108
   startTags?: readonly OpenBBCodeTag[];
   /**
    * Set only inside an indent or a list: the tags opened since the character before this run's first one,
@@ -245,10 +242,8 @@ const SELF_CLOSING_TEXT: ReadonlyMap<string, string> = new Map([
   ['shy', '\u00ad'],
 ]);
 
-/**
- * Tags whose push adds its item with `p_ensure_newline` (`rich_text_label.cpp:4096-4103`):
- * `push_paragraph`, `push_indent` and `push_list` (`:4718,4732,4749`).
- */
+/** Tags whose item starts a line of its own. */
+// rich_text_label.cpp:4096-4103,4174,4718,4732,4749
 const PARAGRAPH_TAGS: ReadonlySet<string> = new Set([
   'p',
   'left',
@@ -258,6 +253,7 @@ const PARAGRAPH_TAGS: ReadonlySet<string> = new Set([
   'indent',
   'ol',
   'ul',
+  'hr',
 ]);
 
 /**
@@ -562,6 +558,15 @@ function sameTags(a: readonly OpenBBCodeTag[], b: readonly OpenBBCodeTag[]): boo
   );
 }
 
+/** Whether the first item of a line leaves out a paragraph tag that is open on `stack`. */
+function leavesOutParagraph(
+  firstItemTags: readonly OpenBBCodeTag[],
+  stack: readonly OpenBBCodeTag[]
+): boolean {
+  const atFirstItem = new Set(firstItemTags);
+  return stack.some((tag) => PARAGRAPH_TAGS.has(tag.name) && !atFirstItem.has(tag));
+}
+
 /** The next `[` at or after `from`, or the end of the string (`:6026-6029`). */
 function nextBracket(text: string, from: number): number {
   const at = text.indexOf('[', from);
@@ -607,36 +612,53 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
     lineHasCharacter = false;
   }
 
-  /** Records the non-empty `added` text against the line state the list markers read. */
-  function noteCharacters(added: string): void {
-    if (pending === '' && openedSinceCharacter.length > 0 && stack.some((tag) => INDENT_TAGS.has(tag.name))) {
+  /** Records `characters`, all on one line, against the state of that line. */
+  function noteCharacters(characters: string): void {
+    const startsRun = pending === '';
+    if (startsRun && openedSinceCharacter.length > 0 && stack.some((tag) => INDENT_TAGS.has(tag.name))) {
       pendingOpenedAtStart = openedSinceCharacter;
     }
     openedSinceCharacter = [];
-    for (let start = 0; start < added.length;) {
-      const newline = added.indexOf('\n', start);
-      lineFirstItemTags ??= [...stack];
-      if (!lineHasCharacter) {
-        const firstItemTags = lineFirstItemTags;
-        const firstItemSet = new Set(firstItemTags);
-        // eslint-disable-next-line work/no-nested-scan -- each line already copies `stack`, so one more pass adds no order.
-        const leavesOutFrame = stack.some((tag) => INDENT_TAGS.has(tag.name) && !firstItemSet.has(tag));
-        if (pending === '' && leavesOutFrame) pendingStartTags = firstItemTags;
-        lineHasCharacter = true;
-      }
-      if (newline < 0) return;
-      startLine();
-      start = newline + 1;
+    lineFirstItemTags ??= [...stack];
+    if (startsRun && !lineHasCharacter && leavesOutParagraph(lineFirstItemTags, stack)) {
+      pendingStartTags = lineFirstItemTags;
     }
+    lineHasCharacter = true;
+    if (characters.endsWith('\n')) startLine();
   }
 
   function append(added: string): void {
     if (added === '') return;
-    noteCharacters(added);
-    pending += added;
-    const lastBreak = added.lastIndexOf('\n');
-    lineHasHeight = lastBreak < 0 || lastBreak < added.length - 1;
+    for (const line of added.split(/(?<=\n)/)) appendToLine(line);
+  }
+
+  function appendToLine(characters: string): void {
+    const hasEndedMarkedLine = pendingStartTags && pending.endsWith('\n');
+    if (hasEndedMarkedLine) flush();
+    noteCharacters(characters);
+    pending += characters;
+    lineHasHeight = !characters.endsWith('\n');
     lineHasLayout = lineHasHeight;
+  }
+
+  /** Adds an image or a rule as a run of its own. */
+  function appendObject(object: Pick<BBCodeRun, 'image' | 'rule'>): void {
+    flush();
+    noteCharacters(RICH_TEXT_LABEL_OBJECT_CHAR);
+    runs.push({ text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [...stack], ...takeStartMarks(), ...object });
+    lineHasHeight = true;
+    lineHasLayout = true;
+  }
+
+  /** What the run that starts here holds of its first line. The next run takes none of it. */
+  function takeStartMarks(): Pick<BBCodeRun, 'startTags' | 'openedAtStart'> {
+    const marks = {
+      ...(pendingStartTags && { startTags: pendingStartTags }),
+      ...(pendingOpenedAtStart && { openedAtStart: pendingOpenedAtStart }),
+    };
+    pendingStartTags = undefined;
+    pendingOpenedAtStart = undefined;
+    return marks;
   }
 
   /** `_add_item`'s `p_ensure_newline` (`:4097-4104`): a line that counts ends, with or without height. */
@@ -663,14 +685,11 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
     if (!STYLING_TAGS.has(tag.name) && tag.name !== 'img') lineHasLayout = true;
   }
 
-  /** `add_hr`: a paragraph item, so the line of the text before ends, then the rule on the new line. */
-  function addRule(rule: ParsedRuleTag, align: string | undefined): void {
-    endLineForParagraph();
-    flush();
-    noteCharacters(RICH_TEXT_LABEL_OBJECT_CHAR);
-    runs.push({ text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [...stack, { name: 'hr', value: align }], rule });
-    lineHasHeight = true;
-    lineHasLayout = true;
+  // rich_text_label.cpp:4159-4199
+  function appendRule(rule: ParsedRuleTag, align: string | undefined): void {
+    push({ name: 'hr', value: align });
+    appendObject({ rule });
+    stack.pop();
   }
 
   function flush(): void {
@@ -687,6 +706,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
       !previous.image &&
       !previous.rule &&
       !previous.zeroHeightBreak &&
+      !previous.startTags &&
       !startsAtMarkedPoint &&
       sameTags(previous.tags, stack)
     ) {
@@ -700,13 +720,10 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
         text: pending,
         tags: [...stack],
         ...(breaks.length > 0 && { implicitBreaks: breaks }),
-        ...(pendingStartTags && { startTags: pendingStartTags }),
-        ...(pendingOpenedAtStart && { openedAtStart: pendingOpenedAtStart }),
+        ...takeStartMarks(),
       });
     }
     pending = '';
-    pendingStartTags = undefined;
-    pendingOpenedAtStart = undefined;
   }
 
   let pos = 0;
@@ -776,7 +793,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
       }
       if (name.startsWith(RICH_TEXT_LABEL_RULE_TAG_PREFIX)) {
         const parsed = parseRuleTag(openTag(name, open[2], token).options);
-        if (parsed) addRule(parsed.rule, parsed.align);
+        if (parsed) appendRule(parsed.rule, parsed.align);
         pos = brkEnd + 1;
         continue;
       }
@@ -785,19 +802,9 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
         // the scan resumes there (`rich_text_label.cpp:6026-6031,6145`).
         const imgEnd = nextBracket(text, brkEnd + 1);
         const path = text.slice(brkEnd + 1, imgEnd);
-        flush();
         // A failed `ResourceLoader::load(image, "Texture2D")` (`:6034`) adds no
         // image and no glyph, but the tag still opens (`:6145`).
-        if (path !== '') {
-          noteCharacters(RICH_TEXT_LABEL_OBJECT_CHAR);
-          runs.push({
-            text: RICH_TEXT_LABEL_OBJECT_CHAR,
-            tags: [...stack],
-            image: parseImgTag(token.slice(1, -1), path),
-          });
-          lineHasHeight = true;
-          lineHasLayout = true;
-        }
+        if (path !== '') appendObject({ image: parseImgTag(token.slice(1, -1), path) });
         push(openTag(name, open[2], token));
         pos = imgEnd;
         continue;

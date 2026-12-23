@@ -1722,6 +1722,14 @@ describe('RichTextLabel paragraph alignment', () => {
       expect(alignmentOf('[fill]x[/fill]', 0)).toBe(3);
     });
 
+    // rich_text_label.cpp:598,4106-4108
+    it('takes the property on a line that a styling tag opens before the paragraph tag', () => {
+      expect(alignmentOf('[b][center]x[/center][/b]', 2)).toBe(2);
+      expect(alignmentOf('[b][center]x\ny[/center][/b]', 2)).toBe(1);
+      expect(alignmentOf('[b][right][img=8x8]a.png[/img][/right][/b]', 0)).toBe(0);
+      expect(alignmentOf('[b][hr align=right][/b]', 0)).toBe(0);
+    });
+
     it('ignores a styling tag — only the four push_paragraph tags carry an alignment', () => {
       // `[b]`/`[u]`/`[color]` are `push_bold`/`push_underline`/`push_color`,
       // not `push_paragraph`, so none creates an ITEM_PARAGRAPH.
@@ -2157,6 +2165,22 @@ describe('RichTextLabel paragraph direction', () => {
 
   it('shapes a [p dir=rtl] paragraph with its "!" first, and the plain paragraph after it as written', () => {
     expect(visualLines(runsOf({ text: '[p dir=rtl]ab![/p]\nab!' }))).toEqual(['\u200b!ab', 'ab!']);
+  });
+
+  // rich_text_label.cpp:599,666,756
+  it('reads the direction, not the language, from the first item of the line', () => {
+    expect(visualLines(runsOf({ text: '[b][p dir=rtl]ab!\nab![/p][/b]' }))).toEqual(['ab!\u200b', '!ab']);
+    expect(runsOf({ text: '[b][p dir=rtl lang=he]a[/p][/b]' })[0]!.bidi).toMatchObject({
+      direction: AUTO,
+      language: 'he',
+    });
+  });
+
+  // rich_text_label.cpp:476,587
+  it('reads the tab stops and the justification from the first item of the line', () => {
+    const [first, later] = runsOf({ text: '[b][p tab_stops=90 jst=w]a\nb[/p][/b]' });
+    expect(first).toMatchObject({ tabStopsPx: [], justificationFlags: PARSED_DEFAULTS.justificationFlags });
+    expect(later).toMatchObject({ tabStopsPx: [90], justificationFlags: 2 });
   });
 
   it('shapes the whole text in text_direction without BBCode', () => {

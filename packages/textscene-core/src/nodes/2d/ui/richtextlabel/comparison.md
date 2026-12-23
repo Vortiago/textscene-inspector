@@ -28,6 +28,8 @@ The pen of a line sums its advances in 32-bit float from the line's offset, acro
 A `[p]` tag reads `jst` or `justification_flags`, and `tab_stops`, for its own paragraph (`rich_text_label.cpp:5758-5789`). A bare
 `[p]` has the header flags and no tab stops, so its tabs use `tab_size` (`rich_text_label.h:849`). A `[p]` with other options,
 and each alignment tag, takes the node's flags and stops. A tab that no stop aligns has no width.
+A line takes its alignment, direction, flags and stops from the paragraph tags around its first item
+(`:476,587,598-599,756`). So `[b][center]x[/center][/b]` stays at the left, because `[b]` is that item.
 
 `[hr]` draws the theme's 2 x 2 white `horizontal_rule` icon (`add_hr`, `:4159-4199`), at `width` (90 percent),
 `height` (2 px), `color` and `align`. A percent size truncates to whole pixels (`rich_text_label.h:741`). The text after the tag
