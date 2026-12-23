@@ -124,12 +124,15 @@ const applyTheBar = ({ root, head }) => [
   // Each session of the skill reads the whole change, and the owner of a file can miss what another found.
   'Keep a finding in a file of another group too.',
   'Then check these diffs yourself for each kind of defect that REVIEW.md lists under "What to report".',
+  'Where the bar above says how to start a comment or which REVIEW.md to read, these lines win.',
 ];
+
+const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The first line of the last message of a subagent that read REVIEW.md and applied it. */
 const BAR_APPLIED = 'REVIEW.md: applied';
-/** That line alone, under a heading or a quote mark: any word after it can limit the bar. */
-const STARTS_WITH_BAR_APPLIED = /^[#>\s]*REVIEW\.md: applied\.?$/;
+/** That line alone, under a heading, a quote mark or a list marker: any word after it can limit the bar. */
+const STARTS_WITH_BAR_APPLIED = new RegExp(`^(?:[#>\\s]|[-+]\\s|\\d+[.)]\\s)*${literal(BAR_APPLIED)}\\.?$`);
 
 /** The Bash of a subagent runs any command, so only words, here and in its agent, keep it from a write. */
 const readsOnly = (answer) =>

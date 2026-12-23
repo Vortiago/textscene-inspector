@@ -54,9 +54,9 @@ export function readRound(branch) {
   );
 }
 
-/** @param {Round['groups'][number]} group */
-export function readAnswer({ prompt, answer }) {
-  if (!existsSync(answer))
-    throw new Error(`expected the subagent of ${prompt} to save its answer in ${answer}`);
-  return readFileSync(answer, 'utf8');
-}
+/**
+ * Nothing, not an error, while the subagent of the group has not saved its answer: it may still be at work.
+ *
+ * @param {Round['groups'][number]} group
+ */
+export const readAnswer = ({ answer }) => (existsSync(answer) ? readFileSync(answer, 'utf8') : undefined);

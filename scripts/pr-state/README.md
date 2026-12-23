@@ -141,7 +141,7 @@ subagents of your own session:
    the path of each.
 2. Start a `local-review` subagent for each prompt, all at once, with the path of its prompt as its task.
    Each subagent saves its answer beside its prompt.
-3. Run `pnpm review:local --answers`. It logs each group whose answer reads.
+3. When every subagent has ended, run `pnpm review:local --answers`. It logs each group whose answer reads.
 4. If a group failed, start a new subagent for its prompt.
 5. If you did step 4, go back to step 3.
 

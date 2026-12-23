@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
+import { logPathOf } from './reviewLogFile.mjs';
 import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
 
 const branch = `test/review-round-${process.pid}`;
@@ -41,7 +42,7 @@ describe('the round of a branch', () => {
     const [later] = write('a.ts').groups;
     writeFileSync(earlier.answer, 'REVIEW.md: applied\n\n[]');
     expect(later.answer).not.toBe(earlier.answer);
-    expect(() => readAnswer(later)).toThrow(later.answer);
+    expect(readAnswer(later)).toBeUndefined();
   });
 
   it('asks for the prompts first when no round is written', () => {
@@ -56,7 +57,8 @@ describe('the round of a branch', () => {
 
   it('keeps its files in a folder of the branch, beside its log (edge case: a slash in the name)', () => {
     const [{ prompt }] = write('a.ts').groups;
-    expect(dirname(prompt)).toMatch(/\.review-local\/test%2Freview-round-\d+\.round$/);
+    expect(dirname(dirname(prompt))).toBe(dirname(logPathOf(branch)));
+    expect(basename(dirname(prompt))).toMatch(/^test%2Freview-round-\d+\.round$/);
   });
 });
 
@@ -67,10 +69,8 @@ describe('readAnswer', () => {
     expect(readAnswer(written)).toBe('No finding.\n\n[]');
   });
 
-  it('names the prompt and the file of its answer when the answer is missing', () => {
+  it('reads nothing while the subagent has not saved its answer (edge case)', () => {
     const [written] = write('a.ts').groups;
-    expect(() => readAnswer(written)).toThrow(
-      `expected the subagent of ${written.prompt} to save its answer in ${written.answer}`
-    );
+    expect(readAnswer(written)).toBeUndefined();
   });
 });

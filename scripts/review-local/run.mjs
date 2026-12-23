@@ -89,9 +89,23 @@ function writePrompts(branch, code, groups) {
   const round = writeRound(branch, code, groups, promptOf);
   console.log(
     '\nStart a `local-review` subagent for each prompt, all at once, and give it the path of its prompt.',
-    'Each saves its answer beside its prompt. Then run `pnpm review:local --answers`.'
+    'Each saves its answer beside its prompt. When every subagent has ended, run `pnpm review:local --answers`.'
   );
   for (const { prompt } of round.groups) console.log(`- ${prompt}`);
+}
+
+/** Nothing for a group that it logs, else the next step for that group. */
+function logAnswer(branch, code, session, group) {
+  const answer = readAnswer(group);
+  if (answer === undefined) {
+    return `No answer in ${group.answer} yet: wait for its subagent to end, or start a new one for ${group.prompt}`;
+  }
+  try {
+    report(branch, code, reviewOf(group.files, parseSubagentReview(answer), session));
+    return undefined;
+  } catch (error) {
+    return `Start a new subagent for ${group.prompt}: ${error.message}`;
+  }
 }
 
 /** Logs each group whose subagent answered. The log holds the groups done, so a new run skips them. */
@@ -105,15 +119,9 @@ function readAnswers(branch) {
   const failed = round.groups
     .filter(({ files }) => unreviewedFiles(log, files).length > 0)
     .filter((group) => {
-      try {
-        report(branch, round.code, reviewOf(group.files, parseSubagentReview(readAnswer(group)), session));
-        return false;
-      } catch (error) {
-        console.error(
-          `\nStart a new subagent for ${group.prompt}, for ${groupPaths(group.files)}: ${error.message}`
-        );
-        return true;
-      }
+      const nextStep = logAnswer(branch, round.code, session, group);
+      if (nextStep) console.error(`\n${nextStep}, for ${groupPaths(group.files)}.`);
+      return nextStep !== undefined;
     });
   if (failed.length > 0) process.exitCode = 1;
   else removeRound(branch);
@@ -121,13 +129,18 @@ function readAnswers(branch) {
 
 const { values } = parseArgs({
   options: {
-    base: { type: 'string', default: 'origin/main' },
+    base: { type: 'string' },
     'trust-branch': { type: 'boolean' },
     prompts: { type: 'boolean' },
     answers: { type: 'boolean' },
   },
 });
 if (values.prompts && values.answers) throw new Error('expected --prompts or --answers, got both');
+if (values.answers && (values.base || values['trust-branch'])) {
+  throw new Error(
+    'expected no --base or --trust-branch with --answers, which reads the base of its round and starts no session'
+  );
+}
 if (!treeHolds('HEAD')) {
   throw new Error('expected a clean working tree, since the log names the code by its commit: commit first');
 }
@@ -135,7 +148,10 @@ const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 if (values.answers) {
   readAnswers(branch);
 } else {
-  const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git('rev-parse', 'HEAD'));
+  const { code, files } = reviewedCode(
+    git('merge-base', 'HEAD', values.base ?? 'origin/main'),
+    git('rev-parse', 'HEAD')
+  );
   if (!values['trust-branch']) assertSessionFilesUnchanged(code.base);
   const log = readReviewLog(branch);
   const open = openFiles(code, log);

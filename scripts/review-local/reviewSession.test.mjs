@@ -79,6 +79,12 @@ describe('reviewArguments', () => {
       'expected --model in the claude_args of the review workflow'
     );
   });
+
+  it('names the bar that a workflow lacks', () => {
+    expect(() => reviewBar(workflow.replace('--append-system-prompt', '--system'), 'main')).toThrow(
+      'expected --append-system-prompt in the claude_args of the review workflow'
+    );
+  });
 });
 
 describe('the local-review subagent', () => {
@@ -206,7 +212,9 @@ describe('parseSubagentReview', () => {
     '## REVIEW.md: applied.',
     '> REVIEW.md: applied',
     'REVIEW.md: applied  \r',
-  ])('reads that line in markup or with trailing spaces, as %s (edge case)', (line) => {
+    '- REVIEW.md: applied',
+    '1. REVIEW.md: applied',
+  ])('reads that line in markup, in a list or with trailing spaces, as %s (edge case)', (line) => {
     expect(parseSubagentReview(report(line, []))).toEqual([]);
   });
 
@@ -230,6 +238,7 @@ describe('parseSubagentReview', () => {
     ['says the bar was applied only in part', 'REVIEW.md: applied in part'],
     ['limits the bar after a comma', 'REVIEW.md: applied, in part'],
     ['limits the bar after a stop', 'REVIEW.md: applied. Not to the tests.'],
+    ['limits the bar in a list', '- REVIEW.md: applied in part'],
     ['puts the line after its words', `I read both files.\n${applied('')}`],
   ])('throws on a report that %s', (_, words) => {
     expect(() => parseSubagentReview(report(words, []))).toThrow('the review did not follow REVIEW.md');
