@@ -1,6 +1,8 @@
-; `scrollbar_h_separation` and `scrollbar_v_separation` of ScrollContainer, as overrides or through the Theme of its
-; parent: the gap between the content and a bar (scroll_container.cpp:61,69,354,358). The default theme sets neither.
-; The content expands, so its edge shows the gap.
+; The variables: `scrollbar_h_separation` and `scrollbar_v_separation` of a ScrollContainer, as overrides or through the
+; Theme of its parent: the gap between the content and a bar (scroll_container.cpp:61,69,354,358). The default theme sets
+; neither. The content expands, so its edge shows the gap.
+; Test of both: scrollcontainer/nativeSolver.test.ts.
+; No other golden: none sets either constant.
 
 [gd_scene format=3]
 
@@ -86,9 +88,9 @@ size_flags_vertical = 3
 color = Color(0.98, 0.72, 0.32, 1)
 
 [node name="RightToLeft" type="ScrollContainer" parent="."]
-offset_left = 740.0
+offset_left = 252.0
 offset_top = 20.0
-offset_right = 900.0
+offset_right = 412.0
 offset_bottom = 140.0
 theme_override_constants/scrollbar_h_separation = 10
 theme_override_constants/scrollbar_v_separation = 20

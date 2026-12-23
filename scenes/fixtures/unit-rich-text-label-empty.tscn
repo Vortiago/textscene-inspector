@@ -1,6 +1,8 @@
-; A RichTextLabel with no text holds one line of no height. The line still adds `line_separation` and
-; `paragraph_separation` (rich_text_label.h:195-197), so the scroll bar shows only on a label shorter than
-; those two. The second row sets them to 8 and 12.
+; The one variable: the height of a RichTextLabel with no text beside its separations, 0 in row 1 and 8 with 12 in row 2.
+; Its one line has no height but still adds `line_separation` and `paragraph_separation` (rich_text_label.h:195-197), so
+; the scroll bar shows only on a label shorter than those two.
+; Test: richtextlabel/scrollBar.test.ts.
+; No other golden: rich-text-label-normal-box also has a label with no text, but without separations.
 
 [gd_scene format=3]
 

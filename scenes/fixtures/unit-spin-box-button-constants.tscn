@@ -1,6 +1,8 @@
-; Each SpinBox sets one theme constant that `_compute_sizes` reads (spin_box.cpp:382-411): `buttons_width`,
-; `set_min_buttons_width_from_icons`, `field_and_buttons_separation` or `buttons_vertical_separation`, as an
+; The variables: `buttons_width`, `set_min_buttons_width_from_icons`, `field_and_buttons_separation` and
+; `buttons_vertical_separation`, which `_compute_sizes` reads (spin_box.cpp:382-411). Each SpinBox sets one, as an
 ; override or through the Theme of its parent. Flat boxes mark both buttons and both separators.
+; Test of each: spinbox/nativeSolver.test.ts.
+; No other golden: none sets one of these constants.
 
 [gd_scene format=3]
 

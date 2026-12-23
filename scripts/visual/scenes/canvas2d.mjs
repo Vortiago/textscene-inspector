@@ -166,6 +166,10 @@ export const CANVAS_2D_SCENES = [
   // before everything else. Neither changes a radius or a border width, so no
   // other stylebox scene sees them.
   { name: 'panel-stylebox-skew-shadow', file: 'unit-panel-stylebox-skew-shadow.tscn' },
+  // The one variable: the size a nine patch's texture declares, where (0, 0) names the whole texture.
+  { name: 'nine-patch-empty-source', file: 'unit-nine-patch-empty-source.tscn' },
+  // The one variable: the sign of each side of a nine patch's region, with and without margins, and tiled.
+  { name: 'nine-patch-negative-region', file: 'unit-nine-patch-negative-region.tscn' },
   // The one variable: the theme text outline of LinkButton, the FoldableContainer title and ItemList
   // items, left to right and as a trimmed AUTO Hebrew line, whose ring trims by the inferred direction.
   {

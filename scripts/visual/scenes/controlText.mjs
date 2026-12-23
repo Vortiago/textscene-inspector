@@ -46,6 +46,8 @@ export const CONTROL_TEXT_SCENES = [
   // The one variable: a FontVariation's extra spacing and baseline offset, on a Label, a Button, a
   // RichTextLabel, a LineEdit and a TextEdit.
   { name: 'label-font-variation-spacing', file: 'unit-label-font-variation-spacing.tscn' },
+  // The one variable: a FontVariation's space spacing in the default tab stops and the list margins.
+  { name: 'text-edit-font-spacing-tabs', file: 'unit-text-edit-font-spacing-tabs.tscn' },
   // The one variable: a precomposed character the font lacks, drawn as its base and the marks the font has,
   // in a Label at 16 px and 32 px and in a RichTextLabel whose fallback holds a character the marks cannot make,
   // and in Labels over fonts with no GPOS script and with a GPOS that has no mark lookup.
@@ -63,6 +65,11 @@ export const CONTROL_TEXT_SCENES = [
   {
     name: 'richtext-label-style-fonts',
     file: 'unit-rich-text-label-style-fonts.tscn',
+  },
+  // The one variable: the spacing of the project's default font, which only the normal style draws.
+  {
+    name: 'rich-text-label-style-font-spacing',
+    file: 'custom-font-spaced-variation/unit-rich-text-label-style-font-spacing.tscn',
   },
   // The one variable: a `FontVariation` with no `base_font`, at embolden 0, 1.2 and 0.6, over the
   // bundled default font, which the `0` row leaves unemboldened.
@@ -177,6 +184,8 @@ export const CONTROL_TEXT_SCENES = [
   { name: 'text-edit-rtl', file: 'unit-text-edit-rtl.tscn' },
   { name: 'text-edit-placeholder', file: 'unit-text-edit-placeholder.tscn' },
   { name: 'text-edit-overflow', file: 'unit-text-edit-overflow.tscn' },
+  // The variables: draw_tabs and draw_spaces, their theme icons and line_spacing.
+  { name: 'text-edit-whitespace-icons', file: 'unit-text-edit-whitespace-icons.tscn' },
   { name: 'text-edit-scroll-bars', file: 'unit-text-edit-scroll-bars.tscn' },
   { name: 'text-edit-minimap', file: 'unit-text-edit-minimap.tscn' },
   { name: 'code-edit-readonly-highlighter', file: 'unit-code-edit-readonly-highlighter.tscn' },
@@ -212,8 +221,16 @@ export const CONTROL_TEXT_SCENES = [
   { name: 'rich-text-label-empty-line-vertical-fill', file: 'unit-rich-text-label-empty-line-vertical-fill.tscn' },
   { name: 'rich-text-label-lists', file: 'unit-rich-text-label-lists.tscn' },
   { name: 'rich-text-label-numeral-system', file: 'unit-rich-text-label-numeral-system.tscn' },
+  // The one variable: the `normal` box of a RichTextLabel, from a Theme and as an override.
+  { name: 'rich-text-label-normal-box', file: 'unit-rich-text-label-normal-box.tscn' },
+  // The variables: line_separation and paragraph_separation, as overrides and from a Theme.
+  { name: 'rich-text-label-separations', file: 'unit-rich-text-label-separations.tscn' },
+  // The one variable: the height of a RichTextLabel with no text beside its separations.
+  { name: 'rich-text-label-empty', file: 'unit-rich-text-label-empty.tscn' },
   { name: 'label-fill-paragraphs', file: 'unit-label-fill-paragraphs.tscn' },
   { name: 'label-tab-without-stop', file: 'unit-label-tab-without-stop.tscn' },
+  // The one variable: a line wider than the largest texture of a GPU, past a tab stop or of long text.
+  { name: 'label-line-wider-than-texture', file: 'unit-label-line-wider-than-texture.tscn' },
   { name: 'label-fill-trim', file: 'unit-label-fill-trim.tscn' },
   { name: 'label-fill-lines-skipped', file: 'unit-label-fill-lines-skipped.tscn' },
   // A glyph Godot gives index 0 keeps no advance and rounds nothing.

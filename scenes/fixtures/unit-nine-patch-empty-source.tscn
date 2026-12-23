@@ -1,6 +1,8 @@
-; A nine patch over a PlaceholderTexture2D that declares (0, 0). Godot then sends `Rect2()` as the source, which
-; names the whole texture, so the margins count the pixels of the stored image
-; (renderer_canvas_render_rd.cpp:2564-2574). Row 1 declares (0, 0) and row 2 declares (24, 24).
+; The one variable: the size a nine patch's texture declares, (0, 0) in row 1 and (24, 24) in row 2. For (0, 0) Godot
+; sends `Rect2()` as the source, which names the whole texture, so the margins count the pixels of the stored image
+; (renderer_canvas_render_rd.cpp:2564-2574).
+; Tests: controls/native/ninePatchGeometry.test.ts, textureprogressbar/Component.test.tsx.
+; No other golden: none draws a NinePatchRect or a TextureProgressBar with `nine_patch_stretch`.
 
 [gd_scene format=3]
 

@@ -1,6 +1,9 @@
-; A PlaceholderTexture2D with a side of 0 as a Button icon. Godot tests only that the icon is valid, so its
-; `h_separation` stays in the minimum size and before the text (button.cpp:336,411-417,497-509). An expanded
-; icon of 0 x 0 divides 0 by 0 (:355), so its text shows only where no edge depends on the icon.
+; The one variable: the sides that a Button's icon declares, a PlaceholderTexture2D of 0 x 0, 0 x 30, 30 x 0 or
+; 24 x 24, beside no icon. Godot tests only that the icon is valid, so its `h_separation` stays in the minimum size and
+; before the text (button.cpp:336,411-417,497-509). An expanded icon of 0 x 0 divides 0 by 0 (:355), so its text shows
+; only where no edge depends on the icon.
+; Tests: controls/native/buttonBase.test.ts, button/Component.test.tsx.
+; No other golden: button-icon-zero-size draws an icon with an area at a size of 0. No other icon declares no area.
 
 [gd_scene format=3]
 

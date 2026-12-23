@@ -1,7 +1,9 @@
-; `scroll_hint_vertical_color` and `scroll_hint_horizontal_color` of ScrollContainer, and `scroll_hint_color` of
-; ItemList, as overrides or through the Theme of the root. A ScrollContainer hint is a child TextureRect with the
-; colour as its `modulate` (scroll_container.cpp:622,632,640,650), so `self_modulate` skips it. ItemList draws its
-; hint in its own item (item_list.cpp:1715,1718), so `self_modulate` tints it.
+; The variables: `scroll_hint_vertical_color` and `scroll_hint_horizontal_color` of ScrollContainer, and
+; `scroll_hint_color` of ItemList, as overrides or through the Theme of the root. A ScrollContainer hint is a child
+; TextureRect with the colour as its `modulate` (scroll_container.cpp:622,632,640,650), so `self_modulate` skips it.
+; ItemList draws its hint in its own item (item_list.cpp:1715,1718), so `self_modulate` tints it.
+; Tests: scrollcontainer/Component.test.tsx for the first two, itemlist/Component.test.tsx for the third.
+; No other golden: scroll-container-scroll-hint and item-list-scroll draw the hints in the default black.
 
 [gd_scene format=3]
 

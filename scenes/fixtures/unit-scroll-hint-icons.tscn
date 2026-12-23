@@ -1,6 +1,8 @@
-; The scroll hint icons of ScrollContainer and ItemList from a theme (scroll_container.cpp:621-655,
-; item_list.cpp:1713-1719). The icon gives the height of a vertical hint and the width of a horizontal one, and
-; `tile_scroll_hint` repeats it. The gradients vary on both axes, so a flip and a repeat show.
+; The variables: the scroll hint icons of ScrollContainer and ItemList from a theme, and `tile_scroll_hint`
+; (scroll_container.cpp:621-655, item_list.cpp:1713-1719). The icon gives the height of a vertical hint and the width of a
+; horizontal one, and `tile_scroll_hint` repeats it. The gradients vary on both axes, so a flip and a repeat show.
+; Tests of both: scrollcontainer/Component.test.tsx, itemlist/Component.test.tsx.
+; No other golden: scroll-container-scroll-hint and item-list-scroll stretch the default icons.
 
 [gd_scene format=3]
 
@@ -94,9 +96,9 @@ custom_minimum_size = Vector2(120, 400)
 color = Color(0.98, 0.92, 0.72, 1)
 
 [node name="VerticalRtl" type="ScrollContainer" parent="."]
-offset_left = 590.0
+offset_left = 392.0
 offset_top = 20.0
-offset_right = 760.0
+offset_right = 562.0
 offset_bottom = 160.0
 layout_direction = 3
 scroll_vertical = 60
@@ -109,9 +111,9 @@ custom_minimum_size = Vector2(120, 400)
 color = Color(0.98, 0.92, 0.72, 1)
 
 [node name="VerticalRtlScaled" type="ScrollContainer" parent="."]
-offset_left = 780.0
+offset_left = 202.0
 offset_top = 20.0
-offset_right = 950.0
+offset_right = 372.0
 offset_bottom = 160.0
 layout_direction = 3
 scroll_vertical = 60
@@ -165,9 +167,9 @@ custom_minimum_size = Vector2(500, 100)
 color = Color(0.98, 0.92, 0.72, 1)
 
 [node name="HorizontalRtl" type="ScrollContainer" parent="."]
-offset_left = 590.0
+offset_left = 392.0
 offset_top = 180.0
-offset_right = 760.0
+offset_right = 562.0
 offset_bottom = 320.0
 layout_direction = 3
 scroll_horizontal = 60

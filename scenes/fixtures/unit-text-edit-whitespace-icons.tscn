@@ -1,6 +1,9 @@
-; The `draw_tabs` and `draw_spaces` icons under several `line_spacing` values. Godot centres each icon on the
-; text height of its row, not on the row height, which holds the spacing too (text_edit.cpp:1713-1718). Each
-; whitespace character takes the space icon, a tab too while `draw_tabs` is off (text_server_adv.cpp:6371-6378).
+; The variables: `draw_tabs` and `draw_spaces`, the `tab` and `space` icons and `line_spacing` of a TextEdit. Godot
+; centres each icon on the text height of its row, not on the row height, which holds the spacing too
+; (text_edit.cpp:1713-1718). Each whitespace character takes the space icon, a tab too while `draw_tabs` is off
+; (text_server_adv.cpp:6371-6378).
+; Tests: textedit/whitespaceIcons.test.ts, textedit/Component.test.tsx.
+; No other golden: only text-edit-overflow sets `draw_tabs`, and its walk stops before the tab.
 
 [gd_scene format=3]
 
@@ -212,9 +215,9 @@ no break em space"
 draw_tabs = true
 
 [node name="RightToLeft" type="TextEdit" parent="."]
-offset_left = 890.0
+offset_left = 12.0
 offset_top = 310.0
-offset_right = 1140.0
+offset_right = 262.0
 offset_bottom = 435.0
 layout_direction = 3
 text = "a b c d e f g h i j k l m n o p q r s t u v w x y z a b c d

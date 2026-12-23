@@ -1,6 +1,8 @@
-; The default bold, italics and bold italics fonts are FontVariations over the project's default font
-; (default_theme.cpp:1393-1403). Each sets no spacing, so only the normal font draws the spacing of the project font
-; (font.cpp:3131).
+; The one variable: the spacing of the project's default font, a FontVariation, on a RichTextLabel. The default bold,
+; italics and bold italics are FontVariations of their own over it and set no spacing (default_theme.cpp:1393-1403,
+; font.cpp:3131), so only the normal style draws it. An [indent] around bold text takes it too.
+; Tests: richtextlabel/styleFaces.test.ts for the styles, richtextlabel/nativeSolver.test.ts for the [indent].
+; No other golden: only the project.godot of this directory names a default font with a spacing.
 
 [gd_scene format=3]
 

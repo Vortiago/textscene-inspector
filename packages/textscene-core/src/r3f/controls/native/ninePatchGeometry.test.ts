@@ -346,6 +346,15 @@ describe('ninePatchGeometry — a negative source size', () => {
     expect(draw.tiled?.regionSize).toEqual({ x: -40, y: -40 });
   });
 
+  it.each([AxisStretchMode.TILE, AxisStretchMode.TILE_FIT])(
+    'leaves a repeat of negative length to the fragment stage in mode %i',
+    (axisH) => {
+      const draw = ninePatchGeometry({ ...input, regionSize: { x: -40, y: 40 }, axisH });
+      expect(quads(draw)).toMatchObject([{ x0: 100, x1: 0, y0: 0, y1: 80 }]);
+      expect(draw.tiled?.regionSize).toEqual({ x: -40, y: 40 });
+    }
+  );
+
   it('reads a region that ends at the texture origin forwards', () => {
     const region = { ...input, textureSize: { x: 32, y: 32 }, regionOffset: { x: 32, y: 0 } };
     const draw = ninePatchGeometry({ ...region, regionSize: { x: -32, y: 32 } });

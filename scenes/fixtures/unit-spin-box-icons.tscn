@@ -1,7 +1,10 @@
-; The icon items of SpinBox beside `up` and `down`. The hover, pressed and disabled icons and `updown` count
-; for the button width (spin_box.cpp:413-427), a disabled button draws its own icon (:446-449,460-463), and an
-; `updown` with a size replaces both arrows, untinted and centred on the whole height (:489-494). A GraphEdit
-; and a ColorPicker give the icons of their Theme to the SpinBoxes they build.
+; The variables: the hover, pressed and disabled icons of a SpinBox, which count for the button width
+; (spin_box.cpp:413-427), the icon that a disabled button draws (:446-449,460-463), and `updown`, which replaces both
+; arrows, untinted and centred on the whole height (:489-494). A GraphEdit and a ColorPicker give the icons of their Theme
+; to the SpinBoxes they build.
+; Tests: spinbox/nativeSolver.test.ts for the widths, spinbox/Component.test.tsx for the drawn icons,
+; graphedit/internalControls.test.ts and colorpicker/internalControls.test.ts for the built SpinBoxes.
+; No other golden: every other SpinBox draws the default arrows.
 
 [gd_scene format=3]
 

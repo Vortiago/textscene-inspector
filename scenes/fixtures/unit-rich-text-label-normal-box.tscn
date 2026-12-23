@@ -1,9 +1,12 @@
 [gd_scene load_steps=4 format=3 uid="uid://unitrtlabelnormbox"]
 
-; A Theme gives RichTextLabel a `normal` box with a different margin on each side, and one label overrides it with a
-; box of fractional margins (rich_text_label.cpp:158-160,2561,3805,3826,8037-8046). The box draws under the text, narrows the
-; wrap width, offsets the lines and adds its minimum size in a container. The scroll bar stays at the edge of the
-; control and shows only for a text taller than the control.
+; The one variable: the `normal` box of a RichTextLabel, from a Theme with a different margin on each side, or an
+; override with fractional margins (rich_text_label.cpp:158-160,2561,3805,3826,8037-8046). It draws under the text,
+; narrows the wrap width, offsets the lines and adds its minimum size in a container. The scroll bar stays at the edge
+; of the control and shows only for a text taller than the control.
+; Tests: richtextlabel/textRect.test.ts, richtextlabel/scrollBar.test.ts, richtextlabel/nativeSolver.test.ts,
+; richtextlabel/Component.test.tsx.
+; No other golden: label-theme-normal-box gives the box to a Label, and no other RichTextLabel has one.
 
 [sub_resource type="StyleBoxFlat" id="Label_normal"]
 content_margin_left = 10.0

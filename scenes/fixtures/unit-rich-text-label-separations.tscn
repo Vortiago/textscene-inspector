@@ -1,6 +1,8 @@
-; `line_separation` and `paragraph_separation` on a RichTextLabel, as overrides or through the Theme of its
-; parent. Each line adds the first and each paragraph also adds the second (rich_text_label.h:195-197). They
-; move the line tops, the vertical alignment, the scroll range and the `fit_content` height.
+; The variables: `line_separation` and `paragraph_separation` of a RichTextLabel, as overrides or through the Theme of
+; its parent. Each line adds the first and each paragraph also adds the second (rich_text_label.h:195-197). They move the
+; line tops, the vertical alignment, the scroll range and the `fit_content` height.
+; Tests of both: richtextlabel/nativeSolver.test.ts, richtextlabel/scrollBar.test.ts.
+; No other golden: only rich-text-label-empty sets them too, and it has no text that they move.
 
 [gd_scene format=3]
 
@@ -288,10 +290,10 @@ offset_bottom = 160.0
 text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
 
 [node name="FitPanel" type="PanelContainer" parent="."]
-offset_left = 870.0
-offset_top = 440.0
-offset_right = 1020.0
-offset_bottom = 450.0
+offset_left = 1030.0
+offset_top = 20.0
+offset_right = 1140.0
+offset_bottom = 30.0
 
 [node name="Fit" type="RichTextLabel" parent="FitPanel"]
 layout_mode = 2

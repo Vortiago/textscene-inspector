@@ -1,5 +1,8 @@
-; A FontVariation with `spacing_space` widens or narrows the default tab stops of TextEdit, CodeEdit and RichTextLabel, and
-; the indents of [indent] and [ul] (text_edit.cpp:351, rich_text_label.cpp:481,3434,3453). A FontFile reports no spacing.
+; The one variable: the `spacing_space` of a FontVariation, 5, -2 or none for a FontFile, in the default tab stops of a
+; TextEdit, a CodeEdit and a RichTextLabel and in the indents of [indent] and [ul]
+; (text_edit.cpp:351, rich_text_label.cpp:481,3434,3453).
+; Tests: text/textLayout.spacing.test.ts for the tab stops, richtextlabel/nativeSolver.test.ts for the indents.
+; No other golden: label-font-variation-spacing sets a spacing too, but its texts have no tab and no indent.
 
 [gd_scene format=3]
 

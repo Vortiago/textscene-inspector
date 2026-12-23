@@ -2473,11 +2473,13 @@ describe('RichTextLabel lists and indents', () => {
   function listPlacements(
     text: string,
     props: Partial<RichTextLabelProperties> = {},
-    reveal?: RichTextReveal
+    reveal?: RichTextReveal,
+    fontOverrides?: SolveNode['fontOverrides']
   ) {
     const label = { text, bbcodeEnabled: true, ...props } as RichTextLabelProperties;
-    const runs = styledTextRuns(node(label), label, WHITE, FONT_SIZE, BOX_WIDTH_PX);
-    const layout = shapeRichText(runs, resolveRichTextFaces(node(label), richTextStylesInUse(runs)), {
+    const labelNode = node(label, fontOverrides && { fontOverrides });
+    const runs = styledTextRuns(labelNode, label, WHITE, FONT_SIZE, BOX_WIDTH_PX);
+    const layout = shapeRichText(runs, resolveRichTextFaces(labelNode, richTextStylesInUse(runs)), {
       fontSizePx: FONT_SIZE,
       boxWidthPx: BOX_WIDTH_PX,
       autowrapMode: AutowrapMode.AUTOWRAP_WORD_SMART,
@@ -2553,6 +2555,21 @@ describe('RichTextLabel lists and indents', () => {
     expect(textAndOffset(listPlacements('[indent]a[/indent]', { tabSize: 2 }))).toEqual([['a', 8]]);
     expect(textAndOffset(listPlacements('[indent]a[/indent]', { tabSize: 0 }))).toEqual([['a', 1]]);
   });
+
+  it.each(['[indent]a[/indent]', '[indent][b]a[/b][/indent]', '[ol type=1]a[/ol]'])(
+    'widens the margin of %s by the space spacing of the font around it',
+    (text) => {
+      const spaced: FontResource = {
+        kind: 'variation',
+        baseFont: null,
+        fallbacks: [],
+        properties: { spacing_space: '5' },
+      };
+      const insetOf = (font?: FontResource) =>
+        listPlacements(text, {}, undefined, font && { normal_font: font })[0]!.lineOffsetXPx;
+      expect(insetOf(spaced) - insetOf()).toBe(4 * 5);
+    }
+  );
 
   it('draws the bullet right-aligned in the inset, and the text after it', () => {
     expect(textAndOffset(listPlacements('[ul]a[/ul]'))).toEqual([

@@ -1,5 +1,7 @@
-; A line wider than the largest texture of a GPU draws every glyph that Godot draws: past a tab stop of 20,000 px or
-; 1,000,000,000 px, and on one long line without wrapping. Godot draws each glyph in a quad of its own (label.cpp:391-395).
+; The one variable: a line wider than the largest texture of a GPU, past a tab stop of 20,000 px or 1,000,000,000 px, or
+; of long text without wrapping. Godot draws each glyph in a quad of its own (label.cpp:391-395), so every glyph shows.
+; Tests: text/rasterLayouts.test.ts, text/CanvasTextRun.test.tsx.
+; No other golden: the longest line of every other scene fits one texture.
 
 [gd_scene format=3]
 

@@ -1,6 +1,8 @@
-; A nine patch whose source has a negative side. Godot mirrors the destination of that axis (canvas.glsl:199)
-; and reads the source from its far end (:435-467), so a patch without margins reads forwards and the margins
-; change sides. Each row holds one region, with and without margins, stretched and tiled.
+; The one variable: the sign of each side of a nine patch's region, one region a row, with and without margins,
+; stretched and tiled. Godot mirrors the destination of a negative axis (canvas.glsl:199) and reads the source from its
+; far end (:435-467), so a patch without margins reads forwards and the margins change sides.
+; Test: controls/native/ninePatchGeometry.test.ts.
+; No other golden: no other region has a negative side.
 
 [gd_scene format=3]
 

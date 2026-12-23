@@ -1,5 +1,8 @@
-; A GraphEdit, a ColorPicker, a TabContainer and a SpinBox below a Node2D. Each builds internal Controls, which
-; have the built Control as their parent item, not the Node2D (canvas_item.cpp:565-571).
+; The one variable: a Node2D above a GraphEdit, a ColorPicker, a TabContainer and a SpinBox. Each builds internal
+; Controls, which have the built Control as their parent item, not the Node2D (canvas_item.cpp:565-571).
+; Tests: controls/native/internalControls.test.ts, graphedit/internalControls.test.ts.
+; No other golden: control-tab-pages-node2d has a TabContainer below a Node2D too, but its tab bar keeps its place with
+; the Node2D as the parent item.
 
 [gd_scene format=3]
 
