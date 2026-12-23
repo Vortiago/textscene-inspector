@@ -100,36 +100,95 @@ describe('the theme of the first recompute, which runs before THEME_CHANGED', ()
 });
 
 describe('fittedIconMinimumSize', () => {
-  it('hands each recompute the size that the one before left', () => {
-    const ctx = createSolveContext(nativeTheme(1), measureText);
+  const ctx = createSolveContext(nativeTheme(1), measureText);
+
+  /** The sizes that the recomputes of `n` read, each of which leaves a minimum 10 wider and 1 higher. */
+  function sizesRead(n: SolveNode): Vector2[] {
     const sizes: Vector2[] = [];
-    fittedIconMinimumSize(fitted(SQUARE), ctx, (_n, size) => {
+    fittedIconMinimumSize(n, ctx, (_n, size) => {
       sizes.push(size);
       return { x: size.x + 10, y: size.y + 1 };
     });
-    expect(sizes).toEqual([
+    return sizes;
+  }
+
+  it('hands each recompute the size that the one before left', () => {
+    expect(sizesRead(fitted(SQUARE))).toEqual([
       { x: 0, y: 0 },
       { x: 10, y: 1 },
       { x: 20, y: 2 },
       { x: 30, y: 3 },
     ]);
   });
+
+  it('asks once, without the icon, for a stretched LineEdit whose size no pass has solved', () => {
+    const asked: [SolveNode['textureSlots'], Vector2][] = [];
+    const minimum = fittedIconMinimumSize(fitted(SQUARE, STRETCHED), ctx, ({ textureSlots }, size) => {
+      asked.push([textureSlots, size]);
+      return { x: 68, y: 31 };
+    });
+    expect(asked).toEqual([[{}, { x: 0, y: 0 }]]);
+    expect(minimum).toEqual({ x: 68, y: 31 });
+  });
+
+  it('holds the size of the offsets on the axis where the minimum is less', () => {
+    const sizes: Vector2[] = [];
+    const minimum = fittedIconMinimumSize(fitted(SQUARE, WIDE), ctx, (_n, size) => {
+      sizes.push(size);
+      return { x: 100, y: 72 };
+    });
+    // control.cpp:1775-1797
+    const [outOfTree, ...recomputes] = sizes;
+    expect(outOfTree).toEqual({ x: 0, y: 0 });
+    expect(recomputes).toEqual(Array(4).fill({ x: 240, y: 72 }));
+    expect(minimum).toEqual({ x: 100, y: 72 });
+  });
 });
 
 describe('hasFittedIcon', () => {
-  it('holds for a right_icon or a clear button in FIT_TO_LINE_EDIT alone', () => {
-    const bare = { ...fitted(SQUARE), textureSlots: {} };
+  const withoutIcon = (properties: Partial<LineEditProperties> = {}) => ({
+    ...fitted(SQUARE, properties),
+    textureSlots: {},
+  });
+
+  it('holds for a right_icon and for a clear button', () => {
     expect(hasFittedIcon(fitted(SQUARE))).toBe(true);
-    expect(hasFittedIcon({ ...fitted(SQUARE, { clearButtonEnabled: true }), textureSlots: {} })).toBe(true);
-    expect(hasFittedIcon(bare)).toBe(false);
-    expect(hasFittedIcon(fitted(SQUARE, { iconExpandMode: 1 }))).toBe(false);
+    expect(hasFittedIcon(withoutIcon({ clearButtonEnabled: true }))).toBe(true);
+  });
+
+  it('is false with neither icon, and in each other expand mode', () => {
+    expect(hasFittedIcon(withoutIcon())).toBe(false);
+    for (const iconExpandMode of [
+      undefined,
+      LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE,
+      LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT,
+    ]) {
+      expect(hasFittedIcon(fitted(SQUARE, { iconExpandMode, clearButtonEnabled: true }))).toBe(false);
+    }
+  });
+
+  // line_edit.cpp:2463
+  it('holds for a right_icon with no area, which is still a valid texture', () => {
+    expect(hasFittedIcon(fitted({ x: 0, y: 0 }))).toBe(true);
   });
 });
 
 describe('readsStretchedSize', () => {
-  it('holds only for an icon that fits a LineEdit with anchors apart', () => {
+  it('holds where the anchors of either axis are apart', () => {
     expect(readsStretchedSize(fitted(SQUARE, STRETCHED))).toBe(true);
-    expect(readsStretchedSize(fitted(SQUARE, WIDE))).toBe(false);
+    expect(readsStretchedSize(fitted(SQUARE, { anchorRight: 1 }))).toBe(true);
+    expect(readsStretchedSize(fitted(SQUARE, { anchorTop: 0.5, anchorBottom: 1 }))).toBe(true);
+  });
+
+  it('is false for a stretched LineEdit with no fitted icon', () => {
     expect(readsStretchedSize(fitted(SQUARE, { ...STRETCHED, iconExpandMode: 0 }))).toBe(false);
+    expect(readsStretchedSize({ ...fitted(SQUARE, STRETCHED), textureSlots: {} })).toBe(false);
+  });
+
+  // control.cpp:1765-1771
+  it('is false where both anchors of an axis are at one place, whatever the place', () => {
+    const centred = { anchorLeft: 0.5, anchorRight: 0.5, anchorTop: 1, anchorBottom: 1 };
+    expect(readsStretchedSize(fitted(SQUARE, WIDE))).toBe(false);
+    expect(readsStretchedSize(fitted(SQUARE, { ...WIDE, ...centred }))).toBe(false);
   });
 });

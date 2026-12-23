@@ -26,6 +26,7 @@ import {
 } from './nativeSolver';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
 import { sizedIcon } from '../../../../r3f/controls/native/testing/ownIcon';
+import { ScrollMode } from '../../../../godot/scene/gui';
 
 /** The child-rects half of `scrollContainerLayout`. */
 function layoutRects(...args: Parameters<typeof scrollContainerLayout>): ReadonlyMap<string, Rect2> {
@@ -132,18 +133,34 @@ describe('scrollContainerMinimumSize beside an AUTO bar (scroll_container.cpp:57
     const n = scrollContainer({ horizontalScrollMode: 0, verticalScrollMode: 3 }, [child]);
     expect(minimumAt(n, 10, 110)).toEqual({ x: 80, y: 0 });
   });
+});
 
-  it('reads the size only where one axis is DISABLED and the other AUTO', () => {
-    const readsSize = (horizontalScrollMode?: number, verticalScrollMode?: number) =>
-      isScrollContainerSizeDependent(scrollContainer({ horizontalScrollMode, verticalScrollMode }, []));
-    expect([readsSize(0), readsSize(undefined, 0), readsSize(0, 1)]).toEqual([true, true, true]);
-    expect([readsSize(), readsSize(0, 0), readsSize(0, 2), readsSize(4, 0)]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+// scroll_container.cpp:57-72
+describe('isScrollContainerSizeDependent', () => {
+  const { DISABLED, AUTO, SHOW_ALWAYS, SHOW_NEVER, RESERVE } = ScrollMode;
+  const readsSize = (horizontalScrollMode?: number, verticalScrollMode?: number) =>
+    isScrollContainerSizeDependent(scrollContainer({ horizontalScrollMode, verticalScrollMode }, []));
+
+  it('holds where one axis is DISABLED and the other is AUTO, stored or by default', () => {
+    expect(readsSize(DISABLED, AUTO)).toBe(true);
+    expect(readsSize(AUTO, DISABLED)).toBe(true);
+    expect(readsSize(DISABLED)).toBe(true);
+    expect(readsSize(undefined, DISABLED)).toBe(true);
   });
+
+  it('is false where no axis is DISABLED, and where both are', () => {
+    expect(readsSize()).toBe(false);
+    expect(readsSize(AUTO, SHOW_ALWAYS)).toBe(false);
+    expect(readsSize(DISABLED, DISABLED)).toBe(false);
+  });
+
+  it.each([SHOW_ALWAYS, SHOW_NEVER, RESERVE])(
+    'is false beside a bar of mode %i, which no size decides',
+    (mode) => {
+      expect(readsSize(DISABLED, mode)).toBe(false);
+      expect(readsSize(mode, DISABLED)).toBe(false);
+    }
+  );
 });
 
 describe('scrollContainerScrollBars (scroll_container.cpp::_update_scrollbars/_update_scrollbar_position, scroll_bar.cpp)', () => {
@@ -689,15 +706,6 @@ describe('ScrollContainer.scroll_hint_mode (scroll_container.cpp::_update_scroll
       expect(topLeft?.rect).toEqual({ x: 0, y: 0, w: 17, h: 200 });
       expect(bottomRight?.rect).toEqual({ x: 283, y: 0, w: 17, h: 200 });
     });
-
-    it('asks for the size of both icons', () => {
-      const themedIcons = {
-        scroll_hint_vertical: sizedIcon([30, 40]),
-        scroll_hint_horizontal: sizedIcon([17, 50]),
-      };
-      const keys = scrollContainerTextureSlots(scrollContainer({}, []).node, themedIcons).map((r) => r.key);
-      expect(keys).toEqual(['scroll_hint_vertical', 'scroll_hint_horizontal']);
-    });
   });
 
   it('scales the default icons with the theme (default_theme.cpp:82-84)', () => {
@@ -713,5 +721,32 @@ describe('ScrollContainer.scroll_hint_mode (scroll_container.cpp::_update_scroll
     // TOP_AND_LEFT reads as "bottom and right" on an RTL horizontal axis, so
     // the end the content continues past is hinted rather than the origin.
     expect(scrollContainerScrollBars(n, ctx(), RECT).hints.bottomRight).not.toBeNull();
+  });
+});
+
+// scroll_container.cpp:876-877
+describe('scrollContainerTextureSlots', () => {
+  const { node } = scrollContainer({}, []);
+  const vertical = sizedIcon([30, 40]);
+  const horizontal = sizedIcon([17, 50]);
+
+  it('asks for the size of both hint icons', () => {
+    const themedIcons = { scroll_hint_horizontal: horizontal, scroll_hint_vertical: vertical };
+    expect(scrollContainerTextureSlots(node, themedIcons).map(({ key }) => key)).toEqual([
+      'scroll_hint_vertical',
+      'scroll_hint_horizontal',
+    ]);
+  });
+
+  it('asks for none where the theme sets neither, which leaves the default icons', () => {
+    expect(scrollContainerTextureSlots(node)).toEqual([]);
+    expect(scrollContainerTextureSlots(node, {})).toEqual([]);
+  });
+
+  it('asks for the one that the theme sets, and for no icon of another name', () => {
+    const themedIcons = { scroll_hint_horizontal: horizontal, scroll_hint: vertical };
+    expect(scrollContainerTextureSlots(node, themedIcons).map(({ key }) => key)).toEqual([
+      'scroll_hint_horizontal',
+    ]);
   });
 });

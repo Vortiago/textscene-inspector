@@ -366,4 +366,9 @@ describe('tiledRegion', () => {
     expect(tiledRegion({ x: -64, y: 32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
     expect(tiledRegion({ x: 64, y: -32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
   });
+
+  it('keeps a part of a pixel, and samples nothing for a rect with no area', () => {
+    expect(tiledRegion({ x: 0.5, y: -7.25 })).toEqual({ x: 0, y: 0, w: 0.5, h: 7.25 });
+    expect(tiledRegion({ x: 0, y: 0 })).toEqual({ x: 0, y: 0, w: 0, h: 0 });
+  });
 });
