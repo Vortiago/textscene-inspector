@@ -306,6 +306,12 @@ describe('the shadow of an omni or spot light', () => {
     }
   );
 
+  it("filters a shadow that names no quality radius over Soft Low's 2, Godot's default (edge case)", () => {
+    const { qualityRadius: _qualityRadius, ...shadow } = shadowOf({ blur: 1.5 });
+    const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow })], AT_ORIGIN);
+    expect(rowOf(omni, 0).floats[48]).toBe(3);
+  });
+
   it("scales a spot shadow's bias by the project quality's radius, Soft High's 3 (light_storage.cpp:1024)", () => {
     const shadow = shadowOf({ bias: 0.5, blur: 1, qualityRadius: 3 });
     const { spot } = positionalLightWords([lightAt(0, 0, -4, { isSpot: true, shadow })], AT_ORIGIN);

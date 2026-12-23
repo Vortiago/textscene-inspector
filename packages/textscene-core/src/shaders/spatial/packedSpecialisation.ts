@@ -30,10 +30,10 @@ export interface ShaderQuality {
   readonly usesLightmapBicubicFilter: boolean;
   /** A light projector filter with mipmaps (`render_forward_clustered.cpp:4975-4978`). */
   readonly projectorsUseMipmaps: boolean;
-  /** `directional_shadow/soft_shadow_filter_quality`. */
-  readonly directionalShadows: ShadowQuality;
-  /** `positional_shadow/soft_shadow_filter_quality`, which omni, spot and area lights take. */
-  readonly positionalShadows: ShadowQuality;
+  /** `directional_shadow/soft_shadow_filter_quality`, Soft Low when left out. */
+  readonly directionalShadows?: ShadowQuality;
+  /** `positional_shadow/soft_shadow_filter_quality` of omni, spot and area lights, Soft Low when left out. */
+  readonly positionalShadows?: ShadowQuality;
 }
 
 /** Godot's project defaults: linear mipmapped decals and projectors, bicubic lightmaps, Soft Low shadows. */
@@ -49,8 +49,8 @@ const qualityBits = ({
   decalsUseMipmaps,
   usesLightmapBicubicFilter,
   projectorsUseMipmaps,
-  directionalShadows,
-  positionalShadows,
+  directionalShadows = DEFAULT_SHADOW_QUALITY,
+  positionalShadows = DEFAULT_SHADOW_QUALITY,
 }: ShaderQuality) =>
   shadowSampleBits(positionalShadows, directionalShadows) |
   (projectorsUseMipmaps ? PackedSpecialisationBit.PROJECTOR_USE_MIPMAPS : 0) |

@@ -903,6 +903,13 @@ describe('the shadow quality specialisation', () => {
 
     expect([8, 14, 20, 26].map((shift) => (packed >>> shift) & 63)).toEqual([32, 32, 0, 4]);
   });
+
+  it("packs Soft Low's taps for a quality that names no shadow rows, as a caller before them wrote it", () => {
+    const quality = { decalsUseMipmaps: true, usesLightmapBicubicFilter: true, projectorsUseMipmaps: true };
+    const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
+
+    expect([8, 14, 20, 26].map((shift) => (packed >>> shift) & 63)).toEqual([4, 8, 4, 8]);
+  });
 });
 
 describe('the soft shadow kernels', () => {
@@ -951,6 +958,14 @@ describe('the soft shadow kernels', () => {
   ])("writes %s from its own setting's row, Soft Ultra beside the other's Hard", (member, quality) => {
     expect(kernel(quality, member)).toHaveLength(32);
   });
+
+  it.each(['soft_shadow_kernel', 'directional_soft_shadow_kernel'])(
+    "writes Soft Low's four taps of %s for a quality that names no shadow rows (edge case)",
+    (member) => {
+      const quality = { decalsUseMipmaps: true, usesLightmapBicubicFilter: true, projectorsUseMipmaps: true };
+      expect(kernel(quality, member)).toHaveLength(4);
+    }
+  );
 
   it('writes the same kernel to every draw of a quality, so no frame builds one (edge case)', () => {
     expect(kernel(ultra, 'soft_shadow_kernel')[31]).toBe(kernel(ultra, 'soft_shadow_kernel')[31]);

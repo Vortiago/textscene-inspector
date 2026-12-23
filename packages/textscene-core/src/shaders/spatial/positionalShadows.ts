@@ -11,6 +11,7 @@ import {
 } from './shadowAtlasDepth.js';
 import type { SpatialScene } from './spatialBindings.js';
 import { GODOT_SHADER_QUALITY } from './packedSpecialisation.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** Where a draw's positional atlas reads go: the depth it compares and the colour it reads raw. */
 export interface PositionalShadowAtlasTextures {
@@ -35,12 +36,14 @@ export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] 
   {
     uniform: `${SCENE_DATA}.soft_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:126',
-    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.positionalShadows).soft,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.positionalShadows ?? DEFAULT_SHADOW_QUALITY).soft,
   },
   {
     uniform: `${SCENE_DATA}.penumbra_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:125',
-    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.positionalShadows).penumbra,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.positionalShadows ?? DEFAULT_SHADOW_QUALITY).penumbra,
   },
 ];
 

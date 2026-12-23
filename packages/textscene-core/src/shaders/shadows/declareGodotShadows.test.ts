@@ -5,6 +5,7 @@ import { declarePositionalShadow, declareSunShadow } from './declareGodotShadows
 import { readDirectionalShadowDeclaration } from './directional/declaration';
 import { readPositionalShadowDeclaration } from './positional/declaration';
 import { spotShadowBias } from './shadowBias';
+import type { PositionalShadowProperties } from './positional/godotShadowDeclaration';
 
 const SPOT = { shadow_enabled: true, shadow_bias: 0.03, shadow_blur: 1 };
 const SUN = { shadow_enabled: true, shadow_blur: 1 };
@@ -16,6 +17,18 @@ describe('declarePositionalShadow', () => {
 
     expect(readPositionalShadowDeclaration(spot)?.qualityRadius).toBe(1);
     expect(spot.shadow.bias).toBe(spotShadowBias(SPOT, 1));
+  });
+
+  it("reads a spot's light_size through the published properties type (edge case)", () => {
+    const properties: PositionalShadowProperties & { readonly shadow_enabled: boolean } = {
+      ...SPOT,
+      light_size: 0.5,
+    };
+    const spot = new THREE.SpotLight();
+    declarePositionalShadow(spot, properties);
+
+    expect(spot.shadow.bias).toBe(spotShadowBias(properties, 2));
+    expect(spot.shadow.bias).not.toBe(spotShadowBias(SPOT, 2));
   });
 
   it("declares Soft Low's radius when no quality is given", () => {

@@ -22,6 +22,7 @@ import {
   searchesForBlockers,
   spotShadowDepthBias,
 } from '../../godot/rendering/lights/positionalShadow.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** An omni or spot light's shadow in its slot of the positional shadow atlas. */
 export interface PositionalShadow {
@@ -34,8 +35,8 @@ export interface PositionalShadow {
   readonly transmittanceBias: number;
   /** `shadow_blur`. */
   readonly blur: number;
-  /** The radius of `positional_shadow/soft_shadow_filter_quality`. */
-  readonly qualityRadius: number;
+  /** The radius of `positional_shadow/soft_shadow_filter_quality`, Soft Low's when left out. */
+  readonly qualityRadius?: number;
   /** The slot in units of the atlas: corner in x and y, size in z and w. */
   readonly atlasRect: THREE.Vector4;
   /** The slot's side in texels. */
@@ -300,7 +301,11 @@ class LightRows {
     atlasRect.toArray(floats, at + ROW.atlasRect);
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
     const searches = searchesForBlockers(light.size, shadow.blur);
-    const scale = positionalSoftShadowScale(light.size, shadow.blur, shadow.qualityRadius);
+    const scale = positionalSoftShadowScale(
+      light.size,
+      shadow.blur,
+      shadow.qualityRadius ?? DEFAULT_SHADOW_QUALITY.radius
+    );
     floats[at + ROW.softShadowScale] = scale;
     if (light.isSpot) {
       const projection = shadow.projection ?? identity;

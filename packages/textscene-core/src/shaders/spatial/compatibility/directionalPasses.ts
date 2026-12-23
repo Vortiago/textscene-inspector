@@ -51,7 +51,8 @@ export const DIRECTIONAL_SHADOW_FILTER_SPECIALISATION: Binding<Pick<SpecialisedR
   uniform: SHADOW_FILTER,
   godot: 'rasterizer_scene_gles3.cpp:3521-3525',
   /** @perFrame */
-  value: ({ quality = GODOT_SHADER_QUALITY }) => softShadowFilterFlagOf(quality.directionalShadows.level),
+  value: ({ quality = GODOT_SHADER_QUALITY }) =>
+    softShadowFilterFlagOf(quality.directionalShadows?.level ?? DEFAULT_SHADOW_QUALITY_LEVEL),
 };
 
 /** Each pass's flags from the shadowed suns in pass order: a pass of no sun draws nothing. */

@@ -14,7 +14,7 @@ import {
   positionalShadowDeclaration,
   type PositionalShadowProperties,
 } from './positional/godotShadowDeclaration.js';
-import { omniShadowBias, spotShadowBias, type SpotBiasProperties } from './shadowBias.js';
+import { omniShadowBias, spotShadowBias } from './shadowBias.js';
 import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isSpotLight } from './isLight.js';
 
@@ -47,10 +47,7 @@ interface LightReach {
 /** Declares an omni or spot light's shadow on `light` at a quality's `radius`, with its reach and cone. */
 export function declarePositionalShadow(
   light: THREE.PointLight | THREE.SpotLight,
-  properties: PositionalShadowProperties &
-    SpotBiasProperties &
-    ShadowOpacity &
-    LightReach & { readonly shadow_enabled: boolean },
+  properties: PositionalShadowProperties & ShadowOpacity & LightReach & { readonly shadow_enabled: boolean },
   { radius }: ShadowQuality = DEFAULT_SHADOW_QUALITY
 ): void {
   const isSpot = isSpotLight(light);

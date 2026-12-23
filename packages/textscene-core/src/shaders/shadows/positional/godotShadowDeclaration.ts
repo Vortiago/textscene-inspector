@@ -5,6 +5,7 @@ import type { PositionalShadowDeclaration } from './declaration.js';
 export interface PositionalShadowProperties {
   readonly shadow_normal_bias?: number;
   readonly shadow_blur?: number;
+  readonly light_size?: number;
   readonly shadow_caster_mask?: number;
   readonly light_cull_mask?: number;
   readonly shadow_bias?: number;

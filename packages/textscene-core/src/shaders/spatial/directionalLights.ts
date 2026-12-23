@@ -15,6 +15,7 @@ import {
   type StoredDepthRead,
 } from './shadowAtlasDepth.js';
 import { GODOT_SHADER_QUALITY } from './packedSpecialisation.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** A sun's shadow in the directional shadow atlas, as its row reads it (`light_storage.cpp:694-756`). */
 export interface DirectionalShadow {
@@ -283,13 +284,15 @@ export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[]
     uniform: `${SCENE_DATA}.directional_soft_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:124',
     /** @perFrame */
-    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.directionalShadows).soft,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.directionalShadows ?? DEFAULT_SHADOW_QUALITY).soft,
   },
   {
     uniform: `${SCENE_DATA}.directional_penumbra_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:123',
     /** @perFrame */
-    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.directionalShadows).penumbra,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.directionalShadows ?? DEFAULT_SHADOW_QUALITY).penumbra,
   },
 ];
 

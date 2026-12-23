@@ -25,7 +25,7 @@ export function omniShadowBias(shadowBias: number | undefined): number {
 }
 
 /** The properties a spot light's depth bias reads. */
-export interface SpotBiasProperties {
+interface SpotBiasProperties {
   readonly shadow_bias?: number;
   readonly shadow_blur?: number;
   readonly light_size?: number;
