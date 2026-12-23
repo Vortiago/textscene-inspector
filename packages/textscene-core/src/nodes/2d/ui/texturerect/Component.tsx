@@ -30,7 +30,8 @@ export function TextureRect({ solveNode, tint, rect, renderOrder }: NativeContro
   const scope = solveNode.resources;
   const redraw = useByValue([rect.w, rect.h, props.stretchMode, props.flipH, props.flipV], sameData);
   const binding = useRectTexture(useNodeReference(props.texture, scope), { redraw });
-  const { texture: rawTexture, size, atlasCell, sheetCell, isAtlas, canvas } = binding;
+  const { texture: rawTexture, size, atlasCell, sheetCell, canvas } = binding;
+  const isAtlas = !!atlasCell;
 
   const draw = useMemo(
     () =>

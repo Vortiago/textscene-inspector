@@ -11,6 +11,7 @@ import {
   itemListSpacing,
   itemMinimumSize,
   packItemListRows,
+  scaledSize,
 } from './itemListPack';
 import { ItemListIconMode } from '../../../../godot/scene/gui';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -75,6 +76,26 @@ describe('itemIconPackedSize', () => {
 
   it('treats an unresolved (null) natural size as zero contribution, not a crash', () => {
     expect(itemIconPackedSize(true, null, undefined, 1)).toEqual({ x: 0, y: 0 });
+  });
+});
+
+// item_list.cpp:1538-1542
+describe('scaledSize', () => {
+  it('scales both sides', () => {
+    expect(scaledSize({ x: 16, y: 24 }, 1.5)).toEqual({ x: 24, y: 36 });
+  });
+
+  it('rounds the scale and each side to float', () => {
+    const tenth = Math.fround(0.1);
+    expect(scaledSize({ x: 16, y: 3 }, 0.1)).toEqual({
+      x: Math.fround(16 * tenth),
+      y: Math.fround(3 * tenth),
+    });
+  });
+
+  it('keeps the sign of a side, and gives no size at a scale of 0', () => {
+    expect(scaledSize({ x: -30, y: 20 }, 2)).toEqual({ x: -60, y: 40 });
+    expect(scaledSize({ x: 30, y: 20 }, 0)).toEqual({ x: 0, y: 0 });
   });
 });
 

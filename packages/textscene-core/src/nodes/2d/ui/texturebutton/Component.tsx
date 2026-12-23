@@ -53,8 +53,8 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
   const rawTexture = drawn?.texture ?? null;
   const size = drawn?.size;
   const sheetCell = drawn?.sheetCell;
-  const asRegion = drawn?.isUncut;
-  const isAtlas = drawn?.isAtlas;
+  const isUncut = drawn?.isUncut;
+  const isAtlas = !!drawn?.atlasCell;
 
   const draw = useMemo(
     () =>
@@ -62,7 +62,7 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
         rawTexture,
         size,
         (reported) => textureButtonDraw({ x: rect.w, y: rect.h }, reported, props.stretchMode),
-        { sheetCell, asRegion, isAtlas, flipH: props.flipH, flipV: props.flipV }
+        { sheetCell, asRegion: isUncut, isAtlas, flipH: props.flipH, flipV: props.flipV }
       ),
     [
       rawTexture,
@@ -71,7 +71,7 @@ export function TextureButton({ solveNode, tint, rect, renderOrder }: NativeCont
       rect.h,
       props.stretchMode,
       sheetCell,
-      asRegion,
+      isUncut,
       isAtlas,
       props.flipH,
       props.flipV,

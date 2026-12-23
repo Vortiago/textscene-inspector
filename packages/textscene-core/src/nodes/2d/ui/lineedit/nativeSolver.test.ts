@@ -35,10 +35,6 @@ import type { TextLayoutResult } from '../../../../r3f/controls/native/text/text
 import { LineEditExpandMode } from '../../../../godot/scene/gui';
 import { INT32_MIN } from '../../../../godot/variant/intWidth';
 
-// line_edit.h:85-89 numbers ExpandMode from LineEditExpandMode.EXPAND_MODE_ORIGINAL_SIZE = 0.
-const EXPAND_MODE_FIT_TO_TEXT = 1;
-const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
-
 const W_ADVANCE = 1936 * (16 / 2048); // 15.125
 const FONT_HEIGHT = 23; // ceil(2189*16/2048) + ceil(600*16/2048)
 
@@ -258,7 +254,13 @@ describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:3
 
   it('FIT_TO_TEXT returns a square of the font height, ignoring the natural size', () => {
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_TEXT, 23, { x: 999, y: 999 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT,
+        23,
+        { x: 999, y: 999 },
+        1
+      )
     ).toEqual({
       x: 23,
       y: 23,
@@ -268,39 +270,75 @@ describe('lineEditRightIconSize: LineEdit::_get_right_icon_size (line_edit.cpp:3
   it("FIT_TO_LINE_EDIT scales to the control's own height, preserving aspect, when it fits the width", () => {
     // icon_width = 32*30/16 = 60 (<= control width 100, no clamp); icon_height = 30.
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 100, y: 30 },
+        1
+      )
     ).toEqual({ x: 60, y: 30 });
   });
 
   it("FIT_TO_LINE_EDIT clamps to the control's own width once the height-driven width overflows it", () => {
     // icon_width = 32*30/16 = 60 > control width 40 -> icon_width=40, icon_height = 16*40/32 = 20.
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 40, y: 30 }, 1)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 40, y: 30 },
+        1
+      )
     ).toEqual({ x: 40, y: 20 });
   });
 
   it('FIT_TO_LINE_EDIT keeps the sign of a negative natural size', () => {
     // icon_width = -32*30/16 = -60, never over the control width; icon_height = 30.
     expect(
-      lineEditRightIconSize({ x: -32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 40, y: 30 }, 1)
+      lineEditRightIconSize(
+        { x: -32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 40, y: 30 },
+        1
+      )
     ).toEqual({ x: -60, y: 30 });
   });
 
   it('FIT_TO_LINE_EDIT applies right_icon_scale to its own result only', () => {
     expect(
-      lineEditRightIconSize({ x: 32, y: 16 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 100, y: 30 }, 0.5)
+      lineEditRightIconSize(
+        { x: 32, y: 16 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 100, y: 30 },
+        0.5
+      )
     ).toEqual({ x: 30, y: 15 });
   });
 
   it('FIT_TO_LINE_EDIT gives a flat icon the whole width (line_edit.cpp:391-399)', () => {
     expect(
-      lineEditRightIconSize({ x: 30, y: 0 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 240, y: 40 }, 1)
+      lineEditRightIconSize(
+        { x: 30, y: 0 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 240, y: 40 },
+        1
+      )
     ).toEqual({ x: 240, y: 0 });
   });
 
   it('FIT_TO_LINE_EDIT gives an icon with no width the whole height', () => {
     expect(
-      lineEditRightIconSize({ x: 0, y: 30 }, EXPAND_MODE_FIT_TO_LINE_EDIT, 23, { x: 240, y: 40 }, 1)
+      lineEditRightIconSize(
+        { x: 0, y: 30 },
+        LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT,
+        23,
+        { x: 240, y: 40 },
+        1
+      )
     ).toEqual({ x: 0, y: 40 });
   });
 });

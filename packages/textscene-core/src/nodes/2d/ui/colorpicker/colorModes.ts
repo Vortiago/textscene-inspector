@@ -102,10 +102,9 @@ export function colorModeChannels(
 ): [ColorModeChannel, ColorModeChannel, ColorModeChannel] {
   switch (mode) {
     case ColorPickerColorMode.MODE_HSV: {
-      const s = colorSaturation(normalized);
-      const v = colorValue(normalized);
+      const { h, s, v } = extractHsv(normalized);
       return [
-        sliderChannel('H', s > 0 ? colorHue(normalized) * 360 : 0, 359),
+        sliderChannel('H', s > 0 ? h * 360 : 0, 359),
         sliderChannel('S', v > 0 ? s * 100 : 0, 100),
         sliderChannel('V', v * 100, 100),
       ];

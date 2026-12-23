@@ -67,7 +67,7 @@ export function itemIconPackedSize(
   return scaledSize(naturalSize ?? { x: 0, y: 0 }, iconScale);
 }
 
-function scaledSize({ x, y }: Vector2, iconScale: number): Vector2 {
+export function scaledSize({ x, y }: Vector2, iconScale: number): Vector2 {
   const scale = float32(iconScale);
   return { x: float32(x * scale), y: float32(y * scale) };
 }

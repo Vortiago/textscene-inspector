@@ -54,7 +54,6 @@ export function useRectTexture(
     sheetCell: placeholderSheetSize && atlasCell,
     /** Whether the image is not cut to the reported size. */
     isUncut,
-    isAtlas: !!atlasCell,
     canvas: isUncut || drawPolygon ? canvasTexture?.texture : undefined,
   };
 }
@@ -122,7 +121,12 @@ export function sampledDraw(
   texture: THREE.Texture | null,
   reported: ImageSize | undefined,
   layOut: (reportedSize: Vector2) => TextureRectDraw,
-  options?: Partial<RectFlip> & { sheetCell?: AtlasCell; asRegion?: boolean; isAtlas?: boolean }
+  options?: Partial<RectFlip> & {
+    sheetCell?: AtlasCell;
+    /** For an uncut image: a TextureButton draws a region even of the whole, a TextureRect does not. */
+    asRegion?: boolean;
+    isAtlas?: boolean;
+  }
 ): SampledDraw | null {
   const sampled = imageSize(texture?.image);
   if (!sampled || !reported) return null;

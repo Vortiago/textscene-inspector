@@ -145,9 +145,6 @@ export function lineEditSelection(
   return { rect: right > left ? { x: left, w: right - left } : null, selected, unselected };
 }
 
-const EXPAND_MODE_FIT_TO_TEXT = 1;
-const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
-
 /** `LineEdit::_get_right_icon_size` (`line_edit.cpp:373-406`) */
 export function lineEditRightIconSize(
   naturalSize: Vector2,
@@ -157,9 +154,9 @@ export function lineEditRightIconSize(
   rightIconScale: number
 ): Vector2 {
   switch (iconExpandMode) {
-    case EXPAND_MODE_FIT_TO_TEXT:
+    case LineEditExpandMode.EXPAND_MODE_FIT_TO_TEXT:
       return { x: fontHeightPx, y: fontHeightPx };
-    case EXPAND_MODE_FIT_TO_LINE_EDIT: {
+    case LineEditExpandMode.EXPAND_MODE_FIT_TO_LINE_EDIT: {
       // No guard on a side of 0, as in Godot: the width is then infinite or NaN, and the caller casts it.
       let iconWidth = (naturalSize.x * controlSize.y) / naturalSize.y;
       let iconHeight = controlSize.y;

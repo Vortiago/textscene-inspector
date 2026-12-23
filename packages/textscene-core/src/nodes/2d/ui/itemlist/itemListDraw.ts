@@ -42,7 +42,7 @@ import {
 } from './itemListGeometry';
 import { isItemListLabelFillDrawn, itemListDrawnLabel } from './labelDraw';
 import { itemListMirrorX } from './mirrorX';
-import { hasFixedIconSize, itemIconPackedSize } from './itemListPack';
+import { hasFixedIconSize, scaledSize } from './itemListPack';
 import { itemListIconSlotKey, itemListLayout, type ItemListLayout, type ItemListRow } from './nativeSolver';
 import { itemListScrollBars, type ItemListScrollBars } from './scrollBars';
 import type { ItemListRuntimeItem, ItemListRuntimeProperties } from './types';
@@ -197,7 +197,7 @@ function drawnRow(frame: DrawFrame, row: ItemListRow, index: number, rect: Rect2
     row.hasIcon,
     textShape.iconMode,
     row.iconSize,
-    naturalIconSize && itemIconPackedSize(true, naturalIconSize, undefined, props.iconScale ?? 1),
+    naturalIconSize && scaledSize(naturalIconSize, props.iconScale ?? 1),
     hasFixedIconSize(props.fixedIconSize),
     rowSize,
     hSeparation,
