@@ -477,6 +477,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
     expect(skinOfLoad()).toBe(skinOfLoad());
   });
 
+  // The entry seat reads the scene before the relay, and the reset and the skin read it after.
+  it('hands back the same skin where a later load leaves a node a relay moves for a modifier as it is, beside a body', () => {
+    const copyNodePosition = `setting_count = 1
+settings/0/apply_bone_name = "b1"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../Target")
+settings/0/copy = 1
+settings/0/relative = false
+`;
+    const movedTargetAndBody = `[node name="Target" type="Node3D" parent="."]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)
+remote_path = NodePath("../Target")
+[node name="Body" type="PhysicalBone3D" parent="Skeleton3D"]
+bone_name = "b0"
+`;
+    const main = parse(modified(copyNodePosition, BONES, movedTargetAndBody));
+    const skinOfLoad = () =>
+      runPass(bindMeshesToSkeletons, liveTreeOf(main.nodes, contextOver(main, {}))).get('Root/Mesh');
+
+    expect(skinOfLoad()).toBe(skinOfLoad());
+  });
+
   it('hands back a new skin where a node a modifier reads has moved, though the file pose skins the same', () => {
     // Copying a position the bone already has leaves the file pose as it is, whatever the Target does.
     const copyNodePosition = `setting_count = 1

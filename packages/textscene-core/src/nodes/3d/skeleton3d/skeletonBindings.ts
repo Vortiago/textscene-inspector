@@ -21,7 +21,7 @@ import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
+import { layeredPatches, type NodePatches, type PatchLookup } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -153,12 +153,11 @@ interface KeptPosed {
   posed: PosedSkeleton;
 }
 
-/**
- * Written only by `posedSkeletonOf`: the previous posed skeleton of each Skeleton3D node at each
- * live path. A modifier reads the scene around the skeleton, so two instances of one node pose
- * differently. The entries clear when nothing holds the node any more.
- */
-const keptPoses = perObject(() => new Map<string, KeptPosed>());
+/** Written only by `posedSkeletonOf`, last used first per live path. Clears when nothing holds the node. */
+const keptPoses = perObject(() => new Map<string, readonly KeptPosed[]>());
+
+// A PhysicalBone3D entry seat reads the scene before any relay and the later passes after it.
+const VIEWS_PER_LOAD = 2;
 
 /**
  * The posed skeleton of the Skeleton3D at `skeleton`: the file pose, edited by the modifiers below
@@ -175,28 +174,39 @@ export function posedSkeletonOf(
   const loaded = bindings.poses.get(skeleton.path);
   const frame = bindings.updates?.frames.get(skeleton.path);
   const kept = keptPoses(frame ?? skeleton.step.node);
-  const previous = kept.get(skeleton.path);
-  if (frame && previous) return previous.posed;
+  const views = kept.get(skeleton.path) ?? [];
+  if (frame && views.length) return views[0]!.posed;
   const beforeModifiers = bindings.updates ? layeredPatches(bindings.updates.seats, placed) : placed;
   const sampled = bindings.updates?.sampledModifiers.get(skeleton.path);
   const modifiers =
     frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers, undefined, sampled?.reads);
-  if (
-    previous &&
-    sameLoadedPose(previous.loaded, loaded) &&
-    sameElements(previous.modifiers.nodes, modifiers.nodes) &&
+  const current = { loaded, modifiers, sampled };
+  const held = views.find((view) => posesAlike(view, current, tree, beforeModifiers));
+  if (held) held.loaded = loaded;
+  const used = held ?? {
+    ...current,
+    posed: makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame),
+  };
+  kept.set(skeleton.path, [used, ...views.filter((view) => view !== held)].slice(0, VIEWS_PER_LOAD));
+  return used.posed;
+}
+
+/** Whether `current` poses the skeleton as `kept` did, over the scene as `placed` leaves it. */
+function posesAlike(
+  kept: KeptPosed,
+  current: Omit<KeptPosed, 'posed'>,
+  tree: LiveTree,
+  placed: PatchLookup
+): boolean {
+  return (
+    sameLoadedPose(kept.loaded, current.loaded) &&
+    sameElements(kept.modifiers.nodes, current.modifiers.nodes) &&
     // An `active` toggle keeps the node list and changes only which nodes edit.
-    sameElements(previous.modifiers.editingNodes, modifiers.editingNodes) &&
-    readsHold(previous.modifiers, modifiers, tree, beforeModifiers) &&
-    (previous.sampled === sampled ||
-      (previous.sampled && sampled && readsHold(previous.sampled, sampled, tree, beforeModifiers)))
-  ) {
-    previous.loaded = loaded;
-    return previous.posed;
-  }
-  const posed = makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame);
-  kept.set(skeleton.path, { loaded, modifiers, sampled, posed });
-  return posed;
+    sameElements(kept.modifiers.editingNodes, current.modifiers.editingNodes) &&
+    readsHold(kept.modifiers, current.modifiers, tree, placed) &&
+    (kept.sampled === current.sampled ||
+      (!!kept.sampled && !!current.sampled && readsHold(kept.sampled, current.sampled, tree, placed)))
+  );
 }
 
 function makePosed(
