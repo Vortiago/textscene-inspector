@@ -304,10 +304,6 @@ describe('useNodeIcon', () => {
     expect(result.current.tiled!.texture).toBe(tiled);
   });
 
-  it('samples a repeated texture from its first texel over the drawn size (renderer_canvas_cull.cpp:1539)', () => {
-    expect(tiledRegion({ x: 64, y: 32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
-  });
-
   it('draws the vendored default when no theme resolved this icon (`Control::get_theme_icon` — nothing anywhere)', () => {
     const { result } = renderHook(() => useNodeIcon(undefined, ICON));
     expect(result.current).not.toBeNull();
@@ -357,5 +353,17 @@ describe('useNodeIcon', () => {
 
     expect(result.current).not.toBeNull();
     expect(load).toHaveBeenCalled();
+  });
+});
+
+// renderer_canvas_cull.cpp:1539
+describe('tiledRegion', () => {
+  it('samples a repeated texture from its first texel over the drawn size', () => {
+    expect(tiledRegion({ x: 64, y: 32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
+  });
+
+  it('samples the same texels for a mirrored rect, whose size is negative', () => {
+    expect(tiledRegion({ x: -64, y: 32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
+    expect(tiledRegion({ x: 64, y: -32 })).toEqual({ x: 0, y: 0, w: 64, h: 32 });
   });
 });

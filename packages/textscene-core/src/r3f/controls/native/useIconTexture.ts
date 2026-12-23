@@ -76,7 +76,7 @@ function iconSize(size: Vector2, region: Rect2 | undefined): Vector2 {
 
 /** `renderer_canvas_cull.cpp:1539` */
 export function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
-  return { x: 0, y: 0, w, h };
+  return { x: 0, y: 0, w: Math.abs(w), h: Math.abs(h) };
 }
 
 /** @canonical An icon override, undefined when absent and null while it cannot draw */
