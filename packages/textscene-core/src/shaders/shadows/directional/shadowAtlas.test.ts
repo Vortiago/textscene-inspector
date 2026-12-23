@@ -133,6 +133,16 @@ describe('sizeDirectionalShadowAtlas', () => {
     expect(atlasModule.directionalShadowAtlasColour().image).toMatchObject({ width: 1024, height: 1024 });
   });
 
+  it.each([
+    [1000, 1024],
+    [300, 512],
+    [100, 128],
+  ])('rounds a side of %i up to %i, as Godot sets the atlas (light_storage.cpp:2556)', (side, rounded) => {
+    atlasModule.sizeDirectionalShadowAtlas(side);
+
+    expect(atlasModule.directionalShadowAtlasSide()).toBe(rounded);
+  });
+
   it('frees the atlas for a new side, so three builds it again at that side', () => {
     const freed = freesOf(atlasModule.holdDirectionalShadowAtlas(aShadow()));
     atlasModule.sizeDirectionalShadowAtlas(2048);

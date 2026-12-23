@@ -78,7 +78,6 @@ import {
   type ShadowQuality,
 } from '../godot/rendering/lights/softShadowKernel.js';
 import { DIRECTIONAL_SHADOW_SIZE_DEFAULT } from '../godot/rendering/lights/directionalShadow.js';
-import { nextPowerOfTwo } from '../godot/math/powerOfTwo.js';
 import { MSAA_DISABLED } from '../godot/rendering/msaa.js';
 import {
   SSAO_PROJECT_DEFAULTS,
@@ -350,7 +349,7 @@ export function projectPositionalShadowAtlas(
 
 /** editor_node.cpp:488-495 */
 export interface ShadowProjectSettings {
-  /** In texels, rounded up to a power of two as the editor rounds it. */
+  /** In texels, as written. The atlas rounds it up to a power of two, as Godot's editor does. */
   readonly directionalSize: number;
   readonly directionalQuality: ShadowQuality;
   readonly positionalQuality: ShadowQuality;
@@ -363,14 +362,12 @@ export function projectShadowSettings(settings: ProjectSettings | null): ShadowP
     const level = enumOr(settings?.[key], DEFAULT_SHADOW_QUALITY_LEVEL, SHADOW_QUALITY_LEVELS, key);
     return SHADOW_QUALITIES[level]!;
   };
-  // A size under 1 gives Godot no atlas, a rare case that keeps the default.
-  const size = positiveOr(
-    parseOptionalInt(settings?.[`${SHADOW_SETTING}directional_shadow/size`]),
-    DIRECTIONAL_SHADOW_SIZE_DEFAULT
-  );
   return {
-    // editor_node.cpp:490, light_storage.cpp:2556
-    directionalSize: nextPowerOfTwo(size),
+    // A size under 1 gives Godot no atlas, a rare case that keeps the default.
+    directionalSize: positiveOr(
+      parseOptionalInt(settings?.[`${SHADOW_SETTING}directional_shadow/size`]),
+      DIRECTIONAL_SHADOW_SIZE_DEFAULT
+    ),
     directionalQuality: quality('directional'),
     positionalQuality: quality('positional'),
   };

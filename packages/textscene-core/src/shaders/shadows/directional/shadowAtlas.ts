@@ -4,6 +4,7 @@ import {
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import { createShadowAtlas } from '../filter/atlasTarget.js';
+import { nextPowerOfTwo } from '../../../godot/math/powerOfTwo.js';
 import type { StoredDepthRead } from '../../spatial/shadowAtlasDepth.js';
 
 /** The atlas in Godot's default depth bits, which the raw depth in its colour also holds. */
@@ -32,9 +33,11 @@ export function directionalShadowAtlasSide(): number {
   return atlas.width;
 }
 
-/** A new side frees the atlas, which three builds again at its next draw. */
+/** Rounds `side` up to a power of two. A new side frees the atlas, which three builds at its next draw. */
 export function sizeDirectionalShadowAtlas(side: number): void {
-  atlas.setSize(side, side);
+  // light_storage.cpp:2556
+  const rounded = nextPowerOfTwo(side);
+  atlas.setSize(rounded, rounded);
 }
 
 /**
