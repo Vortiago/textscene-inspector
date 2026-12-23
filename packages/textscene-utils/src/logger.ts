@@ -14,24 +14,43 @@ export function setLogAdapter(newAdapter: LogAdapter | null): void {
   adapter = newAdapter;
 }
 
+/** Answers whether the adapter logs the line. */
+export type LogFilter = (level: LogLevel, message: string, details: readonly unknown[]) => boolean;
+
+/** Written only by `setLogFilter`. */
+let filter: LogFilter | null = null;
+
+/**
+ * Hands `newFilter` each line from now on, whatever the adapter, and logs only the lines it passes.
+ * @canonical Choose the lines the logger logs
+ */
+export function setLogFilter(newFilter: LogFilter | null): void {
+  filter = newFilter;
+}
+
+function log(level: LogLevel, message: string, details: unknown[]): void {
+  if (filter?.(level, message, details) === false) return;
+  adapter?.[level](message, ...details);
+}
+
 export function trace(message: string, ...args: unknown[]): void {
-  adapter?.trace(message, ...args);
+  log('trace', message, args);
 }
 
 export function debug(message: string, ...args: unknown[]): void {
-  adapter?.debug(message, ...args);
+  log('debug', message, args);
 }
 
 export function info(message: string, ...args: unknown[]): void {
-  adapter?.info(message, ...args);
+  log('info', message, args);
 }
 
 export function warn(message: string, ...args: unknown[]): void {
-  adapter?.warn(message, ...args);
+  log('warn', message, args);
 }
 
 export function error(message: string, ...args: unknown[]): void {
-  adapter?.error(message, ...args);
+  log('error', message, args);
 }
 
 /**

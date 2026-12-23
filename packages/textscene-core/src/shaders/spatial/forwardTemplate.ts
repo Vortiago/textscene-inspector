@@ -21,7 +21,7 @@ import { COLOR_PASS_LIGHTMAP, PACKED_SPECIALISATION_DEFAULTS } from './packedSpe
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import { FORWARD_BUFFERS_APART, REFLECTION_ATLAS, reflectionAtlasNode } from './sceneElements.js';
-import { spatialDrawOf, specialiseForward, writeForwardBindings } from './spatialBindings.js';
+import { fitForward, spatialDrawOf, specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
 import { fogVolumeTextureNode } from '../pipeline/fogVolumeTextureNode.js';
 
@@ -95,6 +95,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   bindings: {
     write: writeForwardBindings,
     specialise: specialiseForward,
+    fit: fitForward,
   },
 };
 

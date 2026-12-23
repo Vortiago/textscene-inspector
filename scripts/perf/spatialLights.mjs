@@ -304,7 +304,11 @@ function* bindProgram(
     renderingMethod,
   });
   try {
-    specialiseSpatial(shader, { drawsDirectionalSoftShadows: false, directionalLights: [] });
+    specialiseSpatial(shader, {
+      drawsDirectionalSoftShadows: false,
+      directionalLights: [],
+      holdsReflectionProbes: false,
+    });
     const inverse = shader.uniforms.get('scene_data_block.data.inv_projection_matrix');
     const name = renderingMethod === 'gl_compatibility' ? 'Compatibility' : 'Forward+';
     // The Forward+ cluster belongs to a view, so bind each viewport's draws together.

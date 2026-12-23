@@ -28,6 +28,8 @@ export interface SceneBindings {
   write(spatial: TranspiledSpatial, scene: SpatialScene): void;
   /** Left out by a template whose specialisations the scene alone sets. */
   specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;
+  /** Drops scene features from a program past the device's texture units. Left out with none to drop. */
+  fit?(spatial: TranspiledSpatial, samplers: number, limit: number, rebuild: () => number): boolean;
 }
 
 /** The colour pass of one material, which a template draws in one pass or blends from several. */
