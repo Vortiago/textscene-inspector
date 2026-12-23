@@ -148,7 +148,8 @@ if (values.answers) {
     `Reviewing ${open.length} of ${files.length} files of ${code.commit} in ${groups.length} groups, ${fixes} of them only since their last review.`
   );
   if (open.length === 0) {
-    removeRound(branch);
+    // A plain run, as with another --base, leaves a round whose answers wait for --answers.
+    if (values.prompts) removeRound(branch);
     console.log('No file waits for a review, so no session or subagent is needed.');
   } else {
     fetchReviewBar();

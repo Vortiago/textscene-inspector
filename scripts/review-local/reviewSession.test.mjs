@@ -201,8 +201,18 @@ describe('parseSubagentReview', () => {
     ]);
   });
 
-  it('reads that line in markup too (edge case)', () => {
-    expect(parseSubagentReview(report('**`REVIEW.md: applied`**', []))).toEqual([]);
+  it.each([
+    '**`REVIEW.md: applied`**',
+    '## REVIEW.md: applied.',
+    '> REVIEW.md: applied. 0 important, 1 nit.',
+  ])('reads that line in markup too, as %s (edge case)', (line) => {
+    expect(parseSubagentReview(report(line, []))).toEqual([]);
+  });
+
+  it('names an empty answer, which a subagent that stopped leaves', () => {
+    expect(() => parseSubagentReview(' \n')).toThrow(
+      'expected the last message of a subagent, found an empty answer'
+    );
   });
 
   it('reads a report that cites the line of the skill, which did not apply the bar', () => {
@@ -216,6 +226,7 @@ describe('parseSubagentReview', () => {
       "REVIEW.md: not read, since git show failed.\n\nREVIEW.md wasn't followed.",
     ],
     ['leaves out the line', 'I read both files.'],
+    ['says the bar was applied only in part', 'REVIEW.md: applied in part'],
     ['puts the line after its words', `I read both files.\n${applied('')}`],
   ])('throws on a report that %s', (_, words) => {
     expect(() => parseSubagentReview(report(words, []))).toThrow('the review did not follow REVIEW.md');

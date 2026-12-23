@@ -128,6 +128,8 @@ const applyTheBar = ({ root, head }) => [
 
 /** The first line of the last message of a subagent that read REVIEW.md and applied it. */
 const BAR_APPLIED = 'REVIEW.md: applied';
+/** That line under a heading or a quote mark, or with the counts after a stop, but no word that limits it. */
+const STARTS_WITH_BAR_APPLIED = /^[#>\s]*REVIEW\.md: applied(?:[.,;:]|$)/;
 
 /** The Bash of a subagent runs any command, so only words, here and in its agent, keep it from a write. */
 const readsOnly = (answer) =>
@@ -251,8 +253,11 @@ function findingsOfReport(report) {
  * @param {string} report - the last message of a subagent, saved in its answer file.
  */
 export function parseSubagentReview(report) {
+  if (!report.trim()) throw new Error('expected the last message of a subagent, found an empty answer');
   const [firstLine] = report.trimStart().split('\n');
-  if (firstLine.replace(MARKUP, '').trim() !== BAR_APPLIED) throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
+  if (!STARTS_WITH_BAR_APPLIED.test(firstLine.replace(MARKUP, ''))) {
+    throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
+  }
   return findingsOfReport(report);
 }
 
