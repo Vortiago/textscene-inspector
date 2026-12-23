@@ -11,11 +11,30 @@ const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
 
 /** Listed here and not read from the workflow: a branch can add a tool there that writes. */
-const FILE_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
+const SESSION_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
 const GIT_READS = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', 'blame'];
 
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
 const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
+
+/** A hook in the settings of the branch is a command, and it runs before the tool rules apply. */
+const NO_HOOKS = JSON.stringify({ disableAllHooks: true });
+
+/** The settings that a session can load: none of them allows a tool or runs a command, with the hooks off. */
+const SETTINGS_WITH_NO_GRANT = new Set(['hooks', 'includeCoAuthoredBy', 'gitAttribution']);
+
+/**
+ * Throws on a setting of the branch that could widen the session, such as `permissions`.
+ *
+ * @param {string} settings - the text of `.claude/settings.json`.
+ */
+export function assertSettingsGrantNothing(settings) {
+  const grants = Object.keys(JSON.parse(settings)).filter((key) => !SETTINGS_WITH_NO_GRANT.has(key));
+  if (grants.length === 0) return;
+  throw new Error(
+    `expected only ${[...SETTINGS_WITH_NO_GRANT].join(', ')} in the settings, found ${grants.join(', ')}`
+  );
+}
 
 /** Reads the value of a flag that the GitHub review passes to Claude. */
 function workflowArguments(workflow) {
@@ -41,7 +60,7 @@ export function reviewArguments(workflow, branch) {
   const valueOf = workflowArguments(workflow);
   const bar = valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
   const allowedTools = [
-    ...FILE_TOOLS,
+    ...SESSION_TOOLS,
     ...GIT_READS.map((command) => `Bash(git ${command}:*)`),
     `Bash(git ${REVIEW_BAR_FETCH.join(' ')})`,
   ];
@@ -50,8 +69,9 @@ export function reviewArguments(workflow, branch) {
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
     ...['--append-system-prompt', bar, '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
-    // The settings, hooks and skills of the branch can run a command or allow one, so none of them loads.
-    ...['--restricted', '--tools', [...FILE_TOOLS, 'Bash'].join(',')],
+    ...['--tools', [...SESSION_TOOLS, 'Bash'].join(',')],
+    // `/code-review` follows REVIEW.md only in a session that loads the CLAUDE.md of the project.
+    ...['--setting-sources', 'project', '--settings', NO_HOOKS],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
     ...['--permission-mode', 'dontAsk', '--strict-mcp-config'],
   ];

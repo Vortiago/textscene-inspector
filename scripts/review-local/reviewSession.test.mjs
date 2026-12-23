@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+import {
+  assertSettingsGrantNothing,
+  parseReviewAnswer,
+  reviewArguments,
+  reviewPrompt,
+} from './reviewSession.mjs';
 
-const workflow = readFileSync(new URL('../../.github/workflows/claude-review.yml', import.meta.url), 'utf8');
+const readRepoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const workflow = readRepoFile('.github/workflows/claude-review.yml');
 
 /** The value after `flag` in a list of command arguments. */
 const valueOf = (args, flag) => args[args.indexOf(flag) + 1];
@@ -41,10 +47,16 @@ describe('reviewArguments', () => {
     expect(reviewArguments(wider, 'claude/draws')).toEqual(args);
   });
 
-  it('starts with no settings, hook, skill or agent of the branch, and with no tool that writes', () => {
-    expect(args).toContain('--restricted');
-    expect(args).not.toContain('--setting-sources');
+  it('offers the session no tool that edits a file', () => {
     expect(valueOf(args, '--tools').split(',')).toEqual([...READS, 'Bash']);
+  });
+
+  it('runs no hook of the branch it reviews', () => {
+    expect(JSON.parse(valueOf(args, '--settings'))).toEqual({ disableAllHooks: true });
+  });
+
+  it('loads the project and no settings of the user, since /code-review follows REVIEW.md only then', () => {
+    expect(valueOf(args, '--setting-sources')).toBe('project');
   });
 
   it('refuses the option that lets git write a file on the host', () => {
@@ -61,6 +73,23 @@ describe('reviewArguments', () => {
     expect(() => reviewArguments(workflow.replace('--model opus', '--model=opus'), 'main')).toThrow(
       'expected --model in the claude_args of the review workflow'
     );
+  });
+});
+
+describe('assertSettingsGrantNothing', () => {
+  it('accepts the settings of this repository', () => {
+    expect(() => assertSettingsGrantNothing(readRepoFile('.claude/settings.json'))).not.toThrow();
+  });
+
+  it('throws on each setting that can allow or run a command (error path)', () => {
+    const settings = { hooks: {}, permissions: { allow: ['Bash(pnpm:*)'] }, apiKeyHelper: 'key.sh' };
+    expect(() => assertSettingsGrantNothing(JSON.stringify(settings))).toThrow(
+      'found permissions, apiKeyHelper'
+    );
+  });
+
+  it('accepts settings with no key (edge case)', () => {
+    expect(() => assertSettingsGrantNothing('{}')).not.toThrow();
   });
 });
 

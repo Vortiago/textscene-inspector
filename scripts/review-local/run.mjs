@@ -13,9 +13,18 @@ import { openFiles } from './openFiles.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
 import { localFindings } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { parseReviewAnswer, REVIEW_BAR_FETCH, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+import {
+  assertSettingsGrantNothing,
+  parseReviewAnswer,
+  REVIEW_BAR_FETCH,
+  reviewArguments,
+  reviewPrompt,
+} from './reviewSession.mjs';
 
 const GITHUB_REVIEW = '.github/workflows/claude-review.yml';
+const PROJECT_SETTINGS = '.claude/settings.json';
+
+const readRepoFile = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
 
 /** The limit of the GitHub review's job. A session past it is stuck. */
 const SESSION_LIMIT_MS = 30 * 60 * 1000;
@@ -65,11 +74,12 @@ const { values } = parseArgs({ options: { base: { type: 'string', default: 'orig
 if (!treeHolds('HEAD')) {
   throw new Error('expected a clean working tree, since the log names the code by its commit: commit first');
 }
+assertSettingsGrantNothing(readRepoFile(PROJECT_SETTINGS));
 const branch = git('rev-parse', '--abbrev-ref', 'HEAD');
 const { code, files } = reviewedCode(git('merge-base', 'HEAD', values.base), git('rev-parse', 'HEAD'));
 const session = {
   code,
-  args: reviewArguments(readFileSync(join(REPO_ROOT, GITHUB_REVIEW), 'utf8'), branch),
+  args: reviewArguments(readRepoFile(GITHUB_REVIEW), branch),
   isOnChangedLine: readChangedLines(code.base, code.commit),
 };
 const log = readReviewLog(branch);
