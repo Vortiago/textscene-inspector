@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { manualClock } from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.testkit.ts';
+import {
+  cpuOnlyRenderer,
+  manualClock,
+} from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.testkit.ts';
+import { startFrameCount } from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.ts';
 import {
   jobScene,
   noiseSheet,
@@ -10,6 +14,11 @@ import {
   sampleSceneJobs,
 } from '../../packages/textscene-core/src/r3f/frameProfile/viewRecording.ts';
 import { jobRecordingPair } from '../../packages/textscene-core/src/r3f/renderThread/jobRecordingRelay.testkit.ts';
+import { channelPair } from '../../packages/textscene-core/src/r3f/renderThread/portChannel.testkit.ts';
+import {
+  recordWorkerFrames,
+  serveFrameRecording,
+} from '../../packages/textscene-core/src/r3f/renderThread/frameRecorderRelay.ts';
 import { setJobRecorder } from '../../packages/textscene-core/src/scene/jobStore.ts';
 import { enableJobRecording, observeWebInputs, readJobGpu, readJobSample } from './jobRecording.mjs';
 
@@ -42,6 +51,18 @@ describe('job recording in a preview', () => {
     expect(await readJobGpu()).toBe('software');
     expect((await readJobSample('events')).trace.uploads).toEqual([]);
     await expect(readJobSample('off')).rejects.toThrow(/recorder/);
+  });
+
+  it('keeps an unnamed drawing device and reports a lost worker instead of reading a page canvas', async () => {
+    await startRecording();
+    const profile = startFrameCount(cpuOnlyRenderer(), () => {});
+    onTestFinished(() => profile.stop());
+    const { page, worker } = channelPair();
+    serveFrameRecording(worker);
+    onTestFinished(recordWorkerFrames(page));
+    expect(await readJobGpu()).toBeNull();
+    page.close();
+    await expect(readJobGpu()).rejects.toThrow(/closed/);
   });
 
   it('includes work that reached the drawing scene while the page awaited a sample', async () => {

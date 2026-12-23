@@ -32,9 +32,11 @@ async function runForwardPlus(script, files = {}) {
 
 const sharedWorld = `extends Node
 
-func sample(views):
+func sample(views, moving = null):
     var frames = []
     for i in 5:
+        if moving != null:
+            moving.position.x += 0.1
         await RenderingServer.frame_post_draw
         var counts = []
         for view in views:
@@ -52,6 +54,8 @@ func _ready():
     var result = {}
     result.initial = await sample(views)
     result.idle = await sample(views)
+    result.motion = await sample(views, views[1].get_node("Box"))
+    result.rest = await sample(views)
     box.position.x = 22
     result.crossing = await sample(views)
     result.settled = await sample(views)
@@ -64,11 +68,15 @@ it(
   async () => {
     const scene = new URL('../../scenes/fixtures/perf-sub-viewport-shared-shadows.tscn', import.meta.url);
     const output = await runForwardPlus(sharedWorld, { 'shared.tscn': await readFile(scene, 'utf8') });
-    const { initial, idle, crossing, settled } = JSON.parse(printedField(output, 'VIEWS '));
+    const { initial, idle, motion, rest, crossing, settled } = JSON.parse(printedField(output, 'VIEWS '));
     for (const view of [0, 1]) expect(initial.some((counts) => counts[view] > 0)).toBe(true);
+    for (const frames of [idle, motion, rest, settled]) expect(frames).toHaveLength(5);
+    for (const [left, right] of motion) {
+      expect(left).toBe(0);
+      expect(right).toBeGreaterThan(0);
+    }
     expect(crossing.some(([, right]) => right > 0)).toBe(true);
-    for (const quiet of [idle, settled]) {
-      expect(quiet).toHaveLength(5);
+    for (const quiet of [idle, rest.slice(-3), settled]) {
       for (const counts of quiet) expect(counts).toEqual([0, 0]);
     }
   },

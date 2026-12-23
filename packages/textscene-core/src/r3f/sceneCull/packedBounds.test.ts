@@ -187,6 +187,12 @@ describe('PackedBounds', () => {
         pair();
         pair();
         expect(pair()).toEqual([cached, cached]);
+        for (const offset of [0.1, 0.2, 0.3]) {
+          mesh.position.x = view.position.x + offset;
+          expect(pair()).toEqual(view === right ? [cached, dirty] : [dirty, cached]);
+        }
+        pair();
+        expect(pair()).toEqual([cached, cached]);
       }
     } finally {
       leftAtlas.dispose();

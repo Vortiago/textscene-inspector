@@ -53,10 +53,7 @@ interface ChainDrawBase {
    * the chain draw carries the base's own, as Godot draws the same surface again.
    */
   godotLayers: number;
-  /**
-   * The base's shadow hooks. A chain draw casts nothing of its own, so only the colour
-   * pair mounts, and SHADOWS_ONLY skips its draw like any other colour pass.
-   */
+  /** Share the base's culling and colour hooks, including SHADOWS_ONLY. A chain casts no shadow. */
   shadow: ShadowCastingEffects;
 }
 

@@ -65,8 +65,7 @@ class LightState {
       this.near !== near ||
       this.passes !== passes ||
       !this.pose.equals(light.matrixWorld) ||
-      this.casters !== changes.previous ||
-      changes.touches(fit.volume, cullMask)
+      changes.touches(fit.volume, cullMask, this.casters)
     ) {
       this.updates.invalidate();
       this.scene = scene.id;
@@ -169,7 +168,7 @@ export class PositionalUpdates {
       if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         if (!changes) {
           changes = this.changesOf(scene);
-          changes.update(scene, this.volume);
+          changes.update(scene, this.volume, frame);
         }
         if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
       }

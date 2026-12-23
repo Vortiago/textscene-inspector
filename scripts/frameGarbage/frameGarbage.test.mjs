@@ -960,6 +960,33 @@ describe('the repo config', () => {
   });
 });
 
+describe('direct world draws', () => {
+  const eslint = new ESLint({ cwd: findRepoRoot() });
+  async function reports(code, file) {
+    const [result] = await eslint.lintText(code, { filePath: 'packages/textscene-core/src/' + file });
+    return result.messages.filter(
+      (message) => message.fatal || message.ruleId === 'frame/no-direct-scene-render'
+    );
+  }
+
+  it('catches a probe or viewport that bypasses world culling', async () => {
+    for (const [draw, file] of [
+      ['this.renderer.render(this.scene, camera);', 'r3f/reflectionProbe/sceneProbes.ts'],
+      ['gl.render(scene, camera);', 'r3f/viewportRender/OffscreenViewportPass.tsx'],
+      ["renderer['render'](view.worldScene, camera);", 'nodes/example.tsx'],
+    ]) {
+      expect(await reports(draw, file)).toMatchObject([{ messageId: 'directRender' }]);
+    }
+  });
+
+  it('allows the owner, canvas draws, full-screen geometry and the viewport wrapper', async () => {
+    for (const file of ['r3f/sceneCull/renderScene3D.ts', 'r3f/world2D/canvasFrame.ts'])
+      expect(await reports('gl.render(scene, camera);', file)).toEqual([]);
+    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/fullScreenPass.ts')).toEqual([]);
+    expect(await reports('frame.render(gl, scene, camera, transfer);', 'r3f/example.ts')).toEqual([]);
+  });
+});
+
 describe('grouping renderer inputs by key', () => {
   const eslint = new ESLint({ cwd: findRepoRoot() });
   const reports = async (code, file = 'r3f/example.ts') => {

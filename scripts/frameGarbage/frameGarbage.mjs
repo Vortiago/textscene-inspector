@@ -802,6 +802,30 @@ const noSceneTraversal = {
   },
 };
 
+const noDirectSceneRender = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Draw a 3D world through the scene culling pass.' },
+    messages: {
+      directRender:
+        'Use renderScene3D or renderProbeFace3D to update transforms and reuse the camera draw list.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      'CallExpression[callee.type="MemberExpression"]'(node) {
+        const { callee } = node;
+        const method = callee.computed ? callee.property.value : callee.property.name;
+        if (method !== 'render' || node.arguments.length < 2) return;
+        const target = nameOf(node.arguments[0]);
+        if (target === 'world' || target === 'scene' || target?.endsWith('Scene'))
+          context.report({ node, messageId: 'directRender' });
+      },
+    };
+  },
+};
+
 export const frameGarbagePlugin = {
   meta: {
     name: 'frame',
@@ -812,5 +836,6 @@ export const frameGarbagePlugin = {
     'no-group-copy': noGroupCopy,
     'use-box-transform': useBoxTransform,
     'no-scene-traversal': noSceneTraversal,
+    'no-direct-scene-render': noDirectSceneRender,
   },
 };

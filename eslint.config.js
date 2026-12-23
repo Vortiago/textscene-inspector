@@ -1008,6 +1008,22 @@ export default [
     rules: { 'frame/no-scene-traversal': 'error' },
   },
 
+  // The 2D passes, filter probe and particle height field draw their own targets outside the 3D camera pass.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/sceneCull/renderScene3D.ts',
+      '**/world2D/canvasFrame.ts',
+      '**/lighting2d/lightAccumulationPass.ts',
+      '**/directionalShadow/twoByteFilterProbe.ts',
+      '**/particles/volume/useHeightFieldTexture.ts',
+    ],
+    rules: { 'frame/no-direct-scene-render': 'error' },
+  },
+
   // The renderer transforms whole batches of bounds both on load and per frame.
   {
     files: ['packages/textscene-core/src/{r3f,shaders}/**/*.{ts,tsx}'],

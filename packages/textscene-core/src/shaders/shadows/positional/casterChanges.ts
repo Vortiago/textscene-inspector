@@ -13,24 +13,56 @@ class Caster {
   readonly bounds = new THREE.Box3();
 }
 
+/** Changes from all views of one frame, numbered consecutively across frames. */
+class FrameChanges {
+  private readonly layers: number[] = [];
+  private readonly boxes: THREE.Box3[] = [];
+  offset = 0;
+  count = 0;
+
+  mark(box: THREE.Box3, layers: number): void {
+    if (box.isEmpty()) return;
+    this.layers[this.count] = layers;
+    (this.boxes[this.count++] ??= new THREE.Box3()).copy(box);
+  }
+
+  touches(volume: THREE.Box3, mask: number, since: number): boolean {
+    for (let index = Math.max(0, since - this.offset); index < this.count; index++) {
+      if (mask & this.layers[index]! && volume.intersectsBox(this.boxes[index]!)) return true;
+    }
+    return false;
+  }
+}
+
 /** One scene walk for all positional lights (renderer_scene_cull.cpp:190,315,1705,4189). */
 export class CasterChanges {
   // An out-of-range lookup must not allocate a record for every drawable in the scene.
   private readonly records = new WeakMap<Drawable, Caster>();
   private readonly present: Caster[] = [];
-  private readonly layers: number[] = [];
-  private readonly boxes: THREE.Box3[] = [];
   private readonly world = new THREE.Box3();
+  private current = new FrameChanges();
+  private prior = new FrameChanges();
+  private frame = -1;
   private pass = 0;
-  private count = 0;
-  revision = 0;
-  previous = 0;
+  private previous = 0;
+
+  get revision(): number {
+    return this.current.offset + this.current.count;
+  }
 
   /** @perFrame */
-  update(scene: THREE.Scene, volume: THREE.Box3 | null = null): void {
+  update(scene: THREE.Scene, volume: THREE.Box3 | null = null, frame = this.pass): void {
     this.pass++;
-    this.count = 0;
     this.previous = this.revision;
+    // The first view still needs changes seen by later views of the preceding frame.
+    if (this.frame !== frame) {
+      this.frame = frame;
+      const spare = this.prior;
+      this.prior = this.current;
+      this.current = spare;
+      spare.offset = this.previous;
+      spare.count = 0;
+    }
     const sources = ProjectedObjects.casters(scene);
     const objects = sources?.drawables;
     if (sources && objects) {
@@ -55,26 +87,21 @@ export class CasterChanges {
       const caster = this.present[index]!;
       if (caster.seen === this.pass) this.present[kept++] = caster;
       else {
-        this.mark(caster.bounds, caster.layers);
+        this.current.mark(caster.bounds, caster.layers);
         caster.seen = 0;
       }
     }
     truncate(this.present, kept);
-    if (this.count) this.revision++;
   }
 
-  /** Only changed casters take a pairing test. A teleport invalidates both ends, not the space between. */
-  touches(volume: THREE.Box3, mask: number): boolean {
-    for (let index = 0; index < this.count; index++) {
-      if (mask & this.layers[index]! && volume.intersectsBox(this.boxes[index]!)) return true;
-    }
-    return false;
-  }
-
-  private mark(box: THREE.Box3, layers: number): void {
-    if (box.isEmpty()) return;
-    this.layers[this.count] = layers;
-    (this.boxes[this.count++] ??= new THREE.Box3()).copy(box);
+  /** A light that missed more changes than we retained must redraw when it returns. */
+  touches(volume: THREE.Box3, mask: number, since = this.previous): boolean {
+    if (since === this.revision) return false;
+    if (since < this.prior.offset) return true;
+    return (
+      (since < this.current.offset && this.prior.touches(volume, mask, since)) ||
+      this.current.touches(volume, mask, since)
+    );
   }
 
   private readonly visit = (object: THREE.Object3D): void => {
@@ -99,8 +126,8 @@ export class CasterChanges {
     const layers = shadowPassHooks().layers?.(object) ?? object.layers.mask;
     const moved = caster.layers !== layers || !world.equals(caster.bounds);
     if (!added && caster.version === version && !moved) return;
-    if (!added && moved) this.mark(caster.bounds, caster.layers);
-    this.mark(world, layers);
+    if (!added && moved) this.current.mark(caster.bounds, caster.layers);
+    this.current.mark(world, layers);
     caster.layers = layers;
     caster.version = version;
     caster.bounds.copy(world);

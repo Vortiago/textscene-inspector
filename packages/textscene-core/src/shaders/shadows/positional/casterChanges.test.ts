@@ -20,6 +20,37 @@ describe('CasterChanges', () => {
     expect(changes.touches(next, 1)).toBe(false);
   });
 
+  it('checks only changes since each light last visited, even after later views miss the caster', () => {
+    const scene = new THREE.Scene();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry());
+    mesh.castShadow = true;
+    scene.add(mesh);
+    const changes = new CasterChanges();
+    const origin = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
+    const middle = origin.clone().translate(new THREE.Vector3(5, 0, 0));
+    const end = origin.clone().translate(new THREE.Vector3(10, 0, 0));
+    changes.update(scene, null, 1);
+    const first = changes.revision;
+    mesh.position.x = 10;
+    mesh.layers.set(1);
+    scene.updateMatrixWorld();
+    changes.update(scene, null, 1);
+    const second = changes.revision;
+    scene.remove(mesh);
+    changes.update(scene, null, 1);
+    changes.update(scene, null, 2);
+    expect(changes.touches(origin, 1, first)).toBe(true);
+    expect(changes.touches(origin, 1, second)).toBe(false);
+    expect(changes.touches(middle, 3, first)).toBe(false);
+    expect(changes.touches(end, 1, first)).toBe(false);
+    expect(changes.touches(end, 2, second)).toBe(true);
+    expect(changes.touches(end, 2, changes.revision)).toBe(false);
+    changes.update(scene, null, 3);
+    expect(changes.touches(origin, 1, first)).toBe(true);
+    expect(changes.touches(middle, 3, first)).toBe(true);
+    expect(changes.touches(middle, 3, changes.revision)).toBe(false);
+  });
+
   it('retains both old and new bounds and layers until the next pass', () => {
     const scene = new THREE.Scene();
     const mesh = new THREE.Mesh(new THREE.BoxGeometry());

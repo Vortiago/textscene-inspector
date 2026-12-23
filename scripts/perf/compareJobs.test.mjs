@@ -491,6 +491,7 @@ describe('versioned job report comparison', () => {
     ['deliveries', (job) => (job.deliveries = edits().profile.sample.trace.jobs[0].deliveries)],
   ])('rejects invalid %s on a synchronous import', (field, change) => {
     const report = meshEdit('events');
+    if (field === 'schedule') delete report.profile.sample.trace.policy;
     change(report.profile.sample.trace.jobs[0]);
     expect(() => compareReports([report, report])).toThrow(field);
   });
