@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { TscnInternalResource } from '../../../../parser/types';
+import { animation, spriteFrames } from '../spriteFrames.testkit';
 import { spriteInFile } from './spriteInFile';
 
-const FRAMES: TscnInternalResource = {
-  id: '1',
-  type: 'SpriteFrames',
-  data: { animations: '[{ "frames": [null], "loop": true, "name": &"walk", "speed": 5.0 }]' },
-};
+const FRAMES = spriteFrames(`[${animation('[null]')}]`);
 
 describe('spriteInFile', () => {
   it('replays the lines on the SpriteFrames of the file', () => {
@@ -35,6 +31,6 @@ describe('spriteInFile', () => {
   it('gives null for a resource of another type, and for text it cannot read (error case)', () => {
     const lines = [['sprite_frames', 'SubResource("1")']] as const;
     expect(spriteInFile(lines, [{ ...FRAMES, type: 'Texture2D' }])).toBeNull();
-    expect(spriteInFile(lines, [{ ...FRAMES, data: { animations: 'nonsense' } }])).toBeNull();
+    expect(spriteInFile(lines, [spriteFrames('nonsense')])).toBeNull();
   });
 });

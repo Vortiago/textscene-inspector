@@ -1,11 +1,11 @@
 import { DEFAULT_ANIMATION_NAME } from '../../../../godot/scene/animation.js';
 import { heldResource } from '../../../../godot/scene/resourceLiteral.js';
 import { literalText } from '../../../../godot/string/string.js';
-import { ruleInt } from '../../../../godot/variant/intSlots.js';
 import { armDiagnostic } from '../../../../linter/ruleArms.js';
 import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
 import type { RawNode } from '../../../../parser/types.js';
 import { spriteFramesWhenApplied } from '../spriteFramesWhenApplied.js';
+import { writtenFrame } from './writtenFrame.js';
 
 /** @canonical The warning of an AnimatedSprite2D or AnimatedSprite3D that holds no SpriteFrames */
 export function missingFramesReport(node: RawNode, arm: RuleArm): Diagnostic[] {
@@ -37,10 +37,8 @@ export function clearedAnimationReport(node: RawNode, arm: RuleArm): Diagnostic[
 
 /** @canonical The error of a `frame` line that runs while an animated sprite holds no SpriteFrames */
 export function droppedFrameReport(node: RawNode, arm: RuleArm): Diagnostic[] {
-  const frame = ruleInt(node.rawProperties.frame);
-  // Frame 0 is the one the node holds anyway, and the validator reports a negative frame.
-  if (frame === null || frame <= 0) return [];
-  if (spriteFramesWhenApplied(node.rawProperties, 'frame') !== undefined) return [];
+  const frame = writtenFrame(node);
+  if (frame === null || spriteFramesWhenApplied(node.rawProperties, 'frame') !== undefined) return [];
   return [
     armDiagnostic(
       arm,

@@ -1,10 +1,10 @@
-import { ruleInt } from '../../../../godot/variant/intSlots.js';
 import { armDiagnostic } from '../../../../linter/ruleArms.js';
 import type { Diagnostic, RuleArm } from '../../../../linter/types.js';
 import { propertyWrites } from '../../../../parser/overridePropertyWrites.js';
 import type { RawNode, TscnInternalResource } from '../../../../parser/types.js';
 import { spriteFramesWhenApplied } from '../spriteFramesWhenApplied.js';
 import { spriteInFile } from './spriteInFile.js';
+import { writtenFrame } from './writtenFrame.js';
 
 /** @canonical The error of a `frame` line past the last frame of the animation that an animated sprite loads */
 export function framePastEndReport(
@@ -13,9 +13,8 @@ export function framePastEndReport(
   arm: RuleArm
 ): Diagnostic[] {
   const { rawProperties } = node;
-  const frame = ruleInt(rawProperties.frame);
-  if (frame === null || frame <= 0) return [];
-  if (spriteFramesWhenApplied(rawProperties, 'frame') === undefined) return [];
+  const frame = writtenFrame(node);
+  if (frame === null || spriteFramesWhenApplied(rawProperties, 'frame') === undefined) return [];
 
   const sprite = spriteInFile(propertyWrites(rawProperties), resources);
   const clip = sprite?.clip();

@@ -1,13 +1,7 @@
 import type { LintRule } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
-import {
-  clearedAnimationReport,
-  droppedFrameReport,
-  missingFramesReport,
-} from '../../../resources/textures/spriteframes/linter/emptySlot.js';
-import { framePastEndReport } from '../../../resources/textures/spriteframes/linter/framePastEnd.js';
-import { resetFrameReport } from '../../../resources/textures/spriteframes/linter/frameReset.js';
+import { animatedSpriteReports } from '../../../resources/textures/spriteframes/linter/animatedSpriteReports.js';
 
 const arms = {
   missingSpriteFrames: groundedArm('animatedsprite3d-requires-spriteframes', {
@@ -44,13 +38,7 @@ const animatedSprite3DValidationRule: LintRule = {
     applicableNodeTypes: ['AnimatedSprite3D'],
     emits: armEmits(arms),
   },
-  check: ({ node, scene }) => [
-    ...missingFramesReport(node, arms.missingSpriteFrames),
-    ...clearedAnimationReport(node, arms.animationWithoutSpriteFrames),
-    ...droppedFrameReport(node, arms.frameWithoutSpriteFrames),
-    ...resetFrameReport(node, scene.internalResources, arms.frameAboveReset),
-    ...framePastEndReport(node, scene.internalResources, arms.framePastEnd),
-  ],
+  check: (context) => animatedSpriteReports(context, arms),
 };
 
 ruleRegistry.register(animatedSprite3DValidationRule);

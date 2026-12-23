@@ -1,25 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { groundedArm } from '../../../../linter/ruleArms';
-import type { RawNode, TscnInternalResource } from '../../../../parser/types';
+import { animatedSprite, clip, HOLDS_FRAMES, spriteFrames, TEST_ARM } from '../spriteFrames.testkit';
 import { framePastEndReport } from './framePastEnd';
 import { resetFrameReport } from './frameReset';
 
-const ARM = groundedArm('test-arm', { kind: 'configuration-warning' });
-const HELD = { sprite_frames: 'SubResource("1")' };
-const WALK = { ...HELD, animation: '&"walk"' };
+const WALK = { ...HOLDS_FRAMES, animation: '&"walk"' };
 
-const FRAME = '{ "duration": 1.0, "texture": null }';
-const clip = (name: string, frameCount: number) =>
-  `{ "frames": [${Array(frameCount).fill(FRAME).join(', ')}], "loop": true, "name": &"${name}", "speed": 5.0 }`;
-
-function sprite(rawProperties: Record<string, string>): RawNode {
-  return { name: 'S', type: 'AnimatedSprite2D', children: [], rawProperties };
-}
-function resources(animations?: string): TscnInternalResource[] {
-  return [{ id: '1', type: 'SpriteFrames', data: animations === undefined ? {} : { animations } }];
-}
-const reports = (rawProperties: Record<string, string>, animations = `[${clip('walk', 4)}]`) =>
-  framePastEndReport(sprite(rawProperties), resources(animations), ARM).map(({ message }) => message);
+const reports = (rawProperties: Record<string, string>, frames = spriteFrames(`[${clip('walk', 4)}]`)) =>
+  framePastEndReport(animatedSprite(rawProperties), [frames], TEST_ARM).map(({ message }) => message);
 
 // Godot 4.6.3 loads both classes on the frame that each test names.
 describe('framePastEndReport', () => {
@@ -35,32 +22,31 @@ describe('framePastEndReport', () => {
   });
 
   it('names a frame of an animation with no frames, which loads frame 0', () => {
-    expect(reports({ ...WALK, frame: '2' }, `[${clip('walk', 0)}]`)).toEqual([
+    expect(reports({ ...WALK, frame: '2' }, spriteFrames(`[${clip('walk', 0)}]`))).toEqual([
       expect.stringMatching(/"walk" has 0 frame\(s\), so the node loads with frame 0/),
     ]);
   });
 
   it('names a frame of the default animation where the SpriteFrames stores no list', () => {
-    const found = framePastEndReport(sprite({ ...HELD, frame: '2' }), resources(), ARM);
-    expect(found.map(({ message }) => message)).toEqual([
+    expect(reports({ ...HOLDS_FRAMES, frame: '2' }, spriteFrames())).toEqual([
       expect.stringContaining('"default" has 0 frame(s)'),
     ]);
   });
 
   it('judges the first animation where no line sets one', () => {
-    expect(reports({ ...HELD, frame: '9' }, `[${clip('run', 2)}]`)).toEqual([
+    expect(reports({ ...HOLDS_FRAMES, frame: '9' }, spriteFrames(`[${clip('run', 2)}]`))).toEqual([
       expect.stringMatching(/"run" has 2 frame\(s\), so the node loads with frame 1/),
     ]);
   });
 
   it('reports nothing where the SpriteFrames lacks the animation, which keeps the frame', () => {
-    expect(reports({ ...HELD, animation: '&"fly"', frame: '9' })).toEqual([]);
-    expect(reports({ ...WALK, frame: '9' }, '[]')).toEqual([]);
+    expect(reports({ ...HOLDS_FRAMES, animation: '&"fly"', frame: '9' })).toEqual([]);
+    expect(reports({ ...WALK, frame: '9' }, spriteFrames('[]'))).toEqual([]);
   });
 
   it('reports nothing for animations it cannot read', () => {
     expect(reports({ ...WALK, sprite_frames: 'ExtResource("1")', frame: '9' })).toEqual([]);
-    expect(reports({ ...WALK, frame: '9' }, 'nonsense')).toEqual([]);
+    expect(reports({ ...WALK, frame: '9' }, spriteFrames('nonsense'))).toEqual([]);
   });
 
   it('leaves a frame above sprite_frames to the report on the empty slot', () => {
@@ -71,9 +57,9 @@ describe('framePastEndReport', () => {
     ['a clip with frames', 4, 'reset'],
     ['a clip with one frame', 1, 'past the end'],
   ])('gives a frame above the animation one report: %s', (_case, frameCount, owner) => {
-    const written = { ...HELD, frame: '9', animation: '&"walk"' };
-    const animations = `[${clip('default', 1)}, ${clip('walk', frameCount)}]`;
-    const reset = resetFrameReport(sprite(written), resources(animations), ARM);
-    expect([reset.length, reports(written, animations).length]).toEqual(owner === 'reset' ? [1, 0] : [0, 1]);
+    const written = { ...HOLDS_FRAMES, frame: '9', animation: '&"walk"' };
+    const frames = spriteFrames(`[${clip('default', 1)}, ${clip('walk', frameCount)}]`);
+    const reset = resetFrameReport(animatedSprite(written), [frames], TEST_ARM);
+    expect([reset.length, reports(written, frames).length]).toEqual(owner === 'reset' ? [1, 0] : [0, 1]);
   });
 });

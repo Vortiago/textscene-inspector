@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { animation, FRAME } from './spriteFrames.testkit';
 import { missingFrameKey, storedAnimations } from './storedAnimations';
 import { strToVar } from '../../../godot/variant/strToVar';
-
-const FRAME = '{ "duration": 1.0, "texture": null }';
-const animation = (frames: string, name = '&"walk"') =>
-  `{ "frames": ${frames}, "loop": true, "name": ${name}, "speed": 5.0 }`;
 
 const frameCounts = (text: string | undefined) => {
   const stored = storedAnimations(text);
