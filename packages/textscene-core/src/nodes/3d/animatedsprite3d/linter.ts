@@ -1,33 +1,17 @@
 import type { LintRule } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
-import { armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
-import { animatedSpriteReports } from '../../../resources/textures/spriteframes/linter/animatedSpriteReports.js';
+import { armEmits } from '../../../linter/ruleArms.js';
+import {
+  animatedSpriteArms,
+  animatedSpriteReports,
+} from '../../../resources/textures/spriteframes/linter/animatedSpriteReports.js';
 
-const arms = {
-  missingSpriteFrames: groundedArm('animatedsprite3d-requires-spriteframes', {
-    kind: 'configuration-warning',
-  }),
-  animationWithoutSpriteFrames: {
-    severity: 'error',
-    ruleName: 'animatedsprite3d-animation-no-spriteframes',
-    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1441' },
-  },
-  frameWithoutSpriteFrames: {
-    severity: 'error',
-    ruleName: 'animatedsprite3d-frame-no-spriteframes',
-    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1263' },
-  },
-  frameAboveReset: {
-    severity: 'error',
-    ruleName: 'animatedsprite3d-frame-reset',
-    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1458' },
-  },
-  framePastEnd: {
-    severity: 'error',
-    ruleName: 'animatedsprite3d-frame-past-end',
-    grounding: { kind: 'engine', at: 'sprite_3d.cpp:1273' },
-  },
-} as const satisfies RuleArms<string>;
+const arms = animatedSpriteArms('animatedsprite3d', {
+  animationWithoutSpriteFrames: 'sprite_3d.cpp:1441',
+  frameWithoutSpriteFrames: 'sprite_3d.cpp:1263',
+  frameAboveReset: 'sprite_3d.cpp:1458',
+  framePastEnd: 'sprite_3d.cpp:1273',
+});
 
 const animatedSprite3DValidationRule: LintRule = {
   meta: {
