@@ -129,15 +129,16 @@ When `claude auth status` shows no sign-in, every session ends with an error. Re
 subagents of your own session:
 
 1. Run `pnpm review:local --prompts`. It writes the prompt of each group in `.review-local/` and prints
-   the path of each prompt and its answer file.
-2. Give the text of each prompt to a `local-review` subagent of its own, all at once.
-3. Save the last message of each subagent, whole, in the answer file of its prompt.
-4. Run `pnpm review:local --answers`. It logs each group whose answer reads.
-5. If a group failed, give its prompt to a new subagent, and do steps 3 and 4 again.
+   the path of each.
+2. Start a `local-review` subagent for each prompt, all at once, with the path of its prompt as its task.
+   Each subagent saves its answer beside its prompt.
+3. Run `pnpm review:local --answers`. It logs each group whose answer reads.
+4. If a group failed, start a new subagent for its prompt, and run step 3 again.
 
 The `local-review` agent has the model and the effort of the GitHub review, and its prompt holds the
-bar. `--prompts` stops for a changed `.claude` folder too. A subagent has no read-only tools: its Bash
-runs any command, so only its prompt forbids a write. The `/code-review` skill follows REVIEW.md only in
+bar. `--prompts` stops for a changed `.claude` folder too. A subagent reads REVIEW.md from the default
+branch, as the skill does. It has no read-only tools: its Bash runs any command, so only its prompt keeps
+it to the one write of its answer. The `/code-review` skill follows REVIEW.md only in
 a session that starts in the repository, so the subagent checks each finding of the skill against
 REVIEW.md itself. The sessions of the command find more: on one change with 12 known faults, they found
 8 and the subagents found 3.

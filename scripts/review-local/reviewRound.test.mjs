@@ -1,45 +1,39 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readAnswer, readRound, removeRound, roundPathOf, saveRound, writeRound } from './reviewRound.mjs';
+import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
 
 const branch = `test/review-round-${process.pid}`;
 const code = { tree: 't1', base: 'b1', commit: 'c1' };
-const group = (path) => ({
-  files: [{ path, lines: 2, edit: '1..2', from: 'b1' }],
-  prompt: `Review ${path}.`,
-});
+const group = (path) => [{ path, lines: 2, edit: '1..2', from: 'b1' }];
+const promptOf = ([{ path }], answer) => `Review ${path} into ${answer}.`;
+const write = (...paths) => writeRound(branch, code, paths.map(group), promptOf);
 
 afterEach(() => removeRound(branch));
 
 describe('the round of a branch', () => {
   it('reads back the code and the files of each group it wrote', () => {
-    const round = writeRound(branch, code, [group('a.ts'), group('b.ts')]);
+    const round = write('a.ts', 'b.ts');
     expect(readRound(branch)).toEqual(round);
     expect(round.code).toEqual(code);
     expect(round.groups.map(({ files }) => files[0].path)).toEqual(['a.ts', 'b.ts']);
   });
 
-  it('writes the prompt of each group in a file of its own', () => {
-    const { groups } = writeRound(branch, code, [group('a.ts'), group('b.ts')]);
-    expect(groups.map(({ prompt }) => readFileSync(prompt, 'utf8'))).toEqual([
-      'Review a.ts.',
-      'Review b.ts.',
-    ]);
+  it('writes the prompt of each group in a file of its own, which names its answer file', () => {
+    const { groups } = write('a.ts', 'b.ts');
+    expect(groups.map(({ prompt }) => readFileSync(prompt, 'utf8'))).toEqual(
+      groups.map(({ files, answer }) => promptOf(files, answer))
+    );
+    expect(new Set(groups.map(({ answer }) => answer)).size).toBe(2);
   });
 
   it('replaces the prompts and the answers of an earlier round', () => {
-    const [earlier] = writeRound(branch, code, [group('a.ts'), group('b.ts')]).groups;
+    const [earlier] = write('a.ts', 'b.ts').groups;
     writeFileSync(earlier.answer, 'An old review.');
-    writeRound(branch, code, [group('c.ts')]);
+    write('c.ts');
     expect(readRound(branch).groups).toHaveLength(1);
     expect(existsSync(earlier.answer)).toBe(false);
-  });
-
-  it('keeps the groups that a later save names, and no other', () => {
-    const round = writeRound(branch, code, [group('a.ts'), group('b.ts')]);
-    saveRound(branch, { ...round, groups: round.groups.slice(1) });
-    expect(readRound(branch).groups.map(({ files }) => files[0].path)).toEqual(['b.ts']);
   });
 
   it('asks for the prompts first when no round is written', () => {
@@ -47,30 +41,28 @@ describe('the round of a branch', () => {
   });
 
   it('is gone once removed, with its prompts', () => {
-    writeRound(branch, code, [group('a.ts')]);
+    const [{ prompt }] = write('a.ts').groups;
     removeRound(branch);
-    expect(existsSync(roundPathOf(branch))).toBe(false);
+    expect(existsSync(dirname(prompt))).toBe(false);
+  });
+
+  it('keeps its files in a folder of the branch, beside its log (edge case: a slash in the name)', () => {
+    const [{ prompt }] = write('a.ts').groups;
+    expect(dirname(prompt)).toMatch(/\.review-local\/test%2Freview-round-\d+\.round$/);
   });
 });
 
 describe('readAnswer', () => {
   it('reads the answer saved beside the prompt of a group', () => {
-    const [written] = writeRound(branch, code, [group('a.ts')]).groups;
+    const [written] = write('a.ts').groups;
     writeFileSync(written.answer, 'No finding.\n\n[]');
     expect(readAnswer(written)).toBe('No finding.\n\n[]');
   });
 
-  it('names the prompt and the file to save when an answer is missing', () => {
-    const [written] = writeRound(branch, code, [group('a.ts')]).groups;
+  it('names the prompt and the file of its answer when the answer is missing', () => {
+    const [written] = write('a.ts').groups;
     expect(() => readAnswer(written)).toThrow(
-      `save the last message of the subagent of ${written.prompt} in ${written.answer}`
+      `expected the subagent of ${written.prompt} to save its answer in ${written.answer}`
     );
-  });
-});
-
-describe('roundPathOf', () => {
-  it('gives each branch a folder of its own, beside its log', () => {
-    expect(roundPathOf('claude/draws')).not.toBe(roundPathOf('claude-draws'));
-    expect(roundPathOf('claude/draws')).toMatch(/\.review-local\/claude%2Fdraws\.round$/);
   });
 });

@@ -5,6 +5,7 @@ import { parse } from 'yaml';
 import {
   parseReview,
   parseReviewAnswer,
+  REVIEW_BAR_FETCH,
   reviewArguments,
   reviewBar,
   reviewPrompt,
@@ -85,8 +86,8 @@ describe('the local-review subagent', () => {
   const agent = parse(frontmatter);
   const args = reviewArguments(workflow, 'claude/draws');
 
-  it('reads, searches, runs git, starts reviewer agents and the skill, and has no other tool', () => {
-    expect(agent.tools.split(', ')).toEqual(['Read', 'Glob', 'Grep', 'Agent', 'Skill', 'Bash']);
+  it('reads, searches, runs git, starts reviewer agents and the skill, saves its answer, and has no other tool', () => {
+    expect(agent.tools.split(', ')).toEqual(['Read', 'Glob', 'Grep', 'Agent', 'Skill', 'Bash', 'Write']);
   });
 
   it('has the model and the effort of the GitHub review', () => {
@@ -97,7 +98,7 @@ describe('the local-review subagent', () => {
 describe('subagentPrompt', () => {
   const change = { base: 'b1', head: 'h1', files: [{ path: 'a/one.ts', from: 'b1' }] };
   const bar = reviewBar(workflow, 'claude/draws');
-  const prompt = subagentPrompt({ bar, root: '/clone', ...change });
+  const prompt = subagentPrompt({ bar, root: '/clone', answer: '/round/1.answer.md', ...change });
 
   it('starts with the bar that a session of the CLI has in its system prompt', () => {
     expect(bar).toBe(valueOf(reviewArguments(workflow, 'claude/draws'), '--append-system-prompt'));
@@ -113,18 +114,27 @@ describe('subagentPrompt', () => {
   });
 
   it('applies REVIEW.md to the findings of the skill, which cannot follow it in a thread', () => {
-    expect(prompt).toContain('read REVIEW.md and AGENTS.md yourself');
+    expect(prompt).toContain('read AGENTS.md and the REVIEW.md of the default branch');
     expect(prompt).toContain('keep each one that clears REVIEW.md');
+  });
+
+  it('reads REVIEW.md from the ref that the fetch of the bar writes, not from the branch', () => {
+    const [, ref] = REVIEW_BAR_FETCH.at(-1).split(':');
+    expect(prompt).toContain(`\`git show ${ref}:REVIEW.md\``);
   });
 
   it('keeps a finding of the skill in a file of another group, which reads the whole change', () => {
     expect(prompt).toContain('Keep a finding in a file of another group too.');
   });
 
-  it('asks for a review that edits no file and reads nothing on GitHub', () => {
+  it('asks for a review that edits no file but its answer, and reads nothing on GitHub', () => {
     expect(prompt).toContain(
-      'Edit no file, run no command that writes, and read and write nothing on GitHub'
+      'Edit no file but /round/1.answer.md, run no command that writes, and read and write nothing on GitHub'
     );
+  });
+
+  it('has the subagent save its last message, whole, in the answer file', () => {
+    expect(prompt).toContain('save that message, whole, in /round/1.answer.md with the Write tool');
   });
 
   it('asks for the words that the parse reads when the bar is missing', () => {

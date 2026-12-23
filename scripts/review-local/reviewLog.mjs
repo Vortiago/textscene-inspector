@@ -28,11 +28,13 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
  * @property {boolean} isOnChangedLine
  */
 
+/** @typedef {Omit<LoggedFinding, 'isOnChangedLine'>} ReportedFinding */
+
 /**
  * The review of a group of files, by the findings that its session reported.
  *
  * @param {ReadFile[]} files
- * @param {Omit<LoggedFinding, 'isOnChangedLine'>[]} findings
+ * @param {ReportedFinding[]} findings
  * @param {{ code: { base: string, commit: string }, isOnChangedLine: (finding: { path: string, line: number | null }) => boolean }} session
  * @returns {Review}
  */

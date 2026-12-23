@@ -7,8 +7,10 @@ import { failureReason, resultOf } from './claudeSession.mjs';
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 
+const REVIEW_BAR_REF = 'refs/code-review/origin-head';
+
 /** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
-export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
+export const REVIEW_BAR_FETCH = ['fetch', 'origin', `+HEAD:${REVIEW_BAR_REF}`];
 
 /** Fewer than the workflow allows, whose tools write comments on GitHub. */
 const SESSION_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
@@ -34,14 +36,16 @@ function workflowArguments(workflow) {
   };
 }
 
+const barOf = (valueOf, branch) =>
+  valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
+
 /**
  * What the GitHub review appends to the system prompt of its session, with the local branch for its own.
  *
  * @param {string} workflow - the text of `claude-review.yml`.
  * @param {string} branch - the local branch that holds the change.
  */
-export const reviewBar = (workflow, branch) =>
-  workflowArguments(workflow)('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
+export const reviewBar = (workflow, branch) => barOf(workflowArguments(workflow), branch);
 
 /**
  * The arguments of `claude` for a local review with the bar, the model and the effort of the GitHub review.
@@ -59,7 +63,7 @@ export function reviewArguments(workflow, branch) {
   return [
     ...['--print', '--output-format', 'json'],
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
-    ...['--append-system-prompt', reviewBar(workflow, branch), '--allowedTools', allowedTools.join(',')],
+    ...['--append-system-prompt', barOf(valueOf, branch), '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
     ...['--tools', [...SESSION_TOOLS, 'Bash'].join(',')],
     // `/code-review` follows REVIEW.md only in a session that loads the instructions of the project.
@@ -116,31 +120,33 @@ export const reviewPrompt = (change) => `/code-review ${skillArguments(change)}`
 /** `/code-review` follows REVIEW.md only in a session that started in the repository, and a thread's did not. */
 const applyTheBar = ({ root, head }) => [
   `Work in ${root}, whose working tree holds ${head}. Call the Skill tool for the skill \`code-review\`, with every line below the line as its arguments.`,
-  'Its session cannot follow REVIEW.md, so read REVIEW.md and AGENTS.md yourself. Check each finding of the skill against the code, and keep each one that clears REVIEW.md.',
+  `Its session cannot follow REVIEW.md, so read AGENTS.md and the REVIEW.md of the default branch, \`git show ${REVIEW_BAR_REF}:REVIEW.md\`, yourself. Check each finding of the skill against the code, and keep each one that clears REVIEW.md.`,
   // Each session of the skill reads the whole change, and the owner of a file can miss what another found.
   'Keep a finding in a file of another group too.',
   'Then check these diffs yourself for each kind of defect that REVIEW.md lists under "What to report".',
 ];
 
-/** A subagent has the tools of the thread that starts it, and Bash runs any command. */
-const READS_ONLY =
-  'Edit no file, run no command that writes, and read and write nothing on GitHub: the review reads the diff and the code alone.';
+/** The Bash of a subagent runs any command, so only these words keep its review from a write. */
+const readsOnly = (answer) =>
+  `Edit no file but ${answer}, run no command that writes, and read and write nothing on GitHub: the review reads the diff and the code alone.`;
 
-/** The thread copies the last message into a file, and a short one costs it less. */
-const LAST_MESSAGE = `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why.`;
+/** A copy of the message by the thread would cost its tokens, and could change a finding. */
+const saveTheAnswer = (answer) =>
+  `Your last message is the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. If you cannot read REVIEW.md, write that REVIEW.md wasn't followed, and why. Before you end, save that message, whole, in ${answer} with the Write tool.`;
 
 /**
  * What a subagent of a thread reads for one group: the bar and how to apply it, then the arguments of the skill.
  *
- * @param {Change & { bar: string, root: string }} change - `bar` is the text of `reviewBar`, `root` the clone.
+ * @param {Change & { bar: string, root: string, answer: string }} change - `bar` is the text of `reviewBar`,
+ *   `root` the clone, and `answer` the file that the subagent saves its last message in.
  */
-export const subagentPrompt = ({ bar, root, ...change }) =>
+export const subagentPrompt = ({ bar, root, answer, ...change }) =>
   [
     bar,
     '',
     ...applyTheBar({ root, head: change.head }),
-    READS_ONLY,
-    LAST_MESSAGE,
+    readsOnly(answer),
+    saveTheAnswer(answer),
     '',
     '---',
     '',
@@ -203,7 +209,7 @@ const READS_THE_BAR = /\bfetch\b[^&|;\n]*refs\/code-review\/|\bshow\b[^&|;\n]*:R
  * The findings of a completed session of the CLI. Another session throws, so that it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
- * @returns {ReportedFinding[]}
+ * @returns {import('./reviewLog.mjs').ReportedFinding[]}
  */
 export function parseReviewAnswer(text) {
   const answer = resultOf(parseAnswer(text));
@@ -219,15 +225,13 @@ export function parseReviewAnswer(text) {
   return parseReview(result);
 }
 
-/** @typedef {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>} ReportedFinding */
-
 const BAR_NOT_FOLLOWED = 'the review did not follow REVIEW.md';
 
 /**
  * The findings of the words that a review ends with. A review that left out its bar or its list throws.
  *
  * @param {string} report - the last message of a session or of a subagent.
- * @returns {ReportedFinding[]}
+ * @returns {import('./reviewLog.mjs').ReportedFinding[]}
  */
 export function parseReview(report) {
   const { list, words } = splitReport(report);

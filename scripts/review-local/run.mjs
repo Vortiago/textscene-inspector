@@ -9,9 +9,9 @@ import { answerOf } from './claudeSession.mjs';
 import { groupFiles } from './fileGroups.mjs';
 import { openFiles } from './openFiles.mjs';
 import { reviewedCode } from './reviewedCode.mjs';
-import { localFindings, reviewOf } from './reviewLog.mjs';
+import { localFindings, reviewOf, unreviewedFiles } from './reviewLog.mjs';
 import { readReviewLog, writeReviewLog } from './reviewLogFile.mjs';
-import { readAnswer, readRound, removeRound, saveRound, writeRound } from './reviewRound.mjs';
+import { readAnswer, readRound, removeRound, writeRound } from './reviewRound.mjs';
 import {
   parseReview,
   parseReviewAnswer,
@@ -61,10 +61,12 @@ function report(branch, code, review) {
 
 const groupPaths = (files) => files.map(({ path }) => path).join(', ');
 
+const sessionOf = (code) => ({ code, isOnChangedLine: readChangedLines(code.base, code.commit) });
+
 /** Each group in a session of the `claude` CLI, side by side. */
 async function reviewInSessions(branch, code, groups) {
   const args = reviewArguments(readAt(code.base, GITHUB_REVIEW), branch);
-  const session = { code, isOnChangedLine: readChangedLines(code.base, code.commit) };
+  const session = sessionOf(code);
   await Promise.all(
     groups.map(async (files) => {
       try {
@@ -82,38 +84,37 @@ async function reviewInSessions(branch, code, groups) {
 /** One prompt for each group, which the thread gives to a subagent of its own. */
 function writePrompts(branch, code, groups) {
   const bar = reviewBar(readAt(code.base, GITHUB_REVIEW), branch);
-  const root = git('rev-parse', '--show-toplevel');
-  const prompts = groups.map((files) => ({
-    files,
-    prompt: subagentPrompt({ bar, root, base: code.base, head: code.commit, files }),
-  }));
-  const round = writeRound(branch, code, prompts);
+  const promptOf = (files, answer) =>
+    subagentPrompt({ bar, root: REPO_ROOT, answer, base: code.base, head: code.commit, files });
+  const round = writeRound(branch, code, groups, promptOf);
   console.log(
-    '\nGive the text of each prompt to a `local-review` subagent of its own, all at once, from the repository root.',
-    'Save the last message of each, whole, in the answer file of its prompt. Then run `pnpm review:local --answers`.'
+    '\nStart a `local-review` subagent for each prompt, all at once, and give it the path of its prompt.',
+    'Each saves its answer beside its prompt. Then run `pnpm review:local --answers`.'
   );
-  for (const { prompt, answer } of round.groups) console.log(`- ${prompt}\n  ${answer}`);
+  for (const { prompt } of round.groups) console.log(`- ${prompt}`);
 }
 
-/** Logs each group whose subagent answered, and keeps the others for the next run. */
+/** Logs each group whose subagent answered. The log holds the groups done, so a new run skips them. */
 function readAnswers(branch) {
   const round = readRound(branch);
   if (!isTreeAsRead(round.code)) throw notAsRead(round.code);
-  const session = { code: round.code, isOnChangedLine: readChangedLines(round.code.base, round.code.commit) };
-  const left = round.groups.filter((group) => {
-    try {
-      report(branch, round.code, reviewOf(group.files, parseReview(readAnswer(group)), session));
-      return false;
-    } catch (error) {
-      console.error(
-        `\nGive ${group.prompt} to a new subagent, for ${groupPaths(group.files)}: ${error.message}`
-      );
-      return true;
-    }
-  });
-  if (left.length === 0) return removeRound(branch);
-  saveRound(branch, { ...round, groups: left });
-  process.exitCode = 1;
+  const log = readReviewLog(branch);
+  const session = sessionOf(round.code);
+  const failed = round.groups
+    .filter(({ files }) => unreviewedFiles(log, files).length > 0)
+    .filter((group) => {
+      try {
+        report(branch, round.code, reviewOf(group.files, parseReview(readAnswer(group)), session));
+        return false;
+      } catch (error) {
+        console.error(
+          `\nStart a new subagent for ${group.prompt}, for ${groupPaths(group.files)}: ${error.message}`
+        );
+        return true;
+      }
+    });
+  if (failed.length > 0) process.exitCode = 1;
+  else removeRound(branch);
 }
 
 const { values } = parseArgs({
