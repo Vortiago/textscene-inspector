@@ -53,17 +53,16 @@ function sweepNode(node: RawNode, lines: SourceLines, into: Diagnostic[]): void 
   }
 }
 
-function sweepOutsideInstances(nodes: readonly RawNode[], lines: SourceLines, into: Diagnostic[]): void {
+function sweepTree(nodes: readonly RawNode[], lines: SourceLines, into: Diagnostic[]): void {
   for (const node of nodes) {
-    if (isTypeUnknowable(node)) continue;
-    sweepNode(node, lines, into);
-    sweepOutsideInstances(node.children, lines, into);
+    if (!isTypeUnknowable(node)) sweepNode(node, lines, into);
+    sweepTree(node.children, lines, into);
   }
 }
 
 /** Each property that loads empty because its type and its heading's `node_paths` disagree. */
 export function nodePathsDiagnostics(scene: RawScene, lines: SourceLines): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-  sweepOutsideInstances(scene.nodes, lines, diagnostics);
+  sweepTree(scene.nodes, lines, diagnostics);
   return diagnostics;
 }

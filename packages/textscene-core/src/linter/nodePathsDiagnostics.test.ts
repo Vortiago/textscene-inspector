@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { nodePathsDiagnostics } from './nodePathsDiagnostics.js';
 import { StrictTscnParser } from './StrictTscnParser.js';
-import { instanced, lint, node, packedScene, scene, type NodeOptions } from './testing/testkit.js';
+import { instanced, lint, node, override, packedScene, scene, type NodeOptions } from './testing/testkit.js';
 import { reportsOf } from './testing/tierLists.js';
 import './index.js';
 
@@ -95,9 +95,53 @@ describe('a NodePath property', () => {
   });
 });
 
-describe('a node the rule cannot judge', () => {
-  const CONTEXT = { shortcut_context: 'NodePath("..")' };
+const CONTEXT = { shortcut_context: 'NodePath("..")' };
 
+// Read back in Godot 4.6.3: `shortcut_context` loads as null below each of these parents.
+describe('a node below one whose type another scene states', () => {
+  it('warns below the root of an inherited scene', () => {
+    expect(
+      reported(scene(packedScene, instanced('Root'), node('Button', CONTEXT, { name: 'N', parent: '.' })))
+    ).toEqual([`N: ${NOT_LISTED}`]);
+  });
+
+  it('warns below an instance', () => {
+    expect(
+      reported(
+        scene(
+          packedScene,
+          root,
+          instanced('Inst', { parent: '.' }),
+          node('Button', CONTEXT, { name: 'N', parent: 'Inst' })
+        )
+      )
+    ).toEqual([`N: ${NOT_LISTED}`]);
+  });
+
+  it('warns below an override of a node of an instance', () => {
+    expect(
+      reported(
+        scene(
+          packedScene,
+          root,
+          instanced('Inst', { parent: '.' }),
+          override('Over', 0, { parent: 'Inst' }),
+          node(
+            'RemoteTransform3D',
+            { remote_path: 'NodePath("..")' },
+            {
+              name: 'N',
+              parent: 'Inst/Over',
+              nodePaths: ['remote_path'],
+            }
+          )
+        )
+      )
+    ).toEqual([`N: ${LISTED_IN_ERROR}`]);
+  });
+});
+
+describe('a node the rule cannot judge', () => {
   it('is silent on a script variable, which has no ClassDB row', () => {
     expect(
       reportedOn('Node3D', { world_environment: 'NodePath("../Env")' }, { nodePaths: ['world_environment'] })
@@ -109,17 +153,9 @@ describe('a node the rule cannot judge', () => {
     expect(reportedOn('SomeExtensionButton', CONTEXT)).toEqual([]);
   });
 
-  it('is silent under an instance', () => {
-    expect(
-      reported(
-        scene(
-          packedScene,
-          root,
-          instanced('Inst', { parent: '.' }),
-          node('Button', CONTEXT, { name: 'N', parent: 'Inst' })
-        )
-      )
-    ).toEqual([]);
+  it('is silent on an instance, whose scene states its type whatever its own heading says', () => {
+    const typed = instanced('Inst', { parent: '.' }).replace('name="Inst"', 'name="Inst" type="Button"');
+    expect(reported(scene(packedScene, root, `${typed}\nshortcut_context = NodePath("..")`))).toEqual([]);
   });
 
   it('is silent on a node a later sibling replaces', () => {

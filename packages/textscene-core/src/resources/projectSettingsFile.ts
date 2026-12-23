@@ -37,7 +37,7 @@ export async function readProjectSettings(files: SettingsFiles): Promise<Project
   return settings;
 }
 
-/** The settings a game of the project runs with, or null where no override file is over the project's own. */
+/** The settings a game runs with, or null for the project's own: no override file, or no game starts. */
 export async function readGameSettings(files: SettingsFiles): Promise<ProjectSettings | null> {
   const loaded = await readGameFiles(files);
   return loaded && settingsOver(loaded);

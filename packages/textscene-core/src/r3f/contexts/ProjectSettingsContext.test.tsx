@@ -288,6 +288,13 @@ describe('GameSettingsProvider', () => {
     await waitFor(() => expect(seen.at(-1)).toEqual({ scale: 2, isSettled: true }));
   });
 
+  // project_settings.cpp:977
+  it('gives the settings of the project itself where no game starts from its newer version', async () => {
+    const newer = DEMO_PROJECT.replace('config_version=5', 'config_version=6');
+    const { seen } = mountGame({ [PROJECT_FILE_PATH]: newer, [OVERRIDE_FILE_PATH]: OVERRIDE });
+    await waitFor(() => expect(seen.at(-1)).toEqual({ scale: 2, isSettled: true }));
+  });
+
   it('is unsettled, and a pending load of its view, until the override file lands', async () => {
     let land = (_: string) => {};
     const override = new Promise<string>((resolve) => (land = resolve));
