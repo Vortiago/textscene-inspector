@@ -76,8 +76,9 @@ function fragmentUnder(
 /** The definitions of `light_compute` in `fragment`: each light pass emits its own. */
 const lightComputes = (fragment: string) => fragment.match(/_results sl\d+_light_compute \(/g)?.length ?? 0;
 
-/** The float32 weight of 13 taps, which only `SHADOW_MODE_PCF_13` writes. */
-const thirteenTapFilters = (fragment: string) => fragment.match(/0\.0769230797/g)?.length ?? 0;
+/** The float32 weights of 13 and 5 taps, which only `SHADOW_MODE_PCF_13` and `SHADOW_MODE_PCF_5` write. */
+const filtersOf = (fragment: string) =>
+  [/0\.0769230797/g, /0\.2000000029/g].map((weight) => fragment.match(weight)?.length ?? 0);
 
 describe('firstPassDefines', () => {
   it("defines the first pass's flags and the suns' soft shadow filter", () => {
@@ -124,13 +125,18 @@ describe("a gl_compatibility material's light passes", () => {
   });
 
   it.each([
-    [ShadowQualityLevel.HARD, 0],
-    [ShadowQualityLevel.SOFT_HIGH, 2],
+    [ShadowQualityLevel.HARD, [0, 0]],
+    [ShadowQualityLevel.SOFT_VERY_LOW, [0, 0]],
+    [ShadowQualityLevel.SOFT_LOW, [0, 2]],
+    [ShadowQualityLevel.SOFT_MEDIUM, [0, 2]],
+    [ShadowQualityLevel.SOFT_HIGH, [2, 0]],
+    [ShadowQualityLevel.SOFT_ULTRA, [2, 0]],
   ])(
-    "filters a later sun's pass at directional quality %i as the first, %i 13-tap filters in all",
+    "filters a later sun's pass at directional quality %i as the first: 13-tap and 5-tap filters %j",
     (level, filters) => {
-      const fragment = fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], SHADOW_QUALITIES[level]);
-      expect(thirteenTapFilters(fragment)).toBe(filters);
+      expect(filtersOf(fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], SHADOW_QUALITIES[level]))).toEqual(
+        filters
+      );
     }
   );
 
