@@ -38,4 +38,5 @@ this node's own type, not the property, to fix its orientation as vertical.
 
 ## Known limitations
 
-None known.
+- **Approximated** A TextureRect with a Fit `expand_mode` and anchors of its own has another size when
+  another Container sizes the flow container.

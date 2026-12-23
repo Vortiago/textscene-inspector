@@ -429,6 +429,9 @@ export const CANVAS_2D_SCENES = [
   { name: 'grid-container-rtl', file: 'unit-grid-container-rtl.tscn' },
   { name: 'flow-container-rtl', file: 'unit-flow-container-rtl.tscn' },
   { name: 'flow-container-rtl-reverse-fill', file: 'unit-flow-container-rtl-reverse-fill.tscn' },
+  // The variables: `expand_mode` 2 to 5 of a TextureRect, the direction of its flow container and its width.
+  // Godot 4.6.3 `--mode 2d`: 1/255.
+  { name: 'flow-container-texture-rect-fit', file: 'unit-flow-container-texture-rect-fit.tscn' },
   { name: 'aspect-ratio-container-rtl', file: 'unit-aspect-ratio-container-rtl.tscn' },
   { name: 'margin-container-rtl', file: 'unit-margin-container-rtl.tscn' },
   { name: 'foldable-container-rtl', file: 'unit-foldable-container-rtl.tscn' },
