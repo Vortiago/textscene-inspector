@@ -12,6 +12,7 @@ import {
   type DirectionalShadowAtlasRect,
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
+import { directionalShadowAtlasSide } from './shadowAtlas.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
 import {
   isViewingCamera,
@@ -94,7 +95,7 @@ export function fitSceneDirectionalShadows(
   if (!isViewingCamera(camera)) return;
   const declared = declaredDirectionalLights(lights);
   if (declared.length === 0) return;
-  const lists = directionalLightLists(declared);
+  const lists = directionalLightLists(declared, directionalShadowAtlasSide());
   const view = tighterCasterCulling && lists.shares.size ? scratchView.set(camera) : null;
   for (let index = 0; index < declared.length; index++)
     fitDeclaredLight(declared[index]!, lists, camera, view);
@@ -147,8 +148,6 @@ function fitDeclaredLight(
     releaseSplitSun(light);
     return;
   }
-  // Godot's PCF kernel spans `soft_shadow_scale` atlas texels (`scene_forward_clustered.glsl:2443`).
-  light.shadow.radius = declaration.filterRadius;
   fitSplitLight({ light, declaration, lightRect }, camera, view);
   const sun = splitSunOf(light);
   if (sun) sun.shadow.isDrawnFirst = lists.first === light;

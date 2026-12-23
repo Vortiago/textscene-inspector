@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { SOFT_LOW_SHADOW_SAMPLES, vogelDisk } from './softShadowKernel';
+import { DEFAULT_SHADOW_QUALITY, vogelDisk } from './softShadowKernel';
+
+const SOFT_LOW_SHADOW_SAMPLES = DEFAULT_SHADOW_QUALITY.softShadowSamples;
 
 describe('vogelDisk', () => {
   it('places Soft Low’s four taps at Godot’s radii and golden-angle steps', () => {

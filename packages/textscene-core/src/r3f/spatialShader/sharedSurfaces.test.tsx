@@ -10,7 +10,7 @@ import {
 import { TRANSFORMS_ALONE } from '../../godot/scene/multiMesh';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
-import type { SpecialisedRender } from '../../shaders/spatial/packedSpecialisation';
+import { GODOT_SHADER_QUALITY, type SpecialisedRender } from '../../shaders/spatial/packedSpecialisation';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { dropNextFeatures, textureUnitDropOf } from '../../shaders/spatial/textureUnitFit';
 import { type SurfaceBuildInputs, useSpatialSurface } from './sharedSurfaces';
@@ -41,7 +41,7 @@ function inputs(isShareable: boolean): SurfaceBuildInputs {
     shader: translator.surfaceShaderOf(GODOT_DEFAULT_SOURCE),
     options: {
       roughnessLimiter: projectRoughnessLimiter(null),
-      quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
+      quality: GODOT_SHADER_QUALITY,
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
     },
     materialValues: undefined,

@@ -5,7 +5,6 @@
  */
 
 import { sinReal } from '../../math/realSin.js';
-import { SOFT_LOW_QUALITY_RADIUS } from './softShadowScale.js';
 import { LightBounds } from './lightBounds.js';
 
 /** The near plane Godot renders an omni or spot shadow from (`renderer_scene_cull.cpp:2442`, `:2531`). */
@@ -38,20 +37,22 @@ export function spotShadowDepthBias(shadowBias: number, softShadowScale: number)
   return (shadowBias / 100) * softShadowScale;
 }
 
-/** The lookup's soft shadow: the penumbra's `size`, zero for PCF, and the kernel's `scale`. */
-export interface PositionalSoftShadow {
-  size: number;
-  scale: number;
+/** light_storage.cpp:993, :1015 */
+export function searchesBlockers(lightSize: number, shadowBlur: number): boolean {
+  // A size without a blur would cost the search and draw the same.
+  return lightSize > 0 && shadowBlur > 0;
 }
 
 /**
- * A light with a `light_size` and a `shadow_blur` searches for blockers and spreads its penumbra
- * over its size. Any other light filters at `shadow_blur` times the quality radius
- * (`light_storage.cpp:986-999`, `:1015-1022`, 4.7.2 `:1199-1210` for an area light).
+ * light_storage.cpp:986-999, :1015-1022
+ * @canonical The `soft_shadow_scale` of an omni, spot or area light's shadow
  */
-export function positionalSoftShadow(lightSize: number, shadowBlur: number): PositionalSoftShadow {
-  if (lightSize > 0 && shadowBlur > 0) return { size: lightSize, scale: shadowBlur };
-  return { size: 0, scale: shadowBlur * SOFT_LOW_QUALITY_RADIUS };
+export function positionalSoftShadowScale(
+  lightSize: number,
+  shadowBlur: number,
+  qualityRadius: number
+): number {
+  return searchesBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * qualityRadius;
 }
 
 /**

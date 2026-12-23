@@ -20,8 +20,6 @@ export function fitPositionalShadow(
   shadow.place(slot);
   if (slot === null) return;
   shadow.normalBias = positionalShadowNormalBias(declaration.normalBias, slot.size);
-  // Each lookup spreads it in its own units (`positionalShadowLookup.ts`).
-  shadow.radius = declaration.softShadowRadius;
   // three builds the projection only for its own map or a moved far plane (r187 `WebGLShadowMap.js:277`).
   shadow.camera.updateProjectionMatrix();
 }

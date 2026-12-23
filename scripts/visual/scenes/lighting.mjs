@@ -32,6 +32,10 @@ export const LIGHTING_SCENES = [
   },
   // The project's positional shadow atlas at 512: a coarser spot shadow.
   { name: 'positional-shadow-atlas-size', file: 'positional-shadow-atlas-size/unit-positional-shadow-atlas-size.tscn' },
+  // The variables: both soft shadow filter qualities at Hard, so the sun's and the spot's edges are sharp.
+  { name: 'shadow-filter-quality-hard', file: 'shadow-filter-quality-hard/unit-shadow-filter-quality-hard.tscn' },
+  // The variables: both soft shadow filter qualities at Soft Ultra, so both edges are wide and smooth.
+  { name: 'shadow-filter-quality-ultra', file: 'shadow-filter-quality-ultra/unit-shadow-filter-quality-ultra.tscn' },
   // The root's debanding, from a Fixture project's project.godot: Godot's dither on the sky.
   { name: 'debanding', file: 'debanding/unit-debanding.tscn' },
   // A frame under 256 px has fewer glow levels, and a weighted level past the last reads that one:

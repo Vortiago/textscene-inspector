@@ -3,7 +3,7 @@
  * preview sun and an authored sun before each render. The test renderer draws nothing, so
  * `renderThrough` plays the part of `WebGLRenderer.render`.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SceneShadowFitter, useSceneShadowFit } from './SceneShadowFitter';
@@ -18,6 +18,12 @@ import { openScene } from '../scene/openScene';
 import { settleLoads } from './testing/settleLoads';
 import { degToRad } from '../godot/math/math.js';
 import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';
+import { withProject } from './testing/ProjectFixture';
+import { waitFor } from '@testing-library/react';
+import {
+  directionalShadowAtlasSide,
+  sizeDirectionalShadowAtlas,
+} from '../shaders/shadows/directional/shadowAtlas';
 
 import './nodes/index';
 
@@ -326,6 +332,24 @@ describe('<SceneShadowFitter> directional fit on its own', () => {
     expect(splitSunOf(light)).toBeNull();
   });
 
+  it("sizes the directional atlas to the project's directional_shadow/size", async () => {
+    onTestFinished(() => sizeDirectionalShadowAtlas(4096));
+    const Project = withProject('[rendering]\n\nlights_and_shadows/directional_shadow/size=1024\n');
+    await ReactThreeTestRenderer.create(
+      <Project>
+        <SceneShadowFitter />
+      </Project>
+    );
+    await waitFor(() => expect(directionalShadowAtlasSide()).toBe(1024));
+  });
+
+  it("keeps Godot's 4096 outside a project (edge case)", async () => {
+    onTestFinished(() => sizeDirectionalShadowAtlas(4096));
+    sizeDirectionalShadowAtlas(512);
+    await ReactThreeTestRenderer.create(<SceneShadowFitter />);
+    expect(directionalShadowAtlasSide()).toBe(4096);
+  });
+
   it('renders nothing into the scene', async () => {
     const renderer = await ReactThreeTestRenderer.create(<SceneShadowFitter />);
     expect(renderer.scene.children).toHaveLength(0);
@@ -353,7 +377,7 @@ describe('useSceneShadowFit', () => {
     const sun = declaredLight(1);
     const spot = new THREE.SpotLight(0xffffff, 1, 8, Math.PI / 4);
     spot.castShadow = true;
-    spot.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+    spot.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
     spot.shadow.mapSize.set(64, 64);
     own.add(sun, spot, spot.target);
     await ReactThreeTestRenderer.create(<FitScene scene={own} />);

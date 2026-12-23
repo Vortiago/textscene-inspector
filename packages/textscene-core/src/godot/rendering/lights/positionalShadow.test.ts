@@ -4,7 +4,8 @@ import {
   positionalLightBounds,
   positionalShadowNear,
   positionalShadowNormalBias,
-  positionalSoftShadow,
+  positionalSoftShadowScale,
+  searchesBlockers,
   spotShadowDepthBias,
 } from './positionalShadow';
 
@@ -76,17 +77,38 @@ describe('positionalLightBounds', () => {
   });
 });
 
-describe('positionalSoftShadow', () => {
-  it('spreads a sized light over its size, scaled by the blur alone', () => {
-    expect(positionalSoftShadow(0.5, 1)).toEqual({ size: 0.5, scale: 1 });
+describe('searchesBlockers', () => {
+  it('searches for a light with a size and a blur', () => {
+    expect(searchesBlockers(0.5, 1)).toBe(true);
   });
 
-  it('filters a light without a size at the blur times the quality radius (edge case)', () => {
-    expect(positionalSoftShadow(0, 1.5)).toEqual({ size: 0, scale: 3 });
+  it('filters a light without a size (edge case)', () => {
+    expect(searchesBlockers(0, 1)).toBe(false);
   });
+
+  it('filters a sized light without a blur (edge case)', () => {
+    expect(searchesBlockers(0.5, 0)).toBe(false);
+  });
+});
+
+describe('positionalSoftShadowScale', () => {
+  it('scales a sized light by the blur alone', () => {
+    expect(positionalSoftShadowScale(0.5, 1, 4)).toBe(1);
+  });
+
+  it.each([
+    [1, 1.5],
+    [2, 3],
+    [4, 6],
+  ])(
+    'filters a light without a size at the blur times the quality radius %s (edge case)',
+    (radius, scale) => {
+      expect(positionalSoftShadowScale(0, 1.5, radius)).toBe(scale);
+    }
+  );
 
   it('filters a light without a blur at no radius, whatever its size (edge case)', () => {
-    expect(positionalSoftShadow(0.5, 0)).toEqual({ size: 0, scale: 0 });
+    expect(positionalSoftShadowScale(0.5, 0, 2)).toBe(0);
   });
 });
 

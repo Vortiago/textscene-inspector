@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { ShaderQuality } from './packedSpecialisation.js';
+import { GODOT_SHADER_QUALITY, type ShaderQuality } from './packedSpecialisation.js';
+import { SHADOW_QUALITIES } from '../../godot/rendering/lights/softShadowKernel.js';
 import type { NodeFrame, TextureNode, UniformNode } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
@@ -30,6 +31,9 @@ import type { ShadowCast } from '../pipeline/shadowCasters.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 
 const UNSHADED = 'shader_type spatial;\nrender_mode unshaded;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
+
+const HARD = SHADOW_QUALITIES[0]!;
+const ULTRA = SHADOW_QUALITIES[5]!;
 
 describe('a draw of a live camera', () => {
   function sceneOf(camera: THREE.PerspectiveCamera) {
@@ -248,6 +252,7 @@ function written({
     directionalLights,
     roughnessLimiter,
     directionalShadowAtlas,
+    ...(quality && { quality }),
     ...(shadowCast && { shadowCast, drawsColour: false }),
     ...(shadowViewport && { shadowViewport }),
     ...(shadowScreen && { shadowScreen }),
@@ -327,13 +332,13 @@ describe('the shader quality bits', () => {
   });
 
   it('clears both for a decal filter without mipmaps and no bicubic filter', () => {
-    const quality = { decalsUseMipmaps: false, projectorsUseMipmaps: true, usesLightmapBicubicFilter: false };
+    const quality = { ...GODOT_SHADER_QUALITY, decalsUseMipmaps: false, usesLightmapBicubicFilter: false };
     const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
     expect(packed & (DECAL_USE_MIPMAPS | USE_LIGHTMAP_BICUBIC_FILTER)).toBe(0);
   });
 
   it('clears the projector mipmaps for a light projector filter without mipmaps', () => {
-    const quality = { decalsUseMipmaps: true, projectorsUseMipmaps: false, usesLightmapBicubicFilter: true };
+    const quality = { ...GODOT_SHADER_QUALITY, projectorsUseMipmaps: false };
     const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
     expect(packed & PROJECTOR_USE_MIPMAPS).toBe(0);
   });
@@ -779,9 +784,20 @@ describe('the directional shadow bindings', () => {
     expect(scales).toEqual([0, 1, 2, 3].map(() => [0.5, 0.25]));
   });
 
-  it("writes the atlas's texel size", () => {
+  it("writes the texel size of Godot's default atlas while no light has a shadow", () => {
     const size = shadowed().value('directional_shadow_pixel_size') as THREE.Vector2;
     expect(size.toArray()).toEqual([1 / 4096, 1 / 4096]);
+  });
+
+  it('writes the texel size of the atlas the project sizes, here 1024 (renderer_scene_render_rd.cpp:1386-1390)', () => {
+    const atlas = { depth: new THREE.DepthTexture(1024, 1024), colour: new THREE.Texture({ width: 1024 }) };
+    const { value } = written({
+      directionalLights: [SUN, SHADOWED_SUN],
+      source: LIT,
+      directionalShadowAtlas: atlas,
+    });
+
+    expect((value('directional_shadow_pixel_size') as THREE.Vector2).toArray()).toEqual([1 / 1024, 1 / 1024]);
   });
 
   it("writes Soft Low's PCF taps of the directional kernel", () => {
@@ -879,6 +895,53 @@ describe('the shadow quality specialisation', () => {
 
   it("takes Soft Low's eight penumbra taps for omni, spot and directional shadows", () => {
     expect([samples(14), samples(26)]).toEqual([8, 8]);
+  });
+
+  it("packs each kind's taps from the project's quality: Soft Ultra omni and spot, Hard directional", () => {
+    const quality = { ...GODOT_SHADER_QUALITY, positionalShadows: ULTRA, directionalShadows: HARD };
+    const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
+
+    expect([8, 14, 20, 26].map((shift) => (packed >>> shift) & 63)).toEqual([32, 32, 0, 4]);
+  });
+});
+
+describe('the soft shadow kernels', () => {
+  /** The taps written to the block's 32 lanes of `member`. A lane past the kernel stays unwritten. */
+  const kernel = (quality: ShaderQuality | undefined, member: string) => {
+    const { spatial } = written({ source: LIT, ...(quality && { quality }) });
+    const lanes = (spatial.uniforms.get(`scene_data_block.data.${member}`) as { array: THREE.Vector4[] })
+      .array;
+    return lanes.filter((tap) => tap !== undefined);
+  };
+  const ultra = { ...GODOT_SHADER_QUALITY, positionalShadows: ULTRA, directionalShadows: ULTRA };
+  const hard = { ...GODOT_SHADER_QUALITY, positionalShadows: HARD, directionalShadows: HARD };
+
+  it.each([
+    'soft_shadow_kernel',
+    'penumbra_shadow_kernel',
+    'directional_soft_shadow_kernel',
+    'directional_penumbra_shadow_kernel',
+  ])("writes Soft Ultra's 32 taps of %s", (member) => {
+    expect(kernel(ultra, member)).toHaveLength(32);
+  });
+
+  it("writes Soft Low's kernels with no project quality, the four PCF taps of omni and spot shadows", () => {
+    expect(
+      kernel(undefined, 'soft_shadow_kernel')[0]!
+        .toArray()
+        .map((lane) => +lane.toFixed(6))
+    ).toEqual([0.353553, 0, 0, 0]);
+  });
+
+  it('writes no PCF tap for Hard, whose lookup takes one compared tap (edge case)', () => {
+    expect([kernel(hard, 'soft_shadow_kernel'), kernel(hard, 'directional_soft_shadow_kernel')]).toEqual([
+      [],
+      [],
+    ]);
+  });
+
+  it('writes the same kernel to every draw of a quality, so no frame builds one (edge case)', () => {
+    expect(kernel(ultra, 'soft_shadow_kernel')[31]).toBe(kernel(ultra, 'soft_shadow_kernel')[31]);
   });
 });
 

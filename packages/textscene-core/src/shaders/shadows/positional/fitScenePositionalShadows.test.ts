@@ -21,7 +21,7 @@ function omniAt(x: number, name: string): THREE.PointLight {
   light.name = name;
   light.position.set(x, 0, 0);
   light.castShadow = true;
-  light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+  light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
   return light;
 }
 
@@ -37,7 +37,7 @@ function areaAt(z: number, facesAway = false): AreaShadowLight {
   light.position.set(0, 0, z);
   if (facesAway) light.rotation.y = Math.PI;
   light.castShadow = true;
-  light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+  light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
   return light;
 }
 
@@ -105,11 +105,10 @@ describe('fitScenePositionalShadows', () => {
     expect(areas.map((light) => light.shadow.slot?.size)).toEqual([1024, 1024]);
   });
 
-  it("fits an area light's normal bias and kernel to its slot", () => {
+  it("fits an area light's normal bias to its slot", () => {
     const light = areaAt(0);
     fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0);
     expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
-    expect(light.shadow.radius).toBe(2);
   });
 
   it('leaves out an area light whose volume, in front of it, lies behind the camera (edge case)', () => {
@@ -127,7 +126,7 @@ describe('fitScenePositionalShadows', () => {
   it('leaves an area light without the atlas shadow out (error case)', () => {
     const light = new THREE.RectAreaLight(0xffffff, 1, 2, 1);
     light.castShadow = true;
-    light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2 });
+    light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
     expect(() => fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0)).not.toThrow();
   });
 });

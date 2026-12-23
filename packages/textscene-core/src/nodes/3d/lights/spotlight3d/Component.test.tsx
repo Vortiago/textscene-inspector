@@ -8,6 +8,9 @@ import type { SpotLight3DProperties } from './types';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { SceneShadowFitter } from '../../../../r3f/SceneShadowFitter';
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
+import { positionalShadowOf } from '../../../../shaders/shadows/positional/positionalShadowRow';
+import { waitFor } from '@testing-library/react';
 
 function makeNode(overrides: Partial<SpotLight3DProperties> = {}): TscnNode {
   const props: SpotLight3DProperties = {
@@ -55,6 +58,19 @@ describe('<SpotLight3D>', () => {
     );
     const light = renderer.scene.findByType('SpotLight');
     expect(instanceAs<THREE.SpotLight>(light).shadow.bias).toBeCloseTo(0.0006, 12);
+  });
+
+  it("scales shadow_bias by the project's positional quality, Hard's radius of 1", async () => {
+    const Project = withProject(
+      '[rendering]\n\nlights_and_shadows/positional_shadow/soft_shadow_filter_quality=0\n'
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <Project>
+        <SpotLight3D node={makeNode({ shadow_enabled: true, spot_range: 5 })} />
+      </Project>
+    );
+    const light = () => instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
+    await waitFor(() => expect(light().shadow.bias).toBeCloseTo(0.0003, 12));
   });
 
   it('renders the map from Godot’s 0.025 near plane, which the bias needs', async () => {
@@ -126,29 +142,31 @@ function withFitter(node: TscnNode) {
 }
 
 describe('<SpotLight3D> shadow fit', () => {
-  it("fits Godot's slot, a kernel of soft_shadow_scale texels and the normal bias before each render", async () => {
+  it("fits Godot's slot and the normal bias, and gives the row Soft Low's radius, before each render", async () => {
     const renderer = await ReactThreeTestRenderer.create(withFitter(makeNode({ shadow_enabled: true })));
     renderThrough(renderer);
     const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
     expect(light.shadow.mapSize.x).toBe(1024);
-    expect(light.shadow.radius).toBe(2);
+    expect(positionalShadowOf(light)?.qualityRadius).toBe(2);
     expect(light.shadow.normalBias).toBeCloseTo(10 / 1024, 12);
   });
 
-  it('widens the kernel with shadow_blur, and the offset with shadow_normal_bias', async () => {
+  it('carries shadow_blur to the row, and widens the offset with shadow_normal_bias', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       withFitter(makeNode({ shadow_enabled: true, shadow_blur: 3, shadow_normal_bias: 0.5 }))
     );
     renderThrough(renderer);
     const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
-    expect(light.shadow.radius).toBe(6);
+    expect(positionalShadowOf(light)?.blur).toBe(3);
     expect(light.shadow.normalBias).toBeCloseTo(5 / 1024, 12);
   });
 
-  it('leaves the kernel of a light without a shadow alone (edge case)', async () => {
+  it('gives a light without a shadow no row (edge case)', async () => {
     const renderer = await ReactThreeTestRenderer.create(withFitter(makeNode({ shadow_blur: 3 })));
     renderThrough(renderer);
-    expect(instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight')).shadow.radius).toBe(1);
+    expect(
+      positionalShadowOf(instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight')))
+    ).toBeUndefined();
   });
 });
 

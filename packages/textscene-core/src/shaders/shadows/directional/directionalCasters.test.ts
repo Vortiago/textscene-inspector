@@ -40,7 +40,8 @@ function counted() {
           directional_shadow_mode: mode,
           light_angular_distance: angle,
         },
-        'forward_plus'
+        'forward_plus',
+        2
       )
     );
     scene.updateMatrixWorld();

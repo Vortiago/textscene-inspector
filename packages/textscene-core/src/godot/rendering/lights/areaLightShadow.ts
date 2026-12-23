@@ -1,9 +1,3 @@
-/**
- * How Godot 4.7.2's forward renderer sets up an AreaLight3D's shadow: one paraboloid facing the
- * light's -Z in one slot of the positional shadow atlas, the casters it renders and its depth
- * range. Its soft shadow is an omni light's (`positionalSoftShadow`). Godot 4.6.3 has no AreaLight3D.
- */
-
 import { lightBufferRange } from './lightBufferRange.js';
 import { LightBounds } from './lightBounds.js';
 

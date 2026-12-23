@@ -71,6 +71,14 @@ import {
 } from '../godot/rendering/environment/volumetricFog.js';
 import { canvasShadowAtlasSize } from '../godot/rendering/canvasShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
+import {
+  DEFAULT_SHADOW_QUALITY_LEVEL,
+  SHADOW_QUALITIES,
+  SHADOW_QUALITY_LEVELS,
+  type ShadowQuality,
+} from '../godot/rendering/lights/softShadowKernel.js';
+import { DIRECTIONAL_SHADOW_SIZE_DEFAULT } from '../godot/rendering/lights/directionalShadow.js';
+import { nextPowerOfTwo } from '../godot/math/powerOfTwo.js';
 import { MSAA_DISABLED } from '../godot/rendering/msaa.js';
 import {
   SSAO_PROJECT_DEFAULTS,
@@ -325,7 +333,8 @@ export function projectTighterShadowCasterCulling(settings: ProjectSettings | nu
   );
 }
 
-const POSITIONAL_SHADOW_SETTING = 'rendering/lights_and_shadows/positional_shadow/';
+const SHADOW_SETTING = 'rendering/lights_and_shadows/';
+const POSITIONAL_SHADOW_SETTING = `${SHADOW_SETTING}positional_shadow/`;
 
 /** The root viewport's positional shadow atlas (`scene_tree.cpp:2130-2141`). */
 export function projectPositionalShadowAtlas(
@@ -337,6 +346,34 @@ export function projectPositionalShadowAtlas(
     [0, 1, 2, 3].map((quadrant) => setting(`atlas_quadrant_${quadrant}_subdiv`)),
     ROOT_POSITIONAL_SHADOW_ATLAS
   );
+}
+
+/** editor_node.cpp:488-495 */
+export interface ShadowProjectSettings {
+  /** The side of the directional shadow atlas. */
+  readonly directionalSize: number;
+  readonly directionalQuality: ShadowQuality;
+  readonly positionalQuality: ShadowQuality;
+}
+
+/** `directional_shadow/size` and both `soft_shadow_filter_quality` settings. */
+export function projectShadowSettings(settings: ProjectSettings | null): ShadowProjectSettings {
+  const quality = (kind: 'directional' | 'positional'): ShadowQuality => {
+    const key = `${SHADOW_SETTING}${kind}_shadow/soft_shadow_filter_quality`;
+    const level = enumOr(settings?.[key], DEFAULT_SHADOW_QUALITY_LEVEL, SHADOW_QUALITY_LEVELS, key);
+    return SHADOW_QUALITIES[level]!;
+  };
+  // A size under 1 gives Godot no atlas, a rare case that keeps the default.
+  const size = positiveOr(
+    parseOptionalInt(settings?.[`${SHADOW_SETTING}directional_shadow/size`]),
+    DIRECTIONAL_SHADOW_SIZE_DEFAULT
+  );
+  return {
+    // light_storage.cpp:2556
+    directionalSize: nextPowerOfTwo(size),
+    directionalQuality: quality('directional'),
+    positionalQuality: quality('positional'),
+  };
 }
 
 /** `rendering/lightmapping/primitive_meshes/texel_size`, the world size of a texel in a PrimitiveMesh's UV2. */

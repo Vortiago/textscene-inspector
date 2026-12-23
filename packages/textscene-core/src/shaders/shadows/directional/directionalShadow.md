@@ -71,16 +71,18 @@ material's program and uploads its uniforms again, since the lights' state versi
 4. Each box is the sphere's square across the light, with each edge snapped to four radii over
    the split's texture size (`:2303-2307`). The snap keeps the shadow's texel grid still while
    the camera moves.
-5. Every visible shadowed directional light shares one atlas, Godot's default directional
-   shadow size of 4096 texels square (`rendering_server.cpp:3704`). Only a light in Godot's
+5. Every visible shadowed directional light shares one atlas,
+   `rendering/lights_and_shadows/directional_shadow/size` texels square, 4096 by default
+   (`rendering_server.cpp:3704`). The size rounds up to a power of two, as the editor rounds it
+   (`light_storage.cpp:2556`). Only a light in Godot's
    shadow list takes a share (`renderer_scene_cull.cpp:3257-3282`). The atlas splits into a grid that doubles its
    columns, then its rows, until it holds every light (`light_storage.cpp:2577-2597`). So two
    lights take its halves by width at full height.
 
    Within a light's share, two splits take its halves by height and four take its quadrants
    (`render_forward_clustered.cpp:2610-2630`). A split counts its texels against the larger
-   side of its rectangle (`light_storage.cpp:2603-2623`): 4096 for one light with one or two
-   splits, 2048 for four. The normal bias counts in those texels (`:2347`,
+   side of its rectangle (`light_storage.cpp:2603-2623`): at the default size, 4096 for one light
+   with one or two splits and 2048 for four. The normal bias counts in those texels (`:2347`,
    `light_storage.cpp:724`), so the fitter turns it into world units for each box.
 
 6. The far side of each box sits one radius past its centre. The near side sits one radius plus
@@ -150,24 +152,26 @@ band, where its weight is above zero. An orthogonal light never blends
 
 Godot's PCF kernel is a Vogel disk whose radius is `soft_shadow_scale` atlas texels on each axis
 (`scene_forward_clustered.glsl:2443`, `scene_forward_lights_inc.glsl:283-308`). For a light
-without an angular size, `soft_shadow_scale` is `shadow_blur` times the quality radius
-(`light_storage.cpp:697-703`), which is 2 at the default Soft Low quality
-(`renderer_scene_render_rd.cpp:1204-1207`). So the default kernel reaches two texels. The fitter
-writes that radius to the light's `shadow.radius` before each render (`godot/rendering/lights/softShadowScale.ts`),
-and a split sun copies it.
+without an angular size, `soft_shadow_scale` is `shadow_blur` times the radius of the project's
+`directional_shadow/soft_shadow_filter_quality` (`light_storage.cpp:697-703`,
+`renderer_scene_render_rd.cpp:1194-1223`): 1 at Hard, 2 at the default Soft Low and 4 at Soft
+Ultra. The light's declaration holds it (`godotShadowDeclaration.ts`), and the light's row writes
+it (`directionalShadowRow.ts`).
 
 `../../../r3f/directionalShadow/splitShadowChunk.ts` replaces three's five-tap PCF with Godot's `sample_directional_pcf_shadow`
 for each split it samples:
 
-- The kernel is the four taps of `get_vogel_disk` at Soft Low, the default directional quality
-  (`rendering_server.cpp:3706`, `renderer_scene_render_rd.cpp:1204-1207`, `:1228`). The positional
-  lookups take the same disk.
+- The kernel is the taps of `get_vogel_disk` for the project's directional quality: none at Hard,
+  four at the default Soft Low and 32 at Soft Ultra (`rendering_server.cpp:3706`,
+  `renderer_scene_render_rd.cpp:1194-1228`). The tap counts are part of the specialisation, so a
+  project compiles the program of its own quality (`../../spatial/packedSpecialisation.ts`). The
+  positional lookups take the disk of the positional quality.
 - The kernel turns per fragment by `quick_hash` of its position, with its rows counted from the top
   of the framebuffer, as Vulkan's are (`scene_forward_lights_inc.glsl:278-281`, `:292-298`).
   The renderer's shadow pass records that framebuffer's height before each draw
   (`../shadowPass.ts`), and `TscnCanvas` mounts it beside this fitter.
 - The pixel size is one texel of the whole atlas times `soft_shadow_scale` and the split's blur
-  factor. three uploads a sun shadow's map size as the atlas's size (r187 `WebGLLights.js:305`).
+  factor. The scene data reads the atlas's side from its colour texture (`../../spatial/directionalLights.ts`).
 
 The kernel, the turn and the PCF are one GLSL block in `../../../r3f/shadowFilter/softShadowFilter.ts`,
 which the omni and spot lookups share. `installSoftShadowFilter` puts it in
@@ -250,7 +254,11 @@ keeps all three.
 
 Godot keeps one directional shadow atlas, and every directional light samples it through one
 binding (`light_storage.cpp:2572-2621`, `scene_forward_clustered_inc.glsl:374`). Here too, one
-`WebGLRenderTarget` of 4096 texels square holds every share (`shadowAtlas.ts`):
+square `WebGLRenderTarget` holds every share (`shadowAtlas.ts`). The light pass gives it the
+project's size once `project.godot` loads (`../../../r3f/SceneShadowFitter.tsx`), so a frame before
+that draws at 4096. A new size frees the atlas, and three builds it again at its next draw. The
+atlas is one for the page, so two previews of two projects on one page share the last size set.
+The light lists, the frame extents and the pixel size read the atlas's own width:
 
 - Each `DirectionalSplitShadow` holds the atlas as its `map` from construction. three builds a map
   only for a shadow that has none (r187 `WebGLShadowMap.js:203`), so every shadow keeps it.
@@ -341,9 +349,9 @@ report for actual draw calls. A slot past the last split rejects every caster th
 against a frustum. A caster with `frustumCulled` off skips that test
 (r187 `WebGLShadowMap.js:528`), so it draws into every slot, including unused slots at zero size.
 
-The atlas is one 4096 target, as three builds a shadow map: an RG colour attachment of two bytes
-that holds the depth again for the soft shadow, beside a 16-bit depth texture, so it takes about
-64 MiB. Godot's atlas takes 32 MiB, since it stores 16-bit depth and nothing else
+The atlas is one target, as three builds a shadow map: an RG colour attachment of two bytes
+that holds the depth again for the soft shadow, beside a 16-bit depth texture, so at 4096 it takes
+about 64 MiB. Godot's atlas takes 32 MiB, since it stores 16-bit depth and nothing else
 (`rendering_server.cpp:3708`). A change in how many lights share the atlas
 moves each light's share and keeps the atlas.
 

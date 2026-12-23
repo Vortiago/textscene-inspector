@@ -22,6 +22,8 @@ import { readLightBakeModeDeclaration } from '../../../../r3f/lightBakeMode/ligh
 import { areaTexturePlacement, updateAreaLightAtlas } from '../../../../r3f/areaLight/areaLightAtlas';
 import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { untilAreaLightShows } from '../../../../r3f/testing/untilAreaLightShows';
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
+import { waitFor } from '@testing-library/react';
 
 /** `Light3D::BAKE_STATIC` (`light_3d.h:64-68`). */
 const STATIC_BAKE_MODE = 1;
@@ -191,20 +193,25 @@ describe('<AreaLight3D>', () => {
     expect(areaShadowOf(renderer).bias).toBe(0.1);
   });
 
-  it('declares its shadow to the fitter, a penumbra of its size times the blur alone', async () => {
+  it('declares its shadow to the fitter with the Soft Low radius of 2 outside a project', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <AreaLight3D node={makeNode({ shadow_enabled: true, shadow_blur: 1.5, shadow_normal_bias: 2 })} />
     );
     const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, softShadowRadius: -0.75 });
+    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, qualityRadius: 2 });
   });
 
-  it('filters a light without a size at the blur times the quality radius (edge case)', async () => {
-    const renderer = await ReactThreeTestRenderer.create(
-      <AreaLight3D node={makeNode({ shadow_enabled: true, light_size: 0 })} />
+  it("declares the radius of the project's positional quality, Soft Ultra's 4", async () => {
+    const Project = withProject(
+      '[rendering]\n\nlights_and_shadows/positional_shadow/soft_shadow_filter_quality=5\n'
     );
-    const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)?.softShadowRadius).toBe(2);
+    const renderer = await ReactThreeTestRenderer.create(
+      <Project>
+        <AreaLight3D node={makeNode({ shadow_enabled: true })} />
+      </Project>
+    );
+    const light = () => instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
+    await waitFor(() => expect(readPositionalShadowDeclaration(light())?.qualityRadius).toBe(4));
   });
 
   it('carries area_range, area_attenuation and light_specular to the shader', async () => {

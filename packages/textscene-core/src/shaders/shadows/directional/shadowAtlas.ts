@@ -28,6 +28,19 @@ const atlas = createAtlas();
 const holders = new Set<THREE.LightShadow>();
 
 /**
+ * The atlas's side in texels.
+ * @perFrame
+ */
+export function directionalShadowAtlasSide(): number {
+  return atlas.width;
+}
+
+/** A new side frees the atlas, which three builds again at its next draw. */
+export function sizeDirectionalShadowAtlas(side: number): void {
+  atlas.setSize(side, side);
+}
+
+/**
  * The depth texture every lit program samples.
  * @perFrame
  */

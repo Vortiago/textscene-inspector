@@ -180,17 +180,20 @@ the range plus half the rectangle's diagonal (4.7.2 `scene_forward_clustered.gls
   The volumetric fog reads the same slot without the inset, as Godot's fog does (4.7.2
   `volumetric_fog_process.glsl:502-511`). `godotOmniSlot` in `../../../r3f/positionalShadow/paraboloidUv.ts` decodes the slot for
   both, with the inset as its argument.
-- The blocker search of a light with a `light_size` and a `shadow_blur`: eight taps of the Soft Low
-  penumbra kernel find the blockers, and eight more spread the penumbra by their average depth
-  (`:491-570`, `:789-837`, `renderer_scene_render_rd.cpp:1158`). It reads four texels of the
+- The blocker search of a light with a `light_size` and a `shadow_blur`: the taps of the penumbra
+  kernel of the project's `positional_shadow/soft_shadow_filter_quality`, eight at Soft Low, find
+  the blockers, and eight more spread the penumbra by their average depth
+  (`:491-570`, `:789-837`, `renderer_scene_render_rd.cpp:1147-1176`). It reads four texels of the
   colour and filters them as Godot's linear sampler filters the depth. A spot light's taps stay
   inside its slot.
-- The soft shadow's one number: `shadowRadius` holds the PCF kernel's radius, or minus the
-  penumbra's spread for a light that searches for blockers (`softShadowRadius.ts`). Godot's
+- The soft shadow's scale: `shadow_blur` times the radius of the project's positional quality, or
+  `shadow_blur` alone for a light that searches for blockers. The light's declaration holds the
+  radius, and the light's row writes the scale (`../../spatial/positionalLights.ts`). Godot's
   lookups read the penumbra's size only times its scale. A spot light's lookup turns that spread
   into units of the atlas through its range and its cone (`light_storage.cpp:1015-1019`).
-- Godot's Soft Low kernel: four taps of `get_vogel_disk` (`renderer_scene_render_rd.cpp:45-55`,
-  `:1157-1160`), as `godot/rendering/lights/softShadowKernel.ts` computes them.
+- The PCF kernel of the project's positional quality: the taps of `get_vogel_disk`, none at Hard,
+  four at the default Soft Low and 32 at Soft Ultra (`renderer_scene_render_rd.cpp:45-55`,
+  `:1147-1181`), as `godot/rendering/lights/softShadowKernel.ts` computes them.
 - The kernel's turn: `quick_hash` of the fragment's position (`:278-281`, `:343-350`). Vulkan counts
   `gl_FragCoord` rows from the top and WebGL from the bottom, so the lookups count from the top of
   the framebuffer the render draws into (`../../../r3f/shadowFilter/framebufferRows.ts`). The same pixel then

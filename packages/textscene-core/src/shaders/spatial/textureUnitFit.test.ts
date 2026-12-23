@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
-import type { EverySpecialisedField, SpecialisedRender } from './packedSpecialisation.js';
+import {
+  GODOT_SHADER_QUALITY,
+  type EverySpecialisedField,
+  type SpecialisedRender,
+} from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
 import { dropNextFeatures, dropsToRestore, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
 import {
@@ -30,7 +34,12 @@ const MANY_MAPS = [
 
 /** A render of every feature and every field, `draw` in each field no shown feature fixes. */
 function renderOfDraw(draw: number): EverySpecialisedField {
-  const quality = { decalsUseMipmaps: false, usesLightmapBicubicFilter: false, projectorsUseMipmaps: false };
+  const quality = {
+    ...GODOT_SHADER_QUALITY,
+    decalsUseMipmaps: false,
+    usesLightmapBicubicFilter: false,
+    projectorsUseMipmaps: false,
+  };
   return {
     ...EVERY_FEATURE,
     fog: { mode: draw, color: new THREE.Color(draw, 0, 0) } as unknown as SpecialisedRender['fog'],

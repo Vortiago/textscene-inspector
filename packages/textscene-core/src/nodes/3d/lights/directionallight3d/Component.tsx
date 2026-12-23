@@ -38,14 +38,17 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   const physical = usePhysicalLightUnits();
   const color = useMemo(() => lightColor(properties, physical), [properties, physical]);
   const lighting = useMemo(() => directionalLighting(properties, physical), [properties, physical]);
-  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const { settings, shadows: shadowSettings } = useProjectSettings();
+  const renderingMethod = projectRenderingMethod(settings);
+  const qualityRadius = shadowSettings.directionalQuality.radius;
   const shadow = useMemo(
     () =>
       directionalShadowDeclaration(
         shadows ? properties : { ...properties, shadow_enabled: false },
-        renderingMethod
+        renderingMethod,
+        qualityRadius
       ),
-    [properties, renderingMethod, shadows]
+    [properties, renderingMethod, qualityRadius, shadows]
   );
   const fogEnergy = lightFogEnergy(properties);
   const specularAmount = directionalLightSpecularAmount(properties);

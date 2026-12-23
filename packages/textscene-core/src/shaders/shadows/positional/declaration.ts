@@ -6,8 +6,8 @@ export interface PositionalShadowDeclaration {
   /** Light pairing and caster selection use separate masks (renderer_scene_cull.cpp:181, :2415). */
   cullMask?: number;
   casterMask?: number;
-  /** The PCF kernel's radius, or minus the penumbra's spread (`softShadowRadius.ts`). */
-  softShadowRadius: number;
+  /** The radius of `positional_shadow/soft_shadow_filter_quality`. */
+  qualityRadius: number;
   /** `shadow_bias`, `shadow_blur` and `shadow_transmittance_bias` of an omni or spot light, for its row. */
   bias?: number;
   blur?: number;
@@ -18,7 +18,7 @@ export interface PositionalShadowDeclaration {
 
 const declaration = userDataDeclaration<PositionalShadowDeclaration>(
   'positionalShadow',
-  ({ normalBias, softShadowRadius }) => typeof normalBias === 'number' && typeof softShadowRadius === 'number'
+  ({ normalBias, qualityRadius }) => typeof normalBias === 'number' && typeof qualityRadius === 'number'
 );
 
 /** The `userData` entry that declares a light's shadow, to merge into the light's `userData`. */

@@ -27,6 +27,7 @@ import { useRootViewportDescription } from './viewportRender/useRootViewportDesc
 import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
 import { projectTighterShadowCasterCulling } from '../parser/projectSettingsParser.js';
 import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
+import { sizeDirectionalShadowAtlas } from '../shaders/shadows/directional/shadowAtlas.js';
 import { drawsDirectionalSoftShadows, setSunSoftShadowAngles } from './directionalShadow/sunSoftShadow.js';
 import {
   beginSunRender,
@@ -66,6 +67,12 @@ function prepareSceneLights(
   publishScenePositionalLights(scene, shadedLights);
 }
 
+/** The page's one directional atlas at `directional_shadow/size`, which three shrinks to the GPU's limit. */
+function useDirectionalShadowAtlasSize(): void {
+  const { directionalSize } = useProjectSettings().shadows;
+  useLayoutEffect(() => sizeDirectionalShadowAtlas(directionalSize), [directionalSize]);
+}
+
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null runs nothing. */
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
   const getState = useThree((state) => state.get);
@@ -102,6 +109,7 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
 
 /** Mounted once per 3D canvas, for the canvas's own scene. */
 export function SceneShadowFitter() {
+  useDirectionalShadowAtlasSize();
   useSceneShadowFit(
     useThree((state) => state.scene),
     useRootViewportDescription().positionalShadowAtlas

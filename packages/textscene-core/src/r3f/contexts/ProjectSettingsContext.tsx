@@ -11,9 +11,11 @@ import {
   projectThemeScale,
   projectViewportSize,
   projectDefaultFontHinting,
+  projectShadowSettings,
   DEFAULT_THEME_SCALE,
   type ProjectSettings,
   type ProjectViewportSize,
+  type ShadowProjectSettings,
 } from '../../parser/projectSettingsParser.js';
 import type { FontHinting } from '../../godot/text/textServerEnums.js';
 import {
@@ -34,6 +36,7 @@ export interface ProjectSettingsValue {
   viewportSize: ProjectViewportSize;
   /** `gui/theme/default_font_hinting`, which the default font takes once (`theme_db.cpp:56`). */
   defaultFontHinting: FontHinting;
+  shadows: ShadowProjectSettings;
   /** False while the read of `res://project.godot` is in flight for a new scene: every value is still Godot's default. */
   isSettled: boolean;
 }
@@ -46,6 +49,7 @@ const DEFAULT_VALUE: ProjectSettingsValue = {
     height: PROJECT_DEFAULT_VIEWPORT_HEIGHT,
   },
   defaultFontHinting: projectDefaultFontHinting(null),
+  shadows: projectShadowSettings(null),
   isSettled: true,
 };
 
@@ -108,6 +112,7 @@ export function ProjectSettingsProvider({ children }: ProjectSettingsProviderPro
       themeScale: projectThemeScale(settings),
       viewportSize: projectViewportSize(settings),
       defaultFontHinting: projectDefaultFontHinting(settings),
+      shadows: projectShadowSettings(settings),
       isSettled,
     }),
     [settings, isSettled]

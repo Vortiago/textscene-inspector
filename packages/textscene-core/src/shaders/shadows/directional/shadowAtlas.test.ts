@@ -106,6 +106,48 @@ describe('releaseDirectionalShadowAtlas', () => {
   });
 });
 
+describe('directionalShadowAtlasSide', () => {
+  it("is Godot's default before a project sizes the atlas", () => {
+    expect(atlasModule.directionalShadowAtlasSide()).toBe(DIRECTIONAL_SHADOW_SIZE_DEFAULT);
+  });
+
+  it('follows three when it shrinks the atlas to the GPU limit (r187 `WebGLShadowMap.js:281-285`)', () => {
+    atlasModule.holdDirectionalShadowAtlas(aShadow()).setSize(2048, 2048);
+    expect(atlasModule.directionalShadowAtlasSide()).toBe(2048);
+  });
+
+  it('keeps its side once the last holder lets go (edge case)', () => {
+    const shadow = aShadow();
+    atlasModule.holdDirectionalShadowAtlas(shadow);
+    atlasModule.sizeDirectionalShadowAtlas(1024);
+    atlasModule.releaseDirectionalShadowAtlas(shadow);
+    expect(atlasModule.directionalShadowAtlasSide()).toBe(1024);
+  });
+});
+
+describe('sizeDirectionalShadowAtlas', () => {
+  it("gives the atlas and its colour, which the lit programs read, the project's side", () => {
+    atlasModule.sizeDirectionalShadowAtlas(1024);
+
+    expect(atlasModule.directionalShadowAtlasSide()).toBe(1024);
+    expect(atlasModule.directionalShadowAtlasColour().image).toMatchObject({ width: 1024, height: 1024 });
+  });
+
+  it('frees the atlas for a new side, so three builds it again at that side', () => {
+    const freed = freesOf(atlasModule.holdDirectionalShadowAtlas(aShadow()));
+    atlasModule.sizeDirectionalShadowAtlas(2048);
+
+    expect(freed()).toBe(1);
+  });
+
+  it('keeps the atlas for the side it already has (edge case)', () => {
+    const freed = freesOf(atlasModule.holdDirectionalShadowAtlas(aShadow()));
+    atlasModule.sizeDirectionalShadowAtlas(DIRECTIONAL_SHADOW_SIZE_DEFAULT);
+
+    expect(freed()).toBe(0);
+  });
+});
+
 describe('formatDirectionalShadowColour', () => {
   it('holds the depth as a float in red for the float read', () => {
     atlasModule.formatDirectionalShadowColour('float');

@@ -7,17 +7,14 @@ import {
   DIRECTIONAL_SHADOW_SIZE_DEFAULT,
   MAX_DIRECTIONAL_LIGHTS,
 } from '../../godot/rendering/lights/directionalShadow.js';
-import {
-  SOFT_LOW_PENUMBRA_SAMPLES,
-  SOFT_LOW_SHADOW_SAMPLES,
-} from '../../godot/rendering/lights/softShadowKernel.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import {
   bindShadowAtlasColour,
   shadowAtlasNode,
-  softShadowKernelOf,
+  shadowKernelsOf,
   type StoredDepthRead,
 } from './shadowAtlasDepth.js';
+import { GODOT_SHADER_QUALITY } from './packedSpecialisation.js';
 
 /** A sun's shadow in the directional shadow atlas, as its row reads it (`light_storage.cpp:694-756`). */
 export interface DirectionalShadow {
@@ -260,13 +257,15 @@ export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialScene>[] = [
   ...[0, 1, 2, 3].map(uvScaleMember),
 ];
 
-const DIRECTIONAL_SHADOW_PIXEL_SIZE = new THREE.Vector2(1, 1).divideScalar(DIRECTIONAL_SHADOW_SIZE_DEFAULT);
+/**
+ * The atlas's side in texels, from its colour, which three resizes with the target at once.
+ * @perFrame
+ */
+export function directionalAtlasSideOf(atlas: DirectionalShadowAtlasTextures | undefined): number {
+  return (atlas?.colour.image as { width?: number } | undefined)?.width ?? DIRECTIONAL_SHADOW_SIZE_DEFAULT;
+}
 
-/** `vec4 directional_soft_shadow_kernel[32]` (`render_scene_data_rd.cpp:124`). */
-const DIRECTIONAL_SOFT_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_SHADOW_SAMPLES);
-
-/** `vec4 directional_penumbra_shadow_kernel[32]` (`render_scene_data_rd.cpp:123`). */
-const DIRECTIONAL_PENUMBRA_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
+const pixelSize = new THREE.Vector2();
 
 /** The members of the scene data the directional shadows read. */
 export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
@@ -274,19 +273,22 @@ export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[]
     uniform: `${SCENE_DATA}.directional_shadow_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1386-1390',
     /** @perFrame */
-    value: () => DIRECTIONAL_SHADOW_PIXEL_SIZE,
+    value: ({ directionalShadowAtlas }) => {
+      const side = directionalAtlasSideOf(directionalShadowAtlas);
+      return pixelSize.set(1 / side, 1 / side);
+    },
   },
   {
     uniform: `${SCENE_DATA}.directional_soft_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:124',
     /** @perFrame */
-    value: () => DIRECTIONAL_SOFT_SHADOW_KERNEL,
+    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.directionalShadows).soft,
   },
   {
     uniform: `${SCENE_DATA}.directional_penumbra_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:123',
     /** @perFrame */
-    value: () => DIRECTIONAL_PENUMBRA_SHADOW_KERNEL,
+    value: ({ quality = GODOT_SHADER_QUALITY }) => shadowKernelsOf(quality.directionalShadows).penumbra,
   },
 ];
 

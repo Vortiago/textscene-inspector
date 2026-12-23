@@ -84,7 +84,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const { material, authored, isGenerated } = sourceOf(source);
   const translator = useShaderTranslator(loadSpatialSurface, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
-  const { settings } = useProjectSettings();
+  const { settings, shadows } = useProjectSettings();
   const physical = projectUsesPhysicalLightUnits(settings);
   const shader = useMemo(() => module?.surfaceShaderOf(source, physical) ?? null, [module, source, physical]);
   // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
@@ -99,9 +99,16 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const projectorFilter = godotTextureFilterState(projectLightProjectorFilter(settings));
   const projectorsUseMipmaps = projectorFilter.generateMipmaps;
   const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
+  const { directionalQuality: directionalShadows, positionalQuality: positionalShadows } = shadows;
   const quality = useMemo(
-    () => ({ decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter }),
-    [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter]
+    () => ({
+      decalsUseMipmaps,
+      projectorsUseMipmaps,
+      usesLightmapBicubicFilter,
+      directionalShadows,
+      positionalShadows,
+    }),
+    [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter, directionalShadows, positionalShadows]
   );
   const lightmap = useInstanceLightmap();
   const instanceUniforms = useInstanceUniformsOrNull();

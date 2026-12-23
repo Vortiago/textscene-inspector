@@ -5,6 +5,7 @@
  */
 import { withProject } from '../testing/ProjectFixture';
 import { PreviewSun } from './PreviewSun';
+import { waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
@@ -15,7 +16,6 @@ import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import { settleLoads } from '../testing/settleLoads';
-import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale';
 import { skyLightEnergy } from '../sky/skyLight';
 import { PREVIEW_SUN_ENERGY, previewSunRotation } from './godotPreviewLighting';
 import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
@@ -138,9 +138,7 @@ describe('preview sun shadow', () => {
 
   it('keeps the class default depth bias an authored sun gets', async () => {
     // The editor never sets `PARAM_SHADOW_BIAS` or `PARAM_SHADOW_BLUR` on its sun.
-    expect((await previewSunDeclaration())?.depthBias).toBe(
-      directionalShadowBias(0.1, SOFT_LOW_QUALITY_RADIUS)
-    );
+    expect((await previewSunDeclaration())?.depthBias).toBe(directionalShadowBias(0.1, 2));
   });
 });
 
@@ -186,6 +184,20 @@ describe('preview sun pose', () => {
     const godotY = new THREE.Vector3(0, 1, 0).applyEuler(previewSunRotation());
     expect(sunY.distanceTo(godotY)).toBeLessThan(1e-9);
   });
+});
+
+it("filters over the radius of the project's directional quality, Soft Ultra's 4", async () => {
+  const Project = withProject(
+    '[rendering]\nlights_and_shadows/directional_shadow/soft_shadow_filter_quality=5\n'
+  );
+  const renderer = await ReactThreeTestRenderer.create(
+    <Project>
+      <PreviewSun />
+    </Project>
+  );
+  const sun = () => renderer.scene.findByType('DirectionalLight').instance as THREE.DirectionalLight;
+  await waitFor(() => expect(readDirectionalShadowDeclaration(sun())?.filterRadius).toBe(4));
+  await renderer.unmount();
 });
 
 it('uses the physical default sun in a project with units enabled', async () => {

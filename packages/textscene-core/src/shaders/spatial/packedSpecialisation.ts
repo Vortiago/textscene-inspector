@@ -1,18 +1,15 @@
 import { FogMode } from '../../godot/rendering/environment/depthFog.js';
-import {
-  SOFT_LOW_PENUMBRA_SAMPLES,
-  SOFT_LOW_SHADOW_SAMPLES,
-} from '../../godot/rendering/lights/softShadowKernel.js';
+import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { PackedSpecialisationBit } from '../../godot/rendering/sceneSpecialisation.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import type { SpatialScene } from './spatialBindings.js';
 
-/** Soft Low taps for both shadow kinds (`render_forward_clustered.cpp:4980-4983`, `_inc.glsl:109-123`). */
-const SHADOW_QUALITY =
-  (SOFT_LOW_SHADOW_SAMPLES << 8) |
-  (SOFT_LOW_PENUMBRA_SAMPLES << 14) |
-  (SOFT_LOW_SHADOW_SAMPLES << 20) |
-  (SOFT_LOW_PENUMBRA_SAMPLES << 26);
+/** render_forward_clustered.cpp:4980-4983 */
+const shadowSampleBits = (positional: ShadowQuality, directional: ShadowQuality) =>
+  (positional.softShadowSamples << 8) |
+  (positional.penumbraShadowSamples << 14) |
+  (directional.softShadowSamples << 20) |
+  (directional.penumbraShadowSamples << 26);
 
 const PACKED_0 = 'pso_sc_packed_0';
 
@@ -33,17 +30,29 @@ export interface ShaderQuality {
   readonly usesLightmapBicubicFilter: boolean;
   /** A light projector filter with mipmaps (`render_forward_clustered.cpp:4975-4978`). */
   readonly projectorsUseMipmaps: boolean;
+  /** `directional_shadow/soft_shadow_filter_quality`. */
+  readonly directionalShadows: ShadowQuality;
+  /** `positional_shadow/soft_shadow_filter_quality`, which omni, spot and area lights take. */
+  readonly positionalShadows: ShadowQuality;
 }
 
-/** Godot's project defaults: linear mipmapped decals and projectors, bicubic lightmaps. */
-const GODOT_SHADER_QUALITY: ShaderQuality = {
+/** Godot's project defaults: linear mipmapped decals and projectors, bicubic lightmaps, Soft Low shadows. */
+export const GODOT_SHADER_QUALITY: ShaderQuality = {
   decalsUseMipmaps: true,
   projectorsUseMipmaps: true,
   usesLightmapBicubicFilter: true,
+  directionalShadows: DEFAULT_SHADOW_QUALITY,
+  positionalShadows: DEFAULT_SHADOW_QUALITY,
 };
 
-const qualityBits = ({ decalsUseMipmaps, usesLightmapBicubicFilter, projectorsUseMipmaps }: ShaderQuality) =>
-  SHADOW_QUALITY |
+const qualityBits = ({
+  decalsUseMipmaps,
+  usesLightmapBicubicFilter,
+  projectorsUseMipmaps,
+  directionalShadows,
+  positionalShadows,
+}: ShaderQuality) =>
+  shadowSampleBits(positionalShadows, directionalShadows) |
   (projectorsUseMipmaps ? PackedSpecialisationBit.PROJECTOR_USE_MIPMAPS : 0) |
   (decalsUseMipmaps ? PackedSpecialisationBit.DECAL_USE_MIPMAPS : 0) |
   (usesLightmapBicubicFilter ? PackedSpecialisationBit.USE_LIGHTMAP_BICUBIC_FILTER : 0);
@@ -56,14 +65,19 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 /** What the packed constants read from a render. */
 export interface SpecialisedRender extends Pick<
   SpatialScene,
-  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects' | 'volumetricFog' | 'holdsDecals' | 'heldLights'
+  | 'fog'
+  | 'directionalLights'
+  | 'sky'
+  | 'screenSpaceEffects'
+  | 'volumetricFog'
+  | 'holdsDecals'
+  | 'heldLights'
+  | 'quality'
 > {
   /** Required, unlike `holdsDecals`: left out, a surface that binds probes would silently reflect none. */
   readonly holdsReflectionProbes: boolean;
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
-  /** The project's shader quality, Godot's defaults when left out. */
-  readonly quality?: ShaderQuality;
   /** Only an opaque draw reads a lightmap (`render_forward_clustered.cpp:985`). */
   readonly usesLightmap?: boolean;
   /** The lights the drawn instance pairs with (`render_forward_clustered.cpp:426-427`). */

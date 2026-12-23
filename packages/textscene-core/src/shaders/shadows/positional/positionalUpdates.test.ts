@@ -23,7 +23,7 @@ afterEach(() => {
 
 function cast<T extends PositionalLight>(light: T, dual = false): T {
   light.castShadow = true;
-  light.userData = positionalShadowUserData({ normalBias: 1, softShadowRadius: 2, isDualParaboloid: dual });
+  light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2, isDualParaboloid: dual });
   return light;
 }
 
@@ -93,7 +93,7 @@ describe('positional shadow slots', () => {
     const cone = spot();
     cone.userData = positionalShadowUserData({
       normalBias: 1,
-      softShadowRadius: 1,
+      qualityRadius: 1,
       cullMask: 2,
       casterMask: 2,
     });
@@ -109,7 +109,7 @@ describe('positional shadow slots', () => {
     settle();
     cone.userData = positionalShadowUserData({
       normalBias: 1,
-      softShadowRadius: 1,
+      qualityRadius: 1,
       cullMask: 2,
       casterMask: 1,
     });
