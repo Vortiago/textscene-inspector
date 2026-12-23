@@ -44,7 +44,7 @@ interface LightReach {
   readonly spot_angle?: number;
 }
 
-/** Declares an omni or spot light's shadow on `light` at `quality`, with the reach and cone it covers. */
+/** Declares an omni or spot light's shadow on `light` at a quality's `radius`, with its reach and cone. */
 export function declarePositionalShadow(
   light: THREE.PointLight | THREE.SpotLight,
   properties: PositionalShadowProperties &

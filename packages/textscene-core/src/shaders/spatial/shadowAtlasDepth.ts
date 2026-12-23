@@ -14,7 +14,7 @@ const softShadowKernelOf = (count: number): THREE.Vector4[] =>
   vogelDisk(count).map(([x, y]) => new THREE.Vector4(x, y, 0, 0));
 
 /**
- * renderer_scene_render_rd.cpp:1180-1181
+ * renderer_scene_render_rd.cpp:1180-1181, :1227-1228
  * @canonical The soft shadow kernels of a directional or positional shadow
  */
 export const shadowKernelsOf = perObject((quality: ShadowQuality) => ({

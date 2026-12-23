@@ -26,8 +26,8 @@ through one sampler. It ports Godot 4.6.3's positional shadow atlas: the slot al
 - `<CanvasRendererScope>` (`../../../r3f/canvasRenderer/CanvasRendererScope.tsx`) wraps each canvas
   renderer's shadow pass (`../shadowPass.ts`). The pass draws the selected lights into their slots
   and leaves the other slots intact for the colour pass and the fog.
-- `<SceneShadowFitter>` writes each area light's shadow terms into uniform arrays, in three's order
-  of its rect area lights (`../../../r3f/areaLight/areaLightShadowUniforms.ts`).
+- Each area light's row holds its shadow terms, as an omni or spot light's row does
+  (`../../spatial/positionalLights.ts`).
 - Each lit program runs Godot's omni and spot lookups from Godot's template, and the area lookup
   from `../../template/areaLightTemplate.ts`.
 
@@ -181,7 +181,7 @@ The lit programs run Godot's lookups from Godot's template:
   both, with the inset as its argument.
 - The blocker search of a light with a `light_size` and a `shadow_blur`: the taps of the penumbra
   kernel of the project's `positional_shadow/soft_shadow_filter_quality`, eight at Soft Low, find
-  the blockers, and eight more spread the penumbra by their average depth
+  the blockers, and as many more spread the penumbra by their average depth
   (`:491-570`, `:789-837`, `renderer_scene_render_rd.cpp:1147-1176`). It reads four texels of the
   colour and filters them as Godot's linear sampler filters the depth. A spot light's taps stay
   inside its slot.

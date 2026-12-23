@@ -369,7 +369,7 @@ export function projectShadowSettings(settings: ProjectSettings | null): ShadowP
     DIRECTIONAL_SHADOW_SIZE_DEFAULT
   );
   return {
-    // light_storage.cpp:2556
+    // editor_node.cpp:490, light_storage.cpp:2556
     directionalSize: nextPowerOfTwo(size),
     directionalQuality: quality('directional'),
     positionalQuality: quality('positional'),

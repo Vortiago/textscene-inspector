@@ -27,7 +27,7 @@ two or four splits by `directional_shadow_mode`. It ports Godot 4.6.3's
   `useSceneShadowFit`. Its unmount hands every declared light its own shading and layers
   back.
 - Every light in the shadow list draws into its share of one atlas texture (`shadowAtlas.ts`), and
-  every lit program samples that texture through one sampler (`../../../r3f/directionalShadow/shadowAtlasChunk.ts`).
+  every lit program samples it as Godot's `directional_shadow_atlas` (`../../spatial/directionalLights.ts`).
 - A light without a declaration keeps its shadow camera and its map as three built them.
 
 ## Godot's light lists
@@ -74,7 +74,7 @@ material's program and uploads its uniforms again, since the lights' state versi
 5. Every visible shadowed directional light shares one atlas,
    `rendering/lights_and_shadows/directional_shadow/size` texels square, 4096 by default
    (`rendering_server.cpp:3704`). The size rounds up to a power of two, as the editor rounds it
-   (`light_storage.cpp:2556`). Only a light in Godot's
+   (`editor_node.cpp:490`, `light_storage.cpp:2556`). Only a light in Godot's
    shadow list takes a share (`renderer_scene_cull.cpp:3257-3282`). The atlas splits into a grid that doubles its
    columns, then its rows, until it holds every light (`light_storage.cpp:2577-2597`). So two
    lights take its halves by width at full height.
@@ -186,9 +186,10 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
 `scene_forward_clustered.glsl:2617`). Without the flag, the light keeps the PCF and no size term.
 `godot/rendering/lights/directionalSoftShadow.ts` holds these facts.
 
-- The light pass defines `GODOT_USE_DIRECTIONAL_SOFT_SHADOWS` on every lit material while a light
-  of any scene turns the flag on, drawn or not (`../../../r3f/shadowFilter/softShadowSearch.ts`). Only a
-  program with that define compiles the search. A light that no camera draws keeps its angle off.
+- The light pass gives every split sun its angle while a sun drawn through the camera turns the flag
+  on (`../../../r3f/directionalShadow/sunSoftShadow.ts`). A draw under a sun with an angle keys Godot's
+  soft shadow specialisation (`../../../r3f/spatialShader/spatialSurface.ts`), and only a program with
+  it compiles the search. A light that no camera draws keeps its angle off.
 - Each split searches its own box (`sample_directional_soft_shadow`,
   `scene_forward_lights_inc.glsl:381-424`). The search radius grows with the receiver's distance
   from the box's light side, Godot's `range_begin` (`renderer_scene_cull.cpp:2327`, `:2349`).
@@ -252,25 +253,24 @@ square `WebGLRenderTarget` holds every share (`shadowAtlas.ts`). The light pass 
 project's size once `project.godot` loads (`../../../r3f/SceneShadowFitter.tsx`), so a frame before
 that draws at 4096. A new size frees the atlas, and three builds it again at its next draw. The
 atlas is one for the page, so two previews of two projects on one page share the last size set.
-The light lists, the frame extents and the pixel size read the atlas's own width:
+The light lists, the frame extents and the pixel size read the atlas's own width.
+
+Each sun's shadow draws into the atlas through three's shadow pass:
 
 - Each `DirectionalSplitShadow` holds the atlas as its `map` from construction. three builds a map
   only for a shadow that has none (r187 `WebGLShadowMap.js:203`), so every shadow keeps it.
 - `mapSize` is one split's rectangle, and the frame extents are the atlas over that rectangle. So
-  every shadow asks three for the atlas's own size, and three never resizes it
-  (r187 `WebGLShadowMap.js:281-285`). Each slot's viewport and matrix place the split at its texels in
-  the atlas.
+  every shadow asks three for the atlas's own size. three resizes the atlas only to fit the GPU's
+  texture limit (r187 `WebGLShadowMap.js:180-198`, `:281-285`), and the lists then follow its width.
+  Each slot's viewport and matrix place the split at its texels in the atlas.
 - three binds and clears a shadow's whole map before it draws the shadow (`:340-341`). The shadow
   pass lets only the first of these clears through in a pass (`../oneAtlasClear.ts`), so the atlas is
   cleared whole once and each later sun keeps the shares drawn before it. Godot also clears the
   whole atlas once per frame (`render_forward_clustered.cpp:1542`). That one clear turns the
   scissor off. Each sun's draws keep the scissor on its share, because a viewport does not clip a
   wide point or line.
-- `../../../r3f/directionalShadow/shadowAtlasChunk.ts` replaces three's array of sun shadow samplers with one sampler,
-  `directionalShadowAtlas`, in `shadowmap_pars_fragment`, `lights_fragment_begin` and
-  `shadowmask_pars_fragment`. It gives every lit `ShaderLib` entry and `UniformsLib.lights` that
-  uniform. three no longer finds a `sunShadowMap` uniform in the program, so it binds no unit for
-  it (r187 `WebGLRenderer.js:2668-2672`).
+- Each lit program reads the atlas as Godot's one `directional_shadow_atlas`, so a program binds one
+  unit for every sun (`../../spatial/directionalLights.ts`).
 - `cloneUniforms` clones a texture for each material (r187 `UniformsUtils.js:28-39`). The atlas's
   depth texture answers a clone with itself, so every material samples the one atlas.
 - A `ShaderMaterial` with `lights: true` that does not merge `UniformsLib.lights` lacks the
@@ -349,42 +349,12 @@ about 64 MiB. Godot's atlas takes 32 MiB, since it stores 16-bit depth and nothi
 (`rendering_server.cpp:3708`). A change in how many lights share the atlas
 moves each light's share and keeps the atlas.
 
-### Fragment uniforms
+### Uniforms
 
-WebGL 2 guarantees 224 fragment uniform vectors (`MAX_FRAGMENT_UNIFORM_VECTORS`), and ANGLE
-packs a WebGL program's uniforms by the rule of GLSL ES 1.00 Appendix A.7. Every sun shadow
-declares four slots, since the shader finds a light's slots at `shadowIndex * SUN_LIGHT_CASCADES`.
-Each slot takes three vec4 rows of its matrix and a vec4. With the sun's light, its shadow and its
-fade, a shadowed sun takes about 20 vectors, whatever its split count.
-
-three declares each slot's matrix as a `mat4`, which takes four vectors. The fourth row of every
-slot matrix is (0, 0, 0, 1): it is a bias times an orthographic projection times a view. So the
-patch declares three vec4 rows per slot in its place, and `../../../r3f/directionalShadow/sunShadowUniforms.ts` writes them from the
-slot matrices after each shadow pass. That saves four vectors per sun.
-
-The shadow list holds at most eight lights, so a program samples at most eight sun shadows.
-`node scripts/uniform-vectors/measure.mjs` measures each case in the visual harness's Chromium. It
-uploads the scene, links each lit program's fragment shader again with a vertex shader that only
-declares its outputs, and packs its active non-sampler uniforms by A.7, as ANGLE's
-`VariablePacker` does. It prints the highest of the lit programs each scene compiles:
-
-| Shadowed suns           | `MeshStandardMaterial` | `MeshPhysicalMaterial` with five maps, clearcoat, a sky and fog |
-| ----------------------- | ---------------------- | --------------------------------------------------------------- |
-| 1                       | 33                     | 60                                                              |
-| 8                       | 173                    | 200                                                             |
-| 9 (8 sun shadows drawn) | 173                    | 200                                                             |
-| 1, soft                 | 35                     | 62                                                              |
-| 8, soft                 | 189                    | 216                                                             |
-
-A scene without a light draws the preview sun, so it counts as one sun. The ninth sun leaves the
-shadow list. Every case fits the 224 vectors WebGL 2 guarantees. The harness's SwiftShader
-reports 4096.
-
-A sun with one or two splits costs the same as one with four. A program compiled with the soft
-shadow's define adds two vec4 per sun shadow: the direction towards the light with the angle, and
-the four slots' range starts. The slot rows give the box sizes. The rows marked soft have the
-define. A slot count that varied by scene would need a define three's program key does not hold
-(r187 `WebGLPrograms.js:487-494`), so a material would reuse a program compiled for another count.
+Each sun takes a row of Godot's light block, `directional_lights`, and under gl_compatibility a row
+of `directional_shadows` too. Each block holds `MAX_DIRECTIONAL_LIGHTS` rows whatever the scene draws
+(`../../spatial/directionalLights.ts`, `../../spatial/compatibility/directionalShadowRows.ts`). A sun
+adds no uniform of its own, so a program's uniforms do not grow with the count of suns or splits.
 
 ## Where it differs from Godot
 
