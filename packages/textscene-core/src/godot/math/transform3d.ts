@@ -11,6 +11,7 @@ import {
   basisGetScale,
   basisInvert,
   basisMultiply,
+  basisOrthonormalized,
   type BasisComponents,
 } from './basis.js';
 import { normalizedQuaternion, quaternionSlerp, type Quaternion } from './quaternion.js';
@@ -155,6 +156,15 @@ export function affineInverseTransform3D(transform: Transform3D): Transform3D {
   const inverse = basisInvert(basisOfTransform3D(transform));
   const { x, y, z } = transform.origin;
   return transform3DOf(inverse, basisXform(inverse, { x: -x, y: -y, z: -z }));
+}
+
+/**
+ * `transform_3d.cpp:156-160`
+ * @canonical A transform made orthonormal, the origin kept
+ * @perFrame
+ */
+export function orthonormalizedTransform3D(transform: Transform3D): Transform3D {
+  return transform3DOf(basisOrthonormalized(basisOfTransform3D(transform)), transform.origin);
 }
 
 /** @canonical A global Transform3D in a parent's local space */

@@ -59,7 +59,7 @@ function gizmo(shape: Shape3DResource): ReactElement {
   return (
     <ResourceLoaderProvider loader={loader}>
       <probe.Probe />
-      <CollisionGizmo shape={shape} color={new THREE.Color(0x00ff88)} />
+      <CollisionGizmo shape={shape} color={new THREE.Color(0x00ff88)} opacity={1} />
     </ResourceLoaderProvider>
   );
 }

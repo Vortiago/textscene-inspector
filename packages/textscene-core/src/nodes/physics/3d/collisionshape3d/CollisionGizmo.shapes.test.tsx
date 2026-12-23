@@ -22,7 +22,7 @@ async function drawn(shape: Shape3DResource) {
   const gizmo = (
     <ResourceLoaderProvider loader={loader}>
       <probe.Probe />
-      <CollisionGizmo shape={shape} color={new THREE.Color(0x00ff88)} />
+      <CollisionGizmo shape={shape} color={new THREE.Color(0x00ff88)} opacity={1} />
     </ResourceLoaderProvider>
   );
   const renderer = await ReactThreeTestRenderer.create(gizmo);

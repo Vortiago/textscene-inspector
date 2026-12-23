@@ -3,15 +3,19 @@
  * joins the Skeleton3D pass, which runs the pose edit its reader makes.
  */
 
-import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
+import { nodeComponentRegistry, type NodeComponentRegistration } from '../../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../../base/node3d/Component';
 import type { PoseModifierReader } from '../../skeleton3d/poseModifier';
 
-export function registerSkeletonModifier(typeName: string, poseModifier: PoseModifierReader): void {
+export function registerSkeletonModifier(
+  typeName: string,
+  poseModifier: PoseModifierReader,
+  renderIntent: NodeComponentRegistration['renderIntent'] = 'transform-only'
+): void {
   nodeComponentRegistry.register({
     typeName,
     Component: Node3D,
-    renderIntent: 'transform-only',
+    renderIntent,
     scenePass: true,
     poseModifier,
   });

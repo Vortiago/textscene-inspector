@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseTransform3D } from '../../utils/transform';
 import {
   affineInverseTransform3D,
   decomposeTransform3D,
@@ -7,6 +8,7 @@ import {
   sameTransform3D,
   interpolateTransform3D,
   multiplyTransform3D,
+  orthonormalizedTransform3D,
   transform3DFromQuaternionScale,
   transform3DFromTransform2D,
   type Transform3D,
@@ -232,5 +234,33 @@ describe('rotatedLocal', () => {
   });
   it('keeps the transform when the axis is zero', () => {
     expect(rotatedLocal(source, { x: 0, y: 0, z: 0 }, Math.PI)).toEqual(source);
+  });
+});
+
+describe('orthonormalizedTransform3D', () => {
+  /** The twelve values of `transform` in the order a scene file writes them. */
+  const flat = (transform: Transform3D) =>
+    [transform.basis_x, transform.basis_y, transform.basis_z, transform.origin].flatMap(({ x, y, z }) => [
+      x,
+      y,
+      z,
+    ]);
+  // Godot 4.6.3 prints the second literal for the first `.orthonormalized()`.
+  const sheared = parseTransform3D('Transform3D(1, 0, 0, 1, 1, 0, 0, 0, 2, 3, 4, 5)');
+  const GODOT = [0.70710677, -0.70710677, 0, 0.70710677, 0.70710677, 0, 0, 0, 1, 3, 4, 5];
+
+  it('takes the shear and the scale out of the basis as Godot does', () => {
+    expect(flat(orthonormalizedTransform3D(sheared))).toEqual(GODOT.map((value) => expect.closeTo(value, 6)));
+  });
+
+  it('zeroes a basis column that lies along an earlier one, as Godot does', () => {
+    const parallel = parseTransform3D('Transform3D(1, 2, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5)');
+    expect(flat(orthonormalizedTransform3D(parallel))).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5]);
+  });
+
+  it('keeps a zero basis zero (edge case)', () => {
+    const zero = { x: 0, y: 0, z: 0 };
+    const collapsed = { basis_x: zero, basis_y: zero, basis_z: zero, origin: zero };
+    expect(sameTransform3D(orthonormalizedTransform3D(collapsed), collapsed)).toBe(true);
   });
 });

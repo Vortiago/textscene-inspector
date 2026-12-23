@@ -347,7 +347,7 @@ export function writeAttachmentPoses(
       (connection) => {
         for (const path of notificationsOf(connection)) pending.add(path);
       },
-      modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target),
+      modifiers.hasPoseWriter ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target),
       writeOther
     );
     rig.drawn = drawn;
@@ -541,7 +541,7 @@ export function writeAttachmentPoses(
             'playing',
             readOther,
             undefined,
-            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
+            modifiers.hasPoseWriter ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
             writeOther
           );
         }
@@ -577,7 +577,7 @@ export function writeAttachmentPoses(
       if (driven.has(rig.link.path) || frame.carried.length) {
         for (const rider of effectsOf(rig).riders) affectedSeats.set(rider.path, seats.get(rider.path)!);
       }
-    } else if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
+    } else if (rig.modifiers!.hasPoseWriter) sampledModifiers.set(rig.link.path, rig.modifiers!);
   }
   function spatialFrame(path: string, tracks: ReadonlySet<string>) {
     const rig = rigs.get(path);

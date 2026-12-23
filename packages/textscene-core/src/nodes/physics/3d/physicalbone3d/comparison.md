@@ -10,7 +10,13 @@ renders_as: a transform group with a joint gizmo
 
 # PhysicalBone3D
 
-A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. It resolves bone names and parents from the scene’s Skeleton3D or from the skeleton imported with a GLB. The previewer draws the joint at the stored body transform with the joint offset applied.
+A physical bone connects a skeleton bone to its nearest ancestor with a physical body in the same simulator. It resolves bone names and parents from the scene's Skeleton3D or from the skeleton imported with a GLB. The previewer seats each body as Godot does on load. The seat is the skeleton's global transform times the bone's global pose times `body_offset`, with the scale and shear taken out. The joint draws at that seat with the joint offset applied.
+
+Each body seats as it enters the tree. A body directly under a Skeleton3D seats through the skeleton's own simulator, which `animate_physical_bones` turns on and off. A body whose parent is neither a simulator of a skeleton nor a Skeleton3D keeps its stored transform. A node that reads the body, such as a RemoteTransform3D beneath it, reads the seat of the file pose.
+
+An active simulator binds the first body of each bone and puts it back on its seat on each pass. That body seats on the pose at the simulator's place among the skeleton's modifiers. A modifier after the simulator does not move it, and a clip does. Any other body seats once, on the pose before any modifier.
+
+A RemoteTransform3D that targets a body pushes it after its seat. The push stays on a body that no simulator resets, and an active simulator puts a bound body back on its seat.
 
 ## Linting
 
@@ -53,5 +59,7 @@ The lenient parser reads `bone_name`, the body and joint offsets, and the joint 
 ## Known limitations
 
 - **Editor only** With Gizmos on, each bound joint draws in the joint colour, faint when unselected.
-- **Approximated** The previewer places the joint at the stored body transform, which can differ from the bone pose and body offset that Godot applies on load.
 - **Needs runtime** Only a running game simulates the ragdoll.
+- **Approximated** While a clip plays, a RemoteTransform3D under a body keeps the push of the file pose.
+- **Approximated** A RemoteTransform3D under a body keeps its push from where the body stood before an active simulator resets it.
+- **Approximated** A body does not follow a transform track that moves its skeleton or an ancestor.
