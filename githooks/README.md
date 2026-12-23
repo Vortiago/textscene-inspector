@@ -36,10 +36,10 @@ the tests and of the helpers they import, so a new one needs no entry. `TREE_SCA
 | An ADR, or a document of the root or of `docs/` | The scan of the ADR numbers, and of the scope cuts |
 | A document or a code file, each of which can name a file | `scripts/deadFileCites.test.mjs` |
 | A workflow file | Each test that reads a workflow |
-| Code of core, the dev kit or `scripts/` that is no test | `scripts/githooks/sourceSweeps.test.mjs` |
+| Code of core, the dev kit or `scripts/` | `scripts/githooks/sourceSweeps.test.mjs` |
 
 A change to a test file runs the code scans of the first two rows, and the decoupling,
-degree-conversion, notices and file name scans. The other rows leave test files out.
+degree-conversion, notices, file name and sweep scans. The other rows leave test files out.
 
 A pushed TypeScript file type-checks its package and every package that depends on it. A change
 in `apps/textscene-web` checks only the web previewer. A change in `packages/textscene-core`

@@ -347,10 +347,10 @@ describe('a dropped file that the project names as its override file', () => {
     let answer = (_text: string) => {};
     const slow = project();
     vi.spyOn(slow, 'text').mockReturnValue(new Promise((resolve) => (answer = resolve)));
-    const next = new File([STUB_TSCN], 'next.tscn', { type: 'text/plain' });
+    const next = new File([STUB_TSCN.replace('StubRoot', 'NextRoot')], 'next.tscn', { type: 'text/plain' });
     const file = named();
     const addUploadedFile = await dropInApp([file, slow], [next]);
-    await waitForScene('StubRoot');
+    await waitForScene('NextRoot');
 
     await act(async () => answer(PROJECT));
     expect(addUploadedFile).toHaveBeenCalledWith('res://project.godot', slow);

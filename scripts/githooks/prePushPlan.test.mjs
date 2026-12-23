@@ -181,6 +181,7 @@ describe('planChecks', () => {
     ['packages/textscene-core/src/linter/index.ts', FIXTURE_LINT],
     ['packages/textscene-core/src/linter/testing/slices.ts', SOURCE_SWEEPS],
     ['packages/textscene-dev-kit/src/repoFiles.ts', SOURCE_SWEEPS],
+    ['packages/textscene-core/src/linter/settingsFamilySeam.test.ts', SOURCE_SWEEPS],
     ['scenes/fixtures/a.glb', 'packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
     ['scenes/fixtures/a.glb.import', 'scripts/import-sidecar-allowlist.test.mjs'],
     ['docs/adr/0001-x.md', ADR_NUMBERS],
@@ -194,12 +195,14 @@ describe('planChecks', () => {
 
   it('runs, for a change to a workflow, each test that reads one', () => {
     const READS_WORKFLOW =
-      /\bread\w*\((?:new URL|join|resolve)?\(?(?:REPO_ROOT, )?\s*'[^']*\.github\/workflows['/]/;
+      /\bread\w*\(\s*(?:(?:new URL|join|resolve)\(\s*)?(?:REPO_ROOT,\s*)?'[^']*\.github\/workflows['/]/;
     const tests = [...readImporters(REPO_ROOT, [`${REPO_ROOT}/scripts`])].filter(([path]) =>
       isTestSuite(path)
     );
     const readers = tests.flatMap(([path, text]) => (READS_WORKFLOW.test(text) ? [path] : []));
-    expect(readers).toContain(TEMPLATES_WORKFLOW);
+    expect(readers).toEqual(
+      expect.arrayContaining([TEMPLATES_WORKFLOW, 'scripts/pr-state/prState.test.mjs'])
+    );
     expect(testRunOf(planWithEveryScan(['.github/workflows/ci.yml']))).toEqual(
       expect.arrayContaining(readers)
     );

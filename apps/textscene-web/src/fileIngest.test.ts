@@ -73,6 +73,15 @@ describe('createFileIngest', () => {
     target.answerSettings();
     await dropped;
     expect(target.onResourceUpload).not.toHaveBeenCalled();
+    expect(target.reportUploadError).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('game.txt'));
+  });
+
+  it('reports no late file that the settings do not name', async () => {
+    const target = dropTarget();
+    const dropped = target.drop([readme()]);
+    target.screen.serial++;
+    target.answerSettings();
+    await dropped;
     expect(target.reportUploadError).not.toHaveBeenCalled();
   });
 

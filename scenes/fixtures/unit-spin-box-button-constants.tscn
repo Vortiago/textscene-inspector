@@ -2,8 +2,8 @@
 ; `buttons_vertical_separation`, which `_compute_sizes` reads (spin_box.cpp:382-411). Each SpinBox sets one, as an
 ; override or through the Theme of its parent. Flat boxes mark both buttons and both separators.
 ; Test of each: spinbox/nativeSolver.test.ts.
-; No other golden: spin-box-icons sets two of these constants, both on one SpinBox with a wide `updown` icon, so it does
-; not show the default of either.
+; No other golden: spin-box-icons sets neither separation, and sets the other two only together, on one SpinBox with an
+; `updown` icon.
 
 [gd_scene format=3]
 

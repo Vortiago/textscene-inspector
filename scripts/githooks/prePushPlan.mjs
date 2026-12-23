@@ -44,7 +44,7 @@ const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${
 const SCENE_CORPUS_INPUT = new RegExp(
   `^scenes/(?:.*\\.(?:tscn|tres)|.*/project\\.godot|fixtures/negative-fixtures\\.json)$|${CORE_SOURCE.source}`
 );
-/** The code whose helpers `sourceSweeps.test.mjs` reads. */
+/** The code whose helpers and tests `sourceSweeps.test.mjs` reads. */
 const SWEEP_HELPERS = /^(?:packages\/textscene-(?:core|dev-kit)\/src|scripts)\/.*\.(?:tsx?|mjs)$/;
 const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
 /** Every document and code file: each can cite a file, and each can be the file that another cites. */
@@ -113,7 +113,7 @@ export const TREE_SCANS = [
       'scripts/visual/shards/goldenShards.test.mjs',
     ],
   },
-  { reads: SWEEP_HELPERS, tests: ['scripts/githooks/sourceSweeps.test.mjs'] },
+  { reads: SWEEP_HELPERS, readsTests: true, tests: ['scripts/githooks/sourceSweeps.test.mjs'] },
 ];
 
 /** The tree scans of `scans` that read any of `paths`. */
