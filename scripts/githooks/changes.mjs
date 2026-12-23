@@ -18,13 +18,16 @@ import { planChecks, STATIC_GATE } from './prePushPlan.mjs';
  */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-/** The trimmed stdout of `git <args>`. A failed command throws, and its stderr stays hidden. */
+/** A path prints as it is, not in quotes with octal bytes. */
+const PLAIN_PATHS = ['-c', 'core.quotePath=false'];
+
+/** The stdout of `git <args>`, its end trimmed. A failed command throws, and its stderr stays hidden. */
 export function git(...args) {
-  return execFileSync('git', args, {
+  return execFileSync('git', [...PLAIN_PATHS, ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
     maxBuffer: MAX_OUTPUT_BYTES,
-  }).trim();
+  }).trimEnd();
 }
 
 /**
@@ -34,12 +37,30 @@ export function git(...args) {
  */
 export function readAt(revision, path, run = git) {
   try {
-    return run('show', `${revision}:${path}`);
+    return run('cat-file', 'blob', `${revision}:${path}`);
   } catch {
     // A file the change adds or renames has no text there.
     return undefined;
   }
 }
+
+/** Whether a git command that answers with its exit status alone says yes. */
+function succeeds(run, ...args) {
+  try {
+    run(...args);
+    return true;
+  } catch {
+    // Git ends with 1 for a plain no, and with 128 for a commit that this clone does not hold.
+    return false;
+  }
+}
+
+/** @canonical Whether this clone holds a commit */
+export const holdsCommit = (commit, run = git) => succeeds(run, 'cat-file', '-e', `${commit}^{commit}`);
+
+/** @canonical Whether `rev` is `ancestor` or builds on it */
+export const isAncestor = (ancestor, rev, run = git) =>
+  succeeds(run, 'merge-base', '--is-ancestor', ancestor, rev);
 
 /**
  * Whether `rev` is checked out in a tree with no edit and no untracked file, so the disk holds it whole.

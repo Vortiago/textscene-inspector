@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Node } from 'three/webgpu';
+import type { Node, NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { nodesHandlerOf } from './nodeObject.js';
@@ -22,7 +22,7 @@ interface DrawnMaterial {
 /** The handler's steps before a node draw (r187 `WebGLNodesHandler.js:315-337, 594-603`). */
 interface ReplayHandler {
   readonly programCache: WeakMap<THREE.Material, Map<unknown, { readonly updateNodes: ReadonlySet<Node> }>>;
-  readonly nodeFrame: { material: THREE.Material | null; object: THREE.Object3D | null };
+  readonly nodeFrame: Pick<NodeFrame, 'object' | 'material' | 'camera' | 'scene'>;
   updateNodes(nodes: ReadonlySet<Node>): void;
 }
 
@@ -61,7 +61,7 @@ const NO_GROUPS: readonly UniformGroup[] = [];
  * Answers false, drawing nothing, for a pass three must draw: hidden, unbuilt, changed or with inputs.
  * @perFrame
  */
-export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boolean {
+export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, camera: THREE.Camera): boolean {
   const material = mesh.material as THREE.Material & { uniformsGroups?: readonly UniformGroup[] };
   // three draws no hidden mesh or material (r187 `WebGLRenderer.js:1969`), so a replay draws none either.
   if (!mesh.visible || !material.visible || !renderer.properties.has(material)) return false;
@@ -74,9 +74,7 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   if (drawn.__version !== material.version || !areReplayable(groups)) return false;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   if (!passProgramsOf(gl)(program.program)) return false;
-  handler!.nodeFrame.material = material;
-  handler!.nodeFrame.object = mesh;
-  handler!.updateNodes(nodes);
+  updatePassNodes(handler!, nodes, mesh, camera);
   // A node update may respecialise the material, and three then builds its program again.
   if (drawn.__version !== material.version) return false;
   const hooks = replayHooksOf(renderer);
@@ -99,6 +97,32 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   renderer.info.render.calls += 1;
   renderer.info.render.triangles += 1;
   return true;
+}
+
+/**
+ * three takes a mesh that it renders alone for the scene (r187 `WebGLRenderer.js:1655`).
+ * @perFrame
+ */
+function updatePassNodes(
+  handler: ReplayHandler,
+  nodes: ReadonlySet<Node>,
+  mesh: THREE.Mesh,
+  camera: THREE.Camera
+): void {
+  const { nodeFrame } = handler;
+  const { object, material, camera: outerCamera, scene } = nodeFrame;
+  nodeFrame.object = mesh;
+  nodeFrame.material = mesh.material as THREE.Material;
+  nodeFrame.camera = camera;
+  nodeFrame.scene = mesh as THREE.Object3D as THREE.Scene;
+  try {
+    handler.updateNodes(nodes);
+  } finally {
+    nodeFrame.object = object;
+    nodeFrame.material = material;
+    nodeFrame.camera = outerCamera;
+    nodeFrame.scene = scene;
+  }
 }
 
 /**

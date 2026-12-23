@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeSortKey } from '../../testing/sortKey.testkit';
 import {
   compareSurfaceKeys,
   depthLayer,
@@ -52,30 +53,14 @@ describe('repeatsPrevious (render_forward_clustered.cpp:866-868)', () => {
   });
 });
 
-describe('compareSurfaceKeys (sort_key1, render_forward_clustered.h:505-519)', () => {
-  // Each row's left key sorts first: the field it changes outranks every field below it.
-  it.each<[string, Partial<SurfaceKey>, Partial<SurfaceKey>]>([
-    ['geometry outranks the surface', { geometryId: 1, surfaceIndex: 9 }, { geometryId: 2, surfaceIndex: 0 }],
-    [
-      'the surface outranks the depth layer',
-      { surfaceIndex: 0, depthLayer: 15 },
-      { surfaceIndex: 1, depthLayer: 0 },
-    ],
-    ['the depth layer outranks the lightmap', { depthLayer: 0, usesLightmap: true }, { depthLayer: 1 }],
-    ['the lightmap outranks the projector', { usesProjector: true }, { usesLightmap: true }],
-    ['the projector outranks the soft shadow', { usesSoftShadow: true }, { usesProjector: true }],
-    ['the soft shadow outranks the LOD', { lodIndex: 7 }, { usesSoftShadow: true, lodIndex: 0 }],
-    ['the LOD comes last', { lodIndex: 1 }, { lodIndex: 2 }],
-  ])('%s', (_name, first, second) => {
-    const a = { ...KEY, ...first };
-    const b = { ...KEY, ...second };
-    expect(compareSurfaceKeys(a, b)).toBeLessThan(0);
-    expect(compareSurfaceKeys(b, a)).toBeGreaterThan(0);
-  });
-
-  it('answers zero for equal keys', () => {
-    expect(compareSurfaceKeys(KEY, { ...KEY })).toBe(0);
-  });
+describeSortKey<SurfaceKey>('compareSurfaceKeys', compareSurfaceKeys, {
+  geometryId: { godot: 'render_forward_clustered.h:516', first: 1, second: 2 },
+  surfaceIndex: { godot: 'render_forward_clustered.h:515', first: 0, second: 1 },
+  depthLayer: { godot: 'render_forward_clustered.h:514', first: 0, second: 1 },
+  usesLightmap: { godot: 'render_forward_clustered.h:509', first: false, second: true },
+  usesProjector: { godot: 'render_forward_clustered.h:507', first: false, second: true },
+  usesSoftShadow: { godot: 'render_forward_clustered.h:506', first: false, second: true },
+  lodIndex: { godot: 'render_forward_clustered.h:505', first: 0, second: 1 },
 });
 
 describe('depthLayer (render_forward_clustered.cpp:957)', () => {

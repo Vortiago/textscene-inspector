@@ -1,7 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { addedLines } from './gitDiff.mjs';
+import { addedLines, hunksOf } from './gitDiff.mjs';
 
 const at = (diff) => addedLines(diff).map(({ path, line }) => `${path}:${line}`);
+
+describe('hunksOf', () => {
+  it('gives the place of each hunk in the new file, with its body', () => {
+    const diff = [
+      '+++ b/src/a.ts',
+      '@@ -3 +3,2 @@',
+      '-old',
+      '+new',
+      '+newer',
+      '@@ -9,2 +10,0 @@',
+      '-a',
+      '-b',
+    ];
+    expect(hunksOf(diff.join('\n'))).toEqual([
+      { path: 'src/a.ts', start: 3, count: 2, body: ['-old', '+new', '+newer'] },
+      { path: 'src/a.ts', start: 10, count: 0, body: ['-a', '-b'] },
+    ]);
+  });
+
+  it('names a deleted and a new file by the side that has a path', () => {
+    const diff = ['--- a/gone.ts', '+++ /dev/null', '@@ -1 +0,0 @@', '-old', '--- /dev/null', '+++ b/new.ts'];
+    const paths = hunksOf([...diff, '@@ -0,0 +1 @@', '+new'].join('\n')).map(({ path }) => path);
+    expect(paths).toEqual(['gone.ts', 'new.ts']);
+  });
+
+  it('gives none for a file with no hunk, such as a renamed one (edge case)', () => {
+    expect(hunksOf('diff --git a/a.ts b/b.ts\nrename from a.ts\nrename to b.ts')).toEqual([]);
+  });
+
+  it('keeps the note of git on a file with no last newline out of its counts (error path)', () => {
+    const note = '\\ No newline at end of file';
+    const diff = [
+      '+++ b/a.ts',
+      '@@ -1 +1 @@',
+      '-one',
+      note,
+      '+two',
+      note,
+      '+++ b/b.ts',
+      '@@ -0,0 +1 @@',
+      '+b',
+    ];
+    expect(hunksOf(diff.join('\n')).map(({ path }) => path)).toEqual(['a.ts', 'b.ts']);
+    expect(at(diff.join('\n'))).toEqual(['a.ts:1', 'b.ts:1']);
+  });
+});
 
 describe('addedLines', () => {
   it('reads the new line number of each added line, hunk by hunk', () => {

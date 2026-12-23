@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { drawSurface, drawsOutsideList, visibleSurfaces } from './opaqueSurfaces';
+import { collectGarbage } from '../../utils/collectGarbage.testkit';
+import { scopeToDraw } from './drawScope';
+import { drawSurface, drawsOutsideList, OUTSIDE_LIST_SCOPE, visibleSurfaces } from './opaqueSurfaces';
 
 function camera(): THREE.PerspectiveCamera {
   const view = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
@@ -88,6 +90,17 @@ describe('visibleSurfaces', () => {
     expect(visibleSurfaces(scene(mesh), camera(), isAny)).toEqual([]);
   });
 
+  it('holds neither the scene, the camera nor the filter value of a walk that ended', async () => {
+    const walked = () => {
+      const drawn = { scene: scene(new THREE.Mesh(box())), camera: camera(), arg: {} };
+      expect(visibleSurfaces(drawn.scene, drawn.camera, isAny, drawn.arg)).toHaveLength(1);
+      return Object.entries(drawn).map(([name, held]) => ({ name, ref: new WeakRef<object>(held) }));
+    };
+    const drawn = walked();
+    await collectGarbage(drawn.map(({ ref }) => ref));
+    expect(drawn.filter(({ ref }) => ref.deref()).map(({ name }) => name)).toEqual([]);
+  });
+
   it('skips a hidden mesh (edge case)', () => {
     const mesh = new THREE.Mesh(box(), new THREE.MeshBasicMaterial());
     mesh.visible = false;
@@ -97,24 +110,48 @@ describe('visibleSurfaces', () => {
 });
 
 describe('drawsOutsideList', () => {
-  it("holds over the before-hook of a surface drawn outside three's list, and only there", () => {
+  /** What `note` sees in both hooks of a surface drawn outside three's list by `renderer`. */
+  function drawOutsideList(note: () => void, renderer: Partial<THREE.WebGLRenderer> = {}) {
     const material = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), material);
-    const during: boolean[] = [];
-    mesh.onBeforeRender = () => during.push(drawsOutsideList());
-    const renderer = { renderBufferDirect: () => {} } as unknown as THREE.WebGLRenderer;
-
+    mesh.onBeforeRender = note;
+    mesh.onAfterRender = note;
+    const drawing = { renderBufferDirect: () => {}, ...renderer } as unknown as THREE.WebGLRenderer;
     const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
-    drawSurface(renderer, scene(mesh), camera(), surface!, material);
+    drawSurface(drawing, scene(mesh), camera(), surface!, material);
+  }
 
-    expect([...during, drawsOutsideList()]).toEqual([true, false]);
+  it("holds over both hooks of a surface drawn outside three's list, and only there", () => {
+    const during: boolean[] = [];
+    drawOutsideList(() => during.push(drawsOutsideList()));
+    expect([...during, drawsOutsideList()]).toEqual([true, true, false]);
+  });
+
+  it('holds for no draw of a render inside a hook, and again after it', () => {
+    const during: boolean[] = [];
+    const note = () => void during.push(drawsOutsideList());
+    const renderer = { render: note } as unknown as THREE.WebGLRenderer;
+    scopeToDraw(renderer, OUTSIDE_LIST_SCOPE);
+    drawOutsideList(() => {
+      renderer.render(new THREE.Scene(), camera());
+      note();
+    });
+    expect(during).toEqual([false, true, false, true]);
+  });
+
+  it('ends with a draw that throws (error path)', () => {
+    const renderBufferDirect = () => {
+      throw new Error('a lost context');
+    };
+    expect(() => drawOutsideList(() => {}, { renderBufferDirect })).toThrow('a lost context');
+    expect(drawsOutsideList()).toBe(false);
   });
 
   it('does not hold before any surface is drawn', () => {
     expect(drawsOutsideList()).toBe(false);
   });
 
-  it('does not hold over the hook of the material the surface is drawn with', () => {
+  it('holds over the hook of the material the surface is drawn with', () => {
     const material = new THREE.MeshBasicMaterial();
     const drawn = new THREE.MeshBasicMaterial();
     const mesh = new THREE.Mesh(box(), material);
@@ -125,7 +162,7 @@ describe('drawsOutsideList', () => {
     const [surface] = visibleSurfaces(scene(mesh), camera(), isAny);
     drawSurface(renderer, scene(mesh), camera(), surface!, drawn);
 
-    expect(during).toEqual([false]);
+    expect(during).toEqual([true]);
   });
 
   it('stops holding when the before-hook of the surface throws', () => {

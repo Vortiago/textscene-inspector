@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { DirectionalLight } from '../directionalLights.js';
 import { specialiseSpatial } from '../spatialBindings.js';
 import { transpileSpatial, type TranspiledSpatial } from '../transpileSpatial.js';
+import { drawRange, restoreDrawnRange } from '../../pipeline/drawnRange.js';
+import { drawSurface, visibleSurfaces } from '../../pipeline/opaqueSurfaces.js';
 import { followWithAddedPasses } from './addedPassDraw.js';
+
+type DrawArgs = Parameters<THREE.WebGLRenderer['renderBufferDirect']>;
 
 const MUL = 'shader_type spatial;\nrender_mode blend_mul;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
 
@@ -60,15 +64,86 @@ describe('followWithAddedPasses', () => {
     expect(addedDrawsAfter(mesh, [recompiled.material])).toEqual([recompiled.addedPassMaterial]);
   });
 
-  it("keeps the mesh's own hook, which runs first", () => {
+  it('draws the added pass in the range of the colour draw, which the own hook of the mesh ends', () => {
     const spatial = mulUnderTwoSuns();
     const mesh = new THREE.Mesh();
-    const own = vi.fn();
-    mesh.onAfterRender = own;
+    mesh.onAfterRender = restoreDrawnRange;
     followWithAddedPasses(mesh, spatial);
-    addedDrawsAfter(mesh, [spatial.material]);
+    const drawnCounts: number[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , { drawRange: range }]: DrawArgs) => drawnCounts.push(range.count),
+    } as unknown as THREE.WebGLRenderer;
 
-    expect(own).toHaveBeenCalledOnce();
+    drawRange(mesh.geometry, null, { start: 3, count: 6 });
+    const { geometry } = mesh;
+    mesh.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
+
+    expect(drawnCounts).toEqual([6]);
+    expect(geometry.drawRange.count).toBe(Infinity);
+  });
+
+  it("keeps the mesh's own hook, which runs last", () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    const calls: string[] = [];
+    mesh.onAfterRender = () => calls.push('own hook');
+    followWithAddedPasses(mesh, spatial);
+    const renderer = { renderBufferDirect: () => calls.push('added draw') } as unknown as THREE.WebGLRenderer;
+    const { geometry } = mesh;
+    mesh.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
+
+    expect(calls).toEqual(['added draw', 'own hook']);
+  });
+
+  it('draws the added pass once around a hook of the app that calls the one it replaced, without `this`', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh();
+    followWithAddedPasses(mesh, spatial);
+    const replaced = mesh.onAfterRender as (...drawn: unknown[]) => void;
+    mesh.onAfterRender = (...drawn: unknown[]) => replaced(...drawn);
+    followWithAddedPasses(mesh, spatial);
+
+    expect(addedDrawsAfter(mesh, [spatial.material])).toEqual([spatial.addedPassMaterial]);
+
+    mesh.onAfterRender = replaced;
+    followWithAddedPasses(mesh, spatial);
+    expect(addedDrawsAfter(mesh, [spatial.material])).toEqual([spatial.addedPassMaterial]);
+  });
+
+  it('draws nothing after a prepass draw, which hands the hooks the material of the surface', () => {
+    const spatial = mulUnderTwoSuns();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), spatial.material);
+    const scene = new THREE.Scene().add(mesh);
+    const camera = new THREE.PerspectiveCamera();
+    followWithAddedPasses(mesh, spatial);
+    const drawn: THREE.Material[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , , material]: DrawArgs) => drawn.push(material),
+    } as unknown as THREE.WebGLRenderer;
+    const [surface] = visibleSurfaces(scene, camera, () => true);
+    const depthDraw = new THREE.MeshBasicMaterial();
+
+    drawSurface(renderer, scene, camera, surface!, depthDraw);
+
+    expect(drawn).toEqual([depthDraw]);
+  });
+
+  it('draws the mesh that holds a hook copied from another mesh, and once', () => {
+    const spatial = mulUnderTwoSuns();
+    const [mesh, copy] = [new THREE.Mesh(), new THREE.Mesh()];
+    followWithAddedPasses(mesh, spatial);
+    copy.onAfterRender = mesh.onAfterRender;
+    followWithAddedPasses(copy, spatial);
+    const drawn: THREE.Object3D[] = [];
+    const renderer = {
+      renderBufferDirect: (...[, , , , object]: DrawArgs) => drawn.push(object),
+    } as unknown as THREE.WebGLRenderer;
+
+    const { geometry } = copy;
+    copy.onAfterRender(renderer, new THREE.Scene(), new THREE.Camera(), geometry, spatial.material, null!);
+
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0]).toBe(copy);
   });
 
   it('draws nothing after a draw of another material, such as a depth draw (edge case)', () => {

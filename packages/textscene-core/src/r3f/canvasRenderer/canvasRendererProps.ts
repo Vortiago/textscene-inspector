@@ -1,12 +1,16 @@
 import type * as THREE from 'three';
-import type { CanvasProps } from '@react-three/fiber';
+import type { CanvasProps, RootState } from '@react-three/fiber';
+import { emptyFirstLists } from './emptyFirstLists.js';
 import { prepareCanvasRenderer } from './prepareCanvasRenderer.js';
 
 // `percentage` is `THREE.PCFShadowMap`, and `flat` leaves every tone curve to the compositor.
 export const CANVAS_RENDERER_PROPS = {
   shadows: 'percentage',
   flat: true,
-  onCreated: prepareCanvasRenderer,
+  onCreated: (state: RootState): void => {
+    emptyFirstLists(state);
+    prepareCanvasRenderer(state);
+  },
 } as const satisfies Pick<CanvasProps, 'shadows' | 'flat' | 'onCreated'>;
 
 // A ScrollContainer clips through `clippingPlanes`, and MSAA comes from a target, not the buffer (ADR-0052).

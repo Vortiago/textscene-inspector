@@ -1,10 +1,9 @@
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { gitRepository } from './gitRepository.testkit.mjs';
 import { pushedRanges } from './pushedRanges.mjs';
-import { gitEnvironmentFor } from '../vendor-git.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 const CHECK_COMMENTS = join(REPO_ROOT, 'scripts/comments/check-comments.mjs');
@@ -12,30 +11,11 @@ const CHECK_COMMENTS = join(REPO_ROOT, 'scripts/comments/check-comments.mjs');
 const TWO_LINE_COMMENT = 'export const a = 1;\n// one\n// two\nexport const b = 2;\n';
 
 const NO_SHA = '0'.repeat(40);
-const repos = [];
 
-/** A repository in a temporary folder, with `git` bound to it. */
+/** A repository with a `comments:check` over the push the hook reads. */
 function repository() {
-  const dir = mkdtempSync(join(tmpdir(), 'pushed-ranges-'));
-  repos.push(dir);
-  const env = { ...gitEnvironmentFor(dir), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
-  delete env.GIT_CONFIG_PARAMETERS;
-  delete env.GIT_CONFIG_COUNT;
-  const git = (...args) =>
-    execFileSync('git', ['-C', dir, '-c', 'core.hooksPath=/dev/null', ...args], {
-      encoding: 'utf8',
-      env,
-    }).trim();
-  git('init', '-q', '-b', 'main');
-  git('config', 'user.email', 'test@example.invalid');
-  git('config', 'user.name', 'test');
+  const { dir, env, git, commit } = gitRepository();
   writeFileSync(join(dir, '.prettierignore'), '');
-  const commit = (file, text = `export const name = '${file}';\n`) => {
-    writeFileSync(join(dir, file), text);
-    git('add', '.');
-    git('commit', '-q', '-m', file);
-    return git('rev-parse', 'HEAD');
-  };
   /** The exit status of `comments:check` over the push the hook reads from `stdin`: 1 is a finding. */
   const commentsStatus = (stdin) => {
     const [{ bases, head }] = pushedRanges(stdin, git).pushed;
@@ -63,10 +43,6 @@ function branchThatMergedMain(mainText) {
 function pushOf(git, remoteSha) {
   return `refs/heads/topic ${git('rev-parse', 'HEAD')} refs/heads/topic ${remoteSha}\n`;
 }
-
-afterEach(() => {
-  for (const dir of repos.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
 
 describe('pushedRanges', () => {
   it('does not inherit global or command-scoped hook commands even when hooksPath is disabled', () => {

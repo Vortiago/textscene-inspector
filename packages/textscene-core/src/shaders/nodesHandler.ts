@@ -9,7 +9,10 @@ import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { BoundNodeMaterial, boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
+import { releaseShaderStages, type BuildHook } from './shaderStageRelease.js';
+import { scopeToDraw } from './pipeline/drawScope.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
+import { NodeFrameScope, type HandlerDraw } from './pipeline/nodeFrameScope.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
 import { endDrawnRun, startDrawnRun } from './pipeline/repeats/repeatedDraw.js';
@@ -49,8 +52,10 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   keyProgramsOnDraw(handler as unknown as ProgramKeyHook);
   noteEachDrawnGeometry(handler as unknown as DrawHook);
   refreshAddedAttributes(handler as unknown as GeometryHook);
+  scopeToDraw(renderer, new NodeFrameScope(handler as unknown as HandlerDraw, renderer.info));
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   fitTextureUnits(handler as unknown as BuildHook, renderer);
+  releaseShaderStages(handler as unknown as BuildHook);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -119,10 +124,6 @@ const SAMPLER_TYPES: ReadonlySet<string> = new Set([
   'cubeTexture',
   'cubeDepthTexture',
 ]);
-
-interface BuildHook {
-  build(material: THREE.Material, object: THREE.Object3D, parameters: object): void;
-}
 
 /** Hands a transpiled program past the units to its material, which builds it again as it drops features. */
 function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): void {
