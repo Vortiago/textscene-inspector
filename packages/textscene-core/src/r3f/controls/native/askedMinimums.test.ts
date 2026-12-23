@@ -46,6 +46,17 @@ describe('the minimum sizes that the Containers of a pass hold', () => {
     expect(minimumAfter(row, silent, [contextOf({ silent: LARGE })])).toEqual(LARGE);
   });
 
+  it('stay in the first pass where no child has one to tell of', () => {
+    const shrunk = contextOf({ silent: LARGE, text: { x: 0, y: 0 } });
+    expect(minimumAfter(row, silent, [shrunk])).toEqual(SMALL);
+  });
+
+  it('are new in the first pass for a Container that sorts when it is ready', () => {
+    controlSolverRegistry.registerSortsWhenReady('Row');
+    const shrunk = contextOf({ silent: LARGE, text: { x: 0, y: 0 } });
+    expect(minimumAfter(row, silent, [shrunk])).toEqual(LARGE);
+  });
+
   it('stay where no child tells of another one', () => {
     expect(minimumAfter(row, silent, [contextOf({}), contextOf({ silent: LARGE })])).toEqual(SMALL);
   });

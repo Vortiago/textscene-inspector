@@ -11,6 +11,7 @@
  */
 
 import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import type { MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
 import type { TextureRectProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
@@ -33,7 +34,7 @@ export const textureRectMinimumSize: MinimumSizeFn = (n, ctx) => {
   const textureSize = n.textureSize;
   if (!textureSize) return { x: 0, y: 0 };
   const props = n.node.properties as TextureRectProperties;
-  const rect = ctx.tentativeRect?.(n) ?? ZERO_RECT;
+  const rect = measuredRect(n, ctx) ?? ZERO_RECT;
 
   switch (props.expandMode ?? TextureRectExpandMode.EXPAND_KEEP_SIZE) {
     case TextureRectExpandMode.EXPAND_KEEP_SIZE:

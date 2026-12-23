@@ -337,6 +337,31 @@ layout_mode = 2`,
   });
 });
 
+// `control.cpp:1669`
+describe('a TextureRect with a Fit expand mode alone in a Container', () => {
+  const alone = (container: string) =>
+    solvedRects(`[node name="Box" type="${container}"]
+offset_right = 214.0
+offset_bottom = 185.0
+
+[node name="Fit" type="TextureRect" parent="."]
+offset_right = 11.0
+offset_bottom = 33.0
+layout_mode = 2
+size_flags_horizontal = 8
+texture = SubResource("Texture")
+expand_mode = 2
+`)('Box/Fit');
+
+  it('keeps the width of the height it loads with in a VBoxContainer, which sorts once', () => {
+    expect(alone('VBoxContainer')).toEqual({ x: 181, y: 0, w: 33, h: 0 });
+  });
+
+  it('takes the width of the height it has in a ScrollContainer, which sorts twice', () => {
+    expect(alone('ScrollContainer')).toMatchObject({ w: 0, h: 0 });
+  });
+});
+
 describe('a TextureRect with a Fit expand mode in a flow container', () => {
   const flowOf = (width: number) =>
     solvedRects(`[node name="Flow" type="HFlowContainer"]
@@ -361,6 +386,41 @@ layout_mode = 2
     const rectOf = flowOf(90);
     expect(rectOf('Flow/Fit')).toEqual({ x: 34, y: 0, w: 0, h: 0 });
     expect(rectOf('Flow/After')).toEqual({ x: 0, y: 24, w: 64, h: 36 });
+  });
+
+  it.each([
+    { flow: 'HFlowContainer', mode: 2, picture: [34, 0, 40, 40], last: [0, 34], size: [90, 98] },
+    { flow: 'HFlowContainer', mode: 3, picture: [0, 34, 60, 40], last: [0, 38], size: [90, 102] },
+    { flow: 'HFlowContainer', mode: 4, picture: [34, 0, 40, 40], last: [0, 44], size: [90, 108] },
+    { flow: 'HFlowContainer', mode: 5, picture: [34, 0, 40, 40], last: [0, 34], size: [90, 98] },
+    { flow: 'VFlowContainer', mode: 2, picture: [0, 34, 40, 40], last: [44, 0], size: [108, 90] },
+    { flow: 'VFlowContainer', mode: 3, picture: [0, 34, 60, 40], last: [64, 0], size: [128, 90] },
+    { flow: 'VFlowContainer', mode: 4, picture: [0, 34, 40, 40], last: [34, 0], size: [98, 90] },
+    { flow: 'VFlowContainer', mode: 5, picture: [0, 34, 40, 40], last: [34, 0], size: [98, 90] },
+  ])('keeps the size that the scene gives it, in a $flow with mode $mode', ({ flow, mode, ...expected }) => {
+    const rectOf = solvedRects(`[node name="Flow" type="${flow}"]
+offset_right = 90.0
+offset_bottom = 90.0
+
+[node name="First" type="Control" parent="."]
+custom_minimum_size = Vector2(30, 30)
+layout_mode = 2
+
+[node name="Picture" type="TextureRect" parent="."]
+offset_right = 40.0
+offset_bottom = 40.0
+layout_mode = 2
+texture = SubResource("Texture")
+expand_mode = ${mode}
+
+[node name="Last" type="Control" parent="."]
+custom_minimum_size = Vector2(64, 64)
+layout_mode = 2
+`);
+    const { x, y, w, h } = rectOf('Flow/Picture')!;
+    expect([x, y, w, h]).toEqual(expected.picture);
+    expect([rectOf('Flow/Last')!.x, rectOf('Flow/Last')!.y]).toEqual(expected.last);
+    expect([rectOf('Flow')!.w, rectOf('Flow')!.h]).toEqual(expected.size);
   });
 
   it('is as wide as the line is high where there is one line', () => {

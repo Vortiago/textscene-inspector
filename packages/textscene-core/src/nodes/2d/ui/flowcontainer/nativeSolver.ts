@@ -17,6 +17,7 @@ import type { TextureRectProperties } from '../texturerect/types';
 import { ZERO_RECT, type Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import {
   controlSolverRegistry,
   type ContainerLayoutFn,
@@ -335,7 +336,7 @@ const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) =
 
     // `flow_container.cpp:219`
     if (lines.length > 1 && isFittedTextureRect(child)) {
-      const { w, h } = ctx.tentativeRect?.(child) ?? ZERO_RECT;
+      const { w, h } = measuredRect(child, ctx) ?? ZERO_RECT;
       childW = Math.trunc(w);
       childH = Math.trunc(h);
     } else if (vertical) {

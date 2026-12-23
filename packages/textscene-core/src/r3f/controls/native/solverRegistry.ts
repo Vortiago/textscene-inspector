@@ -221,6 +221,7 @@ class ControlSolverRegistry {
   private readonly canvasBoundaryTypes = new Set<string>();
   private readonly sizeDependentMinimumTypes = new Map<string, SizeDependentPredicate>();
   private readonly remeasures = new Map<string, Remeasure>();
+  private readonly typesThatSortWhenReady = new Set<string>();
 
   /**
    * Declares a type in the Control walk that is not a `CanvasItem`, such as
@@ -257,6 +258,15 @@ class ControlSolverRegistry {
 
   remeasureOf(typeName: string): Remeasure {
     return this.remeasures.get(typeName) ?? 'afterResize';
+  }
+
+  /** Declares a Container that sorts its children as it gets ready, before the first sort of the load. */
+  registerSortsWhenReady(typeName: string): void {
+    this.typesThatSortWhenReady.add(typeName);
+  }
+
+  sortsWhenReady(typeName: string): boolean {
+    return this.typesThatSortWhenReady.has(typeName);
   }
 
   registerLoadedMinimumSize(typeName: string, fn: LoadedMinimumSizeFn): void {
@@ -317,6 +327,7 @@ class ControlSolverRegistry {
     this.canvasBoundaryTypes.clear();
     this.sizeDependentMinimumTypes.clear();
     this.remeasures.clear();
+    this.typesThatSortWhenReady.clear();
   }
 }
 
