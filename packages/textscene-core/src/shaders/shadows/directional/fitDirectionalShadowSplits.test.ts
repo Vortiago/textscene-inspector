@@ -142,23 +142,21 @@ describe('fitDirectionalShadowSplits', () => {
     for (const box of boxes) {
       // Godot's range is the split's diameter plus the pancake. The snapped width is that
       // diameter to within a few texels.
-      const godotDepth = (box.bias * (box.far - box.near)) / -0.0003;
-      expect(godotDepth).toBeCloseTo(boxWidth(box) + 20, 0);
+      expect(box.far - box.near).toBeCloseTo(boxWidth(box) + 20, 0);
     }
   });
 
-  it('writes each split’s Godot depth bias in world units, over the split’s diameter plus the pancake', () => {
-    const { boxes, depthBiases } = fit(fitInput());
-    boxes.forEach((box, split) => {
-      expect(depthBiases[split]! / 0.0003).toBeCloseTo(boxWidth(box) + 20, 0);
-    });
+  it('gives each split a depth bias in world units, over the split’s diameter plus the pancake', () => {
+    for (const box of fit(fitInput()).boxes) {
+      expect(box.depthBias / 0.0003).toBeCloseTo(boxWidth(box) + 20, 0);
+    }
   });
 
-  it('writes each split’s far end and normal bias into its slot', () => {
+  it('writes each split’s far end and box into its slot', () => {
     const { boxes, slots } = fit(fitInput());
-    slots.forEach(({ splitEnd, normalBias }, slot) => {
+    slots.forEach(({ splitEnd, box }, slot) => {
       expect(splitEnd).toBeCloseTo(SPLIT_ENDS[slot]!, 9);
-      expect(normalBias).toBe(boxes[slot]!.normalBias);
+      expect(box).toBe(boxes[slot]);
     });
   });
 
@@ -195,22 +193,17 @@ describe('fitDirectionalShadowSplits', () => {
   it('repeats the last of two splits in the slots past it (edge case)', () => {
     const { boxes, fade, slots } = fit(fitInput(declaring({ splitCount: 2, blendSplits: true })));
     expect(boxes).toHaveLength(2);
+    expect(slots).toHaveLength(4);
     expect(fade.to).toBe(80);
     expect(slots[2]).toEqual(slots[1]);
     expect(slots[3]).toEqual(slots[1]);
     expect(slots[1]!.splitEnd).toBe(80);
   });
 
-  it('writes each split’s range start unmoved by the declared bias', () => {
-    const { boxes, godotRangeBegins } = fit(fitInput(declaring({ depthBias: -0.006 })));
-    expect(godotRangeBegins).toEqual(boxes.map((box) => box.rangeBegin));
-  });
-
-  it('repeats the last split’s range start past it (edge case)', () => {
-    const { godotRangeBegins } = fit(fitInput(declaring({ splitCount: 2 })));
-    expect(godotRangeBegins).toHaveLength(4);
-    expect(godotRangeBegins[2]).toBe(godotRangeBegins[1]);
-    expect(godotRangeBegins[3]).toBe(godotRangeBegins[1]);
+  it('starts each split’s range unmoved by the declared bias', () => {
+    const rangeBegins = (depthBias: number) =>
+      fit(fitInput(declaring({ depthBias }))).boxes.map((box) => box.rangeBegin);
+    expect(rangeBegins(-0.006)).toEqual(rangeBegins(0));
   });
 
   it('answers null when a split gets no finite box (error case)', () => {

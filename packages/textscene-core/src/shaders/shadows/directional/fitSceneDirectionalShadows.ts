@@ -228,13 +228,13 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
     applyShadowCameraBox(splitCamera, splits.boxes[split]!);
     splitCamera.updateMatrixWorld();
   }
-  for (let index = 0; index < splits.slots.length; index++) {
-    const { splitEnd, normalBias } = splits.slots[index]!;
-    sun.shadow._cascadeData[index]!.set(splitEnd, 0, normalBias, 0);
+  for (let slot = 0; slot < splits.slots.length; slot++) {
+    const { splitEnd, box } = splits.slots[slot]!;
+    sun.shadow._cascadeData[slot]!.set(splitEnd, 0, box.normalBias, 0);
+    sun.shadow.depthBiases.setComponent(slot, box.depthBias);
+    sun.shadow.godotRangeBegins.setComponent(slot, box.rangeBegin);
+    sun.shadow.zRanges.setComponent(slot, box.zRange);
   }
-  sun.shadow.depthBiases.fromArray(splits.depthBiases);
-  sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
-  sun.shadow.zRanges.fromArray(splits.zRanges);
   sun.shadow.fade = splits.fade;
   sun.shadow.placeSplitFrusta(scratchCasters.planes);
 }

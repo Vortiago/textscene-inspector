@@ -6,6 +6,8 @@ import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import {
   positionalShadowNormalBias,
   positionalSoftShadowScale,
+  searchesForBlockers,
+  spotShadowDepthBias,
 } from '../../godot/rendering/lights/positionalShadow.js';
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
@@ -269,8 +271,7 @@ class LightRows {
     floats[at + ROW.transmittanceBias] = shadow.transmittanceBias;
     atlasRect.toArray(floats, at + ROW.atlasRect);
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
-    // PCSS only with a blur: a size without one costs the search and draws the same.
-    const searches = light.size > 0 && shadow.blur > 0;
+    const searches = searchesForBlockers(light.size, shadow.blur);
     const scale = positionalSoftShadowScale(light.size, shadow.blur);
     floats[at + ROW.softShadowScale] = scale;
     if (light.isSpot) {
@@ -281,7 +282,7 @@ class LightRows {
         .multiply(projection)
         .multiply(toLight);
       floats.set(matrix.elements, at + ROW.shadowMatrix);
-      floats[at + ROW.shadowBias] = (shadow.bias / 100) * scale;
+      floats[at + ROW.shadowBias] = spotShadowDepthBias(shadow.bias, scale);
       floats[at + ROW.softShadowSize] = searches ? spotPenumbra(light, atlasRect.z) : 0;
       return;
     }

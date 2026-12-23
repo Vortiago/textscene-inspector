@@ -32,6 +32,7 @@ export function positionalShadowNormalBias(normalBias: number, slotSize: number)
  * A spot light's depth bias: `shadow_bias / 100` (`light_storage.cpp:971`) times
  * `soft_shadow_scale`, which only the spot branch applies (`:1024`). The lookup adds it to the
  * reversed clip depth before the perspective divide (`scene_forward_lights_inc.glsl:786-787`).
+ * @perFrame
  */
 export function spotShadowDepthBias(shadowBias: number, softShadowScale: number): number {
   return (shadowBias / 100) * softShadowScale;
@@ -44,7 +45,15 @@ export function spotShadowDepthBias(shadowBias: number, softShadowScale: number)
  * @perFrame
  */
 export function positionalSoftShadowScale(lightSize: number, shadowBlur: number): number {
-  return lightSize > 0 && shadowBlur > 0 ? shadowBlur : shadowBlur * SOFT_LOW_QUALITY_RADIUS;
+  return searchesForBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * SOFT_LOW_QUALITY_RADIUS;
+}
+
+/**
+ * A size without a blur costs the search and draws the same.
+ * @perFrame
+ */
+export function searchesForBlockers(lightSize: number, shadowBlur: number): boolean {
+  return lightSize > 0 && shadowBlur > 0;
 }
 
 /**

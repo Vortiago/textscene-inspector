@@ -5,6 +5,7 @@ import {
   positionalShadowNear,
   positionalShadowNormalBias,
   positionalSoftShadowScale,
+  searchesForBlockers,
   spotShadowDepthBias,
 } from './positionalShadow';
 
@@ -73,6 +74,24 @@ describe('positionalLightBounds', () => {
 
   it('carries a non-finite angle into the box (error case)', () => {
     expect(positionalLightBounds(2, Number.NaN).min[0]).toBeNaN();
+  });
+});
+
+describe('searchesForBlockers', () => {
+  it('holds for a sized light with a blur', () => {
+    expect(searchesForBlockers(0.5, 1)).toBe(true);
+  });
+
+  it('does not hold for a light without a size (edge case)', () => {
+    expect(searchesForBlockers(0, 1)).toBe(false);
+  });
+
+  it('does not hold for a light without a blur, whatever its size (edge case)', () => {
+    expect(searchesForBlockers(0.5, 0)).toBe(false);
+  });
+
+  it('does not hold for a nan size (error case)', () => {
+    expect(searchesForBlockers(Number.NaN, 1)).toBe(false);
   });
 });
 

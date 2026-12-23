@@ -238,6 +238,17 @@ describe('fitSceneDirectionalShadows with splits', () => {
     [8.045, 16.04, 40.025, 80].forEach((end, i) => expect(ends[i]).toBeCloseTo(end, 9));
   });
 
+  it('writes the depth and the depth bias of each split’s box into the slot of the split', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
+    fitRender(scene, viewingCamera());
+    const { shadow } = splitSunOf(light)!;
+    for (let slot = 0; slot < 4; slot++) {
+      const { near, far } = shadow.getCamera(slot);
+      expect(shadow.zRanges.getComponent(slot)).toBeCloseTo(far - near, 9);
+      expect(shadow.depthBiases.getComponent(slot)).toBeCloseTo(-DECLARATION.depthBias * (far - near), 12);
+    }
+  });
+
   it('writes each split’s range start, which the blocker search reads', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
     fitRender(scene, viewingCamera());
