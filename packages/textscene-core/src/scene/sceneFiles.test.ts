@@ -7,14 +7,10 @@ import { variant } from './variant';
 import { resourcePipelineOf } from '../r3f/sceneResourcePipeline';
 import { runningGamesOf } from '../r3f/runningGames';
 import type { ResourceProvider } from '../resources/ResourceProvider';
+import { filesOf } from '../resources/testing/filesOf';
 
 const MAIN = 'res://main.tscn';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
-
-/** A provider that answers only the files it holds, and lists no folder. */
-function filesOf(files: Record<string, string | ArrayBuffer>): ResourceProvider {
-  return { loadResource: async (path) => files[path] ?? null };
-}
 
 /** The files once none is loading. A notice of a change comes in a frame. */
 function whenFiles(

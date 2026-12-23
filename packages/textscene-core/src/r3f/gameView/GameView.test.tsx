@@ -7,7 +7,7 @@ import type { ViewSettled } from '../viewStatus/viewStatus';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene, type Scene } from '../../scene/openScene';
 import { variant } from '../../scene/variant';
-import type { ResourceProvider } from '../../resources/ResourceProvider';
+import { filesOf } from '../../resources/testing/filesOf';
 import { warningsWhile } from '../testing/logWarnings';
 import { settleLoads } from '../testing/settleLoads';
 import { presentRootTarget } from './presentRootTarget';
@@ -39,12 +39,7 @@ function Host() {
   return null;
 }
 
-const NO_FILES: ResourceProvider = { loadResource: async () => null };
-const filesOf = (files: Record<string, string>): ResourceProvider => ({
-  loadResource: async (path) => files[path] ?? null,
-});
-
-const mountGame = (source: string, provider = NO_FILES) => mountGameOf(openScene({ source, provider }));
+const mountGame = (source: string, provider = filesOf({})) => mountGameOf(openScene({ source, provider }));
 
 async function mountGameOf(scene: Scene) {
   seen = null;
