@@ -60,6 +60,6 @@ The lenient parser reads `bone_name`, the body and joint offsets, and the joint 
 
 - **Editor only** With Gizmos on, each bound joint draws in the joint colour, faint when unselected.
 - **Needs runtime** Only a running game simulates the ragdoll.
-- **Approximated** While a clip plays, a RemoteTransform3D under a body keeps the push of the file pose (#2713).
-- **Approximated** A RemoteTransform3D under a body keeps its push from where the body stood before an active simulator resets it (#2713).
-- **Approximated** A body does not follow a transform track that moves its skeleton or an ancestor (#1631).
+- **Approximated** While a clip plays, a RemoteTransform3D under a body keeps the push of the file pose.
+- **Approximated** A RemoteTransform3D under a body keeps its push from where the body stood before an active simulator resets it.
+- **Approximated** A body does not follow a transform track that moves its skeleton or an ancestor.
