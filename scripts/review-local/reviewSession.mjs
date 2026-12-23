@@ -7,17 +7,15 @@ import { failureReason, resultOf } from './claudeSession.mjs';
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 
-/** A local review reads git and files, and writes no comment on GitHub. */
-const isLocalReadOnly = (tool) => !tool.startsWith('mcp__') && !tool.startsWith('Bash(gh ');
-
 /** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
 export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
 
+/** Listed here and not read from the workflow: a branch can add a tool there that writes. */
+const FILE_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
+const GIT_READS = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', 'blame'];
+
 /** `git diff`, `git log` and `git show` write their output to any file this option names. */
 const GIT_WRITES_A_FILE = 'Bash(git *--output*)';
-
-/** A hook in the settings of the branch is a command, and it runs before the tool rules apply. */
-const NO_HOOKS = JSON.stringify({ disableAllHooks: true });
 
 /** Reads the value of a flag that the GitHub review passes to Claude. */
 function workflowArguments(workflow) {
@@ -42,18 +40,20 @@ function workflowArguments(workflow) {
 export function reviewArguments(workflow, branch) {
   const valueOf = workflowArguments(workflow);
   const bar = valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
-  const tools = [
-    ...valueOf('allowedTools').split(',').filter(isLocalReadOnly),
+  const allowedTools = [
+    ...FILE_TOOLS,
+    ...GIT_READS.map((command) => `Bash(git ${command}:*)`),
     `Bash(git ${REVIEW_BAR_FETCH.join(' ')})`,
   ];
   return [
     ...['--print', '--output-format', 'json'],
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
-    ...['--append-system-prompt', bar, '--allowedTools', tools.join(',')],
+    ...['--append-system-prompt', bar, '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
-    ...['--settings', NO_HOOKS],
+    // The settings, hooks and skills of the branch can run a command or allow one, so none of them loads.
+    ...['--restricted', '--tools', [...FILE_TOOLS, 'Bash'].join(',')],
     // The diff can hold text that asks for a write or for a server of the host, such as mail.
-    ...['--permission-mode', 'dontAsk', '--setting-sources', 'project', '--strict-mcp-config'],
+    ...['--permission-mode', 'dontAsk', '--strict-mcp-config'],
   ];
 }
 

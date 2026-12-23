@@ -23,22 +23,32 @@ describe('reviewArguments', () => {
     expect(valueOf(args, '--effort')).toBe('medium');
   });
 
+  const READS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
+
   it('allows the read-only tools alone, and no server of the host', () => {
     const git = ['diff', 'log', 'show', 'merge-base', 'rev-parse', 'status', 'blame'];
     expect(valueOf(args, '--allowedTools').split(',')).toEqual([
-      ...['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'],
+      ...READS,
       ...git.map((command) => `Bash(git ${command}:*)`),
       'Bash(git fetch origin +HEAD:refs/code-review/origin-head)',
     ]);
     expect(args).toContain('--strict-mcp-config');
   });
 
-  it('refuses the option that lets git write a file on the host', () => {
-    expect(valueOf(args, '--disallowedTools')).toBe('Bash(git *--output*)');
+  it('takes no tool from the workflow of the branch', () => {
+    const wider = workflow.replace('--allowedTools "Read,', '--allowedTools "Write,Bash(pnpm:*),Read,');
+    expect(wider).not.toBe(workflow);
+    expect(reviewArguments(wider, 'claude/draws')).toEqual(args);
   });
 
-  it('runs no hook of the branch it reviews', () => {
-    expect(JSON.parse(valueOf(args, '--settings'))).toEqual({ disableAllHooks: true });
+  it('starts with no settings, hook, skill or agent of the branch, and with no tool that writes', () => {
+    expect(args).toContain('--restricted');
+    expect(args).not.toContain('--setting-sources');
+    expect(valueOf(args, '--tools').split(',')).toEqual([...READS, 'Bash']);
+  });
+
+  it('refuses the option that lets git write a file on the host', () => {
+    expect(valueOf(args, '--disallowedTools')).toBe('Bash(git *--output*)');
   });
 
   it('throws on a workflow with no review step', () => {
