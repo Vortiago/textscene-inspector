@@ -34,5 +34,5 @@ it(
     requireGodotVersion(printedField(output, 'VERSION '));
     expect(JSON.parse(printedField(output, 'IMPORTS '))).toEqual(states);
   },
-  SPAWN_BACKSTOP_MS
+  2 * SPAWN_BACKSTOP_MS
 );

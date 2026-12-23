@@ -1,7 +1,18 @@
 import { binChunk, glbOfChunks, jsonChunk } from './triangleGlb';
 import { skinnedRigGlb } from './skinnedRigGlb';
 
-export const positionCases = ['trailing', 'blend', 'indexed', 'line', 'skinned'] as const;
+export const positionCases = [
+  'trailing',
+  'blend',
+  'indexed',
+  'line',
+  'skinned',
+  'points',
+  'lines',
+  'loop',
+  'strip',
+  'fan',
+] as const;
 
 /** In each pair the bad file lacks only the POSITION of the last primitive. */
 export function positionGlb(kind: (typeof positionCases)[number], complete: boolean): ArrayBuffer {
@@ -16,7 +27,13 @@ export function positionGlb(kind: (typeof positionCases)[number], complete: bool
       },
     ],
     indexed: [{ attributes: { ...position, NORMAL: 1 }, indices: 5 }],
-    line: [{ attributes: { ...position, TEXCOORD_0: 2 }, mode: 3 }],
+    points: [{ attributes: { ...position, TEXCOORD_0: 2 }, mode: 0 }],
+    lines: [{ attributes: { ...position, TEXCOORD_0: 2 }, mode: 1, indices: 6 }],
+    loop: [{ attributes: { ...position, TEXCOORD_0: 2 }, mode: 2, indices: 6 }],
+    // With indices a line strip never asks for the vertex count while expanding to segments.
+    line: [{ attributes: { ...position, TEXCOORD_0: 2 }, mode: 3, indices: 5 }],
+    strip: [{ attributes: { ...position, NORMAL: 1 }, mode: 5 }],
+    fan: [{ attributes: { ...position, NORMAL: 1 }, mode: 6 }],
   };
   const arrays = [
     new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
@@ -52,6 +69,7 @@ export function positionGlb(kind: (typeof positionCases)[number], complete: bool
       attribute('VEC4', 3),
       { componentType: 5126, count: 3, type: 'VEC3' },
       { bufferView: 4, componentType: 5121, count: 3, type: 'SCALAR' },
+      { bufferView: 4, componentType: 5121, count: 2, type: 'SCALAR' },
     ],
     bufferViews,
     buffers: [{ byteLength: bytes.byteLength }],

@@ -65,7 +65,7 @@ describe('godotPrimitives: required positions', () => {
       expect(valid.map((mesh) => mesh.geometry.getAttribute('position').count)).toEqual(
         kind === 'trailing' ? [3, 3] : [3]
       );
-      await expect(createGLBMesh(positionGlb(kind, false), NAMING)).rejects.toThrow(/position/i);
+      await expect(createGLBMesh(positionGlb(kind, false), NAMING)).rejects.toThrow(/\bPOSITION\b/);
     }
   );
 });

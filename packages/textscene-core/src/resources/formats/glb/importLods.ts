@@ -25,8 +25,7 @@ export function addImportLods(
   const done = new Set<THREE.BufferGeometry>();
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || done.has(object.geometry)) return;
-    if (geometryPrimitive(object.geometry) !== 'triangles' || !object.geometry.hasAttribute('position'))
-      return;
+    if (geometryPrimitive(object.geometry) !== 'triangles') return;
     const mesh = associations.get(object)?.meshes;
     const normalMergeAngle = generation.normalMergeAngle(meshIds[mesh ?? -1] ?? '');
     if (normalMergeAngle === null) return;

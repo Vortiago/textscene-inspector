@@ -38,15 +38,6 @@ describe('addImportLods', () => {
 });
 
 describe('addImportLods on a loaded scene', () => {
-  it('skips an indexed primitive without positions and continues to the next mesh', () => {
-    const empty = new THREE.Mesh(new THREE.BufferGeometry().setIndex([0, 1, 2]));
-    const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16));
-    const scene = new THREE.Group().add(empty, sphere);
-    addImportLods(scene, new Map(), [], { normalMergeAngle: () => 20 });
-    expect(surfaceLods(empty.geometry)).toBeUndefined();
-    expect(surfaceLods(sphere.geometry)?.[0]?.length).toBeGreaterThan(0);
-  });
-
   it("gives each triangle mesh the LODs its import id's settings ask for", () => {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16));
     const root = new THREE.Group().add(mesh);
