@@ -108,7 +108,7 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(body, body.geometry, VIEW)).toBeCloseTo(10);
   });
 
-  it('measures the points of a skinned surface by the pose of their surface alone', () => {
+  it('measures the points of a skinned surface, listed alone, by the pose of their surface', () => {
     const instance = instanceBoxAt(-3);
     const body = skinnedAt(-8, instance);
     const points = new THREE.Points(new THREE.BoxGeometry());
@@ -118,9 +118,9 @@ describe('drawSortDepth', () => {
     new THREE.Group().add(body);
     body.add(points);
     points.updateMatrixWorld();
-    measurePosedInstances({ opaque: [], transparent: [{ object: body }], transmissive: [] });
+    measurePosedInstances({ opaque: [], transparent: [{ object: points }], transmissive: [] });
 
-    expect(drawSortDepth(body, body.geometry, VIEW)).toBeCloseTo(8);
+    expect(drawSortDepth(points, points.geometry, VIEW)).toBeCloseTo(8);
   });
 
   it('measures a skinned instance over all its surfaces from the link of one of them', () => {

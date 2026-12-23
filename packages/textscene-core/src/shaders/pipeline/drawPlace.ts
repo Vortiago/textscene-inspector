@@ -40,11 +40,11 @@ export function setStandIn(drawn: THREE.Object3D, host: THREE.Object3D, drawGrou
 }
 
 /**
- * True for a draw that stands in for a draw group of its host.
+ * The host `object` stands in for a draw group of, or null for a draw that is no stand-in.
  * @perFrame
  */
-export function isStandIn(object: THREE.Object3D): boolean {
-  return standIns.has(object);
+export function standInHostOf(object: THREE.Object3D): THREE.Object3D | null {
+  return standIns.get(object)?.host ?? null;
 }
 
 /**
@@ -52,7 +52,7 @@ export function isStandIn(object: THREE.Object3D): boolean {
  * @perFrame
  */
 export function drawPlaceOf(object: THREE.Object3D): DrawPlace {
-  return places.get(standIns.get(object)?.host ?? object) ?? UNPLACED;
+  return places.get(standInHostOf(object) ?? object) ?? UNPLACED;
 }
 
 /**

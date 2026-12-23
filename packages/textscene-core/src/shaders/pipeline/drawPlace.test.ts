@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   drawPlaceOf,
-  isStandIn,
+  godotSurfaceIndexOf,
   setDrawPlace,
   setStandIn,
-  godotSurfaceIndexOf,
+  standInHostOf,
   type DrawPlace,
 } from './drawPlace';
 
@@ -82,23 +82,23 @@ describe('setStandIn', () => {
   });
 });
 
-describe('isStandIn', () => {
-  it('tells a stand-in by the host it draws for', () => {
-    const standIn = new THREE.Points();
-    setStandIn(standIn, new THREE.Mesh(), 0);
+describe('standInHostOf', () => {
+  it('gives a stand-in the host it draws for', () => {
+    const [host, standIn] = [new THREE.Mesh(), new THREE.Points()];
+    setStandIn(standIn, host, 0);
 
-    expect(isStandIn(standIn)).toBe(true);
+    expect(standInHostOf(standIn)).toBe(host);
   });
 
-  it('tells a host it is no stand-in', () => {
+  it('gives a host no host of its own', () => {
     const host = new THREE.Mesh();
     setStandIn(new THREE.Points(), host, 0);
 
-    expect(isStandIn(host)).toBe(false);
+    expect(standInHostOf(host)).toBeNull();
   });
 
-  it('tells a draw nothing set a host for it is no stand-in', () => {
-    expect(isStandIn(new THREE.Mesh())).toBe(false);
+  it('gives a draw nothing set a host for no host', () => {
+    expect(standInHostOf(new THREE.Mesh())).toBeNull();
   });
 });
 

@@ -6,7 +6,7 @@ import { writePosedBox } from '../spatial/posedBox.js';
 import { instanceWorldBox, repeatInstanceOf, type RepeatInstance } from './repeats/repeatSources.js';
 import { transformBox } from './transformBox.js';
 import type { DrawScope } from './drawScope.js';
-import { isStandIn } from './drawPlace.js';
+import { standInHostOf } from './drawPlace.js';
 import { StatePerRender } from './statePerRender.js';
 
 /** The draws of one render's lists that `measurePosedInstances` reads. */
@@ -92,7 +92,9 @@ export function measurePosedInstances(lists: ListedDraws): void {
 /** @perFrame */
 function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[], measure: PoseMeasure): void {
   for (let index = 0; index < draws.length; index++) {
-    const { object } = draws[index]!;
+    const listed = draws[index]!.object;
+    // The points of a surface hide their host from the list, so the host's skin measures them.
+    const object = standInHostOf(listed) ?? listed;
     if (!(object as THREE.SkinnedMesh).isSkinnedMesh) continue;
     const instance = repeatInstanceOf(object);
     if (!instance || instance.isShared) continue;
@@ -135,7 +137,7 @@ function baseSurfaceOf(drawn: THREE.Object3D): THREE.Object3D {
  */
 function unionDraws(draw: THREE.Object3D, target: THREE.Box3): void {
   // The points of a surface skin with it, so their rest box is no box of the instance.
-  if (isStandIn(draw)) return;
+  if (standInHostOf(draw)) return;
   const { geometry } = draw as Partial<THREE.Mesh>;
   if (writeOwnPose(draw, surfacePose)) target.union(surfacePose);
   else if (geometry) target.union(writeGeometryBox(surfacePose, draw, geometry));
