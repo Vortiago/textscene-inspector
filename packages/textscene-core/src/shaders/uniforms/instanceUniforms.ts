@@ -8,12 +8,15 @@ import { shapeOf } from '../language/types.js';
 import { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 import { valueLanes } from './uniformLanes.js';
+import { warn } from '@textscene/utils/logger';
 import type { InstanceSlots } from './instanceSlots.js';
 
 /** One `instance` uniform of an instance's materials: `InstanceUniforms::Item` (`instance_uniforms.h`). */
 interface Item {
   /** The uniform's `instance_index`, or -1 until a material declares it. */
   index: number;
+  /** The property type the declaring material gives the uniform. */
+  type?: VariantTypeName;
   /** The `bvec` lanes past the first, which `PROPERTY_HINT_FLAGS` gives an `int`. */
   flags: number;
   /** The declaring material's default, independent of a node's override. */
@@ -24,6 +27,8 @@ interface Item {
 /** Godot's `InstanceUniforms` (`instance_uniforms.cpp`): one node's values of its `instance` uniforms. */
 export class InstanceUniforms implements InstanceSlots {
   private readonly items = new Map<string, Item>();
+  /** Written only by `warnOfDifference`. It outlives `clear`, which each rebuild of a node calls. */
+  private readonly printed = new Set<string>();
   private ownLocation = -1;
   version = 0;
 
@@ -51,9 +56,20 @@ export class InstanceUniforms implements InstanceSlots {
     for (const uniform of uniforms) {
       if (uniform.scope !== 'instance') continue;
       const item = this.items.get(uniform.name);
-      if (!item) this.items.set(uniform.name, declaredItem(uniform, undefined));
-      else if (item.index === -1) this.items.set(uniform.name, declaredItem(uniform, item.value));
+      if (item && isDeclared(item)) this.warnOfDifference(item, uniform);
+      else this.items.set(uniform.name, declaredItem(uniform, item?.value));
     }
+  }
+
+  // instance_uniforms.cpp:61-66
+  /** Once per message, where Godot prints it at each material change. */
+  private warnOfDifference(item: Item, uniform: UniformNode): void {
+    const difference = differenceOf(item, uniform);
+    if (!difference) return;
+    const message = `More than one material in instance export the same instance shader uniform '${uniform.name}', but they do it with different ${difference}. Only the first one (in order) will display correctly.`;
+    if (this.printed.has(message)) return;
+    this.printed.add(message);
+    warn(`[material] ${message}`);
   }
 
   /** Allocates the instance's slots and writes each value. */
@@ -109,6 +125,12 @@ export class InstanceUniforms implements InstanceSlots {
 
 const isDeclared = (item: Item) => item.index >= 0;
 
+/** What `uniform` declares otherwise than `item`'s material, or null. The index hides the type. */
+function differenceOf(item: Item, uniform: UniformNode): 'indices' | 'data types' | null {
+  if (item.index !== uniform.instanceIndex) return 'indices';
+  return item.type === propertyType(uniform) ? null : 'data types';
+}
+
 /** @canonical The Variant default of an instance uniform declaration */
 export function instanceUniformDefault(uniform: UniformNode): Variant {
   return uniform.defaultValue
@@ -121,6 +143,7 @@ function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
   const fallback = instanceUniformDefault(uniform);
   return {
     index: uniform.instanceIndex!,
+    type: propertyType(uniform),
     flags: SHADER_LANGUAGE_BVEC_FLAGS[uniform.type] ?? 0,
     defaultValue: fallback,
     value: value && value.type !== 'NIL' ? value : fallback,

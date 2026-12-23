@@ -15,9 +15,7 @@ import { SizeFlags } from '../../../godot/scene/control';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
 import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import type { NativeTheme } from '../../../r3f/controls/native/nativeTheme';
-import type { TextureSlotsFn } from '../../../r3f/controls/native/solverRegistry';
 import {
-  builtButtonIconRequests,
   internalControlNode,
   internalControlsOf,
   type InternalControl,
@@ -62,10 +60,6 @@ const dialogBodies = new Map<string, DialogBody>();
 export function registerDialogBody(typeName: string, body: DialogBody): void {
   dialogBodies.set(typeName, body);
 }
-
-/** The slots a dialog needs for its own OK and Cancel buttons: both are plain Buttons (`dialogs.cpp:339-340,489`). */
-export const dialogTextureSlots: TextureSlotsFn = (_node, _themedIcons, builtIcons) =>
-  builtButtonIconRequests(['Button'], builtIcons);
 
 /** The name of `buttons_hbox`. */
 const BUTTON_ROW = 'ButtonsHBox';

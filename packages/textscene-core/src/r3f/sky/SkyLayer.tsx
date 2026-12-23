@@ -42,10 +42,11 @@ import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environm
 import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
+  beginSkyRadianceStep,
+  finishSkyRadianceStep,
   isSkyRadianceBehind,
   noteSkyFrame,
   restartSkyClock,
-  stepSkyRadiance,
   type SkyRadianceUpdate,
   type SkyRender,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
@@ -257,11 +258,12 @@ export function SkyLayer({
       const isDirtied = isLightDirtied || isFrameDirtied || isBackingDirtied;
       const isDirtiedEachRender = isDirtied && wasDirtied;
       wasDirtied = isDirtied;
-      const step = stepSkyRadiance(update, plan, render, isDirtied);
+      const step = beginSkyRadianceStep(update, plan, isDirtied);
       const position = update.previousPosition;
       const draw = { position, isDrawnEachBake, lightData: lightDataKey(lightData) };
       let isDrawn = false;
       withFrameStep(gl, 'Sky radiance', () => (isDrawn = bake.step(render, step, draw)));
+      finishSkyRadianceStep(update, plan, render, step);
       // A sky dirtied in each render, as a TIME sky or two views at two exposures, never catches up.
       const isConverging = !isDrawnEachBake && !isDirtiedEachRender;
       skiesBehindChange.note(gl, update, isConverging && isSkyRadianceBehind(update, plan));

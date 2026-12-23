@@ -5,6 +5,7 @@ import { TscnCanvas } from './TscnCanvas';
 import { openScene } from '../scene/openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 import type { CanvasView } from './TscnCanvas';
+import './nodes/index';
 
 // No WebGL here, so the view stays pending: what the ref answers before its first frame is what this checks.
 vi.mock('@react-three/fiber', async (importOriginal) => ({

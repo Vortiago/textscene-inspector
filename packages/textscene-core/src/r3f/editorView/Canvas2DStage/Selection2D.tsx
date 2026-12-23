@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { useSelectedNodePathStore } from '../../contexts/SelectionContext.js';
 import { useOptionalHierarchy } from '../../contexts/HierarchyContext.js';
 import { useSelectPicked, nearestHandle } from '../../hostSelection/HostSelection.js';
-import { useSharedLiveTree, type SharedLiveTree } from '../../useLiveSceneTree.js';
+import { useSolvedLiveTree, type SharedLiveTree } from '../../useLiveSceneTree.js';
 import { useResourceLoader } from '../../../resources/ResourceLoaderContext.js';
 import { livePlacements } from '../../node2dWorldTransform.js';
 import { liveTreeOf, type LiveTree } from '../../liveSceneTree.js';
@@ -29,7 +29,7 @@ export function Selection2D() {
   const frames = useWindowFrames();
   const stageReads = useMemo(() => stageReadsOf(rects, frames), [rects, frames]);
   const loader = useResourceLoader();
-  const liveTree = useSharedLiveTree();
+  const liveTree = useSolvedLiveTree();
   useFillSelectAt(stage2D, liveTree, loader, stageReads);
   usePublishSelectionMarker(stage2D, liveTree, loader, rects, frames, stageReads);
   return null;

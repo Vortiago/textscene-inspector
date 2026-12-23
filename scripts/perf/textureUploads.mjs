@@ -1,6 +1,7 @@
 import { rendererMemory } from './rendererMemory.mjs';
 import { recordPreview } from './recordPreview.mjs';
-import { installTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
+import { renderThreadParams } from './renderThread.mjs';
+import { installTextureWorkProbe, readTextureWorkProbe } from '../e2e/textureWorkProbe.mjs';
 import { TEXTURE_WORK_STATUS_TESTID } from '../visual/previewServer.mjs';
 import { uploadBytes } from './uploadBytes.mjs';
 import { CPU_INTERVAL_US, startTaskProfile } from './taskProfile.mjs';
@@ -127,10 +128,56 @@ export function installUploadProbe() {
   }
 }
 
-export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, width }) {
-  const initScripts = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
-  if (mode && mode !== 'off') initScripts.push([enableJobRecording, width]);
-  const options = { fixture, label: 'texture uploads', initScripts };
+const PROBES = [[installUploadProbe], [installTextureWorkProbe, TEXTURE_WORK_STATUS_TESTID]];
+
+/** Runs in each thread. */
+const readProbe = () => ({ timeOrigin: performance.timeOrigin, uploads: globalThis.__textsceneUploads });
+
+/** One worker can stop before the read, and a job worker of the render worker has no probe. */
+async function readWorkerUploads(workers) {
+  const probes = await Promise.all(workers.map((worker) => worker.evaluate(readProbe).catch(() => null)));
+  const watched = probes.filter((probe) => probe?.uploads);
+  if (probes.some(Boolean) && !watched.length)
+    throw new Error('Texture upload recording expected its probe in a worker of the page, got none');
+  return watched.map((probe, i) => ({ thread: `worker ${i + 1}`, ...probe }));
+}
+
+async function readUploads(page, drawingWorkers) {
+  const drawn = await page.evaluate(readProbe);
+  if (!drawn.uploads) throw new Error('Texture upload recording requires WebGL 2');
+  return joinUploads([{ thread: 'page', ...drawn }, ...(await readWorkerUploads(drawingWorkers))]);
+}
+
+/** The uploads of `threads` by start time, on the clock of the first, with no id shared by two threads. */
+export function joinUploads(threads) {
+  const joined = [];
+  let [contexts, textures] = [0, 0];
+  for (const { thread, timeOrigin, uploads } of threads) {
+    // Subtracted first: a time origin holds a time to 0.0002 ms only.
+    const clockOffsetMs = timeOrigin - threads[0].timeOrigin;
+    const [firstContext, firstTexture] = [contexts, textures];
+    for (const upload of uploads) {
+      const context = upload.context + firstContext;
+      const texture = upload.texture === null ? null : upload.texture + firstTexture;
+      contexts = Math.max(contexts, context);
+      textures = Math.max(textures, texture ?? 0);
+      joined.push({ thread, ...upload, context, texture, atMs: upload.atMs + clockOffsetMs });
+    }
+  }
+  return joined.sort((a, b) => a.atMs - b.atMs);
+}
+
+/** Without `renderThread: 'page'` a render worker draws, so the probes run in the page's workers too. */
+export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, width, renderThread }) {
+  const drawnOn = renderThreadParams(renderThread);
+  const options = {
+    fixture,
+    label: 'texture uploads',
+    params: drawnOn,
+    initScripts: [...PROBES],
+    workerScripts: renderThread ? [] : PROBES,
+  };
+  if (mode && mode !== 'off') options.initScripts.push([enableJobRecording, width]);
   let finish;
   let workload;
   options.beforeNavigation = async (page) => {
@@ -138,13 +185,9 @@ export async function recordUploads(browser, baseUrl, { fixture, cpu, mode, widt
     if (cpu) finish = await startTaskProfile(page);
   };
   return recordPreview(browser, baseUrl, options, async ({ page }) => {
-    const { uploads, textureWork } = await page.evaluate(() => ({
-      uploads: globalThis.__textsceneUploads,
-      textureWork: globalThis.__textureWorkProbe,
-    }));
-    if (!uploads) throw new Error('Texture upload recording requires WebGL 2');
-    if (!textureWork) throw new Error('Texture work probe was unavailable');
-    const report = { ...uploadBytes(uploads), uploads, textureWork };
+    const uploads = await readUploads(page, renderThread ? [] : page.workers());
+    const textureWork = await readTextureWorkProbe(page);
+    const report = { ...drawnOn, ...uploadBytes(uploads), uploads, textureWork };
     if (cpu) {
       Object.assign(textureWork, await finish(textureWork.longTasks));
       report.cpuIntervalUs = CPU_INTERVAL_US;

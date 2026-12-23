@@ -3,6 +3,7 @@ import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
 import type { SceneFile } from './sceneFiles';
 import type { ResourceProvider } from '../resources/ResourceProvider';
+import { filesOf } from '../resources/testing/filesOf';
 import { triangleGlb } from '../resources/formats/glb/testing/triangleGlb';
 
 const MAIN = 'res://main.tscn';
@@ -37,10 +38,6 @@ _subresources={
 `;
 
 const BLUE_MATERIAL = '[gd_resource type="StandardMaterial3D" format=3]\n\n[resource]\n';
-
-function filesOf(files: Record<string, string | ArrayBuffer>): ResourceProvider {
-  return { loadResource: async (path) => files[path] ?? null };
-}
 
 function withModel(files: Record<string, string>): ResourceProvider {
   const model = triangleGlb({ material: { name: GLTF_MATERIAL } });

@@ -4,7 +4,7 @@
  * expected frames are the ones the Godot 4.6.3 capture shows.
  */
 import { describe, expect, it } from 'vitest';
-import { driveVisible, framesOf } from './viewportPasses.testkit';
+import { driveVisible, framesOf, type PassDraw } from './viewportPasses.testkit';
 
 import '../../../r3f/nodes/index';
 import '../../../r3f/controls/index';
@@ -148,6 +148,52 @@ ${viewport('Inner', 3, 'Outer')}`;
 
     it('never renders under a DISABLED outer viewport', async () => {
       expect((await renderedByFrame(scene(0), 2)).flat()).not.toContain('Inner');
+    });
+  });
+
+  /** A failed draw leaves part of a picture in the target, which a spent viewport would keep. */
+  describe('a ONCE viewport whose draw throws', () => {
+    const onceViewport = (body: string) => `[gd_scene format=3]
+
+[sub_resource type="ViewportTexture" id="ViewportTexture_1"]
+viewport_path = NodePath("Once")
+
+[node name="Root" type="Node2D"]
+
+[node name="Once" type="SubViewport" parent="."]
+own_world_3d = true
+size = Vector2i(32, 32)
+render_target_update_mode = 1
+render_target_clear_mode = 2
+
+${body}
+
+[node name="Sampler" type="Sprite2D" parent="."]
+texture = SubResource("ViewportTexture_1")
+`;
+    const CAMERA = '[node name="Body" type="Camera3D" parent="Once"]\ncurrent = true';
+
+    it.each([
+      ['2D', 'offscreen', `[node name="Body" type="Polygon2D" parent="Once"]\n${SHAPE}`],
+      ['3D', 'offscreen', CAMERA],
+      ['Control', 'control-raster', '[node name="Body" type="ColorRect" parent="Once"]'],
+    ])('renders and clears a %s viewport again in the frame after', async (_kind, pass, body) => {
+      const isPassDraw = (draw: PassDraw) => draw.scene.name === `Once::${pass}`;
+      const perFrame = await framesOf(onceViewport(body), 4, (frame, { failDraw }) => {
+        if (frame === 0) failDraw(isPassDraw);
+      });
+      const draws = perFrame.map((frame) => frame.filter(isPassDraw));
+      expect(draws.map((frame) => frame.length)).toEqual([1, 1, 0, 0]);
+      // A render that does not clear paints the colour of the last clear, and none finished.
+      expect(draws[1]![0]).toMatchObject({ clearsColor: true, clearColor: '4d4d4d' });
+    });
+
+    it('fills the copy a canvas samples again after the copy throws', async () => {
+      const isCopyDraw = (draw: PassDraw) => draw.bound?.texture.name.endsWith('::plain') ?? false;
+      const perFrame = await framesOf(onceViewport(CAMERA), 4, (frame, { failDraw }) => {
+        if (frame === 0) failDraw(isCopyDraw);
+      });
+      expect(perFrame.map((frame) => frame.filter(isCopyDraw).length)).toEqual([1, 1, 0, 0]);
     });
   });
 });

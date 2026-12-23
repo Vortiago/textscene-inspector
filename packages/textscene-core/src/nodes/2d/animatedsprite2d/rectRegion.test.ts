@@ -18,7 +18,7 @@ describe('animatedSprite2DRectRegion', () => {
     expect(animatedSprite2DRectRegion(sprite(), SIZE)).toEqual({
       rect: { x: -32, y: -16, w: 64, h: 32 },
       source: { x: 0, y: 0, w: 64, h: 32 },
-      clipUv: false,
+      clipUv: true,
     });
   });
 

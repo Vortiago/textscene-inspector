@@ -3,14 +3,13 @@ type: NavigationAgent3D
 category: 3D
 status: linter-only
 fixture: unit-navigation-agent-3d.tscn
-image: unit-navigation-agent-3d
 visual: false
 renders_as: nothing (non-visual navigation helper)
 ---
 
 # NavigationAgent3D
 
-A pathfinding and avoidance helper that steers its parent body toward a target. It has no runtime visual, only an editor path debug draw. The previewer draws nothing for it, and both images show the empty preview scene.
+A pathfinding and avoidance helper that steers its parent body toward a target. It has no runtime visual, only an editor path debug draw. The previewer draws nothing for it.
 
 ## Linting
 

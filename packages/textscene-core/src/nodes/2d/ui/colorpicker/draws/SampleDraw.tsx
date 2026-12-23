@@ -16,22 +16,16 @@ import { PositionedIcon } from '../../../../../r3f/controls/native/PositionedIco
 import { ControlQuad } from '../../../../../r3f/controls/native/controlQuad';
 import { useNodeIcon } from '../../../../../r3f/controls/native/useIconTexture';
 import { painterView } from '../../../../../r3f/controls/native/solveTree';
-import {
-  COLOR_PICKER_OVERBRIGHT_ICON,
-  COLOR_PICKER_OVERBRIGHT_ICON_SIZE,
-} from '../../../../../r3f/controls/native/themeIcons';
-import { themedIconSize } from '../../../../../r3f/controls/native/scaledSvgIcon';
+import { COLOR_PICKER_OVERBRIGHT_ICON } from '../../../../../r3f/controls/native/themeIcons';
 import { multiplyModulate, useItemLinearColor } from '../../../../../r3f/canvasItemModulate';
 import { AlphaCheckerboardQuad } from '../../shared/AlphaCheckerboardQuad';
-import { isColorOverbright } from '../../shared/colorOverbright';
+import { isColorOverbright, overbrightIndicatorSize } from '../../shared/colorOverbright';
 import { COLOR_PICKER_SAMPLE_HEIGHT_FRACTION } from '../../../../../godot/scene/colorPicker';
 
 /** The `sample` TextureRect's properties: the picker's `color`, which no scene line of `sample` carries. */
 export interface SampleDrawProperties {
   pickColor: Rgba;
 }
-
-const OVERBRIGHT_ICON_SIZE = { x: COLOR_PICKER_OVERBRIGHT_ICON_SIZE, y: COLOR_PICKER_OVERBRIGHT_ICON_SIZE };
 
 export function SampleDraw({ solveNode, rect, tint, theme, renderOrder }: NativeControlComponentProps) {
   const { pickColor } = painterView<ControlProperties & SampleDrawProperties>(solveNode);
@@ -43,12 +37,7 @@ export function SampleDraw({ solveNode, rect, tint, theme, renderOrder }: Native
     shown ? COLOR_PICKER_OVERBRIGHT_ICON : null
   );
   const height = rect.h * COLOR_PICKER_SAMPLE_HEIGHT_FRACTION;
-  const overbright = themedIconSize(
-    solveNode.textureSlots,
-    'overbright_indicator',
-    OVERBRIGHT_ICON_SIZE,
-    theme.scale
-  );
+  const overbright = overbrightIndicatorSize(solveNode.textureSlots, theme.scale);
   return (
     <>
       {pickColor.a < 1 && (

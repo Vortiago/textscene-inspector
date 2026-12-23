@@ -1,10 +1,3 @@
-/**
- * What every lit program reads of the reflection probes (`probeShaderChunk.ts`): the reflection
- * atlas, and their count and the atlas's layout. The probes' rows are in the scene rows
- * (`sceneRows.ts`). Each scene with probes shows its own before each of its renders, and none
- * after, so a scene without probes reads none.
- */
-
 import * as THREE from 'three';
 import { sharedSlot } from '../../shaders/uniforms/sharedTexture.js';
 

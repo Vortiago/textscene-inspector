@@ -23,7 +23,8 @@ function vectorSize(raw: string): Texture2DSize | null {
   return size.type === VARIANT_TYPE.VECTOR2 ? { x: size.value[0]!, y: size.value[1]! } : null;
 }
 
-function authoredSize(type: string, properties: Properties): Texture2DSize | null {
+/** The size the setter keeps of the resource text, or null for text Godot cannot parse. */
+export function authoredTexture2DSize(type: string, properties: Properties): Texture2DSize | null {
   // mesh_texture.cpp:35-40,59-61; external_texture.cpp:48-55,69-75; placeholder_textures.cpp:35-46
   const external = type === 'ExternalTexture';
   const key = type === 'MeshTexture' ? 'image_size' : 'size';
@@ -112,7 +113,7 @@ export function additionalTexture2DSizeAtLoad(
     case 'MeshTexture':
     case 'ExternalTexture':
     case 'PlaceholderTexture2D':
-      return authoredSize(type, properties);
+      return authoredTexture2DSize(type, properties);
     case ANIMATED_TEXTURE_TYPE: {
       const { startFrame, textures } = decodeAnimatedTexture(properties);
       return nestedSize(textures[startFrame], { x: 1, y: 1 });

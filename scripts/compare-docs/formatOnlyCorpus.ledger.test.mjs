@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { requireFreshDist } from '../distFreshness.mjs';
 import { loadCoreLinter } from './loadCoreLinter.mjs';
-import { applicableEntries, corpusRefusals } from './formatOnlyCorpus.mjs';
+import { applicableEntries, corpusRefusals, overSeveralLines } from './formatOnlyCorpus.mjs';
 import { FORMAT_ONLY_CORPUS } from './formatOnlyCorpus.data.mjs';
 import { PROPS_OUT, RESOURCE_PROPS_OUT } from './build-node-catalog/paths.mjs';
 
@@ -80,5 +80,13 @@ describe('validators that cite no grounding, against the literals Godot stores',
 
   it('refuses no literal the engine reads and stores', () => {
     expect(corpusRefusals(rows, validatorFor, FORMAT_ONLY_CORPUS).sort()).toEqual([]);
+  });
+
+  it('refuses none of them over several lines', () => {
+    const spread = FORMAT_ONLY_CORPUS.map((entry) => ({
+      ...entry,
+      literal: overSeveralLines(entry.literal),
+    }));
+    expect(corpusRefusals(rows, validatorFor, spread).sort()).toEqual([]);
   });
 });

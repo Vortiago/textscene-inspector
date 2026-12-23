@@ -1,5 +1,8 @@
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light';
-import { positionalSoftShadow, spotShadowDepthBias } from '../../godot/rendering/lights/positionalShadow';
+import {
+  positionalSoftShadowScale,
+  spotShadowDepthBias,
+} from '../../godot/rendering/lights/positionalShadow';
 
 /** Exact: `bias_scale` cancels in normalised depth (`light_storage.cpp:723`, `:2348`). */
 export function directionalShadowBias(shadowBias: number, softShadowScale: number): number {
@@ -28,9 +31,9 @@ interface SpotBiasProperties {
   readonly light_size?: number;
 }
 
-/** In Godot's reversed clip depth, for the spot lookup Godot's shader runs (`positionalShadowLookup.ts`). */
+/** In Godot's reversed clip depth. */
 export function spotShadowBias({ shadow_bias, shadow_blur, light_size }: SpotBiasProperties): number {
-  const { scale } = positionalSoftShadow(
+  const scale = positionalSoftShadowScale(
     light_size ?? SPOT_LIGHT_3D_DEFAULTS.size,
     shadow_blur ?? SPOT_LIGHT_3D_DEFAULTS.shadowBlur
   );

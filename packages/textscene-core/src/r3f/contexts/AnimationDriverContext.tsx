@@ -22,6 +22,8 @@ export interface AnimationDriverEntry {
   object: THREE.Object3D;
   /** The clips this driver owns, for their names and durations. */
   clips: THREE.AnimationClip[];
+  /** Whether Godot gives this player more clips than `clips`, such as those of a library in a file. */
+  hasUnreadClips: boolean;
   /** Binds the clips to the objects they move now. A mixer calls it once, when it is built. */
   bind: () => BoundClips;
 }

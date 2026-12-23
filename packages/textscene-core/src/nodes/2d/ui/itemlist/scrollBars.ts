@@ -22,7 +22,6 @@ import {
 } from '../shared/scrollBarSolver';
 import { itemListMirrorX } from './mirrorX';
 import type { ItemListScrollRange } from './itemListPack';
-import { SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT } from '../../../../godot/scene/scrollContainer';
 
 interface ItemListScrollBarsInput {
   /** The control's `get_size()`. */
@@ -36,6 +35,8 @@ interface ItemListScrollBarsInput {
   /** The bar thicknesses the layout packed with (`scrollBarThicknesses`). */
   bars: { verticalWidth: number; horizontalHeight: number };
   scrollHintMode: number;
+  /** The height of the `scroll_hint` icon. */
+  scrollHintHeight: number;
 }
 
 export interface ItemListScrollBars {
@@ -79,23 +80,19 @@ function placement(
  * The bottom hint shows from value 0 when the content runs more than 1 px past the page
  * (`v_scroll_below_max`, `item_list.cpp:1710`), in mode BOTH or BOTTOM (`:1717`).
  */
-function bottomHintPlacement(
-  size: Vector2,
-  vertical: ItemListScrollRange,
-  scrollHintMode: number
-): ScrollHintPlacement | null {
+function bottomHintPlacement({
+  size,
+  vertical,
+  scrollHintMode,
+  scrollHintHeight,
+}: ItemListScrollBarsInput): ScrollHintPlacement | null {
   const isBottomMode =
     scrollHintMode === ItemListScrollHintMode.SCROLL_HINT_MODE_BOTH ||
     scrollHintMode === ItemListScrollHintMode.SCROLL_HINT_MODE_BOTTOM;
   if (!isBottomMode || vertical.max - vertical.page - 1 <= 0) return null;
   // A negative rect height flips the texture (`:1718`).
   return {
-    rect: {
-      x: 0,
-      y: size.y - SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-      w: size.x,
-      h: SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
-    },
+    rect: { x: 0, y: size.y - scrollHintHeight, w: size.x, h: scrollHintHeight },
     vertical: true,
     flipH: false,
     flipV: true,
@@ -129,6 +126,6 @@ export function itemListScrollBars(input: ItemListScrollBarsInput): ItemListScro
   return {
     vertical: placement(true, verticalRect, input.vertical, boxes.vertical),
     horizontal: placement(false, horizontalRect, input.horizontal, boxes.horizontal),
-    bottomHint: bottomHintPlacement(size, input.vertical, input.scrollHintMode),
+    bottomHint: bottomHintPlacement(input),
   };
 }

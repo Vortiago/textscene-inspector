@@ -14,6 +14,14 @@ describe('dictPackedField', () => {
     expect(readPoints('{"points": Array[Vector2]([Vector2(1, 2)])}')).toBe('Array[Vector2]([Vector2(1, 2)])');
   });
 
+  it('reads an Array[Variant], which Godot leaves untyped (variant_parser.cpp:1371)', () => {
+    expect(readPoints('{"points": Array[Variant]([Vector2(1, 2)])}')).toBe('Array[Variant]([Vector2(1, 2)])');
+  });
+
+  it('reads nothing from an array of another type', () => {
+    expect(readPoints('{"points": Array[int]([1, 2])}')).toBeNull();
+  });
+
   it('reads nothing for another key or another packed type', () => {
     expect(readPoints('{"tilts": PackedVector2Array(1, 2)}')).toBeNull();
     expect(readPoints('{"points": PackedVector3Array(1, 2, 3)}')).toBeNull();

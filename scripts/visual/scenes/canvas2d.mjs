@@ -166,6 +166,10 @@ export const CANVAS_2D_SCENES = [
   // before everything else. Neither changes a radius or a border width, so no
   // other stylebox scene sees them.
   { name: 'panel-stylebox-skew-shadow', file: 'unit-panel-stylebox-skew-shadow.tscn' },
+  // The one variable: the size a nine patch's texture declares, where (0, 0) names the whole texture.
+  { name: 'nine-patch-empty-source', file: 'unit-nine-patch-empty-source.tscn' },
+  // The one variable: the sign of each side of a nine patch's region, with and without margins, and tiled.
+  { name: 'nine-patch-negative-region', file: 'unit-nine-patch-negative-region.tscn' },
   // The one variable: the theme text outline of LinkButton, the FoldableContainer title and ItemList
   // items, left to right and as a trimmed AUTO Hebrew line, whose ring trims by the inferred direction.
   {
@@ -425,6 +429,9 @@ export const CANVAS_2D_SCENES = [
   { name: 'grid-container-rtl', file: 'unit-grid-container-rtl.tscn' },
   { name: 'flow-container-rtl', file: 'unit-flow-container-rtl.tscn' },
   { name: 'flow-container-rtl-reverse-fill', file: 'unit-flow-container-rtl-reverse-fill.tscn' },
+  // The variables: `expand_mode` 2 to 5 of a TextureRect, the direction of its flow container and its width.
+  // Godot 4.6.3 `--mode 2d`: 1/255.
+  { name: 'flow-container-texture-rect-fit', file: 'unit-flow-container-texture-rect-fit.tscn' },
   { name: 'aspect-ratio-container-rtl', file: 'unit-aspect-ratio-container-rtl.tscn' },
   { name: 'margin-container-rtl', file: 'unit-margin-container-rtl.tscn' },
   { name: 'foldable-container-rtl', file: 'unit-foldable-container-rtl.tscn' },

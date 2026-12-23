@@ -11,7 +11,7 @@ export function stubRenderThread(): Mocked<RenderThread> {
       whenSettled: vi.fn(),
       captureImage: vi.fn(),
     },
-    isDrawn: vi.fn(() => true),
+    isPictureFinal: vi.fn(() => true),
     showScene: vi.fn(),
     mountStage: vi.fn(),
     update: vi.fn(),

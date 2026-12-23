@@ -13,6 +13,8 @@ GraphFrame is a GraphElement that groups and auto-resizes around other elements 
 GraphEdit. The previewer draws its panel/titlebar StyleBoxes (tint-substituted when
 `tint_color_enabled`) and the resize handle in `resizer_color` (`graph_frame.cpp:137`) when `resizable` is set and
 `autoshrink_enabled` is not.
+A StyleBoxTexture panel draws only while `tint_color_enabled` is set. A StyleBoxLine or StyleBoxEmpty
+panel draws no body (`graph_frame.cpp:113-127`).
 The title is a built Label, `title_label`, centred in the internal HBoxContainer `titlebar_hbox` (`graph_frame.cpp:150-154,348-360`).
 Its variation is `GraphFrameTitleLabel`.
 The Label solver and painter size and draw it.

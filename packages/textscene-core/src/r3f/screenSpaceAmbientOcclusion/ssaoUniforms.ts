@@ -1,8 +1,3 @@
-/**
- * What every lit program reads of the screen-space ambient occlusion (`ssaoSceneChunk.ts`): the
- * occlusion of the render that draws, and how far it reaches into the direct light.
- */
-
 import * as THREE from 'three';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
 import { showInSlot } from '../sharedTexture.js';

@@ -1,10 +1,4 @@
-/**
- * The native (WebGL canvas) painter for RichTextLabel: the BBCode subset
- * `[b]`/`[i]`/`[u]`/`[color]`/`[font_size]`/`[outline_size]`/`[outline_color]`/`[img]`,
- * drawn as one `<OutlinedTextRun>` per line and style run, or one `<RichTextImage>` per
- * `[img]`, through the text engine `<Label>` uses. Other tags are a non-goal.
- */
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ComponentType, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
@@ -17,22 +11,25 @@ import {
   useWorldClipPlanes,
 } from '../../../../r3f/controls/native/controlClipping';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
+import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { useIconOverride } from '../../../../r3f/controls/native/useIconTexture';
 import { useNodeReference } from '../../../../resources/reading';
 import { useByValue } from '../../../../r3f/hooks/useByValue';
 import { sameData } from '../../../../utils/sameData';
 import { clampAutowrapMode } from '../../../../r3f/controls/native/text/textLayout';
-import {
-  aboveOutlinedRunRenderOrder,
-  OutlinedTextRun,
-} from '../../../../r3f/controls/native/text/OutlinedTextRun';
+import { TextOutlineRing } from '../../../../r3f/controls/native/text/OutlinedTextRun';
+import { TextRun } from '../../../../r3f/controls/native/text/TextRun';
+import type { PenSum } from '../../../../r3f/controls/native/text/glyphPen';
+import { canvasPieceSlot } from '../../../../r3f/canvasItemState';
 import { ScrollBarChrome } from '../shared/ScrollChrome';
 import {
   richTextLabelUnderlineAlpha,
   RICH_TEXT_LABEL_DEFAULT_AUTOWRAP,
   layoutRichTextRuns,
+  richTextImageLeftPx,
   richTextLabelTextTheme,
   runsReadBoxWidth,
+  richTextSeparations,
   shapeRichText,
   styledTextRuns,
   underlineRectPx,
@@ -40,8 +37,10 @@ import {
   type RichTextRunPlacement,
   type StyledTextRun,
 } from './nativeSolver';
+import { richTextPieces, type RichTextPiece } from './drawOrder';
 import { resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
 import { shapeBesideScrollBar } from './scrollBar';
+import { richTextLabelStyleBox, richTextLabelTextRect, richTextWrapWidthPx } from './textRect';
 import { scrollBarMinimumSize } from '../shared/scrollBarSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
 import { countedCharacters, richTextReveal, truncateRunsToCharacters } from './visibleCharacters';
@@ -80,7 +79,6 @@ function RichTextImage({
       color={toItemLinear(imageTint)}
       opacity={imageTint.a}
       renderOrder={renderOrder}
-      canvasKey={renderOrder}
     />
   );
 }
@@ -108,35 +106,130 @@ function RichTextRule({
   );
 }
 
-/** The outline of a run with none: `OutlinedTextRun` draws no ring at a size of 0, whatever the colour. */
-const NO_OUTLINE: TextOutlineTheme = { sizePx: 0, color: { r: 0, g: 0, b: 0, a: 0 } };
-
-/**
- * The run's outline as `_draw_line` tints it: the outline colour with the alpha of the run's colour
- * (`font_outline_color * Color(1, 1, 1, font_color.a)`, `rich_text_label.cpp:1457`), then the control tint.
- */
-function runOutline(
-  placement: Pick<RichTextRunPlacement, 'outline' | 'color'>,
-  ownTint: Rgba
-): TextOutlineTheme {
-  const { sizePx, color } = placement.outline;
-  if (sizePx <= 0) return NO_OUTLINE;
-  return { sizePx, color: multiplyModulate(ownTint, { ...color, a: color.a * placement.color.a }) };
+// rich_text_label.cpp:1021-1035,1457
+function runOutline({ outline, color, isMarker }: RichTextRunPlacement, ownTint: Rgba): TextOutlineTheme {
+  const drawnColor = isMarker ? outline.color : { ...outline.color, a: outline.color.a * color.a };
+  return { sizePx: outline.sizePx, color: multiplyModulate(ownTint, drawnColor) };
 }
+
+interface PieceProps {
+  placement: RichTextRunPlacement;
+  /** The label's own tint, sRGB. */
+  tint: Rgba;
+  /** Where the lines start, from the control's left. */
+  textOriginXPx: number;
+  baseScale: number;
+  underlineAlpha: number;
+  resources: SolveNode['resources'];
+  clippingPlanes: readonly THREE.Plane[];
+  renderOrder: number;
+}
+
+function RunGroup({ placement, children }: Pick<PieceProps, 'placement'> & { children: ReactNode }) {
+  return (
+    <CanvasItemGroup position={[placement.layoutXPx, -placement.lineTopPx, 0]}>{children}</CanvasItemGroup>
+  );
+}
+
+// rich_text_label.cpp:1030,1038,1508
+function runPenSum({ isMarker }: RichTextRunPlacement): PenSum {
+  return isMarker ? 'alongLine' : 'atGlyphX';
+}
+
+function RunOutline({ placement, tint, clippingPlanes, renderOrder }: PieceProps) {
+  return (
+    <RunGroup placement={placement}>
+      <TextOutlineRing
+        layout={placement.layout}
+        penSum={runPenSum(placement)}
+        outline={runOutline(placement, tint)}
+        fontSizePx={placement.fontSizePx}
+        clippingPlanes={clippingPlanes}
+        renderOrder={renderOrder}
+      />
+    </RunGroup>
+  );
+}
+
+function RunGlyphs({ placement, tint, clippingPlanes, renderOrder }: PieceProps) {
+  return (
+    <RunGroup placement={placement}>
+      <TextRun
+        layout={placement.layout}
+        penSum={runPenSum(placement)}
+        fontSizePx={placement.fontSizePx}
+        tint={multiplyModulate(tint, placement.color)}
+        clippingPlanes={clippingPlanes}
+        renderOrder={renderOrder}
+      />
+    </RunGroup>
+  );
+}
+
+/** A stroke on the line's own baseline with the paragraph's metrics, snapped to whole pixel rows. */
+function RunUnderline({
+  placement,
+  tint,
+  textOriginXPx,
+  baseScale,
+  underlineAlpha,
+  renderOrder,
+}: PieceProps) {
+  const toItemLinear = useItemLinearColorOf();
+  const line = placement.layout.lines[0]!;
+  const stroke =
+    placement.underline &&
+    underlineRectPx(line.glyphs, line.ascentPx, placement.underline, baseScale, {
+      x: textOriginXPx,
+      y: placement.lineTopPx,
+    });
+  if (!stroke) return null;
+  const runTint = multiplyModulate(tint, placement.color);
+  return (
+    <CanvasItemGroup position={[stroke.x0, -(placement.lineTopPx + stroke.topPx), 0]}>
+      <ControlQuad
+        width={stroke.x1 - stroke.x0}
+        height={stroke.heightPx}
+        color={toItemLinear(runTint)}
+        opacity={runTint.a * underlineAlpha}
+        renderOrder={renderOrder}
+      />
+    </CanvasItemGroup>
+  );
+}
+
+function LineObject({ placement, tint, textOriginXPx, resources, renderOrder }: PieceProps) {
+  const image = placement.image!;
+  const leftPx = richTextImageLeftPx(textOriginXPx, image.xPx, placement.lineOffsetXPx);
+  return (
+    <CanvasItemGroup position={[leftPx - textOriginXPx, -(placement.lineTopPx + image.yPx), 0]}>
+      {image.spec.solid ? (
+        <RichTextRule placement={image} tint={tint} renderOrder={renderOrder} />
+      ) : (
+        <RichTextImage placement={image} tint={tint} resources={resources} renderOrder={renderOrder} />
+      )}
+    </CanvasItemGroup>
+  );
+}
+
+const PIECE_PAINTERS: Record<RichTextPiece['kind'], ComponentType<PieceProps>> = {
+  outline: RunOutline,
+  object: LineObject,
+  glyphs: RunGlyphs,
+  underline: RunUnderline,
+};
 
 interface RichTextBodyProps extends NativeControlComponentProps {
   /** What a `TextRun` clips to: the inherited planes, or this control's rect merged onto them. */
   clippingPlanes: readonly THREE.Plane[];
 }
 
-/**
- * The text of `solveNode` shaped to wrap in `rect`, beside the scrollbar where there is one. The
- * faces are read in the render body, not in a `useMemo`: see Label's Component.tsx.
- */
+/** Reads the faces in the render body, not in a `useMemo`: a loaded font fills its cache in place. */
 function useShapedRichText(
   solveNode: SolveNode,
   props: RichTextLabelProperties,
   rect: Rect2,
+  textRect: Rect2,
   textTheme: ResolvedTextTheme
 ) {
   // Equal runs prove equal input: shaping reads the node only through the runs, faces and options.
@@ -145,14 +238,15 @@ function useShapedRichText(
       styledTextRuns(solveNode, props, textTheme.color, textTheme.fontSizePx, wrapWidthPx),
     [solveNode, props, textTheme.color, textTheme.fontSizePx]
   );
-  const runsAtRectWidth = useByValue(
-    useMemo(() => runsAt(rect.w), [runsAt, rect.w]),
+  const fullWidthPx = richTextWrapWidthPx(textRect, 0);
+  const runsAtFullWidth = useByValue(
+    useMemo(() => runsAt(fullWidthPx), [runsAt, fullWidthPx]),
     sameData
   );
   const verticalBarBoxes = useByValue(internalScrollBarBoxes(solveNode).vertical, sameData);
   // The width `shapeBesideScrollBar` wraps at when the bar shows (`:3805`).
-  const besideBarWidthPx = rect.w - scrollBarMinimumSize(true, verticalBarBoxes).x;
-  const readsBoxWidth = props.scrollActive && runsReadBoxWidth(runsAtRectWidth);
+  const besideBarWidthPx = richTextWrapWidthPx(textRect, scrollBarMinimumSize(true, verticalBarBoxes).x);
+  const readsBoxWidth = props.scrollActive && runsReadBoxWidth(runsAtFullWidth);
   const runsBesideBar = useByValue(
     useMemo(
       () => (readsBoxWidth ? runsAt(besideBarWidthPx) : null),
@@ -162,20 +256,30 @@ function useShapedRichText(
   );
   // RichTextLabel's own default is WORD_SMART (`rich_text_label.h:557`), not Label's OFF.
   const autowrapMode = clampAutowrapMode(props.autowrapMode, RICH_TEXT_LABEL_DEFAULT_AUTOWRAP);
-  const stylesInUse = useMemo(() => richTextStylesInUse(runsAtRectWidth), [runsAtRectWidth]);
+  const stylesInUse = useMemo(() => richTextStylesInUse(runsAtFullWidth), [runsAtFullWidth]);
   const faces = resolveRichTextFaces(solveNode, stylesInUse);
   const { normal, bold, italic, boldItalic } = faces;
+  const { lineSpacingPx, paragraphSeparationPx } = richTextSeparations(solveNode);
   const { rtl } = solveNode;
   const box = useMemo(
     () => ({
       w: rect.w,
       h: rect.h,
+      textRect,
       scrollActive: props.scrollActive,
       scrollFollowing: props.scrollFollowing,
       scrollFollowingVisibleCharacters: props.scrollFollowingVisibleCharacters,
       rtl,
     }),
-    [rect.w, rect.h, props.scrollActive, props.scrollFollowing, props.scrollFollowingVisibleCharacters, rtl]
+    [
+      rect.w,
+      rect.h,
+      textRect,
+      props.scrollActive,
+      props.scrollFollowing,
+      props.scrollFollowingVisibleCharacters,
+      rtl,
+    ]
   );
 
   const shapeAtWidth = useCallback(
@@ -190,6 +294,8 @@ function useShapedRichText(
           tabSize: props.tabSize,
           autowrapTrimFlags: props.autowrapTrimFlags,
           localizeNumeralSystem: props.localizeNumeralSystem,
+          lineSpacingPx,
+          paragraphSeparationPx,
         }
       ),
     [
@@ -202,17 +308,19 @@ function useShapedRichText(
       props.tabSize,
       props.autowrapTrimFlags,
       props.localizeNumeralSystem,
+      lineSpacingPx,
+      paragraphSeparationPx,
     ]
   );
 
   const runsOfWidth = useCallback(
     (wrapWidthPx: number) => {
       // Runs that read no box width serve every width.
-      if (wrapWidthPx === rect.w || !runsBesideBar) return runsAtRectWidth;
+      if (wrapWidthPx === fullWidthPx || !runsBesideBar) return runsAtFullWidth;
       if (wrapWidthPx === besideBarWidthPx) return runsBesideBar;
-      throw new Error(`expected a wrap width of ${rect.w} or ${besideBarWidthPx}, got ${wrapWidthPx}`);
+      throw new Error(`expected a wrap width of ${fullWidthPx} or ${besideBarWidthPx}, got ${wrapWidthPx}`);
     },
-    [rect.w, runsAtRectWidth, besideBarWidthPx, runsBesideBar]
+    [fullWidthPx, runsAtFullWidth, besideBarWidthPx, runsBesideBar]
   );
   const shaped = useMemo(
     () =>
@@ -269,10 +377,11 @@ function RichTextBody({
   theme,
 }: RichTextBodyProps) {
   const props = painterView<RichTextLabelProperties>(solveNode);
-  const toItemLinear = useItemLinearColorOf();
   const textTheme = useMemo(() => richTextLabelTextTheme(solveNode, props), [solveNode, props]);
+  const styleBox = richTextLabelStyleBox(solveNode);
+  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
+  const textRect = useMemo(() => richTextLabelTextRect(styleBox, ownRect), [styleBox, ownRect]);
   const underlineAlpha = richTextLabelUnderlineAlpha(solveNode);
-  const underlineOrder = aboveOutlinedRunRenderOrder(renderOrder); // rich_text_label.cpp:1244,1258,1571
 
   const {
     runs,
@@ -285,7 +394,7 @@ function RichTextBody({
     textOriginXPx,
     scrollOffsetPx,
     scrollBar,
-  } = useShapedRichText(solveNode, props, rect, textTheme);
+  } = useShapedRichText(solveNode, props, rect, textRect, textTheme);
 
   // The alignment property and the `[center]`/`[right]`/`[left]`/`[fill]` tags
   // (`rich_text_label.cpp:5681-5696`) resolve through one `_find_alignment`
@@ -294,7 +403,8 @@ function RichTextBody({
     () =>
       layoutRichTextRuns(shown?.runs ?? runs, shown?.layout ?? layout, {
         boxWidthPx: wrapWidthPx,
-        boxHeightPx: rect.h,
+        boxHeightPx: textRect.h,
+        boxTopPx: textRect.y,
         scrollOffsetPx,
         horizontalAlignment: props.horizontalAlignment,
         verticalAlignment: props.verticalAlignment,
@@ -309,73 +419,35 @@ function RichTextBody({
       contentHeightPx,
       reveal,
       wrapWidthPx,
-      rect.h,
+      textRect,
       scrollOffsetPx,
       props.horizontalAlignment,
       props.verticalAlignment,
     ]
   );
 
+  const pieces = useMemo(() => richTextPieces(placements), [placements]);
+
   return (
     <>
+      {mayDrawStyleBox(styleBox) && (
+        <StyleBoxQuad styleBox={styleBox} color={tint.own} rect={ownRect} renderOrder={renderOrder} />
+      )}
       <CanvasItemGroup position={[textOriginXPx, 0, 0]}>
-        {placements.map((placement, index) => {
-          const y = placement.lineTopPx;
-          if (placement.image) {
-            return (
-              <CanvasItemGroup
-                key={index}
-                position={[placement.lineOffsetXPx + placement.image.xPx, -(y + placement.image.yPx), 0]}
-              >
-                {placement.image.spec.solid ? (
-                  <RichTextRule placement={placement.image} tint={tint.own} renderOrder={renderOrder} />
-                ) : (
-                  <RichTextImage
-                    placement={placement.image}
-                    tint={tint.own}
-                    resources={solveNode.resources}
-                    renderOrder={renderOrder}
-                  />
-                )}
-              </CanvasItemGroup>
-            );
-          }
-          // `lineTopPx` sums the earlier lines' heights, since font sizes vary by line.
-          // The tint multiplies in sRGB and `<TextRun>` converts once.
-          const runTint = multiplyModulate(tint.own, placement.color);
-          const outline = runOutline(placement, tint.own);
-          // `[u]` is a stroke on the line's own baseline with the paragraph's metrics,
-          // snapped to whole pixel rows, at `underline_alpha` times the opacity.
-          const underline = placement.underline
-            ? underlineRectPx(
-                placement.layout.lines[0]!.glyphs,
-                placement.layout.lines[0]!.ascentPx,
-                placement.underline,
-                theme.scale
-              )
-            : null;
+        {pieces.map(({ kind, runIndex, placement }, index) => {
+          const Piece = PIECE_PAINTERS[kind];
           return (
-            <CanvasItemGroup key={index} position={[placement.layoutXPx, -y, 0]}>
-              <OutlinedTextRun
-                layout={placement.layout}
-                outline={outline}
-                fontSizePx={placement.fontSizePx}
-                tint={runTint}
-                clippingPlanes={clippingPlanes}
-                renderOrder={renderOrder}
-              />
-              {underline && (
-                <CanvasItemGroup position={[underline.x0, -underline.topPx, 0]}>
-                  <ControlQuad
-                    width={underline.x1 - underline.x0}
-                    height={underline.heightPx}
-                    color={toItemLinear(runTint)}
-                    opacity={runTint.a * underlineAlpha}
-                    renderOrder={underlineOrder}
-                  />
-                </CanvasItemGroup>
-              )}
-            </CanvasItemGroup>
+            <Piece
+              key={`${kind}-${runIndex}`}
+              placement={placement}
+              tint={tint.own}
+              textOriginXPx={textOriginXPx}
+              baseScale={theme.scale}
+              underlineAlpha={underlineAlpha}
+              resources={solveNode.resources}
+              clippingPlanes={clippingPlanes}
+              renderOrder={canvasPieceSlot(slot, index, pieces.length).key}
+            />
           );
         })}
       </CanvasItemGroup>

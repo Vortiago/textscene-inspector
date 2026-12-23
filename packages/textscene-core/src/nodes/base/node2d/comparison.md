@@ -3,14 +3,13 @@ type: Node2D
 category: 2D
 status: linter-only
 fixture: unit-area2d.tscn
-image: unit-area2d
 visual: false
 renders_as: a transform-only THREE.Group
 ---
 
 # Node2D
 
-The base of 2D transform objects: a position, rotation, scale, skew and draw-order Z, with no pixels of its own. The previewer maps it to a `<group>` and draws its children inside. Here the root Node2D is bare, so both frames are blank.
+The base of 2D transform objects: a position, rotation, scale, skew and draw-order Z, with no pixels of its own. The previewer maps it to a `<group>` and draws its children inside.
 
 ## Linting
 
@@ -39,7 +38,7 @@ Strict parsing format-checks these `Node2D` properties, plus 16 inherited from C
 |  | `canvasitem-ancestor-is-canvasgroup` | warning |
 <!-- lint:end -->
 
-`transform` takes priority when present. A malformed matrix warns and falls back to the discrete `position`, `rotation`, `scale` and `skew` path, which default to `(0, 0)`, `0`, `(1, 1)` and `0`. `z_index` falls back to `0`. The six `global_*` properties are never read by the lenient parser, so an authored `global_position` has no effect.
+`transform` takes priority when present. A malformed matrix warns and falls back to the discrete `position`, `rotation`, `scale` and `skew` path, which default to `(0, 0)`, `0`, `(1, 1)` and `0`. `z_index`, `texture_filter`, `texture_repeat` and `clip_children` keep `0` for a value their setters refuse, such as a `z_index` past 4096. The six `global_*` properties are never read by the lenient parser, so an authored `global_position` has no effect.
 
 `top_level` makes the node a canvas root. It draws in canvas space, with a white inherited modulate, `z_index` accumulated from 0 and the viewport's own texture sampler defaults. A node whose direct parent is not a `CanvasItem` is a canvas root for the same reason and gets the same reset. Its parent still hides it, because visibility crosses the break in Godot too.
 

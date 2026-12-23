@@ -40,6 +40,11 @@ describe('decodeSkin', () => {
     expect(binds).toEqual([{ bone: -1, name: '', pose: identityTransform3D() }]);
   });
 
+  it('drops a bind above bind_count, where the array is empty (measured on 4.6.3)', () => {
+    const binds = decodeText('bind/0/bone = 2\nbind/0/name = &"hip"\nbind_count = 1');
+    expect(binds).toEqual([{ bone: -1, name: '', pose: identityTransform3D() }]);
+  });
+
   it('drops a key for a negative index', () => {
     expect(decodeText('bind_count = 1\nbind/-1/bone = 2')[0]!.bone).toBe(-1);
   });

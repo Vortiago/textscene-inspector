@@ -56,8 +56,8 @@ runResourcePropertyValidation(
   ],
   {
     prefix: [
-      subResource('Curve', {}, 'Curve_a'),
       '[ext_resource type="Curve" path="res://shrink.tres" id="1_curve"]',
+      subResource('Curve', {}, 'Curve_a'),
     ],
   }
 );

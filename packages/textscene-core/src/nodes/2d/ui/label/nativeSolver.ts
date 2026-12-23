@@ -17,24 +17,30 @@ import {
   type OverrunTrimOptions,
 } from '../../../../r3f/controls/native/text/textOverrun';
 import type { MinimumSizeFn, SolveContext } from '../../../../r3f/controls/native/solverRegistry';
-import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
+import type { NativeTheme } from '../../../../r3f/controls/native/nativeTheme';
+import { defineShare, defineWidthShare } from '../../../../r3f/controls/native/solveHandoff';
 import {
   LABEL_SETTINGS_FONT_LOADING,
   type ShareNode,
   type SolveNode,
 } from '../../../../r3f/controls/native/solveTree';
+import { measuredRect } from '../../../../r3f/controls/native/measuredRect';
 import { getFontChainHeightPx, type FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import { peekSettledSceneFontMetrics } from '../../../../r3f/controls/native/text/sceneFontLoader';
 import {
   clampAutowrapMode,
-  shapeText,
+  shapeParagraphs,
   shapedTextSizeWidthPx,
   startsParagraph,
   widestLineWidthPx,
+  wrapParagraphs,
+  type ShapedParagraphs,
   type TextLayoutResult,
   type TextLineLayout,
+  type WrapParagraphsOptions,
 } from '../../../../r3f/controls/native/text/textLayout';
+import { linePensPx } from '../../../../r3f/controls/native/text/glyphPen';
 import { justifyParagraphs } from '../../../../r3f/controls/native/text/textJustify';
 import { linesHeightPx, type LineExtentPx } from '../../../../r3f/controls/native/text/lineExtent';
 import {
@@ -45,7 +51,9 @@ import {
   type TextThemeProps,
 } from '../../../../r3f/controls/native/textTheme';
 import type { LabelProperties } from './types';
+import { storedReal } from '../../../../godot/math/real';
 import { sliceCodePoints } from '../../../../godot/string/codePoints.js';
+import { doubleToInt32 } from '../../../../godot/variant/cInteger.js';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
@@ -401,58 +409,68 @@ export function windowWrappedLabel(
 
 // visible_characters and visible_characters_behavior: label.cpp:778-883
 
-/**
- * `Label::_shape`'s pre-shape reveal (`label.cpp:155-156`): `txt.substr(0, visible_chars)` before
- * line-breaking, so a typewriter reveal re-wraps as it grows. Other behaviours trim at draw time
- * (`applyVisibleCharsReveal`). An unset or negative `visibleChars` shows all.
- */
-export function labelPreShapeText(
-  text: string,
-  visibleChars: number | undefined,
-  behavior: number | undefined
-): string {
-  if (visibleChars === undefined || visibleChars < 0) return text;
-  if (
-    (behavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING) !==
-    VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING
-  )
-    return text;
-  return sliceCodePoints(text, visibleChars);
-}
-
-/**
- * Label's shaped text with autowrap off, null when empty, shared through the solve handoff
- * (`r3f/controls/native/solveHandoff.ts`) by `labelMinimumSize` and `Component.tsx`. Only autowrap off is
- * pure in `(n, theme)`: with it on, this pass can still move the width, so each side shapes at its own.
- * It is windowed to `lines_skipped` and `max_lines_visible`, so never window it again.
- */
-export const labelUnwrappedShape = defineShare<TextLayoutResult | null>((n) => {
+/** Label's text shaped at no width, for each width the solve and the painter wrap it at. */
+export const labelParagraphs = defineShare((n): ShapedParagraphs => {
   const props = n.node.properties as LabelProperties;
-  const text = labelPreShapeText(props.text ?? '', props.visibleCharacters, props.visibleCharactersBehavior);
-  if (text.length === 0) return null;
-  const { fontSizePx, lineSpacingPx, paragraphSpacingPx } = labelEffectiveTextTheme(
-    labelTextTheme(n, props),
-    n.labelSettings,
-    n.constants
-  );
-  const layout = shapeText(text, {
-    fontSizePx,
-    boxWidthPx: 0,
-    autowrapMode: AutowrapMode.AUTOWRAP_OFF,
-    lineSpacingPx,
+  return shapeParagraphs(shownLabelText(props), {
+    fontSizePx: labelSpacedTextTheme(n).fontSizePx,
     uppercase: props.uppercase,
     fontMetrics: labelFontState(n).metrics,
     paragraphSeparator: props.paragraphSeparator ?? LABEL_PARAGRAPH_SEPARATOR,
     tabStopsPx: props.tabStopsPx,
-    autowrapTrimFlags: props.autowrapTrimFlags,
     ...controlBidiOptions(props, n),
   });
-  return windowLabelLines(
-    layout,
-    labelVisibleLineRange(layout.lines.length, props.linesSkipped ?? 0, props.maxLinesVisible),
-    { paragraphSpacingPx, fontHeightPx: labelFontHeightPx(layout.fontMetrics, fontSizePx) }
-  );
 });
+
+// label.cpp:155-156
+function shownLabelText({
+  text = '',
+  visibleCharacters,
+  visibleCharactersBehavior,
+}: LabelProperties): string {
+  if (visibleCharacters === undefined || visibleCharacters < 0) return text;
+  const behavior = visibleCharactersBehavior ?? VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING;
+  if (behavior !== VisibleCharactersBehavior.VC_CHARS_BEFORE_SHAPING) return text;
+  return sliceCodePoints(text, visibleCharacters);
+}
+
+function labelSpacedTextTheme(n: ShareNode): LabelEffectiveTextTheme {
+  const props = n.node.properties as LabelProperties;
+  return labelEffectiveTextTheme(labelTextTheme(n, props), n.labelSettings, n.constants);
+}
+
+/** Label's lines with autowrap off, null when empty, cut to `lines_skipped` and `max_lines_visible`. */
+export const labelUnwrappedShape = defineShare<TextLayoutResult | null>((n, theme) =>
+  shownLabelText(n.node.properties as LabelProperties).length === 0
+    ? null
+    : wrappedLabelLines(n, theme, AutowrapMode.AUTOWRAP_OFF, 0)
+);
+
+/** Label's text wrapped at `widthPx`, windowed as `labelUnwrappedShape` is. */
+const labelWrappedShape = defineWidthShare((n, widthPx = 0, theme) => {
+  const { autowrapMode } = n.node.properties as LabelProperties;
+  return wrappedLabelLines(n, theme, clampAutowrapMode(autowrapMode, AutowrapMode.AUTOWRAP_OFF), widthPx);
+});
+
+function wrappedLabelLines(
+  n: ShareNode,
+  theme: NativeTheme,
+  autowrapMode: WrapParagraphsOptions['autowrapMode'],
+  boxWidthPx: number
+): TextLayoutResult {
+  const { autowrapTrimFlags, linesSkipped = 0, maxLinesVisible } = n.node.properties as LabelProperties;
+  const { fontSizePx, lineSpacingPx, paragraphSpacingPx } = labelSpacedTextTheme(n);
+  const layout = wrapParagraphs(labelParagraphs(n, theme), {
+    boxWidthPx,
+    autowrapMode,
+    autowrapTrimFlags,
+    lineSpacingPx,
+  });
+  return windowLabelLines(layout, labelVisibleLineRange(layout.lines.length, linesSkipped, maxLinesVisible), {
+    paragraphSpacingPx,
+    fontHeightPx: labelFontHeightPx(layout.fontMetrics, fontSizePx),
+  });
+}
 
 /**
  * `minsize.height` (`label.cpp:246-262`): the windowed extent, floored at one font line pitch.
@@ -508,15 +526,9 @@ export const labelMinimumSize: MinimumSizeFn = (n, ctx) => {
 /** The minimum size of the text alone, before the `normal` box adds its own (`label.cpp:983-996`). */
 function labelTextMinimumSize(n: SolveNode, ctx: SolveContext, margin: LabelMargin): Vector2 {
   const props = n.node.properties as LabelProperties;
-  const themeResolved = labelTextTheme(n, props);
-  const spacing = labelEffectiveTextTheme(themeResolved, n.labelSettings, n.constants);
-  const { fontSizePx } = spacing;
-  const fontMetrics = labelFontState(n).metrics;
-  const fontHeightPx = labelFontHeightPx(fontMetrics, fontSizePx);
-  // `props.visibleCharacters` is already resolved (label.cpp:1285-1327). CHARS_BEFORE_SHAPING
-  // truncates before shaping, so it runs before the empty-text gate. `uppercase` stays a `shapeText`
-  // option (`label.cpp:154`), as in the painter's shape, so the rule lives in one place.
-  const text = labelPreShapeText(props.text ?? '', props.visibleCharacters, props.visibleCharactersBehavior);
+  const spacing = labelSpacedTextTheme(n);
+  const fontHeightPx = labelFontHeightPx(labelFontState(n).metrics, spacing.fontSizePx);
+  const text = shownLabelText(props);
 
   // Empty text (`:239-241`): `Size2(1, get_line_height())`, and with no shaped lines
   // `get_line_height()` (`:125-134`) is the font height, with no `line_spacing`.
@@ -527,30 +539,11 @@ function labelTextMinimumSize(n: SolveNode, ctx: SolveContext, margin: LabelMarg
   // An absent measurer means the text contributes nothing.
   if (!ctx.measureText) return { x: 0, y: 0 };
 
-  const autowrapMode = clampAutowrapMode(props.autowrapMode, AutowrapMode.AUTOWRAP_OFF);
-  if (autowrapMode !== AutowrapMode.AUTOWRAP_OFF) {
-    // A bottom-up pass has no rect yet, so the first pass shapes unwrapped and the second reads the
-    // width the first resolved (`SolveContext.tentativeRect`, `registerSizeDependentMinimum`). One
-    // extra pass suffices: the width floor is 1 on every pass, so this height cannot move the width.
-    // Godot does the same over frames (`:901-905`, `:339-341`, `container.cpp:33-36`).
-    const shapedWidthPx = ctx.tentativeRect?.(n)?.w;
-    const wrapped = shapeText(text, {
-      fontSizePx,
-      boxWidthPx: shapedWidthPx === undefined ? 0 : labelShapingWidthPx(shapedWidthPx, margin),
-      autowrapMode: shapedWidthPx === undefined ? AutowrapMode.AUTOWRAP_OFF : autowrapMode,
-      lineSpacingPx: spacing.lineSpacingPx,
-      uppercase: props.uppercase,
-      fontMetrics,
-      paragraphSeparator: props.paragraphSeparator ?? LABEL_PARAGRAPH_SEPARATOR,
-      tabStopsPx: props.tabStopsPx,
-      autowrapTrimFlags: props.autowrapTrimFlags,
-      ...controlBidiOptions(props, n),
-    });
-    const range = labelVisibleLineRange(wrapped.lines.length, props.linesSkipped ?? 0, props.maxLinesVisible);
-    const windowed = windowLabelLines(wrapped, range, {
-      paragraphSpacingPx: spacing.paragraphSpacingPx,
-      fontHeightPx,
-    });
+  if (isLabelAutowrapped(n)) {
+    // label.cpp:901-905
+    const widthPx = measuredRect(n, ctx)?.w;
+    const wrapWidthPx = widthPx === undefined ? undefined : labelShapingWidthPx(widthPx, margin);
+    const windowed = labelWrappedShape(n, wrapWidthPx, ctx.theme);
     const textHeightPx = labelMinimumHeightPx(windowed, spacing, fontHeightPx);
     return {
       x: 1,
@@ -607,12 +600,11 @@ function horizontalOffsetPx(
   // `rtl_layout` swaps the two arms outright (`:481-497`): LEFT takes the
   // trailing-edge expression and RIGHT takes `style->get_offset().x`. CENTER carries no margin. FILL's own arm reads
   // the inferred paragraph direction instead (`:472-478`).
-  const trailingEdge = Math.trunc(boxWidthPx - margin.right - lineWidthPx);
+  const trailingEdge = doubleToInt32(storedReal(storedReal(boxWidthPx - margin.right) - lineWidthPx));
   const leadingEdge = margin.left;
   switch (alignment ?? H_LEFT) {
     case H_CENTER:
-      // Transcribed as written: `trunc(trunc(d) / 2)` equals `trunc(d / 2)` for every real d.
-      return Math.trunc(Math.trunc(boxWidthPx - lineWidthPx) / 2);
+      return Math.trunc(doubleToInt32(storedReal(boxWidthPx - lineWidthPx)) / 2);
     case H_RIGHT:
       return rtl ? leadingEdge : trailingEdge;
     case H_LEFT:
@@ -622,6 +614,12 @@ function horizontalOffsetPx(
     default:
       return 0;
   }
+}
+
+/** The line with each glyph at its pen in the Label: a far group would hold vertices that the GPU rounds. */
+export function lineAtPens({ x, line }: LabelLinePlacement): TextLineLayout {
+  const pensPx = linePensPx(line, x);
+  return { ...line, glyphs: line.glyphs.map((glyph, i) => ({ ...glyph, x: pensPx[i]! })) };
 }
 
 /** The two directions `_get_line_rect`'s x reads (`label.cpp:470-471`), and the autowrap gate of FILL's arm. */

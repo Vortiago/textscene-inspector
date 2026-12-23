@@ -35,7 +35,8 @@ describe('job recording in a preview', () => {
     await startRecording();
     const gl = { getExtension: () => null, RENDERER: 1, getParameter: () => 'software' };
     vi.stubGlobal('document', { querySelector: () => ({ getContext: () => gl }) });
-    const { trace, revision } = await readJobSample('jobs');
+    const { trace, revision, timeOrigin } = await readJobSample('jobs');
+    expect(timeOrigin).toBe(performance.timeOrigin);
     expect(trace).toMatchObject({ version: 1, jobs: [], summary: { jobs: 0 }, revision });
     expect(await readViewDevices()).toEqual([]);
     expect(await readJobGpu()).toBe('software');

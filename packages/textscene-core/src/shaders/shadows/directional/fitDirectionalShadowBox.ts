@@ -48,8 +48,8 @@ export interface DirectionalShadowBox {
   bottom: number;
   near: number;
   far: number;
-  /** The declared depth bias. */
-  bias: number;
+  /** The declared depth bias in world units, for this box's depth, with Godot's sign. */
+  depthBias: number;
   /** The declared normal bias in world units, for this box's texel size. */
   normalBias: number;
   /** Godot's `range_begin` (`renderer_scene_cull.cpp:2349`): the box's light side along the light's +Z. */
@@ -157,7 +157,8 @@ function fitBox(
     top: yMax - eyeY,
     near: eyeZ - zNear,
     far: eyeZ - zFar,
-    bias: declaration.depthBias,
+    // light_storage.cpp:723
+    depthBias: -declaration.depthBias * (zNear - zFar),
     normalBias: declaration.normalBias * directionalShadowTexelSize(radius, shadowMapSize),
     rangeBegin: zNear,
     zRange: zNear - zFar,
@@ -212,7 +213,7 @@ function isFiniteBox(box: DirectionalShadowBox): boolean {
     Number.isFinite(box.bottom) &&
     Number.isFinite(box.near) &&
     Number.isFinite(box.far) &&
-    Number.isFinite(box.bias) &&
+    Number.isFinite(box.depthBias) &&
     Number.isFinite(box.normalBias) &&
     Number.isFinite(box.rangeBegin) &&
     Number.isFinite(box.zRange)

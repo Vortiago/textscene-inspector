@@ -9,7 +9,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { controlSolverRegistry, type MinimumSizeFn } from '../../../../r3f/controls/native/solverRegistry';
-import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
+import type { ShareNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
@@ -35,9 +36,16 @@ const PROGRESS_BAR_THEME_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey:
 export const PROGRESS_BAR_THEME_FONT_KEY = 'font';
 
 /** Resolves the percent label's font size and colour: the override, else the ancestor Theme chain, else the default theme table. */
-export function progressBarTextTheme(n: SolveNode, props: ProgressBarProperties): ResolvedTextTheme {
+export function progressBarTextTheme(n: ShareNode, props: ProgressBarProperties): ResolvedTextTheme {
   return resolveTextTheme(n, props, PROGRESS_BAR_THEME_KEYS);
 }
+
+const percentHeightPx = defineShare((n) => {
+  const { fontSizePx } = progressBarTextTheme(n, n.node.properties as ProgressBarProperties);
+  const fontMetrics = resolveNodeFontMetrics(n, PROGRESS_BAR_THEME_FONT_KEY);
+  // `progress_bar.cpp:44`
+  return shapeTextLine('100%', { fontSizePx, fontMetrics }).heightPx;
+});
 
 /**
  * `ProgressBar::get_minimum_size` (`progress_bar.cpp:37-48`): the max of the
@@ -54,10 +62,7 @@ const progressBarMinimumSize: MinimumSizeFn = (n, ctx) => {
 
   const showPercentage = props.showPercentage ?? true;
   if (showPercentage && ctx.measureText) {
-    const { fontSizePx } = progressBarTextTheme(n, props);
-    const fontMetrics = resolveNodeFontMetrics(n, PROGRESS_BAR_THEME_FONT_KEY);
-    const layout = shapeTextLine('100%', { fontSizePx, fontMetrics });
-    height = Math.max(height, backgroundMargin.y + layout.heightPx);
+    height = Math.max(height, backgroundMargin.y + percentHeightPx(n, ctx.theme));
   } else if (!showPercentage) {
     width = Math.max(width, 1);
     height = Math.max(height, 1);

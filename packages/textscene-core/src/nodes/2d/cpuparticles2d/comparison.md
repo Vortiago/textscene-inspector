@@ -71,8 +71,8 @@ the previewer. An empty frame here is the correct frame.
 
 ## Canvas template
 
-With `?canvasItem=translated`, the emitter draws its particles as one multimesh through the canvas template,
-as Godot does (`cpu_particles_2d.cpp:1293`). Each particle's custom data picks its flipbook cell in the shader.
+The emitter draws its particles as one multimesh through the canvas template, as Godot does
+(`cpu_particles_2d.cpp:1293`). Each particle's custom data picks its flipbook cell in the shader.
 
 ## Linting
 
@@ -163,7 +163,7 @@ Strict parsing format-checks these `CPUParticles2D` properties, plus 12 inherite
 Where strict rejects a value, the lenient parser substitutes Godot's constructor
 default. `lifetime` reads as `1.0`, `spread` as `45.0`, a malformed `gravity` as
 `Vector2(0, 980)` and an out-of-range `emission_shape` as `POINT`. An `amount` below `1`
-clamps to `1`. `draw_order` is not range-checked, since Godot's setter accepts any int
+reads as the default `8` (`cpu_particles_2d.cpp:68`). `draw_order` is not range-checked, since Godot's setter accepts any int
 and reads everything but `1` as `Index`.
 
 A `_min` above its `_max` loads as Godot's paired setters leave it. The key the file lists last wins,

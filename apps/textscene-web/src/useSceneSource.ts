@@ -71,6 +71,8 @@ export interface UseSceneSourceResult {
    * ref, so event handlers get the current answer without a re-render.
    */
   editedSinceLoad: () => boolean;
+  /** Counts each `replace` and `clearRender`. A function over the live ref, like `editedSinceLoad`. */
+  sceneSerial: () => number;
 }
 
 export function useSceneSource({
@@ -93,12 +95,14 @@ export function useSceneSource({
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // True when the user edits after the current fixture load started.
   const editedSinceLoadRef = useRef(false);
+  const sceneSerialRef = useRef(0);
 
   // The pane now holds known content, so a fetch error no longer describes it. An upload
   // never re-runs the fetch effect, so nothing else clears it. Earlier keystrokes are
   // gone, so the edited flag resets too.
   const replace = useCallback((text: string, from = '') => {
     clearTimeout(timerRef.current);
+    sceneSerialRef.current++;
     setBuffer(text);
     setForwardedContent(text);
     setRenderedFixtureFile(from);
@@ -111,6 +115,7 @@ export function useSceneSource({
   // previous fixture's failure.
   const clearRender = useCallback(() => {
     clearTimeout(timerRef.current);
+    sceneSerialRef.current++;
     setForwardedContent('');
     setRenderedFixtureFile('');
     setLoadError(null);
@@ -190,6 +195,7 @@ export function useSceneSource({
   }, []);
 
   const editedSinceLoad = useCallback(() => editedSinceLoadRef.current, []);
+  const sceneSerial = useCallback(() => sceneSerialRef.current, []);
 
   return {
     buffer,
@@ -202,5 +208,6 @@ export function useSceneSource({
     clearRender,
     reload,
     editedSinceLoad,
+    sceneSerial,
   };
 }

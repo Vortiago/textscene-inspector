@@ -7,14 +7,14 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { IMAGES_DIR as IMAGES } from './sheetSources.mjs';
-import { parseArgs } from './recapture/cli.mjs';
+import { parseCaptureFlags } from './captureFlags.mjs';
 import { captureGodot } from './recapture/godotSide.mjs';
 import { captureOurs } from './recapture/oursSide.mjs';
 import { runComplex } from './recapture/complex.mjs';
 import { collectTargets, partitionTargets } from './recapture/targets.mjs';
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const args = parseCaptureFlags(process.argv.slice(2));
   let targets = collectTargets();
   if (args.only) targets = targets.filter((t) => t.image.includes(args.only));
   const { own, delegated } = partitionTargets(targets);

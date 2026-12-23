@@ -1,4 +1,5 @@
 import { ENGINE_TEST_FILE } from '../godot-ref/engineTools.mjs';
+import { importClosure } from '../importClosure.mjs';
 
 /**
  * A file whose change can break any static check, so the push runs them over the whole
@@ -39,7 +40,17 @@ const DECOUPLING_INPUT =
   /^(?!.*\.(?:png|jpe?g|gif|webp|ico|svg|glb|gltf|bin|ttf|woff2?|mp3|ogg|wav|zip|vsix|pdf)$)/i;
 const SHEETS_INPUT = new RegExp(`${GENERATED_DOCS_INPUT.source}|^README\\.md$|${CORE_SOURCE.source}`);
 
-/** A tree scan sits beside no file it reads, so those files pick it. `readsTests`: test files pick it too. */
+/** The scenes and what lints or parses them, for the tests that run over every stored scene. */
+const SCENE_CORPUS_INPUT = new RegExp(
+  `^scenes/(?:.*\\.(?:tscn|tres)|.*/project\\.godot|fixtures/negative-fixtures\\.json)$|${CORE_SOURCE.source}`
+);
+/** The code whose helpers and tests `sourceSweeps.test.mjs` reads. */
+const SWEEP_HELPERS = /^(?:packages\/textscene-(?:core|dev-kit)\/src|scripts)\/.*\.(?:tsx?|mjs)$/;
+const DOCUMENT = /^(?:docs\/.*|[^/]+)\.md$/;
+/** Every document and code file: each can cite a file, and each can be the file that another cites. */
+const CITE_INPUT = /\.(?:md|[cm]?js|[jt]sx?)$/;
+
+/** The scans of a tree `readSourceSweeps` cannot tell. `readsTests`: a change to a test file picks it too. */
 export const TREE_SCANS = [
   {
     reads: CORE_SOURCE,
@@ -68,7 +79,41 @@ export const TREE_SCANS = [
     tests: ['packages/textscene-core/src/degreeConversion.test.ts'],
   },
   { reads: NOTICES_INPUT, readsTests: true, tests: ['scripts/third-party-notices.test.mjs'] },
-  { reads: /^scripts\/visual\/(?:scenes|baselines)\//, tests: ['scripts/visual/scenes.test.mjs'] },
+  {
+    reads: /^scripts\/visual\/(?:scenes|baselines)\//,
+    tests: ['scripts/visual/scenes.test.mjs', 'scripts/ci/goldensComment.test.mjs'],
+  },
+  {
+    reads: SCENE_CORPUS_INPUT,
+    tests: [
+      'packages/textscene-core/src/linter/fixtureLint.test.ts',
+      'packages/textscene-core/src/parser/sceneTreeBuilder.corpus.integration.test.ts',
+      'packages/textscene-core/src/r3f/canvasItemPass/paintEquality.test.tsx',
+    ],
+  },
+  {
+    reads: /^scenes\/fixtures\/.*\.glb$/,
+    tests: ['packages/textscene-core/src/r3f/internal/glb-scene-root/glbHierarchy.test.ts'],
+  },
+  { reads: /^scenes\/.*\.import$/, tests: ['scripts/import-sidecar-allowlist.test.mjs'] },
+  { reads: /^docs\/adr\//, tests: ['scripts/adrNumbers.test.mjs'] },
+  { reads: DOCUMENT, tests: ['scripts/scope-cuts/documents.test.mjs'] },
+  { reads: CITE_INPUT, readsTests: true, tests: ['scripts/deadFileCites.test.mjs'] },
+  {
+    reads: /^\.github\/workflows\//,
+    tests: [
+      'scripts/ci/claudeReview.test.mjs',
+      'scripts/ci/docScope.test.mjs',
+      'scripts/ci/godotTemplatesWorkflow.test.mjs',
+      'scripts/ci/goldensComment.test.mjs',
+      'scripts/ci/labelerWorkflow.test.mjs',
+      'scripts/ci/vscodeWorkflow.test.mjs',
+      'scripts/pr-state/prState.test.mjs',
+      'scripts/review-local/reviewSession.test.mjs',
+      'scripts/visual/shards/goldenShards.test.mjs',
+    ],
+  },
+  { reads: SWEEP_HELPERS, readsTests: true, tests: ['scripts/githooks/sourceSweeps.test.mjs'] },
 ];
 
 /** The tree scans of `scans` that read any of `paths`. */
@@ -79,11 +124,7 @@ const treeScansOf = (scans, changed, all) =>
       : []
   );
 
-const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
-  'scripts/visual/preview/paths.mjs',
-  'scripts/newestMtime.mjs',
-  'scripts/repoRoot.mjs',
-]);
+const WEB_BUILD_MODULES = importClosure(['scripts/visual/preview/webBuild.mjs']);
 
 /** Takes about 6 minutes on 4 cores, so it runs last and only for a change it can catch. */
 const ENGINE_TESTS = ['pnpm', 'test:godot-ref'];
@@ -129,7 +170,7 @@ function bundleSizeChecks(all, pushed, isBundleInput) {
   return pushed.map(({ head }) => ['pnpm', 'check:bundle-size:push', '--head', head]);
 }
 
-/** A chapter registers a golden and a fixture holds its header, which `check:goldens` reads. */
+/** A chapter registers a golden and a fixture holds its header: `check:goldens` reads both. */
 const GOLDEN_INPUT = /^scripts\/visual\/scenes\/[^/]+\.mjs$|^scenes\/fixtures\/.+\.tscn$/;
 
 export function isGoldenInput(path, isNegativeFixture) {
@@ -176,7 +217,7 @@ function typeChecksFor(typed) {
  * @param isEngineTestInput tells a file the real-Godot tests read
  * @param isBundleInput tells a file the measured webview bundles
  * @param hasEngine tells whether this host can run them
- * @param treeScans the tree scans to pick from, `TREE_SCANS` unless a test narrows them
+ * @param treeScans the tree scans to pick from, rows of the shape of `TREE_SCANS`
  */
 export function planChecks({
   changed,
@@ -187,7 +228,7 @@ export function planChecks({
   isEngineTestInput,
   isBundleInput,
   hasEngine,
-  treeScans = TREE_SCANS,
+  treeScans,
 }) {
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
@@ -195,7 +236,7 @@ export function planChecks({
     all.includes('packages/textscene-core/src/r3f/renderer.ts') || all.includes('eslint.config.js')
       ? ['scripts/eslintRendererEntry.test.mjs']
       : [];
-  const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
+  const webBuildTest = all.some((path) => WEB_BUILD_MODULES.has(path))
     ? ['scripts/visual/preview/webBuild.test.mjs']
     : [];
   const tests = [
@@ -209,9 +250,9 @@ export function planChecks({
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];
   const engineTests = all.some(isEngineTestInput) && hasEngine() ? [ENGINE_TESTS] : [];
   const bundleSize = bundleSizeChecks(all, pushed, isBundleInput);
-  const goldens = changed.some((path) => isGoldenInput(path, isNegativeFixture))
-    ? [['pnpm', 'check:goldens']]
-    : [];
+  const needsGoldenCheck =
+    changed.some((path) => isGoldenInput(path, isNegativeFixture)) || deleted.some((path) => TEST.test(path));
+  const goldens = needsGoldenCheck ? [['pnpm', 'check:goldens']] : [];
   if (all.some((path) => TOOLCHAIN.test(path))) {
     return [...STATIC_GATE, ...changeChecks(pushed), ...runTests, ...goldens, ...bundleSize, ...engineTests];
   }

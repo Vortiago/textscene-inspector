@@ -65,7 +65,7 @@ describe('SpringBoneSimulator3D semantic rules', () => {
           ruleName: 'springbonesimulator3d-setting-index-out-of-range',
           severity: 'error',
           nodeType: 'SpringBoneSimulator3D',
-          contains: ['1', 'setting_count (1)', 'spring_bone_simulator_3d.cpp:44'],
+          contains: ['1', 'length 1 that setting_count sets', 'spring_bone_simulator_3d.cpp:44'],
         }
       );
     });
@@ -138,6 +138,24 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       );
     });
 
+    it.each([
+      ['rotation_axis', '1'],
+      ['radius/value', '0.5'],
+      ['stiffness/value', '2.5'],
+      ['drag/value', '0.7'],
+      ['gravity/value', '3.0'],
+      ['gravity/direction', 'Vector3(1, 0, 0)'],
+    ])('takes %s above individual_config, where Godot 4.6.3 stores it', (leaf, value) => {
+      const properties = {
+        setting_count: 1,
+        [`settings/0/${leaf}`]: value,
+        'settings/0/individual_config': true,
+      };
+      expectNoDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-shared-config-ignored',
+      });
+    });
+
     it('reaches the damping curve beside the value, as the engine test does', () => {
       // `_validate_dynamic_prop` matches on the segment below the index, so
       // `radius/damping_curve` is hidden with `radius/value`.
@@ -166,6 +184,27 @@ describe('SpringBoneSimulator3D semantic rules', () => {
           contains: ['spring_bone_simulator_3d.cpp:914'],
         }
       );
+    });
+
+    it.each([
+      ['rotation_axis', '1'],
+      ['radius', '0.5'],
+      ['stiffness', '2.5'],
+      ['drag', '0.7'],
+      ['gravity', '3.0'],
+      ['gravity_direction', 'Vector3(1, 0, 0)'],
+    ])('errors on a joint %s above individual_config, which Godot 4.6.3 drops', (leaf, value) => {
+      const properties = {
+        setting_count: 1,
+        'settings/0/joint_count': 1,
+        [`settings/0/joints/0/${leaf}`]: value,
+        'settings/0/individual_config': true,
+      };
+      expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-joint-config-ignored',
+        severity: 'error',
+        contains: ['setting(s) 0 tune', 'no individual_config = true above them'],
+      });
     });
 
     it('exempts joints/<j>/bone and bone_name, which Godot writes in that mode', () => {
@@ -246,6 +285,22 @@ describe('SpringBoneSimulator3D semantic rules', () => {
       );
     });
 
+    it.each([
+      ['settings/0/collision_count', '1'],
+      ['settings/0/collisions/0', 'NodePath("Sphere")'],
+    ])('errors on %s above the line that turns the flag off, which Godot 4.6.3 drops', (key, value) => {
+      const properties = {
+        setting_count: 1,
+        [key]: value,
+        'settings/0/enable_all_child_collisions': false,
+      };
+      expectDiagnostic(scene(node('SpringBoneSimulator3D', properties)), {
+        ruleName: 'springbonesimulator3d-collision-list-ignored',
+        severity: 'error',
+        contains: ['setting(s) 0 carry', 'no enable_all_child_collisions = false above it'],
+      });
+    });
+
     it('warns on an exclude list while the flag is false', () => {
       expectDiagnostic(
         scene(
@@ -261,6 +316,16 @@ describe('SpringBoneSimulator3D semantic rules', () => {
           contains: ['spring_bone_simulator_3d.cpp:1094-1096'],
         }
       );
+    });
+
+    it('takes an exclude list above the line that turns the flag off, where Godot 4.6.3 stores it', () => {
+      const properties = {
+        setting_count: 1,
+        'settings/0/exclude_collision_count': 1,
+        'settings/0/exclude_collisions/0': 'NodePath("Sphere")',
+        'settings/0/enable_all_child_collisions': false,
+      };
+      expectClean(scene(node('SpringBoneSimulator3D', properties)));
     });
 
     it('stays quiet on whichever list the flag makes live', () => {
@@ -453,5 +518,110 @@ describe('SpringBoneSimulator3D index grammar', () => {
       { ruleName: 'springbonesimulator3d-shared-config-ignored' }
     );
     expect(diagnostic.message).toContain('setting(s) 00 carry the shared');
+  });
+});
+
+// Godot 4.6.3 keeps the class default for each write that these tests report.
+describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
+  const nestedErrors = (properties: Record<string, string | number | boolean>) =>
+    lint(scene(node('SpringBoneSimulator3D', { setting_count: 1, ...properties })))
+      .filter(({ ruleName }) => /-(joint|collision)-index-out-of-range$/.test(ruleName))
+      .map(({ ruleName, message }) => `${ruleName}: ${message}`);
+  const INDIVIDUAL = { 'settings/0/individual_config': true };
+  const LISTED = { 'settings/0/enable_all_child_collisions': false };
+
+  it('errors on a joint past its joint_count, and above it', () => {
+    const count = { 'settings/0/joint_count': 1 };
+    expect(nestedErrors({ ...INDIVIDUAL, ...count, 'settings/0/joints/1/radius': 0.5 })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-joint-index.* 0\/1 .* past their own joint_count/),
+    ]);
+    expect(nestedErrors({ ...INDIVIDUAL, 'settings/0/joints/0/radius': 0.5, ...count })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-joint-index.* 0\/0 .* above the joint_count/),
+    ]);
+  });
+
+  it('errors on a collision past its collision_count, and above it', () => {
+    const count = { 'settings/0/collision_count': 1 };
+    const path = 'NodePath("Sphere")';
+    expect(nestedErrors({ ...LISTED, ...count, 'settings/0/collisions/1': path })).toEqual([
+      expect.stringMatching(
+        /^springbonesimulator3d-collision-index.* 0\/1 .* past their own collision_count/
+      ),
+    ]);
+    expect(nestedErrors({ ...LISTED, 'settings/0/collisions/0': path, ...count })).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-collision-index.* 0\/0 .* above the collision_count/),
+    ]);
+  });
+
+  it('errors on an excluded collision past its exclude_collision_count, and above it', () => {
+    const count = { 'settings/0/exclude_collision_count': 1 };
+    const path = 'NodePath("Sphere")';
+    expect(nestedErrors({ ...count, 'settings/0/exclude_collisions/1': path })).toHaveLength(1);
+    expect(nestedErrors({ 'settings/0/exclude_collisions/0': path, ...count })).toHaveLength(1);
+  });
+
+  it('errors on an excluded collision past its count, above the line that turns the flag off', () => {
+    const properties = {
+      'settings/0/exclude_collision_count': 1,
+      'settings/0/exclude_collisions/1': 'NodePath("Sphere")',
+      ...LISTED,
+    };
+    expect(nestedErrors(properties)).toEqual([
+      expect.stringMatching(/^springbonesimulator3d-collision-index.* 0\/1 .* past their own exclude_/),
+    ]);
+  });
+
+  it('takes each write below the count that holds it', () => {
+    const properties = {
+      ...INDIVIDUAL,
+      ...LISTED,
+      'settings/0/joint_count': 1,
+      'settings/0/joints/0/radius': 0.5,
+      'settings/0/collision_count': 1,
+      'settings/0/collisions/0': 'NodePath("Sphere")',
+    };
+    expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  // Godot 4.6.3 loads each of these files with joint_count 0.
+  it.each([
+    ['root_bone', { 'settings/0/end_bone': 2 }, { 'settings/0/root_bone': 0 }],
+    ['end_bone', { 'settings/0/root_bone': 0 }, { 'settings/0/end_bone': 2 }],
+  ])('errors on a joint above %s, whose setter empties the joints', (_bone, above, below) => {
+    const joint = { 'settings/0/joint_count': 3, 'settings/0/joints/1/radius': 0.5 };
+    expectDiagnostic(
+      scene(node('SpringBoneSimulator3D', { setting_count: 1, ...INDIVIDUAL, ...above, ...joint, ...below })),
+      {
+        ruleName: 'springbonesimulator3d-joints-emptied',
+        severity: 'error',
+        contains: ['joint(s) 0/1 (setting/joint)', 'spring_bone_simulator_3d.cpp:1526-1527'],
+      }
+    );
+  });
+
+  // spring_bone_simulator_3d.cpp:372-378, :795, :1029
+  /** A save of Godot omits the shared axis that a load needs, so a report would name a file it wrote. */
+  it('takes the rotation_axis_vector of a joint, which a save of Godot writes and its load drops', () => {
+    const joint = {
+      'settings/0/joint_count': 3,
+      'settings/0/joints/0/rotation_axis': 4,
+      'settings/0/joints/0/rotation_axis_vector': 'Vector3(0, 0, 1)',
+    };
+    expectClean(scene(node('SpringBoneSimulator3D', { setting_count: 1, ...INDIVIDUAL, ...joint })));
+  });
+
+  it('leaves a collision whose count the mode drops to the report on the mode', () => {
+    const properties = {
+      'settings/0/collision_count': 1,
+      ...LISTED,
+      'settings/0/collisions/0': 'NodePath("A")',
+    };
+    expect(nestedErrors(properties)).toEqual([]);
+  });
+
+  it('leaves a write that its mode ignores to the report on the mode', () => {
+    expect(nestedErrors({ 'settings/0/joints/0/radius': 0.5 })).toEqual([]);
+    expect(nestedErrors({ 'settings/0/collisions/0': 'NodePath("Sphere")' })).toEqual([]);
+    expect(nestedErrors({ ...LISTED, 'settings/0/exclude_collisions/0': 'NodePath("Sphere")' })).toEqual([]);
   });
 });

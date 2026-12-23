@@ -28,7 +28,7 @@ const SLOT = { x: 0, y: 0, size: 1024, paraboloidStep: null };
 /** A light that declares a shadow with no bias, and has its slot in the atlas. */
 function slottedShadowLight(light: THREE.PointLight | THREE.SpotLight): THREE.Light {
   light.castShadow = true;
-  Object.assign(light.userData, positionalShadowUserData({ normalBias: 1, softShadowRadius: 1 }));
+  Object.assign(light.userData, positionalShadowUserData({ normalBias: 1 }));
   return light;
 }
 

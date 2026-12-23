@@ -1,6 +1,6 @@
 import { PNG } from 'pngjs';
 import { compareImageData } from '../visual/imageDelta.mjs';
-import { findCanvas, settleCanvas, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { findCanvas, settledFrame, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
 import { openFixture } from './openFixture.mjs';
@@ -48,7 +48,7 @@ export async function runParticlesPlayScenario(browser, baseUrl) {
     label: 'particles play',
   });
   try {
-    await settleCanvas(page, canvas);
+    await settledFrame(page, canvas);
     const held = await movedBetweenShots(page);
     await flipDisplayToggle(page, 'Play shaders');
     const playing = await movedInBothHalves(page);

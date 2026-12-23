@@ -72,7 +72,7 @@ export async function readJobSample(mode) {
       throw new Error('Job recorder returned a stale snapshot or a different clock');
   }
   // A worker can finish jobs between the page request and the snapshot.
-  return { atMs: live ? trace.endMs : requestedMs, revision, trace };
+  return { atMs: live ? trace.endMs : requestedMs, timeOrigin: performance.timeOrigin, revision, trace };
 }
 
 /** @canonical The GPU that drew the recorded view, read after the last timed sample */

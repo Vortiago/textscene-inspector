@@ -4,7 +4,7 @@ import type { ParsedHeading } from '../../../../parser/utils';
 import type { CSGCylinder3DProperties } from './types';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
-import { boolOr, floatOr, intOr } from '../../../../parser/valueParsers';
+import { boolOr, floatOr, settableIntOr } from '../../../../parser/valueParsers';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 
 // Godot's own defaults (class_csgcylinder3d): radius 0.5, height 2.0, sides 8,
@@ -29,7 +29,8 @@ export function parseCSGCylinder3D(
     ...geometry,
     radius: floatOr(properties.radius, DEFAULTS.radius, 'CSGCylinder3D radius'),
     height: floatOr(properties.height, DEFAULTS.height, 'CSGCylinder3D height'),
-    sides: intOr(properties.sides, DEFAULTS.sides, 'CSGCylinder3D sides'),
+    // csg_shape.cpp:1876
+    sides: settableIntOr(properties.sides, DEFAULTS.sides, { min: 3 }, 'CSGCylinder3D sides'),
     cone: properties.cone === undefined ? DEFAULTS.cone : boolSlotValue(properties.cone) === true,
     smoothFaces: boolOr(properties.smooth_faces, DEFAULTS.smoothFaces, 'CSGCylinder3D smooth_faces'),
     flipFaces: boolOr(properties.flip_faces, DEFAULTS.flipFaces, 'CSGCylinder3D flip_faces'),

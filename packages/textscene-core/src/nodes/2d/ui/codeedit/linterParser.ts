@@ -9,24 +9,19 @@ import '../textedit/linterParser.js';
 import { validatorRegistry } from '../../../../linter/ValidatorRegistry.js';
 import { accepts, propertyError, v } from '../../../../linter/validators/index.js';
 import type { PropertyValidator } from '../../../../linter/ValidatorRegistry.js';
-import { arrayBody, INT_ARRAY_FORMS, PACKED_INT32_ARRAY_RE } from './arrayForms.js';
+import { packedArrayBody } from '../../../../godot/variant/variantParser.js';
+import { INT_ARRAY_FORMS } from './arrayForms.js';
 import { bracePairsValidator } from './bracePairValidators.js';
 import { delimiterArrayValidator } from './delimiterValidators.js';
 import { prefixArrayValidator } from './prefixValidators.js';
 import { markIntSlot } from '../../../../linter/validators/intSlot.js';
 import { badIntElement } from '../../../../linter/validators/v/packedArrays.js';
 
-/**
- * `line_length_guidelines`: `set_line_length_guidelines` (code_edit.cpp:2499-2502) stores the array
- * verbatim, with no clamp, sort or uniqueness check, so no bound. Setter and getter are `TypedArray<int>`
- * (code_edit.h:505-506, code_edit.cpp:2499-2506) behind PACKED_INT32_ARRAY (code_edit.cpp:2981), so only
- * the packed form narrows to int32 (variant_parser.cpp:1428-1430). See {@link PACKED_INT32_ARRAY_RE}.
- */
 function lineLengthGuidelinesValidator(): PropertyValidator {
   const code = 'INVALID_LINE_LENGTH_GUIDELINES_FORMAT';
   const validator = accepts((key, value, line) => {
-    const body = arrayBody(value, INT_ARRAY_FORMS);
-    if (body === undefined) {
+    const matched = packedArrayBody(INT_ARRAY_FORMS, value);
+    if (matched === null) {
       return propertyError(
         key,
         line,
@@ -34,16 +29,15 @@ function lineLengthGuidelinesValidator(): PropertyValidator {
         code
       );
     }
-    if (body === '') return null;
-    // One pass: unreadable by the tokenizer, or read and then narrowed away at
-    // the width the matched spelling converts through.
+    if (matched.body === '') return null;
     const bad = badIntElement(
       'line_length_guidelines',
       key,
       line,
-      body,
+      matched.body,
       { format: code, value: 'INVALID_LINE_LENGTH_GUIDELINES_VALUE' },
-      PACKED_INT32_ARRAY_RE.test(value) ? 'int32' : 'int64'
+      // code_edit.cpp:2499
+      matched.flat ? 'int32' : 'int64'
     );
     return bad.error ?? bad.truncated;
   }, 'int array (PackedInt32Array(…), Array[int]([…]) or […])');

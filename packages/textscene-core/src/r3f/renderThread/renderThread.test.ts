@@ -3,6 +3,7 @@ import { createRenderThread } from './renderThread';
 import { lineKey } from './logRelay';
 import { fakeRenderWorker } from './renderThread.testkit';
 import { pageEnvironment } from '../../utils/pageEnvironment';
+import { warningsOf } from '../testing/logWarnings';
 import { EMPTY_VIEW_STATUS, type ViewSettled } from '../viewStatus/viewStatus';
 
 afterEach(() => {
@@ -82,6 +83,16 @@ describe('createRenderThread', () => {
       name: 'view2D',
       payload: { pan: { x: 3, y: 4 }, zoom: 2 },
     });
+  });
+
+  it('logs each line the worker sends on the page', () => {
+    const worker = fakeRenderWorker();
+    createRenderThread(worker);
+
+    const line = { level: 'warn', message: '[material] two declarations', details: [], key: 'two' };
+    const warnings = warningsOf(() => worker.emit({ kind: 'event', name: 'log', payload: line }));
+
+    expect(warnings).toEqual(['[material] two declarations']);
   });
 
   it('tells the page’s 2D chrome each view the worker has drawn', () => {

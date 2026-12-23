@@ -127,32 +127,30 @@ a 2 px high bar per character on a 3 px pitch. A space leaves one column blank a
 A `highlight_current_line` row gets its band, and a highlighted colour draws at 0.6 alpha. Under a right-to-left
 layout the strip sits at the left edge.
 
-Each row top is a whole pixel. Godot truncates the style margin, half the line spacing and the centring of
-the text into its `int ofs_y` (`text_edit.cpp:1376-1378,1626`).
+Each row top and each baseline is a whole pixel. Godot truncates the style margin, half the line spacing, the centring of
+the text and its ascent into its `int ofs_y` (`text_edit.cpp:1376-1378,1626,1631`).
 
 A row wider than the text band drops each glyph whose advance box crosses `xmargin_beg` or
 `xmargin_end`. The glyph goes whole, not clipped. The walk stops at the end margin
 (`text_edit.cpp:1724-1738`), so a `draw_tabs` icon past that glyph is not drawn.
 
+A `draw_tabs` or `draw_spaces` icon centres on the text height of its row, without the line spacing. A tab icon
+starts at the pen of its tab, and a space icon centres on its advance (`text_edit.cpp:1713-1718`). Every whitespace
+character takes the space icon, and a tab takes it too while `draw_tabs` is off.
+
 `indent_size` (`CodeEdit` only, `set_tab_size`) re-aligns every tab glyph to a
 repeating stop `indent_size` space-widths wide (`nativeSolver.ts`'s
 `textEditTabStopsPx`). A bare `TextEdit` has no `.tscn` property for it and
-always shapes at the class default of 4.
+always shapes at the class default of 4. The `spacing_space` of a `FontVariation` widens each
+space of the stop (`text_edit.cpp:351`).
 
 ## Known limitations
 
 - **Not drawn** The selection, IME composition, brace-match underline, word-highlight box and
   search-result box, which need state a `.tscn` cannot carry.
 - **Not drawn** The minimap's hover and drag alpha (:1153-1160), which need pointer state a `.tscn` cannot carry.
-- **Approximated** The rows of an `indent_wrapped_lines` line in a narrow band break at other words than Godot's.
-- **Approximated** A wrapped row under a right-to-left layout sits about one space width too far right.
-- **Approximated** `draw_tabs`/`draw_spaces` overlay the `tab`/`space` theme icons
-  at a row-centred vertical offset, not Godot's own ascent-relative one
-  (`Component.tsx`'s own doc).
-- **Approximated** Above 20 px a tab stop keeps the unrounded space advance, where Godot
-  rounds it to a whole pixel (`text_server_adv.cpp:3282-3283`).
-- **Approximated** At theme scale 2, a line wraps beside the scroll bar its wrapping shows,
-  where the Godot capture ignores the bar.
+- **Approximated** A line wraps beside the scroll bar its wrapping shows, where Godot ignores the bar
+  until the TextEdit draws a second time (`text_edit.cpp:8536-8584`).
 - **Not drawn** The right-to-left mouse mirror (text_edit.cpp:2241,2516,4956), hit tests
   (:5024,8213-8215), empty-line caret (:1781) and end-of-line selection rect (:1517),
   which need pointer, caret or selection state.

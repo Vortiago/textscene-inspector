@@ -3,7 +3,7 @@
 import type { ParsedHeading } from '../../../../parser/utils';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
-import { boolOr, floatOr, intOr } from '../../../../parser/valueParsers';
+import { boolOr, floatOr, intOr, settableIntOr, settableRealOr } from '../../../../parser/valueParsers';
 import { parsePackedVector2Array } from '../../../../resources/shapes/packedArray';
 import { warn } from '@textscene/utils/logger';
 import type { CSGPolygon3DProperties } from './types';
@@ -55,9 +55,20 @@ export function parseCSGPolygon3D(
     ...geometry,
     polygon,
     mode: intOr(properties.mode, DEFAULTS.mode, 'CSGPolygon3D mode'),
-    depth: floatOr(properties.depth, DEFAULTS.depth, 'CSGPolygon3D depth'),
-    spinDegrees: floatOr(properties.spin_degrees, DEFAULTS.spinDegrees, 'CSGPolygon3D spin_degrees'),
-    spinSides: intOr(properties.spin_sides, DEFAULTS.spinSides, 'CSGPolygon3D spin_sides'),
+    // csg_shape.cpp:2651, :2681, :2692
+    depth: settableRealOr(properties.depth, DEFAULTS.depth, { min: 0.001 }, 'CSGPolygon3D depth'),
+    spinDegrees: settableRealOr(
+      properties.spin_degrees,
+      DEFAULTS.spinDegrees,
+      { min: 0.01, max: 360 },
+      'CSGPolygon3D spin_degrees'
+    ),
+    spinSides: settableIntOr(
+      properties.spin_sides,
+      DEFAULTS.spinSides,
+      { min: 3 },
+      'CSGPolygon3D spin_sides'
+    ),
     pathIntervalType: intOr(
       properties.path_interval_type,
       DEFAULTS.pathIntervalType,

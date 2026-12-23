@@ -9,7 +9,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { globSync } from 'glob';
-import { ANY_PATH_PATTERN, RESOURCE_FILES_PATTERN, SCAN_STOP_FILES_PATTERN } from './watchPatterns';
+import type { Uri } from 'vscode';
+import {
+  ANY_PATH_PATTERN,
+  isResourceFile,
+  RESOURCE_FILES_PATTERN,
+  SCAN_STOP_FILES_PATTERN,
+} from './watchPatterns';
 import { LOADED_FILE_EXTENSIONS } from '@textscene/core/resources/resourceProviderUtils';
 
 let root: string;
@@ -22,10 +28,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-/**
- * The paths under a fresh directory holding `files` that `pattern` matches, sorted. VS Code's `*` matches a name that
- * starts with a dot (`[^/\\]*?`, `glob.ts:48`, `:56` in VS Code), and `dot` asks `glob` to do the same.
- */
+/** `dot` matches a name that starts with a dot, as the `*` of VS Code does (`vscode:glob.ts:48`, `:56`). */
 function matched(pattern: string, files: readonly string[], { dot = false } = {}): string[] {
   for (const file of files) {
     mkdirSync(join(root, dirname(file)), { recursive: true });
@@ -33,6 +36,43 @@ function matched(pattern: string, files: readonly string[], { dot = false } = {}
   }
   return globSync(pattern, { cwd: root, posix: true, dot }).sort();
 }
+
+describe('isResourceFile', () => {
+  const isResource = (path: string) => isResourceFile({ path } as Uri);
+
+  it('is true for a file that a scene loads, its extension in any case', () => {
+    expect(isResource('/workspace/a/tree.Glb')).toBe(true);
+  });
+
+  it('is false for a file that no scene loads', () => {
+    expect(isResource('/workspace/a/notes.txt')).toBe(false);
+  });
+
+  it('is true for the files RESOURCE_FILES_PATTERN matches, and for no other', () => {
+    const files = [
+      'a/tree.Glb',
+      'a/icon.png.import',
+      'a/tree.glbx',
+      'a/override.cfg',
+      'a/project.godot',
+      'glb',
+    ];
+
+    expect(files.filter((file) => isResource(`/workspace/${file}`)).sort()).toEqual(
+      matched(RESOURCE_FILES_PATTERN, files)
+    );
+  });
+
+  it('is false for a file whose folder alone has the extension of a resource', () => {
+    expect(isResourceFile({ path: '/workspace/ship.glb/notes.txt' } as Uri)).toBe(false);
+  });
+
+  it('is true for a file whose name is the extension alone', () => {
+    const file = 'models/.glb';
+    expect(isResourceFile({ path: `/workspace/${file}` } as Uri)).toBe(true);
+    expect(matched(RESOURCE_FILES_PATTERN, [file], { dot: true })).toEqual([file]);
+  });
+});
 
 describe('RESOURCE_FILES_PATTERN', () => {
   it('matches a glTF file in any case, mixed case included', () => {

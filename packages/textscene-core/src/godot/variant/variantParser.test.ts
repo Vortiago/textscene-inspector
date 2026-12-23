@@ -7,13 +7,18 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  arrayElementType,
+  arrayLiteralBody,
+  isScriptType,
   NODE_PATH_LITERAL_RE,
   dictBoolField,
   dictCallField,
   dictKey,
   dictNumberEntries,
   dictStringField,
+  fileFloat32ArrayArgument,
   fileFloatArgument,
+  fileInt32Argument,
   isNilLiteral,
   nodePathLiteral,
   packedArrayCallAnywhere,
@@ -21,6 +26,36 @@ import {
   variantShape,
 } from './variantParser.js';
 import { LINEAR_SCAN_CEILING_MS, msToRead, unclosedCalls } from '../testing/unclosedCalls.js';
+
+// Each array is what Godot 4.6.3 prints for `Label.tab_stops` after it loads the text.
+describe('fileFloat32ArrayArgument', () => {
+  it.each([
+    ['PackedFloat32Array(10, 20.5)', [10, 20.5]],
+    ['[10.0, 20.5]', [10, 20.5]],
+    ['Array[float]([10.0, 20.5])', [10, 20.5]],
+    ['[10, 20,]', [10, 20]],
+    ['[10, "20.5", true, null, Vector2(1, 2)]', [10, 20.5, 1, 0, 0]],
+    ['Array[String](["10", "20"])', [10, 20]],
+    ['PackedInt32Array(10, 20)', [10, 20]],
+    ['PackedStringArray("10")', [10]],
+    ['[0.1]', [Math.fround(0.1)]],
+    ['[inf, inf_neg, nan]', [Infinity, -Infinity, NaN]],
+  ])('reads %s as the floats the setter receives', (written, floats) => {
+    expect(fileFloat32ArrayArgument(written)).toEqual(floats);
+  });
+
+  it.each(['[]', 'PackedFloat32Array()', 'Vector2(1, 2)', '"10"', '30', '{ "a": 1 }'])(
+    'reads %s as an empty array',
+    (written) => {
+      expect(fileFloat32ArrayArgument(written)).toEqual([]);
+    }
+  );
+
+  it('is undefined for an absent value and for text Godot cannot parse', () => {
+    expect(fileFloat32ArrayArgument(undefined)).toBeUndefined();
+    expect(fileFloat32ArrayArgument('PackedFloat32Array(10, oops)')).toBeUndefined();
+  });
+});
 
 describe('fileFloatArgument', () => {
   it('narrows a valid single-precision setter argument', () => {
@@ -38,6 +73,34 @@ describe('fileFloatArgument', () => {
 
   it('uses the file tokenizer’s whitespace rules when reading a first Variant', () => {
     expect(fileFloatArgument('\u00a00.5', 'firstVariantFloat32')).toBeUndefined();
+  });
+});
+
+describe('fileInt32Argument', () => {
+  // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
+  it.each([
+    ['1', 1],
+    ['"1"', 1],
+    ['true', 1],
+    ['1.9', 1],
+    ['-1.9', -1],
+    ['"abc"', 0],
+    ['[1]', 0],
+    ['null', 0],
+    ['4294967295', -1],
+  ])('casts %s to %i', (text, expected) => {
+    expect(fileInt32Argument(text)).toBe(expected);
+  });
+
+  it.each(['3e9', '-3e9', '2147483648.0', '1e20', 'inf', 'nan'])(
+    'casts %s, a float outside int32, to the lowest int32',
+    (text) => {
+      expect(fileInt32Argument(text)).toBe(-(2 ** 31));
+    }
+  );
+
+  it('gives undefined for a value that Godot cannot read (error case)', () => {
+    expect(fileInt32Argument('Vector3(')).toBeUndefined();
   });
 });
 
@@ -358,5 +421,59 @@ describe('dictNumberEntries', () => {
     expect(dictNumberEntries('{}')).toEqual([]);
     expect(dictNumberEntries('{ 1: 2, }')).toEqual([[1, 2]]);
     expect(dictNumberEntries('[1, 2]')).toBeNull();
+  });
+});
+
+describe('arrayLiteralBody', () => {
+  it.each([
+    ['[1, 2]', '1, 2'],
+    ['Array[int]([1, 2])', '1, 2'],
+    ['Array [\nint\n] (\n[1, 2]\n)', '1, 2'],
+    ['Array[ExtResource("1")]([[]])', '[]'],
+    ['[]', ''],
+  ])('reads the elements of %j', (literal, body) => {
+    expect(arrayLiteralBody(literal)).toBe(body);
+  });
+
+  it('is null for a value that is no array', () => {
+    expect(arrayLiteralBody('Vector2(1, 2)')).toBeNull();
+    expect(arrayLiteralBody('Array[int](1, 2)')).toBeNull();
+  });
+});
+
+describe('arrayElementType', () => {
+  it.each([
+    ['Array[int]([])', 'int'],
+    ['Array[ Texture2D ]([null])', 'Texture2D'],
+    ['Array[ExtResource("1")]([])', 'ExtResource("1")'],
+  ])('reads the type of %s', (literal, type) => {
+    expect(arrayElementType(literal)).toBe(type);
+  });
+
+  it('is null for a bare array and for text that is no array', () => {
+    expect(arrayElementType('[1, 2]')).toBeNull();
+    expect(arrayElementType('5')).toBeNull();
+  });
+
+  it('is null for a class Godot does not know, whose array it leaves untyped', () => {
+    expect(arrayElementType('Array[Nonexistent]([])')).toBeNull();
+  });
+});
+
+describe('isScriptType', () => {
+  it('is true for each call that names a resource', () => {
+    expect(isScriptType('ExtResource("1")')).toBe(true);
+    expect(isScriptType('SubResource("1")')).toBe(true);
+    expect(isScriptType('Resource("res://item.gd")')).toBe(true);
+  });
+
+  it('is true for a call with a space before its parenthesis', () => {
+    expect(isScriptType('SubResource ( "1" )')).toBe(true);
+  });
+
+  // variant_parser.cpp:1361-1365
+  it('is false for a class name, the class Resource included', () => {
+    expect(isScriptType('Texture2D')).toBe(false);
+    expect(isScriptType('Resource')).toBe(false);
   });
 });

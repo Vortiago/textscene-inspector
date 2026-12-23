@@ -46,7 +46,7 @@ export function TscnCanvas({ renderWorker, ...props }: TscnCanvasProps) {
   const [failure, setFailure] = useState<string | null>(null);
   if (!renderWorker || failure !== null) return <PageThreadCanvas {...props} />;
   const fail = (reason: string) => {
-    logger.warn(`[TscnCanvas] the page draws the view itself: ${reason}`);
+    logger.error(`[TscnCanvas] the page draws the view itself: ${reason}`);
     setFailure(reason);
   };
   return <RenderThreadCanvas {...props} renderWorker={renderWorker} onFailure={fail} />;

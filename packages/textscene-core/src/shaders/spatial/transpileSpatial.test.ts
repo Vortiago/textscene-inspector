@@ -135,6 +135,14 @@ describe('transpileSpatial', () => {
     expect(keyOf({ sceneShading: forced })).not.toBe(keyOf({}));
   });
 
+  // scene_forward_clustered.glsl:1222
+  it('looks along the line from the eye to each fragment, with no branch for an orthogonal camera', () => {
+    const { fragment } = program('shader_type spatial;\nvoid fragment() { ROUGHNESS = 0.1; }\n');
+
+    expect(fragment).toContain('- normalize( vertex_interp )');
+    expect(fragment).not.toMatch(/orthographic|orthogonal/i);
+  });
+
   it("draws a lit shader through the scene template's light loop", () => {
     const lit = transpileSpatial(
       'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); EMISSION = vec3(1.0); }\n'

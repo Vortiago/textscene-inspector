@@ -10,7 +10,7 @@ The web previewer renders a Godot `.tscn` scene in the browser.
 ## Open a scene
 
 - Click **Open .tscn** and pick a file.
-- Drag files onto the page. Drop a scene and its textures together. Add `project.godot` for the project's settings, such as `gui/theme/custom_font`, the default font of every Control, and a model's `.import` file for its import settings.
+- Drag files onto the page. Drop a scene and its textures together. Add `project.godot` for the project's settings, such as `gui/theme/custom_font`, the default font of every Control, and a model's `.import` file for its import settings. Add `override.cfg` for the settings that a game loads over the project's. The **In-game** view reads it.
 - Press <kbd>Ctrl/Cmd+K</kbd> to open the scene palette. The dev edition also lists the built-in scenes.
 
 The app reopens your last scene on the next visit.
@@ -47,7 +47,7 @@ In the 2D view, <kbd>F</kbd> centres the selected node and <kbd>Shift</kbd>+<kbd
 The right dock holds the scene tree above three tabs.
 
 - **Scene tree:** click a node to select it, or point at a row to outline its node in the view. Search, expand and collapse, and hide nodes with the eye icon. The eye sets the node's `visible` until the file changes. On a TabContainer page, the eye shows that page, as in Godot. A FoldableContainer sets its children's `visible` itself, so their eye follows the fold. A GLB model's parts have no eye.
-  A **Not Implemented** chip marks a type that the previewer parses but does not draw.
+  A **Not Implemented** chip marks a node whose effect the previewer does not draw yet. Its children still draw.
 - **Inspector:** the type, path and properties of the selected node.
 - **Resources:** the files the scene needs, and which are missing.
 - **Cameras:** view the scene through one of its Camera3D nodes.

@@ -1,15 +1,13 @@
 /** The renders of a viewport live as long as its pass's target and its parsed scene. */
 import { createElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
-import * as THREE from 'three';
 import { renderHook } from '@testing-library/react';
 import type { SceneGraph } from '../../../core/SceneGraph.js';
 import { HierarchyProvider } from '../../../r3f/contexts/HierarchyContext.js';
 import { SubViewportClearMode, SubViewportUpdateMode } from '../../../godot/scene/viewport.js';
 import type { TargetRenderState } from '../../../r3f/viewportRender/renderGate.js';
 import { useViewportRenderState } from '../../../r3f/viewportRender/useGatedViewport.js';
-
-const PROJECT_CLEAR = new THREE.Color(0.3, 0.3, 0.3);
+import { finishedRender } from '../../../r3f/viewportRender/renderGate.testkit.js';
 
 /** A parsed scene: only its identity keys the renders. */
 const parsedScene = () => ({}) as SceneGraph;
@@ -20,8 +18,7 @@ function inScenes(current: { scene: SceneGraph }) {
     createElement(HierarchyProvider, { value: { sceneGraph: current.scene, panelId: 'panel' }, children });
 }
 
-const takesOnceClear = (state: TargetRenderState) =>
-  state.takeRender(SubViewportClearMode.ONCE, PROJECT_CLEAR).clears;
+const takesOnceClear = (state: TargetRenderState) => finishedRender(state, SubViewportClearMode.ONCE).clears;
 
 describe('useViewportRenderState', () => {
   it('keeps the renders across a re-render of the same pass', () => {
@@ -69,7 +66,7 @@ describe('useViewportRenderState', () => {
       wrapper: inScenes({ scene: parsedScene() }),
       initialProps: { mode: SubViewportUpdateMode.ONCE as number },
     });
-    hook.result.current.takeRender(SubViewportClearMode.ALWAYS, PROJECT_CLEAR);
+    finishedRender(hook.result.current, SubViewportClearMode.ALWAYS);
     expect(hook.result.current.hasRendered).toBe(true);
 
     hook.rerender({ mode: SubViewportUpdateMode.ALWAYS });

@@ -36,7 +36,7 @@ Install a `.vsix` with **Extensions: Install from VSIX…**.
 | `pnpm build:renderer` | Build the `@textscene/renderer` package |
 | `pnpm lint:tscn <paths>` | Lint `.tscn` and `.tres` paths |
 | `pnpm test` | Unit tests |
-| `pnpm check:goldens [--base <rev>]` | Check the chapter of every golden, and the fixture header of each new golden against tracked tests, before capture. The default base is the merge base with `origin/main`, or `HEAD` if unavailable. |
+| `pnpm check:goldens [--base <rev>]` | Check the chapter of every golden, that each test a fixture cites exists, and the fixture header of each new golden, before capture. The default base is the merge base with `origin/main`, or `HEAD` if unavailable. |
 | `pnpm test:visual` | Golden images, exact pixel match |
 | `pnpm ci-like <gate command>` | Run a visual or E2E gate as CI does: on one core, without the cloud container's fast SwiftShader |
 | `pnpm test:visual:update` | Rewrite the golden images |

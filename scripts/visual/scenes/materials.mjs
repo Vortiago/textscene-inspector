@@ -256,7 +256,7 @@ export const MATERIAL_SCENES = [
   { name: 'sprite3d', file: 'unit-sprite3d.tscn' },
   // The one variable: the authored frame in a SpriteFrames with no default animation.
   { name: 'animated-sprite-3d', file: 'unit-animated-sprite-3d.tscn' },
-  // The one variable: the selected frame, including a clamped index and an absent animation.
+  // The one variable: the selected frame, including one of a second animation and an absent animation.
   { name: 'animated-sprite-3d-frames', file: 'unit-animated-sprite-3d-frames.tscn' },
   // The one variable: `texture_filter` per Sprite3D, over stripes at a grazing angle. Only the
   // anisotropic filters keep them, and Nearest with Mipmaps and Anisotropic needs the GPU write

@@ -11,7 +11,8 @@ import { FILE_DIAGNOSTICS } from './fileDiagnostics.js';
 import { lintRule } from './testing/testkit.js';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { triangleGlb } from '../resources/formats/glb/testing/triangleGlb.js';
-import { PLAIN_PROJECT_FILE, memoryProject, unlistableProject } from './testing/memoryProject.js';
+import { PLAIN_PROJECT_FILE, memoryProject } from './testing/memoryProject.js';
+import { filesOf } from '../resources/testing/filesOf.js';
 import './index.js';
 
 const RULE = FILE_DIAGNOSTICS.unimportableGltf.ruleName;
@@ -355,7 +356,7 @@ describe('unimportable glTF in a project that may register a GLTFDocumentExtensi
 
   it('is a warning for a provider that cannot list the project, since nothing rules a GDExtension out', async () => {
     const files = { 'res://tree.glb': INSTANCED_TREE, 'res://project.godot': PLAIN_PROJECT_FILE };
-    const [diagnostic] = await refusals(sceneUsing('res://tree.glb'), unlistableProject(files));
+    const [diagnostic] = await refusals(sceneUsing('res://tree.glb'), filesOf(files));
 
     expect(diagnostic).toMatchObject({ severity: 'warning', ruleName: PLUGIN_RULE });
   });

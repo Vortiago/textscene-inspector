@@ -4,7 +4,7 @@
 
 ## Context
 
-The translator reads Godot's RD and GLES3 shader templates from `templateFiles.generated.ts`. Some of Godot's text is slow on the drivers this project runs on, where Godot never runs.
+The translator reads Godot's RD and GLES3 shader templates from `packages/textscene-core/src/shaders/template/templateFiles.generated.ts`. Some of Godot's text is slow on the drivers this project runs on, where Godot never runs.
 
 `light_shadow_compute` unrolls five PCF5 taps and thirteen PCF13 taps (`canvas.glsl:507-535`). Inlined into the light loop, these 18 taps make SwiftShader spill registers. The lit 2D rect shader of the translated dungeon took 3.5 s a frame on SwiftShader, and the perf job never saw the scene steady within 180 s (#2273). The same shader with one tap loop takes 2.1 s.
 

@@ -11,6 +11,7 @@
 import type { TscnNode } from '../../../../parser/types';
 import {
   controlSolverRegistry,
+  themedSlotRequests,
   type MinimumSizeFn,
   type TextureSlotRequest,
   type TextureSlotsFn,
@@ -69,14 +70,14 @@ export function itemListIconSlotKey(index: number): string {
   return `item_${index}`;
 }
 
-/** `item_N/icon` (`item_list.cpp:2464`): one slot request per row that names an icon. */
-const itemListTextureSlots: TextureSlotsFn = (node: TscnNode) => {
+/** `item_list.cpp:2464` */
+const itemListTextureSlots: TextureSlotsFn = (node: TscnNode, themedIcons = {}) => {
   const props = node.properties as ItemListRuntimeProperties;
   const requests: TextureSlotRequest[] = [];
   (props.items ?? []).forEach((item, index) => {
     if (item.icon) requests.push({ key: itemListIconSlotKey(index), ref: item.icon });
   });
-  return requests;
+  return [...requests, ...themedSlotRequests(['scroll_hint'], themedIcons)];
 };
 
 // --- The layout: force_update_list_size (item_list.cpp:1733-1912) ---------
@@ -262,17 +263,13 @@ function minimumOf(layout: ItemListLayout, props: ItemListRuntimeProperties): Ve
   };
 }
 
-/**
- * Godot's `get_minimum_size()` reads `auto_width_value`/`auto_height_value` from the last draw,
- * converging over frames. The first solve pass packs unbounded, and the second packs at the first
- * pass' rect (`tentativeRect`, `registerSizeDependentMinimum`), which is the one frame of
- * convergence that decides the scrollbar terms (`item_list.cpp:1883,1903`).
- */
+/** Packs at the rect of the last pass, as each draw does. The first pass has no bound. */
 const itemListMinimumSize: MinimumSizeFn = (n, ctx) => {
   const props = n.node.properties as ItemListRuntimeProperties;
   if (!props.autoWidth && !props.autoHeight) return { x: 0, y: 0 };
   const tentative = ctx.tentativeRect?.(n);
   const size = tentative ? { x: tentative.w, y: tentative.h } : UNBOUNDED;
+  // `ItemList::force_update_list_size` (`item_list.cpp:1733`)
   const layout = ctx.measureText
     ? itemListLayout(n, size, ctx.theme)
     : layoutAt(n, size, unmeasuredContent(n));

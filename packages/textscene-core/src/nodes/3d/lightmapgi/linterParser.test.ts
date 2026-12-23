@@ -296,16 +296,16 @@ describe('LightmapGI strict validators', () => {
   });
 
   describe('bias', () => {
-    it('accepts the enforced floor (0.00001)', () => {
-      expect(check('bias', '0.00001')).toBeNull();
+    it('accepts the first float32 above 0.00001', () => {
+      expect(check('bias', '0.0000100001')).toBeNull();
     });
 
     it('accepts a large value — the hint carries or_greater and nothing caps the ceiling', () => {
       expect(check('bias', '10')).toBeNull();
     });
 
-    it('rejects below the floor — set_bias is ERR_FAIL_COND(p_bias < 0.00001)', () => {
-      expectError(check('bias', '0.000001'), 'must be >= 0.00001');
+    it.each(['0.000001', '0.00001'])('rejects %s, which float32 stores below 0.00001', (literal) => {
+      expectError(check('bias', literal), 'must be greater than 0.00001');
     });
 
     it('rejects a non-numeric value as a format error', () => {

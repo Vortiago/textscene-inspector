@@ -105,11 +105,10 @@ function atlasLight(light: THREE.Light): light is AtlasLight {
   return shadow instanceof AtlasSpotShadow || shadow instanceof AtlasOmniShadow || isAreaShadowLight(light);
 }
 
-/** A second viewport can have a different matrix for the same light and shadow object. */
+/** A second viewport can have a different matrix for the same spot light and shadow object. */
 function restoreLookup(light: AtlasLight): void {
   const { shadow } = light;
-  if (shadow instanceof AtlasOmniShadow) shadow.writeLookupMatrix(light);
-  else if (shadow instanceof AtlasSpotShadow) shadow.updateMatrices(light as THREE.SpotLight);
+  if (shadow instanceof AtlasSpotShadow) shadow.updateMatrices(light as THREE.SpotLight);
 }
 
 function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number): void {

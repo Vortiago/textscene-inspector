@@ -13,6 +13,11 @@ export class SettledFrames {
   }
 
   get hasSettled(): boolean {
-    return this.count >= COMMIT_FRAMES_AFTER_SETTLE;
+    return this.framesToSettle === 0;
+  }
+
+  /** The frames without work from here to the one that settles. */
+  get framesToSettle(): number {
+    return Math.max(0, COMMIT_FRAMES_AFTER_SETTLE - this.count);
   }
 }

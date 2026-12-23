@@ -557,6 +557,10 @@ function validateTrace({ sample, mode }, assertField) {
   assertField(trace?.version === 1, 'sample.trace.version');
   assertField(trace.revision === revision, 'sample.trace.revision');
   assertField(ms(trace.timeOrigin), 'sample.trace.timeOrigin');
+  assertField(
+    sample.timeOrigin === undefined || trace.timeOrigin === sample.timeOrigin,
+    'sample.trace.timeOrigin: a render worker recorded the jobs on its own clock, so record with --render-thread page'
+  );
   assertField(ms(trace.startMs) && trace.startMs <= sample.atMs, 'sample.trace.startMs');
   assertField(ms(trace.endMs) && trace.endMs >= sample.atMs, 'sample.trace.endMs');
   assertField(trace.overflow === 0, 'sample.trace.overflow');
@@ -737,6 +741,16 @@ function validatePageUploads({ uploads, knownBytes }, trace, assertField) {
   }
 }
 
+/** A thread submits one call at a time, but the page and a render worker submit at the same time. */
+function followsOnEachThread(uploads) {
+  const ends = new Map();
+  return uploads.every(({ thread, atMs, ms: duration }) => {
+    const isAfterLast = atMs + 1e-6 >= (ends.get(thread) ?? 0);
+    ends.set(thread, atMs + duration);
+    return isAfterLast;
+  });
+}
+
 function validateProbe({ textureWork: probe, uploads }, jobs, atMs, assertField) {
   // The two page probes are read separately, before the job sample, even in a control run.
   for (const key of ['replyTimes', 'statusAttached', 'statusDetached']) {
@@ -758,11 +772,7 @@ function validateProbe({ textureWork: probe, uploads }, jobs, atMs, assertField)
     uploads.every((call) => call.atMs + call.ms <= atMs + 1e-6),
     'sample.atMs before uploads'
   );
-  // The two listeners run on the page thread, even when several workers or contexts are active.
-  assertField(
-    uploads.every((call, i) => !i || call.atMs + 1e-6 >= uploads[i - 1].atMs + uploads[i - 1].ms),
-    'uploads order'
-  );
+  assertField(followsOnEachThread(uploads), 'uploads order');
   assertField(
     probe.longTasks.every((task, i) => !i || task.startTime >= probe.longTasks[i - 1].startTime),
     'textureWork.longTasks order'

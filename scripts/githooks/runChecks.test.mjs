@@ -18,7 +18,10 @@ describe('commandLine', () => {
 });
 
 describe('runChecks', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
 
   const silence = () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -58,6 +61,13 @@ describe('runChecks', () => {
       'a&b c.md',
     ];
     expect(runChecks('t', [command])).toBe(0);
+  });
+
+  it('keeps the repository that git sets for a hook from the check', () => {
+    silence();
+    for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) vi.stubEnv(name, '/elsewhere');
+    const script = 'process.exit(Object.values(process.env).includes("/elsewhere") ? 6 : 0)';
+    expect(runChecks('t', [[process.execPath, '-e', script]])).toBe(0);
   });
 
   it('reports a command that cannot start', () => {

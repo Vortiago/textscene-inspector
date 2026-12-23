@@ -14,6 +14,5 @@ export function shapeTextLine(text: string, options: TextLineOptions): TextLayou
     autowrapMode: AutowrapMode.AUTOWRAP_OFF,
     lineSpacingPx: 0,
     breakMandatory: false,
-    hasEndGlyph: false,
   });
 }

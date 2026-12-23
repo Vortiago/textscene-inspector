@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { v } from '../v.js';
+import { expectAccepted } from '../../testing/validatorCheck.js';
 
 const points = v.packedVector2Array('points');
 const at = (value: string) => points('points', value, 1);
@@ -108,5 +109,25 @@ describe('a PackedStringArray slot', () => {
 
   it('reports a value that is no array at all, naming the example', () => {
     expect(at('"*.png"')?.message).toContain('PackedStringArray("*.png")');
+  });
+});
+
+// variant_parser.cpp:1371
+describe('a packed slot given an array typed by a name Godot does not know', () => {
+  it.each(['Variant', 'NoSuchClass'])('takes the elements of an Array[%s], which stays untyped', (name) => {
+    expectAccepted(v.packedVector2Array('p')('p', `Array[${name}]([Vector2(0, 0)])`, 1));
+    expectAccepted(v.packedFloat32Array('p', '0, 1')('p', `Array[${name}]([0.25, 0.5])`, 1));
+    expectAccepted(v.packedInt32Array('p')('p', `Array[${name}]([1, 2])`, 1));
+    expectAccepted(v.packedStringArray('p', '"a"')('p', `Array[${name}](["a", "b"])`, 1));
+    expectAccepted(v.packedByteArray('p')('p', `Array[${name}]([1, 2])`, 1));
+  });
+
+  it('still reads each element at the type of the slot', () => {
+    expect(v.packedVector2Array('p')('p', 'Array[Variant](["a"])', 1)).toBeAtTier('error');
+  });
+
+  it('refuses an array of a type that takes none of the elements', () => {
+    expect(v.packedVector2Array('p')('p', 'Array[Node]([Vector2(0, 0)])', 1)).toBeAtTier('error');
+    expect(v.packedFloat32Array('p', '0, 1')('p', 'Array[String]([0.25])', 1)).toBeAtTier('error');
   });
 });

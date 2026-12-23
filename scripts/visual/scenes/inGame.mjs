@@ -28,6 +28,13 @@ export const IN_GAME_SCENES = [
     mode: 'in-game',
     canvas: { width: 240, height: 240 },
   },
+  // The variables: the settings of override.cfg, and those of the file the project names, which wins.
+  {
+    name: 'in-game-override-files',
+    file: 'in-game-override-files/unit-in-game-override-files.tscn',
+    mode: 'in-game',
+    canvas: { width: 320, height: 240 },
+  },
   // A shader's screen built-ins count the window's target: the window, or the base under viewport.
   {
     name: 'in-game-stretch-shader-canvas-items',

@@ -9,15 +9,15 @@ import {
   CAMERA_2D_ANCHOR_MODE_NAMES,
   CAMERA_2D_PROCESS_CALLBACK_NAMES,
 } from '../../../godot/scene/camera2d.js';
-import { isZeroApprox } from '../../../godot/math/math.js';
+import { isZeroApproxf } from '../../../godot/math/realMath.js';
 
 // camera_2d.cpp:104: set_zoom refuses the whole write when either component is
 // zero-approx (ERR_FAIL_COND_MSG), so the camera keeps its previous zoom.
 const zoomValidator = v.vector2('zoom', {
-  components: ([x, y]) =>
-    isZeroApprox(x!) || isZeroApprox(y!)
+  components: (parts, written) =>
+    parts.some(isZeroApproxf)
       ? {
-          message: `Property 'zoom' components must be non-zero (got Vector2(${x}, ${y})). Godot allows negative zoom (it flips the view); only a (near-)zero component is invalid.`,
+          message: `Property 'zoom' components must be non-zero (got ${written}). Godot allows negative zoom (it flips the view); only a (near-)zero component is invalid.`,
         }
       : null,
   accepts: 'Vector2(x, y), neither component (near-)zero',

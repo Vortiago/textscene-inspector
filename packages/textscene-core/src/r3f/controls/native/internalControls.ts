@@ -22,7 +22,7 @@ import { sortableView, type SolveNode, type ThemedIconRef } from './solveTree';
 import type { SealedHandoff } from './solveHandoff';
 import type { CanvasSlot } from '../../canvasItemState';
 import {
-  themedSlotRequest,
+  controlSolverRegistry,
   type BuiltIconsFn,
   type SolveContext,
   type TextureSlotRequest,
@@ -52,7 +52,7 @@ export interface InternalControlSpec {
   icons?: SolveNode['icons'];
   /** Set where the constructor sizes the Control's texture itself. Otherwise a built Button reads its theme icon's slot. */
   textureSize?: SolveNode['textureSize'];
-  /** The textures the parent resolved for it, by slot key, such as the icons of a TabContainer's tabs. */
+  /** The sizes the parent resolved for it, by slot key. A type with them needs no `builtIconTypes` entry. */
   textureSlots?: SolveNode['textureSlots'];
   /** The theme items the parent pushes with `add_theme_*_override`. Each wins over the Control's own lookup. */
   pushed?: PushedThemeItems;
@@ -131,10 +131,15 @@ function normalizedLayout(result: ReturnType<InternalLayoutFn>): InternalLayoutR
  */
 export type InternalBackSlotFn = (backSlot: CanvasSlot) => CanvasSlot;
 
-interface Registration {
+interface RegistrationOptions {
+  /** The types it builds with no variation that read the size of an icon of their own theme lookup. */
+  builtIconTypes?: readonly string[];
+  backSlot?: InternalBackSlotFn;
+}
+
+interface Registration extends RegistrationOptions {
   build: InternalControlsFn;
   layout: InternalLayoutFn;
-  backSlot?: InternalBackSlotFn;
 }
 
 /** Written only by `registerInternalControls`, at module load. Matches one type name exactly, as the solver registry does. */
@@ -144,9 +149,9 @@ export function registerInternalControls(
   typeName: string,
   build: InternalControlsFn,
   layout: InternalLayoutFn,
-  backSlot?: InternalBackSlotFn
+  options: RegistrationOptions = {}
 ): void {
-  registrations.set(typeName, { build, layout, backSlot });
+  registrations.set(typeName, { build, layout, ...options });
 }
 
 const NONE: readonly InternalControl[] = Object.freeze([]);
@@ -220,7 +225,19 @@ export function internalControlNode(owner: SolveNode, spec: InternalControlSpec)
   return buildUnder(owner, spec, owner.path);
 }
 
+/** An undeclared type would lose the size of its theme icon with no other sign. */
+function assertIconSizesRequested(owner: SolveNode, { type, variation, textureSlots }: InternalControlSpec) {
+  const isSizedByOwner = variation !== undefined || textureSlots !== undefined;
+  if (isSizedByOwner || !controlSolverRegistry.textureSlots(type)) return;
+  const declared = registrationOf(owner)?.builtIconTypes ?? [];
+  if (declared.includes(type)) return;
+  throw new Error(
+    `expected ${owner.node.type} to declare ${type} in builtIconTypes, found [${declared.join(', ')}]`
+  );
+}
+
 function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: string): SolveNode {
+  assertIconSizesRequested(owner, spec);
   const { type, name, variation, pushed = {} } = spec;
   const path = syntheticPath(parentPath, name);
   const node: TscnNode = {
@@ -248,7 +265,7 @@ function buildUnder(owner: SolveNode, spec: InternalControlSpec, parentPath: str
     draws: spec.draws,
     fontOverrides: { ...pushed.fontOverrides },
     textureSize,
-    textureSlots: spec.textureSlots ?? {},
+    textureSlots: { ...builtIconSlots(owner, spec), ...spec.textureSlots },
     labelSettings: null,
     labelSettingsFont: null,
   };
@@ -286,22 +303,36 @@ function builtProperties(
   };
 }
 
-/** The `textureSlots` key of the theme icon `icon` that a Control of `type`, built with no variation, resolves. */
-function builtButtonIconKey(type: string): string {
-  return `built:${type}`;
+/** The slot of the theme icon `name` of a Control of `type`, built with no variation. */
+function builtIconKey(type: string, name: string): string {
+  return `built:${type}:${name}`;
 }
 
-/** One request for the theme icon `icon` of each Button class in `types`, for those the owner's theme chain gives one. */
-export function builtButtonIconRequests(
-  types: readonly string[],
-  builtIcons?: BuiltIconsFn
-): TextureSlotRequest[] {
-  const requests: TextureSlotRequest[] = [];
-  for (const type of types) {
-    const themed = builtIcons?.(type).icon;
-    if (themed) requests.push(themedSlotRequest(builtButtonIconKey(type), themed));
-  }
-  return requests;
+const NO_REQUESTS: readonly TextureSlotRequest[] = Object.freeze([]);
+
+/** The slots of the theme icons that the Controls which `ownerType` builds ask for themselves. */
+export function builtIconRequests(
+  ownerType: string,
+  builtIcons: BuiltIconsFn
+): readonly TextureSlotRequest[] {
+  const types = registrations.get(ownerType)?.builtIconTypes;
+  if (!types) return NO_REQUESTS;
+  return types.flatMap((type) => {
+    const bare: TscnNode = { name: type, type, children: [], properties: {}, rawProperties: {} };
+    const slots = controlSolverRegistry.textureSlots(type)?.(bare, builtIcons(type)) ?? [];
+    return slots.filter(({ ref }) => ref).map((slot) => ({ ...slot, key: builtIconKey(type, slot.key) }));
+  });
+}
+
+/** The sizes of the icons `builtIconRequests` asked for, by name. It asks for none of a variation. */
+function builtIconSlots(
+  owner: SolveNode,
+  { type, variation }: InternalControlSpec
+): SolveNode['textureSlots'] {
+  if (variation !== undefined) return {};
+  const prefix = builtIconKey(type, '');
+  const own = Object.entries(owner.textureSlots).filter(([key]) => key.startsWith(prefix));
+  return Object.fromEntries(own.map(([key, size]) => [key.slice(prefix.length), size]));
 }
 
 /**
@@ -315,5 +346,5 @@ function builtButtonTextureSize(
 ): SolveNode['textureSize'] {
   if ((properties as ButtonProperties).icon || !items.icons.icon) return null;
   if (variation !== undefined || !descendsFromClass(type, 'Button')) return null;
-  return owner.textureSlots[builtButtonIconKey(type)] ?? null;
+  return owner.textureSlots[builtIconKey(type, 'icon')] ?? null;
 }

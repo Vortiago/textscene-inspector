@@ -15,7 +15,7 @@ export function pastCountCases(type: string, family: IndexedFamily, ruleName: st
     const [diagnostic, ...rest] = reported({ [countKey]: 1, [key('1')]: '0' });
     expect(rest).toEqual([]);
     expect(diagnostic).toBeAtTier('error');
-    expect(diagnostic?.message).toContain(`index(es) 1 fall outside ${countKey} (1).`);
+    expect(diagnostic?.message).toContain(`index(es) 1 fall outside the length 1 that ${countKey} sets.`);
   });
 
   it('reports nothing for an index below the count', () => {

@@ -1,10 +1,3 @@
-/**
- * The quad every native Control painter draws its chrome with. A Control's rect is
- * measured from its top-left, so the quad centres at `[w/2, -h/2, 0]` (Y negated
- * once, as in `rect.ts`). Transparent and depth-free like a CanvasItem2D quad, it samples the
- * light list of the lit item around it (`useCanvasItemMerge`), and every leaf material
- * carries the clip planes (`controlClipping.tsx`).
- */
 import * as THREE from 'three';
 import type { SurfaceDrawHooks } from '../../surfaceDrawHooks';
 import { useControlClipPlanes } from './controlClipping';

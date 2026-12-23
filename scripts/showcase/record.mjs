@@ -9,14 +9,16 @@ import { mkdirSync, renameSync, statSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { fixtureUrl } from '../visual/preview/fixtureUrl.mjs';
-import { attachDiagnostics, FIT_QUIESCENCE_MS, loggedErrors } from '../visual/previewServer.mjs';
+import { attachDiagnostics, loggedErrors } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import {
   ACTION_TIMEOUT_MS,
+  awaitOpenedScene,
   cameraNodePaths,
   clickNode,
   expandTree,
   fillSearch,
+  open2DView,
   openDetailTab,
   orbit,
   resetCamera,
@@ -56,10 +58,6 @@ export async function recordShowcase(browser, baseUrl, { name, file, run: scenar
   // The ?fixture= deep link opens the target fixture, so the clip does not spend its first half on
   // the white load and the default scene.
   const url = file ? fixtureUrl(baseUrl, file) : baseUrl;
-  await page.goto(url, { waitUntil: 'load' });
-  await page.waitForSelector('canvas', { timeout: 30000 });
-  await page.waitForTimeout(FIT_QUIESCENCE_MS);
-
   const helpers = {
     orbit,
     selectScene,
@@ -69,6 +67,7 @@ export async function recordShowcase(browser, baseUrl, { name, file, run: scenar
     previewCamera,
     resetCamera,
     fillSearch,
+    open2DView,
     openDetailTab,
     uploadResource,
     poster: (n = name) => poster(page, n),
@@ -78,6 +77,9 @@ export async function recordShowcase(browser, baseUrl, { name, file, run: scenar
   let ok = false;
   let video;
   try {
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForSelector('canvas', { timeout: 30000 });
+    await awaitOpenedScene(page);
     await scenario(page, helpers);
     await page.waitForTimeout(400);
     ok = true;

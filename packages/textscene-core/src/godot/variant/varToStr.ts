@@ -1,5 +1,5 @@
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
-import { componentLiteral, floatLiteral } from './variantWriter.js';
+import { compatComponentLiteral, compatFloatLiteral } from './variantWriter.js';
 import { stringLiteral } from '../string/string.js';
 import type { ContainerType, PackedNumberType, ResourceReference, VariantValue } from './variantValue.js';
 
@@ -52,14 +52,6 @@ const PACKED_NAMES: Readonly<Partial<Record<number, string>>> = {
   [T.PACKED_COLOR_ARRAY]: 'PackedColorArray',
   [T.PACKED_VECTOR4_ARRAY]: 'PackedVector4Array',
 };
-
-/**
- * `rtos_fix` (`variant_parser.cpp:1985-1999`): `0` for a zero of either sign.
- * @perFrame
- */
-function realLiteral(value: number): string {
-  return value === 0 ? '0' : componentLiteral(value);
-}
 
 function integerLiteral(value: number): string {
   return String(value === 0 ? 0 : value);
@@ -189,7 +181,7 @@ export function varToStr(value: VariantValue): string {
     case T.INT:
       return value.exactInteger ?? integerLiteral(value.value);
     case T.FLOAT:
-      return value.value === 0 ? '0.0' : floatLiteral(value.value);
+      return compatFloatLiteral(value.value);
     case T.STRING:
       return stringLiteral(value.value);
     case T.STRING_NAME:
@@ -220,5 +212,5 @@ export function varToStr(value: VariantValue): string {
   if (integerName) return `${integerName}(${joinedLiterals(components, integerLiteral)})`;
   const isWhole = value.type === T.PACKED_INT32_ARRAY;
   const name = COMPONENT_NAMES[value.type] ?? PACKED_NAMES[value.type]!;
-  return `${name}(${joinedLiterals(components, isWhole ? integerLiteral : realLiteral)})`;
+  return `${name}(${joinedLiterals(components, isWhole ? integerLiteral : compatComponentLiteral)})`;
 }

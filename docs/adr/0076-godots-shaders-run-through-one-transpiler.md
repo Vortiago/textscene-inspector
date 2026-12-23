@@ -57,22 +57,20 @@ chain as text, as Godot's own materials do.
   nodes when a scene gains an environment or a light changes, and it reuses a layout function's
   first code, with that build's uniform names, for every later program (r187
   `NodeBuilder.js:2759-2790`). So `CalledFunctions` keeps one map of functions for each node builder.
-- **A BaseMaterial3D draws as the shader Godot writes for it.** With the switch on, a
-  StandardMaterial3D or an ORMMaterial3D draws the text of `baseMaterialSurface` through the same
-  transpiler as a ShaderMaterial. Its parameters are the Variants Godot's setters pass, and each
-  texture binds to its sampler parameter. The text cache keeps the 256 keys read last.
+- **A BaseMaterial3D draws as the shader Godot writes for it.** A StandardMaterial3D or an
+  ORMMaterial3D draws the text of `baseMaterialSurface` through the same transpiler as a
+  ShaderMaterial. Its parameters are the Variants Godot's setters pass, and each texture binds to its
+  sampler parameter. The text cache keeps the 256 keys read last.
 
-The switch, the golden rule and the bundle ceiling of ADR-0055 stay until the transpiled materials
-are the default. The anchor checks of the shader patches stay until the last patch goes.
+Every Godot surface draws through the transpiler, with no switch. The anchor checks of ADR-0055 stay
+for the program edits it lists.
 
-Canvas items have a switch of their own, `canvasItemForm()` in `r3f/canvasShader/`, under the same
-golden rule. `?canvasItem=translated` draws each item without a shader of its own through the canvas
-template, with the text Godot writes for its CanvasItemMaterial or the default canvas shader. A
+A canvas item without a shader of its own draws through the canvas template (`r3f/canvasShader/`),
+with the text Godot writes for its CanvasItemMaterial or the default canvas shader. A
 CPUParticles2D and a MultiMeshInstance2D draw as one instanced multimesh, and a skinned Polygon2D draws
 the points its skeleton deforms. A CanvasGroup's rect and a `clip_children` owner's mask draw with
 Godot's default canvas group and clip children shaders. Their `hint_screen_texture` uniform reads the
-group's buffer, mapped from Godot's viewport into the target. `pnpm test:visual:canvas-item` captures the
-2D and in-game goldens with the switch on.
+group's buffer, mapped from Godot's viewport into the target.
 
 ## Considered options
 

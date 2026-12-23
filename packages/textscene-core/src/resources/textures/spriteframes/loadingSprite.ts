@@ -4,7 +4,7 @@ import { parseOptionalFloat } from '../../../parser/valueParsers.js';
 import { unquoteLiteral } from '../../../parser/utils.js';
 import type { SpriteFramesAnimation } from './types.js';
 
-export type Animations<Frame = unknown> = ReadonlyMap<string, SpriteFramesAnimation<Frame>>;
+export type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
 
 /**
  * The name `set_sprite_frames` leaves on a sprite that held `name` (animated_sprite_2d.cpp:318-326).
@@ -14,17 +14,22 @@ export function animationAfterFrames(animations: ReadonlyMap<string, unknown>, n
   return animations.has(name) ? name : (animations.keys().next().value ?? '');
 }
 
+/** The part of an animation that a sprite reads before it plays. */
+interface Clip {
+  readonly frames: readonly unknown[];
+}
+
 /** An AnimatedSprite2D or AnimatedSprite3D as its setters leave it, write by write, before it plays. */
-export class LoadingSprite<Frame = unknown> {
+export class LoadingSprite<HeldClip extends Clip = SpriteFramesAnimation> {
   animation = DEFAULT_ANIMATION_NAME;
   frame = 0;
   progress = 0;
   /** Written only by setSpriteFrames, with the resource the frames came from. */
-  private frames: Animations<Frame> | null = null;
+  private frames: ReadonlyMap<string, HeldClip> | null = null;
   private framesRef: string | undefined;
 
   /** An undefined `ref` is a null SpriteFrames (animated_sprite_2d.cpp:305-331, sprite_3d.cpp:1208). */
-  setSpriteFrames(ref: string | undefined, frames: Animations<Frame> | null): void {
+  setSpriteFrames(ref: string | undefined, frames: ReadonlyMap<string, HeldClip> | null): void {
     if (ref === this.framesRef) return;
     this.framesRef = ref;
     this.stop();
@@ -65,7 +70,7 @@ export class LoadingSprite<Frame = unknown> {
   }
 
   /** The current animation, undefined where the frames lack it or none are held. */
-  clip(): SpriteFramesAnimation<Frame> | undefined {
+  clip(): HeldClip | undefined {
     return this.frames?.get(this.animation);
   }
 }
@@ -82,12 +87,12 @@ export interface SpriteWriteReading<Value> {
  * The sprite the writes leave, in the order the setters run, each SpriteFrames from `framesAt`.
  * @canonical Replay the sprite_frames, animation and frame writes of an animated sprite
  */
-export function replayedSprite<Value, Frame>(
+export function replayedSprite<Value, HeldClip extends Clip>(
   writes: Iterable<readonly [property: string, value: Value]>,
   reading: SpriteWriteReading<Value>,
-  framesAt: (ref: string) => Animations<Frame> | null
-): LoadingSprite<Frame> {
-  const sprite = new LoadingSprite<Frame>();
+  framesAt: (ref: string) => ReadonlyMap<string, HeldClip> | null
+): LoadingSprite<HeldClip> {
+  const sprite = new LoadingSprite<HeldClip>();
   for (const [property, value] of writes) {
     if (property === 'sprite_frames') {
       const ref = reading.resourceRef(value);
@@ -109,9 +114,9 @@ const TEXT_READING: SpriteWriteReading<string> = {
  * The sprite the texts leave, each SpriteFrames from `framesAt` by its reference text.
  * @canonical Replay the sprite_frames, animation and frame texts of an animated sprite
  */
-export function loadedSprite<Frame>(
+export function loadedSprite<HeldClip extends Clip>(
   texts: Iterable<readonly [property: string, text: string]>,
-  framesAt: (ref: string) => Animations<Frame> | null
-): LoadingSprite<Frame> {
+  framesAt: (ref: string) => ReadonlyMap<string, HeldClip> | null
+): LoadingSprite<HeldClip> {
   return replayedSprite(texts, TEXT_READING, framesAt);
 }

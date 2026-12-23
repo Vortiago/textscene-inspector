@@ -576,6 +576,8 @@ export interface ContextReader {
   classSetCountField: number;
   readRule: (dv: DataView, at: number) => ContextRule;
   readFormat3: (dv: DataView, subtable: number) => CoverageContextRule;
+  /** The coverage offset of the first input of a subtable of format 3 that has one. */
+  firstInputOf: (dv: DataView, subtable: number) => number;
 }
 
 /** A `SequenceContext` subtable: one `ClassDef` serves all three sequences. */
@@ -584,6 +586,7 @@ const SEQUENCE_CONTEXT: ContextReader = {
   classSetCountField: 6,
   readRule: readSequenceRule,
   readFormat3: readSequenceContextFormat3,
+  firstInputOf: (dv, subtable) => u16(dv, subtable + 6),
 };
 
 /** A `ChainedSequenceContext` subtable. */
@@ -592,6 +595,7 @@ const CHAINED_SEQUENCE_CONTEXT: ContextReader = {
   classSetCountField: 10,
   readRule: readChainedSequenceRule,
   readFormat3: readChainedSequenceContextFormat3,
+  firstInputOf: (dv, subtable) => u16(dv, subtable + 6 + 2 * u16(dv, subtable + 2)),
 };
 
 /** The reader of a context subtable, chained when `isChain`. */

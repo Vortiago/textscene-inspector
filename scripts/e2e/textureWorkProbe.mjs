@@ -218,8 +218,9 @@ export function withWorkerJobs(pageProbe, workerProbes) {
     }
   }
   const sum = (key) => workerProbes.reduce((total, probe) => total + probe[key], 0);
+  // The origins are subtracted first: one holds a time to 0.0002 ms only.
   const replyTimes = workerProbes.flatMap((probe) =>
-    probe.replyTimes.map((time) => time + probe.timeOrigin - pageProbe.timeOrigin)
+    probe.replyTimes.map((time) => time + (probe.timeOrigin - pageProbe.timeOrigin))
   );
   return { ...pageProbe, workers: sum('workers'), replies: sum('replies'), replyTimes, jobs };
 }

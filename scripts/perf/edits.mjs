@@ -31,6 +31,7 @@ import { isPortFree, withPreviewBrowser, previewPort } from '../visual/previewSe
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { driveWeb } from './webEdits.mjs';
 import { rendererMemory } from './rendererMemory.mjs';
+import { drawOnPageThread, renderThreadFlag, renderThreadOption } from './renderThread.mjs';
 import { PNG } from 'pngjs';
 
 function submissionDeltas(previous, next) {
@@ -62,6 +63,7 @@ export async function replayEdits({
   host = 'vscode',
   mode,
   width: requestedWidth,
+  renderThread,
   drive = driveScene,
   build = captureEditorBuild(),
 }) {
@@ -83,6 +85,8 @@ export async function replayEdits({
           `VS Code ${name} port ${editorPort} is unavailable. Free it or choose --port with ${changes.length + 1} consecutive free ports.`
         );
       const selection = edit ? mode : 'off';
+      const initScripts = renderThread === 'page' ? [[drawOnPageThread]] : [];
+      if (mode && selection !== 'off') initScripts.push([enableJobRecording, requestedWidth]);
       const onSettled = async (frame, file) => {
         const next = await frame.evaluate(readJobSample, selection);
         const { width, height, data } = PNG.sync.read(readFileSync(file));
@@ -113,10 +117,8 @@ export async function replayEdits({
         scene,
         workspace,
         edit,
-        ...(mode && {
-          initScripts: selection === 'off' ? [] : [[enableJobRecording, requestedWidth]],
-          onSettled,
-        }),
+        initScripts,
+        ...(mode && { onSettled }),
         outDir: path.join(folder, name),
         port: editorPort,
         ...editCaptureOptions(),
@@ -158,7 +160,7 @@ export async function replayEdits({
           edits: gate.edits,
         }
       : editorRecording(gate, { binary, browser: live.browser, build });
-    const recording = { ...report, replaySha256, failures: gate.failures };
+    const recording = { ...report, renderThread, replaySha256, failures: gate.failures };
     if (mode) {
       if (samples.length !== changes.length + 1 || freshSamples.length !== changes.length)
         throw new Error('Missing opening, edit or fresh samples');
@@ -176,6 +178,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     allowPositionals: true,
     options: {
       ...jobFlags,
+      ...renderThreadFlag,
       host: { type: 'string', default: 'vscode' },
       out: { type: 'string' },
       port: { type: 'string', default: '9520' },
@@ -183,7 +186,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
   if (!values.out || positionals.length !== 1)
     throw new Error(
-      'Usage: pnpm perf:edits <plan.json> --out <new folder> [--host vscode|web] [--port 9520] [--jobs [--job-events] [--job-width auto|1|2|4]]'
+      'Usage: pnpm perf:edits <plan.json> --out <new folder> [--host vscode|web] [--port 9520] [--render-thread page] [--jobs [--job-events] [--job-width auto|1|2|4]]'
     );
   const output = path.resolve(values.out);
   const args = {
@@ -193,6 +196,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     port: Number(values.port),
     mode: recordingMode(values),
     width: jobWidth(values),
+    renderThread: renderThreadOption(values['render-thread']),
   };
   let result;
   if (values.host === 'web') {

@@ -6,9 +6,9 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { extractLibraries, isActive } from './parser.js';
-import { EXT_RESOURCE_CALL_ANYWHERE_RE } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
-import { hasUnresolvableClips, resolveAnimations } from './animationResolver.js';
+import { BUILT_CLIP_KEY_PREFIX, isBuiltClipKey, isLibraryKey } from '../../../godot/scene/animation.js';
+import { hasClipsInFiles, resolveAnimations } from './animationResolver.js';
 import { armEmits, groundedArm, reportArm, type RuleArms } from '../../../linter/ruleArms.js';
 
 const arms = {
@@ -46,27 +46,25 @@ function checkAnimationPlayer(context: RuleContext): Diagnostic[] {
   // clips in an `anims/<name>` section, Godot 4 references AnimationLibraries
   // through `libraries/<name>` keys (the empty-name default library is written
   // `libraries/`), and older 4.x files use a single `libraries` dict.
-  const hasAnimations = Object.keys(rawProps).some((key) => key.startsWith('anims/'));
-  const hasLibraries = Object.keys(rawProps).some(
-    (key) => key === 'libraries' || key.startsWith('libraries/')
-  );
+  const hasAnimations = Object.keys(rawProps).some(isBuiltClipKey);
+  const hasLibraries = Object.keys(rawProps).some(isLibraryKey);
 
   const knownClips = new Set(
     resolveAnimations(extractLibraries(rawProps), scene.internalResources).map((anim) => anim.name)
   );
   // Legacy anims/ clips (pre-4.0): `anims/<clipname> = SubResource(...)`.
   for (const key of Object.keys(rawProps)) {
-    if (key.startsWith('anims/')) knownClips.add(key.slice('anims/'.length));
+    if (isBuiltClipKey(key)) knownClips.add(key.slice(BUILT_CLIP_KEY_PREFIX.length));
   }
 
   // A clip is claimed missing only when the clip set is fully enumerable. An ExtResource library,
   // or an inline library mapping a clip to its own `.tres`, holds clips `resolveAnimations`
   // cannot see (it reads only SubResource entries), so a claim there would false-positive.
-  const hasUnresolvableLibrary =
-    Object.entries(rawProps).some(
-      ([key, value]) =>
-        (key === 'libraries' || key.startsWith('libraries/')) && EXT_RESOURCE_CALL_ANYWHERE_RE.test(value)
-    ) || hasUnresolvableClips(extractLibraries(rawProps), scene.internalResources);
+  const hasUnresolvableLibrary = hasClipsInFiles(
+    rawProps,
+    extractLibraries(rawProps),
+    scene.internalResources
+  );
   // A resolvable but empty library is still enumerable. A file with no clip source is not: a
   // script may add the clips, so nothing here can call a reference dangling.
   const canCheckExistence = (hasAnimations || hasLibraries) && !hasUnresolvableLibrary;

@@ -18,7 +18,7 @@ import {
   type ContainerLayoutFn,
   type MinimumSizeFn,
 } from '../../../../r3f/controls/native/solverRegistry';
-import { fitChildInRect, isSortableControl } from '../shared/fitChildInRect';
+import { fitChildInRect, isSortableInTree } from '../shared/fitChildInRect';
 import { registerInternalControls } from '../../../../r3f/controls/native/internalControls';
 import {
   GRAPH_FRAME_TITLE_LABEL,
@@ -45,7 +45,7 @@ const graphFrameMinimumSize: MinimumSizeFn = (n, ctx) => {
   let { x: width, y: height } = titlebarMinimumSize(n, ctx);
 
   for (const child of n.children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     const cms = ctx.combinedMinimumSize(child);
     const w = cms.x + panel.contentMargin.left + panel.contentMargin.right;
     width = Math.max(width, w);
@@ -80,7 +80,7 @@ const graphFrameLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
 
   const rects = new Map<string, Rect2>();
   for (const { node: child, minSize } of children) {
-    if (!isSortableControl(child)) continue;
+    if (!isSortableInTree(child)) continue;
     // `graph_frame.cpp` has no RTL branch; `fit_child_in_rect` reads the flag itself.
     rects.set(child.path, fitChildInRect(rawRect, minSize, hFlagsOf(child), vFlagsOf(child), n.rtl));
   }

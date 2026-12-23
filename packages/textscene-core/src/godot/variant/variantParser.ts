@@ -22,9 +22,9 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
+import { assignedArray, canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
-import { VARIANT_TYPE } from './variantType.js';
+import { VARIANT_TYPE, variantTypeOfName } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
 import { hasAssignedDictionaryEntries } from './fileContainers.js';
 import type { Vector2 } from '../math/vector.js';
@@ -54,22 +54,33 @@ const PADDED_ARRAY_LITERAL_RE = new RegExp(`^${WS}\\[([\\s\\S]*)\\]${WS}$`);
  * (variant_parser.cpp:2341-2344), that is when the `ADD_PROPERTY` carries `PROPERTY_HINT_ARRAY_TYPE`. So which spelling a
  * validator accepts is a per-property fact its call site states.
  */
-const TYPED_OR_BARE_ARRAY_RE = /^(?:\[[\s\S]*\]|Array\[[^[\]]+\]\(\[[\s\S]*\]\))$/;
+const TYPED_OR_BARE_ARRAY_RE = /^(?:\[[\s\S]*\]|Array\s*\[[^[\]]+\]\s*\(\s*\[[\s\S]*\]\s*\))$/;
 
-/** A typed `Array[T]([…])` wrapper alone; `[1]` is the element type `T`. */
-export const TYPED_WRAPPER_RE = /^Array\[([^[\]]+)\]\(\[[\s\S]*\]\)$/;
+/** A typed `Array[T]([…])` wrapper alone, capturing the element type `T` and the elements. */
+export const TYPED_WRAPPER_RE = /^Array\s*\[([^[\]]+)\]\s*\(\s*\[([\s\S]*)\]\s*\)$/;
 
-/**
- * The text between the brackets of a bare `[…]` or a typed `Array[T]([…])` value, or null when it is neither.
- * Positional, never a second grammar: the caller vets the shape. `value.trim().slice(1, -1)` would read `rray[int]([0, 4`
- * out of `Array[int]([0, 4])`, so every reader of this body shares this one.
- */
+/** The text between the brackets of a bare `[…]` or a typed `Array[T]([…])` value, or null for neither. */
 export function arrayLiteralBody(value: string): string | null {
   const text = value.trim();
-  const wrapped = TYPED_WRAPPER_RE.exec(text);
-  // `Array[` + the captured element type + `](`, then the bare literal, then `)`.
-  const bare = wrapped ? text.slice('Array['.length + wrapped[1]!.length + ']('.length, -1).trim() : text;
-  return ARRAY_LITERAL_RE.exec(bare)?.[1] ?? null;
+  return TYPED_WRAPPER_RE.exec(text)?.[2] ?? ARRAY_LITERAL_RE.exec(text)?.[1] ?? null;
+}
+
+// variant_parser.cpp:1347
+const SCRIPT_TYPE_RE = compositeCallPrefix('Resource', 'SubResource', 'ExtResource');
+
+/** Whether an element type names a script, whose base class stands in the script's own file. */
+export const isScriptType = (elementType: string): boolean => SCRIPT_TYPE_RE.test(elementType);
+
+// variant_parser.cpp:1371
+/**
+ * Null too for a class Godot does not know.
+ *
+ * @canonical The element type that an `Array[T]([…])` literal gives its array, or null for an untyped array
+ */
+export function arrayElementType(value: string): string | null {
+  const name = TYPED_WRAPPER_RE.exec(value.trim())?.[1]!.trim();
+  if (name === undefined) return null;
+  return variantTypeOfName(name) || isScriptType(name) || classExists(name) ? name : null;
 }
 
 /**
@@ -240,13 +251,22 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
 export function fileInt32Argument(raw: string): number | undefined {
-  const stored = slotInt(raw);
-  if (stored !== null) return stored;
+  const asFloat = scalarSlotValue(raw);
+  if (asFloat !== null) return slotInt(raw) ?? narrowFloatToInt32(asFloat);
   const parsed = readVariant(raw, SECTION_READING);
   if ('error' in parsed) return undefined;
   if (parsed.value.type === VARIANT_TYPE.STRING) return stringToInt(parsed.value.value);
   if (parsed.value.type === VARIANT_TYPE.INT || parsed.value.type === VARIANT_TYPE.FLOAT) return undefined;
   return 0;
+}
+
+/** @canonical The PackedFloat32Array argument a file's Variant passes to a setter (variant.cpp:2167-2173). */
+export function fileFloat32ArrayArgument(raw: string | undefined): number[] | undefined {
+  if (raw === undefined) return undefined;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const floats = castVariant(assignedArray(parsed.value), VARIANT_TYPE.PACKED_FLOAT32_ARRAY);
+  return floats.type === VARIANT_TYPE.PACKED_FLOAT32_ARRAY ? [...floats.value] : [];
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
@@ -377,17 +397,15 @@ export interface PackedArrayBody {
   body: string;
 }
 
-/**
- * The body of `value` under whichever of {@link packedArrayForms} matches it, or null when none does. It takes the forms,
- * not a type name, so a reader keeps the three RegExps at module scope, and turns the match index into the `flat` flag
- * every reader of a packed slot branches on.
- */
+/** The body of a packed, typed or untyped array literal. An array of an unknown element type is untyped. */
 export function packedArrayBody(forms: readonly RegExp[], value: string): PackedArrayBody | null {
   for (let i = 0; i < forms.length; i++) {
     const match = forms[i]!.exec(value);
     if (match) return { flat: i === 0, body: match[1]!.trim() };
   }
-  return null;
+  // variant_parser.cpp:1371
+  const untyped = arrayElementType(value) === null ? arrayLiteralBody(value) : null;
+  return untyped === null ? null : { flat: false, body: untyped.trim() };
 }
 
 /** {@link packedArrayForms} for `PackedStringArray`, built once for every reader of a string-array slot. */

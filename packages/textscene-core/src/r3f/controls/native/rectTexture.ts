@@ -1,6 +1,8 @@
 import type * as THREE from 'three';
 import type { Vector2 } from '../../../godot/math/vector';
 import { imageSize, type ImageSize } from '../../../resources/formats/image/imagePixels';
+import { atlasTextureSize } from '../../../resources/textures/atlastexture/decode';
+import type { AtlasTextureData } from '../../../resources/textures/atlastexture/types';
 import { useTexture2D, type AtlasCell } from '../../../resources/useTexture2D';
 import type { ViewSampler } from '../../../resources/textures/textureView';
 import { useOwnedTextureView } from '../../useTextureView';
@@ -32,26 +34,33 @@ export function useRectTexture(
     canvasTexture,
     missing,
     textureOwner,
-    polygonAtlas,
+    uncutAtlas,
     polygonSheetSize,
   } = useTexture2D(reference, undefined, redraw, {
     drawBase,
     drawPolygon,
     samplePlaceholderSheet: true,
+    bindsCanvasTexture: true,
   });
+  const isUncut = !!placeholderSheetSize || !!uncutAtlas;
   return {
     texture,
     textureOwner: textureOwner ?? texture ?? undefined,
     missing,
     size,
     atlasCell,
-    polygonAtlas,
+    uncutAtlas,
     polygonSheetSize,
-    placeholderSheetSize,
     sheetCell: placeholderSheetSize && atlasCell,
-    isPlaceholder: !!placeholderSheetSize,
-    canvas: placeholderSheetSize || drawPolygon ? canvasTexture?.texture : undefined,
+    /** Whether the image is not cut to the reported size. */
+    isUncut,
+    canvas: isUncut || drawPolygon ? canvasTexture?.texture : undefined,
   };
+}
+
+/** @canonical The size a texture reports whose image has the size `sheet`, uncut or not */
+export function reportedSizeOf(sheet: ImageSize | undefined, uncutAtlas: AtlasTextureData | undefined) {
+  return sheet && uncutAtlas ? (atlasTextureSize(uncutAtlas, sheet) ?? undefined) : sheet;
 }
 
 /** @canonical Keep a control's last complete view only while the same texture binding uploads */
@@ -65,19 +74,17 @@ export function useRectTextureView(
 /** @canonical A nine-patch destination and source after the texture's get_rect_region */
 export function ninePatchRegion(
   rect: Rect2,
-  textureSize: Vector2,
   region: Rect2Value | undefined,
   sheetCell: AtlasCell | undefined
 ) {
-  // style_box_texture.cpp:170, nine_patch_rect.cpp:44, renderer_canvas_render_rd.cpp:2567-2575
+  // style_box_texture.cpp:170, nine_patch_rect.cpp:44
   const source = region ? { x: region.x, y: region.y, w: region.width, h: region.height } : ZERO_RECT;
   const placed = sheetCell && atlasRectRegion({ rect, source, clipUv: false }, sheetCell);
   const sampled = placed?.source ?? source;
-  const set = sampled.x !== 0 || sampled.y !== 0 || sampled.w !== 0 || sampled.h !== 0;
   return {
     rect: placed?.rect ?? rect,
     regionOffset: sampled,
-    regionSize: set ? { x: sampled.w, y: sampled.h } : textureSize,
+    regionSize: { x: sampled.w, y: sampled.h },
   };
 }
 
@@ -101,9 +108,10 @@ export function drawOnSheet(
   };
   const draw = atlasRectRegion({ rect, source: region, clipUv: false }, cell);
   if (!draw) return null;
+  // The caller applies `flip` to the UV window, so the size keeps only the sign that the draw gave it.
   return {
     offset: { x: draw.rect.x, y: draw.rect.y },
-    size: { x: Math.abs(draw.rect.w), y: Math.abs(draw.rect.h) },
+    size: { x: flip?.flipH ? 0 - draw.rect.w : draw.rect.w, y: flip?.flipV ? 0 - draw.rect.h : draw.rect.h },
     region: draw.source,
   };
 }
@@ -113,12 +121,19 @@ export function sampledDraw(
   texture: THREE.Texture | null,
   reported: ImageSize | undefined,
   layOut: (reportedSize: Vector2) => TextureRectDraw,
-  options?: Partial<RectFlip> & { sheetCell?: AtlasCell; asRegion?: boolean }
+  options?: Partial<RectFlip> & {
+    sheetCell?: AtlasCell;
+    /** For an uncut image: a TextureButton draws a region even of the whole, a TextureRect does not. */
+    asRegion?: boolean;
+    isAtlas?: boolean;
+  }
 ): SampledDraw | null {
   const sampled = imageSize(texture?.image);
   if (!sampled || !reported) return null;
   const textureSize = { x: sampled.width, y: sampled.height };
-  const draw = layOut({ x: reported.width, y: reported.height });
+  const laidOut = layOut({ x: reported.width, y: reported.height });
+  // `AtlasTexture::draw_rect` (`atlas_texture.cpp:166-178`)
+  const draw = options?.isAtlas ? { ...laidOut, tile: false } : laidOut;
   // texture_rect.cpp:95-99, texture_button.cpp:181-188,233-237, atlas_texture.cpp:166-189
   if (!options?.sheetCell && (!options?.asRegion || draw.tile)) return { textureSize, ...draw };
   const region = draw.region ?? { x: 0, y: 0, w: reported.width, h: reported.height };

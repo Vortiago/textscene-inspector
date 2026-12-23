@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ContourPointTag } from '../../../../../godot/text/textServerEnums';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
-import { canvasGlyphRects, computeCanvasTextCanvasLayout, paintSceneFontCanvas } from '../canvasTextPainter';
+import { canvasGlyphRects, paintSceneFontCanvas } from '../canvasTextPainter';
+import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { withVariation } from '../fontMetrics';
 import type { GlyphContours } from '../glyphContours';
 import type { GlyphDrawer } from '../glyphDrawer';
@@ -68,7 +69,7 @@ interface PaintOptions {
 
 function paint(text: string, options: PaintOptions = {}): ImageData {
   const layout = layoutFor(text);
-  const canvasLayout = computeCanvasTextCanvasLayout(layout, 0, options.strokeWidthPx ?? 0);
+  const canvasLayout = plainCanvasLayout(layout, 0, options.strokeWidthPx ?? 0);
   return paintSceneFontCanvas(layout, 16, TEAL, 0, canvasLayout, options)!;
 }
 
@@ -120,7 +121,7 @@ describe('a COLR colour glyph in the canvas paint', () => {
 
   it('draws its quad over its layer bitmap and a margin of one texel', () => {
     const layout = layoutFor('A');
-    const canvasLayout = computeCanvasTextCanvasLayout(layout, 0);
+    const canvasLayout = plainCanvasLayout(layout, 0);
 
     const [rect] = canvasGlyphRects(layout, 16, 0, canvasLayout);
 

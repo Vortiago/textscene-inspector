@@ -45,12 +45,6 @@ visible = true
 mesh = SubResource("missing")
 `;
 
-/**
- * One test: a server spawned, its handshake, and its answers, which a loaded runner finishes well
- * inside this. Each request and each awaited notification keeps the client's own shorter timeout.
- */
-const SERVER_TIMEOUT_MS = 60_000;
-
 interface LspRange {
   start: { line: number; character: number };
   end: { line: number; character: number };
@@ -77,66 +71,55 @@ beforeAll(() => {
 }, 120_000);
 
 describe('tscn-lsp end-to-end', () => {
-  it(
-    'initializes, hovers a class and returns the scene tree over stdio',
-    async () => {
-      await withInitializedServer(null, async (client) => {
-        client.notify('textDocument/didOpen', {
-          textDocument: { uri: SCENE_URI, languageId: 'tscn', version: 1, text: SCENE },
-        });
-
-        // The debounced lint pushes diagnostics. The scene's `SubResource("missing")` is one.
-        const published = (await client.waitForNotification('textDocument/publishDiagnostics')) as {
-          diagnostics: Array<{ message: string }>;
-        };
-        expect(published.diagnostics.length).toBeGreaterThan(0);
-
-        const hover = await client.result<{ contents: { value: string } }>('textDocument/hover', {
-          textDocument: { uri: SCENE_URI },
-          position: { line: 2, character: 26 },
-        });
-        expect(hover.contents.value).toContain('Node3D');
-
-        const tree = await client.result<LspSymbol[]>('textDocument/documentSymbol', {
-          textDocument: { uri: SCENE_URI },
-        });
-        expect(tree.map((symbol) => symbol.name)).toEqual(['Root']);
-        expect(tree[0]!.detail).toBe('MeshInstance3D');
+  it('initializes, hovers a class and returns the scene tree over stdio', async () => {
+    await withInitializedServer(null, async (client) => {
+      client.notify('textDocument/didOpen', {
+        textDocument: { uri: SCENE_URI, languageId: 'tscn', version: 1, text: SCENE },
       });
-    },
-    SERVER_TIMEOUT_MS
-  );
 
-  it(
-    'announces every language feature in its capabilities',
-    async () => {
-      const { child, client } = spawnServer();
-      try {
-        const { capabilities } = await client.result<{ capabilities: Record<string, unknown> }>(
-          'initialize',
-          {
-            processId: process.pid,
-            rootUri: null,
-            capabilities: {},
-          }
-        );
-        expect(capabilities).toMatchObject({
-          hoverProvider: true,
-          completionProvider: { triggerCharacters: ['"', '=', '.', '/', '('] },
-          codeActionProvider: { codeActionKinds: ['quickfix'] },
-          foldingRangeProvider: true,
-          documentSymbolProvider: true,
-          definitionProvider: true,
-          referencesProvider: true,
-          documentHighlightProvider: true,
-          documentLinkProvider: { resolveProvider: false },
-        });
-      } finally {
-        child.kill();
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+      // The debounced lint pushes diagnostics. The scene's `SubResource("missing")` is one.
+      const published = (await client.waitForNotification('textDocument/publishDiagnostics')) as {
+        diagnostics: Array<{ message: string }>;
+      };
+      expect(published.diagnostics.length).toBeGreaterThan(0);
+
+      const hover = await client.result<{ contents: { value: string } }>('textDocument/hover', {
+        textDocument: { uri: SCENE_URI },
+        position: { line: 2, character: 26 },
+      });
+      expect(hover.contents.value).toContain('Node3D');
+
+      const tree = await client.result<LspSymbol[]>('textDocument/documentSymbol', {
+        textDocument: { uri: SCENE_URI },
+      });
+      expect(tree.map((symbol) => symbol.name)).toEqual(['Root']);
+      expect(tree[0]!.detail).toBe('MeshInstance3D');
+    });
+  });
+
+  it('announces every language feature in its capabilities', async () => {
+    const { child, client } = spawnServer();
+    try {
+      const { capabilities } = await client.result<{ capabilities: Record<string, unknown> }>('initialize', {
+        processId: process.pid,
+        rootUri: null,
+        capabilities: {},
+      });
+      expect(capabilities).toMatchObject({
+        hoverProvider: true,
+        completionProvider: { triggerCharacters: ['"', '=', '.', '/', '('] },
+        codeActionProvider: { codeActionKinds: ['quickfix'] },
+        foldingRangeProvider: true,
+        documentSymbolProvider: true,
+        definitionProvider: true,
+        referencesProvider: true,
+        documentHighlightProvider: true,
+        documentLinkProvider: { resolveProvider: false },
+      });
+    } finally {
+      child.kill();
+    }
+  });
 });
 
 /** The URI of a file in a project directory, as a client sends it. */
@@ -220,211 +203,171 @@ function outlineOf(symbols: readonly LspSymbol[], depth = 0): string[] {
 
 describe('tscn-lsp gives the shared answers for the fixture project', () => {
   for (const answer of answers.hover) {
-    it(
-      `hover: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const hover = await client.result<{ contents: { value: string }; range: LspRange } | null>(
-            'textDocument/hover',
-            openAt(client, answer.at)
-          );
-          if (answer.markdown === null) {
-            expect(hover).toBeNull();
-            return;
-          }
-          expect(hover?.contents.value).toBe(answer.markdown);
-          expect(hover && rangeTuple(hover.range)).toEqual(answer.range);
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`hover: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const hover = await client.result<{ contents: { value: string }; range: LspRange } | null>(
+          'textDocument/hover',
+          openAt(client, answer.at)
+        );
+        if (answer.markdown === null) {
+          expect(hover).toBeNull();
+          return;
+        }
+        expect(hover?.contents.value).toBe(answer.markdown);
+        expect(hover && rangeTuple(hover.range)).toEqual(answer.range);
+      }));
   }
 
   for (const answer of answers.completion) {
-    it(
-      `completion: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const items = await client.result<
-            Array<{ label: string; kind?: number; textEdit?: { range: Range } }>
-          >('textDocument/completion', openAt(client, answer.at));
-          const labels = labelsOf(items);
-          if (answer.kind) {
-            const kind = kindNamed(CompletionItemKind as unknown as Record<string, number>, answer.kind);
-            expect(items.filter((item) => item.kind !== kind).map((item) => item.label)).toEqual([]);
-          }
-          if (answer.exactly) expect([...labels].sort()).toEqual([...answer.exactly].sort());
-          for (const label of answer.includes ?? []) expect(labels).toContain(label);
-          for (const label of answer.excludes ?? []) expect(labels).not.toContain(label);
-          if (answer.replaces) {
-            expect(items.map((item) => item.textEdit && rangeTuple(item.textEdit.range))).toEqual(
-              items.map(() => answer.replaces)
-            );
-          }
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`completion: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const items = await client.result<
+          Array<{ label: string; kind?: number; textEdit?: { range: Range } }>
+        >('textDocument/completion', openAt(client, answer.at));
+        const labels = labelsOf(items);
+        if (answer.kind) {
+          const kind = kindNamed(CompletionItemKind as unknown as Record<string, number>, answer.kind);
+          expect(items.filter((item) => item.kind !== kind).map((item) => item.label)).toEqual([]);
+        }
+        if (answer.exactly) expect([...labels].sort()).toEqual([...answer.exactly].sort());
+        for (const label of answer.includes ?? []) expect(labels).toContain(label);
+        for (const label of answer.excludes ?? []) expect(labels).not.toContain(label);
+        if (answer.replaces) {
+          expect(items.map((item) => item.textEdit && rangeTuple(item.textEdit.range))).toEqual(
+            items.map(() => answer.replaces)
+          );
+        }
+      }));
   }
 
   for (const answer of answers.definition) {
-    it(
-      `definition: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const location = await client.result<{ uri: string; range: LspRange } | null>(
-            'textDocument/definition',
-            openAt(client, answer.at)
-          );
-          const targets =
-            location === null
-              ? []
-              : [{ file: projectPath(PROJECT_DIR, location.uri), range: rangeTuple(location.range) }];
-          expect(targets).toEqual(answer.targets);
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`definition: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const location = await client.result<{ uri: string; range: LspRange } | null>(
+          'textDocument/definition',
+          openAt(client, answer.at)
+        );
+        const targets =
+          location === null
+            ? []
+            : [{ file: projectPath(PROJECT_DIR, location.uri), range: rangeTuple(location.range) }];
+        expect(targets).toEqual(answer.targets);
+      }));
   }
 
   for (const answer of answers.references) {
-    it(
-      `references: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const locations = await client.result<Location[] | null>(
-            'textDocument/references',
-            referencesParams(openAt(client, answer.at))
-          );
-          expect(sortedFileRanges(fileRangesOf(PROJECT_DIR, locations))).toEqual(
-            sortedFileRanges(answer.locations)
-          );
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`references: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const locations = await client.result<Location[] | null>(
+          'textDocument/references',
+          referencesParams(openAt(client, answer.at))
+        );
+        expect(sortedFileRanges(fileRangesOf(PROJECT_DIR, locations))).toEqual(
+          sortedFileRanges(answer.locations)
+        );
+      }));
   }
 
   for (const answer of answers.highlights) {
-    it(
-      `highlights: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const highlights = await client.result<Array<{ range: LspRange }>>(
-            'textDocument/documentHighlight',
-            openAt(client, answer.at)
-          );
-          expect(sortedRanges(highlights.map((highlight) => rangeTuple(highlight.range)))).toEqual(
-            sortedRanges(answer.ranges)
-          );
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`highlights: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const highlights = await client.result<Array<{ range: LspRange }>>(
+          'textDocument/documentHighlight',
+          openAt(client, answer.at)
+        );
+        expect(sortedRanges(highlights.map((highlight) => rangeTuple(highlight.range)))).toEqual(
+          sortedRanges(answer.ranges)
+        );
+      }));
   }
 
-  it(
-    'folding: one fold per node and resource body',
-    () =>
-      inProject(async (client) => {
-        const uri = open(client, PROJECT_DIR, answers.folding.file);
-        const ranges = await client.result<Array<{ startLine: number; endLine: number }>>(
-          'textDocument/foldingRange',
-          { textDocument: { uri } }
-        );
-        expect(ranges.map((range) => [range.startLine, range.endLine])).toEqual(answers.folding.ranges);
-      }),
-    SERVER_TIMEOUT_MS
-  );
+  it('folding: one fold per node and resource body', () =>
+    inProject(async (client) => {
+      const uri = open(client, PROJECT_DIR, answers.folding.file);
+      const ranges = await client.result<Array<{ startLine: number; endLine: number }>>(
+        'textDocument/foldingRange',
+        { textDocument: { uri } }
+      );
+      expect(ranges.map((range) => [range.startLine, range.endLine])).toEqual(answers.folding.ranges);
+    }));
 
   for (const answer of answers.links) {
-    it(
-      `links: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const uri = open(client, PROJECT_DIR, answer.file);
-          const links = await client.result<Array<{ range: LspRange; target?: string }>>(
-            'textDocument/documentLink',
-            { textDocument: { uri } }
-          );
-          expect(
-            links.map((link) => ({
-              range: rangeTuple(link.range),
-              target: link.target === undefined ? null : projectPath(PROJECT_DIR, link.target),
-            }))
-          ).toEqual(answer.links);
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`links: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const uri = open(client, PROJECT_DIR, answer.file);
+        const links = await client.result<Array<{ range: LspRange; target?: string }>>(
+          'textDocument/documentLink',
+          { textDocument: { uri } }
+        );
+        expect(
+          links.map((link) => ({
+            range: rangeTuple(link.range),
+            target: link.target === undefined ? null : projectPath(PROJECT_DIR, link.target),
+          }))
+        ).toEqual(answer.links);
+      }));
   }
 
   for (const answer of answers.symbols) {
-    it(
-      `symbols: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const uri = open(client, PROJECT_DIR, answer.file);
-          const symbols = await client.result<LspSymbol[]>('textDocument/documentSymbol', {
-            textDocument: { uri },
-          });
-          expect(outlineOf(symbols)).toEqual(answer.outline);
-          if (!answer.symbols) return;
-          // Each node's range covers its subtree, and its selection is its heading.
-          expect(
-            flatten(symbols).map((symbol) => ({
-              name: symbol.name,
-              kind: symbol.kind,
-              range: rangeTuple(symbol.range),
-              selectionRange: rangeTuple(symbol.selectionRange),
-            }))
-          ).toEqual(
-            answer.symbols.map((symbol) => ({
-              ...symbol,
-              kind: kindNamed(SymbolKind as unknown as Record<string, number>, symbol.kind),
-            }))
-          );
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`symbols: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const uri = open(client, PROJECT_DIR, answer.file);
+        const symbols = await client.result<LspSymbol[]>('textDocument/documentSymbol', {
+          textDocument: { uri },
+        });
+        expect(outlineOf(symbols)).toEqual(answer.outline);
+        if (!answer.symbols) return;
+        // Each node's range covers its subtree, and its selection is its heading.
+        expect(
+          flatten(symbols).map((symbol) => ({
+            name: symbol.name,
+            kind: symbol.kind,
+            range: rangeTuple(symbol.range),
+            selectionRange: rangeTuple(symbol.selectionRange),
+          }))
+        ).toEqual(
+          answer.symbols.map((symbol) => ({
+            ...symbol,
+            kind: kindNamed(SymbolKind as unknown as Record<string, number>, symbol.kind),
+          }))
+        );
+      }));
   }
 
   for (const answer of answers.quickFix) {
-    it(
-      `quick fix: ${answer.name}`,
-      () =>
-        inProject(async (client) => {
-          const { textDocument, position } = openAt(client, answer.at);
-          const actions = await client.result<
-            Array<{ title: string; edit: { changes: Record<string, LspTextEdit[]> } }>
-          >('textDocument/codeAction', {
-            textDocument,
-            range: { start: position, end: position },
-            context: { diagnostics: [] },
-          });
-          expect(actions.map((action) => action.title)).toEqual(answer.titles);
-          if (answer.fixedLine === undefined) return;
+    it(`quick fix: ${answer.name}`, () =>
+      inProject(async (client) => {
+        const { textDocument, position } = openAt(client, answer.at);
+        const actions = await client.result<
+          Array<{ title: string; edit: { changes: Record<string, LspTextEdit[]> } }>
+        >('textDocument/codeAction', {
+          textDocument,
+          range: { start: position, end: position },
+          context: { diagnostics: [] },
+        });
+        expect(actions.map((action) => action.title)).toEqual(answer.titles);
+        if (answer.fixedLine === undefined) return;
 
-          const fixed = applyEdits(
-            projectText(answer.at.file),
-            actions[0]!.edit.changes[textDocument.uri] ?? []
-          );
-          expect(fixed.split('\n')[position.line]).toBe(answer.fixedLine);
-        }),
-      SERVER_TIMEOUT_MS
-    );
+        const fixed = applyEdits(
+          projectText(answer.at.file),
+          actions[0]!.edit.changes[textDocument.uri] ?? []
+        );
+        expect(fixed.split('\n')[position.line]).toBe(answer.fixedLine);
+      }));
   }
 
   for (const answer of answers.diagnostics) {
-    it(
-      `diagnostics: ${answer.file} reports ${answer.codes.length === 0 ? 'nothing' : answer.codes.join(', ')}`,
-      () =>
-        inProject(async (client) => {
-          const uri = open(client, PROJECT_DIR, answer.file);
-          const published = (await client.waitFor(
-            'textDocument/publishDiagnostics',
-            (params) => (params as { uri: string }).uri === uri
-          )) as { diagnostics: Array<{ code: string }> };
-          expect(published.diagnostics.map((diagnostic) => diagnostic.code).sort()).toEqual(
-            [...answer.codes].sort()
-          );
-        }),
-      SERVER_TIMEOUT_MS
-    );
+    it(`diagnostics: ${answer.file} reports ${answer.codes.length === 0 ? 'nothing' : answer.codes.join(', ')}`, () =>
+      inProject(async (client) => {
+        const uri = open(client, PROJECT_DIR, answer.file);
+        const published = (await client.waitFor(
+          'textDocument/publishDiagnostics',
+          (params) => (params as { uri: string }).uri === uri
+        )) as { diagnostics: Array<{ code: string }> };
+        expect(published.diagnostics.map((diagnostic) => diagnostic.code).sort()).toEqual(
+          [...answer.codes].sort()
+        );
+      }));
   }
 });
 
@@ -437,75 +380,63 @@ describe('tscn-lsp finds references across the project', () => {
     return { line: line + extraLines, character };
   }
 
-  it(
-    "reads an open document's unsaved text in place of its file, so a range lands where the editor shows it",
-    () =>
-      inProject(async (client) => {
-        const uri = fileUri(PROJECT_DIR, gridAnswer.at.file);
-        client.notify('textDocument/didOpen', {
-          textDocument: {
-            uri,
-            languageId: 'tscn',
-            version: 1,
-            text: `; one unsaved line\n${projectText(gridAnswer.at.file)}`,
-          },
+  it("reads an open document's unsaved text in place of its file, so a range lands where the editor shows it", () =>
+    inProject(async (client) => {
+      const uri = fileUri(PROJECT_DIR, gridAnswer.at.file);
+      client.notify('textDocument/didOpen', {
+        textDocument: {
+          uri,
+          languageId: 'tscn',
+          version: 1,
+          text: `; one unsaved line\n${projectText(gridAnswer.at.file)}`,
+        },
+      });
+
+      const locations = await client.result<Location[]>(
+        'textDocument/references',
+        referencesParams({ textDocument: { uri }, position: gridCursor(1) })
+      );
+
+      const inMain = fileRangesOf(PROJECT_DIR, locations).filter(({ file }) => file === gridAnswer.at.file);
+      expect(inMain.map(({ range }) => range[0])).toEqual([3, 16]);
+    }));
+
+  it('lists a scene created after the first request, once the client reports it', async () => {
+    const projectDir = join(mkdtempSync(join(tmpdir(), 'tscn-lsp-references-')), 'project');
+    cpSync(PROJECT_DIR, projectDir, { recursive: true });
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        const params = referencesParams(openAt(client, gridAnswer.at, projectDir));
+        const before = await client.result<Location[]>('textDocument/references', params);
+        writeFileSync(join(projectDir, 'created.tscn'), 'metadata/frame = "res://textures/grid.png"\n');
+        client.notify('workspace/didChangeWatchedFiles', {
+          changes: [{ uri: fileUri(projectDir, 'created.tscn'), type: 1 }],
         });
 
-        const locations = await client.result<Location[]>(
-          'textDocument/references',
-          referencesParams({ textDocument: { uri }, position: gridCursor(1) })
-        );
-
-        const inMain = fileRangesOf(PROJECT_DIR, locations).filter(({ file }) => file === gridAnswer.at.file);
-        expect(inMain.map(({ range }) => range[0])).toEqual([3, 16]);
-      }),
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'lists a scene created after the first request, once the client reports it',
-    async () => {
-      const projectDir = join(mkdtempSync(join(tmpdir(), 'tscn-lsp-references-')), 'project');
-      cpSync(PROJECT_DIR, projectDir, { recursive: true });
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          const params = referencesParams(openAt(client, gridAnswer.at, projectDir));
-          const before = await client.result<Location[]>('textDocument/references', params);
-          writeFileSync(join(projectDir, 'created.tscn'), 'metadata/frame = "res://textures/grid.png"\n');
-          client.notify('workspace/didChangeWatchedFiles', {
-            changes: [{ uri: fileUri(projectDir, 'created.tscn'), type: 1 }],
-          });
-
-          const after = await client.result<Location[]>('textDocument/references', params);
-          expect(after.length).toBe(before.length + 1);
-          expect(fileRangesOf(projectDir, after)).toContainEqual({
-            file: 'created.tscn',
-            range: [0, 18, 0, 41],
-          });
+        const after = await client.result<Location[]>('textDocument/references', params);
+        expect(after.length).toBe(before.length + 1);
+        expect(fileRangesOf(projectDir, after)).toContainEqual({
+          file: 'created.tscn',
+          range: [0, 18, 0, 41],
         });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
 
-  it(
-    'answers null for a document the client never opened',
-    () =>
-      inProject(async (client) => {
-        const locations = await client.result(
-          'textDocument/references',
-          referencesParams({
-            textDocument: { uri: fileUri(PROJECT_DIR, 'main.tscn') },
-            position: gridCursor(0),
-          })
-        );
+  it('answers null for a document the client never opened', () =>
+    inProject(async (client) => {
+      const locations = await client.result(
+        'textDocument/references',
+        referencesParams({
+          textDocument: { uri: fileUri(PROJECT_DIR, 'main.tscn') },
+          position: gridCursor(0),
+        })
+      );
 
-        expect(locations).toBeNull();
-      }),
-    SERVER_TIMEOUT_MS
-  );
+      expect(locations).toBeNull();
+    }));
 });
 
 describe('tscn-lsp path completion through a symlinked directory', () => {
@@ -526,28 +457,24 @@ describe('tscn-lsp path completion through a symlinked directory', () => {
     return { root, projectDir };
   }
 
-  it(
-    'offers a file behind the link, and a link back up the tree ends the walk',
-    async () => {
-      const { root, projectDir } = linkedProject();
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          const at = answers.completion.find((answer) => answer.at.after === '"res://')!.at;
-          const labels = labelsOf(
-            await client.result<Array<{ label: string }>>(
-              'textDocument/completion',
-              openAt(client, at, projectDir)
-            )
-          );
-          expect(labels).toContain('res://props/crate.tres');
-          expect(labels.filter((label) => label.startsWith('res://props/back/'))).toEqual([]);
-        });
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+  it('offers a file behind the link, and a link back up the tree ends the walk', async () => {
+    const { root, projectDir } = linkedProject();
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        const at = answers.completion.find((answer) => answer.at.after === '"res://')!.at;
+        const labels = labelsOf(
+          await client.result<Array<{ label: string }>>(
+            'textDocument/completion',
+            openAt(client, at, projectDir)
+          )
+        );
+        expect(labels).toContain('res://props/crate.tres');
+        expect(labels.filter((label) => label.startsWith('res://props/back/'))).toEqual([]);
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('tscn-lsp reads the project again after a change on disk', () => {
@@ -579,188 +506,159 @@ describe('tscn-lsp reads the project again after a change on disk', () => {
     reportChange(client, projectDir, file, FILE_CREATED);
   }
 
-  it(
-    'offers a file created after the first completion, once the client reports it',
-    async () => {
-      const projectDir = projectCopy();
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          // One open, so only the change report can refresh the listing.
-          const params = openAt(client, pathsAnswer.at, projectDir);
-          expect(await pathLabels(client, params)).not.toContain('res://textures/new.png');
-          writeFileSync(join(projectDir, 'textures', 'new.png'), '');
-          reportCreated(client, projectDir, 'textures/new.png');
+  it('offers a file created after the first completion, once the client reports it', async () => {
+    const projectDir = projectCopy();
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        // One open, so only the change report can refresh the listing.
+        const params = openAt(client, pathsAnswer.at, projectDir);
+        expect(await pathLabels(client, params)).not.toContain('res://textures/new.png');
+        writeFileSync(join(projectDir, 'textures', 'new.png'), '');
+        reportCreated(client, projectDir, 'textures/new.png');
 
-          expect(await pathLabels(client, params)).toContain('res://textures/new.png');
-        });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'finds a project.godot created after the scene opened, once the client reports it',
-    async () => {
-      const projectDir = projectCopy();
-      const projectFile = join(projectDir, 'project.godot');
-      const projectFileText = readFileSync(projectFile, 'utf8');
-      rmSync(projectFile);
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          // One open, so only the change report can refresh the project root. One level down, so the scene's
-          // own directory does not hold the target, and only a project.godot links it.
-          const params = openAt(client, linkAt!.at, projectDir, 'scenes');
-          expect(await client.result('textDocument/definition', params)).toBeNull();
-          writeFileSync(projectFile, projectFileText);
-          reportCreated(client, projectDir, 'project.godot');
-
-          const target = await client.result<{ uri: string } | null>('textDocument/definition', params);
-          expect(target && projectPath(projectDir, target.uri)).toBe(linkAt!.targets[0]!.file);
-        });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'moves a scene back to its own directory when its project.godot is deleted, once the client reports it',
-    async () => {
-      const projectDir = projectCopy();
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          // One level down, so only the project.godot above the scene links the target.
-          const params = openAt(client, linkAt!.at, projectDir, 'scenes');
-          const target = await client.result<{ uri: string } | null>('textDocument/definition', params);
-          expect(target && projectPath(projectDir, target.uri)).toBe(linkAt!.targets[0]!.file);
-          rmSync(join(projectDir, 'project.godot'));
-          reportChange(client, projectDir, 'project.godot', FILE_DELETED);
-
-          expect(await client.result('textDocument/definition', params)).toBeNull();
-        });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'asks a client that registers watchers to watch the project files',
-    async () => {
-      await withInitializedServer(
-        pathToFileURL(PROJECT_DIR).toString(),
-        async (client) => {
-          const registration = (await client.waitForNotification('client/registerCapability')) as {
-            registrations: Array<{ method: string }>;
-          };
-          expect(registration.registrations.map((entry) => entry.method)).toEqual([
-            'workspace/didChangeWatchedFiles',
-          ]);
-        },
-        { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } }
-      );
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'reads the project again when a document opens again, for a client that watches nothing',
-    async () => {
-      const projectDir = projectCopy();
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          await pathLabels(client, openAt(client, pathsAnswer.at, projectDir));
-          writeFileSync(join(projectDir, 'textures', 'new.png'), '');
-          client.notify('textDocument/didClose', {
-            textDocument: { uri: fileUri(projectDir, pathsAnswer.at.file) },
-          });
-
-          expect(await pathLabels(client, openAt(client, pathsAnswer.at, projectDir))).toContain(
-            'res://textures/new.png'
-          );
-        });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'lints an open scene again once the client reports a change, here a new .gdextension file',
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-relint-'));
-      const projectDir = join(root, 'project');
-      cpSync(join(repoRoot, 'scenes', 'fixtures', 'gltf-unsupported-required-extension'), projectDir, {
-        recursive: true,
+        expect(await pathLabels(client, params)).toContain('res://textures/new.png');
       });
-      const scene = 'edge-gltf-unsupported-required-extension.tscn';
-      const uri = fileUri(projectDir, scene);
-      const codesOf = (params: unknown) =>
-        (params as { uri: string; diagnostics: Array<{ code: string }> }).diagnostics.map((d) => d.code);
-      const isFor = (params: unknown) => (params as { uri: string }).uri === uri;
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          client.notify('textDocument/didOpen', {
-            textDocument: {
-              uri,
-              languageId: 'tscn',
-              version: 1,
-              text: readFileSync(join(projectDir, scene), 'utf8'),
-            },
-          });
-          await client.waitFor(
-            'textDocument/publishDiagnostics',
-            (params) => isFor(params) && codesOf(params).includes('gltf-required-extension-unsupported')
-          );
-          writeFileSync(join(projectDir, 'support.gdextension'), '');
-          reportCreated(client, projectDir, 'support.gdextension');
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
 
-          const relinted = await client.waitFor(
-            'textDocument/publishDiagnostics',
-            (params) => isFor(params) && codesOf(params).includes('gltf-required-extension-maybe-unsupported')
-          );
-          expect(codesOf(relinted)).not.toContain('gltf-required-extension-unsupported');
+  it('finds a project.godot created after the scene opened, once the client reports it', async () => {
+    const projectDir = projectCopy();
+    const projectFile = join(projectDir, 'project.godot');
+    const projectFileText = readFileSync(projectFile, 'utf8');
+    rmSync(projectFile);
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        // One open, one level down: only the change report refreshes the root, and only the root links it.
+        const params = openAt(client, linkAt!.at, projectDir, 'scenes');
+        expect(await client.result('textDocument/definition', params)).toBeNull();
+        writeFileSync(projectFile, projectFileText);
+        reportCreated(client, projectDir, 'project.godot');
+
+        const target = await client.result<{ uri: string } | null>('textDocument/definition', params);
+        expect(target && projectPath(projectDir, target.uri)).toBe(linkAt!.targets[0]!.file);
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('moves a scene back to its own directory when its project.godot is deleted, once the client reports it', async () => {
+    const projectDir = projectCopy();
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        // One level down, so only the project.godot above the scene links the target.
+        const params = openAt(client, linkAt!.at, projectDir, 'scenes');
+        const target = await client.result<{ uri: string } | null>('textDocument/definition', params);
+        expect(target && projectPath(projectDir, target.uri)).toBe(linkAt!.targets[0]!.file);
+        rmSync(join(projectDir, 'project.godot'));
+        reportChange(client, projectDir, 'project.godot', FILE_DELETED);
+
+        expect(await client.result('textDocument/definition', params)).toBeNull();
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('asks a client that registers watchers to watch the project files', async () => {
+    await withInitializedServer(
+      pathToFileURL(PROJECT_DIR).toString(),
+      async (client) => {
+        const registration = (await client.waitForNotification('client/registerCapability')) as {
+          registrations: Array<{ method: string }>;
+        };
+        expect(registration.registrations.map((entry) => entry.method)).toEqual([
+          'workspace/didChangeWatchedFiles',
+        ]);
+      },
+      { workspace: { didChangeWatchedFiles: { dynamicRegistration: true } } }
+    );
+  });
+
+  it('reads the project again when a document opens again, for a client that watches nothing', async () => {
+    const projectDir = projectCopy();
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        await pathLabels(client, openAt(client, pathsAnswer.at, projectDir));
+        writeFileSync(join(projectDir, 'textures', 'new.png'), '');
+        client.notify('textDocument/didClose', {
+          textDocument: { uri: fileUri(projectDir, pathsAnswer.at.file) },
         });
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+
+        expect(await pathLabels(client, openAt(client, pathsAnswer.at, projectDir))).toContain(
+          'res://textures/new.png'
+        );
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('lints an open scene again once the client reports a change, here a new .gdextension file', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-relint-'));
+    const projectDir = join(root, 'project');
+    cpSync(join(repoRoot, 'scenes', 'fixtures', 'gltf-unsupported-required-extension'), projectDir, {
+      recursive: true,
+    });
+    const scene = 'edge-gltf-unsupported-required-extension.tscn';
+    const uri = fileUri(projectDir, scene);
+    const codesOf = (params: unknown) =>
+      (params as { uri: string; diagnostics: Array<{ code: string }> }).diagnostics.map((d) => d.code);
+    const isFor = (params: unknown) => (params as { uri: string }).uri === uri;
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        client.notify('textDocument/didOpen', {
+          textDocument: {
+            uri,
+            languageId: 'tscn',
+            version: 1,
+            text: readFileSync(join(projectDir, scene), 'utf8'),
+          },
+        });
+        await client.waitFor(
+          'textDocument/publishDiagnostics',
+          (params) => isFor(params) && codesOf(params).includes('gltf-required-extension-unsupported')
+        );
+        writeFileSync(join(projectDir, 'support.gdextension'), '');
+        reportCreated(client, projectDir, 'support.gdextension');
+
+        const relinted = await client.waitFor(
+          'textDocument/publishDiagnostics',
+          (params) => isFor(params) && codesOf(params).includes('gltf-required-extension-maybe-unsupported')
+        );
+        expect(codesOf(relinted)).not.toContain('gltf-required-extension-unsupported');
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("tscn-lsp lists what Godot's scan sees", () => {
-  it(
-    "offers a file under node_modules, since Godot's scan enters it, as the VS Code extension does",
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-scan-'));
-      const projectDir = join(root, 'project');
-      cpSync(PROJECT_DIR, projectDir, { recursive: true });
-      mkdirSync(join(projectDir, 'node_modules', 'pkg'), { recursive: true });
-      writeFileSync(join(projectDir, 'node_modules', 'pkg', 'icon.png'), '');
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          const at = answers.completion.find((answer) => answer.at.after === '"res://')!.at;
-          const labels = labelsOf(
-            await client.result<Array<{ label: string }>>(
-              'textDocument/completion',
-              openAt(client, at, projectDir)
-            )
-          );
+  it("offers a file under node_modules, since Godot's scan enters it, as the VS Code extension does", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-scan-'));
+    const projectDir = join(root, 'project');
+    cpSync(PROJECT_DIR, projectDir, { recursive: true });
+    mkdirSync(join(projectDir, 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(projectDir, 'node_modules', 'pkg', 'icon.png'), '');
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        const at = answers.completion.find((answer) => answer.at.after === '"res://')!.at;
+        const labels = labelsOf(
+          await client.result<Array<{ label: string }>>(
+            'textDocument/completion',
+            openAt(client, at, projectDir)
+          )
+        );
 
-          expect(labels).toContain('res://node_modules/pkg/icon.png');
-        });
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+        expect(labels).toContain('res://node_modules/pkg/icon.png');
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("tscn-lsp roots res:// at a loose scene's own directory", () => {
@@ -782,41 +680,50 @@ describe("tscn-lsp roots res:// at a loose scene's own directory", () => {
     }
   }
 
-  it(
-    "opens the definition of a res:// path under the scene's own directory",
-    () =>
-      withLooseCopy(async (client, sceneDir) => {
-        const target = await client.result<{ uri: string } | null>(
-          'textDocument/definition',
-          openAt(client, linkAt.at, sceneDir)
-        );
+  it("opens the definition of a res:// path under the scene's own directory", () =>
+    withLooseCopy(async (client, sceneDir) => {
+      const target = await client.result<{ uri: string } | null>(
+        'textDocument/definition',
+        openAt(client, linkAt.at, sceneDir)
+      );
 
-        expect(target && projectPath(sceneDir, target.uri)).toBe(linkAt.targets[0]!.file);
-      }),
-    SERVER_TIMEOUT_MS
-  );
+      expect(target && projectPath(sceneDir, target.uri)).toBe(linkAt.targets[0]!.file);
+    }));
 
-  it(
-    "links each res:// path to its file under the scene's own directory",
-    () =>
-      withLooseCopy(async (client, sceneDir) => {
-        const uri = open(client, sceneDir, linkAt.at.file);
-        const links = await client.result<Array<{ target?: string }>>('textDocument/documentLink', {
-          textDocument: { uri },
-        });
+  it("links each res:// path to its file under the scene's own directory", () =>
+    withLooseCopy(async (client, sceneDir) => {
+      const uri = open(client, sceneDir, linkAt.at.file);
+      const links = await client.result<Array<{ target?: string }>>('textDocument/documentLink', {
+        textDocument: { uri },
+      });
 
-        expect(links.length).toBeGreaterThan(0);
-        expect(links.map((link) => link.target && projectPath(sceneDir, link.target))).toContain(
-          linkAt.targets[0]!.file
-        );
-      }),
-    SERVER_TIMEOUT_MS
-  );
+      expect(links.length).toBeGreaterThan(0);
+      expect(links.map((link) => link.target && projectPath(sceneDir, link.target))).toContain(
+        linkAt.targets[0]!.file
+      );
+    }));
 
-  it(
-    "offers the files under the scene's own directory as res:// paths",
-    () =>
-      withLooseCopy(async (client, sceneDir) => {
+  it("offers the files under the scene's own directory as res:// paths", () =>
+    withLooseCopy(async (client, sceneDir) => {
+      const labels = labelsOf(
+        await client.result<Array<{ label: string }>>(
+          'textDocument/completion',
+          openAt(client, pathsAt, sceneDir)
+        )
+      );
+
+      expect(labels).toContain('res://textures/grid.png');
+    }));
+
+  it('offers no res:// paths for a loose scene outside the workspace, so no listing reads its whole directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-loose-outside-'));
+    const sceneDir = join(root, 'dungeon');
+    const workspace = join(root, 'workspace');
+    cpSync(PROJECT_DIR, sceneDir, { recursive: true });
+    rmSync(join(sceneDir, 'project.godot'));
+    mkdirSync(workspace);
+    try {
+      await withInitializedServer(pathToFileURL(workspace).toString(), async (client) => {
         const labels = labelsOf(
           await client.result<Array<{ label: string }>>(
             'textDocument/completion',
@@ -824,87 +731,54 @@ describe("tscn-lsp roots res:// at a loose scene's own directory", () => {
           )
         );
 
-        expect(labels).toContain('res://textures/grid.png');
-      }),
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'offers no res:// paths for a loose scene outside the workspace, so no listing reads its whole directory',
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-loose-outside-'));
-      const sceneDir = join(root, 'dungeon');
-      const workspace = join(root, 'workspace');
-      cpSync(PROJECT_DIR, sceneDir, { recursive: true });
-      rmSync(join(sceneDir, 'project.godot'));
-      mkdirSync(workspace);
-      try {
-        await withInitializedServer(pathToFileURL(workspace).toString(), async (client) => {
-          const labels = labelsOf(
-            await client.result<Array<{ label: string }>>(
-              'textDocument/completion',
-              openAt(client, pathsAt, sceneDir)
-            )
-          );
-
-          expect(labels).not.toContain('res://textures/grid.png');
-        });
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    "gives no definition for a path the scene's own directory does not hold",
-    () =>
-      withLooseCopy(async (client, sceneDir) => {
-        const params = openAt(client, linkAt.at, sceneDir, 'scenes');
-
-        expect(await client.result('textDocument/definition', params)).toBeNull();
-      }),
-    SERVER_TIMEOUT_MS
-  );
-
-  it(
-    'lints a loose scene against the glTF file in its own directory',
-    async () => {
-      const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-loose-lint-'));
-      const sceneDir = join(root, 'demo');
-      cpSync(join(repoRoot, 'scenes', 'fixtures', 'gltf-unsupported-required-extension'), sceneDir, {
-        recursive: true,
+        expect(labels).not.toContain('res://textures/grid.png');
       });
-      rmSync(join(sceneDir, 'project.godot'));
-      const scene = 'edge-gltf-unsupported-required-extension.tscn';
-      const uri = fileUri(sceneDir, scene);
-      try {
-        await withInitializedServer(pathToFileURL(root).toString(), async (client) => {
-          client.notify('textDocument/didOpen', {
-            textDocument: {
-              uri,
-              languageId: 'tscn',
-              version: 1,
-              text: readFileSync(join(sceneDir, scene), 'utf8'),
-            },
-          });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 
-          // No project.godot to read, so a plugin may add the extension, and the refusal is only likely.
-          await client.waitFor(
-            'textDocument/publishDiagnostics',
-            (params) =>
-              (params as { uri: string }).uri === uri &&
-              (params as { diagnostics: Array<{ code: string }> }).diagnostics.some(
-                (diagnostic) => diagnostic.code === 'gltf-required-extension-maybe-unsupported'
-              )
-          );
+  it("gives no definition for a path the scene's own directory does not hold", () =>
+    withLooseCopy(async (client, sceneDir) => {
+      const params = openAt(client, linkAt.at, sceneDir, 'scenes');
+
+      expect(await client.result('textDocument/definition', params)).toBeNull();
+    }));
+
+  it('lints a loose scene against the glTF file in its own directory', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'tscn-lsp-loose-lint-'));
+    const sceneDir = join(root, 'demo');
+    cpSync(join(repoRoot, 'scenes', 'fixtures', 'gltf-unsupported-required-extension'), sceneDir, {
+      recursive: true,
+    });
+    rmSync(join(sceneDir, 'project.godot'));
+    const scene = 'edge-gltf-unsupported-required-extension.tscn';
+    const uri = fileUri(sceneDir, scene);
+    try {
+      await withInitializedServer(pathToFileURL(root).toString(), async (client) => {
+        client.notify('textDocument/didOpen', {
+          textDocument: {
+            uri,
+            languageId: 'tscn',
+            version: 1,
+            text: readFileSync(join(sceneDir, scene), 'utf8'),
+          },
         });
-      } finally {
-        rmSync(root, { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+
+        // No project.godot to read, so a plugin may add the extension, and the refusal is only likely.
+        await client.waitFor(
+          'textDocument/publishDiagnostics',
+          (params) =>
+            (params as { uri: string }).uri === uri &&
+            (params as { diagnostics: Array<{ code: string }> }).diagnostics.some(
+              (diagnostic) => diagnostic.code === 'gltf-required-extension-maybe-unsupported'
+            )
+        );
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('tscn-lsp lints each open scene as its files change', () => {
@@ -936,65 +810,57 @@ describe('tscn-lsp lints each open scene as its files change', () => {
 
   const isRefused = (published: Published) => published.diagnostics.some((d) => d.code === REFUSED);
 
-  it(
-    "publishes the scene's own diagnostics before the glTF file it uses is read",
-    async () => {
-      const projectDir = refusedProject();
-      const uri = fileUri(projectDir, SCENE);
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
-          await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
+  it("publishes the scene's own diagnostics before the glTF file it uses is read", async () => {
+    const projectDir = refusedProject();
+    const uri = fileUri(projectDir, SCENE);
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
+        await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
 
-          const lists = publishedFor(client, uri);
-          expect(lists.length).toBeGreaterThan(1);
-          expect(isRefused(lists[0]!)).toBe(false);
+        const lists = publishedFor(client, uri);
+        expect(lists.length).toBeGreaterThan(1);
+        expect(isRefused(lists[0]!)).toBe(false);
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('lints again only the open scene that uses a changed glTF file', async () => {
+    const projectDir = refusedProject();
+    const uri = fileUri(projectDir, SCENE);
+    const plainUri = fileUri(projectDir, 'plain.tscn');
+    try {
+      await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
+        open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
+        open(client, plainUri, PLAIN_SCENE);
+        await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
+        await client.waitFor('textDocument/publishDiagnostics', (p) => (p as Published).uri === plainUri);
+        const plainLists = publishedFor(client, plainUri).length;
+        const sceneLists = publishedFor(client, uri).length;
+        cpSync(
+          join(repoRoot, 'scenes', 'fixtures', 'meshes', 'unit-cube.glb'),
+          join(projectDir, 'instanced-tree.glb')
+        );
+        client.notify('workspace/didChangeWatchedFiles', {
+          changes: [{ uri: fileUri(projectDir, 'instanced-tree.glb'), type: FileChangeType.Changed }],
         });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
 
-  it(
-    'lints again only the open scene that uses a changed glTF file',
-    async () => {
-      const projectDir = refusedProject();
-      const uri = fileUri(projectDir, SCENE);
-      const plainUri = fileUri(projectDir, 'plain.tscn');
-      try {
-        await withInitializedServer(pathToFileURL(projectDir).toString(), async (client) => {
-          open(client, uri, readFileSync(join(projectDir, SCENE), 'utf8'));
-          open(client, plainUri, PLAIN_SCENE);
-          await client.waitFor('textDocument/publishDiagnostics', (p) => isRefused(p as Published));
-          await client.waitFor('textDocument/publishDiagnostics', (p) => (p as Published).uri === plainUri);
-          const plainLists = publishedFor(client, plainUri).length;
-          const sceneLists = publishedFor(client, uri).length;
-          cpSync(
-            join(repoRoot, 'scenes', 'fixtures', 'meshes', 'unit-cube.glb'),
-            join(projectDir, 'instanced-tree.glb')
-          );
-          client.notify('workspace/didChangeWatchedFiles', {
-            changes: [{ uri: fileUri(projectDir, 'instanced-tree.glb'), type: FileChangeType.Changed }],
-          });
-
-          // `client.waitFor` would match the scene's first, file-local list, which also lacks the refusal.
-          await vi.waitFor(
-            () =>
-              expect(
-                publishedFor(client, uri)
-                  .slice(sceneLists)
-                  .some((p) => !isRefused(p))
-              ).toBe(true),
-            { timeout: 5000 }
-          );
-          expect(publishedFor(client, plainUri)).toHaveLength(plainLists);
-        });
-      } finally {
-        rmSync(join(projectDir, '..'), { recursive: true, force: true });
-      }
-    },
-    SERVER_TIMEOUT_MS
-  );
+        // `client.waitFor` would match the scene's first, file-local list, which also lacks the refusal.
+        await vi.waitFor(
+          () =>
+            expect(
+              publishedFor(client, uri)
+                .slice(sceneLists)
+                .some((p) => !isRefused(p))
+            ).toBe(true),
+          { timeout: 5000 }
+        );
+        expect(publishedFor(client, plainUri)).toHaveLength(plainLists);
+      });
+    } finally {
+      rmSync(join(projectDir, '..'), { recursive: true, force: true });
+    }
+  });
 });

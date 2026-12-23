@@ -1,0 +1,316 @@
+; The variables: `line_separation` and `paragraph_separation` of a RichTextLabel, as overrides or through the Theme of
+; its parent. Each line adds the first and each paragraph also adds the second (rich_text_label.h:195-197). They move the
+; line tops, the vertical alignment, the scroll range and the `fit_content` height.
+; Tests of both: richtextlabel/nativeSolver.test.ts, richtextlabel/scrollBar.test.ts.
+; No other golden: only rich-text-label-empty sets them too, and it has no text that they move.
+
+[gd_scene format=3]
+
+[sub_resource type="Theme" id="Theme_separations"]
+RichTextLabel/constants/line_separation = 5
+RichTextLabel/constants/paragraph_separation = 15
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.12, 0.12, 0.2, 1)
+
+[node name="DefaultBox" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 170.0
+offset_bottom = 170.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Default" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 170.0
+offset_bottom = 170.0
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="BothBox" type="ColorRect" parent="."]
+offset_left = 190.0
+offset_top = 20.0
+offset_right = 340.0
+offset_bottom = 240.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Both" type="RichTextLabel" parent="."]
+offset_left = 190.0
+offset_top = 20.0
+offset_right = 340.0
+offset_bottom = 240.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="LineOnlyBox" type="ColorRect" parent="."]
+offset_left = 360.0
+offset_top = 20.0
+offset_right = 510.0
+offset_bottom = 240.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="LineOnly" type="RichTextLabel" parent="."]
+offset_left = 360.0
+offset_top = 20.0
+offset_right = 510.0
+offset_bottom = 240.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 0
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="ParagraphOnlyBox" type="ColorRect" parent="."]
+offset_left = 530.0
+offset_top = 20.0
+offset_right = 680.0
+offset_bottom = 240.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="ParagraphOnly" type="RichTextLabel" parent="."]
+offset_left = 530.0
+offset_top = 20.0
+offset_right = 680.0
+offset_bottom = 240.0
+theme_override_constants/line_separation = 0
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="NegativeBox" type="ColorRect" parent="."]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 850.0
+offset_bottom = 170.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Negative" type="RichTextLabel" parent="."]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 850.0
+offset_bottom = 170.0
+theme_override_constants/line_separation = -6
+theme_override_constants/paragraph_separation = 20
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="ParagraphNegativeBox" type="ColorRect" parent="."]
+offset_left = 870.0
+offset_top = 20.0
+offset_right = 1020.0
+offset_bottom = 170.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="ParagraphNegative" type="RichTextLabel" parent="."]
+offset_left = 870.0
+offset_top = 20.0
+offset_right = 1020.0
+offset_bottom = 170.0
+theme_override_constants/line_separation = 0
+theme_override_constants/paragraph_separation = -7
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="CentreBox" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 260.0
+offset_right = 170.0
+offset_bottom = 520.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Centre" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 260.0
+offset_right = 170.0
+offset_bottom = 520.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+vertical_alignment = 1
+
+[node name="BottomBox" type="ColorRect" parent="."]
+offset_left = 190.0
+offset_top = 260.0
+offset_right = 340.0
+offset_bottom = 520.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Bottom" type="RichTextLabel" parent="."]
+offset_left = 190.0
+offset_top = 260.0
+offset_right = 340.0
+offset_bottom = 520.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+vertical_alignment = 2
+
+[node name="FillBox" type="ColorRect" parent="."]
+offset_left = 360.0
+offset_top = 260.0
+offset_right = 510.0
+offset_bottom = 520.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Fill" type="RichTextLabel" parent="."]
+offset_left = 360.0
+offset_top = 260.0
+offset_right = 510.0
+offset_bottom = 520.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+vertical_alignment = 3
+
+[node name="BottomNegativeBox" type="ColorRect" parent="."]
+offset_left = 530.0
+offset_top = 260.0
+offset_right = 680.0
+offset_bottom = 460.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="BottomNegative" type="RichTextLabel" parent="."]
+offset_left = 530.0
+offset_top = 260.0
+offset_right = 680.0
+offset_bottom = 460.0
+theme_override_constants/line_separation = -6
+theme_override_constants/paragraph_separation = 20
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+vertical_alignment = 2
+
+[node name="FillNegativeBox" type="ColorRect" parent="."]
+offset_left = 700.0
+offset_top = 260.0
+offset_right = 850.0
+offset_bottom = 460.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="FillNegative" type="RichTextLabel" parent="."]
+offset_left = 700.0
+offset_top = 260.0
+offset_right = 850.0
+offset_bottom = 460.0
+theme_override_constants/line_separation = -6
+theme_override_constants/paragraph_separation = 20
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+vertical_alignment = 3
+
+[node name="EmptyParagraphsBox" type="ColorRect" parent="."]
+offset_left = 870.0
+offset_top = 190.0
+offset_right = 1020.0
+offset_bottom = 420.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="EmptyParagraphs" type="RichTextLabel" parent="."]
+offset_left = 870.0
+offset_top = 190.0
+offset_right = 1020.0
+offset_bottom = 420.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift\n\nover quiet stone\n"
+vertical_alignment = 2
+
+[node name="ScrollBox" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 540.0
+offset_right = 170.0
+offset_bottom = 630.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="Scroll" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 540.0
+offset_right = 170.0
+offset_bottom = 630.0
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+scroll_following = true
+
+[node name="ScrollNegativeBox" type="ColorRect" parent="."]
+offset_left = 190.0
+offset_top = 540.0
+offset_right = 340.0
+offset_bottom = 620.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="ScrollNegative" type="RichTextLabel" parent="."]
+offset_left = 190.0
+offset_top = 540.0
+offset_right = 340.0
+offset_bottom = 620.0
+theme_override_constants/line_separation = -6
+theme_override_constants/paragraph_separation = 20
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+scroll_following = true
+
+[node name="ScrollNegativeCutBox" type="ColorRect" parent="."]
+offset_left = 360.0
+offset_top = 540.0
+offset_right = 510.0
+offset_bottom = 572.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="ScrollNegativeCut" type="RichTextLabel" parent="."]
+offset_left = 360.0
+offset_top = 540.0
+offset_right = 510.0
+offset_bottom = 572.0
+theme_override_constants/line_separation = -12
+theme_override_constants/paragraph_separation = 0
+text = "Wave\nrift over quiet stone and\namber"
+scroll_following = true
+
+[node name="Themed" type="Control" parent="."]
+offset_left = 530.0
+offset_top = 480.0
+offset_right = 730.0
+offset_bottom = 640.0
+theme = SubResource("Theme_separations")
+
+[node name="FromThemeBox" type="ColorRect" parent="Themed"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 150.0
+offset_bottom = 160.0
+color = Color(0.2, 0.2, 0.32, 1)
+
+[node name="FromTheme" type="RichTextLabel" parent="Themed"]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 150.0
+offset_bottom = 160.0
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+
+[node name="FitPanel" type="PanelContainer" parent="."]
+offset_left = 1030.0
+offset_top = 20.0
+offset_right = 1140.0
+offset_bottom = 30.0
+
+[node name="Fit" type="RichTextLabel" parent="FitPanel"]
+layout_mode = 2
+theme_override_constants/line_separation = 8
+theme_override_constants/paragraph_separation = 12
+text = "Wave rift over quiet stone\nand amber light on the sleeping harbour\nuntil the lamps go out"
+fit_content = true
+
+[node name="FitNegativePanel" type="PanelContainer" parent="."]
+offset_left = 1030.0
+offset_top = 440.0
+offset_right = 1140.0
+offset_bottom = 450.0
+
+[node name="FitNegative" type="RichTextLabel" parent="FitNegativePanel"]
+layout_mode = 2
+theme_override_constants/line_separation = -6
+theme_override_constants/paragraph_separation = 0
+text = "Wave rift over\nquiet stone"
+fit_content = true

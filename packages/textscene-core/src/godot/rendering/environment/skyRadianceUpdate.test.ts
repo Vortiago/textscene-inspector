@@ -1,15 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beginSkyRadianceStep,
+  finishSkyRadianceStep,
   isSkyRadianceBehind,
   newSkyRadianceUpdate,
   noteSkyFrame,
   restartSkyClock,
-  stepSkyRadiance,
+  type SkyRadianceStep,
+  type SkyRadianceUpdate,
+  type SkyRender,
   type SkyUpdateMode,
+  type SkyUpdatePlan,
 } from './skyRadianceUpdate';
 import { SKY_ROUGHNESS_LAYERS_DEFAULT } from './skyReflection';
 
 const LAYERS = SKY_ROUGHNESS_LAYERS_DEFAULT;
+
+/** A render that draws its step, as every render whose draw returns does. */
+function stepSkyRadiance(
+  update: SkyRadianceUpdate,
+  plan: SkyUpdatePlan,
+  render: SkyRender,
+  isDirtied: boolean
+): SkyRadianceStep {
+  const step = beginSkyRadianceStep(update, plan, isDirtied);
+  finishSkyRadianceStep(update, plan, render, step);
+  return step;
+}
 
 /** The exposure each render reads the radiance at, for renders at `exposures`, each one dirtying the sky when `dirties` says. */
 function bakedAcross(
@@ -27,7 +44,7 @@ function bakedAcross(
 /** Two drawers that take turns for `frames` frames, at exposures 4 and 1. */
 const turns = (frames: number) => Array.from({ length: frames * 2 }, (_, index) => (index % 2 === 0 ? 4 : 1));
 
-describe('stepSkyRadiance', () => {
+describe('a render of the sky', () => {
   it('bakes at the exposure of the first render', () => {
     expect(bakedAcross('incremental', [4, 1], () => false)).toEqual([4, 4]);
   });
@@ -74,7 +91,7 @@ function incrementalSteps(renders: number, dirtied: ReadonlySet<number>): string
   });
 }
 
-describe('stepSkyRadiance steps', () => {
+describe('the steps of an update', () => {
   it('bakes every layer of an incremental sky first, then filters one layer per render', () => {
     expect(incrementalSteps(4, new Set())).toEqual(['every layer', 'filter 1', 'filter 2', 'none']);
   });
@@ -100,6 +117,41 @@ describe('stepSkyRadiance steps', () => {
       stepSkyRadiance(update, plan, { exposure: 1, brightness: 1 }, isDirtied)
     );
     expect(steps.map((step) => step.kind)).toEqual(['bake', 'none', 'bake']);
+  });
+});
+
+describe('beginSkyRadianceStep', () => {
+  const plan = { mode: 'incremental' as const, layers: 3 };
+  const render = { exposure: 1, brightness: 1 };
+
+  it('gives a bake that never finishes again, though the next render dirties nothing', () => {
+    const update = newSkyRadianceUpdate();
+    for (let index = 0; index < 3; index += 1) stepSkyRadiance(update, plan, render, false);
+    beginSkyRadianceStep(update, plan, true);
+
+    expect(beginSkyRadianceStep(update, plan, false)).toEqual({ kind: 'bake', isFirstLayerOnly: true });
+  });
+
+  it('gives a filter that never finishes again', () => {
+    const update = newSkyRadianceUpdate();
+    stepSkyRadiance(update, plan, render, false);
+    beginSkyRadianceStep(update, plan, false);
+
+    expect(beginSkyRadianceStep(update, plan, false)).toEqual({ kind: 'filter', layer: 1 });
+  });
+});
+
+describe('finishSkyRadianceStep', () => {
+  it('counts no bake for a render that steps nothing (edge case)', () => {
+    const update = newSkyRadianceUpdate();
+    finishSkyRadianceStep(
+      update,
+      { mode: 'quality', layers: 3 },
+      { exposure: 4, brightness: 4 },
+      { kind: 'none' }
+    );
+
+    expect(update).toEqual(newSkyRadianceUpdate());
   });
 });
 

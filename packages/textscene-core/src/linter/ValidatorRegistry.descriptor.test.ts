@@ -10,6 +10,7 @@ import {
   NODE_CLASS_PROPERTIES,
   RESOURCE_CLASS_PROPERTIES,
 } from '../godot/classdb/classProperties.generated.js';
+import { v } from './validators/v.js';
 import './index.js'; // side-effect: every slice registers its validators
 
 describe('the registry reads the property descriptor', () => {
@@ -44,6 +45,26 @@ describe('the registry reads the property descriptor', () => {
     expect(validatorRegistry.declarationFor('BoxMesh', 'size')).toBe(
       validatorRegistry.declarationFor('BoxMesh', 'size')
     );
+  });
+});
+
+describe('the float width of a slot', () => {
+  it.each([
+    ['a hand check on a double', 'HTTPRequest', 'timeout', 'float64'],
+    ['a derived check on a double', 'AudioStreamMP3', 'bpm', 'float64'],
+    ['a derived check on a float', 'NavigationMesh', 'agent_radius', 'float32'],
+  ])('%s: %s.%s compares at %s', (_case, type, key, width) => {
+    const belowZeroAsADouble = validatorRegistry.findValidator(type, key)!(key, '-1e-46', 1);
+    expect(belowZeroAsADouble === null).toBe(width === 'float32');
+  });
+
+  it('gives a table of two classes the width of each, and leaves the table alone', () => {
+    const registry = new ValidatorRegistry(CLASS_BASE_TYPES);
+    const table = { bpm: v.nonNegativeFloat('bpm', { enforced: 'x.cpp:1' }) };
+    registry.registerAll('AudioStreamMP3', table);
+    registry.registerAll('NoSuchClass', table);
+    expect(registry.findValidator('AudioStreamMP3', 'bpm')!('bpm', '-1e-46', 1)).toBeAtTier('error');
+    expect(registry.findValidator('NoSuchClass', 'bpm')).toBe(table.bpm);
   });
 });
 

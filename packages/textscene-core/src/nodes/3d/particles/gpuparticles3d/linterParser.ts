@@ -37,7 +37,11 @@ validatorRegistry.registerAll('GPUParticles3D', {
   preprocess: v.nonNegativeFloat('preprocess', { hinted: 'gpu_particles_3d.cpp:828' }),
   // gpu_particles_3d.cpp:829 hints "0,64,0.01", so 0 is legal and pauses particle time.
   // set_speed_scale:174-177 is a bare assignment.
-  speed_scale: v.float('speed_scale', { min: 0, max: 64, hinted: 'gpu_particles_3d.cpp:829' }),
+  speed_scale: v.float('speed_scale', {
+    min: 0,
+    max: 64,
+    hinted: 'gpu_particles_3d.cpp:829',
+  }),
   explosiveness: v.float('explosiveness', {
     min: 0,
     max: 1,

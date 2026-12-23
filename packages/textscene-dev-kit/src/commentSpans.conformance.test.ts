@@ -188,7 +188,6 @@ describe('commentSpans against the TypeScript parser', () => {
     }
 
     expect({ blanked, missed }).toEqual({ blanked: [], missed: [] });
-    // The parse outlasts the 5s default when it shares cores with the root suite in
-    // `pnpm validate`. The budget is generous: a slow machine says nothing about the lexer.
+    // Twice the shared limit: a parse on a slow or loaded machine says nothing about the lexer.
   }, 120_000);
 });

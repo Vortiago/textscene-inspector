@@ -58,10 +58,18 @@ describe('BoneTwistDisperser3D semantic rules', () => {
         ruleName: 'bonetwistdisperser3d-setting-index-out-of-range',
         severity: 'error',
         nodeType: 'BoneTwistDisperser3D',
-        contains: ['bone_twist_disperser_3d.cpp:39', 'setting_count (1)'],
+        contains: ['bone_twist_disperser_3d.cpp:39', 'length 1 that setting_count sets'],
       }
     );
   });
+
+  it.each(['root_bone', 'end_bone'])(
+    'takes a joint above %s, where Godot 4.6.3 keeps its twist_amount',
+    (bone) => {
+      const { [`settings/0/${bone}`]: index, ...above } = CUSTOM_SETTING as Record<string, string | number>;
+      expectClean(scene(node('BoneTwistDisperser3D', { ...above, [`settings/0/${bone}`]: index! })));
+    }
+  );
 
   it('treats an absent setting_count as zero, which is its default', () => {
     // `LocalVector<BoneTwistDisperser3DSetting *> settings` starts empty
@@ -204,7 +212,7 @@ describe('BoneTwistDisperser3D semantic rules', () => {
       )
     ).filter((d) => d.ruleName === 'bonetwistdisperser3d-setting-index-out-of-range');
     expect(found).toHaveLength(1);
-    expect(found[0]!.message).toContain('setting_count (0)');
+    expect(found[0]!.message).toContain('length 0 that setting_count sets');
     expect(found[0]!.message).not.toContain('-1');
   });
 
@@ -290,6 +298,26 @@ describe('BoneTwistDisperser3D count and index reads', () => {
     expect(found[0]!.message).toContain('joint(s) 0/4294967297 (stored as 0/1) (setting/joint)');
   });
 
+  // Godot 4.6.3 keeps the default 1.0 for this amount: set_joint_count sizes the array on a later line.
+  it('errors on a joint amount above the joint_count that holds it', () => {
+    const found = ruleFindings({
+      setting_count: 1,
+      'settings/0/joints/0/twist_amount': 0.3,
+      'settings/0/joint_count': 1,
+    });
+    expect(found.map((d) => d.ruleName)).toEqual(['bonetwistdisperser3d-joint-index-out-of-range']);
+    expect(found[0]!.message).toContain('joint(s) 0/0 (setting/joint) stand above the joint_count');
+  });
+
+  it('leaves a joint amount above setting_count to the setting it cannot reach', () => {
+    const found = ruleFindings({
+      'settings/0/joints/0/twist_amount': 0.3,
+      setting_count: 1,
+      'settings/0/joint_count': 1,
+    });
+    expect(found.map((d) => d.ruleName)).toEqual(['bonetwistdisperser3d-setting-index-out-of-range']);
+  });
+
   it('caps the joint pairs it names, however many fall outside', () => {
     const joints = Object.fromEntries(
       Array.from({ length: 40 }, (_, j) => [`settings/0/joints/${j + 1}/twist_amount`, 0.5])
@@ -316,7 +344,7 @@ describe('BoneTwistDisperser3D index grammar', () => {
       {
         ruleName: 'bonetwistdisperser3d-setting-index-out-of-range',
         severity: 'error',
-        contains: ['1', 'setting_count (1)'],
+        contains: ['1', 'length 1 that setting_count sets'],
       }
     );
   });

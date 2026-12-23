@@ -1,4 +1,5 @@
 // Portions ported from `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson). See THIRD-PARTY-NOTICES.md.
+import { clamp, type Rgba } from './math.js';
 import { linearSrgbToOklab, oklabToLinearSrgb } from './okLab.js';
 import { cosf, sinf } from './realMath.js';
 
@@ -12,7 +13,7 @@ interface LC {
 }
 
 /** Gamma-encoded sRGB channels, as a Godot `Color` holds them. */
-export interface SrgbColor {
+interface SrgbColor {
   readonly r: number;
   readonly g: number;
   readonly b: number;
@@ -155,7 +156,7 @@ function getCs(L: number, a: number, b: number): { C0: number; Cmid: number; Cma
 }
 
 /** `srgb_to_okhsl` (ok_color.h:542) in float, with `powf`, `cbrtf` and `atan2f` from V8. */
-export function srgbToOkhsl({ r, g, b }: SrgbColor): Okhsl {
+function srgbToOkhsl({ r, g, b }: SrgbColor): Okhsl {
   if (r === 0 && g === 0 && b === 0) return { h: 0, s: 0, l: 0 };
   const lab = linearSrgbToOklab({
     r: srgbTransferFunctionInv(r),
@@ -198,7 +199,7 @@ function toeInv(x: number): number {
 }
 
 /** `okhsl_to_srgb` (ok_color.h:484) in float, with `powf` from V8. */
-export function okhslToSrgb({ h, s, l }: Okhsl): SrgbColor {
+function okhslToSrgb({ h, s, l }: Okhsl): SrgbColor {
   if (l === 1) return { r: 1, g: 1, b: 1 };
   if (l === 0) return { r: 0, g: 0, b: 0 };
   const turn = mul(2, PI, h);
@@ -222,4 +223,19 @@ export function okhslToSrgb({ h, s, l }: Okhsl): SrgbColor {
   }
   const rgb = oklabToLinearSrgb({ L, a: mul(C, a), b: mul(C, b) });
   return { r: srgbTransferFunction(rgb.r), g: srgbTransferFunction(rgb.g), b: srgbTransferFunction(rgb.b) };
+}
+
+/** @canonical The colour that `Color::from_ok_hsl` gives */
+export function colorFromOkHsl({ h, s, l }: Okhsl, alpha = 1): Rgba {
+  // color.cpp:236-247
+  const { r, g, b } = okhslToSrgb({ h: f(h), s: f(s), l: f(l) });
+  return { r: clamp(r, 0, 1), g: clamp(g, 0, 1), b: clamp(b, 0, 1), a: clamp(alpha, 0, 1) };
+}
+
+/** @canonical The `ok_hsl_h`, `ok_hsl_s` and `ok_hsl_l` of a `Color` */
+export function okHslOfColor({ r, g, b }: SrgbColor): Okhsl {
+  // color.cpp:498-534
+  const partOf = (value: number) => (Number.isNaN(value) ? 0 : clamp(value, 0, 1));
+  const { h, s, l } = srgbToOkhsl({ r: f(r), g: f(g), b: f(b) });
+  return { h: partOf(h), s: partOf(s), l: partOf(l) };
 }

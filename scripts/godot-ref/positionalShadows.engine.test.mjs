@@ -173,7 +173,6 @@ function preview(kind) {
   light.castShadow = true;
   light.userData = positionalShadowUserData({
     normalBias: 1,
-    softShadowRadius: 1,
     isDualParaboloid: kind === 'dual',
   });
   scene.add(box, outside, light);

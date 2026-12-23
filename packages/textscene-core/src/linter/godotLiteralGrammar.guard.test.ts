@@ -125,10 +125,7 @@ const RAW_INT_PARSE = /\bparseInt\(/;
  * `ExtResource ("id")` loads and `dataStr.includes('ExtResource(')` misses it.
  */
 const REFERENCE_LITERAL_NAME = /(?:SubResource|ExtResource|NodePath)\s*\(/;
-/**
- * Scoped to reference literals: `bbcode.tsx` tests a `Color(` prefix and `intSlotProbe.ts`
- * reads an `accepts` description legitimately, and this family carries no exemptions.
- */
+/** Only a reference literal, since `intSlotProbe.ts` tests how a description such as `Vector2i` starts. */
 const MEMBERSHIP_TEST =
   /\.(?:includes|startsWith|endsWith|indexOf|lastIndexOf)\(\s*(['"`])((?:[^\\]|\\.)*?)\1/g;
 
@@ -154,12 +151,7 @@ function membershipTestedReference(source: string): string | null {
  */
 const I_SUFFIXED = COMPOSITES.filter((name) => name.endsWith('i'));
 
-/**
- * Whoever reads a component out of an `i`-suffixed slot grammar. A slot also takes the
- * converted spelling (`compositeSpellings`), whose components are doubles: measured on 4.6.3,
- * `Vector2(4294967295, 64)` in a `Vector2i` slot stores `(-2147483648, 64)` where
- * `Vector2i(4294967295, 64)` stores `(-1, 64)`, so `storedInt`/`ruleInt` need the flag.
- */
+/** Whoever reads a component of an `i`-suffixed slot, which also takes a float spelling of doubles. */
 const BUILDS_I_SLOT_GRAMMAR = new RegExp(
   String.raw`\b(?:slotTupleRegex|makeFloatTupleRegex)\(\s*['"](?:${I_SUFFIXED.join('|')})['"]`
 );
@@ -173,15 +165,10 @@ const I_SLOT_CONSTANT = new RegExp(
   'g'
 );
 
-/** Where `alwaysFloatBranch` sits in each reader's argument list (`godot/variant/intSlots.ts`). */
-const CONVERTED_ARG: Readonly<Record<string, number>> = { storedInt: 1, ruleInt: 3 };
+/** The arguments that read a component right. `ruleInt` takes a scalar's wider band, so none does. */
+const COMPONENT_ARGS: Readonly<Record<string, number>> = { storedInt: 2, ruleInt: Infinity };
 
-/**
- * A first argument that is a matched capture, `match[1]`-shaped, the one read shape this
- * scan sees. `linter/validators/v/vectors.ts` reads its `Rect2i` components through a
- * callback's bare identifier, held by the `isConvertedSpelling` term at file granularity,
- * so a second bare `ruleInt(c)` there would pass both terms.
- */
+/** A matched capture as the first argument, `match[1]`-shaped: the one read shape this scan sees. */
 const CAPTURE_ARG = /^[A-Za-z_$][\w$]*\[\d+\]/;
 
 /** Top-level arguments of every `fn(…)` call, with the offset the call starts at. */
@@ -384,24 +371,18 @@ describe('Godot composite literal grammar', () => {
     const named = new RegExp(String.raw`\b(?:${[...bound].join('|')})\b`);
 
     const population = files.filter(({ bare }) => BUILDS_I_SLOT_GRAMMAR.test(bare) || named.test(bare));
-    // Anti-vacuity: the population is scraped, so a rename could empty it. Source text
-    // has to ask: only a whole token in `[2^31, 2^32-1]` tells the branches apart, and a
-    // `.` or `e` token already takes the double branch. The floor is the linter's two tuple
-    // modules and `storedVector2i`, the one renderer-side reader.
+    // The linter's two tuple modules and `storedVector2i`, the one renderer-side reader.
     expect(population.length).toBeGreaterThanOrEqual(3);
 
     const offenders: string[] = [];
     for (const { rel, bare } of population) {
-      if (!bare.includes('isConvertedSpelling(')) {
-        offenders.push(`${rel}: never asks isConvertedSpelling`);
-      }
-      for (const [reader, flagAt] of Object.entries(CONVERTED_ARG)) {
+      for (const [reader, count] of Object.entries(COMPONENT_ARGS)) {
         for (const { args, index } of readerCalls(bare, reader)) {
-          if (!CAPTURE_ARG.test(args[0] ?? '') || args.length > flagAt) continue;
+          if (!CAPTURE_ARG.test(args[0] ?? '') || args.length >= count) continue;
           // Offsets survive `stripComments`, which blanks in place and keeps both
           // length and newlines, so this is the line in the real file.
           const line = bare.slice(0, index).split('\n').length;
-          offenders.push(`${rel}:${line} ${reader}(${args[0]}) takes no converted flag`);
+          offenders.push(`${rel}:${line} ${reader}(${args[0]}) misreads a component`);
         }
       }
     }

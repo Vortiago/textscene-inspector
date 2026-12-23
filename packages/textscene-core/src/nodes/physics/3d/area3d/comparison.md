@@ -3,14 +3,13 @@ type: Area3D
 category: 3D
 status: linter-only
 fixture: edge-area3d-inactive.tscn
-image: edge-area3d-inactive
 visual: false
 renders_as: an invisible transform-only group
 ---
 
 # Area3D
 
-A physics region for detecting overlaps, with no runtime visual of its own. The previewer mounts it as a transform-only Node3D group, so both images show only the preview environment's sky.
+A physics region for detecting overlaps, with no runtime visual of its own. The previewer mounts it as a transform-only Node3D group.
 
 ## Linting
 

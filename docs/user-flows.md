@@ -38,7 +38,8 @@ Screenshot: WEB-01-a, the page after load.
 
 Expected:
 - The tree shows the expected root. For example, `unit-box-mesh` has a `MeshInstance3D`.
-- `unit-empty-scene` shows the background only, with no crash.
+- `unit-empty-scene` shows the background and the banner `The game would fail to load this scene`, because
+  Godot loads no scene without a node.
 - No uncaught console error.
 
 Screenshots: WEB-02-a to -e, the box, sphere, plane, cylinder and capsule.

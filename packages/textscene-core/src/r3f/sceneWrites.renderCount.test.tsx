@@ -20,7 +20,15 @@ vi.mock('./frameProfile/FrameProfiler', async (original) => ({
   ...(await original<typeof import('./frameProfile/FrameProfiler')>()),
   useSceneRenderCount: sceneRender,
 }));
-vi.mock('./viewStatus/useNoComponentReport', () => ({ useNoComponentReport: walk }));
+vi.mock('./hooks/useNodeObjectRegistration', async (original) => {
+  const { useNodeObjectRegistration } = await original<typeof import('./hooks/useNodeObjectRegistration')>();
+  return {
+    useNodeObjectRegistration: (path: string) => {
+      walk(path);
+      return useNodeObjectRegistration(path);
+    },
+  };
+});
 vi.mock('./world2D/CanvasFrameRender', () => ({ CanvasFrameRender: () => null }));
 
 function siblings(parent: string, type: string) {

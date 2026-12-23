@@ -4,6 +4,7 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { withoutHookRepository } from '../hookEnvironment.mjs';
 
 /** An argument that a POSIX shell reads as one plain word. */
 const PLAIN_WORD = /^[\w@%+=:,./-]+$/;
@@ -29,7 +30,11 @@ export function runChecks(tag, plan, rerunAll) {
   for (const [index, command] of plan.entries()) {
     console.log(`${tag}: ${commandLine(command)}`);
     // No shell: a changed path is an argument, and a shell would read its `&` or space as syntax.
-    const result = spawnSync(command[0], command.slice(1), { stdio: 'inherit' });
+    const result = spawnSync(command[0], command.slice(1), {
+      stdio: 'inherit',
+      // With a `GIT_DIR`, `git -C <folder>` takes the folder as the root. A rerun in a shell has none.
+      env: withoutHookRepository(),
+    });
     if (result.status === 0) continue;
     const summary = [
       '',

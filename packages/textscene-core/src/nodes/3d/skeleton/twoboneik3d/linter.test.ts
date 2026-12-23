@@ -45,7 +45,7 @@ describe('TwoBoneIK3D semantic rules', () => {
         ruleName: 'twoboneik3d-setting-index-out-of-range',
         severity: 'error',
         nodeType: 'TwoBoneIK3D',
-        contains: ['1', 'setting_count (1)'],
+        contains: ['1', 'length 1 that setting_count sets'],
       }
     );
   });

@@ -26,6 +26,7 @@ import {
   isZeroApprox,
   isEqualApprox,
   sign,
+  round,
   smoothstep,
   snapped,
   posmod,
@@ -172,6 +173,23 @@ describe('smoothstep', () => {
 
   it('descends when the span is inverted and wide', () => {
     expect(smoothstep(1, 0, 0.25)).toBeCloseTo(0.84375, 12);
+  });
+});
+
+describe('round', () => {
+  it('rounds to the nearest whole number', () => {
+    expect(round(2.4)).toBe(2);
+    expect(round(-2.6)).toBe(-3);
+  });
+
+  it('rounds a half away from zero on both sides', () => {
+    expect(round(2.5)).toBe(3);
+    expect(round(-2.5)).toBe(-3);
+  });
+
+  it('keeps NaN and an infinity', () => {
+    expect(round(NaN)).toBeNaN();
+    expect(round(-Infinity)).toBe(-Infinity);
   });
 });
 

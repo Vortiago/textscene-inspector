@@ -43,6 +43,7 @@ describe('GPUParticles3D Linter', () => {
     it('should pass validation for valid GPUParticles3D properties', () => {
       expectClean(
         scene(
+          RESOURCES,
           node(
             'GPUParticles3D',
             {
@@ -56,13 +57,12 @@ describe('GPUParticles3D Linter', () => {
               draw_pass_1: 'SubResource("mesh_1")',
             },
             { name: 'ValidParticles' }
-          ),
-          RESOURCES
+          )
         )
       );
     });
 
-    runPropertyValidation({ nodeType: 'GPUParticles3D', acceptChild: RESOURCES, baseProps: withMaterial }, [
+    runPropertyValidation({ nodeType: 'GPUParticles3D', prefix: [RESOURCES], baseProps: withMaterial }, [
       {
         prop: 'emitting',
         valid: [true, false],

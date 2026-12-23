@@ -74,16 +74,13 @@ material property, or a recent node (`git log`). Broad monorepo orientation live
 Resource types register through `registerResourceSlice` (ADR-0031). Nothing below is a central
 switch.
 
-- **StandardMaterial3D property**: all in `resources/materials/standardmaterial3d/`. Decode it in
-  `decode.ts` into `types.ts`, and map it to three's vocabulary in `scalars.ts`. Both appliers
-  read that output: `r3f/materials/StandardMaterialSlot.tsx` (reactive JSX) and `build.ts`
-  (imperative, for an external `.tres`). Find the native three.js analogue before writing a
-  shader: clearcoat is `MeshPhysicalMaterial.clearcoat`, rim is `MeshPhysicalMaterial.sheen`,
-  heightmap is `displacementScale` plus `displacementMap`. When the analogue exists only on
-  MeshPhysical, render `<meshPhysicalMaterial>` while the feature is active and keep
-  `<meshStandardMaterial>` otherwise. That leaves the common path and its tests untouched. A new
-  texture slot goes in two lists: `TEXTURE_SLOTS` in the slice's `types.ts` and
-  `TEXTURE_PROPERTIES` in `nodes/3d/meshinstance3d/meshTextureSlots.ts`. **Lint**: validators for
+- **StandardMaterial3D property**: all in `shaders/material/`, which an ORMMaterial3D shares. A
+  surface draws the shader text Godot writes for its material (ADR-0076), so port Godot's text and
+  never map a property to a three.js material. The setter goes in `materialProperties.ts`, a term
+  of the shader key in `materialKey.ts`, the parameter in `materialParameters.ts` and its uniform
+  in `materialUniforms.ts`. The text it changes is in `fragmentFunction.ts`, `fragmentEffects.ts`,
+  `vertexFunction.ts` or `renderModes.ts`. `materialTexts.test.mjs`
+  (`apps/textscene-three-godot-shaders/tests/materials/`) holds each text to Godot's. **Lint**: validators for
   material properties are declared on `BaseMaterial3D`, the class Godot declares them on. They
   live in `resources/materials/basematerial3d/<group>.ts` (`features.ts`, `pbr.ts`, `surface.ts`,
   `uv.ts`, `render.ts`, `stencil.ts`), written with the `v` combinators and the `material.cpp`

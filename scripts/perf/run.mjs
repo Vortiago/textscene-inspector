@@ -31,6 +31,7 @@ import { CAMERA_GESTURES, startCameraGesture, zoomStageIn } from './cameraGestur
 import { commitsPerFrame, countReactCommits, readReactCommits } from './reactCommits.mjs';
 import { BUDGET_SCENES, scenesOfShard } from './scenes.mjs';
 import { profiledViews } from './recordFrameProfile.mjs';
+import { renderThreadOption } from './renderThread.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
   compareToBudget,
@@ -108,9 +109,12 @@ function parseArgs(argv) {
   return opts;
 }
 
-function renderThreadArgument(value) {
-  if (value === 'page') return value;
-  return fail(`--render-thread takes page, got ${value ?? 'nothing'}`, 2);
+function renderThreadArgument(value = '') {
+  try {
+    return renderThreadOption(value);
+  } catch (error) {
+    return fail(error.message, 2);
+  }
 }
 
 /** Profiled pages: the editor's serves 2D and 3D scenes, and an In-game scene needs one of its window. */

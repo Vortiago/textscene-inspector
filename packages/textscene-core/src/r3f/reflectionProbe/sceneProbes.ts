@@ -147,6 +147,8 @@ export class SceneProbes {
   private translated: ReflectionProbes | undefined;
   /** The render exposure `translated` holds, null for none. */
   private translatedExposure: number | null = null;
+  /** The frame of the last `update`, null before the first. */
+  private frame: ProbeFrame | null = null;
   /** The visible probes of the frame, in tree order. Written only by `update`. */
   private readonly visibleProbes: ReflectionProbeObject[] = [];
   /** The layers the frame captures. Written only by `update`. */
@@ -185,29 +187,63 @@ export class SceneProbes {
   }
 
   /**
-   * Captures the probes that need it once the scene settles, for `viewport`. Answers whether it drew.
+   * Captures the probes that need it once the scene settles, for `viewport`.
    * @perFrame
    */
-  update(pendingResources: number, frame: ProbeFrame): boolean {
-    this.settle.advance(pendingResources > 0);
-    if (pendingResources > 0) this.hasNewContent = true;
+  update(isWorking: boolean, frame: ProbeFrame): void {
+    this.frame = frame;
+    this.settle.advance(isWorking);
+    if (isWorking) this.hasNewContent = true;
     const probes = this.visibleProbes;
     collectVisibleProbes(this.probes.current(), probes);
     noteRealTimeProbes(this.scene, countSkyRealTimeProbes(probes));
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
-    if (!this.settle.hasSettled || !bake) return false;
+    if (!this.settle.hasSettled || !bake) return;
     this.markCapturesStale(frame);
-    const drawn = this.staleLayers(probes, frame);
-    if (drawn.length > 0) this.captureStale(probes, atlas, frame, bake);
+    const isStale = this.staleLayers(probes, frame).length > 0;
+    try {
+      if (isStale) this.captureStale(probes, atlas, frame, bake);
+    } finally {
+      // After a bake that throws too: a packed probe without its capture has no layer to show.
+      this.packCaptured(probes, isStale);
+    }
+  }
+
+  /**
+   * The frames a still scene draws after a render until its last capture shows, none without a bake.
+   * @perFrame
+   */
+  framesToCapture(): number {
+    const { frame, visibleProbes } = this;
+    if (!frame?.bakeAtlasLayers) return 0;
+    const isEachStale = this.hasNewContent || this.hasNewEnvironment(frame);
+    let onceProbes = 0;
+    let hasRealTimeProbe = false;
+    for (let layer = 0; layer < visibleProbes.length; layer++) {
+      const probe = visibleProbes[layer]!;
+      if (!isEachStale && this.isCaptured(probe, layer, frame)) continue;
+      if (isRealTimeProbe(probe)) hasRealTimeProbe = true;
+      else onceProbes++;
+    }
+    const captureFrames = Math.max(onceProbes, Number(hasRealTimeProbe));
+    if (captureFrames === 0) return 0;
+    // The frame that settles is the first that captures.
+    return Math.max(0, this.settle.framesToSettle - 1) + captureFrames;
+  }
+
+  /**
+   * Packs the probes of `probes` that hold a capture, when they changed or one captured again.
+   * @perFrame
+   */
+  private packCaptured(probes: readonly ReflectionProbeObject[], isCapturedAgain: boolean): void {
     const captured = this.capturedProbes;
     let capturedCount = 0;
     for (let index = 0; index < probes.length; index++) {
       if (this.captures.has(probes[index]!)) captured[capturedCount++] = probes[index]!;
     }
     truncate(captured, capturedCount);
-    if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);
-    return drawn.length > 0;
+    if (isCapturedAgain || !sameElements(captured, this.packed)) this.pack(captured);
   }
 
   /**
@@ -314,14 +350,19 @@ export class SceneProbes {
     return this.atlas;
   }
 
+  /** Whether the Environment or the clear colour changed since the captures saw it. */
+  private hasNewEnvironment({ clearColor }: ProbeFrame): boolean {
+    return (
+      ownEnvironmentChanges(this.scene) !== this.seenOwnEnvironmentChanges ||
+      clearColor.getHex() !== this.seenClearColor
+    );
+  }
+
   /** Marks every capture stale once new content settles or the Environment or clear colour it saw changes. */
-  private markCapturesStale({ clearColor }: ProbeFrame): void {
-    const changes = ownEnvironmentChanges(this.scene);
-    const clearHex = clearColor.getHex();
-    const hasNewEnvironment = changes !== this.seenOwnEnvironmentChanges || clearHex !== this.seenClearColor;
-    if (!this.hasNewContent && !hasNewEnvironment) return;
-    this.seenOwnEnvironmentChanges = changes;
-    this.seenClearColor = clearHex;
+  private markCapturesStale(frame: ProbeFrame): void {
+    if (!this.hasNewContent && !this.hasNewEnvironment(frame)) return;
+    this.seenOwnEnvironmentChanges = ownEnvironmentChanges(this.scene);
+    this.seenClearColor = frame.clearColor.getHex();
     this.hasNewContent = false;
     this.generation += 1;
   }
@@ -372,6 +413,8 @@ export class SceneProbes {
     };
     drawAsWorld(this.scene, this.drawFaces.bind(this, probe, clearColor, render, cameras));
     const radianceFilter = isRealTimeProbe(object) ? 'fast' : 'importance-sample';
+    // A bake that throws leaves part of a capture in the layer, so none stays kept.
+    this.captures.delete(object);
     bakeAtlasLayers(this.renderer, this.cube.texture, atlas, layer, radianceFilter, fastFilterQuality);
     const { generation } = this;
     this.captures.set(object, {

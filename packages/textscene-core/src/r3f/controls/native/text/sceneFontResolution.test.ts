@@ -9,6 +9,7 @@ import {
   fallbackChain,
   findDrawnFace,
   fontGeneratesMipmaps,
+  fontReportedSpacing,
   fontVariationOpentype,
   fontVariationSkew,
 } from './sceneFontResolution';
@@ -144,6 +145,24 @@ variation_opentype = {"wght": "\ufeff610", "ital": "\\u0030.8x", "wdth": NodePat
 
 // `default_theme.cpp:1359-1386`: the project setting reaches the bundled font only, and any other
 // font keeps its own `generate_mipmaps` (`font.cpp:2171-2183`, `false` unless set).
+describe('fontReportedSpacing (Font::get_spacing)', () => {
+  const NONE = { top: 0, bottom: 0, space: 0, glyph: 0 };
+
+  it('is what a FontVariation sets (font.cpp:3104)', () => {
+    const variation = { ...variationOver(null), properties: { spacing_space: '3', spacing_top: '-2' } };
+    expect(fontReportedSpacing(variation)).toEqual({ ...NONE, top: -2, space: 3 });
+  });
+
+  it('is none for a FontFile, whatever its cache spaces (font.h:144)', () => {
+    const file = { ...fontFile(new ArrayBuffer(4)), properties: { 'cache/0/spacing_space': '3' } };
+    expect(fontReportedSpacing(file)).toEqual(NONE);
+  });
+
+  it.each([null, undefined])('is none for the font %s', (font) => {
+    expect(fontReportedSpacing(font)).toEqual(NONE);
+  });
+});
+
 describe('fontGeneratesMipmaps', () => {
   const withMipmaps = (value: string): FontFileResource => ({
     ...fontFile(new ArrayBuffer(4)),

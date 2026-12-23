@@ -23,7 +23,9 @@ Strict parsing format-checks the inherited set (6 inherited from IterateIK3D, 1 
 | `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
 | `valid-skeletonmodifier3d-parent` (type-family match) | `skeletonmodifier3d-parent-not-skeleton3d` | warning |
 | `valid-chainik3d-setting-indices` (type-family match) | `chainik3d-setting-index-out-of-range` | error |
-| `valid-iterateik3d-target-node` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
+| `valid-iterateik3d-settings` (type-family match) | `iterateik3d-setting-missing-target-node` | warning |
+|  | `iterateik3d-joint-index-out-of-range` | error |
+|  | `iterateik3d-joints-emptied` | error |
 <!-- lint:end -->
 
 FABRIK3D declares no validator of its own, and `index.ts` registers `parseNode3D` directly, so the solver keys are never read by the lenient parser. A value strict rejects through the inherited set is dropped rather than substituted.

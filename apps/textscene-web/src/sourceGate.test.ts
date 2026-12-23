@@ -1,5 +1,6 @@
 /** Edge cases of the pure gate helper, beyond `sourceGate.contract.test.ts`. */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { resolveForwardedContent } from './sourceGate';
 
 const HEADER_ONLY = '[gd_scene load_steps=1 format=3]';
@@ -21,6 +22,16 @@ mesh = SubResource("Plane_1")
 const VALID_LAST_GOOD = 'last good content';
 
 describe('resolveForwardedContent', () => {
+  afterEach(() => setLogAdapter(null));
+
+  it('logs no warning of the buffer, since the shell parses what it forwards', () => {
+    const warn = vi.fn();
+    setLogAdapter({ warn, debug: () => {} } as Partial<LogAdapter> as LogAdapter);
+    const buffer = `${VALID_TSCN}transform = Transform3D(1, 2, 3)\n`;
+    expect(resolveForwardedContent(buffer, '')).toBe(buffer);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('returns lastGood when buffer is header-only tscn with no nodes', () => {
     const result = resolveForwardedContent(HEADER_ONLY, VALID_LAST_GOOD);
     expect(result).toBe(VALID_LAST_GOOD);

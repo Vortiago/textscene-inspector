@@ -12,9 +12,8 @@ import { arrayLiteralBody } from '../../../../godot/variant/variantParser.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
 import { holdsResource } from '../../../../godot/scene/resourceLiteral.js';
 import { dropTrailingComma, splitTopLevel } from '../../../../godot/string/string.js';
-import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
+import { countedElements } from '../../../../parser/countedWrites';
 import { ITEM_LIST_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
-import { slotCount } from '../../../../godot/variant/intSlots.js';
 import { MAX_WALKED_ELEMENTS } from '../shared/countWalk';
 import type { ItemListItem, ItemListProperties } from './types';
 
@@ -23,10 +22,11 @@ import type { ItemListItem, ItemListProperties } from './types';
  * Each setter opens with `ERR_FAIL_INDEX(p_idx, items.size())` (as `set_item_text`,
  * `item_list.cpp:93`), so an index past the count is a dropped write, never a grow.
  */
-function parseItems(properties: Record<string, string>, itemCount: number): ItemListItem[] {
+function itemsOf(
+  declared: ReadonlyMap<number, ReadonlyMap<string, string>>,
+  itemCount: number
+): ItemListItem[] {
   const count = Math.min(itemCount, MAX_WALKED_ELEMENTS);
-  if (count <= 0) return [];
-  const declared = indexedElements(properties, ITEM_LIST_ITEMS.prefix, ITEM_LIST_ITEMS.indexParse);
   const items: ItemListItem[] = [];
   for (let i = 0; i < count; i++) {
     const leaves = declared.get(i);
@@ -71,7 +71,7 @@ export function parseItemList(
   properties: Record<string, string>
 ): ItemListProperties {
   const rawItemCount = properties[ITEM_LIST_ITEMS.countKey.key];
-  const itemCount = slotCount(rawItemCount) ?? 0;
+  const { length, elements } = countedElements(properties, ITEM_LIST_ITEMS);
   // Godot's own saver never writes both forms: item_count/item_N/* replaced
   // `items` outright. So a file carrying `item_count` always wins, and the
   // legacy array is read only for a pure old-format file.
@@ -93,14 +93,14 @@ export function parseItemList(
     tileScrollHint: parseOptionalBool(properties.tile_scroll_hint),
     sameColumnWidth: parseOptionalBool(properties.same_column_width),
     maxTextLines: parseOptionalInt(properties.max_text_lines),
-    itemCount: parseOptionalInt(rawItemCount),
+    itemCount: rawItemCount === undefined ? undefined : length,
     maxColumns: parseOptionalInt(properties.max_columns),
     fixedColumnWidth: parseOptionalInt(properties.fixed_column_width),
     iconScale: parseOptionalFloat(properties.icon_scale),
     fixedIconSize: parseOptionalVector2i(properties.fixed_icon_size, 'fixed_icon_size'),
     textOverrunBehavior: parseOptionalInt(properties.text_overrun_behavior),
     clipContents: parseOptionalBool(properties.clip_contents),
-    items: legacyItems ?? parseItems(properties, itemCount),
+    items: legacyItems ?? itemsOf(elements, length),
     // No `item_count` key exists on a legacy file; stand in with the row
     // count `add_item` would have left `get_item_count()` at.
     ...(legacyItems ? { itemCount: legacyItems.length } : {}),

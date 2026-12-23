@@ -1,11 +1,9 @@
 /**
- * The functions of `OK_COLOR_SHADER` (`thirdparty/misc/ok_color_shader.h`, Godot 4.6.3) that
- * `okhsl_to_srgb` calls, verbatim. Godot prepends the whole file to the OKHSL circle and both OK
- * rectangle shaders (`scene/gui/color_picker_shape.cpp:90,114,127`). The shader's own float maths is
- * what Godot runs, so the fill ports it rather than `okhsl.ts`.
- *
+ * Copied from `thirdparty/misc/ok_color_shader.h` of Godot 4.6.3.
  * Copyright (c) 2021 Björn Ottosson (MIT). See THIRD-PARTY-NOTICES.md.
  */
+
+// Godot fills the shapes in a shader, whose floats `okHsl.ts` does not repeat.
 export const OK_COLOR_GLSL = `const float M_PI = 3.1415926535897932384626433832795;
 
 float cbrt( float x )

@@ -12,7 +12,8 @@ renders_as: a textured quad, per stretch_mode
 TextureButton is a sprite-based button with five texture slots, a click mask and a
 stretch mode. The previewer draws whichever texture the node's draw state selects
 (`texture_normal`/`texture_pressed`/`texture_hover`/`texture_disabled`), sized and
-positioned per `stretch_mode`, with `flip_h`/`flip_v` applied.
+positioned per `stretch_mode`, with `flip_h`/`flip_v` applied. `STRETCH_TILE`
+repeats a texture, but it stretches an `AtlasTexture` once over the rect.
 
 ## Linting
 

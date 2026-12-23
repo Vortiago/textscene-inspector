@@ -14,16 +14,17 @@ import {
   layoutButtonContent,
   pickButtonStyleBox,
   resolveToggleDrawState,
-  measuredContentMinimumSize,
   tintColor,
   trimButtonLabel,
   type ButtonContentInput,
+  shapeButtonLabel,
+  wrapButtonLabel,
 } from './buttonBase';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
 import { shapeText, type TextLayoutResult, type TextLineLayout } from './text/textLayout';
 import { visualChars } from './text/textLayout.testkit';
 import { OPEN_SANS_FONT_METRICS } from './text/openSansFontMetrics';
-import { AutowrapMode, OverrunBehavior } from '../../../godot/text/textServerEnums';
+import { AutowrapMode, LineBreakFlag, OverrunBehavior } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
 const {
@@ -506,6 +507,41 @@ describe('layoutButtonContent: an icon with no area to draw', () => {
     expect(drawableSize.x).toBe(0);
   });
 
+  it.each([
+    [{ x: 0, y: 0 }, 28],
+    [{ x: 0, y: 30 }, 28],
+    [{ x: 6, y: 0 }, 34],
+  ])(
+    'takes a %o icon and the separation off the text box (button.cpp:414-417)',
+    (iconNaturalSize, leftPx) => {
+      const { text, drawableSize } = layoutButtonContent({
+        ...BASE_INPUT,
+        hSeparation: 24,
+        iconNaturalSize,
+      });
+      expect(text!.boxLeftPx).toBe(leftPx);
+      expect(drawableSize.x).toBe(120 - 4 - leftPx);
+    }
+  );
+
+  it('draws no icon without a width (button.cpp:369)', () => {
+    expect(layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 30 } }).icon).toBeNull();
+  });
+
+  it.each([
+    [{ x: 0, y: 30 }, 0, 24],
+    [{ x: 30, y: 0 }, 38, 0],
+  ])('fits a %o icon to its box under expand_icon (button.cpp:352-363)', (iconNaturalSize, width, height) => {
+    const { icon, drawableSize } = layoutButtonContent({
+      ...BASE_INPUT,
+      hSeparation: 24,
+      expandIcon: true,
+      iconNaturalSize,
+    });
+    expect(icon?.rect ?? null).toEqual(width > 0 ? { x: 4, y: 16, w: width, h: height } : null);
+    expect(drawableSize.x).toBe(112 - 24 - width);
+  });
+
   it('keeps a 1x0 icon (100x1 clamped by icon_max_width 1) and takes its width and the separation off the text box', () => {
     const { icon, drawableSize } = layoutButtonContent({
       ...input,
@@ -532,9 +568,53 @@ describe('layoutButtonContent: icon_max_width clamps the FINAL icon size', () =>
 
 describe('layoutButtonContent: no icon at all', () => {
   it('returns icon: null and leaves text layout exactly as the no-icon case', () => {
-    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 } });
+    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: null });
     expect(icon).toBeNull();
     expect(text!.offset.x).toBe(4);
+  });
+});
+
+// button.cpp:369,415
+describe('layoutButtonContent: an icon of zero or negative size', () => {
+  it('draws no icon of size 0 and still moves the text by the separation', () => {
+    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 } });
+    expect(icon).toBeNull();
+    expect(text!.offset.x).toBe(8);
+  });
+
+  it('moves the text back by a negative width, which draws no icon', () => {
+    const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: -48, y: 32 } });
+    expect(icon).toBeNull();
+    expect(text!.offset.x).toBe(4 - 48 + 4);
+  });
+
+  it('keeps the signed height of an icon that is wider than zero', () => {
+    const { icon } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 48, y: -32 } });
+    // iconY = 4 + (24 + 32) / 2 = 32.
+    expect(icon).toEqual({ rect: { x: 4, y: 32, w: 48, h: -32 } });
+  });
+
+  it('draws no text beside an expanded icon of size 0x0, whose width is NaN (button.cpp:355)', () => {
+    const facts = { ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 }, expandIcon: true };
+    expect(layoutButtonContent(facts)).toMatchObject({ icon: null, text: null, labelBox: null });
+    const centred = layoutButtonContent({ ...facts, iconAlignment: HORIZONTAL_ALIGNMENT_CENTER });
+    expect(centred.text!.offset.x).toBe(4);
+  });
+
+  it('draws no text beside an expanded icon whose height is infinite (button.cpp:359-361)', () => {
+    const layout = layoutButtonContent({
+      ...BASE_INPUT,
+      iconNaturalSize: { x: 0, y: 32 },
+      expandIcon: true,
+      textNaturalSize: { x: BASE_INPUT.rectSize.x * 2, y: 10 },
+      verticalIconAlignment: VERTICAL_ALIGNMENT_TOP,
+    });
+    expect(layout).toMatchObject({ icon: null, text: null });
+  });
+
+  it('rounds a negative half away from zero, as `Vector2::round` does (button.cpp:366)', () => {
+    const facts = { ...BASE_INPUT, iconNaturalSize: { x: 48, y: -30 }, iconMaxWidth: 20 };
+    expect(layoutButtonContent(facts).icon!.rect).toMatchObject({ w: 20, h: -13 });
   });
 });
 
@@ -614,6 +694,34 @@ function lineOf(text: string): TextLineLayout {
   return { text, glyphs, widthPx: glyphs.length * 10, paragraphIndex: 0, ascentPx: 15, descentPx: 5 };
 }
 
+describe('wrapButtonLabel: one shaping wrapped at each width', () => {
+  const label = shapeButtonLabel('Press this button', {
+    fontSizePx: 16,
+    fontMetrics: OPEN_SANS_FONT_METRICS,
+  });
+  const linesAt = (props: Parameters<typeof wrapButtonLabel>[1], widthPx: number) =>
+    wrapButtonLabel(label, props, widthPx).lines.length;
+
+  it('wraps at the width in each wrap mode', () => {
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 60)).toBe(3);
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 400)).toBe(1);
+  });
+
+  it('keeps one line at a width of 0, and without a wrap mode', () => {
+    expect(linesAt({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }, 0)).toBe(1);
+    expect(linesAt({}, 60)).toBe(1);
+  });
+
+  // `button.cpp:560`
+  it('trims the end spaces of a line alone, unless autowrap_trim_flags says more', () => {
+    const spaced = shapeButtonLabel('a\n  b', { fontSizePx: 16, fontMetrics: OPEN_SANS_FONT_METRICS });
+    const secondWidthPx = (autowrapTrimFlags?: number) =>
+      wrapButtonLabel(spaced, { autowrapTrimFlags }, 0).lines[1]!.widthPx;
+    const START_AND_END = LineBreakFlag.TRIM_START_EDGE_SPACES | LineBreakFlag.TRIM_END_EDGE_SPACES;
+    expect(secondWidthPx()).toBeGreaterThan(secondWidthPx(START_AND_END));
+  });
+});
+
 describe('buttonDrawnLabel: each line cut to the paragraph box as TextParagraph::draw cuts it', () => {
   const WIDE = lineOf('abcdefghij');
 
@@ -660,14 +768,14 @@ describe('buttonDrawnLabel: each line cut to the paragraph box as TextParagraph:
 });
 
 /** The label width of a text-only minimum size: no style margin, icon or separation adds to it. */
-const labelWidthKept = (props: Parameters<typeof measuredContentMinimumSize>[2]) =>
-  measuredContentMinimumSize(
+const labelWidthKept = (props: Parameters<typeof buttonContentMinimumSize>[2]) =>
+  buttonContentMinimumSize(
     { ...BASE_INPUT, styleMargin: { left: 0, top: 0, right: 0, bottom: 0 } },
-    { x: 40.2, y: 20 },
+    { widthPx: 40.2, heightPx: 20, fontHeightPx: 20 } as TextLayoutResult,
     props
   ).x;
 
-describe('measuredContentMinimumSize: the label width a minimum size keeps (button.cpp:493-495)', () => {
+describe('buttonContentMinimumSize: the label width a minimum size keeps (button.cpp:493-495)', () => {
   it('keeps the measured width, ceiled, with no clipping property', () => {
     expect(labelWidthKept({})).toBe(41);
   });
@@ -762,11 +870,40 @@ describe('buttonContentMinimumSize: the text and icon terms (button.cpp:492-523)
     expect(contentSize({ iconNaturalSize: { x: 16, y: 24 }, iconAlignment: left })).toEqual({ x: 70, y: 24 });
   });
 
+  // The sizes Godot 4.6.3 gives a Button with the text "Button", less its 8 px of margins.
+  it.each([
+    [{ x: 0, y: 0 }, VERTICAL_ALIGNMENT_CENTER, { x: 78, y: 23 }],
+    [{ x: 0, y: 0 }, VERTICAL_ALIGNMENT_TOP, { x: 78, y: 46 }],
+    [{ x: 0, y: 30 }, VERTICAL_ALIGNMENT_CENTER, { x: 78, y: 30 }],
+    [{ x: 0, y: 30 }, VERTICAL_ALIGNMENT_TOP, { x: 78, y: 76 }],
+    [{ x: 30, y: 0 }, VERTICAL_ALIGNMENT_CENTER, { x: 108, y: 23 }],
+    [{ x: 30, y: 0 }, VERTICAL_ALIGNMENT_TOP, { x: 108, y: 46 }],
+  ])('counts the separation of a %o icon at vertical alignment %i', (iconNaturalSize, vertical, expected) => {
+    const facts = { iconNaturalSize, verticalIconAlignment: vertical, iconAlignment: left, hSeparation: 24 };
+    expect(contentSize(facts, { x: 54, y: 23 }, 23)).toEqual(expected);
+  });
+
   it('takes the wider of the text and a centred icon', () => {
     expect(contentSize({ iconNaturalSize: { x: 80, y: 16 }, iconAlignment: center })).toEqual({
       x: 80,
       y: 20,
     });
+  });
+
+  // `Button.get_minimum_size()` in Godot 4.6.3 less its margins, for a 19x21 label of a 16 px high font.
+  it.each([
+    [{ x: 0, y: 0 }, [23, 21], [19, 21], 37],
+    [{ x: -48, y: 32 }, [-25, 32], [19, 32], 69],
+    [{ x: 48, y: -32 }, [71, 21], [48, 21], 5],
+    [{ x: -48, y: -32 }, [-25, 21], [19, 21], 5],
+  ])('counts the signed size of a %o icon', (iconNaturalSize, side, centred, topHeight) => {
+    const size = (facts: Partial<ButtonContentInput>) => {
+      const { x, y } = contentSize({ iconNaturalSize, ...facts }, { x: 19, y: 21 }, 16);
+      return [x, y];
+    };
+    expect(size({ iconAlignment: left })).toEqual(side);
+    expect(size({ iconAlignment: center })).toEqual(centred);
+    expect(size({ verticalIconAlignment: VERTICAL_ALIGNMENT_TOP })[1]).toBe(topHeight);
   });
 
   it('is the text alone without an icon', () => {

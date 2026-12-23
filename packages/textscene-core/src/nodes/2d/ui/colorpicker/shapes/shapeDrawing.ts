@@ -15,7 +15,7 @@ import type { COLOR_PICKER_SHAPE_ICONS } from '../../../../../r3f/controls/nativ
 import { inverted } from '../../../../../godot/math/color';
 import { clamp } from '../../../../../godot/math/math';
 import { extractHsv } from '../colorModes';
-import { okhslToSrgb, srgbToOkhsl } from '../okhsl';
+import { colorFromOkHsl, okHslOfColor, type Okhsl } from '../../../../../godot/math/okHsl';
 import type { ShapeFragment } from './shapeFragment';
 
 /**
@@ -24,16 +24,16 @@ import type { ShapeFragment } from './shapeFragment';
  */
 export interface PickerShapeColor {
   hsv: { h: number; s: number; v: number };
-  okhsl: { h: number; s: number; l: number };
+  okhsl: Okhsl;
 }
 
 /** `okhsl` converts on first read, so only the three OKHSL shapes pay for the OKLab round trip. */
 export function pickerShapeColor(normalized: Rgba): PickerShapeColor {
-  let okhsl: PickerShapeColor['okhsl'] | undefined;
+  let okhsl: Okhsl | undefined;
   return {
     hsv: extractHsv(normalized),
     get okhsl() {
-      return (okhsl ??= srgbToOkhsl(normalized));
+      return (okhsl ??= okHslOfColor(normalized));
     },
   };
 }
@@ -169,12 +169,12 @@ export function valueSlider(
 /**
  * The OKHSL lightness slider of the OKHSL circle and the OK HS rectangle (`color_picker_shape.cpp:568-600`, `:1047-1079`): the stops at lightness 1, 0.5 and 0, and the line in the full-saturation colour.
  */
-export function okLightnessSlider(rect: Rect2, { h, s, l }: PickerShapeColor['okhsl']): ShapeSlider {
+export function okLightnessSlider(rect: Rect2, { h, s, l }: Okhsl): ShapeSlider {
   return valueSlider(
     rect,
-    [okhslToSrgb(h, s, 1), okhslToSrgb(h, s, 0.5), okhslToSrgb(h, s, 0)],
+    [colorFromOkHsl({ h, s, l: 1 }), colorFromOkHsl({ h, s, l: 0.5 }), colorFromOkHsl({ h, s, l: 0 })],
     l,
-    okhslToSrgb(h, 1, l)
+    colorFromOkHsl({ h, s: 1, l })
   );
 }
 
@@ -182,9 +182,14 @@ export function okLightnessSlider(rect: Rect2, { h, s, l }: PickerShapeColor['ok
  * The OKHSL saturation slider of the OK HL rectangle (`color_picker_shape.cpp:651-686`): the stops at
  * saturation 1, 0.5 and 0, and the line in the full-saturation colour.
  */
-export function okSaturationSlider(rect: Rect2, { h, s, l }: PickerShapeColor['okhsl']): ShapeSlider {
-  const saturated = okhslToSrgb(h, 1, l);
-  return valueSlider(rect, [saturated, okhslToSrgb(h, 0.5, l), okhslToSrgb(h, 0, l)], s, saturated);
+export function okSaturationSlider(rect: Rect2, { h, s, l }: Okhsl): ShapeSlider {
+  const saturated = colorFromOkHsl({ h, s: 1, l });
+  return valueSlider(
+    rect,
+    [saturated, colorFromOkHsl({ h, s: 0.5, l }), colorFromOkHsl({ h, s: 0, l })],
+    s,
+    saturated
+  );
 }
 
 /**

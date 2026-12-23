@@ -4,6 +4,8 @@ export interface WorkCount {
   /** Counts one piece of work until the returned end runs. The end is idempotent. */
   begin(): () => void;
   pending(): number;
+  /** All pieces begun so far, so a reader also learns of one that began and ended since it last looked. */
+  begun(): number;
   /** Calls `onChange` after a change of the count, as the factory states. Returns the unsubscribe. */
   subscribe(onChange: () => void): () => void;
 }
@@ -39,12 +41,14 @@ export function createImmediateWorkCount(): WorkCount {
 /** @notPerFrame a work count is made once for each view */
 function countNotifying(notify: () => void, subscribe: WorkCount['subscribe']): WorkCount {
   let count = 0;
+  let begun = 0;
   const change = (by: number) => {
     count += by;
     notify();
   };
   return {
     begin() {
+      begun++;
       change(1);
       let isEnded = false;
       return () => {
@@ -54,6 +58,7 @@ function countNotifying(notify: () => void, subscribe: WorkCount['subscribe']): 
       };
     },
     pending: () => count,
+    begun: () => begun,
     subscribe,
   };
 }

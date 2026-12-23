@@ -6,7 +6,7 @@
  * (`sceneExposure.ts`).
  */
 
-import { useEffect, useMemo, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, type RefObject } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { distanceFade } from '../../../../godot/rendering/distanceFade';
@@ -63,15 +63,15 @@ export function useLightDistanceFade(
   const scene = useThree((state) => state.scene);
   const fade = useMemo(() => lightDistanceFade(properties), [properties]);
 
-  useEffect(() => {
+  // Layout: a frame before a passive cleanup would fade the light with its shadow detached.
+  useLayoutEffect(() => {
     const light = lightRef.current;
-    if (!light || !fade) return undefined;
+    if (!light) return undefined;
+    // Not in the cleanup: an unmount has detached the shadow by then, and an edit has set newer values.
+    light.intensity = intensity;
+    light.shadow.intensity = shadowOpacity;
+    if (!fade) return undefined;
     const unfaded = { intensity, shadowOpacity };
-    const stop = observeSceneCamera(scene, (camera) => fadeLight(light, fade, unfaded, camera));
-    return () => {
-      stop();
-      light.intensity = intensity;
-      light.shadow.intensity = shadowOpacity;
-    };
+    return observeSceneCamera(scene, (camera) => fadeLight(light, fade, unfaded, camera));
   }, [scene, lightRef, fade, intensity, shadowOpacity]);
 }

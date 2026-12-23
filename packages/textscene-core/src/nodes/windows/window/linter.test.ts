@@ -64,26 +64,15 @@ describe('Window semantic rules', () => {
   });
 });
 
-/**
- * Phase 2 runs after a phase-1 error (`linter/Linter.ts:32`), so this rule sees a
- * component no int32 holds. `Vector2` holds doubles: `4294967295` narrows to the UB
- * sentinel, not the -1 that `Vector2i` wraps the same digits to. Measured on 4.6.3.
- */
-describe('Window sizes with a converted component no int32 holds', () => {
-  it('says nothing rather than naming a max_size the file does not state', () => {
-    expectNoDiagnostic(
-      windowScene({ min_size: 'Vector2i(400, 300)', max_size: 'Vector2(4294967295, 600)' }),
-      { ruleName: 'window-max-size-below-min-size' }
-    );
-  });
-
-  it('still reports on the canonical spelling of the same digits', () => {
-    expectDiagnostic(windowScene({ min_size: 'Vector2i(400, 300)', max_size: 'Vector2i(4294967295, 600)' }), {
-      ruleName: 'window-max-size-below-min-size',
-      severity: 'info',
-      contains: ['Vector2i(-1, 600)'],
-    });
-  });
+describe('Window sizes with a component no int32 holds', () => {
+  it.each(['Vector2(4294967295, 600)', 'Vector2i(4294967295, 600)'])(
+    'says nothing about max_size = %s, which phase 1 reports',
+    (literal) => {
+      const content = windowScene({ min_size: 'Vector2i(400, 300)', max_size: literal });
+      expectNoDiagnostic(content, { ruleName: 'window-max-size-below-min-size' });
+      expectDiagnostic(content, { prop: 'max_size', severity: 'error' });
+    }
+  );
 });
 
 /**

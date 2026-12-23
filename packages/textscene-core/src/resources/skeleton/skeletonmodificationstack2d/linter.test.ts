@@ -4,8 +4,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { lintRule, node, scene, subResource } from '../../../linter/testing/testkit';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry';
-import './linterValidators';
+import './index.linter';
 
 /** Runs the validator `type` registers for `key`, or fails where none resolves. */
 function check(type: string, key: string, value: string) {
@@ -222,5 +223,40 @@ describe('SkeletonModification2DPhysicalBones properties', () => {
   it('errors on a joint key Godot drops: a leaf other than nodepath, and a negative index', () => {
     expect(bones('joint_0_bone', 'NodePath("A")')).toBeAtTier('error');
     expect(bones('joint_-1_nodepath', 'NodePath("A")')).toBeAtTier('error');
+  });
+});
+
+describe.each([
+  { type: 'SkeletonModification2DCCDIK', lengthKey: 'ccdik_data_chain_length' },
+  { type: 'SkeletonModification2DFABRIK', lengthKey: 'fabrik_data_chain_length' },
+  { type: 'SkeletonModification2DJiggle', lengthKey: 'jiggle_data_chain_length' },
+])('a $type joint outside its chain', ({ type, lengthKey }) => {
+  const reported = (properties: Record<string, string>) =>
+    lintRule(
+      scene(subResource(type, properties, 'Mod_1'), node('Node2D')),
+      `${type.toLowerCase()}-joint-index-out-of-range`
+    );
+
+  it('errors on an index at the length, naming the index and the length', () => {
+    const [diagnostic, ...rest] = reported({ [lengthKey]: '2', 'joint_data/2/bone_index': '0' });
+    expect(rest).toEqual([]);
+    expect(diagnostic).toBeAtTier('error');
+    expect(diagnostic?.message).toContain(
+      `${type} joint index(es) 2 fall outside the length 2 that ${lengthKey} sets.`
+    );
+  });
+
+  it('takes an index below the length', () => {
+    expect(reported({ [lengthKey]: '2', 'joint_data/1/bone_index': '0' })).toEqual([]);
+  });
+
+  it('errors on every index when the length is absent, which is 0', () => {
+    expect(reported({ 'joint_data/0/bone_index': '0' })).toHaveLength(1);
+  });
+
+  it('errors on a joint above the length, which meets the empty chain', () => {
+    const [diagnostic, ...rest] = reported({ 'joint_data/0/bone_index': '0', [lengthKey]: '1' });
+    expect(rest).toEqual([]);
+    expect(diagnostic?.message).toContain(`joint index(es) 0 stand above ${lengthKey}`);
   });
 });

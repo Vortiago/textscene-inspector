@@ -23,6 +23,8 @@ export interface PlayerRegistration {
   loops?: Record<string, boolean>;
   /** The node's `speed_scale`, whose sign with the call's speed says which end a clip runs to. */
   speedScale?: number;
+  /** Why the driver has no clip to play, as a sentence without its full stop. */
+  stopReason?: string;
 }
 
 export interface ReportOptions {
@@ -43,6 +45,8 @@ export interface AnimationTransport {
    * Animation tab, instanced players included.
    */
   hasPlayer: boolean;
+  /** Why the registered driver has no clip to play, where it knows. */
+  stopReason?: string;
   /** A running game drives the playhead independently of the skeleton's process clock. */
   isRuntime?: boolean;
   playState: PlayState;
@@ -162,28 +166,41 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
 
   const clips = useMemo(() => registration?.clips ?? [], [registration]);
   const hasPlayer = registration !== null;
+  const stopReason = registration?.stopReason;
   const autoplayClip =
     registration?.autoplay && clips.includes(registration.autoplay) ? registration.autoplay : null;
   const duration = (selectedClip ? registration?.durations[selectedClip] : undefined) ?? 0;
 
-  const registerPlayer = useCallback((reg: PlayerRegistration) => {
-    // A new player starts neutral, so no override from the last player applies.
-    // Registration and unregistration share one reset, so no edge leaks.
-    const resetPlayback = () => {
-      setPlayState('stopped');
-      setTime(0);
-      setPlaybackSpeedState(1);
-      setLoopOverride('auto');
-    };
-    setRegistration(reg);
-    setSelectedClip(defaultClip(reg));
-    resetPlayback();
-    return () => {
-      setRegistration(null);
-      setSelectedClip(null);
-      resetPlayback();
-    };
+  /** Each call that sets the playhead counts as a seek, so a driver leaves the time it last drew. */
+  const setPlayhead = useCallback((t: number) => {
+    setTime(t);
+    setSeeks(nextSeek());
   }, []);
+
+  const stop = useCallback(() => {
+    setPlayState('stopped');
+    setPlayhead(0);
+  }, [setPlayhead]);
+
+  const registerPlayer = useCallback(
+    (reg: PlayerRegistration) => {
+      // Registration and unregistration share one reset, so no override of the last player applies.
+      const resetPlayback = () => {
+        stop();
+        setPlaybackSpeedState(1);
+        setLoopOverride('auto');
+      };
+      setRegistration(reg);
+      setSelectedClip(defaultClip(reg));
+      resetPlayback();
+      return () => {
+        setRegistration(null);
+        setSelectedClip(null);
+        resetPlayback();
+      };
+    },
+    [stop]
+  );
 
   // A zero, negative or non-finite speed would freeze or reverse playback silently.
   const setPlaybackSpeed = useCallback((speed: number) => {
@@ -196,11 +213,6 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
 
   const pause = useCallback(() => setPlayState('paused'), []);
 
-  const stop = useCallback(() => {
-    setPlayState('stopped');
-    setTime(0);
-  }, []);
-
   const clampTime = useCallback(
     (t: number) => {
       const max = (selectedClip ? registration?.durations[selectedClip] : undefined) ?? 0;
@@ -209,19 +221,15 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
     [registration, selectedClip]
   );
 
-  const seek = useCallback(
-    (t: number) => {
-      setTime(clampTime(t));
-      setSeeks(nextSeek());
-    },
-    [clampTime]
-  );
+  const seek = useCallback((t: number) => setPlayhead(clampTime(t)), [clampTime, setPlayhead]);
 
-  const selectClip = useCallback((name: string) => {
-    setSelectedClip(name);
-    setTime(0);
-    setSeeks(nextSeek());
-  }, []);
+  const selectClip = useCallback(
+    (name: string) => {
+      setSelectedClip(name);
+      setPlayhead(0);
+    },
+    [setPlayhead]
+  );
 
   // Called every frame while playing. The throttle keeps the other consumers,
   // the mixer-owning component above all, from re-rendering 60 times a second.
@@ -244,6 +252,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       selectedClip,
       autoplayClip,
       hasPlayer,
+      stopReason,
       playState,
       time,
       seeks,
@@ -266,6 +275,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       selectedClip,
       autoplayClip,
       hasPlayer,
+      stopReason,
       playState,
       time,
       duration,

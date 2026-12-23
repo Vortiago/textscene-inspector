@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
 import { readJobGpu } from '../perf/jobRecording.mjs';
-import { settleCanvas } from '../visual/previewServer.mjs';
+import { settledFrame } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 
 // A phone's ratio is 3 or more. The preview clamps it to 2, so 2 tells a dropped ratio from a kept one.
@@ -34,7 +34,7 @@ async function capturedSize(browser, baseUrl, fixture, params) {
     },
   });
   try {
-    await settleCanvas(page, canvas);
+    await settledFrame(page, canvas);
     const download = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Screenshot' }).click();
     const { width, height } = PNG.sync.read(readFileSync(await (await download).path()));

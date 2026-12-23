@@ -8,7 +8,13 @@ import { testBitmapFont, testBitmapMetrics } from './bitmapFontMetrics.testkit';
 import { buildBitmapQuads, type BitmapPaintOptions } from './bitmapTextPainter';
 import { shapeText } from './textLayout';
 
-function quadsFor(text: string, fontSizePx: number, scaleMode?: number, paint?: BitmapPaintOptions) {
+function quadsFor(
+  text: string,
+  fontSizePx: number,
+  scaleMode?: number,
+  paint?: BitmapPaintOptions,
+  tabStopsPx?: number[]
+) {
   const fontMetrics = testBitmapMetrics(scaleMode);
   const layout = shapeText(text, {
     fontSizePx,
@@ -16,6 +22,7 @@ function quadsFor(text: string, fontSizePx: number, scaleMode?: number, paint?: 
     autowrapMode: AutowrapMode.AUTOWRAP_OFF,
     lineSpacingPx: 3,
     fontMetrics,
+    tabStopsPx,
   });
   return buildBitmapQuads(layout, fontMetrics, fontSizePx, fontMetrics.bitmap.sheet, paint);
 }
@@ -84,6 +91,12 @@ describe('buildBitmapQuads', () => {
 
   it('draws no quad for a space, whose rectangle is empty', () => {
     expect(quadsFor(' ', 16).indices.length).toBe(0);
+  });
+
+  it('draws no quad for a glyph past an infinite tab stop', () => {
+    const { positions } = quadsFor('H\ti', 16, undefined, undefined, [Infinity]);
+
+    expect(positions).toEqual(quadsFor('H', 16).positions);
   });
 
   it('does not scale the rectangle under the disabled mode', () => {

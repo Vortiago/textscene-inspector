@@ -1,7 +1,3 @@
-/**
- * One layout serves a Button's solve and its paint (`buttonLayoutOf`): a label is shaped once when it
- * does not wrap, and twice when it wraps, the unwrapped first pass and the wrap at the tentative width.
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
@@ -21,10 +17,10 @@ vi.mock('../../../../r3f/controls/native/text/BundledCanvasRun', async () => ({
 
 vi.mock('../../../../r3f/controls/native/buttonBase', async (importOriginal) => {
   const original = await importOriginal<typeof buttonBase>();
-  return { ...original, shapeWrappedButtonLabel: vi.fn(original.shapeWrappedButtonLabel) };
+  return { ...original, shapeButtonLabel: vi.fn(original.shapeButtonLabel) };
 });
 
-afterEach(() => vi.mocked(buttonBase.shapeWrappedButtonLabel).mockClear());
+afterEach(() => vi.mocked(buttonBase.shapeButtonLabel).mockClear());
 
 function button(properties: Record<string, unknown>): SolveNode {
   const props = controlProps({
@@ -39,7 +35,7 @@ function button(properties: Record<string, unknown>): SolveNode {
 
 async function shapingsOf(root: SolveNode): Promise<number> {
   await walked(root);
-  return vi.mocked(buttonBase.shapeWrappedButtonLabel).mock.calls.length;
+  return vi.mocked(buttonBase.shapeButtonLabel).mock.calls.length;
 }
 
 describe('the shapings of one Button label across a solve and a paint', () => {
@@ -47,12 +43,12 @@ describe('the shapings of one Button label across a solve and a paint', () => {
     expect(await shapingsOf(button({}))).toBe(1);
   });
 
-  it('shapes a wrapping label twice: unwrapped, then at the width the layout leaves', async () => {
-    expect(await shapingsOf(button({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }))).toBe(2);
+  it('shapes a wrapping label once: each width wraps the one shape', async () => {
+    expect(await shapingsOf(button({ autowrapMode: AutowrapMode.AUTOWRAP_WORD }))).toBe(1);
   });
 
-  it('shapes a wrapping label twice when its height grows to the wrapped minimum', async () => {
+  it('shapes a wrapping label once when its height grows to the wrapped minimum', async () => {
     const grows = button({ autowrapMode: AutowrapMode.AUTOWRAP_WORD, offsetRight: 60, offsetBottom: 0 });
-    expect(await shapingsOf(grows)).toBe(2);
+    expect(await shapingsOf(grows)).toBe(1);
   });
 });

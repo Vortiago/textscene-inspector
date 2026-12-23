@@ -1,8 +1,3 @@
-/**
- * ScrollContainer parser: Control layout, the per-axis scroll modes (`horizontal_scroll_mode`/
- * `vertical_scroll_mode`), the authored scroll offsets, `draw_focus_border` and `scroll_hint_mode`.
- */
-
 import type { ParsedHeading } from '../../../../parser/utils';
 import { parseOptionalBool, parseOptionalInt } from '../../../../parser/valueParsers';
 import { parseControl } from '../control/parser';
@@ -19,5 +14,6 @@ export function parseScrollContainer(
   result.scrollVertical = parseOptionalInt(properties.scroll_vertical);
   result.drawFocusBorder = parseOptionalBool(properties.draw_focus_border);
   result.scrollHintMode = parseOptionalInt(properties.scroll_hint_mode);
+  result.tileScrollHint = parseOptionalBool(properties.tile_scroll_hint);
   return result;
 }

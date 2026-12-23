@@ -11,7 +11,7 @@
 
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
-import type { ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';
+import { isStyleBoxFlat, type ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';
 
 /** The Panel's offsets from the window's edges: the right and bottom ones are zero or less. */
 export interface PanelInsets {
@@ -23,9 +23,9 @@ export interface PanelInsets {
 
 const NO_INSETS: PanelInsets = { left: 0, top: 0, right: 0, bottom: 0 };
 
-/** The insets for an embedded, visible popup. Only a `StyleBoxFlat` casts a shadow there, so a line or texture box insets nothing. */
+/** The insets for an embedded, visible popup. Only a `StyleBoxFlat` casts a shadow there. */
 export function shadowInsets(style: ResolvedStyleBox, rtl: boolean): PanelInsets {
-  if ('styleBoxKind' in style || style.shadowSize === 0) return NO_INSETS;
+  if (!isStyleBoxFlat(style) || style.shadowSize === 0) return NO_INSETS;
   const size = style.shadowSize;
   const offset = style.shadowOffset;
   const horizontal = rtl ? offset.x : -offset.x;

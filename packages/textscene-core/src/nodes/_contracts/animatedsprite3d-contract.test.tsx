@@ -76,7 +76,7 @@ function frameWithTexture(texture: string): string {
 }
 
 describe('AnimatedSprite3D scene contract', () => {
-  it('draws the first, second and clamped frames from two shared texture sources', async () => {
+  it('draws two frames of one animation and one of another from two shared texture sources', async () => {
     const source = readFixture(FRAMES_FIXTURE);
     const scene = new TscnParser().parse(source);
     const fake = createFakeResourceLoader();
@@ -93,7 +93,7 @@ describe('AnimatedSprite3D scene contract', () => {
     await renderScene(renderer, manualCameraAt({ x: 0, y: 1, z: 5 }));
 
     const meshes = drawnMeshes(renderer.scene);
-    expect(meshes.map((mesh) => mesh.name)).toEqual(['First', 'Second', 'Clamped']);
+    expect(meshes.map((mesh) => mesh.name)).toEqual(['First', 'Second', 'Idle']);
     expect(meshes.map((mesh) => Math.round(quadWidth(mesh.geometry) * 100))).toEqual([108, 107, 107]);
     await renderer.unmount();
   });

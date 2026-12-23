@@ -2,7 +2,7 @@
  * Pure helpers behind multi-file / drag-and-drop upload.
  */
 import { describe, expect, it } from 'vitest';
-import { pickRootMostTscn, matchResourceFiles, extResourcePaths } from './multiFileUpload';
+import { extResourcePaths, fileNamedAs, matchResourceFiles, pickRootMostTscn } from './multiFileUpload';
 
 const SCENE_WITH_RESOURCES = `[gd_scene load_steps=2 format=3]
 
@@ -30,6 +30,26 @@ const CHILD_SCENE = `[gd_scene load_steps=1 format=3]
 function makeFile(name: string, content = 'x', type = 'application/octet-stream'): File {
   return new File([content], name, { type });
 }
+
+describe('fileNamedAs', () => {
+  const files = [makeFile('a.cfg'), makeFile('Game.TXT'), makeFile('game.txt')];
+
+  it('is the first file with the basename of the path, in any case', () => {
+    expect(fileNamedAs('res://settings/game.txt', files)).toBe(files[1]);
+  });
+
+  it('is undefined where no file has the name', () => {
+    expect(fileNamedAs('res://a.cfg/b', files)).toBeUndefined();
+  });
+
+  it('takes a path with no folder', () => {
+    expect(fileNamedAs('A.CFG', files)).toBe(files[0]);
+  });
+
+  it('is undefined for a batch without files', () => {
+    expect(fileNamedAs('res://a.cfg', [])).toBeUndefined();
+  });
+});
 
 describe('pickRootMostTscn', () => {
   it('returns the tscn not referenced by any other tscn in the batch', () => {
@@ -164,6 +184,11 @@ describe('matchResourceFiles, for the files a scene reads by convention', () => 
     expect(matchResourceFiles(extResourcePaths(SCENE_WITH_RESOURCES), [file], new Set()).matches).toEqual([
       { path: 'res://project.godot', file },
     ]);
+  });
+
+  it('matches override.cfg to the path a game loads it from, in any case', () => {
+    const file = makeFile('Override.cfg');
+    expect(matchResourceFiles([], [file], new Set()).matches).toEqual([{ path: 'res://override.cfg', file }]);
   });
 
   it('leaves a sidecar for an asset nothing references unmatched', () => {

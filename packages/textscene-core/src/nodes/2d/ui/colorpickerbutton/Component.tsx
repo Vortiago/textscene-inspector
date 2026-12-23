@@ -9,7 +9,9 @@ import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
-import { useIconTexture } from '../../../../r3f/controls/native/useIconTexture';
+import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
+import { themeItemsOfType } from '../../../../r3f/controls/native/themeItems';
+import { useNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
 import { pickButtonStyleBox } from '../../../../r3f/controls/native/buttonBase';
 import { contentRect } from '../../../../r3f/controls/native/styleBoxFlat';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
@@ -17,7 +19,7 @@ import { parseColor } from '../../../../utils/colorParser';
 import { Button } from '../button/Component';
 import { AlphaCheckerboardQuad } from '../shared/AlphaCheckerboardQuad';
 import { COLOR_PICKER_OVERBRIGHT_ICON } from '../../../../r3f/controls/native/themeIcons';
-import { isColorOverbright, overbrightIconSize } from '../shared/colorOverbright';
+import { isColorOverbright, overbrightIndicatorSize } from '../shared/colorOverbright';
 import type { ColorPickerButtonProperties } from './types';
 
 export function ColorPickerButton(props: NativeControlComponentProps) {
@@ -33,12 +35,13 @@ export function ColorPickerButton(props: NativeControlComponentProps) {
   const normalStyle = pickButtonStyleBox(solveNode.styleBoxes, 'normal');
   const swatch = contentRect({ x: 0, y: 0, w: rect.w, h: rect.h }, normalStyle);
 
-  // `BIND_THEME_ITEM_EXT` looks `overbright_indicator` up under "ColorPicker" (`color_picker.cpp:2546`),
-  // so even a local override on this node is skipped. `SolveNode.icons` walks the node's own
-  // type chain, so the vendored icon stands in.
-  const overbrightTexture = useIconTexture(COLOR_PICKER_OVERBRIGHT_ICON);
-  const overbright = isColorOverbright(fill);
-  const overbrightPx = overbrightIconSize(theme.scale);
+  const isOverbright = isColorOverbright(fill);
+  // `color_picker.cpp:2546`
+  const overbrightTexture = useNodeIcon(
+    isOverbright ? themeItemsOfType(solveNode, 'ColorPicker').icons.overbright_indicator : undefined,
+    isOverbright ? COLOR_PICKER_OVERBRIGHT_ICON : null
+  );
+  const overbrightSize = overbrightIndicatorSize(solveNode.textureSlots, theme.scale);
 
   // The checkerboard has no alpha gate (`color_picker.cpp:2428`), unlike the `preset_color.a < 1`
   // check of `ColorPresetButton`: an opaque swatch covers it.
@@ -64,18 +67,18 @@ export function ColorPickerButton(props: NativeControlComponentProps) {
           />
         </CanvasItemGroup>
       )}
-      {overbright && (
-        <CanvasItemGroup position={[normalStyle.contentMargin.left, -normalStyle.contentMargin.top, 0]}>
-          <ControlQuad
-            width={overbrightPx}
-            height={overbrightPx}
-            color={tint.color}
-            opacity={tint.opacity}
-            map={overbrightTexture}
-            renderOrder={renderOrder}
-          />
-        </CanvasItemGroup>
-      )}
+      <PositionedIcon
+        rect={{
+          x: normalStyle.contentMargin.left,
+          y: normalStyle.contentMargin.top,
+          w: overbrightSize.x,
+          h: overbrightSize.y,
+        }}
+        texture={overbrightTexture}
+        color={tint.color}
+        opacity={tint.opacity}
+        renderOrder={renderOrder}
+      />
     </>
   );
 }

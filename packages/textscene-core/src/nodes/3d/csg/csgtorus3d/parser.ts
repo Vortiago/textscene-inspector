@@ -4,7 +4,7 @@ import { CSG_TORUS_3D_DEFAULTS } from '../../../../godot/scene/csgTorus3d.js';
 import type { ParsedHeading } from '../../../../parser/utils';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
-import { boolOr, floatOr, intOr } from '../../../../parser/valueParsers';
+import { boolOr, floatOr, settableIntOr } from '../../../../parser/valueParsers';
 import type { CSGTorus3DProperties } from './types';
 
 export function parseCSGTorus3D(
@@ -25,8 +25,14 @@ export function parseCSGTorus3D(
       CSG_TORUS_3D_DEFAULTS.outerRadius,
       'CSGTorus3D outer_radius'
     ),
-    sides: intOr(properties.sides, CSG_TORUS_3D_DEFAULTS.sides, 'CSGTorus3D sides'),
-    ringSides: intOr(properties.ring_sides, CSG_TORUS_3D_DEFAULTS.ringSides, 'CSGTorus3D ring_sides'),
+    // csg_shape.cpp:2101, :2112
+    sides: settableIntOr(properties.sides, CSG_TORUS_3D_DEFAULTS.sides, { min: 3 }, 'CSGTorus3D sides'),
+    ringSides: settableIntOr(
+      properties.ring_sides,
+      CSG_TORUS_3D_DEFAULTS.ringSides,
+      { min: 3 },
+      'CSGTorus3D ring_sides'
+    ),
     smoothFaces: boolOr(
       properties.smooth_faces,
       CSG_TORUS_3D_DEFAULTS.smoothFaces,

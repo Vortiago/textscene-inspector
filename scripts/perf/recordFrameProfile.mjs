@@ -7,6 +7,7 @@ import {
   PERFORMANCE_TESTIDS,
   viewStillOpening,
 } from '../visual/previewServer.mjs';
+import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 // Keep the deadline outside the page in case its renderer stops.
@@ -28,7 +29,7 @@ export async function recordFrameProfile(
   baseUrl,
   { fixture, frames, inGame, playShaders, renderThread }
 ) {
-  const params = renderThread ? { renderThread } : {};
+  const params = renderThreadParams(renderThread);
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, { fixture, params });
   try {
     if (inGame) await page.getByRole('button', { name: IN_GAME_BUTTON }).click();

@@ -5,16 +5,25 @@ import type { ControlCanvasItemFields, ControlProperties } from './types';
 import { parseThemeOwnerFields } from './themeOwnerParser';
 import { parseColorOrUndefined } from '../../../../utils/colorParser';
 import {
+  enumOr,
   intOr,
   parseOptionalFloat,
+  parseOptionalInt,
   parseOptionalVector2,
   parseHeadingIndex,
 } from '../../../../parser/valueParsers';
-import { CanvasItemTextureFilter, CanvasItemTextureRepeat } from '../../../../godot/scene/canvasItem.js';
-import { parseClipChildrenMode } from '../../../canvasitem/shared/clipChildrenMode';
+import {
+  parseClipChildrenMode,
+  parseTextureFilter,
+  parseTextureRepeat,
+  parseZIndex,
+} from '../../../canvasitem/shared/canvasItemSetters';
 import { DEFAULT_VISIBILITY_LAYER } from '../../../../godot/rendering/canvasCull';
-import { LayoutDirection } from '../../../../godot/scene/control.js';
+import { enumMember } from '../../../../godot/classdb/enumNames.js';
+import { GrowDirection, LayoutDirection } from '../../../../godot/scene/control.js';
 import { boolSlotValue } from '../../../../godot/variant/variantBool.js';
+
+const LAYOUT_DIRECTIONS = Object.values(LayoutDirection);
 
 /**
  * The CanvasItem fields, never undefined, as in `node2d/parser.ts`: an unset Control holds the Godot
@@ -26,7 +35,7 @@ export function parseControlCanvasItem(
 ): ControlCanvasItemFields {
   const label = name || 'Control';
   return {
-    zIndex: intOr(properties.z_index, 0),
+    zIndex: parseZIndex(properties.z_index, `${label}.z_index`),
     zAsRelative: boolSlotValue(properties.z_as_relative) !== false,
     showBehindParent: boolSlotValue(properties.show_behind_parent) === true,
     topLevel: boolSlotValue(properties.top_level) === true,
@@ -40,17 +49,16 @@ export function parseControlCanvasItem(
     ),
     clipChildren: parseClipChildrenMode(properties.clip_children, `${label}.clip_children`),
     useParentMaterial: boolSlotValue(properties.use_parent_material) === true,
-    textureFilter: intOr(
-      properties.texture_filter,
-      CanvasItemTextureFilter.PARENT_NODE,
-      `${label}.texture_filter`
-    ),
-    textureRepeat: intOr(
-      properties.texture_repeat,
-      CanvasItemTextureRepeat.PARENT_NODE,
-      `${label}.texture_repeat`
-    ),
+    textureFilter: parseTextureFilter(properties.texture_filter, `${label}.texture_filter`),
+    textureRepeat: parseTextureRepeat(properties.texture_repeat, `${label}.texture_repeat`),
   };
+}
+
+/** `undefined` lets the anchors preset answer, as after a value the setter refuses. */
+function parseGrowDirection(value: string | undefined): number | undefined {
+  const direction = parseOptionalInt(value);
+  // `control.cpp:861`
+  return direction === undefined ? undefined : (enumMember(GrowDirection, direction) ?? undefined);
 }
 
 export function parseControl(heading: ParsedHeading, properties: Record<string, string>): ControlProperties {
@@ -73,14 +81,15 @@ export function parseControl(heading: ParsedHeading, properties: Record<string, 
   result.offsetTop = parseOptionalFloat(properties.offset_top);
   result.offsetRight = parseOptionalFloat(properties.offset_right);
   result.offsetBottom = parseOptionalFloat(properties.offset_bottom);
-  result.growHorizontal = parseOptionalFloat(properties.grow_horizontal);
+  result.growHorizontal = parseGrowDirection(properties.grow_horizontal);
   // Never left undefined: an unset Control holds INHERITED in Godot too.
-  result.layoutDirection = intOr(
+  result.layoutDirection = enumOr(
     properties.layout_direction,
     LayoutDirection.INHERITED,
+    LAYOUT_DIRECTIONS,
     `${result.name || 'Control'}.layout_direction`
   );
-  result.growVertical = parseOptionalFloat(properties.grow_vertical);
+  result.growVertical = parseGrowDirection(properties.grow_vertical);
   result.localizeNumeralSystem = boolSlotValue(properties.localize_numeral_system);
   result.sizeFlagsHorizontal = parseOptionalFloat(properties.size_flags_horizontal);
   result.sizeFlagsVertical = parseOptionalFloat(properties.size_flags_vertical);

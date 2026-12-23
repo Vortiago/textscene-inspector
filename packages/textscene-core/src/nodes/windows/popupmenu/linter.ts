@@ -7,7 +7,7 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
-import { pastCountDiagnostic } from '../../../linter/reportedIndices.js';
+import { droppedByHelper, droppedWriteReport } from '../../../linter/droppedWrites.js';
 import { POPUP_MENU_ITEMS } from '../../../godot/classdb/propertyListFamilies.js';
 import { pastCountArm, armEmits, type RuleArms } from '../../../linter/ruleArms.js';
 
@@ -27,12 +27,7 @@ function checkPopupMenu({ node }: RuleContext): Diagnostic[] {
   // has one caller, tab_container.cpp:1294. `PopupMenu::_set` (popup_menu.cpp:3091-3094)
   // goes through `property_set_value` (property_list_helper.cpp:166-175), which drops
   // the write with no log: the dropped write ADR-0032 grounds a diagnostic on.
-  return pastCountDiagnostic(
-    node,
-    POPUP_MENU_ITEMS,
-    arms.itemIndexOutOfRange,
-    (indices, count) => `PopupMenu item index(es) ${indices} fall outside item_count (${count}).`
-  );
+  return droppedWriteReport(node, droppedByHelper(POPUP_MENU_ITEMS, 'item'), arms.itemIndexOutOfRange);
 }
 
 const popupMenuValidationRule: LintRule = {

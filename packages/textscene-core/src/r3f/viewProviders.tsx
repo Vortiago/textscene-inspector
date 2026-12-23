@@ -45,7 +45,7 @@ export function viewProviders({
     (children) => <ViewportRectProvider>{children}</ViewportRectProvider>,
     (children) => <AnimatedValueProvider>{children}</AnimatedValueProvider>,
     (children) => <AnimatedBonePosesProvider>{children}</AnimatedBonePosesProvider>,
-    // Outermost Control-facing provider: `<Canvas2DStage>` and `<ControlRasterHosts>` read its theme scale.
+    // The editor's settings: a running game puts its override files over them (`GameSettingsProvider`).
     (children) => <ProjectSettingsProvider>{children}</ProjectSettingsProvider>
   );
 }

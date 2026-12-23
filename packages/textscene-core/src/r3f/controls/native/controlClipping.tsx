@@ -19,6 +19,7 @@ import {
   worldClipRect,
 } from './controlClipGeometry';
 import type { Rect2 } from '../../../godot/math/rect2';
+import { sameData } from '../../../utils/sameData';
 
 /**
  * What a clipping Control publishes to its subtree. `rect` is the rounded clip in
@@ -62,13 +63,6 @@ function clipSignature(clip: ControlClip, out: Float64Array): void {
   out[CLIP_FLOATS - 1] = clip.rect === null ? 0 : 1;
 }
 
-function sameFloats(a: Float64Array, b: Float64Array): boolean {
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-}
-
 /**
  * `localRect` on the canvas, quantized like Godot's scissor and merged onto the
  * inherited clip. Attach `anchorRef` to the group whose frame `localRect` is in,
@@ -106,7 +100,8 @@ export function useWorldClipPlanes(localRect: Rect2): {
     }
     const floats = new Float64Array(CLIP_FLOATS);
     clipSignature(next, floats);
-    if (previousFloats.current && sameFloats(previousFloats.current, floats)) return;
+    // An infinite rect gives a NaN plane, which `!==` never finds unchanged.
+    if (sameData(previousFloats.current, floats)) return;
     previousFloats.current = floats;
     setOwn(next);
   });

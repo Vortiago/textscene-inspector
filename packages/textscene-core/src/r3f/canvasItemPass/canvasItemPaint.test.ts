@@ -103,6 +103,19 @@ layer_2/name = "c"
     expect(paintAt(paint, 'Map/Child').own).toBe(map.front.base + map.front.size);
   });
 
+  it('draws the layers of a TileMap that clips its children before its authored children', () => {
+    const paint = paintOver(
+      parsed(`[node name="Map" type="TileMap"]
+clip_children = 2
+layer_0/name = "a"
+layer_1/name = "b"
+
+[node name="Child" type="Node2D" parent="."]
+`)
+    );
+    expect(inPaintOrder(paint)).toEqual(['Map/@TileMapLayer@0', 'Map/@TileMapLayer@1', 'Map/Child', 'Map']);
+  });
+
   it('keeps every layer of a TileMap inside its front room when its run is too small for them', () => {
     // Three y-sorted layers each want a reserve for their rows, far more than a 64-value run holds.
     const scene = parsed(`[node name="Map" type="TileMap"]

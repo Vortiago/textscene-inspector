@@ -14,6 +14,7 @@ import { refuseOverlap, unavailableKeysOf } from './removalKeys.js';
 import { derivedValidator } from './descriptorValidator.js';
 import { handRowRevision } from '../godot/classdb/propertyDescriptor.js';
 import { classProperties } from '../godot/classdb/classProperty.js';
+import { propertyFloatWidth } from '../godot/classdb/propertyFloatWidth.js';
 
 export type { PropertyValidator } from './propertyValidator.js';
 
@@ -34,6 +35,12 @@ function refuseRedeclaration(nodeType: string, keys: readonly string[], own: Val
     }
     declared.add(key);
   }
+}
+
+/** Rebuilt for a `double` setter alone, since a validator starts at float32. */
+function atSlotWidth(validator: PropertyValidator, nodeType: string, key: string): PropertyValidator {
+  if (!validator.atWidth || propertyFloatWidth(nodeType, key) === 'float32') return validator;
+  return validator.atWidth('float64');
 }
 
 /**
@@ -90,7 +97,9 @@ export class ValidatorRegistry {
     const own = this.validators.get(nodeType) ?? {};
     refuseRedeclaration(nodeType, keys, own);
     this.validators.set(nodeType, own);
-    for (const group of groups) Object.assign(own, group);
+    for (const [key, validator] of groups.flatMap((group) => Object.entries(group))) {
+      own[key] = atSlotWidth(validator, nodeType, key);
+    }
     this.wildcards.set(nodeType, buildWildcardIndex(own));
   }
 
@@ -168,7 +177,8 @@ export class ValidatorRegistry {
     let byKey = this.derived.get(nodeType);
     if (!byKey) this.derived.set(nodeType, (byKey = new Map()));
     if (byKey.has(propertyKey)) return byKey.get(propertyKey)!;
-    const validator = this.derive(nodeType, propertyKey);
+    const derived = this.derive(nodeType, propertyKey);
+    const validator = derived && atSlotWidth(derived, nodeType, propertyKey);
     byKey.set(propertyKey, validator);
     return validator;
   }

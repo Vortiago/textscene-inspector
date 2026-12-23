@@ -7,13 +7,13 @@ ADR-0066 replaces its gate, its GLES3 tap kernel and its half-float linear textu
 - Status: Accepted
 - Related: ADR-0008 (invisible render intent), ADR-0025 (ported Godot code carries
   Godot's MIT notice), `r3f/lighting2d/shadowMap/shadowPolarMap.ts`, `r3f/lighting2d/lightQuad.ts`,
-  `r3f/lighting2d/shadowVolumes.ts`, `nodes/2d/pointlight2d/`.
+  `nodes/2d/pointlight2d/`.
 
 ## Context
 
 The stencil path renders a shadowed light as `SHADOW_FILTER_NONE`: CPU-extruded shadow
 volumes stamped into a stencil buffer, and the light's cookie quad draws only where they
-do not (`shadowVolumes.ts`, `ShadowVolumeMask.tsx`).
+do not.
 
 That is exact for NONE and wrong for each other filter, and real scenes author the other
 filters. Each light in the vendored isometric dungeon sets `shadow_filter = PCF5` at
@@ -86,7 +86,7 @@ vertical probe crosses perpendicular.
   document a newcomer reads first.
 - A filtered light therefore draws no stencil mask and carries no stencil props. Each
   quad computes its own fraction over the light's whole rect. The `Equal`/`NotEqual`
-  pairing that `ShadowVolumeMask.tsx` documents applies to the unfiltered branch only.
+  pairing of the stencil applies to the unfiltered branch only.
 
 **Why the gate and not one unified mechanism.** Godot's NONE is itself a map lookup with
 a single tap, so one mechanism is the cleaner long-term shape. The previewer does not
