@@ -137,7 +137,7 @@ function BoneGizmo({ properties }: { properties: PhysicalBone3DProperties }) {
   return positions && paths?.length ? <JointGizmoLines part="joint" positions={positions} /> : null;
 }
 
-/** The bone stands at its seat while it does not simulate, and at its stored transform with no seat. */
+/** The body follows its seat while an active simulator binds it, else stands at its patched transform. */
 export function PhysicalBone3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as PhysicalBone3DProperties;
   const seat = useLiveScenePass(seatPhysicalBones, useNodePath());

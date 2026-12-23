@@ -1,7 +1,7 @@
 ; The variables: where each PhysicalBone3D seats, and the seat a RemoteTransform3D under Hip pushes to
-; Marker. Both bodies store a transform off their bones, and Godot seats each at its posed bone times
-; its body_offset (physical_bone_3d.cpp:96-106), with its box and the Leg's cone joint
-; (physicalBoneSeats.test.ts, componentSeat.test.tsx, physicalBonePatches.test.ts).
+; Marker. Both bodies store a transform off their bones, and Godot seats each at the skeleton global
+; times its posed bone times its body_offset (physical_bone_3d.cpp:96-106), with its box and the Leg's
+; cone joint (physicalBoneSeats.test.ts, componentSeat.test.tsx, physicalBonePatches.test.ts).
 ; No other golden: in unit-physical-bone-3d-joint.tscn each stored transform is already the seat.
 ; The previewer draws no collision fill, so debug_fill is off to compare the wireframes alone.
 
