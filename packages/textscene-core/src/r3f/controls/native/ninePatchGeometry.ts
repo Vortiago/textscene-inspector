@@ -164,7 +164,7 @@ function pushQuad(
   buf.indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
 }
 
-/** `Rect2()` as the source names the whole texture (renderer_canvas_render_rd.cpp:2564-2574). */
+/** `renderer_canvas_render_rd.cpp:2564-2574` */
 function withWholeTextureForNoSource(input: NinePatchInput): NinePatchInput {
   const { regionOffset, regionSize, textureSize } = input;
   const hasSource = regionOffset.x !== 0 || regionOffset.y !== 0 || regionSize.x !== 0 || regionSize.y !== 0;
@@ -225,7 +225,7 @@ export function ninePatchGeometry(patch: NinePatchInput): NinePatchGeometryBuffe
   return mirrored(buffers, input);
 }
 
-/** A negative source size mirrors the vertices, and the margins count from that edge (canvas.glsl:199). */
+/** `canvas.glsl:199` */
 function mirrored(
   buffers: NinePatchGeometryBuffers,
   { rectSize, regionSize }: NinePatchInput

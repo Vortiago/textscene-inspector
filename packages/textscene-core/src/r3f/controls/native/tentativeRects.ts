@@ -42,7 +42,7 @@ export function tentativeRects(solved: SolvedControls): TentativeRects {
     holdIn: (later) =>
       [...readByPath].every(([path, read]) => {
         const rect = later.get(path)?.rect;
-        // A size within this tolerance resizes nothing in Godot (`control.cpp:1803`).
+        // `control.cpp:1803`
         return rect !== undefined && rectKeys(read).every((key) => isEqualApproxf(read[key]!, rect[key]));
       }),
   };

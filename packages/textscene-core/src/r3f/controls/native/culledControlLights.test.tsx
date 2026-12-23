@@ -90,10 +90,20 @@ texture = SubResource("cookie")
 it.each([
   // scroll_container.cpp:372-382
   ['ScrollContainer', SCROLL_CONTAINER, [60 + 90, 200 - 100 + 200]],
-  // graph_edit.cpp:446-448, with the scroll_offset that graph_edit.cpp:407 clamps to minus the size at load.
-  ['GraphEdit', GRAPH_EDIT, [400 - 300 + 400 + 90, 200 - 180 + 300 + 200]],
-  // item_list.cpp:1429-1435 scrolls the items it draws, not its children.
-  ['ItemList', ITEM_LIST, [60 + 10 + 90, 200 + 20 + 200]],
+  // graph_edit.cpp:407,446-448
+  [
+    'GraphEdit',
+    GRAPH_EDIT,
+    // The load clamps the scroll offset to minus the size.
+    [400 - 300 + 400 + 90, 200 - 180 + 300 + 200],
+  ],
+  // item_list.cpp:1429-1435
+  [
+    'ItemList',
+    ITEM_LIST,
+    // The scroll moves the items that the list draws, not its children.
+    [60 + 10 + 90, 200 + 20 + 200],
+  ],
 ])('lights below a culled %s from the place it has below a shown one', async (_, wrapper, place) => {
   expect(await lightPlace(wrapper, 0)).toEqual(place);
   expect(await lightPlace(wrapper, 1)).toEqual(place);

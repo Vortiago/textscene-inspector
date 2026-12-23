@@ -311,7 +311,7 @@ describe('ninePatchGeometry — region_rect windowing', () => {
   });
 });
 
-// canvas.glsl:199 mirrors the vertices, and :435-467 runs with the negative pixel size.
+// canvas.glsl:199,435-467
 describe('ninePatchGeometry — a negative source size', () => {
   const input: NinePatchInput = {
     ...BASE,
@@ -424,9 +424,10 @@ describe('ninePatchGeometry — degenerate and error inputs', () => {
     const middle = q[1]!;
     expect(middle.x0).toBe(10);
     expect(middle.x1).toBe(90);
-    // canvas.glsl:446-450: (10 + ratio * (15 - 10 - 10)) / 15.
-    expect(middle.u0).toBeCloseTo(10 / 15);
-    expect(middle.u1).toBeCloseTo(5 / 15);
+    // canvas.glsl:446-450
+    const uAt = (ratio: number) => (10 + ratio * (15 - 10 - 10)) / 15;
+    expect(middle.u0).toBeCloseTo(uAt(0));
+    expect(middle.u1).toBeCloseTo(uAt(1));
   });
 });
 

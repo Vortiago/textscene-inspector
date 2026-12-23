@@ -263,12 +263,13 @@ function minimumOf(layout: ItemListLayout, props: ItemListRuntimeProperties): Ve
   };
 }
 
-/** Packs at the rect of the last pass, as `item_list.cpp:1733` does at each draw. The first has no bound. */
+/** Packs at the rect of the last pass, as each draw does. The first pass has no bound. */
 const itemListMinimumSize: MinimumSizeFn = (n, ctx) => {
   const props = n.node.properties as ItemListRuntimeProperties;
   if (!props.autoWidth && !props.autoHeight) return { x: 0, y: 0 };
   const tentative = ctx.tentativeRect?.(n);
   const size = tentative ? { x: tentative.w, y: tentative.h } : UNBOUNDED;
+  // `ItemList::force_update_list_size` (`item_list.cpp:1733`)
   const layout = ctx.measureText
     ? itemListLayout(n, size, ctx.theme)
     : layoutAt(n, size, unmeasuredContent(n));

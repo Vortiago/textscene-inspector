@@ -36,8 +36,8 @@ export function ButtonLabel({ layout, box, overrunBehavior, isWrapped, ...runPro
       {drawnLines.map(({ lineLayout, offsetXPx, topPx }, i) => {
         const x = box.leftPx + offsetXPx;
         const y = box.topPx + topPx;
-        // An expanded icon of 0 x 0 divides 0 by 0, and no glyph shows at a NaN place (button.cpp:355).
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+        // An expanded icon of 0 x 0 gives a NaN place, and no glyph shows there.
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return null; // button.cpp:355
         return (
           <CanvasItemGroup key={i} position={[x, -y, 0]}>
             <OutlinedTextRun layout={lineLayout} {...runProps} />

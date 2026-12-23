@@ -74,7 +74,7 @@ function iconSize(size: Vector2, region: Rect2 | undefined): Vector2 {
     : size;
 }
 
-/** The region of the texture that a repeat over `size` samples (renderer_canvas_cull.cpp:1539). */
+/** `renderer_canvas_cull.cpp:1539` */
 export function tiledRegion({ x: w, y: h }: Vector2): Rect2 {
   return { x: 0, y: 0, w, h };
 }
@@ -91,8 +91,8 @@ export function useIconOverride(
       : null;
   const { texture, size, atlasCell, sheetCell, isUncut, uncutAtlas, canvas, missing, textureOwner } =
     useRectTexture(reference, { drawBase: true });
-  // An AtlasTexture drops the tile flag, atlas_texture.cpp:166-178, renderer_canvas_render_rd.cpp:2420-2443
   const framed = !!options && 'region' in options;
+  // `atlas_texture.cpp:166-178`, `renderer_canvas_render_rd.cpp:2420-2443`
   const tiled = atlasCell || framed || !options ? undefined : tiledRegion(options.tiledSize);
   const repeat = tiled ? CanvasItemTextureRepeat.ENABLED : undefined;
   const sampler = useCanvasTextureSampler(useInheritedTextureSampler(undefined, repeat), canvas);

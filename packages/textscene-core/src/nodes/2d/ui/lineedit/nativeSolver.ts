@@ -148,7 +148,7 @@ export function lineEditSelection(
 const EXPAND_MODE_FIT_TO_TEXT = 1;
 const EXPAND_MODE_FIT_TO_LINE_EDIT = 2;
 
-/** `LineEdit::_get_right_icon_size` (`line_edit.cpp:373-406`), for `right_icon` and the clear icon alike. */
+/** `LineEdit::_get_right_icon_size` (`line_edit.cpp:373-406`) */
 export function lineEditRightIconSize(
   naturalSize: Vector2,
   iconExpandMode: number,

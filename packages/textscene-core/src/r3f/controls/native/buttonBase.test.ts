@@ -573,7 +573,7 @@ describe('layoutButtonContent: no icon at all', () => {
   });
 });
 
-// button.cpp:347 reserves for any icon, and :369 draws one that is wider than zero.
+// button.cpp:369,415
 describe('layoutButtonContent: an icon of zero or negative size', () => {
   it('draws no icon of size 0 and still moves the text by the separation', () => {
     const { icon, text } = layoutButtonContent({ ...BASE_INPUT, iconNaturalSize: { x: 0, y: 0 } });

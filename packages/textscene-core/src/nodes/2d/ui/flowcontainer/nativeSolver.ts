@@ -192,7 +192,7 @@ const flowContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
     });
   }
 
-  // The first pass has no size and never wraps: the 0 of `flow_container.h:52` would collapse the rect.
+  // The first pass has no size and never wraps: Godot's first `cached_size` of 0 would collapse the rect.
   const tentative = ctx.tentativeRect?.(n);
   const currentContainerSize = tentative
     ? Math.trunc(vertical ? tentative.h : tentative.w)

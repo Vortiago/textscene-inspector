@@ -39,7 +39,7 @@ interface ScrollHintProps {
   snapToPixels: boolean;
 }
 
-/** The colour is the TextureRect's `modulate` (`scroll_container.cpp:622,632,640,650`). */
+/** `scroll_container.cpp:622,632,640,650` */
 function ScrollHint({ hint, solveNode, tint, chromeSlot, snapToPixels }: ScrollHintProps) {
   if (!hint) return null;
   const { icons, colors } = solveNode;
@@ -87,7 +87,7 @@ export function ScrollContainer({
   const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
   const { anchorRef, clip } = useWorldClipPlanes(ownRect);
 
-  // Bars and hints are child Controls, so `self_modulate` stays off them (`scroll_container.cpp:909-924`).
+  // `scroll_container.cpp:909-924`
   const scrollBarBoxes = internalScrollBarBoxes(solveNode);
 
   return (

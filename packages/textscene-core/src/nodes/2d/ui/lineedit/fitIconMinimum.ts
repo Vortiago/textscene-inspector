@@ -66,9 +66,10 @@ function withProjectTheme(n: SolveNode): SolveNode {
   return { ...unthemed, ...themeItemsOfType(unthemed, n.node.type) };
 }
 
-/** Out of the tree only `set_offset` gives a size, before the icon is set (`control.cpp:798-807`). */
+/** Out of the tree only an offset gives a size, and the load sets the offsets before the icon. */
 function sizeOutOfTree(untouched: SolveNode, minimumSizeAt: MinimumSizeAt): Vector2 {
   const { size, isSet } = offsetExtent(untouched);
+  // `Control::set_offset` (`control.cpp:798-807`)
   if (!isSet) return VECTOR2_ZERO;
   const { customMinimumSize } = controlProps(untouched);
   const bare = {

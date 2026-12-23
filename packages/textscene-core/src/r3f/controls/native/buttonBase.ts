@@ -433,8 +433,9 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
     if (iconSize && verticalIconAlignment === V_TOP) {
       textOffsetY += customElementSize.y - drawableHeight;
     }
-    // An expanded icon divides by its zero side (`button.cpp:355,361`), and text at the result does not draw.
+    // An expanded icon with a side of 0 has an infinite or NaN size, and text placed by it does not draw.
     if (Number.isFinite(textOffsetX + textOffsetY)) {
+      // `button.cpp:355,360`
       textLayout = { offset: { x: textOffsetX, y: textOffsetY }, boxLeftPx };
     }
   }
@@ -630,12 +631,13 @@ function buttonContentSize(input: ButtonContentSizeInput): Vector2 {
   return { x: width, y: height };
 }
 
-/** An icon without an area counts too (`button.cpp:497-499`). The box sizes an `expand_icon`. */
+/** An icon without an area counts too. The box sizes an `expand_icon`. */
 function buttonMinimumIconSize(
   naturalSize: Vector2 | null,
   expandIcon: boolean,
   iconMaxWidth: number
 ): Vector2 | null {
+  // `button.cpp:497-499`
   if (expandIcon || !naturalSize) return null;
   return fitIconSize(naturalSize, iconMaxWidth);
 }

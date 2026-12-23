@@ -100,7 +100,7 @@ describe('CanvasItemSurfaceSource', () => {
   });
 
   it('reads the whole sheet of a map that is an AtlasTexture', () => {
-    // `canvas_item.cpp:1807,1821`: the map goes by its `get_rid()`, which is the atlas's.
+    // `canvas_item.cpp:1807,1821`, `atlas_texture.cpp:55-61`
     const cell = 'SubResource("AtlasTexture_cell")';
     const surface = surfaceOf(
       slot({ normal_texture: cell, specular_texture: cell }, [

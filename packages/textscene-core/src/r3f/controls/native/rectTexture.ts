@@ -128,7 +128,7 @@ export function sampledDraw(
   if (!sampled || !reported) return null;
   const textureSize = { x: sampled.width, y: sampled.height };
   const laidOut = layOut({ x: reported.width, y: reported.height });
-  // `AtlasTexture::draw_rect` drops `p_tile` (atlas_texture.cpp:166-178).
+  // `AtlasTexture::draw_rect` (`atlas_texture.cpp:166-178`)
   const draw = options?.isAtlas ? { ...laidOut, tile: false } : laidOut;
   // texture_rect.cpp:95-99, texture_button.cpp:181-188,233-237, atlas_texture.cpp:166-189
   if (!options?.sheetCell && (!options?.asRegion || draw.tile)) return { textureSize, ...draw };

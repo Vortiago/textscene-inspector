@@ -36,8 +36,9 @@ export function TileShaderRun({
   renderOrder,
   itemOrigin,
 }: TileShaderRunProps) {
-  // Padding copies `get_image()`, the cell of an outer CanvasTexture (`tile_set.cpp:5625,5702`).
+  // The image of a CanvasTexture around an AtlasTexture is the cell, and its RID is the whole sheet.
   const drawn = useCanvasItemTextureSampledBy(sampler, source.texture, {
+    // `tile_set.cpp:5625,5702`
     readsImage: source.usesTexturePadding,
   });
   const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, source);

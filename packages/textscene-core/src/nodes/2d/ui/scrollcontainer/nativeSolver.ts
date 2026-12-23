@@ -71,8 +71,9 @@ function props(n: SolveNode): ScrollContainerProperties {
   return n.node.properties as ScrollContainerProperties;
 }
 
-/** What a reserved bar adds to its thickness. The default theme sets neither one (`theme.cpp:858-864`). */
+/** The default theme sets neither constant. */
 function scrollBarSeparation({ constants }: Pick<SolveNode, 'constants'>): Vector2 {
+  // `Theme::get_constant` (`theme.cpp:858-864`)
   return { x: constants.scrollbar_h_separation ?? 0, y: constants.scrollbar_v_separation ?? 0 };
 }
 
@@ -90,13 +91,13 @@ function largestChildMinSize(n: SolveNode, ctx: SolveContext): Vector2 {
   return { x, y };
 }
 
-/** The scroll mode of each axis, `SCROLL_MODE_AUTO` when unset (`scroll_container.h:81-82`). */
+/** `scroll_container.h:81-82` */
 function scrollModes(n: SolveNode): { hMode: number; vMode: number } {
   const { horizontalScrollMode, verticalScrollMode } = props(n);
   return { hMode: horizontalScrollMode ?? ScrollMode.AUTO, vMode: verticalScrollMode ?? ScrollMode.AUTO };
 }
 
-/** Only an AUTO bar beside a DISABLED axis reads `get_size()` (`scroll_container.cpp:59,67`). */
+/** `scroll_container.cpp:59,67` */
 export function isScrollContainerSizeDependent(n: SolveNode): boolean {
   const { hMode, vMode } = scrollModes(n);
   return (
@@ -105,14 +106,15 @@ export function isScrollContainerSizeDependent(n: SolveNode): boolean {
   );
 }
 
-/** `v_scroll_show` and `h_scroll_show` (`scroll_container.cpp:59,67`). */
+/** `v_scroll_show`, `h_scroll_show` (`scroll_container.cpp:59,67`) */
 function takesRoom(barMode: number, isOverflowing: boolean): boolean {
   if (barMode === ScrollMode.AUTO) return isOverflowing;
   return barMode === ScrollMode.SHOW_ALWAYS || barMode === ScrollMode.RESERVE;
 }
 
-/** `scroll_container.cpp:39-77`. The first pass has no size yet, so no AUTO bar takes room in it. */
+/** The first pass has no size yet, so no AUTO bar takes room in it. */
 export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
+  // `ScrollContainer::get_minimum_size` (`scroll_container.cpp:39-77`)
   const { hMode, vMode } = scrollModes(n);
   const largest = largestChildMinSize(n, ctx);
   const size = ctx.tentativeRect?.(n);
@@ -168,7 +170,7 @@ interface ScrollHintExtents {
   scroll: Vector2;
 }
 
-/** How far each hint reaches from its edge (scroll_container.cpp:627,636,643,652). */
+/** `scroll_container.cpp:627,636,643,652` */
 function scrollHintDepths(
   { textureSlots }: SolveNode,
   scale: number

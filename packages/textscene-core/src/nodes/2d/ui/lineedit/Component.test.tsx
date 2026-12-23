@@ -580,8 +580,10 @@ describe('<LineEdit> — right_icon', () => {
     const [mesh] = findControlQuadMeshes(renderer.scene);
     mesh!.updateWorldMatrix(true, false);
     const { min, max } = new THREE.Box3().setFromObject(mesh!);
-    // line_edit.cpp:1457: x = width - icon width - right margin (4) = 200 + 48 - 4.
-    expect([min.x, max.x, max.y, min.y]).toEqual([244, 292, -18, -50]);
+    const rightMargin = 4;
+    // line_edit.cpp:1457
+    const left = 200 - -48 - rightMargin;
+    expect([min.x, max.x, max.y, min.y]).toEqual([left, left + 48, -18, -50]);
     await renderer.unmount();
   });
 

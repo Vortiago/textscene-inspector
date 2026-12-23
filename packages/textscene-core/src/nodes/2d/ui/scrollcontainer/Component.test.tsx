@@ -405,7 +405,7 @@ describe('<ScrollContainer> — clip planes', () => {
   });
 });
 
-/** The hints are TextureRects over the content, under the bars (`scroll_container.cpp:606-658,905-915`). */
+// `scroll_container.cpp:606-658,905-915`
 describe('<ScrollContainer> — scroll hints', () => {
   const HINT_RECT: Rect2 = { x: 0, y: 0, w: 300, h: 200 };
   const TALL_CONTENT = { x: 100, y: 500 };
