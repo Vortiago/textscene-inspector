@@ -22,6 +22,7 @@ import {
 } from '../../../godot/variant/variantParser.js';
 import { unquoteString } from '../../../parser/utils.js';
 import { codePointCount } from '../../../godot/string/codePoints.js';
+import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string.js';
 import { classExists, classInheritanceChain } from '../../../godot/classdb/classBaseTypes.js';
 import { readVariant } from '../../../godot/variant/strToVar.js';
 import { canAssignTypedElement, canConvertStrict } from '../../../godot/variant/variantCast.js';
@@ -200,9 +201,18 @@ function isConvertedBuiltin(wrapper: string, element: string): boolean {
   return !!from && !!to && canConvertStrict(VARIANT_TYPE[from], VARIANT_TYPE[to]);
 }
 
+/** True where each element opens with `T(`, which gives a `T` or fails to parse. A `;` can hide a comma. */
+function buildsEachElement(value: string, element: string): boolean {
+  if (value.includes(';')) return false;
+  const elements = dropTrailingComma(splitTopLevel(arrayLiteralElements(value)));
+  return elements.every((text) => text.trimStart().startsWith(`${element}(`));
+}
+
 // array.cpp:237-238, :260-261
 /** The first alone: one refused element empties the whole array. */
 function refusedElement(value: string, element: string): string | null {
+  // The parse of 4000 polygons takes 12 ms, on each lint.
+  if (buildsEachElement(value, element)) return null;
   const read = readVariant(value, { classExists });
   if (!('value' in read) || read.value.type !== VARIANT_TYPE.ARRAY) return null;
   const builtin = variantTypeOfName(element);
