@@ -608,10 +608,16 @@ describe('evaluateTree — the clips it reaches', () => {
   };
 
   it.each([
-    ['a clip at weight 0', null, leaf('left'), UNREAD],
-    ['an idle Transition at weight 0', null, IDLE, UNREAD],
-    ['clips that cancel', CANCELLED, null, 'gives no clip a weight above 0'],
-  ])('names what holds the weight of an unread node and %s', (_what, in0, in1, stopReason) => {
+    ['an unread node, not a clip at weight 0', null, leaf('left'), UNREAD],
+    ['an unread node, not an idle Transition at weight 0', null, IDLE, UNREAD],
+    ['clips that cancel, not an unread node at weight 0', CANCELLED, null, 'gives no clip a weight above 0'],
+    [
+      'clips that cancel, not an idle Transition at weight 0',
+      CANCELLED,
+      IDLE,
+      'gives no clip a weight above 0',
+    ],
+  ])('names %s', (_what, in0, in1, stopReason) => {
     const blend2: AnimNode = { kind: 'blend2', name: 'mix', filtered: false, in0, in1 };
     expect(evaluateTree(blend2, { 'less/sub_amount': '1' })).toMatchObject({ program: [], stopReason });
   });

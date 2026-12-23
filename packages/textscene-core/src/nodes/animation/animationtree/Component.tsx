@@ -36,6 +36,7 @@ import {
 } from '../../../r3f/animation/actionHelpers';
 import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
 import { snapshotPose, restoreSnapshot } from '../../../r3f/animation/poseSnapshot';
+import { heldResource } from '../../../godot/scene/resourceLiteral';
 import { resolveTreeRoot } from './treeResources';
 import { evaluateTree } from './evaluateTree';
 import { resolveAnimPlayerPath } from './resolveAnimPlayer';
@@ -94,7 +95,7 @@ function noteDrawn(this: Map<string, DrawnPlayhead>, action: AnimationAction, cl
 /** Why a tree plays nothing, whatever clips its driver holds. */
 function unplayedReason(treeRoot: string | undefined, treeReason: string | null): string {
   // animation_tree.cpp:719
-  if (!treeRoot) return 'has no tree_root';
+  if (!heldResource(treeRoot)) return 'has no tree_root';
   return treeReason ?? 'reaches no clip that the previewer reads';
 }
 

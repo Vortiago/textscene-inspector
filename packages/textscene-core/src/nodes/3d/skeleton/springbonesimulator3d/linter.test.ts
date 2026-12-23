@@ -657,6 +657,22 @@ describe('SpringBoneSimulator3D nested arrays against their own counts', () => {
     expect(nestedErrors(properties)).toEqual([]);
   });
 
+  it.each([
+    [
+      'leaves a collision past its count to the report on a larger count that the mode drops',
+      ['count 1', 'all true', 'count 3', 'all false'],
+      ['springbonesimulator3d-collision-list-ignored'],
+    ],
+    [
+      'errors on a collision past its count, below a larger count that the mode drops',
+      ['all true', 'count 3', 'all false', 'count 1'],
+      ['springbonesimulator3d-collision-index-out-of-range'],
+    ],
+  ])('%s', (_what, above, ruleNames) => {
+    const content = `${simulator('all false', ...above)}\nsettings/0/collisions/2 = NodePath("A")`;
+    expect(lint(content).map(({ ruleName }) => ruleName)).toEqual(ruleNames);
+  });
+
   // Godot 4.6.3 gives an empty path for collision 0 of each file.
   it.each([
     ['a landed count below it, and a larger one that the mode drops', ['count 1', 'all true', 'count 2']],

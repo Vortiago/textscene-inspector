@@ -434,6 +434,7 @@ describe('AnimationTree — a clip the driver does not hold', () => {
       '"Tree" leaves the Transition "state" on no input',
     ],
     ['no root node', undefined, '"Tree" has no tree_root'],
+    ['a cleared root', 'null', '"Tree" has no tree_root'],
     [
       'a root in a file',
       'ExtResource("1_file")',

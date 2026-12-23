@@ -54,8 +54,8 @@ const singular = (plural: string): string => plural.slice(0, -1);
 class ReplayedArray {
   /** By key, so a later write of a key replaces its earlier one. */
   readonly writes = new Map<string, NestedWrite>();
-  /** Null until Godot takes a count. */
-  private lastCount: number | null = null;
+  private lastCount = 0;
+  /** The largest count that Godot drops below the last one that it takes. */
   private droppedCount = 0;
   private length = 0;
   private readonly slots = new Map<string, number>();
@@ -64,6 +64,7 @@ class ReplayedArray {
     if (count < 0) return;
     for (const write of this.writes.values()) if (write.indices[1] >= count) write.lostTo ??= 'early';
     this.lastCount = count;
+    this.droppedCount = 0;
     this.length = count;
   }
 
@@ -79,15 +80,15 @@ class ReplayedArray {
   }
 
   write(key: string, text: string, indices: readonly [number, number]): void {
-    const refusal = indices[1] < (this.lastCount ?? 0) ? 'emptied' : 'early';
+    const refusal = indices[1] < this.lastCount ? 'emptied' : 'early';
     this.writes.set(key, { text, indices, lostTo: indices[1] < this.length ? null : refusal });
   }
 
   faultOf({ indices, lostTo }: NestedWrite): NestedFault | null {
     const [, index] = indices;
-    // The report on a dropped count owns each write that no other count makes room for.
-    if (this.lastCount === null && index < this.droppedCount) return null;
-    return index >= (this.lastCount ?? 0) ? 'past' : lostTo;
+    if (index < this.lastCount) return lostTo;
+    // The report on a dropped count owns each write that only this count makes room for.
+    return index < this.droppedCount ? null : 'past';
   }
 }
 

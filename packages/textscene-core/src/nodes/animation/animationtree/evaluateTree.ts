@@ -28,6 +28,7 @@ interface IdleTransition {
   kind: 'idle';
   /** As the `reason` of an {@link InvalidNode}. */
   reason: string;
+  weight: number;
 }
 
 /** A node that the previewer cannot read, such as a blend space. */
@@ -67,8 +68,8 @@ function isInvalid(end: ReachedEnd): end is InvalidNode {
   return !isClip(end) && end.kind === 'invalid';
 }
 
-function isIdle(end: ReachedEnd): end is IdleTransition {
-  return !isClip(end) && end.kind === 'idle';
+function isPlayedIdle(end: ReachedEnd): end is IdleTransition {
+  return !isClip(end) && end.kind === 'idle' && end.weight > WEIGHT_EPSILON;
 }
 
 function isPlayedUnread(end: ReachedEnd): boolean {
@@ -77,7 +78,7 @@ function isPlayedUnread(end: ReachedEnd): boolean {
 
 function unplayedReason(ends: readonly ReachedEnd[]): string | null {
   if (ends.some(isPlayedUnread)) return 'has its weight on a node that the previewer cannot read';
-  const idle = ends.find(isIdle);
+  const idle = ends.find(isPlayedIdle);
   if (idle) return idle.reason;
   return ends.some(isClip) ? 'gives no clip a weight above 0' : null;
 }
@@ -131,7 +132,10 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     case 'transition': {
       const current = currentInput(node, params, pathOf(node, place));
       // animation_blend_tree.cpp:1373
-      if (!current) return [{ kind: 'idle', reason: `leaves the Transition "${node.name}" on no input` }];
+      if (!current) {
+        const reason = `leaves the Transition "${node.name}" on no input`;
+        return [{ kind: 'idle', reason, weight: place.weight }];
+      }
       const reachedInputs = node.isSynced ? node.inputs : node.inputs.filter((input) => input === current);
       return reachedInputs.flatMap((input) =>
         reach(input.node, params, input === current ? place : weighed(place, 0))
