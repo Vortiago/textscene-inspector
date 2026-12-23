@@ -1,4 +1,5 @@
 import { getFontAscentPx, getFontDescentPx, type FontMetrics, type FontSpacing } from './fontMetrics';
+import { wrappedFace } from './wrappedFace';
 import { perObject } from '@textscene/utils/perObject';
 
 export const NO_SPACING: FontSpacing = Object.freeze({ top: 0, bottom: 0, space: 0, glyph: 0 });
@@ -27,7 +28,6 @@ export function faceSpacingOf(face: FontMetrics): FaceSpacing {
   return { spacing: face.spacing ?? NO_SPACING, baselineOffset: face.baselineOffset ?? 0 };
 }
 
-/** One wrapper per face and spacing, so a layout memoised on the face keeps its hits. */
 const spacedFacesOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
 /**
@@ -40,16 +40,10 @@ export function withSpacing<Metrics extends FontMetrics>(
 ): Metrics {
   const key = faceSpacingKey(faceSpacing);
   if (faceSpacingKey(faceSpacingOf(metrics)) === key) return metrics;
-  const byKey = spacedFacesOf(metrics);
-  let spaced = byKey.get(key);
-  if (!spaced) {
-    spaced = Object.create(metrics, {
-      spacing: { value: isUnspaced(faceSpacing.spacing) ? undefined : faceSpacing.spacing },
-      baselineOffset: { value: faceSpacing.baselineOffset || undefined },
-    }) as FontMetrics;
-    byKey.set(key, spaced);
-  }
-  return spaced as Metrics;
+  return wrappedFace(metrics, spacedFacesOf(metrics), key, {
+    spacing: { value: isUnspaced(faceSpacing.spacing) ? undefined : faceSpacing.spacing },
+    baselineOffset: { value: faceSpacing.baselineOffset || undefined },
+  });
 }
 
 /** The ascent a glyph of `face` gives its line (`text_server_adv.cpp:5161`). */
@@ -71,7 +65,6 @@ export function getFontBaselineShiftPx(face: FontMetrics, fontSizePx: number): n
   );
 }
 
-/** One wrapper per face and reported spacing, so a layout memoised on the face keeps its hits. */
 const reportingFacesOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
 /** @canonical put what a font's get_spacing answers on a face */
@@ -81,13 +74,7 @@ export function withReportedSpacing<Metrics extends FontMetrics>(
 ): Metrics {
   const key = spacingKey(reportedSpacing);
   if (spacingKey(metrics.reportedSpacing ?? NO_SPACING) === key) return metrics;
-  const byKey = reportingFacesOf(metrics);
-  let reporting = byKey.get(key);
-  if (!reporting) {
-    reporting = Object.create(metrics, {
-      reportedSpacing: { value: isUnspaced(reportedSpacing) ? undefined : reportedSpacing },
-    }) as FontMetrics;
-    byKey.set(key, reporting);
-  }
-  return reporting as Metrics;
+  return wrappedFace(metrics, reportingFacesOf(metrics), key, {
+    reportedSpacing: { value: isUnspaced(reportedSpacing) ? undefined : reportedSpacing },
+  });
 }

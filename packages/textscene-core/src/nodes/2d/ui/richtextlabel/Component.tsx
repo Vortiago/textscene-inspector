@@ -167,7 +167,7 @@ function useShapedRichText(
   const stylesInUse = useMemo(() => richTextStylesInUse(runsAtFullWidth), [runsAtFullWidth]);
   const faces = resolveRichTextFaces(solveNode, stylesInUse);
   const { normal, bold, italic, boldItalic } = faces;
-  const { lineSeparationPx, paragraphSeparationPx } = richTextSeparations(solveNode);
+  const { lineSpacingPx, paragraphSeparationPx } = richTextSeparations(solveNode);
   const { rtl } = solveNode;
   const box = useMemo(
     () => ({
@@ -202,7 +202,7 @@ function useShapedRichText(
           tabSize: props.tabSize,
           autowrapTrimFlags: props.autowrapTrimFlags,
           localizeNumeralSystem: props.localizeNumeralSystem,
-          lineSeparationPx,
+          lineSpacingPx,
           paragraphSeparationPx,
         }
       ),
@@ -216,7 +216,7 @@ function useShapedRichText(
       props.tabSize,
       props.autowrapTrimFlags,
       props.localizeNumeralSystem,
-      lineSeparationPx,
+      lineSpacingPx,
       paragraphSeparationPx,
     ]
   );

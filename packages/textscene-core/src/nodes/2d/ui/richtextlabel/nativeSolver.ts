@@ -660,14 +660,11 @@ export interface RichTextLayout extends TextLayoutResult {
 }
 
 /** The theme constants that follow each line and each paragraph. */
-interface RichTextSeparations {
-  lineSeparationPx: number;
-  paragraphSeparationPx: number;
-}
+type RichTextSeparations = Pick<RichTextLayout, 'lineSpacingPx' | 'paragraphSeparationPx'>;
 
 export function richTextSeparations(n: Pick<SolveNode, 'constants'>): RichTextSeparations {
   return {
-    lineSeparationPx: requiredThemeItem(n.constants, 'line_separation'),
+    lineSpacingPx: requiredThemeItem(n.constants, 'line_separation'),
     paragraphSeparationPx: requiredThemeItem(n.constants, 'paragraph_separation'),
   };
 }
@@ -688,7 +685,8 @@ export function shapeRichText(
   faces: RichTextFaces,
   options: RichTextShapeOptions
 ): RichTextLayout {
-  const { fontSizePx, boxWidthPx, autowrapMode, autowrapTrimFlags, paragraphSeparationPx } = options;
+  const { fontSizePx, boxWidthPx, autowrapMode, autowrapTrimFlags, lineSpacingPx, paragraphSeparationPx } =
+    options;
   const tabSize = options.tabSize ?? RICH_TEXT_LABEL_DEFAULT_TAB_SIZE;
   const runAt = runAtFromRuns(styledRuns);
   const listings = paragraphListings(styledRuns, {
@@ -700,7 +698,7 @@ export function shapeRichText(
     fontSizePx,
     boxWidthPx,
     autowrapMode,
-    lineSpacingPx: options.lineSeparationPx,
+    lineSpacingPx,
     fontSizePxAt: fontSizePxAtFromRuns(styledRuns),
     fontMetricsAt: fontMetricsAtFromRuns(styledRuns, faces),
     spanAt: spanAtFromRuns(styledRuns),
@@ -815,22 +813,25 @@ interface RichTextLineMetrics {
   textDescentPx: number;
 }
 
+/** The lines of a text, and where each paragraph ends, from the top of the text. */
+interface RichTextMeasure {
+  lines: RichTextLineMetrics[];
+  paragraphEndsPx: number[];
+}
+
 /**
  * Per-line top, ascent and descent of a shaped paragraph. `_shape_substr`
  * (`modules/text_server_adv/text_server_adv.cpp:5486-5487`) takes each line's max
  * over its own fonts, and `rich_text_label.cpp:1055`/`:1589` step by them, so
  * mixed sizes make lines of different heights.
  */
-function richTextLineMetrics(
-  styledRuns: readonly StyledTextRun[],
-  layout: RichTextLayout
-): RichTextLineMetrics[] {
+function richTextLineMetrics(styledRuns: readonly StyledTextRun[], layout: RichTextLayout): RichTextMeasure {
   return lineMetricsOf(runsByLine(styledRuns)(layout), styledRuns, layout);
 }
 
 /** rich_text_label.cpp:555,3825 */
 export function richTextScrollHeightPx(styledRuns: readonly StyledTextRun[], layout: RichTextLayout): number {
-  return richTextLineTopsPx(richTextLineMetrics(styledRuns, layout), layout).paragraphEndsPx.at(-1)!;
+  return richTextLineMetrics(styledRuns, layout).paragraphEndsPx.at(-1)!;
 }
 
 /** rich_text_label.cpp:2606-2612,7498-7503 */
@@ -844,17 +845,16 @@ export function richTextContentHeightPx(
 /** A negative `line_separation` leaves out the last separations, so the last line is not cut. */
 function contentHeightPx(
   scrollHeightPx: number,
-  { lineSpacingPx, paragraphSeparationPx }: Pick<RichTextLayout, 'lineSpacingPx' | 'paragraphSeparationPx'>
+  { lineSpacingPx, paragraphSeparationPx }: RichTextSeparations
 ): number {
   if (lineSpacingPx >= 0) return scrollHeightPx;
   return scrollHeightPx - lineSpacingPx - paragraphSeparationPx;
 }
 
 /** An empty text still holds one line, of no height. */
-function emptyTextHeightPx({ lineSeparationPx, paragraphSeparationPx }: RichTextSeparations): number {
+function emptyTextHeightPx(separations: RichTextSeparations): number {
   // text_server.cpp:1203-1205
-  const separations = { lineSpacingPx: lineSeparationPx, paragraphSeparationPx };
-  return contentHeightPx(lineSeparationPx + paragraphSeparationPx, separations);
+  return contentHeightPx(separations.lineSpacingPx + separations.paragraphSeparationPx, separations);
 }
 
 /** `Line::get_height` (rich_text_label.h:195-197) */
@@ -902,7 +902,7 @@ function lineMetricsOf(
   perLine: readonly RunLineSegment[][],
   styledRuns: readonly StyledTextRun[],
   layout: RichTextLayout
-): RichTextLineMetrics[] {
+): RichTextMeasure {
   const zeroHeightParagraphs = zeroHeightParagraphsOf(styledRuns);
 
   const extents = perLine.map((segments, lineIndex) => {
@@ -931,8 +931,9 @@ function lineMetricsOf(
 
     return { ascentPx, descentPx, textAscentPx, textDescentPx };
   });
-  const { topsPx } = richTextLineTopsPx(extents, layout);
-  return extents.map((extent, lineIndex) => ({ topPx: topsPx[lineIndex]!, ...extent }));
+  const { topsPx, paragraphEndsPx } = richTextLineTopsPx(extents, layout);
+  const lines = extents.map((extent, lineIndex) => ({ topPx: topsPx[lineIndex]!, ...extent }));
+  return { lines, paragraphEndsPx };
 }
 
 /** One line's share of one style run. */
@@ -1115,11 +1116,10 @@ function firstDrawnParagraph(paragraphEndsPx: readonly number[], scrollOffsetPx:
 
 /** Each line's fractional top from the control's top, or undefined for a line that is not drawn. */
 function drawnLineTopsPx(
-  lines: readonly RichTextLineMetrics[],
+  { lines, paragraphEndsPx }: RichTextMeasure,
   layout: RichTextLayout,
   { boxHeightPx, boxTopPx = 0, verticalAlignment, scrollOffsetPx = 0, fullText }: RichTextAlignment
 ): (number | undefined)[] {
-  const { paragraphEndsPx } = richTextLineTopsPx(lines, layout);
   const firstParagraph = firstDrawnParagraph(paragraphEndsPx, scrollOffsetPx);
   const firstLine = layout.lines.findIndex((line) => line.paragraphIndex >= firstParagraph);
   const { vbeginPx, vsepPx } = richTextVerticalOffsets(
@@ -1178,9 +1178,9 @@ export function layoutRichTextRuns(
     ? fitFilledParagraphs(unfittedLayout, isFilled, flagsOf, boxWidthPx)
     : unfittedLayout;
   const perLine = runsByLine(styledRuns)(layout);
-  const lineMetrics = lineMetricsOf(perLine, styledRuns, layout);
+  const measure = lineMetricsOf(perLine, styledRuns, layout);
 
-  const lineTopsPx = drawnLineTopsPx(lineMetrics, layout, alignment ?? NO_BOX);
+  const lineTopsPx = drawnLineTopsPx(measure, layout, alignment ?? NO_BOX);
   // Line metrics above count every glyph, shown or not: a hidden glyph still takes its line's height.
   const reveal = alignment?.reveal;
   const counted = reveal && countedLayoutForReveal(layout, styledRuns, reveal);
@@ -1192,7 +1192,7 @@ export function layoutRichTextRuns(
     // Fractional: the draw floors each glyph, not the line top.
     const lineTopPx = lineTopsPx[lineIndex]; // text_server_adv.cpp:4083
     if (lineTopPx === undefined) return;
-    const { ascentPx, descentPx, textAscentPx, textDescentPx } = lineMetrics[lineIndex]!;
+    const { ascentPx, descentPx, textAscentPx, textDescentPx } = measure.lines[lineIndex]!;
     const lineWidthPx = shapedTextSizeWidthPx(layout.lines[lineIndex]?.widthPx ?? 0);
     const isRtl = isDrawnRtl(paragraphRunOf(lineIndex)?.bidi ?? {});
     // The text rect starts after the inset, or ends before it under RTL (`:988-996`).

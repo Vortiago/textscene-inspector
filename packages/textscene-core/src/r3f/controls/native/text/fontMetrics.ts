@@ -6,7 +6,7 @@
  */
 
 import { maxOf } from '../../../../godot/math/extremes.js';
-import { roundf } from '../../../../godot/math/realMath.js';
+import { round } from '../../../../godot/math/math.js';
 import { perObject } from '@textscene/utils/perObject';
 import { identityKey } from '../../../../utils/identityKey';
 import { recentlyRead } from '../../../../utils/recentlyRead';
@@ -15,6 +15,7 @@ import type { SizedClusterOffsets } from './fallbackMarkPositioning';
 import type { RunGlyph, RunShaping } from './glyphRun';
 import type { SfntOutlines } from './sfntOutlines';
 import type { StrikeSize } from './strike/strikeSize';
+import { wrappedFace } from './wrappedFace';
 import {
   SUBPIXEL_POSITIONING_ONE_HALF_MAX_SIZE,
   SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE,
@@ -690,7 +691,6 @@ export function firstFaceWithGlyph(face: FontMetrics, ch: string): FontMetrics |
   return fallbackChainOf(face).find((entry) => entry.hasGlyph(ch)) ?? null;
 }
 
-/** One wrapper per face and fallback list, so a layout memoised on the face keeps its hits. */
 const fallbackWrappersOf = perObject((_face: FontMetrics) => new Map<string, FontMetrics>());
 
 /**
@@ -704,11 +704,8 @@ export function withFallbacks<Metrics extends FontMetrics>(
   if (fallbacks.length === 0) return face;
   const distinct = [...new Set(fallbacks)].filter((fallback) => fallback !== face);
   if (distinct.length === 0) return face;
-  const byList = fallbackWrappersOf(face);
   const key = distinct.map(identityKey).join(',');
-  let wrapped = byList.get(key);
-  if (!wrapped) byList.set(key, (wrapped = Object.create(face, { fallbacks: { value: distinct } })));
-  return wrapped as Metrics;
+  return wrappedFace(face, fallbackWrappersOf(face), key, { fallbacks: { value: distinct } });
 }
 
 /**
@@ -827,7 +824,7 @@ function pairKerning26_6(kerning: PairKerning, unitsPerEm: number, xScale16_16: 
   let kerning26_6 = 0;
   for (const { units, deltaUnits } of kerning) {
     kerning26_6 += Math.floor((units * xMult + 32768) / FIXED_16_16_ONE);
-    if (deltaUnits !== 0) kerning26_6 += roundf(Math.fround(Math.fround(deltaUnits) * xMultf));
+    if (deltaUnits !== 0) kerning26_6 += round(Math.fround(Math.fround(deltaUnits) * xMultf));
   }
   return kerning26_6;
 }

@@ -36,9 +36,8 @@ import {
 } from './text/textOverrun';
 import type { TextBidiOptions } from './text/textBidiOptions';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { type Rgba } from '../../../godot/math/math';
+import { round, type Rgba } from '../../../godot/math/math';
 import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alignment';
-import { roundf } from '../../../godot/math/realMath.js';
 import { vector2Max, type Vector2 } from '../../../godot/math/vector';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
@@ -370,7 +369,7 @@ export function layoutButtonContent(input: ButtonContentInput): ButtonContentLay
       size = { x: iw, y: ih };
     }
     size = fitIconSize(size, iconMaxWidth);
-    size = { x: roundf(size.x), y: roundf(size.y) };
+    size = { x: round(size.x), y: round(size.y) };
     iconSize = size;
   }
 

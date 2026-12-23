@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { roundf } from '../../../../godot/math/realMath.js';
+import { round } from '../../../../godot/math/math.js';
 import type { Dict } from './cffTables';
 import { FIXED_16_16_ONE, ftDivFix } from './fontMetrics';
 
@@ -51,7 +51,7 @@ const DEFAULT_BLUE_SCALE = 0.039625;
 
 /** A DICT number in 16.16, rounded half away from zero (`cff_parse_fixed`), where `doubleToFixed` rounds half up. */
 function dictNumberToFixed(value: number, scale = 1): number {
-  return roundf(value * scale * FIXED_16_16_ONE);
+  return round(value * scale * FIXED_16_16_ONE);
 }
 
 /** The running sums of a delta-encoded array of at most `max` numbers, each in 16.16 (`cff_kind_delta_fixed`). */

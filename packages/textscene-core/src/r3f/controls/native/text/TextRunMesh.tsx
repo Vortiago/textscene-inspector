@@ -341,7 +341,7 @@ function buildCanvasRun(
 ): BuiltTextRun {
   const { tint, clippingPlanes, side, pixelMaterial } = look;
   const skew = layout.fontMetrics.skew ?? 0;
-  const { strokeWidthPx, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
+  const { strokeWidthPx = 0, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
   const originPhasePx = originPhase(itemOriginPx);
   const blockPx = rasterBlockPx(sampling.mipmapped);
   const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx, blockPx);

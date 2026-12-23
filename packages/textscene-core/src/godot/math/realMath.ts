@@ -75,14 +75,6 @@ export const asinf = (x: number): number =>
 export const acosf = (x: number): number => (x < -1 ? f(Math.PI) : x > 1 ? 0 : acosReal(x));
 
 /**
- * @canonical C's `roundf`: to the nearest whole number, a half away from zero
- * @perFrame
- */
-export function roundf(x: number): number {
-  return Math.sign(x) * Math.round(Math.abs(x));
-}
-
-/**
  * @canonical The sign bit of a number, including negative zero
  * @perFrame
  */

@@ -71,9 +71,9 @@ export interface CanvasTextCanvasLayout {
 export function computeCanvasTextCanvasLayout(
   layout: TextLayoutResult,
   skew: number,
-  strokeWidthPx = 0,
-  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO,
-  blockPx = 1
+  strokeWidthPx: number,
+  originPhasePx: Readonly<Vector2>,
+  blockPx: number
 ): CanvasTextCanvasLayout {
   const { x: padXPx, y: offsetYPx } = rasterPadsPx(layout, skew, strokeWidthPx);
   const { startPx, endPx } = drawnExtentPx(layout, skew);
@@ -121,7 +121,7 @@ const INK_SLACK_RIGHT_PX = 1;
  * its glyphs at their places on the line (`faceLayouts.ts`), so its raster spans them alone. A layout
  * with no glyph spans its width.
  */
-function drawnExtentPx(layout: TextLayoutResult, skew: number): PxSpan {
+export function drawnExtentPx(layout: TextLayoutResult, skew: number): PxSpan {
   let startPx = Infinity;
   let endPx = -Infinity;
   const spanOf = glyphSpanReader(layout, skew);

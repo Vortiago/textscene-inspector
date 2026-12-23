@@ -1,4 +1,10 @@
-import { glyphSpanReader, MAX_RASTER_WIDTH_PX, rasterPadsPx, type PxSpan } from './canvasTextPainter';
+import {
+  drawnExtentPx,
+  glyphSpanReader,
+  MAX_RASTER_WIDTH_PX,
+  rasterPadsPx,
+  type PxSpan,
+} from './canvasTextPainter';
 import { splitLayout } from './splitLayout';
 import type { GlyphPlacement, TextLayoutResult } from './textLayout';
 
@@ -13,12 +19,15 @@ interface GlyphSpan extends PxSpan {
 export function rasterLayouts(
   layout: TextLayoutResult,
   strokeWidthPx: number,
-  blockPx = 1
+  blockPx: number
 ): readonly TextLayoutResult[] {
   const skew = layout.fontMetrics.skew ?? 0;
   const padsPx = 2 * rasterPadsPx(layout, skew, strokeWidthPx).x + RASTER_ROUNDING_PX + blockPx - 1;
-  const spans = glyphSpans(layout, skew);
-  const rasterOf = rastersByGlyph(spans, MAX_RASTER_WIDTH_PX - padsPx);
+  const maxSpanPx = MAX_RASTER_WIDTH_PX - padsPx;
+  const { startPx, endPx } = drawnExtentPx(layout, skew);
+  // Most runs fit one raster, which their extent tells without a sorted list of their glyphs.
+  if (endPx - startPx <= maxSpanPx) return [layout];
+  const rasterOf = rastersByGlyph(glyphSpans(layout, skew), maxSpanPx);
   if (new Set(rasterOf.values()).size <= 1) return [layout];
   return [...splitLayout(layout, (glyph) => rasterOf.get(glyph)).values()];
 }

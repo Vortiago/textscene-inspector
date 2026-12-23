@@ -22,7 +22,7 @@ const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 const BAR = defaultScrollBarBoxes(1).vertical;
 
 /** default_theme.cpp:1217-1218 */
-const NO_SEPARATIONS = { lineSeparationPx: 0, paragraphSeparationPx: 0 };
+const NO_SEPARATIONS = { lineSpacingPx: 0, paragraphSeparationPx: 0 };
 
 /** Shapes `text` at the width the scrollbar logic asks for, as the painter does. */
 function shapingOf(text: string, separations = NO_SEPARATIONS) {
@@ -176,12 +176,12 @@ describe('shapeBesideScrollBar with separations', () => {
 
   it('scrolls over the separations of every line and of the paragraph', () => {
     // 3 * (23 + 8) + 12 = 105, less the page of 40.
-    expect(following({ lineSeparationPx: 8, paragraphSeparationPx: 12 }, 40).scrollOffsetPx).toBe(65);
+    expect(following({ lineSpacingPx: 8, paragraphSeparationPx: 12 }, 40).scrollOffsetPx).toBe(65);
   });
 
   it('compares and scrolls by the height with the last separations, and reports the height without them', () => {
     // The range is 3 * (23 - 6) + 20 = 71 and the content 3 * 23 - 2 * 6 = 57, on either side of 60.
-    const shaped = following({ lineSeparationPx: -6, paragraphSeparationPx: 20 }, 60);
+    const shaped = following({ lineSpacingPx: -6, paragraphSeparationPx: 20 }, 60);
     expect(shaped.scrollBar).not.toBeNull();
     expect(shaped.scrollOffsetPx).toBe(11);
     expect(shaped.contentHeightPx).toBe(57);
@@ -192,13 +192,13 @@ describe('shapeBesideScrollBar with separations', () => {
     { name: 'the default separations', separations: NO_SEPARATIONS, h: 8, showsBar: false },
     {
       name: 'separations as tall as the rect',
-      separations: { lineSeparationPx: 8, paragraphSeparationPx: 12 },
+      separations: { lineSpacingPx: 8, paragraphSeparationPx: 12 },
       h: 20,
       showsBar: false,
     },
     {
       name: 'separations taller than the rect',
-      separations: { lineSeparationPx: 8, paragraphSeparationPx: 12 },
+      separations: { lineSpacingPx: 8, paragraphSeparationPx: 12 },
       h: 19,
       showsBar: true,
     },

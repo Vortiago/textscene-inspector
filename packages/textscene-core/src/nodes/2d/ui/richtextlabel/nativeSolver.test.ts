@@ -973,7 +973,7 @@ describe('richTextLabelTextureSlots (rich_text_label.cpp:4120-4155 _get_image_si
 /** The paragraph at `FONT_SIZE`, wrapped at `boxWidthPx` (0 is unwrapped), as the solve and the painter shape it. */
 const FONT_SIZE = 16;
 /** default_theme.cpp:1217-1218 */
-const NO_SEPARATIONS = { lineSeparationPx: 0, paragraphSeparationPx: 0 };
+const NO_SEPARATIONS = { lineSpacingPx: 0, paragraphSeparationPx: 0 };
 const ALL_FACES = resolveRichTextFaces(node({}), richTextStylesInUse(ALL_STYLES));
 
 function shapeRuns(
@@ -2252,8 +2252,8 @@ describe('layoutRichTextRuns line tops — each paragraph starts below its ceile
 
 /** `Line::get_height` (rich_text_label.h:195-197) */
 describe('line_separation and paragraph_separation', () => {
-  const OPEN = { lineSeparationPx: 8, paragraphSeparationPx: 12 };
-  const TIGHT = { lineSeparationPx: -6, paragraphSeparationPx: 20 };
+  const OPEN = { lineSpacingPx: 8, paragraphSeparationPx: 12 };
+  const TIGHT = { lineSpacingPx: -6, paragraphSeparationPx: 20 };
   /** Narrower than two letters, so each letter is a line of its own. */
   const ONE_LETTER_PX = 12;
 
@@ -2347,25 +2347,25 @@ describe('line_separation and paragraph_separation', () => {
 
   it('draws no paragraph whose next one starts above the scroll offset, though its last line reaches past it (rich_text_label.cpp:2007-2019)', () => {
     // Steps of 11: the second paragraph starts at 11, above the offset, and the first line ends at 23.
-    const overlapping = { lineSeparationPx: -12, paragraphSeparationPx: 0 };
+    const overlapping = { lineSpacingPx: -12, paragraphSeparationPx: 0 };
     const box = { boxHeightPx: 32, scrollOffsetPx: 12 };
     expect(lineTops('A\nB\nC\nD', overlapping, box)).toEqual([-1, 10, 21]);
   });
 
   it('keeps the last paragraph, however far the offset (rich_text_label.cpp:2019)', () => {
-    const overlapping = { lineSeparationPx: -12, paragraphSeparationPx: 0 };
+    const overlapping = { lineSpacingPx: -12, paragraphSeparationPx: 0 };
     expect(lineTops('A\nB', overlapping, { boxHeightPx: 32, scrollOffsetPx: 23 })).toEqual([-12]);
   });
 
   it('stops at the first line below the box, though a later one steps back up into it (rich_text_label.cpp:973-975)', () => {
     // The second paragraph starts at 43 and its lines step up by 7: 43, 36.
-    const rising = { lineSeparationPx: -30, paragraphSeparationPx: 50 };
+    const rising = { lineSpacingPx: -30, paragraphSeparationPx: 50 };
     expect(lineTops('A\nB B', rising, { boxHeightPx: 40 })).toEqual([0]);
     expect(lineTops('A\nB B', rising, { boxHeightPx: 44 })).toEqual([0, 43, 36]);
   });
 
   it('drops the lines of a paragraph after one below the box, and draws the paragraph after it (rich_text_label.cpp:973-975)', () => {
-    const rising = { lineSeparationPx: -30, paragraphSeparationPx: 0 };
+    const rising = { lineSpacingPx: -30, paragraphSeparationPx: 0 };
     const tall = textRun({ text: 'A ', fontSizePx: 48 });
     const runs = [tall, textRun({ text: 'B B\nC', fontSizePx: FONT_SIZE })];
     const layout = shapeRuns(runs, {
