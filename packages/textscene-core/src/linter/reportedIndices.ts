@@ -133,23 +133,17 @@ export function listWrittenIndices(
   return listIndices(shown, written.size);
 }
 
-/** The writes an array of `count` drops: each index text, with the index it resolves to. */
-export interface PastCountWrites {
-  readonly count: number;
-  readonly offending: ReadonlyMap<string, number>;
-}
-
-/** Null where the array holds each write. A negative index is left to the family validator. */
+/** Each index text that an array of `count` drops, with its index. A negative index is not among them. */
 export function writesPastCount(
   properties: Readonly<Record<string, string>>,
   family: IndexedFamily,
   count: number
-): PastCountWrites | null {
-  const offending = new Map<string, number>();
+): ReadonlyMap<string, number> {
+  const past = new Map<string, number>();
   visitIndexedKeys(properties, family.prefix, family.indexParse, (_key, indexText, index) => {
-    if (index >= count) offending.set(indexText, index);
+    if (index >= count) past.set(indexText, index);
   });
-  return offending.size === 0 ? null : { count, offending };
+  return past;
 }
 
 /**

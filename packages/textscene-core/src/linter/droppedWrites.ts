@@ -34,9 +34,9 @@ function earlyWrites(
   properties: Properties,
   family: IndexedFamily,
   { key, length }: ArrayLength
-): Map<string, number> {
+): ReadonlyMap<string, number> {
   const intoEmptyArray = writesPastCount(propertiesAbove(properties, key), family, 0);
-  return new Map([...(intoEmptyArray?.offending ?? [])].filter(([, index]) => index < length));
+  return new Map([...intoEmptyArray].filter(([, index]) => index < length));
 }
 
 /** @canonical The messages for the writes a hand-rolled `_set` drops: past its array, or above the array's length */
@@ -46,16 +46,30 @@ export function droppedWriteMessages(
   arrayLength: ArrayLength
 ): string[] {
   const { key, length } = arrayLength;
-  const report = (indices: ReadonlyMap<string, number>, fault: string): string =>
-    `${family.owner} ${noun} index(es) ${listWrittenIndices(indices)} ${fault}. ${refusal}, ` +
-    `so these ${family.prefix}<i>/… values are dropped on load.`;
-
-  const past = writesPastCount(properties, family, length);
-  const early = earlyWrites(properties, family, arrayLength);
+  const report = (indices: ReadonlyMap<string, number>, fault: string): string[] => {
+    if (indices.size === 0) return [];
+    return [
+      `${family.owner} ${noun} index(es) ${listWrittenIndices(indices)} ${fault}. ${refusal}, ` +
+        `so these ${family.prefix}<i>/… values are dropped on load.`,
+    ];
+  };
   return [
-    ...(past ? [report(past.offending, `fall outside the length ${length} that ${key} sets`)] : []),
-    ...(early.size > 0 ? [report(early, `stand above ${key} in the file, where the array is empty`)] : []),
+    ...report(
+      writesPastCount(properties, family, length),
+      `fall outside the length ${length} that ${key} sets`
+    ),
+    ...report(
+      earlyWrites(properties, family, arrayLength),
+      `stand above ${key} in the file, where the array is empty`
+    ),
   ];
+}
+
+/** None for a count that its own validator reports. */
+function countedWriteMessages(dropping: DroppingFamily<CountedFamily>, properties: Properties): string[] {
+  const { key } = dropping.family.countKey;
+  const length = ruleCount(properties[key]);
+  return length === null ? [] : droppedWriteMessages(dropping, properties, { key, length });
 }
 
 const HELPER_REFUSAL =
@@ -89,10 +103,7 @@ export function droppedWriteReport(
   dropping: DroppingFamily<CountedFamily>,
   arm: RuleArm
 ): Diagnostic[] {
-  const { key } = dropping.family.countKey;
-  const length = ruleCount(node.rawProperties[key]);
-  if (length === null) return [];
-  return droppedWriteMessages(dropping, node.rawProperties, { key, length }).map((message) =>
+  return countedWriteMessages(dropping, node.rawProperties).map((message) =>
     armDiagnostic(arm, node, message)
   );
 }
@@ -109,14 +120,11 @@ export function droppedWriteRule(dropping: DroppingFamily<CountedFamily>, ruleNa
       resourceType: family.owner,
       emits: armEmits(arms),
     },
-    check(data) {
-      const length = ruleCount(data[key]);
-      if (length === null) return [];
-      return droppedWriteMessages(dropping, data, { key, length }).map((message) => ({
+    check: (data) =>
+      countedWriteMessages(dropping, data).map((message) => ({
         arm: arms.indexOutOfRange,
         property: key,
         message,
-      }));
-    },
+      })),
   };
 }
