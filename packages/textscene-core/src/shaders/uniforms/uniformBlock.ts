@@ -357,7 +357,7 @@ const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>()
 
 /** A block's words on one context: their buffer or an arena range, and each binding material's release. */
 interface HeldBuffer extends WordsPlace {
-  /** The size of the one block that binds the words: a page keeps room past them for that size alone. */
+  /** The size of the one block that binds the words: their place may have no room for a larger one. */
   readonly blockBytes: number;
   version: number;
   /** Weak: `collected` holds this record while the words live, and a material can reach its words. */

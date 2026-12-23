@@ -146,6 +146,26 @@ describe('UniformBlockNode', () => {
     expect(nextFrame).toEqual(everyIndex);
   });
 
+  it('uploads a changed word to its own place in a page', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], first, 4);
+    node.takesShortWords = true;
+    const renderer = rendererOf(gl, material, program);
+    draw(node, renderer, material);
+    node.wordsOf = () => second;
+    draw(node, renderer, material);
+    const secondAt = gl.bindBufferRange.mock.lastCall![3];
+
+    second.setWord(2, 7);
+    second.commitChanges();
+    draw(node, renderer, material);
+
+    expect(gl.bufferSubData.mock.lastCall![1]).toBe(secondAt + 2 * Uint32Array.BYTES_PER_ELEMENT);
+    expect(gl.uploads.at(-1)).toEqual([7]);
+  });
+
   it('refuses words that a block of another size holds', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];
