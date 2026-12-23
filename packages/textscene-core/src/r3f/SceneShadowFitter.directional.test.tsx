@@ -178,7 +178,7 @@ light_angular_distance = 5.0
     renderThrough(renderer, cameraAt(0));
     const shadow = splitSunOf(onlyDirectionalLight(renderer))!.shadow;
     expect(shadow.softShadowAngle).toBeCloseTo(Math.tan(degToRad(5)), 6);
-    expect(shadow.rangeBegins.toArray().some((rangeBegin) => rangeBegin !== 0)).toBe(true);
+    expect(shadow.godotRangeBegins.toArray().some((rangeBegin) => rangeBegin !== 0)).toBe(true);
   });
 
   it('sets no soft shadow angle for a sun whose blur is zero, as Godot takes the PCF (edge case)', async () => {
@@ -385,6 +385,17 @@ describe('useSceneShadowFit', () => {
     (own.onBeforeRender as (...args: unknown[]) => void).call(own, null, own, cameraAt(0), null);
     expect(splitSunOf(sun)).not.toBeNull();
     expect(spot.shadow.mapSize.x).not.toBe(64);
+  });
+
+  it("sizes the directional atlas to the project's directional_shadow/size, as the game view needs", async () => {
+    onTestFinished(() => sizeDirectionalShadowAtlas(4096));
+    const Project = withProject('[rendering]\n\nlights_and_shadows/directional_shadow/size=2048\n');
+    await ReactThreeTestRenderer.create(
+      <Project>
+        <FitScene scene={new THREE.Scene()} />
+      </Project>
+    );
+    await waitFor(() => expect(directionalShadowAtlasSide()).toBe(2048));
   });
 
   it('fits nothing for a null scene (edge case)', async () => {

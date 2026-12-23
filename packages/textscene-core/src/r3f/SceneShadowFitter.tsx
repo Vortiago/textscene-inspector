@@ -75,6 +75,7 @@ function useDirectionalShadowAtlasSize(): void {
 
 /** The light pass before each render of `scene`, in `atlas` outside a viewport pass. Null runs nothing. */
 export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalShadowAtlasSettings): void {
+  useDirectionalShadowAtlasSize();
   const getState = useThree((state) => state.get);
   const { shadows } = useViewQuality();
   const settings = useByValue(atlas, sameData);
@@ -109,7 +110,6 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
 
 /** Mounted once per 3D canvas, for the canvas's own scene. */
 export function SceneShadowFitter() {
-  useDirectionalShadowAtlasSize();
   useSceneShadowFit(
     useThree((state) => state.scene),
     useRootViewportDescription().positionalShadowAtlas
