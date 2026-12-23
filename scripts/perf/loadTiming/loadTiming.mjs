@@ -34,17 +34,24 @@ function printLoadTiming(page, print, onEvent, isPrinting = true) {
   page.on('console', (message) => {
     const text = message.text();
     if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
+    let event;
     try {
-      const event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
-      onEvent?.(event);
-      if (!isPrinting) return;
+      event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
       const line = eventLine(event);
-      if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
-      logSummary(timelines.get(event.frame).add(event), event.frame);
-      if (isPrinted(event)) logFor(event.frame)(line);
+      if (isPrinting) {
+        if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
+        logSummary(timelines.get(event.frame).add(event), event.frame);
+        if (isPrinted(event)) logFor(event.frame)(line);
+      }
     } catch (error) {
       // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
       log(`unread line ${JSON.stringify(text)}: ${error.message}`);
+      return;
+    }
+    try {
+      onEvent?.(event);
+    } catch (error) {
+      log(`subscriber failed for ${event.kind}: ${error.message}`);
     }
   });
   page.on('close', () => timelines.forEach((timeline, frame) => logSummary(timeline.summary(), frame)));

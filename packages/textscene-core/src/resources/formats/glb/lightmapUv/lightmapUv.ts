@@ -161,7 +161,7 @@ function rebuiltSurfaces(
   const input = unwrapInput(surfaces, where, unwrap.texelSize);
   if (!input) {
     logger.info(
-      `[GLBProcessor] ${path}: mesh '${meshId}' has a surface without normals, so it keeps the GLB's own UV2`
+      `[GLBProcessor] ${path}: mesh '${meshId}' lacks positions or normals for an unwrap, so it keeps the GLB's own UV2`
     );
     return null;
   }

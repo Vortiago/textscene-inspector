@@ -21,7 +21,6 @@ export async function addTargetTangents(
   const surfaces = new Map<THREE.BufferGeometry, (number | undefined)[]>();
   root.traverse((object) => {
     if (!(object instanceof THREE.Mesh) || surfaces.has(object.geometry)) return;
-    if (!object.geometry.hasAttribute('position')) return;
     const primitive = primitiveJsonOf(object, gltf);
     const accessors = gltfObjects(primitive?.['targets']).map((target) =>
       typeof target['TANGENT'] === 'number' ? target['TANGENT'] : undefined

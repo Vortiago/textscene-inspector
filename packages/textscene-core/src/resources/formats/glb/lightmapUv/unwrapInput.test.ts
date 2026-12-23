@@ -51,6 +51,16 @@ describe('unwrapInput', () => {
     });
   });
 
+  it('needs no positions from a trailing surface excluded from the unwrap', () => {
+    const lit = triangle([0, 0, 0, 1, 0, 0, 0, 1, 0]);
+    const bare = new THREE.BufferGeometry();
+    bare.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    expect(unwrapInput([lit, bare], UNIT_SCALE, DEMO_TEXEL_SIZE)).toMatchObject({
+      hash: unwrapInput([lit], UNIT_SCALE, DEMO_TEXEL_SIZE)!.hash,
+      surfaceCount: 1,
+    });
+  });
+
   it("gives no input when a surface without normals precedes one with them, which crashes Godot's import", () => {
     const bare = triangle([5, 0, 0, 6, 0, 0, 5, 1, 0], false);
     const lit = triangle([0, 0, 0, 1, 0, 0, 0, 1, 0]);

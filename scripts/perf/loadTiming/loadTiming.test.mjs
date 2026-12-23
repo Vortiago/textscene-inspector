@@ -48,11 +48,30 @@ describe('recordLoadTimingWhenOn', () => {
     const page = new EventEmitter();
     context.emit('page', page);
     page.emit('console', { text: () => LOAD_TIMING_PREFIX + '{cut' });
-    const draw = { kind: 'first-draw', at: 42, worker: true };
+    logFrom(page, { kind: 'firstdraw', at: 41 });
+    const draw = { kind: 'first-draw', at: 42, worker: true, ms: 3, shaderLengths: [17] };
     logFrom(page, draw);
     page.emit('close');
     expect(events).toEqual([draw]);
-    expect(lines).toEqual([expect.stringContaining('unread line')]);
+    expect(lines).toEqual([expect.stringContaining('unread line'), expect.stringContaining('firstdraw')]);
+  });
+
+  it('still prints a measured event when the subscriber throws', async () => {
+    const context = fakeContext();
+    const lines = [];
+    await recordLoadTimingWhenOn(
+      context,
+      ON,
+      (line) => lines.push(line),
+      () => {
+        throw new Error('subscriber failure');
+      }
+    );
+    const page = new EventEmitter();
+    context.emit('page', page);
+    logFrom(page, { kind: 'load', at: 27 });
+    expect(lines).toContain('[load-timing] 27 ms load');
+    expect(lines.some((line) => line.includes('subscriber failure'))).toBe(true);
   });
 
   it('prints a line it cannot read with the reason, and keeps listening', async () => {

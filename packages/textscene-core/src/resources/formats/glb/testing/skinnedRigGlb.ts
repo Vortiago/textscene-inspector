@@ -13,6 +13,7 @@ const WEIGHTS = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
 
 interface RigOptions {
   bodyChild?: boolean;
+  missingPositions?: boolean;
   carrier?: 'root' | 'child';
   /** A rigid copy shares the indexed triangle's accessor. Both skip a vertex 80 units behind it. */
   unusedVertex?: boolean;
@@ -20,7 +21,7 @@ interface RigOptions {
 
 export function skinnedRigGlb(
   offset: readonly [number, number, number],
-  { bodyChild = false, carrier, unusedVertex = false }: RigOptions = {}
+  { bodyChild = false, carrier, unusedVertex = false, missingPositions = false }: RigOptions = {}
 ): ArrayBuffer {
   // Column-major, so the translation sits in the last column.
   const inverseBind = new Float32Array([
@@ -78,7 +79,10 @@ export function skinnedRigGlb(
     meshes: [
       {
         primitives: [
-          { attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 }, ...(unusedVertex && { indices: 4 }) },
+          {
+            attributes: { ...(!missingPositions && { POSITION: 0 }), JOINTS_0: 1, WEIGHTS_0: 2 },
+            ...(unusedVertex && { indices: 4 }),
+          },
         ],
       },
       ...(unusedVertex ? [{ primitives: [{ attributes: { POSITION: 0 }, indices: 4 }] }] : []),
