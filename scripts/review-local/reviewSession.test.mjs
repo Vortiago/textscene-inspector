@@ -205,6 +205,7 @@ describe('parseSubagentReview', () => {
     '**`REVIEW.md: applied`**',
     '## REVIEW.md: applied.',
     '> REVIEW.md: applied. 0 important, 1 nit.',
+    'REVIEW.md: applied  \r',
   ])('reads that line in markup too, as %s (edge case)', (line) => {
     expect(parseSubagentReview(report(line, []))).toEqual([]);
   });
