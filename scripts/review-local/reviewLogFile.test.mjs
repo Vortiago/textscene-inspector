@@ -1,4 +1,4 @@
-import { readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -72,7 +72,7 @@ describe('readJson and writeJson', () => {
   });
 
   it('names the content and the file of a value that does not read', () => {
-    writeJson(path, {});
+    mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, '{ "groups":');
     expect(() => readJson(path, 'a round')).toThrow(`expected the JSON of a round in ${path}`);
   });

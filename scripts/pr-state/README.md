@@ -143,7 +143,7 @@ subagents of your own session:
    Each subagent saves its answer beside its prompt.
 3. Run `pnpm review:local --answers`. It logs each group whose answer reads.
 4. If a group failed, start a new subagent for its prompt.
-5. Run `pnpm review:local --answers` again.
+5. If you did step 4, go back to step 3.
 
 The `local-review` agent has the model and the effort of the GitHub review, and its prompt holds the
 bar. `--prompts` stops for a changed `.claude` folder too. A subagent reads REVIEW.md from the default

@@ -41,9 +41,9 @@ describe('reviewOf', () => {
     });
   });
 
-  it('logs a group with no finding as read (edge case)', () => {
+  it('gives a review with no finding that still counts its files as read (edge case)', () => {
     const session = { code: { base: 'b1', commit: 'c1' }, isOnChangedLine: () => true };
-    expect(reviewOf([ONE], [], session)).toEqual({ base: 'b1', commit: 'c1', files: [ONE], findings: [] });
+    expect(unreviewedFiles([reviewOf([ONE], [], session)], [ONE])).toEqual([]);
   });
 });
 
