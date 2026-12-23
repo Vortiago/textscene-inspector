@@ -1198,7 +1198,7 @@ One instanced draw of a run of equal surfaces. A run is consecutive draws in a s
 _Avoid_: "batch" and "joined batch", which name 2D canvas draws, and "MultiMesh", whose instances one node owns.
 
 **Arena range** (`BlockArena` in `shaders/uniforms/blockArena.ts`):
-The place of one uniform block's words in a buffer that a context shares, for words smaller than the block the program declares. A draw binds the whole block from the range's offset (ADR-0125).
+The place of one uniform block's words in a page, for words smaller than the block the program declares. A page is a buffer of a fixed size that the blocks of a context share. A draw binds the whole block from the range's offset (ADR-0125).
 _Avoid_: "pool", "slab".
 
 **Visibility parent**:
