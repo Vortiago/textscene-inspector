@@ -94,8 +94,8 @@ agents, and has the one fetch that brings it `REVIEW.md`. It edits no file and w
 It runs no hook and no inline command of the branch.
 
 A session loads the settings, skills and agents of the checked-out branch, and each can allow a session
-more. So the command stops when the branch changes a file in a `.claude` folder. Read those changes. If you
-trust them, run the command again with `--trust-branch`.
+more. The command trusts the ones of the base, and stops when the branch changes a file in a `.claude`
+folder. Read those changes. If you trust them, run the command again with `--trust-branch`.
 
 The command logs each finished group in `.review-local/`, with git's hashes of each file where its diff
 starts and at the reviewed commit. `pr:state` fails while a changed text file that REVIEW.md covers has no

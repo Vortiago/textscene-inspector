@@ -4,7 +4,7 @@ import { git } from '../githooks/changes.mjs';
 const SESSION_FILES = [':(top,glob,icase)**/.claude', ':(top,glob,icase)**/.claude/**'];
 
 /**
- * Throws when the branch changes a file that a review session loads, since each can allow or run a command.
+ * Throws when the branch changes a file in a `.claude` folder, since a session loads what is there.
  *
  * @param {string} base - the commit whose files are trusted.
  */
