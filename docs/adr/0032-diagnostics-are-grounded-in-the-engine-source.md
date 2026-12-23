@@ -225,9 +225,11 @@ validator rounds the literal and the bound alike: `-1e-46` stores 0, and a floor
 setter that takes a `double` keeps the literal, so the validator compares the double. ClassDB's
 `--dump-extension-api` tells the two apart, and `doubleProperties.generated.ts` holds the double ones.
 `ValidatorRegistry` asks each float validator for the width of its slot, so no row states one.
-`floatWidths.guard.test.ts` finds a validator that has one width for every slot. A guard that compares a float
-with a double constant can refuse the constant itself: float32 stores `0.01` below the double, so
-`CSGPolygon3D.spin_degrees` refuses it (`csg_shape.cpp:2681`). Such an end is `exclusive`.
+`floatWidths.guard.test.ts` finds a validator that has one width for every slot. A guard that compares
+a float with a double constant can refuse the constant itself: float32 stores `0.01` below the double,
+so `CSGPolygon3D.spin_degrees` refuses it (`csg_shape.cpp:2681`). A row states the end as the C++ does,
+and `v.float` makes it exclusive. A clamp stores the constant instead (`xr_server.cpp:126`), so its row
+says `clamps` and the constant passes.
 
 **The stored value and the alteration finding are two questions.** The shared integer reader
 (`godot/variant/intReader.ts`) answers what Godot stores. An INT literal wraps to the slot's

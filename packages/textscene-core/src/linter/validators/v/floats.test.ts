@@ -32,6 +32,27 @@ describe('the width of a float check', () => {
     expect(validator.atWidth!('float64')('x', '1e39', 1)).toBeNull();
   });
 
+  it('refuses the constant of a guard that float32 rounds past, and names the end as exclusive', () => {
+    const validator = v.float('x', { enforcedMin: { at: 0.01 }, enforced: 'csg_shape.cpp:2681' });
+    expect(validator('x', '0.01', 1)?.message).toContain('must be greater than 0.01');
+    expect(validator('x', '0.0100001', 1)).toBeNull();
+    expect(validator.accepts).toBe('float > 0.01');
+    expect(validator.atWidth!('float64')('x', '0.01', 1)).toBeNull();
+  });
+
+  it('refuses a ceiling that float32 rounds past, and takes one that it does not', () => {
+    const ceiling = (at: number) => v.float('x', { enforcedMax: { at }, enforced: 'x.cpp:1' });
+    expect(ceiling(Math.PI / 2)('x', String(Math.PI / 2), 1)).toBeAtTier('error');
+    expect(ceiling(360)('x', '360', 1)).toBeNull();
+  });
+
+  it('takes the constant of a clamp, which stores it', () => {
+    const clamp = { at: 0.01, clamps: true };
+    const validator = v.float('x', { enforcedMin: clamp, enforced: 'xr_server.cpp:126' });
+    expect(validator('x', '0.01', 1)).toBeNull();
+    expect(validator('x', '0.001', 1)?.message).toContain('must be at least 0.01');
+  });
+
   it.each(['float32', 'float64'] as const)('takes the spelling of its own ends at %s', (width) => {
     const validator = v.float('x', { min: 0.01, max: 0.7, hinted: 'x.cpp:1' }).atWidth!(width);
     expect(validator('x', '0.01', 1)).toBeNull();

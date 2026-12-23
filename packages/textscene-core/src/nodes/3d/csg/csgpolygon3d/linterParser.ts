@@ -25,9 +25,8 @@ validatorRegistry.registerAll('CSGPolygon3D', {
     enforced: { min: 'csg_shape.cpp:2651' },
     hinted: { min: 'csg_shape.cpp:2601' },
   }),
-  // Exclusive: float32 rounds 0.01 below the double 0.01 of the bound.
   spin_degrees: v.float('spin_degrees', {
-    enforcedMin: { at: 0.01, exclusive: true },
+    enforcedMin: { at: 0.01 },
     min: 1,
     max: 360,
     enforced: 'csg_shape.cpp:2681',

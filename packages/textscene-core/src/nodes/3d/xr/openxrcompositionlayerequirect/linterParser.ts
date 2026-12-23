@@ -21,15 +21,14 @@ validatorRegistry.registerAll('OpenXRCompositionLayerEquirect', {
   central_horizontal_angle: v.positiveFloat('central_horizontal_angle', undefined, {
     enforced: 'openxr_composition_layer_equirect.cpp:152',
   }),
-  // Exclusive, as the setter compares a float with the double PI / 2, which float32 rounds above.
   upper_vertical_angle: v.float('upper_vertical_angle', {
     enforcedMin: { at: 0, exclusive: true },
-    enforcedMax: { at: Math.PI / 2, exclusive: true },
+    enforcedMax: { at: Math.PI / 2 },
     enforced: 'openxr_composition_layer_equirect.cpp:165',
   }),
   lower_vertical_angle: v.float('lower_vertical_angle', {
     enforcedMin: { at: 0, exclusive: true },
-    enforcedMax: { at: Math.PI / 2, exclusive: true },
+    enforcedMax: { at: Math.PI / 2 },
     enforced: 'openxr_composition_layer_equirect.cpp:178',
   }),
   // :80, PROPERTY_HINT_NONE, so there is no hint tier and no outer bound. set_fallback_segments

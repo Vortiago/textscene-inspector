@@ -89,9 +89,8 @@ validatorRegistry.registerAll('LightmapGI', {
   // a hint. `v.int`: the same truncating INT cast as `bounces` above.
   denoiser_range: v.int('denoiser_range', { min: 1, max: 20, hinted: 'lightmap_gi.cpp:1930' }),
 
-  // Exclusive, as the setter compares a float with the double 0.00001, which float32 rounds below.
   bias: v.float('bias', {
-    enforcedMin: { at: 0.00001, exclusive: true },
+    enforcedMin: { at: 0.00001 },
     min: 0.00001,
     enforced: { min: 'lightmap_gi.cpp:1740' },
     hinted: { min: 'lightmap_gi.cpp:1931' },

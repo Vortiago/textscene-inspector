@@ -3,6 +3,8 @@ export interface SetterEnd {
   readonly at: number;
   /** `<=`, not `<`: the endpoint is refused too. */
   readonly exclusive?: boolean;
+  /** The setter stores `at` for a value past it, so it takes an `at` that float32 rounds past itself. */
+  readonly clamps?: boolean;
 }
 
 /** @canonical Whether a value lies past one end of the range that a setter takes */
