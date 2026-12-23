@@ -48,7 +48,8 @@ review needs none: the report lists it. A nit of the GitHub review has a row, an
 ```
 
 - `fixed` names a commit that the pull request adds after the one the reviewer read. A fix is a new commit:
-  after an amend or a rebase the branch no longer holds that one, and the row fails.
+  after an amend or a rebase the branch no longer holds that one, and the row fails. A new branch with the
+  name of an old one has its log too, so delete that log in `.review-local/` before the first review.
 - `declined` names a test that passes, or a measurement, which is a command, a colon and its number:
   `` `pnpm ref:diff scenes/a.tscn`: 0 px over 2/255 ``.
   A script of the `ref:` or `perf:` group, `test:perf` and `check:bundle-size` count as one. A reason

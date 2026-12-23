@@ -23,8 +23,12 @@ export function reviewRecord({ tables, githubFindings, log, files, facts }) {
   };
 }
 
+/** A quoted line of its own could read as the line that ends the report. */
+const onOneLine = (text) => text.replace(/\s+/g, ' ');
+
 /** A nit asks for no answer, so its line holds the fault, and the log of the review the fix. */
-const nitEntry = ({ ref, place, summary }) => `${ref} \`${place}\` ${summary.split(/\s+Fix:\s/)[0]}`;
+const nitEntry = ({ ref, place, summary }) =>
+  `${ref} \`${place}\` ${onOneLine(summary.split(/\s+Fix:\s/)[0])}`;
 
 const kindEntry = ({ kind, count, check }) => `${kind}: ${count} findings, checked by ${check ?? 'nothing'}`;
 
@@ -55,7 +59,7 @@ export function reviewGaps({ unreviewed, faults }, { head, base, pullRequest, ha
     ],
     [
       !isRefOfBranch(base.ref, pullRequest.baseBranch),
-      `The pull request goes into ${pullRequest.baseBranch}, and the reviews were checked against ${base.ref}: pass its branch as --base.`,
+      `The pull request goes into ${pullRequest.baseBranch}, and the reviews were checked against ${base.ref}: pass \`--base origin/${pullRequest.baseBranch}\`.`,
     ],
     [
       unreviewed.length > 0,

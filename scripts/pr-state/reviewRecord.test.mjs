@@ -69,7 +69,7 @@ describe('reviewRecordReport', () => {
     const report = reviewRecordReport({
       unreviewed: ['b.ts'],
       nitsWithNoRow: [
-        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads twice, e.g. a.ts.\nFix: read once.' },
+        { ref: '46cbf032-b1-1.2', place: 'a.ts:3', summary: 'It reads twice,\ne.g. a.ts.\nFix: read once.' },
       ],
       repeated: [
         { kind: 'memory', count: 2, check: '`a.test.ts > a`' },
@@ -106,12 +106,12 @@ describe('reviewGaps', () => {
     ['a fault of a table', { faults: ['11: no row.'] }, {}, 'The tables of the state file'],
     ['an edit in the working tree', {}, { hasUncommittedChanges: true }, 'commit or stash first'],
     ['a fix that is not on GitHub', {}, { head: { sha: 'c1' } }, 'Push or pull first'],
-    ['a review of another diff', {}, { base: { ref: 'origin/parent' } }, 'pass its branch as --base'],
+    ['a review of another diff', {}, { base: { ref: 'origin/parent' } }, 'pass `--base origin/main`'],
     [
       'a branch whose name ends in the base',
       {},
       { base: { ref: 'origin/topic/main' } },
-      'pass its branch as',
+      'pass `--base origin/main`',
     ],
   ])('gives %s', (_, record, change, text) => {
     expect(reviewGaps({ ...RECORD, ...record }, { ...CHANGE, ...change })).toEqual([

@@ -115,8 +115,10 @@ const PROOF_FAULT_OF = {
 const unknownCommitFault = ({ commit }) =>
   `this clone does not hold ${commit}, which the reviewer read: run \`git fetch origin ${commit}\`.`;
 
-const rewrittenFault = ({ commit }) =>
-  `the branch no longer holds ${commit}, which the reviewer read. A fix is a new commit: undo the amend or the rebase.`;
+const REUSED_NAME = ' If the branch is a new one with an old name, delete its log in `.review-local/`.';
+
+const rewrittenFault = ({ commit, isOnGitHub }) =>
+  `the branch no longer holds ${commit}, which the reviewer read. A fix is a new commit: undo the amend or the rebase.${isOnGitHub ? '' : REUSED_NAME}`;
 
 function rowFault(row, context) {
   const finding = context.findingOf(row.ref);
@@ -140,11 +142,17 @@ function findingRowFaults(rows, context) {
   });
 }
 
-function missingRowFaults(rows, reviewFindings) {
+function missingRowFault(finding, { isInHistory }) {
+  const { ref, author, place, url, commit, isOnGitHub } = finding;
+  if (!isOnGitHub && !isInHistory(commit)) return `${ref}: ${rewrittenFault(finding)}`;
+  return `No row for ${ref}, ${author} at ${place}.${url ? ` ${url}` : ''}`;
+}
+
+function missingRowFaults(rows, reviewFindings, facts) {
   const refs = new Set(rows.map(({ ref }) => ref));
   return reviewFindings
     .filter(({ ref, needsRow }) => needsRow && !refs.has(ref))
-    .map(({ ref, author, place, url }) => `No row for ${ref}, ${author} at ${place}.${url ? ` ${url}` : ''}`);
+    .map((finding) => missingRowFault(finding, facts));
 }
 
 /**
@@ -220,7 +228,7 @@ export function tableFaults({ tables, githubFindings, log, facts }) {
     ...facts.testFaults,
     ...familyFaults(family, facts),
     ...findings.faults,
-    ...missingRowFaults(findings.rows, reviewFindings),
+    ...missingRowFaults(findings.rows, reviewFindings, facts),
     ...findingRowFaults(findings.rows, context),
     ...checks.faults,
     ...secondCheckFaults(checks.rows),

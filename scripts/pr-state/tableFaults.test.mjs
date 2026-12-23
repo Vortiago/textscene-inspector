@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { localFindings } from '../review-local/reviewLog.mjs';
 import { stateTables } from './stateTables.mjs';
 import { stateText } from './stateText.testkit.mjs';
 import { repeatedKinds, tableFaults } from './tableFaults.mjs';
@@ -152,6 +153,19 @@ describe('the row of a review finding', () => {
     expect(faultsOf({ rows: { findings }, log })).toEqual([
       expect.stringMatching(/^No row for 0292412a-11484922-[0-9a-f]{8}, the local review at a\/map\.ts:3\./),
     ]);
+  });
+
+  it('says how to start again when a new branch has the name and the log of an old one', () => {
+    const kept = { path: 'a/map.ts', line: 3, severity: 'important', summary: 'It keeps a scene.' };
+    const log = [{ base: '1148492273aa', commit: '0292412aba20', files: [], findings: [kept] }];
+    const [ref] = localFindings(log).map((logged) => logged.ref);
+    const facts = { isInHistory: () => false };
+    const fault = [
+      `${ref}: the branch no longer holds 0292412aba20, which the reviewer read. A fix is a new commit: undo the amend or the rebase. If the branch is a new one with an old name, delete its log in \`.review-local/\`.`,
+    ];
+    expect(faultsOf({ rows: { findings: [] }, log, facts })).toEqual(fault);
+    const findings = [`| ${ref} | a scene is kept | memory | fixed | 46cbf032 |`];
+    expect(faultsOf({ rows: { findings }, log, facts })).toEqual(fault);
   });
 
   it('reads a local reference whose commit an amend took away', () => {
