@@ -96,7 +96,7 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
       'vitest.config.mjs': configWith(`globalSetup: './setup.mjs'`),
     });
     expect(runNamedTests([THE_MERGE_RULE], root)).toEqual({
-      passedCases: new Map(),
+      passedCases: new Map([['run.test.mjs', []]]),
       testFaults: [expect.stringMatching(/^vitest failed on run\.test\.mjs: [^]*expected Godot on the path/)],
     });
   });
@@ -120,15 +120,22 @@ describe('runNamedTests', { timeout: NESTED_RUN_MS }, () => {
     });
   });
 
-  it('gives no fault for a file that no name asks for, whose path holds the path of a named one', () => {
+  it('keeps the passed cases of a file whose path holds the path of another one', () => {
     const root = folderWith({
       'draw.test.mjs': `it('draws', () => {});\n`,
-      'withdraw.test.mjs': `import './gone.mjs';\n`,
+      'withdraw.test.mjs': `it('withdraws', () => {});\n`,
       'vitest.config.mjs': PLAIN_CONFIG,
     });
-    const { passedCases, testFaults } = runNamedTests([{ path: 'draw.test.mjs', name: 'draws' }], root);
-    expect(passedCases.get('draw.test.mjs')).toEqual(['draws']);
-    expect(testFaults).toEqual([]);
+    const references = [
+      { path: 'withdraw.test.mjs', name: 'withdraws' },
+      { path: 'draw.test.mjs', name: 'draws' },
+    ];
+    expect(runNamedTests(references, root).passedCases).toEqual(
+      new Map([
+        ['withdraw.test.mjs', ['withdraws']],
+        ['draw.test.mjs', ['draws']],
+      ])
+    );
   });
 
   it('gives a file that does not load as a fault, beside the cases of the others', () => {

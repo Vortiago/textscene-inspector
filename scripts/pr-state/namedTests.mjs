@@ -13,34 +13,25 @@ export function testReference(cell) {
   return path && isTestSuite(path) && isPathFromRoot(path) ? { path, name } : null;
 }
 
-const isEngineTest = ({ path }) => path.endsWith('.engine.test.mjs');
+/** The unit tests leave out the ones that start Godot. */
+const configOf = (path) =>
+  path.endsWith('.engine.test.mjs') ? ['--config', 'scripts/godot-ref/vitest.config.ts'] : [];
 
 /** Vitest tests a pattern against the full name of a case, in the form that a table writes it. */
 const patternOf = ({ name }) => `^${RegExp.escape(name)}(?: > |$)`;
 
-function runOf(references, options) {
-  return {
-    options: ['--testNamePattern', references.map(patternOf).join('|'), ...options],
-    paths: [...new Set(references.map(({ path }) => path))],
-  };
-}
-
-/** Each vitest run for `references`: the unit run leaves out the tests that start Godot. */
+/** One vitest run for each file of `references`: a name pattern holds for every file of its run. */
 export function vitestRuns(references) {
-  const { engine = [], unit = [] } = Object.groupBy(references, (reference) =>
-    isEngineTest(reference) ? 'engine' : 'unit'
-  );
-  return [
-    ...(unit.length > 0 ? [runOf(unit, [])] : []),
-    ...(engine.length > 0 ? [runOf(engine, ['--config', 'scripts/godot-ref/vitest.config.ts'])] : []),
-  ];
+  const referencesByPath = Object.groupBy(references, ({ path }) => path);
+  return Object.entries(referencesByPath).map(([path, ofFile]) => ({
+    path,
+    options: ['--testNamePattern', ofFile.map(patternOf).join('|'), ...configOf(path)],
+  }));
 }
-
-const isNamedBy = (name, fullName) => fullName === name || fullName.startsWith(`${name} > `);
 
 /** The cases of `cases` that `name` names: every case of a suite, or one case by its whole name. */
 export function casesNamed(name, cases) {
-  return cases.filter((fullName) => isNamedBy(name, fullName));
+  return cases.filter((fullName) => fullName === name || fullName.startsWith(`${name} > `));
 }
 
 const fullNamesOf = (assertions, wanted) =>
@@ -48,40 +39,25 @@ const fullNamesOf = (assertions, wanted) =>
     .filter(({ status }) => status === wanted)
     .map(({ ancestorTitles, title }) => [...ancestorTitles, title].join(' > '));
 
-/** A failed import, and a hook that fails after the last case, leave a message and no failed case. */
-function faultsOf({ path, status, assertionResults, message }, { names, words }) {
-  if (status !== 'failed') return [];
-  const failed = fullNamesOf(assertionResults, 'failed');
-  if (failed.length === 0) return [`${path} failed: ${message || words}`];
-  // One pattern holds the names of every file, so a name also runs in the files of the other names.
-  const failedByName = failed.filter((fullName) => names.some((name) => isNamedBy(name, fullName)));
-  return failedByName.length > 0 ? [`${path} failed: ${failedByName.join(', ')}`] : [];
-}
-
 /**
- * What a vitest run says of each file of `references`: its passed cases, and a fault when it failed.
+ * What a vitest run says of the file at `path`. A run also holds each file whose path only holds that path.
  *
  * @param {object} run
  * @param {string} run.json - what `vitest run --reporter=json` writes.
  * @param {string} run.words - what the run writes on stderr: the reason of a file whose worker stopped.
+ * @param {string} run.path
  * @param {string} run.root
- * @param {{ path: string, name: string }[]} run.references
- * @returns {{ passedCases: Map<string, string[]>, testFaults: string[], hasFailedFile: boolean }}
+ * @returns {{ passedCases: string[], fault: string | null }} no fault for a file that the run lacks.
  */
-export function testResults({ json, words, root, references }) {
-  const files = JSON.parse(json).testResults.map(({ name, ...file }) => ({
-    path: relative(root, name).split(sep).join('/'),
-    ...file,
-  }));
-  const referencesByPath = Map.groupBy(references, ({ path }) => path);
-  // Vitest also runs each file whose path only holds the path of a named one.
-  const namedFiles = files.filter(({ path }) => referencesByPath.has(path));
-  const namesOf = (path) => referencesByPath.get(path).map(({ name }) => name);
+export function resultOfFile({ json, words, path, root }) {
+  const isAtPath = ({ name }) => relative(root, name).split(sep).join('/') === path;
+  const file = JSON.parse(json).testResults.find(isAtPath);
+  if (!file) return { passedCases: [], fault: null };
+  const { status, assertionResults, message } = file;
+  // A failed import, and a hook that fails after the last case, leave a message and no failed case.
+  const reason = fullNamesOf(assertionResults, 'failed').join(', ') || message || words;
   return {
-    passedCases: new Map(
-      namedFiles.map(({ path, assertionResults }) => [path, fullNamesOf(assertionResults, 'passed')])
-    ),
-    testFaults: namedFiles.flatMap((file) => faultsOf(file, { names: namesOf(file.path), words })),
-    hasFailedFile: files.some(({ status }) => status === 'failed'),
+    passedCases: fullNamesOf(assertionResults, 'passed'),
+    fault: status === 'failed' ? `${path} failed: ${reason}` : null,
   };
 }

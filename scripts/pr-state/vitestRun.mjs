@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { testResults, vitestRuns } from './namedTests.mjs';
+import { resultOfFile, vitestRuns } from './namedTests.mjs';
 
 /** Started with node, since a shell of Windows would read the bars of a name pattern as pipes. */
 const VITEST = join(REPO_ROOT, 'node_modules/vitest/vitest.mjs');
@@ -14,7 +14,7 @@ const MAX_ERROR_BYTES = 64 * 1024 * 1024;
 
 const NO_RESULTS = JSON.stringify({ testResults: [] });
 
-function runVitest({ options, paths }, { references, root }) {
+function runVitest({ path, options }, root) {
   const directory = mkdtempSync(join(tmpdir(), 'pr-state-'));
   try {
     const report = join(directory, 'vitest.json');
@@ -22,18 +22,14 @@ function runVitest({ options, paths }, { references, root }) {
     const reporters = ['--no-color', '--reporter=default', '--reporter=json', `--outputFile.json=${report}`];
     const { status, signal, error, stderr } = spawnSync(
       process.execPath,
-      [VITEST, 'run', ...reporters, ...options, ...paths],
+      [VITEST, 'run', ...reporters, ...options, path],
       { cwd: root, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: MAX_ERROR_BYTES }
     );
     const json = existsSync(report) ? readFileSync(report, 'utf8') : NO_RESULTS;
-    const { hasFailedFile, ...results } = testResults({ json, words: stderr, root, references });
-    if (status === 0 || hasFailedFile) return results;
-    return {
-      ...results,
-      testFaults: [
-        `vitest failed on ${paths.join(', ')}: ${error ?? (signal ? `stopped by ${signal}` : stderr)}`,
-      ],
-    };
+    const { passedCases, fault } = resultOfFile({ json, words: stderr, path, root });
+    if (status === 0 || fault) return { path, passedCases, fault };
+    const reason = error ?? (signal ? `stopped by ${signal}` : stderr);
+    return { path, passedCases, fault: `vitest failed on ${path}: ${reason}` };
   } finally {
     rmSync(directory, { recursive: true });
   }
@@ -46,9 +42,9 @@ function runVitest({ options, paths }, { references, root }) {
  */
 export function runNamedTests(references, root) {
   const present = references.filter(({ path }) => existsSync(resolve(root, path)));
-  const runs = vitestRuns(present).map((run) => runVitest(run, { references: present, root }));
+  const results = vitestRuns(present).map((run) => runVitest(run, root));
   return {
-    passedCases: new Map(runs.flatMap(({ passedCases }) => [...passedCases])),
-    testFaults: runs.flatMap(({ testFaults }) => testFaults),
+    passedCases: new Map(results.map(({ path, passedCases }) => [path, passedCases])),
+    testFaults: results.flatMap(({ fault }) => fault ?? []),
   };
 }
