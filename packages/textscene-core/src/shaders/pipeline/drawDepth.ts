@@ -88,12 +88,23 @@ function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[]): 
  */
 function writeSurfacesPose(drawn: THREE.Object3D, target: THREE.Box3): void {
   target.makeEmpty();
-  // An instance's skinned surfaces are siblings: a glTF mesh's primitives, or a MeshInstance3D's one body.
-  const surfaces = drawn.parent?.children;
-  if (!surfaces) return unionPose(drawn, target);
+  const surface = baseSurfaceOf(drawn);
+  // An instance's surfaces are siblings: a glTF mesh's primitives, or a MeshInstance3D's one body.
+  const surfaces = surface.parent?.children;
+  if (!surfaces) return unionPose(surface, target);
   for (let index = 0; index < surfaces.length; index++) {
     if (surfaces[index]!.onBeforeRender === drawn.onBeforeRender) unionPose(surfaces[index]!, target);
   }
+}
+
+/**
+ * The surface a `next_pass` link or an overlay draws over, a parent with the same hooks; else `drawn`.
+ * @perFrame
+ */
+function baseSurfaceOf(drawn: THREE.Object3D): THREE.Object3D {
+  let surface = drawn;
+  while (surface.parent && surface.parent.onBeforeRender === drawn.onBeforeRender) surface = surface.parent;
+  return surface;
 }
 
 /** @perFrame */
