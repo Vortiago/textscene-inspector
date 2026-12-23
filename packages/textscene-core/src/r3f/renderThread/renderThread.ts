@@ -21,6 +21,7 @@ import type { FreelookState } from '../editorView/freelook.js';
 import { mirrorWorkerPlayback } from './playbackRelay.js';
 import { followWorkerCameras } from './editorCameraRelay.js';
 import { recordWorkerFrames } from './frameRecorderRelay.js';
+import { logWorkerLines } from './logWorkerLines.js';
 import { decodeOnPage } from '../../resources/formats/image/pageImageDecoder.js';
 import { browserSvgDraw } from '../controls/native/text/svg/browserSvgPicture.js';
 import { pageEnvironment } from '../../utils/pageEnvironment.js';
@@ -93,6 +94,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let failed = (reason: string): void => void reason;
   channel.send('environment', { ...pageEnvironment(), timeOrigin: performance.timeOrigin });
   const stopRecording = recordWorkerFrames(channel);
+  logWorkerLines(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));
   channel.on('askFrame', pageFrames.ask);
   const transport = servePageTransport(channel);
