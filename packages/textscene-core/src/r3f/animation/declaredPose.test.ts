@@ -11,7 +11,7 @@ import {
 } from './declaredPose';
 import { PosePlace } from './posePlace';
 import { newPlace } from './posePlace.testkit';
-import { bindClip } from './trackTargets';
+import { bindClip, bindJointTracks } from './trackTargets';
 import { nextWrite } from '../writeOrder';
 
 /** An object at x 1 that draws through a layer 10 along x, once a test applies it. */
@@ -140,28 +140,42 @@ describe('applyRelayPose', () => {
 });
 
 describe('declaredWrites of several mixers on one object', () => {
-  /** An object at x 0, and a driver of two clips for each of `xs`, which has drawn it there once. */
+  /** An object, and a driver for each of `xs`. Each has drawn it at its x once, in that order. */
   function sharedObject(...xs: number[]) {
     const object = new THREE.Object3D();
+    declareAt0(object);
+    return { object, drivers: xs.map((x) => driverOf(object, x)) };
+  }
+
+  const declareAt0 = (object: THREE.Object3D) =>
     publishDeclaredPose(object, (target, local) => void target.position.setX(local?.origin.x ?? 0));
-    const drivers = xs.map((x) => {
-      const mixer = new THREE.AnimationMixer(object);
-      const track = new THREE.VectorKeyframeTrack('Node.position', [0], [x, 0, 0]);
-      const play = (name: string) =>
-        mixer
-          .clipAction(bindClip(new THREE.AnimationClip(name, 1, [track]), new Map([['Node', object]])))
-          .play();
-      const actions = new Map(['hold', 'beside'].map((name) => [name, play(name)]));
-      const write = declaredWrites(actions)!;
-      const place = new PosePlace();
-      const redraw = (to = x) => write(() => object.position.setX(to), place);
-      const draw = () => (place.renew(), redraw());
-      const stop = () => (mixer.stopAllAction(), releaseStoppedChannels(actions));
-      const stopOneClip = () => (actions.get('beside')!.stop(), releaseStoppedChannels(actions));
-      draw();
-      return { draw, redraw, stop, stopOneClip };
-    });
-    return { object, drivers };
+
+  // A clip with a skeleton modifier records its object also before that one declares a pose.
+  const restingModifier = { write: () => {}, advanceHeld: () => {} };
+
+  /** A driver of two clips, which has drawn `object` at `x` once. */
+  function driverOf(object: THREE.Object3D, x: number) {
+    const mixer = new THREE.AnimationMixer(object);
+    const track = new THREE.VectorKeyframeTrack('Node.position', [0], [x, 0, 0]);
+    const play = (name: string) =>
+      mixer
+        .clipAction(
+          bindJointTracks(
+            new THREE.AnimationClip(name, 1, [track]),
+            new Map([['Node', object]]),
+            restingModifier
+          )
+        )
+        .play();
+    const actions = new Map(['hold', 'beside'].map((name) => [name, play(name)]));
+    const write = declaredWrites(actions)!;
+    const place = new PosePlace();
+    const redraw = (to = x) => write(() => object.position.setX(to), place);
+    const draw = () => (place.renew(), redraw());
+    const stop = () => (mixer.stopAllAction(), releaseStoppedChannels(actions));
+    const stopOneClip = () => (actions.get('beside')!.stop(), releaseStoppedChannels(actions));
+    draw();
+    return { draw, redraw, stop, stopOneClip };
   }
 
   /** Counts how often something reads the drivers of the object from now on. */
@@ -181,13 +195,13 @@ describe('declaredWrites of several mixers on one object', () => {
     expect(reads()).toBe(0);
   });
 
-  it('reads the others no more than once for a held pose that came last since the last one stopped', () => {
+  it('reads the others once for a held pose that is drawn again twice after the last one stopped', () => {
     const { object, drivers } = sharedObject(1, 2, 3);
     drivers[2]!.stop();
-    drivers[1]!.redraw();
     const reads = readsOf(object);
     drivers[1]!.redraw();
-    expect(reads()).toBe(0);
+    drivers[1]!.redraw();
+    expect(reads()).toBe(1);
   });
 
   it('leaves the last driver in its place while it draws alone', () => {
@@ -219,6 +233,17 @@ describe('declaredWrites of several mixers on one object', () => {
     drivers[2]!.draw();
     drivers[1]!.stop();
     expect(object.position.x).toBe(3);
+  });
+
+  it('stays out of an object that declared its pose after it drew, when it stops one of its clips', () => {
+    const object = new THREE.Object3D();
+    const early = driverOf(object, 1);
+    declareAt0(object);
+    const last = driverOf(object, 2);
+    early.stopOneClip();
+    last.draw();
+    declareAt0(object);
+    expect(object.position.x).toBe(2);
   });
 
   it.each([

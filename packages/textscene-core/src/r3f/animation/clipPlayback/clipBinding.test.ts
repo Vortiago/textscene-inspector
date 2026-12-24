@@ -239,11 +239,11 @@ describe('one object that two bindings move', () => {
   });
 
   it.each([
-    ['redraw', 0, 5],
-    ['redraw', 1, 5],
-    ['redrawBelowScripts', 0, 4],
-    ['redrawBelowScripts', 1, 4],
-  ] as const)('stands, where a script moved it to 4, after a %s of binding %d at %d', (how, again, shown) => {
+    [5, 'redraw', 0],
+    [5, 'redraw', 1],
+    [4, 'redrawBelowScripts', 0],
+    [4, 'redrawBelowScripts', 1],
+  ] as const)('stands at %d, where a script moved it to 4, after a %s of binding %d', (shown, how, again) => {
     const { body, players } = holding(3, 5);
     for (const { draw } of players) draw();
     body.position.x = 4;

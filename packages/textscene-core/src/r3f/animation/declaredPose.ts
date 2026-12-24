@@ -245,7 +245,9 @@ export function declaredWrites(actions: Actions) {
       const previous = pose.owners?.get(owner);
       let held = previous;
       if (parts) {
-        held = parts.size
+        // A release registers nobody: only a write gives a place in the order.
+        const isRegistered = !!(place || previous) && parts.size > 0;
+        held = isRegistered
           ? {
               channels: transformChannels(parts),
               values: previous?.values ?? new Object3D(),
