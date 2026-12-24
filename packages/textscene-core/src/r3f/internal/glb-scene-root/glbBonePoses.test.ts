@@ -641,16 +641,17 @@ ${SIMULATOR}`
     expect(restarts).toEqual([true, false, true]);
   });
 
-  it('keeps the modifier history of a driver that stops at new clips before they play', async () => {
+  it('goes on with its modifier history at an edit, also after a stop at clips that never played', async () => {
     const { drive, pose } = await playedGlb();
     const driver = drive();
-    const { playback } = pose();
-    expect(playback).toBeInstanceOf(ModifierPlayback);
     driver.restoreUnplayed();
     driver.move();
-    expect(pose().playback).toBe(playback);
+    driver.move();
+    const { playback } = pose();
+    expect(playback).toBeInstanceOf(ModifierPlayback);
     driver.rebind();
     expect(pose().playback).toBe(playback);
+    expect(pose().step.restarts).toBe(false);
   });
 
   it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {
