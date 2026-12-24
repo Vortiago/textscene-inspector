@@ -7,59 +7,98 @@
 
 import * as THREE from 'three';
 import type { GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
+import { GiMode } from '../../../godot/scene/geometryInstance';
+import type { EnumValue } from '../../../godot/classdb/enumNames';
 import type { GltfImportNames } from '../../../godot/import/gltfImportNames';
 import type { GltfSceneNode } from '../../../godot/import/gltfImportScene';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { Bone } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { vector3Scaled } from '../../../godot/math/vector';
+import type { Transform3D } from '../../../godot/math/transform3d';
+import { storedReal } from '../../../godot/math/real';
+import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers';
 import { gltfBoneTable } from './gltfBoneTable';
-import { isMeshInstance } from './meshInstances';
+import { childNodesOfMesh, isMeshInstance, meshInstanceSurfaces } from './meshInstances';
 
 type BoneTables = ReadonlyMap<string, readonly Bone[]>;
 
-// eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the import tables across roots
-const tables = new WeakMap<
-  THREE.Object3D,
-  { bones?: BoneTables; scale: number; scene?: readonly GltfSceneNode[] }
->();
+interface ImportedScene {
+  /** In tree order, among them the nodes three has no object for. */
+  readonly nodes: readonly GltfSceneNode[];
+  /** By the path of each Skeleton3D. Absent from a GLB that holds none. */
+  readonly bones?: BoneTables;
+  readonly scale: number;
+  readonly isRootVisible: boolean;
+}
 
-export function shareBoneTables(source: THREE.Object3D, clone: THREE.Object3D): void {
-  const imported = tables.get(source);
-  if (imported) tables.set(clone, imported);
+// eslint-disable-next-line no-restricted-syntax -- cloneWithMaterials shares the imported scene across roots
+const importedScenes = new WeakMap<THREE.Object3D, ImportedScene>();
+
+export function shareImportedScene(source: THREE.Object3D, clone: THREE.Object3D): void {
+  const imported = importedScenes.get(source);
+  if (imported) importedScenes.set(clone, imported);
 }
 
 export function importedBoneTables(root: THREE.Object3D): BoneTables | undefined {
-  return tables.get(root)?.bones;
-}
-
-/** All paths of a rigged import, including nodes with no corresponding Three object. */
-export function importedRigScene(root: THREE.Object3D): readonly GltfSceneNode[] | undefined {
-  return tables.get(root)?.scene;
+  return importedScenes.get(root)?.bones;
 }
 
 export function bakedBoneScale(root: THREE.Object3D): number {
-  return tables.get(root)?.scale ?? 1;
+  return importedScenes.get(root)?.scale ?? 1;
 }
 
-/** Godot scales rests and poses before scene edits (resource_importer_scene.cpp:573-586). */
-export function bakeBoneTables(root: THREE.Object3D, scale: number): void {
-  const imported = tables.get(root);
-  if (!imported?.bones) {
-    if (tagOf(root)?.sceneRoot) tables.set(root, { scale });
-    return;
-  }
-  const bones = new Map<string, readonly Bone[]>();
-  for (const [path, table] of imported.bones) {
-    bones.set(
-      path,
-      table.map((bone) => {
-        const position = vector3Scaled(bone.position, scale);
-        const origin = vector3Scaled(bone.rest.origin, scale);
-        return { ...bone, position, rest: { ...bone.rest, origin } };
-      })
-    );
-  }
-  tables.set(root, { ...imported, bones, scale });
+// resource_importer_scene.cpp:573-586
+/** Scales the origin of each node and bone rest, and each bone position. No basis changes. */
+export function bakeImportedScene(root: THREE.Object3D, scale: number): void {
+  const imported = importedScenes.get(root);
+  if (!imported) return;
+  // resource_importer_scene.cpp:3159
+  const realScale = storedReal(scale);
+  const scaled = (transform: Transform3D): Transform3D => ({
+    ...transform,
+    origin: vector3Scaled(transform.origin, realScale),
+  });
+  const nodes = imported.nodes.map((node) => ({
+    ...node,
+    transform: node.transform && scaled(node.transform),
+  }));
+  const scaledBone = (bone: Bone): Bone => ({
+    ...bone,
+    position: vector3Scaled(bone.position, realScale),
+    rest: scaled(bone.rest),
+  });
+  const bones =
+    imported.bones && new Map([...imported.bones].map(([path, table]) => [path, table.map(scaledBone)]));
+  importedScenes.set(root, { ...imported, nodes, bones, scale });
+}
+
+/** Writes the values `valuesAt` answers for the path of each mesh instance over those of its node. */
+function writeMeshInstances(
+  root: THREE.Object3D,
+  valuesAt: (path: string) => GltfSceneNode['properties'] | undefined
+): void {
+  const imported = importedScenes.get(root);
+  if (!imported) return;
+  const nodes = imported.nodes.map((node) => {
+    const values = node.className === 'MeshInstance3D' ? valuesAt(node.path) : undefined;
+    return values ? { ...node, properties: { ...node.properties, ...values } } : node;
+  });
+  importedScenes.set(root, { ...imported, nodes });
+}
+
+/** Gives each mesh instance of the import the `gi_mode` that its import sidecar sets. */
+export function setImportedGiMode(root: THREE.Object3D, giMode: EnumValue<typeof GiMode>): void {
+  if (giMode !== GiMode.STATIC) writeMeshInstances(root, () => ({ gi_mode: String(giMode) }));
+}
+
+// resource_importer_scene.cpp:1833-1838
+/** Gives the mesh instance at each path of `masks` the `layers` that its import sidecar sets. */
+export function setImportedLayers(root: THREE.Object3D, masks: ReadonlyMap<string, number>): void {
+  writeMeshInstances(root, (path) => {
+    const mask = masks.get(path);
+    if (mask === undefined || mask === GODOT_DEFAULT_VISUAL_LAYERS) return undefined;
+    return { layers: String(mask >>> 0) };
+  });
 }
 
 const TAG_KEY = 'textsceneGodot';
@@ -82,12 +121,12 @@ interface GodotTag {
   frameGroup?: string;
   /** The glTF transform of a mesh, camera or light that Godot makes a bone. */
   rest?: { position: THREE.Vector3Tuple; quaternion: THREE.QuaternionTuple; scale: THREE.Vector3Tuple };
-  /** Set on a skinned mesh that Godot moves below its Skeleton3D. */
+  /** Set on a mesh with a skin, which Godot moves below its Skeleton3D whether or not it has weights. */
   skinnedPath?: string;
   sceneRoot?: true;
-  scene?: readonly GltfSceneNode[];
 }
 
+const NO_NODES: readonly GltfSceneNode[] = Object.freeze([]);
 const NO_PATHS: readonly string[] = Object.freeze([]);
 const NO_FRAMES: readonly GodotFrame[] = Object.freeze([]);
 
@@ -109,7 +148,7 @@ function tagOf(object: THREE.Object3D): GodotTag | undefined {
 export function tagGodotNodes(
   root: THREE.Object3D,
   associations: Associations,
-  { nodes, scene }: Pick<GltfImportNames, 'nodes' | 'scene'>
+  { nodes, scene, isRootVisible }: Pick<GltfImportNames, 'nodes' | 'scene' | 'isRootVisible'>
 ): void {
   const objectsByNode = new Map<number, THREE.Object3D>();
   root.traverse((object) => {
@@ -122,7 +161,6 @@ export function tagGodotNodes(
     object.userData[TAG_KEY] = name === undefined ? {} : { name };
   });
   root.userData[TAG_KEY].sceneRoot = true;
-  root.userData[TAG_KEY].scene = scene;
 
   const objectOf = (godotNode: GltfSceneNode): THREE.Object3D | undefined => {
     const object = objectsByNode.get(godotNode.gltfNode);
@@ -137,7 +175,8 @@ export function tagGodotNodes(
   for (const { path, bones } of scene) {
     if (bones) skeletons.set(path, gltfBoneTable(nodes, bones));
   }
-  if (skeletons.size) tables.set(root, { bones: skeletons, scale: 1, scene });
+  const bones = skeletons.size ? skeletons : undefined;
+  importedScenes.set(root, { nodes: scene, bones, scale: 1, isRootVisible });
   for (const godotNode of scene) {
     const object = objectOf(godotNode);
     const tag = object && tagOf(object);
@@ -147,9 +186,9 @@ export function tagGodotNodes(
       (tag.frames ??= []).push({ path: godotNode.path, kind: godotNode.kind });
       if (godotNode.bones) tagBones(godotNode.bones, godotNode.path, objectsByNode, nodes);
     }
-    if (object instanceof THREE.SkinnedMesh && skeletons.has(parentPathOf(godotNode.path) ?? '')) {
-      tag.skinnedPath = godotNode.path;
-    }
+    // gltf_document.cpp:5888-5922
+    const isMovedMesh = godotNode.kind === 'node' && isMeshInstance(object);
+    if (isMovedMesh && skeletons.has(parentPathOf(godotNode.path) ?? '')) tag.skinnedPath = godotNode.path;
     if (
       godotNode.kind === 'node' &&
       nodes[godotNode.gltfNode]?.bone &&
@@ -173,37 +212,86 @@ export function replaceGlbObject<T extends THREE.Object3D>(object: THREE.Object3
   return replacement;
 }
 
+/** An empty group where `object` stands. */
+function groupInPlaceOf(object: THREE.Object3D): THREE.Group {
+  const group = new THREE.Group();
+  group.visible = object.visible;
+  group.layers.mask = object.layers.mask;
+  group.position.copy(object.position);
+  group.quaternion.copy(object.quaternion);
+  group.scale.copy(object.scale);
+  return group;
+}
+
+function handOverRoot(root: THREE.Object3D, replacement: THREE.Object3D): void {
+  shareImportedScene(root, replacement);
+  replacement.animations = root.animations;
+  root.animations = [];
+}
+
+function isImportedContent(object: THREE.Object3D, className: string | undefined): boolean {
+  if (isMeshInstance(object)) return className === 'MeshInstance3D';
+  if ('isCamera' in object) return className === 'Camera3D';
+  return className?.endsWith('Light3D') === true;
+}
+
+/** Takes out each mesh, camera and light Godot imports no node for. Returns the root, which may be new. */
+export function dropUnimportedContent(
+  root: THREE.Object3D,
+  associations: Associations,
+  { contentClasses }: Pick<GltfImportNames, 'contentClasses'>
+): THREE.Object3D {
+  const isGltfNode = (object: THREE.Object3D) => associations.get(object)?.nodes !== undefined;
+  const dropped: THREE.Object3D[] = [];
+  root.traverse((object) => {
+    if (!isBoneContent(object)) return;
+    const node = associations.get(isGltfNode(object) ? object : object.parent)?.nodes;
+    if (node !== undefined && !isImportedContent(object, contentClasses.get(node))) dropped.push(object);
+  });
+  let result = root;
+  for (const object of dropped) {
+    const nodes = object.children.filter(isGltfNode);
+    if (object !== root && !nodes.length) {
+      object.removeFromParent();
+      continue;
+    }
+    const group = groupInPlaceOf(object);
+    group.name = object.name;
+    group.userData[TAG_KEY] = tagOf(object);
+    if (object === root) {
+      handOverRoot(root, group);
+      result = group;
+    }
+    replaceGlbObject(object, group);
+    group.children = nodes;
+  }
+  return result;
+}
+
 // Godot leaves a spatial node for the children when a mesh moves to its skeleton (gltf_document.cpp:4525).
-export function separateSkeletonParent(mesh: THREE.SkinnedMesh): THREE.Object3D {
+export function separateSkeletonParent(mesh: THREE.Object3D): THREE.Object3D {
   const parent = mesh.parent;
   const tag = tagOf(mesh);
-  if (!tag?.skinnedPath || tag.joint || !mesh.children.length) return mesh;
-  const holder = new THREE.Group();
-  holder.visible = mesh.visible;
-  holder.layers.mask = mesh.layers.mask;
-  holder.position.copy(mesh.position);
-  holder.quaternion.copy(mesh.quaternion);
-  holder.scale.copy(mesh.scale);
+  if (!tag?.skinnedPath || tag.joint || !childNodesOfMesh(mesh).length) return mesh;
+  const surfaces = meshInstanceSurfaces(mesh).filter((surface) => surface !== mesh);
+  const holder = groupInPlaceOf(mesh);
   holder.userData[TAG_KEY] = {
     name: tag.name,
     paths: tag.paths?.filter((path) => path !== tag.skinnedPath),
     frames: tag.frames,
     sceneRoot: tag.sceneRoot,
-    scene: tag.scene,
   } satisfies GodotTag;
   tag.paths = [tag.skinnedPath];
   delete tag.frames;
   replaceGlbObject(mesh, holder);
+  if (surfaces.length) mesh.add(...surfaces);
   holder.add(mesh);
   mesh.position.setScalar(0);
   mesh.quaternion.identity();
   mesh.scale.setScalar(1);
   if (!parent) {
     delete tag.sceneRoot;
-    delete tag.scene;
-    shareBoneTables(mesh, holder);
-    holder.animations = mesh.animations;
-    mesh.animations = [];
+    handOverRoot(mesh, holder);
   }
   return holder;
 }
@@ -263,8 +351,18 @@ export function godotFrames(object: THREE.Object3D): readonly GodotFrame[] {
   return tagOf(object)?.frames ?? NO_FRAMES;
 }
 
+/** The nodes Godot's importer builds below `root`, a parent before its children. */
 export function godotScene(root: THREE.Object3D): readonly GltfSceneNode[] {
-  return tagOf(root)?.scene ?? [];
+  return importedScenes.get(root)?.nodes ?? NO_NODES;
+}
+
+/** Whether the import leaves the scene root visible. */
+export const isImportedRootVisible = (root: THREE.Object3D): boolean =>
+  importedScenes.get(root)?.isRootVisible ?? true;
+
+/** The path below `root` of the AnimationPlayer that holds the clips of the GLB, or null for none. */
+export function importedPlayerPath(root: THREE.Object3D): string | null {
+  return godotScene(root).find(({ kind }) => kind === 'animationPlayer')?.path ?? null;
 }
 
 export function godotJoint(object: THREE.Object3D): GodotTag['joint'] {
@@ -294,8 +392,14 @@ export function godotBoneRest(object: THREE.Object3D): GodotTag['rest'] {
   return tagOf(object)?.rest;
 }
 
+/** The path of the Skeleton3D that Godot moves the skinned mesh `object` below, or undefined for none. */
+export function skinnedMeshSkeleton(object: THREE.Object3D): string | undefined {
+  const path = tagOf(object)?.skinnedPath;
+  return path === undefined ? undefined : parentPathOf(path)!;
+}
+
 /** Whether `object` is a skinned mesh that Godot moves below its Skeleton3D. */
-export function isUnderGodotSkeleton(object: THREE.Object3D): object is THREE.SkinnedMesh {
+export function isUnderGodotSkeleton(object: THREE.Object3D): boolean {
   return tagOf(object)?.skinnedPath !== undefined;
 }
 

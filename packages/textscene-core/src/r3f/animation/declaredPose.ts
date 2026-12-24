@@ -8,23 +8,33 @@ export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: 
 interface HeldChannels {
   channels: ReturnType<typeof transformChannels>;
   values: Object3D;
-  sample?: { drawn: BasisSample; before: BasisSample };
+  sample?: { drawn: LocalSample; before: LocalSample };
 }
 
-class BasisSample {
+class LocalSample {
+  private readonly position = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly scale = new Vector3();
 
   take(object: Object3D) {
+    this.position.copy(object.position);
     this.rotation.copy(object.quaternion);
     this.scale.copy(object.scale);
   }
 
-  matches(object: Object3D) {
+  matchesPosition(object: Object3D) {
+    return this.position.equals(object.position);
+  }
+
+  matchesBasis(object: Object3D) {
     return this.rotation.equals(object.quaternion) && this.scale.equals(object.scale);
   }
 
-  restore(object: Object3D) {
+  restorePosition(object: Object3D) {
+    object.position.copy(this.position);
+  }
+
+  restoreBasis(object: Object3D) {
     object.quaternion.copy(this.rotation);
     object.scale.copy(this.scale);
   }
@@ -32,8 +42,8 @@ class BasisSample {
 
 type PresentedTargets = Map<Object3D, HeldChannels>;
 
-function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
-  if (held && !held.channels.positionOnly) targets.set(object, held);
+function trackPresented(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
+  if (held) targets.set(object, held);
   else targets.delete(object);
 }
 
@@ -48,16 +58,43 @@ export interface AfterMix {
   advanceHeld(delta: number): void;
 }
 
+type UpdateMatrix = Object3D['updateMatrix'];
+
+/** A transform outside the local of an object. Its updater calls `inner`, the updater of that local. */
+export interface OuterLayer {
+  /** Written only by `keepLayerOutside`, for each updater that a file pose or a keyed basis assigns. */
+  inner: UpdateMatrix;
+  readonly updateMatrix: UpdateMatrix;
+}
+
 interface MountedPose {
   file: DeclaredPose;
   intrinsicUpdate: Object3D['updateMatrix'];
   owners?: Map<PresentedTargets, HeldChannels>;
   presented?: boolean;
   mixer?: Object3D;
+  /** Not in the channels, which a mixer holds and compares with its next sample. */
+  layer?: OuterLayer;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
+
+/** @perFrame */
+function keepLayerOutside(object: Object3D, { layer }: MountedPose) {
+  if (!layer || object.updateMatrix === layer.updateMatrix) return;
+  layer.inner = object.updateMatrix;
+  object.updateMatrix = layer.updateMatrix;
+  object.updateMatrix();
+}
+
+/** Draws `object` through `layer`, over the local its file and its mixers give it, or without one. */
+export function applyOuterLayer(object: Object3D, pose: MountedPose, layer: OuterLayer | undefined) {
+  if (pose.layer) object.updateMatrix = pose.layer.inner;
+  pose.layer = layer;
+  if (layer) keepLayerOutside(object, pose);
+  else object.updateMatrix();
+}
 
 /** Written only by {@link noteBasisChannels}, which {@link applyDeclaredPose} runs and reads at once. */
 let hasBasisChannels = false;
@@ -85,6 +122,7 @@ export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: T
   pose.file(object, local, basisKeyed);
   owners?.forEach(replayOwner, object);
   if (basisKeyed) object.updateMatrix = pose.intrinsicUpdate;
+  keepLayerOutside(object, pose);
 }
 
 /** A new relay write takes precedence. A release restores the other players' contributions. */
@@ -98,10 +136,10 @@ export function applyRelayPose(
     pose.presented = presented;
     if (pose.owners)
       for (const [targets, held] of pose.owners)
-        trackPresentedBasis(targets, object, presented ? held : undefined);
+        trackPresented(targets, object, presented ? held : undefined);
   }
-  if (presented) pose.file(object, local);
-  else applyDeclaredPose(object, pose, local);
+  if (!presented) return applyDeclaredPose(object, pose, local);
+  pose.file(object, local);
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -184,7 +222,9 @@ export function declaredWrites(actions: Actions) {
       }
       if (!pose) continue;
       const sample = wrote ? presented.get(object)?.sample : undefined;
-      const keepDrawn = !!pose.mixer || (!!sample && !changed && sample.before.matches(object));
+      const isDrawnBasisKept = !!pose.mixer || (!!sample && !changed && sample.before.matchesBasis(object));
+      const isDrawnPositionKept =
+        !!pose.mixer || (!!sample && !changed && sample.before.matchesPosition(object));
       const previous = pose.owners?.get(presented);
       let held = previous;
       if (parts) {
@@ -193,7 +233,7 @@ export function declaredWrites(actions: Actions) {
           : undefined;
         if (held) (pose.owners ??= new Map()).set(presented, held);
         else pose.owners?.delete(presented);
-        if (pose.presented) trackPresentedBasis(presented, object, held);
+        if (pose.presented) trackPresented(presented, object, held);
       }
       if (wrote && held) {
         if (held.values.rotation.order !== object.rotation.order)
@@ -204,11 +244,13 @@ export function declaredWrites(actions: Actions) {
           pose.owners!.set(presented, held);
         }
       }
-      if (sample && keepDrawn) sample.drawn.restore(object);
+      if (sample && isDrawnBasisKept && !previous?.channels.positionOnly) sample.drawn.restoreBasis(object);
+      if (sample && isDrawnPositionKept) sample.drawn.restorePosition(object);
       if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
-      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
+      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !isDrawnBasisKept))
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
+      keepLayerOutside(object, pose);
       pose.mixer = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.
@@ -218,10 +260,10 @@ export function declaredWrites(actions: Actions) {
   return (move: () => void, delta?: number) => {
     if (presented.size)
       for (const [object, held] of presented) {
-        const sample = (held.sample ??= { drawn: new BasisSample(), before: new BasisSample() });
+        const sample = (held.sample ??= { drawn: new LocalSample(), before: new LocalSample() });
         sample.drawn.take(object);
         // THREE compares this mixer's successive samples even if another producer has since drawn the object.
-        held.channels.copyBasis(held.values, object);
+        replayOwner.call(object, held);
         sample.before.take(object);
       }
     move();

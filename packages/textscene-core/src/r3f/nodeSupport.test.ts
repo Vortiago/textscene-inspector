@@ -39,10 +39,6 @@ describe('rendersOwnVisual', () => {
     expect(rendersOwnVisual('Label')).toBe('draws');
   });
 
-  it('reports the row of a GLB object as drawing', () => {
-    expect(rendersOwnVisual('GLBMesh')).toBe('draws');
-  });
-
   it('reports a parsed-but-undrawn type as not-implemented', () => {
     // `LightmapProbe` is parsed and validated, and nothing draws it, so the badge says
     // "not implemented". A parser registration alone never clears it.

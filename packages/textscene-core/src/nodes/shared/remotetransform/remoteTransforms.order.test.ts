@@ -190,6 +190,26 @@ describe('applyRemoteTransforms draws a relay cycle at the frame the ref:godot h
     expectCloseTo(globalOrigin3D(cycle3D(), 'Root/HolderA/Box'), [2881, 0, 3]);
   });
 
+  it('draws a lagging mesh right below a node of a scene that is not loaded', () => {
+    const source = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://missing.tscn" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Unloaded" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 50)
+[node name="Box" type="MeshInstance3D" parent="Unloaded"]
+[node name="RelayA" type="RemoteTransform3D" parent="Unloaded/Box"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+remote_path = NodePath("../../../HolderB")
+[node name="HolderB" type="Node3D" parent="."]
+[node name="RelayB" type="RemoteTransform3D" parent="HolderB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 3)
+remote_path = NodePath("../../Unloaded/Box")
+`;
+    const typed = source.replace('instance=ExtResource("1")', '').replace('"Unloaded"', '$& type="Node3D"');
+    for (const path of ['Root/Unloaded/Box', 'Root/Unloaded/Box/RelayA'])
+      expectCloseTo(globalOrigin3D(source, path), globalOrigin3D(typed, path));
+  });
+
   it('draws a node that is no mesh, under a mesh that draws behind, at its own pose', () => {
     // Only the mesh's server instance lags. The Marker3D below has none, so it stands at its node.
     expectCloseTo(globalOrigin3D(cycle3D(), 'Root/HolderA/Box/Marker'), [2883, 0, 3]);

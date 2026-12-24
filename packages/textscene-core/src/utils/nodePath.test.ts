@@ -3,6 +3,7 @@ import {
   belowRoot,
   joinPath,
   getAncestorPaths,
+  nodeNameOf,
   pathBetween,
   pathUnder,
   spelledLiveNodePath,
@@ -47,6 +48,17 @@ describe('nodePath utilities', () => {
 
     it('climbs with .. to a node outside the start', () => {
       expect(pathBetween('Root/Hud/Inner', 'Root/Lamp')).toBe('../../Lamp');
+    });
+  });
+
+  describe('nodeNameOf', () => {
+    it.each([
+      ['a deeper node', 'Root/Player/Camera3D', 'Camera3D'],
+      ['a single segment', 'Root', 'Root'],
+      ['the root window', '/root', 'root'],
+      ['the empty root path', '', ''],
+    ])('names %s', (_what, path, expected) => {
+      expect(nodeNameOf(path)).toBe(expected);
     });
   });
 

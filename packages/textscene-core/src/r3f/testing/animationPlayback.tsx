@@ -5,7 +5,7 @@
 
 import { Fragment, Profiler } from 'react';
 import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
-import { afterEach, onTestFinished } from 'vitest';
+import { afterEach, onTestFinished, vi } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { DispatchedScene } from './DispatchedScene';
@@ -33,6 +33,10 @@ import {
 import { TscnParser } from '../../parser/TscnParser';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 
+import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
+import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
+import { seedGlbInstance } from '../../resources/testing/seedGlbInstance';
+import type { NodeHandle } from '../../scene/nodeHandle';
 import { openScene } from '../../scene/openScene';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { SceneStack } from './SceneStack';
@@ -212,16 +216,23 @@ export function objectAt(root: THREE.Object3D, ...names: string[]): THREE.Object
   return object;
 }
 
-/** @canonical Mount players driven by scene calls with the runtime transport. */
-export async function mountRuntimePlayers(source: string) {
+/**
+ * @canonical Mount players driven by scene calls with the runtime transport.
+ *
+ * @param glbs the GLB files the scene and the view load, by path
+ */
+export async function mountRuntimePlayers(source: string, glbs: Readonly<Record<string, ArrayBuffer>> = {}) {
   const scene = openScene({
     source,
     rootScenePath: 'res://main.tscn',
-    provider: { loadResource: async () => null },
+    provider: { loadResource: async (path) => glbs[path] ?? null },
   });
   const graph = scene.written()!;
   const parsed = graph.scenes.get(graph.rootScene)!;
-  const { loader } = createFakeResourceLoader();
+  const fake = createFakeResourceLoader();
+  for (const [path, data] of Object.entries(glbs))
+    seedGlbInstance(fake, path, await createGLBMesh(data, NO_SIDECAR));
+  const { loader } = fake;
   const renderer = await ReactThreeTestRenderer.create(
     <HierarchyProvider value={{ scene, sceneGraph: graph, panelId: 'p' }}>
       <RuntimePlaybackScope>
@@ -243,5 +254,9 @@ export async function mountRuntimePlayers(source: string) {
       await scene.getNode(player).call(method, ...args);
     });
   }
-  return { root, call, renderer };
+  async function set(path: string, property: string, value: Parameters<NodeHandle['set']>[1]) {
+    const node = await vi.waitFor(() => scene.getNode(path));
+    await ReactThreeTestRenderer.act(async () => node.set(property, value));
+  }
+  return { root, call, set, renderer };
 }

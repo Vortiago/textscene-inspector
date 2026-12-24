@@ -6,8 +6,7 @@
 
 import { animatedPose } from '../testing/animatedPose.testkit';
 import { readFixture } from '../../../linter/testing/fixtureCheck';
-import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
-import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
+import { skeletonGlb } from '../../../r3f/internal/glb-scene-root/rigScene.testkit';
 import { sceneAttachments, liveNodePatches } from '../../../r3f/liveNodePatches';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { describe, expect, it, vi } from 'vitest';
@@ -625,10 +624,9 @@ describe('modifiers on an imported Skeleton3D', () => {
     const scene = parse(text);
     const ctx = contextOver(scene, { [file]: synthesiseGLBScene(file) }, { [file]: await skeletonGlb() });
     const tree = liveTreeOf(scene.nodes, ctx);
-    const projected = poseTree(tree);
     return posedSkeletonOf(
-      projected.at(path)!,
-      projected,
+      tree.at(path)!,
+      tree,
       runPass(liveNodePatches, tree),
       sceneAttachments(tree, treeSnapshot(tree))
     );

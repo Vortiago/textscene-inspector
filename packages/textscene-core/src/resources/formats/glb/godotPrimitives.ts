@@ -14,6 +14,7 @@ import {
   GLTF_MODE_TRIANGLE_FAN,
   GLTF_MODE_TRIANGLES,
   godotSurfacePrimitives,
+  gltfObjectAt,
   gltfObjects,
   type GltfJsonObject,
 } from '../../../godot/import/gltf';
@@ -53,7 +54,7 @@ function zeroMissingTargetOffsets(primitive: GltfJsonObject, json: GltfJsonObjec
     : ['POSITION'];
   const missing = (name: string) => targets.filter((target) => target[name] === undefined);
   if (!names.some((name) => missing(name).length)) return;
-  const count = gltfObjects(accessors)[position]?.['count'];
+  const count = gltfObjectAt(accessors, position)?.['count'];
   // An accessor without a bufferView reads as zeros (glTF 2.0, `accessor.bufferView`).
   const zeros =
     -1 +

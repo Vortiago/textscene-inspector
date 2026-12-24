@@ -6,8 +6,8 @@ game loads that artefact. The artefact is gitignored, binary and hash-named, so 
 previewer cannot have it as an input. The previewer therefore performs an **asset
 re-import**: it loads the source asset and re-derives the scene. It honours
 `nodes/root_scale`, `nodes/apply_root_scale`, `meshes/light_baking`,
-`meshes/lightmap_texel_size`, `nodes/use_name_suffixes`, `animation/fps` and, from `_subresources`, the
-per-material `use_external` remaps, the per-node `mesh_instance/layers`, the per-mesh
+`meshes/lightmap_texel_size`, `nodes/use_name_suffixes`, `animation/import`, `animation/fps` and,
+from `_subresources`, the per-material `use_external` remaps, the per-node `mesh_instance/layers`, the per-mesh
 `generate/lightmap_uv` and the per-clip `settings/loop_mode`, `slices/amount` and slice settings.
 
 ## Why the sidecars matter
@@ -52,6 +52,10 @@ newly vendored demo needs a decision.
   authored against the 9.4-unit tree. The scale as `root.scale = s` would shrink that
   child 100 times and diverge. So `true` scales the loaded asset's own content, and
   `false` sets the root's scale, which matches Godot in both directions.
+- **The previewer bakes a root scale into transforms, not vertices.** Godot scales the vertices and
+  each position (`resource_importer_scene.cpp:470-636`). The previewer scales the direct children of
+  the root instead, and the position and scale keys of their clips. The live tree and the scene API
+  answer in Godot's units. `glbNodeUnits.ts` converts between those and the units of the drawn objects.
 - **The sidecar is fetched through the FileEventBus, not `useResource`.** `useResource`
   reports each unavailable path to the Missing Resources panel, and most assets have no
   sidecar, so that hook would fill the panel with false entries. Absence means "import

@@ -11,6 +11,7 @@ import type { Node3DProperties } from '../nodes/base/node3d/types.js';
 import { multiplyTransform3D, storedTransform3D, type Transform3D } from '../godot/math/transform3d.js';
 import { isTopLevelItem } from './canvasPaintOrder.js';
 import { nodeEscapesParent } from './nodeEscapesParent.js';
+import { SpaceAnchoredObject } from './SpaceAnchoredObject.js';
 
 /**
  * A parsed `Transform3D` as a `Matrix4`. `basis_x/y/z` are the matrix's ROWS.
@@ -64,13 +65,16 @@ export function objectLocalTransform3D(object: THREE.Object3D): Transform3D {
   return matrixToTransform3D(new THREE.Matrix4().compose(object.position, object.quaternion, object.scale));
 }
 
+// node_3d.cpp:655-660
 /**
- * `Node3D::get_global_transform` (`node_3d.cpp:655-660`) of `object`: each ancestor's local
- * transform as a `real_t` field holds it, composed from the root in float. Not `matrixWorld`,
- * which three composes in double. Each `matrix` must be current.
+ * Composed in float, where the `matrixWorld` of three is a double product. Each `matrix` must be current.
+ * @canonical The global transform of a Three object as Godot composes it
  * @perFrame
  */
 export function realGlobalTransform3D(object: THREE.Object3D): Transform3D {
+  // An anchor hangs below the parent of a top_level node, whose transform does not reach it.
+  if (object instanceof SpaceAnchoredObject)
+    return storedTransform3D(matrixToTransform3D(object.matrixWorld));
   const local = storedTransform3D(matrixToTransform3D(object.matrix));
   return object.parent ? multiplyTransform3D(realGlobalTransform3D(object.parent), local) : local;
 }
@@ -92,13 +96,14 @@ export function globalMatrix3D(path: string, nodeByPath: Map<string, TscnNode>):
   for (const segment of path.split('/')) {
     acc = acc ? `${acc}/${segment}` : segment;
     const node = nodeByPath.get(acc);
-    if (!node) continue;
-    if (nodeEscapesParent(node, 'Node3D')) {
-      result.identity();
-      continue;
-    }
-    if (isTopLevelItem(node)) result.identity();
-    result.multiply(localMatrix3D(node));
+    if (node) stepIntoNode3D(result, node);
   }
   return result;
+}
+
+/** Turns `global`, the global matrix of a parent, into that of its child `node`. */
+export function stepIntoNode3D(global: THREE.Matrix4, node: TscnNode): THREE.Matrix4 {
+  if (nodeEscapesParent(node, 'Node3D')) return global.identity();
+  if (isTopLevelItem(node)) global.identity();
+  return global.multiply(localMatrix3D(node));
 }

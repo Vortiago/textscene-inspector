@@ -8,7 +8,9 @@ import {
   matrixToTransform3D,
   objectLocalTransform3D,
   realGlobalTransform3D,
+  stepIntoNode3D,
 } from './nodeTreeTransforms.js';
+import { SpaceAnchoredObject } from './SpaceAnchoredObject';
 
 function translation(x: number, y: number, z: number): Transform3D {
   return { ...identityTransform3D(), origin: { x, y, z } };
@@ -40,6 +42,26 @@ it('reads the current local parts without updating a stale imported matrix', () 
   object.position.set(5, 1, 2);
   expect(objectLocalTransform3D(object)).toEqual(translation(5, 1, 2));
   expect(object.matrix).toEqual(new THREE.Matrix4());
+});
+
+describe('stepIntoNode3D', () => {
+  const originBelow = (child: TscnNode) => {
+    const parent = new THREE.Matrix4().makeTranslation(1, 0, 0);
+    return stepIntoNode3D(parent, child).elements.slice(12, 15);
+  };
+
+  it('composes a Node3D with its parent', () => {
+    expect(originBelow(node('A', 'Node3D', {}, translation(0, 2, 0)))).toEqual([1, 2, 0]);
+  });
+
+  it('starts from the origin at a node that carries no transform', () => {
+    expect(originBelow(node('A', 'Node'))).toEqual([0, 0, 0]);
+  });
+
+  it('gives a top_level node its own transform', () => {
+    const lifted = node('A', 'Node3D', { properties: { transform: translation(0, 2, 0), top_level: true } });
+    expect(originBelow(lifted)).toEqual([0, 2, 0]);
+  });
 });
 
 describe('globalMatrix3D', () => {
@@ -132,5 +154,15 @@ describe('realGlobalTransform3D', () => {
     expect(realGlobalTransform3D(child)).not.toEqual(
       storedTransform3D(matrixToTransform3D(child.matrixWorld))
     );
+  });
+
+  it('restarts at a top_level node, in the space that holds it', () => {
+    const [space, node] = [new THREE.Group(), new THREE.Group()];
+    space.position.x = 3;
+    node.position.y = 2;
+    const { parent } = chain();
+    parent.add(new SpaceAnchoredObject(space).add(node));
+    node.updateWorldMatrix(true, false);
+    expect(realGlobalTransform3D(node).origin).toEqual({ x: 3, y: 2, z: 0 });
   });
 });

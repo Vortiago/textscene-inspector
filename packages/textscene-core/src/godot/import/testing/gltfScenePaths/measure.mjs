@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { godotBinary } from '../../../testing/measureKit.mjs';
-import { CASES, CORPUS } from './cases.mjs';
+import { CASES, CASES_FROM_NAMING_VERSION_2, CORPUS } from './cases.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPOSITORY = resolve(HERE, '../../../../../../..');
@@ -27,21 +27,29 @@ function jsonOf(glb) {
   return JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
 }
 
-/** `json` with only what the importer's naming and placement read, so the file stays small. */
+/** `json` with only what the names, places, classes and poses come from, so the file stays small. */
 function reduced(json) {
   const sized = (list) => (Array.isArray(list) ? list.map(() => ({})) : undefined);
   return {
     scene: json.scene,
     scenes: json.scenes,
     extensionsUsed: json.extensionsUsed,
-    nodes: json.nodes?.map(({ name, children, mesh, skin, camera, extensions }) => ({
-      name,
-      children,
-      mesh,
-      skin,
-      camera,
-      extensions,
-    })),
+    extensions: json.extensions,
+    cameras: json.cameras,
+    nodes: json.nodes?.map(
+      ({ name, children, mesh, skin, camera, extensions, translation, rotation, scale, matrix }) => ({
+        name,
+        children,
+        mesh,
+        skin,
+        camera,
+        extensions,
+        translation,
+        rotation,
+        scale,
+        matrix,
+      })
+    ),
     skins: json.skins?.map(({ joints }) => ({ joints })),
     meshes: json.meshes?.map(({ name }) => ({ name })),
     animations: json.animations?.map(({ name, channels, samplers }) => ({
@@ -70,8 +78,8 @@ function writeProject(directory, models) {
   );
   copyFileSync(join(HERE, 'dump.gd'), join(directory, 'dump.gd'));
   const imports = [];
-  for (const { name, glb } of models) {
-    for (const namingVersion of NAMING_VERSIONS) {
+  for (const { name, glb, namingVersions } of models) {
+    for (const namingVersion of namingVersions) {
       for (const importAsSkeletonBones of [false, true]) {
         const file = `${name}_n${namingVersion}_${importAsSkeletonBones ? 'bones' : 'nobones'}`;
         writeFileSync(join(directory, `${file}.glb`), glb);
@@ -94,14 +102,27 @@ function dumpScenes(godot, directory) {
   return JSON.parse(output.split('\n').findLast((line) => line.startsWith('{')));
 }
 
-function nodeRow({ path, type, bone, bones }) {
+/** The node as Godot lists it: its path, its class, then its bones or its bone, then its values. */
+function nodeRow({ path, type, bone, bones, values = {} }) {
   const detail = bones ?? bone;
+  const hasValues = Object.keys(values).length > 0;
+  if (hasValues) return [path, type, detail ?? null, values];
   return detail === undefined ? [path, type] : [path, type, detail];
 }
 
+const documentModel =
+  (namingVersions) =>
+  ({ name, gltf }) => ({ name, glb: glbOf(gltf, new Uint8Array(TRIANGLE.buffer)), namingVersions });
+
 const models = [
-  ...CASES.map(({ name, gltf }) => ({ name, glb: glbOf(gltf, new Uint8Array(TRIANGLE.buffer)) })),
-  ...CORPUS.map(({ name, source }) => ({ name, source, glb: readFileSync(join(REPOSITORY, source)) })),
+  ...CASES.map(documentModel(NAMING_VERSIONS)),
+  ...CASES_FROM_NAMING_VERSION_2.map(documentModel([2])),
+  ...CORPUS.map(({ name, source }) => ({
+    name,
+    source,
+    glb: readFileSync(join(REPOSITORY, source)),
+    namingVersions: NAMING_VERSIONS,
+  })),
 ];
 const directory = mkdtempSync(join(tmpdir(), 'gltf-scene-paths-'));
 try {
@@ -120,7 +141,8 @@ try {
           file,
           namingVersion,
           importAsSkeletonBones,
-          nodes: scenes[`${file}.glb`].map(nodeRow),
+          isRootVisible: scenes[`${file}.glb`].isRootVisible,
+          nodes: scenes[`${file}.glb`].nodes.map(nodeRow),
         })),
     })),
   };

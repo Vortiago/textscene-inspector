@@ -12,6 +12,7 @@ import {
   unwrapSpace,
 } from './importerBasis';
 import { IDENTITY_BASIS } from '../math/basis';
+import { identityTransform3D } from '../math/transform3d';
 
 function float32(bits: number): number {
   const view = new DataView(new ArrayBuffer(4));
@@ -62,6 +63,20 @@ describe('transformChainScale', () => {
   });
 });
 
+describe('gltfNodeBasis', () => {
+  it.each([[[2, 2]], [[2, 2, 2, 2]], [5], [{}], [null]])('gives a zero basis for the scale %j', (scale) => {
+    expect(gltfNodeBasis({ scale })).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
+  it.each([[[0, 0, 1]], [5], [null]])('gives no turn for the rotation %j', (rotation) => {
+    expect(gltfNodeBasis({ rotation, scale: [2, 3, 4] })).toEqual([2, 0, 0, 0, 3, 0, 0, 0, 4]);
+  });
+
+  it('gives the identity for a node with no transform field', () => {
+    expect(gltfNodeBasis({})).toEqual(IDENTITY_BASIS);
+  });
+});
+
 describe('unwrapSpace', () => {
   it('scales each position by the axis scale', () => {
     const xyz = Float32Array.from([1, 2, 3]);
@@ -105,7 +120,17 @@ describe('gltfNodeTransform', () => {
     expect(transform.basis_x).toEqual({ x: 0, y: -1, z: 0 });
   });
 
-  it('keeps zero for a missing translation component', () => {
-    expect(gltfNodeTransform({ translation: [0.1] }).origin).toEqual({ x: Math.fround(0.1), y: 0, z: 0 });
+  it.each([[[0.1]], [5], [{}], [null]])('gives the zero offset for the translation %j', (translation) => {
+    expect(gltfNodeTransform({ translation }).origin).toEqual({ x: 0, y: 0, z: 0 });
+  });
+
+  it('gives the identity for a matrix of another size, whatever the other fields hold', () => {
+    expect(gltfNodeTransform({ matrix: [2, 0, 0], translation: [1, 2, 3], scale: [4, 4, 4] })).toEqual(
+      identityTransform3D()
+    );
+  });
+
+  it('reads each element as a Variant converts to a float', () => {
+    expect(gltfNodeTransform({ translation: ['1.5m', true, null] }).origin).toEqual({ x: 1.5, y: 1, z: 0 });
   });
 });

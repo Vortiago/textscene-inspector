@@ -88,7 +88,7 @@ function TreeNodeImpl({
   matches,
   isDefaultFocusable = false,
 }: TreeNodeProps) {
-  const { path, chain } = row;
+  const { path, nodePath, chain } = row;
   const { toggle: toggleExpanded } = useExpandedRowActions();
   const selectPath = useSelectPath();
   const hoverPath = useHoverPath();
@@ -131,9 +131,9 @@ function TreeNodeImpl({
       <div
         className={headerClasses.join(' ')}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
-        onClick={() => selectPath(path)}
-        onDoubleClick={() => onNodeReveal?.(path, row.name)}
-        onMouseEnter={() => hoverPath(path)}
+        onClick={() => selectPath(nodePath)}
+        onDoubleClick={() => onNodeReveal?.(nodePath, row.node.name)}
+        onMouseEnter={() => hoverPath(nodePath)}
         onMouseLeave={() => hoverPath(null)}
         role="treeitem"
         tabIndex={isRovingTabStop ? 0 : -1}
@@ -233,7 +233,7 @@ export const TreeNode = memo(TreeNodeImpl);
 
 /** The path and its count among earlier siblings: a host child and a glTF node can share one name. */
 function rowKeyOf(siblings: readonly TreeRow[], index: number): string {
-  const { path } = siblings[index]!.node;
-  const earlier = siblings.slice(0, index).filter((sibling) => sibling.node.path === path).length;
+  const { path } = siblings[index]!;
+  const earlier = siblings.slice(0, index).filter((sibling) => sibling.path === path).length;
   return `${earlier}:${path}`;
 }

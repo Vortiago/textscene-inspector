@@ -103,6 +103,7 @@ function createSlot(
     getNodeOrNull: () => null,
     getParent: () => null,
     getChildren: () => [],
+    getGlbParts: () => [],
     isInsideTree: () => bound !== null && ended() === null,
     /** @perFrame */
     get: async (property) => (await mounted()).get(property),

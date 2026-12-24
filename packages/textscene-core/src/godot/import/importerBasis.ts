@@ -7,7 +7,7 @@
 
 import { transform3DOf, type Transform3D } from '../math/transform3d.js';
 import { storedReal as f } from '../math/real.js';
-import { normalizedVector3, vector3Length } from '../math/vector.js';
+import { normalizedVector3, vector3Length, type Vector3 } from '../math/vector.js';
 import {
   basisColumn,
   basisDiagonal,
@@ -15,18 +15,32 @@ import {
   basisFromQuaternion,
   basisInvert,
   basisMultiply,
+  basisOfMatrix4,
   basisOrthonormalized,
   IDENTITY_BASIS,
   type BasisComponents,
   type Triple,
 } from '../math/basis.js';
+import { jsonValueAsVariant } from '../variant/jsonVariant.js';
+import { arrayElements, toFloat } from '../variant/variantCast.js';
 
-/** The transform fields of a glTF node. */
+/** The transform fields of a glTF node, each as the JSON holds it. */
 export interface GltfNodeTransform {
-  matrix?: readonly number[];
-  translation?: readonly number[];
-  rotation?: readonly number[];
-  scale?: readonly number[];
+  matrix?: unknown;
+  translation?: unknown;
+  rotation?: unknown;
+  scale?: unknown;
+}
+
+const ZERO_VECTOR = [0, 0, 0];
+const IDENTITY_ROTATION = [0, 0, 0, 1];
+const IDENTITY_MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+// gltf_document.cpp:324-354
+/** The floats of a JSON array, or `refused` for an array of another length and for any other value. */
+function floatsOr(value: unknown, refused: readonly number[]): readonly number[] {
+  const elements = arrayElements(jsonValueAsVariant(value));
+  return elements.length === refused.length ? elements.map((element) => f(toFloat(element))) : refused;
 }
 
 /**
@@ -34,23 +48,23 @@ export interface GltfNodeTransform {
  * (`:344-354`), else `set_rotation` then `set_scale` (`gltf_node.cpp:160-170`) on the identity.
  */
 export function gltfNodeBasis(node: GltfNodeTransform): BasisComponents {
-  if (node.matrix) return basisFromColumns(node.matrix);
+  if (node.matrix !== undefined) return basisOfMatrix4({ elements: floatsOr(node.matrix, IDENTITY_MATRIX) });
   let basis = IDENTITY_BASIS;
   // `set_quaternion_scale(q, get_scale())`, and the identity's scale is exactly one.
-  if (node.rotation) basis = basisMultiply(quaternionBasis(node.rotation), IDENTITY_BASIS);
-  if (node.scale) basis = basisMultiply(basisOrthonormalized(basis), diagonal(node.scale));
+  if (node.rotation !== undefined) basis = basisMultiply(quaternionBasis(node.rotation), IDENTITY_BASIS);
+  if (node.scale !== undefined) basis = basisMultiply(basisOrthonormalized(basis), scaleBasis(node.scale));
   return basis;
 }
 
 // gltf_document.cpp:586-599
 export function gltfNodeTransform(node: GltfNodeTransform): Transform3D {
-  const values = node.matrix ?? node.translation;
-  const first = node.matrix ? 12 : 0;
-  return transform3DOf(gltfNodeBasis(node), {
-    x: f(values?.[first] ?? 0),
-    y: f(values?.[first + 1] ?? 0),
-    z: f(values?.[first + 2] ?? 0),
-  });
+  return transform3DOf(gltfNodeBasis(node), nodeOrigin(node));
+}
+
+function nodeOrigin({ matrix, translation }: GltfNodeTransform): Vector3 {
+  const [x, y, z] =
+    matrix === undefined ? floatsOr(translation, ZERO_VECTOR) : floatsOr(matrix, IDENTITY_MATRIX).slice(12);
+  return { x: x!, y: y!, z: z! };
 }
 
 /** `Basis::scale` (`basis.cpp:234-238`), which multiplies row `i` by `rowScales[i]`. */
@@ -108,16 +122,12 @@ function transposed(basis: BasisComponents): BasisComponents {
   return basisFrom((i) => basis[3 * (i % 3) + Math.floor(i / 3)]!);
 }
 
-function basisFromColumns(matrix: readonly number[]): BasisComponents {
-  const at = (i: number): number => f(matrix[i] ?? 0);
-  return [at(0), at(4), at(8), at(1), at(5), at(9), at(2), at(6), at(10)];
+function quaternionBasis(rotation: unknown): BasisComponents {
+  const [x, y, z, w] = floatsOr(rotation, IDENTITY_ROTATION);
+  return basisFromQuaternion({ x: x!, y: y!, z: z!, w: w! });
 }
 
-/** `Basis::set_quaternion` for a glTF rotation: `[x, y, z, w]`, each defaulting to the identity's. */
-function quaternionBasis([x = 0, y = 0, z = 0, w = 1]: readonly number[]): BasisComponents {
-  return basisFromQuaternion({ x, y, z, w });
-}
-
-function diagonal([x = 1, y = 1, z = 1]: readonly number[]): BasisComponents {
-  return basisDiagonal(x, y, z);
+function scaleBasis(scale: unknown): BasisComponents {
+  const [x, y, z] = floatsOr(scale, ZERO_VECTOR);
+  return basisDiagonal(x!, y!, z!);
 }

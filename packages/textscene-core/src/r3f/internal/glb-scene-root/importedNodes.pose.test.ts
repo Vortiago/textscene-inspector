@@ -1,14 +1,14 @@
 import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { animatedPose } from '../../../nodes/3d/testing/animatedPose.testkit';
 import { it, expect } from 'vitest';
-import { poseTree, glbPoseNodes } from './glbPoseTree';
+import { glbSceneRootChildren } from './importedNodes';
 import {
   attachedRig,
   renamedAttachmentGlb,
   afterLayoutWalk,
   rigScene,
   skeletonGlb,
-} from './glbPoseTree.testkit';
+} from './rigScene.testkit';
 import { liveNodePatches } from '../../liveNodePatches';
 import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import {
@@ -24,17 +24,16 @@ import { placedPropertiesOf } from '../../placedProperty';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
 
-it('places an untyped rigged instance as a Node3D in the pose tree', async () => {
+it('gives an untyped rigged instance the placement of a relay', async () => {
   const { tree } = await rigScene(`[node name="Relay" type="RemoteTransform3D" parent="."]
 transform = Transform3D(1,0,0,0,1,0,0,0,1,12,0,0)
 remote_path = NodePath("../Model")`);
   const model = tree.at('Root/Model')!;
-  const projected = poseTree(tree).at(model.path)!.step.node;
   const placed = placedPropertiesOf(tree, treeSnapshot(tree));
-  expect(placed(model, null, 'transform')).toMatchObject({
+  expect(placed(model, 'transform')).toMatchObject({
     value: [1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0],
   });
-  expect([model.step.node.type, projected.type]).toEqual(['Node3D', 'Node3D']);
+  expect(model.step.node.type).toBe('Node3D');
 });
 
 const SIMULATOR = '[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]\n';
@@ -47,12 +46,11 @@ it.each([
   ["the skeleton's own simulator", bodyUnder('')],
 ])('runs the pose pass of an imported rig where %s seats a body', async (_, nodes) => {
   const { tree } = await rigScene(nodes);
-  const projected = poseTree(tree);
-  const rig = projected.at('Root/Model/Skeleton3D')!;
-  expect(posedSkeletonOf(rig, projected, runPass(liveNodePatches, tree)).hasModifiers).toBe(true);
+  const rig = tree.at('Root/Model/Skeleton3D')!;
+  expect(posedSkeletonOf(rig, tree, runPass(liveNodePatches, tree)).hasModifiers).toBe(true);
 });
 
-it('retains the projected and displayed patch across a layout walk', async () => {
+it('retains the patch across a layout walk', async () => {
   const { tree } = await rigScene(`[node name="Target" type="Node3D" parent="Model/Skeleton3D"]
 [node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D"]
 transform = Transform3D(1,0,0,0,1,0,0,0,1,1,1,0)
@@ -129,7 +127,7 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
 });
 
 it('keeps the imported rest on the frame and leaves content at identity', async () => {
-  const nodes = glbPoseNodes(await skeletonGlb(), []);
+  const nodes = glbSceneRootChildren(await skeletonGlb());
   const skeleton = nodes.find((node) => node.type === 'Skeleton3D')!;
   const sword = skeleton.children.find((node) => node.name === 'Sword')!;
   expect(sword.type).toBe('BoneAttachment3D');
@@ -137,21 +135,18 @@ it('keeps the imported rest on the frame and leaves content at identity', async 
   expect(sword.children[0]?.properties.transform).toMatchObject({ origin: { x: 0, y: 0 } });
 });
 
-it('resolves an attached GLB at the same path in both trees', async () => {
+it('resolves a node of an attached GLB at its Godot path alone', async () => {
   const { tree } = await rigScene(`[node name="Inner" parent="Model/Skeleton3D" instance=ExtResource("1")]
 [node name="Holder" type="Node3D" parent="Model/Skeleton3D/Inner/Skeleton3D"]
 [node name="Flag" type="BoneAttachment3D" parent="Model/Skeleton3D/Inner/Skeleton3D/Holder"]`);
-  const projected = poseTree(tree);
-  expect(poseTree(projected)).toBe(projected);
   const path = 'Root/Model/Skeleton3D/Inner/Skeleton3D/Holder/Flag';
-  expect(projected.at(path)?.raw.name).toBe('Flag');
   expect(tree.at(path)?.raw.name).toBe('Flag');
   expect(tree.at('Root/Model/Inner/Holder/Flag')).toBeNull();
 });
 
 it('keeps a scene child with an unresolved import path at the root', async () => {
   const { tree } = await rigScene('[node name="Flag" type="Node3D" parent="Model/Missing"]');
-  expect(poseTree(tree).at('Root/Model/Flag')?.step.node.type).toBe('Node3D');
+  expect(tree.at('Root/Model/Flag')?.step.node.type).toBe('Node3D');
 });
 
 it('keeps the displayed seat and its pose source across a layout walk', async () => {
@@ -164,14 +159,14 @@ bone_idx = 1`);
   expect(after).toBe(before);
 });
 
-it('projects a replacement GLB after a layout walk', async () => {
+it('builds the nodes of a replacement GLB after a layout walk', async () => {
   const { tree } = await rigScene('');
   const path = 'Root/Model/Skeleton3D';
-  const before = poseTree(tree).at(path)!.step.node;
+  const before = tree.at(path)!.step.node;
   afterLayoutWalk(tree);
   const glb = await skeletonGlb();
   const next = new LiveTree(tree.roots, { ...tree.ctx, glbCache: { getCached: () => glb } });
-  expect(poseTree(next).at(path)!.step.node).not.toBe(before);
+  expect(next.at(path)!.step.node).not.toBe(before);
 });
 
 it('keeps the imported path after a renamed attachment changes joint', async () => {
@@ -214,11 +209,10 @@ bones/1/parent = 0
 bones/2/name = "Sword"
 bones/2/parent = 1
 bones/2/position = Vector3(1.5, 0.5, 0)`);
-  const projected = poseTree(tree);
   const patches = runPass(liveNodePatches, tree);
   const pose = animatedPose('Hip', { rotation: { x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 } });
   const read = (path: string) => {
-    const rig = posedSkeletonOf(projected.at(path)!, projected, patches);
+    const rig = posedSkeletonOf(tree.at(path)!, tree, patches);
     return ['Armature', 'Hip', 'Sword'].map((name) => rig.globalPoseUnder(rig.findBone(name), pose));
   };
   const authored = read('Root/Authored');

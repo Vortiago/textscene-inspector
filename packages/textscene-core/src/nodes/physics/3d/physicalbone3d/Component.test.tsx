@@ -1,5 +1,5 @@
 import { seedGlbInstance } from '../../../../resources/testing/seedGlbInstance';
-import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.testkit';
+import { skeletonGlb } from '../../../../r3f/internal/glb-scene-root/rigScene.testkit';
 import { ragdollBytes } from '../../../../resources/testing/ragdollDemo';
 import { realGlobalTransform3D, transform3DToMatrix } from '../../../../r3f/nodeTreeTransforms';
 import { type LineBasicMaterial, type LineSegments, type Object3D, Vector3 } from 'three';

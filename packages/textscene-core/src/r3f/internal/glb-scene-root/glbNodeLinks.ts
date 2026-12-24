@@ -39,12 +39,11 @@ export interface GlbNodeLink {
  * visibility parent.
  */
 export function glbNodeLinks(
-  object: THREE.Object3D,
   entries: readonly GlbObjectEntry[],
   root: GlbRoot,
   uniquePaths: ReadonlyMap<string, string> | undefined
 ): GlbNodeLink[] {
-  const overrides = overridesByTarget(object, entries, root.overrides);
+  const overrides = overridesByTarget(entries, root.overrides);
   const paths = new Map<GlbObjectEntry, string>();
   for (const row of glbRows(entries, root.overrides)) {
     if (row.kind === 'node' || (!paths.has(row.entry) && (row.kind === 'bone' || row.kind === 'part')))
@@ -76,14 +75,13 @@ export function glbNodeLinks(
 
 /** Each GLB object an override node applies to, with the first override that names it. */
 function overridesByTarget(
-  object: THREE.Object3D,
   entries: readonly GlbObjectEntry[],
   overrides: readonly LiveNode[]
 ): Map<THREE.Object3D, LiveNode> {
   const byTarget = new Map<THREE.Object3D, LiveNode>();
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override)) continue;
-    const target = resolveGlbOverrideTarget(object, entries, override);
+    const target = resolveGlbOverrideTarget(entries, override);
     if (target && !byTarget.has(target)) byTarget.set(target, override);
   }
   return byTarget;

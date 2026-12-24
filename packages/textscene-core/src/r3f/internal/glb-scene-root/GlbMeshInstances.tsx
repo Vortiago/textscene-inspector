@@ -2,8 +2,13 @@ import { createPortal, useThree } from '@react-three/fiber';
 import { Fragment, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
-import { godotMatrixWorld, placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
+import {
+  godotMatrixWorld,
+  placedMeshFrame,
+  vertexScaleOf,
+} from '../../../resources/formats/glb/skinnedMeshSpace';
 import { primitiveBox } from '../../../resources/formats/glb/primitiveBounds';
+import { scaleBox } from '../../bounds';
 import { SkinnedBounds } from '../../sceneCull/skinnedBounds';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
@@ -176,6 +181,7 @@ function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]):
     if (!fitSurfaceBox(surfaceBox.copy(primitiveBox(geometry)))) continue;
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
+    scaleBox(surfaceBox, vertexScaleOf(surface));
     box.union(surfaceBox);
   }
   return {

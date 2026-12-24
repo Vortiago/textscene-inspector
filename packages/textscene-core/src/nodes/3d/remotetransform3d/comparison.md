@@ -9,7 +9,7 @@ renders_as: nothing (a transform-only group that drives its target)
 
 # RemoteTransform3D
 
-Pushes its own transform onto the node its `remote_path` names and has no visual of its own. The previewer applies the drive over the live scene tree. The visible cube is the driven target sitting at the relay's position, also across an instanced scene boundary. A relay with `use_global_coordinates = false` pushes nothing when the scene loads, as in Godot.
+Pushes its own transform onto the node its `remote_path` names and has no visual of its own. The previewer applies the drive over the live scene tree. The visible cube is the driven target sitting at the relay's position, also across an instanced scene boundary. `glb-relay-target` shows a relay that moves a node inside an instanced GLB. A relay with `use_global_coordinates = false` pushes nothing when the scene loads, as in Godot.
 
 A relay pushes again each time its own global transform changes, so a relay chain settles as in Godot, whatever its order in the file. A relay cycle draws the frame that `pnpm ref:godot` captures, as `docs/comparison/README.md` explains, and the linter warns on each relay of the cycle.
 

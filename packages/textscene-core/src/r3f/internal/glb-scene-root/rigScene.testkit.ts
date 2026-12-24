@@ -3,14 +3,22 @@ import { join } from 'node:path';
 import { fixturesDir, translated } from '../../../parser/testing/parserKit';
 import { TscnParser } from '../../../parser/TscnParser';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { LiveTree, liveTreeOf } from '../../liveSceneTree';
 import { contextOver } from '../../liveSceneTree.testkit';
 
+const skeletonBytes = () => fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-skeleton-bones.glb'));
+
 export function skeletonGlb() {
-  return createGLBMesh(fileBytes(join(fixturesDir(), 'meshes', 'unit-glb-skeleton-bones.glb')), AS_BONES);
+  return createGLBMesh(skeletonBytes(), AS_BONES);
+}
+
+/** {@link skeletonGlb} with an imported AnimationPlayer. A test gives it its clips. */
+export function animatedSkeletonGlb() {
+  return createGLBMesh(animatedGlb(skeletonBytes()), AS_BONES);
 }
 
 export async function rigScene(text: string, source?: Awaited<ReturnType<typeof skeletonGlb>>) {
@@ -43,7 +51,7 @@ export const renamedAttachmentGlb = (name: string, x = 0) =>
       ],
       { skins: [{ joints: [1] }] }
     ),
-    { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } }
+    { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } }
   );
 
 export const attachedRig = `[node name="Rig" type="Skeleton3D" parent="Model/Armature/Skeleton3D/Sword"]

@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
+import { openScene, variant } from '@textscene/renderer';
+import { inspectedNode } from '../../inspectedNode';
 import { formatMeshInstance3DProperties } from './propertyFormatter';
-import { SCENE_PATH, sectionIn } from '../../testing/inspectedScene';
+import { inspectedSceneText, SCENE_PATH, sectionIn, sectionTitled } from '../../testing/inspectedScene';
 
 const RESOURCES = {
   ext: { '1_mat': 'Material', '2_mat': 'Material' },
@@ -59,6 +61,24 @@ describe('formatMeshInstance3DProperties', () => {
     expect(
       await section('Material Overrides', { 'surface_material_override/0': 'ExtResource("1_mat")' })
     ).toBeUndefined();
+  });
+
+  it('lists no override once a write clears the mesh, as Godot lists the surfaces of a held mesh', async () => {
+    const properties = {
+      mesh: 'SubResource("BoxMesh_1")',
+      'surface_material_override/0': 'ExtResource("1_mat")',
+    };
+    const scene = openScene({
+      source: inspectedSceneText('MeshInstance3D', properties, RESOURCES),
+      rootScenePath: SCENE_PATH,
+      provider: { loadResource: async () => null },
+    });
+    const node = scene.getNode('Node');
+    await node.set('mesh', variant('null'));
+    const sections = await formatMeshInstance3DProperties(
+      inspectedNode(node, scene.fileProperties(node.path))
+    );
+    expect(sectionTitled(sections, 'Material Overrides')).toBeUndefined();
   });
 
   it('appends the Node3D transform sections', async () => {

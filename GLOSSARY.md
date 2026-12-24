@@ -20,7 +20,7 @@ _Avoid_: "element", "entity".
 
 **Node type** (`type` on a **Node**, a **Live step**'s node and a **node handle**):
 The Godot class of a node, under the name that the `type=` field of a heading gives it. In Godot, a node with `instance=` takes the class of the root it instances, whatever its own heading states.
-A parsed Node with `instance=` and no `type=` reads `Node`, because its file cannot tell the class. The **Live scene tree** settles it. The row of a node inside a GLB is the one exception, because its type is a row name such as `GLBMesh`.
+A parsed Node with `instance=` and no `type=` reads `Node`, because its file cannot tell the class. The **Live scene tree** settles it. A node inside a GLB has the class that Godot's glTF importer gives it, whatever three's class is.
 _Avoid_: the name of what draws a node. `godotType` or `godotClass` for the field.
 
 **SceneGraph** (`core/SceneGraph.ts`):
@@ -28,7 +28,7 @@ The parsed tree of Nodes for one authored root scene, built at parse time and re
 _Avoid_: "scene tree" for the data structure (it names the UI panel, `SceneTreeViewer`).
 
 **Live scene tree** (`r3f/liveSceneTree.ts`):
-The runtime tree the user navigates: the **SceneGraph** roots with **PackedScene instancing** folded in and the objects of each **GLB root** below it, in one node-path space.
+The runtime tree the user navigates, in one node-path space. It is the **SceneGraph** roots with **PackedScene instancing** folded in, and the **Imported scene tree** of each **GLB root** below it.
 Every consumer that renders a subtree descends this tree, because a **SceneGraph** child list shows an instance as a childless node.
 _Avoid_: **SceneGraph** or "scene tree" for this tree.
 
@@ -732,7 +732,7 @@ A node of a **scene** as a script holds it: by identity for the life of the text
 _Avoid_: a node path string as a handle, "node reference".
 
 **File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
-The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). It has no surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them unless a file or a host write sets its `mesh` to null, since its glTF node can be a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
 **Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
@@ -1268,13 +1268,17 @@ Every consumer takes the merge from its **Live step** so node paths agree. A lon
 _Avoid_: "wrapper node", "prefab flattening", "compose". A merge decision derived again in a consumer.
 
 **GLB root**:
-The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D. Each GLB object has the path of that node followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
-The children of a GLB object or of the GLB root stand in one order, whether each is a GLB object, an attached node or a node of the instancing scene. The rows and the viewport share that order.
-_Avoid_: A path segment for the GLB file name. Two paths for one GLB object. A second order for a GLB child.
+The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D. Each imported node has the path of the GLB root followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
+The children of an imported node or of the GLB root stand in one order. A child is an imported node, an attached node or a node of the instancing scene. The rows and the viewport share that order.
+_Avoid_: A path segment for the GLB file name. Two paths for one imported node. A second order for a GLB child.
 
 **Imported scene tree** (`godot/import/gltfImportScene.ts`):
-The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not.
-_Avoid_: A match on three's names or levels. A nearest-ancestor or ordered-subsequence match.
+The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not. Each node has a **Node type** and the values the importer sets. Each Node3D has a transform, except a BoneAttachment3D, which takes the pose of its bone. An override heading and a **Live scene pass** write over them.
+_Avoid_: A match on three's names or levels. A nearest-ancestor or ordered-subsequence match. A second tree of import poses.
+
+**GLB part** (`GlbPart`, `NodeHandle.getGlbParts`):
+A primitive of a glTF mesh with more than one, or a bone of an imported Skeleton3D. Godot makes no node of it. It has a row in the scene tree panel but no **node handle**.
+_Avoid_: "node" for a part. A **Node type** for its `GLBMesh` or `GLBBone`.
 
 **Frame group** (`resources/formats/glb/frameGroups.ts`):
 The `THREE.Group` that stands for a Skeleton3D or a BoneAttachment3D of the **Imported scene tree**. A Skeleton3D group holds the root bones of its skeleton. A BoneAttachment3D group holds the nodes that hang on its bone. A property written to the node lands on its group, and a path through the group is the path without it.
@@ -1559,8 +1563,8 @@ An animation authored inside a `.glb` or `.gltf` that the glTF loader delivers a
 _Avoid_: "GodotAnimation" for these. Bare "imported animation".
 
 **GLB animation driver**:
-A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on the GLB object, activated by a synthesised tree-only `GLBAnimationPlayer` row (ADR-0014).
-_Avoid_: the `GLBAnimationPlayer` row as a real **AnimationPlayer** Node.
+A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on the group of the instance, activated by the imported AnimationPlayer node (ADR-0014).
+_Avoid_: the **AnimationPlayer** slice as what plays these clips.
 
 **AnimationTree driver**:
 An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a **Blend program** evaluated at the authored `parameters/*` state (ADR-0019).
@@ -1597,7 +1601,7 @@ _Avoid_: this decision for a driver that plays clips, whose edges the **Clip pla
 - "Registry": say **NodeRegistry** (parse), **NodeComponentRegistry** (3D render) or **ControlComponentRegistry** (2D render).
 - "id": **UID reference** is the global `uid://`, and `id=` is the per-file resource handle.
 - "AnimationClip": the parsed form is **GodotAnimation**, and the runtime object is always `THREE.AnimationClip`.
-- "GLB AnimationPlayer": the synthesised `GLBAnimationPlayer` row, not the GLB root, activates the **Animation transport** (ADR-0014).
+- "GLB AnimationPlayer": the AnimationPlayer node of the **Imported scene tree**, not the GLB root, activates the **Animation transport** (ADR-0014).
 - "AnimatedFrame": the term is retired. The value-push path is the **AnimatedValue push registry** (ADR-0016, ADR-0017).
 - "Zoom": always qualify it. In 2D it is a CSS scale factor (0.1–4), and in 3D it is the **Editor cursor**'s orbit radius in world units. A wheel zoom anchors to the pointer in both, and a touch pinch anchors only in 2D.
 - "Host": **Host (app)** is the embedding application, and VS Code's process is always "extension host".

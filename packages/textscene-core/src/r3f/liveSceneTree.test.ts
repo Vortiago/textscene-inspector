@@ -16,6 +16,7 @@ import { collectLiveNodes } from './testing/liveTreeNodes';
 import { liveNodeAt, contextOver, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import { NOTHING_CACHED } from './cacheSources';
 import type { TscnNode, TscnScene, TscnExternalResource, TscnInternalResource } from '../parser/types';
+import { tagAsLoadedGlb } from '../resources/formats/glb/testing/loadedGlbTags';
 import { synthesiseGLBScene } from '../resources/glbRoot';
 import { subResource } from '../testing/subResource';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
@@ -90,9 +91,10 @@ describe('collectLiveNodes', () => {
     const mesh = new THREE.Mesh();
     mesh.name = 'body';
     glb.add(mesh);
+    tagAsLoadedGlb(glb);
     const roots = [synthesiseGLBScene('res://m.glb').nodes[0]!];
     const ctx = contextOver(NO_POOLS, {}, { 'res://m.glb': glb });
-    const meshes = collectLiveNodes(roots, ctx, (n) => n.type === 'GLBMesh');
+    const meshes = collectLiveNodes(roots, ctx, (n) => n.type === 'MeshInstance3D');
     expect(meshes.map((c) => c.path)).toEqual(['m/body']);
   });
 
@@ -303,13 +305,14 @@ describe('resolveLiveEntry, the live-tree node at one path', () => {
     hand.name = 'hand';
     armature.add(hand);
     glbRoot.add(armature);
+    tagAsLoadedGlb(glbRoot);
     const node = liveNodeAt(
       'player/Armature/hand',
       roots,
       contextOver(NO_POOLS, {}, { 'res://player.glb': glbRoot })
     );
     expect(node?.name).toBe('hand');
-    expect(node?.type).toBe('GLBMesh');
+    expect(node?.type).toBe('MeshInstance3D');
   });
 
   it('descends into a collapsed instanced sub-scene interior (ADR-0013: no doubled root segment)', () => {
@@ -596,6 +599,7 @@ describe('the step — origin-tagged child groups with per-group scope', () => {
     const mesh = new THREE.Mesh();
     mesh.name = 'body';
     glb.add(mesh);
+    tagAsLoadedGlb(glb);
     const glbCache: CachedGlbSource = { getCached: (p) => (p === 'res://m.glb' ? glb : undefined) };
     const outer = [ext('1', 'res://something.tscn')];
     const node = synthesiseGLBScene('res://m.glb').nodes[0]!;

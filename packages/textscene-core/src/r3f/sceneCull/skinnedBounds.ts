@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Aabb } from '../../godot/math/aabb.js';
 import { CMP_EPSILON } from '../../godot/math/math.js';
-import { placedMeshFrame } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { placedMeshFrame, vertexScaleOf } from '../../resources/formats/glb/skinnedMeshSpace.js';
 import { primitiveVertexSubset } from '../../resources/formats/glb/primitiveBounds.js';
 import { surfaceBoneCounts, surfaceSkinBounds } from '../../resources/meshes/godotSurface.js';
 import { surfaceStartsOf, vertexStageBones } from '../../shaders/spatial/meshAttributes.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
+import { scaleBox } from '../bounds.js';
 import { copyAabb } from '../visibilityRange/placements.js';
 import type { SurfacedPart } from '../meshes/meshContent.js';
 import { fitSurfaceBox } from '../meshes/surfaceBox.js';
@@ -125,8 +126,8 @@ export class SkinnedBounds {
       const { mesh, owner } = glb;
       this.mesh = mesh;
       this.inputs.push(...skeleton.boneInverses, mesh.bindMatrix, mesh.bindMatrixInverse);
-      if (mesh === owner) this.frame = placedMeshFrame(mesh);
-      else this.child = mesh;
+      if (mesh !== owner) this.child = mesh;
+      this.frame = placedMeshFrame(owner);
       if (this.frame) this.inputs.push(this.frame.matrixWorld);
       if (this.child) this.inputs.push(this.child.matrix);
     }
@@ -150,9 +151,9 @@ export class SkinnedBounds {
     this.box.makeEmpty();
     if (this.mesh) {
       toLocal.copy(this.mesh.bindMatrixInverse);
-      // godotMatrixWorld applies the skeleton frame once. Strip it from the GLB joints here.
-      if (this.frame) toLocal.premultiply(matrix.copy(this.frame.matrixWorld).invert());
       if (this.child) toLocal.premultiply(this.child.matrix);
+      // The GLB joints hold the skeleton frame, and the box is in the space of the node.
+      if (this.frame) toLocal.premultiply(matrix.copy(this.frame.matrixWorld).invert());
     }
     for (let i = 0; i < this.surfaces.length; i++) {
       const { base, bones } = this.surfaces[i]!;
@@ -179,6 +180,7 @@ export class SkinnedBounds {
       }
       if (surfaceBox.isEmpty() || surfaceBox.min.equals(surfaceBox.max)) {
         surfaceBox.copy(base);
+        if (this.mesh) scaleBox(surfaceBox, vertexScaleOf(this.mesh));
         if (this.child) transformBox(surfaceBox, this.child.matrix);
       }
       this.box.union(surfaceBox);

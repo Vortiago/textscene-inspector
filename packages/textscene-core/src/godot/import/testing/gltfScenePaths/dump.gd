@@ -3,6 +3,20 @@
 extends SceneTree
 
 
+# The texts a scene file stores for the node, but for the resources and the bones, which `bones` lists.
+func _values(node: Node3D) -> Dictionary:
+	var values := {}
+	for property in node.get_property_list():
+		if not property.usage & PROPERTY_USAGE_STORAGE or property.name.begins_with("bones/"):
+			continue
+		var value = node.get(property.name)
+		var class_default = ClassDB.class_get_property_default_value(node.get_class(), property.name)
+		if value == null or value is Object or value == class_default:
+			continue
+		values[property.name] = var_to_str(value)
+	return values
+
+
 func _describe(root: Node, node: Node) -> Dictionary:
 	var entry := {"path": str(root.get_path_to(node)), "type": node.get_class()}
 	if node is Skeleton3D:
@@ -12,6 +26,8 @@ func _describe(root: Node, node: Node) -> Dictionary:
 		entry["bones"] = bones
 	if node is BoneAttachment3D:
 		entry["bone"] = node.bone_name
+	elif node is Node3D:
+		entry["values"] = _values(node)
 	return entry
 
 
@@ -27,10 +43,10 @@ func _init() -> void:
 	for file in directory.get_files():
 		if not file.ends_with(".glb"):
 			continue
-		var root: Node = load("res://" + file).instantiate()
+		var root: Node3D = load("res://" + file).instantiate()
 		var nodes := []
 		_walk(root, root, nodes)
-		result[file] = nodes
+		result[file] = {"isRootVisible": root.visible, "nodes": nodes}
 		root.free()
 	print(JSON.stringify(result))
 	quit()
