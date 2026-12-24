@@ -9,7 +9,7 @@ import type * as THREE from 'three';
 import type { SpotLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
-import { usePhysicalLightUnits } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { usePhysicalLightUnits, useProjectSettings } from '../../../../r3f/contexts/ProjectSettingsContext';
 import { lightColor } from '../shared/lightStrength';
 import { godotConePenumbra } from '../../../../r3f/godotLightAttenuation';
 import { degToRad } from '../../../../godot/math/math.js';
@@ -47,6 +47,7 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
     properties.spot_angle_attenuation
   );
   const drawsLight = useDrawsEditorOnly(properties.editor_only);
+  const shadowBias = spotShadowBias(properties, useProjectSettings().shadows.positionalQuality.radius);
 
   return (
     <LightWithTarget
@@ -70,7 +71,7 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
             userData={userData}
             shadow-camera-near={shadowNear}
             shadow-camera-far={shadowFar}
-            shadow-bias={spotShadowBias(properties)}
+            shadow-bias={shadowBias}
             target={target}
           />
           <SpotLightGizmo lightRef={lightRef} />

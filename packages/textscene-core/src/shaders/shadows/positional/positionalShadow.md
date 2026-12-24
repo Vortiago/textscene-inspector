@@ -170,9 +170,14 @@ Godot's text holds the lookups (`scene_forward_lights_inc.glsl:310-379`, `:474-5
   four texels of the colour and filters them in the shader, as Godot's linear sampler filters the depth.
   The GPU would filter the two bytes at 8 bits.
 - The pixel size: one texel of the atlas texture.
-- Godot's two Soft Low kernels: four taps of `get_vogel_disk` for the PCF, and eight for the blocker
-  search (`renderer_scene_render_rd.cpp:45-55`, `:1157-1160`), as
-  `godot/rendering/lights/softShadowKernel.ts` computes them.
+- The two kernels of the project's `positional_shadow/soft_shadow_filter_quality`: the taps of
+  `get_vogel_disk` for the PCF, none at Hard, four at the default Soft Low and 32 at Soft Ultra, and
+  the taps of the blocker search, eight at Soft Low (`renderer_scene_render_rd.cpp:45-55`,
+  `:1147-1181`), as `godot/rendering/lights/softShadowKernel.ts` computes them.
+
+Each light's row holds its soft shadow's scale: `shadow_blur` times the radius of the project's
+positional quality, or `shadow_blur` alone for a light that searches for blockers
+(`light_storage.cpp:986-999`, `:1015-1022`, `../../spatial/positionalLights.ts`).
 
 Vulkan counts `gl_FragCoord` rows from the top of the framebuffer, so the template's does too
 (`../../template/vulkanStage.ts`). The kernel's turn, `quick_hash` of the fragment's position

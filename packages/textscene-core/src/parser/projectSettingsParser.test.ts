@@ -52,6 +52,7 @@ import {
   projectDefaultFontHinting,
   projectTextureMipmapBias,
   projectPositionalShadowAtlas,
+  projectShadowSettings,
   projectViewportSize,
   projectWindowSize,
   projectContentScale,
@@ -1334,6 +1335,63 @@ describe('projectPositionalShadowAtlas', () => {
 
   it('keeps the default for a subdivision outside 0 to 6, which the setter refuses (viewport.cpp:1412-1413)', () => {
     expect(projectPositionalShadowAtlas({ [quadrantKey(0)]: '7' }).quadrantShadows[0]).toBe(4);
+  });
+});
+
+describe('projectShadowSettings', () => {
+  const SIZE = 'rendering/lights_and_shadows/directional_shadow/size';
+  const DIRECTIONAL = 'rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality';
+  const POSITIONAL = 'rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality';
+
+  it('gives a 4096 atlas and Soft Low for both qualities with no project (rendering_server.cpp:3704-3710)', () => {
+    expect(projectShadowSettings(null)).toEqual({
+      directionalSize: 4096,
+      directionalQuality: { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
+      positionalQuality: { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 },
+    });
+  });
+
+  it.each([
+    ['1024', 1024],
+    ['3000', 3000],
+  ])('reads a size of %s as written, which the atlas rounds', (size, side) => {
+    expect(projectShadowSettings({ [SIZE]: size }).directionalSize).toBe(side);
+  });
+
+  it.each(['0', '-1', 'big'])('keeps the 4096 default for a size of %s, which gives no atlas', (size) => {
+    expect(projectShadowSettings({ [SIZE]: size }).directionalSize).toBe(4096);
+  });
+
+  it.each([
+    [0, { level: 0, softShadowSamples: 0, penumbraShadowSamples: 4, radius: 1 }],
+    [1, { level: 1, softShadowSamples: 1, penumbraShadowSamples: 4, radius: 1.5 }],
+    [2, { level: 2, softShadowSamples: 4, penumbraShadowSamples: 8, radius: 2 }],
+    [3, { level: 3, softShadowSamples: 8, penumbraShadowSamples: 12, radius: 2 }],
+    [4, { level: 4, softShadowSamples: 16, penumbraShadowSamples: 24, radius: 3 }],
+    [5, { level: 5, softShadowSamples: 32, penumbraShadowSamples: 32, radius: 4 }],
+  ])('reads directional quality %i (renderer_scene_render_rd.cpp:1194-1228)', (quality, row) => {
+    expect(projectShadowSettings({ [DIRECTIONAL]: String(quality) }).directionalQuality).toEqual(row);
+  });
+
+  it('reads the positional quality apart from the directional one (renderer_scene_render_rd.cpp:1723)', () => {
+    const { directionalQuality, positionalQuality } = projectShadowSettings({ [POSITIONAL]: '5' });
+
+    expect([directionalQuality.softShadowSamples, positionalQuality.softShadowSamples]).toEqual([4, 32]);
+  });
+
+  it.each(['6', '-1'])('takes Soft Low for a quality of %s, outside the enum', (quality) => {
+    expect(projectShadowSettings({ [POSITIONAL]: quality }).positionalQuality.radius).toBe(2);
+  });
+
+  it('takes the override of a feature the desktop editor runs with (project_settings.cpp:410)', () => {
+    const settings = { [SIZE]: '1024', [`${SIZE}.pc`]: '2048', [`${DIRECTIONAL}.pc`]: '5' };
+    const { directionalSize, directionalQuality } = projectShadowSettings(settings);
+    expect([directionalSize, directionalQuality.level]).toEqual([2048, 5]);
+  });
+
+  it('keeps the plain value beside the override of a mobile feature (edge case)', () => {
+    const settings = { [POSITIONAL]: '0', [`${POSITIONAL}.mobile`]: '5' };
+    expect(projectShadowSettings(settings).positionalQuality.level).toBe(0);
   });
 });
 

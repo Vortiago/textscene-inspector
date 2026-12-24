@@ -21,7 +21,7 @@ function omniAt(x: number, name: string): THREE.PointLight {
   light.name = name;
   light.position.set(x, 0, 0);
   light.castShadow = true;
-  light.userData = positionalShadowUserData({ normalBias: 1 });
+  light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
   return light;
 }
 
@@ -37,7 +37,7 @@ function areaAt(z: number, facesAway = false): AreaShadowLight {
   light.position.set(0, 0, z);
   if (facesAway) light.rotation.y = Math.PI;
   light.castShadow = true;
-  light.userData = positionalShadowUserData({ normalBias: 1 });
+  light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
   return light;
 }
 
@@ -119,7 +119,7 @@ describe('fitScenePositionalShadows', () => {
   it('leaves an area light without the atlas shadow out (error case)', () => {
     const light = new THREE.RectAreaLight(0xffffff, 1, 2, 1);
     light.castShadow = true;
-    light.userData = positionalShadowUserData({ normalBias: 1 });
+    light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 2 });
     expect(() => fitScenePositionalShadows(lightsOf(light), camera(), rootAtlas(), 0)).not.toThrow();
   });
 });

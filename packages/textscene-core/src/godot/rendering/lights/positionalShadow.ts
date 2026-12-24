@@ -5,7 +5,6 @@
  */
 
 import { sinReal } from '../../math/realSin.js';
-import { SOFT_LOW_QUALITY_RADIUS } from './softShadowScale.js';
 import { LightBounds } from './lightBounds.js';
 
 /** The near plane Godot renders an omni or spot shadow from (`renderer_scene_cull.cpp:2442`, `:2531`). */
@@ -45,8 +44,12 @@ export function spotShadowDepthBias(shadowBias: number, softShadowScale: number)
  * @canonical The `soft_shadow_scale` of an omni, spot or area light
  * @perFrame
  */
-export function positionalSoftShadowScale(lightSize: number, shadowBlur: number): number {
-  return searchesForBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * SOFT_LOW_QUALITY_RADIUS;
+export function positionalSoftShadowScale(
+  lightSize: number,
+  shadowBlur: number,
+  qualityRadius: number
+): number {
+  return searchesForBlockers(lightSize, shadowBlur) ? shadowBlur : shadowBlur * qualityRadius;
 }
 
 /**

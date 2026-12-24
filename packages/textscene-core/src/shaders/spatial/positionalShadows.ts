@@ -2,18 +2,16 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
-import {
-  SOFT_LOW_PENUMBRA_SAMPLES,
-  SOFT_LOW_SHADOW_SAMPLES,
-} from '../../godot/rendering/lights/softShadowKernel.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import {
   bindShadowAtlasColour,
   shadowAtlasNode,
-  softShadowKernelOf,
+  shadowKernelsOf,
   type StoredDepthRead,
 } from './shadowAtlasDepth.js';
 import type { SpatialScene } from './spatialBindings.js';
+import { GODOT_SHADER_QUALITY } from './packedSpecialisation.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** Where a draw's positional atlas reads go: the depth it compares and the colour it reads raw. */
 export interface PositionalShadowAtlasTextures {
@@ -21,12 +19,7 @@ export interface PositionalShadowAtlasTextures {
   readonly colour: THREE.Texture;
 }
 
-/** `vec4 soft_shadow_kernel[32]` (`render_scene_data_rd.cpp:126`). */
-const SOFT_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_SHADOW_SAMPLES);
-
-/** `vec4 penumbra_shadow_kernel[32]` (`render_scene_data_rd.cpp:125`). */
-const PENUMBRA_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
-
+/** Written only by the binding below, as each draw starts. Each uniform it writes holds this vector. */
 const pixelSize = new THREE.Vector2();
 
 /** The members of the scene data the omni and spot shadows read. */
@@ -43,12 +36,14 @@ export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] 
   {
     uniform: `${SCENE_DATA}.soft_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:126',
-    value: () => SOFT_SHADOW_KERNEL,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.positionalShadows ?? DEFAULT_SHADOW_QUALITY).soft,
   },
   {
     uniform: `${SCENE_DATA}.penumbra_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:125',
-    value: () => PENUMBRA_SHADOW_KERNEL,
+    value: ({ quality = GODOT_SHADER_QUALITY }) =>
+      shadowKernelsOf(quality.positionalShadows ?? DEFAULT_SHADOW_QUALITY).penumbra,
   },
 ];
 

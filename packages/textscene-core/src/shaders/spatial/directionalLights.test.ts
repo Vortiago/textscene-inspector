@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { hasDirectionalSoftShadowAngle, type DirectionalLight } from './directionalLights.js';
+import * as THREE from 'three';
+import {
+  directionalAtlasSideOf,
+  hasDirectionalSoftShadowAngle,
+  type DirectionalLight,
+} from './directionalLights.js';
 
 /** A light that only `hasDirectionalSoftShadowAngle` reads: its shadow's angle, or no shadow. */
 const sun = (softShadowAngle?: number) =>
@@ -19,5 +24,21 @@ describe('hasDirectionalSoftShadowAngle', () => {
       false,
       false,
     ]);
+  });
+});
+
+describe('directionalAtlasSideOf', () => {
+  const atlasOf = (colour: THREE.Texture) => ({ depth: new THREE.DepthTexture(1, 1), colour });
+
+  it("reads the side from the atlas's colour", () => {
+    expect(directionalAtlasSideOf(atlasOf(new THREE.WebGLRenderTarget(1024, 1024).texture))).toBe(1024);
+  });
+
+  it("is Godot's 4096 for a scene without an atlas (edge case)", () => {
+    expect(directionalAtlasSideOf(undefined)).toBe(4096);
+  });
+
+  it("is Godot's 4096 for a colour without an image (error case)", () => {
+    expect(directionalAtlasSideOf(atlasOf(new THREE.Texture()))).toBe(4096);
   });
 });

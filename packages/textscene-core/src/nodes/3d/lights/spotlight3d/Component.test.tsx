@@ -8,7 +8,9 @@ import type { SpotLight3DProperties } from './types';
 import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { SceneShadowFitter } from '../../../../r3f/SceneShadowFitter';
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
 import { positionalShadowOf } from '../../../../shaders/shadows/positional/positionalShadowRow';
+import { waitFor } from '@testing-library/react';
 
 function makeNode(overrides: Partial<SpotLight3DProperties> = {}): TscnNode {
   const props: SpotLight3DProperties = {
@@ -56,6 +58,19 @@ describe('<SpotLight3D>', () => {
     );
     const light = renderer.scene.findByType('SpotLight');
     expect(instanceAs<THREE.SpotLight>(light).shadow.bias).toBeCloseTo(0.0006, 12);
+  });
+
+  it("scales shadow_bias by the project's positional quality, Hard's radius of 1", async () => {
+    const Project = withProject(
+      '[rendering]\n\nlights_and_shadows/positional_shadow/soft_shadow_filter_quality=0\n'
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <Project>
+        <SpotLight3D node={makeNode({ shadow_enabled: true, spot_range: 5 })} />
+      </Project>
+    );
+    const light = () => instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
+    await waitFor(() => expect(light().shadow.bias).toBeCloseTo(0.0003, 12));
   });
 
   it('renders the map from Godot’s 0.025 near plane, which the bias needs', async () => {
@@ -132,7 +147,12 @@ describe('<SpotLight3D> shadow fit', () => {
     renderThrough(renderer);
     const light = instanceAs<THREE.SpotLight>(renderer.scene.findByType('SpotLight'));
     expect(light.shadow.mapSize.x).toBe(1024);
-    expect(positionalShadowOf(light)).toMatchObject({ slotTexels: 1024, blur: 1, normalBias: 1 });
+    expect(positionalShadowOf(light)).toMatchObject({
+      slotTexels: 1024,
+      blur: 1,
+      normalBias: 1,
+      qualityRadius: 2,
+    });
   });
 
   it('gives its row the authored shadow_blur and shadow_normal_bias', async () => {

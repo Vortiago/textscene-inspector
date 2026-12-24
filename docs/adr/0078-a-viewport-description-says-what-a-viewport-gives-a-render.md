@@ -60,6 +60,6 @@ viewport gives each render it draws.** It is free of React and three.
   subdivisions reach the root's omni and spot shadows.
 - A new root fact is one field and one reader of the project, not a new read in each renderer.
 - A new observer of a render reads `renderUnderWay()`. A new kind of draw calls `drawWorld`.
-- `atlas_16_bits`, `directional_shadow/size` and the soft shadow filter quality stay constants.
-  They are settings of the render server, not of a viewport.
+- `atlas_16_bits` stays a constant. `directional_shadow/size` and the two soft shadow filter qualities
+  come from the project, but not through a viewport description: they are settings of the render server.
 - A `.mobile` override of a setting is not read: the previewer models the desktop feature set.

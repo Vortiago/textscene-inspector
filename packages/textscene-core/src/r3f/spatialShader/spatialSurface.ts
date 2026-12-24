@@ -355,7 +355,7 @@ function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
  * @perFrame
  */
 function sceneOf(
-  { gl, roughnessLimiter, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
+  { gl, roughnessLimiter, quality, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
   draw: SpatialDraw
 ): SpatialScene {
   const { camera, scene, renderId } = draw;
@@ -383,6 +383,7 @@ function sceneOf(
     heldLights: sceneHeldLights(scene),
     pairedObject: pairedObject.of(draw),
     roughnessLimiter,
+    quality,
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
     holdsDecals: sceneHoldsDecals(scene),

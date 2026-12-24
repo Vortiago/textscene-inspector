@@ -14,12 +14,14 @@ export interface PositionalShadowProperties {
 }
 
 export function positionalShadowDeclaration(
-  properties: PositionalShadowProperties
+  properties: PositionalShadowProperties,
+  qualityRadius: number
 ): PositionalShadowDeclaration {
   return {
     ...(properties.light_cull_mask !== undefined && { cullMask: properties.light_cull_mask }),
     ...(properties.shadow_caster_mask !== undefined && { casterMask: properties.shadow_caster_mask }),
     normalBias: properties.shadow_normal_bias ?? LIGHT_3D_DEFAULTS.shadowNormalBias,
+    qualityRadius,
     ...(properties.shadow_bias !== undefined && { bias: properties.shadow_bias }),
     blur: properties.shadow_blur ?? LIGHT_3D_DEFAULTS.shadowBlur,
     transmittanceBias: properties.shadow_transmittance_bias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,

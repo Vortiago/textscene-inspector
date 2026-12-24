@@ -21,6 +21,7 @@ import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
+import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation';
 
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
@@ -130,7 +131,7 @@ describe('spatialSurfaceOf', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(freshDefaultSource()), {
       roughnessLimiter: projectRoughnessLimiter(null),
-      quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
+      quality: GODOT_SHADER_QUALITY,
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
     });
     if (!('spatial' in surface)) throw new Error(surface.refusal);

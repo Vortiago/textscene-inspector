@@ -33,8 +33,8 @@ function addDeclaredLight(
   return light;
 }
 
-function listsOf(scene: THREE.Scene) {
-  return directionalLightLists(declaredDirectionalLights(sceneLights(scene)));
+function listsOf(scene: THREE.Scene, atlasSide = 4096) {
+  return directionalLightLists(declaredDirectionalLights(sceneLights(scene)), atlasSide);
 }
 
 describe('sceneLights', () => {
@@ -144,6 +144,19 @@ describe('directionalLightLists', () => {
     const { shares } = listsOf(scene);
     expect(shares.get(first)).toEqual({ x: 0, y: 0, width: 2048, height: 4096 });
     expect(shares.get(nested)).toEqual({ x: 2048, y: 0, width: 2048, height: 4096 });
+  });
+
+  it.each([1024, 8192])('shares an atlas of side %s out as Godot does (light_storage.cpp:2577)', (side) => {
+    const scene = new THREE.Scene();
+    const [first, second, third] = [
+      addDeclaredLight(scene),
+      addDeclaredLight(scene),
+      addDeclaredLight(scene),
+    ];
+    const { shares } = listsOf(scene, side);
+    expect(shares.get(first)).toEqual({ x: 0, y: 0, width: side / 2, height: side / 2 });
+    expect(shares.get(second)).toEqual({ x: side / 2, y: 0, width: side / 2, height: side / 2 });
+    expect(shares.get(third)).toEqual({ x: 0, y: side / 2, width: side / 2, height: side / 2 });
   });
 
   it('names the first drawn light, and none for a scene without a declared light', () => {

@@ -1,0 +1,15 @@
+; A res:// root of its own, because the renderer and `soft_shadow_filter_quality` are project
+; settings and no .tscn can carry one.
+
+config_version=5
+
+[application]
+
+config/name="Shadow filter quality Soft Ultra, Compatibility"
+run/main_scene="res://unit-shadow-filter-quality-compatibility.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=5

@@ -8,14 +8,17 @@
 import * as THREE from 'three';
 import {
   DIRECTIONAL_SHADOW_MAX_SPLITS,
-  DIRECTIONAL_SHADOW_SIZE_DEFAULT,
   directionalShadowSplitAtlasRect,
   type DirectionalShadowAtlasRect,
   type DirectionalShadowFade,
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import { DirectionalCasterCull } from './casterPlanes.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
-import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './shadowAtlas.js';
+import {
+  directionalShadowAtlasSide,
+  holdDirectionalShadowAtlas,
+  releaseDirectionalShadowAtlas,
+} from './shadowAtlas.js';
 
 /** The volumetric fog reads this many slots of each sun, and the slots past the last split stay undrawn. */
 const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
@@ -152,10 +155,8 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     const first = directionalShadowSplitAtlasRect(splitCount, 0, lightRect);
     this.mapSize.set(first.width, first.height);
     this.splitSize.copy(this.mapSize);
-    this._frameExtents.set(
-      DIRECTIONAL_SHADOW_SIZE_DEFAULT / first.width,
-      DIRECTIONAL_SHADOW_SIZE_DEFAULT / first.height
-    );
+    const atlasSide = directionalShadowAtlasSide();
+    this._frameExtents.set(atlasSide / first.width, atlasSide / first.height);
     this.share.set(
       lightRect.x / first.width,
       lightRect.y / first.height,

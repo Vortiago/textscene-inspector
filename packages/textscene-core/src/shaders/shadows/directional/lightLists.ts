@@ -1,6 +1,5 @@
 import type * as THREE from 'three';
 import {
-  DIRECTIONAL_SHADOW_SIZE_DEFAULT,
   directionalLightsDrawn,
   directionalShadowLightRect,
   type DirectionalShadowAtlasRect,
@@ -99,7 +98,10 @@ const sharedLists = {
  * The lists ignore layers, as the previewer maps no `cull_mask` to three (`renderer_scene_cull.cpp:3258`).
  * @perFrame
  */
-export function directionalLightLists(declared: readonly DeclaredDirectionalLight[]): DirectionalLightLists {
+export function directionalLightLists(
+  declared: readonly DeclaredDirectionalLight[],
+  atlasSide: number
+): DirectionalLightLists {
   let visibleCount = 0;
   for (let index = 0; index < declared.length; index++) {
     if (declared[index]!.isVisible) visibleLights[visibleCount++] = declared[index]!;
@@ -118,7 +120,7 @@ export function directionalLightLists(declared: readonly DeclaredDirectionalLigh
   for (let index = 0; index < shadowedCount; index++) {
     sharedLists.shares.set(
       shadowedLights[index]!.light,
-      directionalShadowLightRect(DIRECTIONAL_SHADOW_SIZE_DEFAULT, shadowedCount, index)
+      directionalShadowLightRect(atlasSide, shadowedCount, index)
     );
   }
   sharedLists.first = drawn[0]?.light ?? null;

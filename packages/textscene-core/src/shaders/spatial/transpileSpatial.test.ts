@@ -10,10 +10,7 @@ import { readsLight } from '../pipeline/unlitMaterials.js';
 import { particleRows } from '../../godot/scene/multiMesh.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
-import {
-  SOFT_LOW_PENUMBRA_SAMPLES,
-  SOFT_LOW_SHADOW_SAMPLES,
-} from '../../godot/rendering/lights/softShadowKernel.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** Godot's default spatial shader (`scene_shader_forward_clustered.cpp:910`), drawn unshaded. */
 const DEFAULT_UNSHADED = `shader_type spatial;
@@ -277,7 +274,7 @@ describe("a transpiled spatial material's first program", () => {
     const material = transpileSpatial(
       'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(0.5); }'
     ).material;
-    const [taps, penumbra] = [SOFT_LOW_SHADOW_SAMPLES, SOFT_LOW_PENUMBRA_SAMPLES];
+    const { softShadowSamples: taps, penumbraShadowSamples: penumbra } = DEFAULT_SHADOW_QUALITY;
     const softLow = (taps << 8) | (penumbra << 14) | (taps << 20) | (penumbra << 26);
     const mipmapsAndBicubicLightmaps = (1 << 4) | (1 << 5) | (1 << 7);
 

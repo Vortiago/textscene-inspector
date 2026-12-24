@@ -1,10 +1,7 @@
 import * as THREE from 'three';
-import {
-  DIRECTIONAL_SHADOW_SIZE_DEFAULT,
-  MAX_DIRECTIONAL_LIGHTS,
-} from '../../../godot/rendering/lights/directionalShadow.js';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
-import { godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
+import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
 import type { CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform, sunSlotOf } from './directionalPasses.js';
 
@@ -80,7 +77,7 @@ const ROW: readonly ShadowMember<unknown>[] = [
   {
     member: 'shadow_atlas_pixel_size',
     godot: 'rasterizer_scene_gles3.cpp:1753',
-    reader: constantReader(() => 1 / DIRECTIONAL_SHADOW_SIZE_DEFAULT),
+    reader: constantReader((_, __, frame) => 1 / directionalAtlasSideOf(frame.directionalShadowAtlas)),
     empty: 0,
   },
   NORMAL_BIAS,

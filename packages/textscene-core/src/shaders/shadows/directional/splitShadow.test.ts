@@ -4,10 +4,10 @@
  */
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { DirectionalSplitShadow } from './splitShadow';
-import { directionalShadowAtlasDepth } from './shadowAtlas';
+import { directionalShadowAtlasDepth, sizeDirectionalShadowAtlas } from './shadowAtlas';
 import { directionalShadowUserData } from './declaration';
 import { fitSceneDirectionalShadows } from './fitSceneDirectionalShadows';
 import { sceneLights } from './lightLists';
@@ -165,6 +165,15 @@ describe('DirectionalSplitShadow.setSplits', () => {
         expect(shadow.mapSize.clone().multiply(shadow.getFrameExtents()).toArray()).toEqual([4096, 4096]);
       }
     }
+  });
+
+  it("asks three for the project's smaller atlas, so three keeps its size", () => {
+    sizeDirectionalShadowAtlas(1024);
+    onTestFinished(() => sizeDirectionalShadowAtlas(ATLAS_SIZE));
+    const shadow = new DirectionalSplitShadow();
+    shadow.setSplits(4, { x: 0, y: 0, width: 1024, height: 1024 });
+    expect(shadow.mapSize.toArray()).toEqual([512, 512]);
+    expect(shadow.getFrameExtents().toArray()).toEqual([2, 2]);
   });
 
   it('writes back the split size three shrank, when the layout is unchanged (edge case)', () => {
