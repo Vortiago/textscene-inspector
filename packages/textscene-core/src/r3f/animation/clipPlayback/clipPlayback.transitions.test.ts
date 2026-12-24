@@ -428,6 +428,15 @@ describe('an inactive time', () => {
       draws: { player: '3 3 4 5', tree: '3 3 1 2' },
     },
     {
+      event: 'of a paused clip, then play',
+      given: pausedAt(3),
+      when: (at) => {
+        inactiveFor(at);
+        thenPlay(at, 2);
+      },
+      draws: { player: '3 3 4 5', tree: '3 3 1 2' },
+    },
+    {
       event: 'that ends while paused, a seek, then play',
       given: playedTo3,
       when: (at) => {

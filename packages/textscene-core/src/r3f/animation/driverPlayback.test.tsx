@@ -365,6 +365,23 @@ describe('an inactive time', () => {
     expect(await frames(2)).toEqual(near(expected));
   });
 
+  it.each([
+    ['AnimationPlayer', [4, 5]],
+    ['GLB', [4, 5]],
+    ['AnimationTree', [1, 2]],
+  ] as const)('ends while paused, and %s draws %j at the next play', async (driver, expected) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await setActive(false);
+    await pause();
+    expect(await frames(1)).toEqual(near([3]));
+    await setActive(true);
+    expect(await frames(1)).toEqual(near([3]));
+    await play();
+    expect(await frames(2)).toEqual(near(expected));
+  });
+
   it.each(EVERY_DRIVER)('forgets its playhead at a stop and a play in one frame: %s', async (driver) => {
     const { frames, setActive } = await mountDriver(driver);
     await play();

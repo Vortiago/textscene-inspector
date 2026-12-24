@@ -49,7 +49,7 @@ export class ClipPlayback {
   private startsOver = false;
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
-  /** Written only by the methods that read or spend an edge. A seek before the mount counts, from 0. */
+  /** By `readEdges`, `readStop`, `spendSeekOfStop` and `stop` alone. A seek before the mount counts. */
   private readonly edges = {
     isPlaying: false,
     isPlay: false,
