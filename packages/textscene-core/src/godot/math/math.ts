@@ -271,7 +271,8 @@ export function cubicInterpolateInTimef(
 }
 
 /**
- * core/math/math_funcs.h:664-666
+ * core/math/math_funcs.h:667-669
+ * @canonical Fold a double back and forth between 0 and a length
  * @perFrame
  */
 export function pingpong(value: number, length: number): number {

@@ -30,7 +30,7 @@ export function isBackward(speed: number): boolean {
 }
 
 /**
- * `Animation::is_less_or_equal_approx` (animation.h:562).
+ * animation.h:562
  * @perFrame
  */
 export function isAtOrBefore(a: number, b: number): boolean {
@@ -38,7 +38,7 @@ export function isAtOrBefore(a: number, b: number): boolean {
 }
 
 /**
- * `Animation::is_greater_or_equal_approx`.
+ * animation.h:570
  * @perFrame
  */
 export function isAtOrAfter(a: number, b: number): boolean {
@@ -46,7 +46,7 @@ export function isAtOrAfter(a: number, b: number): boolean {
 }
 
 /**
- * `Animation::is_greater_approx`.
+ * animation.h:574
  * @perFrame
  */
 export function isAfter(a: number, b: number): boolean {
