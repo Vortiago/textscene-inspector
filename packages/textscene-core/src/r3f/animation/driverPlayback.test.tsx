@@ -36,10 +36,12 @@ interface ClipSettings {
   loopMode?: number;
   /** The speed of the clip: `speed_scale` of the player, and a TimeScale node of the tree. */
   speed?: number;
+  /** The driver whose `active` is false. */
+  inactive?: Driver;
 }
 
 /** Each driver plays "slide", which moves its Mover from x=0 to x=10 over one second. */
-function sceneSource({ loopMode = LINEAR, speed = 1 }: ClipSettings, extra = ''): string {
+function sceneSource({ loopMode = LINEAR, speed = 1, inactive }: ClipSettings, extra = ''): string {
   return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [sub_resource type="Animation" id="Slide"]
@@ -68,13 +70,16 @@ node_connections = [&"output", 0, &"scale", &"scale", 0, &"clip"]
 [node name="Mover" type="Node3D" parent="Holder"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${AUTHORED_X}, 0, 0)
 [node name="Model" parent="." instance=ExtResource("1")]
+[node name="AnimationPlayer" parent="Model"]
+active = ${inactive !== 'GLB'}
 [node name="Player" type="AnimationPlayer" parent="."]
 libraries = {&"": SubResource("Library")}
+active = ${inactive !== 'AnimationPlayer'}
 speed_scale = ${speed}
 [node name="Tree" type="AnimationTree" parent="."]
 tree_root = SubResource("Blend")
 anim_player = NodePath("../Player")
-active = true
+active = ${inactive !== 'AnimationTree'}
 parameters/scale/scale = ${speed}
 ${extra}`;
 }
@@ -115,6 +120,10 @@ async function mountDriver(driver: Driver, settings: ClipSettings = {}) {
     },
     async edit(extra: string) {
       await update(sceneSource(settings, extra));
+      await settleLoads();
+    },
+    async setActive(isActive: boolean) {
+      await update(sceneSource({ ...settings, inactive: isActive ? undefined : driver }));
       await settleLoads();
     },
     async reloadGlb() {
@@ -330,4 +339,40 @@ describe('a play of the Animation tab', () => {
       expect(await frames(1)).toEqual(near([1]));
     }
   );
+});
+
+describe('an inactive time', () => {
+  it.each(EVERY_DRIVER)('holds the pose: %s', async (driver) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await play();
+    expect(await frames(3)).toEqual(near([1, 2, 3]));
+    await setActive(false);
+    expect(await frames(2)).toEqual(near([3, 3]));
+  });
+
+  // animation_mixer.cpp:465-477, animation_tree.cpp:692-695
+  it.each([
+    ['AnimationPlayer', [4, 5]],
+    ['GLB', [4, 5]],
+    ['AnimationTree', [1, 2]],
+  ] as const)('ends, and %s draws %j', async (driver, expected) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await setActive(false);
+    await frames(2);
+    await setActive(true);
+    expect(await frames(2)).toEqual(near(expected));
+  });
+
+  it.each(EVERY_DRIVER)('keeps a paused seek until it ends: %s', async (driver) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await pauseAt(0.2);
+    expect(await frames(1)).toEqual(near([2]));
+    await setActive(false);
+    await seek(0.6);
+    expect(await frames(1)).toEqual(near([2]));
+    await setActive(true);
+    expect(await frames(1)).toEqual(near([6]));
+  });
 });
