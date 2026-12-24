@@ -10,6 +10,7 @@ import { skinnedRigGlb } from '../../resources/formats/glb/testing/skinnedRigGlb
 import { flattenGlbObjects, glbRowAt, glbRows } from '../internal/glb-scene-root/glbHierarchy';
 import { matrixToTransform3D, realGlobalTransform3D } from '../nodeTreeTransforms';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject';
+import { correctionLayer } from '../internal/glb-scene-root/correctionLayer';
 import { nodeBasisScale } from '../internal/glb-scene-root/glbNodeUnits';
 import { nodeGlobalTransform3D } from './nodeGlobalTransform';
 
@@ -40,6 +41,19 @@ function turned(): THREE.Group {
   return group;
 }
 
+/** A skinned mesh of an instance that is turned and scaled, and an object with the same local. */
+async function skinnedBody() {
+  const model = await createGLBMesh(skinnedRigGlb([0.1, 0.2, 0.3]), NO_SIDECAR);
+  const body = glbRows(flattenGlbObjects(model)).find(({ path }) => path.endsWith('/Body'))!;
+  const instance = cloneWithMaterials(model);
+  turned().add(turned().add(instance));
+  const mesh = instance.getObjectByName(body.object.name)!;
+  const beside = new THREE.Group();
+  mesh.position.set(0.7, 0.1, 0.9);
+  beside.position.copy(mesh.position);
+  return { mesh, beside };
+}
+
 describe('nodeGlobalTransform3D', () => {
   it('composes the locals in float, not in the double of three', () => {
     const child = turned();
@@ -50,18 +64,17 @@ describe('nodeGlobalTransform3D', () => {
   });
 
   it('composes a skinned mesh in float too', async () => {
-    const model = await createGLBMesh(skinnedRigGlb([0.1, 0.2, 0.3]), NO_SIDECAR);
-    const [body] = glbRows(flattenGlbObjects(model)).filter(({ path }) => path.endsWith('/Body'));
-    const instance = cloneWithMaterials(model);
-    const mesh = instance.getObjectByName(body!.object.name)!;
-    const holder = turned().add(instance);
-    turned().add(holder);
-    mesh.position.set(0.7, 0.1, 0.9);
-    const beside = turned();
-    beside.position.copy(mesh.position);
-    beside.rotation.set(0, 0, 0);
-    beside.scale.setScalar(1);
+    const { mesh, beside } = await skinnedBody();
     placedMeshFrame(mesh)!.add(beside);
+    expect(globalOf(mesh)).toEqual(globalOf(beside));
+  });
+
+  it('counts the correction that a relay lays over a skinned mesh', async () => {
+    const { mesh, beside } = await skinnedBody();
+    const corrected = turned();
+    corrected.updateMatrix();
+    correctionLayer(mesh).set(matrixToTransform3D(corrected.matrix));
+    placedMeshFrame(mesh)!.add(corrected.add(beside));
     expect(globalOf(mesh)).toEqual(globalOf(beside));
   });
 

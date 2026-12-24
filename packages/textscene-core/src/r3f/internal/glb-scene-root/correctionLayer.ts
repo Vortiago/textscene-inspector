@@ -39,13 +39,15 @@ function parentSpaceLayer(target: THREE.Object3D): CorrectionLayer {
 
 /** The matrix of a skinned mesh also undoes its frame, so the correction moves the space it stands in. */
 function skeletonSpaceLayer(target: THREE.Object3D, frame: THREE.Object3D): CorrectionLayer {
-  const matrix = new THREE.Matrix4();
   const space = new THREE.Object3D();
+  space.matrixAutoUpdate = false;
+  // The parent alone, not `add`: the space composes below the frame, and no walk of the scene meets it.
+  space.parent = frame;
   const layer: OuterLayer = {
     inner: target.updateMatrix,
     updateMatrix(this: THREE.Object3D) {
-      frame.updateWorldMatrix(true, false);
-      space.matrixWorld.multiplyMatrices(frame.matrixWorld, matrix);
+      space.matrixWorldNeedsUpdate = true;
+      space.updateWorldMatrix(true, false);
       layer.inner.call(this);
     },
   };
@@ -54,7 +56,7 @@ function skeletonSpaceLayer(target: THREE.Object3D, frame: THREE.Object3D): Corr
     set(correction) {
       if (!correction) return leavePlacedMeshSpace(target, space);
       setPlacedMeshSpace(target, space);
-      setMatrixFromTransform3D(matrix, correction);
+      setMatrixFromTransform3D(space.matrix, correction);
     },
   };
 }

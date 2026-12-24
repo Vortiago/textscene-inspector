@@ -1,9 +1,3 @@
-/**
- * A GLB instance's embedded clips reach the selection-driven Animation transport (ADR-0012) and
- * play through a THREE.AnimationMixer rooted on the loaded GLB, the counterpart of
- * AnimationPlayer (ADR-0011).
- */
-
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';

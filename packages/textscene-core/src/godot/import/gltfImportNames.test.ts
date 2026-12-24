@@ -395,7 +395,7 @@ describe('parentlessGltfNodes', () => {
     expect(parentlessGltfNodes({})).toEqual([]);
   });
 
-  it('ignores a child that the document does not have (edge case)', () => {
-    expect(parentlessGltfNodes({ nodes: [{ children: [5] }] })).toEqual([0]);
+  it('reads children that are no list as none (edge case)', () => {
+    expect(parentlessGltfNodes({ nodes: [{ children: '1' }, {}] })).toEqual([0, 1]);
   });
 });

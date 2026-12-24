@@ -100,7 +100,7 @@ function importNodes(nodes: readonly GltfJsonObject[]): ImportNode[] {
   nodes.forEach((node, i) => {
     for (const child of indexes(node['children'])) {
       // `ERR_CONTINUE` keeps a child's first parent.
-      if (child < nodes.length && parents[child] === -1) parents[child] = i;
+      if (parents[child] === -1) parents[child] = i;
     }
   });
   const heights = new Map<number, number>();

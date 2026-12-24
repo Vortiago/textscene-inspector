@@ -12,6 +12,7 @@ import { nodeNameOf } from '../../../utils/nodePath';
 import { declaredWrites } from '../../animation/declaredPose';
 import { bindClip } from '../../animation/trackTargets';
 import { AnimatedBonePosesProvider, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
+import { prepareGlbJoints } from './glbBonePoses';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
 import { worldPosition } from './glbGraph.testkit';
 import { flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
@@ -28,19 +29,31 @@ interface CarriedProps {
 
 const CARRIED = { local: undefined, isCarried: true };
 
-/** `Body` at x 1.5 holds `Child` at x 1, under the GLB root `Root/Model`. A relay carries `path`. */
+/** `Body` at x 1.5 holds `Child` at x 1. */
+const PLAIN = nodesGlb([
+  { name: 'Body', mesh: 0, translation: [1.5, 0, 0], children: [1] },
+  { name: 'Child', mesh: 0, translation: [1, 0, 0] },
+]);
+
+/** The joint `Hip` holds `Sword`, so `Armature/Skeleton3D/Hip` is a BoneAttachment3D. */
+const HELD_SWORD = nodesGlb(
+  [
+    { name: 'Armature', children: [1, 2] },
+    { name: 'Hip', children: [3] },
+    { name: 'Body', mesh: 0, skin: 0 },
+    { name: 'Sword', mesh: 0 },
+  ],
+  { skins: [{ joints: [1] }] }
+);
+
+/** Mounts `file` under the GLB root `Root/Model`. A relay carries the node at `path`. */
 async function mountNodes({
+  file = PLAIN,
   path = 'Body',
   isCarried = true,
   bake,
-}: { path?: string; isCarried?: boolean; bake?: number } = {}) {
-  const glb = await createGLBMesh(
-    nodesGlb([
-      { name: 'Body', mesh: 0, translation: [1.5, 0, 0], children: [1] },
-      { name: 'Child', mesh: 0, translation: [1, 0, 0] },
-    ]),
-    NO_SIDECAR
-  );
+}: { file?: ArrayBuffer; path?: string; isCarried?: boolean; bake?: number } = {}) {
+  const glb = await createGLBMesh(file, NO_SIDECAR);
   if (bake) applyRootScale(glb, { scale: bake, bake: true });
   const root = cloneWithMaterials(glb);
   const entries = flattenGlbObjects(root);
@@ -61,6 +74,7 @@ async function mountNodes({
   onTestFinished(() => renderer.unmount());
   return {
     root,
+    entries,
     renderer,
     /** What an edit of the scene does: a new map, of the same moves unless the edit changes a relay. */
     seatAnew: (edited: GlbNodeMoves = moves) => renderer.update(carried(new Map(edited))),
@@ -147,6 +161,22 @@ it('keeps the relay of a held sample when an edit adds a relay for another node'
   await seatAnew(new Map(['Body/Child', 'Body'].map((path) => [path, CARRIED])));
   expect(x()).toBe(7);
   expect(release).not.toHaveBeenCalled();
+});
+
+it('forgets the sample of a bone attachment that its relay releases while it has no seat', async () => {
+  const path = 'Armature/Skeleton3D/Hip';
+  const { entries, push, seatAnew } = await mountNodes({ file: HELD_SWORD, path });
+  const { seated } = prepareGlbJoints(entries);
+  const seat = { local: shifted(1), write: vi.fn() };
+  seated.set(path, seat);
+  push({ transform: shifted(2), correction: false });
+  expect(seat.write).toHaveBeenLastCalledWith(shifted(2));
+  seated.delete(path);
+  push(null);
+  seat.write.mockClear();
+  seated.set(path, seat);
+  await seatAnew();
+  expect(seat.write).not.toHaveBeenCalled();
 });
 
 it('gives the node back when an edit takes its relay away', async () => {

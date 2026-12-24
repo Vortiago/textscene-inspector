@@ -66,11 +66,12 @@ class RelayedNode {
   readonly take = (sample: BoneTransport | null): void => {
     const { last } = this;
     const move = sample && 'correction' in sample ? sample : null;
+    // Before the return: an attachment with no seat has to forget the sample too.
+    this.last = move;
     const carried = move || last ? this.carriedNow() : undefined;
     if (!carried) return;
     if (last && last.correction !== move?.correction) letGo(carried, last);
     if (move) hold(carried, move);
-    this.last = move;
   };
 
   /** Moves the node a new seating put at rest to its last sample. */

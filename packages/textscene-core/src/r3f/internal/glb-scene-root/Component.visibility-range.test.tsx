@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { GLTF_MODE_TRIANGLES } from '../../../godot/import/gltf';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
@@ -325,8 +326,6 @@ describe('a GODOT_single_root GLB, whose glTF node 0 is the instancing node', ()
 });
 
 describe('a skinned GLB mesh below a Skeleton3D', () => {
-  /** The glTF mode of a primitive. */
-  const TRIANGLES = 4;
   /** In front of the camera, 41 units from it. */
   const ARMATURE_OFFSET = [0, 0, -30] as const;
 
@@ -372,7 +371,7 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
   ])('takes a surface without weights into the box of an end of %s', async (end, isDrawn) => {
     // It adds x 40 to 80 at scale 40, so the box of both surfaces has its centre 45.4 units away.
     const rig = await createGLBMesh(
-      skinnedRigGlb([0, 0, 0], { isBare: true, unskinnedModes: [TRIANGLES] }),
+      skinnedRigGlb([0, 0, 0], { isBare: true, unskinnedModes: [GLTF_MODE_TRIANGLES] }),
       NO_SIDECAR
     );
     const [, unweighted] = rig.getObjectByName('Body')!.children as THREE.Mesh[];
