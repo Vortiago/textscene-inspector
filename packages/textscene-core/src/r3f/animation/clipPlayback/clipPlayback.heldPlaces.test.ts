@@ -160,11 +160,13 @@ describe('a held player whose pose is drawn again', () => {
   it('keeps the place that a reader of the playback writes at', () => {
     const { player } = shared();
     const { playback, pause, setAround, frame } = player({ X: 3 });
-    const playing = playback.writtenAt;
+    const { place } = playback;
+    const { isHeld, writtenAt } = place;
     pause();
-    const held = playback.writtenAt;
+    const held = { isHeld: place.isHeld, writtenAt: place.writtenAt };
+    expect([isHeld, held.isHeld, held.writtenAt > writtenAt]).toEqual([false, true, true]);
     for (const act of [setAround, frame]) act();
-    expect([held > playing, playback.writtenAt]).toEqual([true, held]);
+    expect(place).toMatchObject(held);
   });
 });
 

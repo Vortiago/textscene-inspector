@@ -34,9 +34,9 @@ export function nextSeek(): number {
 
 /** What the calls leave on each player. The view moves the playhead, so the scene keeps no clock. */
 export class ScenePlayback {
-  /** Written only by `seek`, `update`, `ended`, `mirror` and `reset`: each playback by live path. */
+  /** By live path. Written only by `seek`, `update`, `keepPose`, `ended`, `mirror` and `reset`. */
   private readonly players = new Map<string, PlaybackState>();
-  /** Written only by `drew` and `reset`: the clip time a view drew last, and the playback it drew. */
+  /** Written only by `drew`, `keepPose` and `reset`: where each player stands, and in which playback. */
   private readonly drawn = new Map<string, DrawnTime>();
   /** Written only by `drew`, `straighten` and `reset`: the players a ping-pong end turned. */
   private readonly turned = new Set<string>();
@@ -73,6 +73,12 @@ export class ScenePlayback {
 
   /** A call that leaves the playhead where the view draws it, such as a new speed. */
   update(livePath: string, state: PlaybackState): void {
+    this.set(livePath, state);
+  }
+
+  /** A call that moves the playhead to `state.playhead` and leaves the pose that the view draws. */
+  keepPose(livePath: string, state: PlaybackState): void {
+    this.drawn.set(livePath, { seeks: state.seeks, time: state.playhead });
     this.set(livePath, state);
   }
 

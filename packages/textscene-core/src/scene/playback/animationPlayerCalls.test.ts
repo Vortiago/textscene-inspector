@@ -212,6 +212,32 @@ describe('AnimationPlayer pause and stop', () => {
     await player.call('stop', true);
     expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0.4 });
   });
+
+  it.each([
+    ['pause', []],
+    ['stop', [true]],
+  ] as const)('draws no pose once more on a %s of a player that is held', async (method, args) => {
+    const scene = openPlayers();
+    const player = scene.getNode('Player');
+    await player.call('play', 'walk');
+    draw(scene, 'Player', 0.4);
+    await player.call('pause');
+    const { seeks } = playbackOf(scene, 'Player')!;
+    await player.call(method, ...args);
+    expect(playbackOf(scene, 'Player')).toMatchObject({ seeks, isPlaying: false });
+  });
+
+  it('plays from the start after a stop with keep_state of a player that is held', async () => {
+    const scene = openPlayers();
+    const player = scene.getNode('Player');
+    await player.call('play', 'walk');
+    draw(scene, 'Player', 0.4);
+    await player.call('pause');
+    await player.call('stop', true);
+    expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0.4 });
+    await player.call('play');
+    expect(playbackOf(scene, 'Player')).toMatchObject({ isPlaying: true, playhead: 0 });
+  });
 });
 
 describe('AnimationPlayer advance', () => {

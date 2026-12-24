@@ -173,8 +173,8 @@ function playAttachments(
     return { drivers, relays, treeOrder, movedSkeletons };
   };
   let plan = planFor(playback);
-  /** The skeletons that a signal of another one moved, with that other one. */
-  const signalled = new Map<string, string>();
+  /** The skeletons that a signal of another one moved. */
+  const signalled = new Set<string>();
   const poseOf = (path: string) => {
     let pose = persistent.get(path);
     if (!pose) {
@@ -242,7 +242,8 @@ function playAttachments(
       poseOf,
       (target, bone, transform) => {
         poseOf(target).setGlobalPose(bone, transform);
-        signalled.set(target, path);
+        signalled.add(target);
+        late.queue(target, path);
       },
       plan.movedSkeletons.has(path)
     );
@@ -284,8 +285,8 @@ function playAttachments(
     if (!pending.size && !signalled.size) return;
     const queue = [...pending];
     pending.clear();
-    const due = [...signalled.keys()];
-    for (const [path, source] of signalled) late.pass(source, path);
+    const due = [...signalled];
+    for (const path of due) late.write(path, path);
     signalled.clear();
     const previousLocals = plan.relays && new Map(active);
     const previousVisuals = plan.relays && new Map(seen);
@@ -321,7 +322,7 @@ function playAttachments(
       changed ||=
         !sameEntries(previousLocals, active, sameData) ||
         !sameEntries(previousVisuals, seen, sameTransform3D);
-    if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled.keys()])) {
+    if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled])) {
       pending.clear();
       signalled.clear();
     }
@@ -358,7 +359,7 @@ function playAttachments(
     isTurning: (isCovered) => tracked.some((path) => played.get(path)?.isTurning && !isCovered(path)),
     sample(time, out, movesBack, step) {
       // animation_player.cpp:357-358, 805-807
-      const { isCovered } = step;
+      const { isCovered, isRedrawn } = step;
       if (!isCovered) tracked.length = 0;
       clip.sample(time, out, movesBack, step);
       if (!out.size) {
@@ -381,6 +382,7 @@ function playAttachments(
       hasSample = true;
       if (mixer && !isCovered) readMixer(mixer, out);
       advance(undefined, undefined, isCovered);
+      if (isRedrawn) late.redraw();
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
       if (!isCovered) trackAll(out);
       for (const path of tracked) if (!isCovered?.(path)) held.set(path, update(path, undefined, step));

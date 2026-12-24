@@ -86,9 +86,7 @@ async function play(clip: PushedClip<BoneTransport>) {
   at.standAt(0);
   const playback = {
     playheadOf: () => at.playback.playheadOf('slide'),
-    get writtenAt() {
-      return at.playback.writtenAt;
-    },
+    place: at.playback.place,
   };
   function Driver({ selected, paused }: { selected: PushedClip<BoneTransport>; paused: boolean }) {
     usePushedWrites(writer, selected, playback, {

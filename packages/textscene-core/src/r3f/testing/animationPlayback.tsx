@@ -238,7 +238,7 @@ export async function mountRuntimePlayers(source: string) {
     scene.dispose();
   });
   const root = sceneRoot(renderer);
-  async function call(player: string, method: string, ...args: (string | number)[]) {
+  async function call(player: string, method: string, ...args: (string | number | boolean)[]) {
     await ReactThreeTestRenderer.act(async () => {
       await scene.getNode(player).call(method, ...args);
     });

@@ -39,6 +39,7 @@ import {
   type AfterMix,
 } from '../../animation/declaredPose';
 import { subtreeObjects } from '../../animation/poseSnapshot';
+import { PosePlace } from '../../animation/posePlace';
 import { PushedWriter } from '../../animation/pushedWriter';
 import {
   trackTargetPaths,
@@ -341,7 +342,7 @@ function mixedPose(
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
   const writer = new PushedWriter(registry, isNewWrite);
-  const write: AfterMix['write'] = (channels, writtenAt, elapsed) => {
+  const write: AfterMix['write'] = (channels, place, elapsed) => {
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
@@ -359,7 +360,8 @@ function mixedPose(
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
     const restarts = writer.isEmpty || elapsed === undefined;
-    writer.write(clip, 0, false, { restarts, delta: restarts ? 0 : elapsed }, writtenAt);
+    const step = { restarts, delta: restarts ? 0 : elapsed };
+    writer.write(clip, 0, false, step, place ?? new PosePlace());
   };
   return { write, advanceHeld: (delta) => writer.advanceHeld(clip, 0, false, delta) };
 }

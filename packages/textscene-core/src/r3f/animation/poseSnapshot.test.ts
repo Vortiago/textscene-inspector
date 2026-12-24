@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { bindClip } from './trackTargets';
 import { publishDeclaredPose, declaredWrites, releaseStoppedChannels } from './declaredPose';
-import { nextWrite } from '../writeOrder';
 import { restorePose, restoreSnapshot, snapshotPose, subtreeObjects, showSnapshot } from './poseSnapshot';
+import { newPlace } from './posePlace.testkit';
 
 function posed(): THREE.Object3D {
   const object = new THREE.Object3D();
@@ -102,12 +102,12 @@ it('a single bound position axis keeps its value when the other axes return to t
     ])
   )!;
   all.play();
-  wrote(() => mixer.update(0), nextWrite());
+  wrote(() => mixer.update(0), newPlace());
   publishDeclaredPose(object, (target) => target.position.set(12, 4, 3));
   expect(object.position.toArray()).toEqual([7, 8, 9]);
   all.stop();
   x.play();
-  wrote(() => mixer.update(0), nextWrite());
+  wrote(() => mixer.update(0), newPlace());
   expect(object.position.toArray()).toEqual([21, 4, 3]);
 });
 
@@ -126,7 +126,7 @@ it('releasing one mixer preserves the other mixer’s held channels after a file
     const actions = new Map([['move', action]]);
     const write = declaredWrites(actions)!;
     action.play();
-    write(() => mixer.update(0), nextWrite());
+    write(() => mixer.update(0), newPlace());
     return () => {
       mixer.stopAllAction();
       releaseStoppedChannels(actions);
@@ -160,7 +160,7 @@ it('keeps the Euler order of a held rotation when another mixer restores an earl
   const action = mixer.clipAction(clip);
   const write = declaredWrites(new Map([['turn', action]]))!;
   action.play();
-  write(() => mixer.update(0), nextWrite());
+  write(() => mixer.update(0), newPlace());
 
   restoreSnapshot(snapshot);
 

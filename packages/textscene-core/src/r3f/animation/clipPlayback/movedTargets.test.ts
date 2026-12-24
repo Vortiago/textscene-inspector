@@ -142,6 +142,19 @@ describe('authorPose', () => {
     expect([body!.position.x, targets.isOverwritten]).toEqual([9, false]);
   });
 
+  it('knows the pose that it had by a rotation that a file rounded', () => {
+    const [body] = bodies(1);
+    const turn = () => void body!.quaternion.set(0.7071067, 0, 0, 0.7071067);
+    turn();
+    const targets = new MovedTargets([body!], vi.fn());
+    body!.position.x = 9;
+    authorPose(body!, () => {
+      body!.position.x = AUTHORED;
+      turn();
+    });
+    expect([body!.position.x, targets.isOverwritten]).toEqual([9, false]);
+  });
+
   it('writes the pose on an object that no holder moves, also the one that it had', () => {
     const [body] = bodies(1);
     new MovedTargets([body!], vi.fn()).release();

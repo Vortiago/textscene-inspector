@@ -8,7 +8,7 @@ import { declaredPoses } from '../declaredPose.js';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../mixerOutputs.js';
 import type { ProgramClip } from './blendProgram.js';
 import type { ClipPlayhead } from './clipPlayhead.js';
-import { nextWrite } from '../../writeOrder.js';
+import { PosePlace } from '../posePlace.js';
 import { MovedTargets, type HoldsBack } from './movedTargets.js';
 
 /** What a driver publishes for its clips: the object a mixer roots on, and the bind of the clips. */
@@ -60,8 +60,8 @@ export class ClipBinding {
   private readonly clips = new Map<string, BoundClip>();
   private readonly targets: MovedTargets;
   private readonly free: BoundClips['release'];
-  /** Written only by `run`: the place of the running write. */
-  private writtenAt = 0;
+  /** Written only by `write`: the place of the running write. */
+  private place = new PosePlace();
 
   constructor(
     rig: ClipRig,
@@ -103,37 +103,30 @@ export class ClipBinding {
     this.mixer.update(0);
     // THREE skips a value that did not change, also where something else wrote over it.
     if (this.targets.isWrittenOver) writeSample(this.mixer, isAnyObject);
-    this.targets.noteSample(this.writtenAt, isHeldBack);
+    this.targets.noteSample(this.place.writtenAt, isHeldBack);
   };
 
   /**
-   * Gives the place of the pose. Undefined `seconds` restart the history of a skeleton modifier.
+   * Undefined `seconds` restart the history of a skeleton modifier.
    * @perFrame
    */
-  write(move: () => void, seconds?: number): number {
-    const writtenAt = nextWrite();
-    this.run(move, writtenAt, seconds);
-    return writtenAt;
-  }
-
-  /**
-   * Draws a held pose once more below each write that came after `writtenAt`.
-   * @notPerFrame only a new binding, a new `around` or an edit asks for it
-   */
-  redraw(move: () => void, writtenAt: number, seconds: number, isRuntime: boolean): void {
-    const draw = () => this.run(move, writtenAt, seconds);
-    if (isRuntime) this.targets.redrawBelowScripts(draw);
-    else this.targets.redraw(draw);
-  }
-
-  /** @perFrame */
-  private run(move: () => void, writtenAt: number, seconds?: number): void {
-    this.writtenAt = writtenAt;
+  write(move: () => void, place: PosePlace, seconds?: number): void {
+    this.place = place;
     const outputs = mixerOutputs(this.actions);
-    if (outputs.declared) outputs.declared(move, writtenAt, seconds);
+    if (outputs.declared) outputs.declared(move, place, seconds);
     else move();
     outputs.blendShapes?.();
     this.announce(outputs.uuids);
+  }
+
+  /**
+   * Draws a held pose once more below each write that came after its place.
+   * @notPerFrame only a new binding, a new `around` or an edit asks for it
+   */
+  redraw(move: () => void, place: PosePlace, seconds: number, isRuntime: boolean): void {
+    const draw = () => this.write(move, place, seconds);
+    if (isRuntime) this.targets.redrawBelowScripts(draw);
+    else this.targets.redraw(draw);
   }
 
   /**
@@ -146,7 +139,7 @@ export class ClipBinding {
 
   /** @perFrame */
   restore(): void {
-    this.write(this.standOnAuthored);
+    this.write(this.standOnAuthored, this.place);
     this.targets.showOthers();
   }
 

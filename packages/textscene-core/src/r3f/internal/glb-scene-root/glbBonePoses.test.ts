@@ -25,7 +25,6 @@ import {
   move as moveAttachment,
 } from './glbBonePoses';
 import { WorldTransforms } from '../../sceneCull/worldTransforms';
-import { nextWrite } from '../../writeOrder';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
@@ -33,6 +32,8 @@ import { poseTree } from './glbPoseTree';
 import { rigScene } from './glbPoseTree.testkit';
 import { runPass } from '../../liveSceneTree.testkit';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import { PosePlace } from '../../animation/posePlace';
+import { newPlace } from '../../animation/posePlace.testkit';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
 
@@ -100,7 +101,7 @@ function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
   const snapshot = snapshotPose(subtreeObjects(root));
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-  mixerOutputs(actions).declared!(() => mixer.update(time), nextWrite());
+  mixerOutputs(actions).declared!(() => mixer.update(time), newPlace());
   return () => {
     mixer.stopAllAction();
     releaseStoppedMixerOutputs(actions);
@@ -155,10 +156,14 @@ describe('an animated GLB joint with its own mesh', () => {
       );
     const [ending, other] = [bindingOf(), bindingOf()];
     ending.use([{ clip: clip.name, weight: 1, timeScale: 1 }]);
-    ending.write(() => {
-      standOn(ending.get(clip.name)!, { ...STANDING, time: 0.5 });
-      ending.sample();
-    }, 0.1);
+    ending.write(
+      () => {
+        standOn(ending.get(clip.name)!, { ...STANDING, time: 0.5 });
+        ending.sample();
+      },
+      newPlace(),
+      0.1
+    );
     expect(x()).not.toBeCloseTo(authored);
     ending.use([]);
     expect([joint.matrix.elements[12], other.isOverwritten]).toEqual([joint.position.x, false]);
@@ -186,7 +191,7 @@ describe('an animated GLB joint with its own mesh', () => {
     const clip = bindClip(new THREE.AnimationClip('grow', 1, [track]), new Map([['Body', mesh]]));
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5), nextWrite());
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), newPlace());
     expect(mesh.updateMatrix).toBe(update);
   });
   it('plays a joint track once, independently of another instance', async () => {
@@ -270,10 +275,10 @@ describe('an animated GLB joint with its own mesh', () => {
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25), nextWrite());
+      sample(() => mixer.update(0.25), newPlace());
       applyGlbNodeOverrides(root, initial ? [] : [move]);
       expect(x()).toBe(initial ? 9.5 : 8.5);
-      sample(() => mixer.update(0.25), nextWrite());
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(initial ? 12 : 11);
       mixer.stopAllAction();
       releaseStoppedMixerOutputs(actions);
@@ -411,12 +416,12 @@ describe('a mixer holding the basis through an edit', () => {
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25), nextWrite());
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(7);
       applyGlbNodeOverrides(root, []);
       expect(x()).toBe(5.5);
       applyGlbNodeOverrides(root, [hold]);
-      sample(() => mixer.update(0.25), nextWrite());
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(7);
       applyGlbNodeOverrides(root, [move]);
       expect(x()).toBe(8);
@@ -434,7 +439,7 @@ describe('a mixer holding the basis through an edit', () => {
     const clip = firstBoundClip(root);
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).setEffectiveWeight(0.5).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5), nextWrite());
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), newPlace());
     expect(x()).toBe(10);
     applyGlbNodeOverrides(root, [move]);
     expect(x()).toBe(7);
@@ -514,17 +519,31 @@ describe('two drivers of the clips of one GLB', () => {
     glb.add(group);
     const bindClips = () => bind(glb.animations);
     const drive = (clip = 0, weight = 1) => {
-      const binding = new ClipBinding({ object: glb, bind: bindClips }, () => {});
+      const place = new PosePlace();
+      const bindingOf = () => new ClipBinding({ object: glb, bind: bindClips }, () => {});
+      let binding = bindingOf();
       const { name } = glb.animations[clip]!;
-      const move = () => {
+      const draw = () => {
         binding.use([{ clip: name, weight, timeScale: 1 }]);
-        binding.write(() => {
+        const pose = () => {
           standOn(binding.get(name)!, STANDING);
           binding.sample();
-        }, 0.1);
+        };
+        binding.write(pose, place, 0.1);
+      };
+      const move = () => {
+        place.renew();
+        draw();
+      };
+      /** Draws the held pose of new clips once more. */
+      const rebind = () => {
+        binding.release();
+        binding = bindingOf();
+        place.hold();
+        draw();
       };
       move();
-      return { move, stop: () => binding.release() };
+      return { place, move, rebind, stop: () => binding.release() };
     };
     const pose = () => {
       const listener = vi.fn();
@@ -558,6 +577,16 @@ describe('two drivers of the clips of one GLB', () => {
     drivers[stopped]!.stop();
     drivers[1 - stopped]!.move();
     expect(degrees()).toBe(own);
+  });
+
+  it('keeps the place of a held driver when its clips are bound again', async () => {
+    const { drive, degrees } = await playedGlb();
+    const [first] = [drive(0), drive(1)];
+    first!.rebind();
+    expect(degrees()).toBe(30);
+    first!.place.moveOn(SKELETON);
+    first!.rebind();
+    expect(degrees()).toBe(90);
   });
 
   it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {

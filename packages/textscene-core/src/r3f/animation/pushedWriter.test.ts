@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newPushStore } from '../contexts/pushStore.testkit';
-import { nextWrite } from '../writeOrder';
 import { PushedWriter } from './pushedWriter';
 import type { IsCovered, PushedClip } from './usePushedWrites';
+import { newPlace } from './posePlace.testkit';
 
 /** A clip that samples a new value for each of `keys`, and a store whose reader of `turning` needs time. */
 function stage(...keys: string[]) {
@@ -27,7 +27,7 @@ function stage(...keys: string[]) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
+  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true }, newPlace());
   const hold = (delta = 0.1) => writer.advanceHeld(clip, 0, false, delta);
   return { at, store, writer, clip, steps, valueOf, write, hold };
 }
@@ -170,7 +170,7 @@ describe('a held sample', () => {
     const { store, clip, write, valueOf } = stage('a');
     write();
     const last = new PushedWriter(store);
-    last.write(clip, 0, false, { delta: 5, restarts: true }, nextWrite());
+    last.write(clip, 0, false, { delta: 5, restarts: true }, newPlace());
     store.set('a', OTHER);
     store.set('a', null);
     expect(valueOf('a')).toMatchObject({ delta: 5 });
@@ -182,7 +182,7 @@ describe('a held sample', () => {
     const { at, clip, store, valueOf } = stage('a');
     at.isTurning = false;
     const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
-    writer.write(clip, 0, false, { delta: 1, restarts: true }, nextWrite());
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
     store.set('a', OTHER);
     const holdAt = (delta: number) => {
       vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
@@ -196,7 +196,7 @@ describe('a held sample', () => {
     const { at, clip, store, valueOf } = stage('a');
     at.isTurning = false;
     const writer = new PushedWriter(store, () => true);
-    writer.write(clip, 0, false, { delta: 1, restarts: true }, nextWrite());
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
     store.set('a', OTHER);
     clip.isBehind = (key) => key === 'a';
     vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 2 }));
@@ -206,10 +206,39 @@ describe('a held sample', () => {
 
   it('writes below a driver that came after its place', () => {
     const { clip, store, writer, valueOf } = stage('a');
-    const place = nextWrite();
+    const place = newPlace();
     store.set('a', OTHER);
     writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
     expect(valueOf('a')).toBe(OTHER);
+  });
+
+  it('keeps the place of a key that moved on, also for a new writer that draws the held pose once more', () => {
+    const { at, clip, store, valueOf } = stage('a', 'b');
+    at.isTurning = false;
+    const place = newPlace();
+    const writerOf = () => new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const [first, second] = [writerOf(), writerOf()];
+    const step = () => ({ delta: 1, restarts: true });
+    first.write(clip, 0, false, step(), place);
+    for (const key of ['a', 'b']) store.set(key, OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 2 }));
+    first.advanceHeld(clip, 0, false, 0.1);
+    first.release();
+    place.hold();
+    second.write(clip, 0, false, step(), place);
+    expect(['a', 'b'].map(valueOf)).toEqual([expect.objectContaining({ delta: 1 }), OTHER]);
+  });
+
+  it.each([
+    ['a new pose', false],
+    ['a held pose that is drawn once more', true],
+  ])('tells the sample of %s', (_what, isHeld) => {
+    const { clip, writer } = stage('a');
+    const sample = vi.spyOn(clip, 'sample');
+    const place = newPlace();
+    if (isHeld) place.hold();
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
+    expect(!!sample.mock.lastCall![3].isRedrawn).toBe(isHeld);
   });
 
   it('tells the clip and the sample which keys another driver covers', () => {

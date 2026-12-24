@@ -15,7 +15,7 @@ export function useClipPlayback(
   playsAs: PlaybackClass,
   rig: ClipRig | null,
   frame: PlaybackFrame
-): Pick<ClipPlayback, 'playheadOf' | 'writtenAt'> {
+): Pick<ClipPlayback, 'playheadOf' | 'place'> {
   const announce = useAnnounceMixerPose();
   const [playback] = useState(() => new ClipPlayback(playsAs));
   const isDriven = frame.transport !== null;

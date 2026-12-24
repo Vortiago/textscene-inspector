@@ -1,4 +1,5 @@
 import type { PushStore } from '../contexts/pushStore';
+import { PosePlace } from './posePlace';
 import type { IsCovered, PlaybackStep, PushedClip } from './usePushedWrites';
 
 /** @canonical Write what a clip samples to a push store, and let a held sample go on */
@@ -10,7 +11,7 @@ export class PushedWriter<T> {
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
   private step: PlaybackStep | null = null;
   /** Written only by `write`. */
-  private writtenAt = 0;
+  private place = new PosePlace();
   /** Written only by `advanceHeld`. */
   private held: PushedClip<T> | null = null;
 
@@ -33,18 +34,16 @@ export class PushedWriter<T> {
     return this.values.get(key);
   }
 
-  /**
-   * `writtenAt` is the place of the values in the order of `nextWrite`.
-   * @perFrame
-   */
+  /** @perFrame */
   write(
     clip: PushedClip<T>,
     time: number,
     isMovingBack: boolean,
     step: PlaybackStep,
-    writtenAt: number
+    place: PosePlace
   ): void {
-    this.writtenAt = writtenAt;
+    this.place = place;
+    if (place.isHeld) step.isRedrawn = true;
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
     this.values.forEach(this.dropUnsampled);
@@ -82,14 +81,14 @@ export class PushedWriter<T> {
 
   private readonly take = (value: T, key: string): void => {
     this.values.set(key, value);
-    this.store.set(key, value, this, this.writtenAt);
+    this.store.set(key, value, this, this.place.of(key));
   };
 
   private readonly hold = (key: string, value: T): void => {
     const isNew = this.isNewWrite(value, this.values.get(key)) && !this.held?.isBehind?.(key);
     this.values.set(key, value);
-    if (isNew) this.store.set(key, value, this);
-    else this.store.hold(key, value, this, this.writtenAt);
+    if (isNew) this.store.set(key, value, this, this.place.moveOn(key));
+    else this.store.hold(key, value, this, this.place.of(key));
   };
 
   private readonly isCovered: IsCovered = (key) => this.store.isCovered(key, this);

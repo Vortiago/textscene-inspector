@@ -6,6 +6,7 @@ import { ClipBinding, standOn, type ClipRig } from './clipBinding.js';
 import type { HoldsBack } from './movedTargets.js';
 import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } from './clipPlayhead.js';
 import { enterFrame } from '../../writeOrder.js';
+import { PosePlace } from '../posePlace.js';
 
 export type PlaybackTransport = Pick<
   AnimationTransport,
@@ -54,8 +55,8 @@ export class ClipPlayback {
   private startsOver = false;
   /** Written only by `step`: the last frame that it entered. */
   private frame = 0;
-  /** Written only by `step`: the place of the last pose in the order of `nextWrite`. A held pose keeps it. */
-  writtenAt = 0;
+  /** The place of the last pose, which a held one keeps. */
+  readonly place = new PosePlace();
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
   /** Written only by `readEdges`, `readStop` and `stop`. */
@@ -137,7 +138,8 @@ export class ClipPlayback {
     const hasStarted = this.moveClips(binding, frame.program, transport, delta);
     if (isNewPose || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
-      this.writtenAt = binding.write(this.poseClips, restartsHistory ? undefined : seconds);
+      this.place.renew();
+      binding.write(this.poseClips, this.place, restartsHistory ? undefined : seconds);
     } else this.keep(binding, isChanged, transport, seconds);
     this.report(transport);
   }
@@ -186,9 +188,10 @@ export class ClipPlayback {
     { isRuntime }: PlaybackTransport,
     seconds: number
   ): void {
+    this.place.hold();
     // A script moves a node over the held pose. An edit of the text waits for the stop.
     if (isChanged || (!isRuntime && binding.isOverwritten))
-      binding.redraw(this.poseClips, this.writtenAt, seconds, !!isRuntime);
+      binding.redraw(this.poseClips, this.place, seconds, !!isRuntime);
     else binding.advanceHeld(seconds);
   }
 

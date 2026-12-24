@@ -17,6 +17,7 @@ import { enterFrame, nextWrite } from '../writeOrder';
 import { mixerRelayTargets } from './mixerRelayTargets';
 import { PushedWriter } from './pushedWriter';
 import type { PushedClip } from './usePushedWrites';
+import { newPlace } from './posePlace.testkit';
 import '../nodes/index';
 
 const PATH = 'Root/Target';
@@ -80,7 +81,7 @@ function playerOf(store: PushStore<BoneTransport>, target: Object3D, start: numb
       0,
       false,
       { delta: 0, restarts: true },
-      nextWrite()
+      newPlace()
     );
   return {
     move: (paths: ReadonlySet<string> | null = planned) =>
@@ -247,7 +248,7 @@ describe('a held relay after a later sample of another player', () => {
     const targets: MovedTargets = new MovedTargets([target], () => {
       if (targets.shows(target)) target.position.x = 50;
     });
-    writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, newPlace());
     startFrame();
     targets.noteSample(nextWrite());
     target.position.x = 50;
@@ -269,7 +270,7 @@ describe('a held correction below the relay of another player', () => {
       sample: (_time, out) => void out.set(relayLocalKey(PATH), correctionOf(1)),
       advanceHeld: (publish) => publish(relayLocalKey(PATH), correctionOf(2)),
     };
-    writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, newPlace());
     playerOf(store, target, 0).relayTo(100);
     writer.advanceHeld(clip, 0, false, 0.1);
     expect(target.position.x).toBe(100);
@@ -371,16 +372,20 @@ describe('a relay target that the clip of a mounted player keys', () => {
     expect(targetX()).toBe(3);
   });
 
-  it('stays at its relay while the player plays at speed 0', async () => {
-    const { renderer } = await mountWithPlayer(PLAYED_SCENE, 'Root/Player');
-    await play();
-    // The relay moves its target on the frame after the bone.
-    await renderer.advanceFrames(1, 0.1);
-    const drawn: number[] = [];
-    for (let frame = 0; frame < 3; frame++) {
+  it.each(['Node3D', 'PathFollow3D'])(
+    'stays at its relay while the player plays a %s at speed 0',
+    async (type) => {
+      const scene = PLAYED_SCENE.replace('name="Target" type="Node3D"', `name="Target" type="${type}"`);
+      const { renderer } = await mountWithPlayer(scene, 'Root/Player');
+      await play();
+      // The relay moves its target on the frame after the bone.
       await renderer.advanceFrames(1, 0.1);
-      drawn.push(objectAt(sceneRoot(renderer), 'Target').position.x);
+      const drawn: number[] = [];
+      for (let frame = 0; frame < 3; frame++) {
+        await renderer.advanceFrames(1, 0.1);
+        drawn.push(objectAt(sceneRoot(renderer), 'Target').position.x);
+      }
+      expect(drawn).toEqual([3, 3, 3]);
     }
-    expect(drawn).toEqual([3, 3, 3]);
-  });
+  );
 });

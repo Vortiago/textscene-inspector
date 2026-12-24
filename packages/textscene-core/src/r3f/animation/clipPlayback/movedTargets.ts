@@ -1,4 +1,4 @@
-import { Euler, type Object3D } from 'three';
+import { Euler, type Object3D, type Quaternion } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { applyPlacedParts, placedLocalParts, type NodeTransformParts } from '../../nodeTransform.js';
@@ -62,9 +62,12 @@ export function authorPose(object: Object3D, write: () => void): void {
 const SAME_TURN = 1e-6;
 
 function isSamePose(a: PoseSnapshot, b: PoseSnapshot): boolean {
-  return (
-    a.position.equals(b.position) && a.scale.equals(b.scale) && a.quaternion.angleTo(b.quaternion) < SAME_TURN
-  );
+  return a.position.equals(b.position) && a.scale.equals(b.scale) && isSameTurn(a.quaternion, b.quaternion);
+}
+
+/** A file can round its quaternions, and `angleTo` takes unit ones. */
+function isSameTurn(a: Quaternion, b: Quaternion): boolean {
+  return a.clone().normalize().angleTo(b.clone().normalize()) < SAME_TURN;
 }
 
 /**

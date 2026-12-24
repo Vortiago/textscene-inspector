@@ -20,6 +20,7 @@ import { ClipPlayback } from './clipPlayback';
 import { nextWrite } from '../../writeOrder';
 import { authorPose, placeRelayed, releaseRelayed } from './movedTargets';
 import { alone, AUTHORED_X, slidingBody } from './clipPlayback.testkit';
+import { newPlace } from '../posePlace.testkit';
 
 const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
 
@@ -39,7 +40,7 @@ function boundBody() {
     binding.write(() => {
       standOn(binding.get('slide')!, standing(time));
       binding.sample();
-    });
+    }, newPlace());
   return { body, binding, poseAt };
 }
 
@@ -93,7 +94,7 @@ describe('ClipBinding', () => {
       standOn(binding.get('raise')!, standing(0));
       note('move');
       binding.sample();
-    });
+    }, newPlace());
     expect(log).toEqual(['move 0', 'modifier NaN', 'announcement 0']);
   });
 
@@ -136,7 +137,7 @@ describe('a program of a binding', () => {
       binding.write(() => {
         for (const clip of drawn) standOn(binding.get(clip)!, standing(0));
         binding.sample();
-      });
+      }, newPlace());
     };
     return { ...meshes, binding, draw, announced };
   }
@@ -202,7 +203,7 @@ describe('one object that two bindings move', () => {
         binding.write(() => {
           standOn(binding.get('hold')!, standing(0));
           binding.sample();
-        });
+        }, newPlace());
       };
       return { binding, draw };
     };
@@ -321,7 +322,7 @@ describe('one object that two bindings move', () => {
       binding.write(() => {
         standOn(binding.get('hold')!, standing(0));
         binding.sample();
-      });
+      }, newPlace());
       return binding;
     };
     const ending = holdingAt(9, [left]);
@@ -358,7 +359,7 @@ describe('one object that two bindings move', () => {
       binding.write(() => {
         standOn(binding.get('raise')!, standing(0));
         binding.sample();
-      });
+      }, newPlace());
       return binding;
     });
     players[ended]!.release();
@@ -375,7 +376,7 @@ describe('one object that two bindings move', () => {
     binding.write(() => {
       standOn(binding.get('slide')!, standing(0.5));
       binding.sample();
-    });
+    }, newPlace());
     expect([body.position.x, freedAt]).toEqual([5, []]);
     binding.release();
     expect(freedAt).toEqual([AUTHORED_X]);

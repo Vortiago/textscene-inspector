@@ -61,8 +61,45 @@ describe('LateWrites', () => {
 
   it('knows nothing of a writer that no pose queued', () => {
     const late = new LateWrites();
-    late.begin(covering('A'));
+    late.begin(covering('A', 'T'));
     late.write('ToT', 'T');
-    expect(late.isBehind('T')).toBe(false);
+    late.pass('T', 'U');
+    expect(['T', 'U'].map((key) => late.isBehind(key))).toEqual([false, true]);
+  });
+
+  describe('after a pose that was redrawn', () => {
+    /** The writes of one flush after the redraw, which put T behind and queue the writer of U. */
+    function redrawn() {
+      const late = new LateWrites();
+      late.begin();
+      late.redraw();
+      late.queue('ToT', 'A');
+      late.begin();
+      late.write('ToT', 'T');
+      late.queue('ToU', 'T');
+      return late;
+    }
+
+    it('puts what follows it behind, though no other driver covers it', () => {
+      const late = redrawn();
+      late.pass('T', 'V');
+      expect(['T', 'V'].map((key) => late.isBehind(key))).toEqual([true, true]);
+    });
+
+    it('puts the end of a chain behind that lands at a later flush', () => {
+      const late = redrawn();
+      late.begin();
+      late.write('ToU', 'U');
+      expect(['T', 'U'].map((key) => late.isBehind(key))).toEqual([false, true]);
+    });
+
+    it('goes over the others again with a pose that moved since', () => {
+      const late = redrawn();
+      late.begin();
+      late.queue('ToT', 'A');
+      late.begin();
+      late.write('ToT', 'T');
+      expect(late.isBehind('T')).toBe(false);
+    });
   });
 });

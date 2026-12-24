@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { identityTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
+import { PosePlace } from '../../../../r3f/animation/posePlace';
 import { PushedWriter } from '../../../../r3f/animation/pushedWriter';
 import type { PushStore } from '../../../../r3f/contexts/pushStore';
-import { nextWrite } from '../../../../r3f/writeOrder';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import type { LiveTree } from '../../../../r3f/liveSceneTree';
 import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
@@ -79,7 +79,8 @@ function player(
   angles: Record<string, Keyed>,
   places: Record<string, number> = {}
 ) {
-  const writer = new PushedWriter(store, isNewWrite);
+  let writer = new PushedWriter(store, isNewWrite);
+  const place = new PosePlace();
   const frames = playbackFrames(
     tree,
     treeSnapshot(tree),
@@ -88,39 +89,58 @@ function player(
   );
   let samples = 0;
   const playbacks = new Map(Object.keys(angles).map((name) => [name, new ModifierPlayback()]));
-  const clip = attachmentClips(
-    {
-      name: 'turn',
-      sample(_time, out, _isMovingBack, step) {
-        samples++;
-        for (const [name, keyed] of Object.entries(angles)) {
-          const bones = Object.entries(typeof keyed === 'number' ? { b0: keyed } : keyed);
-          out.set('Root/' + name, {
-            ...animatedPose('b0', {}, step, playbacks.get(name)),
-            bones: new Map(bones.map(([bone, angle]) => [bone, { rotation: [turned(angle)] }])),
-          });
-        }
+  const newClip = () =>
+    attachmentClips(
+      {
+        name: 'turn',
+        sample(_time, out, _isMovingBack, step) {
+          samples++;
+          for (const [name, keyed] of Object.entries(angles)) {
+            const bones = Object.entries(typeof keyed === 'number' ? { b0: keyed } : keyed);
+            out.set('Root/' + name, {
+              ...animatedPose('b0', {}, step, playbacks.get(name)),
+              bones: new Map(bones.map(([bone, angle]) => [bone, { rotation: [turned(angle)] }])),
+            });
+          }
+        },
       },
-    },
-    {
-      read(path) {
-        const x = places[path.slice('Root/'.length)];
-        return x === undefined ? undefined : at(x);
-      },
-    }
-  )(
-    frames,
-    mixerPlacementInputs(
+      {
+        read(path) {
+          const x = places[path.slice('Root/'.length)];
+          return x === undefined ? undefined : at(x);
+        },
+      }
+    )(
       frames,
-      Object.keys(places).map((name) => 'Root/' + name)
-    )
-  );
+      mixerPlacementInputs(
+        frames,
+        Object.keys(places).map((name) => 'Root/' + name)
+      )
+    );
+  let clip = newClip();
   return {
     angles,
     places,
-    play: (restarts = false) =>
-      writer.write(clip, 0, false, { delta: restarts ? 0 : 0.1, restarts }, nextWrite()),
-    hold: () => writer.advanceHeld(clip, 0, false, 0.1),
+    play(restarts = false) {
+      place.renew();
+      writer.write(clip, 0, false, { delta: restarts ? 0 : 0.1, restarts }, place);
+    },
+    hold() {
+      place.hold();
+      writer.advanceHeld(clip, 0, false, 0.1);
+    },
+    /** Draws the held pose once more from its start, as a changed tree makes a player do. */
+    redraw() {
+      clip = newClip();
+      place.hold();
+      writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
+    },
+    /** The redraw of a player whose clips were bound again. */
+    rebind() {
+      writer.release();
+      writer = new PushedWriter(store, isNewWrite);
+      this.redraw();
+    },
     release: () => writer.release(),
     samples: () => samples,
   };
@@ -170,6 +190,26 @@ function stage(scene: string | LiveTree) {
   };
   return { store, tree, shown, target, bone, turning, settled, later, holdAll };
 }
+
+/** An attachment under A that signals with B, and that an instance moved to C. */
+const retargeted = (name: string, attachment: string, below = '') =>
+  liveTreeOfText(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://base.tscn" id="Base"]
+[node name="Root" instance=ExtResource("Base")]
+[node name="${name}" parent="A" index="0"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../C")
+`,
+    {
+      'res://base.tscn': START + rig('A') + attachment + rig('B') + limit('B') + seat('B') + below + rig('C'),
+    }
+  );
+const signalling = (name: string, bone: number) =>
+  `[node name="${name}" type="BoneAttachment3D" parent="A"]
+bone_idx = ${bone}
+external_skeleton = NodePath("../../B")
+`;
 
 describe('two held players', () => {
   describe('a held player whose skeleton turns, under a later player that holds another one', () => {
@@ -456,6 +496,84 @@ external_skeleton = NodePath("../A")
     });
   });
 
+  describe('a held player whose pose is drawn once more', () => {
+    const chain = relay('A/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4');
+    const again = ['redraw', 'rebind'] as const;
+
+    it.each(again)('leaves the target of its late relay to a later player: %s', (draw) => {
+      const { target, settled, later, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T4') +
+          rig('A') +
+          seat('A') +
+          chain +
+          rig('C') +
+          seat('C') +
+          relay('C/Seat', 'T4') +
+          DRIVER
+      );
+      const first = settled({ A: 1 });
+      const second = later({ C: 0.3 });
+      holdAll(4, first, second);
+      expect(angleOf(target('T4'))).toBeCloseTo(0.3, 4);
+      first[draw]();
+      holdAll(8, first, second);
+      expect(['T1', 'T4'].map((name) => angleOf(target(name)))).toEqual(
+        [1, 0.3].map((at) => expect.closeTo(at, 4))
+      );
+    });
+
+    it.each(again)('leaves a skeleton that it keys and drives to a later player: %s', (draw) => {
+      const { bone, settled, later, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T4') + rig('A') + seat('A') + chain + rig('B') + drive('T4', 'B', 1)
+      );
+      const first = settled({ A: 1, B: 0.5 });
+      const second = later({ B: -0.3 });
+      holdAll(4, first, second);
+      first[draw]();
+      holdAll(4, first, second);
+      expect(angleOf(bone('B'))).toBeCloseTo(-0.3, 4);
+    });
+
+    it.each(again)('leaves a skeleton that a signal moves to a later player: %s', (draw) => {
+      const late = chain.replaceAll('"A/Seat"', '"D/Seat"') + drive('T4', 'B', 1);
+      const { bone, settled, later, holdAll } = stage(
+        retargeted(
+          'Driver',
+          signalling('Driver', 0) + 'override_pose = true\n',
+          targets('T1', 'T2', 'T3', 'T4') + rig('D') + seat('D') + relay('D/Seat', 'A') + late
+        )
+      );
+      const first = settled({ D: 1, B: 0, C: 0.5 });
+      expect(angleOf(bone('C'))).toBeCloseTo(1, 4);
+      const second = later({ C: 0.3 });
+      holdAll(4, first, second);
+      first[draw]();
+      holdAll(4, first, second);
+      expect(angleOf(bone('C'))).toBeCloseTo(0.3, 4);
+    });
+
+    it.each(again)('keeps the target that its relay moved on over a later player: %s', (draw) => {
+      const { target, turning, later, holdAll } = stage(
+        targets('T') +
+          rig('A') +
+          limit('A') +
+          seat('A') +
+          relay('A/Seat', 'T') +
+          rig('C') +
+          seat('C') +
+          relay('C/Seat', 'T') +
+          DRIVER
+      );
+      const first = turning({ A: 0 }, { A: 1 });
+      const second = later({ C: 0.3 });
+      holdAll(16, first, second);
+      expect(angleOf(target('T'))).toBeCloseTo(1, 4);
+      first[draw]();
+      holdAll(4, first, second);
+      expect(angleOf(target('T'))).toBeCloseTo(1, 4);
+    });
+  });
+
   describe('a held player beside a later one that does not hold all that it moves', () => {
     it('moves the end of a chain of relays below a node that it keys, where the later one covers its skeleton', () => {
       const chain = [1, 2, 3, 4, 5, 6, 7].map((at) => relay('T' + at, 'T' + (at + 1))).join('');
@@ -527,31 +645,10 @@ external_skeleton = NodePath("../A")
   });
 
   describe('a held player that moves an attachment which signals with one skeleton and stands on another', () => {
-    /** An attachment under A that signals with B, and that an instance moved to C. */
-    const retargeted = (name: string, attachment: string, below = '') =>
-      liveTreeOfText(
-        `[gd_scene format=3]
-[ext_resource type="PackedScene" path="res://base.tscn" id="Base"]
-[node name="Root" instance=ExtResource("Base")]
-[node name="${name}" parent="A" index="0"]
-use_external_skeleton = true
-external_skeleton = NodePath("../../C")
-`,
-        {
-          'res://base.tscn':
-            START + rig('A') + attachment + rig('B') + limit('B') + seat('B') + below + rig('C'),
-        }
-      );
-    const attachment = (name: string, bone: number) =>
-      `[node name="${name}" type="BoneAttachment3D" parent="A"]
-bone_idx = ${bone}
-external_skeleton = NodePath("../../B")
-`;
-
     it('moves the skeleton on that the attachment writes, over a later player that keys it', () => {
       const scene = retargeted(
         'Driver',
-        attachment('Driver', 0) + 'override_pose = true\n',
+        signalling('Driver', 0) + 'override_pose = true\n',
         relay('B/Seat', 'A')
       );
       const { bone, turning, later, holdAll } = stage(scene);
@@ -564,7 +661,7 @@ external_skeleton = NodePath("../../B")
     });
 
     it('leaves the skeleton to a later player that holds the one which signals', () => {
-      const scene = retargeted('Driver', attachment('Driver', 0) + 'override_pose = true\n');
+      const scene = retargeted('Driver', signalling('Driver', 0) + 'override_pose = true\n');
       const { store, tree, bone, settled, holdAll } = stage(scene);
       const second = settled({ B: -0.3 }, { A: 2 });
       expect(bone('C').origin.x).toBeCloseTo(2, 4);
@@ -579,7 +676,7 @@ external_skeleton = NodePath("../../B")
       const chain = relay('D/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4');
       const below = targets('T1', 'T2', 'T3', 'T4') + rig('D') + seat('D') + chain + drive('T4', 'B', 1);
       const { bone, shown, settled, store, tree, holdAll } = stage(
-        retargeted('Rider', attachment('Rider', 0), below)
+        retargeted('Rider', signalling('Rider', 0), below)
       );
       const signalled = () => {
         const value = shown('Root/A/Rider');
@@ -598,7 +695,7 @@ external_skeleton = NodePath("../../B")
     });
 
     it('leaves the skeleton that a plain attachment only reads', () => {
-      const { bone, turning, later, holdAll } = stage(retargeted('Rider', attachment('Rider', 0)));
+      const { bone, turning, later, holdAll } = stage(retargeted('Rider', signalling('Rider', 0)));
       const first = turning({ B: 0, C: 0 }, { B: 1 });
       const second = later({ C: 0.3 });
       holdAll(16, first, second);
