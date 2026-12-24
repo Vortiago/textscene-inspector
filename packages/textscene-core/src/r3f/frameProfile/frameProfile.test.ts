@@ -1,11 +1,17 @@
 import type * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   withFrameStep,
   countSceneRender,
+  countWorldTransforms,
+  countCameraBounds,
+  withBoundsScan,
+  beginCameraCull,
+  endCameraCull,
   countPositionalShadows,
   countParticleWork,
   innermostStep,
+  localViewDevices,
   startFrameCount,
 } from './frameProfile';
 import type { FrameStats } from './frameStats';
@@ -29,6 +35,45 @@ function cpuOnly() {
 }
 
 describe('startFrameProfile', () => {
+  it('reads the current drawing size without changing a previous device sample', () => {
+    const renderer = cpuOnlyRenderer();
+    renderer.domElement.height = 90;
+    const profile = startFrameCount(renderer, () => {});
+    onTestFinished(() => profile.stop());
+    const before = localViewDevices();
+    renderer.domElement.height = 180;
+    expect(localViewDevices()).toMatchObject([{ canvas: { height: 180 } }]);
+    expect(before).toMatchObject([{ canvas: { height: 90 } }]);
+  });
+
+  it('keeps one device when the old profile unmounts after its replacement', () => {
+    const renderer = cpuOnlyRenderer();
+    const first = startFrameCount(renderer, () => {});
+    const second = startFrameCount(renderer, () => {});
+    onTestFinished(() => second.stop());
+    expect(localViewDevices()).toHaveLength(1);
+    first.stop();
+    expect(localViewDevices()).toHaveLength(1);
+    second.stop();
+    expect(localViewDevices()).toEqual([]);
+  });
+
+  it('forgets only the stopped view when two drawings share a thread', () => {
+    const a = cpuOnlyRenderer();
+    const b = cpuOnlyRenderer();
+    a.domElement.width = 120;
+    b.domElement.width = 360;
+    const first = startFrameCount(a, () => {});
+    const second = startFrameCount(b, () => {});
+    onTestFinished(() => first.stop());
+    onTestFinished(() => second.stop());
+    expect(localViewDevices().map(({ canvas }) => canvas.width)).toEqual(expect.arrayContaining([120, 360]));
+    first.stop();
+    expect(localViewDevices()).toMatchObject([{ canvas: { width: 360 } }]);
+    second.stop();
+    expect(localViewDevices()).toEqual([]);
+  });
+
   it('publishes the frame rate and the mean frame interval once a window of frames has passed', () => {
     const { clock, window } = cpuOnly();
     const stats = window(() => clock.advance(4));
@@ -240,6 +285,104 @@ describe('startFrameProfile', () => {
   });
 });
 
+describe('scene work', () => {
+  it('combines work from multiple camera passes in a frame', () => {
+    const { renderer, window } = cpuOnly();
+    const stats = window(() => {
+      countWorldTransforms(renderer, 4);
+      countCameraBounds(renderer, 3, 5, 2);
+      countWorldTransforms(renderer, 1);
+      countCameraBounds(renderer, 0, 5, 4);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 5,
+      boundsUpdatesPerFrame: 3,
+      boundsTestedPerFrame: 10,
+      boundsInViewPerFrame: 6,
+    });
+  });
+
+  it('excludes work from a different renderer without a profile', () => {
+    const other = cpuOnlyRenderer();
+    const { window } = cpuOnly();
+    const stats = window(() => {
+      countWorldTransforms(other, 1);
+      countCameraBounds(other, 2, 4, 3);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 0,
+      boundsUpdatesPerFrame: 0,
+      boundsTestedPerFrame: 0,
+      boundsInViewPerFrame: 0,
+    });
+  });
+
+  it('adds the packed and render-list stages and separates them from the enclosing draw', () => {
+    const { renderer, clock, window } = cpuOnly();
+    let frame = 0;
+    const stats = window(() => {
+      withFrameStep(renderer, 'Scene draw', () => {
+        withFrameStep(renderer, 'World transforms', () => {
+          countWorldTransforms(renderer, frame++ % 2 === 0 ? 3 : 0);
+          clock.advance(2);
+        });
+        withBoundsScan(renderer, (ms) => clock.advance(ms), 1);
+        countCameraBounds(renderer, 1, 4, 3);
+        const outer = beginCameraCull(renderer);
+        clock.advance(4);
+        endCameraCull(renderer, outer);
+        expect(innermostStep(renderer)).toBe('Scene draw');
+        clock.advance(3);
+      });
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      worldTransformsPerFrame: 1.5,
+      boundsUpdatesPerFrame: 1,
+      boundsTestedPerFrame: 4,
+      boundsInViewPerFrame: 3,
+    });
+    expect(timingsOf(stats).steps.find((s) => s.step === 'Camera cull')?.runsPerFrame).toBe(1);
+    expect(stepCpuMs(stats)).toEqual(
+      expect.arrayContaining([
+        ['World transforms', 2],
+        ['Camera cull', 5],
+        ['Scene draw', 3],
+      ])
+    );
+  });
+
+  it('counts both views even when only one camera has packed bounds to scan', () => {
+    const { renderer, clock, window } = cpuOnly();
+    const stats = window(() => {
+      withBoundsScan(renderer, (ms) => clock.advance(ms), 1);
+      for (let i = 0; i < 2; i++) {
+        const outer = beginCameraCull(renderer);
+        clock.advance(2);
+        endCameraCull(renderer, outer);
+      }
+    });
+    expect(timingsOf(stats).steps.find((s) => s.step === 'Camera cull')).toMatchObject({
+      cpuMs: 5,
+      runsPerFrame: 2,
+    });
+  });
+
+  it('restores the enclosing step after a failed scan and scans without a profile', () => {
+    const renderer = cpuOnlyRenderer();
+    const fail = () => {
+      throw new Error('interrupted scan');
+    };
+    expect(() => withBoundsScan(renderer, fail, undefined)).toThrow('interrupted scan');
+    const profile = startFrameCount(renderer, () => {});
+    profile.beginFrame(0);
+    withFrameStep(renderer, 'Scene draw', () => {
+      expect(() => withBoundsScan(renderer, fail, undefined)).toThrow('interrupted scan');
+      expect(innermostStep(renderer)).toBe('Scene draw');
+    });
+    profile.stop();
+  });
+});
+
 describe('countPositionalShadows', () => {
   it('counts updates, tightly culled updates and preserved maps across viewport passes', () => {
     const renderer = cpuOnlyRenderer();
@@ -357,6 +500,19 @@ describe('innermostStep', () => {
         expect(innermostStep(renderer)).toBe('Scene draw');
       });
     });
+  });
+
+  it('also enters the camera list with timings off', () => {
+    const renderer = cpuOnlyRenderer();
+    const profile = startFrameCount(renderer, () => {});
+    profile.beginFrame(0);
+    withFrameStep(renderer, 'Scene draw', () => {
+      const outer = beginCameraCull(renderer);
+      expect(innermostStep(renderer)).toBe('Camera cull');
+      endCameraCull(renderer, outer);
+      expect(innermostStep(renderer)).toBe('Scene draw');
+    });
+    profile.stop();
   });
 
   it('is null in a frame with no step open', () => {

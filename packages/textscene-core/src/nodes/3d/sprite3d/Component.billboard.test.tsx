@@ -1,6 +1,3 @@
-/**
- * Sprite3D `billboard` turns the sprite to face the camera, as Label3D does for the same property.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -26,10 +23,6 @@ function node(raw: Record<string, string> = {}): TscnNode {
   };
 }
 
-/**
- * Render with a declared but unloaded texture (the branch that keeps the node's own transform group
- * mounted), advance a frame, and report the object billboarding was applied to.
- */
 const EXTERNALS = [{ id: '1_tex', path: 'res://sprite.png', type: 'Texture2D' }] as const;
 
 async function objectAfterFrame(raw: Record<string, string>) {
@@ -42,34 +35,36 @@ async function objectAfterFrame(raw: Record<string, string>) {
     </ResourceLoaderProvider>
   );
   await renderer.advanceFrames(2, 16);
-  return renderer.scene.children[0]!.instance as THREE.Object3D;
+  const object = renderer.scene.children[0]!.instance as THREE.Object3D;
+  object.updateMatrixWorld();
+  await renderer.unmount();
+  return object;
 }
 
-describe('<Sprite3D> billboard', () => {
-  it('leaves the sprite alone when billboard is DISABLED (the default)', async () => {
-    const object = await objectAfterFrame({ transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 0)' });
-    expect(object.quaternion.x).toBeCloseTo(0, 6);
-    expect(object.quaternion.y).toBeCloseTo(0, 6);
-    expect(object.quaternion.z).toBeCloseTo(0, 6);
-  });
-
-  // The test renderer's camera keeps the identity rotation, so a billboard's world basis is the
-  // identity whatever the sprite authored.
+describe('<Sprite3D> billboard while a texture loads', () => {
+  // sprite_3d.cpp:299
   const yawed = 'Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 3, 2, 0)';
 
-  it('overrides the authored rotation with the camera basis when ENABLED', async () => {
+  it('leaves the sprite alone when billboard is DISABLED (the default)', async () => {
+    const object = await objectAfterFrame({ transform: yawed });
+    expectAxis(worldAxis(object, 0), [0, 0, -1]);
+    expectAxis(worldAxis(object, 1), [0, 1, 0]);
+    expectAxis(worldAxis(object, 2), [1, 0, 0]);
+  });
+
+  it('keeps the authored rotation on the node when ENABLED', async () => {
     const authored = await objectAfterFrame({ transform: yawed });
     expect(Math.abs(authored.quaternion.y)).toBeGreaterThan(0.5);
 
     const billboarded = await objectAfterFrame({ billboard: '1', transform: yawed });
-    expectAxis(worldAxis(billboarded, 0), [1, 0, 0]);
+    expectAxis(worldAxis(billboarded, 0), [0, 0, -1]);
     expectAxis(worldAxis(billboarded, 1), [0, 1, 0]);
   });
 
-  it('takes the camera axes about world up when billboard is FIXED_Y', async () => {
+  it('keeps the authored yaw on the node when billboard is FIXED_Y', async () => {
     const object = await objectAfterFrame({ billboard: '2', transform: yawed });
     expectAxis(worldAxis(object, 1), [0, 1, 0]);
-    expectAxis(worldAxis(object, 2), [0, 0, 1]);
+    expectAxis(worldAxis(object, 2), [1, 0, 0]);
   });
 
   it('keeps the node origin when it billboards', async () => {

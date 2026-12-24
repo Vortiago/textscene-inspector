@@ -1,10 +1,3 @@
-/**
- * The world matrix of a whole-node billboard: Sprite3D, Label3D and the AudioStreamPlayer3D gizmo.
- * Godot's SpriteBase3D and Label3D hand their mode to the material shader that a surface's
- * `billboard_mode` uses too (`sprite_3d.cpp:299`). Here the node's own matrix turns, so a pick, a
- * gizmo and every child read the billboard.
- */
-
 import * as THREE from 'three';
 import { BillboardMode } from '../../godot/rendering/materials/billboardMode';
 
@@ -31,7 +24,10 @@ export function applyBillboard(object: THREE.Object3D, camera: THREE.Camera, mod
   object.matrixWorldAutoUpdate = !billboards;
   if (!billboards) return;
 
+  // Keep earlier invalidations. We supply the world pose that updateMatrix dirties (Object3D.js:1171).
+  const needsWorldUpdate = object.matrixWorldNeedsUpdate;
   object.updateMatrix();
+  object.matrixWorldNeedsUpdate = needsWorldUpdate;
   if (object.parent) {
     object.parent.updateWorldMatrix(true, false);
     model.multiplyMatrices(object.parent.matrixWorld, object.matrix);

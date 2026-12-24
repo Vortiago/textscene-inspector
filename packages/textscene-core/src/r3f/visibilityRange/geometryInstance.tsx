@@ -28,7 +28,6 @@ import { FadedSurfacesContext } from '../materials/swappedMaterials';
 import { nodeMaterial } from '../materials/materialReference';
 import type { ScopedReference } from '../../resources/reading';
 import { useSceneResources, type SceneResources } from '../SceneResourcesContext';
-import type { DrawnInstance } from '../surfaceDrawHooks';
 import { instanceLightmap, NO_INSTANCE_LIGHTMAP, type InstanceLightmap } from '../lightmap/instanceLightmap';
 import { lightmapsOf, type LightmapAssignment } from '../lightmap/sceneLightmaps';
 import type { CaptureSubject } from '../lightmap/lightmapCaptures';
@@ -49,8 +48,6 @@ export interface InstanceDraw {
   overlay: ScopedReference | undefined;
   /** `layers`: the render mask a Decal's and a ReflectionProbe's masks test. */
   layers: number;
-  /** The instance as the draw hooks read it: its cull state and the node's own pose. */
-  instance: DrawnInstance;
   /** `instance_shader_parameters`: the node's values of its materials' `instance` uniforms. */
   instanceUniforms: NodeInstanceValues;
 }
@@ -238,9 +235,7 @@ export type OwnInstanceDraw = Pick<InstanceDraw, 'shadow' | 'layers'>;
  *
  * @canonical The instance draw of a drawer that may sit under no GeometryInstance3D
  */
-export function useInstanceDrawOr(
-  own: OwnInstanceDraw | undefined
-): Omit<InstanceDraw, 'instance' | 'instanceUniforms'> {
+export function useInstanceDrawOr(own: OwnInstanceDraw | undefined): Omit<InstanceDraw, 'instanceUniforms'> {
   const scope = useContext(GeometryInstanceContext);
   if (own) return { ...own, override: undefined, overlay: undefined };
   if (!scope) throw new Error(MISSING_SCOPE);

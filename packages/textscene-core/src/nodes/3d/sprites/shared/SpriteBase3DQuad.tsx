@@ -1,13 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { drawnUserData } from '../../../../r3f/instanceUniforms/drawnUserData';
 import { useByValue } from '../../../../r3f/hooks/useByValue';
 import { sameData } from '../../../../utils/sameData';
 import * as THREE from 'three';
-import {
-  node3dGroupSpread,
-  transformFromNode3DProperties,
-  type Vec3Tuple,
-} from '../../../../r3f/nodeTransform';
+import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
 import {
   frameRectPx,
   frameUvWindow,
@@ -21,7 +17,6 @@ import { useTexture2D } from '../../../../resources/useTexture2D';
 import type { SpriteBase3DProperties } from './types';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 import { MissingResourcePlaceholder } from '../../../../r3f/components/MissingResourcePlaceholder';
-import { useOwnMaterialPose } from '../../../../r3f/hooks/useOwnMaterialPose';
 import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
@@ -29,7 +24,7 @@ import { BaseMaterialSlot } from '../../../../r3f/materials/BaseMaterialSlot';
 import { albedoValues } from '../../../../r3f/materials/albedoValues';
 import { topDownTexture } from '../../../../resources/textures/topDownTexture';
 import { useSpriteMaterial } from './spriteMaterial';
-import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
+import { boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
   spriteQuadGeometry,
@@ -38,7 +33,7 @@ import {
   writeSpriteQuadColour,
   writeSpriteQuadUvs,
 } from './quad';
-import type { Aabb } from '../../../../godot/math/aabb';
+import { EMPTY_AABB, type Aabb } from '../../../../godot/math/aabb';
 import { rect2Intersection } from '../../../../godot/math/rect2';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { refreshGodotSurface } from '../../../../r3f/spatialShader/godotSurfaceAttach';
@@ -138,12 +133,12 @@ export function SpriteBase3DQuad({
     () => (sampledTexture ? albedoValues(topDownTexture(sampledTexture), reportedSize) : undefined),
     [sampledTexture, reportedSize]
   );
-  const { transform: authoredTransform, axis, billboard } = properties;
+  const { axis, billboard } = properties;
   const aabb = useMemo(() => {
     if (texturePending) return null;
-    return sourceTexture && (!drawsNothing || !usesAuthoredFrameBounds)
-      ? spriteQuadAabb(rect, axis, billboard)
-      : (emptyFrameAabb ?? null);
+    if (sourceTexture && !drawsNothing) return spriteQuadAabb(rect, axis, billboard);
+    // sprite_3d.cpp:100-105
+    return sourceTexture && !usesAuthoredFrameBounds ? EMPTY_AABB : (emptyFrameAabb ?? null);
   }, [
     texturePending,
     sourceTexture,
@@ -154,10 +149,11 @@ export function SpriteBase3DQuad({
     axis,
     billboard,
   ]);
-  const placement = useMemo(() => {
-    if (aabb) return authoredPlacement(spriteRef, authoredTransform, aabb);
-    return usesAuthoredFrameBounds ? boxPlacement(spriteRef, null) : UNPLACED;
-  }, [aabb, authoredTransform, usesAuthoredFrameBounds]);
+  // The shader billboards the quad. The mesh keeps the live transform, including animation tracks.
+  const placement = useMemo(
+    () => (aabb || usesAuthoredFrameBounds ? boxPlacement(spriteRef, aabb) : UNPLACED),
+    [aabb, usesAuthoredFrameBounds]
+  );
   // A missing frame texture clears the geometry base, sprite_3d.cpp:1040-1043.
   useGeometryInstance(placement, retainsGeometryBase && !referenceMissing);
 
@@ -216,13 +212,6 @@ export function SpriteBase3DQuad({
     return (
       <>
         <group ref={spriteRef} name={name} {...node3dGroupSpread(transform)}>
-          {!usesAuthoredFrameBounds && (
-            <SpriteMaterialPose
-              objectRef={spriteRef}
-              properties={properties}
-              authoredScale={transform.scale}
-            />
-          )}
           {usesAuthoredFrameBounds ? frameBounds : <FramePoint />}
         </group>
         {subtree}
@@ -240,6 +229,7 @@ export function SpriteBase3DQuad({
         renderOrder={override ? 0 : properties.render_priority}
         castShadow={shadow.castShadow}
         receiveShadow
+        intersectsFrustum={shadow.intersectsFrustum}
         onBeforeRender={shadow.onBeforeRender}
         onAfterRender={shadow.onAfterRender}
         onBeforeShadow={shadow.onBeforeShadow}
@@ -258,16 +248,4 @@ export function SpriteBase3DQuad({
       {subtree}
     </>
   );
-}
-
-interface SpriteMaterialPoseProps {
-  objectRef: RefObject<THREE.Object3D | null>;
-  properties: Pick<SpriteBase3DProperties, 'billboard' | 'fixed_size'>;
-  authoredScale: Vec3Tuple;
-}
-
-/** The pose a quad with no drawable frame keeps, as a component: only that branch mounts it. */
-function SpriteMaterialPose({ objectRef, properties, authoredScale }: SpriteMaterialPoseProps) {
-  useOwnMaterialPose(objectRef, properties, authoredScale);
-  return null;
 }

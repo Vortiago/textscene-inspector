@@ -100,9 +100,14 @@ export function withSurfaceStarts(
   return geometry;
 }
 
+/** @canonical First vertex of each surface in the merged geometry, including unindexed vertices */
+export function surfaceStartsOf(geometry: THREE.BufferGeometry): readonly number[] {
+  return (geometry.userData[SURFACE_STARTS] as readonly number[] | undefined) ?? [0];
+}
+
 /** Each vertex's index in its surface, as Godot gives each surface its own array. */
 function withVertexIds(geometry: THREE.BufferGeometry, vertexCount: number): void {
-  const surfaceStarts = (geometry.userData[SURFACE_STARTS] as readonly number[] | undefined) ?? [0];
+  const surfaceStarts = surfaceStartsOf(geometry);
   const layout = `${vertexCount}:${surfaceStarts.join(',')}`;
   const built = geometry.getAttribute(VERTEX_ID_ATTRIBUTE);
   if (built && vertexIdsBuiltFrom.get(built) === layout) return;

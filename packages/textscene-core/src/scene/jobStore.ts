@@ -12,19 +12,55 @@ export const jobStoreOf = perObject((_scene: Scene) =>
   createExternalStore<JobRecorder | undefined>(undefined)
 );
 
-/** Written only by `showWorkerJobs`: what a render worker's copy of the scene recorded, or null. */
-const workerJobs = perObject((_scene: Scene): { report: JobReport | null } => ({ report: null }));
+/** The scene that draws owns the revision. A worker can load a different number of dependencies. */
+export interface JobSample {
+  readonly revision: number;
+  readonly trace: JobReport | null;
+}
 
-/** Shows `report` as the jobs of `scene`, whose views a render worker draws, or none for null. */
-export function showWorkerJobs(scene: Scene, report: JobReport | null): void {
-  workerJobs(scene).report = report;
+type WorkerReader = (events: boolean) => Promise<JobSample>;
+
+interface WorkerView {
+  read: WorkerReader;
+  report: JobReport | null;
+}
+
+/** The most recently opened live view supplies both published frames and fresh samples. */
+const workerViews = perObject((_scene: Scene): WorkerView[] => []);
+
+export function registerJobReader(scene: Scene, read: WorkerReader) {
+  const views = workerViews(scene);
+  const view: WorkerView = { read, report: null };
+  views.push(view);
+  return {
+    publish(report: JobReport | null) {
+      view.report = report;
+    },
+    remove() {
+      const index = views.indexOf(view);
+      if (index !== -1) views.splice(index, 1);
+    },
+  };
+}
+
+/** @canonical A fresh job snapshot from the thread drawing the scene, after its pending edits */
+export async function sampleSceneJobs(scene: Scene, events = false): Promise<JobSample> {
+  const views = workerViews(scene);
+  const view = views.at(-1);
+  const revision = scene.revision();
+  if (!view) return { revision, trace: scene.jobs(events) };
+  const recorder = jobStoreOf(scene).get();
+  const sample = await view.read(events);
+  if (views.at(-1) !== view || scene.revision() !== revision || recorder !== jobStoreOf(scene).get())
+    throw new Error('The active scene changed during job sampling');
+  return sample;
 }
 
 /** @canonical the jobs a scene's views recorded, on this thread or in a render worker, or null unrecorded */
 export function jobReportOf(scene: Scene, events = false): JobReport | null {
   const recorder = jobStoreOf(scene).get();
   if (!recorder) return null;
-  const drawn = workerJobs(scene).report;
+  const drawn = workerViews(scene).at(-1)?.report;
   if (!drawn) return recorder.snapshot(events);
   if (events) return drawn;
   const { uploads: _uploads, ...report } = drawn;
@@ -50,6 +86,7 @@ export function setJobRecorder(scene: Scene, recorder?: JobRecorder): void {
     activeRecorders.add(recorder);
     sharedTrace = recorder.trace;
   } else if (!recordings) sharedTrace = undefined;
+  for (const view of workerViews(scene)) view.report = null;
   store.set(recorder);
 }
 

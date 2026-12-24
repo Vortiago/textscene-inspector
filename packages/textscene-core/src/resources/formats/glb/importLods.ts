@@ -9,6 +9,7 @@ import { appendSurfaceLods } from '../../meshes/surfaceLods';
 import { UV2_ATTRIBUTE } from '../../meshes/uv2';
 import { FLT_EPSILON } from '../../../godot/math/math';
 import { usedVertices, type UsedVertices } from './usedVertices';
+import { primitiveVertexSubset } from './primitiveBounds';
 import { runImportStep } from '../../../scene/jobStore';
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
@@ -40,6 +41,7 @@ function addLods(mesh: THREE.Mesh, normalMergeAngle: number): void {
   if (corners.length % 3 !== 0) return;
   // Godot keeps only the vertices a triangle uses, in their order (`gltf_document.cpp:1496-1515`).
   const kept = usedVertices(corners, geometry.getAttribute('position').count);
+  primitiveVertexSubset(geometry, kept);
   const surface = godotSurface(mesh, corners, kept);
   const lods = runImportStep('mesh-lods', { surface, normalMergeAngle }, (input) =>
     generateLods(input.surface, input.normalMergeAngle)

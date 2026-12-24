@@ -114,6 +114,12 @@ export const MATERIAL_SCENES = [
     name: 'material-standard-compatibility-lamp-limit',
     file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn',
   },
+  // The one variable: a rigid and a skinned surface share a light list. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-spatial-shader-compatibility-skin-lamps',
+    file: 'compatibility-lit/unit-compatibility-skin-lamps.tscn',
+    camera: 'Root/Camera3D',
+  },
   // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
   {
     name: 'material-standard-material-lit',

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ProjectedObjects } from './projectedObjects.js';
 import { cameraFrustum } from './cameraFrustum.js';
 import type { DrawScope } from './drawScope.js';
 import { setNodeObject } from './nodeObject.js';
@@ -50,13 +51,20 @@ export function visibleSurfaces<Arg = undefined>(
   arg?: Arg
 ): Surface[] {
   const surfaces: Surface[] = [];
-  cameraFrustum(camera, frustum);
   walk.camera = camera;
   walk.isDrawn = isDrawn as SurfaceFilter;
   walk.arg = arg;
   walk.surfaces = surfaces;
   try {
-    walkVisible(scene, 0);
+    const projected = ProjectedObjects.forView(scene, camera);
+    if (projected) {
+      for (let i = 0; i < projected.objects.length; i++) {
+        collectObjectSurfaces(projected.objects[i]!, projected.orders[i]!);
+      }
+    } else {
+      cameraFrustum(camera, frustum);
+      walkVisible(scene, 0);
+    }
   } finally {
     walk.camera = walk.isDrawn = walk.surfaces = null;
     walk.arg = undefined;

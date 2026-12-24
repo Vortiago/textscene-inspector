@@ -31,6 +31,10 @@ export class JobUploads {
 
   constructor(private readonly view: JobView) {}
 
+  now(): number {
+    return this.view.recorder.clock.now();
+  }
+
   bind(renderer: THREE.WebGLRenderer): () => void {
     let release = this.bindState(renderer);
     // Three replaces renderer.state on restoration, while the canvas and WebGL context survive.

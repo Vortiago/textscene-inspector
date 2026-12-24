@@ -5,17 +5,22 @@
  * (`mesh_storage.cpp:1213`).
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { parseTscnContent } from '../../../scene/parseScene';
+import { readFixture } from '../../../linter/testing/fixtureCheck';
+import { WorldEnvironmentScope } from '../../../r3f/environment/WorldEnvironmentScope';
+import { drawSkeleton } from '../../../shaders/pipeline/drawable';
 import type { SceneGraph } from '../../../core/SceneGraph';
 import { DispatchedScene } from '../../../r3f/testing/DispatchedScene';
+import { cameraCull } from '../../../r3f/testing/cameraCull';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { transform3DToMatrix } from '../../../r3f/nodeTreeTransforms';
 import { findMesh, instanceAs } from '../testing/reactThreeTestInstance';
 import { albedoHex } from '../testing/surfaceUniforms';
+import { mixedSkinScene } from '../testing/mixedSkin.testkit';
 import {
   RIBBON_BONE_Y,
   ribbonBonesText,
@@ -70,11 +75,147 @@ function skinnedMeshes(renderer: Awaited<ReturnType<typeof render>>): THREE.Skin
   return renderer.scene.findAllByType('SkinnedMesh').map((m) => instanceAs<THREE.SkinnedMesh>(m));
 }
 
+function ribbonInView(renderer: Awaited<ReturnType<typeof render>>) {
+  onTestFinished(() => renderer.unmount());
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
+  camera.position.z = 5;
+  const visible = cameraCull(instanceAs<THREE.Scene>(renderer.scene), camera);
+  return () => visible(skinnedMeshes(renderer)[0]!);
+}
+
 function vertexOf(mesh: THREE.SkinnedMesh, index: number): number[] {
   return mesh.getVertexPosition(index, new THREE.Vector3()).toArray();
 }
 
 describe('MeshInstance3D bound to a Skeleton3D', () => {
+  it('moves the points and lines after a rigid blend shape with the same pose as the cull box', async () => {
+    const source = readFixture('unit-array-mesh-skinned-parts.tscn');
+    const loader = loaderServing();
+    const view = (x: number, bound = true) => (
+      <DispatchedScene
+        sceneGraph={parsed(
+          source
+            .replace(/^bones\/0\/position\s*=.+$/m, `bones/0/position = Vector3(${x}, 0, 0)`)
+            .replace(/^skeleton\s*=.+$/m, `skeleton = NodePath("${bound ? '../Rig' : ''}")`)
+        )}
+        loader={loader}
+        around={(nodes) => <WorldEnvironmentScope world="root">{nodes}</WorldEnvironmentScope>}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(6));
+    onTestFinished(() => renderer.unmount());
+    await settleLoads();
+    const scene = instanceAs<THREE.Scene>(renderer.scene);
+    const camera = new THREE.OrthographicCamera(-0.6, 0.6, 1, -1, 0.1, 10);
+    camera.position.set(0.75, 0, 5);
+    const visible = cameraCull(scene, camera);
+    for (const x of [6, 0, 6]) {
+      await renderer.update(view(x));
+      await settleLoads();
+      const body = scene.getObjectByName('Mesh')!;
+      expect(body).toBeInstanceOf(THREE.Mesh);
+      expect(body).not.toBeInstanceOf(THREE.SkinnedMesh);
+      for (const type of ['Points', 'LineSegments']) {
+        const part = body.getObjectByProperty('type', type)!;
+        expect(visible(part), type).toBe(x === 6);
+        const skeleton = drawSkeleton(part);
+        expect(skeleton, type).toBeInstanceOf(THREE.Skeleton);
+        const posed = new THREE.Matrix4().fromArray(skeleton!.boneMatrices!);
+        expect(new THREE.Vector3().setFromMatrixPosition(posed).x, type).toBeCloseTo(x);
+      }
+    }
+    await renderer.update(view(6, false));
+    await settleLoads();
+    for (const type of ['Points', 'LineSegments']) {
+      const part = scene.getObjectByName('Mesh')!.getObjectByProperty('type', type)!;
+      expect(visible(part), type).toBe(false);
+      expect(drawSkeleton(part)).toBeNull();
+    }
+  });
+
+  it.each(['first', 'last'] as const)('skips the %s surface when a joint exceeds the skin', async (which) => {
+    const renderer = await renderContent(mixedSkinScene(12, true, which) + 'visibility_range_end = 11.2\n');
+    onTestFinished(() => renderer.unmount());
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    camera.position.set(6, 0, 11);
+    const visible = cameraCull(instanceAs<THREE.Scene>(renderer.scene), camera);
+    expect(visible(skinnedMeshes(renderer)[0]!)).toBe(which === 'last');
+  });
+
+  it('counts the rigid triangle for range as the second surface follows its joint', async () => {
+    const loader = loaderServing();
+    const view = (x: number, range = 0, bound = true) => (
+      <DispatchedScene
+        sceneGraph={parsed(mixedSkinScene(x, bound) + `visibility_range_end = ${range}\n`)}
+        loader={loader}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(6));
+    onTestFinished(() => renderer.unmount());
+    await settleLoads();
+    const scene = instanceAs<THREE.Scene>(renderer.scene);
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 20);
+    camera.position.z = 11;
+    const visible = cameraCull(scene, camera);
+    const body = () => scene.getObjectByName('Mesh') as THREE.Mesh;
+    expect(visible(body())).toBe(true);
+    const [posed] = skinnedMeshes(renderer);
+    expect(vertexOf(posed!, 0)[0]).toBeCloseTo(0);
+    // Forward+ gives the rigid surface no instance vertex buffer. Its box still moves the centre.
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await renderer.update(view(6, 11.15));
+    await settleLoads();
+    expect(visible(body())).toBe(false);
+    await renderer.update(view(0));
+    await settleLoads();
+    expect(visible(body())).toBe(false);
+    await renderer.update(view(6));
+    await settleLoads();
+    expect(visible(body())).toBe(true);
+    await renderer.update(view(6, 0, false));
+    await settleLoads();
+    camera.position.x = -6;
+    expect(visible(body())).toBe(true);
+    expect(skinnedMeshes(renderer)).toHaveLength(0);
+    const rigid = renderer.scene.findAllByType('Mesh').map((m) => instanceAs<THREE.Mesh>(m));
+    const corners = rigid.map((mesh) => mesh.getVertexPosition(0, new THREE.Vector3()));
+    expect(corners).toHaveLength(2);
+    expect(corners.every((point) => point.x === -6)).toBe(true);
+  });
+
+  it.each([0, 4])('applies an extra cull margin of %i to the skinned mesh', async (margin) => {
+    const renderer = await render({
+      meshLines: `skeleton = NodePath("../Skeleton3D")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+extra_cull_margin = ${margin}.0`,
+    });
+    const draws = ribbonInView(renderer);
+    expect(draws()).toBe(margin === 4);
+  });
+
+  it('takes a mesh box over the pose and an instance box over both across scene edits', async () => {
+    const loader = loaderServing();
+    const view = (resource: string, instance = '') => {
+      const source = ribbonScene({
+        meshLines: 'skeleton = NodePath("../Skeleton3D")\n' + instance,
+        ribbonLines: resource,
+      });
+      return <DispatchedScene sceneGraph={parsed(source)} loader={loader} />;
+    };
+    const outside = 'custom_aabb = AABB(8, 0, 0, 1, 1, 1)';
+    const renderer = await ReactThreeTestRenderer.create(view(''));
+    const draws = ribbonInView(renderer);
+    expect(draws()).toBe(true);
+    await renderer.update(view(outside));
+    expect(draws()).toBe(false);
+    await renderer.update(view(outside, 'custom_aabb = AABB(0, 0, 0, 1, 1, 1)'));
+    expect(draws()).toBe(true);
+    await renderer.update(view(outside));
+    expect(draws()).toBe(false);
+    await renderer.update(view(''));
+    expect(draws()).toBe(true);
+  });
+
   it('draws a surface with bone arrays as a SkinnedMesh over the skeleton the pass gave it', async () => {
     const renderer = await render();
 
@@ -201,6 +342,18 @@ describe('MeshInstance3D bound to a Skeleton3D', () => {
     expect(skinnedMeshes(renderer)).toEqual([]);
     expect(findMesh(renderer.scene).geometry.attributes.position).toBeUndefined();
   });
+
+  it.each(['custom_aabb = AABB(-1, -1, -1, 2, 2, 2)', 'extra_cull_margin = 1.0'])(
+    'retains the skinned draw when %s supplies bounds for a short skin',
+    async (bounds) => {
+      const renderer = await render({
+        bones: ribbonBonesText(3),
+        meshLines: 'skeleton = NodePath("../Skeleton3D")\n' + bounds,
+      });
+      const draws = ribbonInView(renderer);
+      expect(draws()).toBe(true);
+    }
+  );
 
   it('keeps the descendants of a mesh the skin leaves undrawn', async () => {
     const renderer = await render({

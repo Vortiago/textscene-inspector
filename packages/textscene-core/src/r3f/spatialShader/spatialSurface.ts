@@ -11,7 +11,6 @@ import {
   unDrawnMessage,
   type ShaderUnDrawn,
 } from '../../shaders/fault/shaderRefusal.js';
-import { writeInstancePose } from '../../shaders/pipeline/drawDepth.js';
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
 import { warnOnEachFit } from './textureUnitWarning.js';
@@ -424,8 +423,7 @@ const worldBox = new THREE.Box3();
  */
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
-  // The instance holds the box of the rest pose, which a pose can leave.
-  if (writeInstancePose(isEmulatedPoints(object) ? object.parent! : object, worldBox)) return worldBox;
+  // Every part of a mesh pairs by the same posed box, with the node's override and margin.
   if (instanceWorldBox(object, worldBox)) return worldBox;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }

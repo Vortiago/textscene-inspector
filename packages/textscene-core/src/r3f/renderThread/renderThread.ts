@@ -92,7 +92,7 @@ export function createRenderThread(worker: RenderWorkerHandle): RenderThread {
   let stopFollowing = () => {};
   let stopMirroring = () => {};
   let failed = (reason: string): void => void reason;
-  channel.send('environment', pageEnvironment());
+  channel.send('environment', { ...pageEnvironment(), timeOrigin: performance.timeOrigin });
   const stopRecording = recordWorkerFrames(channel);
   logWorkerLines(channel);
   const pageFrames = servePageFrames(globalThis, () => channel.send('pageFrame', null));

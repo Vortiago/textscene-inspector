@@ -1,7 +1,21 @@
 import type * as THREE from 'three';
+import { standInHostOf } from './drawPlace.js';
 
 /** The objects three draws with a geometry and a material: a mesh, a line or points. */
 export type Drawable = THREE.Mesh | THREE.Line | THREE.Points;
+
+export type SkinDraw = THREE.Object3D & {
+  godotSkeleton?: THREE.Skeleton | null;
+};
+
+/**
+ * @canonical The skeleton of a skinned draw, including native points and lines
+ * @perFrame
+ */
+export function drawSkeleton(object: SkinDraw): THREE.Skeleton | null {
+  const draw = (standInHostOf(object) ?? object) as SkinDraw & Partial<THREE.SkinnedMesh>;
+  return (draw.isSkinnedMesh ? draw.skeleton : draw.godotSkeleton) ?? null;
+}
 
 /**
  * @canonical Whether an object is a mesh

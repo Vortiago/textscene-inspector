@@ -8,6 +8,8 @@
 import { useMemo } from 'react';
 import type * as THREE from 'three';
 import type { TscnInternalResource } from '../../parser/types';
+import { parseNonEmptyAabb } from '../../parser/valueParsers';
+import type { Aabb } from '../../godot/math/aabb';
 import { warn } from '@textscene/utils/logger';
 import { projectPrimitiveMeshTexelSize } from '../../parser/projectSettingsParser';
 import { decodeSceneArrayMesh } from '../../resources/meshes/arraymesh/decode';
@@ -47,10 +49,7 @@ export interface SurfacedPart {
   materials: readonly (ScopedReference | undefined)[];
 }
 
-/**
- * A mesh's surfaces, whichever file holds them. Triangle surfaces and points surfaces draw as
- * different three objects, so a mesh has a part for each kind it holds, triangles first.
- */
+/** Triangles, points and lines in turn, each with its skinned part before its rigid part. */
 export interface SurfacedMesh {
   parts: readonly [SurfacedPart, ...SurfacedPart[]];
 }
@@ -73,7 +72,7 @@ type MeshContent =
   | { kind: 'loading' }
   /** A mesh with no surface, such as a PlaceholderMesh or a TorusMesh of equal radii: it draws nothing. */
   | { kind: 'empty' }
-  | { kind: 'surfaced'; mesh: SurfacedMesh };
+  | { kind: 'surfaced'; mesh: SurfacedMesh; customAabb: Aabb | null };
 
 const UNRESOLVED: MeshContent = { kind: 'unresolved' };
 const NONE: MeshContent = { kind: 'none' };
@@ -94,6 +93,8 @@ export function arrayMeshPath({ scoped, resourcePath }: ResourceResolution): str
  */
 export function useMeshContent(resolution: ResourceResolution, isHeldLocally = true): MeshContent {
   const { scoped, status, resourcePath } = resolution;
+  const rawBox = scoped?.resource.data['custom_aabb'];
+  const customAabb = useMemo(() => parseNonEmptyAabb(rawBox, 'custom_aabb'), [rawBox]);
   const kind = scoped ? meshKind(scoped.resource.type) : null;
   const isMaterialHeldLocally = scoped ? isHeldLocally && isLocalToScene(scoped.resource) : isHeldLocally;
   const processorPath = arrayMeshPath(resolution);
@@ -124,12 +125,13 @@ export function useMeshContent(resolution: ResourceResolution, isHeldLocally = t
   if (kind === 'primitive') {
     if (isLoadingReferences) return LOADING;
     if (undrawnType) return UNRESOLVED;
-    return primitiveSurfaced ? { kind: 'surfaced', mesh: primitiveSurfaced } : EMPTY;
+    return primitiveSurfaced ? { kind: 'surfaced', mesh: primitiveSurfaced, customAabb } : EMPTY;
   }
-  if (!processorPath) return sceneSurfaced ? { kind: 'surfaced', mesh: sceneSurfaced } : UNRESOLVED;
+  if (!processorPath)
+    return sceneSurfaced ? { kind: 'surfaced', mesh: sceneSurfaced, customAabb } : UNRESOLVED;
   if (fileArrayMesh.status === 'unavailable') return UNRESOLVED;
   if (!fileArrayMesh.value) return LOADING;
-  return fileSurfaced ? { kind: 'surfaced', mesh: fileSurfaced } : EMPTY;
+  return fileSurfaced ? { kind: 'surfaced', mesh: fileSurfaced, customAabb } : EMPTY;
 }
 
 /**

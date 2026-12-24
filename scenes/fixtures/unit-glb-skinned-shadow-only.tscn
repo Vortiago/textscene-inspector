@@ -1,0 +1,64 @@
+[gd_scene format=3]
+
+; The one variable: a GLB's Hip moves a caster that only draws in the shadow pass.
+; casterInputs.test.ts checks the shadow cache when only a joint moves.
+; No other golden: the GLB casts a second pose without entering the camera's colour pass.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skeleton.glb" id="1_glb"]
+
+[sub_resource type="Environment" id="Room"]
+background_mode = 1
+background_color = Color(0.08, 0.08, 0.08, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.18, 0.18, 0.18, 1)
+
+[sub_resource type="QuadMesh" id="Receiver"]
+size = Vector2(7, 6)
+
+[sub_resource type="Animation" id="Move"]
+resource_name = "slide"
+length = 2.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Model/Armature/Skeleton3D:Hip")
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 2, 0, 0, 2, 1, 0, 0, 0)
+
+[sub_resource type="AnimationLibrary" id="Clips"]
+_data = {
+&"slide": SubResource("Move")
+}
+
+[node name="Stage" type="Node3D"]
+
+[node name="Environment" type="WorldEnvironment" parent="."]
+environment = SubResource("Room")
+
+[node name="Wall" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+cast_shadow = 0
+mesh = SubResource("Receiver")
+
+[node name="Model" parent="." instance=ExtResource("1_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+
+[node name="Body" parent="Model/Armature/Skeleton3D"]
+cast_shadow = 3
+
+[node name="Sword" parent="Model/Armature/Skeleton3D/Hip"]
+visible = false
+
+[node name="Spot" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+light_energy = 16.0
+shadow_enabled = true
+spot_range = 12.0
+spot_angle = 45.0
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 8)
+projection = 1
+size = 6.0
+current = true
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("Clips")
+callback_mode_process = 2

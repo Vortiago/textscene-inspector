@@ -37,10 +37,38 @@ export function blankSceneText(source) {
  * @returns {string}
  */
 export function hideSceneNode(source, name) {
+  const header = nodeHeader(source, name);
+  const end = header.index + header[0].length;
+  return source.slice(0, end) + '\nvisible = false' + source.slice(end);
+}
+
+function nodeHeader(source, name) {
   const literalName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const header = new RegExp(`^\\[node name="${literalName}"[^\\n]*\\]$`, 'm');
   const match = header.exec(source);
   if (!match) throw new Error(`expected a [node name="${name}"] header, found none`);
-  const end = match.index + match[0].length;
-  return `${source.slice(0, end)}\nvisible = false${source.slice(end)}`;
+  return match;
+}
+
+/** Each save must alternate between the two cold renders already captured for unit-box-mesh. */
+export function boxCullEdits(source, name) {
+  const header = nodeHeader(source, name);
+  const start = header.index;
+  const end = start + header[0].length;
+  const next = source.indexOf('\n[', end);
+  const before = source.slice(0, start);
+  const after = source.slice(end);
+  const outside = source.slice(0, end) + '\ncustom_aabb = AABB(100, 0, 0, 1, 1, 1)';
+  const parent =
+    '[node name="Pivot" type="Node3D" parent="."]\n' +
+    'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 100, 0, 0)\n\n';
+  const child = before + parent + header[0].replace('parent="."', 'parent="Pivot"');
+  return [
+    { label: 'box-custom-bounds', visible: false, contents: outside + after },
+    { label: 'box-margin', visible: true, contents: outside + '\nextra_cull_margin = 110.0' + after },
+    { label: 'box-parent', visible: false, contents: child + after },
+    { label: 'box-top-level', visible: true, contents: child + '\ntop_level = true' + after },
+    { label: 'box-remove', visible: false, contents: before + (next < 0 ? '' : source.slice(next)) },
+    { label: 'box-restore', visible: true, contents: source },
+  ];
 }

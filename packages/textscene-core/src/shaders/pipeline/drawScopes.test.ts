@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { COLOUR_DEPTH_SCOPE } from './colourDepth';
 import { DEPTH_ONLY_SCOPE } from './depthPrepass';
-import { POSE_SCOPE } from './drawDepth';
 import { restoreDrawnRange, skipDraw } from './drawnRange';
 import { installDrawScopes } from './drawScopes';
 import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces';
@@ -51,12 +50,12 @@ describe('installDrawScopes', () => {
   });
 
   it('installs each scope, and only once when a renderer installs its scopes twice (edge case)', () => {
-    const scopes = [DEPTH_ONLY_SCOPE, COLOUR_DEPTH_SCOPE, CASTER_SCOPE, OUTSIDE_LIST_SCOPE, POSE_SCOPE];
+    const scopes = [DEPTH_ONLY_SCOPE, COLOUR_DEPTH_SCOPE, CASTER_SCOPE, OUTSIDE_LIST_SCOPE];
     const leaves = scopes.map((scope) => vi.spyOn(scope, 'leaveDraw'));
     const { renderer, render } = drawInPass();
     installDrawScopes(renderer);
     installDrawScopes(renderer);
     render();
-    expect(leaves.map((leave) => leave.mock.calls.length)).toEqual([1, 1, 1, 1, 1]);
+    for (const leave of leaves) expect(leave).toHaveBeenCalledOnce();
   });
 });

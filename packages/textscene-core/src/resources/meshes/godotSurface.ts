@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import type { Aabb } from '../../godot/math/aabb.js';
 import { bottomUpV } from '../../godot/math/uv.js';
 import {
   ARRAY_CUSTOM_COUNT,
@@ -28,6 +29,11 @@ export interface SurfaceBones {
   weights: Float32Array;
 }
 
+export interface SurfaceSkinBounds {
+  readonly surface: Aabb;
+  readonly bones: readonly Aabb[];
+}
+
 /** One surface as Godot's mesh arrays hold it: front faces clockwise, UV with V down. */
 export interface GodotSurface {
   /** `xyz` per vertex. */
@@ -46,6 +52,9 @@ export interface GodotSurface {
   uv2s?: Float32Array;
   /** The bones that skin each vertex, or undefined for a surface with no ARRAY_BONES. */
   bones?: SurfaceBones;
+  /** A saved surface keeps its box even when only a neighbouring surface uses the skeleton. */
+  bounds?: SurfaceSkinBounds;
+  hasBlendShapes?: boolean;
   /** What the vertex stage reads as BONE_INDICES and BONE_WEIGHTS, when it differs from `bones`. */
   vertexStageBones?: SurfaceBones;
   /** CUSTOM0 to CUSTOM3 as the vertex stage reads them, four lanes per vertex, each undefined when absent. */
@@ -70,12 +79,22 @@ const DRAWN_PRIMITIVE = 'godotPrimitive';
 
 /** Set on the geometry of skinned surfaces: the bones each surface addresses, in surface order. */
 const SURFACE_BONE_COUNTS = 'godotSurfaceBoneCounts';
+const SURFACE_SKIN_BOUNDS = 'godotSurfaceSkinBounds';
+const BLEND_SHAPES = 'godotBlendShapes';
 
-/**
- * How many bones each surface of `geometry` addresses: the highest bone index of any vertex of the
- * surface array, drawn or not, plus one (`rendering_server.cpp:925`). Undefined for a geometry
- * `godotSurfacesGeometry` built from surfaces with no bones.
- */
+/** @canonical Read the stored surface and bone boxes from a skinned geometry in draw order */
+export function surfaceSkinBounds(
+  geometry: THREE.BufferGeometry
+): readonly (SurfaceSkinBounds | undefined)[] | undefined {
+  return geometry.userData[SURFACE_SKIN_BOUNDS] as readonly (SurfaceSkinBounds | undefined)[] | undefined;
+}
+
+// mesh_storage.cpp:1051, mesh_storage.cpp:1473
+export function hasInstanceVertices(geometry: THREE.BufferGeometry): boolean {
+  return geometry.hasAttribute('skinIndex') || geometry.userData[BLEND_SHAPES] === true;
+}
+
+// rendering_server.cpp:925
 export function surfaceBoneCounts(geometry: THREE.BufferGeometry): readonly number[] | undefined {
   return geometry.userData[SURFACE_BONE_COUNTS] as readonly number[] | undefined;
 }
@@ -105,17 +124,20 @@ export interface SurfacePart<S extends GodotSurface> {
   surfaces: readonly S[];
 }
 
-/**
- * Godot draws every surface of a mesh, but a three object draws one primitive type. So triangle,
- * points and line surfaces each become a part, in that order, and a mesh of one kind has one.
- */
+/** A three draw has one primitive type and skins either all or none of its vertices. */
 export function godotSurfaceParts<S extends GodotSurface>(surfaces: readonly S[]): SurfacePart<S>[] {
-  const parts = [undefined, 'points', 'lines'].map((primitive) =>
-    surfaces.filter((surface) => surface.primitive === primitive)
-  );
-  return parts
-    .filter((part) => part.length > 0)
-    .map((part) => ({ geometry: godotSurfacesGeometry(part), surfaces: part }));
+  const parts: SurfacePart<S>[] = [];
+  function append(group: S[]) {
+    if (group.length) parts.push({ geometry: godotSurfacesGeometry(group), surfaces: group });
+  }
+  for (const primitive of [undefined, 'points', 'lines']) {
+    const group = surfaces.filter((surface) => surface.primitive === primitive);
+    if (group.length > 1 && group.some((s) => s.bones) && group.some((s) => !s.bones)) {
+      append(group.filter((s) => s.bones));
+      append(group.filter((s) => !s.bones));
+    } else append(group);
+  }
+  return parts;
 }
 
 /**
@@ -135,8 +157,7 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   // them: mixing the two across groups looks inconsistent.
   const useDecodedNormals = surfaces.length > 0 && surfaces.every((s) => s.normals);
   const useDecodedTangents = surfaces.length > 0 && surfaces.every((s) => s.tangents);
-  // Skinning is all or nothing: three skins a whole geometry, so a surface without bones would
-  // draw at the origin of bone 0.
+  // godotSurfaceParts separates rigid surfaces because three skins a whole geometry at once.
   const isSkinned = surfaces.length > 0 && surfaces.every((s) => s.bones);
 
   const positions = new Float32Array(totalVertices * 3);
@@ -156,7 +177,7 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     : undefined;
   const indices = indexArray(totalIndices, totalVertices);
   const customs = customArrays(surfaces, totalVertices);
-  // A surface with no bones beside one with them, which skins none, reads zeros (`mesh_storage.cpp:135-157`).
+  // mesh_storage.cpp:135-157
   const vertexStageBones =
     surfaces.some((s) => s.bones) && (!isSkinned || surfaces.some((s) => s.vertexStageBones))
       ? { indices: new Uint16Array(totalVertices * 4), weights: new Float32Array(totalVertices * 4) }
@@ -249,7 +270,10 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
       );
   });
   if (isListed) geometry.userData[DRAWN_PRIMITIVE] = primitive;
-  if (isSkinned) geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s.bones));
+  if (surfaces.some((s) => s.hasBlendShapes)) geometry.userData[BLEND_SHAPES] = true;
+  if (surfaces.some((s) => s.bones))
+    geometry.userData[SURFACE_BONE_COUNTS] = surfaces.map((s) => boneCountOf(s));
+  if (surfaces.some((s) => s.bounds)) geometry.userData[SURFACE_SKIN_BOUNDS] = surfaces.map((s) => s.bounds);
   // After the normals: three derives missing ones from every index, and the LODs' would count twice.
   if (surfaces.some((s) => s.lods?.length))
     appendSurfaceLods(
@@ -270,8 +294,10 @@ function customArrays(
   );
 }
 
-function boneCountOf(bones: SurfaceBones | undefined): number {
-  return bones?.indices.reduce((highest, bone) => Math.max(highest, bone + 1), 0) ?? 0;
+function boneCountOf({ bones, bounds }: GodotSurface): number {
+  if (!bones) return 0;
+  const stored = bounds?.bones.length ?? 0;
+  return bones.indices.reduce((highest, bone) => Math.max(highest, bone + 1), stored);
 }
 
 /** Where Godot's corners sit in a triangle the loader swapped, and in one the vertex stage then turned. */

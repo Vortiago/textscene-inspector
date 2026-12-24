@@ -52,6 +52,11 @@
       "types": "./dist/r3f/contexts/AnimationTransportContext.d.ts",
       "import": "./dist/r3f/contexts/AnimationTransportContext.js"
     },
+    "./viewRecording": {
+      "@textscene/source": "./src/r3f/frameProfile/viewRecording.ts",
+      "types": "./dist/r3f/frameProfile/viewRecording.d.ts",
+      "import": "./dist/r3f/frameProfile/viewRecording.js"
+    },
     "./resources/ResourceProvider": {
       "@textscene/source": "./src/resources/ResourceProvider.ts",
       "types": "./dist/resources/ResourceProvider.d.ts",

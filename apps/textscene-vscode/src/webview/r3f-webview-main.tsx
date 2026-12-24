@@ -8,6 +8,7 @@ import { createRoot } from 'react-dom/client';
 import { PENDING_CAPTURE, TscnPreviewShell, type PreviewCaptureState } from '@textscene/previewer';
 import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { openScene, type Scene } from '@textscene/renderer';
+import { readViewDevices, sampleSceneJobs } from '@textscene/core/viewRecording';
 import { isHostToWebviewMessage, type WebviewToHostMessage } from '../protocol';
 import { looseDeclaredPath } from '@textscene/core/resources/resPath';
 import { WebviewResourceProvider } from './WebviewResourceProvider';
@@ -105,9 +106,15 @@ function R3FWebviewApp({ vscode, firstScene, renderWorker }: WebviewAppProps) {
   useEffect(() => {
     // A webview console can profile its own scene without exposing the file provider.
     const target = window as Window & {
-      textscene?: { scene: Pick<Scene, 'jobs' | 'recordJobs' | 'revision'> };
+      textscene?: {
+        scene: Pick<Scene, 'jobs' | 'recordJobs' | 'revision'>;
+        devices: typeof readViewDevices;
+        sampleJobs: (events?: boolean) => ReturnType<typeof sampleSceneJobs>;
+      };
     };
     target.textscene = {
+      devices: readViewDevices,
+      sampleJobs: (events) => sampleSceneJobs(scene, events),
       scene: { jobs: scene.jobs, recordJobs: scene.recordJobs, revision: scene.revision },
     };
     return () => {

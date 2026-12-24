@@ -1,40 +1,94 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { enableJobRecording, observeWebInputs, readJobSample } from './jobRecording.mjs';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  cpuOnlyRenderer,
+  manualClock,
+} from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.testkit.ts';
+import { startFrameCount } from '../../packages/textscene-core/src/r3f/frameProfile/frameProfile.ts';
+import {
+  jobScene,
+  noiseSheet,
+} from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.testkit.ts';
+import { JobRecorder } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.ts';
+import {
+  readViewDevices,
+  sampleSceneJobs,
+} from '../../packages/textscene-core/src/r3f/frameProfile/viewRecording.ts';
+import { jobRecordingPair } from '../../packages/textscene-core/src/r3f/renderThread/jobRecordingRelay.testkit.ts';
+import { channelPair } from '../../packages/textscene-core/src/r3f/renderThread/portChannel.testkit.ts';
+import {
+  recordWorkerFrames,
+  serveFrameRecording,
+} from '../../packages/textscene-core/src/r3f/renderThread/frameRecorderRelay.ts';
+import { setJobRecorder } from '../../packages/textscene-core/src/scene/jobStore.ts';
+import { enableJobRecording, observeWebInputs, readJobGpu, readJobSample } from './jobRecording.mjs';
 
 afterEach(() => vi.unstubAllGlobals());
 
+function showScene(scene) {
+  vi.stubGlobal('textscene', {
+    scene,
+    devices: readViewDevices,
+    sampleJobs: (events) => sampleSceneJobs(scene, events),
+  });
+}
+
+async function startRecording() {
+  const { scene, drawn } = jobRecordingPair();
+  await scene.recordJobs();
+  showScene(scene);
+  return drawn;
+}
+
 describe('job recording in a preview', () => {
-  it('accepts an active recorder with no jobs and keeps samples serializable', () => {
-    const empty = { version: 1, jobs: [], summary: { jobs: 0 }, revision: 5 };
-    vi.stubGlobal('textscene', {
-      scene: { revision: () => 5, jobs: (events) => (events ? { ...empty, uploads: [] } : empty) },
-    });
-    vi.stubGlobal('OffscreenCanvas', undefined);
-    expect(readJobSample('jobs')).toMatchObject({ revision: 5, trace: empty, gpu: null });
-    expect(readJobSample('events').trace.uploads).toEqual([]);
-    expect(() => readJobSample('off')).toThrow(/recorder/);
+  it('reads an empty recording and the page GPU when no view has registered', async () => {
+    await startRecording();
+    const gl = { getExtension: () => null, RENDERER: 1, getParameter: () => 'software' };
+    vi.stubGlobal('document', { querySelector: () => ({ getContext: () => gl }) });
+    const { trace, revision, timeOrigin } = await readJobSample('jobs');
+    expect(timeOrigin).toBe(performance.timeOrigin);
+    expect(trace).toMatchObject({ version: 1, jobs: [], summary: { jobs: 0 }, revision });
+    expect(await readViewDevices()).toEqual([]);
+    expect(await readJobGpu()).toBe('software');
+    expect((await readJobSample('events')).trace.uploads).toEqual([]);
+    await expect(readJobSample('off')).rejects.toThrow(/recorder/);
   });
 
-  it('names the GPU and the clock of a page whose canvas a render worker holds', () => {
-    const loseContext = vi.fn();
-    const gl = {
-      RENDERER: 1,
-      getParameter: (name) => ({ 1: 'WebKit WebGL', 37446: 'Adapter' })[name],
-      getExtension: (name) =>
-        name === 'WEBGL_lose_context' ? { loseContext } : { UNMASKED_RENDERER_WEBGL: 37446 },
-    };
-    vi.stubGlobal(
-      'OffscreenCanvas',
-      class {
-        getContext = () => gl;
-      }
-    );
-    vi.stubGlobal('textscene', { scene: { revision: () => 1, jobs: () => null } });
-    expect(readJobSample('off')).toMatchObject({ gpu: 'Adapter', timeOrigin: performance.timeOrigin });
-    expect(loseContext).toHaveBeenCalledOnce();
+  it('keeps an unnamed drawing device and reports a lost worker instead of reading a page canvas', async () => {
+    await startRecording();
+    const profile = startFrameCount(cpuOnlyRenderer(), () => {});
+    onTestFinished(() => profile.stop());
+    const { page, worker } = channelPair();
+    serveFrameRecording(worker);
+    onTestFinished(recordWorkerFrames(page));
+    expect(await readJobGpu()).toBeNull();
+    page.close();
+    await expect(readJobGpu()).rejects.toThrow(/closed/);
   });
 
-  it('refuses an absent, stale or partial trace and missing detail', () => {
+  it('includes work that reached the drawing scene while the page awaited a sample', async () => {
+    const drawn = await startRecording();
+    await readJobSample('jobs');
+    const pending = readJobSample('events');
+    const { drop } = noiseSheet(drawn.view());
+    onTestFinished(drop);
+    const { trace, atMs } = await pending;
+    expect(trace.jobs).toHaveLength(1);
+    expect(trace.jobs[0].endedMs).toBeLessThanOrEqual(atMs);
+    expect(atMs).toBe(trace.endMs);
+  });
+
+  it('rejects a snapshot from before the request or on a different clock', async () => {
+    const { scene } = jobScene();
+    showScene(scene);
+    const { timeOrigin } = performance;
+    setJobRecorder(scene, new JobRecorder(scene.revision, { ...manualClock(), timeOrigin }));
+    await expect(readJobSample('jobs')).rejects.toThrow(/stale/);
+    const now = performance.now.bind(performance);
+    setJobRecorder(scene, new JobRecorder(scene.revision, { now, timeOrigin: timeOrigin + 1 }));
+    await expect(readJobSample('jobs')).rejects.toThrow(/clock/);
+  });
+
+  it('refuses an absent, stale or partial trace and missing detail', async () => {
     const empty = { version: 1, revision: 2, jobs: [], summary: { jobs: 0 } };
     for (const sample of [
       null,
@@ -43,10 +97,10 @@ describe('job recording in a preview', () => {
       { ...empty, summary: { jobs: 1 } },
     ]) {
       vi.stubGlobal('textscene', { scene: { revision: () => 2, jobs: () => sample } });
-      expect(() => readJobSample('jobs')).toThrow(/recorder/);
+      await expect(readJobSample('jobs')).rejects.toThrow(/recorder/);
     }
     vi.stubGlobal('textscene', { scene: { revision: () => 2, jobs: () => empty } });
-    expect(() => readJobSample('events')).toThrow(/recorder/);
+    await expect(readJobSample('events')).rejects.toThrow(/recorder/);
   });
 
   it('sets the requested worker width only for an explicit override', () => {
@@ -58,14 +112,14 @@ describe('job recording in a preview', () => {
     expect(setItem).toHaveBeenLastCalledWith('tsi.jobWidth', '2');
   });
 
-  it('tolerates embedded host frames without storage and still requires a live preview', () => {
+  it('tolerates embedded host frames without storage and still requires a live preview', async () => {
     vi.stubGlobal('sessionStorage', {
       setItem: () => {
         throw new Error('storage disabled');
       },
     });
     expect(() => enableJobRecording()).not.toThrow();
-    expect(() => readJobSample('jobs')).toThrow(/recorder/);
+    await expect(readJobSample('jobs')).rejects.toThrow(/recorder/);
   });
 
   it('fingerprints the bytes and path of each loaded input independent of order, refusing missing inputs', async () => {

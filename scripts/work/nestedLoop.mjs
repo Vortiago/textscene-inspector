@@ -1,4 +1,4 @@
-import { isFunction, variableOf } from '../eslintAst.mjs';
+import { isFunction, unwrapped, variableOf } from '../eslintAst.mjs';
 import {
   LIST_SCANS,
   callsPerElement,
@@ -6,7 +6,6 @@ import {
   lengthKeyOf,
   methodNameOf,
   readsOuterList,
-  unwrapped,
   walkedListOf,
 } from './repeats.mjs';
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cameraGesture } from './cameraGestures.mjs';
 import { compareReports } from './compare.mjs';
 
 function allocation(frames, entries, options = {}) {
@@ -38,6 +39,19 @@ const after = allocation(
 );
 
 describe('compareReports on frame allocation samples', () => {
+  it('keeps alternating freelook flights apart from recordings with both keys held', () => {
+    const name = 'freelook-3d';
+    const current = { name, ...cameraGesture(name) };
+    const { heldKeys, ...motion } = current;
+    const alternating = { ...motion, keys: heldKeys };
+    expect(() =>
+      compareReports([
+        { ...before, gesture: alternating },
+        { ...after, gesture: current },
+      ])
+    ).toThrow(/workload/);
+  });
+
   it('keeps idle views, camera gestures and different step sizes apart', () => {
     const gesture = { name: 'orbit-3d', step: 1, button: 1 };
     const moving = { ...before, gesture };

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { JobRecorder, type JobReport } from '../r3f/frameProfile/jobRecorder.js';
-import { jobReportOf, runImportStep, setJobRecorder, showWorkerJobs } from './jobStore.js';
+import { jobScene } from '../r3f/frameProfile/jobRecorder.testkit.js';
+import {
+  jobReportOf,
+  registerJobReader,
+  runImportStep,
+  sampleSceneJobs,
+  setJobRecorder,
+} from './jobStore.js';
 import type { Scene } from './openScene.js';
 
 const newScene = () => ({}) as Scene;
@@ -23,12 +30,78 @@ describe('jobReportOf', () => {
   });
 });
 
-describe('showWorkerJobs', () => {
+describe('requesting a job report', () => {
+  it('preserves the new reader when the previous view unmounts', async () => {
+    const { scene } = jobScene();
+    const previous = jobScene().scene;
+    const next = jobScene().scene;
+    await next.recordJobs();
+    const stop = registerJobReader(scene, (events) => sampleSceneJobs(previous, events));
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(next, events));
+    stop.remove();
+    expect((await sampleSceneJobs(scene, true)).trace).toMatchObject({ jobs: [], uploads: [] });
+    detach.remove();
+    expect((await sampleSceneJobs(scene)).trace).toBeNull();
+  });
+
+  it('rejects a sample if the recording stops before it arrives', async () => {
+    const { scene } = jobScene();
+    const drawn = jobScene().scene;
+    await scene.recordJobs();
+    await drawn.recordJobs();
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
+    const snapshot = sampleSceneJobs(scene);
+    void scene.recordJobs(false);
+    await expect(snapshot).rejects.toThrow(/scene changed/);
+    detach.remove();
+  });
+
+  it('keeps a worker revision distinct from the page and switches back when the view leaves', async () => {
+    const { scene } = jobScene();
+    const drawn = jobScene().scene;
+    await scene.recordJobs();
+    await drawn.recordJobs();
+    drawn.setSource('[gd_scene format=3]\n[node name="Root" type="Node3D"]');
+    expect(drawn.revision()).not.toBe(scene.revision());
+    const detach = registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
+    const worker = await sampleSceneJobs(scene);
+    expect(worker.revision).toBe(drawn.revision());
+    expect(worker.trace?.revision).toBe(drawn.revision());
+    detach.remove();
+    const page = await sampleSceneJobs(scene);
+    expect(page.revision).toBe(scene.revision());
+    expect(page.trace?.revision).toBe(scene.revision());
+  });
+});
+
+describe('published worker jobs', () => {
+  function attach(scene: Scene) {
+    const drawn = jobScene().scene;
+    return registerJobReader(scene, (events) => sampleSceneJobs(drawn, events));
+  }
+
+  it('keeps each live view’s last frame with its own reader', async () => {
+    const { scene } = jobScene();
+    await scene.recordJobs();
+    const first = attach(scene);
+    const second = attach(scene);
+    const older = workerReport();
+    const newer = workerReport();
+    second.publish(newer);
+    first.publish(older);
+    expect(jobReportOf(scene, true)).toBe(newer);
+    second.remove();
+    expect(jobReportOf(scene, true)).toBe(older);
+    await scene.recordJobs(false);
+    await scene.recordJobs();
+    expect(jobReportOf(scene, true)?.uploads).toEqual([]);
+  });
+
   it('gives the shown report, with its upload events when asked', () => {
     const scene = newScene();
     const report = workerReport();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, report);
+    attach(scene).publish(report);
 
     expect(jobReportOf(scene, true)).toBe(report);
     setJobRecorder(scene);
@@ -37,7 +110,7 @@ describe('showWorkerJobs', () => {
   it('leaves out the upload events unless asked', () => {
     const scene = newScene();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, workerReport());
+    attach(scene).publish(workerReport());
 
     expect(jobReportOf(scene)).not.toHaveProperty('uploads');
     setJobRecorder(scene);
@@ -46,8 +119,9 @@ describe('showWorkerJobs', () => {
   it('shows the recorder again for null', () => {
     const scene = newScene();
     setJobRecorder(scene, new JobRecorder(() => 7));
-    showWorkerJobs(scene, workerReport());
-    showWorkerJobs(scene, null);
+    const view = attach(scene);
+    view.publish(workerReport());
+    view.publish(null);
 
     expect(jobReportOf(scene, true)?.uploads).toEqual([]);
     setJobRecorder(scene);

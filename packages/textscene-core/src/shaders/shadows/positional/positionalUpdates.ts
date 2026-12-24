@@ -65,8 +65,7 @@ class LightState {
       this.near !== near ||
       this.passes !== passes ||
       !this.pose.equals(light.matrixWorld) ||
-      this.casters !== changes.previous ||
-      changes.touches(fit.volume, cullMask)
+      changes.touches(fit.volume, cullMask, this.casters)
     ) {
       this.updates.invalidate();
       this.scene = scene.id;
@@ -127,6 +126,7 @@ export class PositionalUpdates {
   private readonly stateOf = perObject((_shadow: THREE.LightShadow) => new LightState());
   private readonly slotOf = perObject((_slot: PositionalShadowSlot) => new Slot());
   private readonly pending: Slot[] = [];
+  private readonly volume = new THREE.Box3();
   private readonly selected: THREE.Light[] = [];
   private readonly view = new ShadowView();
   private readonly position = new THREE.Vector3();
@@ -153,9 +153,14 @@ export class PositionalUpdates {
     this.owners = 0;
     this.reused = 0;
     this.tight = 0;
+    this.volume.makeEmpty();
     for (let index = 0; index < lights.length; index++) {
-      const shadow = (lights[index]! as { shadow?: unknown }).shadow;
+      const light = lights[index]!;
+      const shadow = (light as { shadow?: unknown }).shadow;
       if (shadow instanceof DirectionalSplitShadow) this.remaining -= shadow.splitCount;
+      else if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+        this.volume.union(shadowFitOf(light).volume);
+      }
     }
     let changes: CasterChanges | null = null;
     for (let index = 0; index < lights.length; index++) {
@@ -163,7 +168,7 @@ export class PositionalUpdates {
       if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         if (!changes) {
           changes = this.changesOf(scene);
-          changes.update(scene);
+          changes.update(scene, this.volume, frame);
         }
         if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
       }

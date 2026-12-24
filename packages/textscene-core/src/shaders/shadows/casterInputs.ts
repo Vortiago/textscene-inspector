@@ -4,7 +4,7 @@ import { truncate } from '@textscene/utils/truncate';
 import { followSource } from '../uniforms/textureCopies.js';
 import { instanceUniformsOf } from '../uniforms/instanceSlots.js';
 import { castsShadowOf } from '../pipeline/castsShadow.js';
-import type { Drawable } from '../pipeline/drawable.js';
+import { drawSkeleton, type Drawable } from '../pipeline/drawable.js';
 import { shadowInputsOf } from '../pipeline/shadowCasters.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
 
@@ -124,9 +124,9 @@ class CasterInputs {
       }
       for (let index = 0; index < weights.length; index++) this.take(weights[index]);
     }
-    const skin = object as THREE.SkinnedMesh;
-    if (skin.isSkinnedMesh && skin.skeleton) {
-      const { bones } = skin.skeleton;
+    const skeleton = drawSkeleton(object);
+    if (skeleton) {
+      const { bones } = skeleton;
       for (let index = 0; index < bones.length; index++) {
         const elements = bones[index]!.matrixWorld.elements;
         for (let lane = 0; lane < elements.length; lane++) this.take(elements[lane]);

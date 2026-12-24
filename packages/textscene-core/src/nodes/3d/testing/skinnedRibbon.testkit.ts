@@ -58,7 +58,10 @@ export function ribbonSkinText(address: 'name' | 'index', count = RIBBON_BONE_Y.
   return `bind_count = ${count}\n${binds.join('')}`;
 }
 
-const ribbonSubResources = (skinLines: string) => `[sub_resource type="StandardMaterial3D" id="Red"]
+const ribbonSubResources = (
+  skinLines: string,
+  ribbonLines: string
+) => `[sub_resource type="StandardMaterial3D" id="Red"]
 albedo_color = Color(1, 0, 0, 1)
 [sub_resource type="StandardMaterial3D" id="Overlay"]
 albedo_color = Color(0, 0, 1, 1)
@@ -66,6 +69,7 @@ albedo_color = Color(0, 0, 1, 1)
 shape = 0
 size = 0.4
 material = SubResource("Red")
+${ribbonLines}
 [sub_resource type="BoxMesh" id="Box"]
 material = SubResource("Red")
 [sub_resource type="Skin" id="Skin_1"]
@@ -79,13 +83,14 @@ ${skinLines}`;
 export function ribbonScene({
   mesh = 'Ribbon',
   meshLines = 'skeleton = NodePath("../Skeleton3D")',
+  ribbonLines = '',
   bones = ribbonBonesText(),
   skinLines = '',
   extra = '',
   extraNodes = '',
 } = {}): string {
   return `[gd_scene format=3]
-${ribbonSubResources(skinLines)}${extra}
+${ribbonSubResources(skinLines, ribbonLines)}${extra}
 [node name="Root" type="Node3D"]
 [node name="Skeleton3D" type="Skeleton3D" parent="."]
 ${bones}

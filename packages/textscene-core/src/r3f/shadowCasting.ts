@@ -16,7 +16,7 @@ import {
 import type { EnumValue } from '../godot/classdb/enumNames.js';
 import { castCullOf } from '../shaders/pipeline/shadowCasters.js';
 
-/** What every GeometryInstance3D consumer mounts: `castShadow` and the four draw hooks. */
+/** three tests the frustum once per object and calls the draw hooks per group. */
 export interface ShadowCastingEffects extends SurfaceDrawHooks {
   /** `Object3D.castShadow`. */
   castShadow: boolean;
@@ -95,16 +95,12 @@ export function rangedShadowCastingEffects(
   return castEffects(castSettingOf(value), instance);
 }
 
-/**
- * What every object that draws part of a mesh sets: `cast_shadow` and the per-surface draw hooks.
- * three fires them per draw group, the shadow pair after `getDepthMaterial` has set the side
- * (r187 `WebGLShadowMap.js:490,548,562`): the only per-surface reach into a draw of an object whose
- * materials and depth material three shares.
- */
+/** three sets the depth material's side before each group's hook (r187 `WebGLShadowMap.js:490,548,562`). */
 export function drawHookProps(shadow: ShadowCastingEffects) {
   return {
     castShadow: shadow.castShadow,
     receiveShadow: true,
+    intersectsFrustum: shadow.intersectsFrustum,
     onBeforeRender: shadow.onBeforeRender,
     onAfterRender: shadow.onAfterRender,
     onBeforeShadow: shadow.onBeforeShadow,
@@ -115,6 +111,7 @@ export function drawHookProps(shadow: ShadowCastingEffects) {
 /** The JSX props, applied to an object built outside JSX, such as a GLB's meshes. */
 export function applyShadowCasting(object: THREE.Object3D, effects: ShadowCastingEffects): void {
   object.castShadow = effects.castShadow;
+  object.intersectsFrustum = effects.intersectsFrustum;
   object.onBeforeRender = effects.onBeforeRender;
   object.onAfterRender = effects.onAfterRender;
   object.onBeforeShadow = effects.onBeforeShadow;

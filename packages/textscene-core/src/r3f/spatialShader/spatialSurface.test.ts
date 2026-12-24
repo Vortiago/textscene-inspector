@@ -13,8 +13,14 @@ import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/default
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
-import { setRepeatInstance, type RepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
-import { measurePosedInstances } from '../../shaders/pipeline/drawDepth';
+import { ShadowCastingSetting } from '../../godot/rendering/rendering.js';
+import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting.js';
+import { SkinnedBounds } from '../sceneCull/skinnedBounds.js';
+import { CulledInstance } from '../visibilityRange/culledInstance.js';
+import { partsPlacement } from '../visibilityRange/placements.js';
+import { setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { drawSortDepth } from '../../shaders/pipeline/drawDepth';
+import { RepeatView } from '../../shaders/pipeline/repeats/surfaceRepeat';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
@@ -194,21 +200,18 @@ describe('surfaceAtlasInputs', () => {
     expect(surfaceAtlasInputs.bounds(drawnByInstance(instanceBox))).toEqual(instanceBox);
   });
 
-  /** A unit box whose one bone moves it 7 along x, drawn by an instance with `instance`'s bounds. */
-  function posedMesh(instance: Partial<RepeatInstance> = {}): THREE.SkinnedMesh {
-    const geometry = new THREE.BoxGeometry();
+  /** A triangle whose one bone shifts its unit box by 7 along x. */
+  function posedMesh(): THREE.SkinnedMesh {
+    const geometry = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-0.5, -0.5, -0.5),
+      new THREE.Vector3(0.5, -0.5, 0.5),
+      new THREE.Vector3(0.5, 0.5, -0.5),
+    ]);
     const vertices = geometry.getAttribute('position').count;
     geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(vertices * 4), 4));
     const weights = Float32Array.from({ length: vertices * 4 }, (_, lane) => Number(lane % 4 === 0));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
     const mesh = new THREE.SkinnedMesh(geometry);
-    mesh.onBeforeRender = () => {};
-    setRepeatInstance(mesh.onBeforeRender, {
-      isDrawn: () => true,
-      lodIndex: () => 0,
-      worldBox: (target) => void target.set(new THREE.Vector3(), new THREE.Vector3()),
-      ...instance,
-    });
     const bone = new THREE.Bone();
     bone.matrixWorld.makeTranslation(7, 0, 0);
     mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
@@ -216,30 +219,95 @@ describe('surfaceAtlasInputs', () => {
     return mesh;
   }
 
-  it('bounds a skinned draw by its pose, which its instance does not follow', () => {
+  it('bounds a standalone skinned draw by its pose', () => {
     const box = surfaceAtlasInputs.bounds(posedMesh())!;
 
     expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
   });
 
-  it('bounds a skinned draw by the pose of every skinned surface of its instance', () => {
-    const drawnSurfaces: THREE.Object3D[] = [];
-    const [drawn, sibling] = [posedMesh({ drawnSurfaces: () => drawnSurfaces }), posedMesh()];
-    sibling.onBeforeRender = drawn.onBeforeRender;
-    sibling.skeleton.bones[0]!.matrixWorld.makeTranslation(-7, 0, 0);
-    sibling.skeleton.update();
-    drawnSurfaces.push(drawn, sibling);
-    measurePosedInstances({ opaque: [{ object: drawn }], transparent: [], transmissive: [] });
-    const box = surfaceAtlasInputs.bounds(drawn)!;
+  function placedSkin() {
+    const mesh = posedMesh();
+    const instance = new CulledInstance();
+    const node = new THREE.Group();
+    const placement: { current: THREE.Group | null } = { current: node };
+    const skin = new SkinnedBounds(mesh.geometry, mesh.skeleton, 1);
+    instance.placement = partsPlacement(placement, [mesh.geometry], skin);
+    applyShadowCasting(mesh, rangedShadowCastingEffects(ShadowCastingSetting.ON, instance));
+    return { mesh, instance, node, placement };
+  }
 
-    expect([box.min.x, box.max.x]).toEqual([-7.5, 7.5]);
+  it('bounds the draw by its pose before its node mounts', () => {
+    const { mesh, placement, instance } = placedSkin();
+    placement.current = null;
+    instance.extraCullMargin = 1;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+
+    expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
   });
 
-  it('lets the instance change the box of the pose, as custom_aabb does', () => {
+  it('takes custom_aabb instead of the pose and follows the latest bone after clearing it', () => {
+    const { mesh, instance } = placedSkin();
+    instance.customAabb = { position: { x: -9, y: -9, z: -9 }, size: { x: 18, y: 18, z: 18 } };
     const custom = new THREE.Box3(new THREE.Vector3(-9, -9, -9), new THREE.Vector3(9, 9, 9));
-    const mesh = posedMesh({ boundPose: (target) => void target.copy(custom) });
-
     expect(surfaceAtlasInputs.bounds(mesh)).toEqual(custom);
+
+    mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(-2, 0, 0);
+    mesh.skeleton.update();
+    instance.customAabb = null;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+    expect([box.min.x, box.max.x]).toEqual([-2.5, -1.5]);
+  });
+
+  it('sorts a skin by the same custom box as lamp pairing and follows edits to its pose and sorting', () => {
+    const { mesh, instance, node } = placedSkin();
+    const view = new RepeatView();
+    const depth = () => drawSortDepth(mesh, mesh.geometry, view);
+    node.matrixWorld.makeTranslation(2, 0, 0);
+    instance.customAabb = { position: { x: 1, y: -1, z: -1 }, size: { x: 2, y: 2, z: 2 } };
+    expect(depth()).toBeCloseTo(4);
+    expect(surfaceAtlasInputs.bounds(mesh)!.getCenter(new THREE.Vector3()).x).toBeCloseTo(4);
+    instance.customAabb = null;
+    expect(depth()).toBeCloseTo(9);
+    mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(3, 0, 0);
+    mesh.skeleton.update();
+    expect(depth()).toBeCloseTo(5);
+    instance.sorting = { usesAabbCenter: false, offset: 0.5 };
+    expect(depth()).toBeCloseTo(1.5);
+  });
+
+  it('grows the posed box by the margin in node space before it pairs with lamps', () => {
+    const { mesh, instance, node } = placedSkin();
+    node.matrixWorld.makeScale(3, 2, 1).setPosition(9, 0, 0);
+    instance.extraCullMargin = 1;
+    const box = surfaceAtlasInputs.bounds(mesh)!;
+    expect(box.min.toArray()).toEqual([25.5, -3, -1.5]);
+    expect(box.max.toArray()).toEqual([34.5, 3, 1.5]);
+  });
+
+  it('pairs both parts by their shared box when only one follows the bone', () => {
+    const { mesh, instance, node } = placedSkin();
+    const rigid = new THREE.Mesh(new THREE.BoxGeometry());
+    const parts = [mesh, rigid].map(({ geometry }, i) => ({
+      geometry,
+      surfaceIndices: [i],
+      materials: [undefined],
+    }));
+    instance.placement = partsPlacement(
+      { current: node },
+      [mesh.geometry, rigid.geometry],
+      new SkinnedBounds(parts, mesh.skeleton, 1)
+    );
+    applyShadowCasting(rigid, rangedShadowCastingEffects(ShadowCastingSetting.ON, instance));
+    for (const draw of [mesh, rigid]) {
+      const box = surfaceAtlasInputs.bounds(draw)!;
+      expect([box.min.x, box.max.x]).toEqual([-0.5, 7.5]);
+    }
+    mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(-3, 0, 0);
+    mesh.skeleton.update();
+    for (const draw of [mesh, rigid]) {
+      const box = surfaceAtlasInputs.bounds(draw)!;
+      expect([box.min.x, box.max.x]).toEqual([-3.5, 0.5]);
+    }
   });
 
   it('bounds the emulated points of a skinned host by the pose of the host', () => {

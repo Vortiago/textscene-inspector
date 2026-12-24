@@ -27,7 +27,7 @@ function relayed() {
   const { page, worker } = channelPair<JobRecordingProtocol>();
   return {
     page: servePageJobRecording(page),
-    worker: serveWorkerJobRecording(worker, (task) => void task()),
+    worker: serveWorkerJobRecording(worker, async (task) => task?.()),
   };
 }
 

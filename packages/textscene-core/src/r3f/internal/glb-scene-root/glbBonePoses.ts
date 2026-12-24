@@ -344,18 +344,23 @@ function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
 
 type Restore = () => void;
 
+// Match R3F's insertBefore so scene trackers see a restored subtree at its original slot.
+function insertAt(parent: THREE.Object3D, index: number, child: THREE.Object3D): void {
+  child.removeFromParent();
+  parent.children.splice(index, 0, child);
+  child.parent = parent;
+  child.matrixWorldNeedsUpdate = true;
+  child.dispatchEvent({ type: 'added' });
+  parent.dispatchEvent({ type: 'childadded', child });
+}
+
 export function move(object: THREE.Object3D, parent: THREE.Object3D, undo: Restore[]): void {
   const origin = object.parent!;
   if (origin === parent) return;
   const slot = origin.children.indexOf(object);
   parent.add(object);
   object.matrixWorldNeedsUpdate = true;
-  undo.push(() => {
-    object.removeFromParent();
-    origin.children.splice(slot, 0, object);
-    object.parent = origin;
-    object.matrixWorldNeedsUpdate = true;
-  });
+  undo.push(() => insertAt(origin, slot, object));
 }
 
 /** Godot makes a bone of some glTF nodes that THREE loads as just their mesh, camera or light. */
@@ -365,9 +370,7 @@ function jointTarget(object: THREE.Object3D): THREE.Object3D {
   const joint = new THREE.Bone();
   applyNodeTransform(joint, rest);
   const parent = object.parent!;
-  const index = parent.children.indexOf(object);
-  parent.children.splice(index, 0, joint);
-  joint.parent = parent;
+  insertAt(parent, parent.children.indexOf(object), joint);
   for (const child of object.children.slice()) {
     if (godotJoint(child) || frameGroupPath(child)) joint.add(child);
   }
