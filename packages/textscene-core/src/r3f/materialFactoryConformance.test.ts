@@ -267,14 +267,11 @@ export interface MeshArgumentMount {
   readonly mesh: string;
 }
 
-/** Mesh-like objects constructed with a material or a list that can contain materials. */
+/** Mesh-likes constructed with a material argument. One entry per call. */
 export function meshArgumentMounts(source: string): MeshArgumentMount[] {
   return callSites(source, MESH_LIKE_CONSTRUCTOR).flatMap(({ line, callee, args }) => {
     const mesh = MESH_LIKE_CONSTRUCTOR.exec(callee)![1]!;
-    const slot = MESH_LIKE_ARITY[mesh]!;
-    // An empty literal leaves a CPU picker without a material and avoids allocating three's default.
-    if (slot === 1 && args[slot] === '[]') return [];
-    return args.length > slot ? [{ line, mesh }] : [];
+    return args.length > MESH_LIKE_ARITY[mesh]! ? [{ line, mesh }] : [];
   });
 }
 
@@ -321,6 +318,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/textscene-core/src/r3f/meshes/sharedInstances.ts':
     'the raycast scratch meshes: built once around an empty material, never added to a scene',
+  'packages/textscene-core/src/r3f/meshes/skinnedRaycast.ts':
+    'picks posed vertices on the CPU with empty material lists, never adding the scratch objects to a scene',
   'packages/textscene-core/src/shaders/effects/subsurfaceScattering/specularMergeDraw.ts':
     'the triangle of the specular merge pass, drawn offscreen into the world buffer and never added to a scene',
   'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
@@ -665,9 +664,10 @@ describe('Material factory conformance', () => {
     expect(mounts('  return new SkinnedMesh(geometry, built);')).toEqual(['1:SkinnedMesh']);
     expect(mounts('  scene.add(new THREE.Points(geometry, dots));')).toEqual(['1:Points']);
     expect(mounts('  const l = new THREE.LineSegments(geometry, lineMaterial);')).toEqual(['1:LineSegments']);
-    expect(mounts('  new THREE.SkinnedMesh(undefined, []);')).toEqual([]);
-    expect(mounts('  new THREE.Points(geometry, []);')).toEqual([]);
-    expect(mounts('  new THREE.LineSegments(geometry, []);')).toEqual([]);
+    // A mounted mesh can fill an initially empty array later. Only named scratch files get an exemption.
+    expect(mounts('  new THREE.SkinnedMesh(undefined, []);')).toEqual(['1:SkinnedMesh']);
+    expect(mounts('  const p = new THREE.Points(g, []); p.material.push(built);')).toEqual(['1:Points']);
+    expect(mounts('  new THREE.LineSegments(geometry, []);')).toEqual(['1:LineSegments']);
     expect(mounts('  new THREE.SkinnedMesh(geometry, [skin]);')).toEqual(['1:SkinnedMesh']);
     expect(mounts('  new THREE.Points(geometry, [dots, extra]);')).toEqual(['1:Points']);
     expect(mounts('  new THREE.LineSegments(geometry, [...materials]);')).toEqual(['1:LineSegments']);
