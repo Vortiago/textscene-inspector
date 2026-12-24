@@ -29,17 +29,26 @@ export function isBackward(speed: number): boolean {
   return speed < 0 || Object.is(speed, -0);
 }
 
-/** `Animation::is_less_or_equal_approx` (animation.h:562). */
+/**
+ * `Animation::is_less_or_equal_approx` (animation.h:562).
+ * @perFrame
+ */
 export function isAtOrBefore(a: number, b: number): boolean {
   return a < b || isEqualApprox(a, b);
 }
 
-/** `Animation::is_greater_or_equal_approx`. */
+/**
+ * `Animation::is_greater_or_equal_approx`.
+ * @perFrame
+ */
 export function isAtOrAfter(a: number, b: number): boolean {
   return a > b || isEqualApprox(a, b);
 }
 
-/** `Animation::is_greater_approx`. */
+/**
+ * `Animation::is_greater_approx`.
+ * @perFrame
+ */
 export function isAfter(a: number, b: number): boolean {
   return a > b && !isEqualApprox(a, b);
 }
