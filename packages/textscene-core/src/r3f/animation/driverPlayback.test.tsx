@@ -188,8 +188,70 @@ describe('a clip that plays, against Godot 4.6.3', () => {
   });
 });
 
+describe('calls that share a frame', () => {
+  it.each([
+    ['AnimationPlayer', 2],
+    ['GLB', 2],
+    ['AnimationTree', 3],
+  ] as const)('keeps the pass on a seek, a pause and a play: %s', async (driver, x) => {
+    const { frames } = await mountDriver(driver, { loopMode: PINGPONG });
+    await play();
+    await frames(7, 0.2);
+    await seek(0.3);
+    await pause();
+    await play();
+    expect(await frames(1)).toEqual(near([x]));
+  });
+
+  it.each([
+    ['AnimationPlayer', 6],
+    ['GLB', 6],
+    ['AnimationTree', 5],
+  ] as const)('takes the seek after a stop, and plays: %s', async (driver, x) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await stop();
+    await seek(0.5);
+    await play();
+    expect(await frames(1)).toEqual(near([x]));
+  });
+
+  it.each(EVERY_DRIVER)('holds the start on a stop and a pause: %s', async (driver) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await stop();
+    await pause();
+    expect(await frames(1)).toEqual(near([0]));
+  });
+
+  it.each([
+    ['AnimationPlayer', 'edit'],
+    ['GLB', 'reloadGlb'],
+  ] as const)('forgets the clip time on a stop and new content: %s', async (driver, change) => {
+    const mounted = await mountDriver(driver);
+    await play();
+    await mounted.frames(3);
+    await stop();
+    await mounted[change]('[node name="Other" type="Node3D" parent="."]');
+    await play();
+    expect(await mounted.frames(1)).toEqual(near([1]));
+  });
+});
+
 // animation_player.cpp:528-530
 describe('a play at the end of a clip', () => {
+  it.each(['AnimationPlayer', 'GLB'] as const)('starts a clip that ran out again: %s', async (driver) => {
+    const { frames } = await mountDriver(driver, { loopMode: NONE });
+    await play();
+    expect(await frames(3, 0.6)).toEqual(near([6, 10, 10]));
+    await pause();
+    await frames(1);
+    await play();
+    expect(await frames(1)).toEqual(near([1]));
+  });
+
   it.each([
     ['AnimationPlayer', NONE, 1, [1, 2]],
     ['AnimationPlayer', PINGPONG, 1, [1, 2]],
