@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { drawSortDepth } from '../drawDepth';
 import { drawRepeatsThroughSources, RepeatedDraw } from './repeatedDraw';
 import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
 import {
@@ -40,7 +41,8 @@ function instanceAt(z: number, drawn: THREE.Material, instance?: RepeatInstance)
 /** Fills `repeat` by the rule of the draw's own material. */
 function fill(repeat: SurfaceRepeat, draw: SurfaceDraw, view: RepeatView): void {
   const { geometry } = draw.object as THREE.Mesh;
-  fillSurfaceRepeat(repeat, repeatMaterialOf(draw.material)!, draw, geometry, view);
+  const depth = drawSortDepth(draw.object, geometry, view);
+  fillSurfaceRepeat(repeat, repeatMaterialOf(draw.material)!, draw, geometry, view, depth);
 }
 
 function filled(mesh: THREE.Mesh, view: RepeatView): SurfaceRepeat {
@@ -104,6 +106,30 @@ describe('fillSurfaceRepeat', () => {
     // The box's near face is 9 units ahead, 8 past the near plane: 8 * 16 / 160 is layer 0.
     expect(filled(instanceAt(-10, material()), viewThrough(camera)).key.depthLayer).toBe(0);
     expect(filled(instanceAt(-12, material()), viewThrough(camera)).key.depthLayer).toBe(1);
+  });
+
+  it("moves the depth layer by the instance's sorting_offset (render_forward_clustered.cpp:955-957)", () => {
+    const instance: RepeatInstance = {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (box) => void box.makeEmpty(),
+      sorting: () => ({ offset: 70, usesAabbCenter: true }),
+    };
+
+    expect(filled(instanceAt(-79, material(), instance), PERSPECTIVE).key.depthLayer).toBe(0);
+  });
+
+  it("measures the depth layer to the node's origin when the box centre is off", () => {
+    const farBox = new THREE.Box3(new THREE.Vector3(-1, -1, -81), new THREE.Vector3(1, 1, -77));
+    const instance: RepeatInstance = {
+      isDrawn: () => true,
+      lodIndex: () => 0,
+      worldBox: (box) => void box.copy(farBox),
+      sorting: () => ({ offset: 0, usesAabbCenter: false }),
+      nodeMatrixWorld: (target) => (target.makeTranslation(0, 0, -11), true),
+    };
+
+    expect(filled(instanceAt(-500, material(), instance), PERSPECTIVE).key.depthLayer).toBe(1);
   });
 
   it('reads the flags the material gives the draw', () => {
@@ -264,7 +290,7 @@ describe('RepeatView', () => {
 
     view.lookThrough(camera);
 
-    expect(view.isOrthographic).toBe(true);
+    expect(view.isOrthogonal).toBe(true);
     expect(view.zMax).toBeCloseTo(10);
   });
 });

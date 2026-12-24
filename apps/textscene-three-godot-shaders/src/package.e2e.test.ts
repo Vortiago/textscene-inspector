@@ -35,6 +35,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'FOG_MATERIAL_SHADER',
   'FogVolumeShape',
   'GODOT_CANVAS_TEXTURE_STATE',
+  'GODOT_SHADER_QUALITY',
   'GODOT_VERSION',
   'GlowBlendMode',
   'InstanceUniforms',
@@ -43,9 +44,11 @@ const PUBLIC_VALUE_EXPORTS = [
   'PostProcess',
   'ROOT_POSITIONAL_SHADOW_ATLAS',
   'SCENE_BINDINGS',
+  'SHADOW_QUALITIES',
   'SKY_BINDINGS',
   'ShaderClock',
   'ShadingLanguageError',
+  'ShadowQualityLevel',
   'SkyResolutionPasses',
   'StepLimitError',
   'ToneMapper',
@@ -112,6 +115,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'sdfShape',
   'setInstanceUniforms',
   'setStoredDepthRead',
+  'sizeDirectionalShadowAtlas',
   'skyMaterialShader',
   'specialiseCanvasDraw',
   'specialiseSpatial',
@@ -237,9 +241,11 @@ const PUBLIC_TYPE_EXPORTS = [
   'SdfShape',
   'ShaderInclude',
   'ShaderOptions',
+  'ShaderQuality',
   'ShaderSource',
   'ShadowAtlasRead',
   'ShadowOccluder',
+  'ShadowQuality',
   'SkyDraw',
   'SkyFog',
   'SkyLight',
@@ -281,7 +287,7 @@ import * as entry from '@textscene/three-godot-shaders';
 let handler = null;
 const ownPass = () => {};
 const shadowMap = { render: ownPass };
-entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, render: () => {}, renderBufferDirect: () => {}, state: { setMaterial: () => {} }, debug: {}, shadowMap, renderLists: { get: () => {} }, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
+entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, setTransparentSort: () => {}, render: () => {}, renderBufferDirect: () => {}, state: { setMaterial: () => {} }, debug: {}, shadowMap, renderLists: { get: () => {} }, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
 console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name, wrapsShadowPass: shadowMap.render !== ownPass }));
 `;
 

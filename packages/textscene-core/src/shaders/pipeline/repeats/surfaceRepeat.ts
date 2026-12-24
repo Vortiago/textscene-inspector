@@ -4,6 +4,7 @@ import {
   type RepeatedSurface,
   type SurfaceKey,
 } from '../../../godot/rendering/surfaceRepeats.js';
+import type { SortView } from '../../../godot/rendering/sortDepth.js';
 import {
   isOrthogonalProjection,
   projectionZFar,
@@ -11,14 +12,8 @@ import {
 } from '../../../godot/rendering/cameraProjection.js';
 import { surfaceIndexOf } from '../surfaceIndex.js';
 import { drawSkeleton } from '../drawable.js';
-import { transformBox } from '../transformBox.js';
 import { isMirrored } from '../mirrored.js';
-import {
-  instanceWorldBox,
-  repeatInstanceOf,
-  type RepeatFlags,
-  type RepeatMaterial,
-} from './repeatSources.js';
+import { repeatInstanceOf, type RepeatFlags, type RepeatMaterial } from './repeatSources.js';
 
 /** `RepeatFlags` bits, which are not Godot's: they only keep the order of `sort_key1`. */
 export const REPEAT_SOFT_SHADOW = 1;
@@ -48,8 +43,6 @@ export class SurfaceRepeat implements RepeatedSurface {
   isDrawn = true;
   /** The instances one draw of the material reads. A number, as a pooled record outlives its material. */
   capacity = 1;
-  /** The surface's box in world space, which Godot's depth reads (render_forward_clustered.cpp:944-956). */
-  readonly box = new THREE.Box3();
 }
 
 /** Scratch, written only by `standardProjection`. */
@@ -69,10 +62,10 @@ function standardProjection(camera: THREE.Camera): THREE.Matrix4 {
 }
 
 /** What a fill reads of the render: its scene and drawing width, and the camera's place. */
-export class RepeatView {
+export class RepeatView implements SortView {
   scene: THREE.Scene | null = null;
   width = 0;
-  isOrthographic = false;
+  isOrthogonal = false;
   /** `z_far - z_near` of the projection (`render_forward_clustered.cpp:926`). */
   zMax = 0;
   /** An orthogonal camera measures from its near plane, along the way it looks. */
@@ -84,7 +77,7 @@ export class RepeatView {
   lookThrough(camera: THREE.Camera): void {
     const projection = standardProjection(camera).elements;
     const near = projectionZNear(projection);
-    this.isOrthographic = isOrthogonalProjection(projection);
+    this.isOrthogonal = isOrthogonalProjection(projection);
     this.zMax = Math.fround(projectionZFar(projection) - near);
     this.near = near;
     this.position.setFromMatrixPosition(camera.matrixWorld);
@@ -96,11 +89,8 @@ export class RepeatView {
 /** A draw of every group at once, which never repeats with a draw of one of them. */
 const WHOLE_GEOMETRY = -1;
 
-/** Scratch, written only by `instanceDepth`: the point it measures, overwritten by the next. */
-const center = new THREE.Vector3();
-
 /**
- * Fills a draw's repeat fields by the rule of its material.
+ * Fills a draw's repeat fields by the rule of its material. `depth` is the draw's `drawSortDepth`.
  * @perFrame
  */
 export function fillSurfaceRepeat(
@@ -108,7 +98,8 @@ export function fillSurfaceRepeat(
   rule: RepeatMaterial,
   draw: SurfaceDraw,
   geometry: THREE.BufferGeometry,
-  view: RepeatView
+  view: RepeatView,
+  depth: number
 ): void {
   const { object, group } = draw;
   const instance = repeatInstanceOf(object);
@@ -119,20 +110,9 @@ export function fillSurfaceRepeat(
   repeat.isMirrored = isMirrored(object);
   key.geometryId = geometry.id;
   key.surfaceIndex = group ? surfaceIndexOf(geometry.groups, group) : WHOLE_GEOMETRY;
-  fillWorldBox(repeat.box, object, geometry);
   repeat.isDrawn = instance?.isDrawn() ?? true;
-  key.depthLayer = depthLayer(instanceDepth(repeat.box, view), view.zMax);
+  key.depthLayer = depthLayer(depth, view.zMax);
   key.lodIndex = instance?.lodIndex(geometry, group, view.width) ?? 0;
-}
-
-/**
- * The instance's box, as Godot's depth reads it, or the geometry's box where the instance has none.
- * @perFrame
- */
-function fillWorldBox(box: THREE.Box3, object: THREE.Object3D, geometry: THREE.BufferGeometry): void {
-  if (instanceWorldBox(object, box)) return;
-  if (geometry.boundingBox === null) geometry.computeBoundingBox();
-  transformBox(box.copy(geometry.boundingBox!), object.matrixWorld);
 }
 
 /** @perFrame */
@@ -154,19 +134,4 @@ function hasNoOwnBuffers(object: THREE.Object3D, geometry: THREE.BufferGeometry)
   const { morphAttributes } = geometry;
   if (morphAttributes.position !== undefined || morphAttributes.normal !== undefined) return false;
   return (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry !== true;
-}
-
-/**
- * An orthogonal view measures from its near plane to the nearest corner (render_forward_clustered.cpp:944).
- * @perFrame
- */
-function instanceDepth(box: THREE.Box3, view: RepeatView): number {
-  if (!view.isOrthographic) return box.getCenter(center).distanceTo(view.position);
-  const { forward } = view;
-  center.set(
-    forward.x < 0 ? box.max.x : box.min.x,
-    forward.y < 0 ? box.max.y : box.min.y,
-    forward.z < 0 ? box.max.z : box.min.z
-  );
-  return forward.dot(center) - forward.dot(view.position) - view.near;
 }

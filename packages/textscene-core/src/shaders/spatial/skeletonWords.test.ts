@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setStandIn } from '../pipeline/drawPlace.js';
 import { describe, expect, it } from 'vitest';
 import { skeletonWords } from './skeletonWords';
 
@@ -25,7 +26,8 @@ describe('skeletonWords', () => {
     const mesh = skinnedMesh(new THREE.Vector3(3, 1, 2));
     for (const part of [new THREE.Points(mesh.geometry), new THREE.LineSegments(mesh.geometry)]) {
       Object.assign(part, { godotSkeleton: mesh.skeleton });
-      const emulated = Object.assign(new THREE.Mesh(), { godotSkinHost: part });
+      const emulated = new THREE.Mesh();
+      setStandIn(emulated, part, null);
       part.add(emulated);
       expect(skeletonWords(part)).toEqual(skeletonWords(mesh));
       expect(skeletonWords(emulated)).toEqual(skeletonWords(mesh));

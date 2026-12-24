@@ -9,7 +9,9 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { withGeometryInstance } from '../../../../r3f/visibilityRange/geometryInstance';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
+import { wallQuadSurfaces } from '../../../../resources/testing/arrayMeshSurfaces';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
+import { godotSurfaceIndexOf } from '../../../../shaders/pipeline/drawPlace';
 import type { GpuParticle } from '../../../shared/gpuparticles/particle';
 import { instanceMatrices } from '../../../../r3f/meshes/sharedInstances';
 import { poseOfElements } from '../../../shared/gpuparticles/pose';
@@ -22,6 +24,11 @@ import { PARTICLE_INSTANCE_FLOATS } from '../../../../godot/scene/cpuParticles.j
 
 const BOX: TscnInternalResource = { id: 'Box', type: 'BoxMesh', data: { size: 'Vector3(0.2, 0.2, 0.2)' } };
 const SPHERE: TscnInternalResource = { id: 'Sphere', type: 'SphereMesh', data: {} };
+const TWO_SURFACES: TscnInternalResource = {
+  id: 'Two',
+  type: 'ArrayMesh',
+  data: { _surfaces: wallQuadSurfaces({}, {}) },
+};
 const OVERLAY: TscnInternalResource = { id: 'Overlay', type: 'StandardMaterial3D', data: {} };
 const SECTIONS = 3;
 const TRAIL_MATERIAL: TscnInternalResource = {
@@ -165,6 +172,17 @@ describe('<ParticleDraws>', () => {
     const meshes = await instancedOf({ draw_passes: '2', draw_pass_2: 'SubResource("Sphere")' });
     expect(meshes.map(instanceCountOf)).toEqual([4, 4]);
     expect(meshes[0]!.geometry).not.toBe(meshes[1]!.geometry);
+  });
+
+  it('places the surfaces of a later pass after every surface of the pass before it', async () => {
+    const [first, second] = await meshesOf(
+      draws({ draw_pass_1: 'SubResource("Two")', draw_passes: '2', draw_pass_2: 'SubResource("Sphere")' }, [
+        TWO_SURFACES,
+        SPHERE,
+      ])
+    );
+    const lastOfFirst = godotSurfaceIndexOf(first!, first!.geometry.groups[1]!);
+    expect(godotSurfaceIndexOf(second!, null)).toBeGreaterThan(lastOfFirst);
   });
 
   it('draws no pass that has no mesh (edge case)', async () => {

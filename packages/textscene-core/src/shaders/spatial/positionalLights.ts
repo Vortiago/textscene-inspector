@@ -4,12 +4,6 @@ import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad, degToRadf } from '../../godot/math/math.js';
 import { storedReal } from '../../godot/math/real.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
-import {
-  positionalShadowNormalBias,
-  positionalSoftShadowScale,
-  searchesForBlockers,
-  spotShadowDepthBias,
-} from '../../godot/rendering/lights/positionalShadow.js';
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
@@ -21,7 +15,14 @@ import {
 import { areaLightBounds } from '../../godot/rendering/lights/areaLightShadow.js';
 import { boxesOverlap } from '../../godot/rendering/lights/objectLights.js';
 import { LightBounds } from '../../godot/rendering/lights/lightBounds.js';
-import { positionalLightBounds } from '../../godot/rendering/lights/positionalShadow.js';
+import {
+  positionalLightBounds,
+  positionalShadowNormalBias,
+  positionalSoftShadowScale,
+  searchesForBlockers,
+  spotShadowDepthBias,
+} from '../../godot/rendering/lights/positionalShadow.js';
+import { DEFAULT_SHADOW_QUALITY } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** An omni or spot light's shadow in its slot of the positional shadow atlas. */
 export interface PositionalShadow {
@@ -34,6 +35,8 @@ export interface PositionalShadow {
   readonly transmittanceBias: number;
   /** `shadow_blur`. */
   readonly blur: number;
+  /** The radius of `positional_shadow/soft_shadow_filter_quality`, Soft Low's when left out. */
+  readonly qualityRadius?: number;
   /** The slot in units of the atlas: corner in x and y, size in z and w. */
   readonly atlasRect: THREE.Vector4;
   /** The slot's side in texels. */
@@ -298,7 +301,11 @@ class LightRows {
     atlasRect.toArray(floats, at + ROW.atlasRect);
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
     const searches = searchesForBlockers(light.size, shadow.blur);
-    const scale = positionalSoftShadowScale(light.size, shadow.blur);
+    const scale = positionalSoftShadowScale(
+      light.size,
+      shadow.blur,
+      shadow.qualityRadius ?? DEFAULT_SHADOW_QUALITY.radius
+    );
     floats[at + ROW.softShadowScale] = scale;
     if (light.isSpot) {
       const projection = shadow.projection ?? identity;

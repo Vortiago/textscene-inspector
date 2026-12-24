@@ -5,12 +5,12 @@
  * them over (`useInstanceDraw`), so a leaf passes only what it draws.
  */
 
-import { useEffect, useLayoutEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
 import { NextPassChain } from './nextPass';
-import { orderByPass } from './passOrder';
+import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
 
@@ -24,11 +24,6 @@ interface BaseDraw {
   skeleton?: THREE.Skeleton | null;
   /** The base draw's surface holds blend shapes, which its weights mix in. */
   blendShapes?: boolean;
-  /**
-   * The surfaces the leaf draws after this one, each as its own object, which the alpha pass
-   * sorts every draw of this surface after (`orderByPass`). Zero by default.
-   */
-  laterSurfaces?: number;
   /**
    * The geometry `material_overlay` fills, where the base draw holds another: the mesh Godot holds
    * for a leaf whose own material draws a stand-in. Omitted, the overlay shares the base draw's.
@@ -58,19 +53,16 @@ export function InstancePasses(props: InstancePassesProps) {
     primitive = 'triangles',
     skeleton,
     blendShapes,
-    laterSurfaces = 0,
     ownMaterial,
     overlayGeometry,
     surfaceIndices,
   } = props;
   const { override, overlay, shadow, layers } = useInstanceDraw();
-  // No dependencies: a rebuilt base draw is a new object. The layout pass sorts it before paint,
-  // and the passive pass sorts the first one, whose ref lands after this layout pass.
-  const sortBase = () => {
-    if (laterSurfaces > 0) orderByPass(meshRef.current, laterSurfaces);
-  };
-  useLayoutEffect(sortBase);
-  useEffect(sortBase);
+  const basePlace = useMemo(() => ({ pass: 0, surfaceIndices }), [surfaceIndices]);
+  // No dependencies: a rebuilt draw is a new object, and the first one's ref lands after the layout pass.
+  const placeBase = () => setDrawPlace(meshRef.current, basePlace);
+  useLayoutEffect(placeBase);
+  useEffect(placeBase);
   const drawsOwnMaterial = props.sources === undefined && !override;
   if (drawsOwnMaterial && !overlay) return ownMaterial;
   const sources = overriddenSources(props.sources ?? ONE_SURFACE, override);
@@ -93,7 +85,6 @@ export function InstancePasses(props: InstancePassesProps) {
         primitive={primitive}
         skeleton={skeleton}
         blendShapes={blendShapes}
-        laterSurfaces={laterSurfaces}
         godotLayers={layers}
         shadow={shadow}
         overlay={overlay}

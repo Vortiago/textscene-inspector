@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { useRef } from 'react';
 import * as THREE from 'three';
 import { parseTransform3D } from '../../utils/transform';
-import { nextPassRenderOrder } from '../materials/passOrder';
+import { drawPlaceOf } from '../../shaders/pipeline/drawPlace';
 import { decomposeForR3F } from '../nodeTransform';
 import { markDrawnPrimitive } from '../../resources/meshes/godotSurface';
 import { drawSkeleton } from '../../shaders/pipeline/drawable';
@@ -129,14 +129,13 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     expect(albedos(link!)).toEqual([BLUE]);
     // Not a second copy: Godot adds the surface it already has again.
     expect(link!.geometry).toBe(own!.geometry);
-    expect(link!.renderOrder).toBe(0);
   });
 
-  it('draws a chain of three in link order, all at the order of the surface', async () => {
+  it('draws a chain of three in link order, each at its pass', async () => {
     const draws = await boxWith('GreenThenBlueThenYellow');
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [YELLOW]]);
-    expect(draws.map((draw) => draw.renderOrder)).toEqual([0, 0, 0]);
+    expect(draws.map((draw) => drawPlaceOf(draw).pass)).toEqual([0, 1, 2]);
   });
 
   it('draws material_override in place of the material of the part, with the chain of the override', async () => {
@@ -149,8 +148,7 @@ describe('<SurfacedMeshDrawer> at one place', () => {
     const draws = await boxWith('GreenThenBlue', { materialOverlay: 'SubResource("ClearRedThenBlue")' });
 
     expect(draws.map(albedos)).toEqual([[GREEN], [BLUE], [RED], [BLUE]]);
-    // Only the overlay is in the alpha pass, where a later draw of the instance draws first (`passOrder.ts`).
-    expect(draws.slice(1).map((draw) => draw.renderOrder)).toEqual([0, -nextPassRenderOrder(2), 0]);
+    expect(draws.map((draw) => drawPlaceOf(draw).pass)).toEqual([0, 1, 2, 3]);
     expect(draws[2]!.geometry).toBe(BOX);
   });
 

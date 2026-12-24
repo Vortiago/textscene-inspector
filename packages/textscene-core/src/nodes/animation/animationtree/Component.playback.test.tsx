@@ -434,7 +434,12 @@ describe('AnimationTree — a clip the driver does not hold', () => {
       '"Tree" leaves the Transition "state" on no input',
     ],
     ['no root node', undefined, '"Tree" has no tree_root'],
-    ['a root in a file', 'ExtResource("1_file")', '"Tree" reaches no clip that the previewer reads'],
+    ['a cleared root', 'null', '"Tree" has no tree_root'],
+    [
+      'a root in a file',
+      'ExtResource("1_file")',
+      '"Tree" has its weight on a node that the previewer cannot read',
+    ],
   ])('tells the transport of %s', async (_what, tree_root, reason) => {
     const renderer = await mountTree(makeDriver(), makeTreeNode({ tree_root }));
     expect(transport.stopReason).toBe(`${reason}, so it plays nothing`);

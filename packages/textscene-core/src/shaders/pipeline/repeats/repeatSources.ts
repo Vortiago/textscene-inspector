@@ -1,13 +1,26 @@
 import type * as THREE from 'three';
+import type { InstanceSorting } from '../../../godot/rendering/sortDepth.js';
 
-/** What a geometry instance tells the repeat rule about its draws in the render under way. */
+/** What a geometry instance tells the draw pipeline about its draws in the render under way. */
 export interface RepeatInstance {
   /** False for a draw its hooks skip, which Godot's cull leaves out of the render list. */
   isDrawn(): boolean;
+  /** True for the hooks every unranged draw shares, where each draw is an instance of its own. */
+  readonly isShared?: boolean;
   /** 0 for the full surface, else the LOD's index in its table plus 1. */
   lodIndex(geometry: THREE.BufferGeometry, group: THREE.GeometryGroup | null, width: number): number;
   /** Writes the instance's world box (render_forward_clustered.cpp:944-956), or an empty box for none. */
   worldBox(target: THREE.Box3): void;
+  /** True when the scene cull already merged posed surfaces, overrides and margins in worldBox. */
+  readonly worldBoxIncludesPose?: boolean;
+  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
+  boundPose?(target: THREE.Box3): void;
+  /** The objects that each draw a surface of the instance. None where one object draws them all. */
+  drawnSurfaces?(): readonly THREE.Object3D[] | undefined;
+  /** The instance's `sorting_offset` and `sorting_use_aabb_center`. Left out, Godot's defaults. */
+  sorting?(): InstanceSorting;
+  /** Writes the node's world transform. False, or left out, where the drawn object's pose is the node's. */
+  nodeMatrixWorld?(target: THREE.Matrix4): boolean;
 }
 
 /** The bits of a draw's program that Godot keys its sort on: lightmap, projector, soft shadow. */

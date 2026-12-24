@@ -95,6 +95,11 @@ export const GEOMETRY_SCENES = [
     file: 'unit-directional-shadow-far-caster.tscn',
     camera: 'DirectionalShadowFarCasterRoot/Camera3D',
   },
+  // The one variable: the project's directional shadow atlas at 1024, so the sun's edges soften wider.
+  {
+    name: 'directional-shadow-atlas-size',
+    file: 'directional-shadow-atlas-size/unit-directional-shadow-atlas-size.tscn',
+  },
   // An omni light and a spot light, each with `shadow_blur = 4` and alone under a
   // dark sun. A board's straight shadow edge fades over the width of the light's
   // PCF kernel.

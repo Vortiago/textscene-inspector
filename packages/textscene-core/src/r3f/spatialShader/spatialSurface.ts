@@ -11,7 +11,8 @@ import {
   unDrawnMessage,
   type ShaderUnDrawn,
 } from '../../shaders/fault/shaderRefusal.js';
-import { writePosedBox } from '../../shaders/spatial/posedBox.js';
+import { standInHostOf } from '../../shaders/pipeline/drawPlace.js';
+import { writeInstancePose } from '../../shaders/pipeline/drawDepth.js';
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
 import { warnOnEachFit } from './textureUnitWarning.js';
@@ -355,7 +356,7 @@ function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
  * @perFrame
  */
 function sceneOf(
-  { gl, roughnessLimiter, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
+  { gl, roughnessLimiter, quality, projectorFilter, spatial, pairedObject }: SurfaceDrawState,
   draw: SpatialDraw
 ): SpatialScene {
   const { camera, scene, renderId } = draw;
@@ -383,6 +384,7 @@ function sceneOf(
     heldLights: sceneHeldLights(scene),
     pairedObject: pairedObject.of(draw),
     roughnessLimiter,
+    quality,
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
     holdsDecals: sceneHoldsDecals(scene),
@@ -418,16 +420,14 @@ function sceneOf(
 const worldBox = new THREE.Box3();
 
 /**
- * The world box of the whole instance `object` draws a surface of, or of a skinned surface alone.
+ * The world box of the whole instance `object` draws a surface of, under its pose where it is skinned.
  * @perFrame
  */
 function pairingBox(object: THREE.Object3D): THREE.Box3 | undefined {
   if (!(object as Partial<THREE.Mesh>).geometry) return undefined;
   // Every part of a mesh pairs by the same posed box, with the node's override and margin.
-  if (instanceWorldBox(object, worldBox)) return worldBox;
-  // A standalone draw can have a skeleton without an instance box.
-  const skinned = (isEmulatedPoints(object) ? object.parent : object) as THREE.SkinnedMesh;
-  if (skinned.isSkinnedMesh && writePosedBox(skinned, worldBox)) return worldBox;
+  const surface = standInHostOf(object) ?? object;
+  if (writeInstancePose(surface, worldBox) || instanceWorldBox(surface, worldBox)) return worldBox;
   return drawnWorldBox(object, worldBox) ?? EVERYWHERE;
 }
 

@@ -1,16 +1,11 @@
-/**
- * Strict TSCN parser for linting: an adapter over TscnParserCore's scanning loop. Its observer (`strictObserver/`)
- * collects syntax and format errors as ParseError[], checks headings strictly and runs the registered property
- * validators. The lenient renderer runs the same loop with no observer.
- */
-
 import type { BuiltSection, RawNode } from '../parser/types.js';
 import type { SceneSeating } from '../parser/sceneTreeBuilder.js';
 import type { SectionLines, StrictParseResult } from './types.js';
 import { placementFacts } from './placementFacts.js';
 import { strictObserver } from './strictObserver/strictObserver.js';
-import { TscnParserCore } from '../parser/TscnParserCore.js';
+import { TscnParserCore, type ParseObserver } from '../parser/TscnParserCore.js';
 import { createRawNode } from '../parser/rawNode.js';
+import { observeOverrideWrites } from '../parser/overridePropertyWrites.js';
 
 /**
  * Files each heading's lines under the tree's copy of its node as well, since a rule reaches a
@@ -26,6 +21,27 @@ function fileLinesUnderSeats(
   }
 }
 
+/** `strict`, which also keeps each write of a key that a section writes twice, for `propertyWrites`. */
+function keepingWrites(strict: ParseObserver): ParseObserver {
+  const kept = observeOverrideWrites(() => true);
+  return {
+    ...strict,
+    onSectionStart: (...heading) => {
+      kept.onSectionStart?.(...heading);
+      strict.onSectionStart?.(...heading);
+    },
+    onProperty: (property) => {
+      kept.onProperty?.(property);
+      strict.onProperty?.(property);
+    },
+    onNodeProperties: kept.onNodeProperties,
+    onSectionBuilt: (...section) => {
+      kept.onSectionBuilt?.(...section);
+      strict.onSectionBuilt?.(...section);
+    },
+  };
+}
+
 export class StrictTscnParser {
   private core = new TscnParserCore();
 
@@ -36,7 +52,7 @@ export class StrictTscnParser {
    */
   parse(content: string): StrictParseResult {
     const { observer, errors, lines, headingReads } = strictObserver();
-    const { scene, origins, seating } = this.core.parse(content, createRawNode, observer);
+    const { scene, origins, seating } = this.core.parse(content, createRawNode, keepingWrites(observer));
 
     // The scene comes back even when a property failed: a bad value does not invalidate the tree. Withholding it
     // would skip the rule phase, so one out-of-range property would silence every semantic rule in the file, and a

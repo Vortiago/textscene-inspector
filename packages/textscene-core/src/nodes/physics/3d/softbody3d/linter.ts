@@ -32,8 +32,7 @@ function checkMesh({ node }: RuleContext): Diagnostic[] {
 const PINNED_POINTS_FORMS = packedArrayForms('PackedInt32Array');
 
 /** Null for an array Godot cannot read, which the validator of `pinned_points` reports. */
-function pinnedPointCount(raw: string | undefined): number | null {
-  if (raw === undefined) return 0;
+function pinnedPointCount(raw: string): number | null {
   const elements = intArrayElements(PINNED_POINTS_FORMS, raw);
   return elements?.every((element) => parseGodotFloat(element) !== null) ? elements.length : null;
 }
@@ -45,10 +44,9 @@ const ATTACHMENTS: DroppingFamily = {
 };
 
 function checkAttachments({ node }: RuleContext): Diagnostic[] {
-  const length = pinnedPointCount(node.rawProperties.pinned_points);
-  if (length === null) return [];
-  return droppedWriteMessages(ATTACHMENTS, node.rawProperties, { key: 'pinned_points', length }).map(
-    (message) => armDiagnostic(arms.attachmentIndexOutOfRange, node, message)
+  const pinnedPoints = { key: 'pinned_points', after: pinnedPointCount };
+  return droppedWriteMessages(ATTACHMENTS, node.rawProperties, pinnedPoints).map((message) =>
+    armDiagnostic(arms.attachmentIndexOutOfRange, node, message)
   );
 }
 

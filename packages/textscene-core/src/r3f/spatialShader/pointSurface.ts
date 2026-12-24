@@ -6,13 +6,13 @@ import {
 } from '../../shaders/template/emulatedPoints.js';
 import type { PointDraw } from '../../shaders/spatial/spatialPipeline.js';
 import { NO_RAYCAST } from '../../shaders/pipeline/noRaycast.js';
-import type { SkinDraw } from '../../shaders/pipeline/drawable.js';
 import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial.js';
 import { SURFACE_DRAW_STATE, followSurfaceDrawState } from '../surfaceDrawState.js';
 import { observeSceneCamera } from '../sceneRenderCamera.js';
 import { surfaceWriteOf, withGodotSurface } from './godotSurfaceWrite.js';
 import { drawsInstances, setGeometryBoxBound } from '../bounds.js';
 import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords.js';
+import { setStandIn } from '../../shaders/pipeline/drawPlace.js';
 
 type SurfaceHost = THREE.Object3D & { geometry: THREE.BufferGeometry };
 
@@ -36,7 +36,7 @@ export function drawPoints(
   const drawn =
     pointDraw === 'native' ? nativePoints(host, drawGroup, material) : emulated(host, drawGroup, material);
   drawn.raycast = NO_RAYCAST;
-  (drawn as SkinDraw).godotSkinHost = host;
+  setStandIn(drawn, host, drawGroup);
   followSurfaceDrawState(drawn, host, POINTS_DRAW_STATE);
   Object.defineProperty(drawn, 'visible', { get: isPlaced, set: () => {} });
   host.add(drawn);

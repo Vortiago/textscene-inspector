@@ -69,7 +69,7 @@ Strict parsing also checks all 96 properties of a ParticleProcessMaterial `[sub_
 
 ## Particle draw
 
-The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials, and `material_override` and `material_overlay` draw on every instance. A particle past its lifetime or above `amount_ratio` draws nothing.
+The settled pose sits at Godot's own `preprocess` moment, else at one `lifetime`, or half of it for a `one_shot`. The step is `1 / fixed_fps`, or `1 / 30` for `fixed_fps = 0`, and the last step overshoots, as the engine's loop does. `speed_scale` never moves the pose, because the engine's settle runs at a speed scale of 1 (`particles_storage.cpp:1555-1563`). `draw_passes` draws each pass up to four, with its own materials. Of two blended passes, the later draws first (`render_forward_clustered.cpp:4302-4322`). `material_override` and `material_overlay` draw on every instance. A particle past its lifetime or above `amount_ratio` draws nothing.
 
 An emitter that starts with `emitting = false` stays inactive. Stopping a playing emitter leaves particles alive until they die. The emitter stops processing and drawing once visible time scaled by `speed_scale` exceeds `1.2 * lifetime` with emission off. This includes a `one_shot` after its cycle ends. Restarting an inactive emitter clears its state (`particles_storage.cpp:1447-1467`).
 

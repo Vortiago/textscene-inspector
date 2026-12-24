@@ -31,11 +31,15 @@ interface SpotBiasProperties {
   readonly light_size?: number;
 }
 
-/** In Godot's reversed clip depth. */
-export function spotShadowBias({ shadow_bias, shadow_blur, light_size }: SpotBiasProperties): number {
+/** In Godot's reversed clip depth, which the volumetric fog's spot lookup reads (`fogLights.ts`). */
+export function spotShadowBias(
+  { shadow_bias, shadow_blur, light_size }: SpotBiasProperties,
+  qualityRadius: number
+): number {
   const scale = positionalSoftShadowScale(
     light_size ?? SPOT_LIGHT_3D_DEFAULTS.size,
-    shadow_blur ?? SPOT_LIGHT_3D_DEFAULTS.shadowBlur
+    shadow_blur ?? SPOT_LIGHT_3D_DEFAULTS.shadowBlur,
+    qualityRadius
   );
   return spotShadowDepthBias(shadow_bias ?? SPOT_LIGHT_3D_DEFAULTS.shadowBias, scale);
 }

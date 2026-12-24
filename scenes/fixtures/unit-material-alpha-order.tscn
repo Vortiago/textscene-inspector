@@ -1,0 +1,136 @@
+[gd_scene format=3]
+
+; The variables: the alpha order of a next_pass link, of two surfaces, of an overlay on each surface, of
+; render_priority, of sorting_offset and of sorting_use_aabb_center.
+; alphaOrder.test.ts checks the first five on three's renderer. sortDepth.test.ts measures the last two.
+; No other golden: no other captured scene overlaps alpha draws of different instances by these keys.
+; Top row: a red link of a near quad over a far blue quad, two equal surfaces (red over blue), and the
+; same with a green overlay on each. Bottom row: a near red quad at priority -1 under a far blue one, a
+; far red quad that sorting_offset draws last, and a red quad whose origin, not its box, is nearer.
+
+[sub_resource type="QuadMesh" id="quad"]
+size = Vector2(1.2, 1.2)
+
+[sub_resource type="QuadMesh" id="shifted"]
+size = Vector2(1.2, 1.2)
+center_offset = Vector3(0, 0, -1.5)
+
+[sub_resource type="StandardMaterial3D" id="tint"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.9, 0.2, 0.1, 0.6)
+
+[sub_resource type="StandardMaterial3D" id="linked"]
+next_pass = SubResource("tint")
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.1, 0.9, 0.2, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="red"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.9, 0.2, 0.1, 0.6)
+
+[sub_resource type="StandardMaterial3D" id="blue"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.1, 0.3, 0.9, 0.6)
+
+[sub_resource type="StandardMaterial3D" id="over"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.1, 0.9, 0.2, 0.4)
+
+[sub_resource type="StandardMaterial3D" id="behind"]
+render_priority = -1
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.9, 0.2, 0.1, 0.6)
+
+[sub_resource type="ArrayMesh" id="two"]
+_surfaces = [{
+"aabb": AABB(-1, -1, 1, 2, 2, 1.001358e-05),
+"attribute_data": PackedByteArray("AAAAAAAAgD4AAIA+AACAPgAAgD4AAAAAAAAAAAAAAAA="),
+"format": 34359742487,
+"index_count": 6,
+"index_data": PackedByteArray("AgAAAAMAAgABAAAA"),
+"material": SubResource("red"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 4,
+"vertex_data": PackedByteArray("AACAvwAAgL8AAIA/AACAPwAAgL8AAIA/AACAPwAAgD8AAIA/AACAvwAAgD8AAIA//3//f////7//f/9/////v/9//3////+//3//f////78=")
+}, {
+"aabb": AABB(-1, -1, 1, 2, 2, 1.001358e-05),
+"attribute_data": PackedByteArray("AAAAAAAAgD4AAIA+AACAPgAAgD4AAAAAAAAAAAAAAAA="),
+"format": 34359742487,
+"index_count": 6,
+"index_data": PackedByteArray("AgAAAAMAAgABAAAA"),
+"material": SubResource("blue"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 4,
+"vertex_data": PackedByteArray("AACAvwAAgL8AAIA/AACAPwAAgL8AAIA/AACAPwAAgD8AAIA/AACAvwAAgD8AAIA//3//f////7//f/9/////v/9//3////+//3//f////78=")
+}]
+
+[node name="MaterialAlphaOrder" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0, 4)
+current = true
+
+[node name="NearLinked" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0.8, 0.6)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("linked")
+
+[node name="FarBlue" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1.0, -0.6)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("blue")
+
+[node name="TwoSurfaces" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0.9, -0.6)
+mesh = SubResource("two")
+
+[node name="TwoOverlaid" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 2.2, 0.9, -0.6)
+mesh = SubResource("two")
+material_overlay = SubResource("over")
+
+[node name="NearBehind" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, -0.9, 0.6)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("behind")
+
+[node name="FarAhead" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, -0.7, -0.6)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("blue")
+
+[node name="FarOffset" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -0.9, -0.6)
+sorting_offset = 5.0
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("red")
+
+[node name="NearPlain" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, -0.7, 0.6)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("blue")
+
+[node name="OriginNear" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, -0.9, 0.5)
+sorting_use_aabb_center = false
+mesh = SubResource("shifted")
+surface_material_override/0 = SubResource("red")
+
+[node name="BoxNear" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, -0.7, 0)
+mesh = SubResource("quad")
+surface_material_override/0 = SubResource("blue")

@@ -151,7 +151,7 @@ describe('PackedBounds', () => {
       const light = new THREE.PointLight(0xffffff, 1, 4);
       light.castShadow = true;
       light.position.set(view.position.x, 0, 1);
-      light.userData = positionalShadowUserData({ normalBias: 1 });
+      light.userData = positionalShadowUserData({ normalBias: 1, qualityRadius: 1 });
       scene.add(light);
       return light;
     });

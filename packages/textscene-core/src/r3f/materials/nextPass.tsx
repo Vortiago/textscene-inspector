@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
 import { NOTHING_DRAWN, nextPassStep, shadedPassOf } from './nextPassWalk';
 import { extraDrawProps } from './extraDraw';
-import { orderByPass } from './passOrder';
+import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
@@ -46,8 +46,6 @@ interface ChainDrawBase {
   skeleton?: THREE.Skeleton | null;
   /** The base blends shapes, so a chain draw blends them at the base's weights. */
   blendShapes?: boolean;
-  /** The alpha sort draws this surface after the ones that follow it in the mesh. */
-  laterSurfaces?: number;
   /**
    * The node's `layers` mask, which a decal's and a reflection probe's masks filter on:
    * the chain draw carries the base's own, as Godot draws the same surface again.
@@ -57,6 +55,11 @@ interface ChainDrawBase {
   shadow: ShadowCastingEffects;
 }
 
+/** A primitive of a glTF mesh of several stays attached, where every other skinned surface is detached. */
+function bindAsParent(redraw: THREE.SkinnedMesh): void {
+  if (redraw.parent instanceof THREE.SkinnedMesh) redraw.bindMode = redraw.parent.bindMode;
+}
+
 /** One extra draw of the base geometry at the base's one place, for a link or for the overlay. */
 function ChainDraw({
   geometry,
@@ -64,29 +67,23 @@ function ChainDraw({
   ordinal,
   attach,
   surfaceCount,
+  surfaceIndices,
   primitive,
   skeleton,
   blendShapes,
-  laterSurfaces,
   godotLayers,
   shadow,
-}: {
-  geometry: THREE.BufferGeometry;
-  source: ScopedReference;
-  ordinal: number;
-  /** Where this link's slot attaches across the part's draw groups. */
-  attach: string;
-  /** The part's draw-group count, which sizes the invisible starting materials. */
-  surfaceCount: number;
-} & ChainDrawBase) {
+}: ChainDrawSpec) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
+  const place = useMemo(() => ({ pass: ordinal, surfaceIndices }), [ordinal, surfaceIndices]);
   const drawRef = useCallback(
     (object: THREE.Object3D | null) => {
       if (object && blendShapes) blendAtParentWeights(object);
-      orderByPass(object, laterSurfaces);
+      if (object instanceof THREE.SkinnedMesh) bindAsParent(object);
+      setDrawPlace(object, place);
     },
-    [laterSurfaces, blendShapes]
+    [place, blendShapes]
   );
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
@@ -95,7 +92,7 @@ function ChainDraw({
       ref={drawRef}
       args={[geometry, startingMaterial]}
       geometry={geometry}
-      {...extraDrawProps(ordinal)}
+      {...extraDrawProps()}
       intersectsFrustum={shadow.intersectsFrustum}
       onBeforeRender={shadow.onBeforeRender}
       onAfterRender={shadow.onAfterRender}
@@ -122,6 +119,8 @@ type PassProps = {
   attach: string;
   /** The part's draw-group count, which sizes the invisible starting materials. */
   surfaceCount: number;
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /**
    * Renders the pass's own draw when the owner's object is instanced or placed, the
    * plain surface mesh's draw being the default. The walk decides the pass's draw and
@@ -176,11 +175,11 @@ function NextPassLink(props: PassProps) {
     ordinal,
     attach: props.attach,
     surfaceCount: props.surfaceCount,
+    surfaceIndices: props.surfaceIndices,
     geometry,
     primitive: props.primitive,
     skeleton: props.skeleton,
     blendShapes: props.blendShapes,
-    laterSurfaces: props.laterSurfaces,
     godotLayers: props.godotLayers,
     shadow: props.shadow,
   };
@@ -192,11 +191,8 @@ function NextPassLink(props: PassProps) {
   );
 }
 
-/**
- * `material_overlay` on one part: the part's geometry drawn once more with the overlay material,
- * then the overlay's own `next_pass` chain (`render_forward_clustered.cpp:4230-4239`). One draw,
- * not a material array entry: one material over a grouped geometry draws every surface.
- */
+// render_forward_clustered.cpp:4228-4241
+/** `material_overlay` on one draw group of a part. */
 function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFactory }) {
   return (
     <MaterialSurface surface={OVERLAY_SURFACE}>
@@ -213,11 +209,7 @@ function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFa
   );
 }
 
-/**
- * One part's next_pass chain across all of its draw groups, plus the part's overlay, whose draw
- * lands one past the greatest ordinal any chain reached. Mounts nothing extra for a part whose
- * every group resolves to no chain and whose instance holds no overlay.
- */
+/** A part's next_pass chains, and the overlay of each group one past the greatest ordinal they reach. */
 export function NextPassChain({
   meshRef,
   geometry: ownGeometry,
@@ -229,7 +221,6 @@ export function NextPassChain({
   primitive,
   skeleton,
   blendShapes,
-  laterSurfaces,
   godotLayers,
   shadow,
 }: {
@@ -247,7 +238,16 @@ export function NextPassChain({
   overlayGeometry?: THREE.BufferGeometry;
   /** Renders each pass's own draw when the owner's object is instanced or placed. */
   draw?: ChainDrawFactory;
-} & ChainDrawBase) {
+  /** The base draws points, so the chain draws do too. */
+  primitive: SurfacePrimitive;
+  /** The skeleton that skins a skinned base's chain links, or null for an unskinned draw. */
+  skeleton?: THREE.Skeleton | null;
+  /** The base blends shapes, so its chain draws blend them too. */
+  blendShapes?: boolean;
+  /** The node's `layers` mask, which its chain draws carry for the decals and probes. */
+  godotLayers: number;
+  shadow: ShadowCastingEffects;
+}) {
   // Owners that hold their geometry directly leave the read-back nothing to read: a
   // stable ref keeps the hook whole without one.
   const readBackRef = useRef<THREE.Object3D | null>(null);
@@ -274,35 +274,38 @@ export function NextPassChain({
             geometry={geometry}
             attach={surfaceAttach(group, groups.length)}
             surfaceCount={groups.length}
+            surfaceIndices={surfaceIndices}
             draw={draw}
             onOrdinal={onOrdinal}
             primitive={primitive}
             skeleton={skeleton}
             blendShapes={blendShapes}
-            laterSurfaces={laterSurfaces}
             godotLayers={godotLayers}
             shadow={shadow}
           />
         </MaterialSurface>
       ))}
-      {overlay && overlaid && (
-        <OverlayPasses
-          draw={draw}
-          spec={{
-            source: overlay,
-            ordinal: reached + 1,
-            geometry: overlaid,
-            attach: 'material',
-            surfaceCount: 1,
-            primitive,
-            skeleton,
-            blendShapes,
-            laterSurfaces,
-            godotLayers,
-            shadow,
-          }}
-        />
-      )}
+      {overlay &&
+        overlaid &&
+        groups.map((_, group) => (
+          <OverlayPasses
+            key={group}
+            draw={draw}
+            spec={{
+              source: overlay,
+              ordinal: reached + 1,
+              geometry: overlaid,
+              attach: surfaceAttach(group, groups.length),
+              surfaceCount: groups.length,
+              surfaceIndices,
+              primitive,
+              skeleton,
+              blendShapes,
+              godotLayers,
+              shadow,
+            }}
+          />
+        ))}
     </>
   );
 }

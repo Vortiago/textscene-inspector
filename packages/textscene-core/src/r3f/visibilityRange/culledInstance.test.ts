@@ -306,6 +306,12 @@ describe('CulledInstance.update', () => {
     expect([instance.transparency, instance.customAabb]).toEqual([0.3, UNIT_BOX]);
   });
 
+  it('takes the sorting_offset and sorting_use_aabb_center of the node', () => {
+    const sorting = { offset: -3, usesAabbCenter: false };
+
+    expect(instanceWith(UNPLACED, { sorting }).sorting).toEqual(sorting);
+  });
+
   it('keeps its links object while the links hold', () => {
     const instance = instanceWith(UNPLACED);
     const links = instance.links;

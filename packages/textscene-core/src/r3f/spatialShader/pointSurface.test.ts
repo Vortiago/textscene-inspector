@@ -9,6 +9,7 @@ import { ShadowCastingSetting } from '../../godot/rendering/rendering';
 import { applyShadowCasting, shadowCastingEffects } from '../shadowCasting';
 import { setVisualLayers } from '../visualLayers';
 import { drawPoints, isEmulatedPoints } from './pointSurface';
+import { setDrawPlace, godotSurfaceIndexOf } from '../../shaders/pipeline/drawPlace';
 
 /** Two triangles of a quad, the first in draw group 0 and the second in draw group 1. */
 function twoGroupQuad(): THREE.BufferGeometry {
@@ -103,6 +104,14 @@ describe('drawPoints', () => {
       expect(frustum.intersectsObject(host.children[0]!)).toBe(true);
     }
   );
+
+  it("sorts the emulated points of a surface at the place of the host's draw group", () => {
+    const host = new THREE.Mesh(twoGroupQuad());
+    setDrawPlace(host, { pass: 0, surfaceIndices: [3, 5] });
+    drawPoints(host, 1, material, 'emulated', scene, () => true);
+
+    expect(godotSurfaceIndexOf(host.children[0]!, null)).toBe(5);
+  });
 
   it("gives native points the host's live blend weights", () => {
     const host = new THREE.Mesh(twoGroupQuad());

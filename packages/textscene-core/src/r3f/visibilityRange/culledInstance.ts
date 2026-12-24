@@ -8,6 +8,8 @@ import * as THREE from 'three';
 import { InstanceBounds } from '../sceneCull/instanceBounds.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
+import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../../godot/rendering/sortDepth';
 import {
   hasVisibilityRange,
   NO_VISIBILITY_RANGE,
@@ -31,6 +33,7 @@ type CulledProperties = Pick<
   | 'extraCullMargin'
   | 'lodBias'
   | 'ignoresOcclusionCulling'
+  | 'sorting'
 >;
 
 /** `isPlaced` and `hasIndexableBounds` share scratch space as the cull measures one instance at a time. */
@@ -56,6 +59,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
+  sorting: InstanceSorting = DEFAULT_SORTING;
   extraCullMargin = 0;
   placement = UNPLACED;
   readonly lod = new InstanceLod(this);
@@ -76,6 +80,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.extraCullMargin = properties.extraCullMargin;
     this.lod.bias = properties.lodBias;
     this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
+    this.sorting = properties.sorting;
   }
 
   /**
@@ -117,6 +122,10 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
     return this.placement.nodeMatrixWorld(target);
+  }
+
+  get drawnSurfaces(): readonly THREE.Object3D[] | undefined {
+    return this.placement.drawnSurfaces;
   }
 
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {

@@ -1,0 +1,60 @@
+[gd_scene format=3]
+
+; The variables: an overlay on each surface of a skinned glTF mesh, and a next_pass on one of them.
+; Component.instance-materials.test.tsx checks where both draw, drawDepth.test.ts the posed box.
+; No other golden: none draws an extra pass over a skinned glTF mesh, or an alpha one that a bone moves.
+
+[ext_resource type="PackedScene" path="res://meshes/unit-glb-skinned-surfaces.glb" id="1_body"]
+
+[sub_resource type="StandardMaterial3D" id="Glow"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 1, 0.1, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="Linked"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.9, 0.1, 0.9, 0.5)
+next_pass = SubResource("Glow")
+
+[sub_resource type="StandardMaterial3D" id="Blue"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.1, 0.2, 1, 0.6)
+
+[sub_resource type="QuadMesh" id="Pane"]
+size = Vector2(0.7, 1.6)
+
+[node name="GlbSkinnedPasses" type="Node3D"]
+
+[node name="Overlaid" parent="." instance=ExtResource("1_body")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0, 0)
+
+[node name="Body" parent="Overlaid/Armature/Skeleton3D" index="0"]
+material_overlay = SubResource("Glow")
+
+[node name="Linked" parent="." instance=ExtResource("1_body")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0, 0)
+
+[node name="Body" parent="Linked/Armature/Skeleton3D" index="0"]
+surface_material_override/1 = SubResource("Linked")
+
+[node name="PaneLeft" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0, 0)
+mesh = SubResource("Pane")
+surface_material_override/0 = SubResource("Blue")
+
+[node name="PaneRight" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.2, 0, 0)
+mesh = SubResource("Pane")
+surface_material_override/0 = SubResource("Blue")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)
+current = true
+
+[editable path="Overlaid"]
+[editable path="Linked"]

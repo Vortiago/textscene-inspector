@@ -16,6 +16,7 @@ import {
 } from './surfaceFields.js';
 import { surfaceLayout } from './surfaceFormat.js';
 import { MeshPrimitiveType } from '../../../godot/rendering/meshArrayFormat.js';
+import { MAX_MESH_SURFACES } from '../../../godot/rendering/rendering.js';
 import { currentVertexData } from './surfaceVersion.js';
 import type { ArrayMeshData, ArrayMeshSurface } from './types.js';
 import { decodeCustomArrays } from './customArrays.js';
@@ -119,6 +120,12 @@ function decodeSurfaces(
   let declared = 0;
   let undefinedPrimitive = 0;
   for (const [surfaceIndex, block] of [...iterateSurfaceBlocks(surfacesRaw)].entries()) {
+    if (surfaceIndex === MAX_MESH_SURFACES) {
+      warn(
+        `[ArrayMesh] ${label} has more than ${MAX_MESH_SURFACES} surfaces: Godot stores and draws none past it`
+      );
+      break;
+    }
     declared++;
     const format = readInt(block, 'format');
     const vertexCount = readInt(block, 'vertex_count');

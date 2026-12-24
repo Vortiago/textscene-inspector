@@ -5,7 +5,12 @@ import { drawnMeshes } from '../../nodes/3d/testing/reactThreeTestInstance';
 import { untilTranslated } from '../../nodes/3d/testing/translatedMaterial';
 import { nodeReference } from '../../resources/reading';
 import { subResource } from '../../testing/subResource';
-import { shadowCastingEffects } from '../shadowCasting';
+import { rangedShadowCastingEffects } from '../shadowCasting';
+import { CulledInstance } from '../visibilityRange/culledInstance';
+import { compareTransparentDraws } from '../../godot/rendering/drawSort';
+import { LABEL_3D_SURFACES } from '../../godot/scene/label3d';
+import { RepeatView } from '../../shaders/pipeline/repeats/surfaceRepeat';
+import { fillTransparentKeys, type TransparentDraw } from '../../shaders/pipeline/transparentOrder';
 import { SceneResourcesProvider } from '../SceneResourcesContext';
 import { drawnElementOf, NextPassChain } from './nextPass';
 
@@ -49,6 +54,7 @@ it('keeps the alpha draws of each surface together across its overlay and both p
   });
   const outline = new THREE.PlaneGeometry();
   const fill = new THREE.PlaneGeometry();
+  const shadow = rangedShadowCastingEffects(undefined, new CulledInstance());
   const renderer = await ReactThreeTestRenderer.create(
     <SceneResourcesProvider internalResources={materials}>
       {[outline, fill].map((geometry) => (
@@ -58,22 +64,37 @@ it('keeps the alpha draws of each surface together across its overlay and both p
           primitive="triangles"
           sources={[first]}
           overlay={first}
-          laterSurfaces={geometry === outline ? 1 : 0}
+          surfaceIndices={[geometry === outline ? LABEL_3D_SURFACES.outline : LABEL_3D_SURFACES.fill]}
           godotLayers={1}
-          shadow={shadowCastingEffects(undefined)}
+          shadow={shadow}
         />
       ))}
     </SceneResourcesProvider>
   );
   try {
     const draws = await Promise.all(drawnMeshes(renderer.scene).map(untilTranslated));
-    const orders = (part: THREE.BufferGeometry) =>
-      draws.filter((draw) => draw.geometry === part).map((draw) => draw.renderOrder);
-    const outlines = orders(outline);
-    const fills = orders(fill);
-    expect(outlines).toHaveLength(3);
-    expect(fills).toHaveLength(3);
-    expect(Math.min(...outlines)).toBeGreaterThan(Math.max(...fills));
+    const list: TransparentDraw[] = draws.map((object) => ({
+      object,
+      id: object.id,
+      geometry: object.geometry,
+      material: object.material as THREE.Material,
+      group: null,
+      groupOrder: 0,
+      renderOrder: object.renderOrder,
+    }));
+    fillTransparentKeys(list, new RepeatView());
+    // render_forward_clustered.cpp:4147-4148
+    list.sort((a, b) => compareTransparentDraws(a.transparentKey!, b.transparentKey!));
+    expect(
+      list.map((draw) => [draw.geometry === outline ? 'outline' : 'fill', draw.transparentKey!.pass])
+    ).toEqual([
+      ['fill', 3],
+      ['fill', 2],
+      ['fill', 1],
+      ['outline', 3],
+      ['outline', 2],
+      ['outline', 1],
+    ]);
   } finally {
     await renderer.unmount();
     outline.dispose();

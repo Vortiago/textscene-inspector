@@ -1,0 +1,16 @@
+; A res:// root of its own, because `soft_shadow_filter_quality` is a project setting and no .tscn can
+; carry one. Kept in a subdirectory: a project.godot at scenes/fixtures would apply to every other
+; fixture.
+
+config_version=5
+
+[application]
+
+config/name="Shadow filter quality Hard"
+run/main_scene="res://unit-shadow-filter-quality-hard.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=0
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=0

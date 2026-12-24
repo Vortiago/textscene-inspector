@@ -6,9 +6,9 @@ import { DirectionalLightSkyMode } from '../../../godot/rendering/lights/directi
 
 type ShadowProperties = Parameters<typeof directionalShadowDeclaration>[0];
 
-/** The declaration of a light in a Forward+ project. */
+/** The declaration of a light in a Forward+ project at Soft Low, whose radius is 2. */
 function declared(properties: ShadowProperties) {
-  return directionalShadowDeclaration(properties, 'forward_plus');
+  return directionalShadowDeclaration(properties, 'forward_plus', 2);
 }
 
 describe('directionalShadowDeclaration', () => {
@@ -65,6 +65,19 @@ describe('directionalShadowDeclaration', () => {
       blendSplits: false,
       sharesAtlas: true,
     });
+  });
+
+  it.each([1, 4])("spreads the kernel and the biases over the project quality's radius %s", (radius) => {
+    // light_storage.cpp:700, :723-725
+    const declaration = directionalShadowDeclaration({ shadow_enabled: true }, 'forward_plus', radius);
+    expect(declaration.filterRadius).toBe(radius);
+    expect(declaration.depthBias).toBe(directionalShadowBias(0.1, radius));
+    expect(declaration.transmittanceBias).toBe(directionalTransmittanceBias(0.05, radius));
+  });
+
+  it('keeps the blur alone for a light with an angular distance, whatever the radius', () => {
+    const properties = { shadow_enabled: true, shadow_blur: 1.5, light_angular_distance: 2 };
+    expect(directionalShadowDeclaration(properties, 'forward_plus', 4).filterRadius).toBe(1.5);
   });
 
   it('declares a kernel of zero radius for a light with no blur (edge case)', () => {
@@ -129,7 +142,8 @@ describe('directionalShadowDeclaration', () => {
     // `rasterizer_scene_gles3.cpp:2136-2137`, and no depth bias at `scene.glsl:775-788`.
     const declaration = directionalShadowDeclaration(
       { shadow_enabled: true, shadow_bias: 0.5 },
-      'gl_compatibility'
+      'gl_compatibility',
+      2
     );
     expect([declaration.depthBias, declaration.casterBias]).toEqual([0, 0.005]);
   });
@@ -138,7 +152,8 @@ describe('directionalShadowDeclaration', () => {
     // `rasterizer_scene_gles3.cpp:1550` writes `pancake_shadows`, which `scene.glsl` never reads.
     const declaration = directionalShadowDeclaration(
       { shadow_enabled: true, directional_shadow_pancake_size: 20 },
-      'gl_compatibility'
+      'gl_compatibility',
+      2
     );
     expect(declaration.flattensNearCasters).toBe(false);
   });

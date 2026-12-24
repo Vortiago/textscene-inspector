@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { standInHostOf } from '../pipeline/drawPlace.js';
 import { perObject } from '@textscene/utils/perObject';
 import { BONE_ROWS } from '../../godot/rendering/skeletonBuffer.js';
 import { drawSkeleton, type Drawable, type SkinDraw } from '../pipeline/drawable.js';
@@ -29,7 +30,7 @@ const wordsOf = perObject(
  */
 export function skeletonWords(draw: SkinDraw): Uint32Array {
   const own = drawSkeleton(draw);
-  const mesh = (draw.godotSkinHost ?? (own ? draw : draw.parent)) as Drawable;
+  const mesh = (standInHostOf(draw) ?? (own ? draw : draw.parent)) as Drawable;
   const { floats, words } = wordsOf(mesh);
   floats[0] = mesh.geometry.hasAttribute('normal') ? 1 : 0;
   const { boneMatrices, bones } = own ?? drawSkeleton(mesh)!;
