@@ -62,7 +62,8 @@ describe('moveSkinnedBounds', () => {
     ['a mirror', scaled(1, -1, 1), 1],
     ['an even scale', scaled(1.5, 1.5, 1.5), 1.5],
     ['a nearly even scale', scaled(1.01, 1, 1), 1.01],
-    ['an uneven scale', scaled(1, 1.5, 1), 1.5],
+    ['an uneven scale along y', scaled(1, 1.5, 1), 1.5],
+    ['an uneven scale along z', scaled(1, 1, 1.5), 1.5],
     ['a shear of x and y', SHEARS.xy, Math.sqrt(1.6)],
     ['a shear of y and z', SHEARS.yz, Math.sqrt(1.6)],
     ['a shear of z and x', SHEARS.zx, Math.sqrt(1.6)],
@@ -106,6 +107,7 @@ describe('moveSkinnedBounds', () => {
   it.each([
     ['at scale 0', scaled(0, 0, 0)],
     ['almost flat', scaled(1, 0.01, 1)],
+    ['at less than half its size', scaled(0.4, 0.4, 0.4)],
   ])('drops a sphere that three computed %s once the mesh has its size', (_, first) => {
     const { mesh, moveTo } = culledBox(first);
     moveTo(AT_REST);

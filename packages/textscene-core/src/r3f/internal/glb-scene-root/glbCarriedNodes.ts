@@ -4,13 +4,13 @@ import { multiplyTransform3D, type Transform3D } from '../../../godot/math/trans
 import { relayLocalKey, type BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import type { RelayLocal } from '../../../nodes/shared/remotetransform/remoteTransforms';
 import { pathUnder } from '../../../utils/nodePath';
-import { applyOuterLayer, applyRelayPose, declaredPoses } from '../../animation/declaredPose';
+import { applyRelayPose, declaredPoses } from '../../animation/declaredPose';
 import { useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { matrixToTransform3D } from '../../nodeTreeTransforms';
 import { prepareGlbJoints, type SeatedAttachment } from './glbBonePoses';
 import { glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
-import { correctionLayer } from './correctionLayer';
+import { correctorOf } from './corrector';
 import { bakeAbove, drawnLocalOf, nodeLocalOf } from './glbNodeUnits';
 import { bakedLocal } from './glbNodeTransform';
 
@@ -30,7 +30,7 @@ const drawnCorrectionOf = (row: GlbRow, correction: Transform3D) =>
 
 function carriedNode(row: GlbRow, target: THREE.Object3D): Carried {
   const pose = declaredPoses.get(target)!;
-  const drawn = correctionLayer(target);
+  const correct = correctorOf(target);
   return {
     resting() {
       const scratch = new THREE.Object3D();
@@ -40,10 +40,7 @@ function carriedNode(row: GlbRow, target: THREE.Object3D): Carried {
     place(local, isMoved) {
       applyRelayPose(target, pose, local && drawnLocalOf(row, local), isMoved);
     },
-    correct(correction) {
-      drawn.set(correction && drawnCorrectionOf(row, correction));
-      applyOuterLayer(target, pose, correction && drawn.layer);
-    },
+    correct: (correction) => correct(correction && drawnCorrectionOf(row, correction)),
   };
 }
 

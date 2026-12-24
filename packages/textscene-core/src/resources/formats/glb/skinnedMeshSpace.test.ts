@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   placedMeshFrame,
   placedMeshPose,
+  setPlacedMeshCorrection,
   setPlacedMeshSpace,
   leavePlacedMeshSpace,
   godotMatrixWorld,
@@ -433,6 +434,61 @@ describe('leavePlacedMeshSpace', () => {
     const mesh = new THREE.Mesh();
     leavePlacedMeshSpace(mesh, new THREE.Object3D());
     expect(placedMeshFrame(mesh)).toBeUndefined();
+  });
+});
+
+describe('setPlacedMeshCorrection', () => {
+  const doubled = new THREE.Matrix4().makeScale(2, 2, 2).setPosition(3, 0, 0);
+
+  /** A placed mesh 1 along the x axis of its frame, which points along -z in the world. */
+  function meshAlongFrame() {
+    const { scene, mesh, frame } = skinnedMeshBesideBone();
+    mesh.position.x = 1;
+    const alongFrame = () => {
+      scene.updateMatrixWorld(true);
+      return -godotMatrixWorld(mesh, new THREE.Matrix4()).elements[14]!;
+    };
+    return { mesh, frame, alongFrame };
+  }
+
+  it('lays the correction outside the own transform of the mesh', () => {
+    const { mesh, alongFrame } = meshAlongFrame();
+    setPlacedMeshCorrection(mesh, doubled);
+    expect(alongFrame()).toBeCloseTo(5, 6);
+  });
+
+  it('draws the vertices, which stand in the frame, through the correction', () => {
+    const { mesh, frame, alongFrame } = meshAlongFrame();
+    setPlacedMeshCorrection(mesh, doubled);
+    alongFrame();
+    const drawn = new THREE.Vector3(1, 0, 0).applyMatrix4(frame.matrixWorld).applyMatrix4(mesh.matrixWorld);
+    expect(-drawn.z).toBeCloseTo(7, 6);
+  });
+
+  it('gives the mesh its own place back for null', () => {
+    const { mesh, alongFrame } = meshAlongFrame();
+    setPlacedMeshCorrection(mesh, doubled);
+    setPlacedMeshCorrection(mesh, null);
+    expect(alongFrame()).toBeCloseTo(1, 6);
+  });
+
+  it('moves a surface without weights with the skinned one', async () => {
+    const { scene, mesh, size } = await instancedRig(
+      { isBare: true, unskinnedModes: [GLTF_MODE_TRIANGLES] },
+      1
+    );
+    const [surface] = surfacesWithoutWeights(mesh);
+    const [left, bottom] = drawnCorners(surface!);
+    setPlacedMeshCorrection(mesh, new THREE.Matrix4().makeTranslation(3 / size, 0, 0));
+    scene.updateMatrixWorld();
+    expect(drawnCorners(surface!).slice(0, 2)).toEqual([left! + 3, bottom]);
+  });
+
+  it('changes nothing for a mesh with no placement', () => {
+    const mesh = new THREE.Mesh();
+    setPlacedMeshCorrection(mesh, doubled);
+    mesh.updateMatrixWorld(true);
+    expect(godotMatrixWorld(mesh, new THREE.Matrix4())).toEqual(new THREE.Matrix4());
   });
 });
 

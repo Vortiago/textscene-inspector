@@ -10,7 +10,7 @@ import { skinnedRigGlb } from '../../resources/formats/glb/testing/skinnedRigGlb
 import { flattenGlbObjects, glbRowAt, glbRows } from '../internal/glb-scene-root/glbHierarchy';
 import { matrixToTransform3D, realGlobalTransform3D } from '../nodeTreeTransforms';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject';
-import { correctionLayer } from '../internal/glb-scene-root/correctionLayer';
+import { correctorOf } from '../internal/glb-scene-root/corrector';
 import { nodeBasisScale } from '../internal/glb-scene-root/glbNodeUnits';
 import { nodeGlobalTransform3D } from './nodeGlobalTransform';
 
@@ -73,7 +73,7 @@ describe('nodeGlobalTransform3D', () => {
     const { mesh, beside } = await skinnedBody();
     const corrected = turned();
     corrected.updateMatrix();
-    correctionLayer(mesh).set(matrixToTransform3D(corrected.matrix));
+    correctorOf(mesh)(matrixToTransform3D(corrected.matrix));
     placedMeshFrame(mesh)!.add(corrected.add(beside));
     expect(globalOf(mesh)).toEqual(globalOf(beside));
   });

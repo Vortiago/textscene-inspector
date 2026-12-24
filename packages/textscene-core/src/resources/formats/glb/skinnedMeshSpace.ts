@@ -10,6 +10,8 @@ interface Placement {
   space: THREE.Object3D;
   /** The own transform of the mesh, as its last matrix update composed it. */
   readonly own: THREE.Matrix4;
+  /** What a relay lays between the space and the mesh's own transform, or null. */
+  correction: THREE.Matrix4 | null;
   /** The baked root scale from the vertices to the node, which no object above the mesh holds. */
   readonly bake: number;
   /** Whether the object is a surface with no bones, which draws at the node and not in world space. */
@@ -17,6 +19,8 @@ interface Placement {
   /** The world matrix of the frame at the last matrix update, where the bounds of each surface stand. */
   readonly boundsFrame: THREE.Matrix4;
 }
+
+export type PlacedMeshPose = Pick<Placement, 'space' | 'correction' | 'own'>;
 
 // eslint-disable-next-line no-restricted-syntax -- a placement records the frame before any pose changes a parent
 const placements = new WeakMap<THREE.Object3D, Placement>();
@@ -26,10 +30,10 @@ export function placedMeshFrame(object: THREE.Object3D): THREE.Object3D | undefi
 }
 
 /**
- * What holds the own transform of the skinned mesh `object`, and that transform, or undefined.
+ * The own transform of the skinned mesh `object`, its correction and the space that holds them, or undefined.
  * @perFrame
  */
-export function placedMeshPose(object: THREE.Object3D): Pick<Placement, 'space' | 'own'> | undefined {
+export function placedMeshPose(object: THREE.Object3D): PlacedMeshPose | undefined {
   return placements.get(object);
 }
 
@@ -43,6 +47,12 @@ export function setPlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D):
 export function leavePlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D): void {
   const placement = placements.get(mesh);
   if (placement?.space === space) placement.space = placement.frame;
+}
+
+/** Lays `correction` between a placed mesh and its space. Null ends it. The next matrix update draws it. */
+export function setPlacedMeshCorrection(mesh: THREE.Object3D, correction: THREE.Matrix4 | null): void {
+  const placement = placements.get(mesh);
+  if (placement) placement.correction = correction;
 }
 
 const drawnToNode = new THREE.Matrix4();
@@ -82,9 +92,10 @@ export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
     compose.call(this);
     const placement = placements.get(this);
     if (!placement) return;
-    const { frame, space, own } = placement;
+    const { frame, space, own, correction } = placement;
     own.copy(this.matrix);
     if (!this.parent) return;
+    if (correction) this.matrix.premultiply(correction);
     // The frame may sit later in tree order, so its matrix would still be last update's.
     frame.updateWorldMatrix(true, false);
     keepBoundsInFrame(this, placement);
@@ -145,7 +156,14 @@ export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefin
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
   const placement = placements.get(object) ?? placementOfHolder(object);
   if (!placement) return target.copy(object.matrixWorld);
-  return target.multiplyMatrices(placement.space.matrixWorld, placement.own);
+  return writeNodeWorld(placement, target);
+}
+
+/** @perFrame */
+function writeNodeWorld({ space, correction, own }: Placement, target: THREE.Matrix4): THREE.Matrix4 {
+  target.copy(space.matrixWorld);
+  if (correction) target.multiply(correction);
+  return target.multiply(own);
 }
 
 /**
@@ -196,7 +214,8 @@ function placementOf(
   const own = new THREE.Matrix4();
   const bake = frame.parent ? bakedBoneScale(frame.parent) : 1;
   const boundsFrame = new THREE.Matrix4();
-  return { frame, space: frame, own, bake, drawsAtNode: !skinned && 'geometry' in mesh, boundsFrame };
+  const drawsAtNode = !skinned && 'geometry' in mesh;
+  return { frame, space: frame, own, correction: null, bake, drawsAtNode, boundsFrame };
 }
 
 /** Writes the world matrix of `surface` alone, so its own matrix stays its place in the node. */
@@ -205,7 +224,7 @@ function standAtNode(surface: THREE.Object3D, placement: Placement): void {
   surface.matrixWorldAutoUpdate = false;
   surface.updateMatrix = function (): void {
     THREE.Object3D.prototype.updateMatrix.call(this);
-    this.matrixWorld.multiplyMatrices(placement.space.matrixWorld, placement.own).multiply(this.matrix);
+    writeNodeWorld(placement, this.matrixWorld).multiply(this.matrix);
   };
   surface.updateMatrix();
 }

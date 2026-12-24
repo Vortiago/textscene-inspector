@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { identityTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
-import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { godotMatrixWorld, setPlacedMeshSpace } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
-import { correctionLayer } from './correctionLayer';
+import { publishDeclaredPose } from '../../animation/declaredPose';
+import { correctorOf } from './corrector';
 import { worldVertex } from './glbGraph.testkit';
 
 const shifted = (x: number): Transform3D => ({ ...identityTransform3D(), origin: { x, y: 0, z: 0 } });
@@ -17,11 +18,11 @@ async function mountedBody() {
   root.getObjectByName('Armature')!.rotation.z = Math.PI / 2;
   root.updateMatrixWorld(true);
   const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
-  const { layer, set } = correctionLayer(mesh);
+  const correct = correctorOf(mesh);
   return {
+    mesh,
     vertexUnder(correction: Transform3D | undefined) {
-      set(correction);
-      mesh.updateMatrix = correction ? layer.updateMatrix : layer.inner;
+      correct(correction);
       root.updateMatrixWorld(true);
       return worldVertex(mesh, 0).toArray();
     },
@@ -29,13 +30,13 @@ async function mountedBody() {
   };
 }
 
-describe('correctionLayer', () => {
+describe('correctorOf', () => {
   it('lays the correction outside the local an object holds now', () => {
     const object = new THREE.Object3D();
-    const { layer, set } = correctionLayer(object);
-    set({ ...shifted(2), basis_x: { x: 3, y: 0, z: 0 } });
+    publishDeclaredPose(object, () => {});
+    correctorOf(object)({ ...shifted(2), basis_x: { x: 3, y: 0, z: 0 } });
     object.position.x = 5;
-    layer.updateMatrix.call(object);
+    object.updateMatrix();
     expect(originOf(object.matrix)).toEqual([17, 0, 0]);
     expect(object.position.x).toBe(5);
   });
@@ -54,5 +55,26 @@ describe('correctionLayer', () => {
     vertexUnder(shifted(2));
     expect(vertexUnder(undefined)).toEqual(resting);
     expect(nodeOrigin()).toEqual([0, 0.5, 0]);
+  });
+
+  it('moves a top_level skinned mesh in the space that holds it, and leaves it there', async () => {
+    const { mesh, vertexUnder, nodeOrigin } = await mountedBody();
+    const anchor = new THREE.Object3D();
+    anchor.position.x = 10;
+    anchor.updateMatrixWorld(true);
+    setPlacedMeshSpace(mesh, anchor);
+    vertexUnder(shifted(2));
+    expect(nodeOrigin()).toEqual([12, 0, 0]);
+    vertexUnder(undefined);
+    expect(nodeOrigin()).toEqual([10, 0, 0]);
+  });
+
+  it('keeps the correction of a skinned mesh whose space an edit changes', async () => {
+    const { mesh, vertexUnder, nodeOrigin } = await mountedBody();
+    vertexUnder(shifted(2));
+    const anchor = new THREE.Object3D();
+    setPlacedMeshSpace(mesh, anchor);
+    mesh.updateMatrix();
+    expect(nodeOrigin()).toEqual([2, 0, 0]);
   });
 });
