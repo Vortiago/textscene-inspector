@@ -207,7 +207,7 @@ describe('createGLBMesh surface materials', () => {
     expect(importedProperties(line.material as THREE.Material)?.metallic).toBe('0.25');
   });
 
-  it('samples each map of a line as its image import asks', async () => {
+  it('leaves the mipmaps off on an emissive map of a line whose import has none', async () => {
     using _load = vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation((_, onLoad) => {
       const texture = new THREE.Texture<HTMLImageElement>();
       onLoad?.(texture);
