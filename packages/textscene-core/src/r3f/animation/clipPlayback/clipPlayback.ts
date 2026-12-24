@@ -32,7 +32,8 @@ export interface PlaybackFrame {
 
 const FORWARD: ReportOptions = Object.freeze({ isTurned: false });
 const TURNED: ReportOptions = Object.freeze({ isTurned: true });
-const AT_PAUSE: ReportOptions = Object.freeze({ immediate: true });
+const HELD_FORWARD: ReportOptions = Object.freeze({ isTurned: false, immediate: true });
+const HELD_TURNED: ReportOptions = Object.freeze({ isTurned: true, immediate: true });
 
 /** @canonical Play the clips of one driver on its transport, by the rules of the Godot class it plays as */
 export class ClipPlayback {
@@ -111,11 +112,10 @@ export class ClipPlayback {
     const { binding, edges } = this;
     // No play and no seek is read here, so each waits for the clips.
     if (binding === null) return;
-    const seconds = delta * historyRate(transport);
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.enterHold(transport);
-      this.hold(binding, frame.around, seconds);
+      this.hold(binding, frame.around);
       return;
     }
     this.isOnHold = false;
@@ -126,9 +126,9 @@ export class ClipPlayback {
 
     const isChanged = this.takeFrame(binding, frame.program, frame.around);
     const hasStarted = this.moveClips(binding, frame.program, transport, delta);
-    if (!isHeld || isChanged || hasStarted || movesModifier(binding, seconds)) {
+    if (!isHeld || isChanged || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
-      binding.write(this.poseClips, restartsHistory ? undefined : seconds);
+      binding.write(this.poseClips, restartsHistory ? undefined : delta * historyRate(transport));
     }
     this.report(transport);
   }
@@ -152,19 +152,17 @@ export class ClipPlayback {
     this.isOnHold = true;
     // animation_tree.cpp:692-695
     this.startsOver = this.playsAs === 'AnimationTree';
-    const playhead = this.leadPlayhead();
-    if (playhead && transport.seeks === this.edges.seeks) transport.reportTime(playhead.time, AT_PAUSE);
+    const { isPlaying, seeks } = this.edges;
+    if (isPlaying && transport.seeks === seeks) this.reportLead(transport, HELD_FORWARD, HELD_TURNED);
   }
 
   /**
-   * Draws the held pose where a new binding or a new `around` lost it, and lets a skeleton modifier go on.
+   * Draws the held pose where a new binding or a new `around` lost it.
    * @perFrame
    */
-  private hold(binding: ClipBinding, around: PlaybackFrame['around'], seconds: number): void {
+  private hold(binding: ClipBinding, around: PlaybackFrame['around']): void {
     const { program } = this.drawn;
-    if (!program) return;
-    const isChanged = this.takeFrame(binding, program, around);
-    if (isChanged || movesModifier(binding, seconds)) binding.write(this.poseClips, seconds);
+    if (program && this.takeFrame(binding, program, around)) binding.write(this.poseClips, 0);
   }
 
   /**
@@ -288,31 +286,21 @@ export class ClipPlayback {
   };
 
   /** @perFrame */
-  private leadPlayhead(): Readonly<ClipPlayhead> | null {
-    return this.lead && this.playheadOf(this.lead.clip);
+  private report(transport: PlaybackTransport): void {
+    const { isPlaying, isPause, isSeek } = this.edges;
+    if (isPlaying) this.reportLead(transport, FORWARD, TURNED);
+    else if (isPause && !isSeek) this.reportLead(transport, HELD_FORWARD, HELD_TURNED);
   }
 
   /** @perFrame */
-  private report(transport: PlaybackTransport): void {
-    const { isPlaying, isPause, isSeek } = this.edges;
-    if (!isPlaying && (!isPause || isSeek)) return;
-    const playhead = this.leadPlayhead();
-    if (!playhead) return;
-    const whilePlaying = playhead.isTurned ? TURNED : FORWARD;
-    transport.reportTime(playhead.time, isPlaying ? whilePlaying : AT_PAUSE);
+  private reportLead(transport: PlaybackTransport, forward: ReportOptions, turned: ReportOptions): void {
+    const playhead = this.lead && this.playheadOf(this.lead.clip);
+    if (playhead) transport.reportTime(playhead.time, playhead.isTurned ? turned : forward);
   }
 }
 
 function playheadAtStart({ loopMode }: ClipTiming): ClipPlayhead {
   return { time: 0, speed: 1, isTurned: false, isMovingBack: false, loopMode };
-}
-
-/**
- * skeleton_3d.cpp:427-433
- * @perFrame
- */
-function movesModifier(binding: ClipBinding, seconds: number): boolean {
-  return seconds > 0 && binding.hasModifier;
 }
 
 /**

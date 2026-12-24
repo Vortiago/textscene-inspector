@@ -172,6 +172,11 @@ export async function stop(): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.stop());
 }
 
+/** The time that the Animation tab shows. */
+export function tabTime(): number {
+  return transport.time;
+}
+
 export async function overrideLoop(loopOverride: LoopOverride): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.setLoopOverride(loopOverride));
 }

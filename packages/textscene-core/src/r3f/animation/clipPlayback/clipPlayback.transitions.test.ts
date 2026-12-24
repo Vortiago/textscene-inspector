@@ -388,6 +388,19 @@ describe('a stop', () => {
 describe('another clip', () => {
   itDraws([
     {
+      event: 'while stopped, then a pause',
+      given: playedTo3,
+      when: (at) => {
+        at.stop();
+        at.frames();
+        at.select('back');
+        at.frames();
+        at.pause();
+        at.frames();
+      },
+      draws: '-7 -7 0',
+    },
+    {
       event: 'while playing',
       given: playedTo3,
       when: (at) => {

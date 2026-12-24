@@ -15,6 +15,7 @@ import {
   select,
   selectClip,
   stop,
+  tabTime,
 } from '../testing/animationPlayback';
 import { settleLoads } from '../testing/settleLoads';
 import { setClipLoopMode } from './clipLoopMode';
@@ -392,6 +393,17 @@ describe('an inactive time', () => {
     expect(await frames(1)).toEqual([AUTHORED_X]);
     await setActive(true);
     expect(await frames(2)).toEqual(near([1, 2]));
+  });
+
+  it.each(EVERY_DRIVER)('shows the time of the pose in the tab: %s', async (driver) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await play();
+    vi.mocked(Date.now).mockReturnValue(Date.now());
+    await frames(3);
+    expect(tabTime()).toBeCloseTo(0.1);
+    await setActive(false);
+    await frames(1);
+    expect(tabTime()).toBeCloseTo(0.3);
   });
 
   it.each(EVERY_DRIVER)('keeps a paused seek until it ends: %s', async (driver) => {

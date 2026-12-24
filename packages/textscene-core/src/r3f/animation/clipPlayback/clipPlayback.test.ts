@@ -28,7 +28,7 @@ describe('the times that a playback reports', () => {
     at.reports.length = 0;
     at.pause();
     at.frames(3);
-    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true } }]);
+    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true, isTurned: false } }]);
   });
 
   it('reports nothing for a stop, which sets the time of the transport itself', () => {
@@ -59,7 +59,7 @@ describe('the times that a playback reports', () => {
     at.reports.length = 0;
     at.setActive(false);
     at.frames(3);
-    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true } }]);
+    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true, isTurned: false } }]);
   });
 
   it('reports the held time of each inactive time', () => {
@@ -72,6 +72,29 @@ describe('the times that a playback reports', () => {
     }
     const heldTimes = at.reports.filter(({ options }) => options?.immediate).map(({ time }) => time);
     expect(heldTimes).toEqual([0.1, 0.2]);
+  });
+
+  it.each([
+    ['forward', 1, false],
+    ['return', 2, true],
+  ])('reports the held time with its pass: %s', (_pass, count, isTurned) => {
+    const at = stage(PLAYER, PINGPONG);
+    at.play();
+    at.frames(count, 0.6);
+    at.setActive(false);
+    at.frames();
+    expect(at.reports.at(-1)!.options).toEqual({ immediate: true, isTurned });
+  });
+
+  it('leaves the time of a pause that an inactive time follows', () => {
+    const at = stage(TREE, LINEAR, { lengths: { back: 0.6 }, program: blend(0.75) });
+    at.play();
+    at.frames();
+    at.standAt(0.9);
+    at.reports.length = 0;
+    at.setActive(false);
+    at.frames();
+    expect(at.reports).toEqual([]);
   });
 
   it('leaves the time of a seek that waits for an inactive player', () => {
@@ -253,27 +276,6 @@ describe('the seconds that a skeleton modifier sees', () => {
     at.setProgram(alone('slide'));
     at.frames();
     expect(at.seconds).toEqual([undefined, 0]);
-  });
-
-  it('gives the seconds of each frame that an inactive player holds, but none while paused', () => {
-    const at = stageWithModifier();
-    at.play();
-    at.frames();
-    at.setActive(false);
-    at.frames(2);
-    at.pause();
-    at.frames(2);
-    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
-  });
-
-  it('gives the seconds of each frame to a pose that a running game holds', () => {
-    const at = stageWithModifier();
-    at.transport.isRuntime = true;
-    at.play();
-    at.frames();
-    at.pause();
-    at.frames(2);
-    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
   });
 
   it('gives the seconds of the frame in a running game, on a seek too', () => {
