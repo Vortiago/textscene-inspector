@@ -18,8 +18,8 @@ import { applyShadowCasting, rangedShadowCastingEffects } from '../shadowCasting
 import { SkinnedBounds } from '../sceneCull/skinnedBounds.js';
 import { CulledInstance } from '../visibilityRange/culledInstance.js';
 import { partsPlacement } from '../visibilityRange/placements.js';
-import { setRepeatInstance, type RepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
-import { drawSortDepth, measurePosedInstances } from '../../shaders/pipeline/drawDepth';
+import { setRepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { drawSortDepth } from '../../shaders/pipeline/drawDepth';
 import { RepeatView } from '../../shaders/pipeline/repeats/surfaceRepeat';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
@@ -201,7 +201,7 @@ describe('surfaceAtlasInputs', () => {
   });
 
   /** A triangle whose one bone shifts its unit box by 7 along x. */
-  function posedMesh(instance?: Partial<RepeatInstance>): THREE.SkinnedMesh {
+  function posedMesh(): THREE.SkinnedMesh {
     const geometry = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-0.5, -0.5, -0.5),
       new THREE.Vector3(0.5, -0.5, 0.5),
@@ -212,15 +212,6 @@ describe('surfaceAtlasInputs', () => {
     const weights = Float32Array.from({ length: vertices * 4 }, (_, lane) => Number(lane % 4 === 0));
     geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
     const mesh = new THREE.SkinnedMesh(geometry);
-    if (instance) {
-      mesh.onBeforeRender = () => {};
-      setRepeatInstance(mesh.onBeforeRender, {
-        isDrawn: () => true,
-        lodIndex: () => 0,
-        worldBox: (target) => void target.set(new THREE.Vector3(), new THREE.Vector3()),
-        ...instance,
-      });
-    }
     const bone = new THREE.Bone();
     bone.matrixWorld.makeTranslation(7, 0, 0);
     mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
@@ -228,30 +219,10 @@ describe('surfaceAtlasInputs', () => {
     return mesh;
   }
 
-  it('bounds a skinned draw by its pose, which its instance does not follow', () => {
-    const box = surfaceAtlasInputs.bounds(posedMesh({}))!;
+  it('bounds a standalone skinned draw by its pose', () => {
+    const box = surfaceAtlasInputs.bounds(posedMesh())!;
 
     expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
-  });
-
-  it('bounds a skinned draw by the pose of every skinned surface of its instance', () => {
-    const drawnSurfaces: THREE.Object3D[] = [];
-    const [drawn, sibling] = [posedMesh({ drawnSurfaces: () => drawnSurfaces }), posedMesh()];
-    sibling.onBeforeRender = drawn.onBeforeRender;
-    sibling.skeleton.bones[0]!.matrixWorld.makeTranslation(-7, 0, 0);
-    sibling.skeleton.update();
-    drawnSurfaces.push(drawn, sibling);
-    measurePosedInstances({ opaque: [{ object: drawn }], transparent: [], transmissive: [] });
-    const box = surfaceAtlasInputs.bounds(drawn)!;
-
-    expect([box.min.x, box.max.x]).toEqual([-7.5, 7.5]);
-  });
-
-  it('lets the instance change the box of the pose, as custom_aabb does', () => {
-    const custom = new THREE.Box3(new THREE.Vector3(-9, -9, -9), new THREE.Vector3(9, 9, 9));
-    const mesh = posedMesh({ boundPose: (target) => void target.copy(custom) });
-
-    expect(surfaceAtlasInputs.bounds(mesh)).toEqual(custom);
   });
 
   function placedSkin() {
@@ -290,10 +261,7 @@ describe('surfaceAtlasInputs', () => {
   it('sorts a skin by the same custom box as lamp pairing and follows edits to its pose and sorting', () => {
     const { mesh, instance, node } = placedSkin();
     const view = new RepeatView();
-    const depth = () => {
-      measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
-      return drawSortDepth(mesh, mesh.geometry, view);
-    };
+    const depth = () => drawSortDepth(mesh, mesh.geometry, view);
     node.matrixWorld.makeTranslation(2, 0, 0);
     instance.customAabb = { position: { x: 1, y: -1, z: -1 }, size: { x: 2, y: 2, z: 2 } };
     expect(depth()).toBeCloseTo(4);

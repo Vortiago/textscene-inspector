@@ -29,8 +29,8 @@ describe('drawnElementOf', () => {
   ] as const)('keeps the %s primitive when a pass uses the surface skeleton', (primitive, tag) => {
     const { Drawn, skin } = drawnElementOf(primitive, skeleton);
     expect(Drawn).toBe(tag);
-    expect(skin).toEqual({ godotSkeleton: skeleton });
-    expect(drawnElementOf(primitive, null).skin).toEqual({ godotSkeleton: null });
+    expect(skin).toMatchObject({ godotSkeleton: skeleton });
+    expect(drawnElementOf(primitive, null).skin).toMatchObject({ godotSkeleton: null });
   });
 
   it('draws a lines surface as line segments', () => {

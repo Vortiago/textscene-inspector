@@ -14,6 +14,7 @@ import { extraDrawProps } from './extraDraw';
 import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
+import { raycastSkinnedPrimitive } from '../meshes/skinnedRaycast';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
 import { useMaterial } from './useMaterial';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
@@ -34,7 +35,8 @@ export function drawnElementOf(primitive: SurfacePrimitive, skeleton: THREE.Skel
   // R3F skips undefined props. Clear the native line or point draw's skin when a save unbinds it.
   return {
     Drawn: drawnTag(primitive),
-    skin: primitive === 'triangles' ? {} : { godotSkeleton: skeleton ?? null },
+    skin:
+      primitive === 'triangles' ? {} : { godotSkeleton: skeleton ?? null, raycast: raycastSkinnedPrimitive },
   };
 }
 

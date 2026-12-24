@@ -49,7 +49,7 @@ describe('drawPoints', () => {
         bone.matrixWorld.makeTranslation(3, 0, 0);
         host.skeleton.update();
         expect(casterVersionOf(points)).not.toBe(version);
-        expect(skeletonWords(points)).toEqual(skeletonWords(host));
+        expect(skeletonWords(points).slice()).toEqual(skeletonWords(host));
       } finally {
         release?.();
       }

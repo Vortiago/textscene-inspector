@@ -29,11 +29,10 @@ const wordsOf = perObject(
  * @perFrame
  */
 export function skeletonWords(draw: SkinDraw): Uint32Array {
-  const own = drawSkeleton(draw);
-  const mesh = (standInHostOf(draw) ?? (own ? draw : draw.parent)) as Drawable;
+  const mesh = (standInHostOf(draw) ?? draw) as Drawable;
   const { floats, words } = wordsOf(mesh);
   floats[0] = mesh.geometry.hasAttribute('normal') ? 1 : 0;
-  const { boneMatrices, bones } = own ?? drawSkeleton(mesh)!;
+  const { boneMatrices, bones } = drawSkeleton(mesh)!;
   const bound = mesh as THREE.SkinnedMesh;
   for (let bone = 0; bone < bones.length; bone++) {
     boneInBind.fromArray(boneMatrices!, bone * 16);

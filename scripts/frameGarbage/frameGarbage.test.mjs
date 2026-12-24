@@ -973,6 +973,11 @@ describe('direct world draws', () => {
     for (const [draw, file] of [
       ['this.renderer.render(this.scene, camera);', 'r3f/reflectionProbe/sceneProbes.ts'],
       ['gl.render(scene, camera);', 'r3f/viewportRender/OffscreenViewportPass.tsx'],
+      ['gl.render(this.scene!, camera);', 'r3f/anotherPass.ts'],
+      ['renderer.render(scene as THREE.Scene, camera);', 'nodes/example.tsx'],
+      ['gl.render(view?.scene, camera);', 'r3f/anotherPass.ts'],
+      ['gl.render(view.world! satisfies THREE.Scene, camera);', 'r3f/anotherPass.ts'],
+      ['gl.render(<THREE.Scene>view.probeScene, camera);', 'r3f/anotherPass.ts'],
       ["renderer['render'](view.worldScene, camera);", 'nodes/example.tsx'],
     ]) {
       expect(await reports(draw, file)).toMatchObject([{ messageId: 'directRender' }]);

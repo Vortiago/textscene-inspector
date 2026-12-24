@@ -124,10 +124,6 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     return this.placement.nodeMatrixWorld(target);
   }
 
-  get drawnSurfaces(): readonly THREE.Object3D[] | undefined {
-    return this.placement.drawnSurfaces;
-  }
-
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null {
     return this.lod.pickColourLod(lods, canvasWidth);
   }

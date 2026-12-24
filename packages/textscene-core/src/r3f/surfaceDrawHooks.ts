@@ -42,10 +42,6 @@ export interface DrawnInstance extends CasterBounds {
   readonly bounds?: InstanceBounds;
   /** Writes the node transform before billboarding or fixed size. False if the draw has that pose. */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
-  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
-  boundPose?(target: THREE.Box3): void;
-  /** The objects that each draw a surface of the instance. Left out where one object draws them all. */
-  readonly drawnSurfaces?: readonly THREE.Object3D[];
   /** `sorting_offset` and `sorting_use_aabb_center`. */
   readonly sorting: InstanceSorting;
   /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
@@ -167,16 +163,11 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
     /** @perFrame */
     isDrawn: () => drawsColour(rule, instance),
     isShared: instance === UNRANGED_INSTANCE,
-    worldBoxIncludesPose: instance.bounds !== undefined,
     /** @perFrame */
     worldBox(target) {
       if (instance.worldBox) instance.worldBox(target);
       else target.makeEmpty();
     },
-    /** @perFrame */
-    boundPose: (target) => instance.boundPose?.(target),
-    /** @perFrame */
-    drawnSurfaces: () => instance.drawnSurfaces,
     /** @perFrame */
     sorting: () => instance.sorting,
     /** @perFrame */

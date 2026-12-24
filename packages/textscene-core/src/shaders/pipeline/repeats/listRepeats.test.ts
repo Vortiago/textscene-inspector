@@ -160,21 +160,26 @@ describe('installListRepeats', () => {
     expect(depthsAtSort.map(Math.round).sort((x, y) => x - y)).toEqual([5, 9]);
   });
 
-  it('keys a skinned alpha draw at the depth of its pose, which its rest box does not follow', () => {
+  it('keys a skinned alpha draw by its pose until the instance supplies its own bounds', () => {
     const renderer = rendererWithLists();
     const mesh = Object.assign(skinnedCubeAt(-10), {
       material: new THREE.MeshBasicMaterial({ transparent: true }),
     });
+    const bounds = new THREE.Box3();
     mesh.onBeforeRender = () => {};
     setRepeatInstance(mesh.onBeforeRender, {
       isDrawn: () => true,
       lodIndex: () => 0,
-      worldBox: (box: THREE.Box3) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, -3), ONE),
+      worldBox: (box) => void box.copy(bounds),
     });
+    const depth = () => {
+      const list = sortedList(renderer, new THREE.Scene(), [mesh]);
+      return (list.transparent[0] as TransparentDraw).transparentKey?.depth;
+    };
 
-    const list = sortedList(renderer, new THREE.Scene(), [mesh]);
-
-    expect((list.transparent[0] as TransparentDraw).transparentKey?.depth).toBeCloseTo(10);
+    expect(depth()).toBeCloseTo(10);
+    bounds.setFromCenterAndSize(new THREE.Vector3(0, 0, -3), ONE);
+    expect(depth()).toBeCloseTo(3);
   });
 
   it('keys each transmissive draw, which three sorts in the alpha order', () => {

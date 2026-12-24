@@ -262,10 +262,12 @@ describe('PackedBounds', () => {
     const { scene, mesh, instance, render } = sceneWithBox();
     const volume = new THREE.Box3(new THREE.Vector3(-2, -2, -2), new THREE.Vector3(2, 2, 2));
     const changes = new CasterChanges();
+    let frame = 0;
     function check(touches: boolean) {
       render(() => {
-        changes.update(scene, volume);
-        expect(changes.touches(volume, mesh.layers.mask)).toBe(touches);
+        const since = changes.revision;
+        changes.update(scene, volume, ++frame);
+        expect(changes.touches(volume, mesh.layers.mask, since)).toBe(touches);
       });
     }
     check(true);
@@ -340,9 +342,11 @@ describe('PackedBounds', () => {
     // Only the margin of the custom box reaches this light.
     const volume = new THREE.Box3(new THREE.Vector3(3, -1, -1), new THREE.Vector3(3.5, 1, 1));
     const changes = new CasterChanges();
+    let frame = 0;
     const check = (dirty: boolean) => {
-      changes.update(scene, volume);
-      expect(changes.touches(volume, 1)).toBe(dirty);
+      const since = changes.revision;
+      changes.update(scene, volume, ++frame);
+      expect(changes.touches(volume, 1, since)).toBe(dirty);
     };
     render(() => check(true));
     render(() => {
@@ -360,6 +364,7 @@ describe('PackedBounds', () => {
   it('keeps off-camera casters, including exits and returns across the light boundary', () => {
     const { scene, mesh, parent, render } = sceneWithBox();
     const changes = new CasterChanges();
+    let frame = 0;
     const volume = new THREE.Box3(new THREE.Vector3(4, -1, -1), new THREE.Vector3(6, 1, 1));
     const light = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
     light.position.set(5, 0, 5);
@@ -369,8 +374,9 @@ describe('PackedBounds', () => {
     const draw = (changed: boolean) =>
       render(() => {
         expect(measuredCasterBox(mesh)).toBeInstanceOf(THREE.Box3);
-        changes.update(scene, volume);
-        expect(changes.touches(volume, 1)).toBe(changed);
+        const since = changes.revision;
+        changes.update(scene, volume, ++frame);
+        expect(changes.touches(volume, 1, since)).toBe(changed);
       });
     mesh.position.x = 9;
     expect(draw(false)).toBe(false);

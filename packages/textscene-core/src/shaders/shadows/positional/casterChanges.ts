@@ -44,24 +44,22 @@ export class CasterChanges {
   private prior = new FrameChanges();
   private frame = -1;
   private pass = 0;
-  private previous = 0;
 
   get revision(): number {
     return this.current.offset + this.current.count;
   }
 
   /** @perFrame */
-  update(scene: THREE.Scene, volume: THREE.Box3 | null = null, frame = this.pass): void {
+  update(scene: THREE.Scene, volume: THREE.Box3 | null, frame: number): void {
     this.pass++;
-    this.previous = this.revision;
     // The first view still needs changes seen by later views of the preceding frame.
     if (this.frame !== frame) {
       this.frame = frame;
       const spare = this.prior;
+      spare.offset = this.revision;
+      spare.count = 0;
       this.prior = this.current;
       this.current = spare;
-      spare.offset = this.previous;
-      spare.count = 0;
     }
     const sources = ProjectedObjects.casters(scene);
     const objects = sources?.drawables;
@@ -95,7 +93,7 @@ export class CasterChanges {
   }
 
   /** A light that missed more changes than we retained must redraw when it returns. */
-  touches(volume: THREE.Box3, mask: number, since = this.previous): boolean {
+  touches(volume: THREE.Box3, mask: number, since: number): boolean {
     if (since === this.revision) return false;
     if (since < this.prior.offset) return true;
     return (

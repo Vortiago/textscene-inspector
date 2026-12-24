@@ -818,7 +818,16 @@ const noDirectSceneRender = {
         const { callee } = node;
         const method = callee.computed ? callee.property.value : callee.property.name;
         if (method !== 'render' || node.arguments.length < 2) return;
-        const target = nameOf(node.arguments[0]);
+        let argument = node.arguments[0];
+        while (
+          argument.type === 'TSNonNullExpression' ||
+          argument.type === 'TSAsExpression' ||
+          argument.type === 'TSSatisfiesExpression' ||
+          argument.type === 'TSTypeAssertion' ||
+          argument.type === 'ChainExpression'
+        )
+          argument = argument.expression;
+        const target = nameOf(argument);
         if (target === 'world' || target === 'scene' || target?.endsWith('Scene'))
           context.report({ node, messageId: 'directRender' });
       },
