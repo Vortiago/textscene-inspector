@@ -15,6 +15,10 @@ export interface TriangleGlb {
   translation?: [number, number, number];
   /** A glTF material definition for the triangle's one primitive. */
   material?: Record<string, unknown>;
+  /** Keys laid over the triangle's one primitive, such as its `mode`. */
+  primitive?: Record<string, unknown>;
+  /** Keys laid over the glTF document, such as a second material. */
+  document?: Record<string, unknown>;
   /** The node's `extras`, which three copies onto `userData`. */
   extras?: Record<string, unknown>;
 }
@@ -34,6 +38,8 @@ function gltfJson({
   instanced,
   translation,
   material,
+  primitive,
+  document,
   extras,
 }: TriangleGlb) {
   const floatBytes = TRIANGLE.length * 4;
@@ -52,7 +58,9 @@ function gltfJson({
         ...(instanced ? { extensions: { [INSTANCING]: { attributes: { TRANSLATION: 1 } } } } : {}),
       },
     ],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, ...(material ? { material: 0 } : {}) }] }],
+    meshes: [
+      { primitives: [{ attributes: { POSITION: 0 }, ...(material ? { material: 0 } : {}), ...primitive }] },
+    ],
     ...(material ? { materials: [material] } : {}),
     accessors: [
       { ...vec3Accessor(0, TRIANGLE), min: [0, 0, 0], max: [1, 1, 0] },
@@ -63,6 +71,7 @@ function gltfJson({
       { buffer: 0, byteOffset: floatBytes, byteLength: floatBytes },
     ],
     buffers: [{ byteLength: floatBytes * 2 }],
+    ...document,
   };
 }
 
