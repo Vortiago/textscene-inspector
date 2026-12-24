@@ -48,6 +48,8 @@ const measured: { box: THREE.Box3; origin: THREE.Vector3; sorting: InstanceSorti
   origin: new THREE.Vector3(),
   sorting: DEFAULT_SORTING,
 };
+
+/** Scratch, written only by `nodePose`: the node's world transform. */
 const nodeMatrix = new THREE.Matrix4();
 
 /**

@@ -9,10 +9,7 @@ export interface OpaqueDrawKey {
 }
 
 // render_forward_clustered.h:517, scene_shader_forward_clustered.cpp:582-584
-/**
- * The key stores the priority plus 128, so a signed comparison keeps its order.
- * @perFrame
- */
+/** @perFrame */
 export function compareOpaqueDraws(a: OpaqueDrawKey, b: OpaqueDrawKey): number {
   if (a.priority !== b.priority) return a.priority - b.priority;
   if (a.shaderRank !== b.shaderRank) return a.shaderRank - b.shaderRank;

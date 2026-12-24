@@ -116,5 +116,5 @@ export const DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER = 3;
 export const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;
 
 // rendering_server.h:110, mesh_storage.cpp:263
-/** The surfaces one mesh stores: the storage refuses each surface past it, which then never draws. */
+/** The surfaces that one mesh stores. */
 export const MAX_MESH_SURFACES = 256;
