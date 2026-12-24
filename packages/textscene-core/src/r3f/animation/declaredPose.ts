@@ -244,7 +244,7 @@ export function declaredWrites(actions: Actions) {
           pose.owners!.set(presented, held);
         }
       }
-      if (sample && isDrawnBasisKept) sample.drawn.restoreBasis(object);
+      if (sample && isDrawnBasisKept && !previous?.channels.positionOnly) sample.drawn.restoreBasis(object);
       if (sample && isDrawnPositionKept) sample.drawn.restorePosition(object);
       if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
       else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !isDrawnBasisKept))

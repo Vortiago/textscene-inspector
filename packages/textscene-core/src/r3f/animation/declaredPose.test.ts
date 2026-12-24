@@ -86,6 +86,7 @@ describe('applyRelayPose', () => {
     const frame = () => (move(() => mixer.update(0.1)), object.position.x);
     frame();
     return {
+      object,
       frame,
       relay(isShown: boolean) {
         applyRelayPose(object, declaredPoses.get(object)!, isShown ? at2 : undefined, isShown);
@@ -112,6 +113,15 @@ describe('applyRelayPose', () => {
     relay(true);
     expect(frame()).toBeCloseTo(6);
     expect(relay(false)).toBeCloseTo(6);
+  });
+
+  // Object3D.quaternion writes the Euler angles again, which folds a turn past 90 degrees over all three.
+  it('leaves the Euler angles of another player alone where a clip keys only the position', () => {
+    const { object, frame, relay } = heldObject([POSITION]);
+    relay(true);
+    object.rotation.set(2.1, 0, 0, 'YXZ');
+    frame();
+    expect(object.rotation.toArray()).toEqual([2.1, 0, 0, 'YXZ']);
   });
 
   it('gives an object that no clip moves its file pose back (edge case)', () => {
