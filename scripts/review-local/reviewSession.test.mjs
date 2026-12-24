@@ -1,7 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../repoRoot.mjs';
-import { parseReviewAnswer, reviewArguments, reviewPrompt } from './reviewSession.mjs';
+import { parse } from 'yaml';
+import {
+  parseReviewAnswer,
+  parseSubagentReview,
+  REVIEW_BAR_FETCH,
+  reviewArguments,
+  reviewBar,
+  reviewPrompt,
+  subagentPrompt,
+} from './reviewSession.mjs';
 
 const readRepoFile = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const workflow = readRepoFile('.github/workflows/claude-review.yml');
@@ -70,6 +79,80 @@ describe('reviewArguments', () => {
       'expected --model in the claude_args of the review workflow'
     );
   });
+
+  it('names the bar that a workflow lacks', () => {
+    expect(() => reviewBar(workflow.replace('--append-system-prompt', '--system'), 'main')).toThrow(
+      'expected --append-system-prompt in the claude_args of the review workflow'
+    );
+  });
+});
+
+describe('the local-review subagent', () => {
+  const [, frontmatter] = readRepoFile('.claude/agents/local-review.md').split(/^---\r?\n/m);
+  const agent = parse(frontmatter);
+  const args = reviewArguments(workflow, 'claude/draws');
+
+  it('reads, searches, runs git, starts reviewer agents and the skill, saves its answer, and has no other tool', () => {
+    expect(agent.tools.split(', ')).toEqual(['Read', 'Glob', 'Grep', 'Agent', 'Skill', 'Bash', 'Write']);
+  });
+
+  it('has the model and the effort of the GitHub review', () => {
+    expect([agent.model, agent.effort]).toEqual([valueOf(args, '--model'), valueOf(args, '--effort')]);
+  });
+});
+
+describe('subagentPrompt', () => {
+  const change = { base: 'b1', head: 'h1', files: [{ path: 'a/one.ts', from: 'b1' }] };
+  const bar = reviewBar(workflow, 'claude/draws');
+  const prompt = subagentPrompt({ bar, root: '/clone', answer: '/round/1.answer.md', ...change });
+
+  it('starts with the bar that a session of the CLI has in its system prompt', () => {
+    expect(bar).toBe(valueOf(reviewArguments(workflow, 'claude/draws'), '--append-system-prompt'));
+    expect(prompt.startsWith(`${bar}\n`)).toBe(true);
+  });
+
+  it('ends with the arguments that a session of the CLI gives the skill, below a line', () => {
+    expect(prompt.endsWith(`\n---\n\n${reviewPrompt(change).slice('/code-review '.length)}`)).toBe(true);
+  });
+
+  it('works in the clone that holds the reviewed commit', () => {
+    expect(prompt).toContain('Work in /clone, whose working tree holds h1.');
+  });
+
+  it('applies REVIEW.md to the findings of the skill, which cannot follow it in a thread', () => {
+    expect(prompt).toContain('read AGENTS.md and the REVIEW.md of the default branch');
+    expect(prompt).toContain('keep each one that clears REVIEW.md');
+  });
+
+  it('reads REVIEW.md from the ref that the fetch of the bar writes, not from the branch', () => {
+    const [, ref] = REVIEW_BAR_FETCH.at(-1).split(':');
+    expect(prompt).toContain(`\`git show ${ref}:REVIEW.md\``);
+  });
+
+  it('puts its own lines over the orders of the bar on the start of a comment and on which REVIEW.md to read', () => {
+    expect(prompt).toContain(
+      'Where the bar above says how to start a comment or which REVIEW.md to read, these lines win.'
+    );
+  });
+
+  it('keeps a finding of the skill in a file of another group, which reads the whole change', () => {
+    expect(prompt).toContain('Keep a finding in a file of another group too.');
+  });
+
+  it('asks for a review that edits no file but its answer, and reads nothing on GitHub', () => {
+    expect(prompt).toContain(
+      'Edit no file but /round/1.answer.md, run no command that writes, and read and write nothing on GitHub'
+    );
+  });
+
+  it('has the subagent save its last message, whole, in the answer file', () => {
+    expect(prompt).toContain('save that message, whole, in /round/1.answer.md with the Write tool');
+  });
+
+  it('asks for the first line that the parse reads, and for its other line when REVIEW.md does not read', () => {
+    expect(prompt).toContain('Start your last message with the line `REVIEW.md: applied`');
+    expect(prompt).toContain('start it with `REVIEW.md: not read`');
+  });
 });
 
 describe('reviewPrompt', () => {
@@ -102,8 +185,11 @@ describe('reviewPrompt', () => {
     );
   });
 
-  it('asks for the block that the answer is read from', () => {
+  it('asks for the block that the answer is read from, with the fields of each finding', () => {
     expect(promptFor(NEW)).toContain('```json');
+    expect(promptFor(NEW)).toContain(
+      '`file`, `line`, `severity` (`important`, `nit` or `pre_existing`), `summary`'
+    );
   });
 
   it('asks of each changed test for a change of the code that makes it fail, and calls one with none important', () => {
@@ -113,6 +199,61 @@ describe('reviewPrompt', () => {
 
   it('lifts the limits of REVIEW.md, so that no nit waits for the next review', () => {
     expect(promptFor(NEW)).toContain('Report every nit and every pre-existing fault');
+  });
+});
+
+describe('parseSubagentReview', () => {
+  const reported = { file: 'a/one.ts', line: 7, summary: 'It counts twice.', severity: 'important' };
+  const report = (words, findings) => `${words}\n\n\`\`\`json\n${JSON.stringify(findings)}\n\`\`\``;
+  const applied = (words) => `REVIEW.md: applied\n\n${words}`;
+
+  it('gives the findings of a report that starts with the line of an applied bar', () => {
+    expect(parseSubagentReview(report(applied('I read both files.'), [reported]))).toEqual([
+      { path: 'a/one.ts', line: 7, severity: 'important', summary: 'It counts twice.', scenario: undefined },
+    ]);
+  });
+
+  it.each([
+    '**`REVIEW.md: applied`**',
+    '## REVIEW.md: applied.',
+    '> REVIEW.md: applied',
+    'REVIEW.md: applied  \r',
+    '- REVIEW.md: applied',
+    '1. REVIEW.md: applied',
+  ])('reads that line in markup, in a list or with trailing spaces, as %s (edge case)', (line) => {
+    expect(parseSubagentReview(report(line, []))).toEqual([]);
+  });
+
+  it('names an empty answer, which a subagent that stopped leaves', () => {
+    expect(() => parseSubagentReview(' \n')).toThrow(
+      'expected the last message of a subagent, found an empty answer'
+    );
+  });
+
+  it('reads a report that cites the line of the skill, which did not apply the bar', () => {
+    const words = "The skill said: REVIEW.md wasn't followed: this session didn't start in this repository.";
+    expect(parseSubagentReview(report(applied(words), []))).toEqual([]);
+  });
+
+  it.each([
+    [
+      'says it could not read REVIEW.md',
+      "REVIEW.md: not read, since git show failed.\n\nREVIEW.md wasn't followed.",
+    ],
+    ['leaves out the line', 'I read both files.'],
+    ['says the bar was applied only in part', 'REVIEW.md: applied in part'],
+    ['limits the bar after a comma', 'REVIEW.md: applied, in part'],
+    ['limits the bar after a stop', 'REVIEW.md: applied. Not to the tests.'],
+    ['limits the bar in a list', '- REVIEW.md: applied in part'],
+    ['puts the line after its words', `I read both files.\n${applied('')}`],
+  ])('throws on a report that %s', (_, words) => {
+    expect(() => parseSubagentReview(report(words, []))).toThrow('the review did not follow REVIEW.md');
+  });
+
+  it('throws on an answer with no list, such as a summary of the review', () => {
+    expect(() => parseSubagentReview(applied('The review found two faults.'))).toThrow(
+      'the review ended with no list of findings'
+    );
   });
 });
 

@@ -63,7 +63,7 @@ export function reviewGaps({ unreviewed, faults }, { head, base, pullRequest, ha
     ],
     [
       unreviewed.length > 0,
-      'No local review read the present text of a changed file: run `pnpm review:local` with the same --base.',
+      'No local review read the present text of a changed file: run `pnpm review:local` with the same --base, and with `--prompts` when `claude` has no sign-in.',
     ],
     [faults.length > 0, 'The tables of the state file leave a finding or a case open: see their faults.'],
     [
