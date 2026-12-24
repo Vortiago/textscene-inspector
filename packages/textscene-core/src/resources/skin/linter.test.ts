@@ -20,6 +20,32 @@ function check(key: string, value: string) {
 
 const IDENTITY = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)';
 
+describe('Skin properties written twice', () => {
+  const dropped = (...lines: string[]) =>
+    lint(
+      [
+        '[gd_scene format=3]',
+        '',
+        '[sub_resource type="Skin" id="s"]',
+        ...lines,
+        '',
+        '[node name="N" type="Node3D"]',
+      ].join('\n')
+    ).filter(({ ruleName }) => ruleName === 'skin-bind-index-out-of-range');
+
+  // Godot 4.6.3 keeps "b".
+  it('takes a bind whose second write stands below bind_count', () => {
+    expect(dropped('bind/0/name = &"a"', 'bind_count = 1', 'bind/0/name = &"b"')).toEqual([]);
+  });
+
+  // Godot 4.6.3 gives bind 2 no name.
+  it('errors on a bind that only a second bind_count makes room for', () => {
+    const [error, ...rest] = dropped('bind_count = 1', 'bind/2/name = &"c"', 'bind_count = 3');
+    expect(rest).toEqual([]);
+    expect(error?.message).toContain('index(es) 2 stand above bind_count');
+  });
+});
+
 describe('Skin properties', () => {
   it('takes the values Godot writes', () => {
     expect(check('bind_count', '6')).toBeNull();

@@ -93,4 +93,12 @@ describe('a SoftBody3D attachment outside pinned_points', () => {
     expect(diagnostic).toBeAtTier('error');
     expect(diagnostic?.message).toContain('attachment index(es) 0 stand above pinned_points');
   });
+
+  it('errors on an attachment that only a second pinned_points makes room for', () => {
+    const lines = ['pinned_points = [1]', `attachments/2/offset = ${OFFSET}`, 'pinned_points = [1, 2, 3]'];
+    const content = ['[gd_scene format=3]', '', '[node name="N" type="SoftBody3D"]', ...lines].join('\n');
+    expect(lintRule(content, 'softbody3d-attachment-index-out-of-range')).toEqual([
+      expect.objectContaining({ message: expect.stringContaining('index(es) 2 stand above pinned_points') }),
+    ]);
+  });
 });
