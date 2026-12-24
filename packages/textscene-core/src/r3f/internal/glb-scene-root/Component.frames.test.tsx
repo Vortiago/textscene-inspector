@@ -32,6 +32,8 @@ import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
 import { mountWithPlayer, play, pauseAt, stop, sceneRoot } from '../../testing/animationPlayback';
 
+import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
+
 import '../../nodes/index';
 import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
 import '../../../nodes/node/index';
@@ -804,14 +806,11 @@ active = ${isActive}`;
   expect(branch.position.x).toBeCloseTo(4);
 });
 
-it('ends the turn of a modifier while the player of its GLB is inactive, as Godot does', async () => {
-  const glb = await skeletonGlb();
-  glb.animations = [
-    new THREE.AnimationClip('still', 1, [
-      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
-    ]),
-  ];
-  const scene = (isActive: boolean) => `[gd_scene format=3]
+describe('a timed modifier over the held pose of an inactive GLB player', () => {
+  const SKELETON = 'Root/Model/Skeleton3D';
+
+  function scene(isActive: boolean): string {
+    return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [node name="Root" type="Node3D"]
 [node name="Target" type="Node3D" parent="."]
@@ -825,28 +824,78 @@ primary_rotation_axis = 1
 duration = 0.3
 [node name="AnimationPlayer" parent="Model"]
 active = ${isActive}`;
-  const { renderer, update } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
-    seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+  }
+
+  /** The clip holds Hip still and moves Prop, which shows whether the clip plays. */
+  async function mountTurning() {
+    const glb = await skeletonGlb();
+    const prop = new THREE.Object3D();
+    prop.name = 'Prop';
+    glb.add(prop);
+    glb.animations = [
+      new THREE.AnimationClip('still', 1, [
+        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+        new THREE.VectorKeyframeTrack('Prop.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      ]),
+    ];
+    const { renderer, update, bonePoses } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
+      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+    });
+    await settleLoads();
+    const frames = async (count: number) => {
+      const drawn: { turn: number; x: number }[] = [];
+      for (let frame = 0; frame < count; frame++) {
+        await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+        const root = sceneRoot(renderer);
+        root.updateMatrixWorld(true);
+        const { y, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
+        drawn.push({ turn: 2 * Math.atan2(y, w), x: root.getObjectByName('Prop')!.position.x });
+      }
+      return drawn;
+    };
+    await play();
+    const { turn, x } = (await frames(6)).at(-1)!;
+    expect(turn).not.toBeCloseTo(0);
+    const writes = vi.fn();
+    const setInactive = async () => {
+      await update(scene(false));
+      bonePoses.subscribe(SKELETON, writes);
+      writes.mockClear();
+    };
+    return { frames, setInactive, bonePoses, writes, held: { turn, x } };
+  }
+
+  it('ends its turn, as Godot does', async () => {
+    const { frames, setInactive, held } = await mountTurning();
+    await setInactive();
+    const drawn = await frames(6);
+    expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
+    expect(drawn[0]!.turn).toBeCloseTo(0);
+    expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
   });
-  await settleLoads();
-  const turnsAfter = async (count: number) => {
-    const turns: number[] = [];
-    for (let frame = 0; frame < count; frame++) {
-      await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
-      const root = sceneRoot(renderer);
-      root.updateMatrixWorld(true);
-      const { y, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
-      turns.push(2 * Math.atan2(y, w));
-    }
-    return turns;
-  };
-  await play();
-  const turned = (await turnsAfter(6)).at(-1)!;
-  await update(scene(false));
-  const turns = await turnsAfter(6);
-  expect(turned).not.toBeCloseTo(0);
-  expect(turns[0]).toBeCloseTo(0);
-  expect(turns.at(-1)).toBeCloseTo(turned);
+
+  it('writes the pose no more once the turn has ended', async () => {
+    const { frames, setInactive, writes } = await mountTurning();
+    await setInactive();
+    await frames(6);
+    writes.mockClear();
+    await frames(3);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it('leaves the skeleton to another player that writes it during the turn', async () => {
+    const { frames, setInactive, bonePoses, writes } = await mountTurning();
+    await setInactive();
+    await frames(1);
+    bonePoses.set(SKELETON, {
+      bones: new Map([['Hip', { rotation: [new THREE.Quaternion()] }]]),
+      playback: new ModifierPlayback(),
+      step: { delta: 0, restarts: true },
+    });
+    writes.mockClear();
+    await frames(3);
+    expect(writes).not.toHaveBeenCalled();
+  });
 });
 
 it.each([

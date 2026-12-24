@@ -14,6 +14,8 @@ export interface PushStore<T> {
   set(key: string, value: T | null): void;
   /** Calls `listener` at once with the value written now, if any, then on every write. It answers the function that stops it. */
   subscribe(key: string, listener: Listener<T>): () => void;
+  /** Whether each of these values is the last write of its key, so no other driver has the key. */
+  holds(written: ReadonlyMap<string, T>): boolean;
 }
 
 function createPushStore<T>(): PushStore<T> {
@@ -36,12 +38,17 @@ function createPushStore<T>(): PushStore<T> {
         listening.delete(listener);
       };
     },
+    holds(written) {
+      for (const [key, value] of written) if (values.get(key) !== value) return false;
+      return true;
+    },
   };
 }
 
 const NO_STORE: PushStore<never> = {
   set: () => {},
   subscribe: () => () => {},
+  holds: () => false,
 };
 
 /** A provider and a reader for one kind of pushed value. With no provider, the reader gets a store that reaches no one. */

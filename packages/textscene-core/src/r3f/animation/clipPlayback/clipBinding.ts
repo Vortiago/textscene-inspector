@@ -59,11 +59,11 @@ export class ClipBinding {
   }
 
   /**
-   * Whether a skeleton modifier runs after the clips of the program.
+   * Whether a skeleton modifier still turns the pose of the last write.
    * @perFrame
    */
-  get hasModifier(): boolean {
-    return mixerOutputs(this.actions).hasModifier;
+  get needsFrame(): boolean {
+    return mixerOutputs(this.actions).afterMix?.needsFrame() ?? false;
   }
 
   /** @perFrame */

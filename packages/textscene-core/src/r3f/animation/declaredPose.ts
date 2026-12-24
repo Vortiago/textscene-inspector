@@ -38,7 +38,15 @@ function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?:
 }
 
 type MixedChannels = Map<Object3D, Set<string>>;
-export type AfterMix = (channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number) => void;
+export interface AfterMix {
+  /** @perFrame */
+  write(channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number): void;
+  /**
+   * Whether the pose that `write` gave last still changes with time.
+   * @perFrame
+   */
+  needsFrame(): boolean;
+}
 
 interface MountedPose {
   file: DeclaredPose;
@@ -204,7 +212,7 @@ export function declaredWrites(actions: Actions) {
       pose.mixer = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.
-    if (channels) afterMix!(channels, delta);
+    if (channels) afterMix!.write(channels, delta);
   };
   sampledMixers.set(actions, report);
   return (move: () => void, delta?: number) => {

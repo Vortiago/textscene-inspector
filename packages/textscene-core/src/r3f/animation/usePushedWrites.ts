@@ -104,7 +104,7 @@ export function usePushedWrites<T>(
     const restarts = playing !== sampledClip.current || seeks !== sampledSeeks.current;
     const { time, isMovingBack } = playhead;
     const delta = Math.max(0, frameDelta.current) * timeScale;
-    const continuing = delta > 0 && previousStep.current?.needsFrame;
+    const continuing = delta > 0 && previousStep.current?.needsFrame && store.holds(written.current);
     if (
       !restarts &&
       !continuing &&
@@ -135,6 +135,7 @@ export function usePushedWrites<T>(
     release,
     publishHeld,
     releaseHeld,
+    store,
     setKey,
     clearUnsampled,
   ]);

@@ -283,6 +283,23 @@ describe('usePushedWrites', () => {
     expect(deltas).toEqual([0, 0.3, 0.3]);
   });
 
+  it('ends a pending step once another driver writes its key', async () => {
+    const store = newPushStore<number>();
+    const sample = vi.fn<PushedClip<number>['sample']>((_time, out, _back, step) => {
+      out.set('a', 1);
+      step.needsFrame = true;
+    });
+    const renderer = await ReactThreeTestRenderer.create(
+      <Harness store={store} clip={{ name: 'slide', sample }} isPlaying at={standingClip()} />
+    );
+    await renderer.advanceFrames(2, 0.1);
+    expect(sample).toHaveBeenCalledTimes(2);
+    store.set('a', 2);
+    await renderer.advanceFrames(2, 0.1);
+    expect(sample).toHaveBeenCalledTimes(2);
+    await renderer.unmount();
+  });
+
   it('releases every key on unmount', async () => {
     const store = newPushStore<number>();
     const at = standingClip();

@@ -31,7 +31,13 @@ import { vector3Scaled } from '../../../godot/math/vector';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { AnimatedBonePoseRegistry } from '../../contexts/AnimatedBonePosesContext';
-import { applyDeclaredPose, declaredPoses, publishDeclaredPose } from '../../animation/declaredPose';
+import {
+  applyDeclaredPose,
+  declaredPoses,
+  publishDeclaredPose,
+  type AfterMix,
+} from '../../animation/declaredPose';
+import type { PlaybackStep } from '../../animation/usePushedWrites';
 import {
   trackTargetPaths,
   isJointProperty,
@@ -259,7 +265,7 @@ function mixedPose(
   spatial: ReadonlyMap<string, THREE.Object3D>,
   frames: ReturnType<typeof playbackFrames> | undefined,
   placement: ReturnType<typeof mixerPlacementInputs>
-) {
+): AfterMix {
   const readers = new Map<THREE.Object3D | string, string[]>();
   for (const [path, frame] of frames?.frames ?? []) {
     const read = (object: THREE.Object3D | string) => {
@@ -308,7 +314,9 @@ function mixedPose(
   };
   const written = new Set<string>();
   const out = new Map<string, BoneTransport>();
-  return (channels: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>, elapsed?: number) => {
+  /** Written only by `write`. A modifier that reads the step sets its `needsFrame`. */
+  let step: PlaybackStep | undefined;
+  const write: AfterMix['write'] = (channels, elapsed) => {
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
@@ -326,9 +334,9 @@ function mixedPose(
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
     const restarts = !written.size || elapsed === undefined;
-    const delta = restarts ? 0 : elapsed;
+    step = { restarts, delta: restarts ? 0 : elapsed };
     out.clear();
-    clip.sample(0, out, false, { restarts, delta });
+    clip.sample(0, out, false, step);
     for (const path of written) if (!out.has(path)) registry.set(path, null);
     written.clear();
     for (const [path, pose] of out) {
@@ -336,6 +344,7 @@ function mixedPose(
       written.add(path);
     }
   };
+  return { write, needsFrame: () => !!step?.needsFrame && registry.holds(out) };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {

@@ -234,10 +234,14 @@ describe('the seconds that a skeleton modifier sees', () => {
   function stageWithModifier() {
     const at = stage(PLAYER, LINEAR);
     const seconds: (number | undefined)[] = [];
+    const modifier = { isTurning: true };
     const clip = new AnimationClip('slide', 1, []);
     declaredTracks.set(clip, {
       tracks: new Map([[at.body, new Set(['position'])]]),
-      afterMix: (_channels, delta) => void seconds.push(delta),
+      afterMix: {
+        write: (_channels, delta) => void seconds.push(delta),
+        needsFrame: () => modifier.isTurning,
+      },
     });
     at.unbind();
     const rig = {
@@ -245,7 +249,7 @@ describe('the seconds that a skeleton modifier sees', () => {
       bind: () => ({ clips: [clip], targets: [at.body], isStale: () => false }),
     };
     at.playback.bind(rig, () => {});
-    return { ...at, seconds };
+    return { ...at, seconds, modifier };
   }
 
   it('restarts the history at the start of a clip and on a seek', () => {
@@ -285,6 +289,17 @@ describe('the seconds that a skeleton modifier sees', () => {
     at.setActive(false);
     at.frames(2);
     at.pause();
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
+  it('writes the pose of an inactive player no more once the modifier has ended its turn', () => {
+    const at = stageWithModifier();
+    at.play();
+    at.frames();
+    at.setActive(false);
+    at.frames(2);
+    at.modifier.isTurning = false;
     at.frames(2);
     expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
   });

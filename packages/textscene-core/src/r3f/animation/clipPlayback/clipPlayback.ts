@@ -165,7 +165,7 @@ export class ClipPlayback {
     if (!program) return;
     const isLost = this.takeFrame(binding, program, around);
     // skeleton_3d.cpp:427-433
-    const movesModifier = seconds > 0 && binding.hasModifier;
+    const movesModifier = seconds > 0 && binding.needsFrame;
     if (isLost || movesModifier) binding.write(this.poseClips, seconds);
   }
 
