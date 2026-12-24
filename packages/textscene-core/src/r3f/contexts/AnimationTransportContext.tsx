@@ -55,6 +55,8 @@ export interface AnimationTransport {
   time: number;
   /** Changes with each call that sets the playhead to `time`, never to a number a scene call used. */
   seeks: number;
+  /** The `seeks` of the last call that draws a pose. Undefined where each call draws one. */
+  poseSeek?: number;
   /** Counts each play, so a driver sees one that follows a pause or a stop in the same frame. */
   plays: number;
   /** The `seeks` of the last stop, so a driver sees one that a play or a pause follows in the same frame. */

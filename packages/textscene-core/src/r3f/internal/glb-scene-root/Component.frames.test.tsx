@@ -893,7 +893,7 @@ active = ${isActive}`;
     expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
   });
 
-  it('leaves the target of a relay to a later sample of another player while an edit replays the turn', async () => {
+  it('moves the target of a relay on, over a sample that another player made since', async () => {
     const { renderer, frames, setInactive } = await mountTurning();
     await setInactive();
     await frames(2);
@@ -903,9 +903,8 @@ active = ${isActive}`;
     });
     other.noteSample(nextWrite());
     relayed.position.x = 90;
-    const turns = (await frames(4)).map(({ turn }) => turn);
-    expect(turns[0]).not.toBeCloseTo(turns.at(-1)!);
-    expect(relayed.position.x).toBe(90);
+    await frames(1);
+    expect(relayed.position.x).not.toBe(90);
   });
 
   it('writes the pose no more once the turn has ended', async () => {

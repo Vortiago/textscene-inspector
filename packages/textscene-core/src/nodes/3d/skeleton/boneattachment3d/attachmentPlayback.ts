@@ -109,7 +109,7 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
     }
     const forTree = () => {
       if (!playing?.useFrames(playback, placement))
-        playing = playAttachments(clip, playback, mixer, placement);
+        playing = playAttachments(clip, playback, mixer, placement, playing?.history());
       return playing.clip;
     };
     return {
@@ -123,13 +123,30 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
   };
 }
 
+/** What the clip of a changed tree takes over from the one before it. */
+interface History {
+  readonly frames: Frames;
+  readonly played: Map<string, ModifierPlayback>;
+}
+
+function sameInputs(a: AttachmentFrame, b: AttachmentFrame): boolean {
+  return (
+    a.drawn.samePose(b.drawn) &&
+    a.filePose().samePose(b.filePose()) &&
+    sameData(a.playbackInputs(), b.playbackInputs())
+  );
+}
+
 function playAttachments(
   clip: PushedClip<BoneTransport>,
   playback: Playback,
   mixer?: MixerTargets,
-  placement: MixerPlacements = null
+  placement: MixerPlacements = null,
+  history?: History
 ) {
   let { frames } = playback;
+  /** The frames of the clip before this one, cleared by the first sample. */
+  let replaced = history?.frames;
   let hasSample = false;
   /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
   const tracked: string[] = [];
@@ -141,7 +158,7 @@ function playAttachments(
   const mixedBones = mixer?.blendsBones ? new Map<string, AnimatedPose['bones']>() : undefined;
   const active = new Map<string, NodePatch>();
   const spatialWrites = new Map<string, { mixed: NodePatch; previous: NodePatch | undefined }>();
-  const played = new Map<string, ModifierPlayback>();
+  const played = history?.played ?? new Map<string, ModifierPlayback>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
   const pending = new Set<string>();
@@ -326,6 +343,14 @@ function playAttachments(
       signalled.clear();
     }
   };
+  const redraw = () => {
+    late.redraw();
+    if (!replaced) return;
+    for (const [path, frame] of frames) {
+      const last = replaced.get(path);
+      if (last && !sameInputs(frame, last)) late.move(path);
+    }
+  };
   const readMixer = (mixer: MixerTargets, out: ReadonlyMap<string, BoneTransport>) => {
     // Release the last mix before reading unkeyed channels, keeping any later attachment write.
     for (const [path, { mixed, previous }] of spatialWrites) {
@@ -382,9 +407,10 @@ function playAttachments(
         return;
       }
       hasSample = true;
-      if (isRedrawn) late.redraw();
-      else if (!isCovered) late.renew();
-      late.begin(isCovered);
+      if (isCovered) late.begin(isCovered);
+      else if (isRedrawn) redraw();
+      else late.renew();
+      replaced = undefined;
       if (mixer && !isCovered) readMixer(mixer, out);
       flush();
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
@@ -399,18 +425,13 @@ function playAttachments(
   };
   return {
     clip: projected,
+    history: (): History => ({ frames, played }),
     useFrames(selection: Playback, nextPlacement: MixerPlacements) {
       if (selection === playback) return true;
       const next = selection.frames;
       if (!sameElements([...next.keys()], [...frames.keys()])) return false;
       for (const [path, frame] of next) {
-        const old = frames.get(path)!;
-        if (
-          !frame.drawn.samePose(old.drawn) ||
-          !frame.filePose().samePose(old.filePose()) ||
-          !sameData(frame.playbackInputs(), old.playbackInputs())
-        )
-          return false;
+        if (!sameInputs(frame, frames.get(path)!)) return false;
       }
       placement = nextPlacement;
       playback = selection;

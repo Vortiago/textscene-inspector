@@ -43,7 +43,10 @@ export class PushedWriter<T> {
     place: PosePlace
   ): void {
     this.place = place;
-    if (place.isHeld) step.isRedrawn = true;
+    if (place.isHeld) {
+      step.isRedrawn = true;
+      step.restarts = false;
+    }
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
     this.values.forEach(this.dropUnsampled);

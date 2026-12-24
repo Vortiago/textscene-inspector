@@ -451,3 +451,43 @@ describe('isStale', () => {
     expect(playback.isStale()).toBe(false);
   });
 });
+
+describe('a pause that keeps the pose', () => {
+  /** A clip that a view drew up to 0.3. */
+  function drawn() {
+    const at = stage('AnimationPlayer', { slide: AnimationLoopMode.NONE });
+    at.transport.isRuntime = true;
+    at.play();
+    at.frames(3);
+    const { place } = at.playback;
+    const { writtenAt } = place;
+    return {
+      ...at,
+      time: () => at.playback.playheadOf('slide')!.time,
+      hasNewPose: () => place.writtenAt !== writtenAt,
+    };
+  }
+
+  it('draws no new pose in a view that stands at its time', () => {
+    const { keepPose, frames, time, hasNewPose } = drawn();
+    keepPose(time());
+    frames(2);
+    expect(hasNewPose()).toBe(false);
+  });
+
+  it('brings a view that lags to its time', () => {
+    const { keepPose, frames, time, hasNewPose } = drawn();
+    keepPose(0.8);
+    frames();
+    expect(time()).toBe(0.8);
+    expect(hasNewPose()).toBe(true);
+  });
+
+  it('draws the pose of a seek before it that no frame saw', () => {
+    const { seek, keepPose, frames, time, hasNewPose } = drawn();
+    seek(time());
+    keepPose(time());
+    frames();
+    expect(hasNewPose()).toBe(true);
+  });
+});

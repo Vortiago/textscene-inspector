@@ -15,13 +15,13 @@ import { isNewWrite, relayLocalKey, type BoneTransport } from '../../skeleton3d/
 import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
 import { attachmentClips, mixerPlacementInputs, playbackFrames } from './attachmentPlayback';
 
-const START = '[gd_scene format=3]\n[node name="Root" type="Node3D"]\n';
 const rig = (name: string) => `[node name="${name}" type="Skeleton3D" parent="."]
 bones/0/name = "b0"
 bones/1/name = "b1"
 bones/1/parent = 0
 bones/1/position = Vector3(1, 0, 0)
 `;
+const AT_NINE = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 0)\n';
 /** Lets bone b0 of a skeleton turn by one radian in a second. */
 const limit = (
   parent: string
@@ -55,6 +55,9 @@ settings/0/copy = 2
 `;
 const seat = (parent: string, bone = 0) =>
   `[node name="Seat" type="BoneAttachment3D" parent="${parent}"]\nbone_idx = ${bone}\n`;
+/** A skeleton that no clip keys and that moves nothing. */
+const SPARE = 'Root/Spare';
+const START = '[gd_scene format=3]\n[node name="Root" type="Node3D"]\n' + rig('Spare') + seat('Spare');
 const upFrom = (parent: string) => '../'.repeat(parent.split('/').length + 1);
 const drive = (parent: string, target: string, bone = 0) =>
   `[node name="Drive${target}" type="BoneAttachment3D" parent="${parent}"]
@@ -92,15 +95,15 @@ function player(
 ) {
   let writer = new PushedWriter(store, isNewWrite);
   const place = new PosePlace();
-  const frames = playbackFrames(
-    tree,
-    treeSnapshot(tree),
-    new Set(Object.keys(angles).map((name) => 'Root/' + name)),
-    Object.keys(places).map((name) => 'Root/' + name)
-  );
+  const placed = Object.keys(places).map((name) => 'Root/' + name);
+  const keyed = Object.keys(angles).map((name) => 'Root/' + name);
+  const framesOf = (from: LiveTree, ...others: string[]) =>
+    playbackFrames(from, treeSnapshot(from), new Set([...keyed, ...others]), placed);
+  let frames = framesOf(tree);
+  let hasSpare = false;
   let samples = 0;
   const playbacks = new Map(Object.keys(angles).map((name) => [name, new ModifierPlayback()]));
-  const newClip = () =>
+  const newClips = () =>
     attachmentClips(
       {
         name: 'turn',
@@ -121,13 +124,9 @@ function player(
           return x === undefined ? undefined : at(x);
         },
       }
-    )(
-      frames,
-      mixerPlacementInputs(
-        frames,
-        Object.keys(places).map((name) => 'Root/' + name)
-      )
     );
+  let clips = newClips();
+  const newClip = () => clips(frames, mixerPlacementInputs(frames, placed));
   let clip = newClip();
   return {
     angles,
@@ -140,14 +139,17 @@ function player(
       place.hold();
       writer.advanceHeld(clip, 0, false, 0.1);
     },
-    /** Draws the held pose once more from its start, as a changed tree makes a player do. */
-    redraw() {
+    /** Draws the held pose once more, as a player does whose frames changed. `changed` replaces the tree. */
+    redraw(changed = tree) {
+      hasSpare = !hasSpare;
+      frames = framesOf(changed, ...(hasSpare ? [SPARE] : []));
       clip = newClip();
       place.hold();
       writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
     },
     /** The redraw of a player whose clips were bound again. */
     rebind() {
+      clips = newClips();
       writer.release();
       writer = new PushedWriter(store, isNewWrite);
       this.redraw();
@@ -545,6 +547,29 @@ external_skeleton = NodePath("../A")
       expect(angleOf(bone('B'))).toBeCloseTo(-0.3, 4);
     });
 
+    it.each(again)('leaves the target of a skeleton whose late driver has not landed: %s', (draw) => {
+      const { target, settled, later, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T4', 'U') +
+          rig('A') +
+          seat('A') +
+          chain +
+          rig('B') +
+          drive('T4', 'B', 1) +
+          seat('B', 1) +
+          relay('B/Seat', 'U') +
+          rig('C') +
+          seat('C') +
+          relay('C/Seat', 'U')
+      );
+      const first = settled({ A: 1, B: 0.5 });
+      const second = later({ C: 0.3 });
+      holdAll(4, first, second);
+      expect(angleOf(target('U'))).toBeCloseTo(0.3, 4);
+      first[draw]();
+      holdAll(8, first, second);
+      expect(angleOf(target('U'))).toBeCloseTo(0.3, 4);
+    });
+
     it.each(again)('leaves a skeleton that a signal moves to a later player: %s', (draw) => {
       const late = chain.replaceAll('"A/Seat"', '"D/Seat"') + drive('T4', 'B', 1);
       const { bone, settled, later, holdAll } = stage(
@@ -601,28 +626,74 @@ external_skeleton = NodePath("../A")
       );
     });
 
-    it.each(again)('leaves its target to a later player while a turn starts again: %s', (draw) => {
-      const { bone, target, settled, holdAll } = stage(
+    describe('whose modifier turns for a second', () => {
+      const goal = (name: string, x: number) =>
+        `[node name="${name}" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${x}, 1, 2)\n`;
+      const scene =
         targets('T') +
-          '[node name="Goal" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 2)\n' +
-          rig('A') +
-          lookAt('A', 'Goal') +
-          seat('A') +
-          relay('A/Seat', 'T') +
-          rig('C') +
-          seat('C') +
-          relay('C/Seat', 'T') +
-          DRIVER
-      );
-      const first = settled({ A: 0 });
-      holdAll(16, first);
-      const turnedTo = bone('A');
-      const second = settled({ C: 0.3 });
-      first[draw]();
-      expect(bone('A')).not.toEqual(turnedTo);
-      holdAll(16, first, second);
-      expect(bone('A')).toEqual(turnedTo);
-      expect(angleOf(target('T'))).toBeCloseTo(0.3, 4);
+        goal('Goal', 3) +
+        goal('Other', -3) +
+        rig('A') +
+        lookAt('A', 'Goal') +
+        seat('A') +
+        relay('A/Seat', 'T') +
+        rig('C') +
+        seat('C') +
+        relay('C/Seat', 'T') +
+        DRIVER;
+      const edited = (from: string, to: string) => liveTreeOfText(START + scene.replace(from, to));
+
+      /** The first player, after `frames` held ones, under a later player that holds T. */
+      function turned(frames: number) {
+        const at = stage(scene);
+        const first = at.settled({ A: 0 });
+        at.holdAll(frames, first);
+        const second = at.settled({ C: 0.3 });
+        expect(angleOf(at.target('T'))).toBeCloseTo(0.3, 4);
+        return { ...at, first, holdBoth: (count: number) => at.holdAll(count, first, second) };
+      }
+
+      it('starts no turn that has ended again, and leaves its target', () => {
+        const { bone, target, first, holdBoth } = turned(16);
+        const turnedTo = bone('A');
+        first.redraw(edited('', ''));
+        expect(bone('A')).toEqual(turnedTo);
+        holdBoth(16);
+        expect(angleOf(target('T'))).toBeCloseTo(0.3, 4);
+      });
+
+      it('goes on with a turn that has not ended, and moves its target', () => {
+        const { bone, target, first, holdBoth } = turned(0);
+        const reached = bone('A');
+        first.redraw();
+        expect(bone('A')).toEqual(reached);
+        holdBoth(16);
+        expect(bone('A')).not.toEqual(reached);
+        expect(target('T').basis_x).toEqual(bone('A').basis_x);
+      });
+
+      it('moves its target with a turn to another node', () => {
+        const { bone, target, first, holdBoth } = turned(16);
+        const turnedTo = bone('A');
+        first.redraw(edited('../../Goal', '../../Other'));
+        holdBoth(16);
+        expect(bone('A')).not.toEqual(turnedTo);
+        expect(target('T').basis_x).toEqual(bone('A').basis_x);
+      });
+
+      it('moves its target at once with an edit that needs no turn', () => {
+        const { bone, target, first, holdBoth } = turned(16);
+        first.redraw(edited('duration = 1.0', 'active = false'));
+        holdBoth(1);
+        expect(target('T').basis_x).toEqual(bone('A').basis_x);
+      });
+
+      it('moves its target with a move of the skeleton itself', () => {
+        const { target, first, holdBoth } = turned(16);
+        first.redraw(edited(rig('A'), rig('A') + 'transform = ' + AT_NINE));
+        holdBoth(1);
+        expect(target('T').origin.x).toBe(9);
+      });
     });
 
     it.each(again)('keeps the target that its relay moved on over a later player: %s', (draw) => {

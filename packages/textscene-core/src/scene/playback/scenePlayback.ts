@@ -10,6 +10,8 @@ export interface PlaybackState {
   readonly keptPose: number | null;
   /** Moves with each call that sets the playhead, so a view sets it to `playhead`. */
   readonly seeks: number;
+  /** The `seeks` of the last call that draws a pose. The calls after it left that pose where it was drawn. */
+  readonly poseSeek: number;
   /** The `custom_speed` of the last `play`, on top of the node's `speed_scale`. Negative plays backwards. */
   readonly speed: number;
   /** `playback.current.from` of an AnimationPlayer: a play set it, and a stop cleared it. */
@@ -17,7 +19,7 @@ export interface PlaybackState {
 }
 
 /** A playback a call leaves, before the scene counts its seek. */
-export type PlaybackMove = Omit<PlaybackState, 'seeks'>;
+export type PlaybackMove = Omit<PlaybackState, 'seeks' | 'poseSeek'>;
 
 interface DrawnTime {
   readonly seeks: number;
@@ -36,7 +38,7 @@ export function nextSeek(): number {
 export class ScenePlayback {
   /** By live path. Written only by `seek`, `update`, `keepPose`, `ended`, `mirror` and `reset`. */
   private readonly players = new Map<string, PlaybackState>();
-  /** Written only by `drew`, `keepPose` and `reset`: where each player stands, and in which playback. */
+  /** Written only by `drew` and `reset`: the clip time of each player, and the playback it is of. */
   private readonly drawn = new Map<string, DrawnTime>();
   /** Written only by `drew`, `straighten` and `reset`: the players a ping-pong end turned. */
   private readonly turned = new Set<string>();
@@ -68,7 +70,8 @@ export class ScenePlayback {
 
   /** A call that sets the playhead: the view sets it to `move.playhead`. */
   seek(livePath: string, move: PlaybackMove): void {
-    this.set(livePath, { ...move, seeks: nextSeek() });
+    const seeks = nextSeek();
+    this.set(livePath, { ...move, seeks, poseSeek: seeks });
   }
 
   /** A call that leaves the playhead where the view draws it, such as a new speed. */
@@ -76,10 +79,9 @@ export class ScenePlayback {
     this.set(livePath, state);
   }
 
-  /** A call that moves the playhead to `state.playhead` and leaves the pose that the view draws. */
-  keepPose(livePath: string, state: PlaybackState): void {
-    this.drawn.set(livePath, { seeks: state.seeks, time: state.playhead });
-    this.set(livePath, state);
+  /** A seek that writes no track: a view draws its pose only where it stands elsewhere. */
+  keepPose(livePath: string, move: PlaybackMove): void {
+    this.set(livePath, { ...move, seeks: nextSeek(), poseSeek: this.of(livePath)?.poseSeek ?? 0 });
   }
 
   /** Whether a ping-pong end turned the playback, which then runs against its speed. */
@@ -110,8 +112,10 @@ export class ScenePlayback {
   mirror(livePath: string, { state, position, isTurned }: MirroredPlayback): void {
     const known = this.mirroredSeeks.get(livePath);
     const seeks = known?.drawing === state.seeks ? known.own : nextSeek();
+    const hasPose = known !== undefined && known.drawing >= state.poseSeek;
+    const poseSeek = hasPose ? this.of(livePath)!.poseSeek : seeks;
     this.mirroredSeeks.set(livePath, { drawing: state.seeks, own: seeks });
-    this.players.set(livePath, { ...state, seeks });
+    this.players.set(livePath, { ...state, seeks, poseSeek });
     this.drew(livePath, { seeks, time: position }, isTurned);
   }
 

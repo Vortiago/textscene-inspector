@@ -73,6 +73,23 @@ describe.each(KEEPS_ITS_POSE)('%s of a player', (_what, method, args) => {
   });
 });
 
+it.each(KEEPS_ITS_POSE)(
+  'draws the start of an autoplay clip after %s before the mount',
+  async (_what, method, args) => {
+    const { resources, node } = player('First', 3);
+    const { root, renderer } = await mountRuntimePlayers(
+      '[gd_scene format=3]\n' +
+        resources +
+        '[node name="Root" type="Node3D"]\n[node name="X" type="Node3D" parent="."]\n' +
+        node +
+        'autoplay = "stand"\n',
+      (scene) => scene.getNode('First').call(method, ...args)
+    );
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+    expect(objectAt(root, 'X').position.x).toBe(3);
+  }
+);
+
 it('writes the tracks of a held player over a later one with an advance', async () => {
   const { act } = await twoPlayers();
   for (const name of ['First', 'Second']) {

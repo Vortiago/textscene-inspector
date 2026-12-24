@@ -131,6 +131,7 @@ export function useRuntimeTransport(
       playState: (playback.isPlaying && !isManual ? 'playing' : 'paused') satisfies PlayState,
       time: start.time,
       seeks: playback.seeks,
+      poseSeek: playback.poseSeek,
       // Each play is a seek, except one that changes only the speed of a clip that plays.
       plays: 0,
       stopSeek: 0,

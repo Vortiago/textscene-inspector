@@ -16,7 +16,9 @@ only the editor's dock moves it, so a host had no way to start an animation.
 
 - `ScenePlayback` (`scene/playback/`) keeps, per AnimationPlayer or AnimatedSprite2D, the animation
   a call assigned, whether it plays, its speed and the clip time where the next frame sets the
-  playhead. Each call that moves the playhead counts one seek.
+  playhead. Each call that moves the playhead counts one seek. A pause and a stop that keeps the pose
+  write no track (`animation_player.cpp:640-642`, `790-808`), so a view that stands at their clip
+  time draws nothing.
 - The view tells the scene the clip time it drew. That time is Godot's `pos`, which
   `current_animation_position`, `frame`, `frame_progress`, `pause` and a replay read. With no view,
   the scene reads the clip time of the last seek, so a host with no view gets Godot's answers.

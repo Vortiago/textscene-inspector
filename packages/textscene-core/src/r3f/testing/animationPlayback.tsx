@@ -33,7 +33,7 @@ import {
 import { TscnParser } from '../../parser/TscnParser';
 import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 
-import { openScene } from '../../scene/openScene';
+import { openScene, type Scene } from '../../scene/openScene';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { SceneStack } from './SceneStack';
 import { NodeDispatcher } from '../NodeDispatcher';
@@ -213,12 +213,16 @@ export function objectAt(root: THREE.Object3D, ...names: string[]): THREE.Object
 }
 
 /** @canonical Mount players driven by scene calls with the runtime transport. */
-export async function mountRuntimePlayers(source: string) {
+export async function mountRuntimePlayers(
+  source: string,
+  beforeMount: (scene: Scene) => Promise<unknown> = async () => {}
+) {
   const scene = openScene({
     source,
     rootScenePath: 'res://main.tscn',
     provider: { loadResource: async () => null },
   });
+  await beforeMount(scene);
   const graph = scene.written()!;
   const parsed = graph.scenes.get(graph.rootScene)!;
   const { loader } = createFakeResourceLoader();

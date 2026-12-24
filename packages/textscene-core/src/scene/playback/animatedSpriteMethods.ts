@@ -95,6 +95,7 @@ async function stateOf(target: MethodTarget): Promise<PlaybackState> {
     playhead,
     keptPose: null,
     seeks: 0,
+    poseSeek: 0,
     speed: 1,
     hasCurrent: false,
   };
@@ -334,6 +335,6 @@ export async function readyAnimatedSprite(target: MethodTarget): Promise<void> {
   const state = await stateOf(target);
   if (!state.isPlaying || target.playback().of(path)) return;
   // The game's ready leaves the scene's texts as they are, so the playback alone assigns the animation.
-  const { seeks: _unmoved, ...started } = state;
+  const { seeks: _seeks, poseSeek: _poseSeek, ...started } = state;
   target.playback().seek(path, started);
 }

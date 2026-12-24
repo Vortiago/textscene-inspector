@@ -13,6 +13,7 @@ export type PlaybackTransport = Pick<
   | 'playState'
   | 'time'
   | 'seeks'
+  | 'poseSeek'
   | 'plays'
   | 'stopSeek'
   | 'isTurned'
@@ -207,15 +208,23 @@ export class ClipPlayback {
   }
 
   /** @perFrame */
-  private readEdges({ playState, seeks, plays }: PlaybackTransport): void {
+  private readEdges(transport: PlaybackTransport): void {
     const { edges } = this;
+    const { playState, seeks, plays } = transport;
     const isPlaying = playState === 'playing';
     edges.isPlay = isPlaying && (!edges.isPlaying || plays !== edges.plays);
     edges.isPause = !isPlaying && edges.isPlaying;
-    edges.isSeek = seeks !== edges.seeks;
+    edges.isSeek = seeks !== edges.seeks && !this.isPoseKept(transport);
     edges.isPlaying = isPlaying;
     edges.seeks = seeks;
     edges.plays = plays;
+  }
+
+  // animation_player.cpp:640-642, 790-808
+  /** @perFrame */
+  private isPoseKept({ poseSeek, time }: PlaybackTransport): boolean {
+    if (poseSeek === undefined || this.edges.seeks < poseSeek || !this.lead) return false;
+    return this.playheads.get(this.lead.clip)?.time === time;
   }
 
   /**

@@ -72,6 +72,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     playState: 'stopped' as PlayState,
     time: 0,
     seeks: 0,
+    poseSeek: undefined as number | undefined,
     plays: 0,
     stopSeek: 0,
     isTurned: undefined as boolean | undefined,
@@ -103,6 +104,12 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
       transport.plays++;
     },
     pause: () => void (transport.playState = 'paused'),
+    /** A pause of a running game at `time`, after a pose that the seek `poseSeek` drew. */
+    keepPose(time: number, poseSeek = transport.seeks) {
+      transport.playState = 'paused';
+      transport.poseSeek = poseSeek;
+      seek(time);
+    },
     stop() {
       transport.playState = 'stopped';
       seek(0);

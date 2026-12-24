@@ -7,29 +7,36 @@ const REDRAWN = '\0redrawn';
 
 /** @canonical Tell which late writes of a held clip follow a pose that is covered, or that was redrawn */
 export class LateWrites {
-  /** Written by `queue`, cleared by `renew`: the key of the pose that queued each writer last. */
+  /** Written by `queue`, cleared by a new pose: the key of the pose that queued each writer last. */
   private readonly sources = new Map<string, string>();
   /** Written only by `pass`, cleared by `begin`: what the write at each key follows. */
   private readonly followed = new Map<string, 'shown' | 'covered' | 'redrawn'>();
   /** Written only by `begin`. */
   private isCovered = isNeverCovered;
-  /** Written only by `redraw` and `renew`. */
+  /** Written by `begin` and `redraw`. */
   private isRedrawn = false;
 
   begin(isCovered: IsCovered = isNeverCovered): void {
     this.isCovered = isCovered;
+    this.isRedrawn = false;
     this.followed.clear();
   }
 
-  /** Each move until `renew` is an old one, also the turn of a modifier that starts again. */
+  /** The clip draws a new pose, which also moves all that still follows an old one. */
+  renew(): void {
+    this.begin();
+    this.sources.clear();
+  }
+
+  /** The clip draws its old pose once more: what moves until the next `begin` keeps its place. */
   redraw(): void {
+    this.begin();
     this.isRedrawn = true;
   }
 
-  /** The clip draws a new pose, which also moves all that still follows a redrawn one. */
-  renew(): void {
-    this.isRedrawn = false;
-    this.sources.clear();
+  /** An edit changed what gives the pose at `key`, so the redraw moves it. */
+  move(key: string): void {
+    this.followed.set(key, 'shown');
   }
 
   /** The pose at `source` moved the `writer`, which writes at a later flush. */
@@ -51,7 +58,8 @@ export class LateWrites {
   }
 
   private isOld(source: string): boolean {
-    return this.isRedrawn || source === REDRAWN || this.followed.get(source) === 'redrawn';
+    const followed = this.followed.get(source);
+    return source === REDRAWN || followed === 'redrawn' || (this.isRedrawn && followed !== 'shown');
   }
 
   isBehind(key: string): boolean {

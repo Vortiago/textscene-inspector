@@ -71,7 +71,6 @@ describe('LateWrites', () => {
     /** The writes of one flush after the redraw, which put T behind and queue the writer of U. */
     function redrawn() {
       const late = new LateWrites();
-      late.begin();
       late.redraw();
       late.queue('ToT', 'A');
       late.begin();
@@ -93,18 +92,20 @@ describe('LateWrites', () => {
       expect(['T', 'U'].map((key) => late.isBehind(key))).toEqual([false, true]);
     });
 
-    it('puts each pose behind until a new one', () => {
-      const late = redrawn();
-      late.begin();
+    it('goes over the others with a pose that the redraw itself moved', () => {
+      const late = new LateWrites();
+      late.redraw();
+      late.move('A');
       late.queue('ToT', 'A');
+      late.pass('A', 'V');
+      expect(late.isBehind('V')).toBe(false);
       late.begin();
       late.write('ToT', 'T');
-      expect(late.isBehind('T')).toBe(true);
+      expect(late.isBehind('T')).toBe(false);
     });
 
     it('goes over the others again with a pose that moved since', () => {
       const late = redrawn();
-      late.renew();
       late.begin();
       late.queue('ToT', 'A');
       late.begin();
@@ -115,7 +116,6 @@ describe('LateWrites', () => {
     it('goes over the others with a writer that the old pose queued, once a new one moves it too', () => {
       const late = redrawn();
       late.renew();
-      late.begin();
       late.write('ToU', 'U');
       expect(late.isBehind('U')).toBe(false);
     });

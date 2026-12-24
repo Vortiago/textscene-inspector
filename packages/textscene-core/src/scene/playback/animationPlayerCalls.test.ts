@@ -222,9 +222,9 @@ describe('AnimationPlayer pause and stop', () => {
     await player.call('play', 'walk');
     draw(scene, 'Player', 0.4);
     await player.call('pause');
-    const { seeks } = playbackOf(scene, 'Player')!;
+    const { poseSeek } = playbackOf(scene, 'Player')!;
     await player.call(method, ...args);
-    expect(playbackOf(scene, 'Player')).toMatchObject({ seeks, isPlaying: false });
+    expect(playbackOf(scene, 'Player')).toMatchObject({ poseSeek, isPlaying: false });
   });
 
   it('plays from the start after a stop with keep_state of a player that is held', async () => {
