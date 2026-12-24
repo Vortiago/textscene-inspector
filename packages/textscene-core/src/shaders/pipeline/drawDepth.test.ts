@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { perObject } from '@textscene/utils/perObject';
 import { skinnedCubeAt } from '../spatial/skinnedCube.testkit';
 import { drawSortDepth, measurePosedInstances, writeInstancePose, POSE_SCOPE } from './drawDepth';
-import { setStandIn } from './drawPlace';
+import { setDrawPlace, setStandIn } from './drawPlace';
 import { setRepeatInstance, type RepeatInstance } from './repeats/repeatSources';
 import { RepeatView } from './repeats/surfaceRepeat';
 
@@ -180,6 +180,19 @@ describe('drawSortDepth', () => {
     measurePosedInstances({ opaque: [{ object: link }], transparent: [], transmissive: [] });
 
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it('measures the pose of a skinned surface once, however many passes draw over it', () => {
+    const body = skinnedAt(-8, instanceBoxAt(-3));
+    const pass = skinnedCubeAt(-8);
+    pass.onBeforeRender = body.onBeforeRender;
+    setDrawPlace(pass, { pass: 1 });
+    const readSkeleton = vi.fn(() => body.skeleton);
+    Object.defineProperty(pass, 'skeleton', { get: readSkeleton });
+    body.add(pass);
+    measurePosedInstances({ opaque: [{ object: body }], transparent: [{ object: pass }], transmissive: [] });
+
+    expect(readSkeleton).not.toHaveBeenCalled();
   });
 
   it('measures each skinned draw of hooks that many instances share to its own pose', () => {
