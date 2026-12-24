@@ -53,6 +53,10 @@ interface MountedPose {
   intrinsicUpdate: Object3D['updateMatrix'];
   /** In the order of their places, which `placeOwner` keeps. */
   owners?: Map<object, HeldChannels>;
+  /** The greatest place of the owners, or of one that left since. Written only by `placeOwner`. */
+  lastPlace?: number;
+  /** The owner at that place. Written only by `placeOwner`. */
+  lastOwner?: object;
   /** The relay that presents this pose, and its place in the same order. Written only by `applyRelayPose`. */
   relay?: { local: Transform3D | undefined; writtenAt: number };
   /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
@@ -128,27 +132,29 @@ export function applyRelayPose(
 
 type Owners = NonNullable<MountedPose['owners']>;
 
-/** Written only by {@link notePlace}, which {@link placeOwner} runs and reads at once. */
-let lastPlace = 0;
-
-function notePlace(held: HeldChannels): void {
-  if (held.writtenAt > lastPlace) lastPlace = held.writtenAt;
+/** Whether `held` came last. In a frame each owner does, so it reads no other one there. */
+function placeOwner(pose: MountedPose, owner: object, held: HeldChannels): boolean {
+  const owners = pose.owners!;
+  if (held.writtenAt < (pose.lastPlace ?? 0) && placeBelow(owners, owner, held)) return false;
+  pose.lastPlace = held.writtenAt;
+  if (pose.lastOwner === owner) return true;
+  pose.lastOwner = owner;
+  owners.delete(owner);
+  owners.set(owner, held);
+  return true;
 }
 
-/** Whether `held` came last. */
-function placeOwner(owners: Owners, owner: object, held: HeldChannels): boolean {
-  if (owners.size === 1) return true;
-  lastPlace = 0;
-  owners.forEach(notePlace);
+/** Places `held` below each owner that came after it. False where none did. */
+function placeBelow(owners: Owners, owner: object, held: HeldChannels): boolean {
+  const later = [...owners].filter(([, otherHeld]) => otherHeld.writtenAt > held.writtenAt);
+  if (later.length === 0) return false;
   owners.delete(owner);
-  const isLast = held.writtenAt === lastPlace;
-  const later = isLast ? [] : [...owners].filter(([, other]) => other.writtenAt > held.writtenAt);
   owners.set(owner, held);
-  for (const [other, pose] of later) {
+  for (const [other, otherHeld] of later) {
     owners.delete(other);
-    owners.set(other, pose);
+    owners.set(other, otherHeld);
   }
-  return isLast;
+  return true;
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -190,6 +196,12 @@ interface Writer {
   active: boolean;
 }
 
+interface WrittenObject {
+  /** Undefined for one with no declared pose at the first write of its clips: the sample of a bone. */
+  pose: MountedPose | undefined;
+  sources: Writer[];
+}
+
 /** Whether the object shows the relay over these values. */
 function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldChannels): boolean {
   return !!relay && (isHeldBack() || relay.writtenAt >= writtenAt);
@@ -197,7 +209,7 @@ function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldC
 
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
 export function declaredWrites(actions: Actions) {
-  let writers: Map<Object3D, Writer[]> | undefined;
+  let writers: Map<Object3D, WrittenObject> | undefined;
   let afterMix: AfterMix | undefined;
   for (const action of actions.values()) {
     const binding = declaredTracks.get(action.getClip());
@@ -207,9 +219,9 @@ export function declaredWrites(actions: Actions) {
     writers ??= new Map();
     for (const [object, parts] of tracks) {
       const source = { action, parts, active: false };
-      const list = writers.get(object);
-      if (list) list.push(source);
-      else writers.set(object, [source]);
+      const written = writers.get(object);
+      if (written) written.sources.push(source);
+      else writers.set(object, { pose: declaredPoses.get(object), sources: [source] });
     }
   }
   if (!writers) return;
@@ -218,9 +230,7 @@ export function declaredWrites(actions: Actions) {
   const owner = {};
   /** Null `place` is a release outside a write. */
   const report = (place: PosePlace | null = null, delta?: number) => {
-    const writtenAt = place?.writtenAt ?? 0;
-    for (const [object, sources] of bound) {
-      const pose = declaredPoses.get(object);
+    for (const [object, { pose, sources }] of bound) {
       let changed = false;
       for (const source of sources) {
         const active = (place || source.active) && contributesToPose(source.action);
@@ -244,8 +254,8 @@ export function declaredWrites(actions: Actions) {
           ? {
               channels: transformChannels(parts),
               values: previous?.values ?? new Object3D(),
-              writtenAt,
-              isHeldBack: isNeverHeldBack,
+              writtenAt: previous?.writtenAt ?? 0,
+              isHeldBack: previous?.isHeldBack ?? isNeverHeldBack,
             }
           : undefined;
         if (held) (pose.owners ??= new Map()).set(owner, held);
@@ -257,9 +267,9 @@ export function declaredWrites(actions: Actions) {
           held.values.rotation.order = object.rotation.order;
         held.channels.copy(object, held.values);
         pose.mixed?.channels.copy(pose.mixed.values, held.values);
-        held.writtenAt = writtenAt;
+        held.writtenAt = place.writtenAt;
         held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
-        isShown = placeOwner(pose.owners!, owner, held) && !isRelayed(pose.relay, held);
+        isShown = placeOwner(pose, owner, held) && !isRelayed(pose.relay, held);
       }
       if ((changed && previous) || !isShown) applyDeclaredPose(object, pose);
       else if (place && held && !held.channels.positionOnly)
@@ -273,8 +283,7 @@ export function declaredWrites(actions: Actions) {
   };
   sampledMixers.set(actions, report);
   return (move: () => void, place: PosePlace, delta?: number) => {
-    for (const object of bound.keys()) {
-      const pose = declaredPoses.get(object);
+    for (const [object, { pose }] of bound) {
       const held = pose?.relay && pose.owners?.get(owner);
       // THREE writes no value that did not change, also where a relay wrote over it.
       if (held) showHeld(held, object);

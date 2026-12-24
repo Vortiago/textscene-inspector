@@ -22,6 +22,7 @@ import {
 } from '../../../r3f/testing/animationPlayback';
 import { MovedTargets } from '../../../r3f/animation/clipPlayback/movedTargets';
 import { enterFrame, nextWrite } from '../../../r3f/writeOrder';
+import { relayLocalKey } from '../../3d/skeleton3d/poseSample';
 import { ribbonBonesText, ribbonScene } from '../../3d/testing/skinnedRibbon.testkit';
 import { instanceAs } from '../../3d/testing/reactThreeTestInstance';
 
@@ -340,6 +341,17 @@ ${driver}`
   }
 );
 
+/** A Target that a relay on the first bone moves. */
+const RELAY = `[node name="Target" type="Node3D" parent="."]
+[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Seat"]
+remote_path = NodePath("../../../Target")
+[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`;
+
 /** A player of TURN over a limited bone, which an edit of `active` or of the nodes after it can change. */
 async function limitedPlayer(attachments = '') {
   const sourceOf = (isActive: boolean, more = '') =>
@@ -373,6 +385,42 @@ override_pose = true
   expect(await angleAfterFrame()).toBeCloseTo(before + 0.2, 4);
 });
 
+/** A player that moves a relay target in three frames, and an edit that puts another player in its place. */
+async function replacedRelayPlayer() {
+  const { renderer, update, bonePoses } = await mountWithPlayer(playedScene(TURN) + RELAY, PLAYER);
+  const frame = () => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+  await play();
+  for (let count = 0; count < 3; count++) await frame();
+  const slide = clip(`tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Target")
+tracks/0/keys = PackedFloat32Array(0, 1, 4, 0, 0)
+`);
+  return {
+    frame,
+    relayedAt: () => bonePoses.writtenAt(relayLocalKey('Root/Target')),
+    target: () => objectAt(sceneRoot(renderer), 'Target'),
+    replace: () => update((playedScene(slide) + RELAY).replace('"AnimationPlayer" type', '"Second" type')),
+  };
+}
+
+it('ends the relays of a player at the edit that puts another one in its place', async () => {
+  const { relayedAt, replace } = await replacedRelayPlayer();
+  expect(relayedAt()).toBeGreaterThan(0);
+  await replace();
+  expect(relayedAt()).toBe(0);
+});
+
+it('shows the pause of a player that an edit put in the place of one with a relay', async () => {
+  const { frame, target, replace } = await replacedRelayPlayer();
+  await replace();
+  await select('Root/Second');
+  await play();
+  await frame();
+  await pause();
+  await frame();
+  expect(target().position.x).toBe(4);
+});
+
 it('draws a limited bone at a seek that waited for an inactive player', async () => {
   const { sourceOf, update, angleAfterFrame } = await limitedPlayer();
   await pauseAt(0.2);
@@ -385,15 +433,6 @@ it('draws a limited bone at a seek that waited for an inactive player', async ()
 });
 
 describe('a limited skeleton in a running game', () => {
-  const RELAY = `[node name="Target" type="Node3D" parent="."]
-[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
-bone_idx = 0
-[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Seat"]
-remote_path = NodePath("../../../Target")
-[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
-bone_idx = 5
-override_pose = true
-`;
   const near = (angle: number) => expect.closeTo(angle, 4);
 
   /** The library of the first player, and an "OtherLib" whose clip "other" turns the bone of `path`. */

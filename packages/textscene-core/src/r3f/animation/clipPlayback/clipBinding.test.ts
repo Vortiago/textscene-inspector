@@ -198,14 +198,21 @@ describe('one object that two bindings move', () => {
         { object, bind: () => ({ clips: [clip], targets: [body], isStale: () => false }) },
         () => {}
       );
-      const draw = () => {
-        binding.use(alone('hold'));
-        binding.write(() => {
-          standOn(binding.get('hold')!, standing(0));
-          binding.sample();
-        }, newPlace());
+      const place = newPlace();
+      const move = () => {
+        standOn(binding.get('hold')!, standing(0));
+        binding.sample();
       };
-      return { binding, draw };
+      const draw = () => {
+        place.renew();
+        binding.use(alone('hold'));
+        binding.write(move, place);
+      };
+      const drawAgain = (how: 'redraw' | 'redrawBelowScripts') => {
+        place.hold();
+        binding[how](move, place);
+      };
+      return { binding, draw, drawAgain };
     };
     return { body, bindAt, players: values.map(bindAt) };
   }
@@ -228,6 +235,19 @@ describe('one object that two bindings move', () => {
     const { body, players } = holding(3, 5);
     for (const { draw } of players) draw();
     players[ended]!.binding[end]();
+    expect(body.position.x).toBe(shown);
+  });
+
+  it.each([
+    [5, 'redraw', 0],
+    [5, 'redraw', 1],
+    [4, 'redrawBelowScripts', 0],
+    [4, 'redrawBelowScripts', 1],
+  ] as const)('stands at %d, where a script moved it to 4, after a %s of binding %d', (shown, how, again) => {
+    const { body, players } = holding(3, 5);
+    for (const { draw } of players) draw();
+    body.position.x = 4;
+    players[again]!.drawAgain(how);
     expect(body.position.x).toBe(shown);
   });
 
