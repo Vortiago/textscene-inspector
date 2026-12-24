@@ -3,7 +3,7 @@ import type { LiveTree } from '../../../../r3f/liveSceneTree.js';
 import type { ResourceSnapshot } from '../../../../resources/reading';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
-import type { IsCovered, PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
+import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
 import { sameTransform3D, type Transform3D } from '../../../../godot/math/transform3d.js';
 import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -280,8 +280,7 @@ function playAttachments(
     if (release) for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(path));
     outputs = next;
   };
-  const advance = (publish?: Publish, release?: (path: string) => void, isCovered?: IsCovered) => {
-    late.begin(isCovered);
+  const flush = (publish?: Publish, release?: (path: string) => void) => {
     if (!pending.size && !signalled.size) return;
     const queue = [...pending];
     pending.clear();
@@ -354,7 +353,10 @@ function playAttachments(
   };
   const projected: PushedClip<BoneTransport> = {
     name: clip.name,
-    advanceHeld: advance,
+    advanceHeld(publish, release, isCovered) {
+      late.begin(isCovered);
+      flush(publish, release);
+    },
     isBehind: (key) => late.isBehind(key),
     isTurning: (isCovered) => tracked.some((path) => played.get(path)?.isTurning && !isCovered(path)),
     sample(time, out, movesBack, step) {
@@ -380,9 +382,11 @@ function playAttachments(
         return;
       }
       hasSample = true;
-      if (mixer && !isCovered) readMixer(mixer, out);
-      advance(undefined, undefined, isCovered);
       if (isRedrawn) late.redraw();
+      else if (!isCovered) late.renew();
+      late.begin(isCovered);
+      if (mixer && !isCovered) readMixer(mixer, out);
+      flush();
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
       if (!isCovered) trackAll(out);
       for (const path of tracked) if (!isCovered?.(path)) held.set(path, update(path, undefined, step));

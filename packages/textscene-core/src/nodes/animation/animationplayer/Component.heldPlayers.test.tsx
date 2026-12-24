@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { mountRuntimePlayers, objectAt } from '../../../r3f/testing/animationPlayback';
 
@@ -18,8 +18,8 @@ libraries = {&"": SubResource("Lib${name}")}
 `,
 });
 
-/** Two players that hold X, the first at x 3 and the later one at x 5. */
-async function heldPlayers() {
+/** Two players of X. The first clip stands at x 3, and the later one at x 5. */
+async function twoPlayers(settings = '') {
   const [first, second] = [player('First', 3), player('Second', 5)];
   const { root, call, renderer } = await mountRuntimePlayers(
     '[gd_scene format=3]\n' +
@@ -27,28 +27,57 @@ async function heldPlayers() {
       second.resources +
       '[node name="Root" type="Node3D"]\n[node name="X" type="Node3D" parent="."]\n' +
       first.node +
+      settings +
       second.node
   );
+  const { position } = objectAt(root, 'X');
   const act = async (name: string, method: string, ...args: (string | number | boolean)[]) => {
     await call(name, method, ...args);
     await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(2, 0.1));
-    return objectAt(root, 'X').position.x;
+    return position.x;
   };
+  return { position, act };
+}
+
+const KEEPS_ITS_POSE = [
+  ['a pause', 'pause', []],
+  ['a stop that keeps the pose', 'stop', [true]],
+] as const;
+
+describe.each(KEEPS_ITS_POSE)('%s of a player', (_what, method, args) => {
+  it('leaves its node to a later player, where it is held', async () => {
+    const { act } = await twoPlayers();
+    for (const name of ['First', 'Second']) {
+      await act(name, 'play', 'stand');
+      await act(name, 'pause');
+    }
+    expect(await act('First', method, ...args)).toBe(5);
+  });
+
+  it('leaves its node to a later player, where only calls move it', async () => {
+    const { act } = await twoPlayers('callback_mode_process = 2\n');
+    await act('First', 'play', 'stand');
+    expect(await act('First', 'advance', 0)).toBe(3);
+    await act('Second', 'play', 'stand');
+    await act('Second', 'pause');
+    expect(await act('First', method, ...args)).toBe(5);
+  });
+
+  it('leaves its node where a script moved it since the last frame', async () => {
+    const { position, act } = await twoPlayers();
+    await act('Second', 'play', 'stand');
+    await act('Second', 'pause');
+    expect(await act('First', 'play', 'stand')).toBe(3);
+    position.x = 4;
+    expect(await act('First', method, ...args)).toBe(4);
+  });
+});
+
+it('writes the tracks of a held player over a later one with an advance', async () => {
+  const { act } = await twoPlayers();
   for (const name of ['First', 'Second']) {
     await act(name, 'play', 'stand');
     await act(name, 'pause');
   }
-  return act;
-}
-
-it.each([
-  ['a second pause', 'pause', [], 5],
-  ['a stop that keeps its pose', 'stop', [true], 5],
-  ['an advance, which writes its tracks', 'advance', [0], 3],
-] as const)(
-  'a held player under a later one, after %s, leaves its node at the right pose',
-  async (_what, method, args, x) => {
-    const act = await heldPlayers();
-    expect(await act('First', method, ...args)).toBe(x);
-  }
-);
+  expect(await act('First', 'advance', 0)).toBe(3);
+});

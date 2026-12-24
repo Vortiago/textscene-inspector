@@ -11,9 +11,17 @@ interface HeldChannels {
   values: Object3D;
   /** The place of the values in the order of `nextWrite`. */
   writtenAt: number;
-  /** Whether a relay of the owner stands over the values. */
-  isHeldBack: boolean;
+  isHeldBack: MixedLocal['isHeldBack'];
 }
+
+/** What a mixer sampled for an object that a relay of its own driver can place. */
+export interface MixedLocal {
+  values: Object3D;
+  /** Whether that relay stands over the values. Asked again on each use, because it can end. */
+  isHeldBack: () => boolean;
+}
+
+const isNeverHeldBack = () => false;
 
 type MixedChannels = Map<Object3D, Set<string>>;
 export interface AfterMix {
@@ -36,7 +44,8 @@ interface MountedPose {
   owners?: Map<object, HeldChannels>;
   /** The relay that presents this pose, and its place in the same order. Written only by `applyRelayPose`. */
   relay?: { local: Transform3D | undefined; writtenAt: number };
-  mixer?: Object3D;
+  /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
+  mixed?: MixedLocal;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
@@ -153,7 +162,7 @@ interface Writer {
 
 /** Whether the object shows the relay over these values. */
 function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldChannels): boolean {
-  return !!relay && (isHeldBack || relay.writtenAt >= writtenAt);
+  return !!relay && (isHeldBack() || relay.writtenAt >= writtenAt);
 }
 
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
@@ -206,7 +215,7 @@ export function declaredWrites(actions: Actions) {
               channels: transformChannels(parts),
               values: previous?.values ?? new Object3D(),
               writtenAt,
-              isHeldBack: false,
+              isHeldBack: isNeverHeldBack,
             }
           : undefined;
         if (held) (pose.owners ??= new Map()).set(owner, held);
@@ -216,16 +225,16 @@ export function declaredWrites(actions: Actions) {
       if (place && held) {
         if (held.values.rotation.order !== object.rotation.order)
           held.values.rotation.order = object.rotation.order;
-        held.channels.copy(pose.mixer ?? object, held.values);
+        held.channels.copy(pose.mixed?.values ?? object, held.values);
         held.writtenAt = writtenAt;
-        held.isHeldBack = !!pose.mixer;
+        held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
         isShown = placeOwner(pose.owners!, owner, held) && !isRelayed(pose.relay, held);
       }
       if ((changed && previous) || !isShown) applyDeclaredPose(object, pose);
       else if (place && held && !held.channels.positionOnly)
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
-      pose.mixer = undefined;
+      pose.mixed = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.
     if (channels) afterMix!.write(channels, place, delta);

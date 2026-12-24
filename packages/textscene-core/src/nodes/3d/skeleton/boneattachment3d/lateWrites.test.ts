@@ -93,13 +93,31 @@ describe('LateWrites', () => {
       expect(['T', 'U'].map((key) => late.isBehind(key))).toEqual([false, true]);
     });
 
-    it('goes over the others again with a pose that moved since', () => {
+    it('puts each pose behind until a new one', () => {
       const late = redrawn();
       late.begin();
       late.queue('ToT', 'A');
       late.begin();
       late.write('ToT', 'T');
+      expect(late.isBehind('T')).toBe(true);
+    });
+
+    it('goes over the others again with a pose that moved since', () => {
+      const late = redrawn();
+      late.renew();
+      late.begin();
+      late.queue('ToT', 'A');
+      late.begin();
+      late.write('ToT', 'T');
       expect(late.isBehind('T')).toBe(false);
+    });
+
+    it('goes over the others with a writer that the old pose queued, once a new one moves it too', () => {
+      const late = redrawn();
+      late.renew();
+      late.begin();
+      late.write('ToU', 'U');
+      expect(late.isBehind('U')).toBe(false);
     });
   });
 });

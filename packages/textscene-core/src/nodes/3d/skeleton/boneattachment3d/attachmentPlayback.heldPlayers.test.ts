@@ -9,6 +9,7 @@ import type { LiveTree } from '../../../../r3f/liveSceneTree';
 import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import '../copytransformmodifier3d/index.r3f';
 import '../limitangularvelocitymodifier3d/index.r3f';
+import '../lookatmodifier3d/index.r3f';
 import { animatedPose } from '../../testing/animatedPose.testkit';
 import { isNewWrite, relayLocalKey, type BoneTransport } from '../../skeleton3d/poseSample';
 import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
@@ -29,6 +30,16 @@ max_angular_velocity = 1.0
 chain_count = 1
 chains/0/root_bone = 0
 chains/0/end_bone = 0
+`;
+/** Turns bone b0 of a skeleton to a node, for a second after each start. */
+const lookAt = (
+  parent: string,
+  node: string
+) => `[node name="LookAt" type="LookAtModifier3D" parent="${parent}"]
+bone_name = "b0"
+bone = 0
+target_node = NodePath("../../${node}")
+duration = 1.0
 `;
 /** Gives bone b0 of a skeleton the rotation of a node. */
 const copy = (
@@ -550,6 +561,68 @@ external_skeleton = NodePath("../A")
       first[draw]();
       holdAll(4, first, second);
       expect(angleOf(bone('C'))).toBeCloseTo(0.3, 4);
+    });
+
+    describe('with a chain of relays below a node that it keys', () => {
+      const scene =
+        targets('T1', 'T2', 'T3', 'T4', 'T5') +
+        [1, 2, 3, 4].map((from) => relay('T' + from, 'T' + (from + 1))).join('') +
+        rig('C') +
+        seat('C') +
+        relay('C/Seat', 'T5') +
+        DRIVER +
+        relay('Driving/Seat', 'T1', ['scale']);
+
+      it.each(again)('leaves the end of the chain to a later player: %s', (draw) => {
+        const { target, settled, holdAll } = stage(scene);
+        const first = settled({ Driving: 0 }, { T1: 3 });
+        const second = settled({ C: 0.3 });
+        first[draw]();
+        holdAll(8, first, second);
+        expect([angleOf(target('T5')), target('T4').origin.x]).toEqual(
+          [0.3, 3].map((at) => expect.closeTo(at, 4))
+        );
+      });
+
+      it.each([0, 8])(
+        'moves the end of the chain over that player with a new pose %i frames later',
+        (frames) => {
+          const { target, settled, holdAll } = stage(scene);
+          const first = settled({ Driving: 0 }, { T1: 3 });
+          const second = settled({ C: 0.3 });
+          first.redraw();
+          holdAll(frames, first, second);
+          first.places.T1 = 5;
+          first.play();
+          second.play();
+          holdAll(8, first, second);
+          expect(target('T5').origin.x).toBeCloseTo(5, 4);
+        }
+      );
+    });
+
+    it.each(again)('leaves its target to a later player while a turn starts again: %s', (draw) => {
+      const { bone, target, settled, holdAll } = stage(
+        targets('T') +
+          '[node name="Goal" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 2)\n' +
+          rig('A') +
+          lookAt('A', 'Goal') +
+          seat('A') +
+          relay('A/Seat', 'T') +
+          rig('C') +
+          seat('C') +
+          relay('C/Seat', 'T') +
+          DRIVER
+      );
+      const first = settled({ A: 0 });
+      holdAll(16, first);
+      const turnedTo = bone('A');
+      const second = settled({ C: 0.3 });
+      first[draw]();
+      expect(bone('A')).not.toEqual(turnedTo);
+      holdAll(16, first, second);
+      expect(bone('A')).toEqual(turnedTo);
+      expect(angleOf(target('T'))).toBeCloseTo(0.3, 4);
     });
 
     it.each(again)('keeps the target that its relay moved on over a later player: %s', (draw) => {

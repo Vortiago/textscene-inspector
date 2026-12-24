@@ -6,7 +6,7 @@ import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import type { HoldsBack } from './clipPlayback/movedTargets.js';
-import { declaredPoses } from './declaredPose.js';
+import { declaredPoses, type MixedLocal } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
 import type { PushedWriter } from './pushedWriter.js';
 import { splitTrackName } from './trackTargets.js';
@@ -18,6 +18,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
     object: Object3D;
     channels: ReturnType<typeof transformChannels>;
     clean: Object3D;
+    mixed: MixedLocal;
     shown?: Object3D;
     sampled: boolean;
     relayKey: string;
@@ -59,12 +60,15 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
   };
 
   const createTarget = (path: string, object: Object3D, parts: Set<string>): Target => {
+    const clean = new Object3D();
+    const relayKey = relayLocalKey(path);
     const target: Target = {
       object,
       channels: transformChannels(parts),
-      clean: new Object3D(),
+      clean,
+      mixed: { values: clean, isHeldBack: () => isRelayed(relayKey) },
       sampled: false,
-      relayKey: relayLocalKey(path),
+      relayKey,
       release: (base) => (selected.get(path) === target ? read(target, base) : undefined),
     };
     return target;
@@ -132,11 +136,9 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
       move(isHeldBackBelowRelay);
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && isRelayed(target.relayKey)) {
-          const declared = declaredPoses.get(target.object);
-          if (declared) declared.mixer = target.clean;
-          target.channels.copy(target.shown!, target.object);
-        }
+        const declared = declaredPoses.get(target.object);
+        if (declared) declared.mixed = target.mixed;
+        if (target.sampled && isRelayed(target.relayKey)) target.channels.copy(target.shown!, target.object);
         target.sampled = true;
       }
     },

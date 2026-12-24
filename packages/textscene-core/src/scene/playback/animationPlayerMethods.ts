@@ -199,7 +199,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
       const before = await stateOf(target);
       if (!before.isPlaying) return null;
       const playhead = positionOf(target);
-      target.playback().seek(nodePath(target), { ...before, isPlaying: false, playhead });
+      target.playback().keepPose(nodePath(target), { ...before, isPlaying: false, playhead });
       return null;
     },
   },
@@ -209,7 +209,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     maxArguments: 1,
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
-      const { animation, speed, keptPose, isPlaying, seeks } = await stateOf(target);
+      const { animation, speed, keptPose, seeks } = await stateOf(target);
       // A kept pose holds the way it was drawn: the speed reset (:802) shows only through the next play.
       if (!isPoseKept) target.playback().straighten(nodePath(target));
       const stopped = {
@@ -221,7 +221,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
         speed: isPoseKept ? speed : 1,
         hasCurrent: false,
       };
-      if (isPoseKept && !isPlaying) target.playback().keepPose(nodePath(target), { ...stopped, seeks });
+      if (isPoseKept) target.playback().keepPose(nodePath(target), { ...stopped, seeks });
       else target.playback().seek(nodePath(target), stopped);
       return null;
     },

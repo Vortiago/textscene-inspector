@@ -4,6 +4,8 @@ import { identityTransform3D } from '../../../godot/math/transform3d';
 import { nextWrite } from '../../writeOrder';
 import { applyRelayPose, declaredPoses, publishDeclaredPose } from '../declaredPose';
 import { bindClip } from '../trackTargets';
+import { mixerRelayTargets } from '../mixerRelayTargets';
+import type { RelayLocal } from '../../../nodes/shared/remotetransform/remoteTransforms';
 import { ClipPlayback, type PlaybackFrame } from './clipPlayback';
 import type { PlaybackClass } from './clipPlayhead';
 import type { ProgramClip } from './blendProgram';
@@ -77,8 +79,8 @@ function shared({ isRuntime = false, declares = false, playsAs = 'AnimationPlaye
         program = next;
         frame();
       },
-      setAround() {
-        around = (_clip, move) => move();
+      setAround(next: PlaybackFrame['around'] = (_clip, move) => move()) {
+        around = next;
         frame();
       },
       rebind() {
@@ -217,6 +219,29 @@ describe('a held player in a running game', () => {
 });
 
 describe('a node that declares a pose, under a relay and a later sample', () => {
+  it('goes to the sample once the relay of its own player ends, and not to an older one', () => {
+    const { nodes, player, at } = shared({ declares: true });
+    const relayTo = (x: number, writtenAt: number) =>
+      applyRelayPose(
+        nodes.X,
+        declaredPoses.get(nodes.X)!,
+        { ...identityTransform3D(), origin: { x, y: 0, z: 0 } },
+        writtenAt
+      );
+    const older = nextWrite();
+    const first = player({ X: 3 });
+    let own: RelayLocal | undefined = { transform: identityTransform3D(), correction: false };
+    const targets = mixerRelayTargets({ valueAt: () => own });
+    const wanted = new Set(['X']);
+    first.setAround((clip, move) => targets.move(clip, wanted, new Map(Object.entries(nodes)), move));
+    relayTo(100, nextWrite());
+    first.pause();
+    expect(at()[0]).toBe(100);
+    own = undefined;
+    relayTo(8, older);
+    expect(at()[0]).toBe(3);
+  });
+
   it('goes back to the sample when a third player stops', () => {
     const { nodes, player, at } = shared({ declares: true });
     applyRelayPose(
