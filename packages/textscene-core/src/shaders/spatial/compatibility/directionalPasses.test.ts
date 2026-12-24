@@ -17,6 +17,8 @@ import {
   type GodotBlendFactor,
 } from '../../../godot/rendering/materials/blendMode.js';
 import { addedPassFold, firstPassDefines } from './directionalPasses.js';
+import { SHADOW_QUALITIES, ShadowQualityLevel } from '../../../godot/rendering/lights/softShadowKernel.js';
+import { GODOT_SHADER_QUALITY } from '../packedSpecialisation.js';
 
 const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
 
@@ -47,17 +49,26 @@ const SHADOWED_SUN: DirectionalLight = {
   shadow: SHADOW,
 };
 
-const firstPass = (flags: number) => new Map([['directional_pass_0', new Specialisation('uint', flags)]]);
+const NO_SUN = { drawsDirectionalSoftShadows: false, directionalLights: [], holdsReflectionProbes: false };
+
+const firstPass = (flags: number, filter = 0) =>
+  new Map([
+    ['directional_pass_0', new Specialisation('uint', flags)],
+    ['directional_shadow_filter', new Specialisation('uint', filter)],
+  ]);
 
 const compatibility = (source = LIT) => transpileSpatial(source, { renderingMethod: 'gl_compatibility' });
 
-/** The fragment shader of `source` keyed for a render of `suns`. */
-function fragmentUnder(suns: readonly DirectionalLight[], source = LIT): string {
-  const spatial = compatibility(source);
+/** The fragment shader of a lit material keyed for a render of `suns` at a directional quality. */
+function fragmentUnder(
+  suns: readonly DirectionalLight[],
+  directionalShadows = GODOT_SHADER_QUALITY.directionalShadows
+): string {
+  const spatial = compatibility();
   specialiseSpatial(spatial, {
-    drawsDirectionalSoftShadows: false,
-    holdsReflectionProbes: false,
+    ...NO_SUN,
     directionalLights: suns,
+    quality: { ...GODOT_SHADER_QUALITY, directionalShadows },
   });
   return generatedMaterialProgram(spatial.material).fragment;
 }
@@ -65,10 +76,14 @@ function fragmentUnder(suns: readonly DirectionalLight[], source = LIT): string 
 /** The definitions of `light_compute` in `fragment`: each light pass emits its own. */
 const lightComputes = (fragment: string) => fragment.match(/_results sl\d+_light_compute \(/g)?.length ?? 0;
 
+/** The float32 weights of 13 and 5 taps, which only `SHADOW_MODE_PCF_13` and `SHADOW_MODE_PCF_5` write. */
+const filtersOf = (fragment: string) =>
+  [/0\.0769230797/g, /0\.2000000029/g].map((weight) => fragment.match(weight)?.length ?? 0);
+
 describe('firstPassDefines', () => {
-  it("defines the first pass's flags and Godot's default soft shadow filter", () => {
-    expect(firstPassDefines(firstPass(1 | 2), false)).toBe(
-      '#define SHADOW_MODE_PCF_5\n#define USE_ADDITIVE_LIGHTING\n#define LIGHT_USE_PSSM2\n'
+  it("defines the first pass's flags and the suns' soft shadow filter", () => {
+    expect(firstPassDefines(firstPass(1 | 2, 16), false)).toBe(
+      '#define USE_ADDITIVE_LIGHTING\n#define LIGHT_USE_PSSM2\n#define SHADOW_MODE_PCF_5\n'
     );
   });
 
@@ -90,6 +105,41 @@ describe("a gl_compatibility material's light passes", () => {
     expect(lightComputes(fragmentUnder([SHADOWED_SUN, SHADOWED_SUN]))).toBe(2);
   });
 
+  it.each([
+    [ShadowQualityLevel.HARD, ''],
+    [ShadowQualityLevel.SOFT_VERY_LOW, ''],
+    [ShadowQualityLevel.SOFT_LOW, '#define SHADOW_MODE_PCF_5\n'],
+    [ShadowQualityLevel.SOFT_MEDIUM, '#define SHADOW_MODE_PCF_5\n'],
+    [ShadowQualityLevel.SOFT_HIGH, '#define SHADOW_MODE_PCF_13\n'],
+    [ShadowQualityLevel.SOFT_ULTRA, '#define SHADOW_MODE_PCF_13\n'],
+  ])("filters the suns' shadows of directional quality %i with %j", (level, filter) => {
+    const spatial = compatibility();
+    specialiseSpatial(spatial, {
+      ...NO_SUN,
+      directionalLights: [SHADOWED_SUN],
+      quality: { ...GODOT_SHADER_QUALITY, directionalShadows: SHADOW_QUALITIES[level]! },
+    });
+    expect(firstPassDefines(spatial.specialisations, false)).toBe(
+      `#define USE_ADDITIVE_LIGHTING\n#define LIGHT_USE_PSSM2\n${filter}`
+    );
+  });
+
+  it.each([
+    [ShadowQualityLevel.HARD, [0, 0]],
+    [ShadowQualityLevel.SOFT_VERY_LOW, [0, 0]],
+    [ShadowQualityLevel.SOFT_LOW, [0, 2]],
+    [ShadowQualityLevel.SOFT_MEDIUM, [0, 2]],
+    [ShadowQualityLevel.SOFT_HIGH, [2, 0]],
+    [ShadowQualityLevel.SOFT_ULTRA, [2, 0]],
+  ])(
+    "filters a later sun's pass at directional quality %i as the first: 13-tap and 5-tap filters %j",
+    (level, filters) => {
+      expect(filtersOf(fragmentUnder([SHADOWED_SUN, SHADOWED_SUN], SHADOW_QUALITIES[level]))).toEqual(
+        filters
+      );
+    }
+  );
+
   it('names each struct of the two passes once, as GLSL refuses a struct defined twice', () => {
     const structs = fragmentUnder([SHADOWED_SUN, SHADOWED_SUN]).match(/^struct \w+/gm) ?? [];
     expect(new Set(structs).size).toBe(structs.length);
@@ -110,8 +160,6 @@ const FOG = {
   skyAffect: 1,
   aerialPerspective: 0,
 } satisfies EnvironmentFog;
-
-const NO_SUN = { drawsDirectionalSoftShadows: false, directionalLights: [], holdsReflectionProbes: false };
 
 describe("a gl_compatibility material's program key", () => {
   it.each([
@@ -136,6 +184,10 @@ describe("a gl_compatibility material's program key", () => {
     ],
     ['no omni light', { ...NO_SUN, heldLights: { omni: false, spot: true } }],
     ['no spot light', { ...NO_SUN, heldLights: { omni: true, spot: false } }],
+    [
+      'a Soft High sun filter',
+      { ...NO_SUN, quality: { ...GODOT_SHADER_QUALITY, directionalShadows: SHADOW_QUALITIES[4]! } },
+    ],
   ])('takes %s from the render it keys for, before any draw', (_name, render) => {
     const spatial = compatibility();
     const keyFor = (specialised: Parameters<typeof specialiseSpatial>[1]) => {

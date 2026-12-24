@@ -107,7 +107,7 @@ request. If a hook or a CI job fails, fix the cause and push again.
 ## 10. Ship
 
 1. Commit with a conventional message. See the `conventional-commits` skill.
-2. Run `pnpm review:local`.
+2. Run the local review that `scripts/pr-state/README.md` describes.
 3. If it has an important or a pre-existing finding to fix, commit the fix.
 4. If you made a commit in step 3, go back to step 2.
 5. Push the branch.

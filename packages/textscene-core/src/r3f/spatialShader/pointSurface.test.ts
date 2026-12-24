@@ -1,12 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { withGodotAttributes } from '../../shaders/spatial/meshAttributes';
+import { casterVersionOf } from '../../shaders/shadows/casterInputs';
+import { skeletonWords } from '../../shaders/spatial/skeletonWords';
 import { HIDDEN_SURFACE } from '../materials/useOneSurfaceStartingMaterial';
 import { visualLayersOf } from '../visualLayers';
 import { ShadowCastingSetting } from '../../godot/rendering/rendering';
 import { applyShadowCasting, shadowCastingEffects } from '../shadowCasting';
 import { setVisualLayers } from '../visualLayers';
 import { drawPoints, isEmulatedPoints } from './pointSurface';
+import { setDrawPlace, godotSurfaceIndexOf } from '../../shaders/pipeline/drawPlace';
 
 /** Two triangles of a quad, the first in draw group 0 and the second in draw group 1. */
 function twoGroupQuad(): THREE.BufferGeometry {
@@ -31,6 +34,28 @@ function beforeRenderList(): void {
 }
 
 describe('drawPoints', () => {
+  it.each(['native', 'emulated'] as const)(
+    'shares a skinned surface and its shadow with %s points',
+    (mode) => {
+      const bone = new THREE.Bone();
+      const host = new THREE.SkinnedMesh(twoGroupQuad());
+      host.bind(new THREE.Skeleton([bone]), new THREE.Matrix4().makeRotationZ(Math.PI / 2));
+      host.castShadow = true;
+      const release = drawPoints(host, null, material, mode, scene, () => true);
+      try {
+        const points = host.children[0] as THREE.Mesh | THREE.Points;
+        const version = casterVersionOf(points);
+        expect(casterVersionOf(points)).toBe(version);
+        bone.matrixWorld.makeTranslation(3, 0, 0);
+        host.skeleton.update();
+        expect(casterVersionOf(points)).not.toBe(version);
+        expect(skeletonWords(points).slice()).toEqual(skeletonWords(host));
+      } finally {
+        release?.();
+      }
+    }
+  );
+
   it('leaves a points host to draw its own points, at the native size', () => {
     const host = new THREE.Points(twoGroupQuad());
     expect(drawPoints(host, null, material, 'native', scene, () => true)).toBeNull();
@@ -79,6 +104,14 @@ describe('drawPoints', () => {
       expect(frustum.intersectsObject(host.children[0]!)).toBe(true);
     }
   );
+
+  it("sorts the emulated points of a surface at the place of the host's draw group", () => {
+    const host = new THREE.Mesh(twoGroupQuad());
+    setDrawPlace(host, { pass: 0, surfaceIndices: [3, 5] });
+    drawPoints(host, 1, material, 'emulated', scene, () => true);
+
+    expect(godotSurfaceIndexOf(host.children[0]!, null)).toBe(5);
+  });
 
   it("gives native points the host's live blend weights", () => {
     const host = new THREE.Mesh(twoGroupQuad());

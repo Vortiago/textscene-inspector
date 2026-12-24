@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /** Parent visibility still reaches top_level nodes (node_3d.cpp:656-660,1132-1143). */
 export class SpaceAnchoredObject extends THREE.Object3D {
-  constructor(private readonly space: THREE.Object3D | null) {
+  constructor(readonly space: THREE.Object3D | null) {
     super();
   }
 

@@ -2,6 +2,8 @@
 export interface PageEnvironment {
   url: string;
   hasTouchscreen: boolean;
+  /** A worker starts its own clock later than the page that times an edit. */
+  timeOrigin?: number;
 }
 
 /** Written only by `servePageEnvironment`, in a render worker, before its first stage mounts. */

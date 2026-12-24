@@ -36,6 +36,7 @@ export function positionalShadowOf(
     bias: declaration.bias ?? (isSpotLight(light) ? SPOT_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS).shadowBias,
     transmittanceBias: declaration.transmittanceBias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
     blur: declaration.blur ?? LIGHT_3D_DEFAULTS.shadowBlur,
+    qualityRadius: declaration.qualityRadius,
     atlasRect: slotRect(slot.x, slot.y, slot.size),
     slotTexels: slot.size,
   };

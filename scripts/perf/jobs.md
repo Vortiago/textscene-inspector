@@ -26,10 +26,10 @@ Omit both flags for a control with `profile.mode` set to `off` and a null trace.
 An active recorder on the plain rectangle returns a versioned trace with `summary.jobs`
 equal to zero. A missing recorder or revision mismatch fails a requested recording.
 
-A render worker draws the view and records its jobs on its own clock. `perf:compare` reads the
-jobs, the uploads and the page's status on one clock, and refuses a trace on another. Add
-`--render-thread page` to each `perf:record` or `perf:edits` recording that you compare, a
-control without `--jobs` included. `perf:compare` refuses a pair that drew on two threads.
+The render worker reports job times relative to the page's time origin, so jobs, uploads
+and page status share a clock. Keep the same rendering thread for both recordings.
+To measure page rendering, add `--render-thread page` to both commands, including a control
+without `--jobs`. `perf:compare` rejects mismatched threads or clock origins within a trace.
 
 The separate [upload probe](textureUploads.md) still measures all 2D uploads of the preview and
 the long-task window from the first successful worker reply through the final status detach.
@@ -357,8 +357,14 @@ and machine.
 ## Read the same records in code
 
 In the browser console or the VS Code preview's webview console, run
-`await textscene.scene.recordJobs()`, make edits, then read `textscene.scene.jobs(true)`.
-The argument requests individual upload events. Each call returns a detached snapshot.
+`await textscene.scene.recordJobs()`, make edits, then run
+`const { revision, trace } = await textscene.sampleJobs(true)`.
+The argument requests individual upload events. Each call returns a detached snapshot
+and the revision of the scene that drew it. The trace is null when recording is off.
+The page and worker count changes to their own loaded trees independently. Compare
+job revisions to the returned revision. Worker timestamps use the page's clock so a replay
+can compare them with the start of a save. The synchronous `textscene.scene.jobs(true)`
+can return an older report published on the worker's last update.
 A second start begins an empty trace. It skips cached results and jobs already in flight,
 including builds a view joins after the restart. `await textscene.scene.recordJobs(false)` stops it.
 To arm a tab before its next opening, set
@@ -382,8 +388,8 @@ Keep screenshots and the host's own logs private as appropriate.
 
 ## Interpret a trace
 
-All times are milliseconds. Marks use the performance clock of the thread that draws the view,
-with `timeOrigin` identifying that clock. `startMs` and `endMs` bound a snapshot. A null timing
+All times are milliseconds. Marks use the page's performance clock, identified by
+`timeOrigin`. `startMs` and `endMs` bound a snapshot. A null timing
 means no measurement was available. A measured interval can round to zero.
 
 | Record | How to read it |
@@ -398,6 +404,11 @@ means no measurement was available. A measured interval can round to zero.
 | `deliveries[]` | `index` identifies a request within the job. `view`, `revision` and `requestedMs` give its origin. `deliveredMs` marks receipt. `staleMs` marks the last holder leaving before a draw, even partway through upload. A later request for the cached result gets a new index and start time, even at the same revision. `staleReplies` counts discarded replies for a previously sent job. |
 | Upload | Image and mip backing buffers identify WebGL submissions for this view. `firstUploadMs`, `lastUploadMs`, `uploads`, `uploadBytes` and `uploadCpuMs` cover calls to submit those texels. If more calls follow the first frame, `lastUploadAtFrameMs` preserves the last submission end known at that frame. Optional `uploads[]` entries give the job, delivery index, view, revision, start, bytes and CPU duration of each call. |
 | Frame | `firstFrame`, `frameRevision` and `frameMs` come from the first reported view frame whose draw bound the result. A held or blank frame gives no credit. Neither a WebGL call returning nor a reported draw measures GPU completion or display presentation. |
+
+Synchronous import steps such as mesh LOD generation run once on the loading thread.
+The importer receives the result at `endedMs`. The comparison counts execution time
+in the edit that contains the whole step, from `queuedMs` to `endedMs`. These steps
+have no texture application, delivery, upload or first sampled frame.
 
 An AtlasTexture crop, a copy with reversed rows and a frozen animated frame keep their source
 job through the copy. Upload bytes count the actual submitted levels, so a crop can upload
@@ -464,6 +475,9 @@ Use one host and workload throughout. Supply control then candidate for each pai
 you alternate their execution order. Keep the recording mode and build fixed on each side.
 For an implementation change enable the same detail on both sides. An off/on comparison
 uses common metrics only. A missing stage contributes no timing comparison.
+The control records `openingSampleMs` when the page requests the sample. With live job
+recording it measures through the end of the snapshot, including any wait for the drawing
+thread to take it. That difference contributes to the overhead estimate.
 
 ```sh
 pnpm perf:record unit-noisetexture2d-tiled.tscn --uploads --render-thread page --out "$run/off.json"
@@ -481,8 +495,16 @@ The page probe can include unrelated workers. Its worker count must cover worker
 Status events must be ordered, with an attachment for each detachment. A status can still be open.
 Each detailed 2D upload must contain a distinct page call of the same size. Compact traces check
 counts, bytes and time bounds where the calls could belong to more than one delivery.
-The page reads `atMs` just before copying the trace. Recorded work and the independent page
-probes must fit by that time. The snapshot's `endMs` can be slightly later.
+In a profiled preview `atMs` is the snapshot's `endMs` on the page clock. This includes work
+the renderer finished while the page awaited the snapshot. The page checks the request time
+and clock origin independently. Unprofiled reads and previews that expose only the synchronous
+`scene.jobs()` use the page time just before the read. Recorded work and the independent page
+probes must fit by `atMs`.
+The browser rounds the page and render worker clocks separately. The worker takes
+a new snapshot after receiving the request, so its earliest possible end is the
+page's request time. This leaves previous recordings and job and upload times
+unchanged. The recorder rejects a snapshot that ends before the request. The saved
+report contains the sample time and omits the request time.
 Each web save must finish applying before the next save or the screenshot. Each saved image
 must also follow the result application, submissions and first draws attributed to its window.
 Keep the input JSON files with the comparison to inspect individual attempts and events.

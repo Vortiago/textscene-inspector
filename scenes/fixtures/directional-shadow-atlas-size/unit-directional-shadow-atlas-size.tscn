@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+; The one variable: `rendering/lights_and_shadows/directional_shadow/size`, 1024 in this folder's
+; project.godot against the default 4096. Each of the sun's four splits is 512 texels square in
+; place of 2048, so its edges step and soften over four times the width (light_storage.cpp:2577-2623).
+; The spot light's shadow keeps its own atlas. SceneShadowFitter.directional.test.tsx sizes the atlas.
+; No other golden: every other golden draws the default atlas or a larger one (platformer-game, 8192).
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(12, 12)
+
+[sub_resource type="BoxMesh" id="BoxMesh_caster"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grey"]
+albedo_color = Color(0.8, 0.8, 0.8, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("StandardMaterial3D_grey")
+
+[node name="LeftBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0.5, 0)
+mesh = SubResource("BoxMesh_caster")
+surface_material_override/0 = SubResource("StandardMaterial3D_grey")
+
+[node name="RightBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.5, 0)
+mesh = SubResource("BoxMesh_caster")
+surface_material_override/0 = SubResource("StandardMaterial3D_grey")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 6, 0)
+shadow_enabled = true
+
+[node name="Spot" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 2, 5, 3)
+light_energy = 2.0
+shadow_enabled = true
+spot_range = 14.0
+spot_angle = 40.0

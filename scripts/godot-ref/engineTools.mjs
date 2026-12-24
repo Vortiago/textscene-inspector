@@ -13,6 +13,18 @@ const ENGINE_TOOLS = ['godot', 'xvfb-run'];
 
 const isOnPath = (tool) => spawnSync('which', [tool]).status === 0;
 
+/** Probed once by xvfbSupportsAutoDisplay for the lifetime of this process. */
+let supportsAutoDisplay;
+
+/** @canonical Whether xvfb-run can let Xvfb claim an unused display atomically */
+export function xvfbSupportsAutoDisplay() {
+  if (supportsAutoDisplay === undefined) {
+    const help = spawnSync('xvfb-run', ['-d', '--help'], { encoding: 'utf8' });
+    supportsAutoDisplay = help.status === 0 && help.stdout.includes('--auto-display');
+  }
+  return supportsAutoDisplay;
+}
+
 /** The engine tools that `onPath` does not find, in the order the harness starts them. */
 export function missingEngineTools(onPath = isOnPath) {
   return ENGINE_TOOLS.filter((tool) => !onPath(tool));

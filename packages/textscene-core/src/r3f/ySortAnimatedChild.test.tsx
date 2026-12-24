@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { FakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
 import { parseTresFile } from '../parser/parsedResource';
-import { mountWithPlayer, play, sceneRoot, stop } from './testing/animationPlayback';
+import { mountWithPlayer, play, sceneRoot, select, stop } from './testing/animationPlayback';
 import { namesInPaintOrder } from './testing/paintOrder';
 import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { settleLoads } from './testing/settleLoads';
@@ -170,6 +170,19 @@ describe('a child that an AnimationPlayer moves past a sibling in a y-sorted Nod
     await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.5));
 
     expect(namesInDrawOrder(sceneRoot(renderer), ['Mover', 'Fixed'])).toEqual(['Fixed', 'Mover']);
+  });
+
+  it('sorts back after a deselect', async () => {
+    const { renderer } = await mountWithPlayer(NODE_SCENE, 'World/Player', { workspace: '2d' });
+    await settleLoads();
+    await play();
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.5));
+    expect(namesInDrawOrder(sceneRoot(renderer), ['Mover', 'Fixed'])).toEqual(['Fixed', 'Mover']);
+
+    await select(null);
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+
+    expect(namesInDrawOrder(sceneRoot(renderer), ['Mover', 'Fixed'])).toEqual(['Mover', 'Fixed']);
   });
 
   it('reads only the groups the clip moves', async () => {

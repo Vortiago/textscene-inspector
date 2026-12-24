@@ -1,14 +1,9 @@
-/**
- * A pure per-frame reducer: from the previous and current play state and the
- * playhead, it decides which transition fired and what the driver does next.
- * Each driver's `useFrame` calls it and carries out the returned command.
- */
 import type { PlayState } from '../contexts/AnimationTransportContext';
 
 export interface StepPlaybackInput {
   prevState: PlayState;
   state: PlayState;
-  /** True when a pause must sample the pose again: the playhead moved, or the mixer is new. */
+  /** True when a pause must sample the frame again, because the playhead moved. */
   needsSample: boolean;
   /** True when the selected clip changed this frame. */
   clipChanged: boolean;
@@ -27,7 +22,10 @@ interface StepPlaybackResult {
   flushTime: boolean;
 }
 
-/** @perFrame */
+/**
+ * What a driver with a clock of its own, such as AnimatedSprite2D, does next in its frame.
+ * @perFrame
+ */
 export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
   const { prevState, state, needsSample, clipChanged, isPlayheadSet } = input;
 

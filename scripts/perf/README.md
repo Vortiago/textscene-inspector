@@ -229,9 +229,14 @@ cp scripts/vscode/output/csp-gate/edits.json /tmp/edits-before.json
 
 Run the same check on the next build and save the file under a new name. The driver changes
 files on disk in a disposable project. Its report lists the mesh, scene, shader, instance
-parameter and nested include edits in order. The mesh sequence changes, restores and repeats
-one saved material colour in the same preview. The individual launch reports and images sit
-beside it. A later run replaces the files in that folder.
+parameter, nested include and box visibility edits in order. The mesh sequence changes,
+restores and repeats one saved material colour in the same preview. The box sequence changes
+the custom bounds, cull margin, parent transform and top-level flag, then removes and restores
+the mesh. Each save must match the pixels of a cold launch with the original box visible or
+explicitly hidden. `pnpm test:godot-ref instanceCull` renders the same six saved scenes and
+both controls in Godot Forward+ and checks which control matches each image exactly.
+The individual launch reports and images sit beside the report. A later run replaces the files
+in that folder.
 
 Check `passed` first. Each save must deliver an update, change the image and reach a stable,
 ready preview. The gate checks for those events without enforcing a latency threshold.
@@ -338,6 +343,35 @@ The report includes `replaySha256` for the initial project contents, scene path 
 file targets. The comparison also checks the edited bytes and canvas hashes. Each output
 directory contains the live and fresh screenshots and the editor logs.
 
+### Replay changes to mesh visibility
+
+The VS Code end-to-end test (`pnpm test:vscode:csp`) exercises six scene saves, including
+removing and restoring a mesh. Run `pnpm test:godot-ref instanceCull` to check the same
+inputs in Godot. For a longer recording in either host, generate a ten-save plan from
+`hot-reload-light-shader`. It moves a parent, sets `top_level`, changes the custom bounds
+and margin, edits a shared mesh and shader, removes the child, then restores all three files.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/cullPlan.mjs "$run/culling"
+pnpm perf:edits "$run/culling/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/culling/plan.json" --host vscode --out "$run/vscode"
+```
+
+Each host checks its own live frames against fresh renders. Reuse this plan with
+`perf:compare` to compare two builds of the same host. The comparison checks the GPU
+and image hashes too. A correct change to an image still prevents a timing comparison.
+
+In either preview console, `await textscene.devices()` returns one device per mounted
+view, including views that render in a worker. It reads the GPU name, drawing buffer
+size and quality settings without turning Performance on. The replay asks for the GPU
+after the last timed save. A recording from an older render worker can lack this name.
+Record both builds with device reporting before comparing their timings.
+With `--jobs`, the replay uses `await textscene.sampleJobs()` to read a fresh trace
+and the drawing thread's scene revision, even when the scene has stopped drawing
+between edits. Both threads report times on the page's clock.
+
 ### Consecutive saves to the same file
 
 Give a step a `before` array to write one or more intermediate versions without
@@ -431,6 +465,22 @@ display range. A single channel appears in grayscale with its positive maximum
 at white. The index gives the source value of white. Magenta marks non-finite
 colour samples. The raw file keeps HDR and alpha.
 
+## Time the first draw
+
+```sh
+TEXTSCENE_LOAD_TIMING=1 pnpm test:visual --scene platformer-game
+TEXTSCENE_LOAD_TIMING=1 pnpm test:vscode:csp
+```
+
+The load log counts the first draw of each WebGL program, including draws on an
+OffscreenCanvas. Lines marked `worker first draw` use the clock of the page or webview
+frame that started the worker. Compare the end of a draw with the canvas insert and
+the main thread's long tasks. The summary counts page and worker programs together.
+Shader lengths help identify the expensive programs without logging their source.
+
+The recorder reads back one pixel to wait for the GPU on each program's first draw.
+That wait can include queued work. Leave the switch off when measuring FPS or save times.
+
 ## Keep a frame recording
 
 ```sh
@@ -499,6 +549,53 @@ On any fixture, `--frames N` records each active view with `textscene.profile()`
 `--in-game` to run the game's cameras with shaders playing. Add `--render-thread page`
 to repeat the run on the main thread. The report keeps the browser version, settings and
 the device for each view. Check the actual driver before comparing frame times.
+
+### Check which 3D work repeats
+
+```sh
+pnpm perf:record unit-depth-fog.tscn --frames 90 --out /tmp/still.json
+pnpm test:perf --scene depth-fog
+pnpm test:perf --scene depth-fog-orbit
+pnpm test:perf --scene depth-fog-freelook
+pnpm test:perf --scene in-game-camera3d
+pnpm test:perf --scene shared-viewport-shadows
+```
+
+The Performance panel and `textscene.profile()` time **World transforms** separately from
+**Camera cull**. The first includes checking three.js transform inputs and updating dirty
+branches. The second counts one run per camera and sums the time to test the packed
+boxes and build three's render list. **Visibility ranges** and **Occlusion culling** have their
+own rows. Compare CPU time per frame in each row. A scene with several viewports can
+visit the same object through several cameras in one frame.
+
+The recording keeps these counts in `views[].timings`. A `ref:ours --gpu-time` report keeps
+them in `recording.timings`. `pnpm perf:compare` compares them when both builds report them.
+
+| Field | Work per frame |
+| --- | --- |
+| `worldTransformsPerFrame` | Objects refreshed by the 3D world update, including descendants of a moved node |
+| `boundsUpdatesPerFrame` | Packed box rows written or cleared, including moves and changes measured by an earlier pass |
+| `boundsTestedPerFrame` | Placed geometry instances tested against a camera frustum |
+| `boundsInViewPerFrame` | Boxes inside or crossing the frustum before visibility ranges and occlusion |
+
+The three depth-fog checks above must test and keep all three boxes in view on every
+frame. The in-game camera must keep one. Each check requires one world update pass
+and one camera cull per frame, with zero transform or bounds rewrites in the settled
+recording. They use unrounded counts, so one stray update fails the check.
+
+The [freelook gesture](allocations.md) holds S and W together and turns the view
+by a fraction of a pixel each frame. Keeping all three boxes in view prevents a
+camera that flies past the scene from making the cull look cheaper.
+
+Use `--render-thread page` to check the same work on the page. For edits, [replay a
+sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
+
+### Check shadow and particle work
+
+The shared viewport scene shows two cameras in one world. Each sees a different light.
+Both shadow maps must be reused on all 30 settled frames. Moving a box across the
+two volumes also exercises invalidation in `packedBounds.test.ts`. Run
+`pnpm test:godot-ref positionalShadows` for the same scene and move in Godot Forward+.
 
 In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
 maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`
@@ -642,8 +739,22 @@ the image taken before profiling. It cannot verify later frames or establish God
 parity. Compare the same scene with `pnpm ref:diff` separately. For each report,
 check the sample counts and busy share before interpreting a change in milliseconds.
 Each step and optional draw reports its mean GPU time and calls per frame. A draw
-row names the step, object and material. Reports without matching rows or with no
-GPU samples cannot be compared.
+row names the step, object and material. The default comparison requires matching
+rows. Both modes require at least one GPU sample per report.
+
+When a build splits a timing step, compare whole frames with the same capture
+settings. For example, recording world transforms and camera culling separately
+changes what the scene draw step measures.
+
+```sh
+pnpm perf:compare --frame-only before1.json after1.json before2.json after2.json --out frames.json
+```
+
+This option accepts GPU reports from `pnpm ref:ours --gpu-time`. It checks each
+step and draw for valid measurements, then compares only the GPU and CPU frame
+rows. The opening image, device and workload must still match. The report sets
+`setup.frameOnly` and includes FPS, draw calls per frame and scene work counts
+when all inputs recorded them. Use the default comparison for individual steps.
 
 `recording.timings.gpuSamples` counts the recorded frames whose GPU queries completed
 in time. `ref:ours --gpu-time` uses `textscene.profile({ waitForGpu: true })`. After

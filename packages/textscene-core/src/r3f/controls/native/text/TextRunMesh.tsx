@@ -567,6 +567,7 @@ export function TextRunMesh({
         userData={userData}
         castShadow={shadow?.castShadow}
         receiveShadow={receiveShadow}
+        intersectsFrustum={shadow?.intersectsFrustum}
         onBeforeRender={shadow?.onBeforeRender}
         onAfterRender={shadow?.onAfterRender}
         onBeforeShadow={shadow?.onBeforeShadow}

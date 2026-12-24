@@ -7,7 +7,7 @@ import { AtlasSpotShadow } from './atlasSpotShadow';
 import { fitPositionalShadow } from './fitPositionalShadow';
 import { positionalShadowAtlas } from './shadowAtlasTarget';
 
-const declaration = { normalBias: 1 };
+const declaration = { normalBias: 1, qualityRadius: 2 };
 
 const spotSlot = (size: number): PositionalShadowSlot => ({ x: 0, y: 0, size, paraboloidStep: null });
 const omniSlot = (size: number): PositionalShadowSlot => ({ x: 0, y: 0, size, paraboloidStep: [1, 0] });

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { setStandIn } from '../pipeline/drawPlace.js';
 import { describe, expect, it } from 'vitest';
 import { skeletonWords } from './skeletonWords';
 
@@ -21,6 +22,18 @@ function skinnedMesh(boneAt: THREE.Vector3, bindMatrix = new THREE.Matrix4()): T
 const floatsOf = (words: Uint32Array) => new Float32Array(words.buffer, words.byteOffset, words.length);
 
 describe('skeletonWords', () => {
+  it('reads native lines and points in mesh space, including the children that draw their points', () => {
+    const mesh = skinnedMesh(new THREE.Vector3(3, 1, 2));
+    mesh.geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1], 3));
+    for (const part of [new THREE.Points(mesh.geometry), new THREE.LineSegments(mesh.geometry)]) {
+      Object.assign(part, { godotSkeleton: mesh.skeleton });
+      const emulated = new THREE.Mesh();
+      setStandIn(emulated, part, null);
+      expect(skeletonWords(part)).toEqual(skeletonWords(mesh));
+      expect(skeletonWords(emulated)).toEqual(skeletonWords(mesh));
+    }
+  });
+
   it('writes each bone as the top three rows of its transform, after the flag', () => {
     const floats = floatsOf(skeletonWords(skinnedMesh(new THREE.Vector3(1, 2, 3))));
     expect([...floats.slice(16, 28)]).toEqual([1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 3]);
@@ -53,9 +66,9 @@ describe('skeletonWords', () => {
   });
 
   it('reads the bones of the skinned host for a point draw its child makes', () => {
-    const mesh = skinnedMesh(new THREE.Vector3(1, 2, 3));
+    const mesh = skinnedMesh(new THREE.Vector3(1, 2, 3), new THREE.Matrix4().makeRotationZ(Math.PI / 2));
     const points = new THREE.Mesh(mesh.geometry);
-    mesh.add(points);
+    setStandIn(points, mesh, null);
     expect([...floatsOf(skeletonWords(points))]).toEqual([...floatsOf(skeletonWords(mesh))]);
   });
 });

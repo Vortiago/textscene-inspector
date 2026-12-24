@@ -37,33 +37,57 @@ export function enableJobRecording(width = 'auto') {
 }
 
 /** @canonical sample a preview's job timeline and active scene revision on its page clock */
-export function readJobSample(mode) {
-  const scene = globalThis.textscene?.scene;
-  const atMs = performance.now();
-  const revision = scene?.revision?.();
-  const trace = scene?.jobs?.(mode === 'events') ?? null;
+export async function readJobSample(mode) {
+  const preview = globalThis.textscene;
+  const scene = preview?.scene;
+  const requestedMs = performance.now();
+  const pageRevision = scene?.revision?.();
+  const live = mode !== 'off' && typeof preview?.sampleJobs === 'function';
+  const { revision, trace } = live
+    ? await preview.sampleJobs(mode === 'events')
+    : { revision: pageRevision, trace: scene?.jobs?.(mode === 'events') ?? null };
   if (
-    !Number.isSafeInteger(revision) ||
-    (mode === 'off'
-      ? trace !== null
-      : trace?.version !== 1 ||
-        trace.revision !== revision ||
-        !Array.isArray(trace.jobs) ||
-        trace.summary?.jobs !== trace.jobs.length ||
-        (mode === 'events' && !Array.isArray(trace.uploads)))
+    !Number.isSafeInteger(pageRevision) ||
+    scene !== globalThis.textscene?.scene ||
+    scene.revision() !== pageRevision
   )
-    throw new Error('Expected a working job recorder matching the selected mode and scene revision');
-  return { atMs, timeOrigin: performance.timeOrigin, revision, gpu: gpuName(), trace };
-
-  // A context of its own: a canvas that a render worker holds gives the page none.
-  function gpuName() {
-    const gl = globalThis.OffscreenCanvas && new globalThis.OffscreenCanvas(1, 1).getContext('webgl2');
-    if (!gl) return null;
-    const debug = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER);
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return name;
+    throw new Error('Job recorder needs the same live scene throughout the sample');
+  if (mode === 'off') {
+    if (trace !== null) throw new Error('Job recorder is active during an unprofiled sample');
+  } else {
+    if (trace?.version !== 1)
+      throw new Error(`No active v1 job recorder for ${mode} at revision ${revision}`);
+    if (!Number.isSafeInteger(revision) || revision < 0 || trace.revision !== revision)
+      throw new Error(`Job recorder returned revision ${trace.revision} for scene revision ${revision}`);
+    if (!Array.isArray(trace.jobs) || trace.summary?.jobs !== trace.jobs.length)
+      throw new Error('Job recorder returned an incomplete job list');
+    if (mode === 'events' && !Array.isArray(trace.uploads))
+      throw new Error('Job recorder returned a summary without the requested upload events');
+    if (
+      live &&
+      (trace.timeOrigin !== performance.timeOrigin ||
+        !Number.isFinite(trace.endMs) ||
+        trace.endMs < requestedMs)
+    )
+      throw new Error('Job recorder returned a stale snapshot or a different clock');
   }
+  // A worker can finish jobs between the page request and the snapshot.
+  return { atMs: live ? trace.endMs : requestedMs, timeOrigin: performance.timeOrigin, revision, trace };
+}
+
+/** @canonical The GPU that drew the recorded view, read after the last timed sample */
+export async function readJobGpu() {
+  const devices = await globalThis.textscene?.devices?.();
+  if (devices?.length) {
+    const names = new Set(devices.map((device) => device.gpu));
+    if (names.size > 1) throw new Error('The recorded views used different GPUs');
+    return devices[0]?.gpu ?? null;
+  }
+  // A preview without a registered view can still have a page-owned context.
+  const canvas = globalThis.document.querySelector('canvas[data-engine]:not([data-render-thread])');
+  const gl = canvas?.getContext('webgl2');
+  const debug = gl?.getExtension('WEBGL_debug_renderer_info');
+  return gl ? gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER) : null;
 }
 
 /** @canonical fingerprint the built web preview and its driver machine */

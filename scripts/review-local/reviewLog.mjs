@@ -28,6 +28,23 @@ const LOCAL_REFERENCE = /^([0-9a-f]{8})-[0-9a-f]{8}-[0-9a-f]{8}$/;
  * @property {boolean} isOnChangedLine
  */
 
+/** @typedef {Omit<LoggedFinding, 'isOnChangedLine'>} ReportedFinding */
+
+/**
+ * The review of a group of files, by the findings that its session reported.
+ *
+ * @param {ReadFile[]} files
+ * @param {ReportedFinding[]} findings
+ * @param {{ code: { base: string, commit: string }, isOnChangedLine: (finding: { path: string, line: number | null }) => boolean }} session
+ * @returns {Review}
+ */
+export const reviewOf = (files, findings, { code: { base, commit }, isOnChangedLine }) => ({
+  base,
+  commit,
+  files: files.map(({ path, edit }) => ({ path, edit })),
+  findings: findings.map((finding) => ({ ...finding, isOnChangedLine: isOnChangedLine(finding) })),
+});
+
 /** The content of a file before and after an edit, by git's hashes. */
 const contentsOf = ({ edit }) => edit.split('..');
 

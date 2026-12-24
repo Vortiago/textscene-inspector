@@ -114,6 +114,12 @@ export const MATERIAL_SCENES = [
     name: 'material-standard-compatibility-lamp-limit',
     file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn',
   },
+  // The one variable: a rigid and a skinned surface share a light list. Godot 4.6.3: 0 px over 2/255, max 1.
+  {
+    name: 'material-spatial-shader-compatibility-skin-lamps',
+    file: 'compatibility-lit/unit-compatibility-skin-lamps.tscn',
+    camera: 'Root/Camera3D',
+  },
   // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
   {
     name: 'material-standard-material-lit',
@@ -293,6 +299,11 @@ export const MATERIAL_SCENES = [
   // The base's `render_priority = 1` moves its draw after the link's, which the lit key would put
   // first. Godot 4.6.3 shows the lit red base over the blue link at the box's centre.
   { name: 'material-render-priority-opaque', file: 'unit-material-render-priority-opaque.tscn' },
+  // The variables: the alpha order of a `next_pass` link, of two surfaces, of an overlay on each
+  // surface, of `render_priority`, of `sorting_offset` and of `sorting_use_aabb_center`.
+  // The entry's camera pins both harnesses to the fixture's Camera at (-0.1, 0, 4).
+  // Godot 4.6.3: 0 px over 2/255.
+  { name: 'material-alpha-order', file: 'unit-material-alpha-order.tscn', camera: 'MaterialAlphaOrder/Camera' },
   // A `surface_material_override/0` as a scene `[sub_resource]` on a mesh
   // inside an instanced `.glb`, the only .glb scene. `unit-cube.glb` has no glTF
   // material, so a dropped override draws Godot's default grey and an applied
@@ -304,6 +315,10 @@ export const MATERIAL_SCENES = [
   // The one variable: `material_override` and `material_overlay` from an override node of a mesh
   // inside an instanced `.glb`, which the scene above never sets.
   { name: 'glb-instance-materials', file: 'unit-glb-instance-materials.tscn' },
+  // The variables: an overlay and a `next_pass` on a skinned `.glb` mesh of two alpha surfaces. The left
+  // node sets the overlay, the right one a `next_pass` on the upper surface. A bone moves both bodies behind
+  // the blue panes, so a sort at the rest pose draws the panes first. Godot 4.6.3: 0 px over 2/255.
+  { name: 'glb-skinned-passes', file: 'unit-glb-skinned-passes.tscn', camera: 'GlbSkinnedPasses/Camera' },
   // A `.glb` primitive with no glTF material, lit and not overridden: the importer's own
   // non-metallic StandardMaterial3D.
   { name: 'glb-default-material', file: 'unit-glb-default-material.tscn' },

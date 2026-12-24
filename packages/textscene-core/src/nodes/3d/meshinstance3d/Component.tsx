@@ -1,11 +1,3 @@
-/**
- * Renders a Godot MeshInstance3D through the surfaced mesh drawer: the geometry `useMeshContent`
- * reads, or a magenta wireframe placeholder for a GLB, a mesh type no slice builds, or an
- * unresolvable mesh. A node with no `mesh` draws nothing. A node bound to a Skeleton3D draws its
- * triangles as a THREE.SkinnedMesh.
- */
-
-import * as THREE from 'three';
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { MeshInstance3DProperties } from './types';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -15,17 +7,21 @@ import { useResourceResolution } from '../../../resources/useSubOrExtResource';
 import { useMeshContent, type SurfacedMesh, type SurfacedPart } from '../../../r3f/meshes/meshContent';
 import { nodeMaterial } from '../../../r3f/materials/materialReference';
 import type { ScopedReference } from '../../../resources/reading';
-import { SurfacedMeshDrawer, type MeshPart } from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
+import {
+  SurfacedMeshDrawer,
+  type DrawnBody,
+  type MeshPart,
+} from '../../../r3f/surfacedMeshDrawer/SurfacedMeshDrawer';
 import { isOutgrownBySkin, useSkinSkeleton } from '../../../r3f/meshes/skinSkeleton';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useMeshSkin } from './useMeshSkin';
 import { wireGizmoProgram } from '../../../r3f/components/wireGizmoProgram';
 import { FramePoint } from '../../../r3f/components/NodeAabb';
 import { useGeometryInstance } from '../../../r3f/visibilityRange/geometryInstance';
-import { partsPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
-
-/** What a MeshInstance3D mounts: a mesh draws triangles, a PointMesh draws points. */
-type DrawnMesh = THREE.Mesh | THREE.Points;
+import { boxPlacement, partsPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
+import { SkinnedBounds } from '../../../r3f/sceneCull/skinnedBounds';
+import { EMPTY_AABB } from '../../../godot/math/aabb';
+import { hasInstanceVertices } from '../../../resources/meshes/godotSurface';
 
 /** Literal-only, so its key is constant and it never remounts. */
 const UNRESOLVED_MESH_MATERIAL = wireGizmoProgram(0xff00ff);
@@ -63,30 +59,34 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
   );
 
   // The ref lands on the body the drawer mounts, which the instance's placement measures.
-  const meshRef = useRef<DrawnMesh | null>(null);
+  const meshRef = useRef<DrawnBody | null>(null);
 
   // The box covers every part, not the body's alone, as Godot's does.
   const drawnParts = content.kind === 'surfaced' ? content.mesh.parts : NO_SURFACED_PARTS;
-  const placement = useMemo(
-    () =>
-      partsPlacement(
-        meshRef,
-        drawnParts.map((part) => part.geometry)
-      ),
-    [drawnParts]
-  );
-  // The placeholder box is not the mesh's, so the cull cannot measure the instance.
-  useGeometryInstance(content.kind === 'unresolved' ? UNPLACED : placement);
+  const meshBox = content.kind === 'surfaced' ? content.customAabb : null;
 
   const skin = useMeshSkin(properties, useNodePath());
   const bindCount = skin?.matrices.length ?? 0;
-  // The instance has no bounds only where every surface of every part outgrows the skin.
-  const isOutgrown = useMemo(
-    () => drawnParts.length > 0 && drawnParts.every((part) => isOutgrownBySkin(part.geometry, bindCount)),
-    [drawnParts, bindCount]
+  // Every surface skipped by mesh_get_aabb leaves AABB() before the instance grows the margin.
+  const skipsAll = useMemo(
+    () =>
+      !properties.customAabb &&
+      !meshBox &&
+      drawnParts.length > 0 &&
+      drawnParts.every((part) => isOutgrownBySkin(part.geometry, bindCount)),
+    [drawnParts, bindCount, meshBox, properties.customAabb]
   );
-  // A surface with no bone arrays stays unskinned even when the node is bound.
-  const skeleton = useSkinSkeleton(isOutgrown ? undefined : drawnParts[0]?.geometry, skin);
+  const isUnplaced = skipsAll && !properties.extraCullMargin;
+  const skeleton = useSkinSkeleton(isUnplaced ? NO_SURFACED_PARTS : drawnParts, skin);
+  const placement = useMemo(() => {
+    if (meshBox) return boxPlacement(meshRef, meshBox);
+    if (skipsAll) return boxPlacement(meshRef, EMPTY_AABB);
+    const geometries = drawnParts.map((part) => part.geometry);
+    const posed = skeleton ? new SkinnedBounds(drawnParts, skeleton, bindCount) : undefined;
+    return partsPlacement(meshRef, geometries, posed);
+  }, [drawnParts, meshBox, skipsAll, skeleton, bindCount]);
+  // The placeholder box is not the mesh's, so the cull cannot measure the instance.
+  useGeometryInstance(content.kind === 'unresolved' ? UNPLACED : placement);
 
   const subtree =
     gizmo && content.kind === 'surfaced' ? (
@@ -97,10 +97,11 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
     ) : (
       children
     );
-  const parts = useMemo(
-    () => drawnParts.map((part) => overriddenPart(part, surfaceOverrides)),
-    [drawnParts, surfaceOverrides]
-  );
+  const parts = useMemo(() => {
+    // mesh_storage.cpp:805, mesh_storage.cpp:1051
+    const drawn = skeleton ? drawnParts.filter((part) => hasInstanceVertices(part.geometry)) : drawnParts;
+    return drawn.map((part) => overriddenPart(part, surfaceOverrides));
+  }, [drawnParts, surfaceOverrides, skeleton]);
   // One drawer in every branch: the body keeps the node's descendants mounted while the mesh
   // loads, since they do not depend on the `.tres`.
   return (
@@ -109,7 +110,7 @@ export function MeshInstance3D({ node, children, gizmo }: MeshInstance3DProps) {
       body={{ ref: meshRef, name: node.name, transform }}
       skeleton={skeleton}
       // The skin leaves the instance without bounds.
-      isUnplaced={isOutgrown}
+      isUnplaced={isUnplaced}
     >
       {content.kind === 'unresolved' && UNRESOLVED_MESH}
       {/* A node with no mesh, and a mesh Godot builds no surface for, hold `AABB()`: a point to frame on. */}

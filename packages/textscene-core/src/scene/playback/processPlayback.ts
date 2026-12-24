@@ -1,11 +1,4 @@
-import { AnimationLoopMode } from '../../godot/scene/animation.js';
-import { fposmodp, isEqualApprox, pingpong } from '../../godot/math/math.js';
-import { isAtOrAfter, isAtOrBefore, isBackward } from './playbackTarget.js';
-
-export interface ClipTiming {
-  readonly length: number;
-  readonly loopMode: number;
-}
+import { advancePlayhead, type ClipTiming } from './playhead.js';
 
 export interface ProcessedPlayback {
   readonly position: number;
@@ -15,25 +8,13 @@ export interface ProcessedPlayback {
   readonly isEnded: boolean;
 }
 
-// animation_player.cpp:158-227, at the speed `speed_scale` times the custom speed.
+// animation_player.cpp:158-227
 export function processPlayback(
   { position, speed }: { position: number; speed: number },
-  { length, loopMode }: ClipTiming,
+  timing: ClipTiming,
   delta: number
 ): ProcessedPlayback {
-  const backwards = isBackward(speed);
-  let next = position + delta * speed;
-  switch (loopMode) {
-    case AnimationLoopMode.LINEAR:
-      return { position: fposmodp(next, length), speed, isEnded: false };
-    case AnimationLoopMode.PINGPONG: {
-      const isTurning = next < 0 || next > length;
-      return { position: pingpong(next, length), speed: isTurning ? -speed : speed, isEnded: false };
-    }
-  }
-  next = Math.min(Math.max(next, 0), length);
-  const end = backwards ? 0 : length;
-  const isEnded =
-    isEqualApprox(next, end) && (backwards ? isAtOrAfter(position, 0) : isAtOrBefore(position, length));
-  return { position: isEnded ? end : next, speed, isEnded };
+  const playhead = { time: position, speed, isTurned: false };
+  const isEnded = advancePlayhead(playhead, timing, delta);
+  return { position: playhead.time, speed: playhead.isTurned ? -speed : speed, isEnded };
 }

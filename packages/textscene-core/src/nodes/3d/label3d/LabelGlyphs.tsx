@@ -12,7 +12,7 @@ import { godotTextureFilterState } from '../../../resources/textures/godotTextur
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useGeometryInstance, useInstanceDraw } from '../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../r3f/materials/InstancePasses';
-import { authoredPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
+import { boxPlacement, UNPLACED } from '../../../r3f/visibilityRange/placements';
 import { labelBillboardAabb } from '../../../godot/scene/billboard';
 import { breakLabel3DLines, justifyLabel3DLines, label3DAabb, layoutLabel3DLines } from './glyphLayout';
 import { outlineStrokeWidthPx } from '../../../r3f/controls/native/text/textOutline';
@@ -22,13 +22,17 @@ import { useLabel3DFont } from './useLabel3DFont';
 import { useLayoutDirectionEnv } from '../../../r3f/contexts/useLayoutDirectionEnv';
 import { textBidiOptions } from '../../../r3f/controls/native/text/textBidiOptions';
 import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
+import { LABEL_3D_SURFACES } from '../../../godot/scene/label3d';
 import { BaseMaterialSlot } from '../../../r3f/materials/BaseMaterialSlot';
 import type { BaseMaterialProperties } from '../../../resources/materials/material/types';
 import { albedoValues } from '../../../r3f/materials/albedoValues';
 import { useGlyphMaterialProperties } from './glyphMaterial';
 
+const OUTLINE_SURFACE: readonly number[] = [LABEL_3D_SURFACES.outline];
+const FILL_SURFACE: readonly number[] = [LABEL_3D_SURFACES.fill];
+
 export interface LabelGlyphsProps {
-  /** The label's node group, whose parent places it for the scene cull. */
+  /** The scene cull places the glyph box with this node group's world matrix. */
   nodeRef: RefObject<THREE.Object3D | null>;
   properties: Label3DProperties;
 }
@@ -113,16 +117,8 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   const placement = useMemo(() => {
     if (!fontMetrics) return UNPLACED;
     const aabb = label3DAabb(placements, layout.lineSpacingPx, properties.pixel_size);
-    return authoredPlacement(nodeRef, properties.transform, labelBillboardAabb(aabb, properties.billboard));
-  }, [
-    fontMetrics,
-    nodeRef,
-    placements,
-    layout.lineSpacingPx,
-    properties.pixel_size,
-    properties.transform,
-    properties.billboard,
-  ]);
+    return boxPlacement(nodeRef, labelBillboardAabb(aabb, properties.billboard));
+  }, [fontMetrics, nodeRef, placements, layout.lineSpacingPx, properties.pixel_size, properties.billboard]);
   useGeometryInstance(placement);
   const { shadow, override, overlay } = useInstanceDraw();
   const isOverridden = override !== undefined;
@@ -152,7 +148,7 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
   // An override's own priority sorts it; any cut but DISABLED shifts the vertex Z (`label_3d.cpp:401-420`).
   const bakesPriority = properties.alpha_cut !== AlphaCutMode.DISABLED;
   const sortsByPriority = !bakesPriority && !isOverridden;
-  const surface = (priority: number, laterSurfaces: number) => ({
+  const surface = (priority: number, surfaceIndices: readonly number[]) => ({
     renderOrder: sortsByPriority ? priority : 0,
     zShiftPx: bakesPriority ? priority : 0,
     instancePasses: (
@@ -162,15 +158,14 @@ export default function LabelGlyphs({ nodeRef, properties }: LabelGlyphsProps) {
     ) => (
       <InstancePasses
         meshRef={meshRef}
-        laterSurfaces={laterSurfaces}
+        surfaceIndices={surfaceIndices}
         ownMaterial={ownMaterial}
         overlayGeometry={glyphGeometry}
       />
     ),
   });
-  // The outline is the mesh's first surface and the fill its second (`label_3d.cpp:610-615`).
-  const outlineSurface = surface(properties.outline_render_priority, 1);
-  const fillSurface = surface(properties.render_priority, 0);
+  const outlineSurface = surface(properties.outline_render_priority, OUTLINE_SURFACE);
+  const fillSurface = surface(properties.render_priority, FILL_SURFACE);
 
   // Nothing renders while the font or its outlines load, or for outlines that cannot be read: no
   // glyph draws against the wrong face.

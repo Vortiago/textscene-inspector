@@ -4,6 +4,7 @@ import { installGodotShading } from './godotShading';
 import { disposeSky } from './sky/transpileSky';
 import { restoreDrawnRange, skipDraw } from './pipeline/drawnRange';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder';
+import { installGodotTransparentOrder } from './pipeline/transparentOrder';
 
 /** WebGL 2's `MAX_VERTEX_OUTPUT_COMPONENTS` and `MAX_FRAGMENT_INPUT_COMPONENTS`. */
 const VERTEX_OUTPUTS = 0x9122;
@@ -20,6 +21,7 @@ function rendererWithSlots(varyingSlots: number) {
   };
   const setNodesHandler = vi.fn();
   const setOpaqueSort = vi.fn();
+  const setTransparentSort = vi.fn();
   const renderBufferDirect = vi.fn();
   const shadowMap = { render: vi.fn() };
   const setMaterial = vi.fn();
@@ -29,6 +31,7 @@ function rendererWithSlots(varyingSlots: number) {
     state: { setMaterial },
     setNodesHandler,
     setOpaqueSort,
+    setTransparentSort,
     renderBufferDirect,
     shadowMap,
     renderLists: { get: vi.fn() },
@@ -42,9 +45,17 @@ function rendererWithSlots(varyingSlots: number) {
     getParameter,
     setNodesHandler,
     setOpaqueSort,
+    setTransparentSort,
     setMaterial,
     shadowMap,
   };
+}
+
+/** The transparent sort `installGodotTransparentOrder` sets. */
+function godotTransparentSort(): unknown {
+  const setTransparentSort = vi.fn();
+  installGodotTransparentOrder({ setTransparentSort } as unknown as THREE.WebGLRenderer);
+  return setTransparentSort.mock.calls[0]![0];
 }
 
 /** The opaque sort `installGodotOpaqueOrder` sets. */
@@ -69,6 +80,12 @@ describe('installGodotShading', () => {
     const { renderer, setOpaqueSort } = rendererWithSlots(16);
     installGodotShading(renderer);
     expect(setOpaqueSort).toHaveBeenCalledWith(godotOpaqueSort());
+  });
+
+  it('sorts the alpha draws in Godot’s order', () => {
+    const { renderer, setTransparentSort } = rendererWithSlots(16);
+    installGodotShading(renderer);
+    expect(setTransparentSort).toHaveBeenCalledWith(godotTransparentSort());
   });
 
   it('wraps the renderer’s shadow pass, which draws Godot’s atlases', () => {

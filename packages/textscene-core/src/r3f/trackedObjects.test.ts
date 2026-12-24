@@ -27,6 +27,21 @@ function holderSet(holders: TrackedObjects<THREE.Object3D>): Set<THREE.Object3D>
 }
 
 describe('TrackedObjects of material holders', () => {
+  it('releases each tracked object once when its branch leaves or tracking ends', () => {
+    const held = mesh();
+    const branch = new THREE.Group().add(held, new THREE.PointLight());
+    const remaining = mesh();
+    const scene = new THREE.Scene().add(branch, remaining);
+    const removed: THREE.Object3D[] = [];
+    const holders = new TrackedObjects(scene, holdsMaterial, (object) => removed.push(object));
+    holders.current();
+    scene.remove(branch);
+    expect(removed).toEqual([held]);
+    holders.dispose();
+    holders.dispose();
+    expect(removed).toEqual([held, remaining]);
+  });
+
   it('lists every object under the root that carries a material, and nothing else', () => {
     const scene = new THREE.Scene();
     const group = new THREE.Group();

@@ -30,6 +30,7 @@ import { visibleInTree } from '../visibleInTree.js';
 import { captureCameras, probeFrame } from './captureCameras.js';
 import { drawWorld, renderUnderWay } from '../viewportRender/worldRender.js';
 import { probeCaptureDescription, type ViewportDescription } from '../viewportRender/viewportDescription.js';
+import { renderProbeFace3D } from '../sceneCull/renderScene3D.js';
 import { stageCapture } from './captureStage.js';
 import { ViewportShadowAtlas } from '../../shaders/shadows/positional/viewportShadowAtlas.js';
 import { ProbeRows, type DrawnProbe } from './probeRows.js';
@@ -442,7 +443,7 @@ export class SceneProbes {
         drawWorld(render, () =>
           cameras.forEach((camera, face) => {
             this.renderer.setRenderTarget(this.cube, face);
-            this.renderer.render(this.scene, camera);
+            renderProbeFace3D(this.renderer, this.scene, camera);
           })
         );
       });

@@ -5,15 +5,22 @@ import { readAsStored } from '../language/readAsStored.js';
 import { readStoredDepth } from '../language/storedDepthReads.js';
 import type { Float, Vec2 } from '../tslTypes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import { vogelDisk } from '../../godot/rendering/lights/softShadowKernel.js';
+import { perObject } from '@textscene/utils/perObject';
+import { vogelDisk, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { DIRECTIONAL_SHADOW_ATLAS_DEPTH_BITS } from '../../godot/rendering/lights/directionalShadow.js';
 
-/**
- * The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes.
- * @canonical The soft shadow kernel of a directional or positional shadow
- */
-export const softShadowKernelOf = (count: number): THREE.Vector4[] =>
+/** The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes. */
+const softShadowKernelOf = (count: number): THREE.Vector4[] =>
   vogelDisk(count).map(([x, y]) => new THREE.Vector4(x, y, 0, 0));
+
+/**
+ * renderer_scene_render_rd.cpp:1180-1181, :1227-1228
+ * @canonical The soft shadow kernels of a directional or positional shadow
+ */
+export const shadowKernelsOf = perObject((quality: ShadowQuality) => ({
+  soft: softShadowKernelOf(quality.softShadowSamples),
+  penumbra: softShadowKernelOf(quality.penumbraShadowSamples),
+}));
 
 /** A raw read of the stored depth: one sample of two bytes or of a float, or four texels by hand. */
 export type StoredDepthRead = 'sampled' | 'float' | 'fetched';

@@ -1231,15 +1231,23 @@ The alpha a **geometry instance**'s `transparency` and **visibility range** fade
 _Avoid_: "instance alpha", "instance transparency".
 
 **Alpha pass**:
-Godot's sorted, blended draw of a surface after the opaque pass. A material's alpha mode, or a **fade alpha** below 0.999, sends a surface there.
+Godot's sorted, blended draw of a surface after the opaque pass. A material's alpha mode, or a **fade alpha** below 0.999, sends a surface there. It draws a lower `render_priority` first, then the greater **sort depth** first, then by **draw place** (ADR-0128).
 _Avoid_: "transparent pass".
 
+**Sort depth** (`godot/rendering/sortDepth.ts`):
+The depth the **alpha pass** sorts a **geometry instance** by: the distance from the camera to the centre of its box, or to the node's origin when `sorting_use_aabb_center` is off, less `sorting_offset`. An orthogonal camera measures from its near plane. Every draw of the instance shares it.
+_Avoid_: "z", which is three's depth of one object's position.
+
+**Draw place** (`shaders/pipeline/drawPlace.ts`):
+Where a draw stands among the draws of its **geometry instance**: Godot's index of its surface, counted on over the draw passes of an emitter, and its pass. Pass 0 is the surface's own material, then each `next_pass` link, the overlay and the overlay's links. At one priority and **sort depth** the later surface draws first, then the later pass. A draw that no instance placed, such as a 2D canvas draw, is at surface 0 and pass 0.
+_Avoid_: "render order", which is three's.
+
 **Instance material** (`useInstanceDraw` in `r3f/visibilityRange/geometryInstance.tsx`):
-The `material_override` or the `material_overlay` of a **geometry instance**. The override draws every surface in place of that surface's own material. The overlay draws every surface one more time. The base resolves both and hands them to its leaf.
+The `material_override` or the `material_overlay` of a **geometry instance**. The override draws every surface in place of that surface's own material. The overlay draws every surface one more time, one draw for each surface. The base resolves both and hands them to its leaf.
 _Avoid_: "node material", "global material".
 
-**Extra draw** (`r3f/materials/extraDraw.ts`, `passOrder.ts`):
-A draw of a surface beside its own: a `next_pass` link or the overlay **instance material**. It shares the surface's geometry, casts nothing, and in the **alpha pass** it draws before the surface it covers, as Godot sorts the two.
+**Extra draw** (`r3f/materials/extraDraw.ts`):
+A draw of a surface beside its own: a `next_pass` link or the overlay **instance material**. It shares the surface's geometry, casts nothing, and in the **alpha pass** it draws before the surface it covers at one priority, as its **draw place** is a later pass.
 _Avoid_: "second pass", "overlay pass".
 
 **Surfaced mesh drawer** (`r3f/surfacedMeshDrawer/`):
@@ -1514,8 +1522,16 @@ _Avoid_: "AnimatedFrame registry", "mixer", "central value context".
 
 **Clip time**:
 The time inside a **GodotAnimation** that playback shows, from zero to its `length`.
-On the return pass of a ping-pong loop it runs back, while the time of the `THREE.AnimationAction` runs on (ADR-0011).
-_Avoid_: "action time" for the mirrored value.
+On the return pass of a ping-pong loop it runs back. The **Clip playback** moves it, and the mixer only samples it (ADR-0011).
+_Avoid_: "action time".
+
+**Blend program** (`r3f/animation/clipPlayback/blendProgram.ts`):
+The clips that a driver plays at once, each with its weight and its time scale (ADR-0019). A player's program is its one selected clip at weight 1. The lead clip is the heaviest one, whose time the Animation tab shows.
+_Avoid_: a clip of a program twice. The loop mode as a part of it, because the clip carries that.
+
+**Clip playback** (`r3f/animation/clipPlayback/`):
+The module that plays the **Blend program** of an **AnimationPlayer**, a **GLB animation driver** or an **AnimationTree driver** on its transport. It keeps the playhead of each clip, by the rules of the Godot class that the driver plays as (ADR-0011).
+_Avoid_: a frame loop, a mixer or a playhead of a driver's own. AnimatedSprite2D as one of its drivers (ADR-0015).
 
 **Animation transport**:
 The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab UI, bound to the one driver selected in the scene tree.
@@ -1527,7 +1543,7 @@ What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: th
 _Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
 
 **Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
-The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100). It also gives the pass of a ping-pong clip that another view drew.
 _Avoid_: a second set of drivers for the running game.
 
 **RESET animation**:
@@ -1547,22 +1563,18 @@ A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on 
 _Avoid_: the `GLBAnimationPlayer` row as a real **AnimationPlayer** Node.
 
 **AnimationTree driver**:
-An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a blend program evaluated at the authored `parameters/*` state (ADR-0019).
+An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a **Blend program** evaluated at the authored `parameters/*` state (ADR-0019).
 It plays nothing where the evaluation reaches a clip that driver lacks, and its **Animation transport** entry then holds the reason.
 _Avoid_: **AnimationPlayer** for this driver. A selectable clip list.
 
 **AnimationDriverRegistry** (`AnimationDriverContext`):
-The `nodePath` to `{ object, clips }` lookup that an **AnimationPlayer** or **GLB animation driver** publishes into once its clips load.
+The `nodePath` to `{ object, clips, bind }` lookup that an **AnimationPlayer** or **GLB animation driver** publishes into once its clips load. `bind` gives the clips bound to the objects they move now.
 It is two contexts: a stable register function and a reactive drivers map.
 _Avoid_: **Animation transport** for this registry.
 
 **Playback step** (`r3f/animation/`):
-The pure per-frame decision, shared by every **Animation transport** driver, of which transition fires: ensure-playing, seek, hold-paused, stop-and-restore or none.
-_Avoid_: play, pause, seek and stop edges derived again inside a driver's `useFrame`. "state machine" for the adapters.
-
-**Driver mount** (`r3f/animation/`):
-The shared lifecycle by which a clip-owning driver (**AnimationPlayer**, **GLB animation driver**) registers clips, publishes to the **AnimationDriverRegistry** and builds its mixer.
-_Avoid_: this lifecycle for the **AnimationTree driver**.
+The pure per-frame decision of AnimatedSprite2D of which transition fires: ensure-playing, seek, hold-paused, stop-and-restore or none.
+_Avoid_: this decision for a driver that plays clips, whose edges the **Clip playback** reads.
 
 ## Relationships
 

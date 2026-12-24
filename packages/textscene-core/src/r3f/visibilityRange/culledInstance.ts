@@ -5,9 +5,11 @@
  */
 
 import * as THREE from 'three';
-import { transformBox, transformStoredBox } from '../../shaders/pipeline/transformBox.js';
+import { InstanceBounds } from '../sceneCull/instanceBounds.js';
 import { geometryFade } from '../../godot/rendering/fadeAlpha';
 import { hasSurface, type Aabb } from '../../godot/math/aabb';
+import { DEFAULT_SORTING } from '../../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../../godot/rendering/sortDepth';
 import {
   hasVisibilityRange,
   NO_VISIBILITY_RANGE,
@@ -18,7 +20,7 @@ import type { DrawnInstance } from '../surfaceDrawHooks';
 import type { FadedSurface, FadedSurfaces } from '../materials/swappedMaterials';
 import type { NodePlace, VisibilityInstance, VisibilityLinks } from './visibilityScene';
 import { compareTreeOrder } from '../contexts/TreeOrderContext';
-import { copyAabb, UNPLACED } from './placements';
+import { UNPLACED } from './placements';
 import { InstanceLod } from '../meshLod/instanceLod';
 import type { SurfaceLod } from '../../resources/meshes/surfaceLods';
 
@@ -31,14 +33,13 @@ type CulledProperties = Pick<
   | 'extraCullMargin'
   | 'lodBias'
   | 'ignoresOcclusionCulling'
+  | 'sorting'
 >;
 
-/** Scratch for one `isPlaced`, `worldBox` or `isIndexed` call: the cull measures one instance at a time. */
+/** `isPlaced` and `hasIndexableBounds` share scratch space as the cull measures one instance at a time. */
 const nodeMatrix = new THREE.Matrix4();
 const ownBox = new THREE.Box3();
 const ownSize = new THREE.Vector3();
-/** Scratch for one `boundPose` call. */
-const marginBox = new THREE.Box3();
 
 /**
  * One instance's link to the scene cull. React writes its inputs after each commit. Before each
@@ -58,10 +59,12 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
-  private extraCullMargin = 0;
+  sorting: InstanceSorting = DEFAULT_SORTING;
+  extraCullMargin = 0;
   placement = UNPLACED;
   readonly lod = new InstanceLod(this);
   private readonly surfaces = new Set<FadedSurface>();
+  private isUnfaded = false;
 
   private get hasGeometryBase(): boolean {
     return this.resolvedBase ?? this.hasBase;
@@ -77,6 +80,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
     this.extraCullMargin = properties.extraCullMargin;
     this.lod.bias = properties.lodBias;
     this.ignoresOcclusionCulling = properties.ignoresOcclusionCulling;
+    this.sorting = properties.sorting;
   }
 
   /**
@@ -84,7 +88,7 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
    * indexes no instance without a base, so its box is never read.
    */
   get isPlaced(): boolean {
-    if (!this.hasGeometryBase) return true;
+    if (!this.hasGeometryBase || this.bounds.currentWorldBox) return true;
     if (!this.placement.nodeMatrixWorld(nodeMatrix)) return false;
     return this.customAabb !== null || this.placement.ownAabb(ownBox);
   }
@@ -99,33 +103,21 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   }
 
   get hasIndexableBounds(): boolean {
-    if (this.customAabb) return this.extraCullMargin > 0 || hasSurface(this.customAabb.size);
-    return (
-      this.placement.ownAabb(ownBox) && (this.extraCullMargin > 0 || hasSurface(ownBox.getSize(ownSize)))
-    );
-  }
-
-  worldBox(target: THREE.Box3): void {
-    // `custom_aabb` replaces the instance's own (`renderer_scene_cull.cpp:1988-1992`).
-    if (this.customAabb) copyAabb(target, this.customAabb);
-    // An instance without a box is never indexed: an empty box leaves no stale scratch behind.
-    else if (!this.placement.ownAabb(target)) target.makeEmpty();
-    if (!this.placement.nodeMatrixWorld(nodeMatrix)) {
-      target.makeEmpty();
-      return;
+    if (this.bounds.currentWorldBox) return this.bounds.hasSurface === true;
+    if (this.customAabb) ownSize.copy(this.customAabb.size);
+    else {
+      if (!this.placement.ownAabb(ownBox)) return false;
+      ownSize.subVectors(ownBox.max, ownBox.min);
     }
-    // RendererSceneCull::_update_instance_aabb grows the local bounds (renderer_scene_cull.cpp:2046).
-    if (this.extraCullMargin) target.expandByScalar(this.extraCullMargin);
-    transformStoredBox(target, nodeMatrix);
+    return hasSurface(ownSize.addScalar(2 * this.extraCullMargin));
   }
 
-  /** @perFrame renderer_scene_cull.cpp:1987-2048 */
-  boundPose(target: THREE.Box3): void {
-    if (this.customAabb) return this.worldBox(target);
-    if (!this.extraCullMargin || !this.placement.nodeMatrixWorld(nodeMatrix)) return;
-    marginBox.min.setScalar(-this.extraCullMargin);
-    marginBox.max.setScalar(this.extraCullMargin);
-    target.expandByVector(transformBox(marginBox, nodeMatrix.setPosition(0, 0, 0)).max);
+  readonly bounds = new InstanceBounds(this);
+
+  /** @perFrame */
+  worldBox(target: THREE.Box3): void {
+    if (!this.bounds.currentWorldBox) this.bounds.measure();
+    target.copy(this.bounds.world);
   }
 
   nodeMatrixWorld(target: THREE.Matrix4): boolean {
@@ -143,10 +135,13 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   apply(isVisible: boolean, rangeFade: number): void {
     this.isVisible = isVisible;
     const fade = geometryFade(this.transparency, rangeFade);
+    if (fade === 1 && this.isUnfaded) return;
+    this.isUnfaded = fade === 1;
     for (const surface of this.surfaces) surface.applyFade(fade);
   }
 
   add(surface: FadedSurface): () => void {
+    this.isUnfaded = false;
     this.surfaces.add(surface);
     return () => this.surfaces.delete(surface);
   }

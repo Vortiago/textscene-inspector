@@ -16,10 +16,12 @@ import {
 } from './surfaceFields.js';
 import { surfaceLayout } from './surfaceFormat.js';
 import { MeshPrimitiveType } from '../../../godot/rendering/meshArrayFormat.js';
+import { MAX_MESH_SURFACES } from '../../../godot/rendering/rendering.js';
 import { currentVertexData } from './surfaceVersion.js';
 import type { ArrayMeshData, ArrayMeshSurface } from './types.js';
 import { decodeCustomArrays } from './customArrays.js';
 import { decodeSkin } from './skinData.js';
+import { storedSkinBounds, surfaceAabb } from './meshAabb.js';
 import {
   attributeRecords,
   decodeColors,
@@ -113,9 +115,17 @@ function decodeSurfaces(
   readMaterial: (block: string) => Pick<ArrayMeshSurface, 'materialPath' | 'materialRef'>
 ): ArrayMeshData {
   const surfaces: ArrayMeshSurface[] = [];
+  // Rigid surfaces need their stored box for the posed cull only alongside a skin.
+  const hasSkin = surfacesRaw.includes('"skin_data"');
   let declared = 0;
   let undefinedPrimitive = 0;
   for (const [surfaceIndex, block] of [...iterateSurfaceBlocks(surfacesRaw)].entries()) {
+    if (surfaceIndex === MAX_MESH_SURFACES) {
+      warn(
+        `[ArrayMesh] ${label} has more than ${MAX_MESH_SURFACES} surfaces: Godot stores and draws none past it`
+      );
+      break;
+    }
     declared++;
     const format = readInt(block, 'format');
     const vertexCount = readInt(block, 'vertex_count');
@@ -139,7 +149,8 @@ function decodeSurfaces(
     const layout = surfaceLayout(format);
     const vertexData = currentVertexData(format, readPackedBytes(block, 'vertex_data'), vertexCount);
     // Positions: a contiguous region at the front of vertex_data.
-    const positions = decodePositions(vertexData, vertexCount, layout, readAabb(block));
+    const storedBox = readAabb(block);
+    const positions = decodePositions(vertexData, vertexCount, layout, storedBox);
     if (!positions) {
       const name = readName(block);
       warn(
@@ -194,6 +205,10 @@ function decodeSurfaces(
       ...(drawnFrame.normals && { drawnFrame }),
       ...(customs.some(Boolean) && { customs }),
       ...(skin && { bones: skin.bones }),
+      ...(hasSkin && {
+        bounds: skin ? storedSkinBounds(block, storedBox) : { surface: surfaceAabb(storedBox), bones: [] },
+        hasBlendShapes: block.includes('"blend_shapes"'),
+      }),
       ...(skin?.vertexStageBones && { vertexStageBones: skin.vertexStageBones }),
       indices,
       ...(lods.length > 0 && { lods }),

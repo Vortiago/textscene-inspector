@@ -14,6 +14,9 @@ export const RENDER_STEPS = [
   '2D shadow atlas',
   '2D SDF',
   'Canvas records',
+  'World transforms',
+  'Visibility ranges',
+  'Camera cull',
   'Occlusion culling',
   'Scene draw',
   'Depth prepass',
@@ -95,6 +98,14 @@ export interface FrameTimings {
   uniformBufferUploadsPerFrame: number;
   /** A partial write counts only the requested source range. */
   uniformBufferBytesPerFrame: number;
+  /** World matrices refreshed by the 3D scene update across all views. */
+  worldTransformsPerFrame: number;
+  /** Rows written or cleared in the packed world bounds, including changes measured before the scan. */
+  boundsUpdatesPerFrame: number;
+  /** Geometry instances tested against a camera, once per view. */
+  boundsTestedPerFrame: number;
+  /** Frustum hits before visibility ranges and occlusion. */
+  boundsInViewPerFrame: number;
   /** Omni, spot and area maps redrawn per frame. A cube and a pair of paraboloids each count once. */
   positionalShadowUpdatesPerFrame: number;
   /** Visible light maps already current in their viewport's atlas. */

@@ -67,7 +67,8 @@ When a hook or a CI job fails, fix the cause.
 - Before you ask for a Claude or a Codex review, commit and run `pnpm review:local`. It reviews each
   group of changed files against the bar of REVIEW.md. Fix, decline or file each important and each
   pre-existing finding. After a fix, make a new commit and run it again: it reviews only the fix. When no
-  fix is left, push once.
+  fix is left, push once. When `claude` has no sign-in, run it with `--prompts`, and give the path of
+  each prompt to a `local-review` subagent. Once every subagent has ended, run it with `--answers`.
 - Keep the tables of the state file that `pnpm pr:state --pr <n> --out <file>` writes: the family, the
   review findings and the check of each repeated kind. It fails while one is open. See
   `scripts/pr-state/README.md`.

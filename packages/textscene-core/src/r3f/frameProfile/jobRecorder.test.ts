@@ -20,7 +20,10 @@ import {
 } from '../../resources/textures/proceduralBuilds';
 import { cpuOnlyRenderer, manualClock } from './frameProfile.testkit';
 import { JobRecorder, type JobView } from './jobRecorder';
-import { jobScene } from './jobRecorder.testkit';
+import { jobScene, noiseSheet } from './jobRecorder.testkit';
+import { pageEnvironment, servePageEnvironment } from '../../utils/pageEnvironment';
+import { testRenderer } from '../../testing/recordingWebGL';
+import { countTextureUploads } from './textureUploads';
 
 const field = NOISE_PIXEL_CASES[0]!;
 const plan: ProceduralBuildPlan<'noise-texture-2d'> = {
@@ -79,6 +82,44 @@ function sampler(view: JobView) {
 afterEach(() => {
   resetProceduralTextures();
   vi.restoreAllMocks();
+});
+
+describe('the job clock in a render worker', () => {
+  it('records builds and texture uploads relative to the page that requested them', async () => {
+    const { renderer } = await testRenderer();
+    const offset = 10000;
+    const timeOrigin = performance.timeOrigin - offset;
+    servePageEnvironment({ ...pageEnvironment(), timeOrigin });
+    try {
+      const before = performance.now() + offset;
+      const recorder = new JobRecorder(() => 1);
+      const view = recorder.view();
+      const { sheet, drop } = noiseSheet(view);
+      const unbind = view.uploads.bind(renderer);
+      const stop = countTextureUploads(
+        renderer.getContext() as WebGL2RenderingContext,
+        () => {},
+        () => view.uploads
+      );
+      try {
+        renderer.initTexture(sheet);
+      } finally {
+        stop();
+        unbind();
+        drop();
+        sheet.dispose();
+      }
+      const report = recorder.snapshot(true);
+      expect(report.timeOrigin).toBe(timeOrigin);
+      expect(report.startMs).toBeGreaterThanOrEqual(before);
+      expect(report.jobs[0]!.queuedMs).toBeGreaterThanOrEqual(report.startMs);
+      expect(report.uploads?.[0]?.atMs).toBeGreaterThanOrEqual(report.jobs[0]!.queuedMs);
+      expect(report.uploads?.[0]?.atMs).toBeLessThanOrEqual(report.endMs);
+      expect(report.endMs).toBeLessThanOrEqual(performance.now() + offset);
+    } finally {
+      servePageEnvironment(null);
+    }
+  });
 });
 
 describe('job recording across shared resources', () => {

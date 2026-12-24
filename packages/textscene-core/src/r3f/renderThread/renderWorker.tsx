@@ -163,7 +163,8 @@ export function serveRenderWorker(
     return commandsOfText.signal;
   }
   const jobs = serveWorkerJobRecording(channel, (task) => {
-    applying = applying.then(task);
+    if (task) applying = applying.then(task);
+    return applying;
   });
 
   function report(): void {

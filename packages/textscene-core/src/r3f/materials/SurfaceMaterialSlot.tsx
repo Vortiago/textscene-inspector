@@ -13,7 +13,6 @@ interface SurfaceMaterialSlotProps {
   attach?: string;
   /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
-  /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
   /** The surface holds blend shapes, which its draw's weights mix in. */
   blendShapes?: boolean;

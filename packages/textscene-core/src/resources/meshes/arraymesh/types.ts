@@ -1,4 +1,4 @@
-import type { SurfaceBones } from '../godotSurface.js';
+import type { SurfaceBones, SurfaceSkinBounds } from '../godotSurface.js';
 import type { GodotLod } from '../surfaceLods.js';
 
 /**
@@ -36,6 +36,8 @@ export interface ArrayMeshSurface {
   customs?: readonly (Float32Array | undefined)[];
   /** The bones that skin each vertex, or undefined when the surface has no `skin_data`. */
   bones?: SurfaceBones;
+  bounds?: SurfaceSkinBounds;
+  hasBlendShapes?: boolean;
   /** What the vertex stage reads as BONE_INDICES and BONE_WEIGHTS, when it differs from `bones`. */
   vertexStageBones?: SurfaceBones;
   /**

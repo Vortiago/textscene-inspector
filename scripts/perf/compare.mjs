@@ -304,6 +304,12 @@ function comparableDevice(device) {
   return { ...device, url: url.href };
 }
 
+function sceneWork(timings) {
+  const { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame } =
+    timings;
+  return { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame };
+}
+
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
@@ -351,6 +357,8 @@ function liveFrameRun(report, index, reports) {
         tightShadowUpdatesPerFrame,
       });
     }
+    if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
+      Object.assign(metrics, sceneWork(timings));
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs || Object.values(metrics).some((n) => !Number.isFinite(n) || n < 0)) throw invalid();
     rows.set(`${fixture} view ${i + 1}`, { metrics });
@@ -360,7 +368,7 @@ function liveFrameRun(report, index, reports) {
 }
 
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
-function gpuRun(report, index) {
+function gpuRun(report, index, reports, frameOnly) {
   const { recording, capture, browser } = report ?? {};
   const {
     device,
@@ -412,14 +420,22 @@ function gpuRun(report, index) {
     throw problem('expected GPU results and counts covering all recorded frames');
 
   const rows = new Map();
-  const add = (label, metrics) => {
-    if (rows.has(label)) throw problem(`repeated row ${label}`);
+  // Validate every step and draw even when only frame totals are comparable.
+  const details = frameOnly ? new Map() : rows;
+  const add = (label, metrics, target = rows) => {
+    if (target.has(label)) throw problem(`repeated row ${label}`);
     if (Object.values(metrics).some((value) => !Number.isFinite(value) || value < 0))
       throw problem(`missing or negative measurement for ${label}`);
-    rows.set(label, { output: sha256, metrics });
+    target.set(label, { output: sha256, metrics });
   };
   const { lowMs, medianMs, highMs } = gpuSpread;
-  add('GPU frame', { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare });
+  const frame = { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare };
+  if (reports.every((run) => run?.recording?.fps !== undefined)) frame.fps = recording.fps;
+  if (reports.every((run) => run?.recording?.drawCallsPerFrame !== undefined))
+    frame.drawCallsPerFrame = recording.drawCallsPerFrame;
+  if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
+    Object.assign(frame, sceneWork(timings));
+  add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
   const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
@@ -436,14 +452,15 @@ function gpuRun(report, index) {
       for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
     }
     if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
-    add(`Step ${s.step}`, step);
+    add(`Step ${s.step}`, step, details);
   }
   for (const d of draws ?? []) {
     const key = [d?.step, d?.object, d?.material];
     if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
-    add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame });
+    add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame }, details);
   }
   const setup = { browser, capture, device: comparableDevice(device), mode, displayTicks };
+  if (frameOnly) setup.frameOnly = true;
   const coverage = { gpuSamples, gpuPending, gpuDropped };
   if (recording.host !== undefined) {
     const { processors, available, wallMs, busyPercent, pressurePercent } = recording.host ?? {};
@@ -622,7 +639,7 @@ function changedField(left, right) {
 }
 
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
-export function compareReports(reports) {
+export function compareReports(reports, { frameOnly = false } = {}) {
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
   const gpu = reports.some((report) => report?.recording !== undefined);
@@ -633,7 +650,8 @@ export function compareReports(reports) {
   const uploads = reports.some((report) => report?.uploads !== undefined);
   const live = reports.some((report) => report?.views !== undefined && report?.frames !== undefined);
   const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : live ? liveFrameRun : run;
-  const runs = allocations ? allocationRuns(reports) : reports.map(read);
+  if (frameOnly && (!gpu || allocations)) throw new Error('--frame-only requires GPU recordings');
+  const runs = allocations ? allocationRuns(reports) : reports.map((r, i) => read(r, i, reports, frameOnly));
   if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
   if (jobs) compareJobProfiles(reports, runs);
   const { setup, rows } = runs[0];
@@ -694,11 +712,14 @@ export function compareReports(reports) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' } } });
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { out: { type: 'string' }, 'frame-only': { type: 'boolean' } },
+  });
   const reports = await Promise.all(
     positionals.map(async (path) => JSON.parse(await readFile(path, 'utf8')))
   );
-  const result = compareReports(reports);
+  const result = compareReports(reports, { frameOnly: values['frame-only'] });
   if (result.coverage?.[0]?.gpuSamples !== undefined) console.table(result.coverage);
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');

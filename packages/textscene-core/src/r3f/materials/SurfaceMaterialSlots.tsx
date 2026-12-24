@@ -43,7 +43,6 @@ interface SurfaceMaterialSlotsProps {
   surfaceIndices?: readonly number[];
   /** The rows of the MultiMesh the mesh draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
-  /** The mesh is a `THREE.SkinnedMesh`, whose skeleton moves its vertices. */
   skinned?: boolean;
   /** The surface holds blend shapes, which its draw's weights mix in. */
   blendShapes?: boolean;

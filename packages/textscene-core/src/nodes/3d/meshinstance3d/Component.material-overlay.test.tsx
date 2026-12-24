@@ -16,6 +16,7 @@ import { YAWED } from './testing/yawedTransform';
 import { GEOMETRY_INSTANCE_DEFAULTS } from '../geometryinstance3d/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
+import { drawPlaceOf } from '../../../shaders/pipeline/drawPlace';
 
 const MeshInstance3D = registeredComponent('MeshInstance3D');
 
@@ -113,7 +114,7 @@ describe('MeshInstance3D — material_overlay', () => {
     expect(drawn[1]!.renderOrder).toBe(drawn[0]!.renderOrder);
   });
 
-  it('draws an alpha-pass overlay before its alpha-pass surface, as Godot sorts the two', async () => {
+  it('places an alpha-pass overlay a pass past its surface, which the alpha pass draws first', async () => {
     const drawn = meshes(
       await render({
         materialOverride: 'SubResource("Mat_overlay")',
@@ -121,7 +122,7 @@ describe('MeshInstance3D — material_overlay', () => {
       })
     );
 
-    expect(drawn[1]!.renderOrder).toBeLessThan(drawn[0]!.renderOrder);
+    expect(drawPlaceOf(drawn[1]!).pass).toBeGreaterThan(drawPlaceOf(drawn[0]!).pass);
   });
 
   it('leaves shadow casting to the surface it covers', async () => {

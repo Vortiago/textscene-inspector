@@ -7,7 +7,13 @@ import { jobPolicy } from '../../packages/textscene-core/src/workers/jobPolicy.t
 import { measurePool } from './pool.mjs';
 import { editPlan } from './editPlan.mjs';
 import { JobRecorder } from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.ts';
+import {
+  jobScene,
+  noiseSheet,
+} from '../../packages/textscene-core/src/r3f/frameProfile/jobRecorder.testkit.ts';
 import { summarizeJobs } from '../../packages/textscene-core/src/r3f/frameProfile/jobSummary.ts';
+import { generateLods } from '../../packages/textscene-core/src/godot/import/generateLods.ts';
+import { runImportStep, setJobRecorder } from '../../packages/textscene-core/src/scene/jobStore.ts';
 import { compareReports } from './compare.mjs';
 
 const digest = (digit) => String(digit).repeat(64);
@@ -49,9 +55,13 @@ function sample(mode = 'events', empty = false, reupload = false) {
     if (reupload) recorder.upload(trace.record.id, use, 4, 50, 51);
   }
   now = 55;
+  return jobSample(mode, recorder, now);
+}
+
+function jobSample(mode, recorder, atMs) {
   return {
     revision: 2,
-    atMs: now,
+    atMs,
     gpu: 'adapter',
     trace: mode === 'off' ? null : recorder.snapshot(mode === 'events'),
   };
@@ -178,8 +188,7 @@ async function sharedOpening(
   return report;
 }
 
-function edits(mode = 'events') {
-  const last = sample(mode);
+function edits(mode = 'events', last = sample(mode)) {
   const frames = [
     { ...size, revision: 2, atMs: 5, rgbaSha256: digest(3) },
     { ...size, revision: 2, atMs: 55, rgbaSha256: digest(4) },
@@ -206,6 +215,50 @@ function edits(mode = 'events') {
     ],
     profile: { version: 1, host: 'web', mode, sample: last, samples: frames, fresh },
   };
+}
+
+function meshEdit(mode, { partialTriangle = false, texture = false } = {}) {
+  const { scene, view } = jobScene();
+  let now = 2;
+  const recorder = new JobRecorder(() => 2, { timeOrigin: 500, now: () => now });
+  const surface = {
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    indices: new Uint32Array(partialTriangle ? [0, 1] : [0, 1, 2]),
+    isDeformable: false,
+  };
+  setJobRecorder(scene, recorder);
+  try {
+    now = 12;
+    const run = () =>
+      runImportStep('mesh-lods', { surface, normalMergeAngle: 60 }, (input) => {
+        now = 24;
+        return generateLods(input.surface, input.normalMergeAngle);
+      });
+    if (partialTriangle) expect(run).toThrow();
+    else run();
+    if (texture) {
+      const jobs = view();
+      const { sheet, drop } = noiseSheet(jobs);
+      onTestFinished(drop);
+      const pixels = sheet.image.data;
+      const owner = jobs.upload(pixels.buffer, pixels.byteLength, now, now + 1);
+      now = 34;
+      jobs.begin(1);
+      jobs.sample(owner);
+      jobs.drawn(2);
+    }
+  } finally {
+    setJobRecorder(scene);
+  }
+  now = 55;
+  return edits(mode, jobSample(mode, recorder, now));
+}
+
+function editMetrics(report) {
+  const { results } = compareReports([report, structuredClone(report)]);
+  return Object.fromEntries(
+    results.filter((row) => row.label === report.edits[0].label).map((row) => [row.metric, row.before])
+  );
 }
 
 function desktop(report, received = 3) {
@@ -404,6 +457,55 @@ function cancelledJobs(rows, policy = jobPolicy(2, 8)) {
 }
 
 describe('versioned job report comparison', () => {
+  it.each(['events', 'jobs'])(
+    'counts synchronous imports in their edit without texture stages in %s',
+    (mode) => {
+      for (const report of [meshEdit(mode), desktop(meshEdit(mode))]) {
+        const edit = editMetrics(report);
+        expect(edit).toMatchObject({ jobCount: 1, jobExecutionMs: 12, jobUploads: 0 });
+        expect(edit.jobApplicationMs).toBeUndefined();
+        expect(edit.slowestJobToFrameMs).toBeUndefined();
+      }
+    }
+  );
+
+  it('counts a failed import without requiring a result to apply', () => {
+    const report = desktop(meshEdit('events', { partialTriangle: true }));
+    expect(editMetrics(report)).toMatchObject({ jobCount: 1, jobFailed: 1, jobExecutionMs: 12 });
+    report.profile.sample.trace.jobs[0].outputBytes = 0;
+    expect(() => compareReports([report, report])).toThrow(/outputBytes/);
+  });
+
+  it('rejects an import that started before VS Code received the edit', () => {
+    const report = desktop(meshEdit('events'));
+    expect(() => compareReports([report, desktop(meshEdit('events'), 6)])).toThrow(/jobIds window/);
+  });
+
+  it.each([
+    ['attempts', (job) => (job.attempts[0].path = 'in-thread')],
+    ['queueDepth', (job) => (job.queueDepth = 0)],
+    ['schedule', (job) => (job.schedule = coldStart())],
+    ['staleReplies', (job) => (job.staleReplies = 1)],
+    ['applyStartMs', (job) => (job.applyStartMs = job.endedMs)],
+    ['appliedMs', (job) => (job.appliedMs = job.endedMs)],
+    ['deliveries', (job) => (job.deliveries = edits().profile.sample.trace.jobs[0].deliveries)],
+  ])('rejects invalid %s on a synchronous import', (field, change) => {
+    const report = meshEdit('events');
+    if (field === 'schedule') delete report.profile.sample.trace.policy;
+    change(report.profile.sample.trace.jobs[0]);
+    expect(() => compareReports([report, report])).toThrow(field);
+  });
+
+  it('still requires texture application and delivery when the same save imports a mesh', () => {
+    const report = meshEdit('events', { texture: true });
+    expect(editMetrics(report)).toMatchObject({ jobCount: 2, jobUploads: 1, slowestJobToFrameMs: 10 });
+    const build = report.profile.sample.trace.jobs.find((job) => job.kind === 'noise-texture-2d');
+    build.deliveries = [];
+    expect(() => compareReports([report, report])).toThrow(/deliveries/);
+    build.applyStartMs = build.appliedMs = null;
+    expect(() => compareReports([report, report])).toThrow(/applyStartMs/);
+  });
+
   it('requires a request before dispatch in isolated recordings', () => {
     const bad = opening();
     const use = bad.profile.sample.trace.jobs[0].deliveries[0];
@@ -698,6 +800,8 @@ describe('versioned job report comparison', () => {
     sample.atMs = 39.9;
     expect(() => compareReports([opening(mode), report])).toThrow(/recording 2.*frameMs/);
     sample.atMs = 49;
+    sample.trace.endMs = sample.atMs - 0.001;
+    expect(() => compareReports([opening(mode), report])).toThrow(/recording 2.*sample.trace.endMs/);
     sample.trace.endMs = 50.2;
     expect(compareReports([opening(mode), report]).pairs).toBe(1);
     const use = sample.trace.jobs[0].deliveries[0];

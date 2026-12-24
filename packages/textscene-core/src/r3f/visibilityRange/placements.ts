@@ -1,14 +1,13 @@
-/** Where an instance sits, as the scene cull measures it, and the two ways a drawer places one. */
-
 import * as THREE from 'three';
 import type { RefObject } from 'react';
 import type { Aabb } from '../../godot/math/aabb';
-import type { Transform3D } from '../../godot/math/transform3d';
-import { transform3DToMatrix } from '../nodeTreeTransforms';
 import { writeSurfaceBox } from '../meshes/surfaceBox';
 import { visibleInTree } from '../visibleInTree';
+import type { SkinnedBounds } from '../sceneCull/skinnedBounds';
 
 export interface InstancePlacement {
+  /** A rigid instance can lend both inputs to the cull without copying either on a still frame. */
+  readonly rigid?: { readonly node: THREE.Object3D; readonly box: THREE.Box3 };
   /** Writes the node's world transform as Godot holds it. False before the node mounts. */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
   /** Writes the instance's own AABB in node space. False before its geometry exists. */
@@ -60,17 +59,23 @@ export function livePlacement(
  */
 export function partsPlacement(
   nodeRef: RefObject<THREE.Object3D | null>,
-  geometries: readonly THREE.BufferGeometry[]
+  geometries: readonly THREE.BufferGeometry[],
+  skin?: SkinnedBounds
 ): InstancePlacement {
   return {
     nodeMatrixWorld: livePose(nodeRef),
     isVisibleInTree: liveVisibility(nodeRef),
-    ownAabb: (target) => unionOfBoxes(geometries, target),
+    ownAabb: (target) => unionOfBoxes(geometries, target, skin),
   };
 }
 
 /** @perFrame */
-function unionOfBoxes(geometries: readonly THREE.BufferGeometry[], target: THREE.Box3): boolean {
+function unionOfBoxes(
+  geometries: readonly THREE.BufferGeometry[],
+  target: THREE.Box3,
+  skin?: SkinnedBounds
+): boolean {
+  if (skin) return !target.copy(skin.current()).isEmpty();
   target.makeEmpty();
   for (let i = 0; i < geometries.length; i++) {
     if (writeSurfaceBox(geometries[i]!, surfaceBox)) target.union(surfaceBox);
@@ -129,29 +134,4 @@ function liveVisibility(objectRef: RefObject<THREE.Object3D | null>): InstancePl
 /** @perFrame */
 function isObjectVisible(objectRef: RefObject<THREE.Object3D | null>): boolean {
   return objectRef.current !== null && visibleInTree(objectRef.current);
-}
-
-/**
- * An instance whose live pose a billboard or `fixed_size` rewrites every frame, which Godot's
- * instance transform never sees: its authored `transform` under its three parent, and `ownAabb`.
- */
-export function authoredPlacement(
-  objectRef: RefObject<THREE.Object3D | null>,
-  transform: Transform3D | undefined,
-  ownAabb: Aabb
-): InstancePlacement {
-  const local = transform ? transform3DToMatrix(transform) : new THREE.Matrix4();
-  return {
-    nodeMatrixWorld(target) {
-      const parent = objectRef.current?.parent;
-      if (!parent) return false;
-      target.multiplyMatrices(parent.matrixWorld, local);
-      return true;
-    },
-    ownAabb(target) {
-      copyAabb(target, ownAabb);
-      return true;
-    },
-    isVisibleInTree: liveVisibility(objectRef),
-  };
 }

@@ -1,6 +1,28 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { writeSurfaceBox } from './surfaceBox.js';
+import { fitSurfaceBox, writeSurfaceBox } from './surfaceBox.js';
+
+describe('fitSurfaceBox', () => {
+  it('retains the extent of a primitive with volume', () => {
+    const box = new THREE.Box3(new THREE.Vector3(-3, -2, 5), new THREE.Vector3(-2, 0, 6));
+    const original = box.clone();
+    expect(fitSurfaceBox(box)).toBe(true);
+    expect(box).toEqual(original);
+  });
+
+  it('leaves a surface without vertices empty', () => {
+    const box = new THREE.Box3();
+    expect(fitSurfaceBox(box)).toBe(false);
+    expect(box.isEmpty()).toBe(true);
+  });
+
+  it('grows only the thin sides from their lower endpoints', () => {
+    const box = new THREE.Box3(new THREE.Vector3(-3, 2, -7), new THREE.Vector3(-2.999999, 4, -7));
+    expect(fitSurfaceBox(box)).toBe(true);
+    expect(box.min.toArray()).toEqual([-3, 2, -7]);
+    expect(box.max.toArray()).toEqual([-2.99999, 4, -6.99999]);
+  });
+});
 
 describe('writeSurfaceBox', () => {
   it('writes the box of the vertices', () => {

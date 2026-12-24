@@ -1,7 +1,7 @@
 [gd_scene load_steps=7 format=3 uid="uid://unit_animation_tree_stateless"]
 
-; AnimationTree with `active = false` over a single-clip BlendTree. It mounts and drives nothing:
-; an inactive tree never registers with the transport, even when selected or when play is forced.
+; AnimationTree with `active = false` over a single-clip BlendTree. It mounts and drives nothing,
+; even when it is selected and played.
 
 [sub_resource type="BoxMesh" id="BoxMesh_box"]
 

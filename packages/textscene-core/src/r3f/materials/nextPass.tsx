@@ -10,9 +10,11 @@ import {
 import * as THREE from 'three';
 import type { ScopedReference } from '../../resources/reading';
 import { NOTHING_DRAWN, nextPassStep, shadedPassOf } from './nextPassWalk';
-import { extraDrawProps, useExtraDrawRef } from './extraDraw';
+import { extraDrawProps } from './extraDraw';
+import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { useDrawnGeometry } from './drawnGeometry';
 import { drawnTag } from '../meshes/meshContent';
+import { raycastSkinnedPrimitive } from '../meshes/skinnedRaycast';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
 import { useMaterial } from './useMaterial';
 import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
@@ -25,19 +27,17 @@ import { MaterialPass, MaterialSurface } from '../instanceUniforms/materialOrder
 import { OVERLAY_SURFACE } from '../../shaders/uniforms/materialOrder';
 import { blendAtParentWeights } from '../../shaders/spatial/blendShapeWords';
 
-/**
- * The element and bind props of a draw the base draws: `THREE.Points` for a points
- * surface, and a detached `THREE.SkinnedMesh` for a skinned one, as the skin matrices
- * stay in mesh space and the node's transform applies after them.
- *
- * @canonical The drawn element of a surface draw
- */
+/** @canonical The drawn element and mesh-space skin binding of a surface */
 export function drawnElementOf(primitive: SurfacePrimitive, skeleton: THREE.Skeleton | null | undefined) {
-  // Only a triangle surface skins: three has no skinned points or line segments.
   if (skeleton && primitive === 'triangles') {
     return { Drawn: 'skinnedMesh' as const, skin: { skeleton, bindMode: THREE.DetachedBindMode } };
   }
-  return { Drawn: drawnTag(primitive), skin: {} };
+  // R3F skips undefined props. Clear the native line or point draw's skin when a save unbinds it.
+  return {
+    Drawn: drawnTag(primitive),
+    skin:
+      primitive === 'triangles' ? {} : { godotSkeleton: skeleton ?? null, raycast: raycastSkinnedPrimitive },
+  };
 }
 
 /** What every chain draw shares with the base it covers. */
@@ -53,11 +53,13 @@ interface ChainDrawBase {
    * the chain draw carries the base's own, as Godot draws the same surface again.
    */
   godotLayers: number;
-  /**
-   * The base's shadow hooks. A chain draw casts nothing of its own, so only the colour
-   * pair mounts, and SHADOWS_ONLY skips its draw like any other colour pass.
-   */
+  /** Share the base's culling and colour hooks, including SHADOWS_ONLY. A chain casts no shadow. */
   shadow: ShadowCastingEffects;
+}
+
+/** A primitive of a glTF mesh of several stays attached, where every other skinned surface is detached. */
+function bindAsParent(redraw: THREE.SkinnedMesh): void {
+  if (redraw.parent instanceof THREE.SkinnedMesh) redraw.bindMode = redraw.parent.bindMode;
 }
 
 /** One extra draw of the base geometry at the base's one place, for a link or for the overlay. */
@@ -67,29 +69,23 @@ function ChainDraw({
   ordinal,
   attach,
   surfaceCount,
+  surfaceIndices,
   primitive,
   skeleton,
   blendShapes,
   godotLayers,
   shadow,
-}: {
-  geometry: THREE.BufferGeometry;
-  source: ScopedReference;
-  ordinal: number;
-  /** Where this link's slot attaches across the part's draw groups. */
-  attach: string;
-  /** The part's draw-group count, which sizes the invisible starting materials. */
-  surfaceCount: number;
-} & ChainDrawBase) {
+}: ChainDrawSpec) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
   const instanceUniforms = useInstanceUniformsOrNull();
-  const extraDrawRef = useExtraDrawRef();
+  const place = useMemo(() => ({ pass: ordinal, surfaceIndices }), [ordinal, surfaceIndices]);
   const drawRef = useCallback(
     (object: THREE.Object3D | null) => {
       if (object && blendShapes) blendAtParentWeights(object);
-      return extraDrawRef(object);
+      if (object instanceof THREE.SkinnedMesh) bindAsParent(object);
+      setDrawPlace(object, place);
     },
-    [extraDrawRef, blendShapes]
+    [place, blendShapes]
   );
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
@@ -98,17 +94,13 @@ function ChainDraw({
       ref={drawRef}
       args={[geometry, startingMaterial]}
       geometry={geometry}
-      {...extraDrawProps(ordinal)}
+      {...extraDrawProps()}
+      intersectsFrustum={shadow.intersectsFrustum}
       onBeforeRender={shadow.onBeforeRender}
       onAfterRender={shadow.onAfterRender}
       userData={drawnUserData(godotLayers, instanceUniforms)}
     >
-      <SurfaceMaterialSlot
-        source={source}
-        attach={attach}
-        skinned={Drawn === 'skinnedMesh'}
-        blendShapes={blendShapes}
-      />
+      <SurfaceMaterialSlot source={source} attach={attach} skinned={!!skeleton} blendShapes={blendShapes} />
     </Drawn>
   );
 }
@@ -129,6 +121,8 @@ type PassProps = {
   attach: string;
   /** The part's draw-group count, which sizes the invisible starting materials. */
   surfaceCount: number;
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /**
    * Renders the pass's own draw when the owner's object is instanced or placed, the
    * plain surface mesh's draw being the default. The walk decides the pass's draw and
@@ -183,6 +177,7 @@ function NextPassLink(props: PassProps) {
     ordinal,
     attach: props.attach,
     surfaceCount: props.surfaceCount,
+    surfaceIndices: props.surfaceIndices,
     geometry,
     primitive: props.primitive,
     skeleton: props.skeleton,
@@ -198,11 +193,8 @@ function NextPassLink(props: PassProps) {
   );
 }
 
-/**
- * `material_overlay` on one part: the part's geometry drawn once more with the overlay material,
- * then the overlay's own `next_pass` chain (`render_forward_clustered.cpp:4230-4239`). One draw,
- * not a material array entry: one material over a grouped geometry draws every surface.
- */
+// render_forward_clustered.cpp:4228-4241
+/** `material_overlay` on one draw group of a part. */
 function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFactory }) {
   return (
     <MaterialSurface surface={OVERLAY_SURFACE}>
@@ -219,11 +211,7 @@ function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFa
   );
 }
 
-/**
- * One part's next_pass chain across all of its draw groups, plus the part's overlay, whose draw
- * lands one past the greatest ordinal any chain reached. Mounts nothing extra for a part whose
- * every group resolves to no chain and whose instance holds no overlay.
- */
+/** A part's next_pass chains, and the overlay of each group one past the greatest ordinal they reach. */
 export function NextPassChain({
   meshRef,
   geometry: ownGeometry,
@@ -288,6 +276,7 @@ export function NextPassChain({
             geometry={geometry}
             attach={surfaceAttach(group, groups.length)}
             surfaceCount={groups.length}
+            surfaceIndices={surfaceIndices}
             draw={draw}
             onOrdinal={onOrdinal}
             primitive={primitive}
@@ -298,23 +287,27 @@ export function NextPassChain({
           />
         </MaterialSurface>
       ))}
-      {overlay && overlaid && (
-        <OverlayPasses
-          draw={draw}
-          spec={{
-            source: overlay,
-            ordinal: reached + 1,
-            geometry: overlaid,
-            attach: 'material',
-            surfaceCount: 1,
-            primitive,
-            skeleton,
-            blendShapes,
-            godotLayers,
-            shadow,
-          }}
-        />
-      )}
+      {overlay &&
+        overlaid &&
+        groups.map((_, group) => (
+          <OverlayPasses
+            key={group}
+            draw={draw}
+            spec={{
+              source: overlay,
+              ordinal: reached + 1,
+              geometry: overlaid,
+              attach: surfaceAttach(group, groups.length),
+              surfaceCount: groups.length,
+              surfaceIndices,
+              primitive,
+              skeleton,
+              blendShapes,
+              godotLayers,
+              shadow,
+            }}
+          />
+        ))}
     </>
   );
 }

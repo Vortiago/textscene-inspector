@@ -39,7 +39,11 @@ describe('createRenderThread', () => {
 
     createRenderThread(worker);
 
-    expect(worker.posted[0]).toEqual({ kind: 'event', name: 'environment', payload: pageEnvironment() });
+    expect(worker.posted[0]).toEqual({
+      kind: 'event',
+      name: 'environment',
+      payload: { ...pageEnvironment(), timeOrigin: performance.timeOrigin },
+    });
   });
 
   it('asks the worker’s 2D world where a node stands, by its live path', () => {

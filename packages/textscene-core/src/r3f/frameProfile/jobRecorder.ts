@@ -6,6 +6,7 @@ import { JobTrace, type JobClock, type JobDelivery, type JobRecord } from '../..
 import { summarizeJobs } from './jobSummary.js';
 import { JobUploads } from './jobUploads.js';
 import { pageJobPolicy, type JobPolicy } from '../../workers/jobPolicy.js';
+import { pageEnvironment } from '../../utils/pageEnvironment.js';
 
 const LIMIT = 512;
 const EVENT_LIMIT = 4096;
@@ -35,11 +36,18 @@ export interface JobReport {
   uploads?: JobEvent[];
 }
 
+function jobClock(): JobClock {
+  const timeOrigin = pageEnvironment().timeOrigin;
+  if (timeOrigin === undefined) return performance;
+  const offset = performance.timeOrigin - timeOrigin;
+  return { timeOrigin, now: () => offset + performance.now() };
+}
+
 function createTrace(
   kind: TracedJobName,
   input: unknown,
   source?: THREE.Texture,
-  clock: JobClock = performance
+  clock: JobClock = jobClock()
 ): JobTrace {
   const trace = new JobTrace(nextJob++, kind, input, clock);
   // A readback can reverse the rows into a new buffer. Capture the original before dispatch.
@@ -61,7 +69,7 @@ export class JobRecorder {
 
   constructor(
     readonly revision: () => number,
-    readonly clock: JobClock = performance
+    readonly clock: JobClock = jobClock()
   ) {
     this.startMs = clock.now();
   }

@@ -159,6 +159,21 @@ describe('Sprite3D render parity', () => {
  * material from node properties; these are the ones that reach three.
  */
 describe('Sprite3D material-property parity', () => {
+  it('turns the loaded quad to the camera, keeping world up for FIXED_Y', async () => {
+    const enabled = shaderTextOf(await translatedMaterial({ billboard: '1' }));
+    const upright = shaderTextOf(await translatedMaterial({ billboard: '2' }));
+    expect(enabled).toMatch(/MAIN_CAM_INV_VIEW_MATRIX\s*\[\s*1\s*\]/);
+    expect(upright).toContain('MAIN_CAM_INV_VIEW_MATRIX');
+    expect(upright).not.toMatch(/MAIN_CAM_INV_VIEW_MATRIX\s*\[\s*1\s*\]/);
+  });
+
+  it('uses projection and view depth to scale the loaded quad for fixed_size', async () => {
+    const fixed = shaderTextOf(await translatedMaterial({ fixed_size: 'true' }));
+    expect(fixed).toContain('PROJECTION_MATRIX');
+    expect(fixed).toContain('MODELVIEW_MATRIX');
+    expect(shaderTextOf(await translatedMaterial())).not.toContain('PROJECTION_MATRIX');
+  });
+
   it('no_depth_test disables depth testing', async () => {
     // `set_flag(FLAG_DISABLE_DEPTH_TEST, p_no_depth)` (`material.cpp:3051`)
     // emits `render_mode depth_test_disabled` (`material.cpp:863-864`).

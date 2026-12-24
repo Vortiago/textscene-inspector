@@ -54,7 +54,6 @@ interface SpatialShaderSlotProps {
   isFaded?: boolean;
   /** The rows of the MultiMesh the surface draws the instances of, none for a plain instance. */
   multiMesh?: MultiMeshFormat;
-  /** The surface is a `THREE.SkinnedMesh`'s, whose skeleton moves its vertices. */
   skinned?: boolean;
   /** The surface holds blend shapes, which its draw's weights mix in. */
   blendShapes?: boolean;
@@ -84,7 +83,7 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const { material, authored, isGenerated } = sourceOf(source);
   const translator = useShaderTranslator(loadSpatialSurface, authored, LOAD_FAILURE);
   const module = translator?.module ?? null;
-  const { settings } = useProjectSettings();
+  const { settings, shadows } = useProjectSettings();
   const physical = projectUsesPhysicalLightUnits(settings);
   const shader = useMemo(() => module?.surfaceShaderOf(source, physical) ?? null, [module, source, physical]);
   // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
@@ -99,9 +98,16 @@ export function SpatialShaderSlot(props: SpatialShaderSlotProps) {
   const projectorFilter = godotTextureFilterState(projectLightProjectorFilter(settings));
   const projectorsUseMipmaps = projectorFilter.generateMipmaps;
   const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
+  const { directionalQuality: directionalShadows, positionalQuality: positionalShadows } = shadows;
   const quality = useMemo(
-    () => ({ decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter }),
-    [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter]
+    () => ({
+      decalsUseMipmaps,
+      projectorsUseMipmaps,
+      usesLightmapBicubicFilter,
+      directionalShadows,
+      positionalShadows,
+    }),
+    [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter, directionalShadows, positionalShadows]
   );
   const lightmap = useInstanceLightmap();
   const instanceUniforms = useInstanceUniformsOrNull();

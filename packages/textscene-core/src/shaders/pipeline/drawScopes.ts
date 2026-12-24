@@ -7,7 +7,7 @@ import { OUTSIDE_LIST_SCOPE } from './opaqueSurfaces.js';
 import { CASTER_SCOPE } from './shadowCasters.js';
 
 /**
- * Keeps the range, the depth state, the caster camera and the place of a draw from a render inside it.
+ * Keeps a draw's range, depth state, caster camera and place from a render inside it.
  *
  * @canonical Install what a draw keeps from a render inside it
  */

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { CulledInstance } from './visibilityRange/culledInstance';
+import { partsPlacement } from './visibilityRange/placements';
 import { applyShadowCasting, shadowCastingEffects } from './shadowCasting';
 import { castsShadowUserData } from '../shaders/pipeline/castsShadow';
 import { ShadowCastingSetting } from '../godot/rendering/rendering';
@@ -199,6 +201,44 @@ describe('surfaceDrawHooks — repeats', () => {
     expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, isOccluded: true }).isDrawn()).toBe(false);
     expect(repeatOf({ ...DRAWS_COLOUR, drawsColour: false }, UNRANGED_INSTANCE).isDrawn()).toBe(false);
     expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
+  });
+
+  it('marks the hooks that every unranged draw shares, as they stand for no one instance', () => {
+    expect(repeatInstanceOf(surfacesMesh())!.isShared).toBe(true);
+  });
+
+  it("leaves the hooks of one instance's draws unshared", () => {
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE }).isShared).toBeFalsy();
+  });
+
+  it("tells the depth sort the instance's sorting and node pose", () => {
+    const sorting = { offset: 2, usesAabbCenter: false };
+    const nodeMatrixWorld = (target: THREE.Matrix4) => (target.makeTranslation(1, 2, 3), true);
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, sorting, nodeMatrixWorld });
+    const pose = new THREE.Matrix4();
+
+    expect([repeat.sorting!(), repeat.nodeMatrixWorld!(pose), pose.elements[14]]).toEqual([sorting, true, 3]);
+  });
+
+  it('uses the whole instance for repeats, including a moved node and its cull margin', () => {
+    const instance = new CulledInstance();
+    const node = new THREE.Group();
+    instance.placement = partsPlacement({ current: node }, [
+      new THREE.BoxGeometry(),
+      new THREE.BoxGeometry().translate(4, 0, 0),
+    ]);
+    const repeat = repeatOf(DRAWS_COLOUR, instance);
+    const box = new THREE.Box3();
+    repeat.worldBox(box);
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 4.5]);
+    node.matrixWorld.makeTranslation(3, 0, 0);
+    instance.extraCullMargin = 2;
+    repeat.worldBox(box);
+    expect([box.min.x, box.max.x]).toEqual([0.5, 9.5]);
+  });
+
+  it("gives the depth sort Godot's defaults for an instance with no range", () => {
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).sorting!()).toEqual({ offset: 0, usesAabbCenter: true });
   });
 
   it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {

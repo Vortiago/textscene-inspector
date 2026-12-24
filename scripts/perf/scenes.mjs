@@ -4,11 +4,11 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
- *   particleWork?: 'idle' | 'active', retainedShadows?: number,
+ *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
-  { name: 'depth-fog', file: 'unit-depth-fog.tscn' },
+  { name: 'depth-fog', file: 'unit-depth-fog.tscn', staticBoxes: 3 },
   { name: 'fog-volume', file: 'unit-fog-volume.tscn' },
   { name: 'sun-soft-shadow', file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn' },
   {
@@ -30,6 +30,11 @@ export const BUDGET_SCENES = [
   { name: 'ssil', file: 'unit-environment-ssil.tscn', pointSteps: ['Scene draw'] },
   { name: 'ssr', file: 'unit-environment-ssr.tscn', pointSteps: ['Back buffer copy'] },
   { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn', retainedShadows: 8 },
+  {
+    name: 'shared-viewport-shadows',
+    file: 'perf-sub-viewport-shared-shadows.tscn',
+    retainedShadows: 2,
+  },
   // Shaders that read no shadow, fog or screen buffer: a pass that runs for one of those fails here.
   { name: 'spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
@@ -65,14 +70,15 @@ export const BUDGET_SCENES = [
     zoomNotches: DUNGEON_ZOOM_NOTCHES,
     gesture: 'pan-2d',
   },
-  { name: 'depth-fog-orbit', file: 'unit-depth-fog.tscn', gesture: 'orbit-3d' },
+  { name: 'depth-fog-orbit', file: 'unit-depth-fog.tscn', gesture: 'orbit-3d', staticBoxes: 3 },
   { name: 'fog-volume-orbit', file: 'unit-fog-volume.tscn', gesture: 'orbit-3d' },
   { name: 'depth-fog-pan', file: 'unit-depth-fog.tscn', gesture: 'pan-3d' },
   { name: 'depth-fog-zoom', file: 'unit-depth-fog.tscn', gesture: 'zoom-3d' },
-  { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d' },
+  { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d', staticBoxes: 3 },
   {
     name: 'in-game-camera3d',
     file: 'in-game/unit-in-game-camera3d.tscn',
+    staticBoxes: 1,
     inGameFrame: { width: 320, height: 180 },
   },
   // The two visible emitters keep playing in the In-game view.

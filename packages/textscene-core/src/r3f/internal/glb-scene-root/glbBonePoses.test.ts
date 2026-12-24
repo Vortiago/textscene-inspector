@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -10,13 +10,47 @@ import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import { liveNodePatches } from '../../liveNodePatches';
+import { newPushStore } from '../../contexts/pushStore.testkit';
+import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
-import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
+import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses, move as moveAttachment } from './glbBonePoses';
+import { WorldTransforms } from '../../sceneCull/worldTransforms';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
+import { poseTree } from './glbPoseTree';
+import { rigScene } from './glbPoseTree.testkit';
+import { runPass } from '../../liveSceneTree.testkit';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
+
+it('tracks a new child of an attachment after restoring its original bone and sibling order', () => {
+  const attachment = new THREE.Group();
+  const sibling = new THREE.Group();
+  const bone = new THREE.Bone().add(attachment, sibling);
+  bone.position.x = 5;
+  const other = new THREE.Bone();
+  const scene = new THREE.Scene().add(bone, other);
+  const transforms = new WorldTransforms(scene);
+  transforms.update();
+  const undo: (() => void)[] = [];
+  moveAttachment(attachment, other, undo);
+  transforms.update();
+  undo[0]!();
+  transforms.update();
+  expect(bone.children[0]).toBe(attachment);
+  const child = new THREE.Mesh();
+  child.position.x = 2;
+  attachment.add(child);
+  transforms.update();
+  expect(transforms.drawables).toEqual([child]);
+  expect(new THREE.Vector3().setFromMatrixPosition(child.matrixWorld).x).toBe(7);
+  expect(transforms.update()).toBe(0);
+});
 
 const pose = (rawProperties: Record<string, string>) => ({
   type: '',
@@ -28,6 +62,10 @@ const pose = (rawProperties: Record<string, string>) => ({
 });
 const move = pose({ 'bones/2/position': 'Vector3(3,0,0)' });
 const path = 'Model/Skeleton3D/Sword/Sword';
+const SIMULATOR = `[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]
+[node name="Body" type="PhysicalBone3D" parent="Model/Skeleton3D/Simulator"]
+bone_name = "Hip"
+`;
 
 async function rig() {
   const glb = nodesGlb(
@@ -415,5 +453,53 @@ describe('a mixer holding the basis through an edit', () => {
     expect(x()).toBe(11);
     stop();
     expect(x()).toBe(3);
+  });
+});
+
+describe('two drivers of the clips of one GLB', () => {
+  const SKELETON = 'Root/Model/Skeleton3D';
+
+  async function playedGlb() {
+    const { tree, glb } = await rigScene(SIMULATOR);
+    glb.animations = [
+      new THREE.AnimationClip('still', 1, [
+        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+      ]),
+    ];
+    const projected = poseTree(tree);
+    const rig = posedSkeletonOf(projected.at(SKELETON)!, projected, runPass(liveNodePatches, tree));
+    const store = newPushStore<BoneTransport>();
+    const joints = prepareGlbJoints(flattenGlbObjects(glb));
+    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
+    const drive = () => {
+      const [clip] = bind(glb.animations);
+      return { stop: play(group, clip!) };
+    };
+    const pose = () => {
+      const listener = vi.fn();
+      store.subscribe(SKELETON, listener)();
+      return listener.mock.calls[0]?.[0] ?? null;
+    };
+    return { drive, pose };
+  }
+
+  it('keeps the last pose when the driver before it stops', async () => {
+    const { drive, pose } = await playedGlb();
+    const [first, second] = [drive(), drive()];
+    const last = pose();
+    first.stop();
+    expect(pose()).toBe(last);
+    second.stop();
+    expect(pose()).toBeNull();
+  });
+
+  it('shows the pose of the driver before it when the last driver stops', async () => {
+    const { drive, pose } = await playedGlb();
+    drive();
+    const before = pose();
+    const second = drive();
+    expect(pose()).not.toBe(before);
+    second.stop();
+    expect(pose()).toBe(before);
   });
 });

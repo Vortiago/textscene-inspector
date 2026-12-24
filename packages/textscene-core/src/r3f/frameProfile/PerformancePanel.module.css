@@ -1,13 +1,16 @@
 /* Each --tsi token falls back to the shell's value: a host without the shell defines none. */
 
 /* The shell leaves room for its toolbar. An embedded canvas without one uses the top left. */
-/* Keep camera drags on the canvas except over the disclosure and its scrollable tables. */
 .panel {
   position: absolute;
   top: var(--tsi-performance-top, var(--tsi-space-2, 0.5rem));
+  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
   left: var(--tsi-space-2, 0.5rem);
   box-sizing: border-box;
   max-width: calc(100% - 2 * var(--tsi-space-2, 0.5rem));
+  max-height: max-content;
+  overflow: auto;
+  overscroll-behavior: contain;
   z-index: 5;
   pointer-events: none;
   padding: var(--tsi-space-1, 0.25rem) var(--tsi-space-2, 0.5rem);
@@ -21,12 +24,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.panel[data-scrollable] {
+  pointer-events: auto;
+}
+
 /* Two columns, so the panel stays narrow beside the viewport toolbar. */
 .totals {
   display: grid;
   grid-template-columns: auto auto;
   column-gap: var(--tsi-space-3, 0.75rem);
-  white-space: nowrap;
+}
+
+.work {
+  grid-column: 1 / -1;
+  text-wrap: pretty;
 }
 
 .steps {
@@ -39,14 +50,11 @@
   border-block: 1px solid var(--tsi-border, #2a2d2e);
 }
 
-.panel:has(details[open]) {
-  /* Shrink the inventory first. The whole panel can scroll on a very short canvas. */
+.content:has(details[open]) {
+  /* Shrink the inventory before scrolling the whole panel. */
   display: flex;
   flex-direction: column;
-  bottom: var(--tsi-performance-bottom, var(--tsi-space-2, 0.5rem));
-  max-height: max-content;
-  overflow: auto;
-  overscroll-behavior: contain;
+  max-height: 100%;
 }
 
 .resources[open] {

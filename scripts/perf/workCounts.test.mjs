@@ -4,8 +4,42 @@ import {
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
+
+describe('static scene budgets', () => {
+  const still = {
+    worldTransformsPerFrame: 0,
+    boundsUpdatesPerFrame: 0,
+    boundsTestedPerFrame: 3,
+    boundsInViewPerFrame: 3,
+    steps: [
+      { step: 'World transforms', runsPerFrame: 1 },
+      { step: 'Camera cull', runsPerFrame: 1 },
+    ],
+  };
+  const check = (changes) => staticSceneMismatch([{ frames: 30, timings: { ...still, ...changes } }], 30, 3);
+
+  it('rejects a camera that drifted past a measured box for even one frame', () => {
+    expect(check({ boundsInViewPerFrame: 3 - 1 / 30 })).toMatch(/boundsInView/);
+  });
+
+  it('rejects one transform or box rewrite and a skipped cull', () => {
+    expect(check({})).toBeNull();
+    expect(check({ worldTransformsPerFrame: 1 / 30 })).toMatch(/worldTransforms/);
+    expect(check({ boundsUpdatesPerFrame: 1 / 30 })).toMatch(/boundsUpdates/);
+    expect(check({ boundsTestedPerFrame: 0 })).toMatch(/boundsTested/);
+    expect(check({ steps: [] })).toMatch(/World transforms/);
+    expect(check({ steps: [{ step: 'World transforms', runsPerFrame: 2 }] })).toMatch(/World transforms/);
+    expect(check({ steps: still.steps.slice(0, 1) })).toMatch(/Camera cull/);
+    expect(check({ steps: [still.steps[0], { step: 'Camera cull', runsPerFrame: 2 }] })).toMatch(
+      /Camera cull/
+    );
+    expect(staticSceneMismatch([{ frames: 29, timings: still }], 30, 3)).toMatch(/incomplete/);
+    expect(staticSceneMismatch([{ frames: 30 }], 30, 3)).toMatch(/worldTransforms/);
+  });
+});
 
 describe('positional shadow budgets', () => {
   const idle = {

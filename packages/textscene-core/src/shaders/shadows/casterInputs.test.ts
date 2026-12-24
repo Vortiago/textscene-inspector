@@ -9,7 +9,7 @@ import { setInstanceUniforms } from '../uniforms/instanceSlots.js';
 import { parsedShader } from '../language/parseShader.js';
 import { casterVersionOf } from './casterInputs.js';
 
-function track(mesh: THREE.Mesh) {
+function track(mesh: THREE.Mesh | THREE.Points | THREE.Line) {
   const scene = new THREE.Scene();
   mesh.castShadow = true;
   scene.add(mesh);
@@ -80,6 +80,19 @@ describe('caster changes without a transform edit', () => {
     bone.rotation.z = 0.5;
     expect(changed()).toBe(true);
     expect(changed()).toBe(false);
+  });
+
+  it('invalidates skinned lines and points when a joint moves behind a fixed instance box', () => {
+    const bone = new THREE.Bone();
+    const skeleton = new THREE.Skeleton([bone]);
+    for (const part of [new THREE.Points(), new THREE.LineSegments()]) {
+      part.add(bone);
+      const changed = track(Object.assign(part, { godotSkeleton: skeleton }));
+      expect(changed()).toBe(false);
+      bone.position.x++;
+      expect(changed()).toBe(true);
+      expect(changed()).toBe(false);
+    }
   });
 
   it('updates an animated vertex or discard without redrawing a static shadow for a colour animation', () => {

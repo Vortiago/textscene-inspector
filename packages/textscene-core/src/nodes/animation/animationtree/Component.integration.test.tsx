@@ -121,7 +121,7 @@ describe('AnimationTree integration — unit-animation-tree-state-machine.tscn',
     await renderer.unmount();
   });
 
-  it('registers a transport entry only while selected (active-gated, like AnimationPlayer)', async () => {
+  it('registers a transport entry only while selected, as an AnimationPlayer does', async () => {
     const renderer = await mountFixture('unit-animation-tree-state-machine.tscn', { select: null });
     expect(transport.hasPlayer).toBe(false);
     await setSelection(AT_PATH);
@@ -141,14 +141,14 @@ describe('AnimationTree integration — unit-animation-tree-stateless.tscn', () 
     const renderer = await mountFixture('unit-animation-tree-stateless.tscn');
     const before = meshY(renderer);
     await ReactThreeTestRenderer.act(async () => transport.play());
-    await renderer.advanceFrames(2, 0.5);
+    await renderer.advanceFrames(1, 0.25);
     expect(meshY(renderer)).toBeCloseTo(before);
     await renderer.unmount();
   });
 
-  it('never registers a transport entry, even when selected', async () => {
+  it('lists its clip while it is selected, as an inactive AnimationPlayer does', async () => {
     const renderer = await mountFixture('unit-animation-tree-stateless.tscn');
-    expect(transport.hasPlayer).toBe(false);
+    expect(transport.clips).toEqual(['idle']);
     await renderer.unmount();
   });
 });

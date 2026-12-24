@@ -56,6 +56,6 @@ describe('installDrawScopes', () => {
     installDrawScopes(renderer);
     installDrawScopes(renderer);
     render();
-    expect(leaves.map((leave) => leave.mock.calls.length)).toEqual([1, 1, 1, 1]);
+    for (const leave of leaves) expect(leave).toHaveBeenCalledOnce();
   });
 });

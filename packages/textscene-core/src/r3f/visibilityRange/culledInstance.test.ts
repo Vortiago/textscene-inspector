@@ -63,6 +63,43 @@ describe('CulledInstance.isPlaced', () => {
 });
 
 describe('CulledInstance.worldBox', () => {
+  it('orders the endpoints of each inverted axis after growing a box with a positive side', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: 1, z: -2 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), { customAabb });
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-1, 0, -2]);
+    expect(world.max.toArray()).toEqual([0, 1, 0]);
+    instance.update(PLACE, properties({ customAabb, extraCullMargin: 0.25 }));
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-0.75, -0.25, -1.75]);
+    expect(world.max.toArray()).toEqual([-0.25, 1.25, -0.25]);
+  });
+
+  it('keeps a box with no positive side out of the index after a small margin', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: -1, z: -1 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), {
+      customAabb,
+      extraCullMargin: 0.25,
+    });
+    expect(instance.hasIndexableBounds).toBe(false);
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.isEmpty()).toBe(true);
+  });
+
+  it('grows a custom AABB before checking whether the box is empty', () => {
+    const customAabb = { position: { x: 0, y: 0, z: 0 }, size: { x: -1, y: 1, z: 1 } };
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), {
+      customAabb,
+      extraCullMargin: 1,
+    });
+    const world = new THREE.Box3();
+    instance.worldBox(world);
+    expect(world.min.toArray()).toEqual([-1, -1, -1]);
+    expect(world.max.toArray()).toEqual([0, 2, 2]);
+  });
+
   it('uses the whole node bounds across surfaces and live changes to custom_aabb and extra_cull_margin', () => {
     const instance = instanceWith(placedAt(new THREE.Vector3(2, 0, 0), UNIT_BOX));
     const shadow = rangedShadowCastingEffects(1, instance);
@@ -194,46 +231,6 @@ describe('CulledInstance.worldBox', () => {
   });
 });
 
-describe('CulledInstance.boundPose', () => {
-  /** What `overrides` make of a pose that spans 4 to 6 on each axis, at a node scaled by 3, 2 and 1. */
-  function boundsOfPose(overrides: Partial<GeometryInstance3DProperties>): number[][] {
-    const placement: InstancePlacement = {
-      ...placedAt(new THREE.Vector3(), UNIT_BOX),
-      nodeMatrixWorld: (target) => (target.makeScale(3, 2, 1).setPosition(9, 0, 0), true),
-    };
-    const box = new THREE.Box3(new THREE.Vector3(4, 4, 4), new THREE.Vector3(6, 6, 6));
-    instanceWith(placement, overrides).boundPose(box);
-    return [box.min.toArray(), box.max.toArray()];
-  }
-
-  it('keeps the box of the pose', () => {
-    expect(boundsOfPose({})).toEqual([
-      [4, 4, 4],
-      [6, 6, 6],
-    ]);
-  });
-
-  it('takes custom_aabb in its place', () => {
-    expect(boundsOfPose({ customAabb: UNIT_BOX })).toEqual([
-      [7.5, -1, -0.5],
-      [10.5, 1, 0.5],
-    ]);
-  });
-
-  it('grows it by the cull margin at the scale of the node', () => {
-    expect(boundsOfPose({ extraCullMargin: 1 })).toEqual([
-      [1, 2, 3],
-      [9, 8, 7],
-    ]);
-  });
-
-  it('keeps the box of the pose before the node has a place (edge case)', () => {
-    const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3(1, 1, 1));
-    instanceWith(UNPLACED, { extraCullMargin: 1 }).boundPose(box);
-    expect(box.max.toArray()).toEqual([1, 1, 1]);
-  });
-});
-
 describe('CulledInstance.isIndexed', () => {
   it('indexes a base whose box has a surface', () => {
     expect(instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX)).isIndexed).toBe(true);
@@ -267,6 +264,21 @@ describe('CulledInstance.isIndexed', () => {
 });
 
 describe('CulledInstance.apply', () => {
+  it('skips unchanged full opacity until a surface joins or the fade changes', () => {
+    const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX));
+    const first: number[] = [];
+    const second: number[] = [];
+    instance.add({ applyFade: (fade) => first.push(fade) });
+    instance.apply(true, 1);
+    instance.apply(true, 1);
+    expect(first).toEqual([1]);
+    instance.add({ applyFade: (fade) => second.push(fade) });
+    instance.apply(true, 1);
+    instance.apply(true, 0.5);
+    expect(second).toEqual([1, 0.5]);
+    expect(first.at(-1)).toBe(0.5);
+  });
+
   it('fades each surface its drawer adds by the range fade and transparency', () => {
     const instance = instanceWith(placedAt(new THREE.Vector3(), UNIT_BOX), { transparency: 0.5 });
     const fades: number[] = [];
@@ -292,6 +304,12 @@ describe('CulledInstance.update', () => {
   it('takes the range, transparency and custom_aabb of the node', () => {
     const instance = instanceWith(UNPLACED, { transparency: 0.3, customAabb: UNIT_BOX });
     expect([instance.transparency, instance.customAabb]).toEqual([0.3, UNIT_BOX]);
+  });
+
+  it('takes the sorting_offset and sorting_use_aabb_center of the node', () => {
+    const sorting = { offset: -3, usesAabbCenter: false };
+
+    expect(instanceWith(UNPLACED, { sorting }).sorting).toEqual(sorting);
   });
 
   it('keeps its links object while the links hold', () => {

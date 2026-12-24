@@ -22,6 +22,7 @@ import {
   enableJobRecording,
   jobFlags,
   jobWidth,
+  readJobGpu,
   readJobSample,
   recordingMode,
   webBuild,
@@ -107,6 +108,8 @@ export async function replayEdits({
           if (selection === 'jobs') row.submissions = submissionDeltas(sample?.trace, next.trace);
           sample = next;
           samples.push(row);
+          // Read the GPU once to avoid an extra worker request between writes.
+          if (samples.length === changes.length + 1) sample.gpu = await frame.evaluate(readJobGpu);
         } else freshSamples.push(row);
       };
       const report = await drive({

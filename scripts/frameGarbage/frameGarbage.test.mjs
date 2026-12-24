@@ -10,7 +10,7 @@ const CONFIG = [
     files: ['**/*.ts'],
     languageOptions: { parser: tsparser },
     plugins: { frame: frameGarbagePlugin },
-    rules: { 'frame/no-garbage': 'error' },
+    rules: { 'frame/no-garbage': 'error', 'frame/no-scene-traversal': 'error' },
   },
 ];
 
@@ -858,16 +858,137 @@ describe('the renderer box transform rule', () => {
   });
 });
 
+describe('the per-frame scene traversal rule', () => {
+  it('flags the former depth and shadow passes, including a helper called by a frame hook', () => {
+    expect(reportedOn(PER_FRAME, 'function depth(scene) { scene.traverseVisible(collect); }')).toEqual([
+      'sceneTraversal',
+    ]);
+    expect(
+      reportedOn(
+        'function wear(scene) { scene.traverse(wearCaster); }',
+        'useFrame(({scene}) => wear(scene));'
+      )
+    ).toEqual(['sceneTraversal']);
+    expect(reportedOn("useFrame(state => state.scene['traverseVisible'](visit));")).toEqual([
+      'sceneTraversal',
+    ]);
+    expect(reportedOn('useFrame(() => views.forEach(view => view.scene.traverse(draw)));')).toContain(
+      'sceneTraversal'
+    );
+  });
+
+  it('follows calls on this through a private method and an arrow field of the same pass', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.#collect(); }',
+        '  #collect() { this.walk(); }',
+        '  walk = () => this.scene.traverseVisible(draw);',
+        '}'
+      )
+    ).toEqual(['sceneTraversal']);
+  });
+
+  it('follows the implementation of an overloaded traversal method', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.walk(1); }',
+        '  walk(value: string): void;',
+        '  walk(value: number): void;',
+        '  walk(value: unknown) { this.scene.traverse(draw); }',
+        '}'
+      )
+    ).toEqual(['sceneTraversal']);
+  });
+
+  it('keeps a different receiver and a tagged rebuild outside the frame walk', () => {
+    expect(
+      reportedOn(
+        'class Pass {',
+        PER_FRAME,
+        '  render() { this.collect(); this.rebuild(); }',
+        '  static collect() { this.scene.traverse(draw); }',
+        '  collect() { this.tracked.draw(); }',
+        '  draw() { this.scene.traverse(draw); }',
+        '  /** @notPerFrame only after a child joins or leaves */',
+        '  rebuild() { this.walk(); }',
+        '  walk() { this.scene.traverse(draw); }',
+        '}'
+      )
+    ).toEqual([]);
+    expect(
+      reportedOn(
+        'useFrame(({scene}) => {',
+        '  /** @notPerFrame only after a child joins or leaves */',
+        '  function rebuild() { scene.traverse(visit); }',
+        '  if (changed) rebuild();',
+        '});'
+      )
+    ).toEqual(['closure']);
+  });
+
+  it('allows a tracked list, a one-time walk and a walk on a hierarchy change', () => {
+    expect(
+      reportedOn(
+        'function mount(scene) { scene.traverse(attach); }',
+        '/** @notPerFrame only after a child joins or leaves */',
+        'function rebuild(scene) { scene.traverse(visit); }',
+        'useFrame(({scene}) => { if (changed) rebuild(scene); tracked.current().forEach(draw); });'
+      )
+    ).toEqual([]);
+  });
+});
+
 describe('the repo config', () => {
   it('applies the rule to core sources', async () => {
     const eslint = new ESLint({ cwd: findRepoRoot() });
     const config = await eslint.calculateConfigForFile('packages/textscene-core/src/r3f/sample.ts');
     expect(config.rules?.['frame/no-garbage']?.[0]).toBe(2);
     expect(config.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    expect(config.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
     const shader = await eslint.calculateConfigForFile('packages/textscene-core/src/shaders/example.ts');
     expect(shader.rules?.['frame/use-box-transform']?.[0]).toBe(2);
+    expect(shader.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
+    const node = await eslint.calculateConfigForFile('packages/textscene-core/src/nodes/example.tsx');
+    expect(node.rules?.['frame/no-scene-traversal']?.[0]).toBe(2);
     const godot = await eslint.calculateConfigForFile('packages/textscene-core/src/godot/example.ts');
     expect(godot.rules?.['frame/use-box-transform']).toBeUndefined();
+    expect(godot.rules?.['frame/no-scene-traversal']).toBeUndefined();
+  });
+});
+
+describe('direct world draws', () => {
+  const eslint = new ESLint({ cwd: findRepoRoot() });
+  async function reports(code, file) {
+    const [result] = await eslint.lintText(code, { filePath: 'packages/textscene-core/src/' + file });
+    return result.messages.filter(
+      (message) => message.fatal || message.ruleId === 'frame/no-direct-scene-render'
+    );
+  }
+
+  it('catches a probe or viewport that bypasses world culling', async () => {
+    for (const [draw, file] of [
+      ['this.renderer.render(this.scene, camera);', 'r3f/reflectionProbe/sceneProbes.ts'],
+      ['gl.render(scene, camera);', 'r3f/viewportRender/OffscreenViewportPass.tsx'],
+      ['gl.render(this.scene!, camera);', 'r3f/anotherPass.ts'],
+      ['renderer.render(scene as THREE.Scene, camera);', 'nodes/example.tsx'],
+      ['gl.render(view?.scene, camera);', 'r3f/anotherPass.ts'],
+      ['gl.render(view.world! satisfies THREE.Scene, camera);', 'r3f/anotherPass.ts'],
+      ['gl.render(<THREE.Scene>view.probeScene, camera);', 'r3f/anotherPass.ts'],
+      ["renderer['render'](view.worldScene, camera);", 'nodes/example.tsx'],
+    ]) {
+      expect(await reports(draw, file)).toMatchObject([{ messageId: 'directRender' }]);
+    }
+  });
+
+  it('allows the owner, canvas draws, full-screen geometry and the viewport wrapper', async () => {
+    for (const file of ['r3f/sceneCull/renderScene3D.ts', 'r3f/world2D/canvasFrame.ts'])
+      expect(await reports('gl.render(scene, camera);', file)).toEqual([]);
+    expect(await reports('renderer.render(mesh, quadCamera);', 'r3f/fullScreenPass.ts')).toEqual([]);
+    expect(await reports('frame.render(gl, scene, camera, transfer);', 'r3f/example.ts')).toEqual([]);
   });
 });
 
