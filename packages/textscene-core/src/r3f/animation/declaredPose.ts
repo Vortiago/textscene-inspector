@@ -53,6 +53,8 @@ interface MountedPose {
   intrinsicUpdate: Object3D['updateMatrix'];
   /** In the order of their places, which `placeOwner` keeps. */
   owners?: Map<object, HeldChannels>;
+  /** The greatest place of the owners, or of one that left since. Written only by `placeOwner`. */
+  lastPlace?: number;
   /** The relay that presents this pose, and its place in the same order. Written only by `applyRelayPose`. */
   relay?: { local: Transform3D | undefined; writtenAt: number };
   /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
@@ -126,29 +128,21 @@ export function applyRelayPose(
   applyDeclaredPose(object, pose, local);
 }
 
-type Owners = NonNullable<MountedPose['owners']>;
-
-/** Written only by {@link notePlace}, which {@link placeOwner} runs and reads at once. */
-let lastPlace = 0;
-
-function notePlace(held: HeldChannels): void {
-  if (held.writtenAt > lastPlace) lastPlace = held.writtenAt;
-}
-
-/** Whether `held` came last. */
-function placeOwner(owners: Owners, owner: object, held: HeldChannels): boolean {
+/** Whether `held` came last. Only a held pose goes below the last place, so a frame reads no other owner. */
+function placeOwner(pose: MountedPose, owner: object, held: HeldChannels): boolean {
+  const owners = pose.owners!;
+  const { writtenAt } = held;
+  const later =
+    writtenAt < (pose.lastPlace ?? 0) ? [...owners].filter(([, other]) => other.writtenAt > writtenAt) : [];
+  if (later.length === 0) pose.lastPlace = writtenAt;
   if (owners.size === 1) return true;
-  lastPlace = 0;
-  owners.forEach(notePlace);
   owners.delete(owner);
-  const isLast = held.writtenAt === lastPlace;
-  const later = isLast ? [] : [...owners].filter(([, other]) => other.writtenAt > held.writtenAt);
   owners.set(owner, held);
-  for (const [other, pose] of later) {
+  for (const [other, channels] of later) {
     owners.delete(other);
-    owners.set(other, pose);
+    owners.set(other, channels);
   }
-  return isLast;
+  return later.length === 0;
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -259,7 +253,7 @@ export function declaredWrites(actions: Actions) {
         pose.mixed?.channels.copy(pose.mixed.values, held.values);
         held.writtenAt = writtenAt;
         held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
-        isShown = placeOwner(pose.owners!, owner, held) && !isRelayed(pose.relay, held);
+        isShown = placeOwner(pose, owner, held) && !isRelayed(pose.relay, held);
       }
       if ((changed && previous) || !isShown) applyDeclaredPose(object, pose);
       else if (place && held && !held.channels.positionOnly)

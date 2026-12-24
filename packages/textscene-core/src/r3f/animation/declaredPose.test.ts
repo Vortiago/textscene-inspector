@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d';
 import {
@@ -7,7 +7,9 @@ import {
   declaredPoses,
   declaredWrites,
   publishDeclaredPose,
+  releaseStoppedChannels,
 } from './declaredPose';
+import { PosePlace } from './posePlace';
 import { newPlace } from './posePlace.testkit';
 import { bindClip } from './trackTargets';
 import { nextWrite } from '../writeOrder';
@@ -134,5 +136,55 @@ describe('applyRelayPose', () => {
     const { relay } = heldObject([TURN]);
     expect(relay(true)).toBe(2);
     expect(relay(false)).toBe(1);
+  });
+});
+
+describe('declaredWrites of several mixers on one object', () => {
+  /** An object at x 0, and one driver for each of `xs`, which holds it there. Each has drawn once. */
+  function sharedObject(...xs: number[]) {
+    const object = new THREE.Object3D();
+    publishDeclaredPose(object, (target) => void target.position.setX(0));
+    const drivers = xs.map((x) => {
+      const mixer = new THREE.AnimationMixer(object);
+      const track = new THREE.VectorKeyframeTrack('Node.position', [0], [x, 0, 0]);
+      const clip = bindClip(new THREE.AnimationClip('hold', 1, [track]), new Map([['Node', object]]));
+      const actions = new Map([['hold', mixer.clipAction(clip).play()]]);
+      const write = declaredWrites(actions)!;
+      const place = new PosePlace();
+      const redraw = () => write(() => object.position.setX(x), place);
+      const draw = () => (place.renew(), redraw());
+      const stop = () => (mixer.stopAllAction(), releaseStoppedChannels(actions));
+      draw();
+      return { draw, redraw, stop };
+    });
+    return { object, drivers };
+  }
+
+  it('reads no other driver in a frame where each one draws', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    const { owners } = declaredPoses.get(object)!;
+    const reads = [vi.spyOn(owners!, 'forEach'), vi.spyOn(owners!, Symbol.iterator)];
+    for (const { draw } of drivers) draw();
+    expect(object.position.x).toBe(3);
+    for (const read of reads) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('shows the last one where the earlier ones draw their held poses again', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    for (const { redraw } of drivers.slice(0, 2)) {
+      redraw();
+      expect(object.position.x).toBe(3);
+    }
+    drivers[2]!.stop();
+    expect(object.position.x).toBe(2);
+  });
+
+  it('shows a held pose that is drawn again once the drivers after it have stopped', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    drivers[2]!.stop();
+    drivers[1]!.redraw();
+    expect(object.position.x).toBe(2);
+    drivers[0]!.redraw();
+    expect(object.position.x).toBe(2);
   });
 });
