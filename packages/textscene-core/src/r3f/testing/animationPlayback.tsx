@@ -20,6 +20,7 @@ import {
   AnimationTransportProvider,
   useAnimationTransport,
   type AnimationTransport,
+  type LoopOverride,
 } from '../contexts/AnimationTransportContext';
 import {
   createFakeResourceLoader,
@@ -169,6 +170,10 @@ export async function pauseAt(time: number): Promise<void> {
 
 export async function stop(): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.stop());
+}
+
+export async function overrideLoop(loopOverride: LoopOverride): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => transport.setLoopOverride(loopOverride));
 }
 
 /**

@@ -3,7 +3,16 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AnimationLoopMode } from '../../godot/scene/animation';
 import { seedGlbInstance } from '../../resources/testing/seedGlbInstance';
-import { mountWithPlayer, objectAt, play, sceneRoot, selectClip } from '../testing/animationPlayback';
+import {
+  mountWithPlayer,
+  objectAt,
+  overrideLoop,
+  play,
+  sceneRoot,
+  seek,
+  select,
+  selectClip,
+} from '../testing/animationPlayback';
 import { settleLoads } from '../testing/settleLoads';
 import { setClipLoopMode } from './clipLoopMode';
 
@@ -135,5 +144,48 @@ describe('new content while a clip plays', () => {
     expect(await frames(3)).toEqual(near([1, 2, 3]));
     await reloadGlb();
     expect(await frames(1)).toEqual(near([4]));
+  });
+});
+
+describe('a play, against Godot 4.6.3', () => {
+  it.each(['AnimationTree'] as const)('turns a ping-pong clip once in a long step: %s', async (driver) => {
+    const { frames } = await mountDriver(driver, { loopMode: AnimationLoopMode.PINGPONG });
+    await play();
+    expect(await frames(1)).toEqual(near([1]));
+    expect(await frames(1, 2.3)).toEqual(near([4]));
+    expect(await frames(1)).toEqual(near([3]));
+  });
+
+  it('lands on a seek while it plays: AnimationTree', async () => {
+    const { frames } = await mountDriver('AnimationTree');
+    await play();
+    await frames(2);
+    await seek(0.7);
+    expect(await frames(2)).toEqual(near([7, 8]));
+  });
+});
+
+describe('a play of the Animation tab', () => {
+  it.each(['AnimationTree'] as const)(
+    'starts at 0 after a deselect and a select in one frame: %s',
+    async (driver) => {
+      const { frames } = await mountDriver(driver);
+      await play();
+      await frames(3);
+      await select(null);
+      await select(DRIVERS[driver]);
+      await play();
+      expect(await frames(1)).toEqual(near([1]));
+    }
+  );
+
+  it.each(['AnimationTree'] as const)('goes on back after Loop and Auto: %s', async (driver) => {
+    const { frames } = await mountDriver(driver, { loopMode: AnimationLoopMode.PINGPONG, speed: -1 });
+    await play();
+    expect(await frames(3)).toEqual(near([1, 2, 3]));
+    await overrideLoop('loop');
+    expect(await frames(1)).toEqual(near([2]));
+    await overrideLoop('auto');
+    expect(await frames(1)).toEqual(near([1]));
   });
 });
