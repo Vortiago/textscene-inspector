@@ -6,6 +6,7 @@ import { useResourceResolution } from '../../../resources/useSubOrExtResource';
 import { particleInstances, trailInstances } from './particleInstances';
 import { surfaceParts } from './surfaceParts';
 import type { LiveRows } from './liveRows';
+import { MAX_MESH_SURFACES } from '../../../godot/rendering/rendering.js';
 import type { MultiMeshFormat } from '../../../godot/scene/multiMesh.js';
 
 interface ParticleMeshProps {
@@ -17,22 +18,42 @@ interface ParticleMeshProps {
   sections?: number;
   /** The rows of a buffer with no trail: a GPU emitter's particle rows, or a CPU emitter's MultiMesh. */
   rows: MultiMeshFormat;
+  /** The draw passes of the emitter before this mesh, none for an emitter of one mesh. */
+  pass?: number;
 }
 
 /** The mesh at every particle, none until it loads. A memo: the same live buffer renders no draw. */
-export const ParticleMesh = memo(function ParticleMesh({ mesh, buffer, sections, rows }: ParticleMeshProps) {
+export const ParticleMesh = memo(function ParticleMesh({
+  mesh,
+  buffer,
+  sections,
+  rows,
+  pass = 0,
+}: ParticleMeshProps) {
   const content = useMeshContent(useResourceResolution(mesh, useSceneResources()));
-  if (content.kind !== 'surfaced') return null;
-  if (sections !== undefined)
-    return <TrailParts parts={content.mesh.parts} buffer={buffer} sections={sections} />;
+  const surfaced = content.kind === 'surfaced' ? content.mesh : null;
+  const parts = useMemo(() => surfaced?.parts.map((part) => partOfPass(part, pass)), [surfaced, pass]);
+  if (!parts) return null;
+  if (sections !== undefined) return <TrailParts parts={parts} buffer={buffer} sections={sections} />;
   return (
     <>
-      {content.mesh.parts.map((part, index) => (
+      {parts.map((part, index) => (
         <PlainInstances key={index} part={part} buffer={buffer} rows={rows} />
       ))}
     </>
   );
 });
+
+// render_forward_clustered.cpp:4302-4322
+/** `part` with its surfaces after every surface of an earlier draw pass. */
+function partOfPass(part: MeshPart, pass: number): MeshPart {
+  const groupCount = Math.max(part.materials.length, 1);
+  const surfaceIndices = Array.from(
+    { length: groupCount },
+    (_, group) => pass * MAX_MESH_SURFACES + (part.surfaceIndices?.[group] ?? group)
+  );
+  return { ...part, surfaceIndices };
+}
 
 /** Each surface on its own, as each picks its instance count from its own material. */
 function TrailParts({

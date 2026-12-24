@@ -103,6 +103,14 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(lines, lines.geometry, VIEW)).toBeCloseTo(10);
   });
 
+  it('measures a skinned surface that three culls at the pose of its bones now', () => {
+    const [listed, culled] = skinnedPrimitivesAt(8, 8) as [THREE.SkinnedMesh, THREE.SkinnedMesh];
+    culled.skeleton.bones[0]!.matrixWorld.setPosition(0, 0, -12);
+    measurePosedInstances({ opaque: [], transparent: [{ object: listed }], transmissive: [] });
+
+    expect(drawSortDepth(listed, listed.geometry, VIEW)).toBeCloseTo(10);
+  });
+
   it('measures a skinned body from the draw below it that the list holds alone', () => {
     const body = skinnedAt(-8, instanceBoxAt(-3));
     const lines = boxAt(-12);

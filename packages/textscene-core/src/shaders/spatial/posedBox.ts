@@ -38,7 +38,7 @@ const boneMatrix = new THREE.Matrix4();
  * @perFrame mesh_storage.cpp:719-805, rendering_server.cpp:925-975
  */
 export function writePosedBox(mesh: THREE.SkinnedMesh, target: THREE.Box3): boolean {
-  const { boneMatrices, bones } = mesh.skeleton;
+  const { bones, boneInverses } = mesh.skeleton;
   const boxes = boneBoxesOf(mesh.geometry);
   target.makeEmpty();
   for (let index = 0; index < boxes.length; index++) {
@@ -46,9 +46,9 @@ export function writePosedBox(mesh: THREE.SkinnedMesh, target: THREE.Box3): bool
     if (bone >= bones.length) continue;
     const { min, max } = boneBox.copy(box);
     max.set(surfaceBoxEnd(min.x, max.x), surfaceBoxEnd(min.y, max.y), surfaceBoxEnd(min.z, max.z));
-    boneToMesh
-      .multiplyMatrices(mesh.bindMatrixInverse, boneMatrix.fromArray(boneMatrices!, bone * 16))
-      .multiply(mesh.bindMatrix);
+    // From the bones: three updates no skeleton of a surface it culls (r187 `WebGLObjects.js:46-56`).
+    boneMatrix.multiplyMatrices(bones[bone]!.matrixWorld, boneInverses[bone]!);
+    boneToMesh.multiplyMatrices(mesh.bindMatrixInverse, boneMatrix).multiply(mesh.bindMatrix);
     target.union(transformBox(boneBox, boneToMesh));
   }
   return !transformStoredBox(target, mesh.matrixWorld).isEmpty();

@@ -103,6 +103,15 @@ describe('writePosedBox', () => {
     expect(posed(mesh)[1]![0]).toBeCloseTo(6, 4);
   });
 
+  it('follows a bone of a surface three culls, whose bone matrices three leaves at an older pose', () => {
+    const mesh = skinned([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+    mesh.skeleton.bones[1]!.matrixWorld.makeTranslation(4, 0, 0);
+    expect(posed(mesh)[1]![0]).toBeCloseTo(6, 4);
+  });
+
   it('leaves out a bone that no vertex takes a weight from', () => {
     expect(
       posed(

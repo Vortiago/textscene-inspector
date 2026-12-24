@@ -1239,7 +1239,7 @@ The depth the **alpha pass** sorts a **geometry instance** by: the distance from
 _Avoid_: "z", which is three's depth of one object's position.
 
 **Draw place** (`shaders/pipeline/drawPlace.ts`):
-Where a draw stands among the draws of its **geometry instance**: Godot's index of its surface, and its pass. Pass 0 is the surface's own material, then each `next_pass` link, the overlay and the overlay's links. At one priority and **sort depth** the later surface draws first, then the later pass. A draw that no instance placed, such as a 2D canvas draw, is at surface 0 and pass 0.
+Where a draw stands among the draws of its **geometry instance**: Godot's index of its surface, counted on over the draw passes of an emitter, and its pass. Pass 0 is the surface's own material, then each `next_pass` link, the overlay and the overlay's links. At one priority and **sort depth** the later surface draws first, then the later pass. A draw that no instance placed, such as a 2D canvas draw, is at surface 0 and pass 0.
 _Avoid_: "render order", which is three's.
 
 **Instance material** (`useInstanceDraw` in `r3f/visibilityRange/geometryInstance.tsx`):
