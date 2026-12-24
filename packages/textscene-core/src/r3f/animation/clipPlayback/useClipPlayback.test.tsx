@@ -6,6 +6,7 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { AnimatedValueProvider, useOnMixerPose } from '../../contexts/AnimatedValueContext';
 import type { PlayState } from '../../contexts/AnimationTransportContext';
+import { flushedAt } from '../../writeOrder';
 import type { ClipRig } from './clipBinding';
 import type { ClipPlayback, PlaybackTransport } from './clipPlayback';
 import type { PlaybackClass } from './clipPlayhead';
@@ -134,4 +135,45 @@ describe('useClipPlayback', () => {
       expect(body.position.x).toBeCloseTo(1);
     }
   );
+});
+
+describe('a player that moves its clip for the first time', () => {
+  async function mountPlayers(...first: [name: string, playState: PlayState][]) {
+    const playing = new Map<string, Pick<ClipPlayback, 'place'>>();
+    const { rig } = slidingRig();
+    function Player({ name, playState }: { name: string; playState: PlayState }) {
+      playing.set(
+        name,
+        useClipPlayback('AnimationPlayer', rig, { transport: transportThat(playState), program: PROGRAM })
+      );
+      return null;
+    }
+    const treeOf = (players: typeof first) => (
+      <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
+        <AnimatedValueProvider>
+          {players.map(([name, playState]) => (
+            <Player key={name} name={name} playState={playState} />
+          ))}
+        </AnimatedValueProvider>
+      </ResourceLoaderProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(treeOf(first));
+    return {
+      placeOf: (name: string) => playing.get(name)!.place.writtenAt,
+      update: (...players: typeof first) => renderer.update(treeOf(players)),
+      frame: () => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1)),
+    };
+  }
+
+  it.each([
+    ['stood still until now', 'late'],
+    ['mounts as an earlier one unmounts', 'gone'],
+  ])('goes over the relays of the frame before, where it %s', async (_what, before) => {
+    const { placeOf, update, frame } = await mountPlayers([before, 'stopped'], ['other', 'playing']);
+    for (let count = 0; count < 3; count++) await frame();
+    const lastRelay = flushedAt(placeOf('other'));
+    await update(['late', 'playing'], ['other', 'playing']);
+    await frame();
+    expect(placeOf('late')).toBeGreaterThan(lastRelay);
+  });
 });

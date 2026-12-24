@@ -2,25 +2,32 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ragdollBytes } from '../../testing/ragdollDemo';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
+import { animatedGlb } from './testing/animatedGlb';
 import { nodesGlb } from './testing/nodesGlb';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { RIG_GLB } from './testing/rigGlb';
 import {
-  bakeBoneTables,
+  bakeImportedScene,
   bakedBoneScale,
   localParts,
   replaceGlbObject,
-  shareBoneTables,
+  shareImportedScene,
   importedBoneTables,
-  importedRigScene,
   godotBoneRest,
   godotFrames,
   godotNodeName,
   godotScene,
+  importedPlayerPath,
   godotNodePaths,
   godotJoint,
   isGodotSceneRoot,
+  isImportedRootVisible,
+  setImportedGiMode,
+  setImportedLayers,
+  skinnedMeshSkeleton,
 } from './godotNodes';
+import { formatReal } from '../../../godot/math/real';
+import { GiMode } from '../../../godot/scene/geometryInstance';
 import { NO_SIDECAR } from './testing/noSidecar';
 
 function byName(root: THREE.Object3D, name: string): THREE.Object3D {
@@ -131,7 +138,7 @@ describe('godotBoneRest', () => {
     ],
     { skins: [{ joints: [0] }] }
   );
-  const GODOT_44 = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } };
+  const GODOT_44 = { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } };
 
   it('keeps the glTF transform of a node Godot makes a bone, which the bone holds as its rest pose', async () => {
     const sword = byName(await createGLBMesh(SWORD_GLB, GODOT_44), 'Sword');
@@ -161,23 +168,23 @@ describe('importedBoneTables', () => {
   });
 });
 
-describe('shareBoneTables', () => {
+describe('shareImportedScene', () => {
   it('shares a single imported table across consumer roots', async () => {
     const source = await createGLBMesh(RIG_GLB, NO_SIDECAR);
     const copy = source.clone();
-    shareBoneTables(source, copy);
+    shareImportedScene(source, copy);
     expect(importedBoneTables(copy)).toBe(importedBoneTables(source));
     expect(importedBoneTables(copy)?.get('Armature/Skeleton3D')?.[0]?.name).toBe('Hip');
   });
   it('ignores a source with no import data', () => {
     const clone = new THREE.Group();
-    shareBoneTables(new THREE.Group(), clone);
+    shareImportedScene(new THREE.Group(), clone);
     expect(importedBoneTables(clone)).toBeUndefined();
   });
   it('keeps a plain GLB without a table', async () => {
     const source = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
     const copy = source.clone();
-    shareBoneTables(source, copy);
+    shareImportedScene(source, copy);
     expect(importedBoneTables(copy)).toBeUndefined();
   });
 });
@@ -217,7 +224,34 @@ describe('separateSkeletonParent', () => {
   });
 });
 
-describe('bakeBoneTables and bakedBoneScale', () => {
+describe('skinnedMeshSkeleton', () => {
+  const skeletonOf = async (glb: ArrayBuffer, name = 'Body') =>
+    skinnedMeshSkeleton(byName(await createGLBMesh(glb, NO_SIDECAR), name));
+
+  it('is the Skeleton3D that Godot moves a skinned mesh below', async () => {
+    expect(await skeletonOf(skinnedRigGlb([0, 0, 0]))).toBe('Armature/Skeleton3D');
+  });
+
+  it('is the same for a mesh with a skin whose surfaces have no weights', async () => {
+    const glb = skinnedRigGlb([0, 0, 0], { primitives: 0, unskinnedModes: [4] });
+    expect(await skeletonOf(glb)).toBe('Armature/Skeleton3D');
+  });
+
+  it('is undefined for a mesh that hangs on a bone', async () => {
+    const glb = nodesGlb(
+      [
+        { name: 'Hip', children: [1] },
+        { name: 'Sword', mesh: 0 },
+      ],
+      {
+        skins: [{ joints: [0] }],
+      }
+    );
+    expect(await skeletonOf(glb, 'Sword')).toBeUndefined();
+  });
+});
+
+describe('bakeImportedScene and bakedBoneScale', () => {
   const load = () =>
     createGLBMesh(
       nodesGlb([{ name: 'Hip', translation: [2, 3, 4], scale: [1, 2, 3] }], { skins: [{ joints: [0] }] }),
@@ -228,7 +262,7 @@ describe('bakeBoneTables and bakedBoneScale', () => {
     const root = await load();
     const copy = cloneWithMaterials(root);
     const before = hip(copy);
-    bakeBoneTables(root, 2);
+    bakeImportedScene(root, 2);
     expect(bakedBoneScale(root)).toBe(2);
     expect(hip(root).position).toEqual({ x: 4, y: 6, z: 8 });
     expect(hip(root).rest).toEqual({ ...before.rest, origin: hip(root).position });
@@ -237,14 +271,31 @@ describe('bakeBoneTables and bakedBoneScale', () => {
   });
   it('keeps a missing table absent', () => {
     const root = new THREE.Group();
-    bakeBoneTables(root, 2);
+    bakeImportedScene(root, 2);
     expect(importedBoneTables(root)).toBeUndefined();
     expect(bakedBoneScale(root)).toBe(1);
+  });
+  // Godot 4.6.3 prints 0.11000001 for each, where the product in double prints 0.11 (measured).
+  it('multiplies in float, as Godot does', async () => {
+    const root = await createGLBMesh(
+      nodesGlb(
+        [
+          { name: 'Box', translation: [1.1, 0, 0] },
+          { name: 'Hip', translation: [1.1, 0, 0] },
+        ],
+        { skins: [{ joints: [1] }] }
+      ),
+      NO_SIDECAR
+    );
+    bakeImportedScene(root, 0.1);
+    const box = godotScene(root).find(({ path }) => path === 'Box')!;
+    const origins = [box.transform!.origin, hip(root).position, hip(root).rest.origin];
+    expect(origins.map(({ x }) => formatReal(x))).toEqual(['0.11000001', '0.11000001', '0.11000001']);
   });
   it('preserves the table at unit scale', async () => {
     const root = await load();
     const before = hip(root);
-    bakeBoneTables(root, 1);
+    bakeImportedScene(root, 1);
     expect(hip(root)).toEqual(before);
     expect(bakedBoneScale(root)).toBe(1);
   });
@@ -275,29 +326,138 @@ describe('localParts', () => {
   });
 });
 
-describe('importedRigScene', () => {
-  it('keeps importer paths with no corresponding Three node', async () => {
+describe('godotScene', () => {
+  it('keeps a node with no corresponding Three node', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    expect(importedRigScene(root)?.map((node) => node.path)).toContain('Armature/Skeleton3D/Hip');
+    expect(godotScene(root).map((node) => node.path)).toContain('Armature/Skeleton3D/Hip');
   });
-  it('shares the imported hierarchy across a bake and clone', async () => {
+  it('shares the baked nodes with a clone', async () => {
     const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-    const before = importedRigScene(root);
-    bakeBoneTables(root, 2);
-    expect(importedRigScene(cloneWithMaterials(root))).toBe(before);
+    bakeImportedScene(root, 2);
+    expect(godotScene(cloneWithMaterials(root))).toBe(godotScene(root));
   });
-  it('retains the bake without projecting an unrigged GLB', async () => {
-    const root = await createGLBMesh(nodesGlb([{ name: 'Box', mesh: 0 }]), NO_SIDECAR);
-    bakeBoneTables(root, 2);
-    const copy = cloneWithMaterials(root);
-    expect(bakedBoneScale(copy)).toBe(2);
-    expect(importedBoneTables(copy)).toBeUndefined();
-    expect(importedRigScene(copy)).toBeUndefined();
+  it('scales each origin and no basis with the bake', async () => {
+    const root = await createGLBMesh(
+      nodesGlb([{ name: 'Box', translation: [1, 2, 3], scale: [4, 4, 4] }]),
+      NO_SIDECAR
+    );
+    bakeImportedScene(root, 2);
+    expect(godotScene(root)[0]!.transform).toMatchObject({
+      basis_x: { x: 4 },
+      origin: { x: 2, y: 4, z: 6 },
+    });
+    expect(bakedBoneScale(cloneWithMaterials(root))).toBe(2);
+    expect(importedBoneTables(root)).toBeUndefined();
+  });
+  it('is empty for an object that is no imported GLB', () => {
+    expect(godotScene(new THREE.Group())).toEqual([]);
   });
 });
 
-it('retains the importer order on a plain clone', async () => {
-  const root = await createGLBMesh(RIG_GLB, NO_SIDECAR);
-  expect(godotScene(root.clone())).toEqual(importedRigScene(root));
-  expect(godotScene(new THREE.Group())).toEqual([]);
+describe('importedPlayerPath', () => {
+  const pathIn = async (glb: ArrayBuffer) => importedPlayerPath(await createGLBMesh(glb, NO_SIDECAR));
+
+  it('is the path of the AnimationPlayer the importer adds', async () => {
+    expect(await pathIn(animatedGlb(nodesGlb([{ name: 'A' }])))).toBe('AnimationPlayer');
+  });
+
+  it('takes the name Godot gives a second AnimationPlayer', async () => {
+    expect(await pathIn(animatedGlb(nodesGlb([{ name: 'AnimationPlayer' }])))).toBe('AnimationPlayer2');
+  });
+
+  it('is null for a GLB with no animation', async () => {
+    expect(await pathIn(nodesGlb([{ name: 'A' }]))).toBeNull();
+  });
+});
+
+describe('setImportedGiMode', () => {
+  const giModesOf = (root: THREE.Object3D) =>
+    godotScene(root).map(({ path, properties }) => [path, properties.gi_mode]);
+  const load = () => createGLBMesh(nodesGlb([{ name: 'Body', mesh: 0 }, { name: 'Empty' }]), NO_SIDECAR);
+
+  it('sets the mode on a mesh instance and on no other node', async () => {
+    const root = await load();
+    setImportedGiMode(root, GiMode.DYNAMIC);
+    expect(giModesOf(root)).toEqual([
+      ['Body', '2'],
+      ['Empty', undefined],
+    ]);
+  });
+
+  it('leaves the class default unwritten', async () => {
+    const root = await load();
+    setImportedGiMode(root, GiMode.STATIC);
+    expect(giModesOf(root)).toEqual([
+      ['Body', undefined],
+      ['Empty', undefined],
+    ]);
+  });
+
+  it('leaves an object that is no import alone', () => {
+    const root = new THREE.Group();
+    setImportedGiMode(root, GiMode.DISABLED);
+    expect(godotScene(root)).toEqual([]);
+  });
+});
+
+describe('setImportedLayers', () => {
+  const layersOf = (root: THREE.Object3D) =>
+    Object.fromEntries(godotScene(root).map(({ path, properties }) => [path, properties.layers]));
+  const load = () =>
+    createGLBMesh(
+      nodesGlb([{ name: 'Body', mesh: 0, children: [1] }, { name: 'Head', mesh: 0 }, { name: 'Empty' }]),
+      NO_SIDECAR
+    );
+
+  it('sets the mask on the mesh instance at its path alone', async () => {
+    const root = await load();
+    setImportedLayers(root, new Map([['Body', 2]]));
+    expect(layersOf(root)).toEqual({ Body: '2', 'Body/Head': undefined, Empty: undefined });
+  });
+
+  it('stores the mask as the 32 bits Godot keeps', async () => {
+    const root = await load();
+    setImportedLayers(root, new Map([['Body/Head', -1]]));
+    expect(layersOf(root)['Body/Head']).toBe('4294967295');
+  });
+
+  it('leaves the class default, and a node that is no mesh, unwritten', async () => {
+    const root = await load();
+    setImportedLayers(
+      root,
+      new Map([
+        ['Body', 1],
+        ['Empty', 4],
+      ])
+    );
+    expect(layersOf(root)).toEqual({ Body: undefined, 'Body/Head': undefined, Empty: undefined });
+  });
+
+  it('leaves an object that is no import alone', () => {
+    const root = new THREE.Group();
+    setImportedLayers(root, new Map([['Body', 2]]));
+    expect(godotScene(root)).toEqual([]);
+  });
+});
+
+describe('isImportedRootVisible', () => {
+  const load = (extensionsUsed: string[]) =>
+    createGLBMesh(
+      nodesGlb([{ name: 'Top', extensions: { KHR_node_visibility: { visible: false } } }], {
+        extensionsUsed,
+      }),
+      NO_SIDECAR
+    );
+
+  it('is false for a single root node that the glTF hides', async () => {
+    expect(isImportedRootVisible(await load(['GODOT_single_root', 'KHR_node_visibility']))).toBe(false);
+  });
+
+  it('is true where the hidden node stands below the root', async () => {
+    expect(isImportedRootVisible(await load(['KHR_node_visibility']))).toBe(true);
+  });
+
+  it('is true for an object that is no import', () => {
+    expect(isImportedRootVisible(new THREE.Group())).toBe(true);
+  });
 });

@@ -14,6 +14,8 @@ import * as visibilityScene from '../../visibilityRange/visibilityScene';
 import { contextOver } from '../../liveSceneTree.testkit';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { resolveLiveEntry } from '../../liveSceneTree';
@@ -22,6 +24,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { SceneStack } from '../../testing/SceneStack';
 import { settleLoads } from '../../testing/settleLoads';
+import * as logger from '@textscene/utils/logger';
 
 import '../../nodes/index';
 
@@ -103,6 +106,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The names of the probes and of the drawn meshes of `source`, in tree order. */
+async function namesInTreeOrder(source: string, glb: THREE.Object3D): Promise<string[]> {
+  const register = vi.spyOn(visibilityScene, 'registerVisibilityInstance');
+  await treeOrderOfAAgainstB(source, glb);
+  const orders = new Map(probedOrders);
+  for (const [, { links }] of register.mock.calls) {
+    if (links.path) orders.set(links.path.split('/').at(-1)!, links.order);
+  }
+  const ordered = [...orders].sort(([, a], [, b]) => compareTreeOrder(a, b));
+  for (let i = 1; i < ordered.length; i++)
+    expect(compareTreeOrder(ordered[i - 1]![1], ordered[i]![1])).toBeLessThan(0);
+  return ordered.map(([name]) => name);
+}
+
+it('counts no primitive of a mesh as a place an index names', async () => {
+  const nodes = [
+    { name: 'Pair', mesh: 1, children: [1] },
+    { name: 'Own', mesh: 0 },
+    { name: 'Next', mesh: 0 },
+  ];
+  const glb = await createGLBMesh(nodesGlb(nodes), NO_SIDECAR);
+  const source =
+    header +
+    `[node name="A" type="OrderProbe" parent="Rig/Pair"]
+
+[node name="B" type="OrderProbe" parent="Rig/Pair" index="2"]
+`;
+  expect(await namesInTreeOrder(source, glb)).toEqual(['Pair', 'Own', 'A', 'B', 'Next']);
+});
+
 it.each([
   [0, 'B D Sword Tip C Body Skin A Tail'],
   [1, 'Sword Tip D C B Body Skin A Tail'],
@@ -136,15 +169,31 @@ it.each([
     }
     walk(arm);
     expect(names).toEqual(expected.split(' '));
-    const register = vi.spyOn(visibilityScene, 'registerVisibilityInstance');
-    await treeOrderOfAAgainstB(source, glb);
-    const orders = new Map(probedOrders);
-    for (const [, { links }] of register.mock.calls) {
-      if (links.path) orders.set(links.path.split('/').at(-1)!, links.order);
-    }
-    const ordered = [...orders].sort(([, a], [, b]) => compareTreeOrder(a, b));
-    for (let i = 1; i < ordered.length; i++)
-      expect(compareTreeOrder(ordered[i - 1]![1], ordered[i]![1])).toBeLessThan(0);
-    expect(ordered.map(([name]) => name)).toEqual((physical ?? expected).split(' '));
+    expect(await namesInTreeOrder(source, glb)).toEqual((physical ?? expected).split(' '));
   }
 );
+
+describe('a typed node of a GLB whose root is its only object', () => {
+  const singleRoot = () =>
+    createGLBMesh(
+      animatedGlb(nodesGlb([{ name: 'Body', mesh: 0 }], { extensionsUsed: ['GODOT_single_root'] })),
+      NO_SIDECAR
+    );
+  const probe = (name: string, parent: string, index = '') =>
+    `[node name="${name}" type="OrderProbe" parent="${parent}"${index}]\n`;
+
+  it('takes its index below the imported AnimationPlayer', async () => {
+    const player = 'Rig/AnimationPlayer';
+    const source = header + probe('A', player) + probe('B', player, ' index="0"');
+    expect(await treeOrderOfAAgainstB(source, await singleRoot())).toBeGreaterThan(0);
+  });
+
+  it('leaves the GLB drawn where its parent path names nothing', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const source = header + probe('A', 'Rig') + probe('B', 'Rig') + probe('Stray', 'Rig/Missing');
+    expect(await namesInTreeOrder(source, await singleRoot())).toEqual(['Rig', 'A', 'B']);
+    expect(
+      warn.mock.calls.filter(([message]) => String(message).includes('"Missing" matches nothing'))
+    ).toHaveLength(1);
+  });
+});

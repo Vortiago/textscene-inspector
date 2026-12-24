@@ -1,30 +1,39 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { declaredPoses } from '../../animation/declaredPose';
+import { declaredPoses, declaredTracks } from '../../animation/declaredPose';
+import { degToRad, radToDeg } from '../../../godot/math/math';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
 import type { Transform3D } from '../../../godot/math/transform3d';
-import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { BonePoses, ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { liveNodePatches } from '../../liveNodePatches';
 import { newPushStore } from '../../contexts/pushStore.testkit';
 import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
-import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses, move as moveAttachment } from './glbBonePoses';
+import { ClipBinding, standOn } from '../../animation/clipPlayback/clipBinding';
+import {
+  clipTargets,
+  prepareGlbJoints,
+  bindGlbJoints,
+  writeGlbBonePoses,
+  move as moveAttachment,
+} from './glbBonePoses';
 import { WorldTransforms } from '../../sceneCull/worldTransforms';
-import { worldVertex } from './glbGraph.testkit';
+import { overrideGlb, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
-import { poseTree } from './glbPoseTree';
-import { rigScene } from './glbPoseTree.testkit';
-import { runPass } from '../../liveSceneTree.testkit';
-import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import { rigScene } from './rigScene.testkit';
+import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
+import { PosePlace } from '../../animation/posePlace';
+import { playbackFrames } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
+import { newPlace } from '../../animation/posePlace.testkit';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
 
@@ -92,7 +101,7 @@ function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
   const snapshot = snapshotPose(subtreeObjects(root));
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-  mixerOutputs(actions).declared!(() => mixer.update(time));
+  mixerOutputs(actions).declared!(() => mixer.update(time), newPlace());
   return () => {
     mixer.stopAllAction();
     releaseStoppedMixerOutputs(actions);
@@ -112,7 +121,7 @@ describe('an animated GLB joint with its own mesh', () => {
     ];
     const root = cloneWithMaterials(source);
     const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     const clip = firstBoundClip(root);
     const stop = play(root, clip);
     root.updateMatrixWorld(true);
@@ -128,16 +137,39 @@ describe('an animated GLB joint with its own mesh', () => {
     const track = new THREE.VectorKeyframeTrack('Armature.scale', [0], [0, 1, 1]);
     source.animations = [new THREE.AnimationClip('collapse', 1, [track])];
     const root = cloneWithMaterials(source);
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     const stop = play(root, firstBoundClip(root));
     root.updateMatrixWorld(true);
     const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
     expect(worldVertex(mesh, 1).toArray()).toEqual([2, 0, 0]);
     stop();
   });
+  it('goes back to the file pose of a joint once a clip ends', async () => {
+    const { root, x } = await rig();
+    const clip = firstBoundClip(root);
+    const joint = root.getObjectByProperty('uuid', clip.tracks[0]!.name.split('.')[0]!)!;
+    const authored = x();
+    const ending = new ClipBinding(
+      { object: root, bind: () => ({ clips: [clip], targets: [joint], isStale: () => false }) },
+      () => {}
+    );
+    ending.use([{ clip: clip.name, weight: 1, timeScale: 1 }]);
+    ending.write(
+      () => {
+        standOn(ending.get(clip.name)!, { ...STANDING, time: 0.5 });
+        ending.sample();
+      },
+      newPlace(),
+      0.1
+    );
+    expect(x()).not.toBeCloseTo(authored);
+    ending.use([]);
+    expect(joint.matrix.elements[12]).toBe(joint.position.x);
+    expect(x()).toBeCloseTo(authored);
+  });
   it('reads the relay local on a scratch object for a joint and its content', async () => {
     const { root, sword } = await rig();
-    applyGlbNodeOverrides(root, [move]);
+    overrideGlb(root, [move]);
     const local = { ...identityTransform3D(), origin: { x: 8, y: 9, z: 10 } };
     local.basis_x.y = 0.75;
     for (const node of [sword, sword.parent!]) {
@@ -152,17 +184,17 @@ describe('an animated GLB joint with its own mesh', () => {
     const root = cloneWithMaterials(source);
     const mesh = root.getObjectByName('Body')!;
     const update = mesh.updateMatrix;
-    applyGlbNodeOverrides(root, [move]);
+    overrideGlb(root, [move]);
     const track = new THREE.VectorKeyframeTrack('Body.scale', [0], [2, 1, 1]);
     const clip = bindClip(new THREE.AnimationClip('grow', 1, [track]), new Map([['Body', mesh]]));
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5));
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), newPlace());
     expect(mesh.updateMatrix).toBe(update);
   });
   it('plays a joint track once, independently of another instance', async () => {
     const { source, root, x } = await rig();
-    applyGlbNodeOverrides(root, [move]);
+    overrideGlb(root, [move]);
     const mixer = new THREE.AnimationMixer(root);
     mixer.clipAction(firstBoundClip(root)).play();
     mixer.update(0.5);
@@ -174,7 +206,7 @@ describe('an animated GLB joint with its own mesh', () => {
   });
   it('composes position, scale and rotation tracks under a turned, scaled bone', async () => {
     const { root, sword } = await rig();
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       pose({
         'bones/2/rotation': 'Quaternion(0,0.70710677,0,0.70710677)',
         'bones/2/scale': 'Vector3(2,2,2)',
@@ -205,7 +237,7 @@ describe('an animated GLB joint with its own mesh', () => {
     'plays Euler components in Godot order for %s',
     async (...axes) => {
       const { root, sword } = await rig();
-      applyGlbNodeOverrides(root, [move]);
+      overrideGlb(root, [move]);
       sword.rotation.reorder('YXZ');
       const angles = { x: 0.4, y: 0.9, z: 0.2 };
       const tracks = axes.map(
@@ -224,7 +256,7 @@ describe('an animated GLB joint with its own mesh', () => {
 
   it('plays a local joint track under its changed parent', async () => {
     const { root, x } = await rig();
-    applyGlbNodeOverrides(root, [pose({ 'bones/2/parent': '0' })]);
+    overrideGlb(root, [pose({ 'bones/2/parent': '0' })]);
     const mixer = new THREE.AnimationMixer(root);
     mixer.clipAction(firstBoundClip(root)).play();
     mixer.update(0.5);
@@ -234,17 +266,17 @@ describe('an animated GLB joint with its own mesh', () => {
     'keeps a mesh track and stop snapshot valid across a pose edit, initially posed %s',
     async (initial) => {
       const { root, x, sword } = await rig();
-      applyGlbNodeOverrides(root, initial ? [move] : []);
+      overrideGlb(root, initial ? [move] : []);
       const track = new THREE.VectorKeyframeTrack(path + '.position', [0, 1], [0, 0, 0, 10, 0, 0]);
       const clip = bindClip(new THREE.AnimationClip('lift', 1, [track]), new Map([[path, sword]]));
       const snapshot = snapshotPose([sword]);
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25));
-      applyGlbNodeOverrides(root, initial ? [] : [move]);
+      sample(() => mixer.update(0.25), newPlace());
+      overrideGlb(root, initial ? [] : [move]);
       expect(x()).toBe(initial ? 9.5 : 8.5);
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(initial ? 12 : 11);
       mixer.stopAllAction();
       releaseStoppedMixerOutputs(actions);
@@ -254,10 +286,10 @@ describe('an animated GLB joint with its own mesh', () => {
   );
   it('restores the current joint override when the GLB mixer stops after a live edit', async () => {
     const { root, x } = await rig();
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     const clip = firstBoundClip(root);
     const stop = play(root, clip, 0.25);
-    applyGlbNodeOverrides(root, [move]);
+    overrideGlb(root, [move]);
     expect(x()).toBe(5.5);
     stop();
     expect(x()).toBe(6);
@@ -294,8 +326,8 @@ describe('binding and writing imported joints', () => {
     const bound = prepareGlbJoints(entries).bindClips(root.animations);
     expect(x()).toBe(7);
     const target = sword.parent;
-    applyGlbNodeOverrides(root, [move]);
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, [move]);
+    overrideGlb(root, []);
     expect(sword.parent).toBe(target);
     expect(prepareGlbJoints(entries).bindClips(root.animations)).toBe(bound);
     expect(x()).toBe(7);
@@ -338,7 +370,7 @@ describe('a mixer holding the basis through an edit', () => {
       basis_z: { x: -0.48, y: 0.6, z: 0.64 },
       origin: { x: 0, y: 0, z: 0 },
     };
-    applyGlbNodeOverrides(root, [move, swordOverride(transform)]);
+    overrideGlb(root, [move, swordOverride(transform)]);
     const original = sword.quaternion.clone();
     sword.rotation.reorder('YXZ');
     const tracks = ['x', 'y', 'z'].map(
@@ -354,7 +386,7 @@ describe('a mixer holding the basis through an edit', () => {
 
   it('keeps a held rotation through a shear edit and restores the shear on stop', async () => {
     const { root, sword } = await rig();
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     const track = new THREE.QuaternionKeyframeTrack(path + '.quaternion', [0], [0, 0, 0, 1]);
     const clip = bindClip(new THREE.AnimationClip('turn', 1, [track]), new Map([[path, sword]]));
     const stop = play(root, clip);
@@ -364,7 +396,7 @@ describe('a mixer holding the basis through an edit', () => {
       basis_z: { x: 0, y: 0, z: 1 },
       origin: { x: 0, y: 0, z: 0 },
     };
-    applyGlbNodeOverrides(root, [move, swordOverride(transform)]);
+    overrideGlb(root, [move, swordOverride(transform)]);
     sword.updateMatrix();
     expect(sword.matrix.elements[4]).toBeCloseTo(0);
     stop();
@@ -377,19 +409,19 @@ describe('a mixer holding the basis through an edit', () => {
     async (flags) => {
       const { root, x } = await rig();
       const hold = pose(flags);
-      applyGlbNodeOverrides(root, [hold]);
+      overrideGlb(root, [hold]);
       const clip = firstBoundClip(root);
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(7);
-      applyGlbNodeOverrides(root, []);
+      overrideGlb(root, []);
       expect(x()).toBe(5.5);
-      applyGlbNodeOverrides(root, [hold]);
-      sample(() => mixer.update(0.25));
+      overrideGlb(root, [hold]);
+      sample(() => mixer.update(0.25), newPlace());
       expect(x()).toBe(7);
-      applyGlbNodeOverrides(root, [move]);
+      overrideGlb(root, [move]);
       expect(x()).toBe(8);
       mixer.stopAllAction();
       releaseStoppedMixerOutputs(actions);
@@ -398,23 +430,23 @@ describe('a mixer holding the basis through an edit', () => {
   );
   it('blends from the pose when a clip starts while the joint shows a different rest', async () => {
     const { root, x } = await rig();
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       move,
       pose({ show_rest_only: 'true', 'bones/2/rest': 'Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)' }),
     ]);
     const clip = firstBoundClip(root);
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).setEffectiveWeight(0.5).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5));
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), newPlace());
     expect(x()).toBe(10);
-    applyGlbNodeOverrides(root, [move]);
+    overrideGlb(root, [move]);
     expect(x()).toBe(7);
   });
   async function rigWithHeldHipScale() {
     const { root, x } = await rig();
     const track = new THREE.VectorKeyframeTrack('Hip.scale', [0], [2, 1, 1]);
     root.animations = [new THREE.AnimationClip('stretch', 1, [track])];
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     const stop = play(root, firstBoundClip(root));
     return { root, x, stop };
   }
@@ -423,7 +455,7 @@ describe('a mixer holding the basis through an edit', () => {
     const { root, x } = await rig();
     const track = new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0], [0, 0, 0, 1]);
     root.animations = [new THREE.AnimationClip('turn', 1, [track])];
-    applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(1,-1,1)' })]);
+    overrideGlb(root, [pose({ 'bones/1/scale': 'Vector3(1,-1,1)' })]);
     expect(x()).toBe(7);
     const stop = play(root, firstBoundClip(root));
     expect(x()).toBe(7);
@@ -434,13 +466,13 @@ describe('a mixer holding the basis through an edit', () => {
   it('keeps an edited rest over a sampled scale on an ancestor bone', async () => {
     const { root, x, stop } = await rigWithHeldHipScale();
     expect(x()).toBe(11);
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       pose({ 'bones/1/enabled': 'false', 'bones/1/rest': 'Transform3D(1,0,0,0,1,0,0,0,1,7,0,0)' }),
     ]);
     expect(x()).toBe(12);
-    applyGlbNodeOverrides(root, [pose({ 'bones/1/enabled': 'false' })]);
+    overrideGlb(root, [pose({ 'bones/1/enabled': 'false' })]);
     expect(x()).toBe(7);
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
     expect(x()).toBe(11);
     stop();
     expect(x()).toBe(7);
@@ -449,38 +481,96 @@ describe('a mixer holding the basis through an edit', () => {
   it('shows a held scale until stop even when the scene collapses an axis', async () => {
     const { root, x, stop } = await rigWithHeldHipScale();
     expect(x()).toBe(11);
-    applyGlbNodeOverrides(root, [pose({ 'bones/1/scale': 'Vector3(0,1,1)' })]);
+    overrideGlb(root, [pose({ 'bones/1/scale': 'Vector3(0,1,1)' })]);
     expect(x()).toBe(11);
     stop();
     expect(x()).toBe(3);
   });
 });
 
+const STANDING = { time: 0, loopMode: 0, speed: 1, isTurned: false, isMovingBack: false };
+
 describe('two drivers of the clips of one GLB', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
 
-  async function playedGlb() {
-    const { tree, glb } = await rigScene(SIMULATOR);
-    glb.animations = [
-      new THREE.AnimationClip('still', 1, [
-        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
-      ]),
-    ];
-    const projected = poseTree(tree);
-    const rig = posedSkeletonOf(projected.at(SKELETON)!, projected, runPass(liveNodePatches, tree));
+  /** A clip that holds Hip at an angle about y, and Crate, which is no bone, at that height. */
+  const turned = (degrees: number) => {
+    const half = degToRad(degrees / 2);
+    const turn = [0, Math.sin(half), 0, Math.cos(half)];
+    return new THREE.AnimationClip(`turn ${degrees}`, 1, [
+      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [...turn, ...turn]),
+      new THREE.VectorKeyframeTrack('Crate.position', [0, 1], [0, degrees, 0, 0, degrees, 0]),
+    ]);
+  };
+
+  async function playedGlb(clips = [turned(90), turned(30)], nodes = SIMULATOR) {
+    const { tree, glb } = await rigScene(nodes);
+    const crate = new THREE.Object3D();
+    crate.name = 'Crate';
+    glb.add(crate);
+    glb.animations = clips;
+    const rig = posedSkeletonOf(tree.at(SKELETON)!, tree, runPass(liveNodePatches, tree));
     const store = newPushStore<BoneTransport>();
     const joints = prepareGlbJoints(flattenGlbObjects(glb));
-    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
-    const drive = () => {
-      const [clip] = bind(glb.animations);
-      return { stop: play(group, clip!) };
+    const playback = playbackFrames(tree, treeSnapshot(tree), new Set([SKELETON]));
+    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]), playback)!;
+    glb.add(group);
+    const bindClips = () => {
+      const bound = bind(glb.animations);
+      return { ...bound, targets: clipTargets(subtreeObjects(glb), bound.clips), isStale: () => false };
     };
-    const pose = () => {
+    const drive = (clip = 0, weight = 1) => {
+      const place = new PosePlace();
+      const bindingOf = () => new ClipBinding({ object: glb, bind: bindClips }, () => {});
+      let binding = bindingOf();
+      const { name } = glb.animations[clip]!;
+      const draw = () => {
+        binding.use([{ clip: name, weight, timeScale: 1 }]);
+        const pose = () => {
+          standOn(binding.get(name)!, STANDING);
+          binding.sample();
+        };
+        binding.write(pose, place, 0.1);
+      };
+      const move = () => {
+        place.renew();
+        draw();
+      };
+      const bindAgain = () => {
+        binding.release();
+        binding = bindingOf();
+      };
+      /** Draws the held pose of new clips once more. */
+      const rebind = () => {
+        bindAgain();
+        place.hold();
+        draw();
+      };
+      /** Stops at new clips before they play. */
+      const restoreUnplayed = () => {
+        bindAgain();
+        binding.restore();
+      };
+      move();
+      return {
+        place,
+        move,
+        rebind,
+        restoreUnplayed,
+        leaveClip: () => binding.use([]),
+        stop: () => binding.release(),
+      };
+    };
+    const pose = (skeleton = SKELETON) => {
       const listener = vi.fn();
-      store.subscribe(SKELETON, listener)();
+      store.subscribe(skeleton, listener)();
       return listener.mock.calls[0]?.[0] ?? null;
     };
-    return { drive, pose };
+    const degrees = () => {
+      const [turn] = pose().bones.get('Hip').rotation;
+      return Math.round(radToDeg(2 * Math.atan2(turn.y, turn.w)));
+    };
+    return { bindClips, drive, pose, degrees, group, crate };
   }
 
   it('keeps the last pose when the driver before it stops', async () => {
@@ -493,6 +583,130 @@ describe('two drivers of the clips of one GLB', () => {
     expect(pose()).toBeNull();
   });
 
+  it.each([
+    [0, 30],
+    [1, 90],
+  ])('keeps the turn of its own clip when driver %d stops', async (stopped, own) => {
+    const { drive, degrees } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    for (const { move } of drivers) move();
+    drivers[stopped]!.stop();
+    drivers[1 - stopped]!.move();
+    expect(degrees()).toBe(own);
+  });
+
+  it('keeps the place of a held driver when its clips are bound again', async () => {
+    const { drive, degrees } = await playedGlb();
+    const [first] = [drive(0), drive(1)];
+    first!.rebind();
+    expect(degrees()).toBe(30);
+    first!.place.moveOn(SKELETON);
+    first!.rebind();
+    expect(degrees()).toBe(90);
+  });
+
+  it('starts a skeleton that it drives at its rest, also after it left its clip', async () => {
+    const { drive, pose } = await playedGlb(
+      undefined,
+      `[node name="Driven" type="Skeleton3D" parent="."]
+bones/0/name = "d0"
+[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Drive" type="BoneAttachment3D" parent="Model/Skeleton3D/Seat"]
+bone_idx = 0
+override_pose = true
+use_external_skeleton = true
+external_skeleton = NodePath("../../../../Driven")
+${SIMULATOR}`
+    );
+    const turnOfDriven = () => pose('Root/Driven')?.drawn.globalPose(0).basis_x;
+    const driver = drive();
+    const start = turnOfDriven();
+    driver.move();
+    expect(turnOfDriven()).not.toEqual(start);
+    driver.leaveClip();
+    driver.move();
+    expect(turnOfDriven()).toEqual(start);
+  });
+
+  it('restarts the skeleton modifiers after it left its clip', async () => {
+    const { drive, pose } = await playedGlb();
+    const driver = drive();
+    const restarts = [pose().step.restarts];
+    driver.move();
+    restarts.push(pose().step.restarts);
+    driver.leaveClip();
+    driver.move();
+    restarts.push(pose().step.restarts);
+    expect(restarts).toEqual([true, false, true]);
+  });
+
+  it('goes on with its modifier history at an edit, also after a stop at clips that never played', async () => {
+    const { drive, pose } = await playedGlb();
+    const driver = drive();
+    driver.restoreUnplayed();
+    driver.move();
+    driver.move();
+    const { playback } = pose();
+    expect(playback).toBeInstanceOf(ModifierPlayback);
+    driver.rebind();
+    expect(pose().playback).toBe(playback);
+    expect(pose().step.restarts).toBe(false);
+  });
+
+  it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {
+    const { drive, degrees } = await playedGlb();
+    drive(0);
+    drive(1, 0.5);
+    expect(degrees()).toBe(15);
+  });
+
+  it('keeps the clip of the other driver on a node that is no bone', async () => {
+    const { drive, crate } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    drivers[0]!.stop();
+    expect(crate.position.y).toBe(30);
+    drivers[1]!.stop();
+    expect(crate.position.y).toBe(0);
+  });
+
+  it('gives no driver the samples of another to restore', async () => {
+    const { bindClips, group } = await playedGlb();
+    const samples = bindClips().targets.filter(({ parent }) => parent === group);
+    expect(samples).not.toHaveLength(0);
+    const { targets } = bindClips();
+    expect(samples.filter((sample) => targets.includes(sample))).toEqual([]);
+  });
+
+  it('moves only samples and objects that have declared their pose at the bind', async () => {
+    const { bindClips, group } = await playedGlb();
+    const written = bindClips().clips.flatMap((clip) => [...declaredTracks.get(clip)!.tracks.keys()]);
+    const [samples, others] = [true, false].map((isSample) =>
+      written.filter(({ parent }) => (parent === group) === isSample)
+    );
+    expect(samples).not.toHaveLength(0);
+    expect(others).not.toHaveLength(0);
+    expect(others!.filter((object) => !declaredPoses.has(object))).toEqual([]);
+  });
+
+  it('binds clips that move no bone without an error of THREE', async () => {
+    const { bindClips } = await playedGlb([
+      new THREE.AnimationClip('lift', 1, [new THREE.VectorKeyframeTrack('Crate.position', [0], [0, 1, 0])]),
+    ]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
+    bindClips().release();
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it('frees the samples of a driver that stops', async () => {
+    const { drive, group } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    expect(group.children).toHaveLength(2);
+    for (const { stop } of drivers) stop();
+    expect(group.children).toHaveLength(0);
+  });
+
   it('shows the pose of the driver before it when the last driver stops', async () => {
     const { drive, pose } = await playedGlb();
     drive();
@@ -501,5 +715,55 @@ describe('two drivers of the clips of one GLB', () => {
     expect(pose()).not.toBe(before);
     second.stop();
     expect(pose()).toBe(before);
+  });
+});
+
+describe('clipTargets', () => {
+  const nodes = ['Left', 'Right'].map((name) => Object.assign(new THREE.Object3D(), { name }));
+  const [left, right] = nodes;
+  const lifting = (...tracks: string[]) =>
+    new THREE.AnimationClip(
+      'lift',
+      1,
+      tracks.map((track) => new THREE.VectorKeyframeTrack(`${track}.position`, [0], [0, 1, 0]))
+    );
+
+  it('finds an object by the name that a track of the file has', () => {
+    expect(clipTargets(nodes, [lifting('Left')])).toEqual([left]);
+  });
+
+  it('finds an object by the uuid that a bound track has', () => {
+    expect(clipTargets(nodes, [lifting(right!.uuid)])).toEqual([right]);
+  });
+
+  it('finds each object of each clip once', () => {
+    expect(clipTargets(nodes, [lifting('Left', 'Right'), lifting('Left', left!.uuid)])).toEqual([
+      left,
+      right,
+    ]);
+  });
+
+  it.each(['Armature/Hips', 'Hips.L', '[Hips]', 'Hips: left'])(
+    'finds the node of a file that names it "%s"',
+    async (name) => {
+      const channel = { sampler: 0, target: { node: 0, path: 'translation' } };
+      const animations = [{ channels: [channel], samplers: [{ input: 1, output: 0 }] }];
+      const accessors = [
+        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 0, componentType: 5126, count: 3, type: 'SCALAR', min: [0], max: [1] },
+      ];
+      const root = await createGLBMesh(nodesGlb([{ name }], { animations, accessors }), AS_BONES);
+      const moved = clipTargets(subtreeObjects(root), root.animations);
+      expect(moved).toHaveLength(1);
+      const from = moved[0]!.position.clone();
+      const mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(root.animations[0]!).play();
+      mixer.update(0.5);
+      expect(moved[0]!.position).not.toEqual(from);
+    }
+  );
+
+  it('finds nothing without a clip or for a missing node', () => {
+    expect([clipTargets(nodes, []), clipTargets(nodes, [lifting('Gone')])]).toEqual([[], []]);
   });
 });

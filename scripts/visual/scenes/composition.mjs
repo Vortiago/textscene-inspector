@@ -70,6 +70,10 @@ export const SCENE_COMPOSITION_SCENES = [
   // The variables: visible, top_level and a RemoteTransform3D on the root of an instanced `.glb`. A model in the
   // middle column is a hidden root that draws, and one at x = 0.6 is a root that its relay did not move.
   { name: 'glb-root-properties', file: 'unit-glb-root-properties.tscn' },
+  // The one variable: a RemoteTransform3D names a mesh node inside an instanced `.glb`.
+  { name: 'glb-relay-target', file: 'unit-glb-relay-target.tscn' },
+  // The variables: a relay and the path of a CSGPolygon3D, each below a `.glb` node with an import pose.
+  { name: 'glb-import-pose', file: 'unit-glb-import-pose.tscn' },
   // A type-less override of a GLB node sets its properties and adds no node: the model moves to the
   // right and its torso halves.
   { name: 'glb-property-override', file: 'unit-glb-property-override.tscn' },

@@ -9,7 +9,6 @@
  * THREE object in the pass, as the pose model is.
  */
 
-import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -58,7 +57,6 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   const seats = new Map<string, PlacedSeat>();
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const attachments = sceneAttachments(tree, snapshot);
-  tree = poseTree(tree);
   const placed = new Map(attachments.updates?.seats);
   for (const [path, patch] of patches) placed.set(path, patch);
   const { globalAt, inverseGlobalAt } = passGlobals(tree, placed);

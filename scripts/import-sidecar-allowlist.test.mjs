@@ -1,14 +1,3 @@
-/**
- * Asserts the `.import` parameter allowlist against the corpus (ADR-0028). The previewer's asset
- * re-import honours `nodes/root_scale`, `nodes/apply_root_scale`, `meshes/light_baking`,
- * `meshes/lightmap_texel_size`, from `_subresources` the `use_external` material remaps, the
- * `mesh_instance/layers` mask, a BMFont's `scaling_mode` and `fallbacks`, a dynamic font's
- * `generate_mipmaps` and `force_autohinter`, the per-mesh `generate/lightmap_uv` and the per-clip
- * `settings/loop_mode`, `nodes/use_name_suffixes` for the clip names, a `3d_texture` slice grid,
- * and a `texture` import's compression. A vendored sidecar that needs any other parameter would
- * render wrong with nothing to say so, so this test fails instead.
- */
-
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
@@ -38,6 +27,7 @@ const HONOURED = new Set([
   'nodes/root_scale',
   'nodes/apply_root_scale',
   'nodes/use_name_suffixes',
+  'animation/import',
   'animation/fps',
   'meshes/light_baking',
   'meshes/lightmap_texel_size',
@@ -132,7 +122,6 @@ const INERT = new Set([
   'meshes/create_shadow_meshes',
   'meshes/force_disable_compression',
   'skins/use_named_skins',
-  'animation/import',
   'animation/trimming',
   'animation/remove_immutable_tracks',
   'animation/import_rest_as_RESET',

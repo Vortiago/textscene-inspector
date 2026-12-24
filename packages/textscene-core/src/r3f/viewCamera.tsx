@@ -20,9 +20,9 @@ import { useOptionalViewportActions } from './contexts/ViewportActionsContext.js
 import { useSceneTreeSubscription } from '@textscene/utils/sceneRead';
 import { useSceneCamera } from './sceneCameras.js';
 
-/** Throws for a node of another type at `path`. No node there yet passes, since a load may bring it in. */
+/** Throws for a node no view can draw through. A path with no node passes, since a load may bring one in. */
 export function assertCameraPath(scene: Scene, path: string): void {
-  const problem = notACamera(path, scene.getNodeOrNull(path));
+  const problem = notACamera(scene, path, scene.getNodeOrNull(path));
   if (problem) throw problem;
 }
 
@@ -33,9 +33,18 @@ export function assertLoadedCamera(scene: Scene, path: string): void {
   assertCameraPath(scene, path);
 }
 
-function notACamera(path: string, node: NodeHandle | null): Error | null {
-  if (!node || isCamera3DType(node.type)) return null;
-  return new Error(`expected a Camera3D at "${path}", got a ${node.type}`);
+function notACamera(scene: Scene, path: string, node: NodeHandle | null): Error | null {
+  if (!node || viewedPathOf(scene, node) !== null) return null;
+  if (!isCamera3DType(node.type)) return new Error(`expected a Camera3D at "${path}", got a ${node.type}`);
+  return new Error(
+    `expected a Camera3D that a view can draw through at "${path}", got a camera of a glTF model`
+  );
+}
+
+/** The live path of a Camera3D a view can draw through, or null for any other node. */
+function viewedPathOf(scene: Scene, node: NodeHandle): string | null {
+  const livePath = isCamera3DType(node.type) ? livePathOf(node.path) : null;
+  return livePath !== null && scene.cameras().has(livePath) ? livePath : null;
 }
 
 /** The node at `path` from the scene's root, read again after each load or write that changes the tree. */
@@ -72,7 +81,7 @@ function noteLeave(
 export function ViewCamera({ camera }: { camera: string | null }): null {
   const scene = useOptionalHierarchy()?.scene;
   const node = useNodeAt(scene, camera);
-  const livePath = node && isCamera3DType(node.type) ? livePathOf(node.path) : null;
+  const livePath = scene && node ? viewedPathOf(scene, node) : null;
   // The tree holds a node before its camera mounts, and a preview of an unmounted camera ends at once.
   const mounted = useSceneCamera(livePath);
   const watched = useRef<Watched>({ scene, camera, hadNode: false, hasLeft: false });
@@ -83,7 +92,7 @@ export function ViewCamera({ camera }: { camera: string | null }): null {
   useEffect(() => {
     if (lookThrough) lookThrough.current = NO_LOOK;
     if (camera === null) return endCameraPreview?.();
-    const problem = notACamera(camera, node);
+    const problem = scene && notACamera(scene, camera, node);
     if (problem) logger.error(problem.message);
     const hasLeft = noteLeave(watched.current, scene, camera, node);
     if (!livePath || hasLeft) return endCameraPreview?.();

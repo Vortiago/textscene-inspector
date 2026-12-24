@@ -24,6 +24,12 @@ export interface LoadedResource {
 export interface ListedReads {
   readonly texts: NodeTexts;
   readonly stored: StoredValue;
+  /** The value of one text of `texts`, whose resource ids the node's own file holds. */
+  readonly valueOf: (text: string) => VariantValue;
+  /** The path of each mesh a write of the host set, the last one last. */
+  readonly writtenMeshes: readonly string[];
+  /** How many surfaces the imported mesh of the node has, or null for a node with no imported mesh. */
+  readonly importedSurfaceCount: number | null;
   readonly instanceShaderDefault?: (name: string) => Promise<VariantValue | undefined>;
   /** The resource a path names, a file or a sub-resource, loaded as `load` would. Null where none loads. */
   resource(path: string): Promise<LoadedResource | null>;

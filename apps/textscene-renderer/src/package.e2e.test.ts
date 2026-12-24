@@ -34,6 +34,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'CameraState',
   'CanvasView',
   'EditorCameraNode',
+  'GlbPart',
   'JobWidth',
   'NodeHandle',
   'RenderWorkerHandle',

@@ -68,7 +68,7 @@ describe('findGlbTarget', () => {
   });
 
   it('finds a node by the bone name before 4.5, which names its BoneAttachment3D after the node', async () => {
-    const godot44 = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } };
+    const godot44 = { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } };
     expect(nameOf(await targetOf(RIG_GLB, 'Armature/Skeleton3D/Sword/Sword', godot44))).toBe('Sword');
   });
 

@@ -1,11 +1,3 @@
-/**
- * Tags a hand-built THREE graph as a loaded glTF, through the code `createGLBMesh` runs: the glTF
- * document the graph stands for goes to `gltfImportNames`, and `tagGodotNodes` tags the objects.
- * Each descendant of the root is a glTF node, in tree order. A `Bone` is a joint, a `SkinnedMesh`
- * holds the skin, and any other `Mesh` holds a mesh. A listed primitive is a surface of its parent's
- * mesh, as GLTFLoader builds a mesh of several primitives, and no node.
- */
-
 import * as THREE from 'three';
 import type { GLTFParser, GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
 import { importGltfMaterials } from '../importedMaterials';
@@ -52,6 +44,7 @@ export function tagAsLoadedGlb(
     nodes,
     meshes: [{ primitives: [] }],
     ...(joints.length > 0 ? { skins: [{ joints }] } : {}),
+    animations: root.animations.map(({ name }) => ({ name, channels: [], samplers: [] })),
   };
   const associations = new Map<unknown, GLTFReference>([
     ...objects.map((object, index): [THREE.Object3D, GLTFReference] => [
@@ -63,7 +56,12 @@ export function tagAsLoadedGlb(
       { meshes: 0, primitives: index },
     ]),
   ]);
-  const names = gltfImportNames(json, { namingVersion, importAsSkeletonBones, fileName: '' });
+  const names = gltfImportNames(json, {
+    namingVersion,
+    importAsSkeletonBones,
+    importsAnimations: true,
+    fileName: '',
+  });
   tagMeshInstances(root, associations);
   tagGodotNodes(root, associations, names);
   // Every material imports as Godot's default StandardMaterial3D: the document names none.

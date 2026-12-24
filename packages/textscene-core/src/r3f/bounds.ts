@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { isDrawnAsRun } from '../shaders/pipeline/repeats/repeatedDraw';
 import { drawPlaceOf } from '../shaders/pipeline/drawPlace';
 import { transformBox } from '../shaders/pipeline/transformBox';
-import { godotMatrixWorld } from '../resources/formats/glb/skinnedMeshSpace';
+import { godotMatrixWorld, vertexScaleOf } from '../resources/formats/glb/skinnedMeshSpace';
 import { hasSurface, type Aabb } from '../godot/math/aabb';
 import { copyAabb } from './visibilityRange/placements';
 import { isEditorHelper, isNodeIcon } from './editorHelpers';
@@ -181,7 +181,19 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
  */
 export function drawnWorldBox(object: THREE.Object3D, target: THREE.Box3): THREE.Box3 | null {
   const box = drawnLocalBox(object);
-  return box ? transformBox(target.copy(box), godotMatrixWorld(object, _matrix)) : null;
+  if (!box) return null;
+  scaleBox(target.copy(box), vertexScaleOf(object));
+  return transformBox(target, godotMatrixWorld(object, _matrix));
+}
+
+/**
+ * @canonical Scale a box about the origin by a positive factor
+ * @perFrame
+ */
+export function scaleBox(box: THREE.Box3, factor: number): void {
+  if (factor === 1) return;
+  box.min.multiplyScalar(factor);
+  box.max.multiplyScalar(factor);
 }
 
 /**

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh } from './glbProcessing';
 import { nodesGlb } from './testing/nodesGlb';
-import { isMeshInstance, meshInstanceSurfaces } from './meshInstances';
+import { childNodesOfMesh, isMeshInstance, meshInstanceSurfaces, skinnedSurfaces } from './meshInstances';
+import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
 
 function byName(root: THREE.Object3D, name: string): THREE.Object3D {
@@ -82,5 +83,44 @@ describe('meshInstanceSurfaces', () => {
 
   it('gives no surface for an object Godot does not import as a MeshInstance3D', () => {
     expect(meshInstanceSurfaces(new THREE.Group())).toEqual([]);
+  });
+});
+
+describe('skinnedSurfaces', () => {
+  it('lists each surface of a skinned mesh with several', async () => {
+    const root = await createGLBMesh(skinnedRigGlb([0, 0, 0], { primitives: 2 }), NO_SIDECAR);
+    expect(skinnedSurfaces(byName(root, 'Body'))).toEqual(byName(root, 'Body').children);
+  });
+
+  it('is the skinned mesh itself where it has one surface', async () => {
+    const root = await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR);
+    expect(skinnedSurfaces(byName(root, 'Body'))).toEqual([byName(root, 'Body')]);
+  });
+
+  it('is empty for a mesh that no skin moves', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Multi', mesh: 1 }]), NO_SIDECAR);
+    expect(skinnedSurfaces(byName(root, 'Multi'))).toEqual([]);
+  });
+});
+
+describe('childNodesOfMesh', () => {
+  const NODES = [
+    { name: 'Multi', mesh: 1, children: [1] },
+    { name: 'Child', mesh: 0 },
+  ];
+
+  it('leaves the surfaces of the mesh out', async () => {
+    const root = await createGLBMesh(nodesGlb(NODES), NO_SIDECAR);
+    expect(childNodesOfMesh(byName(root, 'Multi'))).toEqual([byName(root, 'Child')]);
+  });
+
+  it('is empty for a mesh with surfaces alone', async () => {
+    const root = await createGLBMesh(nodesGlb([{ name: 'Multi', mesh: 1 }]), NO_SIDECAR);
+    expect(childNodesOfMesh(byName(root, 'Multi'))).toEqual([]);
+  });
+
+  it('lists each child of an object that draws no mesh', async () => {
+    const root = await createGLBMesh(nodesGlb(NODES), NO_SIDECAR);
+    expect(childNodesOfMesh(root)).toEqual([byName(root, 'Multi')]);
   });
 });

@@ -6,6 +6,8 @@ import { liveTreeOf } from './liveSceneTree';
 import { contextOver } from './liveSceneTree.testkit';
 import { liveGlobalTransform3D, passGlobals } from './liveGlobalTransform';
 import { identityTransform3D, multiplyTransform3D, sameTransform3D } from '../godot/math/transform3d';
+import { posedNodesTree } from './internal/glb-scene-root/posedNodes.testkit';
+import type { NodePatch } from './nodePatch';
 import '../nodes/base/node3d/index';
 
 const SCENE = `[gd_scene format=3]
@@ -40,6 +42,19 @@ describe('liveGlobalTransform3D', () => {
     expect(globalAt('Root/Arm/Free')!.origin).toEqual({ x: 0, y: 0, z: 7 });
   });
 
+  it.each([
+    ['Root/Model/Turned', { x: 1, y: 2, z: 3 }],
+    ['Root/Model/Turned/Deep', { x: 5, y: 2, z: 3 }],
+  ])('counts the import pose of a GLB node for %s', async (path, expected) => {
+    const tree = await posedNodesTree(`[node name="Deep" type="Node3D" parent="Model/Turned"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+`);
+    const { origin } = liveGlobalTransform3D(tree, path)!;
+    expect(origin.x).toBeCloseTo(expected.x, 5);
+    expect(origin.y).toBeCloseTo(expected.y, 5);
+    expect(origin.z).toBeCloseTo(expected.z, 5);
+  });
+
   it('is null for a path that names no node', () => {
     expect(globalAt('Root/Missing')).toBeNull();
   });
@@ -71,12 +86,33 @@ describe('passGlobals', () => {
     expect(pass.inverseGlobalAt('Root/Arm/Hand')).toBe(pass.inverseGlobalAt('Root/Arm/Hand'));
   });
 
+  it('reads a path again after the pass moved and forgot it', () => {
+    const main = new TscnParser().parse(SCENE);
+    const placed = new Map<string, NodePatch>();
+    const pass = passGlobals(liveTreeOf(main.nodes, contextOver(main, {})), placed);
+    pass.globalAt('Root/Arm/Hand');
+    placed.set('Root/Arm/Hand', { transform: identityTransform3D() });
+    pass.forget('Root/Arm/Hand');
+    expect(pass.globalAt('Root/Arm/Hand')).toEqual(pass.globalAt('Root/Arm'));
+  });
+
   it('gives the identity for a path that names no node', () => {
     expect(globals().globalAt('Root/Missing')).toEqual(identityTransform3D());
   });
 
   it('gives the identity for a path that names no Node3D (edge case)', () => {
     expect(globals().globalAt('Root/Plain')).toEqual(identityTransform3D());
+  });
+
+  it('counts the transform of an instance whose scene is not loaded', () => {
+    const main = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://missing.tscn" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Unloaded" parent="." instance=ExtResource("1")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+`);
+    const pass = passGlobals(liveTreeOf(main.nodes, contextOver(main, {})), new Map());
+    expect(pass.globalAt('Root/Unloaded').origin).toEqual({ x: 0, y: 0, z: 5 });
   });
 
   it('inverts the identity for a path that names no Node3D (edge case)', () => {

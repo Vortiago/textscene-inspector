@@ -13,7 +13,7 @@ import { godotNodeName } from '../../../resources/formats/glb/godotNodes';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbTarget } from './glbPathLookup';
 
-const GODOT_4_4 = { ...NO_SIDECAR, naming: { ...NO_SIDECAR.naming, namingVersion: 1 } };
+const GODOT_4_4 = { ...NO_SIDECAR, importOptions: { ...NO_SIDECAR.importOptions, namingVersion: 1 } };
 
 /** The joint Hand holds the mesh Sword. */
 const SWORD = nodesGlb(

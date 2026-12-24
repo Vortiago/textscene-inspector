@@ -14,6 +14,8 @@ import * as processingShim from '../../processing/glbProcessing';
 import { importedProperties } from './importedMaterials';
 import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { GLTF_MODE_LINES } from '../../../godot/import/gltf';
+import { DEFAULT_TEXTURE_IMPORT } from '../../../godot/import/textureImport';
 import { decodeImagesOnPage } from '../image/pageImageDecoder';
 import { nodesGlb } from './testing/nodesGlb';
 import { castsFrom } from '../../../r3f/testing/threePasses';
@@ -194,6 +196,39 @@ describe('createGLBMesh surface materials', () => {
   it('applies the glTF default metallic factor of 1 to a pbr block that names none (edge case)', async () => {
     expect(await importedMetallic({ pbrMetallicRoughness: {} })).toBe('1.0');
   });
+
+  it('imports a line with the material of its primitive', async () => {
+    const materials = [{}, { pbrMetallicRoughness: { metallicFactor: 0.25 } }];
+    const glb = triangleGlb({ primitive: { mode: GLTF_MODE_LINES, material: 1 }, document: { materials } });
+    const line = (await createGLBMesh(glb, NO_SIDECAR)).getObjectByProperty('isLine', true) as THREE.Line;
+
+    expect(importedProperties(line.material as THREE.Material)?.metallic).toBe('0.25');
+  });
+
+  it('leaves the mipmaps off on an emissive map of a line whose import has none', async () => {
+    using _load = vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation((_, onLoad) => {
+      const texture = new THREE.Texture<HTMLImageElement>();
+      onLoad?.(texture);
+      return texture;
+    });
+    const withoutMipmaps = async () => ({
+      source: 'RGBA8' as const,
+      options: DEFAULT_TEXTURE_IMPORT,
+      roughnessNormal: null,
+    });
+    const glb = triangleGlb({
+      material: { emissiveTexture: { index: 0 } },
+      primitive: { mode: GLTF_MODE_LINES },
+      document: { textures: [{ source: 0 }], images: [{ bufferView: 0, mimeType: 'image/png' }] },
+    });
+    const root = await createGLBMesh(glb, { ...NO_SIDECAR, imageImport: withoutMipmaps });
+
+    const { material } = root.getObjectByProperty('isLine', true) as THREE.Line;
+    expect((material as THREE.MeshStandardMaterial).emissiveMap).toMatchObject({
+      generateMipmaps: false,
+      minFilter: THREE.LinearFilter,
+    });
+  });
 });
 
 describe('createGLBMesh with a URI the GLB names', () => {
@@ -276,6 +311,30 @@ describe('createGLBMesh with a URI the GLB names', () => {
 });
 
 describe('cloneWithMaterials', () => {
+  it('keeps a clip bound to a glTF node with no name', async () => {
+    const triangle = { bufferView: 0, componentType: 5126, type: 'VEC3' };
+    // The numbers of the triangle, 0 0 0 1 0 0, hold the times 0 and 1 and the positions x 0 and x 1.
+    const times = { bufferView: 0, byteOffset: 8, componentType: 5126, count: 2, type: 'SCALAR' };
+    const template = await createGLBMesh(
+      nodesGlb([{ name: '' }], {
+        accessors: [{ ...triangle, count: 3 }, times, { ...triangle, count: 2 }],
+        animations: [
+          {
+            name: 'move',
+            channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }],
+            samplers: [{ input: 1, output: 2 }],
+          },
+        ],
+      }),
+      NO_SIDECAR
+    );
+    const clone = cloneWithMaterials(template);
+    const mixer = new THREE.AnimationMixer(clone);
+    mixer.clipAction(template.animations[0]!).play();
+    mixer.update(0.5);
+    expect(clone.children[0]!.position.x).toBeCloseTo(0.5, 6);
+  });
+
   function makeSource(): {
     root: THREE.Group;
     meshSingle: THREE.Mesh;

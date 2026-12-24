@@ -5,8 +5,8 @@
  * real Godot 4.6.3 in the ref harness (fixtures unit-remote-transform-3d/2d.tscn).
  */
 
-import { describe, it, expect } from 'vitest';
-import { Group } from 'three';
+import { describe, it, expect, vi, type MockInstance } from 'vitest';
+import { Group, Matrix4 } from 'three';
 import { TscnParser } from '../../../parser/TscnParser';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
@@ -17,6 +17,8 @@ import { decomposeTransform3D } from '../../../utils/transform';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import type { Node2DProperties } from '../../../nodes/base/node2d/types';
 import { multiplyTransform2D, transform2DFromParts } from '../../../godot/math/transform2d.js';
+import { translated } from '../../../parser/testing/parserKit';
+import { posedNodesTree } from '../../../r3f/internal/glb-scene-root/posedNodes.testkit';
 import { applyRemoteTransforms } from './remoteTransforms';
 
 /** What the pass binds in `content`'s live tree, with each scene of `scenes` loaded. */
@@ -38,6 +40,13 @@ function globalPoseOf(content: string, path: string): { columns: number[][]; ori
     ],
     origin: [origin.x, origin.y, origin.z],
   };
+}
+
+/** The local origin the pass gives the node at `path` of a scene over the posed glTF nodes. */
+async function originBelowGlb(text: string, path: string) {
+  const patch = applyRemoteTransforms(await posedNodesTree(text)).placed.get(path);
+  const { x, y, z } = (patch?.transform as Transform3D).origin;
+  return [x, y, z];
 }
 
 function expectCloseTo(actual: number[], expected: number[]): void {
@@ -82,6 +91,50 @@ remote_path = NodePath("../../Target")
     );
     const { placed } = applyRemoteTransforms(tree);
     expect(liveGlobalTransform3D(tree, 'Root/Target', placed)?.origin.x).toBe(14);
+  });
+
+  it('counts the import pose of a GLB node above the relay', async () => {
+    const relay = `[node name="Relay" type="RemoteTransform3D" parent="Model/Turned"]
+transform = ${translated(0, 0, 1)}
+remote_path = NodePath("../../../Target")
+[node name="Target" type="Node3D" parent="."]
+`;
+    expectCloseTo(await originBelowGlb(relay, 'Root/Target'), [3, 2, 3]);
+  });
+
+  it.each(['', 'update_rotation = false\n'])(
+    'gives the target its local below an imported node with an import pose %s',
+    async (flags) => {
+      const relay = `[node name="Deep" type="Node3D" parent="Model/Part"]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = ${translated(40, 0, 0)}
+remote_path = NodePath("../Model/Part/Deep")
+${flags}`;
+      expectCloseTo(await originBelowGlb(relay, 'Root/Model/Part/Deep'), [39, 0, 0]);
+    }
+  );
+
+  it('reads the transform a heading writes over the import pose', async () => {
+    const relay = `[node name="Body" parent="Model"]
+transform = ${translated(0, 4, 0)}
+[node name="Relay" type="RemoteTransform3D" parent="Model/Body"]
+remote_path = NodePath("../../../Target")
+[node name="Target" type="Node3D" parent="."]
+`;
+    expectCloseTo(await originBelowGlb(relay, 'Root/Target'), [0, 4, 0]);
+  });
+
+  it('moves a node the import builds, and the relay below it', async () => {
+    const relays = `[node name="First" type="RemoteTransform3D" parent="."]
+transform = ${translated(0, 7, 0)}
+remote_path = NodePath("../Model/Body")
+[node name="Second" type="RemoteTransform3D" parent="Model/Body"]
+transform = ${translated(0, 0, 1)}
+remote_path = NodePath("../../../Target")
+[node name="Target" type="Node3D" parent="."]
+`;
+    expectCloseTo(await originBelowGlb(relays, 'Root/Model/Body'), [0, 7, 0]);
+    expectCloseTo(await originBelowGlb(relays, 'Root/Target'), [0, 7, 1]);
   });
 
   it('relays through a %UniqueName target', () => {
@@ -811,5 +864,71 @@ remote_path = NodePath("../Inst/Target")`
     const props = targetNode2D(placementsOf(host, { [HOLDER_FILE]: holder }), 'Root/Outside');
     expect(props.position.x).toBeCloseTo(400, 5);
     expect(props.position.y).toBeCloseTo(250, 5);
+  });
+});
+
+describe('the work of a pass over a relay target', () => {
+  /** How often the pass over `source` calls the method that `spyOnMethod` watches. */
+  function callsOf(spyOnMethod: () => MockInstance, source: string): number {
+    const tree = liveTreeOfText(source);
+    const method = spyOnMethod();
+    applyRemoteTransforms(tree);
+    const { length } = method.mock.calls;
+    method.mockRestore();
+    return length;
+  }
+
+  const productsOf = (source: string) => callsOf(() => vi.spyOn(Matrix4.prototype, 'multiply'), source);
+
+  /** The entries the pass writes to a map. A copy of a map writes each of its entries. */
+  const mapWritesOf = (source: string) => callsOf(() => vi.spyOn(Map.prototype, 'set'), source);
+
+  /** The products for `depth` meshes, each below the one before it. */
+  function productsFor(depth: number): number {
+    const names = Array.from({ length: depth }, (_, index) => `M${index}`);
+    const meshes = names.map((name, index) => {
+      const parent = ['Target', ...names.slice(0, index)].join('/');
+      return `[node name="${name}" type="MeshInstance3D" parent="${parent}"]\ntransform = ${translated(0, 1, 0)}`;
+    });
+    return productsOf(`[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Target" type="Node3D" parent="."]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = ${translated(0, 7, 0)}
+remote_path = NodePath("../Target")
+${meshes.join('\n')}`);
+  }
+
+  const manyTimes = (count: number, textOf: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => textOf(index)).join('\n');
+
+  /** A relay cycle, whose first holder also carries `meshCount` meshes, beside `relayCount` other relays. */
+  const cycleScene = (meshCount: number, relayCount: number) => `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="HolderA" type="Node3D" parent="."]
+[node name="RelayA" type="RemoteTransform3D" parent="HolderA"]
+transform = ${translated(1, 0, 0)}
+remote_path = NodePath("../../HolderB")
+[node name="HolderB" type="Node3D" parent="."]
+[node name="RelayB" type="RemoteTransform3D" parent="HolderB"]
+remote_path = NodePath("../../HolderA")
+${manyTimes(meshCount, (index) => `[node name="M${index}" type="MeshInstance3D" parent="HolderA"]`)}
+${manyTimes(
+  relayCount,
+  (index) => `[node name="T${index}" type="Node3D" parent="."]
+[node name="R${index}" type="RemoteTransform3D" parent="."]
+remote_path = NodePath("../T${index}")`
+)}`;
+
+  it('grows with the meshes below the target, not with how deep each one is', () => {
+    expect(productsFor(40) / productsFor(20)).toBeLessThan(2.1);
+  });
+
+  it('places each mesh once, however often a relay cycle moves its holder', () => {
+    expect((productsOf(cycleScene(40, 0)) - productsOf(cycleScene(20, 0))) / 20).toBeLessThan(10);
+  });
+
+  it('places the target of another relay once, however often a relay cycle moves a mesh', () => {
+    expect((mapWritesOf(cycleScene(1, 40)) - mapWritesOf(cycleScene(1, 20))) / 20).toBeLessThan(100);
   });
 });

@@ -7,7 +7,7 @@ import { ClipPlayback, type PlaybackFrame } from './clipPlayback.js';
 import type { PlaybackClass } from './clipPlayhead.js';
 
 /**
- * Call it before a hook that reads `playheadOf` in its own frame, because frames run in mount order.
+ * Call it before a hook that reads the playback in its own frame, because frames run in mount order.
  *
  * @canonical Play the clips of a driver component on its transport, and read where each clip stands
  */
@@ -15,7 +15,7 @@ export function useClipPlayback(
   playsAs: PlaybackClass,
   rig: ClipRig | null,
   frame: PlaybackFrame
-): Pick<ClipPlayback, 'playheadOf'> {
+): Pick<ClipPlayback, 'playheadOf' | 'place'> {
   const announce = useAnnounceMixerPose();
   const [playback] = useState(() => new ClipPlayback(playsAs));
   const isDriven = frame.transport !== null;

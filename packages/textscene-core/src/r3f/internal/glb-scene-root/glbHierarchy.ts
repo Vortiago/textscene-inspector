@@ -1,31 +1,20 @@
 import { indexGlbPaths } from './glbPathLookup';
-import { identityTransform3D } from '../../../godot/math/transform3d';
-import { boolSlotValue } from '../../../godot/variant/variantBool';
 import type * as THREE from 'three';
-import type { TscnNode } from '../../../parser/types.js';
 import type { LiveNode } from '../../../resources/liveNode.js';
+import type { GlbPart } from '../../../scene/nodeHandle.js';
 import {
   frameGroupPath,
   godotScene,
   godotJoint,
   godotNodeName,
+  importedPlayerPath,
   isGodotSceneRoot,
+  isUnderGodotSkeleton,
 } from '../../../resources/formats/glb/godotNodes.js';
-import { addAtIndex, insertAtIndex } from '../../../godot/scene/siblingIndex.js';
-import { joinPath, parentPathOf, SCENE_ROOT_PATH } from '../../../utils/nodePath.js';
+import { insertAtIndex } from '../../../godot/scene/siblingIndex.js';
+import { joinPath, nodeNameOf, parentPathOf, SCENE_ROOT_PATH } from '../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
-
-/** Map a THREE.Object3D.type onto a Godot-ish display type. */
-function glbDisplayType(threeType: string): string {
-  if (threeType === 'Mesh' || threeType === 'SkinnedMesh' || threeType === 'InstancedMesh') {
-    return 'Mesh';
-  }
-  if (threeType === 'Bone') return 'Bone';
-  if (threeType === 'Group' || threeType === 'Object3D') return 'Node3D';
-  if (threeType.endsWith('Camera')) return 'Camera3D';
-  if (threeType.endsWith('Light')) return 'Light';
-  return threeType;
-}
+import { firstWith } from '../../../utils/keyedLookup.js';
 
 /**
  * The name Godot's importer gives the glTF node `object` stands for. An object no node names, such
@@ -78,6 +67,13 @@ function isFrameGroup(object: THREE.Object3D): boolean {
   return frameGroupPath(object) !== undefined;
 }
 
+/** Written only by {@link flattenGlbObjects}: a GLB with no object below its root has an empty list. */
+const listOrigins = perObject((_: readonly GlbObjectEntry[]): { root?: THREE.Object3D } => ({}));
+
+/** The root that {@link flattenGlbObjects} listed `entries` below, or undefined while the GLB loads. */
+export const rootOfEntries = (entries: readonly GlbObjectEntry[]): THREE.Object3D | undefined =>
+  listOrigins(entries).root;
+
 /** Cache display paths before prepareGlbJoints splits joints and moves meshes in a mounted clone. */
 export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbObjectEntry[] => {
   const out: GlbObjectEntry[] = [];
@@ -92,26 +88,11 @@ export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbO
     children.forEach((child) => walk(child, parentPath, siblingSegment(seen, glbObjectName(child))));
   };
   walkChildren(root, '');
+  listOrigins(out).root = root;
   return Object.freeze(out);
 });
 
-/** A `GLB`-prefixed type, which counts as a supported display type. */
-function glbInternalNodeType(displayType: string): string {
-  switch (displayType) {
-    case 'Mesh':
-      return 'GLBMesh';
-    case 'Bone':
-      return 'GLBBone';
-    case 'Camera3D':
-      return 'GLBCamera';
-    case 'Light':
-      return 'GLBLight';
-    default:
-      return 'GLBNode';
-  }
-}
-
-interface GlbRow {
+export interface GlbRow {
   path: string;
   kind: 'node' | 'skeleton' | 'boneAttachment' | 'bone' | 'part';
   entry: GlbObjectEntry;
@@ -130,7 +111,7 @@ export function glbRows(entries: readonly GlbObjectEntry[], children: readonly L
 }
 
 function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNode[]): readonly GlbRow[] {
-  const root = entries[0]?.root;
+  const root = rootOfEntries(entries);
   if (!root) return [];
   const { nodes, frames } = indexGlbPaths(entries);
   const rows: GlbRow[] = [];
@@ -146,7 +127,7 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
   // A skinned mesh can have a separate spatial holder for its children.
   for (const { path, gltfNode } of scene) {
     const object = nodes.get(path)?.object;
-    if (object && 'isSkinnedMesh' in object) meshes.set(gltfNode, object);
+    if (object && isUnderGodotSkeleton(object)) meshes.set(gltfNode, object);
   }
   for (const { path, kind, gltfNode } of scene) {
     if (kind === 'animationPlayer') continue;
@@ -177,132 +158,70 @@ function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNo
   return rows;
 }
 
-const rowTypes: Partial<Record<GlbRow['kind'], string>> = {
-  skeleton: 'Skeleton3D',
-  boneAttachment: 'BoneAttachment3D',
-  bone: 'Bone',
-};
+type NodeRow = GlbRow & { kind: GodotNodeKind };
+type GodotNodeKind = 'node' | 'skeleton' | 'boneAttachment';
 
-function glbTreeNodes(
-  entries: readonly GlbObjectEntry[],
-  attached: readonly LiveNode[],
+/** @canonical The row of an instanced GLB at a path below it */
+export const glbRowAt = firstWith((row: GlbRow) => row.path);
+
+export const isNodeRow = (row: GlbRow): row is NodeRow => row.kind !== 'bone' && row.kind !== 'part';
+
+const isPrimitive = ({ object }: GlbRow) => 'isMesh' in object || 'isLine' in object || 'isPoints' in object;
+
+const partsOf = perObject((rows: readonly GlbRow[]): ReadonlyMap<string, readonly GlbPart[]> => {
+  const partsAt = new Map<string, GlbPart[]>([[SCENE_ROOT_PATH, []]]);
+  for (const row of rows) {
+    const parts: GlbPart[] = [];
+    partsAt.set(row.path, parts);
+    if (row.kind !== 'bone' && !(row.kind === 'part' && isPrimitive(row))) continue;
+    const type = row.kind === 'bone' ? 'GLBBone' : 'GLBMesh';
+    partsAt.get(parentPathOf(row.path) ?? SCENE_ROOT_PATH)?.push({ name: nodeNameOf(row.path), type, parts });
+  }
+  return partsAt;
+});
+
+/**
+ * The primitives and the bones of a GLB by the path of the node or the bone that holds them.
+ *
+ * @param instanceChildren the nodes the instance adds, whose names no part takes
+ */
+export function glbParts(
+  root: THREE.Object3D,
   instanceChildren: readonly LiveNode[]
-): TscnNode[] {
-  const children = glbChildren(entries, instanceChildren, attached);
-  function treeNodes(path: string): TscnNode[] {
-    return children.get(path)?.map(treeNode) ?? [];
-  }
-  function treeNode(child: GlbRow | LiveNode): TscnNode {
-    if (!('entry' in child)) return child;
-    const { path, kind, entry } = child;
-    const parentPath = parentPathOf(path);
-    const name = parentPath === null ? path : path.slice(parentPath.length + 1);
-    const frame = kind === 'skeleton' || kind === 'boneAttachment';
-    const displayType = rowTypes[kind] ?? glbDisplayType(entry.object.type);
-    const properties: Record<string, unknown> = { glbDisplayType: displayType, glbRelPath: path };
-    const rawProperties: Record<string, string> = {};
-    if (frame) {
-      properties.transform = identityTransform3D();
-      properties.visible = true;
-      for (const override of instanceChildren) {
-        if (!override.overridesExistingNode) continue;
-        if (override.name !== name || (override.instanceSubPath ?? '') !== (parentPath ?? '')) continue;
-        for (const key of ['transform', 'visible']) {
-          const value = override.rawProperties[key];
-          if (value !== undefined) rawProperties[key] = value;
-        }
-        properties.transform = override.properties.transform ?? properties.transform;
-        properties.visible = boolSlotValue(rawProperties.visible) ?? true;
-      }
-    }
-    return {
-      rawProperties,
-      name,
-      type: glbInternalNodeType(displayType),
-      children: treeNodes(path),
-      properties,
-    };
-  }
-  return treeNodes(SCENE_ROOT_PATH);
+): ReadonlyMap<string, readonly GlbPart[]> {
+  return partsOf(glbRows(flattenGlbObjects(root), instanceChildren));
 }
 
-// A skeleton and its parent can share an entry but never a list of siblings.
+/**
+ * @canonical Seat the nodes an instance adds below imported nodes, each at its `index=`
+ *
+ * @param childrenAt the children of an imported node by path, or undefined where the import has none
+ */
+export function seatAttached<T>(
+  attached: readonly LiveNode[],
+  childrenAt: (path: string) => (T | LiveNode)[] | undefined
+): void {
+  for (const node of attached) {
+    const siblings = childrenAt(node.glbTargetPath ?? node.instanceSubPath!);
+    if (siblings) insertAtIndex(siblings, node);
+  }
+}
+
+/** The Godot children of each path of a GLB. The AnimationPlayer has no object, so no row lists it. */
 export function glbChildren(
   entries: readonly GlbObjectEntry[],
   instanceChildren: readonly LiveNode[],
   attached: readonly LiveNode[]
-) {
-  const top: (GlbRow | LiveNode)[] = [];
-  const children = new Map<string, (GlbRow | LiveNode)[]>([[SCENE_ROOT_PATH, top]]);
-  for (const row of glbRows(entries, instanceChildren)) {
+): ReadonlyMap<string, readonly (NodeRow | LiveNode)[]> {
+  const top: (NodeRow | LiveNode)[] = [];
+  const children = new Map<string, (NodeRow | LiveNode)[]>([[SCENE_ROOT_PATH, top]]);
+  for (const row of glbRows(entries, instanceChildren).filter(isNodeRow)) {
     (children.get(parentPathOf(row.path) ?? SCENE_ROOT_PATH) ?? top).push(row);
     children.set(row.path, []);
   }
-  for (const node of attached) {
-    const siblings = children.get(node.glbTargetPath ?? node.instanceSubPath!);
-    if (siblings) insertAtIndex(siblings, node);
-  }
+  const root = rootOfEntries(entries);
+  const player = root && importedPlayerPath(root);
+  if (player) children.set(player, []);
+  seatAttached(attached, (path) => children.get(path));
   return children;
-}
-
-/** Godot puts clips on a root child. The GLB prefix tells rendersOwnVisual it draws. */
-export const GLB_ANIMATION_PLAYER_NAME = 'AnimationPlayer';
-const GLB_ANIMATION_PLAYER_TYPE = 'GLBAnimationPlayer';
-
-/**
- * The children of a GLB with nothing attached, built once per GLB object. The live tree asks with
- * the loader's template, which every consumer shares, and asks again for each path it resolves.
- * Entries leave with their object.
- */
-const plainChildren = perObject((root: THREE.Object3D) => freezeNodes(buildGlbSceneRootChildren(root, [])));
-
-/** The shared answer is read by every consumer of the GLB, so a write to it throws. */
-function freezeNodes(nodes: TscnNode[]): TscnNode[] {
-  for (const node of nodes) {
-    freezeNodes(node.children);
-    Object.freeze(node);
-  }
-  return Object.freeze(nodes) as TscnNode[];
-}
-
-function buildGlbSceneRootChildren(
-  root: THREE.Object3D,
-  attached: readonly LiveNode[],
-  instanceChildren: readonly LiveNode[] = []
-): TscnNode[] {
-  const entries = flattenGlbObjects(root);
-  const nodes = glbTreeNodes(entries, attached, instanceChildren);
-  const clips = root.animations;
-  if (clips.length > 0) {
-    nodes.push({
-      rawProperties: {},
-      name: GLB_ANIMATION_PLAYER_NAME,
-      type: GLB_ANIMATION_PLAYER_TYPE,
-      children: [],
-      properties: {
-        glbDisplayType: 'AnimationPlayer',
-        glbRelPath: GLB_ANIMATION_PLAYER_NAME,
-        glbClipNames: clips.map((c) => c.name),
-      } as Record<string, unknown>,
-    });
-  }
-  return nodes;
-}
-
-/**
- * The live tree and the viewport's draw order both call this, so a row and its object keep one place.
- *
- * @canonical The children of a GLB root
- */
-export function glbSceneRootChildren(
-  root: THREE.Object3D,
-  attached: readonly LiveNode[],
-  hostChildren: readonly LiveNode[] = [],
-  instanceChildren: readonly LiveNode[] = hostChildren.length ? [...attached, ...hostChildren] : attached
-): TscnNode[] {
-  // Attaching writes into the nodes, so an attached list builds its own copy.
-  const objects = instanceChildren.length
-    ? buildGlbSceneRootChildren(root, attached, instanceChildren)
-    : plainChildren(root);
-  return hostChildren.length > 0 ? addAtIndex<TscnNode>(objects, ...hostChildren) : objects;
 }

@@ -21,6 +21,7 @@ import {
 import type { LiveTreeContext } from './liveSceneTree.js';
 import { NOTHING_CACHED, recordingReads } from './cacheSources.js';
 import { claimOwnerOf, localSceneUniquePaths, localSceneOf, ownerUniquePaths } from './uniqueNameOwner.js';
+import { tagAsLoadedGlb } from '../resources/formats/glb/testing/loadedGlbTags';
 import { synthesiseGLBScene } from '../resources/glbRoot.js';
 import * as THREE from 'three';
 
@@ -185,6 +186,7 @@ describe('localSceneOf a GLB instance', () => {
   const body = new THREE.Mesh();
   body.name = 'body';
   glb.add(body);
+  tagAsLoadedGlb(glb);
   const glbScene = synthesiseGLBScene('res://model.glb');
   const glbCtx = contextOver(host, { 'res://model.glb': glbScene }, { 'res://model.glb': glb });
   const localRoot = (path: string) => localSceneOf(path, host.nodes, glbCtx).path;

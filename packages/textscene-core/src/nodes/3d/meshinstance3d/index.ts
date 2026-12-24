@@ -9,6 +9,7 @@ import { parseMeshInstance3D } from './parser';
 
 const meshInstance3DRegistration: NodeTypeRegistration = {
   typeName: 'MeshInstance3D',
+  readsRepeatedWrites: true,
   parser: parseMeshInstance3D,
 };
 

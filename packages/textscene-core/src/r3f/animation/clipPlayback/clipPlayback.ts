@@ -3,13 +3,17 @@ import type { AnimationTransport, ReportOptions } from '../../contexts/Animation
 import { seekPlayhead, type ClipTiming } from '../../../scene/playback/playhead.js';
 import { clipIn, leadClip, type ProgramClip } from './blendProgram.js';
 import { ClipBinding, standOn, type ClipRig } from './clipBinding.js';
+import type { HoldsBack } from './movedTargets.js';
 import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } from './clipPlayhead.js';
+import { enterFrame } from '../../writeOrder.js';
+import { PosePlace } from '../posePlace.js';
 
 export type PlaybackTransport = Pick<
   AnimationTransport,
   | 'playState'
   | 'time'
   | 'seeks'
+  | 'poseSeek'
   | 'plays'
   | 'stopSeek'
   | 'isTurned'
@@ -25,7 +29,7 @@ export interface PlaybackFrame {
   /** Each clip once. A new array is a new blend, in which a clip of the last one keeps its playhead. */
   readonly program: readonly ProgramClip[];
   /** Runs `move` between its own work. A new function draws a held pose again. */
-  readonly around?: (clip: AnimationClip, move: () => void) => void;
+  readonly around?: (clip: AnimationClip, move: (isHeldBack?: HoldsBack) => void) => void;
   /** `AnimationMixer.active`: false holds the pose and each playhead, and each call but a stop waits. */
   readonly isActive?: boolean;
 }
@@ -50,6 +54,10 @@ export class ClipPlayback {
   private isOnHold = false;
   /** Whether an inactive time ended the play of a tree. Written only by `enterHold` and `startOver`. */
   private startsOver = false;
+  /** Written only by `step`: the last frame that it entered. */
+  private frame = 0;
+  /** The place of the last pose, which a held one keeps. */
+  readonly place = new PosePlace();
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
   /** Written only by `readEdges`, `readStop` and `stop`. */
@@ -104,6 +112,7 @@ export class ClipPlayback {
   /** @perFrame */
   step(frame: PlaybackFrame, delta: number): void {
     const { transport } = frame;
+    this.frame = enterFrame(this.frame);
     if (transport !== null) this.readStop(transport);
     if (transport === null || transport.playState === 'stopped') {
       this.stop();
@@ -116,7 +125,7 @@ export class ClipPlayback {
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.enterHold(transport);
-      this.hold(binding, frame.around, seconds);
+      this.hold(binding, frame.around, transport, seconds);
       return;
     }
     this.isOnHold = false;
@@ -125,12 +134,18 @@ export class ClipPlayback {
     const isHeld = !edges.isPlaying && !edges.isSeek;
     if (isHeld && this.playheads.size === 0) return;
 
+    const isNewPose = !isHeld || !isSameBlend(this.drawn.program, frame.program);
     const isChanged = this.takeFrame(binding, frame.program, frame.around);
     const hasStarted = this.moveClips(binding, frame.program, transport, delta);
-    if (!isHeld || isChanged || hasStarted) {
+    if (isNewPose || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
-      binding.write(this.poseClips, restartsHistory ? undefined : seconds);
-    } else binding.advanceHeld(seconds);
+      this.place.renew();
+      binding.write(this.poseClips, this.place, restartsHistory ? undefined : seconds);
+    } else {
+      this.place.hold();
+      if (isChanged) this.redraw(binding, transport);
+      binding.advanceHeld(seconds);
+    }
     this.report(transport);
   }
 
@@ -161,11 +176,23 @@ export class ClipPlayback {
    * Draws the held pose again where a new binding or a new `around` lost it.
    * @perFrame
    */
-  private hold(binding: ClipBinding, around: PlaybackFrame['around'], seconds: number): void {
+  private hold(
+    binding: ClipBinding,
+    around: PlaybackFrame['around'],
+    transport: PlaybackTransport,
+    seconds: number
+  ): void {
     const { program } = this.drawn;
     if (!program) return;
-    if (this.takeFrame(binding, program, around)) binding.write(this.poseClips, seconds);
-    else binding.advanceHeld(seconds);
+    this.place.hold();
+    if (this.takeFrame(binding, program, around)) this.redraw(binding, transport);
+    binding.advanceHeld(seconds);
+  }
+
+  /** @notPerFrame only a new binding, a new `around` or an edit asks for it */
+  private redraw(binding: ClipBinding, { isRuntime }: PlaybackTransport): void {
+    if (isRuntime) binding.redrawBelowScripts(this.poseClips, this.place);
+    else binding.redraw(this.poseClips, this.place);
   }
 
   /**
@@ -180,15 +207,23 @@ export class ClipPlayback {
   }
 
   /** @perFrame */
-  private readEdges({ playState, seeks, plays }: PlaybackTransport): void {
+  private readEdges(transport: PlaybackTransport): void {
     const { edges } = this;
+    const { playState, seeks, plays } = transport;
     const isPlaying = playState === 'playing';
     edges.isPlay = isPlaying && (!edges.isPlaying || plays !== edges.plays);
     edges.isPause = !isPlaying && edges.isPlaying;
-    edges.isSeek = seeks !== edges.seeks;
+    edges.isSeek = seeks !== edges.seeks && !this.isPoseKept(transport);
     edges.isPlaying = isPlaying;
     edges.seeks = seeks;
     edges.plays = plays;
+  }
+
+  // animation_player.cpp:640-642, 790-808
+  /** @perFrame */
+  private isPoseKept({ poseSeek, time }: PlaybackTransport): boolean {
+    if (poseSeek === undefined || this.edges.seeks < poseSeek || !this.lead) return false;
+    return this.playheads.get(this.lead.clip)?.time === time;
   }
 
   /**
@@ -213,7 +248,7 @@ export class ClipPlayback {
   /** @perFrame */
   private enter(program: PlaybackFrame['program'], binding: ClipBinding): void {
     this.lead = leadClip(program);
-    // animation_tree.cpp:315
+    // animation_player.cpp:520-522
     if (this.playsAs === 'AnimationPlayer') this.playheads.forEach(this.forgetOutsideProgram);
     binding.use(program);
   }
@@ -300,6 +335,18 @@ export class ClipPlayback {
     const playhead = this.lead && this.playheadOf(this.lead.clip);
     if (playhead) transport.reportTime(playhead.time, playhead.isTurned ? turned : forward);
   }
+}
+
+/**
+ * The speed of a clip is no part of its pose.
+ * @perFrame
+ */
+function isSameBlend(last: PlaybackFrame['program'] | null, next: PlaybackFrame['program']): boolean {
+  if (last === next) return true;
+  if (last === null || last.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++)
+    if (last[i]!.clip !== next[i]!.clip || last[i]!.weight !== next[i]!.weight) return false;
+  return true;
 }
 
 function playheadAtStart({ loopMode }: ClipTiming): ClipPlayhead {

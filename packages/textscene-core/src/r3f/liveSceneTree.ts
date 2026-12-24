@@ -20,9 +20,14 @@ import { withRootFallbacksDecided } from '../resources/ownerHandOff.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
 // Re-exported here, where every walker already reaches for it.
 export type { SceneScope };
-import { glbSceneRootChildren } from './internal/glb-scene-root/glbHierarchy.js';
+import {
+  glbSceneRootChildren,
+  withImportedPlacement,
+  withImportedVisibility,
+} from './internal/glb-scene-root/importedNodes.js';
 import { splitAttachedChildren } from './internal/glb-scene-root/glbNodeOverrides.js';
-import { joinPath } from '../utils/nodePath.js';
+import { firstWith } from '../utils/keyedLookup.js';
+import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { nodePathNames } from '../godot/string/nodePath.js';
 import { sameElements } from '../utils/sameElements.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -354,14 +359,18 @@ function inlineGroup(children: readonly TscnNode[], scope: SceneScope): LiveChil
   return { origin: 'inline', children, scope };
 }
 
+/** The loaded object of the GLB that `node` instances, or undefined before it loads. */
+function loadedGlbOf(node: LiveNode, glbCache: CachedGlbSource): THREE.Object3D | null | undefined {
+  return node.glbPath && !node.isFailedGlb ? glbCache.getCached(node.glbPath) : undefined;
+}
+
 function liveChildGroups(
   node: LiveNode,
   scope: SceneScope,
   merged: boolean,
-  glbCache: CachedGlbSource
+  glb: THREE.Object3D | null | undefined
 ): LiveChildGroup[] {
-  const object = node.glbPath && !node.isFailedGlb ? glbCache.getCached(node.glbPath) : undefined;
-  if (object) return glbInstanceGroups(object, node.children, scope, merged ? 'merged' : 'glb');
+  if (glb) return glbInstanceGroups(glb, node.children, scope, merged ? 'merged' : 'glb');
   const children = node.glbPath ? childrenWithoutGlb(node.children) : node.children;
   // A .tscn graft always carries its name table, even while its inherited GLB has no object.
   if (merged && node.uniqueNames) return [{ origin: 'merged', children, scope }];
@@ -389,9 +398,9 @@ function glbInstanceGroups(
   hostScope: SceneScope,
   imported: 'glb' | 'merged'
 ): LiveChildGroup[] {
-  const { attached, rest } = splitAttachedChildren(object, hostChildren);
+  const { attached, rest, overrides } = splitAttachedChildren(object, hostChildren);
   const stamped = attached.map((child) => withFallbackScope(child, hostScope));
-  const ordered = glbSceneRootChildren(object, stamped, rest, hostChildren);
+  const ordered = glbSceneRootChildren(object, { overrides, attached: stamped, rest }, hostScope);
   if (rest.length === 0) return [{ origin: imported, glb: object, children: ordered, scope: hostScope }];
   const hostOwn = new Set<TscnNode>(rest);
   const runs: { origin: 'glb' | 'merged' | 'inline'; children: TscnNode[] }[] = [];
@@ -444,7 +453,9 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
   const lookup = lookupInstance(node, own, sceneCache);
   const isRefused = isRefusedInstance(lookup, own, sceneCache);
   const merged = collapseInstance(node, own, lookup, isRefused, sceneCache);
-  const root = merged !== node && node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged;
+  const instanced = merged !== node && node.sceneTile ? placedSceneTileRoot(merged, node.sceneTile) : merged;
+  const glb = loadedGlbOf(instanced, glbCache);
+  const root = glb ? withImportedVisibility(withImportedPlacement(instanced, glb), glb) : instanced;
   const scope = scopeOf(root, own);
   return withSceneTiles(
     withFrontChildren({
@@ -455,7 +466,7 @@ function liveStep(node: LiveNode, groupScope: SceneScope, sources: TreeSources):
       editableInstances: lookup.cached?.editableInstances,
       isRefusedInstance: isRefused,
       isFailedInstance: lookup.scenePath !== null && lookup.cached === null,
-      groups: liveChildGroups(root, scope, merged !== node, glbCache),
+      groups: liveChildGroups(root, scope, merged !== node, glb),
     }),
     sources
   );
@@ -522,13 +533,15 @@ export function isAuthored(group: LiveChildGroup): boolean {
   return group.origin !== 'front' && !isInjected(group);
 }
 
+const childNamed = firstWith((child: LiveNode) => child.name);
+
 /** The first child called `name` across `groups`, as a path walk descends, with the group it sits in. */
 function liveChildNamed(
   groups: readonly LiveChildGroup[],
   name: string
 ): { raw: LiveNode; group: LiveChildGroup } | undefined {
   for (const group of groups) {
-    const raw = group.children.find((n) => n.name === name);
+    const raw = childNamed(group.children, name);
     if (raw) return { raw, group };
   }
   return undefined;
@@ -613,8 +626,7 @@ export class LiveTree {
 
   constructor(
     readonly roots: readonly TscnNode[],
-    readonly ctx: LiveTreeContext,
-    readonly projectStep?: (step: LiveStep) => LiveStep
+    readonly ctx: LiveTreeContext
   ) {
     this.scenes = snapshotScenes(ctx);
     this.sources = {
@@ -672,10 +684,9 @@ export class LiveTree {
    * step read is unchanged.
    */
   stepOf(node: LiveNode, scope: SceneScope): LiveStep {
-    const step = stepsByNode(node, scopeOf(node, scope), this.sources, (recording) =>
+    return stepsByNode(node, scopeOf(node, scope), this.sources, (recording) =>
       liveStep(node, scope, recording)
     );
-    return this.projectStep?.(step) ?? step;
   }
 
   /**
@@ -700,6 +711,15 @@ export class LiveTree {
     }
     return results;
   }
+}
+
+/**
+ * @canonical The GLB root above a node of an import, or the node itself where no import builds it
+ */
+export function headedLinkOf(tree: LiveTree, link: LiveLink): LiveLink {
+  let headed = link;
+  while (headed.raw.importedAs) headed = tree.at(parentPathOf(headed.path)!)!;
+  return headed;
 }
 
 /**

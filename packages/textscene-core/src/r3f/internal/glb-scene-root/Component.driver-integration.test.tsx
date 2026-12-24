@@ -4,14 +4,16 @@
  * root, so the driver sits at `<instancing node>/AnimationPlayer` for the tree and for an
  * AnimationTree alike (`gltf_document.cpp:7051-7053`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../parser/TscnParser';
+import { translated } from '../../../parser/testing/parserKit';
 import type { TscnNode } from '../../../parser/types';
 import { NodeDispatcher } from '../../NodeDispatcher';
 import { SceneStack } from '../../testing/SceneStack';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import {
@@ -22,6 +24,7 @@ import {
 import { AnimationDriverProvider } from '../../contexts/AnimationDriverContext';
 import { setClipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
+import { worldPosition } from './glbGraph.testkit';
 
 // Register node-type components (Node3D / GLBSceneRoot / …).
 import '../../nodes/index';
@@ -36,6 +39,7 @@ function makeAnimatedGlb(): THREE.Object3D {
     new THREE.VectorKeyframeTrack('Scene.position', [0, 1], [0, 0, 0, 0, 0, 0]),
   ]);
   root.animations = [clip];
+  tagAsLoadedGlb(root);
   return root;
 }
 
@@ -88,7 +92,7 @@ describe('GLB driver — selection path through the real dispatcher', () => {
     await ReactThreeTestRenderer.act(async () => transport.setActivePath('Player'));
     expect(transport.hasPlayer).toBe(false);
 
-    // Select the synthesised AnimationPlayer row at its dispatcher-composed path.
+    // Select the imported AnimationPlayer row at its live path.
     await ReactThreeTestRenderer.act(async () => transport.setActivePath('Player/AnimationPlayer'));
 
     expect(transport.hasPlayer).toBe(true);
@@ -149,19 +153,30 @@ describe('AnimationTree — the GLB animation driver through the real dispatcher
     await renderer.unmount();
   });
 
-  it('runs an imported ping-pong clip back from its end', async () => {
+  /** Plays a ping-pong clip that takes the GLB root from x 0 to x 10 in one second, for 1.25 s. */
+  async function rootAfterPingPong(source: string) {
     const glb = makeAnimatedGlb();
     const slide = new THREE.AnimationClip('idle', 1, [
       new THREE.VectorKeyframeTrack('Scene.position', [0, 1], [0, 0, 0, 10, 0, 0]),
     ]);
     setClipLoopMode(slide, AnimationLoopMode.PINGPONG);
     glb.animations = [slide];
-    const renderer = await mountTreeScene(TREE_SCENE, makeLoader(glb));
+    const renderer = await mountTreeScene(source, makeLoader(glb));
+    onTestFinished(() => renderer.unmount());
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(5, 0.25);
-    const sceneRoot = (renderer.scene.instance as THREE.Object3D).getObjectByName('Scene');
-    expect(sceneRoot?.position.x).toBeCloseTo(7.5);
-    await renderer.unmount();
+    const root = renderer.scene.instance as THREE.Object3D;
+    root.updateMatrixWorld(true);
+    return worldPosition(root, 'Scene');
+  }
+
+  it('runs an imported ping-pong clip back from its end', async () => {
+    expect(await rootAfterPingPong(TREE_SCENE)).toEqual([7.5, 0, 0]);
+  });
+
+  it('puts the keys of the GLB root in the place of the transform the instance writes', async () => {
+    const placed = TREE_SCENE.replace('ExtResource("glb_1")]', `$&\ntransform = ${translated(0, 9, 0)}`);
+    expect(await rootAfterPingPong(placed)).toEqual([7.5, 0, 0]);
   });
 
   describe('with a clip the glTF file does not hold', () => {

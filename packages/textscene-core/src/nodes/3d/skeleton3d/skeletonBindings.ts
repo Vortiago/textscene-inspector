@@ -15,7 +15,6 @@ import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { boneTrackModifier, modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
-import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
@@ -103,9 +102,8 @@ export function bindMeshesToSkeletons(
   // Where the nodes stand once a RemoteTransform has moved them, as a modifier reads them.
   const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
   const attachments = () => sceneAttachments(tree, snapshot);
-  const projected = poseTree(tree);
-  projected.fold<void, void>(undefined, ({ step, path }, _, descend) => {
-    const skin = boundSkinOf(step.node, path, projected, placed, attachments);
+  tree.fold<void, void>(undefined, ({ step, path }, _, descend) => {
+    const skin = boundSkinOf(step.node, path, tree, placed, attachments);
     if (skin) skins.set(path, skin);
     descend();
   });

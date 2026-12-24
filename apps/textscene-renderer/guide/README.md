@@ -95,10 +95,18 @@ const visible = await scene.getNode('Enemy').get('visible');
   `getNodeOrNull`, `getParent`, `getChildren` and `isInsideTree`. Two lookups of one node give the
   same handle. `scene.setSource(text)` frees every node: an old handle answers
   `isInsideTree() === false`, and a write to it throws.
+- **Nodes of a glTF model.** An instanced `.glb` or `.gltf` has the nodes that Godot's importer
+  makes. Each has its class and its light or camera values, and each `Node3D` has its transform. A
+  bone is no node in Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of
+  a skeleton, and the primitives of a mesh that has more than one. Each entry is a `GlbPart`, with
+  `name`, `type` and `parts`.
 - **Read and write.** `get(property)` and `set(property, value)` take every property of the class
-  and its bases. They return promises, since the class table loads on the first call. `get` answers
-  the last write, else the value in the file, else the class default. `set` answers `true` where
-  Godot reports the write valid. A name the class does not have answers `false` and warns once.
+  and its bases. They return promises, since the class table loads on the first call. `set` answers
+  `true` where Godot reports the write valid. A name the class does not have answers `false` and
+  warns once.
+- **The value `get` answers.** `get` answers the last write, else the value of a scene pass, else the
+  value in the files. With none of these, it answers the value of the glTF import, else the class
+  default. A scene pass places a node for another node, as a `RemoteTransform3D` places its target.
 - **Values.** A boolean, a number and a string pass as they are, and convert to the type of the
   property as Godot converts them. A whole number is an `int`. Any other type is `variant(text)`,
   with the text as a `.tscn` file spells it. `get` answers in the same forms. A Variant of a vector,
@@ -145,9 +153,11 @@ const current = await scene.getNode('/root').call('get_camera_3d');
   of arguments, or an argument it cannot convert, such as a string for a bool. `set('current', value)`
   converts the value as Godot's `set` does, and answers `false` when the conversion is not exact.
 
-`scene.cameras()` lists every camera inside the tree by its live path, with its viewport (`null` for the
+`scene.cameras()` lists each camera a view can draw through by its live path, with its viewport (`null` for the
 root window), `isCurrent`, and `canBeCurrent`, which is false for a Camera2D that is not enabled. A
 camera list in your page reads it, and `scene.subscribe` tells you when a call or a load moves it.
+No view can draw through a camera inside a glTF model, so the list leaves it out and `make_current` on
+it throws (#2787).
 
 The In-game mode draws through the current camera. The 3D mode keeps its editor camera, until the
 `camera` option looks it through a Camera3D: see "Look through a camera in the 3D mode".
@@ -163,8 +173,15 @@ The limits of this release:
 - Most setters store the value as Godot casts it, and run none of their own checks. The global
   transforms, the anchors of a `Control`, `frame_coords` and `volume_linear` run Godot's setter
   (#2002).
-- `get` of a property that a scene pass drives, such as the target of a `RemoteTransform3D`, answers
-  the value under the pass.
+- `get` answers what you `set` on a node of a glTF model, but no view draws a new transform (#2615),
+  or a new camera value (#2787). A view always draws a new `visible` of a glTF light. It draws a new
+  colour, temperature, energy, intensity or `light_negative` of the light only in a project that turns
+  on `rendering/lights_and_shadows/use_physical_light_units`. There it also draws a new `sky_mode`,
+  `light_angular_distance` and `light_cull_mask` of a `DirectionalLight3D`. It draws no other new value
+  of the light (#2787).
+- `get` answers a Variant with the `text` `null` for the `mesh` and the `skin` that a glTF import
+  builds, although the view draws them. No file of the project holds these resources. The animation
+  library of the model is such a resource too, so `play` does not find its animations (#2304).
 - Scripts do not run, no signal reaches your code, and no input reaches the scene.
 
 ## Play an animation
@@ -714,6 +731,7 @@ The package exports these names.
   and `jobs`. `dispose()` closes the scene.
 - `NodeHandle` (a type): a node of a scene, which `getNode` gives. Its `call` is in "Set the
   camera".
+- `GlbPart` (a type): an entry of `getGlbParts()`, a primitive or a bone of a glTF model.
 - `variant(text)`: a value of any Godot type, as a `.tscn` file spells it. It throws for a text
   Godot cannot read.
 - `Variant` and `SceneValue` (types): what `variant` gives, and what `get` and `set` take.

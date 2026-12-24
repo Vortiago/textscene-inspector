@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { gltfImportNames, type GltfNamingOptions } from './gltfImportNames';
+import { gltfImportNames, type GltfImportOptions, parentlessGltfNodes } from './gltfImportNames';
 
-const CURRENT: GltfNamingOptions = { namingVersion: 2, importAsSkeletonBones: false, fileName: 'robot' };
-const GODOT_4_0: GltfNamingOptions = { ...CURRENT, namingVersion: 0 };
+const CURRENT: GltfImportOptions = {
+  namingVersion: 2,
+  importAsSkeletonBones: false,
+  importsAnimations: true,
+  fileName: 'robot',
+};
+const GODOT_4_0: GltfImportOptions = { ...CURRENT, namingVersion: 0 };
 
-function names(json: unknown, options: GltfNamingOptions = CURRENT): string[] {
+function names(json: unknown, options: GltfImportOptions = CURRENT): string[] {
   return gltfImportNames(json, options).nodes.map(({ name }) => name);
 }
 
-function isBones(json: unknown, options: GltfNamingOptions = CURRENT): boolean[] {
+function isBones(json: unknown, options: GltfImportOptions = CURRENT): boolean[] {
   return gltfImportNames(json, options).nodes.map(({ bone }) => bone !== undefined);
 }
 
@@ -185,6 +190,95 @@ describe('gltfImportNames: bones', () => {
   });
 });
 
+describe('gltfImportNames: the AnimationPlayer', () => {
+  const clip = { name: 'idle', channels: [], samplers: [] };
+  const scenePaths = (animations: unknown[], options: GltfImportOptions) => {
+    const json = { scenes: [{ nodes: [0] }], nodes: [{ name: 'Arm' }], animations };
+    return gltfImportNames(json, options).scene.map(({ path }) => path);
+  };
+
+  it('closes the scene of a file with a clip', () => {
+    expect(scenePaths([clip], CURRENT)).toEqual(['Arm', 'AnimationPlayer']);
+  });
+
+  it('is left out where the options import no animations', () => {
+    expect(scenePaths([clip], { ...CURRENT, importsAnimations: false })).toEqual(['Arm']);
+  });
+
+  it('is left out where the importer skips each animation', () => {
+    expect(scenePaths([{ name: 'idle' }], CURRENT)).toEqual(['Arm']);
+  });
+});
+
+describe('gltfImportNames: the visibility of the root', () => {
+  const hidden = { name: 'Lamp', extensions: { KHR_node_visibility: { visible: false } } };
+  const isRootVisible = (json: object) =>
+    gltfImportNames({ scenes: [{ nodes: [0] }], ...json }, CURRENT).isRootVisible;
+
+  it('is that of node 0 in a GODOT_single_root file', () => {
+    expect(isRootVisible({ nodes: [hidden], extensionsUsed: ['GODOT_single_root'] })).toBe(false);
+  });
+
+  it('is on in a GODOT_single_root file that hides another node', () => {
+    const nodes = [{ name: 'Room', children: [1] }, hidden];
+    expect(isRootVisible({ nodes, extensionsUsed: ['GODOT_single_root'] })).toBe(true);
+  });
+
+  it('is on in a file whose root is no glTF node', () => {
+    expect(isRootVisible({ nodes: [hidden] })).toBe(true);
+  });
+});
+
+describe('gltfImportNames: the content classes', () => {
+  const contentClasses = (json: object) =>
+    Object.fromEntries(
+      gltfImportNames({ scenes: [{ nodes: [0] }], meshes: [{}], ...json }, CURRENT).contentClasses
+    );
+
+  it('name the one content the importer builds for a node', () => {
+    const cameras = [{ type: 'perspective' }];
+    expect(contentClasses({ nodes: [{ mesh: 0, camera: 0 }], cameras })).toEqual({ 0: 'MeshInstance3D' });
+  });
+
+  it('hold the root of a GODOT_single_root file', () => {
+    expect(contentClasses({ nodes: [{ mesh: 0 }], extensionsUsed: ['GODOT_single_root'] })).toEqual({
+      0: 'MeshInstance3D',
+    });
+  });
+
+  it('leave out a skinned mesh whose skeleton the loaded scene leaves out', () => {
+    expect(contentClasses({ nodes: [{ mesh: 0, skin: 0 }, {}], skins: [{ joints: [1] }] })).toEqual({});
+  });
+});
+
+describe('gltfImportNames: the lists of the document', () => {
+  const lights = { KHR_lights_punctual: { light: 0 } };
+
+  /** How often the import of `nodeCount` nodes of each content reads the key `list` of the document. */
+  function readsOf(list: 'meshes' | 'cameras' | 'extensions', nodeCount: number): number {
+    const contents = [{ mesh: 0 }, { camera: 0 }, { extensions: lights }];
+    const json = {
+      nodes: contents.flatMap((content) => Array.from({ length: nodeCount }, () => content)),
+      meshes: [{}],
+      cameras: [{ type: 'perspective' }],
+      extensions: { KHR_lights_punctual: { lights: [{ type: 'point' }] } },
+    };
+    const value = json[list];
+    let reads = 0;
+    Object.defineProperty(json, list, { get: () => (reads++, value) });
+    gltfImportNames(json, CURRENT);
+    return reads;
+  }
+
+  it.each(['meshes', 'cameras', 'extensions'] as const)(
+    'reads %s as often for one node as for ten',
+    (list) => {
+      expect(readsOf(list, 1)).toBeGreaterThan(0);
+      expect(readsOf(list, 10)).toBe(readsOf(list, 1));
+    }
+  );
+});
+
 describe('gltfImportNames: malformed documents', () => {
   it('gives no names for a document that is not an object', () => {
     expect(names([{ name: 'Cube' }])).toEqual([]);
@@ -288,5 +382,20 @@ describe('gltfImportNames: animations', () => {
 
   it('names none for a document with no animations', () => {
     expect(gltfImportNames({ nodes: [] }, CURRENT).animations).toEqual([]);
+  });
+});
+
+describe('parentlessGltfNodes', () => {
+  it('lists each node with no parent, in the loaded scene or not', () => {
+    const json = { scenes: [{ nodes: [2] }], nodes: [{ children: [1] }, {}, {}] };
+    expect(parentlessGltfNodes(json)).toEqual([0, 2]);
+  });
+
+  it('lists none for a document with no nodes', () => {
+    expect(parentlessGltfNodes({})).toEqual([]);
+  });
+
+  it('reads children that are no list as none (edge case)', () => {
+    expect(parentlessGltfNodes({ nodes: [{ children: '1' }, {}] })).toEqual([0, 1]);
   });
 });

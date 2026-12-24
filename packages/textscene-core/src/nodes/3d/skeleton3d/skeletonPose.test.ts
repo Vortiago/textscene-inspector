@@ -738,6 +738,20 @@ describe('ModifierPlayback', () => {
     expect(sample()).toBe(0.5);
   });
 
+  it('turns until each played edit is at its pose', () => {
+    const { playback, sample } = setup();
+    const until = (end: number): PoseModifier => ({
+      influence: 1,
+      edit: () => {},
+      play() {
+        let elapsed = 0;
+        return (_pose, delta) => (elapsed += delta) < end;
+      },
+    });
+    const edits = [until(0.6), until(0.3)];
+    expect([1, 2, 3].map(() => (sample(edits), playback.isTurning))).toEqual([true, true, false]);
+  });
+
   it('starts a new edit on restart', () => {
     const { sample } = setup();
     sample();

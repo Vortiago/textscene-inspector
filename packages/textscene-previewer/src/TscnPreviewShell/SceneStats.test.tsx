@@ -112,4 +112,34 @@ describe('<SceneStats>', () => {
 
     await waitFor(() => expect(screen.getByTestId('scene-info-nodes').textContent).toBe('4 nodes'));
   });
+
+  it('counts the camera of an instanced glTF, whose nodes the scene does not own', async () => {
+    const gltf = {
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [0, 1] }],
+      nodes: [{ name: 'Eye', camera: 0 }, { name: 'Empty' }],
+      cameras: [{ type: 'perspective', perspective: { yfov: 0.7, znear: 0.1 } }],
+    };
+    const scene = openScene({
+      source: `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://model.gltf" id="1"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1")]
+`,
+      provider: {
+        loadResource: async (path) =>
+          path === 'res://model.gltf' ? new TextEncoder().encode(JSON.stringify(gltf)).buffer : null,
+      },
+      rootScenePath: 'res://main.tscn',
+    });
+
+    render(<SceneStats scene={scene} />);
+
+    expect(await screen.findByText('1 camera')).toBeTruthy();
+    expect(screen.getByTestId('scene-info-nodes').textContent).toBe('2 nodes');
+  });
 });
