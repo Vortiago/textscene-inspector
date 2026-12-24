@@ -55,6 +55,8 @@ export interface AnimationTransport {
   time: number;
   /** Changes with each call that sets the playhead to `time`, never to a number a scene call used. */
   seeks: number;
+  /** Counts each play, so a driver sees one that follows a pause or a stop in the same frame. */
+  plays: number;
   /** The pass on which a seek puts a ping-pong clip. Undefined keeps the pass it runs. */
   isTurned?: boolean;
   /** The selected clip's duration, 0 when none. */
@@ -97,6 +99,7 @@ const NO_TRANSPORT: AnimationTransport = {
   playState: 'stopped',
   time: 0,
   seeks: 0,
+  plays: 0,
   duration: 0,
   playbackSpeed: 1,
   setPlaybackSpeed: () => {},
@@ -166,6 +169,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
   const [playbackSpeed, setPlaybackSpeedState] = useState(1);
   const [loopOverride, setLoopOverride] = useState<LoopOverride>('auto');
   const [seeks, setSeeks] = useState(0);
+  const [plays, setPlays] = useState(0);
 
   const clips = useMemo(() => registration?.clips ?? [], [registration]);
   const hasPlayer = registration !== null;
@@ -211,7 +215,9 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
   }, []);
 
   const play = useCallback(() => {
-    if (selectedClip) setPlayState('playing');
+    if (!selectedClip) return;
+    setPlayState('playing');
+    setPlays((count) => count + 1);
   }, [selectedClip]);
 
   const pause = useCallback(() => setPlayState('paused'), []);
@@ -259,6 +265,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       playState,
       time,
       seeks,
+      plays,
       duration,
       playbackSpeed,
       setPlaybackSpeed,
@@ -292,6 +299,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       stop,
       seek,
       seeks,
+      plays,
       selectClip,
       reportTime,
     ]

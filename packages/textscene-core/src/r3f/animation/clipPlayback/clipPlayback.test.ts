@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { AnimationClip, Object3D } from 'three';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { declaredTracks } from '../declaredPose';
 import { ClipPlayback } from './clipPlayback';
-import { alone, blend, stage } from './clipPlayback.testkit';
+import { alone, blend, stage, type Stage } from './clipPlayback.testkit';
 
 const { LINEAR, PINGPONG } = AnimationLoopMode;
 const PLAYER = 'AnimationPlayer';
@@ -29,6 +29,16 @@ describe('the times that a playback reports', () => {
     at.pause();
     at.frames(3);
     expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true } }]);
+  });
+
+  it('reports nothing for a stop, which sets the time of the transport itself', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.reports.length = 0;
+    at.stop();
+    at.frames(2);
+    expect(at.reports).toEqual([]);
   });
 
   it('leaves a pause with a seek to the time that the seek set', () => {
@@ -97,15 +107,16 @@ describe('the poses that a playback draws', () => {
     at.frames();
     at.pause();
     at.frames();
-    const around = vi.fn((_clip: AnimationClip, move: () => void) => {
-      at.body.position.x = 99;
+    const moves: string[] = [];
+    const around = (clip: AnimationClip, move: () => void) => {
+      const from = at.body.position.x;
       move();
-    });
+      moves.push(`${clip.name} ${from} ${at.body.position.x}`);
+    };
     at.frames(2, 0.1, around);
-    expect(around).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ name: 'slide' }),
-      expect.any(Function)
-    );
+    at.seek(0.5);
+    at.frames(2, 0.1, around);
+    expect(moves).toEqual(['slide 1 1', 'slide 1 5']);
   });
 
   it('draws the weights of a program that changes while it plays', () => {
@@ -179,13 +190,17 @@ describe('the seconds that a skeleton modifier sees', () => {
 });
 
 describe('playheadOf', () => {
-  it('is null while stopped, for a clip outside the program, and for one outside the binding', () => {
+  it.each([
+    ['after a stop', (at: Stage) => at.stop()],
+    ['for a clip that left the program', (at: Stage) => at.setProgram(alone('back'))],
+    ['for a clip that the binding lacks', (at: Stage) => at.rebind('back')],
+  ])('is null %s', (_what, change) => {
     const at = stage(TREE, LINEAR);
-    expect(at.playback.playheadOf('slide')).toBeNull();
     at.play();
     at.frames();
-    expect(at.playback.playheadOf('back')).toBeNull();
-    at.rebind('back');
+    expect(at.playback.playheadOf('slide')).not.toBeNull();
+    change(at);
+    at.frames();
     expect(at.playback.playheadOf('slide')).toBeNull();
   });
 

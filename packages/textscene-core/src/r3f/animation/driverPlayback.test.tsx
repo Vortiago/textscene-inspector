@@ -190,10 +190,23 @@ describe('a clip that plays, against Godot 4.6.3', () => {
 
 describe('calls that share a frame', () => {
   it.each([
-    ['AnimationPlayer', 2],
-    ['GLB', 2],
-    ['AnimationTree', 3],
-  ] as const)('keeps the pass on a seek, a pause and a play: %s', async (driver, x) => {
+    ['AnimationPlayer', 9],
+    ['GLB', 9],
+    ['AnimationTree', 7],
+  ] as const)('plays on after a pause on the return pass: %s', async (driver, x) => {
+    const { frames } = await mountDriver(driver, { loopMode: PINGPONG });
+    await play();
+    expect(await frames(3, 0.4)).toEqual(near([4, 8, 8]));
+    await pause();
+    await play();
+    expect(await frames(1)).toEqual(near([x]));
+  });
+
+  it.each([
+    ['AnimationPlayer', 4],
+    ['GLB', 4],
+    ['AnimationTree', 2],
+  ] as const)('plays on from a seek and a pause on the return pass: %s', async (driver, x) => {
     const { frames } = await mountDriver(driver, { loopMode: PINGPONG });
     await play();
     await frames(7, 0.2);
@@ -203,18 +216,14 @@ describe('calls that share a frame', () => {
     expect(await frames(1)).toEqual(near([x]));
   });
 
-  it.each([
-    ['AnimationPlayer', 6],
-    ['GLB', 6],
-    ['AnimationTree', 5],
-  ] as const)('takes the seek after a stop, and plays: %s', async (driver, x) => {
+  it.each(EVERY_DRIVER)('plays from a seek after a stop: %s', async (driver) => {
     const { frames } = await mountDriver(driver);
     await play();
     await frames(3);
     await stop();
     await seek(0.5);
     await play();
-    expect(await frames(1)).toEqual(near([x]));
+    expect(await frames(1)).toEqual(near([6]));
   });
 
   it.each(EVERY_DRIVER)('holds the start on a stop and a pause: %s', async (driver) => {
@@ -290,17 +299,13 @@ describe('a play of the Animation tab', () => {
     expect(await frames(1)).toEqual(near([1]));
   });
 
-  it.each([
-    ['AnimationPlayer', [1, 2]],
-    ['GLB', [1, 2]],
-    ['AnimationTree', [0, 1]],
-  ] as const)('starts at 0 after a stop in the same frame: %s', async (driver, xs) => {
+  it.each(EVERY_DRIVER)('starts at 0 after a stop in the same frame: %s', async (driver) => {
     const { frames } = await mountDriver(driver);
     await play();
     await frames(3);
     await stop();
     await play();
-    expect(await frames(2)).toEqual(near(xs));
+    expect(await frames(2)).toEqual(near([1, 2]));
   });
 
   it.each(EVERY_DRIVER)('keeps the authored pose on a pause after a stop: %s', async (driver) => {

@@ -65,9 +65,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
-  // AnimatedSprite2D has no THREE action to read the live playhead from, so it
-  // keeps its own clock. The reducer's `resume` flag re-seeds it from the transport
-  // on a fresh play entry and on a clip switch.
+  // No Clip playback: that module samples THREE clips, and a sprite swaps a texture (ADR-0015).
   const prevStateRef = useRef(effectiveState);
   const prevAnimRef = useRef<string | null>(null);
   const prevTimeRef = useRef(0);

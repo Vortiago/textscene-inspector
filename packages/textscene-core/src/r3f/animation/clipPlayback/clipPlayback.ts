@@ -7,7 +7,15 @@ import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } f
 
 export type PlaybackTransport = Pick<
   AnimationTransport,
-  'playState' | 'time' | 'seeks' | 'isTurned' | 'playbackSpeed' | 'loopOverride' | 'isRuntime' | 'reportTime'
+  | 'playState'
+  | 'time'
+  | 'seeks'
+  | 'plays'
+  | 'isTurned'
+  | 'playbackSpeed'
+  | 'loopOverride'
+  | 'isRuntime'
+  | 'reportTime'
 >;
 
 export interface PlaybackFrame {
@@ -17,6 +25,8 @@ export interface PlaybackFrame {
   readonly program: readonly ProgramClip[];
   /** Runs `move` between its own work. A new function draws a held pose again. */
   readonly around?: (clip: AnimationClip, move: () => void) => void;
+  /** `AnimationMixer.active`: false holds the pose and each playhead, and a call waits. */
+  readonly isActive?: boolean;
 }
 
 const FORWARD: ReportOptions = Object.freeze({ isTurned: false });
@@ -37,7 +47,14 @@ export class ClipPlayback {
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
   /** Written only by `readEdges`, `stop` and `spendSeekOfStop`. A seek before the mount counts, from 0. */
-  private readonly edges = { isPlaying: false, isPlay: false, isPause: false, isSeek: false, seeks: 0 };
+  private readonly edges = {
+    isPlaying: false,
+    isPlay: false,
+    isPause: false,
+    isSeek: false,
+    seeks: 0,
+    plays: 0,
+  };
 
   constructor(
     private readonly playsAs: PlaybackClass,
@@ -89,7 +106,7 @@ export class ClipPlayback {
     }
     const { binding, edges } = this;
     // No edge is read here, so a play and a seek wait for the clips.
-    if (binding === null) return;
+    if (binding === null || frame.isActive === false) return;
     this.readEdges(transport);
     const isHeld = !edges.isPlaying && !edges.isSeek;
     if (isHeld && this.playheads.size === 0) return;
@@ -108,18 +125,19 @@ export class ClipPlayback {
    * @perFrame
    */
   private spendSeekOfStop(transport: PlaybackTransport | null): void {
-    if (transport?.time === 0 && this.playheads.size > 0) this.edges.seeks = transport.seeks;
+    if (transport?.time === 0) this.edges.seeks = transport.seeks;
   }
 
   /** @perFrame */
-  private readEdges({ playState, seeks }: PlaybackTransport): void {
+  private readEdges({ playState, seeks, plays }: PlaybackTransport): void {
     const { edges } = this;
     const isPlaying = playState === 'playing';
-    edges.isPlay = isPlaying && !edges.isPlaying;
+    edges.isPlay = isPlaying && (!edges.isPlaying || plays !== edges.plays);
     edges.isPause = !isPlaying && edges.isPlaying;
     edges.isSeek = seeks !== edges.seeks;
     edges.isPlaying = isPlaying;
     edges.seeks = seeks;
+    edges.plays = plays;
   }
 
   /**
@@ -140,17 +158,14 @@ export class ClipPlayback {
   /** @perFrame */
   private enter(program: PlaybackFrame['program'], binding: ClipBinding): void {
     this.lead = leadClip(program);
-    this.playheads.forEach(this.leaveClip);
-    for (let i = 0; i < program.length; i++)
-      binding.get(program[i]!.clip)?.action.setEffectiveWeight(program[i]!.weight);
+    // animation_tree.cpp:315
+    if (this.playsAs === 'AnimationPlayer') this.playheads.forEach(this.forgetOutsideProgram);
+    binding.use(program);
   }
 
   /** @perFrame */
-  private readonly leaveClip = (_playhead: ClipPlayhead, clip: string): void => {
-    if (this.isInProgram(clip)) return;
-    // animation_tree.cpp:315
-    if (this.playsAs === 'AnimationPlayer') this.playheads.delete(clip);
-    this.binding!.stopClip(clip);
+  private readonly forgetOutsideProgram = (_playhead: ClipPlayhead, clip: string): void => {
+    if (!this.isInProgram(clip)) this.playheads.delete(clip);
   };
 
   /** @perFrame */

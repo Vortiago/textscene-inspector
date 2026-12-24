@@ -71,10 +71,13 @@ Rejected: a central animation-value context that computes per-frame values and p
 > - A stop and a deselect forget every playhead, and a new binding keeps them. A player also forgets a
 >   clip that another one replaces. A tree keeps the time of a clip that leaves its blend
 >   (`animation_tree.cpp:315`).
-> - A discrete value track that the registry pushes shows the key the playhead last crossed. On a
->   return pass and after a paused seek back, that is the next key, not the key at or before the
->   playhead (`animation_mixer.cpp:1635-1646`, `animation_player.cpp:668`). A discrete track that the
->   mixer plays shows the key at or before the playhead, as THREE's `InterpolateDiscrete` does.
+> - A discrete value track that the registry pushes shows the key at or before the playhead while the
+>   clip time rises, and the key at or after it while the clip time falls. It falls on a return pass
+>   and on a seek back (`animation_mixer.cpp:1635-1646`, `animation_player.cpp:668`). A discrete track
+>   that the mixer plays shows the key at or before the playhead, as THREE's `InterpolateDiscrete` does.
+> - An inactive player holds its pose and its playheads, and goes on from there once it is active
+>   (`animation_mixer.cpp:465-477`).
+> - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with
 >   a ping-pong loop matches THREE's own advance.

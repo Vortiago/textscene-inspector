@@ -85,8 +85,12 @@ describe('the answer of advancePlayhead', () => {
     expect(advancePlayhead(playhead, clipOf(NONE), 0.1)).toBe(isEnded);
   });
 
-  it.each([LINEAR, PINGPONG])('is false for loop mode %i, which has no end', (loopMode) => {
-    expect(advancePlayhead(playheadAt(0.95), clipOf(loopMode), 0.1)).toBe(false);
+  it.each([
+    ['a linear loop', LINEAR, playheadAt(0.1, -1)],
+    ['a ping-pong loop', PINGPONG, playheadAt(0.9)],
+  ])('is false on an end of %s, which goes on', (_what, loopMode, playhead) => {
+    expect(advancePlayhead(playhead, clipOf(loopMode), 0.1)).toBe(false);
+    expect([0, 1]).toContain(playhead.time);
   });
 });
 

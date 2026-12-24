@@ -206,7 +206,6 @@ describe('AnimationPlayer loop modes', () => {
     const renderer = await play('bounce');
     await advance(renderer, 6);
     await pause(renderer);
-    // The pause flushes the clip time to the transport, which comes back as a seek one frame on.
     await advance(renderer, 1);
     expect(shownFrame).toBe(1);
   });

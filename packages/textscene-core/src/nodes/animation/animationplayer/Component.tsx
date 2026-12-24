@@ -64,12 +64,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const nodePath = useNodePath();
   const isDriven = useIsActivePath(nodePath);
 
-  // AnimationMixer.active gates everything: `seek_internal` returns on `!active`
-  // (animation_player.cpp:664), refusing this transport's scrub as well as the process callback
-  // (animation_mixer.cpp:446-455). So an inactive player leaves every target at its authored value
-  // and builds no mixer.
-  const isDriving = isDriven && properties.active;
-
   const transport = usePlayerTransport(
     nodePath,
     properties.callback_mode_process === AnimationCallbackModeProcess.MANUAL
@@ -190,11 +184,11 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     bind,
   });
 
-  // ADR-0016/0017: sample the clip's value and bone tracks at the transform mixer's playhead.
+  // ADR-0016/0017: the value and bone tracks sample at the playhead of the Clip playback.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
   const selectedClip = useMemo(
-    () => (isDriving ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),
-    [isDriving, driven, transport.selectedClip]
+    () => (isDriven ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),
+    [isDriven, driven, transport.selectedClip]
   );
   const valueClip = useMemo(
     () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
@@ -233,11 +227,13 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
       transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: speedScale }] : [],
     [transport.selectedClip, speedScale]
   );
-  const drivingTransport = isDriving ? transport : null;
+  const drivingTransport = isDriven ? transport : null;
   const playback = useClipPlayback('AnimationPlayer', rig, {
     transport: drivingTransport,
     program,
     around: aroundMove,
+    // animation_player.cpp:664, animation_mixer.cpp:446-455
+    isActive: properties.active,
   });
 
   const projectBones = useMemo(

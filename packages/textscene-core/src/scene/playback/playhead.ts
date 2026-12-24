@@ -37,7 +37,7 @@ export function advancePlayhead(playhead: Playhead, timing: ClipTiming, delta: n
 }
 
 /**
- * The end of a clip that loops stays its end, where a `seek` call of Godot folds it to 0.
+ * The end of a clip with a linear loop stays its end, where a `seek` call of Godot folds it to 0.
  *
  * @canonical Set the playhead of an animation clip to the time that a seek names
  * @perFrame

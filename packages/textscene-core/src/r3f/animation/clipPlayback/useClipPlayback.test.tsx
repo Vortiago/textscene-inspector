@@ -16,7 +16,15 @@ const PROGRAM = alone('slide');
 const EMPTY_SCENE = new TscnParser().parse('[gd_scene format=3]\n');
 
 function transportThat(playState: PlayState): PlaybackTransport {
-  return { playState, time: 0, seeks: 0, playbackSpeed: 1, loopOverride: 'auto', reportTime: () => {} };
+  return {
+    playState,
+    time: 0,
+    seeks: 0,
+    plays: 0,
+    playbackSpeed: 1,
+    loopOverride: 'auto',
+    reportTime: () => {},
+  };
 }
 const PLAYING = transportThat('playing');
 

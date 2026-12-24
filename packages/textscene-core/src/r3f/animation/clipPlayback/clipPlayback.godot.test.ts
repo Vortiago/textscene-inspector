@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import type { PlaybackClass } from './clipPlayhead';
-import { alone, blend, stage, type Stage } from './clipPlayback.testkit';
+import { alone, AUTHORED_X, blend, stage, type Stage } from './clipPlayback.testkit';
 
 const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
 const PLAYER = 'AnimationPlayer';
@@ -29,12 +29,10 @@ function step(at: Stage, count = 1, seconds = 0.1, clips = ['slide']): string {
 const stepBoth = (at: Stage, count = 1) => step(at, count, 0.1, ['slide', 'back']);
 
 /** `AnimationPlayer.play`, as the transport of a running game sends it. */
-function callPlay(at: Stage, clip: keyof typeof MEASURED = 'slide'): void {
-  const time = at.playback.playheadOf(clip)?.time;
-  if (time === undefined) at.setProgram(alone(clip));
-  at.seek(time === undefined || time === MEASURED[clip] ? 0 : time);
+function callPlay(at: Stage): void {
+  at.seek(at.playback.playheadOf('slide')?.time ?? 0);
   at.transport.isTurned = false;
-  at.play();
+  at.transport.playState = 'playing';
 }
 
 function callSeek(at: Stage, time: number): void {
@@ -50,7 +48,7 @@ function played(playsAs: PlaybackClass, loopMode: number, count: number): Stage 
   return at;
 }
 
-/** Both clips at the same `time`, with A at 1 - amount. */
+/** A Blend2 of 'slide' and 'back' that has played `count` steps of 0.1. */
 function blended(loopModes: number | Record<string, number>, amount: number, count: number): Stage {
   const at = stage(TREE, loopModes, { lengths: MEASURED, program: blend(amount) });
   at.play();
@@ -106,9 +104,13 @@ describe.each([PLAYER, TREE] as const)('%s, against the clip times of Godot 4.6.
 });
 
 describe('a player, against Godot 4.6.3', () => {
-  it('starts again on a play at the end', () => {
+  it.each([
+    ['a pause', (at: Stage) => at.pause()],
+    ['no other call', () => {}],
+  ])('starts again on a play at the end after %s', (_what, call) => {
     const at = played(PLAYER, NONE, 8);
-    callPlay(at);
+    call(at);
+    at.play();
     expect(step(at, 2)).toBe('0.1 0.2');
   });
 
@@ -154,10 +156,30 @@ describe('a player, against Godot 4.6.3', () => {
 
   it('forgets the clip that another one replaces', () => {
     const at = played(PLAYER, PINGPONG, 9);
-    callPlay(at, 'back');
+    at.setProgram(alone('back'));
     expect(step(at, 2, 0.1, ['back'])).toBe('0.1 0.2');
-    callPlay(at, 'slide');
+    at.setProgram(alone('slide'));
     expect(step(at, 2)).toBe('0.1 0.2');
+  });
+
+  it('holds its pose and its position while it is inactive, and goes on from there', () => {
+    const at = played(PLAYER, LINEAR, 4);
+    const drawnX = at.body.position.x;
+    at.setActive(false);
+    expect(step(at, 2)).toBe('0.4 0.4');
+    expect(at.body.position.x).toBe(drawnX);
+    at.setActive(true);
+    expect(step(at)).toBe('0.5');
+  });
+
+  it('draws nothing for a play while it is inactive, and plays from the start once it is active', () => {
+    const at = stage(PLAYER, LINEAR, { lengths: MEASURED });
+    at.setActive(false);
+    callPlay(at);
+    expect(step(at)).toBe('-');
+    expect(at.body.position.x).toBe(AUTHORED_X);
+    at.setActive(true);
+    expect(step(at)).toBe('0.1');
   });
 });
 

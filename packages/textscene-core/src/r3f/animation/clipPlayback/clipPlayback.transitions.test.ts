@@ -76,7 +76,15 @@ describe('a play and a pause', () => {
       when: pauseThenPlay,
       draws: { player: '6 5', tree: '6 7' },
     },
-    { event: 'pause while stopped, then play', when: pauseThenPlay, draws: '-7 1' },
+    {
+      event: 'pause while stopped, then play',
+      given: (at) => {
+        at.stop();
+        at.frames();
+      },
+      when: pauseThenPlay,
+      draws: '-7 1',
+    },
     {
       event: 'pause and play in one frame',
       loopMode: PINGPONG,
@@ -86,7 +94,7 @@ describe('a play and a pause', () => {
         at.play();
         at.frames();
       },
-      draws: '7',
+      draws: { player: '9', tree: '7' },
     },
   ]);
 });
@@ -290,7 +298,7 @@ describe('a stop', () => {
         at.play();
         at.frames();
       },
-      draws: { player: '1', tree: '0' },
+      draws: '1',
     },
     {
       event: 'a seek and a play in one frame',
@@ -301,7 +309,7 @@ describe('a stop', () => {
         at.play();
         at.frames();
       },
-      draws: { player: '6', tree: '5' },
+      draws: '6',
     },
     {
       event: 'then a pause, then play',

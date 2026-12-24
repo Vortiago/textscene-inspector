@@ -1518,7 +1518,7 @@ On the return pass of a ping-pong loop it runs back. The **Clip playback** moves
 _Avoid_: "action time".
 
 **Blend program** (`r3f/animation/clipPlayback/blendProgram.ts`):
-The clips that a driver plays at once, each with its weight and its time scale (ADR-0019). A player's program is its one selected clip at weight 1.
+The clips that a driver plays at once, each with its weight and its time scale (ADR-0019). A player's program is its one selected clip at weight 1. The lead clip is the heaviest one, whose time the Animation tab shows.
 _Avoid_: a clip of a program twice. The loop mode as a part of it, because the clip carries that.
 
 **Clip playback** (`r3f/animation/clipPlayback/`):

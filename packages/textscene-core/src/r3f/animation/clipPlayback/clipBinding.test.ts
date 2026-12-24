@@ -5,13 +5,14 @@ import {
   InterpolateSmooth,
   LoopOnce,
   LoopPingPong,
+  LoopRepeat,
   Mesh,
   NumberKeyframeTrack,
   Object3D,
 } from 'three';
 import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation';
 import { setClipLoopMode } from '../clipLoopMode';
-import { contributesToPose } from '../contributesToPose';
+import { writeAuthoredBlendShape } from '../authoredBlendShapes';
 import { declaredTracks } from '../declaredPose';
 import { ClipBinding, standOn } from './clipBinding';
 import { ClipPlayback } from './clipPlayback';
@@ -27,9 +28,10 @@ const standing = (time: number, loopMode: number = LINEAR) => ({
   isMovingBack: false,
 });
 
-function boundBody(announce: (posed: ReadonlySet<string>) => void = () => {}) {
+function boundBody() {
   const { body, rigOf } = slidingBody(LINEAR);
-  const binding = new ClipBinding(rigOf(['slide', 'back']), announce);
+  const binding = new ClipBinding(rigOf(['slide', 'back']), () => {});
+  binding.use(alone('slide'));
   const poseAt = (time: number) =>
     binding.write(() => {
       standOn(binding.get('slide')!, standing(time));
@@ -51,23 +53,20 @@ describe('ClipBinding', () => {
     expect(boundBody().binding.get('jump')).toBeUndefined();
   });
 
-  it('restores the authored pose through a write, and goes on from the next sample', () => {
-    const announced: ReadonlySet<string>[] = [];
-    const { body, binding, poseAt } = boundBody((posed) => announced.push(posed));
+  it('restores the authored pose, and draws the same sample again', () => {
+    const { body, binding, poseAt } = boundBody();
     poseAt(0.3);
     binding.restore();
     expect(body.position.x).toBe(AUTHORED_X);
-    expect(announced).toEqual([new Set([body.uuid]), new Set([body.uuid])]);
-    poseAt(0.4);
-    expect(body.position.x).toBeCloseTo(4);
+    poseAt(0.3);
+    expect(body.position.x).toBeCloseTo(3);
   });
 
-  it('takes a stopped clip out of the pose', () => {
-    const { binding, poseAt } = boundBody();
-    poseAt(0.3);
-    expect(contributesToPose(binding.get('slide')!.action)).toBe(true);
-    binding.stopClip('slide');
-    expect(contributesToPose(binding.get('slide')!.action)).toBe(false);
+  it('restores a target that something other than its mixer moved', () => {
+    const { body, binding } = boundBody();
+    body.position.x = 5;
+    binding.restore();
+    expect(body.position.x).toBe(AUTHORED_X);
   });
 
   it('writes the pose, then the modifiers, then the blend shape cutoff, then the announcement', () => {
@@ -86,6 +85,7 @@ describe('ClipBinding', () => {
       { object: mesh, bind: () => ({ clips: [clip], targets: [mesh], isStale: () => false }) },
       () => note('announcement')
     );
+    binding.use(alone('raise'));
     binding.write(() => {
       standOn(binding.get('raise')!, standing(0));
       note('move');
@@ -111,6 +111,67 @@ describe('ClipBinding', () => {
   });
 });
 
+describe('a program of a binding', () => {
+  /** Two clips, each of which raises the blend shape of a mesh of its own. */
+  function twoMeshes() {
+    const announced: string[][] = [];
+    const meshes = { left: new Mesh(), right: new Mesh() };
+    const clips = Object.entries(meshes).map(([name, mesh]) => {
+      mesh.name = name;
+      mesh.morphTargetInfluences = [0];
+      return new AnimationClip(name, 1, [
+        new NumberKeyframeTrack(`${mesh.uuid}.morphTargetInfluences`, [0], [1]),
+      ]);
+    });
+    const object = new Object3D().add(meshes.left, meshes.right);
+    const binding = new ClipBinding(
+      { object, bind: () => ({ clips, targets: Object.values(meshes), isStale: () => false }) },
+      (posed) => announced.push([...posed].map((uuid) => object.getObjectByProperty('uuid', uuid)!.name))
+    );
+    const draw = (...drawn: ('left' | 'right')[]) => {
+      binding.use(drawn.flatMap((clip) => alone(clip)));
+      binding.write(() => {
+        for (const clip of drawn) standOn(binding.get(clip)!, standing(0));
+        binding.sample();
+      });
+    };
+    return { ...meshes, binding, draw, announced };
+  }
+
+  it('moves the objects of its own clips alone', () => {
+    const { draw, announced } = twoMeshes();
+    draw('left');
+    expect(announced.at(-1)).toEqual(['left']);
+  });
+
+  it('gives back the objects of a clip that leaves it, and announces them', () => {
+    const { left, right, draw, announced } = twoMeshes();
+    draw('left');
+    // A file that changes while the clip plays: THREE restores the weight from before the play.
+    writeAuthoredBlendShape(left, left.morphTargetInfluences!, 0, 0.5);
+    announced.length = 0;
+    draw('right');
+    expect([left.morphTargetInfluences, right.morphTargetInfluences]).toEqual([[0.5], [1]]);
+    expect(announced).toEqual([['left'], ['right']]);
+  });
+
+  it('gives back the object of a clip that leaves a blend', () => {
+    const { left, right, draw } = twoMeshes();
+    draw('left', 'right');
+    draw('left');
+    expect([left.morphTargetInfluences, right.morphTargetInfluences]).toEqual([[1], [0]]);
+  });
+
+  it('keeps the clips it holds when only a weight changes', () => {
+    const { binding, draw, announced } = twoMeshes();
+    draw('left');
+    announced.length = 0;
+    binding.use([{ clip: 'left', weight: 0.5, timeScale: 1 }]);
+    expect(announced).toEqual([]);
+    expect(binding.get('left')!.action.getEffectiveWeight()).toBe(0.5);
+  });
+});
+
 describe('the end slopes of a spline', () => {
   const TIMES = [0, 0.2, 0.5, 0.8, 1];
   const VALUES = [0, 3, -2, 4, 1];
@@ -123,10 +184,12 @@ describe('the end slopes of a spline', () => {
     return { body, clip };
   }
 
+  // THREE eases into the first pass of a linear loop alone, where Godot wraps from the start.
   it.each([
-    ['no loop', NONE, LoopOnce],
-    ['a ping-pong loop', PINGPONG, LoopPingPong],
-  ] as const)('match what THREE draws as it advances: %s', (_what, loopMode, loop) => {
+    ['no loop', NONE, LoopOnce, 0],
+    ['a ping-pong loop', PINGPONG, LoopPingPong, 0],
+    ['a linear loop, from its second pass', LINEAR, LoopRepeat, 1],
+  ] as const)('match what THREE draws as it advances: %s', (_what, loopMode, loop, fromSeconds) => {
     const [advanced, sampled] = [splined(loopMode), splined(loopMode)];
     const mixer = new AnimationMixer(advanced.body);
     const action = mixer.clipAction(advanced.clip).setLoop(loop, loopMode === NONE ? 1 : Infinity);
@@ -144,12 +207,13 @@ describe('the end slopes of a spline', () => {
       seeks: 0,
       playbackSpeed: 1,
       loopOverride: 'auto',
+      plays: 0,
       reportTime: () => {},
     } as const;
     for (let i = 0; i < 100; i++) {
       mixer.update(0.037);
       playback.step({ program, transport }, 0.037);
-      expect(sampled.body.position.x).toBeCloseTo(advanced.body.position.x, 9);
+      if (i * 0.037 >= fromSeconds) expect(sampled.body.position.x).toBeCloseTo(advanced.body.position.x, 9);
     }
   });
 });

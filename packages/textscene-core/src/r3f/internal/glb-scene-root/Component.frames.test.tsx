@@ -685,7 +685,6 @@ ${second ? socketReference : ''}`,
       { withTree: true, seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
     );
     await settleLoads();
-    const actions = bind.mock.results.map((result) => result.value as THREE.AnimationAction);
     const root = sceneRoot(renderer);
     const advance = async (x: number, blended: boolean) => {
       await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
@@ -704,6 +703,7 @@ ${second ? socketReference : ''}`,
     };
     await play();
     await advance(next === 'position only' ? 8 : 7, true);
+    const actions = new Set(bind.mock.results.map((result) => result.value as THREE.AnimationAction));
     for (const action of actions) action.setEffectiveWeight(action.getClip().name === 'move' ? 1 : 0);
     await advance(next === 'position only' ? 5 : 3, false);
   }

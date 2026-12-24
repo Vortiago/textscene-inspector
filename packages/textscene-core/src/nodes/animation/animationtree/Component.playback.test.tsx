@@ -716,15 +716,13 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.unmount();
   });
 
-  it('lands on 0 when a stop and a play share a frame', async () => {
+  it('starts again when a stop and a play share a frame', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode());
     await act(() => transport.play());
     await renderer.advanceFrames(3, 0.1);
     await act(() => transport.stop());
     await act(() => transport.play());
-    await renderer.advanceFrames(1, 0.1);
-    expect(moverX(driver.object)).toBeCloseTo(0);
     await renderer.advanceFrames(1, 0.1);
     expect(moverX(driver.object)).toBeCloseTo(-1);
     await renderer.unmount();

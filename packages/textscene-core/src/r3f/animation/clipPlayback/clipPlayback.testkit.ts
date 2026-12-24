@@ -65,11 +65,13 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
   let unbind = playback.bind(rigOf(allClips));
   let program = options.program ?? alone('slide', speed);
   let isDriven = true;
+  let isActive = true;
   const reports: { time: number; options: ReportOptions | undefined }[] = [];
   const transport = {
     playState: 'stopped' as PlayState,
     time: 0,
     seeks: 0,
+    plays: 0,
     isTurned: undefined as boolean | undefined,
     playbackSpeed: 1,
     loopOverride: 'auto' as LoopOverride,
@@ -83,7 +85,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
   };
   const frames = (count = 1, seconds = 0.1, around?: PlaybackFrame['around']) => {
     for (let i = 0; i < count; i++) {
-      playback.step({ transport: isDriven ? transport : null, program, around }, seconds);
+      playback.step({ transport: isDriven ? transport : null, program, around, isActive }, seconds);
       drawn.push(body.position.x);
     }
   };
@@ -94,7 +96,10 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     announced,
     reports,
     seek,
-    play: () => void (transport.playState = 'playing'),
+    play() {
+      transport.playState = 'playing';
+      transport.plays++;
+    },
     pause: () => void (transport.playState = 'paused'),
     stop() {
       transport.playState = 'stopped';
@@ -112,6 +117,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     },
     unbind: () => unbind(),
     setDriven: (next: boolean) => void (isDriven = next),
+    setActive: (next: boolean) => void (isActive = next),
     frames,
     /** Holds the clip at `time`, as a paused scrub does. */
     standAt(time: number) {

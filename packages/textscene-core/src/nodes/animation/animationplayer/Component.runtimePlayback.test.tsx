@@ -191,6 +191,19 @@ describe('AnimationPlayer in a running game', () => {
     expect(targetX(renderer)).toBeCloseTo(5, 1);
   });
 
+  it('holds the pose while it is inactive, and goes on from it', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'spin');
+    await renderer.advanceFrames(3, 0.1);
+    await renderer.update(game(scene, { active: false }));
+    await renderer.advanceFrames(2, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(3);
+    await renderer.update(game(scene, { active: true }));
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(4);
+  });
+
   it('draws the start of the animation on stop, as its seek to the start does', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);

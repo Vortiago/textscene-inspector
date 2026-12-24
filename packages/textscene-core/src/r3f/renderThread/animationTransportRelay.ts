@@ -21,6 +21,7 @@ export type TransportState = Pick<
   | 'playState'
   | 'time'
   | 'seeks'
+  | 'plays'
   | 'duration'
   | 'playbackSpeed'
   | 'loopOverride'
@@ -157,7 +158,7 @@ function throttledReport(channel: WorkerChannel<AnimationTransportProtocol>) {
 
 function stateOf(transport: AnimationTransport): TransportState {
   const { activePath, clips, selectedClip, autoplayClip, hasPlayer, stopReason, isRuntime } = transport;
-  const { playState, time, seeks, duration, playbackSpeed, loopOverride } = transport;
+  const { playState, time, seeks, plays, duration, playbackSpeed, loopOverride } = transport;
   return {
     activePath,
     clips,
@@ -169,6 +170,7 @@ function stateOf(transport: AnimationTransport): TransportState {
     playState,
     time,
     seeks,
+    plays,
     duration,
     playbackSpeed,
     loopOverride,
