@@ -426,6 +426,8 @@ function playAttachments(
         plan = planFor(playback);
         return;
       }
+      // A modifier without a track gets no time, so a turn from before would never end.
+      if (!hasSample) for (const path of played.keys()) if (!out.has(path)) played.delete(path);
       hasSample = true;
       if (!isCovered) late.renew();
       else if (isRedrawn) redraw(isCovered);

@@ -613,6 +613,18 @@ ${SIMULATOR}`
     expect(turnOfDriven()).toEqual(start);
   });
 
+  it('restarts the skeleton modifiers after it left its clip', async () => {
+    const { drive, pose } = await playedGlb();
+    const driver = drive();
+    const restarts = [pose().step.restarts];
+    driver.move();
+    restarts.push(pose().step.restarts);
+    driver.leaveClip();
+    driver.move();
+    restarts.push(pose().step.restarts);
+    expect(restarts).toEqual([true, false, true]);
+  });
+
   it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {
     const { drive, degrees } = await playedGlb();
     drive(0);

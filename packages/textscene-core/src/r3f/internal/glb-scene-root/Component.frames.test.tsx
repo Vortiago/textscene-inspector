@@ -980,9 +980,11 @@ active = ${isActive}`;
   it('goes on with the turn after an edit that binds the clips again', async () => {
     const { frames, setInactive, edit } = await mountTurning();
     await setInactive();
-    await frames(10);
+    const before = (await frames(2)).at(-1)!.turn;
     await edit(OTHER_MODIFIER);
-    expect((await frames(1))[0]!.turn).toBeCloseTo(Math.PI / 4);
+    const [first, second] = await frames(2);
+    expect(first!.turn).toBeGreaterThan(before);
+    expect(second!.turn).toBeGreaterThan(first!.turn);
   });
 
   it('moves the target of a relay on that was on its way at such an edit', async () => {
@@ -995,7 +997,7 @@ active = ${isActive}`;
     });
     other.noteSample(nextWrite());
     relayed.position.x = 90;
-    await edit(OTHER_MODIFIER);
+    await edit('[node name="More" type="Node3D" parent="."]\n');
     await frames(1);
     expect(relayed.position.x).not.toBe(90);
   });

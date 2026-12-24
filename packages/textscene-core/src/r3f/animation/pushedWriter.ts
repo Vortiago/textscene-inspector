@@ -48,7 +48,6 @@ export class PushedWriter<T> {
       this.clip?.land?.(this.hold, this.drop, this.isCovered);
       step.isRedrawn = true;
       step.isCovered = this.isCovered;
-      step.restarts = false;
     }
     this.clip = clip;
     this.place = place;
@@ -117,7 +116,9 @@ export class PushedWriter<T> {
     else this.store.hold(key, value, this, this.place.of(key));
   };
 
-  private readonly isCovered: IsCovered = (key) => this.store.isCovered(key, this);
+  /** A held pose that lost its value in the store still shows below its place. */
+  private readonly isCovered: IsCovered = (key) =>
+    this.store.isCovered(key, this) && this.store.writtenAt(key) > this.place.of(key);
 
   private readonly holdSampled = (value: T, key: string): void => this.hold(key, value);
 

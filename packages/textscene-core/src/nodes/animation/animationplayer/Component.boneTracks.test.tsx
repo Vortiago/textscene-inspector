@@ -365,14 +365,12 @@ override_pose = true
 ])('goes on with the turn of a held bone %s after an edit', async (_what, attachments) => {
   const { sourceOf, update, angleAfterFrame } = await limitedPlayer(attachments);
   await play();
-  for (let count = 0; count < 3; count++) await angleAfterFrame();
+  for (let count = 0; count < 4; count++) await angleAfterFrame();
   await update(sourceOf(false));
   const before = await angleAfterFrame();
   await update(sourceOf(false, '[node name="More" type="Node3D" parent="."]\n'));
-  const after = await angleAfterFrame();
-  expect(after).toBeGreaterThanOrEqual(before);
-  expect(after).toBeLessThan(before + 0.11);
-  expect(await angleAfterFrame()).toBeCloseTo(after + 0.1, 4);
+  expect(await angleAfterFrame()).toBeCloseTo(before + 0.1, 4);
+  expect(await angleAfterFrame()).toBeCloseTo(before + 0.2, 4);
 });
 
 it('draws a limited bone at a seek that waited for an inactive player', async () => {

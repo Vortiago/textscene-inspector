@@ -294,6 +294,23 @@ describe('a held sample', () => {
       expect(valueOf('a')).toEqual(shown);
     });
 
+    it('covers no key after a release that shows a value from before its place', () => {
+      const { clip, store } = stage('a');
+      const writer = new PushedWriter(store);
+      store.set('a', OTHER);
+      const place = newPlace();
+      const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+      draw();
+      writer.release();
+      place.hold();
+      const covered: boolean[] = [];
+      vi.spyOn(clip, 'sample').mockImplementation((_time, _out, _isMovingBack, { isCovered }) => {
+        covered.push(isCovered!('a'));
+      });
+      draw();
+      expect(covered).toEqual([false]);
+    });
+
     it('tells the sample which keys another driver covers', () => {
       const { clip, draw } = drawn();
       const sample = vi.spyOn(clip, 'sample');

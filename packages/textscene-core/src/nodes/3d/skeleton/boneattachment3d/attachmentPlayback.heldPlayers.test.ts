@@ -152,13 +152,13 @@ function player(
       frames = framesOf(changed, ...(hasSpare ? [SPARE] : []));
       clip = newClip();
       place.hold();
-      writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
+      writer.write(clip, 0, false, { delta: 0, restarts: false }, place);
     },
     /** The redraw of a player whose clips were bound again. */
-    rebind() {
+    rebind(changed = tree) {
       clips = newClips();
       writer.release();
-      this.redraw();
+      this.redraw(changed);
     },
     release: () => writer.release(),
     samples: () => samples,
@@ -707,6 +707,43 @@ external_skeleton = NodePath("../A")
       const held = target('T');
       first.redraw();
       expect(target('T')).toEqual(held);
+    });
+
+    it.each(again)('moves the target of a skeleton that it holds over an earlier player: %s', (draw) => {
+      const from = 'duration = 0.0';
+      const scene =
+        targets('T', 'Goal') +
+        'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 2)\n' +
+        rig('A') +
+        lookAt('A', 'Goal').replace('duration = 1.0', from) +
+        seat('A') +
+        relay('A/Seat', 'T') +
+        rig('C') +
+        limit('C') +
+        seat('C') +
+        relay('C/Seat', 'T') +
+        DRIVER;
+      const { bone, target, turning, settled, holdAll } = stage(
+        scene.replace(from, from + '\nactive = false')
+      );
+      const earlier = turning({ A: 0, C: 0 }, { C: 0.3 });
+      const first = settled({ A: 0.2 });
+      holdAll(8, earlier, first);
+      expect(target('T').basis_x).toEqual(bone('C').basis_x);
+      first[draw](liveTreeOfText(START + scene));
+      expect(target('T').basis_x).toEqual(bone('A').basis_x);
+    });
+
+    it('turns no bone of a skeleton on once an edit removed the track of it', () => {
+      const { bone, turning, holdAll } = stage(
+        rig('A') + seat('A') + rig('B') + limit('B') + drive('A/Seat', 'B', 1)
+      );
+      const first = turning({ A: 0, B: 0 }, { A: 1, B: 1 });
+      holdAll(2, first);
+      expect(angleOf(bone('B'))).toBeCloseTo(0.3, 4);
+      delete first.angles.B;
+      first.rebind();
+      expect(angleOf(bone('B'))).toBeCloseTo(0, 4);
     });
 
     it('moves the target of a skeleton that an edit moves, though another one drives it', () => {
