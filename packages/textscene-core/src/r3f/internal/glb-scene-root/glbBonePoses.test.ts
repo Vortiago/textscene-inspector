@@ -10,7 +10,7 @@ import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
 import type { Transform3D } from '../../../godot/math/transform3d';
-import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { BonePoses, ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { liveNodePatches } from '../../liveNodePatches';
 import { newPushStore } from '../../contexts/pushStore.testkit';
@@ -536,15 +536,30 @@ describe('two drivers of the clips of one GLB', () => {
         place.renew();
         draw();
       };
-      /** Draws the held pose of new clips once more. */
-      const rebind = () => {
+      const bindAgain = () => {
         binding.release();
         binding = bindingOf();
+      };
+      /** Draws the held pose of new clips once more. */
+      const rebind = () => {
+        bindAgain();
         place.hold();
         draw();
       };
+      /** Stops at new clips before they play. */
+      const restoreUnplayed = () => {
+        bindAgain();
+        binding.restore();
+      };
       move();
-      return { place, move, rebind, leaveClip: () => binding.use([]), stop: () => binding.release() };
+      return {
+        place,
+        move,
+        rebind,
+        restoreUnplayed,
+        leaveClip: () => binding.use([]),
+        stop: () => binding.release(),
+      };
     };
     const pose = (skeleton = SKELETON) => {
       const listener = vi.fn();
@@ -624,6 +639,18 @@ ${SIMULATOR}`
     driver.move();
     restarts.push(pose().step.restarts);
     expect(restarts).toEqual([true, false, true]);
+  });
+
+  it('keeps the modifier history of a driver that stops at new clips before they play', async () => {
+    const { drive, pose } = await playedGlb();
+    const driver = drive();
+    const { playback } = pose();
+    expect(playback).toBeInstanceOf(ModifierPlayback);
+    driver.restoreUnplayed();
+    driver.move();
+    expect(pose().playback).toBe(playback);
+    driver.rebind();
+    expect(pose().playback).toBe(playback);
   });
 
   it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {

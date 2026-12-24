@@ -83,4 +83,40 @@ describe('mixerRelayTargets', () => {
     applyDeclaredPose(holder, declaredPoses.get(holder)!);
     expect(holder.position.x).toBe(8);
   });
+
+  /** Blends a clip that slides the holder 10 a second with one that holds it at three times its size. */
+  function declaredBlend() {
+    const { at, holder, targets, objects, relayed } = stage();
+    publishDeclaredPose(holder, (object) => void object.scale.setScalar(1));
+    const mixer = new AnimationMixer(holder);
+    const clips = [
+      new AnimationClip('slide', 1, [
+        new VectorKeyframeTrack(`${PATH}.position`, [0, 1], [0, 0, 0, 10, 0, 0]),
+      ]),
+      new AnimationClip('grow', 1, [new VectorKeyframeTrack(`${PATH}.scale`, [0], [3, 3, 3])]),
+    ].map((clip) => bindClip(clip, objects));
+    const write = declaredWrites(new Map(clips.map((clip) => [clip.name, mixer.clipAction(clip).play()])))!;
+    const move = (seconds: number) =>
+      write(() => targets.move(clips[0]!, relayed, objects, () => mixer.update(seconds)), newPlace());
+    const redraw = () => applyDeclaredPose(holder, declaredPoses.get(holder)!);
+    return { at, holder, move, redraw };
+  }
+
+  it('keeps a part that only another clip of the blend keys', () => {
+    const { holder, move, redraw } = declaredBlend();
+    move(0.4);
+    redraw();
+    expect([holder.position.x, holder.scale.x]).toEqual([4, 3]);
+  });
+
+  it('gives a declared pose the sample below the relay, and not the place of the relay', () => {
+    const { at, holder, move, redraw } = declaredBlend();
+    move(0.4);
+    at.isRelayed = true;
+    holder.position.x = 8;
+    move(0.1);
+    expect(holder.position.x).toBe(8);
+    redraw();
+    expect(holder.position.x).toBe(5);
+  });
 });

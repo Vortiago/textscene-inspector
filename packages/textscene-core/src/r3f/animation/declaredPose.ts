@@ -16,6 +16,8 @@ interface HeldChannels {
 
 /** What a mixer sampled for an object that a relay of its own driver can place. */
 export interface MixedLocal {
+  /** The parts that `values` holds, which can be fewer than a blend of several clips keys. */
+  channels: ReturnType<typeof transformChannels>;
   values: Object3D;
   /** Whether that relay stands over the values. Asked again on each use, because it can end. */
   isHeldBack: () => boolean;
@@ -253,7 +255,8 @@ export function declaredWrites(actions: Actions) {
       if (place && held) {
         if (held.values.rotation.order !== object.rotation.order)
           held.values.rotation.order = object.rotation.order;
-        held.channels.copy(pose.mixed?.values ?? object, held.values);
+        held.channels.copy(object, held.values);
+        pose.mixed?.channels.copy(pose.mixed.values, held.values);
         held.writtenAt = writtenAt;
         held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
         isShown = placeOwner(pose.owners!, owner, held) && !isRelayed(pose.relay, held);

@@ -70,11 +70,12 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
   const createTarget = (path: string, object: Object3D, parts: Set<string>, isDeclared: boolean): Target => {
     const clean = new Object3D();
     const relayKey = relayLocalKey(path);
+    const channels = transformChannels(parts);
     const target: Target = {
       object,
-      channels: transformChannels(parts),
+      channels,
       clean,
-      mixed: { values: clean, isHeldBack: () => isRelayed(relayKey) },
+      mixed: { channels, values: clean, isHeldBack: () => isRelayed(relayKey) },
       isDeclared,
       sampled: false,
       relayKey,
