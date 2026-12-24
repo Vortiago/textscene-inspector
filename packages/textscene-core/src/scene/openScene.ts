@@ -60,7 +60,7 @@ export interface Scene {
   /** `get_node` from the scene's root node: throws `Node not found` where `path` names no node. */
   getNode(path: string): NodeHandle;
   getNodeOrNull(path: string): NodeHandle | null;
-  /** The names the files set on the node at `path`, less a surface override with no mesh. */
+  /** The names the files set on the node, less a surface override with no mesh. Throws as `getNode` does. */
   fileProperties(path: string): readonly string[];
   /** `load`: a value a property of a resource type takes. A missing file draws as a Missing resource. */
   load(path: string): Promise<Variant>;

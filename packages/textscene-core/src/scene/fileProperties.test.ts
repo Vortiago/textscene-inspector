@@ -50,14 +50,13 @@ describe('fileProperties', () => {
 
   // mesh_instance_3d.cpp:105-109
   describe('of a MeshInstance3D without a mesh', () => {
-    const openMesh = (mesh: string) =>
+    const openMesh = (mesh: string | null) =>
       openScene({
         source: `[gd_scene format=3]
 
 [sub_resource type="BoxMesh" id="Box"]
 
-[node name="Box" type="MeshInstance3D"]
-mesh = ${mesh}
+[node name="Box" type="MeshInstance3D"]${mesh === null ? '' : `\nmesh = ${mesh}`}
 surface_material_override/0 = null
 visible = false
 `,
@@ -76,6 +75,10 @@ visible = false
       expect(scene.fileProperties('.')).toEqual(['mesh', 'visible']);
       await scene.getNode('.').set('mesh', variant('SubResource("Box")'));
       expect(scene.fileProperties('.')).toContain('surface_material_override/0');
+    });
+
+    it('leaves them out where no file names a mesh', () => {
+      expect(openMesh(null).fileProperties('.')).toEqual(['visible']);
     });
   });
 

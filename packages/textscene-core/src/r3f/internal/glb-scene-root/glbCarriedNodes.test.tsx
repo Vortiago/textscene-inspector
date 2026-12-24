@@ -20,6 +20,14 @@ import { writeGlbTransforms } from './glbTransformWriter';
 
 const shifted = (x: number): Transform3D => ({ ...identityTransform3D(), origin: { x, y: 0, z: 0 } });
 
+interface CarriedProps {
+  entries: readonly GlbObjectEntry[];
+  moves: GlbNodeMoves;
+  seating: object;
+}
+
+const CARRIED = { local: undefined, isCarried: true };
+
 /** `Body` at x 1.5 holds `Child` at x 1, under the GLB root `Root/Model`. A relay carries `path`. */
 async function mountNodes({
   path = 'Body',
@@ -39,23 +47,23 @@ async function mountNodes({
   const moves: GlbNodeMoves = new Map([[path, { local: undefined, isCarried }]]);
   writeGlbTransforms(entries, [], moves);
   let store: ReturnType<typeof useBoneTransport>;
-  function Carried({ entries, seating }: { entries: readonly GlbObjectEntry[]; seating: object }) {
+  function Carried({ entries, moves, seating }: CarriedProps) {
     store = useBoneTransport();
     useCarriedGlbNodes(entries, 'Root/Model', moves, seating);
     return null;
   }
-  const carried = () => (
+  const carried = (moves: GlbNodeMoves) => (
     <AnimatedBonePosesProvider>
-      <Carried entries={entries} seating={{}} />
+      <Carried entries={entries} moves={moves} seating={{}} />
     </AnimatedBonePosesProvider>
   );
-  const renderer = await ReactThreeTestRenderer.create(carried());
+  const renderer = await ReactThreeTestRenderer.create(carried(moves));
   onTestFinished(() => renderer.unmount());
   return {
     root,
     renderer,
-    /** What an edit of another node of the GLB does. */
-    seatAnew: () => renderer.update(carried()),
+    /** What an edit of the scene does: a new map, of the same moves unless the edit changes a relay. */
+    seatAnew: (edited: GlbNodeMoves = moves) => renderer.update(carried(new Map(edited))),
     push: (sample: RelayLocal | null) => store.set(relayLocalKey(`Root/Model/${path}`), sample),
     /** Where the node at `path` draws in the space of the GLB root. */
     x() {
@@ -130,6 +138,24 @@ it('keeps the relay of a held sample through a new seating of the attachments', 
   await seatAnew();
   expect(x()).toBe(7);
   expect(release).not.toHaveBeenCalled();
+});
+
+it('keeps the relay of a held sample when an edit adds a relay for another node', async () => {
+  const { push, seatAnew, x } = await mountNodes();
+  const release = vi.fn();
+  push({ transform: shifted(7), correction: false, release });
+  await seatAnew(new Map(['Body/Child', 'Body'].map((path) => [path, CARRIED])));
+  expect(x()).toBe(7);
+  expect(release).not.toHaveBeenCalled();
+});
+
+it('gives the node back when an edit takes its relay away', async () => {
+  const { push, seatAnew, x } = await mountNodes();
+  push({ transform: shifted(7), correction: false });
+  await seatAnew(new Map());
+  expect(x()).toBe(1.5);
+  push({ transform: shifted(8), correction: false });
+  expect(x()).toBe(1.5);
 });
 
 it('gives the node back when the GLB unmounts under a held sample', async () => {

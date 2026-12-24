@@ -1547,7 +1547,7 @@ An animation authored inside a `.glb` or `.gltf` that the glTF loader delivers a
 _Avoid_: "GodotAnimation" for these. Bare "imported animation".
 
 **GLB animation driver**:
-A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on the GLB object, activated by the imported AnimationPlayer node (ADR-0014).
+A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on the group of the instance, activated by the imported AnimationPlayer node (ADR-0014).
 _Avoid_: the **AnimationPlayer** slice as what plays these clips.
 
 **AnimationTree driver**:

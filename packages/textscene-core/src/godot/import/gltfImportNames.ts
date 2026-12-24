@@ -121,6 +121,19 @@ function importNodes(nodes: readonly GltfJsonObject[]): ImportNode[] {
   }));
 }
 
+/** The first `gltf/naming_version` whose roots are the nodes that the loaded scene lists. */
+export const LISTED_ROOTS_NAMING_VERSION = 2;
+
+function parentlessNodes(nodes: readonly ImportNode[]): number[] {
+  return nodes.flatMap(({ parent }, node) => (parent < 0 ? [node] : []));
+}
+
+// gltf_document.cpp:655-676
+/** The roots of an import below `LISTED_ROOTS_NAMING_VERSION`: each node with no parent. */
+export function parentlessGltfNodes(json: GltfJsonObject): number[] {
+  return parentlessNodes(importNodes(gltfObjects(json['nodes'])));
+}
+
 /** `_parse_scenes` (`gltf_document.cpp:527-561`): the loaded scene's root nodes and its name. */
 function loadedScene(json: GltfJsonObject, fileName: string): { roots: number[]; name: string } {
   const scenes = gltfObjects(json['scenes']);
@@ -159,6 +172,8 @@ export interface GltfImportNames {
   isRootVisible: boolean;
   /** The class of the mesh, camera or light the scene holds for a glTF node, the root included. */
   contentClasses: ReadonlyMap<number, string>;
+  /** Each glTF node whose keys the importer reads, a bone outside the loaded scene included. */
+  sceneNodes: ReadonlySet<number>;
 }
 
 /** The names of `json`, the parsed glTF document. A document with no `nodes` names none. */
@@ -171,6 +186,7 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
       scene: [],
       isRootVisible: true,
       contentClasses: new Map(),
+      sceneNodes: new Set(),
     };
   const { namingVersion, importAsSkeletonBones, importsAnimations, fileName } = options;
   const names = new UniqueNames();
@@ -182,8 +198,7 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
 
   const nodeObjects = gltfObjects(json['nodes']);
   const nodes = importNodes(nodeObjects);
-  // Before 4.5 the roots are every parentless node (`gltf_document.cpp:655-676`).
-  const roots = namingVersion < 2 ? nodes.flatMap((node, i) => (node.parent < 0 ? [i] : [])) : loaded.roots;
+  const roots = namingVersion < LISTED_ROOTS_NAMING_VERSION ? parentlessNodes(nodes) : loaded.roots;
   const skinJoints = gltfObjects(json['skins']).map((skin) =>
     indexes(skin['joints']).filter((j) => j < nodes.length)
   );
@@ -229,6 +244,7 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
     nodes: scene,
     isRootVisible,
     contentClasses,
+    sceneNodes,
   } = gltfImportScene({
     nodes: nodes.map((node, i) => sceneSourceNode(node, nodeObjects[i]!, nodeNames[i]!.name, contents)),
     rootNodes: roots.filter((root) => root < nodes.length),
@@ -245,6 +261,7 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
     scene,
     isRootVisible,
     contentClasses,
+    sceneNodes,
   };
 }
 

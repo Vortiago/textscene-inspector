@@ -60,10 +60,7 @@ class RelayedNode {
   /** Written only by `take`. */
   private last: RelayLocal | null = null;
 
-  constructor(
-    readonly path: string,
-    private readonly carriedNow: () => Carried | undefined
-  ) {}
+  constructor(private readonly carriedNow: () => Carried | undefined) {}
 
   /** Null is a release. */
   readonly take = (sample: BoneTransport | null): void => {
@@ -106,6 +103,51 @@ function carriedReader(entries: readonly GlbObjectEntry[], row: GlbRow): () => C
   };
 }
 
+type BoneTransportStore = ReturnType<typeof useBoneTransport>;
+
+/** The relays that ride the bones of a clip, for the nodes of one GLB. */
+class GlbRelays {
+  /** Written only by `start` and `release`. By the path below the GLB root. */
+  private readonly running = new Map<string, { node: RelayedNode; unsubscribe: () => void }>();
+
+  constructor(
+    private readonly store: BoneTransportStore,
+    private readonly entries: readonly GlbObjectEntry[],
+    private readonly rootPath: string
+  ) {}
+
+  /** A relay that `moves` still names runs on: its release ends it in the mixer that also moves the node. */
+  follow(moves: GlbNodeMoves): void {
+    for (const path of this.running.keys()) if (!moves.get(path)?.isCarried) this.release(path);
+    if (!moves.size) return;
+    for (const row of glbRows(this.entries)) {
+      if (moves.get(row.path)?.isCarried && !this.running.has(row.path)) this.start(row);
+    }
+  }
+
+  private start(row: GlbRow): void {
+    const node = new RelayedNode(carriedReader(this.entries, row));
+    // The store replays the held sample to a new subscriber.
+    const key = relayLocalKey(pathUnder(this.rootPath, row.path));
+    this.running.set(row.path, { node, unsubscribe: this.store.subscribe(key, node.take) });
+  }
+
+  private release(path: string): void {
+    const { node, unsubscribe } = this.running.get(path)!;
+    this.running.delete(path);
+    unsubscribe();
+    node.take(null);
+  }
+
+  holdLast(): void {
+    for (const { node } of this.running.values()) node.holdLast();
+  }
+
+  stop(): void {
+    for (const path of this.running.keys()) this.release(path);
+  }
+}
+
 /**
  * Moves each node of a GLB whose relay rides a bone, on the frames a clip moves that bone.
  *
@@ -118,23 +160,11 @@ export function useCarriedGlbNodes(
   seating: object | undefined
 ): void {
   const store = useBoneTransport();
-  const relayed = useMemo(() => {
-    if (!moves.size) return [];
-    const rows = glbRows(entries).filter(({ path }) => moves.get(path)?.isCarried);
-    return rows.map((row) => new RelayedNode(row.path, carriedReader(entries, row)));
-  }, [entries, moves]);
-  useEffect(() => {
-    if (rootPath === null) return;
-    // The store replays the held sample to a new subscriber.
-    const stops = relayed.map(({ path, take }) => {
-      const unsubscribe = store.subscribe(relayLocalKey(pathUnder(rootPath, path)), take);
-      return () => {
-        unsubscribe();
-        take(null);
-      };
-    });
-    return () => stops.forEach((stop) => stop());
-  }, [store, relayed, rootPath]);
-  // Not a new subscription: its release ends the relay in the mixer that also moves the node.
-  useEffect(() => relayed.forEach((node) => node.holdLast()), [relayed, seating]);
+  const relays = useMemo(
+    () => (rootPath === null ? null : new GlbRelays(store, entries, rootPath)),
+    [store, entries, rootPath]
+  );
+  useEffect(() => () => relays?.stop(), [relays]);
+  useEffect(() => relays?.follow(moves), [relays, moves]);
+  useEffect(() => relays?.holdLast(), [relays, seating]);
 }

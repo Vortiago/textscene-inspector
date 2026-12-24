@@ -1,4 +1,5 @@
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
+import { SURFACE_OVERRIDE_PREFIX } from '../../godot/scene/meshInstance3d.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
@@ -6,11 +7,9 @@ import type { VariantValue } from '../../godot/variant/variantValue.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import type { ListedReads, LoadedResource } from './listedProperties.js';
 
-const PREFIX = 'surface_material_override/';
-
 /** The surface a name addresses: `get_slicec('/', 1).to_int()`, so `…/0/x` and `…/a` name surface 0. */
 function surfaceOf(property: string): number {
-  return stringToInt(property.slice(PREFIX.length).split('/')[0]!);
+  return stringToInt(property.slice(SURFACE_OVERRIDE_PREFIX.length).split('/')[0]!);
 }
 
 /** `Mesh::get_surface_count`, or null for a mesh only its import or an unloaded scene can count. */
@@ -73,7 +72,8 @@ async function overridesOf(reads: ListedReads): Promise<SurfaceOverrides> {
   };
   for (const property of Object.keys(reads.texts)) {
     if (property === 'mesh') await setMesh(fileMeshOf(reads));
-    else if (property.startsWith(PREFIX)) overrides.assign(surfaceOf(property), reads.fileValue(property));
+    else if (property.startsWith(SURFACE_OVERRIDE_PREFIX))
+      overrides.assign(surfaceOf(property), reads.fileValue(property));
   }
   for (const mesh of reads.writtenMeshes) await setMesh(mesh);
   return overrides;
@@ -81,6 +81,6 @@ async function overridesOf(reads: ListedReads): Promise<SurfaceOverrides> {
 
 /** The arm of `MeshInstance3D::_get` that answers a surface override. */
 export async function meshSurfaceOverrides(property: string, reads: ListedReads): Promise<GetOutcome> {
-  if (!property.startsWith(PREFIX)) return { kind: 'unknown' };
+  if (!property.startsWith(SURFACE_OVERRIDE_PREFIX)) return { kind: 'unknown' };
   return (await overridesOf(reads)).at(surfaceOf(property));
 }

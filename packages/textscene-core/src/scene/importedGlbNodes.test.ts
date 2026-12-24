@@ -347,6 +347,12 @@ describe('surface_material_override of an imported mesh', () => {
     expect(await overridesOf(scene, 'Model/Body')).toEqual(['null', null, null]);
   });
 
+  it('is listed for the mesh of the import, which no file names', async () => {
+    const lines = 'surface_material_override/0 = SubResource("mat")';
+    const scene = await openWith(MODEL, material + heading('Body', lines));
+    expect(scene.fileProperties('Model/Body')).toContain('surface_material_override/0');
+  });
+
   it('keeps each material once a heading clears the mesh', async () => {
     const lines = 'mesh = null\nsurface_material_override/0 = SubResource("mat")';
     const scene = await openWith(MODEL, material + heading('Body', lines));

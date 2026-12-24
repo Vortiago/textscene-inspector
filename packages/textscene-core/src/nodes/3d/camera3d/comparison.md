@@ -1,7 +1,7 @@
 ---
 type: Camera3D
 category: 3D
-renders_as: Godot's editor frustum gizmo, drawn for each camera outside a GLB
+renders_as: Godot's editor frustum gizmo, drawn for each camera that no GLB holds
 ---
 
 # Camera3D
@@ -12,7 +12,7 @@ An authored viewpoint that draws nothing at runtime, and whose attributes set th
 
 <!-- compare: image=unit-camera3d status=done fixture=unit-camera3d.tscn -->
 
-Godot draws nothing for a camera at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for each camera outside an instanced GLB, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
+Godot draws nothing for a camera at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for each camera that no GLB holds, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
 
 ## Depth of field
 
@@ -105,6 +105,6 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 
 ## Known limitations
 
-- **Not drawn** No view draws through a camera inside an instanced GLB or draws its gizmo, though the node has its imported values.
+- **Not drawn** No view draws through a camera that a GLB holds or draws its gizmo, though the node has its imported values. A Camera3D that the scene adds below a node of the GLB draws both.
 - **Approximated** `depth_of_field_bokeh_use_jitter` draws a random sample offset on both sides, so no two frames match and no golden pins it.
-- **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for each camera outside an instanced GLB when the Gizmos toggle is on.
+- **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for each camera that no GLB holds when the Gizmos toggle is on.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { ANIM_MIN_LENGTH } from '../../../godot/scene/animation';
 import { createGLBMesh } from './glbProcessing';
 import {
   dropUnimportedContent,
@@ -94,7 +95,7 @@ describe('a clip of a glTF with a node outside the loaded scene', () => {
   const channel = (sampler: number, node: number) => ({ sampler, target: { node, path: 'translation' } });
 
   /** `Body` is in the scene and `Door` is not. The keys of `Door` end at 1 s, those of `Body` at 0 s. */
-  async function clipOf(channels: ReturnType<typeof channel>[]) {
+  async function clipOf(channels: ReturnType<typeof channel>[], extra = {}, namingVersion = 2) {
     const floats = (byteOffset: number, count: number, type: string) => ({
       bufferView: 0,
       byteOffset,
@@ -112,8 +113,10 @@ describe('a clip of a glTF with a node outside the loaded scene', () => {
         floats(0, 2, 'VEC3'),
       ],
       animations: [{ name: 'move', channels, samplers }],
+      ...extra,
     });
-    return (await createGLBMesh(glb, NO_SIDECAR)).animations[0]!;
+    const importOptions = { ...NO_SIDECAR.importOptions, namingVersion };
+    return (await createGLBMesh(glb, { ...NO_SIDECAR, importOptions })).animations[0]!;
   }
 
   it('drops the track of that node', async () => {
@@ -122,8 +125,19 @@ describe('a clip of a glTF with a node outside the loaded scene', () => {
   });
 
   it('ends at the last key of a node that the scene holds', async () => {
-    expect((await clipOf([channel(0, 0), channel(1, 1)])).duration).toBe(0);
+    expect((await clipOf([channel(0, 0), channel(1, 1)])).duration).toBe(ANIM_MIN_LENGTH);
     expect((await clipOf([channel(1, 0), channel(0, 1)])).duration).toBe(1);
+  });
+
+  // skin_tool.cpp:649
+  it('ends at the last key of a bone outside the scene, whose track it drops', async () => {
+    const { tracks, duration } = await clipOf([channel(0, 0), channel(1, 1)], { skins: [{ joints: [1] }] });
+    expect([tracks.map(({ name }) => name), duration]).toEqual([['Body.position'], 1]);
+  });
+
+  it('keeps the track of that node in the scene that Godot 4.4 imports', async () => {
+    const { tracks, duration } = await clipOf([channel(0, 0), channel(1, 1)], {}, 1);
+    expect([tracks.map(({ name }) => name), duration]).toEqual([['Body.position', 'Door.position'], 1]);
   });
 
   it('stays, with no track, where each of its nodes is outside the scene (edge case)', async () => {

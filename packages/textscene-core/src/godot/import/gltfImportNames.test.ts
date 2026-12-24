@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gltfImportNames, type GltfImportOptions } from './gltfImportNames';
+import { gltfImportNames, type GltfImportOptions, parentlessGltfNodes } from './gltfImportNames';
 
 const CURRENT: GltfImportOptions = {
   namingVersion: 2,
@@ -382,5 +382,20 @@ describe('gltfImportNames: animations', () => {
 
   it('names none for a document with no animations', () => {
     expect(gltfImportNames({ nodes: [] }, CURRENT).animations).toEqual([]);
+  });
+});
+
+describe('parentlessGltfNodes', () => {
+  it('lists each node with no parent, in the loaded scene or not', () => {
+    const json = { scenes: [{ nodes: [2] }], nodes: [{ children: [1] }, {}, {}] };
+    expect(parentlessGltfNodes(json)).toEqual([0, 2]);
+  });
+
+  it('lists none for a document with no nodes', () => {
+    expect(parentlessGltfNodes({})).toEqual([]);
+  });
+
+  it('ignores a child that the document does not have (edge case)', () => {
+    expect(parentlessGltfNodes({ nodes: [{ children: [5] }] })).toEqual([0]);
   });
 });

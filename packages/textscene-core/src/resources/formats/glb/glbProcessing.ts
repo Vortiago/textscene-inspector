@@ -14,6 +14,8 @@ import {
   tagGodotNodes,
 } from './godotNodes';
 import { groupFrames } from './frameGroups';
+import { setClipLengths } from './clipLengths';
+import { importedSceneAlone } from './importedSceneAlone';
 import { placeSkinnedMeshInSkeletonSpace, type FrameGroups } from './skinnedMeshSpace';
 import {
   gltfImportNames,
@@ -185,6 +187,7 @@ export async function createGLBMesh(
   const loader = withExtensionRules(new GLTFLoader(inMemoryOnlyManager()), extensionRules)
     .register(decodeImagesInImageElements)
     .register(importingImages(imageImport))
+    .register(importedSceneAlone(importOptions.namingVersion))
     .register(godotPrimitives);
   const gltf = await loader.parseAsync(data, '');
   let root = await godotSceneRoot(gltf);
@@ -198,6 +201,7 @@ export async function createGLBMesh(
   // is where GLBSceneRoot plays them from and where `cloneWithMaterials` copies them.
   root.animations = importOptions.importsAnimations ? gltf.animations : [];
   nameClips(root.animations, names.animations);
+  await setClipLengths(root.animations, gltf.parser, names.sceneNodes);
   nameTargetsByUuid(root);
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
@@ -241,10 +245,7 @@ function dropTracksOutside(root: THREE.Object3D): void {
   const names = new Set<string>();
   root.traverse(({ name }) => names.add(name));
   for (const clip of root.animations) {
-    const tracks = clip.tracks.filter((track) => names.has(trackTarget(track)));
-    if (tracks.length === clip.tracks.length) continue;
-    clip.tracks = tracks;
-    clip.resetDuration();
+    clip.tracks = clip.tracks.filter((track) => names.has(trackTarget(track)));
   }
 }
 

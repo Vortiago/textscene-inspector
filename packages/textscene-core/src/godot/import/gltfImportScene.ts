@@ -134,7 +134,7 @@ class SceneBuilder {
   /** The Skeleton3D each bone belongs to. */
   private readonly skeletonByBone = new Map<number, SceneNode>();
   /** `scene_nodes`: the Godot node each glTF node stands for. A bone starts as its Skeleton3D (`skin_tool.cpp:649`). */
-  private readonly sceneNodes = new Map<number, SceneNode>();
+  readonly sceneNodes = new Map<number, SceneNode>();
   /** `scene_mesh_instances`. */
   private readonly meshInstances = new Map<number, SceneNode>();
 
@@ -408,15 +408,20 @@ export interface GltfScene {
   isRootVisible: boolean;
   /** The class of the mesh, camera or light the scene holds for a glTF node, the root included. */
   contentClasses: ReadonlyMap<number, string>;
+  /** Godot's `scene_nodes`: each glTF node with a node, and each bone, in the loaded scene or not. */
+  sceneNodes: ReadonlySet<number>;
 }
 
 /** The scene `source` imports as. */
 export function gltfImportScene(source: GltfSceneSource): GltfScene {
-  const root = new SceneBuilder(source).build();
-  if (!root) return { nodes: [], isRootVisible: true, contentClasses: new Map() };
+  const builder = new SceneBuilder(source);
+  const root = builder.build();
+  const sceneNodes = new Set(builder.sceneNodes.keys());
+  if (!root) return { nodes: [], isRootVisible: true, contentClasses: new Map(), sceneNodes };
   return {
     nodes: flatten(root, '', []),
     isRootVisible: boolSlotValue(root.properties.visible) !== false,
     contentClasses: contentClasses(root),
+    sceneNodes,
   };
 }
