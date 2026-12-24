@@ -80,7 +80,7 @@ function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined):
 
 // renderer_scene_cull.h:493-497, renderer_scene_cull.cpp:1991, mesh_storage.cpp:722-806
 /**
- * Measures each skinned instance with a draw in `lists` over all its draws, under its pose.
+ * Measures each skinned instance with a draw in `lists` over all its surfaces, under its pose.
  * @perFrame
  */
 export function measurePosedInstances(lists: ListedDraws): void {

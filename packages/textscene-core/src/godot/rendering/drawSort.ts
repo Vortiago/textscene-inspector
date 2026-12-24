@@ -32,7 +32,7 @@ export interface TransparentDrawKey {
 
 // render_forward_clustered.h:713-717, render_forward_clustered.cpp:942, :4147-4148, sort_array.h:51, :298-302
 /**
- * The list holds each instance's draws in turn, newest first, and a sort of 16 or fewer keeps a tie's order.
+ * Priority, then the farther instance, then each instance's draws from the last to the first.
  * @perFrame
  */
 export function compareTransparentDraws(a: TransparentDrawKey, b: TransparentDrawKey): number {

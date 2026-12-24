@@ -144,6 +144,13 @@ describe("Godot's alpha order", () => {
     ]);
   });
 
+  it('orders two instances at one depth by the list of this render, whatever an earlier one listed', () => {
+    const [first, second] = [meshAt(-5, instanceAt(-5)), meshAt(-5, instanceAt(-5))];
+    sorted([itemOf(second)]);
+
+    expect(sorted([itemOf(first), itemOf(second)]).map(({ object }) => object)).toEqual([first, second]);
+  });
+
   it('keeps the surfaces of each of two draws at one depth together under hooks that many share', () => {
     const shared = instanceAt(-5, { isShared: true });
     const [first, second] = [meshAt(-5, shared), meshAt(-5, shared)];

@@ -18,22 +18,36 @@ export interface TransparentDraw extends SurfaceDraw {
 }
 
 /** The instance order of a draw of no instance, before every instance's. */
-const NO_INSTANCE = 0;
+const NO_INSTANCE = -1;
 
-/** Written only by `instanceOrderOf`: the order it gave the last instance it numbered. */
-let lastInstanceOrder = NO_INSTANCE;
+/** Bumped only by `fillTransparentKeys`, so each list numbers its instances apart from every other. */
+let lastList = 0;
 
-// Godot lists instances in its cull's order, and the previewer in the order its lists first meet them.
-/** An instance's place among the instances of the alpha list. */
-const instanceOrderOf = perObject(
-  (_instance: RepeatInstance | THREE.Object3D): number => ++lastInstanceOrder
-);
+/** Each instance's order in the last list that held it. Written only by `instanceOrderOf`. */
+const listedOrderOf = perObject((_instance: RepeatInstance | THREE.Object3D) => ({ list: 0, order: 0 }));
+
+// Godot lists instances in its cull's order, and the previewer in the order this render's list meets them.
+/**
+ * The index in the list of the first draw of `object`'s instance, where the draw at `index` is `object`'s.
+ * @perFrame
+ */
+function instanceOrderOf(object: THREE.Object3D, index: number): number {
+  const instance = repeatInstanceOf(object);
+  if (!instance) return NO_INSTANCE;
+  const listed = listedOrderOf(instance.isShared ? object : instance);
+  if (listed.list !== lastList) {
+    listed.list = lastList;
+    listed.order = index;
+  }
+  return listed.order;
+}
 
 /**
  * Writes the key of each draw once for the render, so the sort computes no depth.
  * @perFrame
  */
 export function fillTransparentKeys(draws: readonly TransparentDraw[], view: SortView): void {
+  lastList++;
   for (let index = 0; index < draws.length; index++) {
     const draw = draws[index]!;
     // The item three reuses from render to render keeps its key.
@@ -45,10 +59,9 @@ export function fillTransparentKeys(draws: readonly TransparentDraw[], view: Sor
       pass: 0,
     });
     const place = drawPlaceOf(draw.object);
-    const instance = repeatInstanceOf(draw.object);
     key.priority = drawPriority(draw.renderOrder, drawOrderOf(draw.material));
     key.depth = draw.geometry ? drawSortDepth(draw.object, draw.geometry, view) : 0;
-    key.instanceOrder = instance ? instanceOrderOf(instance.isShared ? draw.object : instance) : NO_INSTANCE;
+    key.instanceOrder = instanceOrderOf(draw.object, index);
     key.surfaceIndex = godotSurfaceIndexOf(draw.object, draw.group);
     key.pass = place.pass;
   }

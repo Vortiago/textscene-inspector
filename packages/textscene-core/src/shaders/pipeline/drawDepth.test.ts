@@ -182,17 +182,18 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
   });
 
-  it('measures the pose of a skinned surface once, however many passes draw over it', () => {
+  it('measures the pose of a skinned surface once a render, however many passes draw over it', () => {
     const body = skinnedAt(-8, instanceBoxAt(-3));
     const pass = skinnedCubeAt(-8);
     pass.onBeforeRender = body.onBeforeRender;
     setDrawPlace(pass, { pass: 1 });
-    const readSkeleton = vi.fn(() => body.skeleton);
-    Object.defineProperty(pass, 'skeleton', { get: readSkeleton });
+    const { skeleton } = body;
+    const readSkeleton = vi.fn(() => skeleton);
+    for (const draw of [body, pass]) Object.defineProperty(draw, 'skeleton', { get: readSkeleton });
     body.add(pass);
     measurePosedInstances({ opaque: [{ object: body }], transparent: [{ object: pass }], transmissive: [] });
 
-    expect(readSkeleton).not.toHaveBeenCalled();
+    expect(readSkeleton).toHaveBeenCalledOnce();
   });
 
   it('measures each skinned draw of hooks that many instances share to its own pose', () => {
