@@ -32,6 +32,7 @@ import { godotPrimitives } from './godotPrimitives';
 import { importingImages, restoreImportedSampling, type GltfImageImport } from './imageImport';
 import { forEachSurfaceMaterial } from './surfaceMaterials';
 import { cloneImportedMaterial, importGltfMaterials } from './importedMaterials';
+import { restorePointAndLineMaterials } from './pointAndLineMaterials';
 import { markTopDownUv } from '../../meshes/topDownUv';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setClipLoopMode } from '../../../r3f/animation/clipLoopMode';
@@ -191,6 +192,7 @@ export async function createGLBMesh(
     .register(godotPrimitives);
   const gltf = await loader.parseAsync(data, '');
   let root = await godotSceneRoot(gltf);
+  await restorePointAndLineMaterials(root, gltf);
   restoreImportedSampling(root);
   // Lazily, as GLTFLoader is: mikktspace is about 6 KB gzipped.
   if (ensuresTangents) (await import('./importTangents')).addImportTangents(root, gltf);
