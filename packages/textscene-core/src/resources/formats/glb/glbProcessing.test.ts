@@ -14,6 +14,7 @@ import * as processingShim from '../../processing/glbProcessing';
 import { importedProperties } from './importedMaterials';
 import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
+import { GLTF_MODE_LINES } from '../../../godot/import/gltf';
 import { decodeImagesOnPage } from '../image/pageImageDecoder';
 import { nodesGlb } from './testing/nodesGlb';
 import { castsFrom } from '../../../r3f/testing/threePasses';
@@ -193,6 +194,16 @@ describe('createGLBMesh surface materials', () => {
 
   it('applies the glTF default metallic factor of 1 to a pbr block that names none (edge case)', async () => {
     expect(await importedMetallic({ pbrMetallicRoughness: {} })).toBe('1.0');
+  });
+
+  it('imports a line with the material of its primitive', async () => {
+    const glb = triangleGlb({
+      material: { pbrMetallicRoughness: { metallicFactor: 0.25 } },
+      primitive: { mode: GLTF_MODE_LINES },
+    });
+    const line = (await createGLBMesh(glb, NO_SIDECAR)).getObjectByProperty('isLine', true) as THREE.Line;
+
+    expect(importedProperties(line.material as THREE.Material)?.metallic).toBe('0.25');
   });
 });
 
