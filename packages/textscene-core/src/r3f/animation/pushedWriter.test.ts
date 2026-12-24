@@ -1,0 +1,134 @@
+import { describe, expect, it, vi } from 'vitest';
+import { newPushStore } from '../contexts/pushStore.testkit';
+import { PushedWriter } from './pushedWriter';
+import type { PushedClip } from './usePushedWrites';
+
+/** A clip that samples a new value for each of `keys`, and a store whose reader of `turning` needs time. */
+function stage(...keys: string[]) {
+  const store = newPushStore<{ delta: number }>();
+  const writer = new PushedWriter(store);
+  const at = { keys, isTurning: true };
+  const steps: number[] = [];
+  const clip: PushedClip<{ delta: number }> = {
+    name: 'slide',
+    sample(_time, out, _back, step) {
+      steps.push(step.delta);
+      for (const key of at.keys) out.set(key, step);
+    },
+    advanceHeld: vi.fn(),
+  };
+  for (const key of keys)
+    store.subscribe(key, (value) => {
+      if (value && at.isTurning && 'restarts' in value) Object.assign(value, { needsFrame: true });
+    });
+  const valueOf = (key: string) => {
+    const listener = vi.fn();
+    store.subscribe(key, listener)();
+    return listener.mock.calls[0]?.[0] ?? null;
+  };
+  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true });
+  const hold = (delta = 0.1) => writer.advanceHeld(clip, 0, false, delta);
+  return { at, store, writer, clip, steps, valueOf, write, hold };
+}
+
+const OTHER = { delta: 99 };
+
+describe('PushedWriter', () => {
+  it('writes each sampled key, and releases a key that the next sample lacks', () => {
+    const { at, valueOf, write, writer } = stage('a', 'b');
+    write();
+    expect([valueOf('a'), valueOf('b')]).toEqual([expect.anything(), expect.anything()]);
+    at.keys = ['a'];
+    write();
+    expect([valueOf('a'), valueOf('b')]).toEqual([expect.anything(), null]);
+    expect(writer.isEmpty).toBe(false);
+  });
+
+  it('releases its own keys, and leaves the key that another driver wrote since', () => {
+    const { store, valueOf, write, writer } = stage('a', 'b');
+    write();
+    store.set('b', OTHER);
+    writer.release();
+    expect([valueOf('a'), valueOf('b')]).toEqual([null, OTHER]);
+    expect(writer.isEmpty).toBe(true);
+  });
+
+  it('writes over the key of another driver while its clip moves', () => {
+    const { store, valueOf, write } = stage('a');
+    write();
+    store.set('a', OTHER);
+    write();
+    expect(valueOf('a')).not.toBe(OTHER);
+  });
+});
+
+describe('a held sample', () => {
+  it('goes on until no reader needs time', () => {
+    const { at, steps, write, hold } = stage('a');
+    write();
+    hold();
+    at.isTurning = false;
+    hold(0.2);
+    hold(0.3);
+    expect(steps).toEqual([0, 0.1, 0.2]);
+  });
+
+  it('stands while no time passes', () => {
+    const { steps, write, hold } = stage('a');
+    write();
+    hold(0);
+    expect(steps).toEqual([0]);
+  });
+
+  it('keeps off the key of another driver, goes on with the others, and takes the key back', () => {
+    const { store, valueOf, write, hold } = stage('a', 'b');
+    write();
+    store.set('a', OTHER);
+    hold();
+    hold(0.2);
+    expect([valueOf('a'), valueOf('b')]).toEqual([OTHER, expect.objectContaining({ delta: 0.2 })]);
+    store.set('a', null);
+    hold(0.3);
+    expect(valueOf('a')).toMatchObject({ delta: 0.3 });
+  });
+
+  it('takes its only key back after frames in which another driver had it', () => {
+    const { store, valueOf, write, hold } = stage('a');
+    write();
+    store.set('a', OTHER);
+    hold();
+    hold();
+    store.set('a', null);
+    hold(0.3);
+    expect(valueOf('a')).toMatchObject({ delta: 0.3 });
+  });
+
+  it('releases a key that the turned sample lacks', () => {
+    const { at, valueOf, write, hold } = stage('a', 'b');
+    write();
+    at.keys = ['a'];
+    hold();
+    expect(valueOf('b')).toBeNull();
+  });
+
+  it('drains the queued updates of the clip once no reader needs time', () => {
+    const { at, clip, store, valueOf, write, hold } = stage('a', 'b');
+    at.isTurning = false;
+    write();
+    store.set('b', OTHER);
+    const queued = { delta: 7 };
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => {
+      publish('a', queued);
+      publish('b', queued);
+      publish('c', queued);
+    });
+    hold();
+    expect(['a', 'b', 'c'].map(valueOf)).toEqual([queued, OTHER, queued]);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((_publish, release) => {
+      release!('b');
+      release!('c');
+    });
+    hold();
+    expect(['a', 'b', 'c'].map(valueOf)).toEqual([queued, OTHER, null]);
+  });
+});

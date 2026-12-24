@@ -32,9 +32,9 @@ function timeClip(): PushedClip<number> {
   };
 }
 
-function Harness<T>(props: {
-  store: PushStore<T>;
-  clip: PushedClip<T> | null;
+function Harness(props: {
+  store: PushStore<number>;
+  clip: PushedClip<number> | null;
   isPlaying: boolean;
   paused?: boolean;
   timeScale?: number;
@@ -281,34 +281,6 @@ describe('usePushedWrites', () => {
     await renderer.update(view(false));
     await renderer.advanceFrames(4, 0.3);
     expect(deltas).toEqual([0, 0.3, 0.3]);
-  });
-
-  it('leaves a key to the driver that wrote it since, and goes on with the others', async () => {
-    const store = newPushStore<object>();
-    const seen = { a: vi.fn(), b: vi.fn() };
-    store.subscribe('a', seen.a);
-    store.subscribe('b', seen.b);
-    const clip: PushedClip<object> = {
-      name: 'slide',
-      sample(_time, out, _back, step) {
-        out.set('a', {}).set('b', {});
-        step.needsFrame = true;
-      },
-    };
-    const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={store} clip={clip} isPlaying at={standingClip()} />
-    );
-    await renderer.advanceFrames(2, 0.1);
-    store.set('a', {});
-    seen.a.mockClear();
-    seen.b.mockClear();
-    await renderer.advanceFrames(2, 0.1);
-    expect(seen.a).not.toHaveBeenCalled();
-    expect(seen.b).toHaveBeenCalledTimes(2);
-    store.set('a', null);
-    await renderer.advanceFrames(1, 0.1);
-    expect(seen.a).toHaveBeenLastCalledWith({});
-    await renderer.unmount();
   });
 
   it('releases every key on unmount', async () => {

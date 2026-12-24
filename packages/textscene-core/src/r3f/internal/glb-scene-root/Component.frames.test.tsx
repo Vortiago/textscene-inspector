@@ -902,10 +902,21 @@ active = ${isActive}`;
       playback: new ModifierPlayback(),
       step: { delta: 0, restarts: true },
     });
+    await frames(1);
     if (isReleased) bonePoses.set(SKELETON, null);
     writes.mockClear();
     await frames(3);
     expect(writes.mock.calls.length > 0).toBe(isReleased);
+  });
+
+  it('stands while the tab is paused', async () => {
+    const { frames, setInactive, writes } = await mountTurning();
+    await setInactive();
+    await frames(1);
+    await pause();
+    writes.mockClear();
+    await frames(3);
+    expect(writes).not.toHaveBeenCalled();
   });
 });
 

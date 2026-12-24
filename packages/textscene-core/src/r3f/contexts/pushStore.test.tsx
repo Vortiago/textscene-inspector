@@ -78,6 +78,16 @@ describe('a push store', () => {
     expect(listener).toHaveBeenCalledWith(held);
   });
 
+  it('releases a held key over its own last write alone, NaN too', () => {
+    const store = newPushStore<number>();
+    const listener = vi.fn();
+    store.set('a', NaN);
+    store.subscribe('a', listener);
+    expect(store.setHeld('a', null, 1)).toBe(false);
+    expect(store.setHeld('a', null, NaN)).toBe(true);
+    expect(listener.mock.calls).toEqual([[NaN], [null]]);
+  });
+
   it('lets a stale unsubscribe leave a listener that subscribed after it (edge case)', () => {
     const store = newPushStore<number[]>();
     const stale = vi.fn();

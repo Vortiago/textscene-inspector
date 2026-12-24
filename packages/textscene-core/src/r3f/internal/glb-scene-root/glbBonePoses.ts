@@ -37,7 +37,7 @@ import {
   publishDeclaredPose,
   type AfterMix,
 } from '../../animation/declaredPose';
-import type { PlaybackStep } from '../../animation/usePushedWrites';
+import { PushedWriter } from '../../animation/pushedWriter';
 import {
   trackTargetPaths,
   isJointProperty,
@@ -312,23 +312,7 @@ function mixedPose(
   const includeReaders = (source: THREE.Object3D | string) => {
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
-  const written = new Map<string, BoneTransport>();
-  const out = new Map<string, BoneTransport>();
-  /** Written only by `sample`. A modifier that reads the step sets its `needsFrame`. */
-  let step: PlaybackStep | undefined;
-  const sample = (next: PlaybackStep) => {
-    step = next;
-    out.clear();
-    clip.sample(0, out, false, next);
-  };
-  const publish = (path: string, pose: BoneTransport) => {
-    registry.set(path, pose);
-    written.set(path, pose);
-  };
-  const release = (path: string) => {
-    registry.set(path, null);
-    written.delete(path);
-  };
+  const writer = new PushedWriter(registry);
   const write: AfterMix['write'] = (channels, elapsed) => {
     active = channels;
     keyed.clear();
@@ -346,20 +330,10 @@ function mixedPose(
     }
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
-    const restarts = !written.size || elapsed === undefined;
-    sample({ restarts, delta: restarts ? 0 : elapsed });
-    for (const path of written.keys()) if (!out.has(path)) release(path);
-    for (const [path, pose] of out) publish(path, pose);
+    const restarts = writer.isEmpty || elapsed === undefined;
+    writer.write(clip, 0, false, { restarts, delta: restarts ? 0 : elapsed });
   };
-  const advanceHeld: AfterMix['advanceHeld'] = (delta) => {
-    // skeleton_3d.cpp:427-433
-    if (delta > 0 && step?.needsFrame) {
-      sample({ restarts: false, delta });
-      for (const [path, pose] of out)
-        if (registry.setHeld(path, pose, written.get(path))) written.set(path, pose);
-    } else clip.advanceHeld?.(publish, release);
-  };
-  return { write, advanceHeld };
+  return { write, advanceHeld: (delta) => writer.advanceHeld(clip, 0, false, delta) };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
