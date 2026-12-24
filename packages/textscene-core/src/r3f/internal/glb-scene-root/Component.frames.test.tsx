@@ -804,6 +804,51 @@ active = ${isActive}`;
   expect(branch.position.x).toBeCloseTo(4);
 });
 
+it('ends the turn of a modifier while the player of its GLB is inactive, as Godot does', async () => {
+  const glb = await skeletonGlb();
+  glb.animations = [
+    new THREE.AnimationClip('still', 1, [
+      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    ]),
+  ];
+  const scene = (isActive: boolean) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 5)
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Look" type="LookAtModifier3D" parent="Model/Skeleton3D"]
+target_node = NodePath("../../../Target")
+bone_name = "Hip"
+forward_axis = 4
+primary_rotation_axis = 1
+duration = 0.3
+[node name="AnimationPlayer" parent="Model"]
+active = ${isActive}`;
+  const { renderer, update } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
+    seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+  });
+  await settleLoads();
+  const turnsAfter = async (count: number) => {
+    const turns: number[] = [];
+    for (let frame = 0; frame < count; frame++) {
+      await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+      const root = sceneRoot(renderer);
+      root.updateMatrixWorld(true);
+      const { y, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
+      turns.push(2 * Math.atan2(y, w));
+    }
+    return turns;
+  };
+  await play();
+  const turned = (await turnsAfter(6)).at(-1)!;
+  await update(scene(false));
+  const turns = await turnsAfter(6);
+  expect(turned).not.toBeCloseTo(0);
+  expect(turns[0]).toBeCloseTo(0);
+  expect(turns.at(-1)).toBeCloseTo(turned);
+});
+
 it.each([
   ['Root/Player', 'speed_scale = 2.0'],
   ['Root/Model/AnimationPlayer', ''],

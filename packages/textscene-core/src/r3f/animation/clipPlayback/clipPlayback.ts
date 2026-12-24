@@ -115,7 +115,7 @@ export class ClipPlayback {
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.enterHold(transport);
-      this.hold(binding, frame.around);
+      this.hold(binding, frame.around, delta * historyRate(transport));
       return;
     }
     this.isOnHold = false;
@@ -157,12 +157,16 @@ export class ClipPlayback {
   }
 
   /**
-   * Draws the held pose where a new binding or a new `around` lost it.
+   * Draws the held pose where a new binding or a new `around` lost it, and lets a skeleton modifier go on.
    * @perFrame
    */
-  private hold(binding: ClipBinding, around: PlaybackFrame['around']): void {
+  private hold(binding: ClipBinding, around: PlaybackFrame['around'], seconds: number): void {
     const { program } = this.drawn;
-    if (program && this.takeFrame(binding, program, around)) binding.write(this.poseClips, 0);
+    if (!program) return;
+    const isLost = this.takeFrame(binding, program, around);
+    // skeleton_3d.cpp:427-433
+    const movesModifier = seconds > 0 && binding.hasModifier;
+    if (isLost || movesModifier) binding.write(this.poseClips, seconds);
   }
 
   /**

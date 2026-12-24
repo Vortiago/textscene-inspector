@@ -58,6 +58,14 @@ export class ClipBinding {
     this.authored = snapshotPose(targets);
   }
 
+  /**
+   * Whether a skeleton modifier runs after the clips of the program.
+   * @perFrame
+   */
+  get hasModifier(): boolean {
+    return mixerOutputs(this.actions).hasModifier;
+  }
+
   /** @perFrame */
   get(clip: string): BoundClip | undefined {
     return this.clips.get(clip);

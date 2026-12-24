@@ -278,6 +278,17 @@ describe('the seconds that a skeleton modifier sees', () => {
     expect(at.seconds).toEqual([undefined, 0]);
   });
 
+  it('gives the seconds of each frame that an inactive player holds, but none while paused', () => {
+    const at = stageWithModifier();
+    at.play();
+    at.frames();
+    at.setActive(false);
+    at.frames(2);
+    at.pause();
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
   it('gives the seconds of the frame in a running game, on a seek too', () => {
     const at = stageWithModifier();
     at.transport.isRuntime = true;
