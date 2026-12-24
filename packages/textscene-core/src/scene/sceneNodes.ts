@@ -164,7 +164,7 @@ export class SceneNodes implements HandleHost {
       : names;
   }
 
-  /** False for the root of a GLB, whose own mesh the live tree does not tell. */
+  /** False for a GLB root with no `mesh` line: its class is Node3D, also where the glTF root is a mesh. */
   private lacksMesh(node: SceneTreeNode, path: string): boolean {
     const mesh = this.properties.current?.writes().get(livePathOf(path))?.mesh ?? node.rawProperties.mesh;
     if (mesh !== undefined) return mesh === 'null';
