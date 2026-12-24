@@ -13,7 +13,12 @@ import '../lookatmodifier3d/index.r3f';
 import { animatedPose } from '../../testing/animatedPose.testkit';
 import { isNewWrite, relayLocalKey, type BoneTransport } from '../../skeleton3d/poseSample';
 import { ModifierPlayback } from '../../skeleton3d/skeletonPose';
-import { attachmentClips, mixerPlacementInputs, playbackFrames } from './attachmentPlayback';
+import {
+  attachmentClips,
+  mixerPlacementInputs,
+  playbackFrames,
+  type KeptPlayback,
+} from './attachmentPlayback';
 
 const rig = (name: string) => `[node name="${name}" type="Skeleton3D" parent="."]
 bones/0/name = "b0"
@@ -93,7 +98,8 @@ function player(
   angles: Record<string, Keyed>,
   places: Record<string, number> = {}
 ) {
-  let writer = new PushedWriter(store, isNewWrite);
+  const writer = new PushedWriter(store, isNewWrite);
+  const kept: KeptPlayback = { played: new Map() };
   const place = new PosePlace();
   const placed = Object.keys(places).map((name) => 'Root/' + name);
   const keyed = Object.keys(angles).map((name) => 'Root/' + name);
@@ -123,7 +129,8 @@ function player(
           const x = places[path.slice('Root/'.length)];
           return x === undefined ? undefined : at(x);
         },
-      }
+      },
+      kept
     );
   let clips = newClips();
   const newClip = () => clips(frames, mixerPlacementInputs(frames, placed));
@@ -151,7 +158,6 @@ function player(
     rebind() {
       clips = newClips();
       writer.release();
-      writer = new PushedWriter(store, isNewWrite);
       this.redraw();
     },
     release: () => writer.release(),
@@ -581,7 +587,7 @@ external_skeleton = NodePath("../A")
         expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
       });
 
-      it('moves that end on, where it keys the head of the chain too', () => {
+      it.each(again)('moves that end on, where it keys the head of the chain too: %s', (draw) => {
         const { target, settled, holdAll } = stage(scene('T4', relay('A/Seat', 'T1', ['rotation'])));
         const first = settled({ A: 1 }, { T1: 3 });
         const second = settled({ C: 0.3 });
@@ -590,7 +596,7 @@ external_skeleton = NodePath("../A")
         second.play();
         holdAll(1, first, second);
         expect(angleOf(target('T4'))).toBeCloseTo(0.3, 4);
-        first.redraw();
+        first[draw]();
         expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
       });
 
@@ -689,8 +695,8 @@ external_skeleton = NodePath("../A")
 
     it.each([
       ['a relay that stands', 1],
-      ['a relay that moved on the last frame', 2],
-    ])('shows what a node had that it keys below %s', (_what, angle) => {
+      ['a relay that moved after the last sample', 2],
+    ])('shows at once what a node had that it keys below %s', (_what, angle) => {
       const { target, settled, holdAll } = stage(
         targets('T') + rig('A') + seat('A') + relay('A/Seat', 'T') + DRIVER
       );
@@ -700,8 +706,32 @@ external_skeleton = NodePath("../A")
       holdAll(4, first);
       const held = target('T');
       first.redraw();
-      holdAll(4, first);
       expect(target('T')).toEqual(held);
+    });
+
+    it('moves the target of a skeleton that an edit moves, though another one drives it', () => {
+      const from = 'duration = 1.0';
+      const scene =
+        targets('T', 'Goal') +
+        'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, 2)\n' +
+        rig('A') +
+        seat('A') +
+        rig('B') +
+        drive('A/Seat', 'B', 1) +
+        lookAt('B', 'Goal') +
+        seat('B') +
+        relay('B/Seat', 'T') +
+        rig('C') +
+        seat('C') +
+        relay('C/Seat', 'T');
+      const { bone, target, settled, holdAll } = stage(scene.replace(from, from + '\nactive = false'));
+      const first = settled({ A: 1 });
+      const second = settled({ C: 0.3 });
+      holdAll(16, first, second);
+      expect(angleOf(target('T'))).toBeCloseTo(0.3, 4);
+      first.redraw(liveTreeOfText(START + scene.replace(from, 'duration = 0.0')));
+      holdAll(4, first, second);
+      expect(target('T').basis_x).toEqual(bone('B').basis_x);
     });
 
     it.each(again)('leaves a skeleton that it keys and drives to a later player: %s', (draw) => {

@@ -134,9 +134,11 @@ export function valuesPushedBy(clip: DrivenClip): PushedClip<readonly number[]> 
   };
 }
 
-/** The bone tracks of `clip` as a clip for the bone pose registry. */
-export function bonesPushedBy(clip: DrivenClip): PushedClip<BoneTransport> {
-  const playback = new Map<string, ModifierPlayback>();
+/** The bone tracks of `clip` for the bone pose registry. The caller keeps `playback` over its clips. */
+export function bonesPushedBy(
+  clip: DrivenClip,
+  playback: Map<string, ModifierPlayback>
+): PushedClip<BoneTransport> {
   return {
     name: clip.name,
     sample: (time, out, _back, step) => sampleBonePoses(clip.bones, time, out, step, playback),

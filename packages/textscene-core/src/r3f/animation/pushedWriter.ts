@@ -6,13 +6,15 @@ import type { IsCovered, PlaybackStep, PushedClip } from './usePushedWrites';
 export class PushedWriter<T> {
   /** Written only by `take`, `hold` and `drop`: the values of this writer in the store. */
   private readonly values = new Map<string, T>();
+  /** Written by `drop`, cleared by a new pose: the values that a held pose had and can get back. */
+  private readonly before = new Map<string, T>();
   /** Written only by `sample` and `release`. */
   private readonly sampled = new Map<string, T>();
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
   private step: PlaybackStep | null = null;
   /** Written only by `write`. */
   private place = new PosePlace();
-  /** Written by `write` and `advanceHeld`, cleared by `release`: the clip of the values. */
+  /** Written by `write` and `advanceHeld`: the clip of the last values, also of released ones. */
   private clip: PushedClip<T> | null = null;
 
   /** `isNewWrite` tells a held value that moved, which goes over the values of the other drivers. */
@@ -53,6 +55,7 @@ export class PushedWriter<T> {
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(place.isHeld ? this.redraw : this.take);
     this.values.forEach(this.dropUnsampled);
+    if (!place.isHeld) this.before.clear();
   }
 
   /**
@@ -76,7 +79,6 @@ export class PushedWriter<T> {
     this.sampled.clear();
     this.values.forEach(this.dropUnsampled);
     this.step = null;
-    this.clip = null;
   }
 
   /** @perFrame */
@@ -93,15 +95,23 @@ export class PushedWriter<T> {
 
   /** A key without a value from before keeps the place of the pose. */
   private readonly redraw = (value: T, key: string): void => {
-    if (this.values.has(key) && this.goesOver(key, value)) this.place.moveOn(key);
+    const last = this.lastAt(key);
+    if (last !== undefined && this.goesOver(key, value, last)) this.place.moveOn(key);
     this.take(value, key);
   };
 
-  private readonly goesOver = (key: string, value: T): boolean =>
-    this.isNewWrite(value, this.values.get(key)) && !this.clip?.isBehind?.(key);
+  /** @perFrame */
+  private lastAt(key: string): T | undefined {
+    return this.values.get(key) ?? this.before.get(key);
+  }
+
+  /** @perFrame */
+  private goesOver(key: string, value: T, last: T | undefined): boolean {
+    return this.isNewWrite(value, last) && !this.clip?.isBehind?.(key);
+  }
 
   private readonly hold = (key: string, value: T): void => {
-    const isNew = this.goesOver(key, value);
+    const isNew = this.goesOver(key, value, this.lastAt(key));
     this.values.set(key, value);
     if (isNew) this.store.set(key, value, this, this.place.moveOn(key));
     else this.store.hold(key, value, this, this.place.of(key));
@@ -112,7 +122,11 @@ export class PushedWriter<T> {
   private readonly holdSampled = (value: T, key: string): void => this.hold(key, value);
 
   private readonly drop = (key: string): void => {
-    if (this.values.delete(key)) this.store.set(key, null, this);
+    const value = this.values.get(key);
+    if (value === undefined) return;
+    this.before.set(key, value);
+    this.values.delete(key);
+    this.store.set(key, null, this);
   };
 
   private readonly dropUnsampled = (_value: T, key: string): void => {

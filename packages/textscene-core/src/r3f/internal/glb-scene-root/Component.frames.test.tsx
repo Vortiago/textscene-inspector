@@ -876,6 +876,9 @@ active = ${isActive}`;
 
 describe('a timed modifier over the held pose of an inactive GLB player', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
+  const OTHER_MODIFIER = `[node name="Off" type="LookAtModifier3D" parent="Model/Skeleton3D"]
+active = false
+`;
   const ATTACHMENTS = `[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
 bone_name = "Hip"
 [node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Seat"]
@@ -900,7 +903,7 @@ target_node = NodePath("../../../Target")
 bone_name = "Hip"
 forward_axis = 4
 primary_rotation_axis = 1
-duration = 0.3
+duration = 1.0
 ${attachments}[node name="AnimationPlayer" parent="Model"]
 active = ${isActive}`;
   }
@@ -935,27 +938,29 @@ active = ${isActive}`;
       return drawn;
     };
     await play();
-    const { turn, x } = (await frames(6)).at(-1)!;
-    expect(turn).not.toBeCloseTo(0);
+    const { turn, x } = (await frames(4)).at(-1)!;
+    expect(turn).toBeGreaterThan(0);
     const writes = vi.fn();
     const setInactive = async () => {
       await update(scene(false, attachments));
       bonePoses.subscribe(SKELETON, writes);
       writes.mockClear();
     };
-    return { renderer, frames, setInactive, bonePoses, writes, held: { turn, x } };
+    const edit = (more: string) => update(scene(false, attachments + more));
+    return { renderer, frames, setInactive, edit, bonePoses, writes, held: { turn, x } };
   }
 
   it.each([
     ['alone', ''],
     ['beside bone attachments', ATTACHMENTS],
-  ])('ends its turn %s, as Godot does', async (_what, attachments) => {
+  ])('goes on with its turn %s and ends it, as Godot does', async (_what, attachments) => {
     const { frames, setInactive, held } = await mountTurning(attachments);
     await setInactive();
-    const drawn = await frames(6);
-    expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
-    expect(drawn[0]!.turn).toBeCloseTo(0);
-    expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
+    const drawn = await frames(10);
+    expect(drawn.map(({ x }) => x)).toEqual(Array(10).fill(expect.closeTo(held.x)));
+    expect(drawn[1]!.turn).toBeGreaterThan(held.turn);
+    expect(drawn[1]!.turn).toBeLessThan(Math.PI / 4);
+    expect(drawn.at(-1)!.turn).toBeCloseTo(Math.PI / 4);
   });
 
   it('moves the target of a relay on, over a sample that another player made since', async () => {
@@ -968,6 +973,29 @@ active = ${isActive}`;
     });
     other.noteSample(nextWrite());
     relayed.position.x = 90;
+    await frames(1);
+    expect(relayed.position.x).not.toBe(90);
+  });
+
+  it('goes on with the turn after an edit that binds the clips again', async () => {
+    const { frames, setInactive, edit } = await mountTurning();
+    await setInactive();
+    await frames(10);
+    await edit(OTHER_MODIFIER);
+    expect((await frames(1))[0]!.turn).toBeCloseTo(Math.PI / 4);
+  });
+
+  it('moves the target of a relay on that was on its way at such an edit', async () => {
+    const { renderer, frames, setInactive, edit } = await mountTurning(ATTACHMENTS);
+    await setInactive();
+    await frames(2);
+    const relayed = objectAt(sceneRoot(renderer), 'Relayed');
+    const other: MovedTargets = new MovedTargets([relayed], () => {
+      if (other.shows(relayed)) relayed.position.x = 90;
+    });
+    other.noteSample(nextWrite());
+    relayed.position.x = 90;
+    await edit(OTHER_MODIFIER);
     await frames(1);
     expect(relayed.position.x).not.toBe(90);
   });
@@ -987,7 +1015,7 @@ active = ${isActive}`;
   it('writes the pose no more once the turn has ended', async () => {
     const { frames, setInactive, writes } = await mountTurning();
     await setInactive();
-    await frames(6);
+    await frames(10);
     writes.mockClear();
     await frames(3);
     expect(writes).not.toHaveBeenCalled();

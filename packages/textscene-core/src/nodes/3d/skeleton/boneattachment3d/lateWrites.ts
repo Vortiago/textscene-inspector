@@ -6,7 +6,7 @@ const isNeverCovered: IsCovered = () => false;
 export class LateWrites {
   /** Written by `queue`, cleared by a new pose: the key of the pose that queued each writer last. */
   private readonly sources = new Map<string, string>();
-  /** Written only by `pass`, cleared by `begin`: what the write at each key follows. */
+  /** Written by `pass` and `move`, cleared by `begin`: what the write at each key follows. */
   private readonly followed = new Map<string, 'shown' | 'behind'>();
   /** Written only by `begin`. */
   private isCovered = isNeverCovered;
@@ -46,10 +46,14 @@ export class LateWrites {
     if (source !== undefined) this.pass(source, key);
   }
 
-  /** The pose at `source` moves the one at `key` now. The last source decides. */
+  /** The pose at `source` moves the one at `key` now. The last source decides, but for a moved pose. */
   pass(source: string, key: string): void {
-    const isShown = this.followed.get(source) === 'shown' || (!this.isRedrawn && !this.isCovered(source));
-    this.followed.set(key, isShown ? 'shown' : 'behind');
+    const isShown = this.isRedrawn ? this.isShown(key) : !this.isCovered(source);
+    this.followed.set(key, isShown || this.isShown(source) ? 'shown' : 'behind');
+  }
+
+  private isShown(key: string): boolean {
+    return this.followed.get(key) === 'shown';
   }
 
   isBehind(key: string): boolean {

@@ -99,8 +99,20 @@ export function mixerPlacementInputs(playback?: Playback, tracks?: readonly stri
 
 type MixerPlacements = ReturnType<typeof mixerPlacementInputs>;
 
+/** What a driver keeps when an edit changes its clip, so that the new clip goes on from the last one. */
+export interface KeptPlayback {
+  /** The history of the modifiers of each skeleton. */
+  readonly played: Map<string, ModifierPlayback>;
+  /** Written only by `attachmentClips`: the frames of the last clip. */
+  frames?: Frames;
+}
+
 /** The clip keeps its history when a rebuilt tree supplies equivalent pose inputs. */
-export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTargets) {
+export function attachmentClips(
+  clip: PushedClip<BoneTransport>,
+  mixer?: MixerTargets,
+  kept: KeptPlayback = { played: new Map() }
+) {
   let playing: ReturnType<typeof playAttachments> | undefined;
   return (playback?: Playback, placement: MixerPlacements = null): PushedClip<BoneTransport> => {
     if (!playback?.frames.size) {
@@ -109,7 +121,8 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
     }
     const forTree = () => {
       if (!playing?.useFrames(playback, placement))
-        playing = playAttachments(clip, playback, mixer, placement, playing?.history());
+        playing = playAttachments(clip, playback, mixer, placement, kept);
+      kept.frames = playback.frames;
       return playing.clip;
     };
     return {
@@ -122,12 +135,6 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
       isBehind: (key) => playing?.clip.isBehind?.(key) ?? false,
     };
   };
-}
-
-/** What the clip of a changed tree takes over from the one before it. */
-interface History {
-  readonly frames: Frames;
-  readonly played: Map<string, ModifierPlayback>;
 }
 
 /** Relays that push each other in a cycle never rest. A chain of relays needs one flush for three of them. */
@@ -144,15 +151,15 @@ function sameInputs(a: AttachmentFrame, b: AttachmentFrame): boolean {
 function playAttachments(
   clip: PushedClip<BoneTransport>,
   playback: Playback,
-  mixer?: MixerTargets,
-  placement: MixerPlacements = null,
-  history?: History
+  mixer: MixerTargets | undefined,
+  placement: MixerPlacements,
+  { played, frames: lastFrames }: KeptPlayback
 ) {
   let { frames } = playback;
   /** The frames of the clip before this one, cleared by the first sample. */
-  let replaced = history?.frames;
+  let replaced = lastFrames;
   let hasSample = false;
-  /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
+  /** Filled by `track`, cleared by a sample that writes tracks: the skeletons with a track or a reader. */
   const tracked: string[] = [];
   const late = new LateWrites();
   const heard: FlushListener = {
@@ -162,7 +169,6 @@ function playAttachments(
   const mixedBones = mixer?.blendsBones ? new Map<string, AnimatedPose['bones']>() : undefined;
   const active = new Map<string, NodePatch>();
   const spatialWrites = new Map<string, { mixed: NodePatch; previous: NodePatch | undefined }>();
-  const played = history?.played ?? new Map<string, ModifierPlayback>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
   const pending = new Set<string>();
@@ -441,7 +447,6 @@ function playAttachments(
   };
   return {
     clip: projected,
-    history: (): History => ({ frames, played }),
     useFrames(selection: Playback, nextPlacement: MixerPlacements) {
       if (selection === playback) return true;
       const next = selection.frames;

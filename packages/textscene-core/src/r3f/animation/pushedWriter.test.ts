@@ -241,7 +241,7 @@ describe('a held sample', () => {
       draw(1);
       store.set('a', OTHER);
       place.hold();
-      return { clip, writer, valueOf, draw };
+      return { at, clip, writer, valueOf, draw };
     }
 
     it('keeps its place with the value that it had', () => {
@@ -263,13 +263,35 @@ describe('a held sample', () => {
       expect([valueOf('a'), writer.valueAt('a')]).toEqual([OTHER, expect.objectContaining({ delta: 2 })]);
     });
 
-    it('keeps the place of the pose for a new writer', () => {
+    it('keeps the place of the pose at a key that it had not', () => {
       const { clip, store, valueOf } = stage('a');
       const place = newPlace();
       store.set('a', OTHER);
       place.hold();
       new PushedWriter(store, () => true).write(clip, 0, false, { delta: 1, restarts: true }, place);
       expect(valueOf('a')).toBe(OTHER);
+    });
+
+    it.each([
+      ['keeps its place with the value that it had', 1, OTHER],
+      ['goes over the others with another value', 2, { delta: 2 }],
+    ])('%s, at a key that the redraw reaches later', (_what, delta, shown) => {
+      const { at, clip, writer, valueOf, draw } = drawn();
+      at.keys = [];
+      draw(1);
+      vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
+      writer.advanceHeld(clip, 0, false, 0.1);
+      expect(valueOf('a')).toEqual(shown);
+    });
+
+    it.each([
+      ['keeps its place with the value that it had', 1, OTHER],
+      ['goes over the others with another value', 2, expect.objectContaining({ delta: 2 })],
+    ])('%s after a release', (_what, delta, shown) => {
+      const { writer, valueOf, draw } = drawn();
+      writer.release();
+      draw(delta);
+      expect(valueOf('a')).toEqual(shown);
     });
 
     it('tells the sample which keys another driver covers', () => {
@@ -289,13 +311,27 @@ describe('a held sample', () => {
       expect(next.land).not.toHaveBeenCalled();
     });
 
-    it('lands nothing of a clip that was released', () => {
-      const { clip, writer, draw } = drawn();
-      clip.land = vi.fn();
+    it('lands what was on its way at a release', () => {
+      const { clip, writer, valueOf, draw } = drawn();
+      clip.land = (publish) => publish('a', { delta: 2 });
       writer.release();
-      draw(1);
-      expect(clip.land).not.toHaveBeenCalled();
+      draw(2, { ...clip, land: undefined, isBehind: () => true });
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
     });
+  });
+
+  it('moves on with the value that it had once a new pose lacked the key', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
+    draw();
+    at.keys = [];
+    draw();
+    store.set('a', OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 1 }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(valueOf('a')).toEqual({ delta: 1 });
   });
 
   it.each([

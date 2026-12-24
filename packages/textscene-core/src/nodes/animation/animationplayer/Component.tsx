@@ -34,6 +34,7 @@ import { useBoneTransport } from '../../../r3f/contexts/AnimatedBonePosesContext
 import {
   samePlayback,
   attachmentClips,
+  type KeptPlayback,
   playbackFrames,
   mixerPlacementInputs,
 } from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
@@ -212,6 +213,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const boneTransport = useBoneTransport();
   const boneWriter = useMemo(() => new PushedWriter(boneTransport, isNewWrite), [boneTransport]);
   const mixerTargets = useMemo(() => mixerRelayTargets(boneWriter), [boneWriter]);
+  const [keptPlayback] = useState<KeptPlayback>(() => ({ played: new Map() }));
   const placement = useMemo(
     () => mixerPlacementInputs(frames, trackedTransforms),
     [frames, trackedTransforms]
@@ -241,8 +243,11 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   });
 
   const projectBones = useMemo(
-    () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip), mixerTargets) : null),
-    [selectFrames, selectedClip, mixerTargets]
+    () =>
+      selectFrames && selectedClip
+        ? attachmentClips(bonesPushedBy(selectedClip, keptPlayback.played), mixerTargets, keptPlayback)
+        : null,
+    [selectFrames, selectedClip, mixerTargets, keptPlayback]
   );
   const boneClip = useMemo(
     () => projectBones?.(frames, placement) ?? null,

@@ -340,14 +340,43 @@ ${driver}`
   }
 );
 
-it('draws a limited bone at a seek that waited for an inactive player', async () => {
-  const sourceOf = (isActive: boolean) => `${playedScene(TURN)}active = ${isActive}\n${LIMIT}`;
+/** A player of TURN over a limited bone, which an edit of `active` or of the nodes after it can change. */
+async function limitedPlayer(attachments = '') {
+  const sourceOf = (isActive: boolean, more = '') =>
+    `${playedScene(TURN)}active = ${isActive}\n${LIMIT}${attachments}${more}`;
   const { renderer, update } = await mountWithPlayer(sourceOf(true), PLAYER);
   const angleAfterFrame = async () => {
     await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
     const matrices = boneMatrices(renderer);
     return Math.atan2(matrices[1]!, matrices[0]!);
   };
+  return { sourceOf, update, angleAfterFrame };
+}
+
+it.each([
+  ['alone', ''],
+  [
+    'beside a bone attachment',
+    `[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`,
+  ],
+])('goes on with the turn of a held bone %s after an edit', async (_what, attachments) => {
+  const { sourceOf, update, angleAfterFrame } = await limitedPlayer(attachments);
+  await play();
+  for (let count = 0; count < 3; count++) await angleAfterFrame();
+  await update(sourceOf(false));
+  const before = await angleAfterFrame();
+  await update(sourceOf(false, '[node name="More" type="Node3D" parent="."]\n'));
+  const after = await angleAfterFrame();
+  expect(after).toBeGreaterThanOrEqual(before);
+  expect(after).toBeLessThan(before + 0.11);
+  expect(await angleAfterFrame()).toBeCloseTo(after + 0.1, 4);
+});
+
+it('draws a limited bone at a seek that waited for an inactive player', async () => {
+  const { sourceOf, update, angleAfterFrame } = await limitedPlayer();
   await pauseAt(0.2);
   expect(await angleAfterFrame()).toBeCloseTo(0.4);
   await update(sourceOf(false));

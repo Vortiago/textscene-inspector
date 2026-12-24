@@ -91,6 +91,14 @@ describe('LateWrites', () => {
       expect(['T', 'V'].map((key) => late.isBehind(key))).toEqual([false, false]);
     });
 
+    it('goes over the others with a moved pose that follows one which did not move', () => {
+      const late = redrawn();
+      late.move('B');
+      late.pass('A', 'B');
+      late.pass('B', 'V');
+      expect(['B', 'V'].map((key) => late.isBehind(key))).toEqual([false, false]);
+    });
+
     it('leaves what follows a moved pose behind where another driver covers that pose', () => {
       const late = redrawn('A');
       late.move('A');

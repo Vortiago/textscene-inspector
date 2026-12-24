@@ -29,8 +29,9 @@ import { overrideGlb, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
 import { rigScene } from './rigScene.testkit';
-import { runPass } from '../../liveSceneTree.testkit';
+import { runPass, treeSnapshot } from '../../liveSceneTree.testkit';
 import { PosePlace } from '../../animation/posePlace';
+import { playbackFrames } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
 import { newPlace } from '../../animation/posePlace.testkit';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
 import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
@@ -501,8 +502,8 @@ describe('two drivers of the clips of one GLB', () => {
     ]);
   };
 
-  async function playedGlb(clips = [turned(90), turned(30)]) {
-    const { tree, glb } = await rigScene(SIMULATOR);
+  async function playedGlb(clips = [turned(90), turned(30)], nodes = SIMULATOR) {
+    const { tree, glb } = await rigScene(nodes);
     const crate = new THREE.Object3D();
     crate.name = 'Crate';
     glb.add(crate);
@@ -510,7 +511,8 @@ describe('two drivers of the clips of one GLB', () => {
     const rig = posedSkeletonOf(tree.at(SKELETON)!, tree, runPass(liveNodePatches, tree));
     const store = newPushStore<BoneTransport>();
     const joints = prepareGlbJoints(flattenGlbObjects(glb));
-    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
+    const playback = playbackFrames(tree, treeSnapshot(tree), new Set([SKELETON]));
+    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]), playback)!;
     glb.add(group);
     const bindClips = () => {
       const bound = bind(glb.animations);
@@ -541,11 +543,11 @@ describe('two drivers of the clips of one GLB', () => {
         draw();
       };
       move();
-      return { place, move, rebind, stop: () => binding.release() };
+      return { place, move, rebind, leaveClip: () => binding.use([]), stop: () => binding.release() };
     };
-    const pose = () => {
+    const pose = (skeleton = SKELETON) => {
       const listener = vi.fn();
-      store.subscribe(SKELETON, listener)();
+      store.subscribe(skeleton, listener)();
       return listener.mock.calls[0]?.[0] ?? null;
     };
     const degrees = () => {
@@ -585,6 +587,30 @@ describe('two drivers of the clips of one GLB', () => {
     first!.place.moveOn(SKELETON);
     first!.rebind();
     expect(degrees()).toBe(90);
+  });
+
+  it('starts a skeleton that it drives at its rest, also after it left its clip', async () => {
+    const { drive, pose } = await playedGlb(
+      undefined,
+      `[node name="Driven" type="Skeleton3D" parent="."]
+bones/0/name = "d0"
+[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Drive" type="BoneAttachment3D" parent="Model/Skeleton3D/Seat"]
+bone_idx = 0
+override_pose = true
+use_external_skeleton = true
+external_skeleton = NodePath("../../../../Driven")
+${SIMULATOR}`
+    );
+    const turnOfDriven = () => pose('Root/Driven')?.drawn.globalPose(0).basis_x;
+    const driver = drive();
+    const start = turnOfDriven();
+    driver.move();
+    expect(turnOfDriven()).not.toEqual(start);
+    driver.leaveClip();
+    driver.move();
+    expect(turnOfDriven()).toEqual(start);
   });
 
   it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {

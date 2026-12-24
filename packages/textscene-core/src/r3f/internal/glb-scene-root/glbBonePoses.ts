@@ -3,9 +3,11 @@ import { perObject } from '@textscene/utils/perObject';
 import {
   attachmentClips,
   mixerPlacementInputs,
+  type KeptPlayback,
   type playbackFrames,
 } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
 import type { PushStore } from '../../contexts/pushStore';
+import type { PushedClip } from '../../animation/usePushedWrites';
 import { isNewWrite, type BoneSample, type BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import {
   ModifierPlayback,
@@ -38,7 +40,7 @@ import {
   publishDeclaredPose,
   type AfterMix,
 } from '../../animation/declaredPose';
-import { PosePlace } from '../../animation/posePlace';
+import type { PosePlace } from '../../animation/posePlace';
 import { PushedWriter } from '../../animation/pushedWriter';
 import {
   trackTargetPaths,
@@ -78,6 +80,12 @@ interface JointSample {
 
 interface SampledBone extends JointSample {
   bone: Bone;
+}
+
+/** What a driver keeps when an edit binds its clips again. */
+interface KeptDriver {
+  readonly writer: PushedWriter<BoneTransport>;
+  readonly kept: KeptPlayback;
 }
 
 /** Split a glTF joint from its content once, before either animation driver binds or takes a snapshot. */
@@ -212,6 +220,12 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     }
     return tracks;
   }
+  const keptIn = perObject((registry: PushStore<BoneTransport>) =>
+    perObject((_place: PosePlace): KeptDriver => ({
+      writer: new PushedWriter(registry, isNewWrite),
+      kept: { played: new Map() },
+    }))
+  );
   function mixerBindings(
     rootPath: string,
     registry: PushStore<BoneTransport>,
@@ -259,7 +273,7 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
         for (const [sample, { key }] of samples) bound.set(key, sample);
         const own = [...samples.keys()];
         for (const sample of own) group.add(sample);
-        const pose = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
+        const pose = mixedPose(rootPath, keptIn(registry), samples, scale, spatial, frames, placement);
         return {
           clips: clips.map((clip) => bindJointTracks(clip, bound, pose)),
           release: () => void group.remove(...own),
@@ -314,7 +328,7 @@ function restingSample({ bone, units, size }: SampledBone): THREE.Object3D {
 
 function mixedPose(
   rootPath: string,
-  registry: PushStore<BoneTransport>,
+  keptOf: (place: PosePlace) => KeptDriver,
   samples: ReadonlyMap<THREE.Object3D, JointSample>,
   scale: number,
   spatial: ReadonlyMap<string, THREE.Object3D>,
@@ -334,40 +348,51 @@ function mixedPose(
       if (object) read(object);
     }
   }
-  const played = new Map<string, ModifierPlayback>();
+  /** Written only by `write`. */
+  let driver: KeptDriver | undefined;
+  /** Written only by `write`, which drops it with the pose. */
+  let clip: PushedClip<BoneTransport> | undefined;
   const keyed = new Map<string, Map<string, BonePose>>();
   const matrix = new THREE.Matrix4();
   let active: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>;
-  const clip = attachmentClips(
-    {
-      name: rootPath,
-      sample(_time, out, _back, step) {
-        for (const [path, bones] of keyed) {
-          let playback = played.get(path);
-          if (!playback) played.set(path, (playback = new ModifierPlayback()));
-          out.set(path, { bones, playback, step });
-        }
+  const clipOf = ({ kept }: KeptDriver) =>
+    attachmentClips(
+      {
+        name: rootPath,
+        sample(_time, out, _back, step) {
+          for (const [path, bones] of keyed) {
+            let playback = kept.played.get(path);
+            if (!playback) kept.played.set(path, (playback = new ModifierPlayback()));
+            out.set(path, { bones, playback, step });
+          }
+        },
       },
-    },
-    {
-      blendsBones: true,
-      read(path, base) {
-        const object = spatial.get(path);
-        const parts = object && active.get(object);
-        if (!object || !parts) return;
-        const top = parentPathOf(path) === rootPath;
-        if (parts.size === 1 && parts.has('.position'))
-          return { ...base, origin: vector3Scaled(object.position, top ? 1 : scale) };
-        const local = matrixToTransform3D(matrix.compose(object.position, object.quaternion, object.scale));
-        return bakedLocal(local, top, 1 / scale);
+      {
+        blendsBones: true,
+        read(path, base) {
+          const object = spatial.get(path);
+          const parts = object && active.get(object);
+          if (!object || !parts) return;
+          const top = parentPathOf(path) === rootPath;
+          if (parts.size === 1 && parts.has('.position'))
+            return { ...base, origin: vector3Scaled(object.position, top ? 1 : scale) };
+          const local = matrixToTransform3D(matrix.compose(object.position, object.quaternion, object.scale));
+          return bakedLocal(local, top, 1 / scale);
+        },
       },
-    }
-  )(frames, placement);
+      kept
+    )(frames, placement);
   const includeReaders = (source: THREE.Object3D | string) => {
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
-  const writer = new PushedWriter(registry, isNewWrite);
   const write: AfterMix['write'] = (channels, place, elapsed) => {
+    if (!place) {
+      driver?.writer.release();
+      clip = undefined;
+      return;
+    }
+    driver = keptOf(place);
+    clip ??= clipOf(driver);
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
@@ -384,11 +409,17 @@ function mixedPose(
     }
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
+    const { writer } = driver;
     const restarts = writer.isEmpty || elapsed === undefined;
     const step = { restarts, delta: restarts ? 0 : elapsed };
-    writer.write(clip, 0, false, step, place ?? new PosePlace());
+    writer.write(clip, 0, false, step, place);
   };
-  return { write, advanceHeld: (delta) => writer.advanceHeld(clip, 0, false, delta) };
+  return {
+    write,
+    advanceHeld(delta) {
+      if (clip) driver?.writer.advanceHeld(clip, 0, false, delta);
+    },
+  };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
