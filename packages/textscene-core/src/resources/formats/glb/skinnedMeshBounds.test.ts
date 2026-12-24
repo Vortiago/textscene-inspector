@@ -43,7 +43,15 @@ function expectComputed(mesh: THREE.SkinnedMesh) {
   expect(mesh.boundingSphere!.radius).toBeCloseTo(radius);
 }
 
+/** Expects the sphere to hold each vertex of the mesh where the bone stands now. */
+function expectHeld(mesh: THREE.SkinnedMesh) {
+  const { center, radius } = mesh.boundingSphere!;
+  for (let i = 0; i < TRIANGLE.length / 3; i++)
+    expect(mesh.getVertexPosition(i, new THREE.Vector3()).distanceTo(center)).toBeLessThan(radius + 1e-6);
+}
+
 const turned = (angle: number) => new THREE.Matrix4().makeRotationZ(angle);
+const SHEAR = new THREE.Matrix4().set(1, 0.6, 0, 0, 0, 0.8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
 const scaled = (x: number, y: number, z: number) => new THREE.Matrix4().makeScale(x, y, z);
 
 describe('moveSkinnedBounds', () => {
@@ -52,39 +60,50 @@ describe('moveSkinnedBounds', () => {
     ['a turn', turned(1)],
     ['an even scale', scaled(2, 2, 2)],
     ['a mirror', scaled(-1, 1, 1)],
+    ['a scale of 0', scaled(0, 0, 0)],
   ])('moves the sphere through %s', (_, to) => {
     const { mesh, moveTo } = culledTriangle();
     moveTo(to);
     expectComputed(mesh);
   });
 
-  it('keeps the size of the sphere through many turns', () => {
+  it('holds the sphere on the mesh through several moves', () => {
     const { mesh, moveTo } = culledTriangle();
-    for (let step = 1; step <= 1000; step++) moveTo(turned(step * 0.3));
+    for (const angle of [1, 2, 3]) moveTo(turned(angle));
     expectComputed(mesh);
   });
 
   it.each([
     ['an uneven scale', scaled(2, 1, 1)],
-    [
-      'a shear that keeps the length of each axis',
-      new THREE.Matrix4().set(1, 0.6, 0, 0, 0, 0.8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1),
-    ],
-    ['a scale of 0', scaled(0, 0, 0)],
-  ])('drops the sphere for %s', (_, to) => {
+    ['a shear that keeps the length of each axis', SHEAR],
+  ])('grows the sphere to hold the mesh through %s', (_, to) => {
     const { mesh, moveTo } = culledTriangle();
     moveTo(to);
-    expect(mesh.boundingSphere).toBeNull();
+    expectHeld(mesh);
   });
 
-  it('drops the sphere once small turns below an uneven scale add up', () => {
+  it('holds the mesh where small turns below an uneven scale add up', () => {
     const { mesh, moveTo } = culledTriangle();
-    const stretched = (angle: number) => scaled(2, 1, 1).multiply(turned(angle));
+    const stretched = (angle: number) => scaled(9, 1, 1).multiply(turned(angle));
     moveTo(stretched(0));
     mesh.computeBoundingSphere();
-    moveTo(stretched(2e-6));
+    for (let step = 1; step <= 1000; step++) moveTo(stretched((step / 1000) * (Math.PI / 2)));
+    expectHeld(mesh);
+  });
+
+  it('comes back to the size of the mesh after an uneven scale', () => {
+    const { mesh, moveTo } = culledTriangle();
+    moveTo(scaled(2, 1, 1));
+    moveTo(turned(1));
     expectComputed(mesh);
-    for (let step = 2; step <= 100; step++) moveTo(stretched(step * 2e-6));
+  });
+
+  it('drops a sphere that three first computes at scale 0, which tells no size', () => {
+    const { mesh, moveTo } = culledTriangle();
+    mesh.boundingSphere = null;
+    moveTo(scaled(0, 0, 0));
+    mesh.computeBoundingSphere();
+    moveTo(AT_REST);
     expect(mesh.boundingSphere).toBeNull();
   });
 

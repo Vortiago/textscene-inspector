@@ -240,12 +240,6 @@ describe('the bounds three culls a placed mesh by', () => {
     expectFresh(overlay);
   });
 
-  it('are new after the instance stretches along one axis', async () => {
-    const { model, surfaces, nextFrame } = await culledRig();
-    nextFrame(() => model.scale.set(2, 1, 1));
-    expect(surfaces[0]!.boundingSphere).toBeNull();
-  });
-
   it('stay with a mesh below another, which moves its own', async () => {
     const { model, mesh, nextFrame } = await culledRig();
     const { mesh: inner } = await instancedRig({}, 1);

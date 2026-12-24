@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
-/** What three culls and picks a skinned mesh by. It computes each once, in world space, where it is null. */
+/** In world space. A cull and a pick compute a null sphere once. A null box waits for a caller. */
 interface SkinnedBounds {
   boundingSphere: THREE.Sphere | null;
   boundingBox: THREE.Box3 | null;
@@ -30,17 +30,18 @@ export function moveSkinnedBounds(mesh: THREE.SkinnedMesh, from: THREE.Matrix4, 
   if (!boundingSphere) return;
   const { computed, toFrame, moved } = spheresOf(mesh);
   if (!boundingSphere.equals(moved)) {
+    if (from.determinant() === 0) {
+      bounds.boundingSphere = null;
+      return;
+    }
     computed.copy(boundingSphere);
     toFrame.copy(from).invert();
   }
-  // From the computed sphere, not the moved one: steps too small to refuse add up to one that is not.
+  // From the computed sphere, not the moved one, so that no rounding and no growth adds up.
   step.multiplyMatrices(to, toFrame);
-  if (keepsSpheres(step)) {
-    moved.copy(boundingSphere.copy(computed).applyMatrix4(step));
-    return;
-  }
-  moved.makeEmpty();
-  bounds.boundingSphere = null;
+  boundingSphere.center.copy(computed.center).applyMatrix4(step);
+  boundingSphere.radius = computed.radius * longestStretch(step);
+  moved.copy(boundingSphere);
 }
 
 /** How far the lengths and the angles of the axes may lie apart, for matrices from the floats of a scene. */
@@ -48,10 +49,10 @@ const AXIS_TOLERANCE = 1e-5;
 const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
 /**
- * Whether `matrix` moves, turns and scales evenly. Any other one needs the vertices for a new sphere.
+ * How much `matrix` lengthens a vector at most: exact for an even scale, else a bound that is not too small.
  * @perFrame
  */
-function keepsSpheres(matrix: THREE.Matrix4): boolean {
+function longestStretch(matrix: THREE.Matrix4): number {
   x.setFromMatrixColumn(matrix, 0);
   y.setFromMatrixColumn(matrix, 1);
   z.setFromMatrixColumn(matrix, 2);
@@ -63,5 +64,6 @@ function keepsSpheres(matrix: THREE.Matrix4): boolean {
     Math.abs(y.dot(z)),
     Math.abs(z.dot(x))
   );
-  return unevenness < size * AXIS_TOLERANCE;
+  const isEven = unevenness <= size * AXIS_TOLERANCE;
+  return isEven ? matrix.getMaxScaleOnAxis() : Math.sqrt(size + y.lengthSq() + z.lengthSq());
 }
