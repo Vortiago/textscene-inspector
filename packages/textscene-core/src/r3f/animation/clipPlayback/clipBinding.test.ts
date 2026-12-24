@@ -209,7 +209,7 @@ describe('the end slopes of a spline', () => {
       playbackSpeed: 1,
       loopOverride: 'auto',
       plays: 0,
-      stops: 0,
+      stopSeek: 0,
       reportTime: () => {},
     } as const;
     for (let i = 0; i < 100; i++) {

@@ -235,13 +235,13 @@ describe('calls that share a frame', () => {
     expect(await frames(1)).toEqual(near([6]));
   });
 
-  it.each(EVERY_DRIVER)('holds the start on a stop and a pause: %s', async (driver) => {
+  it.each(EVERY_DRIVER)('keeps the authored pose on a stop and a pause: %s', async (driver) => {
     const { frames } = await mountDriver(driver);
     await play();
     await frames(3);
     await stop();
     await pause();
-    expect(await frames(1)).toEqual(near([0]));
+    expect(await frames(2)).toEqual([AUTHORED_X, AUTHORED_X]);
   });
 
   it.each([

@@ -57,8 +57,8 @@ export interface AnimationTransport {
   seeks: number;
   /** Counts each play, so a driver sees one that follows a pause or a stop in the same frame. */
   plays: number;
-  /** Counts each stop, so a driver sees one that a play or a pause follows in the same frame. */
-  stops: number;
+  /** The `seeks` of the last stop, so a driver sees one that a play or a pause follows in the same frame. */
+  stopSeek: number;
   /** The pass on which a seek puts a ping-pong clip. Undefined keeps the pass it runs. */
   isTurned?: boolean;
   /** The selected clip's duration, 0 when none. */
@@ -102,7 +102,7 @@ const NO_TRANSPORT: AnimationTransport = {
   time: 0,
   seeks: 0,
   plays: 0,
-  stops: 0,
+  stopSeek: 0,
   duration: 0,
   playbackSpeed: 1,
   setPlaybackSpeed: () => {},
@@ -173,7 +173,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
   const [loopOverride, setLoopOverride] = useState<LoopOverride>('auto');
   const [seeks, setSeeks] = useState(0);
   const [plays, setPlays] = useState(0);
-  const [stops, setStops] = useState(0);
+  const [stopSeek, setStopSeek] = useState(0);
 
   const clips = useMemo(() => registration?.clips ?? [], [registration]);
   const hasPlayer = registration !== null;
@@ -183,15 +183,16 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
   const duration = (selectedClip ? registration?.durations[selectedClip] : undefined) ?? 0;
 
   /** Each call that sets the playhead counts as a seek, so a driver leaves the time it last drew. */
-  const setPlayhead = useCallback((t: number) => {
+  const setPlayhead = useCallback((t: number): number => {
+    const seek = nextSeek();
     setTime(t);
-    setSeeks(nextSeek());
+    setSeeks(seek);
+    return seek;
   }, []);
 
   const stop = useCallback(() => {
     setPlayState('stopped');
-    setStops((count) => count + 1);
-    setPlayhead(0);
+    setStopSeek(setPlayhead(0));
   }, [setPlayhead]);
 
   const registerPlayer = useCallback(
@@ -235,7 +236,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
     [registration, selectedClip]
   );
 
-  const seek = useCallback((t: number) => setPlayhead(clampTime(t)), [clampTime, setPlayhead]);
+  const seek = useCallback((t: number) => void setPlayhead(clampTime(t)), [clampTime, setPlayhead]);
 
   const selectClip = useCallback(
     (name: string) => {
@@ -271,7 +272,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       time,
       seeks,
       plays,
-      stops,
+      stopSeek,
       duration,
       playbackSpeed,
       setPlaybackSpeed,
@@ -306,7 +307,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       seek,
       seeks,
       plays,
-      stops,
+      stopSeek,
       selectClip,
       reportTime,
     ]

@@ -80,6 +80,9 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   there once it is active (`animation_mixer.cpp:465-477`). A play, a pause and a seek of the
 >   Animation tab wait until then, and a stop applies at once. Godot refuses the seek
 >   (`animation_player.cpp:664`), but the pose would then not reach the time that the tab shows.
+> - A skeleton processes its modifiers on each frame, also over a pose that a clip holds
+>   (`skeleton_3d.cpp:427-433`). So a held pose of a skeleton with a modifier is written on each frame
+>   while the tab plays, and on each frame of a running game. A pause of the tab stops the modifiers too.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with

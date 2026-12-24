@@ -133,7 +133,7 @@ export function useRuntimeTransport(
       seeks: playback.seeks,
       // Each play is a seek, except one that changes only the speed of a clip that plays.
       plays: 0,
-      stops: 0,
+      stopSeek: 0,
       duration: 0,
       playbackSpeed: playback.speed,
       isTurned: start.isTurned,

@@ -73,7 +73,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     time: 0,
     seeks: 0,
     plays: 0,
-    stops: 0,
+    stopSeek: 0,
     isTurned: undefined as boolean | undefined,
     playbackSpeed: 1,
     loopOverride: 'auto' as LoopOverride,
@@ -105,8 +105,8 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     pause: () => void (transport.playState = 'paused'),
     stop() {
       transport.playState = 'stopped';
-      transport.stops++;
       seek(0);
+      transport.stopSeek = transport.seeks;
     },
     select(clip: string) {
       program = alone(clip, speed);

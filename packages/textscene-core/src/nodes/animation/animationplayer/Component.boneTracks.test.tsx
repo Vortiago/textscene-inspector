@@ -354,6 +354,8 @@ it('draws a limited bone at a seek that waited for an inactive player', async ()
 });
 
 describe('a limited skeleton in a running game', () => {
+  const near = (angle: number) => expect.closeTo(angle, 4);
+
   async function game(manual = false) {
     const source = playedScene(TURN) + (manual ? 'callback_mode_process = 2\n' : '') + LIMIT;
     const { renderer, call } = await mountRuntimePlayers(source);
@@ -377,6 +379,14 @@ describe('a limited skeleton in a running game', () => {
     await call('AnimationPlayer', 'play', 'bend', -1, 2);
     expect(await frame()).toBeCloseTo(0.4, 4);
     expect(await frame()).toBeCloseTo(0.5, 4);
+  });
+
+  it('turns the bone on while the player is paused', async () => {
+    const { frame, call } = await game();
+    await call('AnimationPlayer', 'play', 'bend');
+    expect([await frame(), await frame(), await frame()]).toEqual([0.2, 0.3, 0.4].map(near));
+    await call('AnimationPlayer', 'pause');
+    expect([await frame(), await frame(), await frame()]).toEqual([0.5, 0.6, 0.6].map(near));
   });
 
   it('limits manual advances and keeps turning between calls', async () => {

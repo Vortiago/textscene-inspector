@@ -345,7 +345,18 @@ describe('a stop', () => {
         at.pause();
         thenPlay(at);
       },
-      draws: '0 1',
+      draws: '-7 1',
+    },
+    {
+      event: ', a seek to the start and a pause in one frame',
+      given: playedTo3,
+      when: (at) => {
+        at.stop();
+        at.seek(0);
+        at.pause();
+        at.frames();
+      },
+      draws: '0',
     },
     {
       event: 'and a seek, then a pause',

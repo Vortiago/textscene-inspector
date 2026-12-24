@@ -52,6 +52,39 @@ describe('the times that a playback reports', () => {
     expect(at.reports).toEqual([]);
   });
 
+  it.each([PLAYER, TREE] as const)('reports the held time of an inactive %s once, and at once', (playsAs) => {
+    const at = stage(playsAs, LINEAR);
+    at.play();
+    at.frames();
+    at.reports.length = 0;
+    at.setActive(false);
+    at.frames(3);
+    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true } }]);
+  });
+
+  it('reports the held time of each inactive time', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    for (const isActive of [false, true, false]) {
+      at.setActive(isActive);
+      at.frames();
+    }
+    const heldTimes = at.reports.filter(({ options }) => options?.immediate).map(({ time }) => time);
+    expect(heldTimes).toEqual([0.1, 0.2]);
+  });
+
+  it('leaves the time of a seek that waits for an inactive player', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.reports.length = 0;
+    at.setActive(false);
+    at.seek(0.7);
+    at.frames(2);
+    expect(at.reports).toEqual([]);
+  });
+
   it('reports the heaviest clip of a blend', () => {
     const at = stage(TREE, LINEAR, { lengths: { back: 0.6 }, program: blend(0.75) });
     at.play();
@@ -222,6 +255,27 @@ describe('the seconds that a skeleton modifier sees', () => {
     expect(at.seconds).toEqual([undefined, 0]);
   });
 
+  it('gives the seconds of each frame that an inactive player holds, but none while paused', () => {
+    const at = stageWithModifier();
+    at.play();
+    at.frames();
+    at.setActive(false);
+    at.frames(2);
+    at.pause();
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
+  it('gives the seconds of each frame to a pose that a running game holds', () => {
+    const at = stageWithModifier();
+    at.transport.isRuntime = true;
+    at.play();
+    at.frames();
+    at.pause();
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
   it('gives the seconds of the frame in a running game, on a seek too', () => {
     const at = stageWithModifier();
     at.transport.isRuntime = true;
@@ -288,6 +342,18 @@ describe('stop', () => {
     at.playback.stop();
     at.frames();
     expect(at.playback.playheadOf('slide')?.time).toBe(0.1);
+  });
+});
+
+describe('a transport that ran before its driver mounts', () => {
+  it.each([
+    ['paused', 4],
+    ['playing', 5],
+  ] as const)('draws from its time while %s', (playState, x) => {
+    const at = stage(PLAYER, LINEAR);
+    Object.assign(at.transport, { playState, time: 0.4, seeks: 3, stopSeek: 3, plays: 1 });
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(x);
   });
 });
 
