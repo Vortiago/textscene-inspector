@@ -347,6 +347,20 @@ describe('surface_material_override of an imported mesh', () => {
     expect(await overridesOf(scene, 'Model/Body')).toEqual(['null', null, null]);
   });
 
+  it('is listed for an instance whose GLB root is a mesh', async () => {
+    const box = nodesGlb(
+      [
+        { name: 'Box', mesh: 0, children: [1] },
+        { name: 'Lid', mesh: 0 },
+      ],
+      {
+        extensionsUsed: ['GODOT_single_root'],
+      }
+    );
+    const scene = await openWith(box, 'surface_material_override/0 = null');
+    expect(scene.fileProperties('Model')).toContain('surface_material_override/0');
+  });
+
   it('is listed for the mesh of the import, which no file names', async () => {
     const lines = 'surface_material_override/0 = SubResource("mat")';
     const scene = await openWith(MODEL, material + heading('Body', lines));

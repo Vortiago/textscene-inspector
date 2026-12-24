@@ -732,7 +732,7 @@ A node of a **scene** as a script holds it: by identity for the life of the text
 _Avoid_: a node path string as a handle, "node reference".
 
 **File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
-The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). A MeshInstance3D without a mesh has no surface overrides, so their names are left out. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
 **Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):

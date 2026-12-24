@@ -94,7 +94,7 @@ describe('a clip of a glTF with a node outside the loaded scene', () => {
   const [INPUT_AT_0_AND_1, INPUT_AT_0, VALUES] = [1, 2, 3];
   const channel = (sampler: number, node: number) => ({ sampler, target: { node, path: 'translation' } });
 
-  /** `Body` is in the scene and `Door` is not. The keys of `Door` end at 1 s, those of `Body` at 0 s. */
+  /** The scene lists `Body`, node 0, and not `Door`, node 1. Sampler 0 ends at 0 s, sampler 1 at 1 s. */
   async function clipOf(channels: ReturnType<typeof channel>[], extra = {}, namingVersion = 2) {
     const floats = (byteOffset: number, count: number, type: string) => ({
       bufferView: 0,

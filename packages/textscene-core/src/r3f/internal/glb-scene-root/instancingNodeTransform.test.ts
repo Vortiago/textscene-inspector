@@ -39,7 +39,8 @@ describe('bindInstanceClips', () => {
   });
 
   it('keeps a track that an earlier binding gave to a joint', async () => {
-    const joint = new THREE.Object3D();
-    expect((await boundNames(morphOf(joint.uuid))).names).toEqual([`${joint.uuid}.morphTargetInfluences`]);
+    const name = `${new THREE.Bone().uuid}.position`;
+    const { names } = await boundNames(new THREE.VectorKeyframeTrack(name, [0], [1, 2, 3]));
+    expect(names).toEqual([name]);
   });
 });

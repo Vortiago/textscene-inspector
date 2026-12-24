@@ -15,7 +15,7 @@ import {
 } from './nodePathWalk.js';
 import { SURFACE_OVERRIDE_PREFIX } from '../godot/scene/meshInstance3d.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
-import { classExists } from '../godot/classdb/classBaseTypes.js';
+import { classExists, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
 import { FreedNodeError } from './freedNodeError.js';
@@ -154,19 +154,21 @@ export class SceneNodes implements HandleHost {
     return root ? this.find(root, path) : null;
   }
 
-  /** The names the files set on the node at the absolute `path`: a sub-scene's first, then its instance's. */
+  /** The names the files set on a node, a sub-scene's first, less each surface override without a mesh. */
   fileProperties(path: string): readonly string[] {
     const node = this.nodeAt(path);
     if (!node) return [];
     const names = Object.keys(node.rawProperties);
-    return this.hasMesh(node, path)
-      ? names
-      : names.filter((name) => !name.startsWith(SURFACE_OVERRIDE_PREFIX));
+    return this.lacksMesh(node, path)
+      ? names.filter((name) => !name.startsWith(SURFACE_OVERRIDE_PREFIX))
+      : names;
   }
 
-  private hasMesh(node: SceneTreeNode, path: string): boolean {
+  /** False for the root of a GLB, whose own mesh the live tree does not tell. */
+  private lacksMesh(node: SceneTreeNode, path: string): boolean {
     const mesh = this.properties.current?.writes().get(livePathOf(path))?.mesh ?? node.rawProperties.mesh;
-    return mesh === undefined ? node.importedSurfaceCount() !== null : mesh !== 'null';
+    if (mesh !== undefined) return mesh === 'null';
+    return descendsFromClass(node.type, 'MeshInstance3D') && node.importedSurfaceCount() === null;
   }
 
   typeOf(path: string, tree = this.source.tree()): string | null {
