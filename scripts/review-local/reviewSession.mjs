@@ -7,8 +7,10 @@ import { failureReason, resultOf } from './claudeSession.mjs';
 /** `--flag value` and `--flag "a value"`, the two forms in the workflow's `claude_args`. */
 const ARGUMENT = /--([\w-]+)\s+(?:"([^"]*)"|(\S+))/g;
 
+const REVIEW_BAR_REF = 'refs/code-review/origin-head';
+
 /** What `/code-review` fetches REVIEW.md with. It goes on without the bar when the fetch is refused. */
-export const REVIEW_BAR_FETCH = ['fetch', 'origin', '+HEAD:refs/code-review/origin-head'];
+export const REVIEW_BAR_FETCH = ['fetch', 'origin', `+HEAD:${REVIEW_BAR_REF}`];
 
 /** Fewer than the workflow allows, whose tools write comments on GitHub. */
 const SESSION_TOOLS = ['Read', 'Glob', 'Grep', 'Task', 'Agent', 'Skill', 'TodoWrite'];
@@ -34,6 +36,17 @@ function workflowArguments(workflow) {
   };
 }
 
+const barOf = (valueOf, branch) =>
+  valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
+
+/**
+ * What the GitHub review appends to the system prompt of its session, with the local branch for its own.
+ *
+ * @param {string} workflow - the text of `claude-review.yml`.
+ * @param {string} branch - the local branch that holds the change.
+ */
+export const reviewBar = (workflow, branch) => barOf(workflowArguments(workflow), branch);
+
 /**
  * The arguments of `claude` for a local review with the bar, the model and the effort of the GitHub review.
  *
@@ -42,7 +55,6 @@ function workflowArguments(workflow) {
  */
 export function reviewArguments(workflow, branch) {
   const valueOf = workflowArguments(workflow);
-  const bar = valueOf('append-system-prompt').replace(/pr-\$\{\{[^}]*\}\}/g, () => branch);
   const allowedTools = [
     ...SESSION_TOOLS,
     ...GIT_READS.map((command) => `Bash(git ${command}:*)`),
@@ -51,7 +63,7 @@ export function reviewArguments(workflow, branch) {
   return [
     ...['--print', '--output-format', 'json'],
     ...['--model', valueOf('model'), '--effort', valueOf('effort')],
-    ...['--append-system-prompt', bar, '--allowedTools', allowedTools.join(',')],
+    ...['--append-system-prompt', barOf(valueOf, branch), '--allowedTools', allowedTools.join(',')],
     ...['--disallowedTools', GIT_WRITES_A_FILE],
     ...['--tools', [...SESSION_TOOLS, 'Bash'].join(',')],
     // `/code-review` follows REVIEW.md only in a session that loads the instructions of the project.
@@ -72,19 +84,24 @@ const fixScope = (base) => [
   '',
 ];
 
+/** @typedef {{ base: string, head: string, files: { path: string, from: string }[] }} Change */
+
+/** What `findingOf` reads. A review left to its own words names them otherwise, such as `text`. */
+const FINDING_FIELDS =
+  '`file`, `line`, `severity` (`important`, `nit` or `pre_existing`), `summary` and `failure_scenario`';
+
 /**
- * What one review session reads: the skill's command, then the diff of each file of its group.
+ * What `/code-review` reads after its name: the level and the change, then the diff of each file of a group.
  *
- * @param {{ base: string, head: string, files: { path: string, from: string }[] }} change - `from` is the base,
- *   or the commit of the file's last review.
+ * @param {Change} change - `from` is the base, or the commit of the file's last review.
  */
-export function reviewPrompt({ base, head, files }) {
+function skillArguments({ base, head, files }) {
   const isFix = ({ from }) => from !== base;
   const diffOf = ({ from, path }) => commandLine(['git', 'diff', from, head, '--', path]);
   return [
-    `/code-review high --include-nits --max-findings all ${base}...${head}`,
+    `high --include-nits --max-findings all ${base}...${head}`,
     '',
-    'Review only these diffs. Other sessions review the other files of the change:',
+    'Review only these diffs. Other reviews read the other files of the change:',
     '',
     ...files.map((file) => `- \`${diffOf(file)}\`${isFix(file) ? ', a fix' : ''}`),
     '',
@@ -93,8 +110,56 @@ export function reviewPrompt({ base, head, files }) {
     'Report every nit and every pre-existing fault: the limits of REVIEW.md on their number do not apply here.',
     TESTS_THAT_CANNOT_FAIL,
     'End with one ```json block that holds the array of the findings, or `[]` when you find none.',
+    `Give each finding the fields ${FINDING_FIELDS}.`,
   ].join('\n');
 }
+
+/** @param {Change} change */
+export const reviewPrompt = (change) => `/code-review ${skillArguments(change)}`;
+
+/** `/code-review` follows REVIEW.md only in a session that started in the repository, unlike a thread's. */
+const applyTheBar = ({ root, head }) => [
+  `Work in ${root}, whose working tree holds ${head}. Call the Skill tool for the skill \`code-review\`, with every line below the line as its arguments.`,
+  `Its session cannot follow REVIEW.md, so read AGENTS.md and the REVIEW.md of the default branch, \`git show ${REVIEW_BAR_REF}:REVIEW.md\`, yourself. Check each finding of the skill against the code, and keep each one that clears REVIEW.md.`,
+  // Each session of the skill reads the whole change, and the owner of a file can miss what another found.
+  'Keep a finding in a file of another group too.',
+  'Then check these diffs yourself for each kind of defect that REVIEW.md lists under "What to report".',
+  'Where the bar above says how to start a comment or which REVIEW.md to read, these lines win.',
+];
+
+/** The first line of the last message of a subagent that read REVIEW.md and applied it. */
+const BAR_APPLIED = 'REVIEW.md: applied';
+/** That line alone, under a heading, a quote mark or a list marker: any word after it can limit the bar. */
+const STARTS_WITH_BAR_APPLIED = new RegExp(
+  `^(?:[#>\\s]|[-+]\\s|\\d+[.)]\\s)*${BAR_APPLIED.replaceAll('.', '\\.')}\\.?$`
+);
+
+/** The Bash of a subagent runs any command, so only words, here and in its agent, keep it from a write. */
+const readsOnly = (answer) =>
+  `Edit no file but ${answer}, run no command that writes, and read and write nothing on GitHub: the review reads the diff and the code alone.`;
+
+/** A copy of the message by the thread would cost its tokens, and could change a finding. */
+const saveTheAnswer = (answer) =>
+  `Start your last message with the line \`${BAR_APPLIED}\` once you have read REVIEW.md and applied it. If you cannot read it, start it with \`REVIEW.md: not read\`, and say why. Then give the count of each severity, then one \`\`\`json block of the findings you keep, or \`[]\`, with the fields ${FINDING_FIELDS}. Before you end, save that message, whole, in ${answer} with the Write tool.`;
+
+/**
+ * What the subagent of one group reads: the bar and how to apply it, then the arguments of the skill.
+ *
+ * @param {Change & { bar: string, root: string, answer: string }} change - `bar` is the text of `reviewBar`,
+ *   `root` the clone, and `answer` the file that the subagent saves its last message in.
+ */
+export const subagentPrompt = ({ bar, root, answer, ...change }) =>
+  [
+    bar,
+    '',
+    ...applyTheBar({ root, head: change.head }),
+    readsOnly(answer),
+    saveTheAnswer(answer),
+    '',
+    '---',
+    '',
+    skillArguments(change),
+  ].join('\n');
 
 /** The line a JSON list starts on, at any indent. A Markdown link starts with a bracket too. */
 const LIST_START = /^\s*\[\s*(?:[{\]]|$)/;
@@ -104,7 +169,6 @@ const BAR_LEFT_OUT = /REVIEW\.md (?:wasnt|was not) followed/;
 /** A report about this file quotes that sentence, and the quote ends with it. */
 const QUOTED_BAR_LEFT_OUT = /["“'‘`]REVIEW\.md (?:wasn['’]t|was not) followed[.:,]?["”'’`]/g;
 const MARKUP = /[*_`"“”'‘’]/g;
-
 const isBarLeftOut = (words) => BAR_LEFT_OUT.test(words.replace(QUOTED_BAR_LEFT_OUT, '').replace(MARKUP, ''));
 
 const SEVERITIES = ['important', 'nit', 'pre_existing'];
@@ -149,10 +213,10 @@ function parseAnswer(text) {
 const READS_THE_BAR = /\bfetch\b[^&|;\n]*refs\/code-review\/|\bshow\b[^&|;\n]*:REVIEW\.md/;
 
 /**
- * The findings of a completed review. Another review throws, so that it never reads as a clean one.
+ * The findings of a completed session of the CLI. Another session throws, so it never reads as a clean one.
  *
  * @param {string} text - what `claude --print --output-format json` writes.
- * @returns {Omit<import('./reviewLog.mjs').LoggedFinding, 'isOnChangedLine'>[]}
+ * @returns {import('./reviewLog.mjs').ReportedFinding[]}
  */
 export function parseReviewAnswer(text) {
   const answer = resultOf(parseAnswer(text));
@@ -162,16 +226,42 @@ export function parseReviewAnswer(text) {
   }
   if (typeof result !== 'string')
     throw new Error(`expected the text of a review, got: ${JSON.stringify(answer)}`);
-  const isBarRefused = denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command));
-  const { list, words } = splitReport(result);
-  if (isBarRefused || isBarLeftOut(words)) {
-    throw new Error(`the review did not follow REVIEW.md: ${result}`);
+  if (denials.some(({ tool_input: input }) => READS_THE_BAR.test(input?.command))) {
+    throw new Error(`${BAR_NOT_FOLLOWED}: ${result}`);
   }
-  if (!list) throw new Error(`the review ended with no list of findings: ${result}`);
+  if (isBarLeftOut(splitReport(result).words)) throw new Error(`${BAR_NOT_FOLLOWED}: ${result}`);
+  return findingsOfReport(result);
+}
+
+const BAR_NOT_FOLLOWED = 'the review did not follow REVIEW.md';
+
+/**
+ * The findings of the words that a review ends with. A review that left out its list throws.
+ *
+ * @param {string} report - the last message of a session or of a subagent.
+ * @returns {import('./reviewLog.mjs').ReportedFinding[]}
+ */
+function findingsOfReport(report) {
+  const { list, words } = splitReport(report);
+  if (!list) throw new Error(`the review ended with no list of findings: ${report}`);
   if (listsAFinding(words)) {
-    throw new Error(`expected every finding in the last list, found others before it: ${result}`);
+    throw new Error(`expected every finding in the last list, found others before it: ${report}`);
   }
   return findingsOf(list);
+}
+
+/**
+ * A subagent cites the line of its skill, which applied no bar, so its own first line says whether it did.
+ *
+ * @param {string} report - the last message of a subagent, saved in its answer file.
+ */
+export function parseSubagentReview(report) {
+  if (!report.trim()) throw new Error('expected the last message of a subagent, found an empty answer');
+  const [firstLine] = report.trimStart().split('\n');
+  if (!STARTS_WITH_BAR_APPLIED.test(firstLine.replace(MARKUP, '').trim())) {
+    throw new Error(`${BAR_NOT_FOLLOWED}: ${report}`);
+  }
+  return findingsOfReport(report);
 }
 
 /** A list that does not read is in no log, so its error holds the words of the review. */
