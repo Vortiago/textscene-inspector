@@ -35,7 +35,8 @@ const writersOf = perObject((object: Object3D): ObjectWriters => ({
   authored: null,
 }));
 
-function authoredPoseOf(object: Object3D): PoseSnapshot {
+/** Call it before each new writer, because only the first one still finds the pose on the object. */
+function keepAuthoredPose(object: Object3D): PoseSnapshot {
   const writers = writersOf(object);
   if (writers.holders.length === 0 && !writers.relay) writers.authored = null;
   return (writers.authored ??= snapshotPose([object])[0]!);
@@ -47,7 +48,7 @@ function authoredPoseOf(object: Object3D): PoseSnapshot {
  * @canonical Place an object that declares no pose by the local of a relay, until the relay ends
  */
 export function placeRelayed(object: Object3D, local: Transform3D, writtenAt: number): void {
-  authoredPoseOf(object);
+  keepAuthoredPose(object);
   const writers = writersOf(object);
   writers.relay = { place: placedLocalParts(local), writtenAt };
   showWriters(object);
@@ -220,7 +221,7 @@ export class MovedTargets {
   }
 
   private claim(object: Object3D, others: Set<MovedTargets>): PoseSnapshot {
-    const authored = authoredPoseOf(object);
+    const authored = keepAuthoredPose(object);
     const writers = writersOf(object);
     for (const holder of writers.holders) others.add(holder);
     writers.holders = [...writers.holders, this];

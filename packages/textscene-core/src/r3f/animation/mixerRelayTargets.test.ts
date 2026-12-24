@@ -1,8 +1,11 @@
-import { AnimationClip, AnimationMixer, Object3D, VectorKeyframeTrack } from 'three';
+import { AnimationClip, AnimationMixer, NumberKeyframeTrack, Object3D, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../godot/math/transform3d';
 import type { HoldsBack } from './clipPlayback/movedTargets';
+import { applyDeclaredPose, declaredPoses, declaredWrites, publishDeclaredPose } from './declaredPose';
 import { mixerRelayTargets } from './mixerRelayTargets';
+import { newPlace } from './posePlace.testkit';
+import { bindClip } from './trackTargets';
 
 describe('mixerRelayTargets', () => {
   const PATH = 'Root/Holder';
@@ -66,5 +69,18 @@ describe('mixerRelayTargets', () => {
     move(0.2, new Set([PATH]));
     expect(targets.releaseOf(PATH)).toBe(release);
     expect(release(identityTransform3D())?.origin.x).toBe(5);
+  });
+
+  it('leaves the sample of another mixer alone on a pose that was declared after its clip was bound', () => {
+    const { holder, objects, move } = stage();
+    publishDeclaredPose(holder, (object) => void object.position.setX(1));
+    const at8 = new AnimationClip('stand', 1, [new NumberKeyframeTrack(`${PATH}.position[x]`, [0], [8])]);
+    const other = new AnimationMixer(holder);
+    const action = other.clipAction(bindClip(at8, objects)).play();
+    const write = declaredWrites(new Map([['stand', action]]))!;
+    move(0.1);
+    write(() => other.update(0), newPlace());
+    applyDeclaredPose(holder, declaredPoses.get(holder)!);
+    expect(holder.position.x).toBe(8);
   });
 });

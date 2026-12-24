@@ -6,7 +6,7 @@ import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import type { HoldsBack } from './clipPlayback/movedTargets.js';
-import { declaredPoses, type MixedLocal } from './declaredPose.js';
+import { declaredPoses, declaredTracks, type MixedLocal } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
 import { drawnLocalOf, nodeLocalOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits.js';
 import type { PushedWriter } from './pushedWriter.js';
@@ -20,6 +20,8 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
     channels: ReturnType<typeof transformChannels>;
     clean: Object3D;
     mixed: MixedLocal;
+    /** Whether `declaredWrites` reads `mixed` for the clip, and clears it. */
+    isDeclared: boolean;
     shown?: Object3D;
     sampled: boolean;
     relayKey: string;
@@ -65,7 +67,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
     return relayKey !== undefined && isRelayed(relayKey);
   };
 
-  const createTarget = (path: string, object: Object3D, parts: Set<string>): Target => {
+  const createTarget = (path: string, object: Object3D, parts: Set<string>, isDeclared: boolean): Target => {
     const clean = new Object3D();
     const relayKey = relayLocalKey(path);
     const target: Target = {
@@ -73,6 +75,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
       channels: transformChannels(parts),
       clean,
       mixed: { values: clean, isHeldBack: () => isRelayed(relayKey) },
+      isDeclared,
       sampled: false,
       relayKey,
       release: (base) => (selected.get(path) === target ? read(target, base) : undefined),
@@ -104,6 +107,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
           if (!parts) byObject.set(path, (parts = new Set()));
           parts.add(property);
         }
+        const declared = declaredTracks.get(next)?.tracks;
         const previous = selected;
         selected = new Map();
         for (const path of wanted ?? []) {
@@ -113,7 +117,9 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
           const last = previous.get(path);
           selected.set(
             path,
-            next === clip && last?.object === object ? last : createTarget(path, object, parts)
+            next === clip && last?.object === object
+              ? last
+              : createTarget(path, object, parts, !!declared?.has(object))
           );
         }
         // A same-clip release follows this mixer update. Keep sampling its keyed parts through that release.
@@ -142,7 +148,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
       move(isHeldBackBelowRelay);
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        const declared = declaredPoses.get(target.object);
+        const declared = target.isDeclared && declaredPoses.get(target.object);
         if (declared) declared.mixed = target.mixed;
         if (target.sampled && isRelayed(target.relayKey)) target.channels.copy(target.shown!, target.object);
         target.sampled = true;

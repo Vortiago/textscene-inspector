@@ -704,6 +704,26 @@ describe('clipTargets', () => {
     ]);
   });
 
+  it.each(['Armature/Hips', 'Hips.L', '[Hips]', 'Hips: left'])(
+    'finds the node of a file that names it "%s"',
+    async (name) => {
+      const channel = { sampler: 0, target: { node: 0, path: 'translation' } };
+      const animations = [{ channels: [channel], samplers: [{ input: 1, output: 0 }] }];
+      const accessors = [
+        { bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] },
+        { bufferView: 0, componentType: 5126, count: 3, type: 'SCALAR', min: [0], max: [1] },
+      ];
+      const root = await createGLBMesh(nodesGlb([{ name }], { animations, accessors }), AS_BONES);
+      const moved = clipTargets(subtreeObjects(root), root.animations);
+      expect(moved).toHaveLength(1);
+      const from = moved[0]!.position.clone();
+      const mixer = new THREE.AnimationMixer(root);
+      mixer.clipAction(root.animations[0]!).play();
+      mixer.update(0.5);
+      expect(moved[0]!.position).not.toEqual(from);
+    }
+  );
+
   it('finds nothing without a clip or for a missing node', () => {
     expect([clipTargets(nodes, []), clipTargets(nodes, [lifting('Gone')])]).toEqual([[], []]);
   });
