@@ -104,6 +104,53 @@ describe('LateWrites', () => {
       expect(late.isBehind('T')).toBe(false);
     });
 
+    describe('while a writer was on its way', () => {
+      /** The writes of the clip that draws the pose of `late` once more. */
+      function drawnAgain(late: LateWrites, ...queued: string[]) {
+        const next = new LateWrites(late.onTheirWay(queued));
+        next.redraw();
+        next.queue('ToU', 'T');
+        next.begin((key) => key === 'C');
+        next.write('ToU', 'U');
+        return next;
+      }
+      const moved = (source: string) => {
+        const late = new LateWrites();
+        late.begin();
+        late.queue('ToU', source);
+        return late;
+      };
+
+      it('goes over the others with it, also over a second redraw', () => {
+        expect(drawnAgain(moved('T'), 'ToU').isBehind('U')).toBe(false);
+        const again = new LateWrites(moved('T').onTheirWay(['ToU']));
+        expect(drawnAgain(again, 'ToU').isBehind('U')).toBe(false);
+      });
+
+      it('leaves it behind where the pose that it follows is covered, or was old', () => {
+        expect(drawnAgain(moved('C'), 'ToU').isBehind('U')).toBe(true);
+        expect(drawnAgain(redrawn(), 'ToU').isBehind('U')).toBe(true);
+      });
+
+      it('follows its next pose once it has landed, or once a new pose is drawn', () => {
+        const isBehindC = (late: LateWrites) => {
+          late.queue('ToU', 'C');
+          late.begin((key) => key === 'C');
+          late.write('ToU', 'U');
+          return late.isBehind('U');
+        };
+        const landed = drawnAgain(moved('T'), 'ToU');
+        expect(isBehindC(landed)).toBe(true);
+        const renewed = new LateWrites(moved('T').onTheirWay(['ToU']));
+        renewed.renew();
+        expect(isBehindC(renewed)).toBe(true);
+      });
+
+      it('leaves behind each writer that had landed', () => {
+        expect(drawnAgain(moved('T')).isBehind('U')).toBe(true);
+      });
+    });
+
     it('goes over the others again with a pose that moved since', () => {
       const late = redrawn();
       late.begin();

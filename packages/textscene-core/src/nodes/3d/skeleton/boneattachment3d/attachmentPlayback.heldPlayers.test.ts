@@ -535,6 +535,29 @@ external_skeleton = NodePath("../A")
       );
     });
 
+    it('moves the target on whose relay is on its way at the redraw', () => {
+      const { target, settled, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T4') +
+          rig('A') +
+          seat('A') +
+          chain +
+          rig('C') +
+          seat('C') +
+          relay('C/Seat', 'T4') +
+          DRIVER
+      );
+      const first = settled({ A: 1 });
+      const second = settled({ C: 0.3 });
+      first.angles.A = 2;
+      first.play();
+      second.play();
+      holdAll(1, first, second);
+      expect(angleOf(target('T4'))).toBeCloseTo(0.3, 4);
+      first.redraw();
+      holdAll(4, first, second);
+      expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
+    });
+
     it.each(again)('leaves a skeleton that it keys and drives to a later player: %s', (draw) => {
       const { bone, settled, later, holdAll } = stage(
         targets('T1', 'T2', 'T3', 'T4') + rig('A') + seat('A') + chain + rig('B') + drive('T4', 'B', 1)
@@ -629,8 +652,10 @@ external_skeleton = NodePath("../A")
     describe('whose modifier turns for a second', () => {
       const goal = (name: string, x: number) =>
         `[node name="${name}" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${x}, 1, 2)\n`;
+      const MESH = '[node name="Mesh" type="MeshInstance3D" parent="T"]\n';
       const scene =
         targets('T') +
+        MESH +
         goal('Goal', 3) +
         goal('Other', -3) +
         rig('A') +
@@ -686,6 +711,13 @@ external_skeleton = NodePath("../A")
         first.redraw(edited('duration = 1.0', 'active = false'));
         holdBoth(1);
         expect(target('T').basis_x).toEqual(bone('A').basis_x);
+      });
+
+      it('leaves its target with a move of a mesh below it', () => {
+        const { target, first, holdBoth } = turned(16);
+        first.redraw(edited(MESH, MESH + 'transform = ' + AT_NINE));
+        holdBoth(4);
+        expect(angleOf(target('T'))).toBeCloseTo(0.3, 4);
       });
 
       it('moves its target with a move of the skeleton itself', () => {

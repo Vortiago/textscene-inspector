@@ -127,6 +127,7 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
 interface History {
   readonly frames: Frames;
   readonly played: Map<string, ModifierPlayback>;
+  readonly onTheirWay: ReturnType<LateWrites['onTheirWay']>;
 }
 
 function sameInputs(a: AttachmentFrame, b: AttachmentFrame): boolean {
@@ -150,7 +151,7 @@ function playAttachments(
   let hasSample = false;
   /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
   const tracked: string[] = [];
-  const late = new LateWrites();
+  const late = new LateWrites(history?.onTheirWay);
   const heard: FlushListener = {
     queued: (listener, movedTarget) => late.queue(listener, relayLocalKey(movedTarget)),
     wrote: (relay, target) => late.write(relay, relayLocalKey(target)),
@@ -425,7 +426,7 @@ function playAttachments(
   };
   return {
     clip: projected,
-    history: (): History => ({ frames, played }),
+    history: (): History => ({ frames, played, onTheirWay: late.onTheirWay(pending) }),
     useFrames(selection: Playback, nextPlacement: MixerPlacements) {
       if (selection === playback) return true;
       const next = selection.frames;

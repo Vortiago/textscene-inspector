@@ -230,6 +230,43 @@ describe('a held sample', () => {
   });
 
   it.each([
+    ['keeps its place with the value that it had', 1, OTHER],
+    ['moves on with another value', 2, { delta: 2 }],
+  ])('%s, at a key that a redraw reaches late', (_what, delta, shown) => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const place = newPlace();
+    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    draw();
+    store.set('a', OTHER);
+    place.hold();
+    at.keys = [];
+    draw();
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(valueOf('a')).toEqual(shown);
+  });
+
+  it('moves on with the value that it had, once a new pose follows the redraw', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const place = newPlace();
+    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    draw();
+    place.hold();
+    at.keys = [];
+    draw();
+    place.renew();
+    draw();
+    store.set('a', OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 1 }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(valueOf('a')).toEqual({ delta: 1 });
+  });
+
+  it.each([
     ['a new pose', false],
     ['a held pose that is drawn once more', true],
   ])('tells the sample of %s', (_what, isHeld) => {

@@ -16,6 +16,9 @@ export class LateWrites {
   /** Written by `begin` and `redraw`. */
   private isRedrawn = false;
 
+  /** `landing` holds the key of the pose that each writer follows which a redraw found on its way. */
+  constructor(private readonly landing = new Map<string, string>()) {}
+
   begin(isCovered: IsCovered = isNeverCovered): void {
     this.isCovered = isCovered;
     this.isRedrawn = false;
@@ -26,6 +29,7 @@ export class LateWrites {
   renew(): void {
     this.begin();
     this.sources.clear();
+    this.landing.clear();
   }
 
   /** The clip draws its old pose once more: what moves until the next `begin` keeps its place. */
@@ -45,8 +49,24 @@ export class LateWrites {
   }
 
   write(writer: string, key: string): void {
+    const live = this.landing.get(writer);
+    if (live !== undefined) {
+      this.landing.delete(writer);
+      this.followed.set(key, this.isCovered(live) ? 'covered' : 'shown');
+      return;
+    }
     const source = this.sources.get(writer);
     if (source !== undefined) this.pass(source, key);
+  }
+
+  /** The writers among `queued` that follow a pose which moved, and the key of that pose. */
+  onTheirWay(queued: Iterable<string>): Map<string, string> {
+    const landing = new Map<string, string>();
+    for (const writer of queued) {
+      const source = this.landing.get(writer) ?? this.sources.get(writer);
+      if (source !== undefined && source !== REDRAWN) landing.set(writer, source);
+    }
+    return landing;
   }
 
   /** The pose at `source` moves the one at `key` now. The last source decides. */
