@@ -20,13 +20,13 @@ catalog:
   '@typescript/native': npm:typescript@^7.0.2
   typescript: npm:@typescript/typescript6@^6.0.2
   vitest: ^5.1.1
-  rimraf: ^6.1.5
+  rimraf: ^6.1.6
   '@vscode/test-electron': ^3.1.0
   '@vscode/test-web': ^0.0.81
   '@vitest/ui': ^5.1.1
   '@vitest/coverage-v8': ^5.1.1
   '@types/node': ^26.6.12
-  vite: ^8.4.3
+  vite: ^8.4.5
   esbuild: ^0.28.2
   happy-dom: ^21.0.3
   jsdom: ^31.3.0
@@ -78,7 +78,7 @@ catalog:
   '@types/pngjs': ^6.0.5
 
   # The PR labeler test reads .github/labeler.yml and matches its globs as actions/labeler does.
-  minimatch: ^11.0.13
+  minimatch: ^11.0.20
   yaml: ^2.9.1
 
   # Real CSG boolean evaluation (ADR-0026). three-bvh-csg is used DIRECTLY rather
@@ -104,7 +104,7 @@ catalog:
   # of the repo root only, never shipped: fontkit reads hhea/OS-2/hmtx from
   # the vendored TTF/OTF (it does not decompress woff2 itself), and wawoff2
   # decompresses the vendored woff2 to the TTF fontkit needs.
-  fontkit: ^3.0.0
+  fontkit: ^3.1.1
   wawoff2: ^2.0.1
 
 # No dependency runs an install script: Playwright installs its browsers, and esbuild finds its binary.
