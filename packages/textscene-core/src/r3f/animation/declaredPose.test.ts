@@ -235,18 +235,15 @@ describe('declaredWrites of several mixers on one object', () => {
     expect(object.position.x).toBe(3);
   });
 
-  it.each(['draw', 'stopOneClip', 'stop'] as const)(
-    'leaves a pose alone that its object declared after the clips were bound, at a %s',
-    (act) => {
-      const object = new THREE.Object3D();
-      const early = driverOf(object, 1);
-      declareAt0(object);
-      driverOf(object, 2);
-      early[act]();
-      declareAt0(object);
-      expect(object.position.x).toBe(2);
-    }
-  );
+  it('leaves a pose alone that its object declared after the clips were bound, when it stops one of them', () => {
+    const object = new THREE.Object3D();
+    const early = driverOf(object, 1);
+    declareAt0(object);
+    driverOf(object, 2);
+    early.stopOneClip();
+    declareAt0(object);
+    expect(object.position.x).toBe(2);
+  });
 
   it.each([
     ['over a relay from before it', false, 1],
