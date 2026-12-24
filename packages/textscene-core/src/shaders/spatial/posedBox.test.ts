@@ -124,6 +124,22 @@ describe('writePosedBox', () => {
     ).toBeCloseTo(2, 4);
   });
 
+  it.each([
+    ['no joint, in a file with fewer joints than vertices', undefined],
+    ['a joint below 0', -1],
+    ['a joint between two bones', 0.5],
+  ])('leaves out a vertex that names %s', (_, joint) => {
+    const mesh = skinned([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+    const last = joint === undefined ? [] : [joint, 0, 0, 0];
+    const joints = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, ...last]);
+    mesh.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+    // The other two vertices end at x = 1, and this one lies at x = 2.
+    expect(posed(mesh)[1]![0]).toBeCloseTo(1, 4);
+  });
+
   it('has no box where no vertex has a weight (edge case)', () => {
     expect(
       writePosedBox(
