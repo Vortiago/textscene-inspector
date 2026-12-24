@@ -14,7 +14,8 @@ describe('mixerRelayTargets', () => {
     const clip = new AnimationClip('slide', 1, [track]);
     mixer.clipAction(clip).play();
     const at = { isRelayed: false };
-    const targets = mixerRelayTargets({ has: () => at.isRelayed });
+    const relay = { transform: identityTransform3D(), correction: false };
+    const targets = mixerRelayTargets({ valueAt: () => (at.isRelayed ? relay : undefined) });
     const objects = new Map([[PATH, holder]]);
     const relayed = new Set(objects.keys());
     const move = (seconds: number, paths: ReadonlySet<string> | null = relayed) =>

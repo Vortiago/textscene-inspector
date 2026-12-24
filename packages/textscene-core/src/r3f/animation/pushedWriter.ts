@@ -3,8 +3,8 @@ import type { PlaybackStep, PushedClip } from './usePushedWrites';
 
 /** @canonical Write what a clip samples to a push store, and let a held sample go on */
 export class PushedWriter<T> {
-  /** Written only by `take`, `hold` and `drop`: the keys that have a value of this writer in the store. */
-  private readonly keys = new Set<string>();
+  /** Written only by `take`, `hold` and `drop`: the values of this writer in the store. */
+  private readonly values = new Map<string, T>();
   /** Written only by `sample` and `release`. */
   private readonly sampled = new Map<string, T>();
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
@@ -14,22 +14,22 @@ export class PushedWriter<T> {
 
   /** @perFrame */
   get isEmpty(): boolean {
-    return this.keys.size === 0;
+    return this.values.size === 0;
   }
 
   /**
-   * Whether this driver has a value at `key`, also under the value of another one.
+   * The value of this driver at `key`, also under the value of another one.
    * @perFrame
    */
-  has(key: string): boolean {
-    return this.keys.has(key);
+  valueAt(key: string): T | undefined {
+    return this.values.get(key);
   }
 
   /** @perFrame */
   write(clip: PushedClip<T>, time: number, isMovingBack: boolean, step: PlaybackStep): void {
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
-    this.keys.forEach(this.dropUnsampled);
+    this.values.forEach(this.dropUnsampled);
   }
 
   /**
@@ -41,7 +41,7 @@ export class PushedWriter<T> {
     if (delta > 0 && this.step?.needsFrame) {
       this.sample(clip, time, isMovingBack, { delta, restarts: false });
       this.sampled.forEach(this.holdSampled);
-      this.keys.forEach(this.dropUnsampled);
+      this.values.forEach(this.dropUnsampled);
       return;
     }
     clip.advanceHeld?.(this.hold, this.drop);
@@ -50,7 +50,7 @@ export class PushedWriter<T> {
   /** @perFrame */
   release(): void {
     this.sampled.clear();
-    this.keys.forEach(this.dropUnsampled);
+    this.values.forEach(this.dropUnsampled);
     this.step = null;
   }
 
@@ -62,22 +62,22 @@ export class PushedWriter<T> {
   }
 
   private readonly take = (value: T, key: string): void => {
-    this.keys.add(key);
+    this.values.set(key, value);
     this.store.set(key, value, this);
   };
 
   private readonly hold = (key: string, value: T): void => {
-    this.keys.add(key);
+    this.values.set(key, value);
     this.store.hold(key, value, this);
   };
 
   private readonly holdSampled = (value: T, key: string): void => this.hold(key, value);
 
   private readonly drop = (key: string): void => {
-    if (this.keys.delete(key)) this.store.set(key, null, this);
+    if (this.values.delete(key)) this.store.set(key, null, this);
   };
 
-  private readonly dropUnsampled = (key: string): void => {
+  private readonly dropUnsampled = (_value: T, key: string): void => {
     if (!this.sampled.has(key)) this.drop(key);
   };
 }

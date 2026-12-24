@@ -93,6 +93,13 @@ function playerOf(store: PushStore<BoneTransport>, target: Object3D, start: numb
           release: targets.releaseOf(PATH),
         })
       ),
+    correctBy: (x: number) =>
+      push((out) =>
+        out.set(relayLocalKey(PATH), {
+          transform: { ...identityTransform3D(), origin: { x, y: 0, z: 0 } },
+          correction: true,
+        })
+      ),
     endRelay: () => push(() => {}),
   };
 }
@@ -121,6 +128,18 @@ describe('a relay target that two players move', () => {
     second.move();
     second.move();
     expect(target.position.x).toBe(22);
+  });
+
+  it('follows the mixer of a player that only corrects where the target draws', async () => {
+    const { target, first } = await twoPlayers();
+    first.move();
+    first.correctBy(5);
+    first.move();
+    expect(target.position.x).toBe(12);
+    first.relayTo(100);
+    first.correctBy(5);
+    first.move();
+    expect(target.position.x).toBe(13);
   });
 
   it('follows the mixer of a player again once its relay ends over the relay of the other', async () => {

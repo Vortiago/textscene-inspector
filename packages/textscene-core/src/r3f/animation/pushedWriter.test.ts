@@ -62,27 +62,28 @@ describe('PushedWriter', () => {
   });
 });
 
-describe('the keys of a writer', () => {
-  it('has each key it wrote, until it lacks it', () => {
-    const { at, write, writer } = stage('a', 'b');
+describe('the value of a writer at a key', () => {
+  it('is the last one it wrote, until a sample lacks the key', () => {
+    const { at, valueOf, write, writer } = stage('a', 'b');
     write();
     at.keys = ['a'];
     write();
-    expect([writer.has('a'), writer.has('b')]).toEqual([true, false]);
+    expect([writer.valueAt('a'), writer.valueAt('b')]).toEqual([valueOf('a'), undefined]);
   });
 
-  it('has a key under the value of another driver', () => {
-    const { store, write, writer } = stage('a');
+  it('goes on under the value of another driver', () => {
+    const { store, write, hold, writer } = stage('a');
     write();
     store.set('a', OTHER);
-    expect(writer.has('a')).toBe(true);
+    hold(0.2);
+    expect(writer.valueAt('a')).toMatchObject({ delta: 0.2 });
   });
 
-  it('has no key after its release', () => {
+  it('is gone after the release', () => {
     const { write, writer } = stage('a');
     write();
     writer.release();
-    expect(writer.has('a')).toBe(false);
+    expect(writer.valueAt('a')).toBeUndefined();
   });
 });
 

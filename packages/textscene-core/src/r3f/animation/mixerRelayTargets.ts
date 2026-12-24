@@ -3,7 +3,7 @@ import { storedTransform3D, type Transform3D } from '../../godot/math/transform3
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
-import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
+import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { declaredPoses } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
@@ -11,7 +11,7 @@ import type { PushedWriter } from './pushedWriter.js';
 import { splitTrackName } from './trackTargets.js';
 
 /** Keeps the mixer and drawn locals of targets shared by a carried relay of `writer` and the clip. */
-export function mixerRelayTargets(writer: Pick<PushedWriter<unknown>, 'has'>) {
+export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'valueAt'>) {
   let scratch: Object3D | undefined;
   type Target = {
     object: Object3D;
@@ -42,6 +42,12 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<unknown>, 'has'>) {
     target.channels.copy(target.clean, scratch);
     scratch.updateMatrix();
     return storedTransform3D(matrixToTransform3D(scratch.matrix));
+  };
+
+  /** A correction moves the group around the target, and leaves the target to its mixer. */
+  const isRelayed = ({ relayKey }: Target) => {
+    const value = writer.valueAt(relayKey);
+    return value !== undefined && 'correction' in value && !value.correction;
   };
 
   const createTarget = (path: string, object: Object3D, parts: Set<string>): Target => {
@@ -102,22 +108,22 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<unknown>, 'has'>) {
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
       for (const [path, target] of selected) {
         const { object, clean, channels } = target;
-        const isRelayed = writer.has(target.relayKey);
+        const isHeldBack = isRelayed(target);
         clean.rotation.order = object.rotation.order;
         if (target.sampled) {
-          if (isRelayed) {
+          if (isHeldBack) {
             target.shown ??= new Object3D();
             target.shown.rotation.order = object.rotation.order;
             channels.copy(object, target.shown);
           }
           channels.copy(clean, object);
         }
-        if (!isRelayed && !paths?.has(path)) selected.delete(path);
+        if (!isHeldBack && !paths?.has(path)) selected.delete(path);
       }
       move();
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && writer.has(target.relayKey)) {
+        if (target.sampled && isRelayed(target)) {
           const declared = declaredPoses.get(target.object);
           if (declared) declared.mixer = target.clean;
           target.channels.copy(target.shown!, target.object);
