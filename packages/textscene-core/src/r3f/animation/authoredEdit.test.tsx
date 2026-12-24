@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Euler, Matrix4, Quaternion } from 'three';
+import { radToDeg } from '../../godot/math/math';
 import {
   moveAnimation,
   mountWithPlayer,
@@ -60,7 +61,7 @@ async function playing(source: string, workspace: '2d' | '3d' = '3d') {
 }
 
 const degreesFromTurn = ({ quaternion }: { quaternion: Quaternion }) =>
-  quaternion.angleTo(new Quaternion().setFromEuler(TURN)) * (180 / Math.PI);
+  radToDeg(quaternion.angleTo(new Quaternion().setFromEuler(TURN)));
 
 describe('a transform that the text changes while a clip moves its node', () => {
   it('shows after a stop', async () => {

@@ -5,6 +5,7 @@ import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noS
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { declaredPoses } from '../../animation/declaredPose';
+import { degToRad, radToDeg } from '../../../godot/math/math';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
@@ -494,7 +495,7 @@ describe('two drivers of the clips of one GLB', () => {
 
   /** A clip that holds Hip at an angle about y, and Crate, which is no bone, at that height. */
   const turned = (degrees: number) => {
-    const half = THREE.MathUtils.degToRad(degrees / 2);
+    const half = degToRad(degrees / 2);
     const turn = [0, Math.sin(half), 0, Math.cos(half)];
     return new THREE.AnimationClip(`turn ${degrees}`, 1, [
       new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [...turn, ...turn]),
@@ -552,7 +553,7 @@ describe('two drivers of the clips of one GLB', () => {
     };
     const degrees = () => {
       const [turn] = pose().bones.get('Hip').rotation;
-      return Math.round(THREE.MathUtils.radToDeg(2 * Math.atan2(turn.y, turn.w)));
+      return Math.round(radToDeg(2 * Math.atan2(turn.y, turn.w)));
     };
     return { bindClips, drive, pose, degrees, group, crate };
   }
