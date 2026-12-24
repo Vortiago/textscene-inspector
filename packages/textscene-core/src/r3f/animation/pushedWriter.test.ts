@@ -62,6 +62,30 @@ describe('PushedWriter', () => {
   });
 });
 
+describe('the keys of a writer', () => {
+  it('has each key it wrote, until it lacks it', () => {
+    const { at, write, writer } = stage('a', 'b');
+    write();
+    at.keys = ['a'];
+    write();
+    expect([writer.has('a'), writer.has('b')]).toEqual([true, false]);
+  });
+
+  it('has a key under the value of another driver', () => {
+    const { store, write, writer } = stage('a');
+    write();
+    store.set('a', OTHER);
+    expect(writer.has('a')).toBe(true);
+  });
+
+  it('has no key after its release', () => {
+    const { write, writer } = stage('a');
+    write();
+    writer.release();
+    expect(writer.has('a')).toBe(false);
+  });
+});
+
 describe('a held sample', () => {
   it('goes on until no reader needs time', () => {
     const { at, steps, write, hold } = stage('a');

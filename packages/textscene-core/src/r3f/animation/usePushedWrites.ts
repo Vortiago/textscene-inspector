@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { flushSync, useFrame } from '@react-three/fiber';
 import type { AnimationTransport } from '../contexts/AnimationTransportContext';
-import type { PushStore } from '../contexts/pushStore';
 import type { ClipPlayback } from './clipPlayback/clipPlayback';
-import { PushedWriter } from './pushedWriter';
+import type { PushedWriter } from './pushedWriter';
 
 export interface PlaybackStep {
   delta: number;
@@ -26,17 +25,16 @@ export interface PushedClip<T> {
 /**
  * Call it after the `useClipPlayback` that gives `playback`, because frames run in mount order.
  *
- * @canonical Push what a clip samples at its playhead to a store on each frame, until the clip stops
+ * @canonical Push what a clip samples at its playhead through a writer on each frame, until the clip stops
  */
 export function usePushedWrites<T>(
-  store: PushStore<T>,
+  writer: PushedWriter<T>,
   clip: PushedClip<T> | null,
   playback: Pick<ClipPlayback, 'playheadOf'>,
   /** Null while no transport drives the clip, which reads as stopped. */
   transport: Pick<AnimationTransport, 'playState' | 'isRuntime' | 'playbackSpeed' | 'seeks'> | null
 ): void {
   const playState = transport?.playState ?? 'stopped';
-  const writer = useMemo(() => new PushedWriter(store), [store]);
   /** Written by the frame after resolving the clip, cleared by `release`. */
   const sampledClip = useRef<PushedClip<T> | null>(null);
   /** Written only by the frame: the counter of the calls that set the playhead, at the last sample. */

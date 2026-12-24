@@ -4,7 +4,6 @@ import type { TscnNode } from '../../parser/types.js';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { applyRelayPose, declaredPoses } from './declaredPose';
-import { drawnRelays } from './mixerRelayTargets';
 import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
 import { useBoneTransport } from '../contexts/AnimatedBonePosesContext.js';
 import { useSelection } from '../contexts/SelectionContext.js';
@@ -30,8 +29,6 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
         found = lookupDrawnObjects(objects, [path], found);
         const target = found.objects[0];
         if (target) {
-          if (written) drawnRelays.add(target);
-          else drawnRelays.delete(target);
           const local = written
             ? written.transform
             : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);

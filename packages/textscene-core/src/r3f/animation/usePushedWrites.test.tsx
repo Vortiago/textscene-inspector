@@ -2,7 +2,7 @@
  * The driver hook of the AnimationPlayer: it pushes what a clip samples at the live playhead, and
  * releases every key it wrote once the clip stops, is switched away or unmounts.
  */
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type * as THREE from 'three';
@@ -10,6 +10,7 @@ import type { PushStore } from '../contexts/pushStore';
 import { newPushStore } from '../contexts/pushStore.testkit';
 import { AnimationLoopMode } from '../../godot/scene/animation';
 import { stage, type Stage } from './clipPlayback/clipPlayback.testkit';
+import { PushedWriter } from './pushedWriter';
 import { usePushedWrites, type PushedClip } from './usePushedWrites';
 import { useFrame } from '@react-three/fiber';
 import { usePushedFold } from '../contexts/pushStore';
@@ -42,7 +43,8 @@ function Harness(props: {
   isRuntime?: boolean;
   at: Stage;
 }) {
-  usePushedWrites(props.store, props.clip, props.at.playback, {
+  const writer = useMemo(() => new PushedWriter(props.store), [props.store]);
+  usePushedWrites(writer, props.clip, props.at.playback, {
     playState: !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
     playbackSpeed: props.timeScale ?? 1,
     seeks: props.seeks ?? 0,

@@ -3,16 +3,15 @@ import { storedTransform3D, type Transform3D } from '../../godot/math/transform3
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
+import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { declaredPoses } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
+import type { PushedWriter } from './pushedWriter.js';
 import { splitTrackName } from './trackTargets.js';
 
-/** Written only by `RelayTarget`: the targets that show a relayed local, of whichever driver. */
-export const drawnRelays = new WeakSet<Object3D>();
-
-/** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
-export function mixerRelayTargets() {
+/** Keeps the mixer and drawn locals of targets shared by a carried relay of `writer` and the clip. */
+export function mixerRelayTargets(writer: Pick<PushedWriter<unknown>, 'has'>) {
   let scratch: Object3D | undefined;
   type Target = {
     object: Object3D;
@@ -20,6 +19,7 @@ export function mixerRelayTargets() {
     clean: Object3D;
     shown?: Object3D;
     sampled: boolean;
+    relayKey: string;
     release: NonNullable<RelayLocal['release']>;
   };
   let clip: AnimationClip | undefined;
@@ -50,12 +50,8 @@ export function mixerRelayTargets() {
       channels: transformChannels(parts),
       clean: new Object3D(),
       sampled: false,
-      release(base) {
-        if (selected.get(path) !== target) return;
-        const local = read(target, base);
-        if (!paths?.has(path)) selected.delete(path);
-        return local;
-      },
+      relayKey: relayLocalKey(path),
+      release: (base) => (selected.get(path) === target ? read(target, base) : undefined),
     };
     return target;
   };
@@ -99,28 +95,29 @@ export function mixerRelayTargets() {
         // A same-clip release follows this mixer update. Keep sampling its keyed parts through that release.
         if (clip === next)
           for (const [path, last] of previous)
-            if (drawnRelays.has(last.object) && !selected.has(path) && objects.get(path) === last.object)
-              selected.set(path, last);
+            if (!selected.has(path) && objects.get(path) === last.object) selected.set(path, last);
         clip = next;
         paths = wanted;
       }
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
-      for (const target of selected.values()) {
+      for (const [path, target] of selected) {
         const { object, clean, channels } = target;
+        const isRelayed = writer.has(target.relayKey);
         clean.rotation.order = object.rotation.order;
         if (target.sampled) {
-          if (drawnRelays.has(object)) {
+          if (isRelayed) {
             target.shown ??= new Object3D();
             target.shown.rotation.order = object.rotation.order;
             channels.copy(object, target.shown);
           }
           channels.copy(clean, object);
         }
+        if (!isRelayed && !paths?.has(path)) selected.delete(path);
       }
       move();
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && drawnRelays.has(target.object)) {
+        if (target.sampled && writer.has(target.relayKey)) {
           const declared = declaredPoses.get(target.object);
           if (declared) declared.mixer = target.clean;
           target.channels.copy(target.shown!, target.object);

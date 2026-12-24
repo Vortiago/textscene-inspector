@@ -4,6 +4,7 @@ import type { Transform3D } from '../../../../godot/math/transform3d';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { AnimationLoopMode } from '../../../../godot/scene/animation';
 import { stage } from '../../../../r3f/animation/clipPlayback/clipPlayback.testkit';
+import { PushedWriter } from '../../../../r3f/animation/pushedWriter';
 import { usePushedWrites, type PushedClip } from '../../../../r3f/animation/usePushedWrites';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import '../limitangularvelocitymodifier3d/index.r3f';
@@ -76,11 +77,12 @@ function projected(scene: string, channels: readonly (readonly [string, number])
 
 async function play(clip: PushedClip<BoneTransport>) {
   const store = newPushStore<BoneTransport>();
+  const writer = new PushedWriter(store);
   const at = stage('AnimationPlayer', AnimationLoopMode.NONE);
   at.standAt(0);
   const playback = { playheadOf: () => at.playback.playheadOf('slide') };
   function Driver({ selected, paused }: { selected: PushedClip<BoneTransport>; paused: boolean }) {
-    usePushedWrites(store, selected, playback, {
+    usePushedWrites(writer, selected, playback, {
       playState: paused ? 'paused' : 'playing',
       playbackSpeed: 1,
       seeks: 0,

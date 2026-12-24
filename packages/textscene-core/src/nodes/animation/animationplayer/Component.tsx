@@ -36,6 +36,7 @@ import {
   mixerPlacementInputs,
 } from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
+import { PushedWriter } from '../../../r3f/animation/pushedWriter';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
@@ -207,7 +208,9 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
       playbackFrames(liveTreeOf(roots, ctx), snapshot, targets, trackedTransforms);
   }, [isPlaying, selectedClip, trackedTransforms]);
   const frames = useLiveTreeSelection(selectFrames, samePlayback);
-  const mixerTargets = useMemo(mixerRelayTargets, []);
+  const boneTransport = useBoneTransport();
+  const boneWriter = useMemo(() => new PushedWriter(boneTransport), [boneTransport]);
+  const mixerTargets = useMemo(() => mixerRelayTargets(boneWriter), [boneWriter]);
   const placement = useMemo(
     () => mixerPlacementInputs(frames, trackedTransforms),
     [frames, trackedTransforms]
@@ -245,8 +248,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => projectBones?.(frames, placement) ?? null,
     [projectBones, frames, placement]
   );
-  usePushedWrites(useAnimatedValueRegistry(), valueClip, playback, drivingTransport);
-  usePushedWrites(useBoneTransport(), boneClip, playback, drivingTransport);
+  const animatedValues = useAnimatedValueRegistry();
+  const valueWriter = useMemo(() => new PushedWriter(animatedValues), [animatedValues]);
+  usePushedWrites(valueWriter, valueClip, playback, drivingTransport);
+  usePushedWrites(boneWriter, boneClip, playback, drivingTransport);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationPlayer' }}>

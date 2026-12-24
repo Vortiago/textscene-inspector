@@ -17,6 +17,14 @@ export class PushedWriter<T> {
     return this.keys.size === 0;
   }
 
+  /**
+   * Whether this driver has a value at `key`, also under the value of another one.
+   * @perFrame
+   */
+  has(key: string): boolean {
+    return this.keys.has(key);
+  }
+
   /** @perFrame */
   write(clip: PushedClip<T>, time: number, isMovingBack: boolean, step: PlaybackStep): void {
     this.sample(clip, time, isMovingBack, step);

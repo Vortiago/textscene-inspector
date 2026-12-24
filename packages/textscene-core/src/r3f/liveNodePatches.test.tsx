@@ -12,9 +12,6 @@ import { AnimatedBonePosesProvider, useBoneTransport } from './contexts/Animated
 import { parseTscnContent } from '../scene/parseScene';
 import { DispatchedScene } from './testing/DispatchedScene';
 import { settleLoads } from './testing/settleLoads';
-import { drawnRelays } from './animation/mixerRelayTargets';
-import { useSelection } from './contexts/SelectionContext';
-import { lookupDrawnObjects } from './drawnObjects';
 import { ProjectSettingsProvider } from './contexts/ProjectSettingsContext';
 import { loaderServing } from '../resources/testing/servingResourceLoader';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
@@ -144,18 +141,7 @@ remote_path = NodePath("../../HolderA")
 });
 
 describe('a RemoteTransform3D targeting a GLB instance', () => {
-  const translation = (x: number) => ({ ...identityTransform3D(), origin: { x, y: 0, z: 0 } });
   const authored = at(-2);
-  const CARRIED_RELAY = `[node name="Rig" type="Skeleton3D" parent="."]
-bones/0/name = "tip"
-[node name="Driver" type="BoneAttachment3D" parent="Rig"]
-bone_idx = 0
-override_pose = true
-[node name="Seat" type="BoneAttachment3D" parent="Rig"]
-bone_idx = 0
-[node name="Relay" type="RemoteTransform3D" parent="Rig/Seat"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
-remote_path = NodePath("../../../Target")`;
 
   const rotatedAndScaled = {
     rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
@@ -170,10 +156,8 @@ remote_path = NodePath("../../../Target")`;
     const fake = createFakeResourceLoader();
     seedGlbInstance(fake, MODEL, await modelOf('plain', basis));
     let transport!: ReturnType<typeof useBoneTransport>;
-    let objects!: ReturnType<typeof useSelection>['nodeObjectMap'];
     function Capture() {
       transport = useBoneTransport();
-      objects = useSelection().nodeObjectMap;
       return null;
     }
     function scene(source: string) {
@@ -183,16 +167,8 @@ remote_path = NodePath("../../../Target")`;
       );
       return (
         <AnimatedBonePosesProvider>
-          <DispatchedScene
-            sceneGraph={sceneGraph!}
-            loader={fake.loader}
-            around={(nodes) => (
-              <>
-                <Capture />
-                {nodes}
-              </>
-            )}
-          />
+          <Capture />
+          <DispatchedScene sceneGraph={sceneGraph!} loader={fake.loader} />
         </AnimatedBonePosesProvider>
       );
     }
@@ -209,8 +185,7 @@ remote_path = NodePath("../../../Target")`;
       await renderer.update(scene(source));
       await settleLoads();
     };
-    const objectOf = (path: string) => lookupDrawnObjects(objects, [path], null).objects[0]!;
-    return { worldX, worldAxis, transport, editRelay, objectOf };
+    return { worldX, worldAxis, transport, editRelay };
   }
 
   it.each([
@@ -264,44 +239,21 @@ ${RELAY.replace('../Target', '../Target/Child')}`,
   });
 
   it('restores the relay pose after a bone animation releases the model', async () => {
-    const { worldX, transport } = await mountTarget(CARRIED_RELAY);
+    const { worldX, transport } = await mountTarget(`[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+[node name="Seat" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Rig/Seat"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../../../Target")`);
     expect(worldX()).toBe(12);
     const key = relayLocalKey('Root/Target');
     transport.set(key, { transform: identityTransform3D(), correction: false });
     expect(worldX()).toBe(10);
     transport.set(key, null);
     expect(worldX()).toBe(12);
-  });
-
-  it('shows the sampled local of the driver whose relay ends last', async () => {
-    const { worldX, transport } = await mountTarget(CARRIED_RELAY);
-    const key = relayLocalKey('Root/Target');
-    const [first, second] = [{}, {}];
-    const relayTo = (x: number, sampled: number) => ({
-      transform: translation(x),
-      correction: false,
-      release: () => translation(sampled),
-    });
-    transport.set(key, relayTo(1, 5), first);
-    transport.set(key, relayTo(2, 6), second);
-    expect(worldX()).toBe(12);
-    transport.set(key, null, second);
-    expect(worldX()).toBe(11);
-    transport.set(key, null, first);
-    expect(worldX()).toBe(15);
-  });
-
-  it('keeps a covered mixer off the target until no relay is drawn', async () => {
-    const { worldX, transport, objectOf } = await mountTarget(CARRIED_RELAY);
-    const key = relayLocalKey('Root/Target');
-    const target = objectOf('Root/Target');
-    const [covered, shown] = [{}, {}];
-    transport.set(key, { transform: translation(1), correction: false }, covered);
-    transport.set(key, { transform: translation(2), correction: false }, shown);
-    expect(drawnRelays.has(target)).toBe(true);
-    transport.set(key, null, shown);
-    expect([drawnRelays.has(target), worldX()]).toEqual([true, 11]);
-    transport.set(key, null, covered);
-    expect(drawnRelays.has(target)).toBe(false);
   });
 });
