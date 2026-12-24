@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { primitiveJsonOf } from './primitiveJson';
 
-/** GLTFLoader draws points and lines with a copy that keeps only the base map and no link to the glTF. */
+/** GLTFLoader draws points and lines with a copy that has the base map alone, and no link to the glTF. */
 export async function restorePointAndLineMaterials(root: THREE.Object3D, gltf: GLTF): Promise<void> {
   const restored: Promise<void>[] = [];
   root.traverse((object) => {

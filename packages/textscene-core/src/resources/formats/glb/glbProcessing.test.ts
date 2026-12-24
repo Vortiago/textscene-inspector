@@ -15,6 +15,7 @@ import { importedProperties } from './importedMaterials';
 import { glbOfChunks, jsonChunk, triangleGlb } from './testing/triangleGlb';
 import { NO_SIDECAR } from './testing/noSidecar';
 import { GLTF_MODE_LINES } from '../../../godot/import/gltf';
+import { DEFAULT_TEXTURE_IMPORT } from '../../../godot/import/textureImport';
 import { decodeImagesOnPage } from '../image/pageImageDecoder';
 import { nodesGlb } from './testing/nodesGlb';
 import { castsFrom } from '../../../r3f/testing/threePasses';
@@ -204,6 +205,32 @@ describe('createGLBMesh surface materials', () => {
     const line = (await createGLBMesh(glb, NO_SIDECAR)).getObjectByProperty('isLine', true) as THREE.Line;
 
     expect(importedProperties(line.material as THREE.Material)?.metallic).toBe('0.25');
+  });
+
+  it('samples each map of a line as its image import asks', async () => {
+    using _load = vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation((_, onLoad) => {
+      const texture = new THREE.Texture<HTMLImageElement>();
+      onLoad?.(texture);
+      return texture;
+    });
+    const withoutMipmaps = async () => ({
+      source: 'RGBA8' as const,
+      options: DEFAULT_TEXTURE_IMPORT,
+      roughnessNormal: null,
+    });
+    const glb = triangleGlb({
+      material: { emissiveTexture: { index: 0 } },
+      primitive: { mode: GLTF_MODE_LINES },
+      textures: [{ source: 0 }],
+      images: [{ bufferView: 0, mimeType: 'image/png' }],
+    });
+    const root = await createGLBMesh(glb, { ...NO_SIDECAR, imageImport: withoutMipmaps });
+
+    const { material } = root.getObjectByProperty('isLine', true) as THREE.Line;
+    expect((material as THREE.MeshStandardMaterial).emissiveMap).toMatchObject({
+      generateMipmaps: false,
+      minFilter: THREE.LinearFilter,
+    });
   });
 });
 
