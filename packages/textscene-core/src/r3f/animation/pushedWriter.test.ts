@@ -68,7 +68,8 @@ describe('the value of a writer at a key', () => {
     write();
     at.keys = ['a'];
     write();
-    expect([writer.valueAt('a'), writer.valueAt('b')]).toEqual([valueOf('a'), undefined]);
+    expect(writer.valueAt('a')).toBe(valueOf('a'));
+    expect(writer.valueAt('b')).toBeUndefined();
   });
 
   it('goes on under the value of another driver', () => {
