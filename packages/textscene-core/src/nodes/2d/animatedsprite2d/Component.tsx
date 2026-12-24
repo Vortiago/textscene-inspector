@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
@@ -12,6 +12,7 @@ import { useIsActivePath, usePlayerTransport } from '../../../r3f/contexts/Anima
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
+import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { useNodeResource } from '../../../resources/reading';
 import { SPRITE_FRAMES } from '../../../resources/textures/spriteframes/kind';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
@@ -29,18 +30,15 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // transport lets the user pick any clip.
   const { value: resolved } = useNodeResource(props.sprite_frames, SPRITE_FRAMES);
   const spriteFrames = resolved?.hasAuthoredAnimations ? resolved.animations : null;
-  const clipNames = useMemo(() => (spriteFrames ? [...spriteFrames.keys()] : []), [spriteFrames]);
-  const durations = useMemo(
-    () =>
-      spriteFrames
-        ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, clipDuration(a)]))
-        : {},
-    [spriteFrames]
-  );
-  const loops = useMemo(
-    () => (spriteFrames ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, a.loop])) : {}),
-    [spriteFrames]
-  );
+  const clips = useMemo(() => {
+    if (!spriteFrames) return null;
+    const animations = [...spriteFrames.values()];
+    return {
+      clips: [...spriteFrames.keys()],
+      durations: Object.fromEntries(animations.map((a) => [a.name, clipDuration(a)])),
+      loops: Object.fromEntries(animations.map((a) => [a.name, a.loop])),
+    };
+  }, [spriteFrames]);
 
   // In the editor, this sprite owns the transport only while it is the node selected in the tree.
   const nodePath = useNodePath();
@@ -53,10 +51,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const writtenSprite = useLoadedSprite(node.rawProperties);
   const loaded = spriteFrames ? writtenSprite : null;
   const heldAnimation = loaded?.animation || undefined;
-  useEffect(() => {
-    if (!isActive || !spriteFrames) return;
-    return registerPlayer({ clips: clipNames, durations, loops, autoplay: heldAnimation, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, heldAnimation, speedScale, registerPlayer]);
+  usePlayerRegistration(
+    registerPlayer,
+    isActive && clips ? { ...clips, autoplay: heldAnimation, speedScale } : null
+  );
 
   // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
@@ -67,18 +65,18 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Playing or paused, `playbackFrame` follows the transport playhead. Stopped shows the loaded frame.
   const [playbackFrame, setPlaybackFrame] = useFrameState(0);
   const { time: transportTime, reportTime } = transport;
-  // AnimatedSprite2D has no THREE action to read the live playhead from, so it
-  // keeps its own clock. The reducer's `resume` flag re-seeds it from the transport
-  // on a fresh play entry and on a clip switch.
+  // No Clip playback: that module samples THREE clips, and a sprite swaps a texture (ADR-0015).
   const prevStateRef = useRef(effectiveState);
   const prevAnimRef = useRef<string | null>(null);
   const prevTimeRef = useRef(0);
   const prevSeeksRef = useRef(transport.seeks);
+  const prevPlaysRef = useRef(transport.plays);
   const lastPlayingTimeRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!currentAnim) return;
 
+    const isPlay = transport.plays !== prevPlaysRef.current;
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: effectiveState,
@@ -88,6 +86,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       isPlayheadSet: transport.seeks !== prevSeeksRef.current,
     });
     prevSeeksRef.current = transport.seeks;
+    prevPlaysRef.current = transport.plays;
 
     if (step.flushTime) {
       reportTime(lastPlayingTimeRef.current, { immediate: true });
@@ -97,10 +96,13 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       case 'ensure-playing': {
         const dur = clipDuration(currentAnim);
         // Re-seed the local clock on a fresh entry into playing or a clip switch.
-        const base = step.resume ? transportTime : lastPlayingTimeRef.current;
+        const from = step.resume ? transportTime : lastPlayingTimeRef.current;
         // A negative speed runs back (animated_sprite_2d.cpp:201), and a loop wraps past either end.
         const speed = transport.playbackSpeed * speedScale;
         const loops = loopsUnderOverride(transport.loopOverride, currentAnim.loop);
+        // animated_sprite_2d.cpp:510
+        const startsAgain = isPlay && !loops && !isBackward(speed) && from >= dur;
+        const base = startsAgain ? 0 : from;
         const t =
           dur > 0 && loops
             ? loopedTime(base + delta * speed, dur, isBackward(speed))

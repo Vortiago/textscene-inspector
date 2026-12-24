@@ -261,7 +261,7 @@ async function mountTree(
 }
 
 describe('AnimationTree — transport registration', () => {
-  it('shows the Animation tab only while selected and active', async () => {
+  it('shows the Animation tab only while selected', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode(), { select: null });
     expect(transport.hasPlayer).toBe(false);
@@ -271,12 +271,12 @@ describe('AnimationTree — transport registration', () => {
     await renderer.unmount();
   });
 
-  it('does not register when active is false, even if selected', async () => {
+  it('lists its lead clip while it is inactive, as an AnimationPlayer lists its clips', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode({ active: false }), {
       select: TREE_PATH,
     });
-    expect(transport.hasPlayer).toBe(false);
+    expect(transport.clips).toEqual(['left']);
     await renderer.unmount();
   });
 });
@@ -506,6 +506,20 @@ describe('AnimationTree — gating and restore', () => {
     await renderer.unmount();
   });
 
+  it('holds the pose when it becomes inactive, and starts again when it is active', async () => {
+    const driver = makeDriver();
+    const renderer = await mountTree(driver, makeTreeNode());
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    const held = moverX(driver.object);
+    await renderer.update(sceneOf(driver, makeTreeNode({ active: false })));
+    await renderer.advanceFrames(2, 0.1);
+    expect(moverX(driver.object)).toBe(held);
+    await renderer.update(sceneOf(driver, makeTreeNode()));
+    await renderer.advanceFrames(1, 0.1);
+    expect(moverX(driver.object)).toBeCloseTo(held / 5);
+  });
+
   it('restores the authored pose on stop', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode());
@@ -562,12 +576,12 @@ describe('AnimationTree — playing readout', () => {
     await renderer.unmount();
   });
 
-  it("reports the dominant clip's live time while playing, a real 0 included", async () => {
+  it("reports the lead clip's live time while playing, a real 0 included", async () => {
     const renderer = await mountTree(makeDriver(), makeTreeNode());
     const calls: unknown[][] = [];
     await ReactThreeTestRenderer.act(async () => transport.play());
     await frame(renderer, 0, calls);
-    expect(calls).toEqual([[0]]);
+    expect(calls).toEqual([[0, { isTurned: false }]]);
     vi.spyOn(Date, 'now').mockReturnValue(1_000_100);
     await frame(renderer, 0.5, calls);
     expect(calls).toHaveLength(2);
@@ -597,7 +611,7 @@ describe('AnimationTree — paused readout flush', () => {
     await ReactThreeTestRenderer.act(async () => step());
   }
 
-  it("flushes the dominant clip's live playhead on the playing-to-paused edge", async () => {
+  it("flushes the lead clip's live playhead on the playing-to-paused edge", async () => {
     const renderer = await mountTree(makeDriver(), makeTreeNode());
     await act(() => transport.play());
     await frame(renderer, 0.25);
@@ -648,14 +662,14 @@ describe('AnimationTree — a seek while it plays', () => {
     return { renderer, rebuildMixer, x: () => moverX(driver.object) };
   }
 
-  it('plays on from the time it was set to', async () => {
+  it('lands on the time it was set to, and plays on from there', async () => {
     const { renderer, x } = await playing();
     expect(x()).toBeCloseTo(-1);
     await act(() => transport.seek(0.7));
     await renderer.advanceFrames(1, 0.05);
-    expect(x()).toBeCloseTo(-7.5);
+    expect(x()).toBeCloseTo(-7);
     await renderer.advanceFrames(1, 0.05);
-    expect(x()).toBeCloseTo(-8);
+    expect(x()).toBeCloseTo(-7.5);
     await renderer.unmount();
   });
 
@@ -664,8 +678,30 @@ describe('AnimationTree — a seek while it plays', () => {
     const { renderer, x } = await playing(TWO_RATES);
     await act(() => transport.seek(0.2));
     await renderer.advanceFrames(1, 0.1);
+    expect(x()).toBeCloseTo(0.25 * -2 + 0.75 * 2);
+    await renderer.advanceFrames(1, 0.1);
     // left stands on 0.3 and right on 0.2 + 3 * 0.1.
     expect(x()).toBeCloseTo(0.25 * -3 + 0.75 * 5);
+    await renderer.unmount();
+  });
+
+  it('folds a paused seek past a shorter clip that loops', async () => {
+    const driver = makeDriver(AnimationLoopMode.LINEAR);
+    const shorter = new THREE.AnimationClip('right', 0.6, [
+      new THREE.VectorKeyframeTrack('Mover.position', [0, 0.6], [0, 0, 0, 6, 0, 0]),
+    ]);
+    setClipLoopMode(shorter, AnimationLoopMode.LINEAR);
+    const renderer = await mountTree(
+      { ...driver, clips: [driver.clips[0]!, shorter] },
+      makeTreeNode({ parameters: { 'mix/blend_amount': '0.5' } })
+    );
+    await act(() => {
+      transport.pause();
+      transport.seek(0.9);
+    });
+    await renderer.advanceFrames(1, 0.1);
+    // left stands on 0.9 and right on 0.9 - 0.6.
+    expect(moverX(driver.object)).toBeCloseTo(0.5 * -9 + 0.5 * 3);
     await renderer.unmount();
   });
 
@@ -694,7 +730,7 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.unmount();
   });
 
-  it('starts from 0 when a stop and a play share a frame', async () => {
+  it('starts again when a stop and a play share a frame', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode());
     await act(() => transport.play());
@@ -743,10 +779,26 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.unmount();
   });
 
+  it('plays on when a reload loses one clip of the blend', async () => {
+    const driver = makeDriver();
+    const node = makeTreeNode({ parameters: { 'mix/blend_amount': '0.5' } });
+    const renderer = await mountTree(driver, node);
+    await act(() => transport.play());
+    await renderer.advanceFrames(2, 0.1);
+    const left = makeDriver().clips.filter(({ name }) => name === 'left');
+    await renderer.update(sceneOf({ ...driver, clips: left, hasUnreadClips: true }, node));
+    await renderer.advanceFrames(1, 0.1);
+    // THREE fills the weight of the lost clip with the authored pose.
+    expect(moverX(driver.object)).toBeCloseTo(0.5 * -3);
+    await renderer.unmount();
+  });
+
   it('plays from a time set in the frame that rebuilds its mixer', async () => {
     const { renderer, rebuildMixer, x } = await playing();
     await act(() => transport.seek(0.7));
     await rebuildMixer();
+    await renderer.advanceFrames(1, 0.05);
+    expect(x()).toBeCloseTo(-7);
     await renderer.advanceFrames(1, 0.05);
     expect(x()).toBeCloseTo(-7.5);
     await renderer.unmount();
@@ -824,8 +876,8 @@ describe('AnimationTree — the loop mode of a clip', () => {
   it('runs on back from a seek on the return pass of a ping-pong clip', async () => {
     const { renderer, walk } = await playing(PINGPONG);
     await walk(6);
-    await act(() => transport.seek(0.5));
-    expect(await walk(4)).toEqual(near([2.5, 0, 2.5, 5]));
+    await act(() => transport.seek(0.75));
+    expect(await walk(5)).toEqual(near([7.5, 5, 2.5, 0, 2.5]));
     await renderer.unmount();
   });
 

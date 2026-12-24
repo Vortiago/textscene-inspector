@@ -1,20 +1,12 @@
-import { dominantClip } from './dominantClip';
+import { leadClip, type ProgramClip } from '../../../r3f/animation/clipPlayback/blendProgram';
 import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
 
-interface ClipWeight {
-  clip: string;
-  weight: number;
-  timeScale: number;
-}
-
-type BlendProgram = ClipWeight[];
-
 interface TreeEvaluation {
   /** The clips the tree plays, weighed per clip where Godot weighs per bone. Empty where Godot refuses it. */
-  program: BlendProgram;
+  program: ProgramClip[];
   /** Each clip the tree reaches at any weight, once. Godot plays nothing where its player lacks one. */
   reached: string[];
   /** What keeps the tree from a clip, whatever its driver holds. Null where no node of it does. */
@@ -38,10 +30,10 @@ interface UnreadNode {
 }
 
 /** What a path of the tree ends in: a clip at any weight, or a node that stops the tree or is not read. */
-type ReachedEnd = ClipWeight | InvalidNode | IdleTransition | UnreadNode;
+type ReachedEnd = ProgramClip | InvalidNode | IdleTransition | UnreadNode;
 
 /** Where the walk stands. `treePath` leads to what holds the node: empty at the root, else it ends in `/`. */
-interface Place extends Omit<ClipWeight, 'clip'> {
+interface Place extends Omit<ProgramClip, 'clip'> {
   treePath: string;
 }
 
@@ -60,7 +52,7 @@ export function evaluateTree(root: AnimNode | null, parameters: Record<string, s
   };
 }
 
-function isClip(end: ReachedEnd): end is ClipWeight {
+function isClip(end: ReachedEnd): end is ProgramClip {
   return 'clip' in end;
 }
 
@@ -189,8 +181,8 @@ function currentInput(
 }
 
 /** The mixer plays a clip once, so the timeScale of its heaviest share stands for all of them. */
-function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
-  const sharesByClip = new Map<string, ClipWeight[]>();
+function mergeByClip(reached: readonly ProgramClip[]): ProgramClip[] {
+  const sharesByClip = new Map<string, ProgramClip[]>();
   for (const share of playedShares(reached)) {
     const shares = sharesByClip.get(share.clip) ?? [];
     sharesByClip.set(share.clip, [...shares, share]);
@@ -198,13 +190,13 @@ function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
   return [...sharesByClip].map(([clip, shares]) => ({
     clip,
     weight: shares.reduce((sum, { weight }) => sum + weight, 0),
-    timeScale: dominantClip(shares)!.timeScale,
+    timeScale: leadClip(shares)!.timeScale,
   }));
 }
 
 /** The weight of each clip at each timeScale. THREE mixes no weight below 0, so such a share is left out. */
-function playedShares(reached: readonly ClipWeight[]): ClipWeight[] {
-  const shares = new Map<string, ClipWeight>();
+function playedShares(reached: readonly ProgramClip[]): ProgramClip[] {
+  const shares = new Map<string, ProgramClip>();
   for (const path of reached) {
     // The order of the factors moves the last digits of a product of scales.
     const place = `${path.timeScale.toPrecision(12)} ${path.clip}`;

@@ -118,7 +118,6 @@ external_skeleton = NodePath("../Model/Skeleton3D/Rig")`);
         expect(path).toBe(rig);
         return { ...base, origin: { x: 5, y: 0, z: 0 } };
       },
-      present: () => undefined,
     }
   )(playback, placement);
   const out = new Map<string, BoneTransport>();

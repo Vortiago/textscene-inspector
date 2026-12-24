@@ -133,6 +133,11 @@ async function waitForPlayback(scene: Scene) {
   });
 }
 
+/** The properties a write leaves, which parses the node again and so gives new libraries. */
+function written(player: Partial<AnimationPlayerProperties>): Partial<AnimationPlayerProperties> {
+  return { ...player, libraries: structuredClone(LIB_LIBRARY) };
+}
+
 type Mounted = Awaited<ReturnType<typeof mountGame>>;
 
 function targetX(renderer: Mounted): number {
@@ -189,6 +194,19 @@ describe('AnimationPlayer in a running game', () => {
     await call(scene, 'play');
     await renderer.advanceFrames(1, 0.25);
     expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  it('holds the pose while it is inactive, and goes on from it', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'spin');
+    await renderer.advanceFrames(3, 0.1);
+    await renderer.update(game(scene, written({ active: false })));
+    await renderer.advanceFrames(2, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(3);
+    await renderer.update(game(scene, written({ active: true })));
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(4);
   });
 
   it('draws the start of the animation on stop, as its seek to the start does', async () => {

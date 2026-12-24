@@ -93,7 +93,7 @@ describe('AnimationPlayer degraded paths', () => {
   it('empty libraries=[]: mounts, no animations, children render', async () => {
     const renderer = await mountScene({ libraries: [] }, []);
     expect(renderer.scene.findByProps({ name: 'Target' })).toBeDefined();
-    expect(transport.clips).toEqual([]);
+    expect(transport).toMatchObject({ hasPlayer: true, clips: [] });
   });
 
   it('invalid root_node NodePath: mounts and tracks are skipped gracefully (no crash, no drive)', async () => {

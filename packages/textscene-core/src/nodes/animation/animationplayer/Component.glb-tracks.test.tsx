@@ -622,9 +622,8 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1,0,1,0)`
       await ReactThreeTestRenderer.act(async () => update(boundScene(ON_NATIVE.replace('Native', 'Still'))));
       const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -5 + 2, 1 + 1, 0, 1];
       expect(place('Marker')).toEqual(still);
-      await play();
       await renderer.advanceFrames(1, 0.125);
-      expect(place('NativeMarker')).toEqual(carriedAt(Math.PI / 8));
+      expect(place('NativeMarker')).toEqual(carriedAt(Math.PI / 4));
       expect(place('Marker')).toEqual(still);
     });
   });

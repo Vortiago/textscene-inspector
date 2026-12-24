@@ -181,6 +181,38 @@ describe('AnimationTransportContext — controls (F2/F3)', () => {
     expect(scene.of('Player')!.seeks).not.toBe(result.current.seeks);
   });
 
+  it('counts each play, so a driver sees one that follows a pause in the same frame', () => {
+    const { result } = setup();
+    const before = result.current.plays;
+    act(() => {
+      result.current.play();
+      result.current.pause();
+      result.current.play();
+    });
+    expect(result.current).toMatchObject({ playState: 'playing', plays: before + 2 });
+  });
+
+  it('names the seek of a stop, so a driver sees a stop that a play follows in the same frame', () => {
+    const { result } = setup();
+    const before = result.current.stopSeek;
+    act(() => {
+      result.current.stop();
+      result.current.play();
+    });
+    expect(result.current.playState).toBe('playing');
+    expect(result.current.stopSeek).not.toBe(before);
+    expect(result.current.stopSeek).toBe(result.current.seeks);
+  });
+
+  it('tells the seek of a stop from a seek that follows it in the same frame', () => {
+    const { result } = setup();
+    act(() => {
+      result.current.stop();
+      result.current.seek(0);
+    });
+    expect(result.current.stopSeek).not.toBe(result.current.seeks);
+  });
+
   it('counts a clip change, which moves the playhead to 0, as a seek', () => {
     const { result } = setup();
     const before = result.current.seeks;

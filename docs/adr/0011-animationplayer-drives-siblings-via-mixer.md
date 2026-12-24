@@ -2,7 +2,7 @@
 
 - Status: Accepted. Name binding amended by the exact-binding amendment, and the playhead by the clip-time amendment (both below).
 
-Every other node component renders only itself (the "each component renders itself" invariant, with non-visual types as transform-only groups per ADR-0005 and ADR-0008). An AnimationPlayer animates *other* nodes, named by `NodePath("Child:property")` tracks. A `THREE.AnimationMixer` built on the player's **Animation root** (`root_node`, default `..`, the parent of the player) drives them. It binds `THREE.KeyframeTrack`s by name-path (`"Mesh.position"`). `THREE.PropertyBinding` resolves each target by a search of the subtree. It finds the named, transform-bearing object through the unnamed pickable wrappers of the dispatcher, so the mixer overrides the base transform of that object while it plays. `useFrame` advances the mixer, gated by the scene-level **Animation transport**. The transport starts stopped on load, showing the authored pose, until the user presses play.
+Every other node component renders only itself (the "each component renders itself" invariant, with non-visual types as transform-only groups per ADR-0005 and ADR-0008). An AnimationPlayer animates *other* nodes, named by `NodePath("Child:property")` tracks. A `THREE.AnimationMixer` built on the player's **Animation root** (`root_node`, default `..`, the parent of the player) drives them. It binds `THREE.KeyframeTrack`s by name-path (`"Mesh.position"`). `THREE.PropertyBinding` resolves each target by a search of the subtree. It finds the named, transform-bearing object through the unnamed pickable wrappers of the dispatcher, so the mixer overrides the base transform of that object while it plays. `useFrame` steps the playback, gated by the scene-level **Animation transport**. The transport starts stopped on load, showing the authored pose, until the user presses play.
 
 Rejected: a central animation-value context that computes per-frame values and pushes them into every animatable component. The mixer keeps *all* animation logic inside the AnimationPlayer slice, and every target component (sprite2d, meshinstance3d, the Node2D/Node3D bases, …) stays untouched. The cost is three dependencies. The name-based binding of three.js must resolve through the wrapper nesting of the dispatcher (a test pins it). Target names must be unique within the subtree of `root_node`. Tracks must not reach above it.
 
@@ -12,7 +12,7 @@ Rejected: a central animation-value context that computes per-frame values and p
 - **Track names carry the target name alone, never the path.** `PropertyBinding` reads only the final segment and searches the whole subtree of the mixer root, so the ancestors in the path add nothing. The cost is name-based binding: `A/Target` and `Wrong/Target` are indistinguishable, and a duplicated name binds to whichever THREE finds first. Exact binding through `clipAction(clip, targetObject)` would remove that class of ambiguity. It is proposed, not built.
 - **A track that resolves above the animation root is dropped with a warning.** `PropertyBinding` never leaves the subtree of the mixer root. A literal `..` in a track name is outside its grammar and throws while the action is built. Rejected: raising the mixer root to reach such a target. It re-points every `NodePath(".")` track in the player at the raised ancestor, and widens the name search for tracks that never needed it. Exact binding through `clipAction` is the route to `..` support.
 - **One `resolveTrackBinding` decides both the track names of the clip and `resolveTrackTarget`.** It applies Godot's rule that `..` cancels the previous segment, so `Sprite/..` is the root and `A/../B` is `B`. The two must agree. A target that `resolveTrackTarget` misses is still driven by the mixer but loses the YXZ Euler reorder and the base-transform snapshot. A multi-axis rotation then composes in the Euler order of THREE, and the target stays displaced after stop.
-- **Rotation fidelity:** rotation drives per-component `.rotation[x|y|z]` (NumberKeyframeTrack), not a whole-`.rotation` VectorKeyframeTrack. A whole-Euler write bypasses the onChange of Euler and leaves `.quaternion` (which builds the matrix) stale, so nothing rotates. Per-component lerp also matches Godot and supports a full turn beyond 180°. Targets are reordered to Godot's `YXZ` Euler order so multi-axis rotations compose identically. `loop_mode` 2 maps to `LoopPingPong`.
+- **Rotation fidelity:** rotation drives per-component `.rotation[x|y|z]` (NumberKeyframeTrack), not a whole-`.rotation` VectorKeyframeTrack. A whole-Euler write bypasses the onChange of Euler and leaves `.quaternion` (which builds the matrix) stale, so nothing rotates. Per-component lerp also matches Godot and supports a full turn beyond 180°. Targets are reordered to Godot's `YXZ` Euler order so multi-axis rotations compose identically. `loop_mode` 2 plays the clip there and back.
 - AnimationPlayer is a *transform-only group that is also an animation driver*: invisible but not inert.
 - Playback is non-deterministic over time, so playback fixtures stay out of the visual-regression manifest (like Label3D). The default (stopped) render stays byte-stable.
 
@@ -51,30 +51,44 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   Every driver snapshots exactly those objects. The YXZ Euler reorder happens in `bind`, so an
 >   AnimationTree that plays an unselected player's clips gets it too.
 > - Rejected: one action per target through `clipAction(clip, target)`. One animation would
->   become several actions, which the transport, `usePlaybackLoop` and an AnimationTree blend
->   would all have to start, seek and weight together. The uuid keeps one clip per animation.
+>   become several actions, which the **Clip playback** would have to stand on one time and weight
+>   together. The uuid keeps one clip per animation.
 
-> **Amendment (clip time):** every reader of the playhead reads the **Clip time**, not
-> `action.time`. On the return pass of a `LoopPingPong` action, `action.time` still runs from
-> the start to the end. Only THREE's interpolants mirror it, so a reader of `action.time` plays
-> the return pass forward. Now:
+> **Amendment (clip time):** the **Clip playback** module (`r3f/animation/clipPlayback/`) keeps the
+> playhead of each clip, and THREE only samples. One module plays the clips of an AnimationPlayer, a
+> GLB animation driver and an AnimationTree (ADR-0014, ADR-0019). Now:
 >
-> - `clipTimeOf(action)` gives the mirrored time on a return pass. The pushed value tracks, the
->   bone tracks, the transport's readout and an AnimationTree's readout all read it.
->   `isOnReturnPass` reads THREE's private pass count. Rejected: a pass count of our own beside
->   it, which drifts from THREE's on a seek.
-> - `seekAction` and a resume from pause call `startForwardPass` first, so the clip runs forward
->   from the time it shows, as Godot's `play` does (`animation_player.cpp:509`). A change of loop
->   style goes through `switchLoopForward`, which also drops an odd pass count that the old style
->   left. A seek to the clip time the action stands on keeps its pass: a pause flushes that time to
->   the transport, and a paused Godot player holds the key a discrete track last crossed.
-> - A ping-pong at a negative speed runs back from the clip time it stands on and turns at the start
->   (`animation_player.cpp:190-200`). `startBackwardPass` sets its pass count and its spline end slopes
->   before the first frame, since THREE mirrors the first pass of a backward start.
-> - A discrete value track that the registry pushes shows, on a return pass, the key the playhead
->   last crossed, not the key at or before it. Godot sets each key as the playhead crosses it
->   (`animation_mixer.cpp:1635-1646`). A discrete track that the mixer plays shows the key at or
->   before the playhead, as THREE's `InterpolateDiscrete` does.
-> - Rejected: a playhead of our own that follows `animation_player.cpp:158-226`, with the action
->   paused and sampled at that time. THREE picks a spline's end slopes only while it advances the
->   action, so cubic tracks moved further from Godot.
+> - Each frame moves the playhead as `animation_player.cpp:158-226` does (`scene/playback/playhead.ts`,
+>   which the scene's own calls use too). The module writes the **Clip time** to `action.time` and calls
+>   `mixer.update(0)`, so no action runs on by itself.
+> - Every reader of the playhead reads `playheadOf(clip)` after that step: the pushed value tracks, the
+>   bone tracks and the transport's readout.
+> - An end of a ping-pong clip turns the playhead, at most once for each step. A clip moves back at a
+>   negative speed or while it is turned, and not where both hold.
+> - A `play` of a player clears the turn and goes on from the time it shows, or from 0 at the end of
+>   the clip (`animation_player.cpp:509`, `:528-530`). A seek keeps the turn, and a loop override that
+>   changes the loop mode clears it. A tree has rules of its own for a play and a seek (ADR-0019).
+> - A stop and a deselect forget every playhead, and a new binding keeps them. A player also forgets a
+>   clip that another one replaces. A tree keeps the time of a clip that leaves its blend
+>   (`animation_tree.cpp:315`).
+> - A discrete value track that the registry pushes shows the key at or before the playhead while the
+>   clip time rises, and the key at or after it while the clip time falls. It falls while the
+>   playhead moves back, as on a return pass, and on a paused seek back
+>   (`animation_mixer.cpp:1635-1646`, `animation_player.cpp:668`). A discrete track that the mixer
+>   plays shows the key at or before the playhead, as THREE's `InterpolateDiscrete` does.
+> - An inactive player holds its pose and its playheads, also over a new binding, and goes on from
+>   there once it is active (`animation_mixer.cpp:465-477`). A play, a pause and a seek of the
+>   Animation tab wait until then, and a stop applies at once. Godot refuses the seek
+>   (`animation_player.cpp:664`), but the pose would then not reach the time that the tab shows.
+> - Over a held pose, a skeleton modifier goes on until it ends its turn (`skeleton_3d.cpp:427-433`).
+>   A running game does this for each held pose that shows, and the Animation tab only while it plays.
+> - The store of the pushed values keeps one value for each driver of a key, and shows the one of the
+>   driver that wrote last. A held value changes at its place in that order, and a release shows the
+>   value of the driver before. A modifier that the reader of a pose runs waits while another driver
+>   covers that pose.
+> - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
+> - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
+>   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with
+>   a ping-pong loop matches THREE's own advance.
+> - Rejected: the clock of THREE behind the same interface. The pass is then THREE's private count of
+>   finished passes, and one long step turns a clip more than once.

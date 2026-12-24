@@ -1,7 +1,3 @@
-/**
- * The keyed store an AnimationPlayer pushes sampled values through. A listener hears every write to
- * its key, and a release is null.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -75,6 +71,75 @@ describe('a push store', () => {
     store.set('a', [1]);
 
     expect(current).toHaveBeenCalledWith([1]);
+  });
+});
+
+describe('a key that several drivers write', () => {
+  const [FIRST, SECOND, THIRD] = [{}, {}, {}];
+
+  function stage() {
+    const store = newPushStore<string>();
+    const seen: (string | null)[] = [];
+    store.subscribe('a', (value) => seen.push(value));
+    return { store, seen };
+  }
+
+  it('shows the value of the driver that wrote last, and goes back in that order', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', 'third', THIRD);
+    store.set('a', null, THIRD);
+    store.set('a', null, SECOND);
+    store.set('a', null, FIRST);
+    expect(seen).toEqual(['first', 'second', 'third', 'second', 'first', null]);
+  });
+
+  it('shows a driver that writes again over the one that wrote after it', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', 'again', FIRST);
+    store.set('a', null, FIRST);
+    expect(seen).toEqual(['first', 'second', 'again', 'second']);
+  });
+
+  it('tells nobody of a release by a driver that the key does not show', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', null, FIRST);
+    store.set('a', null, THIRD);
+    store.set('a', null, SECOND);
+    expect(seen).toEqual(['first', 'second', null]);
+  });
+
+  it('holds a value under the one that the key shows', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.hold('a', 'held', FIRST);
+    expect(seen).toEqual(['first', 'second']);
+    store.set('a', null, SECOND);
+    expect(seen).toEqual(['first', 'second', 'held']);
+  });
+
+  it('holds a new key at the place of the last write of its driver', () => {
+    const { store, seen } = stage();
+    for (const driver of [THIRD, FIRST, SECOND, THIRD]) store.set('other', 'written', driver);
+    store.hold('a', 'first', FIRST);
+    store.hold('a', 'third', THIRD);
+    store.hold('a', 'second', SECOND);
+    expect(seen).toEqual(['first', 'third']);
+    for (const driver of [THIRD, SECOND, FIRST]) store.set('a', null, driver);
+    expect(seen).toEqual(['first', 'third', 'second', 'first', null]);
+  });
+
+  it('shows a held value at once on a free key, and where its driver is shown', () => {
+    const { store, seen } = stage();
+    store.hold('a', 'first', FIRST);
+    store.hold('a', 'next', FIRST);
+    expect(seen).toEqual(['first', 'next']);
   });
 });
 

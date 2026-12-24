@@ -19,6 +19,7 @@ import {
   lerpAngle,
   lerpColor,
   lerpf,
+  pingpong,
   remapf,
   CMP_EPSILON,
   bezierDerivativef,
@@ -423,5 +424,20 @@ describe('rgbaEquals', () => {
     const color = { r: 0.25, g: 0.5, b: 0.75, a: 1 };
     expect(rgbaEquals(color, { ...color })).toBe(true);
     expect(rgbaEquals(color, { ...color, a: 0.5 })).toBe(false);
+  });
+});
+
+describe('pingpong', () => {
+  it('folds a value back at the length and again at 0', () => {
+    const folded = [0, 1, 2, 3, 4, 5, 6, 7].map((value) => pingpong(value, 3));
+    expect(folded).toEqual([0, 1, 2, 3, 2, 1, 0, 1]);
+  });
+
+  it('folds a negative value about 0', () => {
+    expect([-1, -2, -3, -4].map((value) => pingpong(value, 3))).toEqual([1, 2, 3, 2]);
+  });
+
+  it('gives 0 for a length of 0', () => {
+    expect(pingpong(5, 0)).toBe(0);
   });
 });
