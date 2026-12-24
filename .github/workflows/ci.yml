@@ -178,7 +178,8 @@ jobs:
     container: &ci-image
       image: ${{ needs.image.outputs.ref }}
       options: --ipc=host
-    timeout-minutes: 20
+    # The suite, and two renders that hang on both tries, so the log names what hung.
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup

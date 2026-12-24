@@ -19,6 +19,7 @@ import { instanceAs } from '../testing/reactThreeTestInstance';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
 import { preloadResource } from '../../../resources/testing/preloadResource';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
+import { nearestGroupOrder } from '../../../r3f/testing/paintOrder';
 
 const NAVMESH_TRES: ParsedResource = {
   resourceType: 'NavigationMesh',
@@ -76,6 +77,19 @@ describe('<NavigationRegion3D>', () => {
     expect(overlay).toBeDefined();
     expect(overlay!.depthWrite).toBe(false);
     expect(renderer.scene.findAllByType('LineSegments').length).toBeGreaterThan(0);
+  });
+
+  it('draws the overlay after every scene surface, whatever its render_priority', async () => {
+    const renderer = await render(true);
+    const overlay = [
+      ...renderer.scene.findAllByType('Mesh'),
+      ...renderer.scene.findAllByType('LineSegments'),
+    ];
+
+    expect(overlay).toHaveLength(2);
+    expect(
+      Math.min(...overlay.map((part) => nearestGroupOrder(instanceAs<THREE.Object3D>(part))))
+    ).toBeGreaterThan(0);
   });
 
   it('hides the overlay when showNavigation is off', async () => {

@@ -3,7 +3,11 @@ import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
-import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
+import type {
+  DirectionalLight,
+  DirectionalShadow,
+  DirectionalShadowAtlasTextures,
+} from '../directionalLights.js';
 import type { PositionalLight } from '../positionalLights.js';
 import { lightAt } from '../positionalLights.testkit.js';
 import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
@@ -76,7 +80,8 @@ function written(
   directionalLights: readonly DirectionalLight[],
   hasEnvironment = true,
   fog?: EnvironmentFog,
-  positionalLights: readonly PositionalLight[] = []
+  positionalLights: readonly PositionalLight[] = [],
+  directionalShadowAtlas?: DirectionalShadowAtlasTextures
 ) {
   const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -92,6 +97,7 @@ function written(
     positionalLights,
     hasEnvironment,
     fog,
+    directionalShadowAtlas,
   };
   // The key picks the light passes, whose program declares the shadow rows the frame fills.
   specialiseSpatial(spatial, {
@@ -169,6 +175,19 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(array('DirectionalLights.directional_lights.shadow_opacity')[7]).toBe(0.75);
     expect(row('shadow_split_offsets')).toEqual(new THREE.Vector4(10, 25, 60, 100));
     expect([row('fade_from'), row('fade_to')]).toEqual([-80, -100]);
+  });
+
+  it("writes the texel size of Godot's default atlas when the scene gives no atlas", () => {
+    const { array } = written([SHADOWED_SUN]);
+
+    expect(array('DirectionalShadows.directional_shadows.shadow_atlas_pixel_size')[7]).toBe(1 / 4096);
+  });
+
+  it('writes the texel size of the atlas the project sizes, here 1024 (rasterizer_scene_gles3.cpp:1753)', () => {
+    const atlas = { depth: new THREE.DepthTexture(1024, 1024), colour: new THREE.Texture({ width: 1024 }) };
+    const { array } = written([SHADOWED_SUN], true, undefined, [], atlas);
+
+    expect(array('DirectionalShadows.directional_shadows.shadow_atlas_pixel_size')[7]).toBe(1 / 1024);
   });
 
   it('turns on the first light pass with four blended splits for the first shadowed sun', () => {

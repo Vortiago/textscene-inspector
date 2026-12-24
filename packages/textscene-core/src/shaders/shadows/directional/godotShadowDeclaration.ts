@@ -40,7 +40,8 @@ export interface DirectionalShadowProperties {
 /** gl_compatibility: GLES3 biases the casters (`scene.glsl:794-797`) and never reads `pancake_shadows`. */
 export function directionalShadowDeclaration(
   properties: DirectionalShadowProperties,
-  renderingMethod: RenderingMethod
+  renderingMethod: RenderingMethod,
+  qualityRadius: number
 ): DirectionalShadowDeclaration {
   const isCompatibility = renderingMethod === 'gl_compatibility';
   const shadowBias = properties.shadow_bias ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.shadowBias;
@@ -49,7 +50,7 @@ export function directionalShadowDeclaration(
   const angularDistance = properties.light_angular_distance ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.size;
   const skyMode = properties.sky_mode ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.skyMode;
   const shadowBlur = properties.shadow_blur ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.shadowBlur;
-  const filterRadius = softShadowScale(shadowBlur, angularDistance);
+  const filterRadius = softShadowScale(shadowBlur, angularDistance, qualityRadius);
   return {
     maxDistance:
       properties.directional_shadow_max_distance ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.shadowMaxDistance,

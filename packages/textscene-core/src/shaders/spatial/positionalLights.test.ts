@@ -146,6 +146,7 @@ function shadowOf(overrides: Partial<PositionalShadow> = {}): PositionalShadow {
     bias: 0.2,
     transmittanceBias: 0.05,
     blur: 1,
+    qualityRadius: 2,
     atlasRect: new THREE.Vector4(0.25, 0.125, 0.125, 0.125),
     slotTexels: 512,
     lightToWorld: new THREE.Matrix4().makeTranslation(0, 0, -4),
@@ -250,7 +251,7 @@ describe('the shadow of an omni or spot light', () => {
     expect(lightOrigin.toArray()).toEqual([0, 0, 0]);
   });
 
-  it('filters an omni shadow with the Soft Low radius when the light has no size', () => {
+  it('filters an omni shadow with the Soft Low radius of 2 when the light has no size', () => {
     const shadow = shadowOf({ paraboloidStep: [1, 0], blur: 1.5 });
     const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow, size: 0 })], AT_ORIGIN);
     const { floats } = rowOf(omni, 0);
@@ -292,6 +293,35 @@ describe('the shadow of an omni or spot light', () => {
     const { spot } = positionalLightWords([light], AT_ORIGIN);
     // (size / 2 / range) / tan(45°) times the slot's share of the atlas.
     expect(rowOf(spot, 0).floats[47]).toBe(f(((0.5 * 0.5) / 5) * 0.125));
+  });
+
+  it.each([
+    ['omni', lightAt(0, 0, -4, { shadow: shadowOf({ blur: 1.5, qualityRadius: 4 }) }), 'omni'],
+    ['spot', lightAt(0, 0, -4, { isSpot: true, shadow: shadowOf({ blur: 1.5, qualityRadius: 4 }) }), 'spot'],
+    ['area', areaLightAt(-4, { shadow: shadowOf({ blur: 1.5, qualityRadius: 4 }) }), 'area'],
+  ] as const)(
+    "filters the %s shadow over the project quality's radius, Soft Ultra's 4 (light_storage.cpp:999, :1022, 4.7.2 :1210)",
+    (_, light, kind) => {
+      expect(rowOf(positionalLightWords([light], AT_ORIGIN)[kind], 0).floats[48]).toBe(6);
+    }
+  );
+
+  it("filters a shadow that names no quality radius over Soft Low's 2, Godot's default (edge case)", () => {
+    const { qualityRadius: _qualityRadius, ...shadow } = shadowOf({ blur: 1.5 });
+    const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow })], AT_ORIGIN);
+    expect(rowOf(omni, 0).floats[48]).toBe(3);
+  });
+
+  it("scales a spot shadow's bias by the project quality's radius, Soft High's 3 (light_storage.cpp:1024)", () => {
+    const shadow = shadowOf({ bias: 0.5, blur: 1, qualityRadius: 3 });
+    const { spot } = positionalLightWords([lightAt(0, 0, -4, { isSpot: true, shadow })], AT_ORIGIN);
+    expect(rowOf(spot, 0).floats[44]).toBe(f((0.5 / 100) * 3));
+  });
+
+  it('keeps the blur alone for a light that searches for blockers, whatever the radius (edge case)', () => {
+    const shadow = shadowOf({ paraboloidStep: [1, 0], blur: 1.5, qualityRadius: 4 });
+    const { omni } = positionalLightWords([lightAt(0, 0, -4, { shadow, size: 0.25 })], AT_ORIGIN);
+    expect(rowOf(omni, 0).floats[48]).toBe(1.5);
   });
 
   it('writes no shadow for a light without one', () => {

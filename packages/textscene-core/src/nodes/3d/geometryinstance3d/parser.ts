@@ -16,6 +16,7 @@ import { instanceShaderParameters } from '../../../godot/scene/instanceShaderPar
 import { geometryInstanceProperty } from '../../../godot/scene/geometryInstanceProperty';
 import { parseVisualInstance3D } from '../visualinstance3d/parser';
 import { GiMode } from '../../../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../../../godot/rendering/sortDepth';
 import { GEOMETRY_INSTANCE_DEFAULTS, type GeometryInstance3DProperties } from './types';
 
 export function parseGeometryInstance3D(
@@ -40,6 +41,19 @@ export function parseGeometryInstance3D(
     instanceShaderParameters: instanceShaderParameters(properties, geometryInstanceProperty),
     // `set_gi_mode` sets the flag for the three modes only (`visual_instance_3d.cpp:472-489`).
     usesDynamicGi: parseOptionalInt(properties.gi_mode) === GiMode.DYNAMIC,
+    sorting: parseSorting(properties),
+  };
+}
+
+/** The shared default where the node sets neither, so most instances hold one object. */
+function parseSorting(properties: Record<string, string>): InstanceSorting {
+  const fallback = GEOMETRY_INSTANCE_DEFAULTS.sorting;
+  const offset = properties.sorting_offset;
+  const usesAabbCenter = properties.sorting_use_aabb_center;
+  if (offset === undefined && usesAabbCenter === undefined) return fallback;
+  return {
+    offset: parseOptionalFloat(offset) ?? fallback.offset,
+    usesAabbCenter: parseOptionalBool(usesAabbCenter) ?? fallback.usesAabbCenter,
   };
 }
 

@@ -14,12 +14,14 @@ import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../pars
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { measurePosedInstances } from '../../shaders/pipeline/drawDepth';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
 import { specialiseSpatial } from '../../shaders/spatial/spatialBindings';
 import { MIN_SAMPLERS } from '../../shaders/template/programLimits.testkit';
 import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
+import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation';
 
 vi.mock('../directionalShadow/storedDepthRead.js', () => ({
   decideStoredDepthRead: () => 'fetched',
@@ -129,7 +131,7 @@ describe('spatialSurfaceOf', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const surface = spatialSurfaceOf({} as THREE.WebGLRenderer, surfaceShaderOf(freshDefaultSource()), {
       roughnessLimiter: projectRoughnessLimiter(null),
-      quality: { decalsUseMipmaps: true, projectorsUseMipmaps: true, usesLightmapBicubicFilter: true },
+      quality: GODOT_SHADER_QUALITY,
       projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
     });
     if (!('spatial' in surface)) throw new Error(surface.refusal);
@@ -218,6 +220,19 @@ describe('surfaceAtlasInputs', () => {
     const box = surfaceAtlasInputs.bounds(posedMesh())!;
 
     expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('bounds a skinned draw by the pose of every skinned surface of its instance', () => {
+    const drawnSurfaces: THREE.Object3D[] = [];
+    const [drawn, sibling] = [posedMesh({ drawnSurfaces: () => drawnSurfaces }), posedMesh()];
+    sibling.onBeforeRender = drawn.onBeforeRender;
+    sibling.skeleton.bones[0]!.matrixWorld.makeTranslation(-7, 0, 0);
+    sibling.skeleton.update();
+    drawnSurfaces.push(drawn, sibling);
+    measurePosedInstances({ opaque: [{ object: drawn }], transparent: [], transmissive: [] });
+    const box = surfaceAtlasInputs.bounds(drawn)!;
+
+    expect([box.min.x, box.max.x]).toEqual([-7.5, 7.5]);
   });
 
   it('lets the instance change the box of the pose, as custom_aabb does', () => {

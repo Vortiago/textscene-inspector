@@ -45,9 +45,13 @@ describe('evaluateTree — Blend2', () => {
     ]);
   });
 
-  it('clamps blend_amount above 1 to full input 1', () => {
-    expect(evaluateTree(tree(), { 'mix/blend_amount': '2' }).program).toEqual([
-      { clip: 'walk', weight: 1, timeScale: 1 },
+  // animation_blend_tree.cpp:905-907
+  it.each([
+    ['2', 'walk'],
+    ['-1', 'idle'],
+  ])('plays one input at weight 2 at a blend_amount of %s', (amount, clip) => {
+    expect(evaluateTree(tree(), { 'mix/blend_amount': amount }).program).toEqual([
+      { clip, weight: 2, timeScale: 1 },
     ]);
   });
 });
@@ -116,6 +120,16 @@ describe('evaluateTree — Blend3', () => {
     expect(evaluateTree(tree, { 'turn/blend_amount': '-0.25' }).program).toEqual([
       { clip: 'left', weight: 0.25, timeScale: 1 },
       { clip: 'idle', weight: 0.75, timeScale: 1 },
+    ]);
+  });
+
+  // animation_blend_tree.cpp:946-950
+  it.each([
+    ['2', 'right'],
+    ['-2', 'left'],
+  ])('plays one input at weight 2 at a blend_amount of %s', (amount, clip) => {
+    expect(evaluateTree(tree, { 'turn/blend_amount': amount }).program).toEqual([
+      { clip, weight: 2, timeScale: 1 },
     ]);
   });
 });
@@ -521,9 +535,118 @@ describe('evaluateTree — the clips it reaches', () => {
     expect(evaluateTree(add2, {}).reached).toEqual(['left', 'right']);
   });
 
+  // animation_blend_tree.cpp:991
+  it('adds the subtracted input of a Sub2 at a sub_amount below 0', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '-0.5' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+      { clip: 'right', weight: 0.5, timeScale: 1 },
+    ]);
+  });
+
+  // Godot 4.6.3 gives 1, -0.5 and 0.25, and the program leaves out the negative one.
+  it('adds an input that two nodes subtract', () => {
+    const inner: AnimNode = { kind: 'sub2', name: 'b', base: leaf('idle'), subtracted: leaf('right') };
+    const outer: AnimNode = { kind: 'sub2', name: 'a', base: leaf('left'), subtracted: inner };
+    expect(evaluateTree(outer, { 'a/sub_amount': '0.5', 'b/sub_amount': '0.5' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+      { clip: 'right', weight: 0.25, timeScale: 1 },
+    ]);
+  });
+
+  it.each(['add3', 'blend3'] as const)(
+    'plays no outer input that is off, of an inner %s below a Sub2',
+    (kind) => {
+      const inner: AnimNode = {
+        kind,
+        name: 'b',
+        minus: leaf('idle'),
+        base: leaf('still'),
+        plus: leaf('right'),
+      };
+      const outer: AnimNode = { kind: 'sub2', name: 'a', base: leaf('left'), subtracted: inner };
+      for (const amount of ['0.5', '-0.5']) {
+        const parameters = { 'a/sub_amount': '0.5', 'b/add_amount': amount, 'b/blend_amount': amount };
+        expect(evaluateTree(outer, parameters).program).toEqual([{ clip: 'left', weight: 1, timeScale: 1 }]);
+      }
+    }
+  );
+
+  // Godot 4.6.3 plays the clip at 0.75.
+  it('takes the subtracted share of a clip from its added one', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '0.25' }).program).toEqual([
+      { clip: 'left', weight: 0.75, timeScale: 1 },
+    ]);
+  });
+
+  // Godot 4.6.3 moves the clip relative to its first frame.
+  it('plays a clip that a Sub2 subtracts at another time scale', () => {
+    const still: AnimNode = { kind: 'timescale', name: 'still', input: leaf('left') };
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: still };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '1', 'still/scale': '0' }).program).toEqual([
+      { clip: 'left', weight: 1, timeScale: 1 },
+    ]);
+  });
+
+  it('cancels a clip whose equal time scales multiply in another order', () => {
+    const scaled = (...names: string[]): AnimNode =>
+      names.reduceRight<AnimNode>((input, name) => ({ kind: 'timescale', name, input }), leaf('left'));
+    const sub2: AnimNode = {
+      kind: 'sub2',
+      name: 'less',
+      base: scaled('a', 'b', 'c'),
+      subtracted: scaled('c', 'b', 'a'),
+    };
+    const parameters = { 'less/sub_amount': '1', 'a/scale': '0.1', 'b/scale': '0.2', 'c/scale': '0.3' };
+    expect(evaluateTree(sub2, parameters).program).toEqual([]);
+  });
+
+  it('gives a clip the time scale that has the most weight in total', () => {
+    const twice: AnimNode = { kind: 'timescale', name: 'twice', input: leaf('left') };
+    const shared: AnimNode = { kind: 'add2', name: 'inner', base: leaf('left'), add: twice };
+    const add2: AnimNode = { kind: 'add2', name: 'outer', base: shared, add: leaf('left') };
+    const parameters = { 'inner/add_amount': '1.5', 'outer/add_amount': '1', 'twice/scale': '2' };
+    expect(evaluateTree(add2, parameters).program).toEqual([{ clip: 'left', weight: 3.5, timeScale: 1 }]);
+  });
+
+  const UNREAD = 'has its weight on a node that the previewer cannot read';
+  const CANCELLED: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+  const IDLE: AnimNode = {
+    kind: 'transition',
+    name: 'state',
+    isSynced: false,
+    repairsIndex: false,
+    inputs: [],
+  };
+
+  it.each([
+    ['an unread node, not a clip at weight 0', null, leaf('left'), UNREAD],
+    ['an unread node, not an idle Transition at weight 0', null, IDLE, UNREAD],
+    ['clips that cancel, not an unread node at weight 0', CANCELLED, null, 'gives no clip a weight above 0'],
+    [
+      'clips that cancel, not an idle Transition at weight 0',
+      CANCELLED,
+      IDLE,
+      'gives no clip a weight above 0',
+    ],
+  ])('names %s', (_what, in0, in1, stopReason) => {
+    const blend2: AnimNode = { kind: 'blend2', name: 'mix', filtered: false, in0, in1 };
+    expect(evaluateTree(blend2, { 'less/sub_amount': '1' })).toMatchObject({ program: [], stopReason });
+  });
+
+  it('says why a tree plays nothing where the weights of its clips cancel', () => {
+    const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('left') };
+    expect(evaluateTree(sub2, { 'less/sub_amount': '1' })).toEqual({
+      program: [],
+      reached: ['left'],
+      stopReason: 'gives no clip a weight above 0',
+    });
+  });
+
   it('holds the subtracted input of a Sub2, which the program does not play', () => {
     const sub2: AnimNode = { kind: 'sub2', name: 'less', base: leaf('left'), subtracted: leaf('right') };
-    expect(evaluateTree(sub2, {})).toMatchObject({
+    expect(evaluateTree(sub2, { 'less/sub_amount': '0.5' })).toMatchObject({
       reached: ['left', 'right'],
       program: [{ clip: 'left', weight: 1, timeScale: 1 }],
     });

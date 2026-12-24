@@ -28,7 +28,7 @@ The previewer logs a warning when the atlas would exceed the GPU texture size li
 ## Shadow
 <!-- compare: image=unit-area-light3d status=done fixture=unit-area-light3d.tscn -->
 
-A 2×1 light over a box on the ground, with `shadow_enabled` on and `area_range` 6. The box casts a soft shadow on the ground that widens away from the box, at the default `light_size` of 0.5. `shadow_opacity`, `shadow_bias`, `shadow_normal_bias`, `shadow_blur` and the distance fade apply as in Godot.
+A 2×1 light over a box on the ground, with `shadow_enabled` on and `area_range` 6. The box casts a soft shadow on the ground that widens away from the box, at the default `light_size` of 0.5. `shadow_opacity`, `shadow_bias`, `shadow_normal_bias`, `shadow_blur` and the distance fade apply as in Godot. A light with a `light_size` of 0 filters over `shadow_blur` times the radius of the project's `rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality`, as Godot 4.7 does.
 
 ## Linting
 

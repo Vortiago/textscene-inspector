@@ -17,3 +17,12 @@ export const drawOrderUserData = (order: OpaqueDrawKey) => ({ [DRAW_ORDER_KEY]: 
 export function drawOrderOf(material: Pick<THREE.Material, 'userData'>): OpaqueDrawKey {
   return (material.userData[DRAW_ORDER_KEY] as OpaqueDrawKey | undefined) ?? NO_DRAW_ORDER;
 }
+
+// sprite_3d.cpp:311
+/**
+ * A draw's `render_priority`: a Sprite3D or Label3D holds its own in the render order.
+ * @perFrame
+ */
+export function drawPriority(renderOrder: number, { priority }: OpaqueDrawKey): number {
+  return renderOrder + priority;
+}

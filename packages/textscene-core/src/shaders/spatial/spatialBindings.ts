@@ -9,7 +9,12 @@ import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
 import { bindVolumetricFog, FOG_BINDINGS, VOLUMETRIC_FOG_BINDINGS } from './fogBindings.js';
 import type { SkyVolumetricFog } from '../sky/skyBindings.js';
-import { PACKED_SPECIALISATIONS, type HeldLights, type SpecialisedRender } from './packedSpecialisation.js';
+import {
+  PACKED_SPECIALISATIONS,
+  type HeldLights,
+  type ShaderQuality,
+  type SpecialisedRender,
+} from './packedSpecialisation.js';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import {
   DEPTH_PREPASS_OPAQUE_THRESHOLD,
@@ -82,6 +87,8 @@ export interface SpatialScene {
   readonly directionalShadowAtlas?: DirectionalShadowAtlasTextures;
   /** The project's screen-space roughness limiter, Godot's defaults when left out. */
   readonly roughnessLimiter?: RoughnessLimiter;
+  /** The project's shader quality, Godot's defaults when left out. */
+  readonly quality?: ShaderQuality;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
   /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */

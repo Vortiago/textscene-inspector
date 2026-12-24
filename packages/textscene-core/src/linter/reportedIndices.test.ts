@@ -9,10 +9,8 @@ import {
   listWrittenIndices,
   negativeIndexError,
   unsatisfiedIndices,
-  writesPastCount,
   writtenIndex,
 } from './reportedIndices.js';
-import { ITEM_LIST_ITEMS } from '../godot/classdb/propertyListFamilies.js';
 
 describe('listIndices', () => {
   it('names every index while they fit', () => {
@@ -131,27 +129,6 @@ function spellFirst(
     total
   );
 }
-
-describe('writesPastCount', () => {
-  it('maps each index text at or past the count to the index Godot stores', () => {
-    const properties = { 'item_1/text': '"a"', 'item_2/text': '"b"', 'item_4294967299/text': '"c"' };
-    expect(writesPastCount(properties, ITEM_LIST_ITEMS, 2)).toEqual(
-      new Map([
-        ['2', 2],
-        ['4294967299', 3],
-      ])
-    );
-  });
-
-  it('is empty when the array holds each write', () => {
-    expect(writesPastCount({ 'item_1/text': '"a"' }, ITEM_LIST_ITEMS, 2)).toEqual(new Map());
-  });
-
-  it('leaves out a negative index and a key of another family', () => {
-    const properties = { 'item_-1/text': '"a"', 'tab_4/title': '"b"' };
-    expect(writesPastCount(properties, ITEM_LIST_ITEMS, 0)).toEqual(new Map());
-  });
-});
 
 describe('writtenIndex', () => {
   it('names a text that spells the stored index as it is', () => {

@@ -95,7 +95,7 @@ const SPREAD = /\{\.\.\./g;
 const SHEARED_BASIS = parseTransform3D('Transform3D(1, 0, 0, 0.6, 1, 0, 0, 0, 1, 0, 0, 0)');
 const SLOT_FREE_PROP_HELPERS: Readonly<Record<string, object>> = {
   drawHookProps: drawHookProps(shadowCastingEffects(ShadowCastingSetting.ON)),
-  extraDrawProps: extraDrawProps(1),
+  extraDrawProps: extraDrawProps(),
   node3dGroupSpread: node3dGroupSpread(decomposeForR3F(SHEARED_BASIS)),
 };
 const SLOT_FREE_SPREAD = new RegExp(
@@ -595,7 +595,7 @@ describe('Material factory conformance', () => {
     // One element, one offence, however many shapes it carries.
     expect(mounts('  <primitive object={m} {...rest} attach={a} />')).toEqual(['1:spread']);
     // A named prop helper's return is proven slot-free below, so its spread is not an offence.
-    expect(mounts('  <mesh {...drawHookProps(shadow)} {...extraDrawProps(ordinal)} />')).toEqual([]);
+    expect(mounts('  <mesh {...drawHookProps(shadow)} {...extraDrawProps()} />')).toEqual([]);
     // Another spread beside it still names nothing.
     expect(mounts('  <mesh {...drawHookProps(shadow)} {...rest} />')).toEqual(['1:spread']);
     // A component of ours takes its props in its own body, which is scanned there.

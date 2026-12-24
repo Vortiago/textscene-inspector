@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { isDrawnAsRun } from '../shaders/pipeline/repeats/repeatedDraw';
+import { drawPlaceOf } from '../shaders/pipeline/drawPlace';
 import { transformBox } from '../shaders/pipeline/transformBox';
 import { godotMatrixWorld } from '../resources/formats/glb/skinnedMeshSpace';
 import { hasSurface, type Aabb } from '../godot/math/aabb';
@@ -168,6 +169,8 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
     return;
   }
   if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
+  // `godotMatrixWorld` places a surface but not its extra passes, and the surface gives their box.
+  if (drawPlaceOf(object).pass > 0) return;
   if (drawnWorldBox(object, _box)) target.union(_box);
 }
 

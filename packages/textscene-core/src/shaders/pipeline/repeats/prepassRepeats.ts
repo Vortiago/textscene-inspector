@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { drawSortDepth } from '../drawDepth.js';
 import { compareOpaqueOrder } from '../opaqueOrder.js';
 import type { Surface } from '../opaqueSurfaces.js';
 import { fillSortFields } from '../surfaceSortFields.js';
@@ -30,7 +31,8 @@ export class PrepassRepeats {
         continue;
       }
       surface.repeat = repeats[index] ??= new SurfaceRepeat();
-      fillSurfaceRepeat(surface.repeat, rule, surface, surface.geometry, view);
+      const depth = drawSortDepth(surface.object, surface.geometry, view);
+      fillSurfaceRepeat(surface.repeat, rule, surface, surface.geometry, view, depth);
     }
     fillSortFields(surfaces, camera);
     surfaces.sort(compareOpaqueOrder);
