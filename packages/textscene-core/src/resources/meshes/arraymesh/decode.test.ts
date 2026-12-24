@@ -475,6 +475,18 @@ const BAD_THEN_GOOD_TRES = WALL_TRES.replace(
   `_surfaces = [${truncatedSurface({ name: 'truncated' })}, {`
 );
 
+describe('the surface limit', () => {
+  it('decodes the first 256 surfaces of a mesh, as Godot stores no more', () => {
+    const surfaces = Array.from({ length: 257 }, () => ({}));
+    const mesh = decodeArrayMeshTres(
+      `[gd_resource type="ArrayMesh" format=4]\n\n[resource]\n_surfaces = ${wallQuadSurfaces(...surfaces)}\n`,
+      'res://mesh.tres'
+    );
+
+    expect(mesh.surfaces.map((surface) => surface.surfaceIndex)).toEqual([...Array(256).keys()]);
+  });
+});
+
 describe('undecodable surfaces', () => {
   it('fails a mesh whose ONLY surface has vertex_data shorter than its format requires', () => {
     // With no readable surface left there is no mesh, and the failure earns the

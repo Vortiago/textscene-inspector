@@ -28,6 +28,7 @@ interface GlbSurfaceProps {
 
 export function GlbSurface({ surface, index, override }: GlbSurfaceProps) {
   const meshRef = useMemo(() => ({ current: surface }), [surface]);
+  const surfaceIndices = useMemo(() => [index], [index]);
   // Read before the first draw mounts: the surface holds the import's own material until then.
   const imported = useMemo(() => ownMaterialOf(surface), [surface]);
   const remap = importMaterialPath(imported);
@@ -41,7 +42,7 @@ export function GlbSurface({ surface, index, override }: GlbSurfaceProps) {
       skeleton={skeleton}
       blendShapes={blendShapes}
       sources={source ? [source] : undefined}
-      surfaceIndices={[index]}
+      surfaceIndices={surfaceIndices}
       ownMaterial={
         <ImportedMaterial material={imported} isSkinned={skeleton !== null} blendShapes={blendShapes} />
       }

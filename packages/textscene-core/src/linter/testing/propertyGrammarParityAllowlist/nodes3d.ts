@@ -326,13 +326,9 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'The CSG base has no parser; the collision keys drive physics only, and calculate_tangents = false changes normal-mapped shading the previewer does not reproduce.',
   },
 
-  // A transform-only slice whose parser reads the instance state every drawn
-  // leaf shares, its visibility range, custom_aabb, material_override and
-  // material_overlay included, so one entry covers every leaf. The rest tune
-  // baking, culling and draw order.
+  // The parser reads the instance state every drawn leaf shares, so one entry covers every leaf.
   GeometryInstance3D: {
-    linterOnly: ['gi_lightmap_texel_scale', 'sorting_offset', 'sorting_use_aabb_center'],
-    reason:
-      'The geometry base parser leaves the bake, culling and draw-order settings above to the validator.',
+    linterOnly: ['gi_lightmap_texel_scale'],
+    reason: 'The geometry base parser leaves the bake setting above to the validator.',
   },
 };

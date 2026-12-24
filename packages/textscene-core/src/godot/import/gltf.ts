@@ -3,6 +3,8 @@
  * outside this set and refuses a whole file that requires one (`gltf_document.cpp:7197-7202`).
  */
 
+import { MAX_MESH_SURFACES } from '../rendering/rendering.js';
+
 /**
  * `get_supported_gltf_extensions_hashset` (`gltf_document.cpp:6787-6806`): the eight that
  * `GLTFDocument` reads itself, then those of the extension classes `register_types.cpp:133-136`
@@ -55,14 +57,13 @@ export const GLTF_MODE_TRIANGLE_FAN = 6;
 /** A glTF triangle's corners in Godot's clockwise front face (`gltf_document.cpp:1488-1493`, `:1700`). */
 export const GODOT_TRIANGLE_CORNER_ORDER = [0, 2, 1] as const;
 
-/**
- * The primitives of a glTF mesh, by index, that Godot's importer keeps as surfaces. The first
- * primitive's targets alone add blend shapes (`gltf_document.cpp:1784-1799`), and
- * `ImporterMesh::add_surface` refuses a surface with another target count (`importer_mesh.cpp:68`).
- */
+// gltf_document.cpp:1784-1799, importer_mesh.cpp:68, mesh_storage.cpp:263
+/** The primitives of a glTF mesh, by index, that Godot keeps as surfaces. */
 export function godotSurfacePrimitives(primitives: readonly GltfJsonObject[]): number[] {
   const blendShapes = targetCount(primitives[0]);
-  return primitives.flatMap((primitive, index) => (targetCount(primitive) === blendShapes ? [index] : []));
+  return primitives
+    .flatMap((primitive, index) => (targetCount(primitive) === blendShapes ? [index] : []))
+    .slice(0, MAX_MESH_SURFACES);
 }
 
 /** The morph targets of `primitive`: none for a missing or non-array `targets`. */

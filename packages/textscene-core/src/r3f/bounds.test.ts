@@ -22,6 +22,7 @@ import { cloneWithMaterials, createGLBMesh } from '../resources/formats/glb/glbP
 import { applyRootScale } from '../resources/formats/glb/rootScale.js';
 import { NO_SIDECAR } from '../resources/formats/glb/testing/noSidecar.js';
 import { skinnedRigGlb } from '../resources/formats/glb/testing/skinnedRigGlb.js';
+import { setDrawPlace } from '../shaders/pipeline/drawPlace.js';
 
 function unitBoxGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(2, 2, 2); // local AABB: (-1,-1,-1)..(1,1,1)
@@ -143,6 +144,21 @@ describe('computeWorldBoundingBox', () => {
 
     // The frame at (10, 0, 0) scaled by 2, times the mesh at (0, 4, 0): (10, 8, 0).
     expect(center.toArray()).toEqual([10, 8, 0]);
+  });
+
+  it('bounds a skinned mesh below a Skeleton3D the same with a pass that draws it again', () => {
+    const frame = new THREE.Group();
+    frame.position.set(10, 0, 0);
+    const hip = new THREE.Bone();
+    const skinned = new THREE.SkinnedMesh(unitBoxGeometry(), new THREE.MeshBasicMaterial());
+    frame.add(hip, skinned);
+    skinned.bind(new THREE.Skeleton([hip]), new THREE.Matrix4());
+    placeSkinnedMesh(skinned);
+    const pass = new THREE.SkinnedMesh(skinned.geometry, new THREE.MeshBasicMaterial());
+    setDrawPlace(pass, { pass: 1 });
+    skinned.add(pass);
+
+    expect(computeWorldBoundingBox(frame).min.x).toBe(9);
   });
 });
 

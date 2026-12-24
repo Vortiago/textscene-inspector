@@ -18,6 +18,7 @@ import {
   gltfObjects,
   type GltfJsonObject,
 } from '../../../godot/import/gltf';
+import { MAX_MESH_SURFACES } from '../../../godot/rendering/rendering';
 import * as logger from '@textscene/utils/logger';
 
 /** A GLTFLoader plugin that rewrites each mesh's primitives in `parser.json` before the parse. */
@@ -70,7 +71,7 @@ function zeroMissingTargetOffsets(primitive: GltfJsonObject, json: GltfJsonObjec
 function logRefused(mesh: GltfJsonObject, index: number): void {
   const name = typeof mesh['name'] === 'string' ? mesh['name'] : `mesh ${index}`;
   logger.info(
-    `[GLBProcessor] '${name}' has a surface with another target count than its first, so Godot drops it`
+    `[GLBProcessor] '${name}' has a surface past ${MAX_MESH_SURFACES}, or with another target count than its first, so Godot drops it`
   );
 }
 

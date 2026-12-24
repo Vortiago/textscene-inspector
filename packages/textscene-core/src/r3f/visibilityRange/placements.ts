@@ -18,6 +18,8 @@ export interface InstancePlacement {
    * (`renderer_scene_cull.cpp:1051-1052`), so it is no visibility parent.
    */
   isVisibleInTree(): boolean;
+  /** The objects that each draw a surface of the instance. Left out where one object draws them all. */
+  readonly drawnSurfaces?: readonly THREE.Object3D[];
 }
 
 /** Where an instance sits until its drawer places it: nowhere, so the cull cannot measure it. */

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
@@ -7,7 +7,7 @@ import { boxlessUserData } from '../bounds';
 import { extraDrawProps } from '../materials/extraDraw';
 import type { ScopedReference } from '../../resources/reading';
 import { NextPassChain, type ChainDrawFactory, type ChainDrawSpec } from '../materials/nextPass';
-import { orderByPass } from '../materials/passOrder';
+import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { SurfaceMaterialSlot } from '../materials/SurfaceMaterialSlot';
 import { SurfaceMaterialSlots, overriddenSources } from '../materials/SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from '../materials/useOneSurfaceStartingMaterial';
@@ -200,10 +200,12 @@ function OwnInstancedDraw({
   shadow: ShadowCastingEffects;
 }) {
   const { multiMesh } = placed;
+  const placesDraw = usePlacesDraw(0, surfaceIndices);
   return (
     <InstancedDraw
       placed={placed}
       surfaceCount={sources.length}
+      onMount={placesDraw}
       settings={{ ...drawHookProps(shadow), raycast: raycastInstanced }}
     >
       <SurfaceMaterialSlots sources={sources} surfaceIndices={surfaceIndices} multiMesh={multiMesh} />
@@ -217,15 +219,24 @@ function OwnInstancedDraw({
  */
 function ExtraInstancedDraw({ spec, placed }: { spec: ChainDrawSpec; placed: PartAtInstances }) {
   const { onBeforeRender, onAfterRender } = spec.shadow;
+  const placesDraw = usePlacesDraw(spec.ordinal, spec.surfaceIndices);
   return (
     <InstancedDraw
       placed={placed}
       surfaceCount={spec.surfaceCount}
-      onMount={orderByPass}
-      settings={{ ...extraDrawProps(spec.ordinal), onBeforeRender, onAfterRender }}
+      onMount={placesDraw}
+      settings={{ ...extraDrawProps(), onBeforeRender, onAfterRender }}
     >
       <SurfaceMaterialSlot source={spec.source} attach={spec.attach} multiMesh={placed.multiMesh} />
     </InstancedDraw>
+  );
+}
+
+/** The `onMount` that gives a draw its place among the draws of its instances. */
+function usePlacesDraw(pass: number, surfaceIndices: readonly number[] | undefined) {
+  return useCallback(
+    (object: InstancedObject) => setDrawPlace(object, { pass, surfaceIndices }),
+    [pass, surfaceIndices]
   );
 }
 
@@ -246,7 +257,7 @@ function InstancedDraw({
   placed: PartAtInstances;
   /** The draw groups of the draw, which size its invisible starting materials. */
   surfaceCount: number;
-  onMount?: (object: InstancedObject) => void;
+  onMount: (object: InstancedObject) => void;
   settings: InstancedDrawSettings;
   children: ReactNode;
 }) {
@@ -259,7 +270,6 @@ function InstancedDraw({
       ref={mounted}
       args={[geometry, startingMaterial]}
       frustumCulled={bounds !== null}
-      renderOrder={settings.renderOrder}
       raycast={settings.raycast}
       castShadow={settings.castShadow}
       receiveShadow={settings.receiveShadow}
@@ -278,10 +288,10 @@ function InstancedDraw({
 type InstancedObject = THREE.Mesh | THREE.Points | THREE.LineSegments;
 
 /** The bounds of every instance go on the object: typed props do not hold them. */
-function mountsAtInstances({ bounds }: PartAtInstances, onMount?: (object: InstancedObject) => void) {
+function mountsAtInstances({ bounds }: PartAtInstances, onMount: (object: InstancedObject) => void) {
   return (object: InstancedObject | null) => {
     if (!object) return;
-    onMount?.(object);
+    onMount(object);
     if (bounds) Object.assign(object, bounds);
   };
 }
