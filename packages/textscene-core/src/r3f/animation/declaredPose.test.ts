@@ -211,6 +211,14 @@ describe('declaredWrites of several mixers on one object', () => {
     expect(takesOut).not.toHaveBeenCalled();
   });
 
+  it('leaves the order alone in a frame of a driver that stopped all its clips', () => {
+    const { object, drivers } = sharedObject(1, 2);
+    drivers[0]!.stop();
+    const takesOut = vi.spyOn(declaredPoses.get(object)!.owners!, 'delete');
+    drivers[0]!.draw();
+    expect(takesOut).not.toHaveBeenCalled();
+  });
+
   it('goes back to the last driver once an earlier one that drew after it stops', () => {
     const { object, drivers } = sharedObject(1, 2);
     drivers[1]!.draw();
@@ -245,6 +253,23 @@ describe('declaredWrites of several mixers on one object', () => {
     declareAt0(object);
     expect(object.position.x).toBe(2);
   });
+
+  it.each([
+    ['plays on', false],
+    ['stopped one of its clips', true],
+  ])(
+    'joins an object that declared its pose after it drew, at its next draw, where it %s',
+    (_what, stops) => {
+      const object = new THREE.Object3D();
+      const early = driverOf(object, 1);
+      declareAt0(object);
+      driverOf(object, 2);
+      if (stops) early.stopOneClip();
+      early.draw();
+      declareAt0(object);
+      expect(object.position.x).toBe(1);
+    }
+  );
 
   it.each([
     ['over a relay from before it', false, 1],

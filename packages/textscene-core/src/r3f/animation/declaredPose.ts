@@ -226,23 +226,28 @@ export function declaredWrites(actions: Actions) {
   const report = (place: PosePlace | null = null, delta?: number) => {
     for (const [object, sources] of bound) {
       const pose = declaredPoses.get(object);
+      const previous = pose?.owners?.get(owner);
       let changed = false;
+      let isDriven = false;
       for (const source of sources) {
         const active = (place || source.active) && contributesToPose(source.action);
         if (active !== source.active) {
           source.active = active;
           changed = true;
         }
+        isDriven ||= source.active;
       }
-      const parts = changed
-        ? new Set(sources.filter((source) => source.active).flatMap((source) => [...source.parts]))
-        : undefined;
+      // An object can declare its pose after the first write.
+      const isNew = !!(place && pose && !previous && isDriven);
+      const parts =
+        changed || isNew
+          ? new Set(sources.filter((source) => source.active).flatMap((source) => [...source.parts]))
+          : undefined;
       if (parts && channels) {
         if (parts.size) channels.set(object, parts);
         else channels.delete(object);
       }
       if (!pose) continue;
-      const previous = pose.owners?.get(owner);
       let held = previous;
       if (parts) {
         // A release registers nobody: only a write gives a place in the order.
