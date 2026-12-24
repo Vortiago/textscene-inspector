@@ -26,7 +26,7 @@ function objectCorrector(target: THREE.Object3D): Corrector {
   };
 }
 
-/** The matrix of a skinned mesh also undoes its frame, so no layer outside it can hold the correction. */
+/** `godotMatrixWorld` reads the correction from the placement, which an outer layer does not reach. */
 function skinnedMeshCorrector(target: THREE.Object3D): Corrector {
   const matrix = new THREE.Matrix4();
   return (correction) => {

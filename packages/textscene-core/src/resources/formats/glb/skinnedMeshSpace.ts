@@ -146,7 +146,7 @@ export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefin
 }
 
 /**
- * The matrix Godot gives the node of `object`, in `target`. That of three also holds `drawnToNode`.
+ * Writes to `target` the world matrix that Godot gives the node of `object`.
  *
  * @canonical The Godot world matrix of a node in an instanced GLB, which is not three's for a skinned mesh
  * @perFrame
