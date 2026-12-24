@@ -6,6 +6,7 @@ import { transpileSpatial } from '../../packages/textscene-core/src/shaders/spat
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math';
 import { sceneLights } from '../../packages/textscene-core/src/shaders/shadows/directional/lightLists';
 import { positionalShadowUserData } from '../../packages/textscene-core/src/shaders/shadows/positional/declaration';
+import { DEFAULT_SHADOW_QUALITY } from '../../packages/textscene-core/src/godot/rendering/lights/softShadowKernel';
 import { fitScenePositionalShadows } from '../../packages/textscene-core/src/shaders/shadows/positional/fitScenePositionalShadows';
 import { PositionalUpdates } from '../../packages/textscene-core/src/shaders/shadows/positional/positionalUpdates';
 import { ViewportShadowAtlas } from '../../packages/textscene-core/src/shaders/shadows/positional/viewportShadowAtlas';
@@ -118,6 +119,7 @@ function preview(kind) {
   light.castShadow = true;
   light.userData = positionalShadowUserData({
     normalBias: 1,
+    qualityRadius: DEFAULT_SHADOW_QUALITY.radius,
     isDualParaboloid: kind === 'dual',
   });
   scene.add(box, outside, light);

@@ -11,7 +11,7 @@ import { visualLayersUserData } from '../../../../r3f/visualLayers';
 import type { AreaLight3DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../../r3f/nodeTransform';
-import { usePhysicalLightUnits } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { usePhysicalLightUnits, useProjectSettings } from '../../../../r3f/contexts/ProjectSettingsContext';
 import { lightColor, lightFogEnergy, lightIntensity, lightShadowOpacity } from '../shared/lightStrength';
 import { useLightDistanceFade } from '../shared/lightDistanceFade';
 import { lightBakeModeUserData } from '../../../../r3f/lightBakeMode/lightBakeMode';
@@ -71,20 +71,23 @@ function useAreaLightUserData(properties: AreaLight3DProperties): Record<string,
   } = properties;
   const texture = useAreaTexture(properties.area_texture);
   const fogEnergy = lightFogEnergy(properties);
+  const qualityRadius = useProjectSettings().shadows.positionalQuality.radius;
   return useMemo(
     () => ({
       ...areaLightUserData({ range: area_range, attenuation: area_attenuation, specular: light_specular }),
       ...areaTextureUserData(texture),
       ...positionalShadowUserData(
-        positionalShadowDeclaration({
-          light_size,
-          shadow_blur,
-          shadow_normal_bias,
-          shadow_caster_mask,
-          light_cull_mask,
-          shadow_bias,
-          shadow_transmittance_bias,
-        })
+        positionalShadowDeclaration(
+          {
+            shadow_blur,
+            shadow_normal_bias,
+            shadow_caster_mask,
+            light_cull_mask,
+            shadow_bias,
+            shadow_transmittance_bias,
+          },
+          qualityRadius
+        )
       ),
       ...fogLightUserData({ energy: fogEnergy }),
       ...lightBakeModeUserData(light_bake_mode),
@@ -106,6 +109,7 @@ function useAreaLightUserData(properties: AreaLight3DProperties): Record<string,
       shadow_caster_mask,
       shadow_bias,
       shadow_transmittance_bias,
+      qualityRadius,
       fogEnergy,
     ]
   );

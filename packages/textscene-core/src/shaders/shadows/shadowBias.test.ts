@@ -66,24 +66,32 @@ describe('omniShadowBias', () => {
 describe('spotShadowBias', () => {
   it('scales SpotLight3D’s default by soft_shadow_scale, in Godot’s clip depth', () => {
     // 0.03 (`light_3d.cpp:681`) / 100 * 2 (`light_storage.cpp:1024`).
-    expect(spotShadowBias({})).toBeCloseTo(0.0006, 12);
+    expect(spotShadowBias({}, 2)).toBeCloseTo(0.0006, 12);
   });
 
-  it('carries shadow_blur, which Godot folds into the spot bias alone', () => {
-    // 0.03 / 100 * (0.5 * 2).
-    expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0.5 })).toBeCloseTo(0.0003, 12);
-  });
+  it.each([
+    [1, 0.00015],
+    [4, 0.0006],
+  ])(
+    'carries shadow_blur times the quality radius %s, which Godot folds into the spot bias alone',
+    (radius, bias) => {
+      expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0.5 }, radius)).toBeCloseTo(bias, 12);
+    }
+  );
 
   it('scales a light with a size by the blur alone, as its scale skips the quality radius', () => {
     // 0.03 / 100 * 0.5 (`light_storage.cpp:1015-1024`).
-    expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0.5, light_size: 0.2 })).toBeCloseTo(0.00015, 12);
+    expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0.5, light_size: 0.2 }, 4)).toBeCloseTo(
+      0.00015,
+      12
+    );
   });
 
   it('is zero for a light with no blur (edge case)', () => {
-    expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0 })).toBe(0);
+    expect(spotShadowBias({ shadow_bias: 0.03, shadow_blur: 0 }, 2)).toBe(0);
   });
 
   it('passes a non-finite bias through (error case)', () => {
-    expect(spotShadowBias({ shadow_bias: Number.NaN })).toBeNaN();
+    expect(spotShadowBias({ shadow_bias: Number.NaN }, 2)).toBeNaN();
   });
 });

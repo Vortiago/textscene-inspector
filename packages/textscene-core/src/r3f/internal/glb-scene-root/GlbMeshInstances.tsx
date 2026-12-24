@@ -169,6 +169,7 @@ function glbPlacement(object: THREE.Object3D, surfaces: readonly MeshSurface[]):
       return !box.isEmpty();
     },
     isVisibleInTree: () => visibleInTree(object),
+    drawnSurfaces: surfaces,
   };
 }
 

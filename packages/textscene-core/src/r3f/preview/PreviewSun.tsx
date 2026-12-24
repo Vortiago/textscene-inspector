@@ -34,7 +34,7 @@ const PREVIEW_SUN_DISTANCE = 30;
  * The preview sun's declaration: an authored DirectionalLight3D's, with the editor's max distance
  * (`node_3d_editor_plugin.cpp:9476`), its shadow on (`:10382`) and four splits (`:10383`).
  */
-function previewSunShadow(renderingMethod: RenderingMethod, shadows: boolean) {
+function previewSunShadow(renderingMethod: RenderingMethod, qualityRadius: number, shadows: boolean) {
   return directionalShadowUserData(
     directionalShadowDeclaration(
       {
@@ -42,7 +42,8 @@ function previewSunShadow(renderingMethod: RenderingMethod, shadows: boolean) {
         directional_shadow_mode: DirectionalShadowMode.PARALLEL_4_SPLITS,
         directional_shadow_max_distance: PREVIEW_SUN_SHADOW_MAX_DISTANCE,
       },
-      renderingMethod
+      renderingMethod,
+      qualityRadius
     )
   );
 }
@@ -53,7 +54,9 @@ function previewSunShadow(renderingMethod: RenderingMethod, shadows: boolean) {
  * So a scene does not visibly change character the moment it gains its own sun.
  */
 export function PreviewSun() {
-  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const { settings, shadows: shadowSettings } = useProjectSettings();
+  const renderingMethod = projectRenderingMethod(settings);
+  const qualityRadius = shadowSettings.directionalQuality.radius;
   const { shadows } = useViewQuality();
   const physical = usePhysicalLightUnits();
   const intensity = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY }, 'DirectionalLight3D', physical);
@@ -64,10 +67,10 @@ export function PreviewSun() {
   const skyEnergy = physical ? intensity : PREVIEW_SUN_ENERGY;
   const userData = useMemo(
     () => ({
-      ...previewSunShadow(renderingMethod, shadows),
+      ...previewSunShadow(renderingMethod, qualityRadius, shadows),
       ...skyLightUserData({ drawsInSky: true, energy: skyEnergy, size: 0 }),
     }),
-    [renderingMethod, skyEnergy, shadows]
+    [renderingMethod, qualityRadius, skyEnergy, shadows]
   );
   const target = useMemo(() => new THREE.Object3D(), []);
   // A tuple, not a Vector3: R3F assigns an object-valued `position` straight

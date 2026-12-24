@@ -22,6 +22,11 @@ export { DEFAULT_TIME_ROLLOVER_SECONDS, SHADOW_CASTING_SETTING_NAMES } from './r
 export { ToneMapper } from './rendering/environment/toneMapping.js';
 export { GlowBlendMode } from './rendering/environment/glow.js';
 export {
+  SHADOW_QUALITIES,
+  ShadowQualityLevel,
+  type ShadowQuality,
+} from './rendering/lights/softShadowKernel.js';
+export {
   ANIMATION_CALLBACK_MODE_DISCRETE_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_METHOD_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_HINT_NAMES,

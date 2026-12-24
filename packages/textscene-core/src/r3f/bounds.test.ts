@@ -15,6 +15,7 @@ import {
 } from './bounds.js';
 import { editorHelperUserData, nodeIconUserData } from './editorHelpers.js';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw.js';
+import { setDrawPlace } from '../shaders/pipeline/drawPlace.js';
 import { placeSkinnedMeshInSkeletonSpace } from '../resources/formats/glb/skinnedMeshSpace.js';
 
 function unitBoxGeometry(): THREE.BufferGeometry {
@@ -137,6 +138,21 @@ describe('computeWorldBoundingBox', () => {
 
     // The frame at (10, 0, 0) scaled by 2, times the mesh at (0, 4, 0): (10, 8, 0).
     expect(center.toArray()).toEqual([10, 8, 0]);
+  });
+
+  it('bounds a skinned mesh below a Skeleton3D the same with a pass that draws it again', () => {
+    const frame = new THREE.Group();
+    frame.position.set(10, 0, 0);
+    const hip = new THREE.Bone();
+    const skinned = new THREE.SkinnedMesh(unitBoxGeometry(), new THREE.MeshBasicMaterial());
+    frame.add(hip, skinned);
+    skinned.bind(new THREE.Skeleton([hip]), new THREE.Matrix4());
+    placeSkinnedMeshInSkeletonSpace(skinned);
+    const pass = new THREE.SkinnedMesh(skinned.geometry, new THREE.MeshBasicMaterial());
+    setDrawPlace(pass, { pass: 1 });
+    skinned.add(pass);
+
+    expect(computeWorldBoundingBox(frame).min.x).toBe(9);
   });
 });
 
