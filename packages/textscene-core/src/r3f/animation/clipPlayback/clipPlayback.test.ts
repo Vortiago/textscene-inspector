@@ -1,0 +1,279 @@
+import { describe, expect, it, vi } from 'vitest';
+import { AnimationClip, Object3D } from 'three';
+import { AnimationLoopMode } from '../../../godot/scene/animation';
+import { declaredTracks } from '../declaredPose';
+import { ClipPlayback } from './clipPlayback';
+import { alone, blend, stage } from './clipPlayback.testkit';
+
+const { LINEAR, PINGPONG } = AnimationLoopMode;
+const PLAYER = 'AnimationPlayer';
+const TREE = 'AnimationTree';
+
+describe('the times that a playback reports', () => {
+  it('reports each frame that plays, with the pass it runs', () => {
+    const at = stage(PLAYER, PINGPONG);
+    at.play();
+    at.frames(3, 0.4);
+    expect(at.reports).toEqual([
+      { time: expect.closeTo(0.4), options: { isTurned: false } },
+      { time: expect.closeTo(0.8), options: { isTurned: false } },
+      { time: expect.closeTo(0.8), options: { isTurned: true } },
+    ]);
+  });
+
+  it('reports a pause once, and at once', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.reports.length = 0;
+    at.pause();
+    at.frames(3);
+    expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true } }]);
+  });
+
+  it('leaves a pause with a seek to the time that the seek set', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.reports.length = 0;
+    at.pause();
+    at.seek(0.7);
+    at.frames();
+    expect(at.reports).toEqual([]);
+  });
+
+  it('reports the heaviest clip of a blend', () => {
+    const at = stage(TREE, LINEAR, { lengths: { back: 0.6 }, program: blend(0.75) });
+    at.play();
+    at.frames(1, 0.7);
+    expect(at.reports.map(({ time }) => time)).toEqual([expect.closeTo(0.1)]);
+  });
+
+  it('reports nothing while the binding lacks the heaviest clip', () => {
+    const at = stage(TREE, LINEAR, { program: blend(0.75) });
+    at.rebind('slide');
+    at.play();
+    at.frames();
+    expect(at.reports).toEqual([]);
+  });
+
+  it('reports nothing for an empty program', () => {
+    const at = stage(TREE, LINEAR, { program: [] });
+    at.play();
+    at.frames();
+    expect(at.reports).toEqual([]);
+  });
+});
+
+describe('the poses that a playback draws', () => {
+  it('announces the objects that its clips move, and nothing while it holds a pose', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    expect(at.announced).toEqual([new Set([at.body.uuid])]);
+    at.pause();
+    at.frames(3);
+    expect(at.announced).toHaveLength(1);
+  });
+
+  it.each([
+    ['a seek', (at: ReturnType<typeof stage>) => at.seek(0.5)],
+    ['a new program', (at: ReturnType<typeof stage>) => at.setProgram(alone('slide'))],
+  ])('draws a held pose again for %s', (_what, change) => {
+    const at = stage(TREE, LINEAR);
+    at.play();
+    at.frames();
+    at.pause();
+    at.frames();
+    at.announced.length = 0;
+    change(at);
+    at.frames(2);
+    expect(at.announced).toHaveLength(1);
+  });
+
+  it('runs the move inside a new `around`, on a held pose too', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.pause();
+    at.frames();
+    const around = vi.fn((_clip: AnimationClip, move: () => void) => {
+      at.body.position.x = 99;
+      move();
+    });
+    at.frames(2, 0.1, around);
+    expect(around).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name: 'slide' }),
+      expect.any(Function)
+    );
+  });
+
+  it('draws the weights of a program that changes while it plays', () => {
+    const at = stage(TREE, LINEAR, { program: blend(0.5) });
+    at.play();
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(0);
+    at.setProgram(blend(0.25));
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(0.75 * 2 - 0.25 * 2);
+  });
+});
+
+describe('the seconds that a skeleton modifier sees', () => {
+  function stageWithModifier() {
+    const at = stage(PLAYER, LINEAR);
+    const seconds: (number | undefined)[] = [];
+    const clip = new AnimationClip('slide', 1, []);
+    declaredTracks.set(clip, {
+      tracks: new Map([[at.body, new Set(['position'])]]),
+      afterMix: (_channels, delta) => void seconds.push(delta),
+    });
+    at.unbind();
+    at.playback.bind({
+      object: at.body,
+      bind: () => ({ clips: [clip], targets: [at.body], isStale: () => false }),
+    });
+    return { ...at, seconds };
+  }
+
+  it('restarts the history at the start of a clip and on a seek', () => {
+    const at = stageWithModifier();
+    at.play();
+    at.frames();
+    at.seek(0.5);
+    at.frames();
+    expect(at.seconds).toEqual([undefined, undefined]);
+  });
+
+  it.each([
+    ['forwards', 2],
+    ['backwards', -2],
+  ])('scales the seconds by the playback speed: %s', (_way, playbackSpeed) => {
+    const at = stageWithModifier();
+    at.transport.playbackSpeed = playbackSpeed;
+    at.play();
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.2]);
+  });
+
+  it('gives no seconds to a held pose that is drawn again', () => {
+    const at = stageWithModifier();
+    at.play();
+    at.frames();
+    at.pause();
+    at.setProgram(alone('slide'));
+    at.frames();
+    expect(at.seconds).toEqual([undefined, 0]);
+  });
+
+  it('gives the seconds of the frame in a running game, on a seek too', () => {
+    const at = stageWithModifier();
+    at.transport.isRuntime = true;
+    at.transport.playbackSpeed = 3;
+    at.play();
+    at.frames();
+    at.seek(0.5);
+    at.frames();
+    expect(at.seconds).toEqual([undefined, 0.1]);
+  });
+});
+
+describe('playheadOf', () => {
+  it('is null while stopped, for a clip outside the program, and for one outside the binding', () => {
+    const at = stage(TREE, LINEAR);
+    expect(at.playback.playheadOf('slide')).toBeNull();
+    at.play();
+    at.frames();
+    expect(at.playback.playheadOf('back')).toBeNull();
+    at.rebind('back');
+    expect(at.playback.playheadOf('slide')).toBeNull();
+  });
+
+  it('is the live record of a clip that plays', () => {
+    const at = stage(TREE, LINEAR);
+    at.play();
+    at.frames();
+    const playhead = at.playback.playheadOf('slide');
+    at.frames();
+    expect(at.playback.playheadOf('slide')).toBe(playhead);
+    expect(playhead).toMatchObject({ time: 0.2, loopMode: LINEAR, isMovingBack: false });
+  });
+
+  it('carries the loop mode of the override', () => {
+    const at = stage(TREE, PINGPONG);
+    at.override('once');
+    at.play();
+    at.frames();
+    expect(at.playback.playheadOf('slide')?.loopMode).toBe(AnimationLoopMode.NONE);
+  });
+});
+
+describe('stop', () => {
+  it('restores the pose and announces it once', () => {
+    const at = stage(PLAYER, LINEAR);
+    const authoredX = at.body.position.x;
+    at.play();
+    at.frames();
+    at.announced.length = 0;
+    at.playback.stop();
+    at.playback.stop();
+    expect(at.body.position.x).toBe(authoredX);
+    expect(at.announced).toEqual([new Set([at.body.uuid])]);
+  });
+
+  it('starts the clip again on the next frame that plays', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames(3);
+    at.playback.stop();
+    at.frames();
+    expect(at.playback.playheadOf('slide')?.time).toBe(0.1);
+  });
+});
+
+describe('bind', () => {
+  it('starts a play and a seek that waited for the clips', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.unbind();
+    at.seek(0.5);
+    at.play();
+    at.frames(3);
+    at.rebind();
+    at.frames();
+    expect(at.playback.playheadOf('slide')?.time).toBeCloseTo(0.6);
+  });
+
+  it('restores the authored pose on a release, and announces it', () => {
+    const at = stage(PLAYER, LINEAR);
+    const authoredX = at.body.position.x;
+    at.play();
+    at.frames();
+    at.announced.length = 0;
+    at.unbind();
+    expect(at.body.position.x).toBe(authoredX);
+    expect(at.announced).toEqual([new Set([at.body.uuid])]);
+  });
+});
+
+describe('isStale', () => {
+  const rigThat = (isStale: boolean) => ({
+    object: new Object3D(),
+    bind: () => ({ clips: [], targets: [], isStale: () => isStale }),
+  });
+
+  it.each([true, false])('is what its rig says: %s', (isStale) => {
+    const playback = new ClipPlayback(PLAYER, () => {});
+    playback.bind(rigThat(isStale));
+    expect(playback.isStale()).toBe(isStale);
+  });
+
+  it('is false before a bind', () => {
+    expect(new ClipPlayback(PLAYER, () => {}).isStale()).toBe(false);
+  });
+
+  it('is false after the release of a stale rig', () => {
+    const playback = new ClipPlayback(PLAYER, () => {});
+    playback.bind(rigThat(true))();
+    expect(playback.isStale()).toBe(false);
+  });
+});

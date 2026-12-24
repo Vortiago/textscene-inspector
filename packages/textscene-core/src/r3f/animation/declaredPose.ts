@@ -1,7 +1,7 @@
 import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transformChannels } from './transformChannels';
-import { contributesToPose } from './actionHelpers';
+import { contributesToPose } from './contributesToPose';
 
 export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: boolean) => void;
 

@@ -1,0 +1,243 @@
+import type { AnimationClip } from 'three';
+import type { AnimationTransport, ReportOptions } from '../../contexts/AnimationTransportContext.js';
+import { seekPlayhead, type ClipTiming } from '../../../scene/playback/playhead.js';
+import { clipIn, leadClip, type ProgramClip } from './blendProgram.js';
+import { ClipBinding, standOn, type ClipRig } from './clipBinding.js';
+import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } from './clipPlayhead.js';
+
+export type PlaybackTransport = Pick<
+  AnimationTransport,
+  'playState' | 'time' | 'seeks' | 'isTurned' | 'playbackSpeed' | 'loopOverride' | 'isRuntime' | 'reportTime'
+>;
+
+export interface PlaybackFrame {
+  /** Null while no transport drives the clips, which reads as stopped. */
+  readonly transport: PlaybackTransport | null;
+  /** Each clip once. A new array is a new blend, in which a clip of the last one keeps its playhead. */
+  readonly program: readonly ProgramClip[];
+  /** Runs `move` between its own work. A new function draws a held pose again. */
+  readonly around?: (clip: AnimationClip, move: () => void) => void;
+}
+
+const FORWARD: ReportOptions = Object.freeze({ isTurned: false });
+const TURNED: ReportOptions = Object.freeze({ isTurned: true });
+const AT_PAUSE: ReportOptions = Object.freeze({ immediate: true });
+
+/** @canonical Play the clips of one driver on its transport, by the rules of the Godot class it plays as */
+export class ClipPlayback {
+  /** Written only by `bind` and its release. */
+  private binding: ClipBinding | null = null;
+  private readonly playheads = new Map<string, ClipPlayhead>();
+  /** Written only by `takeFrame` and `stop`: what the last pose was drawn from. */
+  private readonly drawn: {
+    binding: ClipBinding | null;
+    program: PlaybackFrame['program'] | null;
+    around: PlaybackFrame['around'];
+  } = { binding: null, program: null, around: undefined };
+  /** Written only by `enter`. */
+  private lead: ProgramClip | null = null;
+  /** Written only by `readEdges`, `stop` and `spendSeekOfStop`. A seek before the mount counts, from 0. */
+  private readonly edges = { isPlaying: false, isPlay: false, isPause: false, isSeek: false, seeks: 0 };
+
+  constructor(
+    private readonly playsAs: PlaybackClass,
+    private readonly announce: (posed: ReadonlySet<string>) => void
+  ) {}
+
+  /** The release restores the authored pose and keeps the playheads. */
+  bind(rig: ClipRig): () => void {
+    const binding = new ClipBinding(rig, this.announce);
+    this.binding = binding;
+    return () => {
+      binding.release();
+      if (this.binding === binding) this.binding = null;
+    };
+  }
+
+  isStale(): boolean {
+    return this.binding?.isStale() ?? false;
+  }
+
+  /**
+   * The live record. Null while stopped, and for a clip outside the program or the binding.
+   * @perFrame
+   */
+  playheadOf(clip: string): Readonly<ClipPlayhead> | null {
+    if (!this.binding?.get(clip) || !this.isInProgram(clip)) return null;
+    return this.playheads.get(clip) ?? null;
+  }
+
+  /**
+   * Forgets each playhead and restores the authored pose.
+   * @perFrame
+   */
+  stop(): void {
+    this.edges.isPlaying = false;
+    if (this.playheads.size === 0) return;
+    this.playheads.clear();
+    this.drawn.program = null;
+    this.binding?.restore();
+  }
+
+  /** @perFrame */
+  step(frame: PlaybackFrame, delta: number): void {
+    const { transport } = frame;
+    if (transport === null || transport.playState === 'stopped') {
+      this.spendSeekOfStop(transport);
+      this.stop();
+      return;
+    }
+    const { binding, edges } = this;
+    // No edge is read here, so a play and a seek wait for the clips.
+    if (binding === null) return;
+    this.readEdges(transport);
+    const isHeld = !edges.isPlaying && !edges.isSeek;
+    if (isHeld && this.playheads.size === 0) return;
+
+    const isChanged = this.takeFrame(frame, binding);
+    const hasStarted = this.moveClips(binding, frame.program, transport, delta);
+    if (!isHeld || isChanged || hasStarted) {
+      const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
+      binding.write(this.poseClips, restartsHistory ? undefined : delta * historyRate(transport));
+    }
+    this.report(transport);
+  }
+
+  /**
+   * Without this, a later pause reads the seek of the stop and draws time 0 over the authored pose.
+   * @perFrame
+   */
+  private spendSeekOfStop(transport: PlaybackTransport | null): void {
+    if (transport?.time === 0 && this.playheads.size > 0) this.edges.seeks = transport.seeks;
+  }
+
+  /** @perFrame */
+  private readEdges({ playState, seeks }: PlaybackTransport): void {
+    const { edges } = this;
+    const isPlaying = playState === 'playing';
+    edges.isPlay = isPlaying && !edges.isPlaying;
+    edges.isPause = !isPlaying && edges.isPlaying;
+    edges.isSeek = seeks !== edges.seeks;
+    edges.isPlaying = isPlaying;
+    edges.seeks = seeks;
+  }
+
+  /**
+   * True when a held pose must be drawn again.
+   * @perFrame
+   */
+  private takeFrame({ program, around }: PlaybackFrame, binding: ClipBinding): boolean {
+    const { drawn } = this;
+    const isNewBlend = drawn.binding !== binding || drawn.program !== program;
+    const isChanged = isNewBlend || drawn.around !== around;
+    drawn.binding = binding;
+    drawn.program = program;
+    drawn.around = around;
+    if (isNewBlend) this.enter(program, binding);
+    return isChanged;
+  }
+
+  /** @perFrame */
+  private enter(program: PlaybackFrame['program'], binding: ClipBinding): void {
+    this.lead = leadClip(program);
+    this.playheads.forEach(this.leaveClip);
+    for (let i = 0; i < program.length; i++)
+      binding.get(program[i]!.clip)?.action.setEffectiveWeight(program[i]!.weight);
+  }
+
+  /** @perFrame */
+  private readonly leaveClip = (_playhead: ClipPlayhead, clip: string): void => {
+    if (this.isInProgram(clip)) return;
+    // animation_tree.cpp:315
+    if (this.playsAs === 'AnimationPlayer') this.playheads.delete(clip);
+    this.binding!.stopClip(clip);
+  };
+
+  /** @perFrame */
+  private isInProgram(clip: string): boolean {
+    const { program } = this.drawn;
+    return program !== null && clipIn(program, clip) !== null;
+  }
+
+  /**
+   * True when a clip came in at its start.
+   * @perFrame
+   */
+  private moveClips(
+    binding: ClipBinding,
+    program: PlaybackFrame['program'],
+    transport: PlaybackTransport,
+    delta: number
+  ): boolean {
+    let hasStarted = false;
+    for (let i = 0; i < program.length; i++) {
+      const { clip, timeScale } = program[i]!;
+      const timing = binding.get(clip)?.timings[transport.loopOverride];
+      if (!timing) continue;
+      let playhead = this.playheads.get(clip);
+      if (!playhead) {
+        playhead = playheadAtStart(timing);
+        this.playheads.set(clip, playhead);
+        hasStarted = true;
+      }
+      playhead.speed = timeScale * transport.playbackSpeed;
+      this.moveClip(playhead, timing, transport, delta);
+    }
+    return hasStarted;
+  }
+
+  /** @perFrame */
+  private moveClip(
+    playhead: ClipPlayhead,
+    timing: ClipTiming,
+    transport: PlaybackTransport,
+    delta: number
+  ): void {
+    const { isPlaying, isPlay, isSeek } = this.edges;
+    if (playhead.loopMode !== timing.loopMode) playhead.isTurned = false;
+    playhead.loopMode = timing.loopMode;
+    if (isPlay) playClip(playhead, timing, this.playsAs);
+    if (isSeek) seekClip(playhead, timing, transport, this.playsAs);
+    // animation_blend_tree.cpp:107-113
+    const landsOnSeek = isSeek && !isPlay && this.playsAs === 'AnimationTree';
+    if (isPlaying && !landsOnSeek) stepClip(playhead, timing, delta);
+    else if (isSeek) seekPlayhead(playhead, timing, playhead.time);
+  }
+
+  /** @perFrame */
+  private readonly poseClips = (): void => {
+    const binding = this.binding!;
+    const { program, around } = this.drawn;
+    for (let i = 0; i < program!.length; i++) {
+      const bound = binding.get(program![i]!.clip);
+      const playhead = this.playheads.get(program![i]!.clip);
+      if (bound && playhead) standOn(bound, playhead);
+    }
+    const lead = this.lead && binding.get(this.lead.clip);
+    if (around && lead) around(lead.clip, binding.sample);
+    else binding.sample();
+  };
+
+  /** @perFrame */
+  private report(transport: PlaybackTransport): void {
+    const { isPlaying, isPause, isSeek } = this.edges;
+    if (!isPlaying && (!isPause || isSeek)) return;
+    const playhead = this.lead && this.playheadOf(this.lead.clip);
+    if (!playhead) return;
+    const whilePlaying = playhead.isTurned ? TURNED : FORWARD;
+    transport.reportTime(playhead.time, isPlaying ? whilePlaying : AT_PAUSE);
+  }
+}
+
+function playheadAtStart({ loopMode }: ClipTiming): ClipPlayhead {
+  return { time: 0, speed: 1, isTurned: false, isMovingBack: false, loopMode };
+}
+
+/**
+ * The seconds that a skeleton modifier sees for each second of the frame.
+ * @perFrame
+ */
+function historyRate({ isRuntime, playState, playbackSpeed }: PlaybackTransport): number {
+  if (isRuntime) return 1;
+  return playState === 'playing' ? Math.abs(playbackSpeed) : 0;
+}

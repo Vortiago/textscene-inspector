@@ -188,7 +188,9 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   const snapshotRef = useRef<ReturnType<typeof snapshotPose>>([]);
   /** Written only by the mixer build below: the binding it plays, until teardown. */
   const boundRef = useRef<BoundClips | null>(null);
-  const rebindKey = useRebindKey(boundRef);
+  const rebindKey = useRebindKey(
+    useMemo(() => ({ isStale: () => boundRef.current?.isStale() ?? false }), [])
+  );
   useEffect(() => {
     if (!isActive || !driver || program.length === 0) return;
     const bound = driver.bind();

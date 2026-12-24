@@ -4,7 +4,7 @@
  * `usePlaybackLoop` call. AnimationTree owns no clips, so it does not use this.
  */
 
-import { useEffect, useRef, type MutableRefObject } from 'react';
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { releaseStoppedMixerOutputs } from './mixerOutputs';
 import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import { usePlayerTransport } from '../contexts/AnimationTransportContext';
@@ -89,7 +89,9 @@ export function useAnimationDriverMount(
   const actionsRef = useRef<Map<string, AnimationAction>>(new Map());
   /** Written only by the mixer build below: the binding it plays, until teardown. */
   const boundRef = useRef<BoundClips | null>(null);
-  const rebindKey = useRebindKey(boundRef);
+  const rebindKey = useRebindKey(
+    useMemo(() => ({ isStale: () => boundRef.current?.isStale() ?? false }), [])
+  );
 
   // Registered while selected, even with zero clips, so the Animation tab shows
   // "no animations" for an instanced driver outside the parse-time flattenedNodes.
