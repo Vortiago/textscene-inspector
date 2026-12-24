@@ -112,10 +112,11 @@ export class ClipPlayback {
     const { binding, edges } = this;
     // No play and no seek is read here, so each waits for the clips.
     if (binding === null) return;
+    const seconds = delta * historyRate(transport);
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.enterHold(transport);
-      this.hold(binding, frame.around, delta * historyRate(transport));
+      this.hold(binding, frame.around, seconds);
       return;
     }
     this.isOnHold = false;
@@ -128,8 +129,8 @@ export class ClipPlayback {
     const hasStarted = this.moveClips(binding, frame.program, transport, delta);
     if (!isHeld || isChanged || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
-      binding.write(this.poseClips, restartsHistory ? undefined : delta * historyRate(transport));
-    }
+      binding.write(this.poseClips, restartsHistory ? undefined : seconds);
+    } else binding.advanceHeld(this.poseClips, seconds);
     this.report(transport);
   }
 
@@ -157,16 +158,14 @@ export class ClipPlayback {
   }
 
   /**
-   * Draws the held pose where a new binding or a new `around` lost it, and lets a skeleton modifier go on.
+   * Draws the held pose again where a new binding or a new `around` lost it.
    * @perFrame
    */
   private hold(binding: ClipBinding, around: PlaybackFrame['around'], seconds: number): void {
     const { program } = this.drawn;
     if (!program) return;
-    const isLost = this.takeFrame(binding, program, around);
-    // skeleton_3d.cpp:427-433
-    const movesModifier = seconds > 0 && binding.needsFrame;
-    if (isLost || movesModifier) binding.write(this.poseClips, seconds);
+    if (this.takeFrame(binding, program, around)) binding.write(this.poseClips, seconds);
+    else binding.advanceHeld(this.poseClips, seconds);
   }
 
   /**

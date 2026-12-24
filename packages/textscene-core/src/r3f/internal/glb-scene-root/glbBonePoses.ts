@@ -316,6 +316,14 @@ function mixedPose(
   const out = new Map<string, BoneTransport>();
   /** Written only by `write`. A modifier that reads the step sets its `needsFrame`. */
   let step: PlaybackStep | undefined;
+  const publish = (path: string, pose: BoneTransport) => {
+    registry.set(path, pose);
+    written.add(path);
+  };
+  const release = (path: string) => {
+    registry.set(path, null);
+    written.delete(path);
+  };
   const write: AfterMix['write'] = (channels, elapsed) => {
     active = channels;
     keyed.clear();
@@ -337,14 +345,14 @@ function mixedPose(
     step = { restarts, delta: restarts ? 0 : elapsed };
     out.clear();
     clip.sample(0, out, false, step);
-    for (const path of written) if (!out.has(path)) registry.set(path, null);
-    written.clear();
-    for (const [path, pose] of out) {
-      registry.set(path, pose);
-      written.add(path);
-    }
+    for (const path of written) if (!out.has(path)) release(path);
+    for (const [path, pose] of out) publish(path, pose);
   };
-  return { write, needsFrame: () => !!step?.needsFrame && registry.holds(out) };
+  return {
+    write,
+    needsFrame: () => !!step?.needsFrame,
+    advanceHeld: () => clip.advanceHeld?.(publish, release),
+  };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {

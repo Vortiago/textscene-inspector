@@ -58,14 +58,6 @@ export class ClipBinding {
     this.authored = snapshotPose(targets);
   }
 
-  /**
-   * Whether a skeleton modifier still turns the pose of the last write.
-   * @perFrame
-   */
-  get needsFrame(): boolean {
-    return mixerOutputs(this.actions).afterMix?.needsFrame() ?? false;
-  }
-
   /** @perFrame */
   get(clip: string): BoundClip | undefined {
     return this.clips.get(clip);
@@ -96,6 +88,17 @@ export class ClipBinding {
     else move();
     outputs.blendShapes?.();
     this.announce(outputs.uuids);
+  }
+
+  /**
+   * Lets the skeletons that read a held pose go on, and writes the pose again only for a modifier that turns.
+   * @perFrame
+   */
+  advanceHeld(move: () => void, seconds: number): void {
+    const { afterMix } = mixerOutputs(this.actions);
+    // skeleton_3d.cpp:427-433
+    if (seconds > 0 && afterMix?.needsFrame()) this.write(move, seconds);
+    else afterMix?.advanceHeld();
   }
 
   /** @perFrame */

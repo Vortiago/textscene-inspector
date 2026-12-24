@@ -30,9 +30,15 @@ import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
-import { mountWithPlayer, play, pauseAt, stop, sceneRoot } from '../../testing/animationPlayback';
-
-import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import {
+  mountWithPlayer,
+  objectAt,
+  pause,
+  pauseAt,
+  play,
+  sceneRoot,
+  stop,
+} from '../../testing/animationPlayback';
 
 import '../../nodes/index';
 import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
@@ -882,19 +888,56 @@ active = ${isActive}`;
     await frames(3);
     expect(writes).not.toHaveBeenCalled();
   });
+});
 
-  it('leaves the skeleton to another player that writes it during the turn', async () => {
-    const { frames, setInactive, bonePoses, writes } = await mountTurning();
-    await setInactive();
-    await frames(1);
-    bonePoses.set(SKELETON, {
-      bones: new Map([['Hip', { rotation: [new THREE.Quaternion()] }]]),
-      playback: new ModifierPlayback(),
-      step: { delta: 0, restarts: true },
+describe('a skeleton that follows the held pose of a GLB player through an attachment', () => {
+  const scene = (isActive: boolean) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Follower" type="Skeleton3D" parent="."]
+bones/0/name = "Bone"
+[node name="Drawn" type="BoneAttachment3D" parent="Follower"]
+bone_idx = 0
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Copy" type="CopyTransformModifier3D" parent="Model/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Hip"
+settings/0/reference_bone_name = "Hip"
+settings/0/copy = 2
+settings/0/relative = false
+[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Driver" type="BoneAttachment3D" parent="Model/Skeleton3D/Seat"]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../../../../Follower")
+override_pose = true
+[node name="AnimationPlayer" parent="Model"]
+active = ${isActive}`;
+
+  it.each([
+    ['is paused', async () => pause()],
+    ['is inactive', async (update: (source: string) => Promise<void>) => update(scene(false))],
+  ])('reaches the pose while the player %s', async (_state, hold) => {
+    const glb = await skeletonGlb();
+    glb.animations = [
+      new THREE.AnimationClip('slide', 1, [
+        new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      ]),
+    ];
+    const { renderer, update } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
+      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
     });
-    writes.mockClear();
+    await settleLoads();
+    const frames = (count: number) =>
+      ReactThreeTestRenderer.act(async () => renderer.advanceFrames(count, 0.1));
+    const x = (name: string) => objectAt(sceneRoot(renderer), name).position.x;
+    await play();
     await frames(3);
-    expect(writes).not.toHaveBeenCalled();
+    await hold(update);
+    await frames(3);
+    expect(x('Seat')).toBeCloseTo(3);
+    expect(x('Drawn')).toBeCloseTo(3);
   });
 });
 

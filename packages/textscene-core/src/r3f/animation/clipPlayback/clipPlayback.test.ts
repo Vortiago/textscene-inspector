@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnimationClip, Object3D } from 'three';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { declaredTracks } from '../declaredPose';
@@ -235,12 +235,14 @@ describe('the seconds that a skeleton modifier sees', () => {
     const at = stage(PLAYER, LINEAR);
     const seconds: (number | undefined)[] = [];
     const modifier = { isTurning: true };
+    const advanceHeld = vi.fn();
     const clip = new AnimationClip('slide', 1, []);
     declaredTracks.set(clip, {
       tracks: new Map([[at.body, new Set(['position'])]]),
       afterMix: {
         write: (_channels, delta) => void seconds.push(delta),
         needsFrame: () => modifier.isTurning,
+        advanceHeld,
       },
     });
     at.unbind();
@@ -249,7 +251,7 @@ describe('the seconds that a skeleton modifier sees', () => {
       bind: () => ({ clips: [clip], targets: [at.body], isStale: () => false }),
     };
     at.playback.bind(rig, () => {});
-    return { ...at, seconds, modifier };
+    return { ...at, seconds, modifier, advanceHeld };
   }
 
   it('restarts the history at the start of a clip and on a seek', () => {
@@ -302,6 +304,33 @@ describe('the seconds that a skeleton modifier sees', () => {
     at.modifier.isTurning = false;
     at.frames(2);
     expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
+  it('gives the seconds of each frame to a modifier that still turns in a paused game', () => {
+    const at = stageWithModifier();
+    at.transport.isRuntime = true;
+    at.play();
+    at.frames();
+    at.pause();
+    at.frames(2);
+    at.modifier.isTurning = false;
+    at.frames(2);
+    expect(at.seconds).toEqual([undefined, 0.1, 0.1]);
+  });
+
+  it.each([
+    ['paused', (at: ReturnType<typeof stageWithModifier>) => at.pause()],
+    ['inactive', (at: ReturnType<typeof stageWithModifier>) => at.setActive(false)],
+  ])('lets the readers of a held pose go on while the player is %s', (_state, hold) => {
+    const at = stageWithModifier();
+    at.modifier.isTurning = false;
+    at.play();
+    at.frames();
+    expect(at.advanceHeld).not.toHaveBeenCalled();
+    hold(at);
+    at.frames(2);
+    expect(at.advanceHeld).toHaveBeenCalledTimes(2);
+    expect(at.seconds).toEqual([undefined]);
   });
 
   it('gives the seconds of the frame in a running game, on a seek too', () => {

@@ -42,10 +42,15 @@ export interface AfterMix {
   /** @perFrame */
   write(channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number): void;
   /**
-   * Whether the pose that `write` gave last still changes with time.
+   * Whether a skeleton modifier still turns the pose that `write` gave last.
    * @perFrame
    */
   needsFrame(): boolean;
+  /**
+   * Draws the updates that the last write left for the next frame, over the same pose.
+   * @perFrame
+   */
+  advanceHeld(): void;
 }
 
 interface MountedPose {

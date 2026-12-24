@@ -81,7 +81,7 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   Animation tab wait until then, and a stop applies at once. Godot refuses the seek
 >   (`animation_player.cpp:664`), but the pose would then not reach the time that the tab shows.
 > - A skeleton modifier goes on over the pose of an inactive player while the tab plays
->   (`skeleton_3d.cpp:427-433`), until its turn ends or another player writes the skeleton.
+>   (`skeleton_3d.cpp:427-433`). The player writes its pose on each frame until the modifier ends its turn.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with
