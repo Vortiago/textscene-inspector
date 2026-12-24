@@ -124,7 +124,7 @@ for (const [name, value] of Object.entries({ ...parameters, ...textures }))
   `installGodotShading(renderer, { renderingMethod: 'mobile' })`. The default is `forward_plus`.
 - **Output:** a material tone maps and encodes its colour with the renderer's settings. If your app
   does that itself, give `output: 'linear'`.
-- **Draw order:** `installGodotShading` replaces the renderer's opaque sort with Godot's.
+- **Draw order:** `installGodotShading` replaces the renderer's opaque and transparent sorts with Godot's.
 
 ## Limits
 

@@ -37,6 +37,7 @@ export function ParticleDraws({ properties, live, emissionTransform, bindPoses, 
       {drawPasses.map((mesh, pass) => (
         <ParticleMesh
           key={pass}
+          pass={pass}
           mesh={mesh}
           buffer={pose.rows}
           sections={bindPoses?.length}

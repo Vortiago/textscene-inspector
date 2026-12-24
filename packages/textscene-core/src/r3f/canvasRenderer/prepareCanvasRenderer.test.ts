@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import * as textureCopies from '../../shaders/uniforms/textureCopies';
 import { heldLiveTargetCopy } from '../liveTargets';
 import { installGodotOpaqueOrder } from '../../shaders/pipeline/opaqueOrder';
+import { installGodotTransparentOrder } from '../../shaders/pipeline/transparentOrder';
 import { restoreDrawnRange, skipDraw } from '../../shaders/pipeline/drawnRange';
 import { timeSceneDraws } from '../frameProfile/sceneDrawStep';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead';
@@ -18,12 +19,20 @@ vi.mock('../directionalShadow/storedDepthRead', () => ({
 const renderer = () =>
   ({
     setOpaqueSort: vi.fn(),
+    setTransparentSort: vi.fn(),
     render: vi.fn(),
     renderBufferDirect: vi.fn(),
     getContext: vi.fn(),
     renderLists: { get: vi.fn() },
     state: { setMaterial: vi.fn() },
   }) as unknown as THREE.WebGLRenderer;
+
+/** The transparent sort `installGodotTransparentOrder` sets. */
+function godotTransparentSort(): unknown {
+  const setTransparentSort = vi.fn();
+  installGodotTransparentOrder({ setTransparentSort } as unknown as THREE.WebGLRenderer);
+  return setTransparentSort.mock.calls[0]![0];
+}
 
 /** The opaque sort `installGodotOpaqueOrder` sets. */
 function godotOpaqueSort(): unknown {
@@ -51,6 +60,12 @@ describe('prepareCanvasRenderer', () => {
     const gl = renderer();
     prepareCanvasRenderer({ gl });
     expect(gl.setOpaqueSort).toHaveBeenCalledWith(godotOpaqueSort());
+  });
+
+  it('sorts the alpha draws in Godot’s order', () => {
+    const gl = renderer();
+    prepareCanvasRenderer({ gl });
+    expect(gl.setTransparentSort).toHaveBeenCalledWith(godotTransparentSort());
   });
 
   it('wraps the renderer’s draw for Godot’s polygon mode', () => {

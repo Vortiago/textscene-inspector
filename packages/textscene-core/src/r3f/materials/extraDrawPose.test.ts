@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { drawAtNodePose } from './extraDrawPose';
+import { UNRANGED_INSTANCE } from '../surfaceDrawHooks';
 
 /** A node at `nodeMatrix`, its posed object moved away from it, a surface below, and an extra draw on the surface. */
 function posedScene(nodeMatrix: THREE.Matrix4 | null) {
@@ -15,10 +16,7 @@ function posedScene(nodeMatrix: THREE.Matrix4 | null) {
   surface.add(extra);
   const release = drawAtNodePose(extra, {
     instance: {
-      isVisible: true,
-      isOccluded: false,
-      pickColourLod: () => null,
-      pickShadowLod: () => null,
+      ...UNRANGED_INSTANCE,
       worldBox: (box: THREE.Box3) => void box.makeEmpty(),
       nodeMatrixWorld: (target) => {
         if (nodeMatrix) target.copy(nodeMatrix);

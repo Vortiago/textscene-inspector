@@ -247,6 +247,12 @@ describe('godotSurfacePrimitives', () => {
   it('drops a later primitive with targets when the first has none (edge case)', () => {
     expect(godotSurfacePrimitives([{}, { targets: [target] }, {}])).toEqual([0, 2]);
   });
+
+  it('drops each surface past the 256 that Godot stores of a mesh', () => {
+    const primitives = Array.from({ length: 258 }, () => ({}));
+
+    expect(godotSurfacePrimitives(primitives).at(-1)).toBe(255);
+  });
 });
 
 describe('targetCount', () => {

@@ -14,6 +14,7 @@ import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../pars
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../../shaders/pipeline/repeats/repeatSources';
+import { measurePosedInstances } from '../../shaders/pipeline/drawDepth';
 import { drawPoints } from './pointSurface';
 import { setVisualLayers } from '../visualLayers';
 import { markTopDownUv } from '../../resources/meshes/topDownUv';
@@ -218,6 +219,19 @@ describe('surfaceAtlasInputs', () => {
     const box = surfaceAtlasInputs.bounds(posedMesh())!;
 
     expect([box.min.x, box.max.x]).toEqual([6.5, 7.5]);
+  });
+
+  it('bounds a skinned draw by the pose of every skinned surface of its instance', () => {
+    const drawnSurfaces: THREE.Object3D[] = [];
+    const [drawn, sibling] = [posedMesh({ drawnSurfaces: () => drawnSurfaces }), posedMesh()];
+    sibling.onBeforeRender = drawn.onBeforeRender;
+    sibling.skeleton.bones[0]!.matrixWorld.makeTranslation(-7, 0, 0);
+    sibling.skeleton.update();
+    drawnSurfaces.push(drawn, sibling);
+    measurePosedInstances({ opaque: [{ object: drawn }], transparent: [], transmissive: [] });
+    const box = surfaceAtlasInputs.bounds(drawn)!;
+
+    expect([box.min.x, box.max.x]).toEqual([-7.5, 7.5]);
   });
 
   it('lets the instance change the box of the pose, as custom_aabb does', () => {

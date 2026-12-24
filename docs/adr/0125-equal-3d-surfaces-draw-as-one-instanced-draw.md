@@ -29,4 +29,3 @@ Without repeats, the previewer draws once for each surface of each instance, and
 - Repeats change no pixel. The draw counts fall towards Godot's, and so does the CPU time of a frame with many equal surfaces.
 - Two departures change the draw count only. A run past 93 members draws again. Between equal keys the previewer orders by distance, where Godot's order is not fixed. So a mix of mirrored and unmirrored instances can draw a different number of times.
 - Shadow casters draw once each where Godot repeats them.
-- `sorting_offset` does not move a draw's depth layer, as the previewer reads it nowhere yet (#2634).

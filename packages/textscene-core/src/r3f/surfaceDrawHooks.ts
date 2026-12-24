@@ -16,6 +16,8 @@ import { drawnSurfaceLods } from './meshLod/lodDraw';
 import { noteLodSaving, noteSkippedDraw } from './frameProfile/uncountedDraws';
 import { repeatedDrawOf, type RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw';
 import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repeats/repeatSources';
+import { DEFAULT_SORTING } from '../godot/scene/geometryInstance';
+import type { InstanceSorting } from '../godot/rendering/sortDepth';
 
 /** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
@@ -49,6 +51,10 @@ export interface DrawnInstance extends CasterBounds {
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
   /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
   boundPose?(target: THREE.Box3): void;
+  /** The objects that each draw a surface of the instance. Left out where one object draws them all. */
+  readonly drawnSurfaces?: readonly THREE.Object3D[];
+  /** `sorting_offset` and `sorting_use_aabb_center`. */
+  readonly sorting: InstanceSorting;
   /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
   pickColourLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
   /** The LOD of `lods` this render's shadow passes draw, or null for the full surface. */
@@ -60,6 +66,7 @@ export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
   isOccluded: false,
   nodeMatrixWorld: () => false,
+  sorting: DEFAULT_SORTING,
   pickColourLod: () => null,
   pickShadowLod: () => null,
 });
@@ -149,6 +156,7 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   return {
     /** @perFrame */
     isDrawn: () => drawsColour(rule, instance),
+    isShared: instance === UNRANGED_INSTANCE,
     /** @perFrame */
     worldBox(target) {
       if (instance.worldBox) instance.worldBox(target);
@@ -156,6 +164,12 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
     },
     /** @perFrame */
     boundPose: (target) => instance.boundPose?.(target),
+    /** @perFrame */
+    drawnSurfaces: () => instance.drawnSurfaces,
+    /** @perFrame */
+    sorting: () => instance.sorting,
+    /** @perFrame */
+    nodeMatrixWorld: (target) => instance.nodeMatrixWorld(target),
     /** @perFrame */
     lodIndex(geometry, group, width) {
       const lods = drawnSurfaceLods(geometry, group);
