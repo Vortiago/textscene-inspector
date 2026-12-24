@@ -20,6 +20,9 @@ import {
   select,
   stop,
 } from '../../../r3f/testing/animationPlayback';
+import { MovedTargets } from '../../../r3f/animation/clipPlayback/movedTargets';
+import { enterFrame, nextWrite } from '../../../r3f/writeOrder';
+import { relayLocalKey } from '../../3d/skeleton3d/poseSample';
 import { ribbonBonesText, ribbonScene } from '../../3d/testing/skinnedRibbon.testkit';
 import { instanceAs } from '../../3d/testing/reactThreeTestInstance';
 
@@ -267,9 +270,11 @@ describe('an AnimationPlayer track with one subname on a node that is not a Skel
   });
 });
 
-const TURN = clip(
-  rotationTrack('Skeleton3D:b0', '0', '1', '0, 0, 0, 1', '1', '1', '0, 0, 0.841471, 0.540302')
+const TURN_TRACK = rotationTrack(
+  'Skeleton3D:b0',
+  ...['0', '1', '0, 0, 0, 1', '1', '1', '0, 0, 0.841471, 0.540302']
 );
+const TURN = clip(TURN_TRACK);
 const LIMIT = `[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Skeleton3D"]
 max_angular_velocity = 1.0
 chain_count = 1
@@ -336,14 +341,88 @@ ${driver}`
   }
 );
 
-it('draws a limited bone at a seek that waited for an inactive player', async () => {
-  const sourceOf = (isActive: boolean) => `${playedScene(TURN)}active = ${isActive}\n${LIMIT}`;
+/** A Target that a relay on the first bone moves. */
+const RELAY = `[node name="Target" type="Node3D" parent="."]
+[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Seat"]
+remote_path = NodePath("../../../Target")
+[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`;
+
+/** A player of TURN over a limited bone, which an edit of `active` or of the nodes after it can change. */
+async function limitedPlayer(attachments = '') {
+  const sourceOf = (isActive: boolean, more = '') =>
+    `${playedScene(TURN)}active = ${isActive}\n${LIMIT}${attachments}${more}`;
   const { renderer, update } = await mountWithPlayer(sourceOf(true), PLAYER);
   const angleAfterFrame = async () => {
     await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
     const matrices = boneMatrices(renderer);
     return Math.atan2(matrices[1]!, matrices[0]!);
   };
+  return { sourceOf, update, angleAfterFrame };
+}
+
+it.each([
+  ['alone', ''],
+  [
+    'beside a bone attachment',
+    `[node name="Driver" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 5
+override_pose = true
+`,
+  ],
+])('goes on with the turn of a held bone %s after an edit', async (_what, attachments) => {
+  const { sourceOf, update, angleAfterFrame } = await limitedPlayer(attachments);
+  await play();
+  for (let count = 0; count < 4; count++) await angleAfterFrame();
+  await update(sourceOf(false));
+  const before = await angleAfterFrame();
+  await update(sourceOf(false, '[node name="More" type="Node3D" parent="."]\n'));
+  expect(await angleAfterFrame()).toBeCloseTo(before + 0.1, 4);
+  expect(await angleAfterFrame()).toBeCloseTo(before + 0.2, 4);
+});
+
+/** A player that moves a relay target in three frames, and an edit that puts another player in its place. */
+async function replacedRelayPlayer() {
+  const { renderer, update, bonePoses } = await mountWithPlayer(playedScene(TURN) + RELAY, PLAYER);
+  const frame = () => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+  await play();
+  for (let count = 0; count < 3; count++) await frame();
+  const slide = clip(`tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Target")
+tracks/0/keys = PackedFloat32Array(0, 1, 4, 0, 0)
+`);
+  return {
+    frame,
+    relayedAt: () => bonePoses.writtenAt(relayLocalKey('Root/Target')),
+    target: () => objectAt(sceneRoot(renderer), 'Target'),
+    replace: () => update((playedScene(slide) + RELAY).replace('"AnimationPlayer" type', '"Second" type')),
+  };
+}
+
+it('ends the relays of a player at the edit that puts another one in its place', async () => {
+  const { relayedAt, replace } = await replacedRelayPlayer();
+  expect(relayedAt()).toBeGreaterThan(0);
+  await replace();
+  expect(relayedAt()).toBe(0);
+});
+
+it('shows the pause of a player that an edit put in the place of one with a relay', async () => {
+  const { frame, target, replace } = await replacedRelayPlayer();
+  await replace();
+  await select('Root/Second');
+  await play();
+  await frame();
+  await pause();
+  await frame();
+  expect(target().position.x).toBe(4);
+});
+
+it('draws a limited bone at a seek that waited for an inactive player', async () => {
+  const { sourceOf, update, angleAfterFrame } = await limitedPlayer();
   await pauseAt(0.2);
   expect(await angleAfterFrame()).toBeCloseTo(0.4);
   await update(sourceOf(false));
@@ -356,15 +435,53 @@ it('draws a limited bone at a seek that waited for an inactive player', async ()
 describe('a limited skeleton in a running game', () => {
   const near = (angle: number) => expect.closeTo(angle, 4);
 
-  async function game(manual = false) {
-    const source = playedScene(TURN) + (manual ? 'callback_mode_process = 2\n' : '') + LIMIT;
+  /** The library of the first player, and an "OtherLib" whose clip "other" turns the bone of `path`. */
+  const withOther = (path: string, first = TURN) =>
+    first +
+    clip(rotationTrack(path, '0', '1', '0, 0, 0.247404, 0.968912'))
+      .replaceAll('Bend', 'Other')
+      .replaceAll('bend', 'other')
+      .replaceAll('Lib"', 'OtherLib"');
+  const SECOND = `[node name="Second" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("OtherLib")
+`;
+  const OTHER = `[node name="Other" type="Skeleton3D" parent="."]
+bones/0/name = "o0"
+bones/1/name = "o1"
+[node name="OtherSeat" type="BoneAttachment3D" parent="Other"]
+bone_idx = 0
+[node name="OtherRelay" type="RemoteTransform3D" parent="Other/OtherSeat"]
+remote_path = NodePath("../../../Target")
+`;
+
+  /** The angles of the limited bone and of the target, after the second player played over the first. */
+  async function anglesUnderSecond(animation: string, extraNodes: string) {
+    const { frame, call, renderer } = await game(false, extraNodes + OTHER + SECOND, animation);
+    const target = objectAt(sceneRoot(renderer), 'Target');
+    await call('AnimationPlayer', 'play', 'bend');
+    for (let count = 0; count < 3; count++) await frame();
+    await call('AnimationPlayer', 'pause');
+    await call('Second', 'play', 'other');
+    await frame();
+    await call('Second', 'pause');
+    const angles: { bone: number; target: number }[] = [];
+    for (let count = 0; count < 6; count++) {
+      const bone = await frame();
+      angles.push({ bone, target: target.rotation.z });
+    }
+    return angles;
+  }
+
+  async function game(manual = false, extraNodes = '', animation = TURN) {
+    const source =
+      playedScene(animation) + (manual ? 'callback_mode_process = 2\n' : '') + LIMIT + extraNodes;
     const { renderer, call } = await mountRuntimePlayers(source);
     const frame = async () => {
       await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
       const matrices = boneMatrices(renderer);
       return Math.atan2(matrices[1]!, matrices[0]!);
     };
-    return { frame, call };
+    return { frame, call, renderer };
   }
 
   it('limits a backwards turn by the positive process delta', async () => {
@@ -387,6 +504,71 @@ describe('a limited skeleton in a running game', () => {
     expect([await frame(), await frame(), await frame()]).toEqual([0.2, 0.3, 0.4].map(near));
     await call('AnimationPlayer', 'pause');
     expect([await frame(), await frame(), await frame()]).toEqual([0.5, 0.6, 0.6].map(near));
+  });
+
+  it('moves the target of a relay on, over a sample that another player made since', async () => {
+    const { frame, call, renderer } = await game(false, RELAY);
+    const target = objectAt(sceneRoot(renderer), 'Target');
+    await call('AnimationPlayer', 'play', 'bend');
+    for (let count = 0; count < 3; count++) await frame();
+    await call('AnimationPlayer', 'pause');
+    const other: MovedTargets = new MovedTargets([target], () => {
+      if (other.shows(target)) target.position.y = 9;
+    });
+    enterFrame(enterFrame(0));
+    other.noteSample(nextWrite());
+    target.position.y = 9;
+    const turnBefore = target.rotation.z;
+    await frame();
+    expect(target.rotation.z).toBeGreaterThan(turnBefore);
+    expect(target.position.y).not.toBe(9);
+  });
+
+  it('leaves the target of a relay at the bone that shows, where a later player holds the skeleton', async () => {
+    const second = `[node name="Second" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("Lib")
+`;
+    const { frame, call, renderer } = await game(false, RELAY + second);
+    const target = objectAt(sceneRoot(renderer), 'Target');
+    await call('AnimationPlayer', 'play', 'bend');
+    for (let count = 0; count < 3; count++) await frame();
+    await call('AnimationPlayer', 'pause');
+    await call('Second', 'play_backwards', 'bend');
+    await frame();
+    await call('Second', 'pause');
+    for (let count = 0; count < 3; count++) {
+      const boneAngle = await frame();
+      expect(target.rotation.z).toBeCloseTo(boneAngle, 4);
+    }
+  });
+
+  it('moves a target on by the relay of the skeleton that turns, where a later player holds another', async () => {
+    const still = rotationTrack('Other:o0', '0', '1', '0, 0, 0, 1').replaceAll('tracks/0', 'tracks/1');
+    const both = clip(TURN_TRACK, still);
+    const angles = await anglesUnderSecond(withOther('Other:o0', both), RELAY);
+    expect(angles.at(-1)!.target).toBeCloseTo(angles.at(-1)!.bone, 4);
+  });
+
+  it('moves a driven skeleton on, over a later player that holds it', async () => {
+    const drive = `[node name="Drive" type="BoneAttachment3D" parent="Skeleton3D/Seat"]
+bone_idx = 0
+override_pose = true
+use_external_skeleton = true
+external_skeleton = NodePath("../../../Other")
+`;
+    const seat = RELAY.replace(/\[node name="Relay"[^[]*/, drive);
+    const angles = await anglesUnderSecond(withOther('Other:o1'), seat);
+    expect(angles.at(-1)!.target).toBeCloseTo(angles.at(-1)!.bone, 4);
+  });
+
+  it('leaves a skeleton with no attachment to a later player, though its own clip keys a bone that it lacks', async () => {
+    const ghost = rotationTrack('Skeleton3D:ghost', '0', '1', '0, 0, 0, 1').replaceAll(
+      'tracks/0',
+      'tracks/1'
+    );
+    const target = '[node name="Target" type="Node3D" parent="."]\n';
+    const angles = await anglesUnderSecond(withOther('Skeleton3D:b0', clip(TURN_TRACK, ghost)), target);
+    expect(angles.at(-1)!.bone).toBeCloseTo(0.5, 4);
   });
 
   it('limits manual advances and keeps turning between calls', async () => {

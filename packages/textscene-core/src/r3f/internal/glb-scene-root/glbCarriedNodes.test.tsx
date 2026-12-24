@@ -11,9 +11,11 @@ import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodeNameOf } from '../../../utils/nodePath';
 import { declaredWrites } from '../../animation/declaredPose';
+import { newPlace } from '../../animation/posePlace.testkit';
 import { bindClip } from '../../animation/trackTargets';
 import { AnimatedBonePosesProvider, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { updateAsDrawnFrame } from '../../testing/drawnFrame';
+import { enterFrame } from '../../writeOrder';
 import { prepareGlbJoints } from './glbBonePoses';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
 import { expectBoundsWhereDrawn, worldPosition, worldVertex } from './glbGraph.testkit';
@@ -89,6 +91,16 @@ async function mountNodes({
   };
 }
 
+/** Gives the function that lets a clip write x 5 to `Body` once more. */
+function clipOnBody(root: THREE.Object3D) {
+  const body = root.getObjectByName('Body')!;
+  const track = new THREE.VectorKeyframeTrack('Body.position', [0, 1], [5, 0, 0, 5, 0, 0]);
+  const clip = bindClip(new THREE.AnimationClip('hold', 1, [track]), new Map([['Body', body]]));
+  const mixer = new THREE.AnimationMixer(root);
+  const move = declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))!;
+  return () => move(() => mixer.update(0.1), newPlace());
+}
+
 describe('useCarriedGlbNodes', () => {
   it('holds a node at the pushed local until the release', async () => {
     const { push, x } = await mountNodes();
@@ -108,19 +120,29 @@ describe('useCarriedGlbNodes', () => {
 
   it('lays a correction over the pose a clip holds, not over the resting pose', async () => {
     const { root, push, x } = await mountNodes();
-    const body = root.getObjectByName('Body')!;
-    const track = new THREE.VectorKeyframeTrack('Body.position', [0, 1], [5, 0, 0, 5, 0, 0]);
-    const clip = bindClip(new THREE.AnimationClip('hold', 1, [track]), new Map([['Body', body]]));
-    const mixer = new THREE.AnimationMixer(root);
-    const move = declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))!;
+    const sampleClip = clipOnBody(root);
     const drawn: number[] = [];
     for (const correction of [2, 3]) {
-      move(() => mixer.update(0.1));
+      sampleClip();
       push({ transform: shifted(correction), correction: true });
       drawn.push(x()!);
     }
     push(null);
     expect([...drawn, x()]).toEqual([7, 8, 5]);
+  });
+
+  // remote_transform_3d.cpp:118-126
+  it('shows a relay over the clip in its own frame, and the clip from the next frame on', async () => {
+    const { root, push, seatAnew, x } = await mountNodes();
+    const sampleClip = clipOnBody(root);
+    push({ transform: shifted(7), correction: false });
+    sampleClip();
+    expect(x()).toBe(7);
+    enterFrame(enterFrame(0));
+    sampleClip();
+    expect(x()).toBe(5);
+    await seatAnew();
+    expect(x()).toBe(5);
   });
 
   it.each([

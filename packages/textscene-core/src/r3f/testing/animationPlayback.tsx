@@ -37,7 +37,7 @@ import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
 import { seedGlbInstance } from '../../resources/testing/seedGlbInstance';
 import type { NodeHandle } from '../../scene/nodeHandle';
-import { openScene } from '../../scene/openScene';
+import { openScene, type Scene } from '../../scene/openScene';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import { SceneStack } from './SceneStack';
 import { NodeDispatcher } from '../NodeDispatcher';
@@ -221,12 +221,17 @@ export function objectAt(root: THREE.Object3D, ...names: string[]): THREE.Object
  *
  * @param glbs the GLB files the scene and the view load, by path
  */
-export async function mountRuntimePlayers(source: string, glbs: Readonly<Record<string, ArrayBuffer>> = {}) {
+export async function mountRuntimePlayers(
+  source: string,
+  glbs: Readonly<Record<string, ArrayBuffer>> = {},
+  beforeMount: (scene: Scene) => Promise<unknown> = async () => {}
+) {
   const scene = openScene({
     source,
     rootScenePath: 'res://main.tscn',
     provider: { loadResource: async (path) => glbs[path] ?? null },
   });
+  await beforeMount(scene);
   const graph = scene.written()!;
   const parsed = graph.scenes.get(graph.rootScene)!;
   const fake = createFakeResourceLoader();
@@ -249,7 +254,7 @@ export async function mountRuntimePlayers(source: string, glbs: Readonly<Record<
     scene.dispose();
   });
   const root = sceneRoot(renderer);
-  async function call(player: string, method: string, ...args: (string | number)[]) {
+  async function call(player: string, method: string, ...args: (string | number | boolean)[]) {
     await ReactThreeTestRenderer.act(async () => {
       await scene.getNode(player).call(method, ...args);
     });

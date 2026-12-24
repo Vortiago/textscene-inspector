@@ -307,6 +307,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'puts one of a surface’s two mounted materials on its mesh, each keyed by its own mount, so a swap changes which material draws and never a program input of one',
   'packages/textscene-core/src/resources/formats/glb/surfaceMaterials.ts':
     'the GLB slot writer: `forEachSurfaceMaterial` hands `cloneWithMaterials` the setter for each surface of a loaded GLB, which is not React state, so there is no mount to key',
+  'packages/textscene-core/src/resources/formats/glb/pointAndLineMaterials.ts':
+    "puts the glTF's own material on a point or line surface while the GLB loads, which GlbSurface reads and replaces before the first draw",
   'packages/textscene-core/src/r3f/components/WorldBoxHelper.ts':
     'puts the caller’s fixed selection lines on a box helper, which is not React state, so there is no mount to key',
 };
@@ -342,6 +344,8 @@ const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
   'packages/textscene-core/src/resources/formats/glb/surfacePrimitives.ts':
     "a glTF line strip as its segments: it keeps the loader's material, which GlbSurface reads and replaces before the first draw",
+  'packages/textscene-core/src/resources/formats/glb/pointAndLineMaterials.ts':
+    'a mesh that asks GLTFLoader for the material a triangle surface gets, never added to a scene',
 };
 
 /**

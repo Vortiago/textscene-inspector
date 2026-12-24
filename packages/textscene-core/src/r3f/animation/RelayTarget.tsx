@@ -4,10 +4,12 @@ import type { TscnNode } from '../../parser/types.js';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { applyRelayPose, declaredPoses } from './declaredPose';
-import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
+import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
 import { useBoneTransport } from '../contexts/AnimatedBonePosesContext.js';
 import { useSelection } from '../contexts/SelectionContext.js';
-import { applyNodeTransform, applyPlacedParts, decomposeForR3F, placedLocalParts } from '../nodeTransform.js';
+import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
+import { placeRelayed, releaseRelayed } from './clipPlayback/movedTargets.js';
+import { flushedAt } from '../writeOrder.js';
 import { lookupDrawnObjects, type DrawnObjects } from '../drawnObjects.js';
 
 /** A relay sets its target's local. Visual notification lag applies outside the node's own animated local. */
@@ -20,7 +22,10 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
   useEffect(() => {
     let found: DrawnObjects | null = null;
     const file = (node.properties as { transform?: Transform3D }).transform;
-    return store.subscribe(relayLocalKey(path), (sample) => {
+    const key = relayLocalKey(path);
+    let hasShown = false;
+    const show = (sample: BoneTransport | null) => {
+      hasShown = true;
       const move = sample && 'correction' in sample ? sample : null;
       const written = move && !move.correction ? move : null;
       if (visual.current)
@@ -33,12 +38,18 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
             ? written.transform
             : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);
           const declared = declaredPoses.get(target);
-          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
-          else applyPlacedParts(target, placedLocalParts(local));
+          const writtenAt = written ? flushedAt(store.writtenAt(key)) : 0;
+          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, writtenAt);
+          else if (written) placeRelayed(target, written.transform, writtenAt);
+          else releaseRelayed(target, local);
         }
       }
       wroteLocal.current = written;
-    });
+    };
+    const stop = store.subscribe(key, show);
+    // The store calls no one for a relay that ended between two subscriptions.
+    if (!hasShown) show(null);
+    return stop;
   });
   // paint-order-safe: this relay moves a Node3D above any descendant canvas item’s own paint group.
   return <group ref={visual}>{children}</group>;

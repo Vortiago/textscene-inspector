@@ -84,8 +84,22 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   A running game does this for each held pose that shows, and the Animation tab only while it plays.
 > - The store of the pushed values keeps one value for each driver of a key, and shows the one of the
 >   driver that wrote last. A held value changes at its place in that order, and a release shows the
->   value of the driver before. A modifier that the reader of a pose runs waits while another driver
->   covers that pose.
+>   value of the driver before. A held clip writes no track again (`animation_player.cpp:357-358`,
+>   `805-807`), so a held pose that is drawn once more keeps its place (`posePlace.ts`). What
+>   was on its way lands first, and goes over the other drivers. What follows the redrawn pose lands
+>   with it, and keeps its own place too, unless an edit changed what gives the pose. The clip that
+>   an edit gives a player goes on with the history of the skeleton modifiers.
+> - A held relay, or a skeleton that a held one drives, goes over the other drivers once it moves
+>   (`remote_transform_3d.cpp:118-126`, `bone_attachment_3d.cpp:155-176`). It does so only while
+>   the pose that it follows shows. The modifiers of a held skeleton under another driver stop their
+>   turn until its pose shows again.
+> - Where several mixers move one object, each writes its values on each frame, as Godot does, so the
+>   last one shows. THREE skips a value that did not change. When one of them ends, the others show at
+>   once, and the authored pose comes back after the last (`movedTargets.ts`). The relay of a
+>   `RemoteTransform3D` is one of these writers. It lands at the flush of its frame, so after each
+>   sample of that frame and before those of the next one (`writeOrder.ts`).
+> - The authored pose is the one of the text as it stands at the stop. An edit of a `transform` while a
+>   clip plays shows at once in the parts that the clip does not move, and in the others at the stop.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with

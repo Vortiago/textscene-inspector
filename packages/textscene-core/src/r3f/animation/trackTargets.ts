@@ -154,6 +154,7 @@ function bindTargets(
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
     }
+    // With `afterMix`, one with no declared pose is the sample of a bone, which never declares one.
     if (!isMorphProperty(property) && (afterMix || declaredPoses.has(target))) {
       declared ??= new Map();
       const parts = declared.get(target);

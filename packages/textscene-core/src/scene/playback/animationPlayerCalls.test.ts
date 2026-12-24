@@ -212,6 +212,43 @@ describe('AnimationPlayer pause and stop', () => {
     await player.call('stop', true);
     expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0.4 });
   });
+
+  it.each([
+    ['pause', []],
+    ['stop', [true]],
+  ] as const)('draws no pose on a %s, also of a player that is held', async (method, args) => {
+    const scene = openPlayers();
+    const player = scene.getNode('Player');
+    await player.call('play', 'walk');
+    draw(scene, 'Player', 0.4);
+    const { poseSeek } = playbackOf(scene, 'Player')!;
+    for (let call = 0; call < 2; call++) {
+      await player.call(method, ...args);
+      expect(playbackOf(scene, 'Player')).toMatchObject({ poseSeek, isPlaying: false });
+    }
+  });
+
+  it('counts no seek on a pause of a player that is held', async () => {
+    const scene = openPlayers();
+    const player = scene.getNode('Player');
+    await player.call('play', 'walk');
+    await player.call('pause');
+    const { seeks } = playbackOf(scene, 'Player')!;
+    await player.call('pause');
+    expect(playbackOf(scene, 'Player')!.seeks).toBe(seeks);
+  });
+
+  it('plays from the start after a stop with keep_state of a player that is held', async () => {
+    const scene = openPlayers();
+    const player = scene.getNode('Player');
+    await player.call('play', 'walk');
+    draw(scene, 'Player', 0.4);
+    await player.call('pause');
+    await player.call('stop', true);
+    expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0.4 });
+    await player.call('play');
+    expect(playbackOf(scene, 'Player')).toMatchObject({ isPlaying: true, playhead: 0 });
+  });
 });
 
 describe('AnimationPlayer advance', () => {

@@ -171,6 +171,8 @@ interface PlayedModifier {
 
 /** @canonical Run a skeleton's modifiers with state local to one play */
 export class ModifierPlayback {
+  /** Written only by `apply`: whether an edit needs more time to reach the pose of the last step. */
+  isTurning = false;
   /** Written by apply for active played edits. A new play or a changed rig clears them. */
   private edits = new Map<string | PoseModifier, PlayedModifier>();
   private rig?: SkeletonRig;
@@ -183,6 +185,7 @@ export class ModifierPlayback {
     if (step) this.lastStep = step;
     if (elapsed?.restarts || (this.rig && !sameData(this.rig.bones, poses.rig.bones))) this.edits.clear();
     this.pass++;
+    let needsTime = false;
     for (const modifier of modifiers) {
       if (!modifier.play) {
         runModifier(poses, modifier);
@@ -198,8 +201,10 @@ export class ModifierPlayback {
         this.edits.set(key, played);
       }
       if (played) played.seen = this.pass;
-      runModifier(poses, modifier, played?.edit, elapsed);
+      if (runModifier(poses, modifier, played?.edit, elapsed)) needsTime = true;
     }
+    if (elapsed) this.isTurning = needsTime;
+    if (elapsed && needsTime) elapsed.needsFrame = true;
     for (const [key, played] of this.edits) if (played.seen !== this.pass) this.edits.delete(key);
   }
 }
@@ -281,18 +286,19 @@ export interface PoseModifier {
   readsOnly?: true;
 }
 
-/** `_process_modifiers` for one modifier: a full edit, or one blended by `influence` below one. */
+/** `_process_modifiers` for one modifier, blended by its `influence`. True while the edit needs more time. */
 function runModifier(
   poses: BonePoses,
   { influence, edit, world }: PoseModifier,
   played?: PlayedEdit,
   step?: PlaybackStep
-): void {
+): boolean {
   const before = influence < 1 ? poses.poseTransforms() : undefined;
-  if (played) {
-    if (played(poses, step?.delta ?? 0, world) && step) step.needsFrame = true;
-  } else edit(poses);
+  let needsTime = false;
+  if (played) needsTime = !!played(poses, step?.delta ?? 0, world);
+  else edit(poses);
   if (before) poses.blendFrom(before, influence);
+  return needsTime;
 }
 
 /**
