@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 ; The variables: an overlay on each surface of a skinned glTF mesh, and a next_pass on one of them.
-; Component.instance-materials.test.tsx checks where the overlay draws, drawDepth.test.ts the posed box.
+; Component.instance-materials.test.tsx checks where both draw, drawDepth.test.ts the posed box.
 ; No other golden: none draws an extra pass over a skinned glTF mesh, or an alpha one that a bone moves.
 
 [ext_resource type="PackedScene" path="res://meshes/unit-glb-skinned-surfaces.glb" id="1_body"]

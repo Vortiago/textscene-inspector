@@ -43,8 +43,17 @@ export function setStandIn(drawn: THREE.Object3D, host: THREE.Object3D, drawGrou
  * The host `object` stands in for a draw group of, or null for a draw that is no stand-in.
  * @perFrame
  */
-export function standInHostOf(object: THREE.Object3D): THREE.Object3D | null {
+function standInHostOf(object: THREE.Object3D): THREE.Object3D | null {
   return standIns.get(object)?.host ?? null;
+}
+
+/**
+ * Whether `object` draws the geometry of its surface again, as a surface's points and its passes do.
+ * @canonical Tell a draw that repeats its surface from the surface's own
+ * @perFrame
+ */
+export function redrawsSurface(object: THREE.Object3D): boolean {
+  return standIns.has(object) || drawPlaceOf(object).pass > 0;
 }
 
 /**

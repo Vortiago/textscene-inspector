@@ -309,8 +309,8 @@ export const MATERIAL_SCENES = [
   // The one variable: `material_override` and `material_overlay` from an override node of a mesh
   // inside an instanced `.glb`, which the scene above never sets.
   { name: 'glb-instance-materials', file: 'unit-glb-instance-materials.tscn' },
-  // The one variable: the extra passes of a skinned `.glb` mesh of two alpha surfaces. The left node
-  // sets an overlay, the right one a `next_pass` on the upper surface. A bone moves both bodies behind
+  // The variables: an overlay and a `next_pass` on a skinned `.glb` mesh of two alpha surfaces. The left
+  // node sets the overlay, the right one a `next_pass` on the upper surface. A bone moves both bodies behind
   // the blue panes, so a sort at the rest pose draws the panes first. Godot 4.6.3: 0 px over 2/255.
   { name: 'glb-skinned-passes', file: 'unit-glb-skinned-passes.tscn', camera: 'GlbSkinnedPasses/Camera' },
   // A `.glb` primitive with no glTF material, lit and not overridden: the importer's own

@@ -21,6 +21,7 @@ import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { drawPlaceOf, godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
 import { repeatInstanceOf } from '../../../shaders/pipeline/repeats/repeatSources';
+import { worldVertex } from './glbGraph.testkit';
 
 const GLB_PATH = 'res://assets/town.glb';
 /** The first load imports the translator, which takes seconds on a cold module cache. */
@@ -61,8 +62,11 @@ function glbWithRoad(): THREE.Object3D {
   return root;
 }
 
+/** Builds one primitive of the road, with any bone of it under `root`. */
+type PrimitiveBuilder = (root: THREE.Object3D) => THREE.Mesh;
+
 /** A road of two primitives, which arrives as a Group that holds the mesh `primitiveOf` builds for each. */
-function glbWithTwoPrimitiveRoad(primitiveOf = boxPrimitive): THREE.Object3D {
+function glbWithTwoPrimitiveRoad(primitiveOf: PrimitiveBuilder): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'Scene';
   const road = new THREE.Group();
@@ -97,11 +101,6 @@ function skinnedPrimitive(root: THREE.Object3D): THREE.SkinnedMesh {
   root.add(bone);
   mesh.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
   return mesh;
-}
-
-/** Where `mesh` draws its first vertex in the world, under its skin. */
-function firstVertexOf(mesh: THREE.Mesh): number[] {
-  return mesh.getVertexPosition(0, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld).toArray();
 }
 
 /** Seeds `glb` as the GLB file, its meshes importing as a StandardMaterial3D of the glTF's colour. */
@@ -188,7 +187,7 @@ async function expectAlbedosUnder(road: THREE.Object3D, expected: readonly numbe
 }
 
 /** The GLB with the two-primitive road, seeded in a loader. */
-function twoPrimitiveRoadLoader(primitiveOf = boxPrimitive) {
+function twoPrimitiveRoadLoader(primitiveOf: PrimitiveBuilder = boxPrimitive) {
   const fake = createFakeResourceLoader();
   fake.scenes.seed(GLB_PATH, GLB_SCENE);
   seedGlb(fake, glbWithTwoPrimitiveRoad(primitiveOf));
@@ -335,20 +334,24 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     expect(surfaces?.map(({ name }) => name)).toEqual(['road_1', 'road_2']);
   });
 
-  it('draws the overlay of a skinned primitive where the primitive draws', async () => {
-    const loader = twoPrimitiveRoadLoader(skinnedPrimitive);
-    const overlaid = { material_overlay: 'SubResource("Mat_blue_alpha")' };
-    const renderer = await ReactThreeTestRenderer.create(townStack(loader, overlaid));
-    const road = roadOf(renderer);
+  it.each([
+    ['overlay', 'material_overlay', 'Mat_blue_alpha'],
+    ['next_pass link', 'surface_material_override/0', 'Mat_yellow_alpha_linked'],
+  ])('draws the %s of a skinned primitive where the primitive draws', async (_pass, property, material) => {
+    const stack = townStack(twoPrimitiveRoadLoader(skinnedPrimitive), {
+      [property]: `SubResource("${material}")`,
+    });
+    const renderer = await ReactThreeTestRenderer.create(stack);
+    const firstPrimitive = roadOf(renderer).children[0]!;
     await vi.waitFor(async () => {
       await settleLoads();
-      expect(road.getObjectsByProperty('isSkinnedMesh', true)).toHaveLength(4);
+      expect(firstPrimitive.children).toHaveLength(1);
     });
     renderer.scene.instance.position.set(3, 0, 0);
     renderer.scene.instance.updateMatrixWorld(true);
 
-    const [primitive, overlay] = road.getObjectsByProperty('isSkinnedMesh', true) as THREE.SkinnedMesh[];
-    expect(firstVertexOf(overlay!)).toEqual(firstVertexOf(primitive!));
+    const [primitive, pass] = [firstPrimitive, firstPrimitive.children[0]] as THREE.SkinnedMesh[];
+    expect(worldVertex(pass!, 0)).toEqual(worldVertex(primitive!, 0));
   });
 
   it('keeps the overlay on its own draws when the override of a road of two primitives changes', async () => {

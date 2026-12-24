@@ -31,10 +31,7 @@ export interface TransparentDrawKey {
 }
 
 // render_forward_clustered.h:713-717, render_forward_clustered.cpp:942, :4147-4148, sort_array.h:51, :298-302
-/**
- * Priority, then the farther instance, then each instance's draws from the last to the first.
- * @perFrame
- */
+/** @perFrame */
 export function compareTransparentDraws(a: TransparentDrawKey, b: TransparentDrawKey): number {
   if (a.priority !== b.priority) return a.priority - b.priority;
   if (a.depth !== b.depth) return b.depth - a.depth;

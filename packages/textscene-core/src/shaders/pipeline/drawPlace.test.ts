@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   drawPlaceOf,
   godotSurfaceIndexOf,
+  redrawsSurface,
   setDrawPlace,
   setStandIn,
-  standInHostOf,
   type DrawPlace,
 } from './drawPlace';
 
@@ -82,23 +82,20 @@ describe('setStandIn', () => {
   });
 });
 
-describe('standInHostOf', () => {
-  it('gives a stand-in the host it draws for', () => {
-    const [host, standIn] = [new THREE.Mesh(), new THREE.Points()];
+describe('redrawsSurface', () => {
+  it('holds for a pass over a surface', () => {
+    expect(redrawsSurface(placed({ pass: 1 }))).toBe(true);
+  });
+
+  it('holds for a stand-in of a surface, and not for its host', () => {
+    const [host, standIn] = [placed({ pass: 0 }), new THREE.Points()];
     setStandIn(standIn, host, 0);
 
-    expect(standInHostOf(standIn)).toBe(host);
+    expect([standIn, host].map(redrawsSurface)).toEqual([true, false]);
   });
 
-  it('gives a host no host of its own', () => {
-    const host = new THREE.Mesh();
-    setStandIn(new THREE.Points(), host, 0);
-
-    expect(standInHostOf(host)).toBeNull();
-  });
-
-  it('gives a draw nothing set a host for no host', () => {
-    expect(standInHostOf(new THREE.Mesh())).toBeNull();
+  it('does not hold for a draw that nothing placed', () => {
+    expect(redrawsSurface(new THREE.Mesh())).toBe(false);
   });
 });
 

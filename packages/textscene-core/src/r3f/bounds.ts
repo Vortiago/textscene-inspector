@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { isDrawnAsRun } from '../shaders/pipeline/repeats/repeatedDraw';
+import { redrawsSurface } from '../shaders/pipeline/drawPlace';
 import { transformBox } from '../shaders/pipeline/transformBox';
 import { godotMatrixWorld } from '../resources/formats/glb/skinnedMeshSpace';
 import { hasSurface, type Aabb } from '../godot/math/aabb';
@@ -167,7 +168,7 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
     unionExplicitBox(object, explicit, target);
     return;
   }
-  if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
+  if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true || redrawsSurface(object)) return;
   if (drawnWorldBox(object, _box)) target.union(_box);
 }
 
