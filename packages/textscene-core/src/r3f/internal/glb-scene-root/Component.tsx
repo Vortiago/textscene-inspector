@@ -21,6 +21,7 @@ import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneatt
 import { isActive as readActive } from '../../../nodes/animation/animationplayer/parser';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import { floatOr } from '../../../parser/valueParsers';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
@@ -101,10 +102,10 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
 
 /** What the instancing scene sets on the AnimationPlayer of the GLB. */
 function readPlayerOverrides(overrides: readonly LiveNode[]) {
-  const player = overrides.find(
-    (node) => node.overridesExistingNode && glbOverridePath(node) === GLB_ANIMATION_PLAYER_NAME
-  );
-  const properties = player?.rawProperties ?? {};
+  const properties = overrides
+    .filter((node) => node.overridesExistingNode && glbOverridePath(node) === GLB_ANIMATION_PLAYER_NAME)
+    .map((node) => node.rawProperties)
+    .reduce(overlayPropertyWrites, {});
   return {
     // The clips come from the glTF file alone, so a library that the scene adds is unread.
     hasUnreadClips: Object.keys(properties).some(isLibraryKey),

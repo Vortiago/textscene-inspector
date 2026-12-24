@@ -229,10 +229,21 @@ describe('GLBSceneRoot animation driver — playback', () => {
     expect(moverX(renderer)).toBeCloseTo(5);
   });
 
+  it('takes the speed of the outer scene where two scenes override its AnimationPlayer', async () => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const inner = playerOverride({ speed_scale: '3.0', active: 'false' });
+    const outer = playerOverride({ speed_scale: '2.0', active: 'true' });
+    const renderer = await mountScene({ instance: { ...instance, children: [inner, outer] } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
   it.each([
-    ['below its root', { type: 'AnimationPlayer', overridesExistingNode: false }],
-    ['deeper in it', { type: 'AnimationPlayer', overridesExistingNode: false, instanceSubPath: 'Mover' }],
-  ])('reads no property of another AnimationPlayer that the scene adds %s', async (_where, heading) => {
+    ['that the scene adds below its root', { type: 'AnimationPlayer', overridesExistingNode: false }],
+    ['that stands deeper in the file', { instanceSubPath: 'Mover' }],
+  ])('reads no property of another AnimationPlayer %s', async (_where, heading) => {
     const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
     const added = { ...playerOverride({ speed_scale: '2.0', active: 'false' }), ...heading };
     const renderer = await mountScene({ instance: { ...instance, children: [added] } });
