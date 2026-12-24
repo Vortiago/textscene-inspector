@@ -60,6 +60,11 @@ interface ChainDrawBase {
   shadow: ShadowCastingEffects;
 }
 
+/** A primitive of a glTF mesh of several stays attached, where every other skinned surface is detached. */
+function bindAsParent(redraw: THREE.SkinnedMesh): void {
+  if (redraw.parent instanceof THREE.SkinnedMesh) redraw.bindMode = redraw.parent.bindMode;
+}
+
 /** One extra draw of the base geometry at the base's one place, for a link or for the overlay. */
 function ChainDraw({
   geometry,
@@ -81,6 +86,7 @@ function ChainDraw({
   const drawRef = useCallback(
     (object: THREE.Object3D | null) => {
       if (object && blendShapes) blendAtParentWeights(object);
+      if (object instanceof THREE.SkinnedMesh) bindAsParent(object);
       return extraDrawRef(object);
     },
     [extraDrawRef, blendShapes]
