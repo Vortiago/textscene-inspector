@@ -43,18 +43,11 @@ import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } 
 
 export type MixerLocal = (path: string, base: Transform3D) => Transform3D | undefined;
 
-/** What a mixer samples for a target, kept apart while the target shows the relayed local of that mixer. */
-export interface RelayedTrack {
-  show(): void;
-  /** Answers the sampled local, or undefined where the mixer has none. */
-  release(base: Transform3D): Transform3D | undefined;
-}
-
 /** A local set on the target, or the extra parent transform needed to draw a lagging visual. */
 export interface RelayLocal {
   transform: Transform3D;
   correction: boolean;
-  track?: RelayedTrack;
+  release?: (base: Transform3D) => Transform3D | undefined;
 }
 
 /** Where the RemoteTransform pass leaves the nodes of a tree, by live path. */

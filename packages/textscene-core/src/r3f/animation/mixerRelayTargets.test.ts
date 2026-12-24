@@ -1,7 +1,7 @@
 import { AnimationClip, AnimationMixer, Object3D, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../godot/math/transform3d';
-import { mixerRelayTargets } from './mixerRelayTargets';
+import { drawnRelays, mixerRelayTargets } from './mixerRelayTargets';
 
 describe('mixerRelayTargets', () => {
   const PATH = 'Root/Holder';
@@ -19,36 +19,32 @@ describe('mixerRelayTargets', () => {
     const move = (seconds: number, paths: ReadonlySet<string> | null = relayed) =>
       targets.move(clip, paths, objects, () => mixer.update(seconds));
     move(0.3);
-    return { holder, targets, move, track: targets.trackAt(PATH)! };
+    return { holder, targets, move, release: targets.releaseOf(PATH)! };
   }
 
   it('returns the current selected mixer local when a live target leaves the relay plan', () => {
-    const { holder, targets, move, track } = stage();
-    track.show();
+    const { holder, targets, move, release } = stage();
+    drawnRelays.add(holder);
     holder.position.x = 8;
     move(0.2, null);
     expect(holder.position.x).toBe(8);
-    expect(track.release(identityTransform3D())?.origin.x).toBe(5);
+    expect(release(identityTransform3D())?.origin.x).toBe(5);
     expect(targets.read(PATH, identityTransform3D())).toBeUndefined();
   });
 
-  it('leaves the sampled local on a target that shows no relay of this mixer', () => {
+  it('writes the sampled local on a target that shows no relay', () => {
     const { holder, move } = stage();
+    drawnRelays.add(holder);
+    move(0.1);
+    drawnRelays.delete(holder);
     holder.position.x = 8;
-    move(0.2);
+    move(0.1);
     expect(holder.position.x).toBe(5);
   });
 
-  it('keeps the relayed local each time the target shows it again', () => {
-    const { holder, targets, move, track } = stage();
-    track.show();
-    track.release(identityTransform3D());
+  it('keeps the release of a target while its clip plays', () => {
+    const { targets, move, release } = stage();
     move(0.2);
-    expect(holder.position.x).toBe(5);
-    expect(targets.trackAt(PATH)).toBe(track);
-    track.show();
-    holder.position.x = 8;
-    move(0.2);
-    expect(holder.position.x).toBe(8);
+    expect(targets.releaseOf(PATH)).toBe(release);
   });
 });

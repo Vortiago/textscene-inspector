@@ -84,7 +84,8 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   A running game does this for each held pose that shows, and the Animation tab only while it plays.
 > - The store of the pushed values keeps one value for each driver of a key, and shows the one of the
 >   driver that wrote last. A held value changes at its place in that order, and a release shows the
->   value of the driver before. The turn of a modifier under another driver waits until its pose shows.
+>   value of the driver before. A modifier that the reader of a pose runs waits while another driver
+>   covers that pose.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with

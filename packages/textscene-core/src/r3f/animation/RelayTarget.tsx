@@ -4,6 +4,7 @@ import type { TscnNode } from '../../parser/types.js';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { applyRelayPose, declaredPoses } from './declaredPose';
+import { drawnRelays } from './mixerRelayTargets';
 import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
 import { useBoneTransport } from '../contexts/AnimatedBonePosesContext.js';
 import { useSelection } from '../contexts/SelectionContext.js';
@@ -25,21 +26,21 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
       const written = move && !move.correction ? move : null;
       if (visual.current)
         applyNodeTransform(visual.current, decomposeForR3F(move?.correction ? move.transform : undefined));
-      const previous = wroteLocal.current;
-      wroteLocal.current = written;
-      if (!previous && !written) return;
-      let sampled: Transform3D | undefined;
-      if (previous?.track !== written?.track) {
-        sampled = previous?.track?.release(file ?? identityTransform3D());
-        written?.track?.show();
+      if (wroteLocal.current || written) {
+        found = lookupDrawnObjects(objects, [path], found);
+        const target = found.objects[0];
+        if (target) {
+          if (written) drawnRelays.add(target);
+          else drawnRelays.delete(target);
+          const local = written
+            ? written.transform
+            : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);
+          const declared = declaredPoses.get(target);
+          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
+          else applyPlacedParts(target, placedLocalParts(local));
+        }
       }
-      found = lookupDrawnObjects(objects, [path], found);
-      const target = found.objects[0];
-      if (!target) return;
-      const local = written ? written.transform : (sampled ?? file);
-      const declared = declaredPoses.get(target);
-      if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
-      else applyPlacedParts(target, placedLocalParts(local));
+      wroteLocal.current = written;
     });
   });
   // paint-order-safe: this relay moves a Node3D above any descendant canvas item’s own paint group.

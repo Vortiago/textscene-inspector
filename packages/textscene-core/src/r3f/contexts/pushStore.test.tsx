@@ -119,13 +119,14 @@ describe('a key that several drivers write', () => {
     store.set('a', 'first', FIRST);
     store.set('a', 'second', SECOND);
     store.hold('a', 'held', FIRST);
+    expect(seen).toEqual(['first', 'second']);
     store.set('a', null, SECOND);
     expect(seen).toEqual(['first', 'second', 'held']);
   });
 
   it('holds a new key at the place of the last write of its driver', () => {
     const { store, seen } = stage();
-    for (const driver of [FIRST, SECOND, THIRD]) store.set('other', 'written', driver);
+    for (const driver of [THIRD, FIRST, SECOND, THIRD]) store.set('other', 'written', driver);
     store.hold('a', 'first', FIRST);
     store.hold('a', 'third', THIRD);
     store.hold('a', 'second', SECOND);
