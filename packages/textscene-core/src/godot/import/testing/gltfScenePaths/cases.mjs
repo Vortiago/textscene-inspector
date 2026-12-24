@@ -95,6 +95,16 @@ export const CASES = [
     ),
   },
   {
+    name: 'hiddenroot',
+    gltf: document(
+      [
+        { name: 'Lamp', children: [1], extensions: HIDDEN },
+        { name: 'Child', mesh: 0 },
+      ],
+      { extensionsUsed: ['GODOT_single_root'] }
+    ),
+  },
+  {
     name: 'sword',
     gltf: document(
       [
@@ -350,6 +360,20 @@ export const CASES = [
     ),
   },
   {
+    name: 'skinnedapart',
+    gltf: document([{ name: 'Body', mesh: 0, skin: 0 }, { name: 'Hip' }], {
+      scenes: [{ nodes: [0] }],
+      skins: [skin(1)],
+    }),
+  },
+  {
+    name: 'skinnedapartchild',
+    gltf: document([{ name: 'Body', mesh: 0, skin: 0, children: [2] }, { name: 'Hip' }, { name: 'Gem' }], {
+      scenes: [{ nodes: [0] }],
+      skins: [skin(1)],
+    }),
+  },
+  {
     name: 'skeletonname',
     gltf: document(
       [{ name: 'Skeleton3D', children: [1, 2] }, { name: 'Hip' }, { name: 'Skeleton3D', mesh: 0, skin: 0 }],
@@ -411,6 +435,23 @@ export const CASES = [
       { name: 'Raised', mesh: 0, translation: [0, 1, 0] },
       { name: 'Mirrored', mesh: 1, scale: [-1, 1, 0.5], extensions: HIDDEN },
       { name: 'Sheared', matrix: [1, 0, 0, 0, 0.5, 1, 0, 0, 0, 0.25, 1, 0, 1, 2, 3, 1] },
+    ]),
+  },
+  {
+    name: 'malformedposes',
+    gltf: document([
+      { name: 'NumberScale', scale: 5 },
+      { name: 'ObjectScale', scale: {} },
+      { name: 'NullScale', scale: null },
+      { name: 'ShortScale', scale: [2, 2] },
+      { name: 'LongScale', scale: [2, 2, 2, 2] },
+      { name: 'NumberRotation', rotation: 5, scale: [2, 2, 2] },
+      { name: 'ShortRotation', rotation: [0, 0, 1], translation: [1, 2, 3] },
+      { name: 'ShortTranslation', translation: [1] },
+      { name: 'ShortMatrix', matrix: [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0], translation: [1, 2, 3] },
+      { name: 'NullMatrix', matrix: null, translation: [1, 2, 3] },
+      { name: 'TextTranslation', translation: ['1.5m', true, null] },
+      { name: 'NestedTranslation', translation: [[1], {}, 2] },
     ]),
   },
   {

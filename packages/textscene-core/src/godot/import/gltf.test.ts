@@ -5,6 +5,7 @@ import {
   GLB_MAGIC,
   dataUriMimeType,
   godotSurfacePrimitives,
+  gltfObjectAt,
   gltfObjects,
   gltfRefusalMessage,
   isGltfJsonObject,
@@ -288,6 +289,20 @@ describe('gltfObjects', () => {
 
   it('returns none for a value that is not an array (edge case)', () => {
     expect(gltfObjects({ name: 'Cube' })).toEqual([]);
+  });
+});
+
+describe('gltfObjectAt', () => {
+  it('reads the entry at an index', () => {
+    expect(gltfObjectAt([{ name: 'A' }, { name: 'B' }], 1)).toEqual({ name: 'B' });
+  });
+
+  it('reads an entry that is not an object as empty (error case)', () => {
+    expect(gltfObjectAt(['Cube'], 0)).toEqual({});
+  });
+
+  it('reads nothing past the end, or from a value that is no array (edge case)', () => {
+    expect([gltfObjectAt([{}], 1), gltfObjectAt({ 0: {} }, 0)]).toEqual([undefined, undefined]);
   });
 });
 

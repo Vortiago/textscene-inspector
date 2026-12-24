@@ -276,6 +276,30 @@ describe('createGLBMesh with a URI the GLB names', () => {
 });
 
 describe('cloneWithMaterials', () => {
+  it('keeps a clip bound to a glTF node with no name', async () => {
+    const triangle = { bufferView: 0, componentType: 5126, type: 'VEC3' };
+    // The numbers of the triangle, 0 0 0 1 0 0, hold the times 0 and 1 and the positions x 0 and x 1.
+    const times = { bufferView: 0, byteOffset: 8, componentType: 5126, count: 2, type: 'SCALAR' };
+    const template = await createGLBMesh(
+      nodesGlb([{ name: '' }], {
+        accessors: [{ ...triangle, count: 3 }, times, { ...triangle, count: 2 }],
+        animations: [
+          {
+            name: 'move',
+            channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }],
+            samplers: [{ input: 1, output: 2 }],
+          },
+        ],
+      }),
+      NO_SIDECAR
+    );
+    const clone = cloneWithMaterials(template);
+    const mixer = new THREE.AnimationMixer(clone);
+    mixer.clipAction(template.animations[0]!).play();
+    mixer.update(0.5);
+    expect(clone.children[0]!.position.x).toBeCloseTo(0.5, 6);
+  });
+
   function makeSource(): {
     root: THREE.Group;
     meshSingle: THREE.Mesh;

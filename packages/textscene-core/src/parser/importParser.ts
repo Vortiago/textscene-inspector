@@ -24,6 +24,7 @@ import {
   LightBakeMode,
   MeshOverride,
   unwrapTexelSize,
+  NODE_PATH_KEY,
 } from '../godot/import/sceneImport.js';
 import type { EnumValue } from '../godot/classdb/enumNames.js';
 import { GiMode } from '../godot/scene/geometryInstance.js';
@@ -247,8 +248,8 @@ function sliceCount(value: string | undefined): number {
   return parseOptionalInt(value) ?? 0;
 }
 
-/** The options that change the names and the nodes of an imported glTF. */
 // editor_scene_importer_gltf.cpp:47-72
+/** @canonical The options of an Import sidecar that change the names and the nodes of an imported glTF */
 export function importGltfOptions(parsed: ParsedImportFile | null): Omit<GltfImportOptions, 'fileName'> {
   const params = parsed?.params ?? {};
   return {
@@ -325,20 +326,18 @@ export function importExternalMaterials(parsed: ParsedImportFile | null): Readon
   return remaps;
 }
 
-/**
- * Per-node render-layer masks, keyed by the node path Godot writes as `PATH:a/b/c`.
- * `resource_importer_scene.cpp:1836` sets the mask on the imported mesh instance.
- */
+// resource_importer_scene.cpp:1836
+/** The render-layer mask of each imported mesh instance that the sidecar gives one, by node path. */
 export function importNodeLayers(parsed: ParsedImportFile | null): ReadonlyMap<string, number> {
   const masks = new Map<string, number>();
   const nodes = subResourceCategory(parsed, 'nodes');
   if (!nodes) return masks;
 
   for (const [key, settings] of Object.entries(nodes)) {
-    if (typeof settings !== 'object' || settings === null) continue;
+    if (!key.startsWith(NODE_PATH_KEY) || typeof settings !== 'object' || settings === null) continue;
     const mask = (settings as Record<string, unknown>)['mesh_instance/layers'];
     if (typeof mask !== 'number' || !Number.isInteger(mask)) continue;
-    masks.set(key.startsWith('PATH:') ? key.slice('PATH:'.length) : key, mask);
+    masks.set(key.slice(NODE_PATH_KEY.length), mask);
   }
   return masks;
 }

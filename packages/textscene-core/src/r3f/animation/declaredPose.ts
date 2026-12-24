@@ -40,16 +40,43 @@ function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?:
 type MixedChannels = Map<Object3D, Set<string>>;
 export type AfterMix = (channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number) => void;
 
+type UpdateMatrix = Object3D['updateMatrix'];
+
+/** A transform outside the local of an object. Its updater calls `inner`, the updater of that local. */
+export interface OuterLayer {
+  /** Written only by `keepLayerOutside`, for each updater that a file pose or a keyed basis assigns. */
+  inner: UpdateMatrix;
+  readonly updateMatrix: UpdateMatrix;
+}
+
 interface MountedPose {
   file: DeclaredPose;
   intrinsicUpdate: Object3D['updateMatrix'];
   owners?: Map<PresentedTargets, HeldChannels>;
   presented?: boolean;
   mixer?: Object3D;
+  /** Not in the channels, which a mixer holds and compares with its next sample. */
+  layer?: OuterLayer;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
+
+/** @perFrame */
+function keepLayerOutside(object: Object3D, { layer }: MountedPose) {
+  if (!layer || object.updateMatrix === layer.updateMatrix) return;
+  layer.inner = object.updateMatrix;
+  object.updateMatrix = layer.updateMatrix;
+  object.updateMatrix();
+}
+
+/** Draws `object` through `layer`, over the local its file and its mixers give it, or without one. */
+export function applyOuterLayer(object: Object3D, pose: MountedPose, layer: OuterLayer | undefined) {
+  if (pose.layer) object.updateMatrix = pose.layer.inner;
+  pose.layer = layer;
+  if (layer) keepLayerOutside(object, pose);
+  else object.updateMatrix();
+}
 
 /** Written only by {@link noteBasisChannels}, which {@link applyDeclaredPose} runs and reads at once. */
 let hasBasisChannels = false;
@@ -77,6 +104,7 @@ export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: T
   pose.file(object, local, basisKeyed);
   owners?.forEach(replayOwner, object);
   if (basisKeyed) object.updateMatrix = pose.intrinsicUpdate;
+  keepLayerOutside(object, pose);
 }
 
 /** A new relay write takes precedence. A release restores the other players' contributions. */
@@ -92,8 +120,8 @@ export function applyRelayPose(
       for (const [targets, held] of pose.owners)
         trackPresentedBasis(targets, object, presented ? held : undefined);
   }
-  if (presented) pose.file(object, local);
-  else applyDeclaredPose(object, pose, local);
+  if (!presented) return applyDeclaredPose(object, pose, local);
+  pose.file(object, local);
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -201,6 +229,7 @@ export function declaredWrites(actions: Actions) {
       else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
+      keepLayerOutside(object, pose);
       pose.mixer = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.

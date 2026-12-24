@@ -54,7 +54,12 @@ describe('hiddenGlbNodes', () => {
 
   it('holds nothing for a heading that writes no bool', async () => {
     const { root, entries } = await load(RIG);
-    expect(hiddenGlbNodes(root, entries, [heading('Armature', '3')]).size).toBe(0);
+    expect(hiddenGlbNodes(root, entries, [heading('Armature', '"yes"')]).size).toBe(0);
+  });
+
+  it('takes a number other than zero as shown', async () => {
+    const { root, entries } = await load(MODEL);
+    expect(hiddenGlbNodes(root, entries, [heading('Hidden', '3')]).size).toBe(0);
   });
 });
 
@@ -87,7 +92,7 @@ describe('writeGlbVisibility', () => {
     expect(visibleOf(named, ['Hidden', 'Shown'])).toEqual([true, false]);
   });
 
-  it('hides the root of a GLB that a heading names', async () => {
+  it('hides the root when the set holds it', async () => {
     const { root, entries } = await load(MODEL);
     writeGlbVisibility(root, entries, new Set([root]), NONE);
     expect(root.visible).toBe(false);

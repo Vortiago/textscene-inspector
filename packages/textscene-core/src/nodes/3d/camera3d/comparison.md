@@ -105,6 +105,6 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 
 ## Known limitations
 
-- **Not drawn** No view draws through a camera inside an instanced GLB, though the node has its imported values (#2787).
+- **Not drawn** No view draws through a camera inside an instanced GLB, though the node has its imported values.
 - **Approximated** `depth_of_field_bokeh_use_jitter` draws a random sample offset on both sides, so no two frames match and no golden pins it.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

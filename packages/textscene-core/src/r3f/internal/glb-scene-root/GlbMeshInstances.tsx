@@ -2,7 +2,8 @@ import { createPortal, useThree } from '@react-three/fiber';
 import { Fragment, useLayoutEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { transformBox } from '../../../shaders/pipeline/transformBox';
-import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { godotMatrixWorld, vertexScaleOf } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { scaleBox } from '../../bounds';
 import { parseGeometryInstance3D } from '../../../nodes/3d/geometryinstance3d/parser';
 import type { GeometryInstance3DProperties } from '../../../nodes/3d/geometryinstance3d/types';
 import { parseSurfaceMaterialOverrides } from '../../../nodes/3d/meshinstance3d/parser';
@@ -179,6 +180,7 @@ function surfacesBox(object: THREE.Object3D, surfaces: readonly MeshSurface[]): 
     if (!writeSurfaceBox(surface.geometry, surfaceBox)) continue;
     // A primitive of a Group sits under it, at the transform GLTFLoader gives it.
     if (surface !== object) transformBox(surfaceBox, surface.matrix);
+    scaleBox(surfaceBox, vertexScaleOf(surface));
     box.union(surfaceBox);
   }
   return box;

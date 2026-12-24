@@ -23,6 +23,7 @@ import {
   glbRows,
   glbChildren,
   isNodeRow,
+  rootOfEntries,
   seatAttached,
 } from './glbHierarchy';
 import { SCENE_ROOT_PATH } from '../../../utils/nodePath';
@@ -64,6 +65,22 @@ describe('flattenGlbObjects', () => {
     root.add(first, named(new THREE.Group(), 'second'));
 
     expect(flattenGlbObjects(root).map((entry) => entry.relPath)).toEqual(['first', 'first/inner', 'second']);
+  });
+});
+
+describe('rootOfEntries', () => {
+  it('gives the root the entries stand below', () => {
+    const root = new THREE.Group().add(named(new THREE.Mesh(), 'body'));
+    expect(rootOfEntries(flattenGlbObjects(root))).toBe(root);
+  });
+
+  it('gives a root that holds no object', () => {
+    const root = new THREE.Group();
+    expect(rootOfEntries(flattenGlbObjects(root))).toBe(root);
+  });
+
+  it('is undefined for the empty list of a GLB that still loads', () => {
+    expect(rootOfEntries([])).toBeUndefined();
   });
 });
 
@@ -209,26 +226,30 @@ describe('glbChildren', () => {
       { skins: [{ joints: [0] }] }
     );
     const children = glbChildren(flattenGlbObjects(await createGLBMesh(glb, NO_SIDECAR)), attached, attached);
-    return (path: string) => children.get(path)?.map((child) => ('kind' in child ? child.path : child.name));
+    const nameOf = (child: NonNullable<ReturnType<typeof children.get>>[number]) =>
+      'kind' in child ? child.path : child.name;
+    return new Map(Array.from(children, ([path, below]) => [path, below.map(nameOf)]));
   };
 
   it('lists no bone and no primitive', async () => {
-    const childrenAt = await childrenOf([]);
-    expect(childrenAt(SCENE_ROOT_PATH)).toEqual(['Skeleton3D', 'Pair']);
-    expect(childrenAt('Skeleton3D')).toEqual(['Skeleton3D/Hand']);
-    expect(childrenAt('Pair')).toEqual([]);
+    const children = await childrenOf([]);
+    expect(children.get(SCENE_ROOT_PATH)).toEqual(['Skeleton3D', 'Pair']);
+    expect(children.get('Skeleton3D')).toEqual(['Skeleton3D/Hand']);
+    expect(children.get('Pair')).toEqual([]);
   });
 
   it('puts an attached node at its index among the nodes', async () => {
-    const childrenAt = await childrenOf([
+    const children = await childrenOf([
       { ...makeNode('Aim', 'Node'), glbTargetPath: 'Skeleton3D', index: 0 },
     ]);
-    expect(childrenAt('Skeleton3D')).toEqual(['Aim', 'Skeleton3D/Hand']);
+    expect(children.get('Skeleton3D')).toEqual(['Aim', 'Skeleton3D/Hand']);
   });
 
   it('leaves out a node whose path names no node', async () => {
-    const childrenAt = await childrenOf([{ ...makeNode('Aim', 'Node'), glbTargetPath: 'Missing' }]);
-    expect(childrenAt('Missing')).toBeUndefined();
+    const aim = { ...makeNode('Aim', 'Node'), glbTargetPath: 'Missing' };
+    const children = await childrenOf([aim]);
+    expect(children.has('Missing')).toBe(false);
+    expect([...children.values()].flat()).not.toContain('Aim');
   });
 });
 

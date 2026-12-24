@@ -7,17 +7,17 @@ import { godotScene, localParts } from '../../../resources/formats/glb/godotNode
 import { declaredPoses } from '../../animation/declaredPose';
 import { decomposeForR3F, type NodeTransformParts } from '../../nodeTransform';
 import { prepareGlbJoints } from './glbBonePoses';
-import { glbRows, type GlbObjectEntry } from './glbHierarchy';
+import { glbRows, rootOfEntries, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
 import { glbOverridePath, isApplicableGlbOverride } from './glbNodeOverrides';
-import { writeNodeTransform } from './glbNodeTransform';
+import { forgetSkinnedBounds, writeNodeTransform } from './glbNodeTransform';
 import { drawnLocalOf } from './glbNodeUnits';
 
 /** The import pose of each node of one glTF file, read from its first clone before a mixer can move it. */
 const importPoses = perObject(() => new Map<string, NodeTransformParts>());
 
 function importPosesOf(entries: readonly GlbObjectEntry[]): ReadonlyMap<string, NodeTransformParts> {
-  const poses = importPoses(godotScene(entries[0]!.root));
+  const poses = importPoses(godotScene(rootOfEntries(entries)!));
   if (poses.size) return poses;
   // Split each joint from its content first, so that each holds a pose of its own.
   prepareGlbJoints(entries);
@@ -64,11 +64,4 @@ export function writeGlbTransforms(
     hasMoved = true;
   }
   if (hasMoved) forgetSkinnedBounds(entries);
-}
-
-/** three computes these bounds once, in the world space of the bones (SkinnedMesh.js:138). */
-function forgetSkinnedBounds(entries: readonly GlbObjectEntry[]): void {
-  for (const { object } of entries) {
-    if ('isSkinnedMesh' in object) Object.assign(object, { boundingSphere: null, boundingBox: null });
-  }
 }

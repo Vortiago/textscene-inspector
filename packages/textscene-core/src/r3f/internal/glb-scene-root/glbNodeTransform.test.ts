@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   bakedLocal,
   declareRestingPose,
+  forgetSkinnedBounds,
   glbPose,
   posedAt,
   resetBoneContent,
@@ -12,6 +13,7 @@ import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
 import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { parseTransform3D } from '../../../utils/transform';
+import { flattenGlbObjects } from './glbHierarchy';
 
 const SHEARED = decomposeForR3F(parseTransform3D('Transform3D(1, 0, 0, 0.6, 1, 0, 0, 0, 1, 0, 0, 0)'));
 
@@ -54,9 +56,10 @@ describe('declareRestingPose', () => {
   it('leaves a pose that an override declared', () => {
     const target = new THREE.Object3D();
     writeNodeTransform(target, SHEARED);
-    const declared = declaredPoses.get(target);
+    const { file } = declaredPoses.get(target)!;
     declareRestingPose(target);
-    expect(declaredPoses.get(target)).toBe(declared);
+    expect(declaredPoses.get(target)!.file).toBe(file);
+    expect(target.matrix.elements[1]).toBeCloseTo(0.6, 6);
   });
 
   it('keeps the updateMatrix of a skinned mesh', () => {
@@ -65,6 +68,40 @@ describe('declareRestingPose', () => {
     target.updateMatrix = own;
     declareRestingPose(target);
     expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('forgetSkinnedBounds', () => {
+  function boundedMesh(parent: THREE.Object3D) {
+    const mesh = new THREE.SkinnedMesh();
+    Object.assign(mesh, { boundingSphere: new THREE.Sphere(), boundingBox: new THREE.Box3() });
+    parent.add(mesh);
+    return mesh;
+  }
+
+  it('drops the bounds of a skinned mesh', () => {
+    const root = new THREE.Group();
+    const mesh = boundedMesh(root);
+    forgetSkinnedBounds(flattenGlbObjects(root));
+    expect([mesh.boundingSphere, mesh.boundingBox]).toEqual([null, null]);
+  });
+
+  it('drops the bounds of a mesh added below a node after the walk', () => {
+    const root = new THREE.Group().add(new THREE.Group());
+    const entries = flattenGlbObjects(root);
+    const added = boundedMesh(root.children[0]!);
+    forgetSkinnedBounds(entries);
+    expect(added.boundingSphere).toBeNull();
+  });
+
+  it('gives a mesh that no bone moves no bounds of its own', () => {
+    const mesh = new THREE.Mesh();
+    forgetSkinnedBounds(flattenGlbObjects(new THREE.Group().add(mesh)));
+    expect('boundingSphere' in mesh).toBe(false);
+  });
+
+  it('does nothing for a GLB that still loads', () => {
+    expect(() => forgetSkinnedBounds([])).not.toThrow();
   });
 });
 

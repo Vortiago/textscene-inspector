@@ -6,7 +6,7 @@
 
 import type * as THREE from 'three';
 import type { GLTF, GLTFReference } from 'three/addons/loaders/GLTFLoader.js';
-import { gltfObjects, isTriangleList, targetCount } from '../../../../godot/import/gltf';
+import { gltfObjectAt, gltfObjects, isTriangleList, targetCount } from '../../../../godot/import/gltf';
 import { meshSurfaces } from '../godotPrimitives';
 import { gltfNodeOfMesh, markReadsNoLightmap } from '../meshInstances';
 import {
@@ -119,7 +119,7 @@ async function unwrappableSurfaces(
   gltf: GLTF,
   mesh: number
 ): Promise<ReadonlyMap<number, THREE.BufferGeometry> | null> {
-  const primitives = gltfObjects(gltfObjects(gltf.parser.json['meshes'])[mesh]?.['primitives']);
+  const primitives = gltfObjects(gltfObjectAt(gltf.parser.json['meshes'], mesh)?.['primitives']);
   if (targetCount(primitives[0]) > 0) return null;
   if (!primitives.every(isTriangleList)) return null;
   return meshSurfaces(gltf, mesh);
@@ -135,11 +135,12 @@ function placement(
   node: THREE.Object3D,
   rootScale: RootScale | null
 ): UnwrapPlacement {
-  const nodes = gltfObjects(gltf.parser.json['nodes']) as GltfNodeTransform[];
+  const nodeTransform = (index: number): GltfNodeTransform =>
+    gltfObjectAt(gltf.parser.json['nodes'], index) ?? {};
   const chain: BasisComponents[] = [];
   for (let object: THREE.Object3D | null = node; object; object = object === root ? null : object.parent) {
     const index = gltf.parser.associations.get(object)?.nodes;
-    if (index !== undefined) chain.push(gltfNodeBasis(nodes[index] ?? {}));
+    if (index !== undefined) chain.push(gltfNodeBasis(nodeTransform(index)));
   }
   if (rootScale && !rootScale.bake) {
     // `Node3D::scale` on the scene root: a `GODOT_single_root` file's root is its node 0, which

@@ -20,9 +20,12 @@ export async function formatMeshInstance3DProperties(node: InspectedNode): Promi
     items.push({ label: 'Skeleton', value: values.string('skeleton') });
   const skin = values.resource('skin');
   if (skin !== null) items.push({ label: 'Skin', value: skin });
+  // An imported mesh answers null too, but its file sets no `mesh`.
+  const isMeshCleared = mesh === null && node.fileProperties.has('mesh');
   return [
     { title: 'Mesh', items },
-    ...(await overrideSections(node)),
+    // mesh_instance_3d.cpp:105-109
+    ...(isMeshCleared ? [] : await overrideSections(node)),
     ...(await formatNode3DProperties(node)),
   ];
 }

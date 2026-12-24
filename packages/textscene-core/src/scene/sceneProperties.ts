@@ -12,8 +12,9 @@ import { strToVar } from '../godot/variant/strToVar.js';
 import * as logger from '@textscene/utils/logger';
 import { writtenSceneGraph } from './writtenScene.js';
 import type { PropertyAccess } from './loadPropertyAccess.js';
+import type { StoredTexts } from './propertyAccess.js';
 import { parseSubResourcePath, subResourcePath } from '../resources/subResourcePath.js';
-import type { DerivedProperties, NodeReader, NodeReads } from './derived/derivedProperty.js';
+import type { DerivedProperties, NodeReader, NodeReads, StoredValue } from './derived/derivedProperty.js';
 import type { ListedReads } from './listed/listedProperties.js';
 import type { ContainerVisibility, SceneTreeNode } from './sceneRuntime.js';
 import { WriteStore, type SceneWrites, type WrittenProperties } from './sceneWrites.js';
@@ -94,6 +95,8 @@ export class SceneProperties {
   private written: WrittenGraph | null = null;
   /** Written only by `derivedAt`, keyed by live path with its class, since a load can seat another class. */
   private readonly derived = new Map<string, { type: string; properties: DerivedProperties | null }>();
+  /** Written only by `keepMesh` and `clear`: by live path, each mesh a write set, the last one last. */
+  private readonly writtenMeshes = new Map<string, Set<string>>();
   /** Written only by `unknownProperty`: each name warned of, once for the scene's life. */
   private readonly warned = new Set<string>();
   /** Written only by `resourceText`: the files a write names, by path. */
@@ -130,6 +133,7 @@ export class SceneProperties {
     this.store.clear();
     this.instanceDefaults.clear();
     this.derived.clear();
+    this.writtenMeshes.clear();
     this.loaded.clear();
     this.loadedList = [];
   }
@@ -142,14 +146,14 @@ export class SceneProperties {
   ): Promise<SceneValue | null> {
     const derived = this.derivedAt(access, livePath, node);
     const reads = this.readsAt(access, livePath, node);
-    const outcome = await access.resolveGet(
-      node,
-      property,
-      derived,
-      reads,
-      this.resource,
-      this.writes().size ? (name) => this.writtenDefault(livePath, node, name) : node.instanceShaderDefault
-    );
+    const outcome = await access.resolveGet(node, property, derived, reads, {
+      fileValue: this.fileValueOf(access, node),
+      writtenMeshes: [...(this.writtenMeshes.get(livePath) ?? [])],
+      resource: this.resource,
+      instanceShaderDefault: this.writes().size
+        ? (name) => this.writtenDefault(livePath, node, name)
+        : node.instanceShaderDefault,
+    });
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, null);
     if (outcome.kind === 'refused') return null;
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
@@ -292,9 +296,18 @@ export class SceneProperties {
       }
     }
     this.store.write('host', livePath, texts, related);
+    this.keepMesh(livePath, outcome.writes.find(([stored]) => stored === 'mesh')?.[1]);
     // A derived setter keeps its own cache: only a write of the stored property itself resets it.
     if (outcome.writes.some(([stored]) => stored === property)) derived?.storedWritten?.(property);
     return outcome.isValid;
+  }
+
+  /** A null mesh leaves the surface overrides as they are, so it is no mesh to keep. */
+  private keepMesh(livePath: string, mesh: VariantValue | undefined): void {
+    if (mesh?.type !== T.OBJECT || !mesh.resource) return;
+    const meshes = this.writtenMeshes.get(livePath) ?? new Set();
+    meshes.delete(mesh.resource.path);
+    this.writtenMeshes.set(livePath, meshes.add(mesh.resource.path));
   }
 
   /** Each instance keeps its own overrides. Unchanged siblings share the previous declaration table. */
@@ -390,14 +403,29 @@ export class SceneProperties {
     );
   }
 
-  private stored(access: PropertyAccess, livePath: string, node: SceneTreeNode) {
+  private stored(access: PropertyAccess, livePath: string, node: SceneTreeNode): StoredValue {
     return access.storedValueOf({
-      node,
+      ...this.readingsOf(node),
       written: this.writes().get(livePath) ?? {},
-      nodeReading: { classExists, resourceOf: (kind, id) => node.resourceOf(kind, id) },
-      writtenReading: { classExists, resourceOf: (kind, id) => this.rootResourceOf(kind, id) },
       placedProperty: (property) => this.writtenTreeNode(livePath)?.placedProperty(property),
     });
+  }
+
+  /** The values of the files, with no write and no live pass over them. */
+  private fileValueOf(access: PropertyAccess, node: SceneTreeNode): StoredValue {
+    return access.storedValueOf({
+      ...this.readingsOf(node),
+      written: {},
+      placedProperty: () => undefined,
+    });
+  }
+
+  private readingsOf(node: SceneTreeNode): Pick<StoredTexts, 'node' | 'nodeReading' | 'writtenReading'> {
+    return {
+      node,
+      nodeReading: { classExists, resourceOf: (kind, id) => node.resourceOf(kind, id) },
+      writtenReading: { classExists, resourceOf: (kind, id) => this.rootResourceOf(kind, id) },
+    };
   }
 
   /** `Object::set` of an unknown name reports it invalid and changes nothing; the scene warns once a name. */

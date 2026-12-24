@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 ; The variables: a RemoteTransform3D and the Path3D of a CSGPolygon3D, each below a GLB node with an import pose.
 ; remoteTransforms.test.ts checks the relay and csgPolygonPaths.test.ts checks the path.

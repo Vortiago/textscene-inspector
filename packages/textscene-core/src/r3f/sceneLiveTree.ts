@@ -57,7 +57,7 @@ import {
 import { headedLinkOf, liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { glbParts } from './internal/glb-scene-root/glbHierarchy.js';
-import { importedSurfacesOf } from './importedSurfaces.js';
+import { importedSurfaceCountOf } from './importedSurfaces.js';
 import { relativeTo } from '../utils/nodePath.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { drawnInstanceDefault } from './instanceUniforms/drawnDefaults.js';
@@ -130,7 +130,7 @@ function treeNodeOf(
     rawProperties: node.rawProperties,
     childNames: groups.flatMap((group) => group.children.map((child) => child.name)),
     glbParts: () => glbPartsBelow(tree, link),
-    importedSurfaceCount: () => importedSurfacesOf(tree, link)?.length ?? null,
+    importedSurfaceCount: () => importedSurfaceCountOf(tree, link),
     resourceOf: resourceInScope(scope, root.scenePath),
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>

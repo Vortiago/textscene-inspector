@@ -31,7 +31,7 @@ export interface NodeHandle {
   getGlbParts(): readonly GlbPart[];
   /** False once a new text freed the node, or a load took it out of the tree. */
   isInsideTree(): boolean;
-  /** The last write, else the file's value, else the class default. Null for a name the class lacks. */
+  /** The last write, else a live pass, the files, the glTF import, the default. Null for no such property. */
   get(property: string): Promise<SceneValue | null>;
   /** `Object::set`: true where Godot reports the write valid. */
   set(property: string, value: SceneValue): Promise<boolean>;

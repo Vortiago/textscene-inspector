@@ -20,8 +20,8 @@ the importer's source (`gltf_document.cpp`). A loaded GLB carries those paths on
 every consumer finds an object by the whole path. A path that names no node logs one warning and
 binds nothing.
 
-- `gltfImportScene.godot.json` records the path, class, stored values and bone list of each node
-  from headless Godot imports. A test compares the model with those records for every file, naming version
+- `gltfImportScene.godot.json` records the path, class, stored values and bone list of each node,
+  and whether the root is visible, from headless Godot imports. A test compares the model with those records for every file, naming version
   and bone mode. A file with content the importer cannot build has a record for naming version 2 alone,
   since Godot crashes on it under 0 and 1.
   `measure.mjs` regenerates the records.

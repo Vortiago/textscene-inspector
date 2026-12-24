@@ -38,6 +38,7 @@ import {
 } from '../../../godot/scene/transformFlushes.js';
 import type { PhysicsClock } from '../../../godot/scene/physicsTicks.js';
 import { perObject } from '@textscene/utils/perObject';
+import { PushHistory } from './pushHistory.js';
 import { moveTarget, type Push } from './relayPush.js';
 import { flagsAnyPart, type RelayClass } from './relayRules.js';
 import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } from './relayTree.js';
@@ -124,7 +125,7 @@ export function relayRun(
   const visuals = entered.filter((entry): entry is Visual => entry.kind === 'visual');
   const notified = new Map<string, Transform3D>();
   const targetWrites = attachments && new Set<string>();
-  /** `writes` takes each push, over the poses of `below`. */
+  /** `writes` takes each push, over the poses of `below`. A bone driver writes no patch. */
   function flushIn(
     writes: Map<string, NodePatch>,
     below: PatchLookup,
@@ -133,34 +134,37 @@ export function relayRun(
   ) {
     const reads = layeredPatches(below, writes);
     const pushing = new Set<Relay>();
-    // The poses hold until the next push or bone driver moves a node.
-    let globals: PassGlobals | undefined;
-    const push = (relay: Relay, queue: QueueTransformChange<string>): void => {
+    const push = (relay: Relay, queue: QueueTransformChange<string>, history: PushHistory): void => {
+      const { path } = relay.target;
+      const before = writes.get(path);
       if (pushing.has(relay) || !moveTarget(relay, tree, writes, posed, reads)) return;
-      globals = undefined;
-      if (written && flagsAnyPart(relay.flags)) written.add(relay.target.path);
+      history.record(path, before);
+      if (written && flagsAnyPart(relay.flags)) written.add(path);
       pushing.add(relay);
       for (const queued of queuedBy(relay)) queue(queued.link.path);
-      const localTarget = localRelayAt.get(relay.target.path);
-      if (localTarget) push(localTarget, queue);
+      const localTarget = localRelayAt.get(path);
+      if (localTarget) push(localTarget, queue, history);
       pushing.delete(relay);
     };
     return (paths: readonly string[], count: number, driver?: (path: string) => void) => {
-      globals = undefined;
+      const history = new PushHistory(writes);
       // Most notifications of a cycle draw nothing, so each visual composes its pose once, after the last.
-      const lastSeenOver = new Map<string, PassGlobals>();
+      const pushesBeforeLast = new Map<string, number>();
       const listed = replayTransformFlushes(paths, count, (path, queue) => {
         const entry = entries.get(path)!;
-        if (entry.kind === 'relay') push(entry, queue);
-        else if (entry.kind === 'driver') {
-          driver?.(path);
-          globals = undefined;
-        } else {
-          globals ??= passGlobals(tree, layeredPatches(below, new Map(writes)));
-          lastSeenOver.set(path, globals);
-        }
+        if (entry.kind === 'relay') push(entry, queue, history);
+        else if (entry.kind === 'driver') driver?.(path);
+        else pushesBeforeLast.set(path, history.count);
       });
-      for (const [path, poses] of lastSeenOver) seen.set(path, poses.globalAt(path));
+      const posesAfter = new Map<number, PassGlobals>();
+      for (const [path, pushes] of pushesBeforeLast) {
+        let poses = posesAfter.get(pushes);
+        if (!poses) {
+          poses = passGlobals(tree, layeredPatches(below, history.after(pushes)));
+          posesAfter.set(pushes, poses);
+        }
+        seen.set(path, poses.globalAt(path));
+      }
       return listed;
     };
   }

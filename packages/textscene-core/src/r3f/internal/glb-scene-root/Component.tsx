@@ -1,7 +1,8 @@
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Group } from 'three';
 import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
@@ -28,10 +29,9 @@ import { glbNodeMoves, NO_MOVES } from './glbNodeMoves';
 import { anchorTopLevelNodes, releaseTopLevelNodes } from './glbTopLevel';
 import { writeGlbTransforms } from './glbTransformWriter';
 import { hiddenGlbNodes, writeGlbVisibility, type HiddenGlbNodes } from './glbVisibility';
-import { withImportedVisibility } from './importedNodes';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
 import { useUniqueNamePaths } from '../../useUniqueNames';
-import { useInstancingNodeTransform } from './instancingNodeTransform';
+import { bindInstanceClips, useInstancingNodeTransform } from './instancingNodeTransform';
 import { glbOverridePath, glbLightOverrides, applyGlbNodeOverrides } from './glbNodeOverrides';
 import { glbRows, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import {
@@ -39,6 +39,7 @@ import {
   useIsActivePath,
   type PlayState,
 } from '../../contexts/AnimationTransportContext';
+import type { BoundClips } from '../../contexts/AnimationDriverContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
@@ -148,16 +149,17 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     return { joints: prepareGlbJoints(entries), path: root.path };
   }, [object, overrides, entries, root.rawProperties, seats, moves, worldRoot, tables, root.path]);
 
-  useCarriedGlbNodes(entries, root.path, moves);
+  useCarriedGlbNodes(entries, root.path, moves, prepared);
 
   const registryPoses = useAnimatedBonePoses();
   useLayoutEffect(() => {
     if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
   }, [prepared, inputs, registryPoses]);
-  useInstancingNodeTransform(object, node);
+  const [group, setGroup] = useState<Group | null>(null);
+  const instancing = useInstancingNodeTransform(node, object, group);
 
   const links = useMemo(
-    () => (object ? glbNodeLinks(object, entries, root, uniquePaths) : []),
+    () => (object ? glbNodeLinks(entries, root, uniquePaths) : []),
     [object, entries, root, uniquePaths]
   );
 
@@ -215,25 +217,23 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   // AnimationPlayer snapshots only its tracks. glTF clips come named for three's own binding.
   const snapshotRef = useRef<PoseSnapshot[]>([]);
   const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
-  const bind = useCallback(
-    // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
-    () => ({
-      clips: mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips),
-      targets: object
-        ? mixed
-          ? subtreeObjects(object).filter((target) => !mixed.driven.has(target))
-          : subtreeObjects(object)
-        : [],
+  // Every target is in the glTF's own subtree or holds it, so nothing is missing.
+  const bind = useCallback((): BoundClips => {
+    if (!object || !group) return { clips: [], targets: [], isStale: () => false };
+    const onJoints = mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips);
+    const below = subtreeObjects(object);
+    return {
+      clips: bindInstanceClips(onJoints, object, entries, group),
+      targets: [group, ...(mixed ? below.filter((target) => !mixed.driven.has(target)) : below)],
       isStale: () => false,
-    }),
-    [clips, object, entries, mixed]
-  );
+    };
+  }, [clips, object, group, entries, mixed]);
 
   const { mixerRef, actionsRef } = useAnimationDriverMount({
     // Always passed, so the AnimationDriverRegistry entry exists whatever the selection, and an
     // AnimationTree whose `anim_player` resolves here can root its mixer. The hook gates the
     // mixer build on isActive.
-    object: object ?? null,
+    object: object ? group : null,
     clips,
     hasUnreadClips,
     bind,
@@ -265,11 +265,9 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     restore,
   });
 
-  const host = useMemo(() => (object ? withImportedVisibility(node, object) : node), [node, object]);
-
   // The host transform also applies to its own children while the file is loading.
   return (
-    <Node3D node={host}>
+    <Node3D node={instancing} ref={setGroup}>
       {node.isFailedGlb || result.status === 'unavailable' ? (
         <MissingResourcePlaceholder shape="box" />
       ) : (

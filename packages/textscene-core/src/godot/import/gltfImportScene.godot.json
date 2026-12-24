@@ -40,6 +40,7 @@
           "file": "plain_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["A", "Node3D"],
             ["A/B", "MeshInstance3D"],
@@ -58,6 +59,7 @@
           "file": "plain_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
@@ -78,6 +80,7 @@
           "file": "plain_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["A", "Node3D"],
             ["A/B", "MeshInstance3D"],
@@ -96,6 +99,7 @@
           "file": "plain_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
@@ -116,6 +120,7 @@
           "file": "plain_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["A", "Node3D"],
             ["A/B", "MeshInstance3D"],
@@ -134,6 +139,7 @@
           "file": "plain_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["A", "B", "C"]],
             ["Skeleton3D/B", "BoneAttachment3D", "B"],
@@ -183,6 +189,7 @@
           "file": "repeats_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Cube", "Node3D"],
             ["Cube2", "Node3D"],
@@ -194,12 +201,14 @@
           "file": "repeats_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         },
         {
           "file": "repeats_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Cube", "Node3D"],
             ["Cube2", "Node3D"],
@@ -211,12 +220,14 @@
           "file": "repeats_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         },
         {
           "file": "repeats_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Cube", "Node3D"],
             ["Cube2", "Node3D"],
@@ -228,6 +239,7 @@
           "file": "repeats_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Cube", "Cube_2", "Cube_3", "Cube_4"]]]
         }
       ]
@@ -263,6 +275,7 @@
           "file": "reserved_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["AnimationPlayer", "Node3D"],
@@ -273,6 +286,7 @@
           "file": "reserved_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -282,6 +296,7 @@
           "file": "reserved_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["AnimationPlayer", "Node3D"],
@@ -292,6 +307,7 @@
           "file": "reserved_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -301,6 +317,7 @@
           "file": "reserved_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["AnimationPlayer", "Node3D"],
@@ -311,6 +328,7 @@
           "file": "reserved_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "AnimationPlayer"]],
             ["AnimationPlayer", "AnimationPlayer"]
@@ -345,6 +363,7 @@
           "file": "orphan_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["A", "Node3D"],
             ["B", "Node3D"],
@@ -355,12 +374,14 @@
           "file": "orphan_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["A", "B", "C"]]]
         },
         {
           "file": "orphan_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["A", "Node3D"],
             ["B", "Node3D"],
@@ -371,12 +392,14 @@
           "file": "orphan_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["A", "B", "C"]]]
         },
         {
           "file": "orphan_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["C", "Node3D"],
             ["A", "Node3D"]
@@ -386,6 +409,7 @@
           "file": "orphan_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["A", "C"]]]
         }
       ]
@@ -421,6 +445,7 @@
           "file": "singleroot_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Child", "Node3D"],
             ["Child/Grand", "MeshInstance3D"]
@@ -430,6 +455,7 @@
           "file": "singleroot_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Grand", "BoneAttachment3D", "Grand"],
             ["Grand/Grand", "MeshInstance3D"]
@@ -439,6 +465,7 @@
           "file": "singleroot_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Child", "Node3D"],
             ["Child/Grand", "MeshInstance3D"]
@@ -448,6 +475,7 @@
           "file": "singleroot_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Grand", "BoneAttachment3D", "Grand"],
             ["Grand/Grand", "MeshInstance3D"]
@@ -457,6 +485,7 @@
           "file": "singleroot_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Child", "Node3D"],
             ["Child/Grand", "MeshInstance3D"]
@@ -466,6 +495,85 @@
           "file": "singleroot_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": []
+        }
+      ]
+    },
+    {
+      "name": "hiddenroot",
+      "gltf": {
+        "scene": 0,
+        "scenes": [
+          {
+            "nodes": [0]
+          }
+        ],
+        "extensionsUsed": ["GODOT_single_root"],
+        "nodes": [
+          {
+            "name": "Lamp",
+            "children": [1],
+            "extensions": {
+              "KHR_node_visibility": {
+                "visible": false
+              }
+            }
+          },
+          {
+            "name": "Child",
+            "mesh": 0
+          }
+        ],
+        "meshes": [{}, {}]
+      },
+      "imports": [
+        {
+          "file": "hiddenroot_n0_nobones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": false,
+          "isRootVisible": false,
+          "nodes": [["Child", "MeshInstance3D"]]
+        },
+        {
+          "file": "hiddenroot_n0_bones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Child", "BoneAttachment3D", "Child"],
+            ["Child/Child", "MeshInstance3D"]
+          ]
+        },
+        {
+          "file": "hiddenroot_n1_nobones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": false,
+          "isRootVisible": false,
+          "nodes": [["Child", "MeshInstance3D"]]
+        },
+        {
+          "file": "hiddenroot_n1_bones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Child", "BoneAttachment3D", "Child"],
+            ["Child/Child", "MeshInstance3D"]
+          ]
+        },
+        {
+          "file": "hiddenroot_n2_nobones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": false,
+          "isRootVisible": false,
+          "nodes": [["Child", "MeshInstance3D"]]
+        },
+        {
+          "file": "hiddenroot_n2_bones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": []
         }
       ]
@@ -501,6 +609,7 @@
           "file": "sword_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -511,6 +620,7 @@
           "file": "sword_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -521,6 +631,7 @@
           "file": "sword_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -531,6 +642,7 @@
           "file": "sword_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -541,6 +653,7 @@
           "file": "sword_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -551,6 +664,7 @@
           "file": "sword_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -590,6 +704,7 @@
           "file": "jointmesh_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -600,6 +715,7 @@
           "file": "jointmesh_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -610,6 +726,7 @@
           "file": "jointmesh_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -620,6 +737,7 @@
           "file": "jointmesh_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -630,6 +748,7 @@
           "file": "jointmesh_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -640,6 +759,7 @@
           "file": "jointmesh_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -684,6 +804,7 @@
           "file": "jointmeshchild_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -696,6 +817,7 @@
           "file": "jointmeshchild_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -708,6 +830,7 @@
           "file": "jointmeshchild_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -720,6 +843,7 @@
           "file": "jointmeshchild_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -732,6 +856,7 @@
           "file": "jointmeshchild_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -743,6 +868,7 @@
           "file": "jointmeshchild_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Gem"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -784,6 +910,7 @@
           "file": "dotted_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
@@ -794,6 +921,7 @@
           "file": "dotted_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
@@ -804,6 +932,7 @@
           "file": "dotted_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
@@ -814,6 +943,7 @@
           "file": "dotted_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
@@ -824,6 +954,7 @@
           "file": "dotted_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001"]],
             ["Skeleton3D/Cube_001", "BoneAttachment3D", "Cube.001"],
@@ -834,6 +965,7 @@
           "file": "dotted_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Cube.001", "Blade.001"]],
             ["Skeleton3D/Blade_001", "BoneAttachment3D", "Blade.001"],
@@ -884,6 +1016,7 @@
           "file": "unnamed_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -904,6 +1037,7 @@
           "file": "unnamed_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -924,6 +1058,7 @@
           "file": "unnamed_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -944,6 +1079,7 @@
           "file": "unnamed_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -964,6 +1100,7 @@
           "file": "unnamed_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone"]],
             ["Skeleton3D/bone", "BoneAttachment3D", "bone"],
@@ -983,6 +1120,7 @@
           "file": "unnamed_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -1045,6 +1183,7 @@
           "file": "deep_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Sword", "Gem"]],
@@ -1058,6 +1197,7 @@
           "file": "deep_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -1070,6 +1210,7 @@
           "file": "deep_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand", "Sword", "Gem"]],
@@ -1083,6 +1224,7 @@
           "file": "deep_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -1095,6 +1237,7 @@
           "file": "deep_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Arm", "Hand"]],
@@ -1107,6 +1250,7 @@
           "file": "deep_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Arm", "Hand", "Sword", "Gem"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -1157,6 +1301,7 @@
           "file": "camera_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1175,6 +1320,7 @@
           "file": "camera_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1193,6 +1339,7 @@
           "file": "camera_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1211,6 +1358,7 @@
           "file": "camera_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1229,6 +1377,7 @@
           "file": "camera_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -1247,6 +1396,7 @@
           "file": "camera_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1310,6 +1460,7 @@
           "file": "light_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1328,6 +1479,7 @@
           "file": "light_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1346,6 +1498,7 @@
           "file": "light_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1364,6 +1517,7 @@
           "file": "light_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1382,6 +1536,7 @@
           "file": "light_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -1400,6 +1555,7 @@
           "file": "light_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1456,6 +1612,7 @@
           "file": "jointcamera_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1474,6 +1631,7 @@
           "file": "jointcamera_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1492,6 +1650,7 @@
           "file": "jointcamera_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1510,6 +1669,7 @@
           "file": "jointcamera_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1528,6 +1688,7 @@
           "file": "jointcamera_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1546,6 +1707,7 @@
           "file": "jointcamera_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Eye"]],
             ["Skeleton3D/Eye", "BoneAttachment3D", "Eye"],
@@ -1609,6 +1771,7 @@
           "file": "jointlight_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1627,6 +1790,7 @@
           "file": "jointlight_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1645,6 +1809,7 @@
           "file": "jointlight_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1663,6 +1828,7 @@
           "file": "jointlight_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1681,6 +1847,7 @@
           "file": "jointlight_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1699,6 +1866,7 @@
           "file": "jointlight_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Arm", "Lamp"]],
             ["Skeleton3D/Lamp", "BoneAttachment3D", "Lamp"],
@@ -1749,6 +1917,7 @@
           "file": "clash_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
@@ -1759,6 +1928,7 @@
           "file": "clash_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
@@ -1769,6 +1939,7 @@
           "file": "clash_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
@@ -1779,6 +1950,7 @@
           "file": "clash_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
@@ -1789,6 +1961,7 @@
           "file": "clash_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hand_2"]],
@@ -1799,6 +1972,7 @@
           "file": "clash_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Root", "Hand", "Hand_2"]],
             ["Skeleton3D/Hand_2", "BoneAttachment3D", "Hand_2"],
@@ -1851,6 +2025,7 @@
           "file": "twoskel_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
@@ -1860,12 +2035,14 @@
           "file": "twoskel_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         },
         {
           "file": "twoskel_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
@@ -1875,12 +2052,14 @@
           "file": "twoskel_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         },
         {
           "file": "twoskel_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Head", "Hat", "Head_2", "Cap"]]
@@ -1890,6 +2069,7 @@
           "file": "twoskel_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Head", "Hat", "Head_2", "Cap"]]]
         }
       ]
@@ -1929,6 +2109,7 @@
           "file": "skinned_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -1946,6 +2127,7 @@
           "file": "skinned_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -1962,6 +2144,7 @@
           "file": "skinned_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -1979,6 +2162,7 @@
           "file": "skinned_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -1995,6 +2179,7 @@
           "file": "skinned_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2012,6 +2197,7 @@
           "file": "skinned_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2066,6 +2252,7 @@
           "file": "skinnedchild_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2085,6 +2272,7 @@
           "file": "skinnedchild_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -2103,6 +2291,7 @@
           "file": "skinnedchild_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2122,6 +2311,7 @@
           "file": "skinnedchild_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -2140,6 +2330,7 @@
           "file": "skinnedchild_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2159,6 +2350,7 @@
           "file": "skinnedchild_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Body", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -2211,6 +2403,7 @@
           "file": "skinnedjointchild_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2228,6 +2421,7 @@
           "file": "skinnedjointchild_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2244,6 +2438,7 @@
           "file": "skinnedjointchild_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2261,6 +2456,7 @@
           "file": "skinnedjointchild_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2277,6 +2473,7 @@
           "file": "skinnedjointchild_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2294,6 +2491,7 @@
           "file": "skinnedjointchild_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2348,6 +2546,7 @@
           "file": "skinnedtwo_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2373,6 +2572,7 @@
           "file": "skinnedtwo_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2397,6 +2597,7 @@
           "file": "skinnedtwo_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2422,6 +2623,7 @@
           "file": "skinnedtwo_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2446,6 +2648,7 @@
           "file": "skinnedtwo_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -2471,6 +2674,7 @@
           "file": "skinnedtwo_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip"]],
             [
@@ -2534,6 +2738,7 @@
           "file": "nested_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
@@ -2543,12 +2748,14 @@
           "file": "nested_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         },
         {
           "file": "nested_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
@@ -2558,12 +2765,14 @@
           "file": "nested_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         },
         {
           "file": "nested_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["Hip", "Prop", "Finger"]]
@@ -2573,6 +2782,7 @@
           "file": "nested_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Hip", "Prop", "Finger"]]]
         }
       ]
@@ -2611,36 +2821,42 @@
           "file": "rootjoint_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         },
         {
           "file": "rootjoint_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hip", "Knee", "Foot"]]]
         }
       ]
@@ -2679,36 +2895,42 @@
           "file": "gap_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         },
         {
           "file": "gap_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Mid", "Hand"]]]
         }
       ]
@@ -2746,6 +2968,7 @@
           "file": "siblings_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
@@ -2755,12 +2978,14 @@
           "file": "siblings_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         },
         {
           "file": "siblings_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
@@ -2770,12 +2995,14 @@
           "file": "siblings_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         },
         {
           "file": "siblings_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Skeleton3D", "Skeleton3D", ["A", "B"]]
@@ -2785,6 +3012,7 @@
           "file": "siblings_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "A", "B"]]]
         }
       ]
@@ -2827,6 +3055,7 @@
           "file": "animated_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -2838,6 +3067,7 @@
           "file": "animated_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -2849,6 +3079,7 @@
           "file": "animated_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -2860,6 +3091,7 @@
           "file": "animated_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -2871,6 +3103,7 @@
           "file": "animated_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -2882,6 +3115,7 @@
           "file": "animated_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -2930,6 +3164,7 @@
           "file": "skinneddeep_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
@@ -2948,6 +3183,7 @@
           "file": "skinneddeep_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             [
@@ -2964,6 +3200,7 @@
           "file": "skinneddeep_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
@@ -2982,6 +3219,7 @@
           "file": "skinneddeep_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             [
@@ -2998,6 +3236,7 @@
           "file": "skinneddeep_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Armature", "Node3D"],
@@ -3016,6 +3255,7 @@
           "file": "skinneddeep_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Armature", "Hip"]],
             [
@@ -3067,6 +3307,7 @@
           "file": "skinnedbone_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Gem"]],
@@ -3086,6 +3327,7 @@
           "file": "skinnedbone_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -3104,6 +3346,7 @@
           "file": "skinnedbone_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Gem"]],
@@ -3123,6 +3366,7 @@
           "file": "skinnedbone_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -3141,6 +3385,7 @@
           "file": "skinnedbone_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3160,6 +3405,7 @@
           "file": "skinnedbone_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -3220,6 +3466,7 @@
           "file": "apart_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
@@ -3232,12 +3479,14 @@
           "file": "apart_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         },
         {
           "file": "apart_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
@@ -3250,12 +3499,14 @@
           "file": "apart_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         },
         {
           "file": "apart_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Root", "Node3D"],
             ["Root/Left", "Node3D"],
@@ -3268,6 +3519,7 @@
           "file": "apart_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Root", "Left", "LeftHip", "Right", "RightHip"]]]
         }
       ]
@@ -3319,6 +3571,7 @@
           "file": "shared_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
@@ -3344,6 +3597,7 @@
           "file": "shared_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             [
@@ -3368,6 +3622,7 @@
           "file": "shared_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
@@ -3393,6 +3648,7 @@
           "file": "shared_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             [
@@ -3417,6 +3673,7 @@
           "file": "shared_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip", "Knee"]],
@@ -3442,6 +3699,7 @@
           "file": "shared_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Knee"]],
             [
@@ -3503,6 +3761,7 @@
           "file": "farskin_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3521,6 +3780,7 @@
           "file": "farskin_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
             [
@@ -3537,6 +3797,7 @@
           "file": "farskin_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3555,6 +3816,7 @@
           "file": "farskin_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
             [
@@ -3571,6 +3833,7 @@
           "file": "farskin_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             ["Rig/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3589,8 +3852,262 @@
           "file": "farskin_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Hip", "Props"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "skinnedapart",
+      "gltf": {
+        "scene": 0,
+        "scenes": [
+          {
+            "nodes": [0]
+          }
+        ],
+        "nodes": [
+          {
+            "name": "Body",
+            "mesh": 0,
+            "skin": 0
+          },
+          {
+            "name": "Hip"
+          }
+        ],
+        "skins": [
+          {
+            "joints": [1]
+          }
+        ],
+        "meshes": [{}, {}]
+      },
+      "imports": [
+        {
+          "file": "skinnedapart_n0_nobones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapart_n0_bones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapart_n1_nobones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapart_n1_bones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapart_n2_nobones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": []
+        },
+        {
+          "file": "skinnedapart_n2_bones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "skinnedapartchild",
+      "gltf": {
+        "scene": 0,
+        "scenes": [
+          {
+            "nodes": [0]
+          }
+        ],
+        "nodes": [
+          {
+            "name": "Body",
+            "children": [2],
+            "mesh": 0,
+            "skin": 0
+          },
+          {
+            "name": "Hip"
+          },
+          {
+            "name": "Gem"
+          }
+        ],
+        "skins": [
+          {
+            "joints": [1]
+          }
+        ],
+        "meshes": [{}, {}]
+      },
+      "imports": [
+        {
+          "file": "skinnedapartchild_n0_nobones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            ["Body", "Node3D"],
+            ["Body/Gem", "Node3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapartchild_n0_bones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Gem", "Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapartchild_n1_nobones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            ["Body", "Node3D"],
+            ["Body/Gem", "Node3D"],
+            ["Skeleton3D", "Skeleton3D", ["Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapartchild_n1_bones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Gem", "Hip"]],
+            [
+              "Skeleton3D/Body",
+              "MeshInstance3D",
+              null,
+              {
+                "skeleton": "NodePath(\"..\")"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "skinnedapartchild_n2_nobones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            ["Body", "Node3D"],
+            ["Body/Gem", "Node3D"]
+          ]
+        },
+        {
+          "file": "skinnedapartchild_n2_bones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            ["Skeleton3D", "Skeleton3D", ["Body", "Gem", "Hip"]],
             [
               "Skeleton3D/Body",
               "MeshInstance3D",
@@ -3638,6 +4155,7 @@
           "file": "skeletonname_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3655,6 +4173,7 @@
           "file": "skeletonname_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             [
@@ -3671,6 +4190,7 @@
           "file": "skeletonname_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3688,6 +4208,7 @@
           "file": "skeletonname_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             [
@@ -3704,6 +4225,7 @@
           "file": "skeletonname_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D2", "Node3D"],
             ["Skeleton3D2/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3721,6 +4243,7 @@
           "file": "skeletonname_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Skeleton3D_2", "Hip"]],
             [
@@ -3767,6 +4290,7 @@
           "file": "unnamedbones_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -3777,6 +4301,7 @@
           "file": "unnamedbones_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -3787,6 +4312,7 @@
           "file": "unnamedbones_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -3797,6 +4323,7 @@
           "file": "unnamedbones_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -3807,6 +4334,7 @@
           "file": "unnamedbones_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2"]],
             ["Skeleton3D/bone_2", "BoneAttachment3D", "bone_2"],
@@ -3817,6 +4345,7 @@
           "file": "unnamedbones_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["bone", "bone_2", "bone_3"]],
             ["Skeleton3D/bone_3", "BoneAttachment3D", "bone_3"],
@@ -3860,6 +4389,7 @@
           "file": "secondroot_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["First", "MeshInstance3D"],
             ["Skeleton3D", "Skeleton3D", ["Hip", "Sword"]],
@@ -3871,6 +4401,7 @@
           "file": "secondroot_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
@@ -3883,6 +4414,7 @@
           "file": "secondroot_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["First", "MeshInstance3D"],
             ["Skeleton3D", "Skeleton3D", ["Hip", "Sword"]],
@@ -3894,6 +4426,7 @@
           "file": "secondroot_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
@@ -3906,6 +4439,7 @@
           "file": "secondroot_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["First", "MeshInstance3D"],
             ["Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -3917,6 +4451,7 @@
           "file": "secondroot_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["First", "Hip", "Sword"]],
             ["Skeleton3D/First", "BoneAttachment3D", "First"],
@@ -3960,6 +4495,7 @@
           "file": "rootskinned_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hip"]],
             [
@@ -3976,6 +4512,7 @@
           "file": "rootskinned_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Body",
@@ -3991,6 +4528,7 @@
           "file": "rootskinned_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hip"]],
             [
@@ -4007,6 +4545,7 @@
           "file": "rootskinned_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Body",
@@ -4022,6 +4561,7 @@
           "file": "rootskinned_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hip"]],
             [
@@ -4038,6 +4578,7 @@
           "file": "rootskinned_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Body",
@@ -4091,6 +4632,7 @@
           "file": "singleskeleton_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -4108,6 +4650,7 @@
           "file": "singleskeleton_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Body",
@@ -4123,6 +4666,7 @@
           "file": "singleskeleton_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -4140,6 +4684,7 @@
           "file": "singleskeleton_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Body",
@@ -4155,6 +4700,7 @@
           "file": "singleskeleton_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Armature", "Node3D"],
             ["Armature/Skeleton3D", "Skeleton3D", ["Hip"]],
@@ -4172,6 +4718,7 @@
           "file": "singleskeleton_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": []
         }
       ]
@@ -4215,6 +4762,7 @@
           "file": "siblingnames_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -4229,6 +4777,7 @@
           "file": "siblingnames_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -4243,6 +4792,7 @@
           "file": "siblingnames_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -4257,6 +4807,7 @@
           "file": "siblingnames_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -4271,6 +4822,7 @@
           "file": "siblingnames_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -4283,6 +4835,7 @@
           "file": "siblingnames_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "Sword", "Sword2", "Sword_2"]],
             ["Skeleton3D/Sword", "BoneAttachment3D", "Sword"],
@@ -4339,6 +4892,7 @@
           "file": "posed_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Turned",
@@ -4379,6 +4933,7 @@
           "file": "posed_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Turned", "Raised", "Mirrored", "Sheared"]],
             ["Skeleton3D/Raised", "BoneAttachment3D", "Raised"],
@@ -4391,6 +4946,7 @@
           "file": "posed_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Turned",
@@ -4431,6 +4987,7 @@
           "file": "posed_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Turned", "Raised", "Mirrored", "Sheared"]],
             ["Skeleton3D/Raised", "BoneAttachment3D", "Raised"],
@@ -4443,6 +5000,7 @@
           "file": "posed_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Turned",
@@ -4483,12 +5041,408 @@
           "file": "posed_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Turned", "Raised", "Mirrored", "Sheared"]],
             ["Skeleton3D/Raised", "BoneAttachment3D", "Raised"],
             ["Skeleton3D/Raised/Raised", "MeshInstance3D"],
             ["Skeleton3D/Mirrored", "BoneAttachment3D", "Mirrored"],
             ["Skeleton3D/Mirrored/Mirrored", "MeshInstance3D"]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "malformedposes",
+      "gltf": {
+        "scene": 0,
+        "scenes": [
+          {
+            "nodes": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+          }
+        ],
+        "nodes": [
+          {
+            "name": "NumberScale",
+            "scale": 5
+          },
+          {
+            "name": "ObjectScale",
+            "scale": {}
+          },
+          {
+            "name": "NullScale",
+            "scale": null
+          },
+          {
+            "name": "ShortScale",
+            "scale": [2, 2]
+          },
+          {
+            "name": "LongScale",
+            "scale": [2, 2, 2, 2]
+          },
+          {
+            "name": "NumberRotation",
+            "rotation": 5,
+            "scale": [2, 2, 2]
+          },
+          {
+            "name": "ShortRotation",
+            "translation": [1, 2, 3],
+            "rotation": [0, 0, 1]
+          },
+          {
+            "name": "ShortTranslation",
+            "translation": [1]
+          },
+          {
+            "name": "ShortMatrix",
+            "translation": [1, 2, 3],
+            "matrix": [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0]
+          },
+          {
+            "name": "NullMatrix",
+            "translation": [1, 2, 3],
+            "matrix": null
+          },
+          {
+            "name": "TextTranslation",
+            "translation": ["1.5m", true, null]
+          },
+          {
+            "name": "NestedTranslation",
+            "translation": [[1], {}, 2]
+          }
+        ],
+        "meshes": [{}, {}]
+      },
+      "imports": [
+        {
+          "file": "malformedposes_n0_nobones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "NumberScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ObjectScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NullScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "LongScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NumberRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)"
+              }
+            ],
+            ["ShortTranslation", "Node3D"],
+            ["ShortMatrix", "Node3D"],
+            ["NullMatrix", "Node3D"],
+            [
+              "TextTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, 0)"
+              }
+            ],
+            [
+              "NestedTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "malformedposes_n0_bones",
+          "namingVersion": 0,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "NumberScale",
+                "ObjectScale",
+                "NullScale",
+                "ShortScale",
+                "LongScale",
+                "NumberRotation",
+                "ShortRotation",
+                "ShortTranslation",
+                "ShortMatrix",
+                "NullMatrix",
+                "TextTranslation",
+                "NestedTranslation"
+              ]
+            ]
+          ]
+        },
+        {
+          "file": "malformedposes_n1_nobones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "NumberScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ObjectScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NullScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "LongScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NumberRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)"
+              }
+            ],
+            ["ShortTranslation", "Node3D"],
+            ["ShortMatrix", "Node3D"],
+            ["NullMatrix", "Node3D"],
+            [
+              "TextTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, 0)"
+              }
+            ],
+            [
+              "NestedTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "malformedposes_n1_bones",
+          "namingVersion": 1,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "NumberScale",
+                "ObjectScale",
+                "NullScale",
+                "ShortScale",
+                "LongScale",
+                "NumberRotation",
+                "ShortRotation",
+                "ShortTranslation",
+                "ShortMatrix",
+                "NullMatrix",
+                "TextTranslation",
+                "NestedTranslation"
+              ]
+            ]
+          ]
+        },
+        {
+          "file": "malformedposes_n2_nobones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": false,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "NumberScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ObjectScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NullScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "LongScale",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)"
+              }
+            ],
+            [
+              "NumberRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)"
+              }
+            ],
+            [
+              "ShortRotation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)"
+              }
+            ],
+            ["ShortTranslation", "Node3D"],
+            ["ShortMatrix", "Node3D"],
+            ["NullMatrix", "Node3D"],
+            [
+              "TextTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1, 0)"
+              }
+            ],
+            [
+              "NestedTranslation",
+              "Node3D",
+              null,
+              {
+                "transform": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)"
+              }
+            ]
+          ]
+        },
+        {
+          "file": "malformedposes_n2_bones",
+          "namingVersion": 2,
+          "importAsSkeletonBones": true,
+          "isRootVisible": true,
+          "nodes": [
+            [
+              "Skeleton3D",
+              "Skeleton3D",
+              [
+                "NumberScale",
+                "ObjectScale",
+                "NullScale",
+                "ShortScale",
+                "LongScale",
+                "NumberRotation",
+                "ShortRotation",
+                "ShortTranslation",
+                "ShortMatrix",
+                "NullMatrix",
+                "TextTranslation",
+                "NestedTranslation"
+              ]
+            ]
           ]
         }
       ]
@@ -4597,6 +5551,7 @@
           "file": "posedrig_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -4661,6 +5616,7 @@
           "file": "posedrig_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -4703,6 +5659,7 @@
           "file": "posedrig_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -4767,6 +5724,7 @@
           "file": "posedrig_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -4809,6 +5767,7 @@
           "file": "posedrig_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -4896,6 +5855,7 @@
           "file": "posedrig_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -4981,6 +5941,7 @@
           "file": "posedskinnedbone_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -5007,6 +5968,7 @@
           "file": "posedskinnedbone_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -5025,6 +5987,7 @@
           "file": "posedskinnedbone_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -5051,6 +6014,7 @@
           "file": "posedskinnedbone_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -5069,6 +6033,7 @@
           "file": "posedskinnedbone_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Armature",
@@ -5110,6 +6075,7 @@
           "file": "posedskinnedbone_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Armature", "Hip", "Gem"]],
             ["Skeleton3D/Gem", "BoneAttachment3D", "Gem"],
@@ -5240,6 +6206,7 @@
           "file": "contents_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Sun",
@@ -5303,6 +6270,7 @@
           "file": "contents_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Sun", "Cone", "Bulb", "Ortho", "CameraFirst", "MeshFirst"]],
             ["Skeleton3D/Sun", "BoneAttachment3D", "Sun"],
@@ -5371,6 +6339,7 @@
           "file": "contents_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Sun",
@@ -5434,6 +6403,7 @@
           "file": "contents_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Sun", "Cone", "Bulb", "Ortho", "CameraFirst", "MeshFirst"]],
             ["Skeleton3D/Sun", "BoneAttachment3D", "Sun"],
@@ -5502,6 +6472,7 @@
           "file": "contents_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Sun",
@@ -5565,6 +6536,7 @@
           "file": "contents_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Sun", "Cone", "Bulb", "Ortho", "CameraFirst", "MeshFirst"]],
             ["Skeleton3D/Sun", "BoneAttachment3D", "Sun"],
@@ -5712,6 +6684,7 @@
           "file": "missingcontent_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Hand", "NoMesh"]],
             ["Skeleton3D/Hand", "BoneAttachment3D", "Hand"],
@@ -5724,6 +6697,7 @@
           "file": "missingcontent_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [["Skeleton3D", "Skeleton3D", ["Hand", "NoMesh", "NoCamera", "NoLight", "Area"]]]
         }
       ]
@@ -7299,6 +8273,7 @@
           "file": "player_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -7356,6 +8331,7 @@
           "file": "player_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -7406,6 +8382,7 @@
           "file": "player_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -7463,6 +8440,7 @@
           "file": "player_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -7513,6 +8491,7 @@
           "file": "player_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -7570,6 +8549,7 @@
           "file": "player_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -8012,6 +8992,7 @@
           "file": "enemy_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton", "Node3D"],
             [
@@ -8046,6 +9027,7 @@
           "file": "enemy_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -8080,6 +9062,7 @@
           "file": "enemy_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton", "Node3D"],
             [
@@ -8114,6 +9097,7 @@
           "file": "enemy_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -8148,6 +9132,7 @@
           "file": "enemy_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton", "Node3D"],
             [
@@ -8182,6 +9167,7 @@
           "file": "enemy_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -11382,6 +12368,7 @@
           "file": "mannequiny_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "root",
@@ -11458,6 +12445,7 @@
           "file": "mannequiny_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -11527,6 +12515,7 @@
           "file": "mannequiny_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "root",
@@ -11603,6 +12592,7 @@
           "file": "mannequiny_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -11672,6 +12662,7 @@
           "file": "mannequiny_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "root",
@@ -11748,6 +12739,7 @@
           "file": "mannequiny_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -13386,6 +14378,7 @@
           "file": "robot_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -13443,6 +14436,7 @@
           "file": "robot_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -13493,6 +14487,7 @@
           "file": "robot_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -13550,6 +14545,7 @@
           "file": "robot_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -13600,6 +14596,7 @@
           "file": "robot_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton",
@@ -13657,6 +14654,7 @@
           "file": "robot_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -13862,6 +14860,7 @@
           "file": "room_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Cube",
@@ -14005,6 +15004,7 @@
           "file": "room_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -14069,6 +15069,7 @@
           "file": "room_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Cube",
@@ -14212,6 +15213,7 @@
           "file": "room_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -14276,6 +15278,7 @@
           "file": "room_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             [
               "Cube",
@@ -14419,6 +15422,7 @@
           "file": "room_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             [
               "Skeleton3D",
@@ -14516,6 +15520,7 @@
           "file": "testbed_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["SmallPart", "MeshInstance3D"],
             ["LargePart", "MeshInstance3D"]
@@ -14525,6 +15530,7 @@
           "file": "testbed_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
@@ -14537,6 +15543,7 @@
           "file": "testbed_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["SmallPart", "MeshInstance3D"],
             ["LargePart", "MeshInstance3D"]
@@ -14546,6 +15553,7 @@
           "file": "testbed_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
@@ -14558,6 +15566,7 @@
           "file": "testbed_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["SmallPart", "MeshInstance3D"],
             ["LargePart", "MeshInstance3D"]
@@ -14567,6 +15576,7 @@
           "file": "testbed_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["SmallPart", "LargePart"]],
             ["Skeleton3D/SmallPart", "BoneAttachment3D", "SmallPart"],
@@ -14617,6 +15627,7 @@
           "file": "rig_n0_nobones",
           "namingVersion": 0,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             [
@@ -14641,6 +15652,7 @@
           "file": "rig_n0_bones",
           "namingVersion": 0,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],
@@ -14651,6 +15663,7 @@
           "file": "rig_n1_nobones",
           "namingVersion": 1,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             [
@@ -14675,6 +15688,7 @@
           "file": "rig_n1_bones",
           "namingVersion": 1,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],
@@ -14685,6 +15699,7 @@
           "file": "rig_n2_nobones",
           "namingVersion": 2,
           "importAsSkeletonBones": false,
+          "isRootVisible": true,
           "nodes": [
             ["Rig", "Node3D"],
             [
@@ -14709,6 +15724,7 @@
           "file": "rig_n2_bones",
           "namingVersion": 2,
           "importAsSkeletonBones": true,
+          "isRootVisible": true,
           "nodes": [
             ["Skeleton3D", "Skeleton3D", ["Rig", "Torso", "Arm"]],
             ["Skeleton3D/Torso", "BoneAttachment3D", "Torso"],

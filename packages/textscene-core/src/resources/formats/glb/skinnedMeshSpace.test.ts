@@ -3,12 +3,19 @@ import * as THREE from 'three';
 import {
   placedMeshFrame,
   setPlacedMeshSpace,
+  leavePlacedMeshSpace,
   godotMatrixWorld,
   skeletonFrame,
   updateAtPlacedNode,
   updateInSkeletonSpace,
+  vertexScaleOf,
 } from './skinnedMeshSpace';
+import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { markFrameGroup } from './godotNodes';
+import { meshInstanceSurfaces, type MeshSurface } from './meshInstances';
+import { applyRootScale } from './rootScale';
+import { NO_SIDECAR } from './testing/noSidecar';
+import { skinnedRigGlb } from './testing/skinnedRigGlb';
 import { placeSkinnedMesh } from './testing/placeSkinnedMesh';
 
 const rounded = (matrix: THREE.Matrix4): number[] =>
@@ -77,6 +84,96 @@ describe('placeSkinnedMeshInSkeletonSpace bind matrix', () => {
   });
 });
 
+/** A rig with its armature at y 2, instanced at x 10 with a baked root scale. */
+async function instancedRig(options: Parameters<typeof skinnedRigGlb>[1], scale: number) {
+  const template = await createGLBMesh(skinnedRigGlb([0, 2, 0], options), NO_SIDECAR);
+  applyRootScale(template, { scale, bake: true });
+  const root = cloneWithMaterials(template);
+  root.position.x = 10;
+  const scene = new THREE.Scene().add(root);
+  scene.updateMatrixWorld(true);
+  const mesh = root.getObjectByName('Body')!;
+  return { scene, mesh, size: placedMeshFrame(mesh)?.matrixWorld.getMaxScaleOnAxis() ?? 1 };
+}
+
+const surfacesWithoutWeights = (mesh: THREE.Object3D) =>
+  meshInstanceSurfaces(mesh).filter((surface) => !('isSkinnedMesh' in surface));
+
+/** The least and the greatest x and y that a surface without weights draws. */
+function drawnCorners({ geometry, matrixWorld }: MeshSurface): number[] {
+  const { min, max } = new THREE.Box3()
+    .setFromBufferAttribute(geometry.getAttribute('position') as THREE.BufferAttribute)
+    .applyMatrix4(matrixWorld);
+  return [min.x, min.y, max.x, max.y].map((value) => Math.round(value * 1e5) / 1e5);
+}
+
+const [TRIANGLES, LINE_STRIP, POINTS] = [4, 3, 0];
+
+// Each corner is where Godot 4.6.3 draws a surface without weights (measured with blend shapes).
+describe.each([
+  ['a mesh that mixes skinned surfaces with others', { unskinnedModes: [TRIANGLES, LINE_STRIP, POINTS] }],
+  ['a mesh of one surface without weights', { primitives: 0, unskinnedModes: [TRIANGLES] }],
+  ['a mesh of several surfaces without weights', { primitives: 0, unskinnedModes: [TRIANGLES, LINE_STRIP] }],
+])('%s', (_, surfaces) => {
+  describe.each([
+    ['below an armature', {}, 1, [10, 2, 11, 3], [6, 3, 8, 5], [8, -5, 9, -4]],
+    ['at half its size', {}, 0.5, [10, 1, 10.5, 1.5], [6, 2, 7, 3], [8, -5, 8.5, -4.5]],
+    [
+      'at half its size with no armature',
+      { isBare: true },
+      0.5,
+      [10, 0, 10.5, 0.5],
+      [6, 1, 7, 2],
+      [8, -5, 8.5, -4.5],
+    ],
+  ])('%s', (_place, rig, scale, atRest, moved, topLevel) => {
+    const open = () => instancedRig({ ...surfaces, ...rig }, scale);
+    const cornersOf = (mesh: THREE.Object3D) => surfacesWithoutWeights(mesh).map(drawnCorners);
+    const each = (corners: number[]) => surfaces.unskinnedModes.map(() => corners);
+
+    it('draws at the skeleton at rest', async () => {
+      const { mesh } = await open();
+      expect(cornersOf(mesh)).toEqual(each(atRest));
+    });
+
+    it('moves with the node', async () => {
+      const { scene, mesh, size } = await open();
+      mesh.position.set(-4, 1, 0).divideScalar(size);
+      mesh.scale.setScalar(2);
+      scene.updateMatrixWorld();
+      expect(cornersOf(mesh)).toEqual(each(moved));
+    });
+
+    it('draws in world space as a top_level node', async () => {
+      const { scene, mesh, size } = await open();
+      const space = new THREE.Object3D();
+      space.scale.setScalar(size);
+      scene.add(space.add(mesh));
+      setPlacedMeshSpace(mesh, space);
+      mesh.position.set(8, -5, 0).divideScalar(size);
+      scene.updateMatrixWorld();
+      expect(cornersOf(mesh)).toEqual(each(topLevel));
+    });
+  });
+});
+
+describe('a surface without weights beside a skinned one', () => {
+  const MIXED = { isBare: true, unskinnedModes: [TRIANGLES] };
+
+  it('keeps its place in the node as its own matrix, which the box of the mesh reads', async () => {
+    const { scene, mesh } = await instancedRig(MIXED, 0.5);
+    mesh.position.set(-4, 1, 0);
+    scene.updateMatrixWorld();
+    const [surface] = surfacesWithoutWeights(mesh);
+    expect(rounded(surface!.matrix)).toEqual(rounded(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5)));
+  });
+
+  it('has its drawn matrix as its Godot one', async () => {
+    const [surface] = surfacesWithoutWeights((await instancedRig(MIXED, 0.5)).mesh);
+    expect(godotMatrixWorld(surface!, new THREE.Matrix4())).toEqual(surface!.matrixWorld);
+  });
+});
+
 describe('updateInSkeletonSpace', () => {
   const composeAtX2 = function (this: THREE.Object3D) {
     this.matrix.makeTranslation(2, 0, 0);
@@ -124,6 +221,17 @@ describe('updateAtPlacedNode', () => {
     mesh.add(child);
     scene.updateMatrixWorld(true);
     expect(child.matrixWorld.getMaxScaleOnAxis()).toBeCloseTo(0.5, 6);
+  });
+
+  it('stands a child at the node of a mesh that no bone moves, whose own scale holds the root scale', async () => {
+    const rig = { isBare: true, primitives: 0, unskinnedModes: [TRIANGLES] };
+    const { scene, mesh } = await instancedRig(rig, 0.5);
+    const child = new THREE.Object3D();
+    child.updateMatrix = updateAtPlacedNode(mesh)!;
+    mesh.position.set(-4, 1, 0);
+    mesh.add(child);
+    scene.updateMatrixWorld(true);
+    expect(rounded(child.matrixWorld)).toEqual(rounded(new THREE.Matrix4().makeTranslation(6, 1, 0)));
   });
 
   it('gives nothing for a mesh with no placement', () => {
@@ -189,21 +297,65 @@ describe('setPlacedMeshSpace', () => {
     expect(nodeX()).toBeCloseTo(2, 6);
   });
 
-  it('measures it from the skeleton frame again for null', () => {
-    const { mesh, space, nodeX } = placedBelow(30);
-    const fromFrame = nodeX();
-    setPlacedMeshSpace(mesh, space);
-    setPlacedMeshSpace(mesh, null);
-    expect(nodeX()).toBeCloseTo(fromFrame, 6);
-    expect(fromFrame).not.toBeCloseTo(2, 3);
-  });
-
   it('changes nothing for a mesh with no placement', () => {
     const mesh = new THREE.Mesh();
     mesh.position.x = 2;
     setPlacedMeshSpace(mesh, new THREE.Object3D());
     mesh.updateMatrixWorld(true);
     expect(godotMatrixWorld(mesh, new THREE.Matrix4()).elements[12]).toBe(2);
+  });
+});
+
+describe('leavePlacedMeshSpace', () => {
+  function placedInSpace() {
+    const { frame, mesh } = skinnedMeshBesideBone();
+    const space = new THREE.Object3D();
+    space.position.x = 30;
+    space.updateMatrixWorld(true);
+    setPlacedMeshSpace(mesh, space);
+    const nodeX = () => godotMatrixWorld(mesh, new THREE.Matrix4()).elements[12];
+    return { frame, mesh, space, nodeX };
+  }
+
+  it('measures the own transform of the mesh from the skeleton frame again', () => {
+    const { mesh, space, nodeX } = placedInSpace();
+    expect(nodeX()).toBe(30);
+    leavePlacedMeshSpace(mesh, space);
+    expect(nodeX()).toBe(5);
+  });
+
+  it('keeps a mesh in the space that another writer gave it since', () => {
+    const { mesh, nodeX } = placedInSpace();
+    leavePlacedMeshSpace(mesh, new THREE.Object3D());
+    expect(nodeX()).toBe(30);
+  });
+
+  it('changes nothing for a mesh with no placement', () => {
+    const mesh = new THREE.Mesh();
+    leavePlacedMeshSpace(mesh, new THREE.Object3D());
+    expect(placedMeshFrame(mesh)).toBeUndefined();
+  });
+});
+
+describe('vertexScaleOf', () => {
+  /** The node object and the surfaces of `Body`, in a rig at a baked root scale of 0.5. */
+  async function halfSizeBody(surfaces: Parameters<typeof skinnedRigGlb>[1]) {
+    const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true, ...surfaces }), NO_SIDECAR);
+    applyRootScale(rig, { scale: 0.5, bake: true });
+    return cloneWithMaterials(rig).getObjectByName('Body')!;
+  }
+
+  it('is the baked scale for a skinned mesh, whose bones hold it', async () => {
+    expect(vertexScaleOf(await halfSizeBody({}))).toBe(0.5);
+  });
+
+  it('is the baked scale for a skinned surface of several, and 1 for one that holds it itself', async () => {
+    const body = await halfSizeBody({ unskinnedModes: [4] });
+    expect(meshInstanceSurfaces(body).map(vertexScaleOf)).toEqual([0.5, 1]);
+  });
+
+  it('is 1 for a mesh with no placement (edge case)', () => {
+    expect(vertexScaleOf(new THREE.Mesh())).toBe(1);
   });
 });
 

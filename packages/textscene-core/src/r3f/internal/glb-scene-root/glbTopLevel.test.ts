@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types';
+import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
+import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { anchorTopLevelNodes, releaseTopLevelNodes } from './glbTopLevel';
 import { buildTestGlbGraph } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
@@ -40,6 +43,14 @@ describe('anchorTopLevelNodes', () => {
     expect(worldX()).toBe(10);
   });
 
+  it('leaves the imported node that has the name of a typed deep child', () => {
+    const root = buildTestGlbGraph(['Body/Arm']);
+    const arm = root.getObjectByName('Arm')!;
+    const added = { ...heading('true', 'Arm'), instanceSubPath: 'Body', overridesExistingNode: false };
+    anchorTopLevelNodes(flattenGlbObjects(root), [added], null);
+    expect(arm.parent).toBe(root.children[0]);
+  });
+
   it('measures from the world the scene draws in', () => {
     const { entries, worldX } = glbAtTen();
     const world = new THREE.Object3D();
@@ -73,5 +84,42 @@ describe('releaseTopLevelNodes', () => {
     releaseTopLevelNodes(entries);
     expect(body.parent).toBe(parent);
     expect(names()).toEqual(['Body', 'Other']);
+  });
+});
+
+describe('the bounds three culls a skinned mesh by', () => {
+  /** `Armature` holds the skeleton of the skinned `Body` in a GLB at x 10. */
+  async function rigAtTen() {
+    const root = cloneWithMaterials(await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR));
+    root.position.x = 10;
+    const entries = flattenGlbObjects(root);
+    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+    const boundsAfter = (...headings: TscnNode[]) => {
+      releaseTopLevelNodes(entries);
+      anchorTopLevelNodes(entries, headings, null);
+      root.updateMatrixWorld(true);
+      if (!body.boundingSphere) body.computeBoundingSphere();
+      return body.boundingSphere!;
+    };
+    return { boundsAfter };
+  }
+  const isAtOrigin = (bounds: THREE.Sphere) => bounds.containsPoint(new THREE.Vector3(0.25, 0.25, 0));
+
+  it('follow a node that a heading makes top_level', async () => {
+    const { boundsAfter } = await rigAtTen();
+    expect(isAtOrigin(boundsAfter())).toBe(false);
+    expect(isAtOrigin(boundsAfter(heading('true', 'Armature')))).toBe(true);
+  });
+
+  it('follow a node that a heading no longer makes top_level', async () => {
+    const { boundsAfter } = await rigAtTen();
+    expect(isAtOrigin(boundsAfter(heading('true', 'Armature')))).toBe(true);
+    expect(isAtOrigin(boundsAfter())).toBe(false);
+  });
+
+  it('stay through an edit that leaves the same nodes top_level', async () => {
+    const { boundsAfter } = await rigAtTen();
+    const bounds = boundsAfter(heading('true', 'Armature'));
+    expect(boundsAfter(heading('true', 'Armature'))).toBe(bounds);
   });
 });

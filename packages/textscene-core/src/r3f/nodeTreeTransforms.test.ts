@@ -10,6 +10,7 @@ import {
   realGlobalTransform3D,
   stepIntoNode3D,
 } from './nodeTreeTransforms.js';
+import { SpaceAnchoredObject } from './SpaceAnchoredObject';
 
 function translation(x: number, y: number, z: number): Transform3D {
   return { ...identityTransform3D(), origin: { x, y, z } };
@@ -153,5 +154,15 @@ describe('realGlobalTransform3D', () => {
     expect(realGlobalTransform3D(child)).not.toEqual(
       storedTransform3D(matrixToTransform3D(child.matrixWorld))
     );
+  });
+
+  it('restarts at a top_level node, in the space that holds it', () => {
+    const [space, node] = [new THREE.Group(), new THREE.Group()];
+    space.position.x = 3;
+    node.position.y = 2;
+    const { parent } = chain();
+    parent.add(new SpaceAnchoredObject(space).add(node));
+    node.updateWorldMatrix(true, false);
+    expect(realGlobalTransform3D(node).origin).toEqual({ x: 3, y: 2, z: 0 });
   });
 });

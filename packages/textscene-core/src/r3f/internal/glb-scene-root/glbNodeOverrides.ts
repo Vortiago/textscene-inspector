@@ -19,32 +19,22 @@ import {
   renderedBlendShapeWeight,
 } from '../../../godot/rendering/meshBlendShapes';
 import { joinPath } from '../../../utils/nodePath';
-import { flattenGlbObjects, GLB_ROOT_INDEX, glbObjectName, type GlbObjectEntry } from './glbHierarchy.js';
+import { flattenGlbObjects, GLB_ROOT_INDEX, rootOfEntries, type GlbObjectEntry } from './glbHierarchy.js';
 import type { GlbFrameSeats } from './glbFrameSeats';
 import { applyGlbSkeletonOverrides } from './glbFrameOverrides.js';
-import { findGlbFrame, findGlbNode, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
+import { findGlbFrame, findGlbTarget, matchGlbNode } from './glbPathLookup.js';
 
 /** The Godot path below the GLB root of the node an override names. */
 export function glbOverridePath(override: TscnNode): string {
   return joinPath(override.instanceSubPath ?? '', override.name);
 }
 
-/**
- * The GLB object an override names, or `undefined` when nothing could be it. Both the writer here
- * and the material slots in `Component.tsx` use it, so one node never means two objects. A
- * shallow override names a child of the GLB root, or the root itself, since a single-node GLB is
- * addressed by its root's name.
- */
+/** The GLB object an override names, or `undefined`, with a warning, when no object is the node it names. */
 export function resolveGlbOverrideTarget(
-  root: THREE.Object3D,
   entries: readonly GlbObjectEntry[],
   override: TscnNode
 ): THREE.Object3D | undefined {
-  const path = glbOverridePath(override);
-  if (override.instanceSubPath || glbObjectName(root) !== override.name) {
-    return matchGlbNode(entries, path)?.object;
-  }
-  return findGlbNode(entries, path)?.object ?? root;
+  return matchGlbNode(entries, glbOverridePath(override))?.object;
 }
 
 /**
@@ -65,23 +55,19 @@ function glbAttachPath(child: TscnNode): string | null {
   return isApplicableGlbOverride(child) ? null : child.instanceSubPath!;
 }
 
-/**
- * A typed node of the instancing scene, with the index of the entry of the GLB object it is placed
- * by, and the object it is added to.
- */
+/** A typed node of the instancing scene, and its place in the GLB. */
 export interface GlbAttachment {
   node: LiveNode;
+  /** The index of the entry that places the node, or {@link GLB_ROOT_INDEX} where the GLB root does. */
   target: number;
   parentPath: string;
   parentType: 'Node3D' | 'AnimationPlayer';
+  /** What holds the node. A child of the AnimationPlayer has the GLB root here, and draws in the world. */
   host: THREE.Object3D;
 }
 
 /**
- * Each of `nodes` that {@link glbAttachPath} places on one of `entries`, with that entry's index, in
- * authored order, and the rest of `nodes`. A typed node whose path names none stays among the rest.
- * Both the scene tree and the viewport resolve through here, so one node never lands on two objects.
- * It looks up through the quiet `findGlbTarget`, and the caller reports what stays unplaced.
+ * The nodes that {@link glbAttachPath} places in the GLB, in file order, and the rest without a warning.
  *
  * @canonical Where a node under a GLB instance attaches
  *   The scene tree and the viewport both call it.
@@ -92,7 +78,7 @@ export function resolveGlbAttachments(
 ): { attached: GlbAttachment[]; rest: LiveNode[] } {
   const attached: GlbAttachment[] = [];
   const rest: LiveNode[] = [];
-  const root = entries[0]?.root;
+  const root = rootOfEntries(entries);
   const playerPath = root ? importedPlayerPath(root) : null;
   for (const node of nodes) {
     const path = glbAttachPath(node);
@@ -150,7 +136,7 @@ export function glbLightOverrides(
   if (!writes.size) return writes;
   for (const override of overrides) {
     if (!isApplicableGlbOverride(override) || findGlbFrame(entries, glbOverridePath(override))) continue;
-    const target = resolveGlbOverrideTarget(root, entries, override);
+    const target = resolveGlbOverrideTarget(entries, override);
     if (!target || !isLight(target)) continue;
     const held = writes.get(target);
     if (held) writes.set(target, overlayPropertyWrites(held, override.rawProperties));
@@ -184,7 +170,7 @@ function applyToNode(root: THREE.Object3D, entries: readonly GlbObjectEntry[], o
   if (layers === undefined && !movesNode && !weights) return;
 
   // The lookup warns of a path that names nothing, so an override that only moves its node asks too.
-  const target = resolveGlbOverrideTarget(root, entries, override);
+  const target = resolveGlbOverrideTarget(entries, override);
   if (!target) return;
 
   // An override node has no type, so `layers` lands in `rawProperties`.

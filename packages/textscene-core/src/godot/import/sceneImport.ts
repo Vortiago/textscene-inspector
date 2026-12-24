@@ -38,3 +38,7 @@ export function unwrapTexelSize(option: number): number {
  * `importer_mesh.cpp:1102` takes from `xatlas.h`, as a float.
  */
 export const UNWRAP_SHORTEST_EDGE_SQUARED = Math.fround(1.1920929e-7);
+
+// resource_importer_scene.cpp:1441
+/** The prefix of a node's path in the `nodes` category of `_subresources`. */
+export const NODE_PATH_KEY = 'PATH:';

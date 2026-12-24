@@ -62,7 +62,7 @@ export interface GltfSceneNode {
   className: string;
   /** The local transform. Null for an AnimationPlayer, and for a BoneAttachment3D, which follows its bone. */
   transform: Transform3D | null;
-  /** The other values that differ from the class defaults, each as the text a scene file stores. */
+  /** The other stored values that differ from the class default, but for resources, bones and metadata. */
   properties: Readonly<Record<string, string>>;
 }
 
@@ -395,15 +395,28 @@ function flatten(node: SceneNode, parentPath: string, into: GltfSceneNode[]): Gl
   return into;
 }
 
+/** The class of each node at and below `node` that a glTF mesh, camera or light makes, by glTF node. */
+function contentClasses(node: SceneNode, into = new Map<number, string>()): Map<number, string> {
+  if (node.kind === 'node' && node.className !== KIND_CLASSES.node) into.set(node.gltfNode, node.className);
+  for (const child of node.children) contentClasses(child, into);
+  return into;
+}
+
 export interface GltfScene {
   /** The nodes below the scene root, in tree order. */
   nodes: GltfSceneNode[];
   isRootVisible: boolean;
+  /** The class of the mesh, camera or light the scene holds for a glTF node, the root included. */
+  contentClasses: ReadonlyMap<number, string>;
 }
 
 /** The scene `source` imports as. */
 export function gltfImportScene(source: GltfSceneSource): GltfScene {
   const root = new SceneBuilder(source).build();
-  if (!root) return { nodes: [], isRootVisible: true };
-  return { nodes: flatten(root, '', []), isRootVisible: boolSlotValue(root.properties.visible) !== false };
+  if (!root) return { nodes: [], isRootVisible: true, contentClasses: new Map() };
+  return {
+    nodes: flatten(root, '', []),
+    isRootVisible: boolSlotValue(root.properties.visible) !== false,
+    contentClasses: contentClasses(root),
+  };
 }

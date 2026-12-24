@@ -15,10 +15,18 @@ import measured from './gltfImportScene.godot.json';
 
 type MeasuredNode = [path: string, type: string, bone?: string | string[] | null, values?: object];
 
+interface MeasuredImport {
+  file: string;
+  namingVersion: number;
+  importAsSkeletonBones: boolean;
+  isRootVisible: boolean;
+  nodes: MeasuredNode[];
+}
+
 interface MeasuredModel {
   name: string;
   gltf: GltfJsonObject;
-  imports: { file: string; namingVersion: number; importAsSkeletonBones: boolean; nodes: MeasuredNode[] }[];
+  imports: MeasuredImport[];
 }
 
 /** A node as Godot lists it. A bone name may hold a `.`, which a node name may not. */
@@ -36,16 +44,23 @@ function valuesOf({ transform, properties }: GltfSceneNode): Record<string, stri
   return { ...properties, transform: transform3DText(transform) };
 }
 
-describe.each(measured.models as unknown as MeasuredModel[])('the scene built from $name', (model) => {
-  it.each(model.imports)(
-    'matches Godot for $file',
-    ({ file, namingVersion, importAsSkeletonBones, nodes }) => {
-      const names = gltfImportNames(model.gltf, {
-        namingVersion,
-        importAsSkeletonBones,
-        importsAnimations: true,
-        fileName: file,
-      });
+function importedNames(
+  gltf: GltfJsonObject,
+  { file, namingVersion, importAsSkeletonBones }: MeasuredImport
+): GltfImportNames {
+  return gltfImportNames(gltf, {
+    namingVersion,
+    importAsSkeletonBones,
+    importsAnimations: true,
+    fileName: file,
+  });
+}
+
+describe.each(measured.models as unknown as MeasuredModel[])(
+  'the scene built from $name',
+  ({ gltf, imports }) => {
+    it.each(imports)('holds the nodes of Godot for $file', (measuredImport) => {
+      const names = importedNames(gltf, measuredImport);
       const built = names.scene.map((node) => [
         node.path,
         node.className,
@@ -53,7 +68,11 @@ describe.each(measured.models as unknown as MeasuredModel[])('the scene built fr
         valuesOf(node),
       ]);
 
-      expect(built).toEqual(nodes.map(godotRow));
-    }
-  );
-});
+      expect(built).toEqual(measuredImport.nodes.map(godotRow));
+    });
+
+    it.each(imports)('shows or hides its root as Godot does for $file', (measuredImport) => {
+      expect(importedNames(gltf, measuredImport).isRootVisible).toBe(measuredImport.isRootVisible);
+    });
+  }
+);

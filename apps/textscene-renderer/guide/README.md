@@ -100,9 +100,12 @@ const visible = await scene.getNode('Enemy').get('visible');
   Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of a skeleton, and
   the primitives of a mesh that has more than one. Each entry is a `GlbPart`, with `name`, `type` and `parts`.
 - **Read and write.** `get(property)` and `set(property, value)` take every property of the class
-  and its bases. They return promises, since the class table loads on the first call. `get` answers
-  the last write, else the value in the file, else the class default. `set` answers `true` where
-  Godot reports the write valid. A name the class does not have answers `false` and warns once.
+  and its bases. They return promises, since the class table loads on the first call. `set` answers
+  `true` where Godot reports the write valid. A name the class does not have answers `false` and
+  warns once.
+- **The value `get` answers.** `get` answers the last write, else the value of a scene pass, else the
+  value in the files. With none of these, it answers the value of the glTF import, else the class
+  default. A scene pass places a node for another node, as a `RemoteTransform3D` places its target.
 - **Values.** A boolean, a number and a string pass as they are, and convert to the type of the
   property as Godot converts them. A whole number is an `int`. Any other type is `variant(text)`,
   with the text as a `.tscn` file spells it. `get` answers in the same forms. A Variant of a vector,
@@ -170,7 +173,13 @@ The limits of this release:
   transforms, the anchors of a `Control`, `frame_coords` and `volume_linear` run Godot's setter
   (#2002).
 - `get` answers what you `set` on a node of a glTF model, but no view draws a new transform (#2615),
-  or a new light or camera value (#2787).
+  or a new camera value (#2787). A view always draws a new `visible` of a glTF light. It draws a new
+  colour, temperature, energy or intensity of the light only in a project that turns on
+  `rendering/lights_and_shadows/use_physical_light_units`. It draws no other new value of the light
+  (#2787).
+- `get` answers a Variant with the `text` `null` for the `mesh` and the `skin` that a glTF import
+  builds, although the view draws them. No file of the project holds these resources. The animation
+  library of the model is such a resource too, so `play` does not find its animations (#2304).
 - Scripts do not run, no signal reaches your code, and no input reaches the scene.
 
 ## Play an animation

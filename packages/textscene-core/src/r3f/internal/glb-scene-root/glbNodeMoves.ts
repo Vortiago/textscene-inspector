@@ -11,7 +11,7 @@ import { headedLinkOf, type LiveLink, type LiveTree } from '../../liveSceneTree'
 export interface GlbNodeMove {
   /** The local a relay gives the node, or undefined where a bone still has to move first. */
   local: Transform3D | undefined;
-  /** Whether a relay that names the node rides a bone, so a clip moves the node each frame. */
+  /** Whether a relay on a bone names the node, or that bone moves it as a visual or the child of one. */
   isCarried: boolean;
 }
 

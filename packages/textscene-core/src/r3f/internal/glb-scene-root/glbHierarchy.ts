@@ -67,6 +67,13 @@ function isFrameGroup(object: THREE.Object3D): boolean {
   return frameGroupPath(object) !== undefined;
 }
 
+/** Written only by {@link flattenGlbObjects}: a GLB with no object below its root has an empty list. */
+const listOrigins = perObject((_: readonly GlbObjectEntry[]): { root?: THREE.Object3D } => ({}));
+
+/** The root that {@link flattenGlbObjects} listed `entries` below, or undefined while the GLB loads. */
+export const rootOfEntries = (entries: readonly GlbObjectEntry[]): THREE.Object3D | undefined =>
+  listOrigins(entries).root;
+
 /** Cache display paths before prepareGlbJoints splits joints and moves meshes in a mounted clone. */
 export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbObjectEntry[] => {
   const out: GlbObjectEntry[] = [];
@@ -81,6 +88,7 @@ export const flattenGlbObjects = perObject((root: THREE.Object3D): readonly GlbO
     children.forEach((child) => walk(child, parentPath, siblingSegment(seen, glbObjectName(child))));
   };
   walkChildren(root, '');
+  listOrigins(out).root = root;
   return Object.freeze(out);
 });
 
@@ -103,7 +111,7 @@ export function glbRows(entries: readonly GlbObjectEntry[], children: readonly L
 }
 
 function buildRows(entries: readonly GlbObjectEntry[], children: readonly LiveNode[]): readonly GlbRow[] {
-  const root = entries[0]?.root;
+  const root = rootOfEntries(entries);
   if (!root) return [];
   const { nodes, frames } = indexGlbPaths(entries);
   const rows: GlbRow[] = [];
@@ -211,7 +219,7 @@ export function glbChildren(
     (children.get(parentPathOf(row.path) ?? SCENE_ROOT_PATH) ?? top).push(row);
     children.set(row.path, []);
   }
-  const root = entries[0]?.root;
+  const root = rootOfEntries(entries);
   const player = root && importedPlayerPath(root);
   if (player) children.set(player, []);
   seatAttached(attached, (path) => children.get(path));

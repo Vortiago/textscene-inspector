@@ -14,6 +14,7 @@ import * as visibilityScene from '../../visibilityRange/visibilityScene';
 import { contextOver } from '../../liveSceneTree.testkit';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -23,6 +24,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { SceneStack } from '../../testing/SceneStack';
 import { settleLoads } from '../../testing/settleLoads';
+import * as logger from '@textscene/utils/logger';
 
 import '../../nodes/index';
 
@@ -170,3 +172,28 @@ it.each([
     expect(await namesInTreeOrder(source, glb)).toEqual((physical ?? expected).split(' '));
   }
 );
+
+describe('a typed node of a GLB whose root is its only object', () => {
+  const singleRoot = () =>
+    createGLBMesh(
+      animatedGlb(nodesGlb([{ name: 'Body', mesh: 0 }], { extensionsUsed: ['GODOT_single_root'] })),
+      NO_SIDECAR
+    );
+  const probe = (name: string, parent: string, index = '') =>
+    `[node name="${name}" type="OrderProbe" parent="${parent}"${index}]\n`;
+
+  it('takes its index below the imported AnimationPlayer', async () => {
+    const player = 'Rig/AnimationPlayer';
+    const source = header + probe('A', player) + probe('B', player, ' index="0"');
+    expect(await treeOrderOfAAgainstB(source, await singleRoot())).toBeGreaterThan(0);
+  });
+
+  it('leaves the GLB drawn where its parent path names nothing', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const source = header + probe('A', 'Rig') + probe('B', 'Rig') + probe('Stray', 'Rig/Missing');
+    expect(await namesInTreeOrder(source, await singleRoot())).toEqual(['Rig', 'A', 'B']);
+    expect(
+      warn.mock.calls.filter(([message]) => String(message).includes('"Missing" matches nothing'))
+    ).toHaveLength(1);
+  });
+});

@@ -141,7 +141,8 @@ try {
           file,
           namingVersion,
           importAsSkeletonBones,
-          nodes: scenes[`${file}.glb`].map(nodeRow),
+          isRootVisible: scenes[`${file}.glb`].isRootVisible,
+          nodes: scenes[`${file}.glb`].nodes.map(nodeRow),
         })),
     })),
   };

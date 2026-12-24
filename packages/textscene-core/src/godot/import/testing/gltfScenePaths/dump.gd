@@ -43,10 +43,10 @@ func _init() -> void:
 	for file in directory.get_files():
 		if not file.ends_with(".glb"):
 			continue
-		var root: Node = load("res://" + file).instantiate()
+		var root: Node3D = load("res://" + file).instantiate()
 		var nodes := []
 		_walk(root, root, nodes)
-		result[file] = nodes
+		result[file] = {"isRootVisible": root.visible, "nodes": nodes}
 		root.free()
 	print(JSON.stringify(result))
 	quit()

@@ -14,36 +14,73 @@ function surfaceOf(property: string): number {
 }
 
 /** `Mesh::get_surface_count`, or null for a mesh only its import or an unloaded scene can count. */
-function surfaceCountOf(mesh: VariantValue, loaded: LoadedResource | null): number | null {
-  if (mesh.type !== T.OBJECT || !mesh.resource) return 0;
-  if (!loaded) return null;
-  if (descendsFromClass(loaded.type, 'PrimitiveMesh')) return 1;
-  if (loaded.type !== 'ArrayMesh' || loaded.properties._surfaces === undefined) return null;
-  const surfaces = strToVar(loaded.properties._surfaces);
+function surfaceCountOf(mesh: LoadedResource | null): number | null {
+  if (!mesh) return null;
+  if (descendsFromClass(mesh.type, 'PrimitiveMesh')) return 1;
+  if (mesh.type !== 'ArrayMesh' || mesh.properties._surfaces === undefined) return null;
+  const surfaces = strToVar(mesh.properties._surfaces);
   return surfaces.type === T.ARRAY ? surfaces.elements.length : null;
 }
 
-async function surfaceCount(reads: ListedReads): Promise<number | null> {
-  const { stored, resource, texts, importedSurfaceCount } = reads;
-  if (importedSurfaceCount && texts.mesh === undefined) return importedSurfaceCount;
-  const mesh: VariantValue = stored('mesh');
-  return surfaceCountOf(
-    mesh,
-    mesh.type === T.OBJECT && mesh.resource ? await resource(mesh.resource.path) : null
-  );
+/** The `surface_override_materials` of a node. The size is null for a mesh that no file here counts. */
+class SurfaceOverrides {
+  private size: number | null;
+  private readonly materials = new Map<number, VariantValue>();
+
+  constructor(importedSurfaceCount: number | null) {
+    this.size = importedSurfaceCount ?? 0;
+  }
+
+  // mesh_instance_3d.cpp:407
+  resize(size: number | null): void {
+    this.size = size;
+    for (const surface of this.materials.keys()) {
+      if (!this.hasSurface(surface)) this.materials.delete(surface);
+    }
+  }
+
+  // mesh_instance_3d.cpp:65-74
+  assign(surface: number, material: VariantValue): void {
+    if (this.hasSurface(surface)) this.materials.set(surface, material);
+  }
+
+  // mesh_instance_3d.cpp:90-97
+  at(surface: number): GetOutcome {
+    if (!this.hasSurface(surface)) return { kind: 'refused' };
+    const material = this.materials.get(surface);
+    if (material) return { kind: 'value', value: material };
+    // With no count, a surface the file sets no override of may not exist.
+    return this.size === null ? { kind: 'refused' } : { kind: 'value', value: { type: T.OBJECT } };
+  }
+
+  private hasSurface(surface: number): boolean {
+    return surface >= 0 && (this.size === null || surface < this.size);
+  }
 }
 
-/** `MeshInstance3D::_get` (mesh_instance_3d.cpp:88-98): `set_mesh` sizes the overrides to the surfaces. */
+/** The path of the mesh the files set, or null for a null mesh. */
+function fileMeshOf({ fileValue }: ListedReads): string | null {
+  const mesh = fileValue('mesh');
+  return mesh.type === T.OBJECT ? (mesh.resource?.path ?? null) : null;
+}
+
+/** The overrides as the setters leave them: the import, each text of the files in order, then the host. */
+async function overridesOf(reads: ListedReads): Promise<SurfaceOverrides> {
+  const overrides = new SurfaceOverrides(reads.importedSurfaceCount);
+  // mesh_instance_3d.cpp:123-134
+  const setMesh = async (path: string | null) => {
+    if (path !== null) overrides.resize(surfaceCountOf(await reads.resource(path)));
+  };
+  for (const property of Object.keys(reads.texts)) {
+    if (property === 'mesh') await setMesh(fileMeshOf(reads));
+    else if (property.startsWith(PREFIX)) overrides.assign(surfaceOf(property), reads.fileValue(property));
+  }
+  for (const mesh of reads.writtenMeshes) await setMesh(mesh);
+  return overrides;
+}
+
+/** The arm of `MeshInstance3D::_get` that answers a surface override. */
 export async function meshSurfaceOverrides(property: string, reads: ListedReads): Promise<GetOutcome> {
   if (!property.startsWith(PREFIX)) return { kind: 'unknown' };
-  const surface = surfaceOf(property);
-  const count = await surfaceCount(reads);
-  if (surface < 0 || (count !== null && surface >= count)) return { kind: 'refused' };
-  // The last key that names the surface wins, as `_set` applies the keys in file order.
-  const key = Object.keys(reads.texts)
-    .filter((text) => text.startsWith(PREFIX) && surfaceOf(text) === surface)
-    .at(-1);
-  if (key) return { kind: 'value', value: reads.stored(key) };
-  // With no count, a surface the file sets no override of may not exist.
-  return count === null ? { kind: 'refused' } : { kind: 'value', value: { type: T.OBJECT } };
+  return (await overridesOf(reads)).at(surfaceOf(property));
 }

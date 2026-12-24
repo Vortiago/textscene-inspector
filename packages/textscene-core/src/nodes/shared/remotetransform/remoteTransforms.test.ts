@@ -5,7 +5,7 @@
  * real Godot 4.6.3 in the ref harness (fixtures unit-remote-transform-3d/2d.tscn).
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, type MockInstance } from 'vitest';
 import { Group, Matrix4 } from 'three';
 import { TscnParser } from '../../../parser/TscnParser';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
@@ -868,15 +868,20 @@ remote_path = NodePath("../Inst/Target")`
 });
 
 describe('the work of a pass over a relay target', () => {
-  /** How many matrices the pass over `source` multiplies. */
-  function productsOf(source: string): number {
+  /** How often the pass over `source` calls the method that `spyOnMethod` watches. */
+  function callsOf(spyOnMethod: () => MockInstance, source: string): number {
     const tree = liveTreeOfText(source);
-    const multiply = vi.spyOn(Matrix4.prototype, 'multiply');
+    const method = spyOnMethod();
     applyRemoteTransforms(tree);
-    const products = multiply.mock.calls.length;
-    multiply.mockRestore();
-    return products;
+    const { length } = method.mock.calls;
+    method.mockRestore();
+    return length;
   }
+
+  const productsOf = (source: string) => callsOf(() => vi.spyOn(Matrix4.prototype, 'multiply'), source);
+
+  /** The entries the pass writes to a map. A copy of a map writes each of its entries. */
+  const mapWritesOf = (source: string) => callsOf(() => vi.spyOn(Map.prototype, 'set'), source);
 
   /** The products for `depth` meshes, each below the one before it. */
   function productsFor(depth: number): number {
@@ -894,13 +899,11 @@ remote_path = NodePath("../Target")
 ${meshes.join('\n')}`);
   }
 
-  /** The products for a relay cycle, whose first holder also carries `count` meshes. */
-  function cycleProductsFor(count: number): number {
-    const meshes = Array.from(
-      { length: count },
-      (_, index) => `[node name="M${index}" type="MeshInstance3D" parent="HolderA"]`
-    );
-    return productsOf(`[gd_scene format=3]
+  const manyTimes = (count: number, textOf: (index: number) => string) =>
+    Array.from({ length: count }, (_, index) => textOf(index)).join('\n');
+
+  /** A relay cycle, whose first holder also carries `meshCount` meshes, beside `relayCount` other relays. */
+  const cycleScene = (meshCount: number, relayCount: number) => `[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="HolderA" type="Node3D" parent="."]
 [node name="RelayA" type="RemoteTransform3D" parent="HolderA"]
@@ -909,14 +912,23 @@ remote_path = NodePath("../../HolderB")
 [node name="HolderB" type="Node3D" parent="."]
 [node name="RelayB" type="RemoteTransform3D" parent="HolderB"]
 remote_path = NodePath("../../HolderA")
-${meshes.join('\n')}`);
-  }
+${manyTimes(meshCount, (index) => `[node name="M${index}" type="MeshInstance3D" parent="HolderA"]`)}
+${manyTimes(
+  relayCount,
+  (index) => `[node name="T${index}" type="Node3D" parent="."]
+[node name="R${index}" type="RemoteTransform3D" parent="."]
+remote_path = NodePath("../T${index}")`
+)}`;
 
   it('grows with the meshes below the target, not with how deep each one is', () => {
     expect(productsFor(40) / productsFor(20)).toBeLessThan(2.1);
   });
 
   it('places each mesh once, however often a relay cycle moves its holder', () => {
-    expect((cycleProductsFor(40) - cycleProductsFor(20)) / 20).toBeLessThan(10);
+    expect((productsOf(cycleScene(40, 0)) - productsOf(cycleScene(20, 0))) / 20).toBeLessThan(10);
+  });
+
+  it('places the target of another relay once, however often a relay cycle moves a mesh', () => {
+    expect((mapWritesOf(cycleScene(1, 40)) - mapWritesOf(cycleScene(1, 20))) / 20).toBeLessThan(100);
   });
 });

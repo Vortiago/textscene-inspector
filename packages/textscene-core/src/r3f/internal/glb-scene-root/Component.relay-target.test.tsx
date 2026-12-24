@@ -65,6 +65,10 @@ const sceneText = (nodes: string) => `[gd_scene format=3]
 [node name="Model" parent="." instance=ExtResource("1")]
 ${nodes}`;
 
+/** The scene `text` with its GLB at x 10. */
+const atTen = (text: string) =>
+  text.replace('instance=ExtResource("1")]', '$&\ntransform = ' + translated(10, 0, 0));
+
 const relay = (
   transform: string,
   target = 'Model/Body',
@@ -280,12 +284,12 @@ describe.each([1, 2])('a skinned mesh of %d surfaces in a GLB', (primitives) => 
     `[node name="Body" parent="${parentOf(path)}"]\n${lines}\n`;
 
   it.each([
-    ['a relay', (path: string) => relay(y7, path)],
-    ['a heading', (path: string) => heading(path, `transform = ${y7}`)],
-    ['top_level', (path: string) => heading(path, `transform = ${y7}\ntop_level = true`)],
-  ])('takes the place %s gives it below a Skeleton3D at the root of a baked import', async (_, place) => {
-    const { globalOf } = await mount(place(BARE.path), BARE.data, { scale: 2, bake: true });
-    expect(globalOf(BARE.path)).toEqual(at(0, 7, 0));
+    ['a relay', (path: string) => relay(y7, path), 0],
+    ['a heading', (path: string) => heading(path, `transform = ${y7}`), 10],
+    ['top_level', (path: string) => heading(path, `transform = ${y7}\ntop_level = true`), 0],
+  ])('takes the place %s gives it below a Skeleton3D at the root of a baked import', async (_, place, x) => {
+    const { globalOf } = await mount(place(BARE.path), BARE.data, { scale: 2, bake: true }, atTen);
+    expect(globalOf(BARE.path)).toEqual(at(x, 7, 0));
   });
 
   it.each([
@@ -336,9 +340,6 @@ describe('a top_level node of a GLB at x 10', () => {
   const TOP_LEVEL = `[node name="Body" parent="Model"]
 top_level = true
 `;
-  const atTen = (text: string) =>
-    text.replace('instance=ExtResource("1")]', '$&\ntransform = ' + translated(10, 0, 0));
-
   it('stands at its own transform in the world, and carries its child', async () => {
     const { globalOf, edit } = await mount(TOP_LEVEL, PLAIN, undefined, atTen);
     expect(globalOf('Model/Body')).toEqual(at(1.5, 0, 0));
@@ -469,6 +470,19 @@ it('culls a skinned mesh by the bounds of where a relay puts it', async () => {
   expect(mesh.boundingSphere).toBeNull();
 });
 
+it('culls the overlay of a skinned mesh by the bounds of where a relay puts the mesh', async () => {
+  const path = 'Model/Armature/Skeleton3D/Body';
+  const tinted = `[node name="Body" parent="Model/Armature/Skeleton3D"]\nmaterial_overlay = SubResource("Tint")\n`;
+  const { objectOf, edit } = await mount(tinted, skinnedRigGlb([0, 0.5, 0]), undefined, (text) =>
+    text.replace('[node name="Root"', '[sub_resource type="StandardMaterial3D" id="Tint"]\n$&')
+  );
+  const overlay = objectOf(path).children.find((child) => 'isSkinnedMesh' in child) as THREE.SkinnedMesh;
+  overlay.computeBoundingSphere();
+  await edit(tinted + relay(y7, path));
+  expect(overlay.parent).toBe(objectOf(path));
+  expect(overlay.boundingSphere).toBeNull();
+});
+
 it('writes no node of a scene that an edit leaves still', async () => {
   const { objectOf, edit } = await mount(relay(y7));
   const body = objectOf('Model/Body');
@@ -478,7 +492,7 @@ it('writes no node of a scene that an edit leaves still', async () => {
 });
 
 describe('a relay that rides an animated bone', () => {
-  const rider = (target: string, lines = '') => `[gd_scene format=3]
+  const rider = (target: string) => `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${FILE}" id="1"]
 [sub_resource type="Animation" id="Move"]
 length = 1.0
@@ -498,7 +512,6 @@ bone_idx = 0
 [node name="Relay" type="RemoteTransform3D" parent="Rig/Hand"]
 transform = ${y7}
 remote_path = NodePath("../../../${target}")
-${lines}
 [node name="Push" type="BoneAttachment3D" parent="Rig"]
 bone_name = "Held"
 bone_idx = 1

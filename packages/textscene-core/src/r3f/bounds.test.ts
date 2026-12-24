@@ -10,12 +10,17 @@ import {
   computeWorldBoundingBox,
   drawnWorldBox,
   drawsInstances,
+  scaleBox,
   setGeometryBoxBound,
   godotAabbUserData,
 } from './bounds.js';
 import { editorHelperUserData, nodeIconUserData } from './editorHelpers.js';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw.js';
 import { placeSkinnedMesh } from '../resources/formats/glb/testing/placeSkinnedMesh.js';
+import { cloneWithMaterials, createGLBMesh } from '../resources/formats/glb/glbProcessing.js';
+import { applyRootScale } from '../resources/formats/glb/rootScale.js';
+import { NO_SIDECAR } from '../resources/formats/glb/testing/noSidecar.js';
+import { skinnedRigGlb } from '../resources/formats/glb/testing/skinnedRigGlb.js';
 
 function unitBoxGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(2, 2, 2); // local AABB: (-1,-1,-1)..(1,1,1)
@@ -259,6 +264,55 @@ describe('drawnWorldBox of a draw at the origin', () => {
     setGeometryBoxBound(mesh, true);
 
     expect(drawnWorldBox(mesh, new THREE.Box3())).toEqual(geometry.boundingBox);
+  });
+});
+
+describe('computeWorldBoundingBox of a rig whose import bakes a root scale', () => {
+  const TRIANGLES = 4;
+
+  it.each([
+    ['one skinned surface', {}],
+    ['two skinned surfaces', { primitives: 2 }],
+    ['one surface without weights', { primitives: 0, unskinnedModes: [TRIANGLES] }],
+    ['surfaces of both kinds', { unskinnedModes: [TRIANGLES] }],
+  ])('bounds a mesh of %s at the size it draws', async (_, surfaces) => {
+    const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true, ...surfaces }), NO_SIDECAR);
+    applyRootScale(rig, { scale: 0.5, bake: true });
+    const model = cloneWithMaterials(rig);
+    model.position.x = 10;
+    model.updateMatrixWorld(true);
+    const { min, max } = computeWorldBoundingBox(model)!;
+    expect([min.toArray(), max.toArray()]).toEqual([
+      [10, 0, 0],
+      [10.5, 0.5, 0],
+    ]);
+  });
+});
+
+describe('scaleBox', () => {
+  const box = () => new THREE.Box3(new THREE.Vector3(-1, 0, 2), new THREE.Vector3(1, 4, 6));
+  const scaled = (factor: number) => {
+    const target = box();
+    scaleBox(target, factor);
+    return target;
+  };
+
+  it('scales both corners about the origin', () => {
+    const { min, max } = scaled(0.5);
+    expect([min.toArray(), max.toArray()]).toEqual([
+      [-0.5, 0, 1],
+      [0.5, 2, 3],
+    ]);
+  });
+
+  it('keeps the box for a factor of 1', () => {
+    expect(scaled(1).equals(box())).toBe(true);
+  });
+
+  it('keeps an empty box empty (edge case)', () => {
+    const empty = new THREE.Box3();
+    scaleBox(empty, 2);
+    expect(empty.isEmpty()).toBe(true);
   });
 });
 

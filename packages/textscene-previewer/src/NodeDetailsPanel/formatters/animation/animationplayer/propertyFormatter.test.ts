@@ -39,7 +39,7 @@ describe('formatAnimationPlayerProperties', () => {
     ]);
   });
 
-  it('counts the libraries of the scene files alone, since an imported player holds the ones of its file', async () => {
+  it('counts no library of a player whose file sets none', async () => {
     expect(valueOf(await sections(), 'Count')).toBe('0 in the scene files');
   });
 

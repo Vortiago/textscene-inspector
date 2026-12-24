@@ -182,16 +182,14 @@ export async function resolveGet(
   property: string,
   derived: DerivedProperties | null,
   reads: NodeReads,
-  resource: ListedReads['resource'],
-  instanceShaderDefault: SceneTreeNode['instanceShaderDefault']
+  listedReads: Omit<ListedReads, 'texts' | 'stored' | 'importedSurfaceCount'>
 ): Promise<GetOutcome> {
   const outcome = resolveClassGet(node, property, derived, reads);
   if (outcome.kind !== 'unknown') return outcome;
   return listedGet(classInTree(node.type), property, {
+    ...listedReads,
     texts: node.rawProperties,
     stored: reads.stored,
     importedSurfaceCount: node.importedSurfaceCount(),
-    instanceShaderDefault,
-    resource,
   });
 }

@@ -157,12 +157,21 @@ export interface GltfImportNames {
   scene: GltfSceneNode[];
   /** Whether the scene root is visible, which only a `GODOT_single_root` file decides. */
   isRootVisible: boolean;
+  /** The class of the mesh, camera or light the scene holds for a glTF node, the root included. */
+  contentClasses: ReadonlyMap<number, string>;
 }
 
 /** The names of `json`, the parsed glTF document. A document with no `nodes` names none. */
 export function gltfImportNames(json: unknown, options: GltfImportOptions): GltfImportNames {
   if (!isGltfJsonObject(json))
-    return { nodes: [], meshes: [], animations: [], scene: [], isRootVisible: true };
+    return {
+      nodes: [],
+      meshes: [],
+      animations: [],
+      scene: [],
+      isRootVisible: true,
+      contentClasses: new Map(),
+    };
   const { namingVersion, importAsSkeletonBones, importsAnimations, fileName } = options;
   const names = new UniqueNames();
   // `_parse_scenes` reserves the name before it reads anything (`gltf_document.cpp:528`).
@@ -211,8 +220,17 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
     };
   });
   const animations = gltfObjects(json['animations']);
-  const { nodes: scene, isRootVisible } = gltfImportScene({
-    nodes: nodes.map((node, i) => sceneSourceNode(json, node, nodeObjects[i]!, nodeNames[i]!.name)),
+  const contents: NodeContents = {
+    meshCount: meshes.length,
+    cameras: gltfObjects(json['cameras']),
+    lights: lightDefinitions(json),
+  };
+  const {
+    nodes: scene,
+    isRootVisible,
+    contentClasses,
+  } = gltfImportScene({
+    nodes: nodes.map((node, i) => sceneSourceNode(node, nodeObjects[i]!, nodeNames[i]!.name, contents)),
     rootNodes: roots.filter((root) => root < nodes.length),
     skeletons,
     skinSkeletons: skinJoints.map((joints) => skeletonOfBone.get(joints[0] ?? -1) ?? -1),
@@ -220,7 +238,14 @@ export function gltfImportNames(json: unknown, options: GltfImportOptions): Gltf
     namingVersion,
     hasAnimations: importsAnimations && animations.some(isImportedAnimation),
   });
-  return { nodes: nodeNames, meshes, animations: animationNames(animations), scene, isRootVisible };
+  return {
+    nodes: nodeNames,
+    meshes,
+    animations: animationNames(animations),
+    scene,
+    isRootVisible,
+    contentClasses,
+  };
 }
 
 // gltf_document.cpp:600-615
@@ -235,20 +260,27 @@ function lightDefinitions(json: GltfJsonObject): GltfJsonObject[] {
   return gltfObjects(nodeExtension(json, 'KHR_lights_punctual')['lights']);
 }
 
+/** What a document's nodes name by index. */
+interface NodeContents {
+  readonly meshCount: number;
+  readonly cameras: readonly GltfJsonObject[];
+  readonly lights: readonly GltfJsonObject[];
+}
+
 // gltf_document.cpp:4521-4547
-function nodeContent(json: GltfJsonObject, node: GltfJsonObject): GltfNodeContent | null {
+function nodeContent(node: GltfJsonObject, { cameras, lights }: NodeContents): GltfNodeContent | null {
   if (index(node['mesh']) >= 0) return null;
   const camera = index(node['camera']);
-  if (camera >= 0) return cameraContent(gltfObjects(json['cameras'])[camera]);
+  if (camera >= 0) return cameraContent(cameras[camera]);
   const light = index(nodeExtension(node, 'KHR_lights_punctual')['light']);
-  return light >= 0 ? lightContent(lightDefinitions(json)[light]) : null;
+  return light >= 0 ? lightContent(lights[light]) : null;
 }
 
 function sceneSourceNode(
-  json: GltfJsonObject,
   node: ImportNode,
   object: GltfJsonObject,
-  name: string
+  name: string,
+  contents: NodeContents
 ): GltfSceneSourceNode {
   const { children, parent, joint, mesh, skin } = node;
   return {
@@ -256,9 +288,9 @@ function sceneSourceNode(
     children,
     parent,
     joint,
-    mesh: mesh < gltfObjects(json['meshes']).length ? mesh : -1,
+    mesh: mesh < contents.meshCount ? mesh : -1,
     skin,
-    content: nodeContent(json, object),
+    content: nodeContent(object, contents),
     transform: gltfNodeTransform(object),
     isVisible: nodeExtension(object, 'KHR_node_visibility')['visible'] !== false,
   };

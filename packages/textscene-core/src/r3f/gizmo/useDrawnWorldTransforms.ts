@@ -5,14 +5,16 @@
  */
 
 import { useRef } from 'react';
+import { Matrix4 } from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { Transform3D } from '../../godot/math/transform3d.js';
 import { sameTransform3D } from '../../godot/math/transform3d.js';
 import { lookupDrawnObjects, type DrawnObjects, type Paths } from '../drawnObjects.js';
 import { useOptionalSelection } from '../contexts/SelectionContext.js';
-import { realGlobalTransform3D } from '../nodeTreeTransforms.js';
+import { godotMatrixWorld } from '../../resources/formats/glb/skinnedMeshSpace.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { useFrameState } from '../frameState/useFrameState';
+import { nodeBasisScale, nodeGlobalTransform3D } from './nodeGlobalTransform.js';
 
 type Transforms = readonly (Transform3D | null)[];
 
@@ -27,6 +29,7 @@ function sameOptionalTransform(a: Transform3D | null, b: Transform3D | null): bo
 /** The transform of each tracked object, and the world matrix it was read at. */
 interface ReadAt {
   objects: DrawnObjects['objects'];
+  basisScales: readonly number[];
   elements: (number[] | null)[];
   transforms: (Transform3D | null)[];
 }
@@ -68,6 +71,7 @@ export function useDrawnWorldTransforms(paths: Paths): Transforms {
 function readAtNone(objects: DrawnObjects['objects']): ReadAt {
   return {
     objects,
+    basisScales: objects.map((object) => (object ? nodeBasisScale(object) : 1)),
     elements: new Array<null>(objects.length).fill(null),
     transforms: new Array<null>(objects.length).fill(null),
   };
@@ -78,15 +82,17 @@ function copyElements(from: ArrayLike<number>, into: number[]): number[] {
   return into;
 }
 
-/** Reads the transform of object `i` again, true when its world matrix moved since the last read. */
+const world = new Matrix4();
+
+/** Reads the transform of node `i` again, true when its world matrix moved since the last read. */
 function readMoved(read: ReadAt, i: number): boolean {
   const object = read.objects[i];
   if (!object) return false;
   object.updateWorldMatrix(true, false);
-  const now = object.matrixWorld.elements;
+  const now = godotMatrixWorld(object, world).elements;
   const before = read.elements[i];
   if (before && sameElements(before, now)) return false;
   read.elements[i] = copyElements(now, before ?? []);
-  read.transforms[i] = realGlobalTransform3D(object);
+  read.transforms[i] = nodeGlobalTransform3D(object, read.basisScales[i]!);
   return true;
 }

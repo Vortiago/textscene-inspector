@@ -15,7 +15,7 @@ import { DispatchedNode } from '../../NodeDispatcher';
 import { AttachedToObject, ParentTypeProvider, useWorldRoot } from '../../parentSpaceScope';
 import { VisibilityParentProvider } from '../../visibilityRange/VisibilityParentContext';
 import { TreeOrderProvider, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
-import { GLB_ROOT_INDEX, glbChildren, type GlbObjectEntry } from './glbHierarchy';
+import { GLB_ROOT_INDEX, glbChildren, rootOfEntries, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
 import { sceneSizeBelow } from './glbNodeUnits';
@@ -134,7 +134,7 @@ function attachedOrders(
     }
   }
   visit(SCENE_ROOT_PATH);
-  const player = importedPlayerPath(entries[0]!.root);
+  const player = importedPlayerPath(rootOfEntries(entries)!);
   if (player !== null) visit(player);
   return orders;
 }

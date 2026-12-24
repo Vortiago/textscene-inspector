@@ -23,7 +23,10 @@ import {
   isGodotSceneRoot,
   isImportedRootVisible,
   setImportedGiMode,
+  setImportedLayers,
+  skinnedMeshSkeleton,
 } from './godotNodes';
+import { formatReal } from '../../../godot/math/real';
 import { GiMode } from '../../../godot/scene/geometryInstance';
 import { NO_SIDECAR } from './testing/noSidecar';
 
@@ -221,6 +224,33 @@ describe('separateSkeletonParent', () => {
   });
 });
 
+describe('skinnedMeshSkeleton', () => {
+  const skeletonOf = async (glb: ArrayBuffer, name = 'Body') =>
+    skinnedMeshSkeleton(byName(await createGLBMesh(glb, NO_SIDECAR), name));
+
+  it('is the Skeleton3D that Godot moves a skinned mesh below', async () => {
+    expect(await skeletonOf(skinnedRigGlb([0, 0, 0]))).toBe('Armature/Skeleton3D');
+  });
+
+  it('is the same for a mesh with a skin whose surfaces have no weights', async () => {
+    const glb = skinnedRigGlb([0, 0, 0], { primitives: 0, unskinnedModes: [4] });
+    expect(await skeletonOf(glb)).toBe('Armature/Skeleton3D');
+  });
+
+  it('is undefined for a mesh that hangs on a bone', async () => {
+    const glb = nodesGlb(
+      [
+        { name: 'Hip', children: [1] },
+        { name: 'Sword', mesh: 0 },
+      ],
+      {
+        skins: [{ joints: [0] }],
+      }
+    );
+    expect(await skeletonOf(glb, 'Sword')).toBeUndefined();
+  });
+});
+
 describe('bakeImportedScene and bakedBoneScale', () => {
   const load = () =>
     createGLBMesh(
@@ -244,6 +274,23 @@ describe('bakeImportedScene and bakedBoneScale', () => {
     bakeImportedScene(root, 2);
     expect(importedBoneTables(root)).toBeUndefined();
     expect(bakedBoneScale(root)).toBe(1);
+  });
+  // Godot 4.6.3 prints 0.11000001 for each, where the product in double prints 0.11 (measured).
+  it('multiplies in float, as Godot does', async () => {
+    const root = await createGLBMesh(
+      nodesGlb(
+        [
+          { name: 'Box', translation: [1.1, 0, 0] },
+          { name: 'Hip', translation: [1.1, 0, 0] },
+        ],
+        { skins: [{ joints: [1] }] }
+      ),
+      NO_SIDECAR
+    );
+    bakeImportedScene(root, 0.1);
+    const box = godotScene(root).find(({ path }) => path === 'Box')!;
+    const origins = [box.transform!.origin, hip(root).position, hip(root).rest.origin];
+    expect(origins.map(({ x }) => formatReal(x))).toEqual(['0.11000001', '0.11000001', '0.11000001']);
   });
   it('preserves the table at unit scale', async () => {
     const root = await load();
@@ -349,6 +396,46 @@ describe('setImportedGiMode', () => {
   it('leaves an object that is no import alone', () => {
     const root = new THREE.Group();
     setImportedGiMode(root, GiMode.DISABLED);
+    expect(godotScene(root)).toEqual([]);
+  });
+});
+
+describe('setImportedLayers', () => {
+  const layersOf = (root: THREE.Object3D) =>
+    Object.fromEntries(godotScene(root).map(({ path, properties }) => [path, properties.layers]));
+  const load = () =>
+    createGLBMesh(
+      nodesGlb([{ name: 'Body', mesh: 0, children: [1] }, { name: 'Head', mesh: 0 }, { name: 'Empty' }]),
+      NO_SIDECAR
+    );
+
+  it('sets the mask on the mesh instance at its path alone', async () => {
+    const root = await load();
+    setImportedLayers(root, new Map([['Body', 2]]));
+    expect(layersOf(root)).toEqual({ Body: '2', 'Body/Head': undefined, Empty: undefined });
+  });
+
+  it('stores the mask as the 32 bits Godot keeps', async () => {
+    const root = await load();
+    setImportedLayers(root, new Map([['Body/Head', -1]]));
+    expect(layersOf(root)['Body/Head']).toBe('4294967295');
+  });
+
+  it('leaves the class default, and a node that is no mesh, unwritten', async () => {
+    const root = await load();
+    setImportedLayers(
+      root,
+      new Map([
+        ['Body', 1],
+        ['Empty', 4],
+      ])
+    );
+    expect(layersOf(root)).toEqual({ Body: undefined, 'Body/Head': undefined, Empty: undefined });
+  });
+
+  it('leaves an object that is no import alone', () => {
+    const root = new THREE.Group();
+    setImportedLayers(root, new Map([['Body', 2]]));
     expect(godotScene(root)).toEqual([]);
   });
 });

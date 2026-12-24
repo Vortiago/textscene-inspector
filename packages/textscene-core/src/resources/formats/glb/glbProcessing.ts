@@ -6,9 +6,15 @@ import { applyShadowCasting, shadowCastingEffects } from '../../../r3f/shadowCas
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';
 import { withExtensionRules } from './extensionRules';
 import { isMeshInstance, tagBlendShapeIndices, tagMeshInstances } from './meshInstances';
-import { isUnderGodotSkeleton, shareImportedScene, tagGodotNodes } from './godotNodes';
+import {
+  dropUnimportedContent,
+  frameGroupPath,
+  isUnderGodotSkeleton,
+  shareImportedScene,
+  tagGodotNodes,
+} from './godotNodes';
 import { groupFrames } from './frameGroups';
-import { placeSkinnedMeshInSkeletonSpace } from './skinnedMeshSpace';
+import { placeSkinnedMeshInSkeletonSpace, type FrameGroups } from './skinnedMeshSpace';
 import {
   gltfImportNames,
   type GltfImportNames,
@@ -192,9 +198,10 @@ export async function createGLBMesh(
   // is where GLBSceneRoot plays them from and where `cloneWithMaterials` copies them.
   root.animations = importOptions.importsAnimations ? gltf.animations : [];
   nameClips(root.animations, names.animations);
+  nameTargetsByUuid(root);
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
-  root = groupFrames(root);
+  root = groupFrames(dropUnimportedContent(root, gltf.parser.associations, names));
   // After the lightmap unwrap (`resource_importer_scene.cpp:2680-2717`), and once the skeletons have frames.
   if (lodGeneration)
     (await import('./importLods')).addImportLods(root, gltf.parser.associations, names.meshes, lodGeneration);
@@ -214,6 +221,16 @@ function nameClips(clips: THREE.AnimationClip[], names: GltfImportNames['animati
     if (!stored) return;
     clip.name = stored.name;
     setClipLoopMode(clip, stored.loops ? AnimationLoopMode.LINEAR : AnimationLoopMode.NONE);
+  });
+}
+
+/** A track finds an object with no name by its uuid, which a clone does not keep. A clone keeps a name. */
+function nameTargetsByUuid(root: THREE.Object3D): void {
+  const targets = new Set<string>();
+  for (const { tracks } of root.animations)
+    for (const { name } of tracks) targets.add(THREE.PropertyBinding.parseTrackName(name).nodeName);
+  root.traverse((object) => {
+    if (!object.name && targets.has(object.uuid)) object.name = object.uuid;
   });
 }
 
@@ -260,6 +277,15 @@ function markTopDownUvs(root: THREE.Object3D): void {
   });
 }
 
+function frameGroupsOf(root: THREE.Object3D): FrameGroups {
+  const groups = new Map<string, THREE.Object3D>();
+  root.traverse((object) => {
+    const path = frameGroupPath(object);
+    if (path !== undefined && !groups.has(path)) groups.set(path, object);
+  });
+  return groups;
+}
+
 /** Clone an Object3D and its materials, since an Object3D has one parent. */
 export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   // SkeletonUtils, not `clone(true)`: a plain clone leaves a SkinnedMesh bound to the
@@ -270,8 +296,9 @@ export function cloneWithMaterials(mesh: THREE.Object3D): THREE.Object3D {
   // Each instance owns its slots, and draws each one's import through its shared template.
   forEachSurfaceMaterial(cloned, (material, assign) => assign(cloneImportedMaterial(material)));
 
+  const groups = frameGroupsOf(cloned);
   cloned.traverse((node) => {
-    if (isUnderGodotSkeleton(node)) placeSkinnedMeshInSkeletonSpace(node);
+    if (isUnderGodotSkeleton(node)) placeSkinnedMeshInSkeletonSpace(node, groups);
     if (node instanceof THREE.Mesh) {
       // Godot's glTF import mounts every surface as a MeshInstance3D that casts
       // (SHADOW_CASTING_SETTING_ON) and always receives shadows. three defaults both to

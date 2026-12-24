@@ -32,7 +32,7 @@ function bakeOf(row: GlbRow): number {
 /** The scale a new parent of the object of `row` needs, so the object keeps its units. */
 export const bakeAbove = (row: GlbRow): number => (holdsBake(row) ? 1 : bakeOf(row));
 
-/** The scale that gives a node the scene adds below the imported node at `path` the units of the scene. */
+/** @canonical The scale that gives a node the scene adds below an imported node the units of the scene */
 export function sceneSizeBelow(entries: readonly GlbObjectEntry[], path: string): number {
   const row = glbRowAt(glbRows(entries), path);
   return row ? 1 / bakeOf(row) : 1;

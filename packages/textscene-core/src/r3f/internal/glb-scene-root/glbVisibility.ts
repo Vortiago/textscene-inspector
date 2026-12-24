@@ -28,7 +28,7 @@ export function hiddenGlbNodes(
     const isVisible = boolSlotValue(override.rawProperties.visible);
     if (isVisible === undefined || !isApplicableGlbOverride(override)) continue;
     const frame = findGlbFrame(entries, glbOverridePath(override));
-    const key = frame?.path ?? resolveGlbOverrideTarget(root, entries, override);
+    const key = frame?.path ?? resolveGlbOverrideTarget(entries, override);
     if (!key) continue;
     if (isVisible) hidden.delete(key);
     else hidden.add(key);

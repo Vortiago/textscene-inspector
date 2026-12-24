@@ -288,6 +288,11 @@ describe('importNodeLayers', () => {
     expect([...importNodeLayers(parsed)]).toEqual([['root/Object_4', 2]]);
   });
 
+  it('ignores a key without the prefix, which names no node for Godot', () => {
+    const parsed = sidecar('"nodes": {\n"root/Object_4": {\n"mesh_instance/layers": 2\n}\n}');
+    expect(importNodeLayers(parsed).size).toBe(0);
+  });
+
   it('ignores a node entry carrying no layer mask', () => {
     const parsed = sidecar('"nodes": {\n"PATH:a": {\n"mesh_instance/cast_shadow": 1\n}\n}');
     expect(importNodeLayers(parsed).size).toBe(0);

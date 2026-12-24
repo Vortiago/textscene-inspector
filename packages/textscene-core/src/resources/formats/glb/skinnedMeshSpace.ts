@@ -1,13 +1,6 @@
-/**
- * Puts a skinned mesh in the space Godot gives it: below the Skeleton3D, with its own transform
- * relative to the skeleton (Godot resets the mesh node's glTF transform there, `gltf_document.cpp:5919`).
- * Three's attached bind mode cancels the mesh's transform, so the mesh draws detached, with its
- * world matrix `S * O * S^-1` for the skeleton frame `S`.
- */
-
 import * as THREE from 'three';
-import { frameGroupPath, godotJoint } from './godotNodes';
-import { skinnedSurfaces } from './meshInstances';
+import { bakedBoneScale, frameGroupPath, godotJoint, skinnedMeshSkeleton } from './godotNodes';
+import { meshInstanceSurfaces, skinnedSurfaces } from './meshInstances';
 
 interface Placement {
   /** The skeleton frame, which the bones pose the vertices in. */
@@ -16,6 +9,10 @@ interface Placement {
   space: THREE.Object3D;
   /** The own transform of the mesh, as its last matrix update composed it. */
   readonly own: THREE.Matrix4;
+  /** The baked root scale from the vertices to the node, which no object above the mesh holds. */
+  readonly bake: number;
+  /** Whether the object is a surface with no bones, which draws at the node and not in world space. */
+  readonly drawsAtNode: boolean;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- a placement records the frame before any pose changes a parent
@@ -25,13 +22,19 @@ export function placedMeshFrame(object: THREE.Object3D): THREE.Object3D | undefi
   return placements.get(object)?.frame;
 }
 
-/** Puts the own transform of a placed mesh in `space`, or back in its skeleton frame for null. */
-export function setPlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D | null): void {
+/** Puts the own transform of a placed mesh in `space`, until {@link leavePlacedMeshSpace} ends it. */
+export function setPlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D): void {
   const placement = placements.get(mesh);
-  if (placement) placement.space = space ?? placement.frame;
+  if (placement) placement.space = space;
 }
 
-const frameInverse = new THREE.Matrix4();
+/** Puts a placed mesh that still stands in `space` back in its skeleton frame. */
+export function leavePlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D): void {
+  const placement = placements.get(mesh);
+  if (placement?.space === space) placement.space = placement.frame;
+}
+
+const drawnToNode = new THREE.Matrix4();
 const parentInverse = new THREE.Matrix4();
 
 /* A joint may have more bones above it than those the skin names (skin_tool.cpp:642-646). */
@@ -73,23 +76,34 @@ export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
     if (!this.parent) return;
     // The frame may sit later in tree order, so its matrix would still be last update's.
     frame.updateWorldMatrix(true, false);
-    frameInverse.copy(frame.matrixWorld).invert();
+    writeDrawnToNode(placement, drawnToNode);
     if (this.parent === space) {
-      this.matrix.multiply(frameInverse);
+      this.matrix.multiply(drawnToNode);
       return;
     }
     parentInverse.copy(this.parent.matrixWorld).invert();
     // local = parent^-1 * W * O * S^-1, so world = W * O * S^-1: W is the `space`, S the `frame`.
-    this.matrix.premultiply(space.matrixWorld).multiply(frameInverse).premultiply(parentInverse);
+    this.matrix.premultiply(space.matrixWorld).multiply(drawnToNode).premultiply(parentInverse);
   };
+}
+
+function writeDrawnToNode({ frame, bake, drawsAtNode }: Placement, target: THREE.Matrix4): void {
+  if (drawsAtNode) target.makeScale(bake, bake, bake);
+  else target.copy(frame.matrixWorld).invert();
+}
+
+function writeNodeToDrawn({ frame, bake, drawsAtNode }: Placement, target: THREE.Matrix4): void {
+  if (drawsAtNode) target.makeScale(1 / bake, 1 / bake, 1 / bake);
+  else target.copy(frame.matrixWorld);
 }
 
 /** The `updateMatrix` of a child of the placed `mesh`, which stands at the mesh's node at its own scale. */
 export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefined {
-  const frame = placedMeshFrame(mesh);
-  if (!frame) return undefined;
+  const placement = placements.get(mesh);
+  if (!placement) return undefined;
   return function (this: THREE.Object3D): void {
-    this.matrix.copy(frame.matrixWorld).scale(this.scale);
+    writeNodeToDrawn(placement, this.matrix);
+    this.matrix.scale(this.scale);
     this.matrixWorldNeedsUpdate = true;
   };
 }
@@ -108,23 +122,62 @@ export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4):
   return target.multiplyMatrices(placement.space.matrixWorld, placement.own);
 }
 
+/**
+ * @canonical The scale from a surface's vertices to its node, for a baked root scale no matrix above it holds
+ * @perFrame
+ */
+export function vertexScaleOf(object: THREE.Object3D): number {
+  return (placements.get(object) ?? placementOfHolder(object))?.bake ?? 1;
+}
+
 /** The placement of the mesh node that holds `object`, one of its several surfaces. */
 function placementOfHolder(object: THREE.Object3D): Placement | undefined {
   return 'isSkinnedMesh' in object && object.parent ? placements.get(object.parent) : undefined;
 }
 
+/** The object of each Skeleton3D and BoneAttachment3D of a clone, by its path. */
+export type FrameGroups = ReadonlyMap<string, THREE.Object3D>;
+
 /** Call once on the object of a skinned mesh whose Godot node sits below its Skeleton3D. */
-export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.Object3D): void {
-  const surfaces = skinnedSurfaces(mesh);
-  for (const surface of surfaces) {
+export function placeSkinnedMeshInSkeletonSpace(mesh: THREE.Object3D, groups: FrameGroups): void {
+  const skinned = skinnedSurfaces(mesh);
+  for (const surface of skinned) {
     // Godot reads the vertices in skeleton space, whatever transform the glTF gives the mesh.
     surface.bind(surface.skeleton, new THREE.Matrix4());
+    // The attached mode of three cancels the transform of the mesh.
     surface.bindMode = THREE.DetachedBindMode;
   }
-  const frame = surfaces[0] ? skeletonFrame(surfaces[0]) : null;
-  if (frame) placements.set(mesh, { frame, space: frame, own: new THREE.Matrix4() });
+  const placement = placementOf(mesh, skinned[0], groups);
+  if (placement) {
+    placements.set(mesh, placement);
+    for (const surface of meshInstanceSurfaces(mesh))
+      if (surface !== mesh && !('isSkinnedMesh' in surface)) standAtNode(surface, placement);
+  }
   mesh.position.set(0, 0, 0);
   mesh.quaternion.identity();
   mesh.scale.set(1, 1, 1);
   mesh.updateMatrix = updateInSkeletonSpace(THREE.Object3D.prototype.updateMatrix);
+}
+
+function placementOf(
+  mesh: THREE.Object3D,
+  skinned: THREE.SkinnedMesh | undefined,
+  groups: FrameGroups
+): Placement | undefined {
+  // A mesh with no bones names its Skeleton3D by path alone.
+  const frame = skinned ? skeletonFrame(skinned) : groups.get(skinnedMeshSkeleton(mesh) ?? '');
+  if (!frame) return undefined;
+  const own = new THREE.Matrix4();
+  const bake = frame.parent ? bakedBoneScale(frame.parent) : 1;
+  return { frame, space: frame, own, bake, drawsAtNode: !skinned && 'geometry' in mesh };
+}
+
+/** Writes the world matrix of `surface` alone, so its own matrix stays its place in the node. */
+function standAtNode(surface: THREE.Object3D, placement: Placement): void {
+  surface.scale.setScalar(placement.bake);
+  surface.matrixWorldAutoUpdate = false;
+  surface.updateMatrix = function (): void {
+    THREE.Object3D.prototype.updateMatrix.call(this);
+    this.matrixWorld.multiplyMatrices(placement.space.matrixWorld, placement.own).multiply(this.matrix);
+  };
 }

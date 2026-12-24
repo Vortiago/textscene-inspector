@@ -240,3 +240,34 @@ describe('a camera inside an instanced glTF', () => {
     expect(await screen.findByRole('checkbox', { name: 'Preview' })).toBeTruthy();
   });
 });
+
+it('lists the override that a heading sets on a mesh inside an instanced glTF', async () => {
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://pair.gltf" id="pair"]
+[ext_resource type="Material" path="res://red.tres" id="red"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("pair")]
+[node name="Pair" parent="Model"]
+surface_material_override/1 = ExtResource("red")`,
+    'Root/Model/Pair',
+    { files: { 'res://pair.gltf': PAIR_AND_EYE_GLTF } }
+  );
+  expect(await screen.findByText('res://red.tres')).toBeTruthy();
+});
+
+it('counts no library in the scene files for the AnimationPlayer that a glTF clip makes', async () => {
+  const clip = fileBytes(
+    join(import.meta.dirname, '../../../../scenes/fixtures/meshes/unit-morph-quad-animated.glb')
+  );
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://clip.glb" id="clip"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("clip")]
+[editable path="Model"]`,
+    'Root/Model/AnimationPlayer',
+    { files: { 'res://clip.glb': clip } }
+  );
+  expect(await screen.findByText('0 in the scene files')).toBeTruthy();
+});

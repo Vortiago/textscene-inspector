@@ -23,7 +23,7 @@ const ROOT: GlbRoot = {
 function placePaths(): Record<string, string | null> {
   const glb = buildTestGlbGraph([]);
   addBoneRig(glb);
-  const links = glbNodeLinks(glb, flattenGlbObjects(glb), ROOT, undefined);
+  const links = glbNodeLinks(flattenGlbObjects(glb), ROOT, undefined);
   return Object.fromEntries(links.map((link) => [link.entry.relPath, link.place.path]));
 }
 
@@ -32,7 +32,7 @@ describe('glbNodeLinks', () => {
     const data = nodesGlb([{ name: 'Hand' }, { name: 'Hand@1' }], { skins: [{ joints: [0, 1] }] });
     const glb = await createGLBMesh(data, NO_SIDECAR);
     const overrides = [{ ...makeNode('Hand', 'Node'), instanceSubPath: 'Skeleton3D' }];
-    const links = glbNodeLinks(glb, flattenGlbObjects(glb), { ...ROOT, overrides }, undefined);
+    const links = glbNodeLinks(flattenGlbObjects(glb), { ...ROOT, overrides }, undefined);
     expect(links.map((link) => link.place.path)).toEqual([
       'Model/Skeleton3D/Hand@1',
       'Model/Skeleton3D/Hand@1@1',

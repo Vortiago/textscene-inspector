@@ -157,7 +157,7 @@ const rootPlacement = perObject((root: THREE.Object3D) => {
   return { transform, texts: transformTexts(transform) };
 });
 
-/** `node`, an instance of `root`, at the import transform of the GLB root where its heading writes none. */
+/** @canonical An instance of a GLB, at the import transform of its root where no heading writes one */
 export function withImportedPlacement(node: LiveNode, root: THREE.Object3D): LiveNode {
   if (node.properties.transform || node.rawProperties.transform !== undefined) return node;
   const { transform, texts } = rootPlacement(root);

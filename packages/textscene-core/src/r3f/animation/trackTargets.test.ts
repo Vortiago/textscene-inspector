@@ -5,11 +5,13 @@ import * as logger from '@textscene/utils/logger';
 import {
   bindJointTracks,
   bindClip,
+  bindNamedTracks,
   isJointProperty,
   splitTrackName,
   trackTargetFinder,
   trackTargetPaths,
 } from './trackTargets';
+import { declaredTracks, publishDeclaredPose } from './declaredPose';
 import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTags';
 import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../resources/formats/glb/testing/rigGlb';
@@ -311,5 +313,48 @@ describe('bindJointTracks', () => {
   it('keeps the binding of an unrelated track', () => {
     const track = new THREE.VectorKeyframeTrack('Other.position', [0], [1, 2, 3]);
     expect(bindJointTracks(new THREE.AnimationClip('lift', 1, [track]), targets).tracks[0]).toBe(track);
+  });
+});
+
+describe('bindNamedTracks', () => {
+  const thing = new THREE.Mesh();
+  const objectOf = (name: string) => (name === 'Thing' ? thing : undefined);
+  const morph = new THREE.NumberKeyframeTrack('Thing.morphTargetInfluences', [0], [1]);
+
+  it('binds a track of each kind to the object its name gives', () => {
+    const position = new THREE.VectorKeyframeTrack('Thing.position', [0], [1, 2, 3]);
+    const bound = bindNamedTracks(new THREE.AnimationClip('move', 1, [position, morph]), objectOf);
+    expect(bound.tracks.map(({ name }) => name)).toEqual([
+      `${thing.uuid}.position`,
+      `${thing.uuid}.morphTargetInfluences`,
+    ]);
+  });
+
+  it('keeps a track whose name gives no object', () => {
+    const track = new THREE.VectorKeyframeTrack('Other.position', [0], [1, 2, 3]);
+    expect(bindNamedTracks(new THREE.AnimationClip('move', 1, [track]), objectOf).tracks[0]).toBe(track);
+  });
+
+  it('keeps what an earlier binding declared, with its sampler (edge case)', () => {
+    const joint = new THREE.Bone();
+    const sampler = () => {};
+    const lift = new THREE.VectorKeyframeTrack('Arm.position', [0], [1, 2, 3]);
+    const earlier = bindJointTracks(
+      new THREE.AnimationClip('lift', 1, [lift, morph]),
+      new Map([['Arm', joint]]),
+      sampler
+    );
+    expect(declaredTracks.get(bindNamedTracks(earlier, objectOf))).toEqual({
+      tracks: new Map([[joint, new Set(['.position'])]]),
+      afterMix: sampler,
+    });
+  });
+
+  it('declares no morph track, which leaves the basis of its mesh to the file (edge case)', () => {
+    const mesh = new THREE.Mesh();
+    publishDeclaredPose(mesh, () => {});
+    const position = new THREE.VectorKeyframeTrack('Thing.position', [0], [1, 2, 3]);
+    const bound = bindNamedTracks(new THREE.AnimationClip('move', 1, [position, morph]), () => mesh);
+    expect(declaredTracks.get(bound)?.tracks).toEqual(new Map([[mesh, new Set(['.position'])]]));
   });
 });

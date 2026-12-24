@@ -270,7 +270,7 @@ const UNPATCHED: NodePatch = {};
 
 const NO_TARGETS: ReadonlySet<string> = new Set();
 
-/** The live path of each node a relay on a bone names, which a clip on that bone moves each frame. */
+/** The live path of each target of a relay on a bone, and of each node that such a target carries. */
 export function liveCarriedTargets(tree: LiveTree, snapshot: ResourceSnapshot): ReadonlySet<string> {
   return liveTreeResult(relayPoses, tree, snapshot).targets ?? NO_TARGETS;
 }

@@ -211,6 +211,57 @@ describe('the import options of an instanced glTF', () => {
   });
 });
 
+// Each mask is what Godot 4.6.3 instantiates (measured).
+describe('the mesh_instance/layers of an import sidecar', () => {
+  const LAYERED = nodesGlb(
+    [
+      { name: 'Body', mesh: 0, children: [1] },
+      { name: 'Head', mesh: 0 },
+      { name: 'Empty' },
+      { name: 'Hip', children: [5] },
+      { name: 'Skin', mesh: 0, skin: 0 },
+      { name: 'Sword', mesh: 0 },
+    ],
+    { skins: [{ joints: [3] }] }
+  );
+  const openLayered = (nodePath: string, mask: number) =>
+    openWith(
+      LAYERED,
+      '',
+      sidecarOf(`_subresources={
+"nodes": {
+"PATH:${nodePath}": {
+"mesh_instance/layers": ${mask}
+}
+}
+}`)
+    );
+
+  it.each([
+    ['Body', 2, 2],
+    ['Body/Head', 6, 6],
+    ['Skeleton3D/Skin', -1, 4294967295],
+    ['Skeleton3D/Hip/Sword', 4, 4],
+  ])('give %s the mask %d', async (path, mask, layers) => {
+    const node = (await openLayered(path, mask)).getNode(`Model/${path}`);
+    expect(await node.get('layers')).toBe(layers);
+  });
+
+  it('leave each other mesh its default', async () => {
+    const scene = await openLayered('Body', 2);
+    expect(await scene.getNode('Model/Body/Head').get('layers')).toBe(1);
+    expect(scene.fileProperties('Model/Body/Head')).toEqual([]);
+  });
+
+  it('are no value of the file where they are the class default', async () => {
+    expect((await openLayered('Body', 1)).fileProperties('Model/Body')).toEqual([]);
+  });
+
+  it('give nothing to a node that is no mesh', async () => {
+    expect((await openLayered('Empty', 4)).fileProperties('Model/Empty')).toEqual([]);
+  });
+});
+
 describe('a primitive of an instanced glTF', () => {
   it('is no child of its mesh node', async () => {
     const pair = (await openWith(MODEL)).getNode('Model/Pair');
@@ -296,10 +347,17 @@ describe('surface_material_override of an imported mesh', () => {
     expect(await overridesOf(scene, 'Model/Body')).toEqual(['null', null, null]);
   });
 
-  it('drops each material once a heading clears the mesh', async () => {
+  it('keeps each material once a heading clears the mesh', async () => {
     const lines = 'mesh = null\nsurface_material_override/0 = SubResource("mat")';
     const scene = await openWith(MODEL, material + heading('Body', lines));
-    expect(await overridesOf(scene, 'Model/Body')).toEqual([null, null, null]);
+    expect(await overridesOf(scene, 'Model/Body')).toEqual([expect.stringContaining('::mat'), null, null]);
+  });
+
+  it('keeps a material that a heading sets before a mesh with that surface', async () => {
+    const box = `[sub_resource type="BoxMesh" id="box"]\n\n`;
+    const lines = 'surface_material_override/0 = SubResource("mat")\nmesh = SubResource("box")';
+    const scene = await openWith(MODEL, material + box + heading('Pair', lines));
+    expect(await overridesOf(scene, 'Model/Pair')).toEqual([expect.stringContaining('::mat'), null, null]);
   });
 });
 

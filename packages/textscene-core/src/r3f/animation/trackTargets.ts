@@ -111,6 +111,8 @@ export function isJointProperty(property: string) {
   return property === '.position' || property === '.quaternion' || property === '.scale';
 }
 
+const isMorphProperty = (property: string) => property.startsWith('.morphTargetInfluences');
+
 /** Morph tracks keep their mesh bindings when transform tracks target a separate bone. */
 export function bindJointTracks(
   clip: AnimationClip,
@@ -127,12 +129,22 @@ export function bindJointTracks(
   );
 }
 
+/** Binds each track whose name `objectOf` knows, and leaves the rest as an earlier binding named them. */
+export function bindNamedTracks(
+  clip: AnimationClip,
+  objectOf: (name: string, property: string) => Object3D | undefined
+): AnimationClip {
+  return bindTargets(clip, (name, property) => objectOf(name, property) ?? null);
+}
+
 function bindTargets(
   clip: AnimationClip,
   targetOf: (path: string, property: string) => ImportedTransformTarget | null | undefined,
   afterMix?: AfterMix
 ): AnimationClip {
-  let declared: Map<Object3D, Set<string>> | undefined;
+  const earlier = declaredTracks.get(clip);
+  let declared =
+    earlier && new Map(Array.from(earlier.tracks, ([object, parts]) => [object, new Set(parts)]));
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
     const { path, property } = splitTrackName(track.name);
     const target = targetOf(path, property);
@@ -142,7 +154,7 @@ function bindTargets(
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
     }
-    if (afterMix || declaredPoses.has(target)) {
+    if (!isMorphProperty(property) && (afterMix || declaredPoses.has(target))) {
       declared ??= new Map();
       const parts = declared.get(target);
       if (parts) parts.add(property);
@@ -154,6 +166,6 @@ function bindTargets(
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
   result.userData = { ...clip.userData };
-  if (declared) declaredTracks.set(result, { tracks: declared, afterMix });
+  if (declared) declaredTracks.set(result, { tracks: declared, afterMix: afterMix ?? earlier?.afterMix });
   return result;
 }
