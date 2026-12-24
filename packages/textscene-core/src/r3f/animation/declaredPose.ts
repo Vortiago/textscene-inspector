@@ -197,7 +197,7 @@ interface Writer {
 }
 
 interface WrittenObject {
-  /** Undefined for one that declares no pose before its clips bind, such as the sample of a bone. */
+  /** Undefined for one with no declared pose at the first write of its clips: the sample of a bone. */
   pose: MountedPose | undefined;
   sources: Writer[];
 }

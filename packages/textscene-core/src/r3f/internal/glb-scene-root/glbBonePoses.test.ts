@@ -4,7 +4,7 @@ import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/gl
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { declaredPoses } from '../../animation/declaredPose';
+import { declaredPoses, declaredTracks } from '../../animation/declaredPose';
 import { degToRad, radToDeg } from '../../../godot/math/math';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
@@ -676,6 +676,17 @@ ${SIMULATOR}`
     expect(samples).not.toHaveLength(0);
     const { targets } = bindClips();
     expect(samples.filter((sample) => targets.includes(sample))).toEqual([]);
+  });
+
+  it('moves only samples and objects that have declared their pose at the bind', async () => {
+    const { bindClips, group } = await playedGlb();
+    const written = bindClips().clips.flatMap((clip) => [...declaredTracks.get(clip)!.tracks.keys()]);
+    const [samples, others] = [true, false].map((isSample) =>
+      written.filter(({ parent }) => (parent === group) === isSample)
+    );
+    expect(samples).not.toHaveLength(0);
+    expect(others).not.toHaveLength(0);
+    expect(others!.filter((object) => !declaredPoses.has(object))).toEqual([]);
   });
 
   it('binds clips that move no bone without an error of THREE', async () => {
