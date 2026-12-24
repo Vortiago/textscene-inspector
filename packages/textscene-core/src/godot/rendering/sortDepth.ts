@@ -1,7 +1,7 @@
 import { vector3DotComponents, vector3Length, type Vector3 } from '../math/vector.js';
 
 // visual_instance_3d.cpp:536-538
-/** `sorting_offset` and `sorting_use_aabb_center`, which only a GeometryInstance3D stores. */
+/** `sorting_offset` and `sorting_use_aabb_center` of a GeometryInstance3D. */
 export interface InstanceSorting {
   readonly offset: number;
   readonly usesAabbCenter: boolean;

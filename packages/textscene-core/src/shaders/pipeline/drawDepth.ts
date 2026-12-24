@@ -78,7 +78,7 @@ function nodePose(object: THREE.Object3D, instance: RepeatInstance | undefined):
 
 // renderer_scene_cull.h:493-497, renderer_scene_cull.cpp:1991, mesh_storage.cpp:722-806
 /**
- * Measures each instance with a skinned draw in `lists` over all its skinned surfaces, under their pose.
+ * Measures each skinned instance with a draw in `lists` over all its draws, under its pose.
  * @perFrame
  */
 export function measurePosedInstances(lists: ListedDraws): void {
@@ -92,29 +92,34 @@ export function measurePosedInstances(lists: ListedDraws): void {
 /** @perFrame */
 function notePosedDraws(draws: readonly { readonly object: THREE.Object3D }[], measure: PoseMeasure): void {
   for (let index = 0; index < draws.length; index++) {
-    const listed = draws[index]!.object;
-    // The points of a surface hide their host from the list, so the host's skin measures them.
-    const object = standInHostOf(listed) ?? listed;
-    if (!(object as THREE.SkinnedMesh).isSkinnedMesh) continue;
+    const { object } = draws[index]!;
     const instance = repeatInstanceOf(object);
     if (!instance || instance.isShared) continue;
+    // three culls each surface alone, so a listed one need not be the one that skins.
+    const surfaces = instance.drawnSurfaces?.();
+    const surface = baseSurfaceOf(object);
+    if (!surfaces && !isSkinned(surface)) continue;
     const posed = measure.posedBoxOf(instance);
     if (posed.render === measure.render) continue;
     posed.render = measure.render;
-    writeSurfacesPose(instance, object, posed.box);
+    posed.box.makeEmpty();
+    if (surfaces) unionSurfaces(surfaces, posed.box);
+    else unionDraws(surface, posed.box);
   }
 }
 
 /**
- * Writes the union of the boxes of every draw of `instance`, which draws `drawn`, listed or not.
+ * Unions the draws of each of `surfaces`, or nothing where none is skinned.
  * @perFrame
  */
-function writeSurfacesPose(instance: RepeatInstance, drawn: THREE.Object3D, target: THREE.Box3): void {
-  target.makeEmpty();
-  // The instance names its surfaces: a search among siblings costs their square in a large glTF file.
-  const surfaces = instance.drawnSurfaces?.();
-  if (!surfaces) return unionDraws(baseSurfaceOf(drawn), target);
+function unionSurfaces(surfaces: readonly THREE.Object3D[], target: THREE.Box3): void {
+  if (!surfaces.some(isSkinned)) return;
   for (let index = 0; index < surfaces.length; index++) unionDraws(surfaces[index]!, target);
+}
+
+/** @perFrame */
+function isSkinned(object: THREE.Object3D): object is THREE.SkinnedMesh {
+  return (object as THREE.SkinnedMesh).isSkinnedMesh === true;
 }
 
 /**
@@ -149,8 +154,7 @@ function unionDraws(draw: THREE.Object3D, target: THREE.Box3): void {
  * @perFrame
  */
 function writeOwnPose(drawn: THREE.Object3D, target: THREE.Box3): boolean {
-  const skinned = drawn as THREE.SkinnedMesh;
-  return skinned.isSkinnedMesh === true && writePosedBox(skinned, target);
+  return isSkinned(drawn) && writePosedBox(drawn, target);
 }
 
 /**

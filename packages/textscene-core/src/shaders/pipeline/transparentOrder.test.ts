@@ -21,12 +21,13 @@ function alpha(priority = 0): THREE.Material {
 }
 
 /** The draw hooks of one geometry instance, whose box is the unit box round `z` on the view axis. */
-function instanceAt(z: number): THREE.Object3D['onBeforeRender'] {
+function instanceAt(z: number, fields: Partial<RepeatInstance> = {}): THREE.Object3D['onBeforeRender'] {
   const hook = () => {};
   const instance: RepeatInstance = {
     isDrawn: () => true,
     lodIndex: () => 0,
     worldBox: (box) => void box.setFromCenterAndSize(new THREE.Vector3(0, 0, z), new THREE.Vector3(1, 1, 1)),
+    ...fields,
   };
   setRepeatInstance(hook, instance);
   return hook;
@@ -141,6 +142,19 @@ describe("Godot's alpha order", () => {
       secondLink,
       secondSurface,
     ]);
+  });
+
+  it('keeps the surfaces of each of two draws at one depth together under hooks that many share', () => {
+    const shared = instanceAt(-5, { isShared: true });
+    const [first, second] = [meshAt(-5, shared), meshAt(-5, shared)];
+    const [surface0, surface1] = BOX.groups as [THREE.GeometryGroup, THREE.GeometryGroup];
+    for (const mesh of [first, second]) {
+      mesh.material = [alpha(), alpha()];
+      setDrawPlace(mesh, { pass: 0 });
+    }
+    const draws = [first, second].flatMap((mesh) => [itemOf(mesh, surface0), itemOf(mesh, surface1)]);
+
+    expect(sorted([...draws]).map(({ object }) => object)).toEqual([first, first, second, second]);
   });
 
   it('draws a link of a near instance after the surface of a farther one', () => {

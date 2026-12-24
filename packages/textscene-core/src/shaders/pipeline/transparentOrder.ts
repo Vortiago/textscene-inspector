@@ -25,7 +25,9 @@ let lastInstanceOrder = NO_INSTANCE;
 
 // Godot lists instances in its cull's order, and the previewer in the order its lists first meet them.
 /** An instance's place among the instances of the alpha list. */
-const instanceOrderOf = perObject((_instance: RepeatInstance): number => ++lastInstanceOrder);
+const instanceOrderOf = perObject(
+  (_instance: RepeatInstance | THREE.Object3D): number => ++lastInstanceOrder
+);
 
 /**
  * Writes the key of each draw once for the render, so the sort computes no depth.
@@ -46,7 +48,7 @@ export function fillTransparentKeys(draws: readonly TransparentDraw[], view: Sor
     const instance = repeatInstanceOf(draw.object);
     key.priority = drawPriority(draw.renderOrder, drawOrderOf(draw.material));
     key.depth = draw.geometry ? drawSortDepth(draw.object, draw.geometry, view) : 0;
-    key.instanceOrder = instance ? instanceOrderOf(instance) : NO_INSTANCE;
+    key.instanceOrder = instance ? instanceOrderOf(instance.isShared ? draw.object : instance) : NO_INSTANCE;
     key.surfaceIndex = godotSurfaceIndexOf(draw.object, draw.group);
     key.pass = place.pass;
   }

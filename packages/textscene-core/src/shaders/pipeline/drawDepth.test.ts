@@ -92,6 +92,38 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(near, near.geometry, VIEW)).toBeCloseTo(10);
   });
 
+  it('measures a skinned instance from its one listed surface, which three does not skin', () => {
+    const surfaces: THREE.Object3D[] = [];
+    const instance = instanceBoxAt(-3, { drawnSurfaces: () => surfaces });
+    const lines = boxAt(-12);
+    lines.onBeforeRender = hooksOf(instance);
+    surfaces.push(skinnedAt(-8, instance), lines);
+    measurePosedInstances({ opaque: [], transparent: [{ object: lines }], transmissive: [] });
+
+    expect(drawSortDepth(lines, lines.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it('measures a skinned body from the draw below it that the list holds alone', () => {
+    const body = skinnedAt(-8, instanceBoxAt(-3));
+    const lines = boxAt(-12);
+    lines.onBeforeRender = body.onBeforeRender;
+    body.add(lines);
+    measurePosedInstances({ opaque: [], transparent: [{ object: lines }], transmissive: [] });
+
+    expect(drawSortDepth(lines, lines.geometry, VIEW)).toBeCloseTo(10);
+  });
+
+  it("measures an instance that nothing skins to the instance's box", () => {
+    const surfaces: THREE.Object3D[] = [];
+    const instance = instanceBoxAt(-3, { drawnSurfaces: () => surfaces });
+    const mesh = boxAt(-8);
+    mesh.onBeforeRender = hooksOf(instance);
+    surfaces.push(mesh);
+    measurePosedInstances({ opaque: [], transparent: [{ object: mesh }], transmissive: [] });
+
+    expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(3);
+  });
+
   it('reads no draw beside a skinned instance, so many siblings cost no pass over each other', () => {
     const mesh = skinnedAt(-10, instanceBoxAt(-3));
     const sibling = new THREE.Object3D();
