@@ -876,8 +876,19 @@ active = ${isActive}`;
 
 describe('a timed modifier over the held pose of an inactive GLB player', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
+  const ATTACHMENTS = `[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Seat"]
+remote_path = NodePath("../../../../Relayed")
+[node name="Relayed" type="Node3D" parent="."]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "driven"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+`;
 
-  function scene(isActive: boolean): string {
+  function scene(isActive: boolean, attachments: string): string {
     return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [node name="Root" type="Node3D"]
@@ -890,22 +901,12 @@ bone_name = "Hip"
 forward_axis = 4
 primary_rotation_axis = 1
 duration = 0.3
-[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
-bone_name = "Hip"
-[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Seat"]
-remote_path = NodePath("../../../../Relayed")
-[node name="Relayed" type="Node3D" parent="."]
-[node name="Rig" type="Skeleton3D" parent="."]
-bones/0/name = "driven"
-[node name="Driver" type="BoneAttachment3D" parent="Rig"]
-bone_idx = 0
-override_pose = true
-[node name="AnimationPlayer" parent="Model"]
+${attachments}[node name="AnimationPlayer" parent="Model"]
 active = ${isActive}`;
   }
 
   /** The clip holds Hip still and moves Prop, which shows whether the clip plays. */
-  async function mountTurning() {
+  async function mountTurning(attachments = '') {
     const glb = await animatedSkeletonGlb();
     const prop = new THREE.Object3D();
     prop.name = 'Prop';
@@ -916,9 +917,11 @@ active = ${isActive}`;
         new THREE.VectorKeyframeTrack('Prop.position', [0, 1], [0, 0, 0, 10, 0, 0]),
       ]),
     ];
-    const { renderer, update, bonePoses } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
-      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
-    });
+    const { renderer, update, bonePoses } = await mountWithPlayer(
+      scene(true, attachments),
+      'Root/Model/AnimationPlayer',
+      { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
     await settleLoads();
     const frames = async (count: number) => {
       const drawn: { turn: number; x: number }[] = [];
@@ -936,15 +939,18 @@ active = ${isActive}`;
     expect(turn).not.toBeCloseTo(0);
     const writes = vi.fn();
     const setInactive = async () => {
-      await update(scene(false));
+      await update(scene(false, attachments));
       bonePoses.subscribe(SKELETON, writes);
       writes.mockClear();
     };
     return { renderer, frames, setInactive, bonePoses, writes, held: { turn, x } };
   }
 
-  it('ends its turn, as Godot does', async () => {
-    const { frames, setInactive, held } = await mountTurning();
+  it.each([
+    ['alone', ''],
+    ['beside bone attachments', ATTACHMENTS],
+  ])('ends its turn %s, as Godot does', async (_what, attachments) => {
+    const { frames, setInactive, held } = await mountTurning(attachments);
     await setInactive();
     const drawn = await frames(6);
     expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
@@ -953,7 +959,7 @@ active = ${isActive}`;
   });
 
   it('moves the target of a relay on, over a sample that another player made since', async () => {
-    const { renderer, frames, setInactive } = await mountTurning();
+    const { renderer, frames, setInactive } = await mountTurning(ATTACHMENTS);
     await setInactive();
     await frames(2);
     const relayed = objectAt(sceneRoot(renderer), 'Relayed');

@@ -270,6 +270,7 @@ describe('GLBSceneRoot animation driver — playback', () => {
       const renderer = await mountScene({ loader, instance });
       await ReactThreeTestRenderer.act(async () => transport.play());
       await renderer.advanceFrames(1, 0.5);
+      expect(rootX(renderer)).toBeCloseTo(5);
       for (const next of [placed, instance]) await renderer.update(sceneTree(loader, next));
       await ReactThreeTestRenderer.act(async () => transport.stop());
       await renderer.advanceFrames(1, 0.1);

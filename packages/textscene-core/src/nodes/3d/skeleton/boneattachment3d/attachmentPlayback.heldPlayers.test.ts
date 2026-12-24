@@ -558,6 +558,152 @@ external_skeleton = NodePath("../A")
       expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
     });
 
+    describe('while the end of a chain of relays is on its way', () => {
+      const scene = (other: string, first = relay('A/Seat', 'T1')) =>
+        targets('T1', 'T2', 'T3', 'T4') +
+        rig('A') +
+        seat('A') +
+        chain.replace(relay('A/Seat', 'T1'), first) +
+        rig('C') +
+        seat('C') +
+        relay('C/Seat', other) +
+        DRIVER;
+
+      it('moves that end on, also with a redraw on each frame', () => {
+        const { target, settled } = stage(scene('T4'));
+        const first = settled({ A: 1 });
+        const second = settled({ C: 0.3 });
+        first.angles.A = 2;
+        first.play();
+        second.play();
+        expect(angleOf(target('T4'))).toBeCloseTo(0.3, 4);
+        for (let frame = 0; frame < 3; frame++) first.redraw();
+        expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
+      });
+
+      it('moves that end on, where it keys the head of the chain too', () => {
+        const { target, settled, holdAll } = stage(scene('T4', relay('A/Seat', 'T1', ['rotation'])));
+        const first = settled({ A: 1 }, { T1: 3 });
+        const second = settled({ C: 0.3 });
+        first.angles.A = 2;
+        first.play();
+        second.play();
+        holdAll(1, first, second);
+        expect(angleOf(target('T4'))).toBeCloseTo(0.3, 4);
+        first.redraw();
+        expect(angleOf(target('T4'))).toBeCloseTo(2, 4);
+      });
+
+      it('leaves that end to a later player that holds the node before it', () => {
+        const { target, settled, holdAll } = stage(scene('T3'));
+        const first = settled({ A: 1 });
+        const second = settled({ C: 0.3 });
+        first.angles.A = 2;
+        first.play();
+        holdAll(1, first);
+        expect(['T3', 'T4'].map((name) => angleOf(target(name)))).toEqual(
+          [2, 1].map((at) => expect.closeTo(at, 4))
+        );
+        second.play();
+        first.redraw();
+        expect(['T3', 'T4'].map((name) => angleOf(target(name)))).toEqual(
+          [0.3, 0.3].map((at) => expect.closeTo(at, 4))
+        );
+      });
+    });
+
+    it('moves the skeleton on that a signal is about to move', () => {
+      const { bone, settled } = stage(
+        retargeted('Driver', signalling('Driver', 0) + 'override_pose = true\n', relay('B/Seat', 'A'))
+      );
+      const first = settled({ B: 0, C: 0 });
+      const second = settled({ C: -0.3 });
+      first.angles.B = 1;
+      for (let frame = 0; frame < 3; frame++) first.play();
+      second.play();
+      expect(angleOf(bone('C'))).toBeCloseTo(-0.3, 4);
+      first.redraw();
+      expect(angleOf(bone('C'))).toBeGreaterThan(0);
+    });
+
+    it('moves the skeleton on where the signal is all that is left of a chain', () => {
+      const { bone, settled, holdAll } = stage(
+        retargeted(
+          'Driver',
+          signalling('Driver', 0) + 'override_pose = true\n',
+          targets('T1', 'T2', 'T3', 'T4') +
+            rig('D') +
+            seat('D') +
+            chain.replaceAll('"A/Seat"', '"D/Seat"') +
+            drive('T4', 'B', 1)
+        )
+      );
+      const first = settled({ D: 1, C: 0.5 });
+      const second = settled({ C: 0.3 });
+      holdAll(6, first, second);
+      first.angles.D = 2;
+      first.play();
+      holdAll(2, first);
+      second.play();
+      expect(angleOf(bone('C'))).toBeCloseTo(0.3, 4);
+      first.redraw();
+      expect(angleOf(bone('C'))).toBeCloseTo(0, 4);
+    });
+
+    it('shows its skeleton again once the later player ends', () => {
+      const { bone, settled } = stage(rig('A') + seat('A') + DRIVER);
+      const first = settled({ A: 1 });
+      const second = settled({ A: 0.3 });
+      first.redraw();
+      expect(angleOf(bone('A'))).toBeCloseTo(0.3, 4);
+      second.release();
+      expect(angleOf(bone('A'))).toBeCloseTo(1, 4);
+    });
+
+    it('shows the end of a chain of relays at once', () => {
+      const { target, settled } = stage(
+        targets('T1', 'T2', 'T3', 'T4') + rig('A') + seat('A') + chain + DRIVER
+      );
+      const first = settled({ A: 1 });
+      first.redraw();
+      expect(angleOf(target('T4'))).toBeCloseTo(1, 4);
+    });
+
+    it('ends with relays that push each other for ever', () => {
+      const { target, settled } = stage(
+        targets('T1', 'T2') +
+          rig('A') +
+          seat('A') +
+          relay('A/Seat', 'T1') +
+          relay('T1', 'T2').replace(
+            '[node name="ToT2"',
+            '[node name="Offset" type="Node3D" parent="T2"]\ntransform = ' + AT_NINE + '[node name="ToT2"'
+          ) +
+          relay('T2/Offset', 'T1') +
+          DRIVER
+      );
+      const first = settled({ A: 1 });
+      first.redraw();
+      expect(target('T1').origin.x).not.toBe(0);
+    });
+
+    it.each([
+      ['a relay that stands', 1],
+      ['a relay that moved on the last frame', 2],
+    ])('shows what a node had that it keys below %s', (_what, angle) => {
+      const { target, settled, holdAll } = stage(
+        targets('T') + rig('A') + seat('A') + relay('A/Seat', 'T') + DRIVER
+      );
+      const first = settled({ A: 1 }, { T: 3 });
+      first.angles.A = angle;
+      first.play();
+      holdAll(4, first);
+      const held = target('T');
+      first.redraw();
+      holdAll(4, first);
+      expect(target('T')).toEqual(held);
+    });
+
     it.each(again)('leaves a skeleton that it keys and drives to a later player: %s', (draw) => {
       const { bone, settled, later, holdAll } = stage(
         targets('T1', 'T2', 'T3', 'T4') + rig('A') + seat('A') + chain + rig('B') + drive('T4', 'B', 1)

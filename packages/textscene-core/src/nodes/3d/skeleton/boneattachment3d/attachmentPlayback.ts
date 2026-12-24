@@ -3,7 +3,7 @@ import type { LiveTree } from '../../../../r3f/liveSceneTree.js';
 import type { ResourceSnapshot } from '../../../../resources/reading';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
-import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
+import type { IsCovered, PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
 import { sameTransform3D, type Transform3D } from '../../../../godot/math/transform3d.js';
 import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -117,6 +117,7 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
       resolve: forTree,
       sample: (time, out, returning, step) => forTree().sample(time, out, returning, step),
       advanceHeld: (publish, release, isCovered) => forTree().advanceHeld?.(publish, release, isCovered),
+      land: (publish, release, isCovered) => forTree().land?.(publish, release, isCovered),
       isTurning: (isCovered) => forTree().isTurning?.(isCovered) ?? false,
       isBehind: (key) => playing?.clip.isBehind?.(key) ?? false,
     };
@@ -127,8 +128,10 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
 interface History {
   readonly frames: Frames;
   readonly played: Map<string, ModifierPlayback>;
-  readonly onTheirWay: ReturnType<LateWrites['onTheirWay']>;
 }
+
+/** Relays that push each other in a cycle never rest. A chain of relays needs one flush for three of them. */
+const MOST_FLUSHES_TO_REST = 32;
 
 function sameInputs(a: AttachmentFrame, b: AttachmentFrame): boolean {
   return (
@@ -151,7 +154,7 @@ function playAttachments(
   let hasSample = false;
   /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
   const tracked: string[] = [];
-  const late = new LateWrites(history?.onTheirWay);
+  const late = new LateWrites();
   const heard: FlushListener = {
     queued: (listener, movedTarget) => late.queue(listener, relayLocalKey(movedTarget)),
     wrote: (relay, target) => late.write(relay, relayLocalKey(target)),
@@ -344,8 +347,11 @@ function playAttachments(
       signalled.clear();
     }
   };
-  const redraw = () => {
-    late.redraw();
+  const untilAtRest = (flushOnce: () => void) => {
+    for (let left = MOST_FLUSHES_TO_REST; left > 0 && (pending.size || signalled.size); left--) flushOnce();
+  };
+  const redraw = (isCovered: IsCovered) => {
+    late.redraw(isCovered);
     if (!replaced) return;
     for (const [path, frame] of frames) {
       const last = replaced.get(path);
@@ -383,12 +389,19 @@ function playAttachments(
       late.begin(isCovered);
       flush(publish, release);
     },
+    land(publish, release, isCovered) {
+      untilAtRest(() => {
+        late.begin(isCovered);
+        flush(publish, release);
+      });
+    },
     isBehind: (key) => late.isBehind(key),
     isTurning: (isCovered) => tracked.some((path) => played.get(path)?.isTurning && !isCovered(path)),
     sample(time, out, movesBack, step) {
       // animation_player.cpp:357-358, 805-807
       const { isCovered, isRedrawn } = step;
-      if (!isCovered) tracked.length = 0;
+      const writesTracks = !isCovered || isRedrawn;
+      if (writesTracks) tracked.length = 0;
       clip.sample(time, out, movesBack, step);
       if (!out.size) {
         if (!hasSample) return;
@@ -408,15 +421,17 @@ function playAttachments(
         return;
       }
       hasSample = true;
-      if (isCovered) late.begin(isCovered);
-      else if (isRedrawn) redraw();
-      else late.renew();
+      if (!isCovered) late.renew();
+      else if (isRedrawn) redraw(isCovered);
+      else late.begin(isCovered);
       replaced = undefined;
-      if (mixer && !isCovered) readMixer(mixer, out);
+      if (mixer && writesTracks) readMixer(mixer, out);
       flush();
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
-      if (!isCovered) trackAll(out);
-      for (const path of tracked) if (!isCovered?.(path)) held.set(path, update(path, undefined, step));
+      if (writesTracks) trackAll(out);
+      for (const path of tracked)
+        if (writesTracks || !isCovered(path)) held.set(path, update(path, undefined, step));
+      if (isRedrawn) untilAtRest(flush);
       for (const [path, sample] of held) out.set(path, sample);
       if (plan.relays) {
         display();
@@ -426,7 +441,7 @@ function playAttachments(
   };
   return {
     clip: projected,
-    history: (): History => ({ frames, played, onTheirWay: late.onTheirWay(pending) }),
+    history: (): History => ({ frames, played }),
     useFrames(selection: Playback, nextPlacement: MixerPlacements) {
       if (selection === playback) return true;
       const next = selection.frames;

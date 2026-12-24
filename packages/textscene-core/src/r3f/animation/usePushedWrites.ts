@@ -14,7 +14,7 @@ export interface PlaybackStep {
   needsFrame?: boolean;
   /** Set by the writer for a held pose that is drawn once more. */
   isRedrawn?: boolean;
-  /** Set for a held sample only, which goes on with what is not covered and writes no track again. */
+  /** Set for a held pose, which goes on with what is not covered. Only a redraw writes its tracks again. */
   isCovered?: IsCovered;
 }
 
@@ -29,6 +29,8 @@ export interface PushedClip<T> {
     release?: (key: string) => void,
     isCovered?: IsCovered
   ) => void;
+  /** Drain at once all writes that the next frames would drain. */
+  land?: PushedClip<T>['advanceHeld'];
   /** Whether a held sample still changes a value that is not covered. */
   isTurning?: (isCovered: IsCovered) => boolean;
   /** Whether the held value at `key` follows a covered or a redrawn one. It moves, and keeps its place. */

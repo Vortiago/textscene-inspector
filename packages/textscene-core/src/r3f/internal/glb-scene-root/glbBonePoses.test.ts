@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -616,9 +616,9 @@ describe('two drivers of the clips of one GLB', () => {
       new THREE.AnimationClip('lift', 1, [new THREE.VectorKeyframeTrack('Crate.position', [0], [0, 1, 0])]),
     ]);
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => error.mockRestore());
     bindClips().release();
     expect(error).not.toHaveBeenCalled();
-    error.mockRestore();
   });
 
   it('frees the samples of a driver that stops', async () => {

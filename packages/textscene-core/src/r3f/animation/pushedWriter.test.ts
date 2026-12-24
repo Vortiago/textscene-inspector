@@ -229,41 +229,73 @@ describe('a held sample', () => {
     expect(['a', 'b'].map(valueOf)).toEqual([expect.objectContaining({ delta: 1 }), OTHER]);
   });
 
-  it.each([
-    ['keeps its place with the value that it had', 1, OTHER],
-    ['moves on with another value', 2, { delta: 2 }],
-  ])('%s, at a key that a redraw reaches late', (_what, delta, shown) => {
-    const { at, clip, store, valueOf } = stage('a');
-    at.isTurning = false;
-    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
-    const place = newPlace();
-    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
-    draw();
-    store.set('a', OTHER);
-    place.hold();
-    at.keys = [];
-    draw();
-    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
-    writer.advanceHeld(clip, 0, false, 0.1);
-    expect(valueOf('a')).toEqual(shown);
-  });
+  describe('drawn once more', () => {
+    /** A writer whose key is another driver's by now. `draw` draws its held pose with a value of `delta`. */
+    function drawn() {
+      const { at, clip, store, valueOf } = stage('a');
+      at.isTurning = false;
+      const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+      const place = newPlace();
+      const draw = (delta: number, next = clip) =>
+        writer.write(next, 0, false, { delta, restarts: true }, place);
+      draw(1);
+      store.set('a', OTHER);
+      place.hold();
+      return { clip, writer, valueOf, draw };
+    }
 
-  it('moves on with the value that it had, once a new pose follows the redraw', () => {
-    const { at, clip, store, valueOf } = stage('a');
-    at.isTurning = false;
-    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
-    const place = newPlace();
-    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
-    draw();
-    place.hold();
-    at.keys = [];
-    draw();
-    place.renew();
-    draw();
-    store.set('a', OTHER);
-    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 1 }));
-    writer.advanceHeld(clip, 0, false, 0.1);
-    expect(valueOf('a')).toEqual({ delta: 1 });
+    it('keeps its place with the value that it had', () => {
+      const { valueOf, draw } = drawn();
+      draw(1);
+      expect(valueOf('a')).toBe(OTHER);
+    });
+
+    it('goes over the others with a value that moved, and stays there', () => {
+      const { valueOf, draw } = drawn();
+      draw(2);
+      draw(2);
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
+    });
+
+    it('keeps its place where the clip says that the moved value is behind', () => {
+      const { clip, valueOf, writer, draw } = drawn();
+      draw(2, { ...clip, isBehind: (key) => key === 'a' });
+      expect([valueOf('a'), writer.valueAt('a')]).toEqual([OTHER, expect.objectContaining({ delta: 2 })]);
+    });
+
+    it('keeps the place of the pose for a new writer', () => {
+      const { clip, store, valueOf } = stage('a');
+      const place = newPlace();
+      store.set('a', OTHER);
+      place.hold();
+      new PushedWriter(store, () => true).write(clip, 0, false, { delta: 1, restarts: true }, place);
+      expect(valueOf('a')).toBe(OTHER);
+    });
+
+    it('tells the sample which keys another driver covers', () => {
+      const { clip, draw } = drawn();
+      const sample = vi.spyOn(clip, 'sample');
+      draw(1);
+      const { isCovered } = sample.mock.lastCall![3];
+      expect(['a', 'absent'].map((key) => isCovered!(key))).toEqual([true, false]);
+    });
+
+    it('lands first what the clip before it had on its way', () => {
+      const { clip, valueOf, draw } = drawn();
+      clip.land = vi.fn((publish) => publish('a', { delta: 2 }));
+      const next = { ...clip, land: vi.fn(), isBehind: () => true };
+      draw(2, next);
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
+      expect(next.land).not.toHaveBeenCalled();
+    });
+
+    it('lands nothing of a clip that was released', () => {
+      const { clip, writer, draw } = drawn();
+      clip.land = vi.fn();
+      writer.release();
+      draw(1);
+      expect(clip.land).not.toHaveBeenCalled();
+    });
   });
 
   it.each([

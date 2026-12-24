@@ -218,7 +218,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
         : undefined,
     [prepared, inputs, transportPoses]
   );
-  // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
+  // The group is mounted and the glTF arrives whole, so no target is missing.
   const bind = useCallback((): BoundClips => {
     if (!object || !group) return { clips: [], targets: [], isStale: () => false };
     const joints = mixed?.bind(clips) ?? { clips: prepareGlbJoints(entries).bindClips(clips) };

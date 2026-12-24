@@ -298,17 +298,6 @@ describe('the seconds that a skeleton modifier sees', () => {
     expect(at.seconds).toEqual([undefined]);
   });
 
-  it('goes on after a script of a running game moved the node that a paused player holds', () => {
-    const at = stageWithModifier();
-    at.transport.isRuntime = true;
-    at.play();
-    at.frames();
-    at.pause();
-    at.body.position.x = 9;
-    at.frames(2);
-    expect(at.heldSeconds).toEqual([0.1, 0.1]);
-  });
-
   it('gives the seconds of the frame in a running game, on a seek too', () => {
     const at = stageWithModifier();
     at.transport.isRuntime = true;

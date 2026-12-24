@@ -86,9 +86,9 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   driver that wrote last. A held value changes at its place in that order, and a release shows the
 >   value of the driver before. A held clip writes no track again (`animation_player.cpp:357-358`,
 >   `805-807`), so a held pose that is drawn once more keeps its place (`posePlace.ts`). What
->   follows that pose keeps its own place too, also where it lands at a later flush. The clip
->   of a changed tree goes on with the history of the skeleton modifiers. An edit of what gives the
->   pose moves what follows it.
+>   was on its way lands first, and goes over the other drivers. What follows the redrawn pose lands
+>   with it, and keeps its own place too, unless an edit changed what gives the pose. The clip of a
+>   changed tree goes on with the history of the skeleton modifiers.
 > - A held relay, or a skeleton that a held one drives, goes over the other drivers once it moves
 >   (`remote_transform_3d.cpp:118-126`, `bone_attachment_3d.cpp:155-176`). It does so only while
 >   the pose that it follows shows. The modifiers of a held skeleton under another driver stop their
