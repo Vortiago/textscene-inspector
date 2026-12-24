@@ -732,7 +732,7 @@ A node of a **scene** as a script holds it: by identity for the life of the text
 _Avoid_: a node path string as a handle, "node reference".
 
 **File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
-The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`), less each surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them unless a file sets its `mesh` to null, since the live tree gives it the class Node3D also where its glTF node is a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`), less each surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them unless a file sets its `mesh` to null, since no **Node type** tells whether it is a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
 **Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
@@ -1268,7 +1268,7 @@ Every consumer takes the merge from its **Live step** so node paths agree. A lon
 _Avoid_: "wrapper node", "prefab flattening", "compose". A merge decision derived again in a consumer.
 
 **GLB root**:
-The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D. Each imported node has the path of the GLB root followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
+The node that instances a `.glb`, or a `.tscn` whose root inherits one, or the root of a `.glb` opened on its own, as in Godot. Its **Node type** is Node3D, also where its glTF node is a mesh. Each imported node has the path of the GLB root followed by its own, and no row stands for the **GLBSceneRoot** that draws it.
 The children of an imported node or of the GLB root stand in one order. A child is an imported node, an attached node or a node of the instancing scene. The rows and the viewport share that order.
 _Avoid_: A path segment for the GLB file name. Two paths for one imported node. A second order for a GLB child.
 

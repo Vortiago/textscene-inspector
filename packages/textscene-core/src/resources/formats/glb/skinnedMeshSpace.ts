@@ -105,7 +105,7 @@ export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
       return;
     }
     parentInverse.copy(this.parent.matrixWorld).invert();
-    // local = parent^-1 * W * O * S^-1, so world = W * O * S^-1: W is the `space`, S the `frame`.
+    // world = W * C * O * S^-1: W is the `space`, C the `correction`, O the `own` and S the `frame`.
     this.matrix.premultiply(space.matrixWorld).multiply(drawnToNode).premultiply(parentInverse);
   };
 }
@@ -146,9 +146,7 @@ export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefin
 }
 
 /**
- * The matrix Godot gives the node `object` stands for, in `target`. A skinned mesh below a
- * Skeleton3D is the frame times its own transform, where three's world matrix is `S * O * S^-1`.
- * Bounds, and the pose a visibility range measures, ask for this one.
+ * The matrix Godot gives the node of `object`, in `target`. That of three also undoes a skinned mesh's frame.
  *
  * @canonical The Godot world matrix of a node in an instanced GLB, which is not three's for a skinned mesh
  * @perFrame
