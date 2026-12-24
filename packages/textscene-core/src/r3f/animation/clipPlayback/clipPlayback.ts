@@ -3,6 +3,7 @@ import type { AnimationTransport, ReportOptions } from '../../contexts/Animation
 import { seekPlayhead, type ClipTiming } from '../../../scene/playback/playhead.js';
 import { clipIn, leadClip, type ProgramClip } from './blendProgram.js';
 import { ClipBinding, standOn, type ClipRig } from './clipBinding.js';
+import type { HoldsBack } from './movedTargets.js';
 import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } from './clipPlayhead.js';
 
 export type PlaybackTransport = Pick<
@@ -25,7 +26,7 @@ export interface PlaybackFrame {
   /** Each clip once. A new array is a new blend, in which a clip of the last one keeps its playhead. */
   readonly program: readonly ProgramClip[];
   /** Runs `move` between its own work. A new function draws a held pose again. */
-  readonly around?: (clip: AnimationClip, move: () => void) => void;
+  readonly around?: (clip: AnimationClip, move: (isHeldBack?: HoldsBack) => void) => void;
   /** `AnimationMixer.active`: false holds the pose and each playhead, and each call but a stop waits. */
   readonly isActive?: boolean;
 }
@@ -202,7 +203,7 @@ export class ClipPlayback {
   ): boolean {
     const { drawn } = this;
     const isNewBlend = drawn.binding !== binding || drawn.program !== program;
-    const isChanged = isNewBlend || drawn.around !== around;
+    const isChanged = isNewBlend || drawn.around !== around || binding.isOverwritten;
     drawn.binding = binding;
     drawn.program = program;
     drawn.around = around;
@@ -213,7 +214,7 @@ export class ClipPlayback {
   /** @perFrame */
   private enter(program: PlaybackFrame['program'], binding: ClipBinding): void {
     this.lead = leadClip(program);
-    // animation_tree.cpp:315
+    // animation_player.cpp:520-522
     if (this.playsAs === 'AnimationPlayer') this.playheads.forEach(this.forgetOutsideProgram);
     binding.use(program);
   }

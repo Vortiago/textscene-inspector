@@ -1,6 +1,7 @@
 import { AnimationClip, AnimationMixer, Object3D, VectorKeyframeTrack } from 'three';
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../godot/math/transform3d';
+import type { HoldsBack } from './clipPlayback/movedTargets';
 import { mixerRelayTargets } from './mixerRelayTargets';
 
 describe('mixerRelayTargets', () => {
@@ -21,7 +22,7 @@ describe('mixerRelayTargets', () => {
     const move = (seconds: number, paths: ReadonlySet<string> | null = relayed) =>
       targets.move(clip, paths, objects, () => mixer.update(seconds));
     move(0.3);
-    return { at, holder, targets, move, release: targets.releaseOf(PATH)! };
+    return { at, holder, targets, clip, objects, relayed, move, release: targets.releaseOf(PATH)! };
   }
 
   it('returns the current selected mixer local when a live target leaves the relay plan', () => {
@@ -45,6 +46,19 @@ describe('mixerRelayTargets', () => {
     holder.position.x = 8;
     move(0.1);
     expect(holder.position.x).toBe(5);
+  });
+
+  it('holds the sample of a target back while the driver relays it, also once the targets are cleared', () => {
+    const { at, holder, targets, clip, objects, relayed } = stage();
+    let isHeldBack: HoldsBack = () => false;
+    targets.move(clip, relayed, objects, (holdsBack) => void (isHeldBack = holdsBack!));
+    const seen = () => [holder, new Object3D()].map(isHeldBack);
+    expect(seen()).toEqual([false, false]);
+    at.isRelayed = true;
+    targets.clear();
+    expect(seen()).toEqual([true, false]);
+    at.isRelayed = false;
+    expect(seen()).toEqual([false, false]);
   });
 
   it('keeps the release of a target over a new relay plan of the same clip', () => {

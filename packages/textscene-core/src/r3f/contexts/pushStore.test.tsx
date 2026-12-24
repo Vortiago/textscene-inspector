@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import { nextWrite } from '../writeOrder';
 import type { ReactNode } from 'react';
 import { createPushStoreContext } from './pushStore';
 import { newPushStore } from './pushStore.testkit';
@@ -84,6 +85,17 @@ describe('a key that several drivers write', () => {
     return { store, seen };
   }
 
+  it('is covered for each driver but the one that shows', () => {
+    const { store } = stage();
+    const covered = () => [FIRST, SECOND, THIRD].map((driver) => store.isCovered('a', driver));
+    expect(covered()).toEqual([false, false, false]);
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    expect(covered()).toEqual([true, false, true]);
+    store.set('a', null, SECOND);
+    expect(covered()).toEqual([false, true, true]);
+  });
+
   it('shows the value of the driver that wrote last, and goes back in that order', () => {
     const { store, seen } = stage();
     store.set('a', 'first', FIRST);
@@ -133,6 +145,30 @@ describe('a key that several drivers write', () => {
     expect(seen).toEqual(['first', 'third']);
     for (const driver of [THIRD, SECOND, FIRST]) store.set('a', null, driver);
     expect(seen).toEqual(['first', 'third', 'second', 'first', null]);
+  });
+
+  it('gives the place of the last write of the driver that a key shows', () => {
+    const { store } = stage();
+    store.set('a', 'first', FIRST);
+    const first = store.writtenAt('a');
+    const between = nextWrite();
+    store.set('a', 'second', SECOND);
+    expect([first < between, store.writtenAt('a') > between]).toEqual([true, true]);
+    store.hold('a', 'held', FIRST);
+    store.set('a', null, SECOND);
+    expect(store.writtenAt('a')).toBe(first);
+    store.set('a', null, FIRST);
+    expect(store.writtenAt('a')).toBe(0);
+  });
+
+  it('gives each key a place of its own', () => {
+    const { store } = stage();
+    store.set('a', 'first', FIRST);
+    const first = store.writtenAt('a');
+    store.set('b', 'later', FIRST);
+    expect([store.writtenAt('a'), store.writtenAt('b') > first]).toEqual([first, true]);
+    store.hold('c', 'held', FIRST);
+    expect(store.writtenAt('c')).toBe(store.writtenAt('b'));
   });
 
   it('shows a held value at once on a free key, and where its driver is shown', () => {

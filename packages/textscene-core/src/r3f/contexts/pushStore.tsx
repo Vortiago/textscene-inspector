@@ -1,12 +1,17 @@
 import { createContext, useCallback, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { nextWrite } from '../writeOrder';
 
 type Listener<T> = (value: T | null) => void;
 
 export interface PushStore<T> {
   /** Shows the `value` of `driver` over the others. Null releases it, and shows the one before. */
   set(key: string, value: T | null, driver?: object): void;
-  /** Changes the value of `driver`, in the order of the last `set` of each driver. */
+  /** Changes the value of `driver` at its place. A first value takes the place of its last `set`. */
   hold(key: string, value: T, driver: object): void;
+  /** The place in the order of `nextWrite` of the shown value, which a `hold` keeps. Zero without one. */
+  writtenAt(key: string): number;
+  /** Whether a driver other than `driver` wrote the value that shows at `key`. */
+  isCovered(key: string, driver: object): boolean;
   /** Calls `listener` now with the shown value, if any, and on each change, until the answer is called. */
   subscribe(key: string, listener: Listener<T>): () => void;
 }
@@ -17,6 +22,7 @@ const UNNAMED_DRIVER = {};
 interface Write<T> {
   driver: object;
   value: T;
+  writtenAt: number;
 }
 
 /** @perFrame */
@@ -36,10 +42,8 @@ function moveToEnd<T>(writes: Write<T>[], index: number): Write<T> {
 function createPushStore<T>(): PushStore<T> {
   /** Written only by `set` and `hold`: one write for each driver of a key, and the shown one last. */
   const writesOf = new Map<string, Write<T>[]>();
-  /** Written only by `set`: the count of writes at the last one of each driver. */
+  /** Written only by `set`: the place of the last one of each driver. */
   const lastSet = new WeakMap<object, number>();
-  /** Written only by `set`. */
-  let setCount = 0;
   const listeners = new Map<string, Set<Listener<T>>>();
   const shownAt = (key: string) => writesOf.get(key)?.at(-1);
   const show = (key: string) => {
@@ -52,36 +56,46 @@ function createPushStore<T>(): PushStore<T> {
     return writes;
   };
   const release = (key: string, driver: object) => {
-    const writes = writesAt(key);
-    const index = indexOfDriver(writes, driver);
-    if (index < 0) return;
+    const writes = writesOf.get(key);
+    const index = writes ? indexOfDriver(writes, driver) : -1;
+    if (!writes || index < 0) return;
     moveToEnd(writes, index);
     writes.pop();
+    if (writes.length === 0) writesOf.delete(key);
     if (index === writes.length) show(key);
   };
   const insert = (writes: Write<T>[], write: Write<T>) => {
-    const count = lastSet.get(write.driver) ?? 0;
     let index = writes.length;
-    for (; index > 0 && (lastSet.get(writes[index - 1]!.driver) ?? 0) > count; index--)
+    for (; index > 0 && writes[index - 1]!.writtenAt > write.writtenAt; index--)
       writes[index] = writes[index - 1]!;
     writes[index] = write;
   };
   return {
     set(key, value, driver = UNNAMED_DRIVER) {
       if (value === null) return release(key, driver);
-      lastSet.set(driver, ++setCount);
+      const writtenAt = nextWrite();
+      lastSet.set(driver, writtenAt);
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
-      if (index < 0) writes.push({ driver, value });
-      else moveToEnd(writes, index).value = value;
+      if (index < 0) writes.push({ driver, value, writtenAt });
+      else {
+        const write = moveToEnd(writes, index);
+        write.value = value;
+        write.writtenAt = writtenAt;
+      }
       show(key);
     },
     hold(key, value, driver) {
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
-      if (index < 0) insert(writes, { driver, value });
+      if (index < 0) insert(writes, { driver, value, writtenAt: lastSet.get(driver) ?? 0 });
       else writes[index]!.value = value;
       if (shownAt(key)!.driver === driver) show(key);
+    },
+    writtenAt: (key) => shownAt(key)?.writtenAt ?? 0,
+    isCovered(key, driver) {
+      const shown = shownAt(key);
+      return !!shown && shown.driver !== driver;
     },
     subscribe(key, listener) {
       const listening = listeners.get(key) ?? new Set<Listener<T>>();
@@ -99,6 +113,8 @@ function createPushStore<T>(): PushStore<T> {
 const NO_STORE: PushStore<never> = {
   set: () => {},
   hold: () => {},
+  writtenAt: () => 0,
+  isCovered: () => false,
   subscribe: () => () => {},
 };
 

@@ -15,6 +15,8 @@ export interface BoundClips {
   targets: THREE.Object3D[];
   /** Whether a bind now would find a target this one missed, so the driver binds again. */
   isStale: () => boolean;
+  /** Frees what this bind made for its clips alone, once no mixer samples them. */
+  release?: () => void;
 }
 
 export interface AnimationDriverEntry {

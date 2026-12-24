@@ -39,6 +39,7 @@ import {
   sceneRoot,
   stop,
 } from '../../testing/animationPlayback';
+import { MovedTargets } from '../../animation/clipPlayback/movedTargets';
 import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 
 import '../../nodes/index';
@@ -829,6 +830,16 @@ bone_name = "Hip"
 forward_axis = 4
 primary_rotation_axis = 1
 duration = 0.3
+[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Seat"]
+remote_path = NodePath("../../../../Relayed")
+[node name="Relayed" type="Node3D" parent="."]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "driven"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
 [node name="AnimationPlayer" parent="Model"]
 active = ${isActive}`;
   }
@@ -869,7 +880,7 @@ active = ${isActive}`;
       bonePoses.subscribe(SKELETON, writes);
       writes.mockClear();
     };
-    return { frames, setInactive, bonePoses, writes, held: { turn, x } };
+    return { renderer, frames, setInactive, bonePoses, writes, held: { turn, x } };
   }
 
   it('ends its turn, as Godot does', async () => {
@@ -879,6 +890,20 @@ active = ${isActive}`;
     expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
     expect(drawn[0]!.turn).toBeCloseTo(0);
     expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
+  });
+
+  it('moves the target of a relay on, over a sample that another player made since', async () => {
+    const { renderer, frames, setInactive } = await mountTurning();
+    await setInactive();
+    await frames(2);
+    const relayed = objectAt(sceneRoot(renderer), 'Relayed');
+    const other: MovedTargets = new MovedTargets([relayed], () => {
+      if (other.shows(relayed)) relayed.position.x = 90;
+    });
+    other.noteSample();
+    relayed.position.x = 90;
+    await frames(1);
+    expect(relayed.position.x).not.toBe(90);
   });
 
   it('writes the pose no more once the turn has ended', async () => {

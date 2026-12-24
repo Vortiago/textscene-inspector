@@ -26,7 +26,7 @@ import { floatOr } from '../../../parser/valueParsers';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
 import { poseTree } from './glbPoseTree';
-import { prepareGlbJoints } from './glbBonePoses';
+import { clipTargets, prepareGlbJoints } from './glbBonePoses';
 import { frameMembers } from './glbFrameOverrides';
 import { glbNodeLinks } from './glbNodeLinks';
 import { useAnimatedGlbVisibility } from './useAnimatedGlbVisibility';
@@ -46,7 +46,6 @@ import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { useClipPlayback } from '../../animation/clipPlayback/useClipPlayback';
 import { clipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
-import { subtreeObjects } from '../../animation/poseSnapshot';
 import { usePlayerRegistration } from '../../animation/usePlayerRegistration';
 import { usePublishedDriver } from '../../animation/usePublishedDriver';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
@@ -146,17 +145,23 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   const inputs = useLiveTreeSelection(select, samePoseInputs);
   const seats = inputs?.seats;
   // The clone is per consumer and stable, so re-applying on a change of its inputs is enough.
-  const prepared = useMemo(() => {
-    if (object) applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot);
-    if (!tables || root.path === null) return;
-    return { joints: prepareGlbJoints(entries), path: root.path };
-  }, [object, overrides, entries, root.rawProperties, seats, worldRoot, tables, root.path]);
+  const applied = useMemo(
+    () => object && applyGlbNodeOverrides(object, overrides, entries, root.rawProperties, seats, worldRoot),
+    [object, overrides, entries, root.rawProperties, seats, worldRoot]
+  );
+  const prepared = useMemo(
+    () =>
+      applied && tables && root.path !== null
+        ? { joints: prepareGlbJoints(entries), path: root.path }
+        : undefined,
+    [applied, entries, tables, root.path]
+  );
 
   const registryPoses = useAnimatedBonePoses();
   useLayoutEffect(() => {
     if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
   }, [prepared, inputs, registryPoses]);
-  useInstancingNodeTransform(object, node);
+  useInstancingNodeTransform(object, node, applied);
 
   const links = useMemo(
     () => (object ? glbNodeLinks(object, entries, root, uniquePaths) : []),
@@ -226,19 +231,14 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
         : undefined,
     [prepared, inputs, transportPoses]
   );
-  // A full-subtree snapshot (poseSnapshot.ts), since skeletal and blended clips touch any bone.
-  // AnimationPlayer snapshots only its tracks. glTF clips come named for three's own binding.
+  // glTF clips come named for three's own binding.
   const bind = useCallback(
     // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
-    () => ({
-      clips: mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips),
-      targets: object
-        ? mixed
-          ? subtreeObjects(object).filter((target) => !mixed.driven.has(target))
-          : subtreeObjects(object)
-        : [],
-      isStale: () => false,
-    }),
+    () => {
+      if (mixed) return mixed.bind(clips);
+      const bound = prepareGlbJoints(entries).bindClips(clips);
+      return { clips: bound, targets: object ? clipTargets(object, bound) : [], isStale: () => false };
+    },
     [clips, object, entries, mixed]
   );
 

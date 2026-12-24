@@ -102,6 +102,7 @@ const PLAIN_UPDATE_MATRIX: UpdateMatrix = THREE.Object3D.prototype.updateMatrix;
  *
  * @canonical Applying a NodeTransform to a THREE.Object3D
  *   The spreadable-props form is `node3dGroupSpread`; this is the in-place form beside it.
+ * @perFrame
  */
 export function applyNodeTransform(
   object: THREE.Object3D,
@@ -110,7 +111,7 @@ export function applyNodeTransform(
 ): void {
   object.position.fromArray(parts.position);
   if ('quaternion' in parts) object.quaternion.fromArray(parts.quaternion);
-  else object.rotation.set(...parts.rotation, order);
+  else object.rotation.set(parts.rotation[0], parts.rotation[1], parts.rotation[2], order);
   object.scale.fromArray(parts.scale);
   object.updateMatrix = parts.updateMatrix ?? PLAIN_UPDATE_MATRIX;
 }
@@ -118,6 +119,7 @@ export function applyNodeTransform(
 /**
  * @canonical Applying a placed transform while preserving the target's Euler order
  * A mixer can bind rotation axes in a different order than the XYZ file decomposition.
+ * @perFrame
  */
 export function applyPlacedParts(target: THREE.Object3D, parts: NodeTransformParts): void {
   const order = target.rotation.order;

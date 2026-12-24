@@ -3,7 +3,7 @@ import type { LiveTree } from '../../../../r3f/liveSceneTree.js';
 import type { ResourceSnapshot } from '../../../../resources/reading';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
-import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
+import type { IsCovered, PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
 import { sameTransform3D, type Transform3D } from '../../../../godot/math/transform3d.js';
 import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
 import { sameData } from '../../../../utils/sameData.js';
@@ -111,7 +111,8 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
       name: clip.name,
       resolve: forTree,
       sample: (time, out, returning, step) => forTree().sample(time, out, returning, step),
-      advanceHeld: (publish, release) => forTree().advanceHeld?.(publish, release),
+      advanceHeld: (publish, release, isCovered) => forTree().advanceHeld?.(publish, release, isCovered),
+      isTurning: (isCovered) => forTree().isTurning?.(isCovered) ?? false,
     };
   };
 }
@@ -124,7 +125,10 @@ function playAttachments(
 ) {
   let { frames } = playback;
   let hasSample = false;
+  /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
   const tracked: string[] = [];
+  /** Written only by `readMixer`: the store keys of the nodes that the clip moves and a relay follows. */
+  const movedNodes: string[] = [];
   const mixedBones = mixer?.blendsBones ? new Map<string, AnimatedPose['bones']>() : undefined;
   const active = new Map<string, NodePatch>();
   const spatialWrites = new Map<string, { mixed: NodePatch; previous: NodePatch | undefined }>();
@@ -171,9 +175,9 @@ function playAttachments(
   };
   const track = (path: string, raw?: BoneTransport) => {
     if (!raw || 'drawn' in raw || 'correction' in raw) return;
+    tracked.push(path);
     mixedBones?.set(path, raw.bones);
     frames.get(path)!.applyTracks(raw, poseOf(path));
-    tracked.push(path);
   };
   function releaseBoneChannels(out: ReadonlyMap<string, BoneTransport>) {
     if (!mixedBones) return;
@@ -261,8 +265,11 @@ function playAttachments(
     if (release) for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(path));
     outputs = next;
   };
-  const advance = (publish?: Publish, release?: (path: string) => void) => {
-    if (!pending.size && !signalled.size) return;
+  /** Whether other drivers show all that moves the clip, so its late writes wait with it. */
+  const isWaiting = (isCovered: IsCovered) =>
+    tracked.length + movedNodes.length > 0 && tracked.every(isCovered) && movedNodes.every(isCovered);
+  const advance = (publish?: Publish, release?: (path: string) => void, isCovered?: IsCovered) => {
+    if ((!pending.size && !signalled.size) || (isCovered && isWaiting(isCovered))) return;
     const queue = [...pending];
     pending.clear();
     const due = [...signalled];
@@ -305,10 +312,45 @@ function playAttachments(
       signalled.clear();
     }
   };
+  const readMixer = (mixer: MixerTargets, out: ReadonlyMap<string, BoneTransport>) => {
+    movedNodes.length = 0;
+    const read: MixerTargets['read'] = (path, base, spatial) => {
+      const local = mixer.read(path, base, spatial);
+      if (local) movedNodes.push(relayLocalKey(path));
+      return local;
+    };
+    // Release the last mix before reading unkeyed channels, keeping any later attachment write.
+    for (const [path, { mixed, previous }] of spatialWrites) {
+      if (active.get(path) !== mixed) continue;
+      if (previous) active.set(path, previous);
+      else active.delete(path);
+    }
+    spatialWrites.clear();
+    releaseBoneChannels(out);
+    if (placement)
+      for (const [path, base] of placement.spatial) {
+        const previous = active.get(path);
+        const transform = read(path, (previous?.transform as Transform3D | undefined) ?? base, true);
+        if (!transform) continue;
+        const mixed = { transform };
+        spatialWrites.set(path, { mixed, previous });
+        active.set(path, mixed);
+      }
+    plan.relays?.sampleTargets(read, pending);
+  };
+  const trackAll = (out: ReadonlyMap<string, BoneTransport>) => {
+    for (const path of plan.treeOrder) track(path, out.get(path));
+    if (plan.treeOrder.length === frames.size) return;
+    for (const [path, raw] of out) if (frames.get(path)?.followsMixerOrder) track(path, raw);
+  };
   const projected: PushedClip<BoneTransport> = {
     name: clip.name,
     advanceHeld: advance,
+    isTurning: (isCovered) => tracked.some((path) => played.get(path)?.isTurning && !isCovered(path)),
     sample(time, out, movesBack, step) {
+      // animation_player.cpp:357-358, 805-807
+      const { isCovered } = step;
+      if (!isCovered) tracked.length = 0;
       clip.sample(time, out, movesBack, step);
       if (!out.size) {
         if (!hasSample) return;
@@ -328,40 +370,11 @@ function playAttachments(
         return;
       }
       hasSample = true;
-      if (mixer) {
-        // Release the last mix before reading unkeyed channels, keeping any later attachment write.
-        for (const [path, { mixed, previous }] of spatialWrites) {
-          if (active.get(path) !== mixed) continue;
-          if (previous) active.set(path, previous);
-          else active.delete(path);
-        }
-        spatialWrites.clear();
-        releaseBoneChannels(out);
-        if (placement)
-          for (const [path, base] of placement.spatial) {
-            const previous = active.get(path);
-            const transform = mixer.read(
-              path,
-              (previous?.transform as Transform3D | undefined) ?? base,
-              true
-            );
-            if (!transform) continue;
-            const mixed = { transform };
-            spatialWrites.set(path, { mixed, previous });
-            active.set(path, mixed);
-          }
-        plan.relays?.sampleTargets((path, base) => mixer.read(path, base), pending);
-      }
-      advance();
+      if (mixer && !isCovered) readMixer(mixer, out);
+      advance(undefined, undefined, isCovered);
       // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
-      tracked.length = 0;
-      for (const path of plan.treeOrder) track(path, out.get(path));
-      if (plan.treeOrder.length !== frames.size) {
-        for (const [path, raw] of out) {
-          if (frames.get(path)?.followsMixerOrder) track(path, raw);
-        }
-      }
-      for (const path of tracked) held.set(path, update(path, undefined, step));
+      if (!isCovered) trackAll(out);
+      for (const path of tracked) if (!isCovered?.(path)) held.set(path, update(path, undefined, step));
       for (const [path, sample] of held) out.set(path, sample);
       if (plan.relays) {
         display();

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newPushStore } from '../contexts/pushStore.testkit';
 import { PushedWriter } from './pushedWriter';
-import type { PushedClip } from './usePushedWrites';
+import type { IsCovered, PushedClip } from './usePushedWrites';
 
 /** A clip that samples a new value for each of `keys`, and a store whose reader of `turning` needs time. */
 function stage(...keys: string[]) {
@@ -175,6 +175,59 @@ describe('a held sample', () => {
     expect(valueOf('a')).toMatchObject({ delta: 5 });
     last.release();
     expect(valueOf('a')).toMatchObject({ delta: 0 });
+  });
+
+  it('goes over the value of another driver once it moved', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    writer.write(clip, 0, false, { delta: 1, restarts: true });
+    store.set('a', OTHER);
+    const holdAt = (delta: number) => {
+      vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
+      writer.advanceHeld(clip, 0, false, 0.1);
+      return valueOf('a');
+    };
+    expect([holdAt(1), holdAt(2)]).toEqual([OTHER, { delta: 2 }]);
+  });
+
+  it('tells the clip and the sample which keys another driver covers', () => {
+    const { at, clip, store, write, hold } = stage('a', 'b');
+    at.isTurning = false;
+    write();
+    store.set('a', OTHER);
+    const asked: boolean[][] = [];
+    const ask = (isCovered: IsCovered) => void asked.push(['a', 'b', 'absent'].map(isCovered));
+    clip.isTurning = (isCovered) => {
+      ask(isCovered);
+      return true;
+    };
+    const sample = vi.spyOn(clip, 'sample').mockImplementation((_time, _out, _isMovingBack, step) => {
+      ask(step.isCovered!);
+    });
+    hold();
+    expect(sample).toHaveBeenCalledOnce();
+    clip.isTurning = () => false;
+    vi.mocked(clip.advanceHeld!).mockImplementation((_publish, _release, isCovered) => ask(isCovered!));
+    hold();
+    expect(asked).toEqual(Array(3).fill([true, false, false]));
+  });
+
+  it('samples on for a turn of the clip as for a reader, and not after a release', () => {
+    const { at, clip, writer, write, hold } = stage('a');
+    at.isTurning = false;
+    write();
+    hold();
+    const sample = vi.spyOn(clip, 'sample');
+    const samplesWhile = (isTurning: boolean) => {
+      clip.isTurning = () => isTurning;
+      sample.mockClear();
+      hold();
+      return sample.mock.calls.length;
+    };
+    expect([false, true, false].map(samplesWhile)).toEqual([0, 1, 0]);
+    writer.release();
+    expect(samplesWhile(true)).toBe(0);
   });
 
   it('writes a key that still has its value no second time', () => {

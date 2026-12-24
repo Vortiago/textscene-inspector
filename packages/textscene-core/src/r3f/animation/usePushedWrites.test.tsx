@@ -228,7 +228,9 @@ describe('usePushedWrites', () => {
       await renderer.advanceFrames(2, 0.25);
       expect(sample.mock.calls.map((call) => call[3])).toEqual([
         { delta: 0, restarts: true, needsFrame: true },
-        isRuntime ? { delta: 0.25, restarts: false } : { delta: 0, restarts: true },
+        isRuntime
+          ? { delta: 0.25, restarts: false, isCovered: expect.any(Function) }
+          : { delta: 0, restarts: true },
       ]);
       expect(clip.advanceHeld).toHaveBeenCalledTimes(2);
       await renderer.unmount();

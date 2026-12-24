@@ -16,7 +16,14 @@ import { newPushStore } from '../../contexts/pushStore.testkit';
 import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
-import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses, move as moveAttachment } from './glbBonePoses';
+import { ClipBinding, standOn } from '../../animation/clipPlayback/clipBinding';
+import {
+  clipTargets,
+  prepareGlbJoints,
+  bindGlbJoints,
+  writeGlbBonePoses,
+  move as moveAttachment,
+} from './glbBonePoses';
 import { WorldTransforms } from '../../sceneCull/worldTransforms';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
@@ -456,31 +463,57 @@ describe('a mixer holding the basis through an edit', () => {
   });
 });
 
+const STANDING = { time: 0, loopMode: 0, speed: 1, isTurned: false, isMovingBack: false };
+
 describe('two drivers of the clips of one GLB', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
 
-  async function playedGlb() {
+  /** A clip that holds Hip at an angle about y, and Crate, which is no bone, at that height. */
+  const turned = (degrees: number) => {
+    const half = THREE.MathUtils.degToRad(degrees / 2);
+    const turn = [0, Math.sin(half), 0, Math.cos(half)];
+    return new THREE.AnimationClip(`turn ${degrees}`, 1, [
+      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [...turn, ...turn]),
+      new THREE.VectorKeyframeTrack('Crate.position', [0, 1], [0, degrees, 0, 0, degrees, 0]),
+    ]);
+  };
+
+  async function playedGlb(clips = [turned(90), turned(30)]) {
     const { tree, glb } = await rigScene(SIMULATOR);
-    glb.animations = [
-      new THREE.AnimationClip('still', 1, [
-        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
-      ]),
-    ];
+    const crate = new THREE.Object3D();
+    crate.name = 'Crate';
+    glb.add(crate);
+    glb.animations = clips;
     const projected = poseTree(tree);
     const rig = posedSkeletonOf(projected.at(SKELETON)!, projected, runPass(liveNodePatches, tree));
     const store = newPushStore<BoneTransport>();
     const joints = prepareGlbJoints(flattenGlbObjects(glb));
     const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
-    const drive = () => {
-      const [clip] = bind(glb.animations);
-      return { stop: play(group, clip!) };
+    glb.add(group);
+    const bindClips = () => bind(glb.animations);
+    const drive = (clip = 0, weight = 1) => {
+      const binding = new ClipBinding({ object: glb, bind: bindClips }, () => {});
+      const { name } = glb.animations[clip]!;
+      const move = () => {
+        binding.use([{ clip: name, weight, timeScale: 1 }]);
+        binding.write(() => {
+          standOn(binding.get(name)!, STANDING);
+          binding.sample();
+        }, 0.1);
+      };
+      move();
+      return { move, stop: () => binding.release() };
     };
     const pose = () => {
       const listener = vi.fn();
       store.subscribe(SKELETON, listener)();
       return listener.mock.calls[0]?.[0] ?? null;
     };
-    return { drive, pose };
+    const degrees = () => {
+      const [turn] = pose().bones.get('Hip').rotation;
+      return Math.round(THREE.MathUtils.radToDeg(2 * Math.atan2(turn.y, turn.w)));
+    };
+    return { bindClips, drive, pose, degrees, group, crate };
   }
 
   it('keeps the last pose when the driver before it stops', async () => {
@@ -493,6 +526,60 @@ describe('two drivers of the clips of one GLB', () => {
     expect(pose()).toBeNull();
   });
 
+  it.each([
+    [0, 30],
+    [1, 90],
+  ])('keeps the turn of its own clip when driver %d stops', async (stopped, own) => {
+    const { drive, degrees } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    for (const { move } of drivers) move();
+    drivers[stopped]!.stop();
+    drivers[1 - stopped]!.move();
+    expect(degrees()).toBe(own);
+  });
+
+  it('blends a clip of half the weight from the rest of the bone, and not from another driver', async () => {
+    const { drive, degrees } = await playedGlb();
+    drive(0);
+    drive(1, 0.5);
+    expect(degrees()).toBe(15);
+  });
+
+  it('keeps the clip of the other driver on a node that is no bone', async () => {
+    const { drive, crate } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    drivers[0]!.stop();
+    expect(crate.position.y).toBe(30);
+    drivers[1]!.stop();
+    expect(crate.position.y).toBe(0);
+  });
+
+  it('gives no driver the samples of another to restore', async () => {
+    const { bindClips, group } = await playedGlb();
+    const samples = bindClips().targets.filter(({ parent }) => parent === group);
+    expect(samples).not.toHaveLength(0);
+    const { targets } = bindClips();
+    expect(samples.filter((sample) => targets.includes(sample))).toEqual([]);
+  });
+
+  it('binds clips that move no bone without an error of THREE', async () => {
+    const { bindClips } = await playedGlb([
+      new THREE.AnimationClip('lift', 1, [new THREE.VectorKeyframeTrack('Crate.position', [0], [0, 1, 0])]),
+    ]);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    bindClips().release!();
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('frees the samples of a driver that stops', async () => {
+    const { drive, group } = await playedGlb();
+    const drivers = [drive(0), drive(1)];
+    expect(group.children).toHaveLength(2);
+    for (const { stop } of drivers) stop();
+    expect(group.children).toHaveLength(0);
+  });
+
   it('shows the pose of the driver before it when the last driver stops', async () => {
     const { drive, pose } = await playedGlb();
     drive();
@@ -501,5 +588,37 @@ describe('two drivers of the clips of one GLB', () => {
     expect(pose()).not.toBe(before);
     second.stop();
     expect(pose()).toBe(before);
+  });
+});
+
+describe('clipTargets', () => {
+  const root = new THREE.Object3D();
+  const [left, right] = ['Left', 'Right'].map((name) => {
+    const node = new THREE.Object3D();
+    node.name = name;
+    root.add(node);
+    return node;
+  });
+  const lifting = (...tracks: string[]) =>
+    new THREE.AnimationClip(
+      'lift',
+      1,
+      tracks.map((track) => new THREE.VectorKeyframeTrack(`${track}.position`, [0], [0, 1, 0]))
+    );
+
+  it('finds an object by the name that a track of the file has', () => {
+    expect(clipTargets(root, [lifting('Left')])).toEqual([left]);
+  });
+
+  it('finds an object by the uuid that a bound track has', () => {
+    expect(clipTargets(root, [lifting(right!.uuid)])).toEqual([right]);
+  });
+
+  it('finds each object of each clip once', () => {
+    expect(clipTargets(root, [lifting('Left', 'Right'), lifting('Left', left!.uuid)])).toEqual([left, right]);
+  });
+
+  it('finds nothing without a clip or for a missing node', () => {
+    expect([clipTargets(root, []), clipTargets(root, [lifting('Gone')])]).toEqual([[], []]);
   });
 });

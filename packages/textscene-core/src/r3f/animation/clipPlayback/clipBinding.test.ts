@@ -13,9 +13,12 @@ import {
 import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation';
 import { setClipLoopMode } from '../clipLoopMode';
 import { writeAuthoredBlendShape } from '../authoredBlendShapes';
-import { declaredTracks } from '../declaredPose';
+import { identityTransform3D } from '../../../godot/math/transform3d';
+import { applyRelayPose, declaredPoses, declaredTracks, publishDeclaredPose } from '../declaredPose';
 import { ClipBinding, standOn } from './clipBinding';
 import { ClipPlayback } from './clipPlayback';
+import { nextWrite } from '../../writeOrder';
+import { authorPose, placeRelayed, releaseRelayed } from './movedTargets';
 import { alone, AUTHORED_X, slidingBody } from './clipPlayback.testkit';
 
 const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
@@ -162,6 +165,15 @@ describe('a program of a binding', () => {
     expect([left.morphTargetInfluences, right.morphTargetInfluences]).toEqual([[1], [0]]);
   });
 
+  it('leaves an object that neither the old clip nor the new one moves', () => {
+    const { left, right, draw } = twoMeshes();
+    draw('left');
+    right.position.x = 8;
+    left.position.x = 8;
+    draw();
+    expect([left.position.x, right.position.x]).toEqual([0, 8]);
+  });
+
   it('keeps the clips it holds when only a weight changes', () => {
     const { binding, draw, announced } = twoMeshes();
     draw('left');
@@ -169,6 +181,205 @@ describe('a program of a binding', () => {
     binding.use([{ clip: 'left', weight: 0.5, timeScale: 1 }]);
     expect(announced).toEqual([]);
     expect(binding.get('left')!.action.getEffectiveWeight()).toBe(0.5);
+  });
+});
+
+describe('one object that two bindings move', () => {
+  /** A binding for each value, which holds the body there along x. */
+  function holding(...values: number[]) {
+    const body = new Object3D();
+    body.position.x = AUTHORED_X;
+    const object = new Object3D().add(body);
+    const bindAt = (value: number) => {
+      const track = new NumberKeyframeTrack(`${body.uuid}.position[x]`, [0, 1], [value, value]);
+      const clip = new AnimationClip('hold', 1, [track]);
+      const binding = new ClipBinding(
+        { object, bind: () => ({ clips: [clip], targets: [body], isStale: () => false }) },
+        () => {}
+      );
+      const draw = () => {
+        binding.use(alone('hold'));
+        binding.write(() => {
+          standOn(binding.get('hold')!, standing(0));
+          binding.sample();
+        });
+      };
+      return { binding, draw };
+    };
+    return { body, bindAt, players: values.map(bindAt) };
+  }
+
+  it('stands where the binding that sampled last holds it', () => {
+    const { body, players } = holding(3, 5);
+    const seen = [0, 1, 0, 1].map((player) => {
+      players[player]!.draw();
+      return body.position.x;
+    });
+    expect(seen).toEqual([3, 5, 3, 5]);
+  });
+
+  it.each([
+    ['restore', 0, 5],
+    ['restore', 1, 3],
+    ['release', 0, 5],
+    ['release', 1, 3],
+  ] as const)('goes to the other binding at once on a %s of binding %d', (end, ended, shown) => {
+    const { body, players } = holding(3, 5);
+    for (const { draw } of players) draw();
+    players[ended]!.binding[end]();
+    expect(body.position.x).toBe(shown);
+  });
+
+  it('goes back to its authored pose after the last one, also where that one was bound late', () => {
+    const { body, bindAt, players } = holding(3);
+    players[0]!.draw();
+    const late = bindAt(5);
+    late.draw();
+    players[0]!.binding.release();
+    late.binding.release();
+    expect(body.position.x).toBe(AUTHORED_X);
+  });
+
+  it('stays with the other binding while a new one has drawn nothing', () => {
+    const { body, bindAt, players } = holding(3);
+    players[0]!.draw();
+    bindAt(5).binding.use(alone('hold'));
+    expect(body.position.x).toBe(3);
+  });
+
+  it('is written once more after a new authored pose, by a binding that has it alone', () => {
+    const { body, players } = holding(3);
+    players[0]!.draw();
+    body.position.x = 9;
+    authorPose(body);
+    expect(players[0]!.binding.isOverwritten).toBe(true);
+    players[0]!.draw();
+    expect([body.position.x, players[0]!.binding.isOverwritten]).toEqual([3, false]);
+  });
+
+  it('goes to the other binding once the clip that moves it leaves a program', () => {
+    const { body, bindAt, players } = holding(3);
+    players[0]!.draw();
+    const { binding, draw } = bindAt(5);
+    draw();
+    binding.use([]);
+    expect(body.position.x).toBe(3);
+  });
+
+  it('leaves an object where a relay draws it when one of the two ends', () => {
+    const { body, players } = holding(3, 5);
+    publishDeclaredPose(body, (object, local) => void (object.position.x = local?.origin.x ?? AUTHORED_X));
+    for (const { draw } of players) draw();
+    const relayed = { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } };
+    applyRelayPose(body, declaredPoses.get(body)!, relayed, true);
+    players[1]!.binding.release();
+    expect(body.position.x).toBe(8);
+  });
+
+  it('leaves an object that declares no pose where a relay places it, until the relay ends', () => {
+    const { body, players } = holding(3, 5);
+    for (const { draw } of players) draw();
+    placeRelayed(body, { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } }, nextWrite());
+    players[1]!.binding.release();
+    expect(body.position.x).toBe(8);
+    releaseRelayed(body, undefined);
+    expect(body.position.x).toBe(3);
+    players[0]!.binding.release();
+    expect(body.position.x).toBe(AUTHORED_X);
+  });
+
+  it('shows the sample of the other binding once one ends, where that sample came after a relay', () => {
+    const { body, players } = holding(3, 5);
+    players[1]!.draw();
+    placeRelayed(body, { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } }, nextWrite());
+    players[0]!.draw();
+    players[1]!.draw();
+    players[1]!.binding.release();
+    expect(body.position.x).toBe(3);
+  });
+
+  it('is written at each sample over a relay, also by a binding that has it alone at one value', () => {
+    const { body, players } = holding(3);
+    players[0]!.draw();
+    placeRelayed(body, { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } }, nextWrite());
+    players[0]!.draw();
+    expect(body.position.x).toBe(3);
+  });
+
+  it('leaves the other objects of a binding where a later one holds them', () => {
+    const [left, right] = [new Object3D(), new Object3D()];
+    const object = new Object3D().add(left, right);
+    const holdingAt = (value: number, targets: Object3D[]) => {
+      const tracks = targets.map(
+        ({ uuid }) => new NumberKeyframeTrack(`${uuid}.position[x]`, [0, 1], [value, value])
+      );
+      const clips = [new AnimationClip('hold', 1, tracks)];
+      const binding = new ClipBinding(
+        { object, bind: () => ({ clips, targets, isStale: () => false }) },
+        () => {}
+      );
+      binding.use(alone('hold'));
+      binding.write(() => {
+        standOn(binding.get('hold')!, standing(0));
+        binding.sample();
+      });
+      return binding;
+    };
+    const ending = holdingAt(9, [left]);
+    holdingAt(1, [left, right]);
+    holdingAt(2, [right]);
+    ending.release();
+    expect([left.position.x, right.position.x]).toEqual([1, 2]);
+  });
+
+  it('shows the one of the others that sampled last, whichever joined last', () => {
+    const { body, players } = holding(3, 8, 5);
+    for (const player of [1, 0, 2]) players[player]!.draw();
+    players[2]!.binding.release();
+    expect(body.position.x).toBe(3);
+  });
+
+  it.each([
+    [0, [0.5, 0]],
+    [1, [0, 0.25]],
+  ])('gives the blend shapes to the other binding when binding %d ends, each as it draws', (ended, shown) => {
+    const mesh = new Mesh();
+    mesh.morphTargetInfluences = [0, 0];
+    const players = [
+      [NaN, 0.25],
+      [0.5, NaN],
+    ].map((weights) => {
+      const track = new NumberKeyframeTrack(`${mesh.uuid}.morphTargetInfluences`, [0], weights);
+      const clips = [new AnimationClip('raise', 1, [track])];
+      const binding = new ClipBinding(
+        { object: mesh, bind: () => ({ clips, targets: [mesh], isStale: () => false }) },
+        () => {}
+      );
+      binding.use(alone('raise'));
+      binding.write(() => {
+        standOn(binding.get('raise')!, standing(0));
+        binding.sample();
+      });
+      return binding;
+    });
+    players[ended]!.release();
+    expect(mesh.morphTargetInfluences).toEqual(shown);
+  });
+
+  it('frees what its rig made for it once the authored pose is back', () => {
+    const { body, rigOf } = slidingBody(LINEAR);
+    const rig = rigOf(['slide']);
+    const freedAt: number[] = [];
+    const release = () => void freedAt.push(body.position.x);
+    const binding = new ClipBinding({ ...rig, bind: () => ({ ...rig.bind(), release }) }, () => {});
+    binding.use(alone('slide'));
+    binding.write(() => {
+      standOn(binding.get('slide')!, standing(0.5));
+      binding.sample();
+    });
+    expect([body.position.x, freedAt]).toEqual([5, []]);
+    binding.release();
+    expect(freedAt).toEqual([AUTHORED_X]);
   });
 });
 

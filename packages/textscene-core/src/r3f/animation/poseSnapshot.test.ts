@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { bindClip } from './trackTargets';
 import { publishDeclaredPose, declaredWrites, releaseStoppedChannels } from './declaredPose';
-import { restoreSnapshot, snapshotPose, subtreeObjects } from './poseSnapshot';
+import { restorePose, restoreSnapshot, snapshotPose, subtreeObjects } from './poseSnapshot';
 
 function posed(): THREE.Object3D {
   const object = new THREE.Object3D();
@@ -42,6 +42,31 @@ describe('snapshotPose and restoreSnapshot', () => {
     object.rotation.z = 1;
     restoreSnapshot(snapshot);
     expect(object.rotation.z).toBe(4);
+  });
+
+  it('take a rotation that React set since, in the order that the object is in', () => {
+    const object = posed();
+    const react = { props: { rotation: [0, 0, 0] } };
+    Object.assign(object, { __r3f: react });
+    const snapshot = snapshotPose([object]);
+    react.props = { rotation: [0.4, 0.5, 0.6] };
+    restoreSnapshot(snapshot);
+    expect(object.rotation.order).toBe('YXZ');
+    const written = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, 0.5, 0.6));
+    expect(object.quaternion.angleTo(written)).toBeCloseTo(0);
+  });
+
+  it('keep the pose of an object for props that hold the same values', () => {
+    const object = posed();
+    const react = { props: { position: [0, 0, 0], scale: [1, 1, 1] } };
+    Object.assign(object, { __r3f: react });
+    const snapshot = snapshotPose([object]);
+    react.props = { position: [0, 0, 0], scale: [1, 1, 1] };
+    restoreSnapshot(snapshot);
+    expect([object.position.toArray(), object.scale.toArray()]).toEqual([
+      [1, 2, 3],
+      [2, 2, 2],
+    ]);
   });
 
   it('restore nothing from an empty snapshot', () => {
@@ -139,4 +164,39 @@ it('keeps the Euler order of a held rotation when another mixer restores an earl
   restoreSnapshot(snapshot);
 
   expect(new THREE.Vector3(0, 0, 1).applyQuaternion(object.quaternion).y).toBeCloseTo(-1);
+});
+
+function bodyAt(x: number): THREE.Object3D {
+  const body = new THREE.Object3D();
+  body.position.x = x;
+  return body;
+}
+
+describe('restorePose', () => {
+  it('puts back the pose of the snapshot', () => {
+    const body = bodyAt(1);
+    const [pose] = snapshotPose([body]);
+    body.position.x = 9;
+    restorePose(pose!);
+    expect(body.position.x).toBe(1);
+  });
+
+  it('puts back one object, and leaves the others', () => {
+    const [left, right] = [bodyAt(1), bodyAt(1)];
+    const poses = snapshotPose([left, right]);
+    for (const body of [left, right]) body.position.x = 9;
+    restorePose(poses[1]!);
+    expect([left.position.x, right.position.x]).toEqual([9, 1]);
+  });
+
+  it('puts the same pose back after each move', () => {
+    const body = bodyAt(1);
+    const [pose] = snapshotPose([body]);
+    const seen = [7, 9].map((x) => {
+      body.position.x = x;
+      restorePose(pose!);
+      return body.position.x;
+    });
+    expect(seen).toEqual([1, 1]);
+  });
 });

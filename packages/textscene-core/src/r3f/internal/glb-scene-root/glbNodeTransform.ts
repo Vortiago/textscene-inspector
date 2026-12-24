@@ -9,6 +9,7 @@ import {
 import type { Transform3D } from '../../../godot/math/transform3d';
 import { vector3Scaled } from '../../../godot/math/vector';
 import { godotBoneRest } from '../../../resources/formats/glb/godotNodes';
+import { authorPose } from '../../animation/clipPlayback/movedTargets';
 import { declaredPoses, publishDeclaredPose, type DeclaredPose } from '../../animation/declaredPose';
 
 /** The first object's basis carries the bake, so descendant offsets use unscaled units. */
@@ -46,6 +47,9 @@ export function resetBoneContent(target: THREE.Object3D): void {
     publishDeclaredPose(target, identity, intrinsicUpdate(target));
 }
 
+/** The transform of the file, or of the last override. A clip can hold the object at another one. */
+export const ownTransformOf = perObject((target: THREE.Object3D) => new THREE.Object3D().copy(target, false));
+
 export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransformParts): void {
   if (godotBoneRest(target))
     publishDeclaredPose(
@@ -53,7 +57,11 @@ export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransf
       glbPose((object) => writeDeclaredLocal(object, transform)),
       intrinsicUpdate(target)
     );
-  else writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
+  else {
+    writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
+    ownTransformOf(target).copy(target, false);
+    authorPose(target);
+  }
 }
 
 // A relay reuses its scratch object. Only a mounted target has an updater to restore.

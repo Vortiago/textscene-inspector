@@ -53,6 +53,8 @@ interface MountedPose {
   intrinsicUpdate: Object3D['updateMatrix'];
   owners?: Map<PresentedTargets, HeldChannels>;
   presented?: boolean;
+  /** The local of the relay that presents this pose. Written only by `applyRelayPose`. */
+  relayed?: Transform3D;
   mixer?: Object3D;
 }
 
@@ -77,7 +79,10 @@ function replayOwner(this: Object3D, held: HeldChannels): void {
  * @perFrame
  */
 export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: Transform3D) {
-  if (pose.presented) return;
+  if (pose.presented) {
+    pose.file(object, pose.relayed);
+    return;
+  }
   const owners = pose.owners;
   hasBasisChannels = false;
   owners?.forEach(noteBasisChannels);
@@ -100,8 +105,8 @@ export function applyRelayPose(
       for (const [targets, held] of pose.owners)
         trackPresentedBasis(targets, object, presented ? held : undefined);
   }
-  if (presented) pose.file(object, local);
-  else applyDeclaredPose(object, pose, local);
+  pose.relayed = presented ? local : undefined;
+  applyDeclaredPose(object, pose, local);
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */

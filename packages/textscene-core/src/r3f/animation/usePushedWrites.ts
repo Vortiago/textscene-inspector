@@ -4,11 +4,16 @@ import type { AnimationTransport } from '../contexts/AnimationTransportContext';
 import type { ClipPlayback } from './clipPlayback/clipPlayback';
 import type { PushedWriter } from './pushedWriter';
 
+/** Whether another driver shows its value at `key`. */
+export type IsCovered = (key: string) => boolean;
+
 export interface PlaybackStep {
   delta: number;
   restarts: boolean;
   /** A reader still approaching the sample can request another step at the same clip time. */
   needsFrame?: boolean;
+  /** Set for a held sample only, which goes on with what is not covered and writes no track again. */
+  isCovered?: IsCovered;
 }
 
 /** What a driver samples into `out` by store key. A discrete track reads whether the time falls. */
@@ -17,7 +22,13 @@ export interface PushedClip<T> {
   /** Resolve a scene projection at frame time. Equivalent inputs keep the same playing clip. */
   resolve?: () => PushedClip<T>;
   /** Drain pending writes without resampling the held values or poses. */
-  advanceHeld?: (publish: (key: string, value: T) => void, release?: (key: string) => void) => void;
+  advanceHeld?: (
+    publish: (key: string, value: T) => void,
+    release?: (key: string) => void,
+    isCovered?: IsCovered
+  ) => void;
+  /** Whether a held sample still changes a value that is not covered. */
+  isTurning?: (isCovered: IsCovered) => boolean;
   /** Compute fresh values or poses on every call, even at unchanged clip time. */
   sample: (time: number, out: Map<string, T>, isMovingBack: boolean, step: PlaybackStep) => void;
 }

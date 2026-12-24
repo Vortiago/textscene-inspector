@@ -18,6 +18,8 @@ import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useGlbRegistry } from '../../../r3f/contexts/GlbRegistryContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
 import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
+import { isNewWrite } from '../../3d/skeleton3d/poseSample.js';
+import type { PlaybackFrame } from '../../../r3f/animation/clipPlayback/clipPlayback';
 import { useClipPlayback } from '../../../r3f/animation/clipPlayback/useClipPlayback';
 import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { usePublishedDriver } from '../../../r3f/animation/usePublishedDriver';
@@ -209,7 +211,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   }, [isPlaying, selectedClip, trackedTransforms]);
   const frames = useLiveTreeSelection(selectFrames, samePlayback);
   const boneTransport = useBoneTransport();
-  const boneWriter = useMemo(() => new PushedWriter(boneTransport), [boneTransport]);
+  const boneWriter = useMemo(() => new PushedWriter(boneTransport, isNewWrite), [boneTransport]);
   const mixerTargets = useMemo(() => mixerRelayTargets(boneWriter), [boneWriter]);
   const placement = useMemo(
     () => mixerPlacementInputs(frames, trackedTransforms),
@@ -219,10 +221,9 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const posesRelays = selectFrames !== null && !!selectedClip?.mixer.tracks.length;
   const relayPaths = placement?.paths ?? null;
   const aroundMove = useMemo(
-    () =>
+    (): PlaybackFrame['around'] =>
       posesRelays
-        ? (clip: AnimationClip, move: () => void) =>
-            mixerTargets.move(clip, relayPaths, boundTargets.current!, move)
+        ? (clip, move) => mixerTargets.move(clip, relayPaths, boundTargets.current!, move)
         : undefined,
     [posesRelays, relayPaths, mixerTargets]
   );

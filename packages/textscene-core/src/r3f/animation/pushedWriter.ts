@@ -1,5 +1,5 @@
 import type { PushStore } from '../contexts/pushStore';
-import type { PlaybackStep, PushedClip } from './usePushedWrites';
+import type { IsCovered, PlaybackStep, PushedClip } from './usePushedWrites';
 
 /** @canonical Write what a clip samples to a push store, and let a held sample go on */
 export class PushedWriter<T> {
@@ -10,7 +10,11 @@ export class PushedWriter<T> {
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
   private step: PlaybackStep | null = null;
 
-  constructor(private readonly store: PushStore<T>) {}
+  /** `isNewWrite` tells a held value that goes over the values of the other drivers. */
+  constructor(
+    private readonly store: PushStore<T>,
+    private readonly isNewWrite: (value: T, last: T | undefined) => boolean = () => false
+  ) {}
 
   /** @perFrame */
   get isEmpty(): boolean {
@@ -33,18 +37,18 @@ export class PushedWriter<T> {
   }
 
   /**
-   * Moves what still changes over the held sample, under the values of a driver that wrote since.
+   * Moves what still changes over the held sample. Only a new write goes over a driver that wrote since.
    * @perFrame
    */
   advanceHeld(clip: PushedClip<T>, time: number, isMovingBack: boolean, delta: number): void {
     // skeleton_3d.cpp:427-433
-    if (delta > 0 && this.step?.needsFrame) {
-      this.sample(clip, time, isMovingBack, { delta, restarts: false });
+    if (delta > 0 && this.step && (this.step.needsFrame || clip.isTurning?.(this.isCovered))) {
+      this.sample(clip, time, isMovingBack, { delta, restarts: false, isCovered: this.isCovered });
       this.sampled.forEach(this.holdSampled);
       this.values.forEach(this.dropUnsampled);
       return;
     }
-    clip.advanceHeld?.(this.hold, this.drop);
+    clip.advanceHeld?.(this.hold, this.drop, this.isCovered);
   }
 
   /** @perFrame */
@@ -67,9 +71,12 @@ export class PushedWriter<T> {
   };
 
   private readonly hold = (key: string, value: T): void => {
+    if (this.isNewWrite(value, this.values.get(key))) return this.take(value, key);
     this.values.set(key, value);
     this.store.hold(key, value, this);
   };
+
+  private readonly isCovered: IsCovered = (key) => this.store.isCovered(key, this);
 
   private readonly holdSampled = (value: T, key: string): void => this.hold(key, value);
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { bakedLocal, glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import {
+  bakedLocal,
+  glbPose,
+  ownTransformOf,
+  resetBoneContent,
+  writeNodeTransform,
+} from './glbNodeTransform';
 import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
 import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
@@ -21,6 +27,33 @@ describe('writeNodeTransform', () => {
     target.updateMatrix = own;
     writeNodeTransform(target, SHEARED);
     expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('ownTransformOf', () => {
+  const placedAt = (x: number) => decomposeForR3F({ ...identityTransform3D(), origin: { x, y: 0, z: 0 } });
+
+  it('keeps the transform of the file while a clip moves the node', () => {
+    const target = new THREE.Object3D();
+    target.position.x = 3;
+    ownTransformOf(target);
+    target.position.x = 9;
+    expect(ownTransformOf(target).position.x).toBe(3);
+  });
+
+  it('takes the transform of each override', () => {
+    const target = new THREE.Object3D();
+    ownTransformOf(target);
+    for (const x of [5, 6]) writeNodeTransform(target, placedAt(x));
+    target.position.x = 9;
+    expect(ownTransformOf(target).position.x).toBe(6);
+  });
+
+  it('takes an override from before the first read', () => {
+    const target = new THREE.Object3D();
+    writeNodeTransform(target, placedAt(5));
+    target.position.x = 9;
+    expect(ownTransformOf(target).position.x).toBe(5);
   });
 });
 

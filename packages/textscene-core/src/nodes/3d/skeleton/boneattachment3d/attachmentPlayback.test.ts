@@ -5,13 +5,17 @@ import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { AnimationLoopMode } from '../../../../godot/scene/animation';
 import { stage } from '../../../../r3f/animation/clipPlayback/clipPlayback.testkit';
 import { PushedWriter } from '../../../../r3f/animation/pushedWriter';
-import { usePushedWrites, type PushedClip } from '../../../../r3f/animation/usePushedWrites';
+import {
+  usePushedWrites,
+  type PlaybackStep,
+  type PushedClip,
+} from '../../../../r3f/animation/usePushedWrites';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import '../limitangularvelocitymodifier3d/index.r3f';
 import { animatedPose } from '../../testing/animatedPose.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import { liveTreeOfText, treeSnapshot, runPass } from '../../../../r3f/liveSceneTree.testkit';
-import type { BoneTransport } from '../../skeleton3d/poseSample';
+import type { BoneTransport, SampledSkeleton } from '../../skeleton3d/poseSample';
 import { attachmentClips, playbackFrames } from './attachmentPlayback';
 import '../copytransformmodifier3d/index.r3f';
 import '../lookatmodifier3d/index.r3f';
@@ -95,6 +99,80 @@ async function play(clip: PushedClip<BoneTransport>) {
   const renderer = await ReactThreeTestRenderer.create(view(clip));
   return { store, at, renderer, view };
 }
+
+describe('a held sample of a skeleton that another driver covers', () => {
+  const limit = (
+    parent: string
+  ) => `[node name="Limit" type="LimitAngularVelocityModifier3D" parent="${parent}"]
+max_angular_velocity = 1.0
+chain_count = 1
+chains/0/root_bone = 0
+chains/0/end_bone = 0
+`;
+  const turn = { rotation: quaternionFromAxisAngle({ x: 0, y: 0, z: 1 }, 1) };
+
+  /** A clip that turns A and C at once, while the limiter of each lets it turn on. A drives B. */
+  function turning() {
+    const c = rig('C') + limit('C') + follower('Tip', 'C');
+    const tree = liveTreeOfText(start + a + limit('A') + b + c);
+    const pose: Record<string, Parameters<typeof animatedPose>[1]> = { A: {}, C: {} };
+    const clip = attachmentClips({
+      name: 'turn',
+      sample(_time, out) {
+        for (const [name, keyed] of Object.entries(pose)) out.set('Root/' + name, animatedPose('b0', keyed));
+      },
+    })(playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A', 'Root/C'])));
+    const out = new Map<string, BoneTransport>();
+    const sample = (step: PlaybackStep) => {
+      clip.sample(0.1, out, false, step);
+      return step;
+    };
+    sample({ delta: 0, restarts: true });
+    Object.assign(pose, { A: turn, C: turn });
+    sample({ delta: 0.1, restarts: false });
+    const angles = () =>
+      ['A', 'C'].map((name) => {
+        const value = out.get('Root/' + name);
+        const { basis_x, basis_y } = (value as SampledSkeleton).drawn.globalPose(0);
+        return Math.atan2(basis_y.x, basis_x.x);
+      });
+    const hold = (...covered: string[]) =>
+      sample({ delta: 0.1, restarts: false, isCovered: (key) => covered.includes(key) });
+    return { angles, hold, sample, clip, out, pose };
+  }
+
+  it('stands while the other skeleton of the clip turns on, and turns on once it shows', () => {
+    const { angles, hold } = turning();
+    const [aBefore, cBefore] = angles() as [number, number];
+    hold('Root/A');
+    expect(angles()).toEqual([aBefore, expect.closeTo(cBefore + 0.1, 4)]);
+    hold();
+    expect(angles()).toEqual([aBefore + 0.1, cBefore + 0.2].map((angle) => expect.closeTo(angle, 4)));
+  });
+
+  it('turns on to the last sample that was played, since a held one writes no track', () => {
+    const { angles, hold, pose } = turning();
+    const other = { rotation: quaternionFromAxisAngle({ x: 0, y: 0, z: 1 }, -1) };
+    Object.assign(pose, { A: other, C: other });
+    for (let step = 0; step < 12; step++) hold();
+    expect(angles()).toEqual([1, 1].map((angle) => expect.closeTo(angle, 4)));
+  });
+
+  it('tells that it turns as long as it has a turn left and shows', () => {
+    const { hold, clip } = turning();
+    const isTurning = (...covered: string[]) => clip.isTurning!((key) => covered.includes(key));
+    expect([isTurning('Root/A', 'Root/C'), isTurning('Root/A'), isTurning()]).toEqual([false, true, true]);
+    for (let step = 0; step < 12; step++) hold();
+    expect(isTurning()).toBe(false);
+  });
+
+  it('turns no more on a skeleton that the clip stopped keying', () => {
+    const { sample, clip, pose } = turning();
+    delete pose.A;
+    sample({ delta: 0.1, restarts: false });
+    expect(clip.isTurning!((key) => key === 'Root/C')).toBe(false);
+  });
+});
 
 describe('a clip carrying an external bone driver', () => {
   it('projects fresh tracks whenever the caller samples at the same time', () => {
