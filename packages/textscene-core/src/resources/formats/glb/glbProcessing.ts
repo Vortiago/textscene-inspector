@@ -202,6 +202,7 @@ export async function createGLBMesh(
   tagMeshInstances(root, gltf.parser.associations);
   tagGodotNodes(root, gltf.parser.associations, names);
   root = groupFrames(dropUnimportedContent(root, gltf.parser.associations, names));
+  dropTracksOutside(root);
   // After the lightmap unwrap (`resource_importer_scene.cpp:2680-2717`), and once the skeletons have frames.
   if (lodGeneration)
     (await import('./importLods')).addImportLods(root, gltf.parser.associations, names.meshes, lodGeneration);
@@ -224,14 +225,27 @@ function nameClips(clips: THREE.AnimationClip[], names: GltfImportNames['animati
   });
 }
 
+const trackTarget = ({ name }: THREE.KeyframeTrack) => THREE.PropertyBinding.parseTrackName(name).nodeName;
+
 /** A track finds an object with no name by its uuid, which a clone does not keep. A clone keeps a name. */
 function nameTargetsByUuid(root: THREE.Object3D): void {
-  const targets = new Set<string>();
-  for (const { tracks } of root.animations)
-    for (const { name } of tracks) targets.add(THREE.PropertyBinding.parseTrackName(name).nodeName);
+  const targets = new Set(root.animations.flatMap(({ tracks }) => tracks.map(trackTarget)));
   root.traverse((object) => {
     if (!object.name && targets.has(object.uuid)) object.name = object.uuid;
   });
+}
+
+// gltf_document.cpp:5463-5464
+/** Drops each track of a glTF node outside the scene, whose name a node that a scene adds can have. */
+function dropTracksOutside(root: THREE.Object3D): void {
+  const names = new Set<string>();
+  root.traverse(({ name }) => names.add(name));
+  for (const clip of root.animations) {
+    const tracks = clip.tracks.filter((track) => names.has(trackTarget(track)));
+    if (tracks.length === clip.tracks.length) continue;
+    clip.tracks = tracks;
+    clip.resetDuration();
+  }
 }
 
 /**

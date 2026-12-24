@@ -60,7 +60,7 @@ export interface Scene {
   /** `get_node` from the scene's root node: throws `Node not found` where `path` names no node. */
   getNode(path: string): NodeHandle;
   getNodeOrNull(path: string): NodeHandle | null;
-  /** The properties the files set on the node at `path`, a glTF import's first. Throws as `getNode` does. */
+  /** The names the files set on the node at `path`, less a surface override with no mesh. */
   fileProperties(path: string): readonly string[];
   /** `load`: a value a property of a resource type takes. A missing file draws as a Missing resource. */
   load(path: string): Promise<Variant>;

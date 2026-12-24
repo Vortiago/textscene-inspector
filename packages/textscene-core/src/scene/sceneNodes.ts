@@ -50,6 +50,10 @@ const ROOT_WINDOW = { type: 'Window', importedFrame: false };
 /** The properties whose write changes the shape of the tree, which this release does not port. */
 const SHAPE_PROPERTIES: ReadonlySet<string> = new Set(['script', 'instance', 'name']);
 
+// mesh_instance_3d.cpp:105-109
+/** The properties that a MeshInstance3D lists only while it holds a mesh. */
+const SURFACE_OVERRIDE_PREFIX = 'surface_material_override/';
+
 /** What the nodes read of their scene: its parse and the Live scene tree over it. */
 export interface SceneNodesSource {
   graph(): SceneGraph | null;
@@ -155,7 +159,10 @@ export class SceneNodes implements HandleHost {
 
   /** The names the files set on the node at the absolute `path`: a sub-scene's first, then its instance's. */
   fileProperties(path: string): readonly string[] {
-    return Object.keys(this.nodeAt(path)?.rawProperties ?? {});
+    const texts = this.nodeAt(path)?.rawProperties ?? {};
+    const names = Object.keys(texts);
+    const mesh = this.properties.current?.writes().get(livePathOf(path))?.mesh ?? texts.mesh;
+    return mesh === 'null' ? names.filter((name) => !name.startsWith(SURFACE_OVERRIDE_PREFIX)) : names;
   }
 
   typeOf(path: string, tree = this.source.tree()): string | null {

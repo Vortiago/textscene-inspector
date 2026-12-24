@@ -96,9 +96,10 @@ const visible = await scene.getNode('Enemy').get('visible');
   same handle. `scene.setSource(text)` frees every node: an old handle answers
   `isInsideTree() === false`, and a write to it throws.
 - **Nodes of a glTF model.** An instanced `.glb` or `.gltf` has the nodes that Godot's importer
-  makes, each with its class, its transform and its light or camera values. A bone is no node in
-  Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of a skeleton, and
-  the primitives of a mesh that has more than one. Each entry is a `GlbPart`, with `name`, `type` and `parts`.
+  makes. Each has its class and its light or camera values, and each `Node3D` has its transform. A
+  bone is no node in Godot, and neither is a primitive of a mesh. `getGlbParts()` lists the bones of
+  a skeleton, and the primitives of a mesh that has more than one. Each entry is a `GlbPart`, with
+  `name`, `type` and `parts`.
 - **Read and write.** `get(property)` and `set(property, value)` take every property of the class
   and its bases. They return promises, since the class table loads on the first call. `set` answers
   `true` where Godot reports the write valid. A name the class does not have answers `false` and
@@ -174,9 +175,10 @@ The limits of this release:
   (#2002).
 - `get` answers what you `set` on a node of a glTF model, but no view draws a new transform (#2615),
   or a new camera value (#2787). A view always draws a new `visible` of a glTF light. It draws a new
-  colour, temperature, energy or intensity of the light only in a project that turns on
-  `rendering/lights_and_shadows/use_physical_light_units`. It draws no other new value of the light
-  (#2787).
+  colour, temperature, energy, intensity or `light_negative` of the light only in a project that turns
+  on `rendering/lights_and_shadows/use_physical_light_units`. There it also draws a new `sky_mode`,
+  `light_angular_distance` and `light_cull_mask` of a `DirectionalLight3D`. It draws no other new value
+  of the light (#2787).
 - `get` answers a Variant with the `text` `null` for the `mesh` and the `skin` that a glTF import
   builds, although the view draws them. No file of the project holds these resources. The animation
   library of the model is such a resource too, so `play` does not find its animations (#2304).

@@ -14,7 +14,8 @@ import { useOptionalSelection } from '../contexts/SelectionContext.js';
 import { godotMatrixWorld } from '../../resources/formats/glb/skinnedMeshSpace.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { useFrameState } from '../frameState/useFrameState';
-import { nodeBasisScale, nodeGlobalTransform3D } from './nodeGlobalTransform.js';
+import { nodeBasisScale } from '../internal/glb-scene-root/glbNodeUnits.js';
+import { nodeGlobalTransform3D } from './nodeGlobalTransform.js';
 
 type Transforms = readonly (Transform3D | null)[];
 

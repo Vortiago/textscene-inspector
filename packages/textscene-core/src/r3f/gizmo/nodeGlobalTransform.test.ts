@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { storedTransform3D } from '../../godot/math/transform3d';
-import { createGLBMesh } from '../../resources/formats/glb/glbProcessing';
+import { cloneWithMaterials, createGLBMesh } from '../../resources/formats/glb/glbProcessing';
 import { applyRootScale } from '../../resources/formats/glb/rootScale';
+import { placedMeshFrame } from '../../resources/formats/glb/skinnedMeshSpace';
 import { nodesGlb } from '../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../resources/formats/glb/testing/skinnedRigGlb';
 import { flattenGlbObjects, glbRowAt, glbRows } from '../internal/glb-scene-root/glbHierarchy';
 import { matrixToTransform3D, realGlobalTransform3D } from '../nodeTreeTransforms';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject';
-import { nodeBasisScale, nodeGlobalTransform3D } from './nodeGlobalTransform';
+import { nodeBasisScale } from '../internal/glb-scene-root/glbNodeUnits';
+import { nodeGlobalTransform3D } from './nodeGlobalTransform';
 
 /** `Body` at x 1.5 holds `Child` at y 1. */
 const PLAIN = nodesGlb([
@@ -38,33 +40,6 @@ function turned(): THREE.Group {
   return group;
 }
 
-describe('nodeBasisScale', () => {
-  it.each([
-    ['a node', PLAIN, 'Body', 0.5],
-    ['a child of it', PLAIN, 'Body/Child', 0.5],
-    [
-      'a Skeleton3D at the root, which draws no bake',
-      skinnedRigGlb([0, 0, 0], { isBare: true }),
-      'Skeleton3D',
-      1,
-    ],
-  ])('takes a baked root scale out of %s', async (_, glb, path, scale) => {
-    const { objectAt } = await bakedModel(glb);
-    expect(nodeBasisScale(objectAt(path))).toBe(scale);
-  });
-
-  it('is 1 for a node that a scene adds to the import', async () => {
-    const { objectAt } = await bakedModel(PLAIN);
-    const added = new THREE.Group();
-    objectAt('Body').add(added);
-    expect(nodeBasisScale(added)).toBe(1);
-  });
-
-  it('is 1 outside a GLB', () => {
-    expect(nodeBasisScale(new THREE.Group())).toBe(1);
-  });
-});
-
 describe('nodeGlobalTransform3D', () => {
   it('composes the locals in float, not in the double of three', () => {
     const child = turned();
@@ -72,6 +47,22 @@ describe('nodeGlobalTransform3D', () => {
     const global = globalOf(child);
     expect(global).toEqual(realGlobalTransform3D(child));
     expect(global).not.toEqual(storedTransform3D(matrixToTransform3D(child.matrixWorld)));
+  });
+
+  it('composes a skinned mesh in float too', async () => {
+    const model = await createGLBMesh(skinnedRigGlb([0.1, 0.2, 0.3]), NO_SIDECAR);
+    const [body] = glbRows(flattenGlbObjects(model)).filter(({ path }) => path.endsWith('/Body'));
+    const instance = cloneWithMaterials(model);
+    const mesh = instance.getObjectByName(body!.object.name)!;
+    const holder = turned().add(instance);
+    turned().add(holder);
+    mesh.position.set(0.7, 0.1, 0.9);
+    const beside = turned();
+    beside.position.copy(mesh.position);
+    beside.rotation.set(0, 0, 0);
+    beside.scale.setScalar(1);
+    placedMeshFrame(mesh)!.add(beside);
+    expect(globalOf(mesh)).toEqual(globalOf(beside));
   });
 
   it('restarts at a top_level node, in the space that holds it', () => {

@@ -1265,7 +1265,7 @@ The children of an imported node or of the GLB root stand in one order. A child 
 _Avoid_: A path segment for the GLB file name. Two paths for one imported node. A second order for a GLB child.
 
 **Imported scene tree** (`godot/import/gltfImportScene.ts`):
-The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not. Each node has a **Node type** and the values the importer sets, and each Node3D has a transform. An override heading and a **Live scene pass** write over them.
+The nodes Godot's glTF importer builds from a `.glb`, each with its full path below the **GLB root**. It holds a Skeleton3D, a BoneAttachment3D for each bone with a child, and a skinned mesh below its Skeleton3D, which three's graph does not. Each node has a **Node type** and the values the importer sets. Each Node3D has a transform, except a BoneAttachment3D, which takes the pose of its bone. An override heading and a **Live scene pass** write over them.
 _Avoid_: A match on three's names or levels. A nearest-ancestor or ordered-subsequence match. A second tree of import poses.
 
 **GLB part** (`GlbPart`, `NodeHandle.getGlbParts`):

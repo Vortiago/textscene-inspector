@@ -58,13 +58,27 @@ export function drawnFactorsOf(row: GlbRow): { position: number; scale: number }
 
 const rowsByObject = perObject((entries: readonly GlbObjectEntry[]): ReadonlyMap<THREE.Object3D, GlbRow> => {
   const rows = new Map<THREE.Object3D, GlbRow>();
-  for (const row of glbRows(entries)) if (row.transform) rows.set(row.transform, row);
+  for (const row of glbRows(entries)) {
+    const object = row.transform ?? row.object;
+    if (row.transform || !rows.has(object)) rows.set(object, row);
+  }
   return rows;
 });
 
-/** The row of the GLB node whose transform `object` holds, or undefined for any other object. */
-export function glbRowOf(object: THREE.Object3D): GlbRow | undefined {
+function rowDrawnBy(object: THREE.Object3D): GlbRow | undefined {
   let root: THREE.Object3D | null = object;
   while (root && !isGodotSceneRoot(root)) root = root.parent;
   return root ? rowsByObject(flattenGlbObjects(root)).get(object) : undefined;
+}
+
+/** The row of the GLB node whose transform `object` holds, or undefined for any other object. */
+export function glbRowOf(object: THREE.Object3D): GlbRow | undefined {
+  const row = rowDrawnBy(object);
+  return row?.transform ? row : undefined;
+}
+
+/** From the basis `object` draws to the basis of its node, which no baked root scale of a GLB reaches. */
+export function nodeBasisScale(object: THREE.Object3D): number {
+  const row = rowDrawnBy(object);
+  return row ? 1 / bakeOf(row) : 1;
 }

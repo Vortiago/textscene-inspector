@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { multiplyTransform3D, type Transform3D } from '../../../godot/math/transform3d';
 import { relayLocalKey, type BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
@@ -55,19 +55,42 @@ function carriedAttachment({ local: resting, write }: SeatedAttachment): Carried
   };
 }
 
-/** Takes the samples a clip publishes for a relay, and null for a release. */
-function takeSamples(carriedNow: () => Carried | undefined): (sample: BoneTransport | null) => void {
-  let last: RelayLocal | null = null;
-  return (sample) => {
+/** A node that a relay on a bone moves, by the last sample a clip published. */
+class RelayedNode {
+  /** Written only by `take`. */
+  private last: RelayLocal | null = null;
+
+  constructor(
+    readonly path: string,
+    private readonly carriedNow: () => Carried | undefined
+  ) {}
+
+  /** Null is a release. */
+  readonly take = (sample: BoneTransport | null): void => {
+    const { last } = this;
     const move = sample && 'correction' in sample ? sample : null;
-    const carried = move || last ? carriedNow() : undefined;
+    const carried = move || last ? this.carriedNow() : undefined;
     if (!carried) return;
-    if (last?.correction && !move?.correction) carried.correct(undefined);
-    if (move && !move.correction) carried.place(move.transform, true);
-    else if (last && !last.correction) carried.place(last.release?.(carried.resting()), false);
-    if (move?.correction) carried.correct(move.transform);
-    last = move;
+    if (last && last.correction !== move?.correction) letGo(carried, last);
+    if (move) hold(carried, move);
+    this.last = move;
   };
+
+  /** Moves the node a new seating put at rest to its last sample. */
+  holdLast(): void {
+    const carried = this.last && this.carriedNow();
+    if (this.last && carried) hold(carried, this.last);
+  }
+}
+
+function letGo(carried: Carried, { correction, release }: RelayLocal): void {
+  if (correction) carried.correct(undefined);
+  else carried.place(release?.(carried.resting()), false);
+}
+
+function hold(carried: Carried, { transform, correction }: RelayLocal): void {
+  if (correction) carried.correct(transform);
+  else carried.place(transform, true);
 }
 
 /** An edit seats an attachment anew, so each sample asks for the seat it has now. */
@@ -86,7 +109,7 @@ function carriedReader(entries: readonly GlbObjectEntry[], row: GlbRow): () => C
 /**
  * Moves each node of a GLB whose relay rides a bone, on the frames a clip moves that bone.
  *
- * @param seating changes each time the attachments are seated, which drops the sample they hold
+ * @param seating changes each time the attachments are seated, which puts them at rest
  */
 export function useCarriedGlbNodes(
   entries: readonly GlbObjectEntry[],
@@ -95,18 +118,23 @@ export function useCarriedGlbNodes(
   seating: object | undefined
 ): void {
   const store = useBoneTransport();
+  const relayed = useMemo(() => {
+    if (!moves.size) return [];
+    const rows = glbRows(entries).filter(({ path }) => moves.get(path)?.isCarried);
+    return rows.map((row) => new RelayedNode(row.path, carriedReader(entries, row)));
+  }, [entries, moves]);
   useEffect(() => {
-    if (rootPath === null || !moves.size) return;
-    const stops = glbRows(entries).flatMap((row) => {
-      if (!moves.get(row.path)?.isCarried) return [];
-      const take = takeSamples(carriedReader(entries, row));
-      const unsubscribe = store.subscribe(relayLocalKey(pathUnder(rootPath, row.path)), take);
+    if (rootPath === null) return;
+    // The store replays the held sample to a new subscriber.
+    const stops = relayed.map(({ path, take }) => {
+      const unsubscribe = store.subscribe(relayLocalKey(pathUnder(rootPath, path)), take);
       return () => {
         unsubscribe();
         take(null);
       };
     });
     return () => stops.forEach((stop) => stop());
-    // The store replays the held sample to a new subscriber.
-  }, [store, entries, rootPath, moves, seating]);
+  }, [store, relayed, rootPath]);
+  // Not a new subscription: its release ends the relay in the mixer that also moves the node.
+  useEffect(() => relayed.forEach((node) => node.holdLast()), [relayed, seating]);
 }

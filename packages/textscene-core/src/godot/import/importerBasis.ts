@@ -15,6 +15,7 @@ import {
   basisFromQuaternion,
   basisInvert,
   basisMultiply,
+  basisOfMatrix4,
   basisOrthonormalized,
   IDENTITY_BASIS,
   type BasisComponents,
@@ -47,7 +48,7 @@ function floatsOr(value: unknown, refused: readonly number[]): readonly number[]
  * (`:344-354`), else `set_rotation` then `set_scale` (`gltf_node.cpp:160-170`) on the identity.
  */
 export function gltfNodeBasis(node: GltfNodeTransform): BasisComponents {
-  if (node.matrix !== undefined) return basisFromColumns(floatsOr(node.matrix, IDENTITY_MATRIX));
+  if (node.matrix !== undefined) return basisOfMatrix4({ elements: floatsOr(node.matrix, IDENTITY_MATRIX) });
   let basis = IDENTITY_BASIS;
   // `set_quaternion_scale(q, get_scale())`, and the identity's scale is exactly one.
   if (node.rotation !== undefined) basis = basisMultiply(quaternionBasis(node.rotation), IDENTITY_BASIS);
@@ -119,11 +120,6 @@ function rowDot(basis: BasisComponents, row: number, v: Triple): number {
 
 function transposed(basis: BasisComponents): BasisComponents {
   return basisFrom((i) => basis[3 * (i % 3) + Math.floor(i / 3)]!);
-}
-
-function basisFromColumns(matrix: readonly number[]): BasisComponents {
-  const at = (i: number): number => matrix[i]!;
-  return [at(0), at(4), at(8), at(1), at(5), at(9), at(2), at(6), at(10)];
 }
 
 function quaternionBasis(rotation: unknown): BasisComponents {

@@ -1,8 +1,7 @@
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Group } from 'three';
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
@@ -155,8 +154,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   useLayoutEffect(() => {
     if (prepared && inputs) return prepared.joints.follow(prepared.path, registryPoses, inputs.rigs);
   }, [prepared, inputs, registryPoses]);
-  const [group, setGroup] = useState<Group | null>(null);
-  const instancing = useInstancingNodeTransform(node, object, group);
+  const { drawn, group, ref } = useInstancingNodeTransform(node, object);
 
   const links = useMemo(
     () => (object ? glbNodeLinks(entries, root, uniquePaths) : []),
@@ -267,7 +265,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
 
   // The host transform also applies to its own children while the file is loading.
   return (
-    <Node3D node={instancing} ref={setGroup}>
+    <Node3D node={drawn} ref={ref}>
       {node.isFailedGlb || result.status === 'unavailable' ? (
         <MissingResourcePlaceholder shape="box" />
       ) : (

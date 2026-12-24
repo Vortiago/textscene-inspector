@@ -38,7 +38,8 @@ describe('bindInstanceClips', () => {
     expect(names).toEqual([`${root.uuid}.morphTargetInfluences`, `${kid.uuid}.morphTargetInfluences`]);
   });
 
-  it('keeps the name of a track that names no object of the GLB', async () => {
-    expect((await boundNames(morphOf('Gone'))).names).toEqual(['Gone.morphTargetInfluences']);
+  it('keeps a track that an earlier binding gave to a joint', async () => {
+    const joint = new THREE.Object3D();
+    expect((await boundNames(morphOf(joint.uuid))).names).toEqual([`${joint.uuid}.morphTargetInfluences`]);
   });
 });

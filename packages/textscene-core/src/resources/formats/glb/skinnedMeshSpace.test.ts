@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   placedMeshFrame,
+  placedMeshPose,
   setPlacedMeshSpace,
   leavePlacedMeshSpace,
   godotMatrixWorld,
@@ -162,10 +163,13 @@ describe('a surface without weights beside a skinned one', () => {
 
   it('keeps its place in the node as its own matrix, which the box of the mesh reads', async () => {
     const { scene, mesh } = await instancedRig(MIXED, 0.5);
+    const [surface] = surfacesWithoutWeights(mesh);
+    const ownMatrix = rounded(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5));
+    // A visibility range measures the box before the first update of the scene.
+    expect(rounded(surface!.matrix)).toEqual(ownMatrix);
     mesh.position.set(-4, 1, 0);
     scene.updateMatrixWorld();
-    const [surface] = surfacesWithoutWeights(mesh);
-    expect(rounded(surface!.matrix)).toEqual(rounded(new THREE.Matrix4().makeScale(0.5, 0.5, 0.5)));
+    expect(rounded(surface!.matrix)).toEqual(ownMatrix);
   });
 
   it('has its drawn matrix as its Godot one', async () => {
@@ -272,6 +276,28 @@ describe('placedMeshFrame', () => {
     mesh.bind(new THREE.Skeleton(), new THREE.Matrix4());
     placeSkinnedMesh(mesh);
     expect(placedMeshFrame(mesh)).toBeUndefined();
+  });
+});
+
+describe('placedMeshPose', () => {
+  it('gives the skeleton frame and the own transform of the mesh', () => {
+    const { mesh, frame, scene } = skinnedMeshBesideBone();
+    mesh.position.x = 2;
+    scene.updateMatrixWorld(true);
+    const { space, own } = placedMeshPose(mesh)!;
+    expect(space).toBe(frame);
+    expect(rounded(own)).toEqual(rounded(new THREE.Matrix4().makeTranslation(2, 0, 0)));
+  });
+
+  it('gives the space of a mesh that left its skeleton frame', () => {
+    const { mesh } = skinnedMeshBesideBone();
+    const space = new THREE.Object3D();
+    setPlacedMeshSpace(mesh, space);
+    expect(placedMeshPose(mesh)!.space).toBe(space);
+  });
+
+  it('gives nothing for an ordinary mesh (edge case)', () => {
+    expect(placedMeshPose(new THREE.Mesh())).toBeUndefined();
   });
 });
 

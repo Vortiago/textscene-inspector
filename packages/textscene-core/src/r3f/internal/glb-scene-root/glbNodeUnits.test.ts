@@ -11,6 +11,7 @@ import {
   drawnFactorsOf,
   drawnLocalOf,
   glbRowOf,
+  nodeBasisScale,
   nodeLocalOf,
   sceneSizeBelow,
 } from './glbNodeUnits';
@@ -84,6 +85,43 @@ describe('bakeAbove', () => {
   it('gives 1 to a skinned mesh whose Skeleton3D is directly below the GLB root and draws no bake', async () => {
     const body = glbRows(await bareRigDoubled()).find(({ path }) => path === 'Skeleton3D/Body')!;
     expect(bakeAbove(body)).toBe(1);
+  });
+});
+
+describe('nodeBasisScale', () => {
+  it('takes the bake out of a node and out of its child', async () => {
+    const { body, child } = await glbScaledBy(2);
+    expect([body, child].map(({ object }) => nodeBasisScale(object))).toEqual([0.5, 0.5]);
+  });
+
+  it('is 1 for a Skeleton3D that is directly below the GLB root and draws no bake', async () => {
+    const [skeleton] = glbRows(await bareRigDoubled());
+    expect([skeleton!.path, nodeBasisScale(skeleton!.transform!)]).toEqual(['Skeleton3D', 1]);
+  });
+
+  it('takes the bake out of a BoneAttachment3D, which holds no transform of its own', async () => {
+    const root = await createGLBMesh(
+      nodesGlb(
+        [
+          { name: 'Armature', children: [1, 3] },
+          { name: 'Hip', children: [2] },
+          { name: 'Held', mesh: 0 },
+          { name: 'Skinned', mesh: 0, skin: 0 },
+        ],
+        { skins: [{ joints: [1] }] }
+      ),
+      NO_SIDECAR
+    );
+    applyRootScale(root, { scale: 2, bake: true });
+    const hip = glbRows(flattenGlbObjects(root)).find(({ kind }) => kind === 'boneAttachment')!;
+    expect([hip.transform, nodeBasisScale(hip.object)]).toEqual([null, 0.5]);
+  });
+
+  it('is 1 for a node that a scene adds to the import, and outside a GLB', async () => {
+    const { body } = await glbScaledBy(2);
+    const added = new THREE.Group();
+    body.object.add(added);
+    expect([added, new THREE.Group()].map(nodeBasisScale)).toEqual([1, 1]);
   });
 });
 

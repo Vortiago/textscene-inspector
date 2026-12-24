@@ -22,6 +22,14 @@ export function placedMeshFrame(object: THREE.Object3D): THREE.Object3D | undefi
   return placements.get(object)?.frame;
 }
 
+/**
+ * What holds the own transform of the skinned mesh `object`, and that transform, or undefined.
+ * @perFrame
+ */
+export function placedMeshPose(object: THREE.Object3D): Pick<Placement, 'space' | 'own'> | undefined {
+  return placements.get(object);
+}
+
 /** Puts the own transform of a placed mesh in `space`, until {@link leavePlacedMeshSpace} ends it. */
 export function setPlacedMeshSpace(mesh: THREE.Object3D, space: THREE.Object3D): void {
   const placement = placements.get(mesh);
@@ -180,4 +188,5 @@ function standAtNode(surface: THREE.Object3D, placement: Placement): void {
     THREE.Object3D.prototype.updateMatrix.call(this);
     this.matrixWorld.multiplyMatrices(placement.space.matrixWorld, placement.own).multiply(this.matrix);
   };
+  surface.updateMatrix();
 }

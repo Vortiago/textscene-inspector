@@ -36,11 +36,14 @@ describe('useEmissionTransform', () => {
     expect(renderEmission(null).result.current).toBeNull();
   });
 
-  it('leaves out the parent of a top_level ancestor after an edit too (edge case)', () => {
+  it('leaves out the parent of a top_level ancestor, which an edit moves (edge case)', () => {
     const anchor = new SpaceAnchoredObject(null);
     at(10, 0).add(anchor);
-    const { result, rerender } = renderEmission(at(0, 0, at(0, 3, anchor)));
-    rerender({ node: parsed() });
+    const anchored = at(0, 3, anchor);
+    const { result, rerender } = renderEmission(at(0, 0, anchored));
     expect(result.current?.origin).toEqual({ x: 0, y: 3, z: 0 });
+    anchored.position.y = 4;
+    rerender({ node: parsed() });
+    expect(result.current?.origin).toEqual({ x: 0, y: 4, z: 0 });
   });
 });

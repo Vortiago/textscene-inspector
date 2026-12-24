@@ -325,6 +325,8 @@ describe('a GODOT_single_root GLB, whose glTF node 0 is the instancing node', ()
 });
 
 describe('a skinned GLB mesh below a Skeleton3D', () => {
+  /** The glTF mode of a primitive. */
+  const TRIANGLES = 4;
   /** In front of the camera, 41 units from it. */
   const ARMATURE_OFFSET = [0, 0, -30] as const;
 
@@ -342,7 +344,8 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
     const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines, ''), { camera });
     await settleLoads();
     await renderScene(renderer, camera);
-    return renderer.scene.instance.getObjectByName('Body') as THREE.Mesh;
+    const body = renderer.scene.instance.getObjectByName('Body')!;
+    return (body instanceof THREE.Mesh ? body : body.children[0]) as THREE.Mesh;
   }
 
   it('measures its range from the node Godot places it at, which holds the Armature offset', async () => {
@@ -359,6 +362,21 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
   ])('measures an end of %s from the centre of its vertices at a baked root scale', async (end, isDrawn) => {
     // The triangle is 1 wide and high, so its box at scale 40 has its centre 29.7 units away.
     const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true }), NO_SIDECAR);
+    applyRootScale(rig, { scale: 40, bake: true });
+    expect(drawsColour(await renderBody(rig, 'Lamp/Skeleton3D', end))).toBe(isDrawn);
+  });
+
+  it.each([
+    [44, false],
+    [47, true],
+  ])('takes a surface without weights into the box of an end of %s', async (end, isDrawn) => {
+    // It adds x 40 to 80 at scale 40, so the box of both surfaces has its centre 45.4 units away.
+    const rig = await createGLBMesh(
+      skinnedRigGlb([0, 0, 0], { isBare: true, unskinnedModes: [TRIANGLES] }),
+      NO_SIDECAR
+    );
+    const [, unweighted] = rig.getObjectByName('Body')!.children as THREE.Mesh[];
+    unweighted!.geometry = unweighted!.geometry.clone().translate(1, 0, 0);
     applyRootScale(rig, { scale: 40, bake: true });
     expect(drawsColour(await renderBody(rig, 'Lamp/Skeleton3D', end))).toBe(isDrawn);
   });

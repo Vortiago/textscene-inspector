@@ -1,5 +1,3 @@
-/** The scene importer's lightmap options (`editor/import/3d/resource_importer_scene.{h,cpp}`). */
-
 /** `LightBakeMode` (`resource_importer_scene.h:159-164`). */
 export const LightBakeMode = {
   Disabled: 0,

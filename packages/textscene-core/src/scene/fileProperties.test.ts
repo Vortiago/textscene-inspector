@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
+import { variant } from './variant';
 
 const SUB = `[gd_scene format=3]
 
@@ -45,6 +46,37 @@ describe('fileProperties', () => {
     await vi.waitFor(() => expect(scene.fileProperties('Inst')).toContain('visible'));
 
     expect(scene.fileProperties('Inst')).toEqual(['visible', 'transform', 'editor_description']);
+  });
+
+  // mesh_instance_3d.cpp:105-109
+  describe('of a MeshInstance3D without a mesh', () => {
+    const openMesh = (mesh: string) =>
+      openScene({
+        source: `[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="Box"]
+
+[node name="Box" type="MeshInstance3D"]
+mesh = ${mesh}
+surface_material_override/0 = null
+visible = false
+`,
+        provider: { loadResource: async () => null },
+      });
+
+    it('leaves out each surface override once a write clears the mesh', async () => {
+      const scene = openMesh('SubResource("Box")');
+      expect(scene.fileProperties('.')).toEqual(['mesh', 'surface_material_override/0', 'visible']);
+      await scene.getNode('.').set('mesh', variant('null'));
+      expect(scene.fileProperties('.')).toEqual(['mesh', 'visible']);
+    });
+
+    it('leaves them out where the file clears it, until a write sets one', async () => {
+      const scene = openMesh('null');
+      expect(scene.fileProperties('.')).toEqual(['mesh', 'visible']);
+      await scene.getNode('.').set('mesh', variant('SubResource("Box")'));
+      expect(scene.fileProperties('.')).toContain('surface_material_override/0');
+    });
   });
 
   it('throws as getNode does for a path that names no node', () => {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useCallback, useMemo, useState, type RefCallback } from 'react';
 import type * as THREE from 'three';
 import type { Node3DProperties } from '../../../nodes/base/node3d/types';
 import type { LiveNode } from '../../../resources/liveNode';
@@ -21,28 +21,38 @@ function moveToOrigin(root: THREE.Object3D): void {
   root.updateMatrix();
 }
 
-/**
- * Leaves the transform of the GLB root `root` to `group`, which declares it to each clip.
- *
- * @returns `node` with what the import gives the root and `node` leaves unset, which `group` draws
- */
+interface InstancingNodeTransform {
+  /** The instance, with what the import gives the root and the instance leaves unset. */
+  readonly drawn: LiveNode;
+  readonly group: THREE.Group | null;
+  /** For the group that draws `drawn`. */
+  readonly ref: RefCallback<THREE.Group>;
+}
+
+/** Leaves the transform of the GLB root `root` to the group of its instance, which declares it to clips. */
 export function useInstancingNodeTransform(
   node: LiveNode,
-  root: THREE.Object3D | undefined,
-  group: THREE.Group | null
-): LiveNode {
-  const drawn = useMemo(
-    () => (root ? withImportedVisibility(withImportedPlacement(node, root), root) : node),
-    [node, root]
-  );
+  root: THREE.Object3D | undefined
+): InstancingNodeTransform {
+  const drawn = useMemo(() => {
+    if (!root) return node;
+    const placed = withImportedVisibility(withImportedPlacement(node, root), root);
+    // Not in an effect: the effects of the children run first, and would read the transform twice.
+    moveToOrigin(root);
+    return placed;
+  }, [node, root]);
   const properties = drawn.properties as Node3DProperties;
-  useLayoutEffect(() => {
-    if (root) moveToOrigin(root);
-  }, [root]);
-  useLayoutEffect(() => {
-    if (group) publishDeclaredPose(group, posedAt(transformFromNode3DProperties(properties)));
-  }, [group, properties]);
-  return drawn;
+  const [group, setGroup] = useState<THREE.Group | null>(null);
+  // Not an effect on `group`: a clip that plays at the mount binds the group before the next render.
+  const ref = useCallback(
+    (mounted: THREE.Group | null) => {
+      if (!mounted) return;
+      publishDeclaredPose(mounted, posedAt(transformFromNode3DProperties(properties)));
+      setGroup(mounted);
+    },
+    [properties]
+  );
+  return { drawn, group, ref };
 }
 
 // GLTFLoader names a track by the name of its object, or by the uuid of an object with none.

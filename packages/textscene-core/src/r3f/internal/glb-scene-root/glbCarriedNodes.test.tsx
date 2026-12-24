@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { identityTransform3D, type Transform3D } from '../../../godot/math/transform3d';
@@ -39,20 +39,23 @@ async function mountNodes({
   const moves: GlbNodeMoves = new Map([[path, { local: undefined, isCarried }]]);
   writeGlbTransforms(entries, [], moves);
   let store: ReturnType<typeof useBoneTransport>;
-  function Carried({ entries }: { entries: readonly GlbObjectEntry[] }) {
+  function Carried({ entries, seating }: { entries: readonly GlbObjectEntry[]; seating: object }) {
     store = useBoneTransport();
-    useCarriedGlbNodes(entries, 'Root/Model', moves, undefined);
+    useCarriedGlbNodes(entries, 'Root/Model', moves, seating);
     return null;
   }
-  const renderer = await ReactThreeTestRenderer.create(
+  const carried = () => (
     <AnimatedBonePosesProvider>
-      <Carried entries={entries} />
+      <Carried entries={entries} seating={{}} />
     </AnimatedBonePosesProvider>
   );
+  const renderer = await ReactThreeTestRenderer.create(carried());
   onTestFinished(() => renderer.unmount());
   return {
     root,
     renderer,
+    /** What an edit of another node of the GLB does. */
+    seatAnew: () => renderer.update(carried()),
     push: (sample: RelayLocal | null) => store.set(relayLocalKey(`Root/Model/${path}`), sample),
     /** Where the node at `path` draws in the space of the GLB root. */
     x() {
@@ -118,6 +121,15 @@ it('applies the release of a relay to the resting pose', async () => {
   push({ transform: shifted(7), correction: false, release: ({ origin }) => shifted(origin.x + 10) });
   push(null);
   expect(x()).toBe(11.5);
+});
+
+it('keeps the relay of a held sample through a new seating of the attachments', async () => {
+  const { push, seatAnew, x } = await mountNodes();
+  const release = vi.fn();
+  push({ transform: shifted(7), correction: false, release });
+  await seatAnew();
+  expect(x()).toBe(7);
+  expect(release).not.toHaveBeenCalled();
 });
 
 it('gives the node back when the GLB unmounts under a held sample', async () => {
