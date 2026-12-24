@@ -21,6 +21,7 @@ import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { releaseStoppedMixerOutputs } from '../../../r3f/animation/mixerOutputs';
 import { useWriteMixerPose } from '../../../r3f/animation/useWriteMixerPose';
 import { useAnimationDriver, type BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
+import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { useRebindKey } from '../../../r3f/animation/useRebindKey';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
@@ -168,14 +169,16 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   }, [program, driver]);
 
   const { registerPlayer } = transport;
-  useEffect(() => {
-    if (!isActive) return;
-    return registerPlayer({
-      clips: dominant ? [dominant.clip] : [],
-      durations: dominant ? { [dominant.clip]: scrubberDuration } : {},
-      stopReason,
-    });
-  }, [isActive, dominant, scrubberDuration, stopReason, registerPlayer]);
+  usePlayerRegistration(
+    registerPlayer,
+    isActive
+      ? {
+          clips: dominant ? [dominant.clip] : [],
+          durations: dominant ? { [dominant.clip]: scrubberDuration } : {},
+          stopReason,
+        }
+      : null
+  );
 
   // Build a mixer rooted on the driver's object with one weighted action per
   // program clip, only while active, so a deselected tree never touches the scene.

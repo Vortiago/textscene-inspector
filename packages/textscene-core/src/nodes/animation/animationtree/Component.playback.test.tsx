@@ -751,7 +751,6 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.advanceFrames(2, 0.1);
     const left = makeDriver().clips.filter(({ name }) => name === 'left');
     await renderer.update(sceneOf({ ...driver, clips: left, hasUnreadClips: true }, node));
-    await act(() => transport.play());
     await renderer.advanceFrames(1, 0.1);
     // THREE fills the weight of the lost clip with the authored pose.
     expect(moverX(driver.object)).toBeCloseTo(0.5 * -3);

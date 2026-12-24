@@ -9,6 +9,7 @@ import { releaseStoppedMixerOutputs } from './mixerOutputs';
 import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import { usePlayerTransport } from '../contexts/AnimationTransportContext';
 import { useRegisterDriver, type BoundClips } from '../contexts/AnimationDriverContext';
+import { usePlayerRegistration } from './usePlayerRegistration';
 import { useRebindKey } from './useRebindKey';
 
 interface UseAnimationDriverMountParams {
@@ -94,10 +95,10 @@ export function useAnimationDriverMount(
   // "no animations" for an instanced driver outside the parse-time flattenedNodes.
   const { registerPlayer } = transport;
   const library = params.library ?? clips;
-  useEffect(() => {
-    if (!isActive) return;
-    return registerPlayer({ clips: library.map((c) => c.name), durations, autoplay, loops, speedScale });
-  }, [isActive, library, durations, autoplay, loops, speedScale, registerPlayer]);
+  usePlayerRegistration(
+    registerPlayer,
+    isActive ? { clips: library.map((c) => c.name), durations, autoplay, loops, speedScale } : null
+  );
 
   // Published whenever clips are loaded, selected or not, so an AnimationTree
   // whose `anim_player` resolves here can root its blended mixer.

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useByValue } from '../../../r3f/hooks/useByValue';
 import { sameData } from '../../../utils/sameData';
 import { useFrame } from '@react-three/fiber';
@@ -12,6 +12,7 @@ import { useIsActivePath, usePlayerTransport } from '../../../r3f/contexts/Anima
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
+import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
 import { useNodeResource } from '../../../resources/reading';
 import { SPRITE_FRAMES } from '../../../resources/textures/spriteframes/kind';
 import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
@@ -29,18 +30,15 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // transport lets the user pick any clip.
   const { value: resolved } = useNodeResource(props.sprite_frames, SPRITE_FRAMES);
   const spriteFrames = resolved?.hasAuthoredAnimations ? resolved.animations : null;
-  const clipNames = useMemo(() => (spriteFrames ? [...spriteFrames.keys()] : []), [spriteFrames]);
-  const durations = useMemo(
-    () =>
-      spriteFrames
-        ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, clipDuration(a)]))
-        : {},
-    [spriteFrames]
-  );
-  const loops = useMemo(
-    () => (spriteFrames ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, a.loop])) : {}),
-    [spriteFrames]
-  );
+  const clips = useMemo(() => {
+    if (!spriteFrames) return null;
+    const animations = [...spriteFrames.values()];
+    return {
+      clips: [...spriteFrames.keys()],
+      durations: Object.fromEntries(animations.map((a) => [a.name, clipDuration(a)])),
+      loops: Object.fromEntries(animations.map((a) => [a.name, a.loop])),
+    };
+  }, [spriteFrames]);
 
   // In the editor, this sprite owns the transport only while it is the node selected in the tree.
   const nodePath = useNodePath();
@@ -53,10 +51,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const writtenSprite = useLoadedSprite(node.rawProperties);
   const loaded = spriteFrames ? writtenSprite : null;
   const heldAnimation = loaded?.animation || undefined;
-  useEffect(() => {
-    if (!isActive || !spriteFrames) return;
-    return registerPlayer({ clips: clipNames, durations, loops, autoplay: heldAnimation, speedScale });
-  }, [isActive, spriteFrames, clipNames, durations, loops, heldAnimation, speedScale, registerPlayer]);
+  usePlayerRegistration(
+    registerPlayer,
+    isActive && clips ? { ...clips, autoplay: heldAnimation, speedScale } : null
+  );
 
   // Unselected, the node's own clip shows, and nothing where the frames lack it.
   const effectiveState = isActive ? transport.playState : 'stopped';
