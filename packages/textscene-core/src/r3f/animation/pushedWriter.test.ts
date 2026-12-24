@@ -311,19 +311,6 @@ describe('a held sample', () => {
       expect(covered).toEqual([false]);
     });
 
-    it('stays covered where its place moved on without a write', () => {
-      const { at, clip, store, writer } = stage('a');
-      at.isTurning = false;
-      const place = newPlace();
-      writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
-      store.set('a', OTHER);
-      place.renew();
-      const covered: boolean[] = [];
-      clip.isTurning = (isCovered) => covered.push(isCovered('a')) > 1;
-      writer.advanceHeld(clip, 0, false, 0.1);
-      expect(covered).toEqual([true]);
-    });
-
     it('tells the sample which keys another driver covers', () => {
       const { clip, draw } = drawn();
       const sample = vi.spyOn(clip, 'sample');
@@ -374,6 +361,19 @@ describe('a held sample', () => {
     if (isHeld) place.hold();
     writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
     expect(!!sample.mock.lastCall![3].isRedrawn).toBe(isHeld);
+  });
+
+  it('stays covered where its place moved on without a write', () => {
+    const { at, clip, store, writer } = stage('a');
+    at.isTurning = false;
+    const place = newPlace();
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    store.set('a', OTHER);
+    place.renew();
+    const covered: boolean[] = [];
+    clip.isTurning = (isCovered) => covered.push(isCovered('a')) > 1;
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(covered).toEqual([true]);
   });
 
   it('tells the clip and the sample which keys another driver covers', () => {
