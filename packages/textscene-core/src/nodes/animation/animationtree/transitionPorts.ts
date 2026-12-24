@@ -1,6 +1,7 @@
 import { unquoteLiteral } from '../../../parser/utils';
 import { firstSegment, visitIndexedKey } from '../../../godot/classdb/indexedKey.js';
-import { slotInt } from '../../../godot/variant/intSlots.js';
+import { fileInt32Argument } from '../../../godot/variant/variantParser.js';
+import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import { MAX_WALKED_ELEMENTS } from '../../2d/ui/shared/countWalk';
 
 interface TransitionPorts {
@@ -14,10 +15,9 @@ interface TransitionPorts {
 export function transitionPorts(data: Readonly<Record<string, string>>): TransitionPorts {
   const names: string[] = [];
   let repairsIndex = false;
-  for (const [key, value] of Object.entries(data)) {
-    const literal = unquoteLiteral(value.trim());
+  for (const [key, value] of propertyWrites(data)) {
     if (key === 'input_count') {
-      resizePorts(names, Math.min(slotInt(literal) ?? 0, MAX_WALKED_ELEMENTS));
+      resizePorts(names, Math.min(fileInt32Argument(value) ?? names.length, MAX_WALKED_ELEMENTS));
       repairsIndex = true;
       continue;
     }
@@ -26,7 +26,8 @@ export function transitionPorts(data: Readonly<Record<string, string>>): Transit
     if (port === null || port > names.length) continue;
     // animation_blend_tree.cpp:1230
     if (port < names.length) repairsIndex = true;
-    if (isInputName(literal)) names[port] = literal;
+    const name = unquoteLiteral(value.trim());
+    if (isInputName(name)) names[port] = name;
   }
   return { names, repairsIndex };
 }
