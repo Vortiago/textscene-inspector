@@ -196,8 +196,6 @@ describe('GLBSceneRoot animation driver — playback', () => {
   });
 
   it('restores the authored pose when it loses selection mid-playback', async () => {
-    // Deselect removes the mixer, so the effect cleanup, not the playback loop, must restore the
-    // authored pose.
     const renderer = await mountScene();
     await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
     await ReactThreeTestRenderer.act(async () => transport.play());

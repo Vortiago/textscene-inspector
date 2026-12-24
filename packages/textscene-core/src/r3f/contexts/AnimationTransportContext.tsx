@@ -29,7 +29,6 @@ export interface PlayerRegistration {
 
 export interface ReportOptions {
   readonly immediate?: boolean;
-  readonly isOnReturnPass?: boolean;
   /** Whether an end of a ping-pong clip turned the playhead, so it runs against its speed. */
   readonly isTurned?: boolean;
 }

@@ -3,6 +3,7 @@ import { AnimationLoopMode } from '../../godot/scene/animation';
 import { advancePlayhead, isMovingBack, seekPlayhead, type ClipTiming, type Playhead } from './playhead';
 
 const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
+const OUTSIDE_THE_ENUM = 7;
 
 const playheadAt = (time: number, speed = 1, isTurned = false): Playhead => ({ time, speed, isTurned });
 const clipOf = (loopMode: number, length = 1): ClipTiming => ({ length, loopMode });
@@ -54,6 +55,7 @@ describe('advancePlayhead, against the clip times of Godot 4.6.3', () => {
 
   it.each([
     ['no loop', NONE, '0.1 0.72 0.72 0.72'],
+    ['a loop mode outside the enum', OUTSIDE_THE_ENUM, '0.1 0.72 0.72 0.72'],
     ['a linear loop', LINEAR, '0.1 0.16 0.26 0.36'],
     ['a ping-pong loop', PINGPONG, '0.1 0.16b 0.06b 0.04'],
   ])('takes a step longer than the clip: %s', (_what, loopMode, times) => {
