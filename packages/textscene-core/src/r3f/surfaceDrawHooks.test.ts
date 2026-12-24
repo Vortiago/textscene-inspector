@@ -201,6 +201,35 @@ describe('surfaceDrawHooks — repeats', () => {
     expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).isDrawn()).toBe(true);
   });
 
+  it('marks the hooks that every unranged draw shares, as they stand for no one instance', () => {
+    expect(repeatInstanceOf(surfacesMesh())!.isShared).toBe(true);
+  });
+
+  it("leaves the hooks of one instance's draws unshared", () => {
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE }).isShared).toBeFalsy();
+  });
+
+  it("tells the depth sort the instance's sorting and node pose", () => {
+    const sorting = { offset: 2, usesAabbCenter: false };
+    const nodeMatrixWorld = (target: THREE.Matrix4) => (target.makeTranslation(1, 2, 3), true);
+    const repeat = repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, sorting, nodeMatrixWorld });
+    const pose = new THREE.Matrix4();
+
+    expect([repeat.sorting!(), repeat.nodeMatrixWorld!(pose), pose.elements[14]]).toEqual([sorting, true, 3]);
+  });
+
+  it('tells the pose measure each surface the instance draws', () => {
+    const drawnSurfaces = [new THREE.Mesh(), new THREE.Mesh()];
+
+    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, drawnSurfaces }).drawnSurfaces!()).toBe(
+      drawnSurfaces
+    );
+  });
+
+  it("gives the depth sort Godot's defaults for an instance with no range", () => {
+    expect(repeatOf(DRAWS_COLOUR, UNRANGED_INSTANCE).sorting!()).toEqual({ offset: 0, usesAabbCenter: true });
+  });
+
   it('tells the repeat rule its colour LOD, counted from 1 past the full surface', () => {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3));

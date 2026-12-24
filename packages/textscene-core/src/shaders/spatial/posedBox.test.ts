@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { writePosedBox } from './posedBox.js';
 
 /** Two corners of a unit cube on bone 0 and (2, 0, 0) on bone 1, each bone at its place in `bones`. */
@@ -32,6 +32,18 @@ function skinned(bones: readonly THREE.Vector3Tuple[], weights = [1, 1, 1]): THR
   );
   mesh.skeleton.update();
   return mesh;
+}
+
+/** The boxes one measure copies where the last of `boneCount` bones moves every vertex. */
+function boxesCopied(boneCount: number): number {
+  const mesh = skinned(Array.from({ length: boneCount }, (): THREE.Vector3Tuple => [0, 0, 0]));
+  const joints = mesh.geometry.getAttribute('skinIndex');
+  for (let vertex = 0; vertex < joints.count; vertex++) joints.setX(vertex, boneCount - 1);
+  const copy = vi.spyOn(THREE.Box3.prototype, 'copy');
+  writePosedBox(mesh, new THREE.Box3());
+  const copies = copy.mock.calls.length;
+  copy.mockRestore();
+  return copies;
 }
 
 /** The box of `mesh` under its pose, as its two corners. */
@@ -91,6 +103,15 @@ describe('writePosedBox', () => {
     expect(posed(mesh)[1]![0]).toBeCloseTo(6, 4);
   });
 
+  it('follows a bone of a surface three culls, whose bone matrices three leaves at an older pose', () => {
+    const mesh = skinned([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+    mesh.skeleton.bones[1]!.matrixWorld.makeTranslation(4, 0, 0);
+    expect(posed(mesh)[1]![0]).toBeCloseTo(6, 4);
+  });
+
   it('leaves out a bone that no vertex takes a weight from', () => {
     expect(
       posed(
@@ -101,6 +122,22 @@ describe('writePosedBox', () => {
         ])
       )[1]![0]
     ).toBeCloseTo(2, 4);
+  });
+
+  it.each([
+    ['no joint, in a file with fewer joints than vertices', undefined],
+    ['a joint below 0', -1],
+    ['a joint between two bones', 0.5],
+  ])('leaves out a vertex that names %s', (_, joint) => {
+    const mesh = skinned([
+      [0, 0, 0],
+      [0, 0, 0],
+    ]);
+    const last = joint === undefined ? [] : [joint, 0, 0, 0];
+    const joints = new Float32Array([0, 0, 0, 0, 0, 0, 0, 0, ...last]);
+    mesh.geometry.setAttribute('skinIndex', new THREE.BufferAttribute(joints, 4));
+    // The other two vertices end at x = 1, and this one lies at x = 2.
+    expect(posed(mesh)[1]![0]).toBeCloseTo(1, 4);
   });
 
   it('has no box where no vertex has a weight (edge case)', () => {
@@ -120,5 +157,9 @@ describe('writePosedBox', () => {
 
   it('leaves out a bone the skeleton does not hold (edge case)', () => {
     expect(posed(skinned([[0, 0, 0]]))[1]![0]).toBeCloseTo(1, 4);
+  });
+
+  it('visits only the bones that move a vertex', () => {
+    expect(boxesCopied(1000)).toBe(boxesCopied(1));
   });
 });

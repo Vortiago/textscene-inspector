@@ -6,6 +6,8 @@ import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
 import { TscnParser } from '../../parser/TscnParser';
 import { wallQuadSurface } from '../../resources/testing/arrayMeshSurfaces';
 import { openScene } from '../../scene/openScene';
+import type { ResourceLoader } from '../../resources/ResourceLoader';
+import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { RendererProbe, withRenderTargets } from '../../testing/recordingWebGL';
 import { CANVAS_RENDERER_PROPS } from '../canvasRenderer/canvasRendererProps';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
@@ -198,11 +200,17 @@ function recordedRenderer(): { gl: GLProps; recorder: () => GlRecorder } {
   return { gl, recorder: () => recorder! };
 }
 
-/** `source` as the 3D canvas mounts it, on three's own renderer over the stand-in context. */
-export async function mountWholeFrame(source: string): Promise<WholeFrame> {
+/** `source` as the 3D canvas mounts it on three's renderer, with the files it names from `loader`. */
+export async function mountWholeFrame(source: string, loader?: ResourceLoader): Promise<WholeFrame> {
   const { gl, recorder } = recordedRenderer();
   let renderer: THREE.WebGLRenderer | undefined;
-  const mounted = (opened: string) => <Canvas source={opened} onRenderer={(found) => (renderer = found)} />;
+  const canvas = (opened: string) => <Canvas source={opened} onRenderer={(found) => (renderer = found)} />;
+  const mounted = (opened: string) =>
+    loader ? (
+      <ResourceLoaderProvider loader={loader}>{canvas(opened)}</ResourceLoaderProvider>
+    ) : (
+      canvas(opened)
+    );
   const root = await ReactThreeTestRenderer.create(mounted(source), { ...CANVAS_RENDERER_PROPS, gl });
   const settle = async () => {
     for (let round = 0; round < LOAD_ROUNDS; round++) {

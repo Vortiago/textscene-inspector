@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { drawSortDepth } from '../drawDepth';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns';
 import { repeatedDrawOf, RepeatedDraws } from './repeatedDraw';
 import { repeatMaterialOf, setRepeatInstance, setRepeatMaterial, type RepeatInstance } from './repeatSources';
@@ -43,7 +44,8 @@ function drawsOf(meshes: readonly THREE.Mesh[]): RepeatableDraw[] {
     };
     const repeat = new SurfaceRepeat();
     const rule = repeatMaterialOf(draw.material);
-    if (rule) fillSurfaceRepeat(repeat, rule, draw, mesh.geometry, VIEW);
+    if (rule)
+      fillSurfaceRepeat(repeat, rule, draw, mesh.geometry, VIEW, drawSortDepth(mesh, mesh.geometry, VIEW));
     draw.repeat = rule ? repeat : null;
     return draw;
   });

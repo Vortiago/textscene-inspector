@@ -17,6 +17,7 @@ import { ShadingMode } from '../../../godot/rendering/materials/shadingMode';
 import { TextureFilter } from '../../../godot/rendering/materials/textureFilter';
 import { Transparency } from '../../../godot/rendering/materials/transparency';
 import { textureParameterOf } from '../../../shaders/material/materialParameters';
+import { godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
 
 /** The painter's fixed anti-aliasing pad on each vertical raster edge, CSS px. */
 const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
@@ -87,9 +88,9 @@ function materialPropertiesOf(surface = 0): Record<string, string> {
   return mountedGlyphSlots[surface]!.material.properties;
 }
 
-/** The render priority a surface sorts at: its order's whole part, as `passOrder.ts` keeps it. */
+/** The render priority a surface sorts at, which the alpha order adds to its material's. */
 function renderPriorityOf(mesh: THREE.Mesh): number {
-  return Math.round(mesh.renderOrder);
+  return mesh.renderOrder;
 }
 
 /** `value` in font pixels, without the float error of the `pixel_size` scale. */
@@ -245,6 +246,14 @@ describe('<LabelGlyphs>', () => {
       const meshes = meshesOf(renderer);
       expect(meshes.length).toBe(2);
       expect(meshes.map(renderPriorityOf)).toEqual([-1, 0]);
+    });
+
+    it('places the outline at the first surface of its mesh and the fill at the second', async () => {
+      const renderer = await render(
+        labelProperties({ outline_size: 12, outline_modulate: { r: 0, g: 0, b: 0, a: 1 } })
+      );
+
+      expect(meshesOf(renderer).map((mesh) => godotSurfaceIndexOf(mesh, null))).toEqual([0, 1]);
     });
 
     it('carries outline_modulate alpha on the outline surface and modulate alpha on the fill', async () => {

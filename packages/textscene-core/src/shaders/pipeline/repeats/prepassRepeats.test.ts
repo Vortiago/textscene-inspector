@@ -70,15 +70,18 @@ describe('PrepassRepeats', () => {
     expect(surfaces.map((surface) => surface.material)).toEqual([...materials].reverse());
   });
 
-  it('draws a lower render order first, whatever its material rank', () => {
-    const late = repeatingMaterial();
-    const early = repeatingMaterial();
-    Object.assign(early.userData, drawOrderUserData({ priority: 1, shaderRank: 0, materialRank: 0 }));
-    const surfaces = [{ ...surfaceAt(0, late), renderOrder: 1 }, surfaceAt(1, early)];
+  it('adds the render order to the material priority, as the opaque order does', () => {
+    const [first, second, third] = [repeatingMaterial(), repeatingMaterial(), repeatingMaterial()];
+    Object.assign(second.userData, drawOrderUserData({ priority: 2, shaderRank: 0, materialRank: 0 }));
+    const surfaces = [
+      { ...surfaceAt(0, third), renderOrder: 3 },
+      surfaceAt(1, second),
+      { ...surfaceAt(2, first), renderOrder: 1 },
+    ];
 
     new PrepassRepeats().merge(surfaces, RENDERER, new THREE.Scene(), CAMERA);
 
-    expect(surfaces.map((surface) => surface.material)).toEqual([early, late]);
+    expect(surfaces.map((surface) => surface.material)).toEqual([first, second, third]);
   });
 
   it('draws a stencil surface last, as the opaque list does', () => {

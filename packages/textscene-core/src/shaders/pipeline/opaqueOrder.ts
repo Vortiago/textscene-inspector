@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { compareOpaqueDraws, type OpaqueDrawKey } from '../../godot/rendering/drawSort.js';
-import { drawOrderOf } from './drawOrder.js';
+import { drawOrderOf, drawPriority } from './drawOrder.js';
 import { isOpaqueSentinelOrder, sentinelStepOrder } from './opaqueSentinel.js';
 import { compareSurfaceKeys } from '../../godot/rendering/surfaceRepeats.js';
 import type { SurfaceRepeat } from './repeats/surfaceRepeat.js';
@@ -23,24 +23,24 @@ const stencilRank = (a: OpaqueDraw, b: OpaqueDraw): number =>
     ? 0
     : Number(a.material.stencilWrite) - Number(b.material.stencilWrite);
 
-/** Written only by `compareMaterialOrder`, which fills both before each comparison. */
+/** Written only by `compareDrawOrder`, which fills both before each comparison. */
 const keyOfA: OpaqueDrawKey = { priority: 0, shaderRank: 0, materialRank: 0 };
 const keyOfB: OpaqueDrawKey = { priority: 0, shaderRank: 0, materialRank: 0 };
 
-/** Copies the draw order of `material` into `key`, so a comparison allocates nothing. */
-function fillKey(key: OpaqueDrawKey, material: THREE.Material): OpaqueDrawKey {
-  const { priority, shaderRank, materialRank } = drawOrderOf(material);
-  key.priority = priority;
-  key.shaderRank = shaderRank;
-  key.materialRank = materialRank;
+/** Copies into `key`, so a comparison allocates nothing. */
+function fillKey(key: OpaqueDrawKey, { renderOrder, material }: OpaqueDraw): OpaqueDrawKey {
+  const order = drawOrderOf(material);
+  key.priority = drawPriority(renderOrder, order);
+  key.shaderRank = order.shaderRank;
+  key.materialRank = order.materialRank;
   return key;
 }
 
 /**
- * The priority, shader and material ranks of two materials, as Godot's opaque sort key orders them.
+ * The priority, shader and material ranks of two draws, as Godot's opaque sort key orders them.
  * @perFrame
  */
-function compareMaterialOrder(a: THREE.Material, b: THREE.Material): number {
+function compareDrawOrder(a: OpaqueDraw, b: OpaqueDraw): number {
   return compareOpaqueDraws(fillKey(keyOfA, a), fillKey(keyOfB, b));
 }
 
@@ -52,9 +52,8 @@ export function compareOpaqueOrder(a: OpaqueDraw, b: OpaqueDraw): number {
   if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder;
   const byStencil = stencilRank(a, b);
   if (byStencil !== 0) return byStencil;
-  if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
-  const byMaterial = compareMaterialOrder(a.material, b.material);
-  if (byMaterial !== 0) return byMaterial;
+  const byDraw = compareDrawOrder(a, b);
+  if (byDraw !== 0) return byDraw;
   if (isOpaqueSentinelOrder(a.renderOrder)) {
     const byStep = sentinelStepOrder(a.object, b.object);
     if (byStep !== 0) return byStep;

@@ -3,6 +3,7 @@ import { rendererShaderOptions, type RendererShaderOptions } from './rendererSha
 import { installNodesHandler, type NodeOutput } from './nodesHandler.js';
 import { installGodotOpaqueOrder } from './pipeline/opaqueOrder.js';
 import { installListRepeats } from './pipeline/repeats/listRepeats.js';
+import { installGodotTransparentOrder } from './pipeline/transparentOrder.js';
 import { drawRepeatsThroughSources } from './pipeline/repeats/repeatedDraw.js';
 import { installGodotPolygonMode } from './pipeline/polygonMode.js';
 import { installGodotRowFaces } from './pipeline/godotRows.js';
@@ -36,6 +37,7 @@ export function installGodotShading(
 ): GodotShading {
   installNodesHandler(renderer, output);
   installGodotOpaqueOrder(renderer);
+  installGodotTransparentOrder(renderer);
   installListRepeats(renderer);
   drawRepeatsThroughSources(renderer);
   installGodotPolygonMode(renderer);
