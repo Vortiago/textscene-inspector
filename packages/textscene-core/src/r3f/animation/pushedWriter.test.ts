@@ -109,7 +109,6 @@ describe('a held sample', () => {
     hold();
     hold();
     store.set('a', null);
-    hold(0.3);
     expect(valueOf('a')).toMatchObject({ delta: 0.1 });
     hold(0.4);
     expect(valueOf('a')).toMatchObject({ delta: 0.4 });
@@ -125,31 +124,31 @@ describe('a held sample', () => {
     hold();
     expect(valueOf('b')).toBe(OTHER);
     store.set('b', null);
-    hold();
     expect(valueOf('b')).toBe(queued);
   });
 
-  it('takes a key back that another driver wrote and released between two frames', () => {
+  it('shows its value again as soon as another driver releases the key', () => {
     const { at, store, valueOf, write, hold } = stage('a');
     at.isTurning = false;
     write();
-    const last = valueOf('a');
+    const held = valueOf('a');
     store.set('a', OTHER);
+    hold();
+    expect(valueOf('a')).toBe(OTHER);
     store.set('a', null);
-    hold(0);
-    expect(valueOf('a')).toBe(last);
+    expect(valueOf('a')).toBe(held);
   });
 
-  it('keeps the value of a write that follows a refused one', () => {
-    const { at, store, valueOf, write, hold } = stage('a');
+  it('gives a freed key to the held writer that wrote last', () => {
+    const { store, clip, write, valueOf } = stage('a');
     write();
+    const last = new PushedWriter(store);
+    last.write(clip, 0, false, { delta: 5, restarts: true });
     store.set('a', OTHER);
-    hold();
-    at.isTurning = false;
-    write();
-    const last = valueOf('a');
-    hold();
-    expect(valueOf('a')).toBe(last);
+    store.set('a', null);
+    expect(valueOf('a')).toMatchObject({ delta: 5 });
+    last.release();
+    expect(valueOf('a')).toMatchObject({ delta: 0 });
   });
 
   it('writes a key that still has its value no second time', () => {
@@ -176,7 +175,6 @@ describe('a held sample', () => {
     hold();
     end(staged);
     store.set('queued', null);
-    hold();
     expect(valueOf('queued')).toBeNull();
   });
 

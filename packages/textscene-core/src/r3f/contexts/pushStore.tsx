@@ -10,35 +10,77 @@ import { createContext, useCallback, useContext, useRef, useSyncExternalStore, t
 type Listener<T> = (value: T | null) => void;
 
 export interface PushStore<T> {
-  /** The driver writes `value` to `key`, or `null` to release it. */
-  set(key: string, value: T | null): void;
-  /** Writes a free key, or over `last`, this driver's last write. Another driver's write stands. */
-  setHeld(key: string, value: T | null, last: T | undefined): void;
-  /** Calls `listener` at once with the value written now, if any, then on every write. It answers the function that stops it. */
+  /** Shows the `value` of `driver` over the others. Null releases it, and shows the one before. */
+  set(key: string, value: T | null, driver?: object): void;
+  /** Changes the value of `driver`, and leaves the driver that the key shows. */
+  hold(key: string, value: T, driver: object): void;
+  /** Calls `listener` now with the shown value, if any, and on each change, until the answer is called. */
   subscribe(key: string, listener: Listener<T>): () => void;
 }
 
+interface Write<T> {
+  driver: object | undefined;
+  value: T;
+}
+
+/** @perFrame */
+function indexOfDriver<T>(writes: readonly Write<T>[], driver: object | undefined): number {
+  for (let i = writes.length - 1; i >= 0; i--) if (writes[i]!.driver === driver) return i;
+  return -1;
+}
+
+/** @perFrame */
+function moveToEnd<T>(writes: Write<T>[], index: number): Write<T> {
+  const moved = writes[index]!;
+  for (let i = index + 1; i < writes.length; i++) writes[i - 1] = writes[i]!;
+  writes[writes.length - 1] = moved;
+  return moved;
+}
+
 function createPushStore<T>(): PushStore<T> {
-  /** Written only by `set`: the values written now. A release deletes the key. */
-  const values = new Map<string, T>();
+  /** Written only by `set` and `hold`: one write for each driver of a key, and the shown one last. */
+  const writesOf = new Map<string, Write<T>[]>();
   const listeners = new Map<string, Set<Listener<T>>>();
-  const set = (key: string, value: T | null) => {
-    if (value === null) values.delete(key);
-    else values.set(key, value);
+  const shownAt = (key: string) => writesOf.get(key)?.at(-1);
+  const show = (key: string) => {
+    const value = shownAt(key)?.value ?? null;
     listeners.get(key)?.forEach((listener) => listener(value));
   };
+  const writesAt = (key: string) => {
+    let writes = writesOf.get(key);
+    if (!writes) writesOf.set(key, (writes = []));
+    return writes;
+  };
+  const release = (key: string, driver: object | undefined) => {
+    const writes = writesAt(key);
+    const index = indexOfDriver(writes, driver);
+    if (index < 0) return;
+    moveToEnd(writes, index);
+    writes.pop();
+    if (index === writes.length) show(key);
+  };
   return {
-    set,
-    setHeld(key, value, last) {
-      const now = values.get(key);
-      if (now === undefined || Object.is(now, last)) set(key, value);
+    set(key, value, driver) {
+      if (value === null) return release(key, driver);
+      const writes = writesAt(key);
+      const index = indexOfDriver(writes, driver);
+      if (index < 0) writes.push({ driver, value });
+      else moveToEnd(writes, index).value = value;
+      show(key);
+    },
+    hold(key, value, driver) {
+      const writes = writesAt(key);
+      const index = indexOfDriver(writes, driver);
+      if (index < 0) writes.unshift({ driver, value });
+      else writes[index]!.value = value;
+      if (shownAt(key)!.driver === driver) show(key);
     },
     subscribe(key, listener) {
       const listening = listeners.get(key) ?? new Set<Listener<T>>();
       listening.add(listener);
       listeners.set(key, listening);
-      const written = values.get(key);
-      if (written !== undefined) listener(written);
+      const shown = shownAt(key);
+      if (shown) listener(shown.value);
       return () => {
         listening.delete(listener);
       };
@@ -48,7 +90,7 @@ function createPushStore<T>(): PushStore<T> {
 
 const NO_STORE: PushStore<never> = {
   set: () => {},
-  setHeld: () => {},
+  hold: () => {},
   subscribe: () => () => {},
 };
 

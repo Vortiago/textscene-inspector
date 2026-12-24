@@ -4,7 +4,7 @@ import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/gl
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { declaredPoses, declaredTracks } from '../../animation/declaredPose';
+import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
@@ -449,7 +449,7 @@ describe('two drivers of the clips of one GLB', () => {
     const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
     const drive = () => {
       const [clip] = bind(glb.animations);
-      return { stop: play(group, clip!), hold: () => declaredTracks.get(clip!)!.afterMix!.advanceHeld(0) };
+      return { stop: play(group, clip!) };
     };
     const pose = () => {
       const listener = vi.fn();
@@ -469,10 +469,9 @@ describe('two drivers of the clips of one GLB', () => {
     expect(pose()).toBeNull();
   });
 
-  it('gives the skeleton back to a held driver when the driver after it stops', async () => {
-    const { first, second, pose } = await twoDrivers();
+  it('shows the pose of the driver before it when the last driver stops', async () => {
+    const { second, pose } = await twoDrivers();
     second.stop();
-    first.hold();
     expect(pose().bones.get('Hip').rotation[0].y).toBeCloseTo(Math.SQRT1_2);
   });
 });

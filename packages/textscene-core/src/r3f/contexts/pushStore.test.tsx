@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { createPushStoreContext, type PushStore } from './pushStore';
+import { createPushStoreContext } from './pushStore';
 import { newPushStore } from './pushStore.testkit';
 
 describe('a push store', () => {
@@ -63,31 +63,6 @@ describe('a push store', () => {
     expect(kept).toHaveBeenCalledWith([1]);
   });
 
-  it.each([
-    ['its own last write', () => {}, [3]],
-    ['the write of another driver', (store: PushStore<number[]>) => store.set('a', [2]), [2]],
-    ['a released key', (store: PushStore<number[]>) => store.set('a', null), [3]],
-  ])('takes a held value over %s', (_what, since, held) => {
-    const store = newPushStore<number[]>();
-    const last = [1];
-    store.set('a', last);
-    since(store);
-    store.setHeld('a', [3], last);
-    const listener = vi.fn();
-    store.subscribe('a', listener);
-    expect(listener).toHaveBeenCalledWith(held);
-  });
-
-  it('releases a held key over its own last write alone, NaN too', () => {
-    const store = newPushStore<number>();
-    const listener = vi.fn();
-    store.set('a', NaN);
-    store.subscribe('a', listener);
-    store.setHeld('a', null, 1);
-    store.setHeld('a', null, NaN);
-    expect(listener.mock.calls).toEqual([[NaN], [null]]);
-  });
-
   it('lets a stale unsubscribe leave a listener that subscribed after it (edge case)', () => {
     const store = newPushStore<number[]>();
     const stale = vi.fn();
@@ -100,6 +75,65 @@ describe('a push store', () => {
     store.set('a', [1]);
 
     expect(current).toHaveBeenCalledWith([1]);
+  });
+});
+
+describe('a key that several drivers write', () => {
+  const [FIRST, SECOND, THIRD] = [{}, {}, {}];
+
+  function stage() {
+    const store = newPushStore<string>();
+    const seen: (string | null)[] = [];
+    store.subscribe('a', (value) => seen.push(value));
+    return { store, seen };
+  }
+
+  it('shows the value of the driver that wrote last, and goes back in that order', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', 'third', THIRD);
+    store.set('a', null, THIRD);
+    store.set('a', null, SECOND);
+    store.set('a', null, FIRST);
+    expect(seen).toEqual(['first', 'second', 'third', 'second', 'first', null]);
+  });
+
+  it('shows a driver that writes again over the one that wrote after it', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', 'again', FIRST);
+    store.set('a', null, FIRST);
+    expect(seen).toEqual(['first', 'second', 'again', 'second']);
+  });
+
+  it('tells nobody of a release by a driver that the key does not show', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.set('a', null, FIRST);
+    store.set('a', null, THIRD);
+    store.set('a', null, SECOND);
+    expect(seen).toEqual(['first', 'second', null]);
+  });
+
+  it('holds a value under the one that the key shows', () => {
+    const { store, seen } = stage();
+    store.set('a', 'first', FIRST);
+    store.set('a', 'second', SECOND);
+    store.hold('a', 'held', FIRST);
+    store.hold('a', 'lowest', THIRD);
+    store.set('a', null, SECOND);
+    store.set('a', null, FIRST);
+    expect(seen).toEqual(['first', 'second', 'held', 'lowest']);
+  });
+
+  it('shows a held value at once on a free key, and where its driver is shown', () => {
+    const { store, seen } = stage();
+    store.hold('a', 'first', FIRST);
+    store.hold('a', 'next', FIRST);
+    expect(seen).toEqual(['first', 'next']);
   });
 });
 

@@ -3,8 +3,8 @@ import type { PlaybackStep, PushedClip } from './usePushedWrites';
 
 /** @canonical Write what a clip samples to a push store, and let a held sample go on */
 export class PushedWriter<T> {
-  /** Written only by `take`, `publish` and `drop`. The store can hold the value of another driver. */
-  private readonly latest = new Map<string, T>();
+  /** Written only by `take`, `hold` and `drop`: the keys that have a value of this writer in the store. */
+  private readonly keys = new Set<string>();
   /** Written only by `sample` and `release`. */
   private readonly sampled = new Map<string, T>();
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
@@ -14,36 +14,35 @@ export class PushedWriter<T> {
 
   /** @perFrame */
   get isEmpty(): boolean {
-    return this.latest.size === 0;
+    return this.keys.size === 0;
   }
 
   /** @perFrame */
   write(clip: PushedClip<T>, time: number, isMovingBack: boolean, step: PlaybackStep): void {
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
-    this.latest.forEach(this.dropUnsampled);
+    this.keys.forEach(this.dropUnsampled);
   }
 
   /**
-   * Moves what still changes over the held sample. A key that another driver wrote since keeps its value.
+   * Moves what still changes over the held sample, under the values of a driver that wrote since.
    * @perFrame
    */
   advanceHeld(clip: PushedClip<T>, time: number, isMovingBack: boolean, delta: number): void {
     // skeleton_3d.cpp:427-433
     if (delta > 0 && this.step?.needsFrame) {
       this.sample(clip, time, isMovingBack, { delta, restarts: false });
-      this.sampled.forEach(this.publishSampled);
-      this.latest.forEach(this.dropUnsampled);
+      this.sampled.forEach(this.holdSampled);
+      this.keys.forEach(this.dropUnsampled);
       return;
     }
-    this.latest.forEach(this.takeFree);
-    clip.advanceHeld?.(this.publish, this.drop);
+    clip.advanceHeld?.(this.hold, this.drop);
   }
 
   /** @perFrame */
   release(): void {
     this.sampled.clear();
-    this.latest.forEach(this.dropUnsampled);
+    this.keys.forEach(this.dropUnsampled);
     this.step = null;
   }
 
@@ -55,25 +54,22 @@ export class PushedWriter<T> {
   }
 
   private readonly take = (value: T, key: string): void => {
-    this.store.set(key, value);
-    this.latest.set(key, value);
+    this.keys.add(key);
+    this.store.set(key, value, this);
   };
 
-  private readonly takeFree = (value: T, key: string): void => this.store.setHeld(key, value, undefined);
-
-  private readonly publish = (key: string, value: T): void => {
-    this.store.setHeld(key, value, this.latest.get(key));
-    this.latest.set(key, value);
+  private readonly hold = (key: string, value: T): void => {
+    this.keys.add(key);
+    this.store.hold(key, value, this);
   };
 
-  private readonly publishSampled = (value: T, key: string): void => this.publish(key, value);
+  private readonly holdSampled = (value: T, key: string): void => this.hold(key, value);
 
   private readonly drop = (key: string): void => {
-    const last = this.latest.get(key);
-    if (this.latest.delete(key)) this.store.setHeld(key, null, last);
+    if (this.keys.delete(key)) this.store.set(key, null, this);
   };
 
-  private readonly dropUnsampled = (_value: T, key: string): void => {
+  private readonly dropUnsampled = (key: string): void => {
     if (!this.sampled.has(key)) this.drop(key);
   };
 }

@@ -81,8 +81,9 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   Animation tab wait until then, and a stop applies at once. Godot refuses the seek
 >   (`animation_player.cpp:664`), but the pose would then not reach the time that the tab shows.
 > - Over a held pose, a skeleton modifier goes on until it ends its turn (`skeleton_3d.cpp:427-433`).
->   A running game does this for each held pose, and the Animation tab only while it plays. A skeleton
->   that another player wrote since keeps the pose of that player.
+>   A running game does this for each held pose, and the Animation tab only while it plays.
+> - The store of the pushed values keeps one value for each driver of a key, and shows the one that was
+>   written last. A held value changes under it, and a release shows the value of the driver before.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with
