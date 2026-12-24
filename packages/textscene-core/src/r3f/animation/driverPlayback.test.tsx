@@ -365,6 +365,18 @@ describe('an inactive time', () => {
     expect(await frames(2)).toEqual(near(expected));
   });
 
+  it.each(EVERY_DRIVER)('forgets its playhead at a stop and a play in one frame: %s', async (driver) => {
+    const { frames, setActive } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await setActive(false);
+    await stop();
+    await play();
+    expect(await frames(1)).toEqual([AUTHORED_X]);
+    await setActive(true);
+    expect(await frames(2)).toEqual(near([1, 2]));
+  });
+
   it.each(EVERY_DRIVER)('keeps a paused seek until it ends: %s', async (driver) => {
     const { frames, setActive } = await mountDriver(driver);
     await pauseAt(0.2);

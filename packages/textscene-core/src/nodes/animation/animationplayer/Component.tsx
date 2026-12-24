@@ -6,7 +6,7 @@
  */
 
 import { isSkeleton3D } from '../../3d/skeleton3d/isSkeleton3D';
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { AnimationClip, Object3D } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -257,9 +257,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
 
 /** An inactive player holds the clip it drew, so its pushed tracks stay on the clip of its mixer. */
 function useDrawnClip(selected: string | null, isActive: boolean): string | null {
-  const drawn = useRef(selected);
-  if (isActive) drawn.current = selected;
-  return drawn.current;
+  const [drawn, setDrawn] = useState(selected);
+  if (!isActive) return drawn;
+  if (drawn !== selected) setDrawn(selected);
+  return selected;
 }
 
 /**

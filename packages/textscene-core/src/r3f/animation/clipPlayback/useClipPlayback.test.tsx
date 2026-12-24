@@ -21,6 +21,7 @@ function transportThat(playState: PlayState): PlaybackTransport {
     time: 0,
     seeks: 0,
     plays: 0,
+    stops: 0,
     playbackSpeed: 1,
     loopOverride: 'auto',
     reportTime: () => {},

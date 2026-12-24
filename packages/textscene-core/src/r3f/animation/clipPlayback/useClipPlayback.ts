@@ -17,13 +17,13 @@ export function useClipPlayback(
   frame: PlaybackFrame
 ): Pick<ClipPlayback, 'playheadOf'> {
   const announce = useAnnounceMixerPose();
-  const [playback] = useState(() => new ClipPlayback(playsAs, announce));
+  const [playback] = useState(() => new ClipPlayback(playsAs));
   const isDriven = frame.transport !== null;
   const rebindKey = useRebindKey(playback);
 
   useEffect(() => {
-    if (isDriven && rig) return playback.bind(rig);
-  }, [playback, isDriven, rig, rebindKey]);
+    if (isDriven && rig) return playback.bind(rig, announce);
+  }, [playback, isDriven, rig, announce, rebindKey]);
 
   // Apart from the bind, because a rebind keeps the playheads that a stop forgets.
   useEffect(() => {

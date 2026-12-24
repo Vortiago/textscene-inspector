@@ -61,8 +61,9 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
   const { body, rigOf } = slidingBody(loopModes, lengths);
   const allClips = Object.keys(VELOCITIES);
   const announced: ReadonlySet<string>[] = [];
-  const playback = new ClipPlayback(playsAs, (posed) => announced.push(posed));
-  let unbind = playback.bind(rigOf(allClips));
+  const announce = (posed: ReadonlySet<string>) => void announced.push(posed);
+  const playback = new ClipPlayback(playsAs);
+  let unbind = playback.bind(rigOf(allClips), announce);
   let program = options.program ?? alone('slide', speed);
   let isDriven = true;
   let isActive = true;
@@ -72,6 +73,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     time: 0,
     seeks: 0,
     plays: 0,
+    stops: 0,
     isTurned: undefined as boolean | undefined,
     playbackSpeed: 1,
     loopOverride: 'auto' as LoopOverride,
@@ -103,6 +105,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     pause: () => void (transport.playState = 'paused'),
     stop() {
       transport.playState = 'stopped';
+      transport.stops++;
       seek(0);
     },
     select(clip: string) {
@@ -113,7 +116,7 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     override: (mode: LoopOverride) => void (transport.loopOverride = mode),
     rebind(...names: string[]) {
       unbind();
-      unbind = playback.bind(rigOf(names.length ? names : allClips));
+      unbind = playback.bind(rigOf(names.length ? names : allClips), announce);
     },
     unbind: () => unbind(),
     setDriven: (next: boolean) => void (isDriven = next),

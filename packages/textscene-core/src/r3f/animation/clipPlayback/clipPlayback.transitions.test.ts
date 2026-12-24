@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import type { PlaybackClass } from './clipPlayhead';
-import { blend, stage, type Stage, type StageOptions } from './clipPlayback.testkit';
+import { alone, blend, stage, type Stage, type StageOptions } from './clipPlayback.testkit';
 
 const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
 
@@ -312,6 +312,21 @@ describe('a stop', () => {
       draws: '6',
     },
     {
+      event: 'and a play in one frame, for a clip that left the blend',
+      program: blend(0.5),
+      given: playedTo3,
+      when: (at) => {
+        at.setProgram(alone('slide'));
+        at.frames();
+        at.stop();
+        at.play();
+        at.frames();
+        at.setProgram(alone('back'));
+        at.frames();
+      },
+      draws: '4 1 -1',
+    },
+    {
       event: 'then a pause, then play',
       given: playedTo3,
       when: (at) => {
@@ -390,6 +405,50 @@ describe('another clip', () => {
         at.frames(2);
       },
       draws: { player: '-1 1 2', tree: '0 0 1' },
+    },
+  ]);
+});
+
+function inactiveFor(at: Stage, call: () => void = () => {}): void {
+  at.setActive(false);
+  call();
+  at.frames();
+  at.setActive(true);
+}
+
+describe('an inactive time', () => {
+  itDraws([
+    {
+      event: 'that ends while paused, then play',
+      given: playedTo3,
+      when: (at) => {
+        inactiveFor(at, at.pause);
+        thenPlay(at, 2);
+      },
+      draws: { player: '3 3 4 5', tree: '3 3 1 2' },
+    },
+    {
+      event: 'that ends while paused, a seek, then play',
+      given: playedTo3,
+      when: (at) => {
+        inactiveFor(at, at.pause);
+        at.frames();
+        at.seek(0.5);
+        thenPlay(at);
+      },
+      draws: '3 3 5 6',
+    },
+    {
+      event: 'with a stop and a play in one frame',
+      given: playedTo3,
+      when: (at) => {
+        inactiveFor(at, () => {
+          at.stop();
+          at.play();
+        });
+        at.frames();
+      },
+      draws: '-7 1',
     },
   ]);
 });

@@ -3,7 +3,7 @@ import { AnimationClip, Object3D } from 'three';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { declaredTracks } from '../declaredPose';
 import { ClipPlayback } from './clipPlayback';
-import { alone, blend, stage, type Stage } from './clipPlayback.testkit';
+import { alone, blend, slidingBody, stage, type Stage } from './clipPlayback.testkit';
 
 const { LINEAR, PINGPONG } = AnimationLoopMode;
 const PLAYER = 'AnimationPlayer';
@@ -184,10 +184,11 @@ describe('the seconds that a skeleton modifier sees', () => {
       afterMix: (_channels, delta) => void seconds.push(delta),
     });
     at.unbind();
-    at.playback.bind({
+    const rig = {
       object: at.body,
       bind: () => ({ clips: [clip], targets: [at.body], isStale: () => false }),
-    });
+    };
+    at.playback.bind(rig, () => {});
     return { ...at, seconds };
   }
 
@@ -312,6 +313,20 @@ describe('bind', () => {
     expect(at.body.position.x).toBe(authoredX);
     expect(at.announced).toEqual([new Set([at.body.uuid])]);
   });
+
+  it('announces each pose to the function of its own bind', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.unbind();
+    at.announced.length = 0;
+    const next = slidingBody(LINEAR);
+    const posed: ReadonlySet<string>[] = [];
+    at.playback.bind(next.rigOf(['slide']), (uuids) => void posed.push(uuids));
+    at.frames();
+    expect(at.announced).toEqual([]);
+    expect(posed).toEqual([new Set([next.body.uuid])]);
+  });
 });
 
 describe('isStale', () => {
@@ -321,18 +336,18 @@ describe('isStale', () => {
   });
 
   it.each([true, false])('is what its rig says: %s', (isStale) => {
-    const playback = new ClipPlayback(PLAYER, () => {});
-    playback.bind(rigThat(isStale));
+    const playback = new ClipPlayback(PLAYER);
+    playback.bind(rigThat(isStale), () => {});
     expect(playback.isStale()).toBe(isStale);
   });
 
   it('is false before a bind', () => {
-    expect(new ClipPlayback(PLAYER, () => {}).isStale()).toBe(false);
+    expect(new ClipPlayback(PLAYER).isStale()).toBe(false);
   });
 
   it('is false after the release of a stale rig', () => {
-    const playback = new ClipPlayback(PLAYER, () => {});
-    playback.bind(rigThat(true))();
+    const playback = new ClipPlayback(PLAYER);
+    playback.bind(rigThat(true), () => {})();
     expect(playback.isStale()).toBe(false);
   });
 });

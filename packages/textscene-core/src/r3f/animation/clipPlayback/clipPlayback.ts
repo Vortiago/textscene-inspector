@@ -11,6 +11,7 @@ export type PlaybackTransport = Pick<
   | 'time'
   | 'seeks'
   | 'plays'
+  | 'stops'
   | 'isTurned'
   | 'playbackSpeed'
   | 'loopOverride'
@@ -44,11 +45,11 @@ export class ClipPlayback {
     program: PlaybackFrame['program'] | null;
     around: PlaybackFrame['around'];
   } = { binding: null, program: null, around: undefined };
-  /** Written only by `hold` and `leaveHold`. */
-  private isOnHold = false;
+  /** Whether an inactive time ended the play of a tree. Written only by `hold` and `startOver`. */
+  private startsOver = false;
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
-  /** Written only by `readEdges`, `stop` and `spendSeekOfStop`. A seek before the mount counts, from 0. */
+  /** Written only by the methods that read or spend an edge. A seek before the mount counts, from 0. */
   private readonly edges = {
     isPlaying: false,
     isPlay: false,
@@ -56,16 +57,14 @@ export class ClipPlayback {
     isSeek: false,
     seeks: 0,
     plays: 0,
+    stops: 0,
   };
 
-  constructor(
-    private readonly playsAs: PlaybackClass,
-    private readonly announce: (posed: ReadonlySet<string>) => void
-  ) {}
+  constructor(private readonly playsAs: PlaybackClass) {}
 
-  /** The release restores the authored pose and keeps the playheads. */
-  bind(rig: ClipRig): () => void {
-    const binding = new ClipBinding(rig, this.announce);
+  /** `announce` gets the uuids of each pose. The release draws the authored one and keeps each playhead. */
+  bind(rig: ClipRig, announce: (posed: ReadonlySet<string>) => void): () => void {
+    const binding = new ClipBinding(rig, announce);
     this.binding = binding;
     return () => {
       binding.release();
@@ -106,16 +105,17 @@ export class ClipPlayback {
       this.stop();
       return;
     }
+    this.readStop(transport);
     const { binding, edges } = this;
-    // No edge is read here, so a play and a seek wait for the clips.
+    // No play and no seek is read here, so each waits for the clips.
     if (binding === null) return;
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.hold(binding, frame.around);
       return;
     }
-    this.leaveHold(transport);
     this.readEdges(transport);
+    this.startOver();
     const isHeld = !edges.isPlaying && !edges.isSeek;
     if (isHeld && this.playheads.size === 0) return;
 
@@ -137,21 +137,35 @@ export class ClipPlayback {
   }
 
   /**
+   * A play or a pause can follow a stop before a frame sees it.
+   * @perFrame
+   */
+  private readStop({ stops }: PlaybackTransport): void {
+    if (stops === this.edges.stops) return;
+    this.edges.stops = stops;
+    this.stop();
+  }
+
+  /**
    * Draws the held pose where a new binding or a new `around` lost it.
    * @perFrame
    */
   private hold(binding: ClipBinding, around: PlaybackFrame['around']): void {
-    this.isOnHold = true;
+    // animation_tree.cpp:692-695
+    this.startsOver = this.playsAs === 'AnimationTree';
     const { program } = this.drawn;
     if (program && this.takeFrame(binding, program, around)) binding.write(this.poseClips, 0);
   }
 
-  /** @perFrame */
-  private leaveHold({ playState }: PlaybackTransport): void {
-    if (!this.isOnHold) return;
-    this.isOnHold = false;
-    // animation_tree.cpp:692-695
-    if (this.playsAs === 'AnimationTree' && playState === 'playing') this.playheads.clear();
+  /**
+   * Godot pauses no tree, so a paused one holds its pose until the next play or seek.
+   * @perFrame
+   */
+  private startOver(): void {
+    const { isPlaying, isSeek } = this.edges;
+    if (!this.startsOver || (!isPlaying && !isSeek)) return;
+    this.startsOver = false;
+    this.playheads.clear();
   }
 
   /** @perFrame */

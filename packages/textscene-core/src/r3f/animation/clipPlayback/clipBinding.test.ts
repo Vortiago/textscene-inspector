@@ -195,11 +195,12 @@ describe('the end slopes of a spline', () => {
     const action = mixer.clipAction(advanced.clip).setLoop(loop, loopMode === NONE ? 1 : Infinity);
     action.clampWhenFinished = true;
     action.play();
-    const playback = new ClipPlayback('AnimationPlayer', () => {});
-    playback.bind({
+    const playback = new ClipPlayback('AnimationPlayer');
+    const rig = {
       object: sampled.body,
       bind: () => ({ clips: [sampled.clip], targets: [sampled.body], isStale: () => false }),
-    });
+    };
+    playback.bind(rig, () => {});
     const program = alone('slide');
     const transport = {
       playState: 'playing',
@@ -208,6 +209,7 @@ describe('the end slopes of a spline', () => {
       playbackSpeed: 1,
       loopOverride: 'auto',
       plays: 0,
+      stops: 0,
       reportTime: () => {},
     } as const;
     for (let i = 0; i < 100; i++) {
