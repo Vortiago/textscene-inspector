@@ -25,7 +25,7 @@ export interface PlaybackFrame {
   readonly program: readonly ProgramClip[];
   /** Runs `move` between its own work. A new function draws a held pose again. */
   readonly around?: (clip: AnimationClip, move: () => void) => void;
-  /** `AnimationMixer.active`: false holds the pose and each playhead, and a play waits. */
+  /** `AnimationMixer.active`: false holds the pose and each playhead, and a call waits. */
   readonly isActive?: boolean;
 }
 
@@ -48,7 +48,7 @@ export class ClipPlayback {
   private isOnHold = false;
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
-  /** Written only by `readEdges`, `hold`, `stop` and `spendSeekOfStop`. A seek before the mount counts. */
+  /** Written only by `readEdges`, `stop` and `spendSeekOfStop`. A seek before the mount counts, from 0. */
   private readonly edges = {
     isPlaying: false,
     isPlay: false,
@@ -110,7 +110,7 @@ export class ClipPlayback {
     // No edge is read here, so a play and a seek wait for the clips.
     if (binding === null) return;
     if (frame.isActive === false) {
-      this.hold(binding, frame.around, transport);
+      this.hold(binding, frame.around);
       return;
     }
     this.leaveHold(transport);
@@ -139,10 +139,8 @@ export class ClipPlayback {
    * Draws the held pose where a new binding or a new `around` lost it.
    * @perFrame
    */
-  private hold(binding: ClipBinding, around: PlaybackFrame['around'], transport: PlaybackTransport): void {
+  private hold(binding: ClipBinding, around: PlaybackFrame['around']): void {
     this.isOnHold = true;
-    // animation_player.cpp:664
-    if (this.playsAs === 'AnimationPlayer' && !transport.isRuntime) this.edges.seeks = transport.seeks;
     const { program } = this.drawn;
     if (program && this.takeFrame(binding, program, around)) binding.write(this.poseClips, 0);
   }

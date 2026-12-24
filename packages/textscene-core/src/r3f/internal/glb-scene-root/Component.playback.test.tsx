@@ -54,6 +54,11 @@ function makeAnimatedGlb(slideLoopMode: number): THREE.Object3D {
   return root;
 }
 
+/** The node by which an instancing scene sets properties on the AnimationPlayer of the GLB. */
+function playerOverride(rawProperties: Record<string, string>): LiveNode {
+  return { name: 'AnimationPlayer', type: '', rawProperties, properties: {}, children: [] };
+}
+
 function makeLoader(glb: THREE.Object3D): ResourceLoader {
   const fake = createFakeResourceLoader();
   fake.glbMeshes.seed(GLB_PATH, glb);
@@ -197,20 +202,23 @@ describe('GLBSceneRoot animation driver — playback', () => {
 
   it.each(['active', 'playback_active'])('holds its pose while the scene sets `%s` to false', async (key) => {
     const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
-    const inactive: LiveNode = {
-      name: 'AnimationPlayer',
-      type: '',
-      rawProperties: { [key]: 'false' },
-      properties: {},
-      children: [],
-    };
     const loader = makeLoader(makeAnimatedGlb(AnimationLoopMode.LINEAR));
     const renderer = await mountScene({ loader, instance });
     await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.5);
-    await renderer.update(sceneTree(loader, { ...instance, children: [inactive] }));
+    await renderer.update(sceneTree(loader, { ...instance, children: [playerOverride({ [key]: 'false' })] }));
     await renderer.advanceFrames(2, 0.1);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
+  it('plays at the `speed_scale` that the scene sets on its AnimationPlayer', async () => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const children = [playerOverride({ speed_scale: '2.0' })];
+    const renderer = await mountScene({ instance: { ...instance, children } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
     expect(moverX(renderer)).toBeCloseTo(5);
   });
 

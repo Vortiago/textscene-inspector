@@ -203,33 +203,6 @@ describe('AnimationPlayer pause and stop', () => {
     expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0 });
   });
 
-  it('stays at its playhead on a stop while it is inactive, which refuses the seek of the stop', async () => {
-    const scene = openPlayers();
-    const player = scene.getNode('Bouncing');
-    await player.call('play', 'walk', -1, 2);
-    draw(scene, 'Bouncing', 0.4, true);
-    await player.set('active', false);
-    await player.call('stop');
-    expect(playbackOf(scene, 'Bouncing')).toMatchObject({
-      isPlaying: false,
-      hasCurrent: false,
-      playhead: 0.4,
-      keptPose: 0.4,
-      speed: 2,
-    });
-    expect(scene.isPlaybackTurned(livePathOf(player.path))).toBe(true);
-  });
-
-  it('rewinds and keeps the pose on a stop with keep_state while it is inactive', async () => {
-    const scene = openPlayers();
-    const player = scene.getNode('Player');
-    await player.call('play', 'walk');
-    draw(scene, 'Player', 0.4);
-    await player.set('active', false);
-    await player.call('stop', true);
-    expect(playbackOf(scene, 'Player')).toMatchObject({ isPlaying: false, playhead: 0, keptPose: 0.4 });
-  });
-
   it('keeps the first kept pose through a second stop with keep_state', async () => {
     const scene = openPlayers();
     const player = scene.getNode('Player');

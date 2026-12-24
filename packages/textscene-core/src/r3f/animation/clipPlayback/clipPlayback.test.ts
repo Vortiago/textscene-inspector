@@ -119,6 +119,36 @@ describe('the poses that a playback draws', () => {
     expect(moves).toEqual(['slide 1 1', 'slide 1 5']);
   });
 
+  it.each([
+    [PLAYER, 7],
+    [TREE, 6],
+  ] as const)('keeps a seek of an inactive %s waiting', (playsAs, x) => {
+    const at = stage(playsAs, LINEAR);
+    at.play();
+    at.frames(4);
+    at.setActive(false);
+    at.seek(0.6);
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(4);
+    at.setActive(true);
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(x);
+  });
+
+  it('starts a clip again that was left and chosen again while the player is inactive', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames(4);
+    at.setActive(false);
+    at.select('back');
+    at.frames();
+    at.select('slide');
+    at.frames();
+    at.setActive(true);
+    at.frames();
+    expect(at.body.position.x).toBeCloseTo(1);
+  });
+
   it('runs the move inside a new `around` while it is inactive', () => {
     const at = stage(PLAYER, LINEAR);
     at.play();

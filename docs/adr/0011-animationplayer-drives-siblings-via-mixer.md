@@ -77,8 +77,8 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   (`animation_mixer.cpp:1635-1646`, `animation_player.cpp:668`). A discrete track that the mixer
 >   plays shows the key at or before the playhead, as THREE's `InterpolateDiscrete` does.
 > - An inactive player holds its pose and its playheads, also over a new binding, and goes on from
->   there once it is active (`animation_mixer.cpp:465-477`). It refuses a seek and lets a play wait
->   (`animation_player.cpp:664`).
+>   there once it is active (`animation_mixer.cpp:465-477`). A call of the Animation tab waits until
+>   then, so the pose goes to the time that the tab shows.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with

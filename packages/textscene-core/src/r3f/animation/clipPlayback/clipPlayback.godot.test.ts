@@ -182,25 +182,6 @@ describe('a player, against Godot 4.6.3', () => {
     expect(at.body.position.x).toBeCloseTo(drawnX);
   });
 
-  it('refuses a seek while it is inactive', () => {
-    const at = played(PLAYER, LINEAR, 4);
-    at.setActive(false);
-    callSeek(at, 0.6);
-    expect(step(at)).toBe('0.4');
-    at.setActive(true);
-    expect(step(at)).toBe('0.5');
-  });
-
-  it('keeps a call of a running game waiting while it is inactive', () => {
-    const at = played(PLAYER, LINEAR, 4);
-    at.transport.isRuntime = true;
-    at.setActive(false);
-    callSeek(at, 0.6);
-    expect(step(at)).toBe('0.4');
-    at.setActive(true);
-    expect(step(at)).toBe('0.7');
-  });
-
   it('draws nothing for a play while it is inactive, and plays from the start once it is active', () => {
     const at = stage(PLAYER, LINEAR, { lengths: MEASURED });
     at.setActive(false);
@@ -221,15 +202,6 @@ describe('a tree, against Godot 4.6.3', () => {
     expect(at.body.position.x).toBe(drawnX);
     at.setActive(true);
     expect(step(at, 2)).toBe('0.1 0.2');
-  });
-
-  it('keeps a seek waiting while it is inactive, as the seek request of its tree waits', () => {
-    const at = played(TREE, LINEAR, 4);
-    at.setActive(false);
-    callSeek(at, 0.6);
-    expect(step(at)).toBe('0.4');
-    at.setActive(true);
-    expect(step(at, 2)).toBe('0.6 0.7');
   });
 
   it('holds a paused pose through an inactive time', () => {

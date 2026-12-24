@@ -131,7 +131,7 @@ export function useRuntimeTransport(
       playState: (playback.isPlaying && !isManual ? 'playing' : 'paused') satisfies PlayState,
       time: start.time,
       seeks: playback.seeks,
-      // A play that moves or straightens the playhead is a seek, and any other play sets only the speed.
+      // Each play is a seek, except one that changes only the speed of a clip that plays.
       plays: 0,
       duration: 0,
       playbackSpeed: playback.speed,

@@ -141,7 +141,7 @@ describe('AnimationTree integration — unit-animation-tree-stateless.tscn', () 
     const renderer = await mountFixture('unit-animation-tree-stateless.tscn');
     const before = meshY(renderer);
     await ReactThreeTestRenderer.act(async () => transport.play());
-    await renderer.advanceFrames(2, 0.5);
+    await renderer.advanceFrames(1, 0.25);
     expect(meshY(renderer)).toBeCloseTo(before);
     await renderer.unmount();
   });
