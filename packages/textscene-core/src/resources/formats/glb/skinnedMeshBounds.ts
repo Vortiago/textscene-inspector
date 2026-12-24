@@ -9,15 +9,15 @@ interface SkinnedBounds {
 
 /** Only {@link moveSkinnedBounds} writes it. */
 const spheresOf = perObject((_: THREE.SkinnedMesh) => ({
-  /** The sphere from the vertices, and the world matrix of the skeleton frame that stood then. */
+  /** The sphere from the vertices, and the way from the world to the skeleton frame that stood then. */
   computed: new THREE.Sphere(),
-  computedIn: new THREE.Matrix4(),
+  toFrame: new THREE.Matrix4(),
   /** The sphere of the last move. Another one on the mesh comes from the vertices since. */
   moved: new THREE.Sphere(),
 }));
 
 /** A rig that starts small or flat gets a new sphere for each growth by this, not one far too large. */
-const LONGEST_STRETCH = 4;
+const LONGEST_STRETCH = 2;
 
 const step = new THREE.Matrix4();
 
@@ -32,15 +32,19 @@ export function moveSkinnedBounds(mesh: THREE.SkinnedMesh, from: THREE.Matrix4, 
   const { boundingSphere } = bounds;
   // At scale 0 the mesh draws nothing, so its sphere can wait.
   if (!boundingSphere || stretchOf(to) === 0) return;
-  const { computed, computedIn, moved } = spheresOf(mesh);
+  const { computed, toFrame, moved } = spheresOf(mesh);
   if (!boundingSphere.equals(moved)) {
+    if (isFlat(from)) {
+      bounds.boundingSphere = null;
+      return;
+    }
     computed.copy(boundingSphere);
-    computedIn.copy(from);
+    toFrame.copy(from).invert();
   }
   // From the computed sphere, not the moved one, so that no rounding and no growth adds up.
-  step.copy(computedIn).invert().premultiply(to);
+  step.multiplyMatrices(to, toFrame);
   const stretch = stretchOf(step);
-  if (isFlat(computedIn) || stretch > LONGEST_STRETCH) {
+  if (stretch > LONGEST_STRETCH) {
     bounds.boundingSphere = null;
     return;
   }

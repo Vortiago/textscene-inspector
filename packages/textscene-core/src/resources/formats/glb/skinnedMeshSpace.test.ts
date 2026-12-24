@@ -207,7 +207,6 @@ describe('the bounds three culls a placed mesh by', () => {
   /** The sphere three gives the surface where its bones stand now. */
   function freshBounds(surface: THREE.SkinnedMesh): THREE.Sphere {
     const fresh = surface.clone();
-    fresh.boundingSphere = null;
     fresh.computeBoundingSphere();
     return fresh.boundingSphere!;
   }
