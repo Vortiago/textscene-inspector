@@ -272,14 +272,13 @@ describe('the seconds that a skeleton modifier sees', () => {
     expect(at.seconds).toEqual([undefined, 0.2]);
   });
 
-  it('gives no seconds to a held pose that is drawn again', () => {
+  it('draws a held pose again without seconds, and lets it go on in the same frame', () => {
     const at = stageWithModifier();
     at.play();
     at.frames();
-    at.pause();
-    at.setProgram(alone('slide'));
-    at.frames();
-    expect(at.seconds).toEqual([undefined, 0]);
+    at.setActive(false);
+    at.frames(1, 0.1, (_clip, move) => move());
+    expect([at.seconds, at.heldSeconds]).toEqual([[undefined, 0], [0.1]]);
   });
 
   it.each([

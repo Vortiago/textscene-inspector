@@ -410,8 +410,8 @@ function mixedPose(
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
     const { writer } = driver;
-    const restarts = !place.isHeld && (writer.isEmpty || elapsed === undefined);
-    const step = { delta: restarts ? 0 : (elapsed ?? 0), restarts };
+    const restarts = writer.isEmpty || elapsed === undefined;
+    const step = { restarts, delta: restarts ? 0 : elapsed };
     writer.write(clip, 0, false, step, place);
   };
   return {

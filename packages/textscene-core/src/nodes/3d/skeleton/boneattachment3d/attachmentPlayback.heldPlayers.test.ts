@@ -377,6 +377,42 @@ external_skeleton = NodePath("../A")
       expect([bone('A'), target('T')].map(angleOf)).toEqual([1, 1].map((angle) => expect.closeTo(angle, 4)));
     });
 
+    it('stands where it stood while each frame draws the covered pose once more', () => {
+      const scene = targets('T') + rig('A') + limit('A') + seat('A') + relay('A/Seat', 'T') + DRIVER;
+      const { bone, turning, later } = stage(scene);
+      const first = turning({ A: 0 }, { A: 1 });
+      const second = later({ A: -0.3 });
+      for (let frame = 0; frame < 5; frame++) {
+        first.redraw();
+        first.hold();
+      }
+      second.release();
+      expect(angleOf(bone('A'))).toBeCloseTo(0.1, 4);
+    });
+
+    it('moves the target of a bone that turns on while each frame draws the pose once more', () => {
+      const scene =
+        targets('T') +
+        rig('A') +
+        limit('A') +
+        seat('A') +
+        relay('A/Seat', 'T') +
+        rig('C') +
+        seat('C') +
+        relay('C/Seat', 'T') +
+        DRIVER;
+      const { bone, target, turning, settled } = stage(scene);
+      const first = turning({ A: 0 }, { A: 0.5 });
+      settled({ C: -0.3 });
+      for (let frame = 0; frame < 8; frame++) {
+        first.redraw();
+        first.hold();
+      }
+      expect([bone('A'), target('T')].map(angleOf)).toEqual(
+        [0.5, 0.5].map((angle) => expect.closeTo(angle, 4))
+      );
+    });
+
     it('leaves the end of a chain of relays below a node that both of them move', () => {
       const chain = relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4') + relay('T4', 'T5');
       const scene =

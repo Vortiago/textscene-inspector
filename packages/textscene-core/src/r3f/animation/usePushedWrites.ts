@@ -84,10 +84,10 @@ export function usePushedWrites<T>(
     }
     const playing = clip.resolve?.() ?? clip;
     // Each call that sets the playhead changes the counter. A clip that loops keeps its rotation history.
-    const isNext = playing === sampledClip.current && seeks === sampledSeeks.current;
+    const restarts = playing !== sampledClip.current || seeks !== sampledSeeks.current;
     const { time, isMovingBack } = playhead;
     const delta = Math.max(0, frameDelta.current) * timeScale;
-    if (isNext && time === sampledAt.current && isMovingBack === sampledMovingBack.current) {
+    if (!restarts && time === sampledAt.current && isMovingBack === sampledMovingBack.current) {
       writer.advanceHeld(playing, time, isMovingBack, delta);
       return;
     }
@@ -95,9 +95,9 @@ export function usePushedWrites<T>(
     sampledSeeks.current = seeks;
     sampledAt.current = time;
     sampledMovingBack.current = isMovingBack;
-    const { place } = playback;
-    const restarts = !isNext && !place.isHeld;
-    writer.write(playing, time, isMovingBack, { delta: restarts ? 0 : delta, restarts }, place);
+    const step = { delta: restarts ? 0 : delta, restarts };
+    writer.write(playing, time, isMovingBack, step, playback.place);
+    if (playback.place.isHeld) writer.advanceHeld(playing, time, isMovingBack, delta);
   }, [clip, playState, timeScale, seeks, playback, writer, release]);
   // Inside flushSync, a reader of the store renders before this frame draws.
   useFrame((_, delta) => {

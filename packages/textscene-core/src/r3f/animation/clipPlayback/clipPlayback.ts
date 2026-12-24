@@ -190,8 +190,8 @@ export class ClipPlayback {
     seconds: number
   ): void {
     this.place.hold();
-    if (isChanged) binding.redraw(this.poseClips, this.place, seconds, !!isRuntime);
-    else binding.advanceHeld(seconds);
+    if (isChanged) binding.redraw(this.poseClips, this.place, !!isRuntime);
+    binding.advanceHeld(seconds);
   }
 
   /**

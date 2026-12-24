@@ -112,11 +112,11 @@ export class ClipBinding {
   }
 
   /**
-   * Draws a held pose once more below each write that came after its place.
+   * Draws a held pose once more below each write that came after its place. No time passes.
    * @notPerFrame only a new binding, a new `around` or an edit asks for it
    */
-  redraw(move: () => void, place: PosePlace, seconds: number, isRuntime: boolean): void {
-    const draw = () => this.write(move, place, seconds);
+  redraw(move: () => void, place: PosePlace, isRuntime: boolean): void {
+    const draw = () => this.write(move, place, 0);
     if (isRuntime) this.targets.redrawBelowScripts(draw);
     else this.targets.redraw(draw);
   }

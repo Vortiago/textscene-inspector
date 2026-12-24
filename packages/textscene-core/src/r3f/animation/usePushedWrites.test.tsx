@@ -97,6 +97,23 @@ describe('usePushedWrites', () => {
     expect(seen('a')).toBe(9);
   });
 
+  it('draws a held pose once more without time, and lets it go on in the same frame', async () => {
+    const { renderer, at, rerender } = await mount();
+    await renderer.advanceFrames(1, 0.1);
+    at.playback.place.hold();
+    const clip = timeClip();
+    const sample = vi.spyOn(clip, 'sample');
+    clip.isTurning = () => true;
+    await rerender({ clip });
+    await renderer.advanceFrames(1, 0.1);
+    expect(
+      sample.mock.calls.map(([, , , { delta, restarts, isRedrawn }]) => [delta, restarts, isRedrawn])
+    ).toEqual([
+      [0, false, true],
+      [0.1, false, undefined],
+    ]);
+  });
+
   it('releases a key the clip stops writing', async () => {
     const { renderer, at, seen } = await mount();
     at.standAt(0.5);
