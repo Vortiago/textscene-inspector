@@ -1,7 +1,3 @@
-/**
- * The keyed store an AnimationPlayer pushes sampled values through. A listener hears every write to
- * its key, and a release is null.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -123,10 +119,19 @@ describe('a key that several drivers write', () => {
     store.set('a', 'first', FIRST);
     store.set('a', 'second', SECOND);
     store.hold('a', 'held', FIRST);
-    store.hold('a', 'lowest', THIRD);
     store.set('a', null, SECOND);
-    store.set('a', null, FIRST);
-    expect(seen).toEqual(['first', 'second', 'held', 'lowest']);
+    expect(seen).toEqual(['first', 'second', 'held']);
+  });
+
+  it('holds a new key at the place of the last write of its driver', () => {
+    const { store, seen } = stage();
+    for (const driver of [FIRST, SECOND, THIRD]) store.set('other', 'written', driver);
+    store.hold('a', 'first', FIRST);
+    store.hold('a', 'third', THIRD);
+    store.hold('a', 'second', SECOND);
+    expect(seen).toEqual(['first', 'third']);
+    for (const driver of [THIRD, SECOND, FIRST]) store.set('a', null, driver);
+    expect(seen).toEqual(['first', 'third', 'second', 'first', null]);
   });
 
   it('shows a held value at once on a free key, and where its driver is shown', () => {

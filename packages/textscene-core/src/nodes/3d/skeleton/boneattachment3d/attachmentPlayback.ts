@@ -17,7 +17,7 @@ import type { AttachmentFrame } from './attachmentPoseWrites.js';
 interface MixerTargets {
   blendsBones?: boolean;
   read(path: string, base: Transform3D, spatial?: boolean): ReturnType<MixerLocal>;
-  present: (path: string) => RelayLocal['release'];
+  trackAt?(path: string): RelayLocal['track'];
 }
 
 type Frames = ReadonlyMap<string, AttachmentFrame>;
@@ -242,8 +242,8 @@ function playAttachments(
     return sample;
   };
   const forTarget = (path: string, local: RelayLocal) => {
-    const release = !local.correction && mixer?.present(path);
-    return release ? { ...local, release } : local;
+    const track = local.correction ? undefined : mixer?.trackAt?.(path);
+    return track ? { ...local, track } : local;
   };
   const display = (publish?: Publish, release?: (path: string) => void) => {
     if (!plan.relays) return;

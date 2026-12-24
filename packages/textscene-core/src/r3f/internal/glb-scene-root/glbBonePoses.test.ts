@@ -434,12 +434,11 @@ describe('a mixer holding the basis through an edit', () => {
 describe('two drivers of the clips of one GLB', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
 
-  async function twoDrivers() {
+  async function playedGlb() {
     const { tree, glb } = await rigScene(SIMULATOR);
-    const quarter = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
     glb.animations = [
       new THREE.AnimationClip('still', 1, [
-        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [...quarter, ...quarter]),
+        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
       ]),
     ];
     const projected = poseTree(tree);
@@ -456,12 +455,12 @@ describe('two drivers of the clips of one GLB', () => {
       store.subscribe(SKELETON, listener)();
       return listener.mock.calls[0]?.[0] ?? null;
     };
-    const [first, second] = [drive(), drive()];
-    return { first, second, pose };
+    return { drive, pose };
   }
 
   it('keeps the last pose when the driver before it stops', async () => {
-    const { first, second, pose } = await twoDrivers();
+    const { drive, pose } = await playedGlb();
+    const [first, second] = [drive(), drive()];
     const last = pose();
     first.stop();
     expect(pose()).toBe(last);
@@ -470,8 +469,12 @@ describe('two drivers of the clips of one GLB', () => {
   });
 
   it('shows the pose of the driver before it when the last driver stops', async () => {
-    const { second, pose } = await twoDrivers();
+    const { drive, pose } = await playedGlb();
+    drive();
+    const before = pose();
+    const second = drive();
+    expect(pose()).not.toBe(before);
     second.stop();
-    expect(pose().bones.get('Hip').rotation[0].y).toBeCloseTo(Math.SQRT1_2);
+    expect(pose()).toBe(before);
   });
 });

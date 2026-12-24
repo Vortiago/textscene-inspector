@@ -309,7 +309,6 @@ function mixedPose(
         const local = matrixToTransform3D(matrix.compose(object.position, object.quaternion, object.scale));
         return bakedLocal(local, top, 1 / scale);
       },
-      present: () => undefined,
     }
   )(frames, placement);
   const includeReaders = (source: THREE.Object3D | string) => {

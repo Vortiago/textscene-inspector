@@ -25,19 +25,21 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
       const written = move && !move.correction ? move : null;
       if (visual.current)
         applyNodeTransform(visual.current, decomposeForR3F(move?.correction ? move.transform : undefined));
-      if (wroteLocal.current || written) {
-        found = lookupDrawnObjects(objects, [path], found);
-        const target = found.objects[0];
-        if (target) {
-          const local = written
-            ? written.transform
-            : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);
-          const declared = declaredPoses.get(target);
-          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
-          else applyPlacedParts(target, placedLocalParts(local));
-        }
-      }
+      const previous = wroteLocal.current;
       wroteLocal.current = written;
+      if (!previous && !written) return;
+      let sampled: Transform3D | undefined;
+      if (previous?.track !== written?.track) {
+        sampled = previous?.track?.release(file ?? identityTransform3D());
+        written?.track?.show();
+      }
+      found = lookupDrawnObjects(objects, [path], found);
+      const target = found.objects[0];
+      if (!target) return;
+      const local = written ? written.transform : (sampled ?? file);
+      const declared = declaredPoses.get(target);
+      if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
+      else applyPlacedParts(target, placedLocalParts(local));
     });
   });
   // paint-order-safe: this relay moves a Node3D above any descendant canvas item’s own paint group.

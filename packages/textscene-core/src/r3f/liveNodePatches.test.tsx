@@ -142,6 +142,16 @@ remote_path = NodePath("../../HolderA")
 
 describe('a RemoteTransform3D targeting a GLB instance', () => {
   const authored = at(-2);
+  const CARRIED_RELAY = `[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+[node name="Seat" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Rig/Seat"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../../../Target")`;
 
   const rotatedAndScaled = {
     rotation: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
@@ -239,21 +249,45 @@ ${RELAY.replace('../Target', '../Target/Child')}`,
   });
 
   it('restores the relay pose after a bone animation releases the model', async () => {
-    const { worldX, transport } = await mountTarget(`[node name="Rig" type="Skeleton3D" parent="."]
-bones/0/name = "tip"
-[node name="Driver" type="BoneAttachment3D" parent="Rig"]
-bone_idx = 0
-override_pose = true
-[node name="Seat" type="BoneAttachment3D" parent="Rig"]
-bone_idx = 0
-[node name="Relay" type="RemoteTransform3D" parent="Rig/Seat"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
-remote_path = NodePath("../../../Target")`);
+    const { worldX, transport } = await mountTarget(CARRIED_RELAY);
     expect(worldX()).toBe(12);
     const key = relayLocalKey('Root/Target');
     transport.set(key, { transform: identityTransform3D(), correction: false });
     expect(worldX()).toBe(10);
     transport.set(key, null);
+    expect(worldX()).toBe(12);
+  });
+
+  it('tells the mixer of each driver when its relayed local is drawn and when it is not', async () => {
+    const { worldX, transport } = await mountTarget(CARRIED_RELAY);
+    const calls: string[] = [];
+    const key = relayLocalKey('Root/Target');
+    const relay = (name: string) => {
+      const track = {
+        show: () => calls.push(name + ' shows'),
+        release: () => void calls.push(name + ' ends'),
+      };
+      const driver = {};
+      return {
+        write: () =>
+          transport.set(key, { transform: identityTransform3D(), correction: false, track }, driver),
+        end: () => transport.set(key, null, driver),
+      };
+    };
+    const [first, second] = [relay('first'), relay('second')];
+    first.write();
+    second.write();
+    second.write();
+    second.end();
+    first.end();
+    expect(calls).toEqual([
+      'first shows',
+      'first ends',
+      'second shows',
+      'second ends',
+      'first shows',
+      'first ends',
+    ]);
     expect(worldX()).toBe(12);
   });
 });

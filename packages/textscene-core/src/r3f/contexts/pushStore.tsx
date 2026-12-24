@@ -1,10 +1,3 @@
-/**
- * The keyed store an AnimationPlayer pushes sampled values through to the nodes that show them
- * (ADR-0016, ADR-0017). A value changes each frame, so it reaches a node through a listener, never
- * through React state that would render the scene again. The store keeps the last value of a key, so
- * a node that mounts mid-playback starts on it.
- */
-
 import { createContext, useCallback, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 type Listener<T> = (value: T | null) => void;
@@ -12,19 +5,22 @@ type Listener<T> = (value: T | null) => void;
 export interface PushStore<T> {
   /** Shows the `value` of `driver` over the others. Null releases it, and shows the one before. */
   set(key: string, value: T | null, driver?: object): void;
-  /** Changes the value of `driver`, and leaves the driver that the key shows. */
+  /** Changes the value of `driver`, in the order of the last `set` of each driver. */
   hold(key: string, value: T, driver: object): void;
   /** Calls `listener` now with the shown value, if any, and on each change, until the answer is called. */
   subscribe(key: string, listener: Listener<T>): () => void;
 }
 
+/** Stands for each caller that names no driver. */
+const UNNAMED_DRIVER = {};
+
 interface Write<T> {
-  driver: object | undefined;
+  driver: object;
   value: T;
 }
 
 /** @perFrame */
-function indexOfDriver<T>(writes: readonly Write<T>[], driver: object | undefined): number {
+function indexOfDriver<T>(writes: readonly Write<T>[], driver: object): number {
   for (let i = writes.length - 1; i >= 0; i--) if (writes[i]!.driver === driver) return i;
   return -1;
 }
@@ -40,6 +36,10 @@ function moveToEnd<T>(writes: Write<T>[], index: number): Write<T> {
 function createPushStore<T>(): PushStore<T> {
   /** Written only by `set` and `hold`: one write for each driver of a key, and the shown one last. */
   const writesOf = new Map<string, Write<T>[]>();
+  /** Written only by `set`: the count of writes at the last one of each driver. */
+  const lastSet = new WeakMap<object, number>();
+  /** Written only by `set`. */
+  let setCount = 0;
   const listeners = new Map<string, Set<Listener<T>>>();
   const shownAt = (key: string) => writesOf.get(key)?.at(-1);
   const show = (key: string) => {
@@ -51,7 +51,7 @@ function createPushStore<T>(): PushStore<T> {
     if (!writes) writesOf.set(key, (writes = []));
     return writes;
   };
-  const release = (key: string, driver: object | undefined) => {
+  const release = (key: string, driver: object) => {
     const writes = writesAt(key);
     const index = indexOfDriver(writes, driver);
     if (index < 0) return;
@@ -59,9 +59,17 @@ function createPushStore<T>(): PushStore<T> {
     writes.pop();
     if (index === writes.length) show(key);
   };
+  const insert = (writes: Write<T>[], write: Write<T>) => {
+    const count = lastSet.get(write.driver) ?? 0;
+    let index = writes.length;
+    for (; index > 0 && (lastSet.get(writes[index - 1]!.driver) ?? 0) > count; index--)
+      writes[index] = writes[index - 1]!;
+    writes[index] = write;
+  };
   return {
-    set(key, value, driver) {
+    set(key, value, driver = UNNAMED_DRIVER) {
       if (value === null) return release(key, driver);
+      lastSet.set(driver, ++setCount);
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
       if (index < 0) writes.push({ driver, value });
@@ -71,7 +79,7 @@ function createPushStore<T>(): PushStore<T> {
     hold(key, value, driver) {
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
-      if (index < 0) writes.unshift({ driver, value });
+      if (index < 0) insert(writes, { driver, value });
       else writes[index]!.value = value;
       if (shownAt(key)!.driver === driver) show(key);
     },
