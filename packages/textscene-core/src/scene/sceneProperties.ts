@@ -147,7 +147,7 @@ export class SceneProperties {
     const derived = this.derivedAt(access, livePath, node);
     const reads = this.readsAt(access, livePath, node);
     const outcome = await access.resolveGet(node, property, derived, reads, {
-      fileValue: this.fileValueOf(access, node),
+      valueOf: (text) => strToVar(text, this.readingsOf(node).nodeReading),
       writtenMeshes: [...(this.writtenMeshes.get(livePath) ?? [])],
       resource: this.resource,
       instanceShaderDefault: this.writes().size
@@ -408,15 +408,6 @@ export class SceneProperties {
       ...this.readingsOf(node),
       written: this.writes().get(livePath) ?? {},
       placedProperty: (property) => this.writtenTreeNode(livePath)?.placedProperty(property),
-    });
-  }
-
-  /** The values of the files, with no write and no live pass over them. */
-  private fileValueOf(access: PropertyAccess, node: SceneTreeNode): StoredValue {
-    return access.storedValueOf({
-      ...this.readingsOf(node),
-      written: {},
-      placedProperty: () => undefined,
     });
   }
 

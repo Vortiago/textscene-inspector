@@ -14,17 +14,23 @@ const SURFACE = `{
 "vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0)
 }`;
 
-/** The mesh `box` and Body of the glTF have one surface. The mesh `two` and Pair of the glTF have two. */
-const sceneText = (nodes: string) => `[gd_scene format=3]
-
-[ext_resource type="PackedScene" path="res://model.glb" id="model"]
-
-[sub_resource type="BoxMesh" id="box"]
+/** The mesh `box` has one surface and the mesh `two` has two. */
+const RESOURCES = `[sub_resource type="BoxMesh" id="box"]
 
 [sub_resource type="ArrayMesh" id="two"]
 _surfaces = [${SURFACE}, ${SURFACE}]
 
 [sub_resource type="StandardMaterial3D" id="mat"]
+
+[sub_resource type="StandardMaterial3D" id="late"]`;
+
+/** Body of the glTF has one surface, and Pair has two. */
+const sceneText = (nodes: string) => `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://model.glb" id="model"]
+[ext_resource type="PackedScene" path="res://sub.tscn" id="sub"]
+
+${RESOURCES}
 
 [node name="Main" type="Node3D"]
 
@@ -32,11 +38,22 @@ _surfaces = [${SURFACE}, ${SURFACE}]
 
 ${nodes}`;
 
-const own = (lines: string) => `[node name="Own" type="MeshInstance3D" parent="."]\n${lines}\n`;
+const own = (lines: string, type = 'MeshInstance3D') =>
+  `[node name="Own" type="${type}" parent="."]\n${lines}\n`;
 const imported = (name: string, lines: string) => `[node name="${name}" parent="Model"]\n${lines}\n`;
-const material = (surface: number) => `surface_material_override/${surface} = SubResource("mat")`;
+const material = (surface: number, id = 'mat') =>
+  `surface_material_override/${surface} = SubResource("${id}")`;
+const mesh = (id: string) => `mesh = SubResource("${id}")`;
 
-async function sceneOf(nodes: string): Promise<Scene> {
+const subSceneText = (lines: string) => `[gd_scene format=3]
+
+${RESOURCES}
+
+[node name="Sub" type="MeshInstance3D"]
+${lines}
+`;
+
+async function sceneOf(nodes: string, subScene = subSceneText('')): Promise<Scene> {
   const model = nodesGlb([
     { name: 'Body', mesh: 0 },
     { name: 'Pair', mesh: 1 },
@@ -44,7 +61,10 @@ async function sceneOf(nodes: string): Promise<Scene> {
   const scene = openScene({
     source: sceneText(nodes),
     rootScenePath: 'res://main.tscn',
-    provider: { loadResource: async (path) => (path === 'res://model.glb' ? model : null) },
+    provider: {
+      loadResource: async (path) =>
+        path === 'res://model.glb' ? model : path === 'res://sub.tscn' ? subScene : null,
+    },
   });
   await vi.waitFor(() => expect(scene.getNode('Model').getChildren()).toHaveLength(2));
   return scene;
@@ -54,6 +74,7 @@ const setMesh = async (scene: Scene, path: string, id: 'box' | 'two') =>
   scene.getNode(path).set('mesh', await scene.load(`res://main.tscn::${id}`));
 
 const MATERIAL = 'Resource("res://main.tscn::mat")';
+const LATE = 'Resource("res://main.tscn::late")';
 
 /** Each override 0 to 2 as `var_to_str` writes it: `null` text for an unset one, null for no such surface. */
 const overridesAt = (scene: Scene, path: string) =>
@@ -145,6 +166,47 @@ describe('surface_material_override in the order of the file', () => {
     );
     expect(await overridesAt(scene, 'Model/Pair')).toEqual([MATERIAL, null, null]);
   });
+
+  it.each([
+    ['a second material below the mesh', [material(0), mesh('box'), material(0, 'late')], [LATE, null, null]],
+    [
+      'a mesh with fewer surfaces between two with two',
+      [mesh('two'), material(1), mesh('box'), mesh('two')],
+      ['null', 'null', null],
+    ],
+  ])('runs each setter of a section that writes a property twice: %s', async (_, lines, overrides) => {
+    const scene = await sceneOf(own(lines.join('\n')));
+    expect(await overridesAt(scene, 'Own')).toEqual(overrides);
+  });
+
+  it('runs each setter of a SoftBody3D too, which is a MeshInstance3D', async () => {
+    const lines = [material(0), mesh('box'), material(0, 'late')].join('\n');
+    const scene = await sceneOf(own(lines, 'SoftBody3D'));
+    expect(await overridesAt(scene, 'Own')).toEqual([LATE, null, null]);
+  });
+
+  it.each([
+    ['above a mesh with more surfaces', [mesh('box')], [material(1), mesh('two')], ['null', 'null', null]],
+    ['below a mesh with more surfaces', [mesh('box')], [mesh('two'), material(1)], ['null', MATERIAL, null]],
+    ['of the sub-scene, past the new mesh', [mesh('two'), material(1)], [mesh('box')], ['null', null, null]],
+    [
+      'that replaces one of the sub-scene',
+      [mesh('two'), material(1)],
+      [material(1, 'late')],
+      ['null', LATE, null],
+    ],
+  ])('runs the setters of a sub-scene first: a material %s', async (_, subLines, lines, overrides) => {
+    const instance = `[node name="Sub" parent="." instance=ExtResource("sub")]\n${lines.join('\n')}\n`;
+    const scene = await sceneOf(instance, subSceneText(subLines.join('\n')));
+    await vi.waitFor(() => expect(scene.getNodeOrNull('Sub')?.type).toBe('MeshInstance3D'));
+    expect(await overridesAt(scene, 'Sub')).toEqual(overrides);
+  });
+
+  it('runs the setters of two headings on one imported mesh in turn', async () => {
+    const lines = [mesh('box'), material(1), mesh('two')].join('\n');
+    const scene = await sceneOf(imported('Pair', material(1)) + imported('Pair', lines));
+    expect(await overridesAt(scene, 'Model/Pair')).toEqual(['null', 'null', null]);
+  });
 });
 
 // Each answer is what Godot 4.6.3 gives for the same heading on an imported mesh of two surfaces (measured).
@@ -155,13 +217,13 @@ describe('meshSurfaceOverrides of a heading on an imported mesh', () => {
   const REFUSED = { kind: 'refused' };
   const BOX = { type: 'BoxMesh', properties: {}, resourceOf: () => null };
 
-  /** The override of surface 1, with each file text in the order of `properties` and `box` as each mesh. */
+  /** The override of surface 1, with each file text in the order of `properties` and `mesh` as each mesh. */
   const overrideOf = (properties: readonly string[], mesh: string | null) =>
     meshSurfaceOverrides('surface_material_override/1', {
-      texts: Object.fromEntries(properties.map((property) => [property, ''])),
+      texts: Object.fromEntries(properties.map((property) => [property, property])),
       stored: () => RED,
-      fileValue: (property) =>
-        property === 'mesh' ? { type: T.OBJECT, ...(mesh && { resource: { path: mesh } }) } : RED,
+      valueOf: (text) =>
+        text === 'mesh' ? { type: T.OBJECT, ...(mesh && { resource: { path: mesh } }) } : RED,
       writtenMeshes: [],
       importedSurfaceCount: 2,
       resource: async (path) => (path === 'box' ? BOX : null),

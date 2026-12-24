@@ -4,6 +4,7 @@ import { stringToInt } from '../../godot/string/string.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import type { ListedReads, LoadedResource } from './listedProperties.js';
 
@@ -57,10 +58,9 @@ class SurfaceOverrides {
   }
 }
 
-/** The path of the mesh the files set, or null for a null mesh. */
-function fileMeshOf({ fileValue }: ListedReads): string | null {
-  const mesh = fileValue('mesh');
-  return mesh.type === T.OBJECT ? (mesh.resource?.path ?? null) : null;
+/** The path of the mesh that `value` names, or null for a null mesh. */
+function meshPathOf(value: VariantValue): string | null {
+  return value.type === T.OBJECT ? (value.resource?.path ?? null) : null;
 }
 
 /** The overrides as the setters leave them: the import, each text of the files in order, then the host. */
@@ -70,10 +70,10 @@ async function overridesOf(reads: ListedReads): Promise<SurfaceOverrides> {
   const setMesh = async (path: string | null) => {
     if (path !== null) overrides.resize(surfaceCountOf(await reads.resource(path)));
   };
-  for (const property of Object.keys(reads.texts)) {
-    if (property === 'mesh') await setMesh(fileMeshOf(reads));
+  for (const [property, text] of propertyWrites(reads.texts)) {
+    if (property === 'mesh') await setMesh(meshPathOf(reads.valueOf(text)));
     else if (property.startsWith(SURFACE_OVERRIDE_PREFIX))
-      overrides.assign(surfaceOf(property), reads.fileValue(property));
+      overrides.assign(surfaceOf(property), reads.valueOf(text));
   }
   for (const mesh of reads.writtenMeshes) await setMesh(mesh);
   return overrides;

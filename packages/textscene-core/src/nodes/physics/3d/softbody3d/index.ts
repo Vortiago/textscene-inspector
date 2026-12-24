@@ -8,6 +8,7 @@ import { parseMeshInstance3D } from '../../../3d/meshinstance3d/parser';
 
 const softBody3DRegistration: NodeTypeRegistration = {
   typeName: 'SoftBody3D',
+  readsRepeatedWrites: true,
   parser: parseMeshInstance3D,
 };
 

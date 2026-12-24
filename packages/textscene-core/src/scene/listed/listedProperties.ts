@@ -24,8 +24,8 @@ export interface LoadedResource {
 export interface ListedReads {
   readonly texts: NodeTexts;
   readonly stored: StoredValue;
-  /** The value the files give a property, which a write of the host covers in `stored`. */
-  readonly fileValue: StoredValue;
+  /** The value of one text of `texts`, whose resource ids the node's own file holds. */
+  readonly valueOf: (text: string) => VariantValue;
   /** The path of each mesh a write of the host set, the last one last. */
   readonly writtenMeshes: readonly string[];
   /** How many surfaces the imported mesh of the node has, or null for a node with no imported mesh. */
