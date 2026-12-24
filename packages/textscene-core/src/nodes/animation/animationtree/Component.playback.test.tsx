@@ -743,6 +743,21 @@ describe('AnimationTree — a seek while it plays', () => {
     await renderer.unmount();
   });
 
+  it('plays on when a reload loses one clip of the blend', async () => {
+    const driver = makeDriver();
+    const node = makeTreeNode({ parameters: { 'mix/blend_amount': '0.5' } });
+    const renderer = await mountTree(driver, node);
+    await act(() => transport.play());
+    await renderer.advanceFrames(2, 0.1);
+    const left = makeDriver().clips.filter(({ name }) => name === 'left');
+    await renderer.update(sceneOf({ ...driver, clips: left, hasUnreadClips: true }, node));
+    await act(() => transport.play());
+    await renderer.advanceFrames(1, 0.1);
+    // THREE fills the weight of the lost clip with the authored pose.
+    expect(moverX(driver.object)).toBeCloseTo(0.5 * -3);
+    await renderer.unmount();
+  });
+
   it('plays from a time set in the frame that rebuilds its mixer', async () => {
     const { renderer, rebuildMixer, x } = await playing();
     await act(() => transport.seek(0.7));
@@ -824,8 +839,8 @@ describe('AnimationTree — the loop mode of a clip', () => {
   it('runs on back from a seek on the return pass of a ping-pong clip', async () => {
     const { renderer, walk } = await playing(PINGPONG);
     await walk(6);
-    await act(() => transport.seek(0.5));
-    expect(await walk(4)).toEqual(near([2.5, 0, 2.5, 5]));
+    await act(() => transport.seek(0.75));
+    expect(await walk(4)).toEqual(near([5, 2.5, 0, 2.5]));
     await renderer.unmount();
   });
 

@@ -772,3 +772,34 @@ ${socketReference}`,
   await stop();
   await advance(0);
 });
+
+it('plays on from where it drew when a modifier of its rig rebuilds the mixer', async () => {
+  const glb = await referenceGlb();
+  glb.animations = [
+    new THREE.AnimationClip('reach', 1, [
+      new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      new THREE.VectorKeyframeTrack('Branch.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+    ]),
+  ];
+  const scene = (isActive: boolean) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${copyReference}
+active = ${isActive}`;
+  const { renderer, update } = await mountWithPlayer(scene(false), 'Root/Model/AnimationPlayer', {
+    seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+  });
+  await settleLoads();
+  const branch = sceneRoot(renderer).getObjectByName('Branch')!;
+  const mixers = vi.spyOn(THREE.AnimationMixer.prototype, 'clipAction');
+  onTestFinished(() => mixers.mockRestore());
+  await play();
+  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(3, 0.1));
+  expect(branch.position.x).toBeCloseTo(3);
+  await update(scene(true));
+  await settleLoads();
+  expect(mixers).toHaveBeenCalled();
+  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+  expect(branch.position.x).toBeCloseTo(4);
+});

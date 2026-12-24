@@ -4,7 +4,7 @@
  * AnimationPlayer (ADR-0011).
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GLBSceneRoot } from './Component';
@@ -13,6 +13,7 @@ import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import {
   AnimationTransportProvider,
+  ProvidedAnimationTransport,
   useAnimationTransport,
   type AnimationTransport,
 } from '../../contexts/AnimationTransportContext';
@@ -140,6 +141,32 @@ describe('GLBSceneRoot animation driver — transport registration', () => {
     expect(transport.hasPlayer).toBe(true);
     await renderer.unmount();
   });
+
+  it.each([
+    ['none', AnimationLoopMode.NONE, false],
+    ['linear', AnimationLoopMode.LINEAR, true],
+    ['ping-pong', AnimationLoopMode.PINGPONG, true],
+  ])('registers whether a clip of loop mode %s loops', async (_mode, slideLoopMode, isLooping) => {
+    await mountScene();
+    const registerPlayer = vi.fn(() => () => {});
+    const provided = { ...transport, registerPlayer };
+    const loader = makeLoader(makeAnimatedGlb(slideLoopMode));
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    mounted.push(
+      await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={loader}>
+          <ProvidedAnimationTransport transport={provided}>
+            <NodePathProvider path={GLB_NODE_PATH}>
+              <GLBSceneRoot node={instance} />
+            </NodePathProvider>
+          </ProvidedAnimationTransport>
+        </ResourceLoaderProvider>
+      )
+    );
+    expect(registerPlayer).toHaveBeenCalledWith(
+      expect.objectContaining({ loops: { idle: false, slide: isLooping } })
+    );
+  });
 });
 
 describe('GLBSceneRoot animation driver — playback', () => {
@@ -179,6 +206,74 @@ describe('GLBSceneRoot animation driver — playback', () => {
     await setSelection('Root/SomethingElse'); // deselect the GLB driver
     await renderer.advanceFrames(1, 0);
     expect(moverX(renderer)).toBeCloseTo(0);
+  });
+});
+
+describe('GLBSceneRoot animation driver — a clip that plays', () => {
+  const STEP_SECONDS = 0.25;
+  const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
+  const act = (change: () => void) => ReactThreeTestRenderer.act(async () => change());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function playing(slideLoopMode: number) {
+    const renderer = await mountScene({ slideLoopMode });
+    await act(() => transport.selectClip('slide'));
+    await act(() => transport.play());
+    return {
+      /** The x of `Mover` after each of `steps` frames. */
+      async walk(steps: number): Promise<number[]> {
+        const xs: number[] = [];
+        for (let step = 0; step < steps; step++) {
+          await renderer.advanceFrames(1, STEP_SECONDS);
+          await act(() => {});
+          xs.push(moverX(renderer));
+        }
+        return xs;
+      },
+    };
+  }
+
+  const near = (xs: readonly number[]) => xs.map((x) => expect.closeTo(x, 4) as number);
+
+  it('goes on from a seek', async () => {
+    const { walk } = await playing(LINEAR);
+    await walk(1);
+    await act(() => transport.seek(0.5));
+    expect(await walk(2)).toEqual(near([7.5, 0]));
+  });
+
+  it.each([
+    ['once', LINEAR, [7.5, 10, 10]],
+    ['loop', NONE, [7.5, 0, 2.5]],
+  ] as const)('takes the %s override', async (override, loopMode, xs) => {
+    const { walk } = await playing(loopMode);
+    await walk(2);
+    await act(() => transport.setLoopOverride(override));
+    expect(await walk(xs.length)).toEqual(near(xs));
+  });
+
+  // A frozen clock lets only the first report through, so the second time comes from the pause.
+  it('reports the time of the clip as it plays and as it pauses', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const { walk } = await playing(LINEAR);
+    await walk(1);
+    expect(transport.time).toBeCloseTo(0.25);
+    await walk(1);
+    await act(() => transport.pause());
+    await walk(1);
+    expect(transport.time).toBeCloseTo(0.5);
+  });
+
+  it('plays forward when a ping-pong clip resumes from a pause on its return pass', async () => {
+    const { walk } = await playing(PINGPONG);
+    expect(await walk(6)).toEqual(near([2.5, 5, 7.5, 10, 7.5, 5]));
+    await act(() => transport.pause());
+    expect(await walk(1)).toEqual(near([5]));
+    await act(() => transport.play());
+    expect(await walk(1)).toEqual(near([7.5]));
   });
 });
 
