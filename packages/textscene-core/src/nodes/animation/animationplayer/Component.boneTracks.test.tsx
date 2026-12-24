@@ -385,22 +385,34 @@ override_pose = true
   expect(await angleAfterFrame()).toBeCloseTo(before + 0.2, 4);
 });
 
-it('ends the relays of a player at the edit that puts another one in its place', async () => {
-  const relayed = playedScene(TURN) + RELAY;
-  const { renderer, update, bonePoses } = await mountWithPlayer(relayed, PLAYER);
-  const relayedAt = () => bonePoses.writtenAt(relayLocalKey('Root/Target'));
-  const target = () => objectAt(sceneRoot(renderer), 'Target');
+/** A player that moves a relay target in three frames, and an edit that puts another player in its place. */
+async function replacedRelayPlayer() {
+  const { renderer, update, bonePoses } = await mountWithPlayer(playedScene(TURN) + RELAY, PLAYER);
   const frame = () => ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
   await play();
   for (let count = 0; count < 3; count++) await frame();
-  expect(target().rotation.z).toBeGreaterThan(0);
-  expect(relayedAt()).toBeGreaterThan(0);
   const slide = clip(`tracks/0/type = "position_3d"
 tracks/0/path = NodePath("Target")
 tracks/0/keys = PackedFloat32Array(0, 1, 4, 0, 0)
 `);
-  await update((playedScene(slide) + RELAY).replace('"AnimationPlayer" type', '"Second" type'));
+  return {
+    frame,
+    relayedAt: () => bonePoses.writtenAt(relayLocalKey('Root/Target')),
+    target: () => objectAt(sceneRoot(renderer), 'Target'),
+    replace: () => update((playedScene(slide) + RELAY).replace('"AnimationPlayer" type', '"Second" type')),
+  };
+}
+
+it('ends the relays of a player at the edit that puts another one in its place', async () => {
+  const { relayedAt, replace } = await replacedRelayPlayer();
+  expect(relayedAt()).toBeGreaterThan(0);
+  await replace();
   expect(relayedAt()).toBe(0);
+});
+
+it('shows the pause of a player that an edit put in the place of one with a relay', async () => {
+  const { frame, target, replace } = await replacedRelayPlayer();
+  await replace();
   await select('Root/Second');
   await play();
   await frame();

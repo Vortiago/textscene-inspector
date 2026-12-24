@@ -140,22 +140,26 @@ describe('applyRelayPose', () => {
 });
 
 describe('declaredWrites of several mixers on one object', () => {
-  /** An object at x 0, and one driver for each of `xs`, which holds it there. Each has drawn once. */
+  /** An object at x 0, and a driver of two clips for each of `xs`, which has drawn it there once. */
   function sharedObject(...xs: number[]) {
     const object = new THREE.Object3D();
-    publishDeclaredPose(object, (target) => void target.position.setX(0));
+    publishDeclaredPose(object, (target, local) => void target.position.setX(local?.origin.x ?? 0));
     const drivers = xs.map((x) => {
       const mixer = new THREE.AnimationMixer(object);
       const track = new THREE.VectorKeyframeTrack('Node.position', [0], [x, 0, 0]);
-      const clip = bindClip(new THREE.AnimationClip('hold', 1, [track]), new Map([['Node', object]]));
-      const actions = new Map([['hold', mixer.clipAction(clip).play()]]);
+      const play = (name: string) =>
+        mixer
+          .clipAction(bindClip(new THREE.AnimationClip(name, 1, [track]), new Map([['Node', object]])))
+          .play();
+      const actions = new Map(['hold', 'beside'].map((name) => [name, play(name)]));
       const write = declaredWrites(actions)!;
       const place = new PosePlace();
       const redraw = (to = x) => write(() => object.position.setX(to), place);
       const draw = () => (place.renew(), redraw());
       const stop = () => (mixer.stopAllAction(), releaseStoppedChannels(actions));
+      const stopOneClip = () => (actions.get('beside')!.stop(), releaseStoppedChannels(actions));
       draw();
-      return { draw, redraw, stop };
+      return { draw, redraw, stop, stopOneClip };
     });
     return { object, drivers };
   }
@@ -191,10 +195,44 @@ describe('declaredWrites of several mixers on one object', () => {
     const takesOut = vi.spyOn(declaredPoses.get(object)!.owners!, 'delete');
     drivers[1]!.draw();
     expect(takesOut).not.toHaveBeenCalled();
+  });
+
+  it('goes back to the last driver once an earlier one that drew after it stops', () => {
+    const { object, drivers } = sharedObject(1, 2);
+    drivers[1]!.draw();
     drivers[0]!.draw();
-    expect(object.position.x).toBe(1);
     drivers[0]!.stop();
     expect(object.position.x).toBe(2);
+  });
+
+  it('keeps the place of a driver that stops one of its clips', () => {
+    const { object, drivers } = sharedObject(1, 2);
+    drivers[1]!.stopOneClip();
+    drivers[0]!.redraw();
+    expect(object.position.x).toBe(2);
+  });
+
+  it('shows the driver that drew last, also where it stopped one of its clips before', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    drivers[2]!.stopOneClip();
+    drivers[0]!.redraw();
+    drivers[2]!.draw();
+    drivers[1]!.stop();
+    expect(object.position.x).toBe(3);
+  });
+
+  it.each([
+    ['over a relay from before it', false, 1],
+    ['below a relay that holds it back', true, 8],
+  ])('stays %s when it stops one of its clips', (_where, isHeldBack, shown) => {
+    const { object, drivers } = sharedObject(1);
+    const pose = declaredPoses.get(object)!;
+    const relayedAt = nextWrite();
+    drivers[0]!.draw();
+    pose.owners!.forEach((held) => (held.isHeldBack = () => isHeldBack));
+    applyRelayPose(object, pose, { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } }, relayedAt);
+    drivers[0]!.stopOneClip();
+    expect(object.position.x).toBe(shown);
   });
 
   it('shows the last one where the earlier ones draw their held poses again', () => {

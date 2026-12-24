@@ -146,13 +146,13 @@ function placeOwner(pose: MountedPose, owner: object, held: HeldChannels): boole
 
 /** Places `held` below each owner that came after it. False where none did. */
 function placeBelow(owners: Owners, owner: object, held: HeldChannels): boolean {
-  const later = [...owners].filter(([, other]) => other.writtenAt > held.writtenAt);
+  const later = [...owners].filter(([, otherHeld]) => otherHeld.writtenAt > held.writtenAt);
   if (later.length === 0) return false;
   owners.delete(owner);
   owners.set(owner, held);
-  for (const [other, channels] of later) {
+  for (const [other, otherHeld] of later) {
     owners.delete(other);
-    owners.set(other, channels);
+    owners.set(other, otherHeld);
   }
   return true;
 }
@@ -224,7 +224,6 @@ export function declaredWrites(actions: Actions) {
   const owner = {};
   /** Null `place` is a release outside a write. */
   const report = (place: PosePlace | null = null, delta?: number) => {
-    const writtenAt = place?.writtenAt ?? 0;
     for (const [object, sources] of bound) {
       const pose = declaredPoses.get(object);
       let changed = false;
@@ -250,8 +249,8 @@ export function declaredWrites(actions: Actions) {
           ? {
               channels: transformChannels(parts),
               values: previous?.values ?? new Object3D(),
-              writtenAt,
-              isHeldBack: isNeverHeldBack,
+              writtenAt: previous?.writtenAt ?? 0,
+              isHeldBack: previous?.isHeldBack ?? isNeverHeldBack,
             }
           : undefined;
         if (held) (pose.owners ??= new Map()).set(owner, held);
@@ -263,7 +262,7 @@ export function declaredWrites(actions: Actions) {
           held.values.rotation.order = object.rotation.order;
         held.channels.copy(object, held.values);
         pose.mixed?.channels.copy(pose.mixed.values, held.values);
-        held.writtenAt = writtenAt;
+        held.writtenAt = place.writtenAt;
         held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
         isShown = placeOwner(pose, owner, held) && !isRelayed(pose.relay, held);
       }
