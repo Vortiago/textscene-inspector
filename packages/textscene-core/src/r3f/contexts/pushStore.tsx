@@ -12,6 +12,8 @@ type Listener<T> = (value: T | null) => void;
 export interface PushStore<T> {
   /** The driver writes `value` to `key`, or `null` to release it. */
   set(key: string, value: T | null): void;
+  /** Writes over `last`, this driver's last write, or a release. False where another driver wrote since. */
+  setHeld(key: string, value: T, last: T | undefined): boolean;
   /** Calls `listener` at once with the value written now, if any, then on every write. It answers the function that stops it. */
   subscribe(key: string, listener: Listener<T>): () => void;
 }
@@ -20,11 +22,18 @@ function createPushStore<T>(): PushStore<T> {
   /** Written only by `set`: the values written now. A release deletes the key. */
   const values = new Map<string, T>();
   const listeners = new Map<string, Set<Listener<T>>>();
+  const set = (key: string, value: T | null) => {
+    if (value === null) values.delete(key);
+    else values.set(key, value);
+    listeners.get(key)?.forEach((listener) => listener(value));
+  };
   return {
-    set(key, value) {
-      if (value === null) values.delete(key);
-      else values.set(key, value);
-      listeners.get(key)?.forEach((listener) => listener(value));
+    set,
+    setHeld(key, value, last) {
+      const now = values.get(key);
+      if (now !== undefined && now !== last) return false;
+      set(key, value);
+      return true;
     },
     subscribe(key, listener) {
       const listening = listeners.get(key) ?? new Set<Listener<T>>();
@@ -41,6 +50,7 @@ function createPushStore<T>(): PushStore<T> {
 
 const NO_STORE: PushStore<never> = {
   set: () => {},
+  setHeld: () => true,
   subscribe: () => () => {},
 };
 

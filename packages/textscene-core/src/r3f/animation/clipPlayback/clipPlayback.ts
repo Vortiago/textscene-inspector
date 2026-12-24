@@ -130,7 +130,7 @@ export class ClipPlayback {
     if (!isHeld || isChanged || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
       binding.write(this.poseClips, restartsHistory ? undefined : seconds);
-    } else binding.advanceHeld(this.poseClips, seconds);
+    } else binding.advanceHeld(seconds);
     this.report(transport);
   }
 
@@ -165,7 +165,7 @@ export class ClipPlayback {
     const { program } = this.drawn;
     if (!program) return;
     if (this.takeFrame(binding, program, around)) binding.write(this.poseClips, seconds);
-    else binding.advanceHeld(this.poseClips, seconds);
+    else binding.advanceHeld(seconds);
   }
 
   /**

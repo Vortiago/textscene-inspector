@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { createPushStoreContext } from './pushStore';
+import { createPushStoreContext, type PushStore } from './pushStore';
 import { newPushStore } from './pushStore.testkit';
 
 describe('a push store', () => {
@@ -61,6 +61,21 @@ describe('a push store', () => {
 
     expect(gone).not.toHaveBeenCalled();
     expect(kept).toHaveBeenCalledWith([1]);
+  });
+
+  it.each([
+    ['its own last write', () => {}, [3]],
+    ['the write of another driver', (store: PushStore<number[]>) => store.set('a', [2]), [2]],
+    ['a released key', (store: PushStore<number[]>) => store.set('a', null), [3]],
+  ])('takes a held value over %s', (_what, since, held) => {
+    const store = newPushStore<number[]>();
+    const last = [1];
+    store.set('a', last);
+    since(store);
+    expect(store.setHeld('a', [3], last)).toBe(held[0] === 3);
+    const listener = vi.fn();
+    store.subscribe('a', listener);
+    expect(listener).toHaveBeenCalledWith(held);
   });
 
   it('lets a stale unsubscribe leave a listener that subscribed after it (edge case)', () => {

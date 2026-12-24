@@ -39,6 +39,7 @@ import {
   sceneRoot,
   stop,
 } from '../../testing/animationPlayback';
+import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 
 import '../../nodes/index';
 import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
@@ -887,6 +888,24 @@ active = ${isActive}`;
     writes.mockClear();
     await frames(3);
     expect(writes).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['leaves the skeleton to another player that writes it', false],
+    ['takes the skeleton back once another player releases it', true],
+  ])('%s during the turn', async (_what, isReleased) => {
+    const { frames, setInactive, bonePoses, writes } = await mountTurning();
+    await setInactive();
+    await frames(1);
+    bonePoses.set(SKELETON, {
+      bones: new Map([['Hip', { rotation: [new THREE.Quaternion()] }]]),
+      playback: new ModifierPlayback(),
+      step: { delta: 0, restarts: true },
+    });
+    if (isReleased) bonePoses.set(SKELETON, null);
+    writes.mockClear();
+    await frames(3);
+    expect(writes.mock.calls.length > 0).toBe(isReleased);
   });
 });
 

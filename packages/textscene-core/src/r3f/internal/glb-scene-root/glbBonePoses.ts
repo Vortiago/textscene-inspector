@@ -312,13 +312,18 @@ function mixedPose(
   const includeReaders = (source: THREE.Object3D | string) => {
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
-  const written = new Set<string>();
+  const written = new Map<string, BoneTransport>();
   const out = new Map<string, BoneTransport>();
-  /** Written only by `write`. A modifier that reads the step sets its `needsFrame`. */
+  /** Written only by `sample`. A modifier that reads the step sets its `needsFrame`. */
   let step: PlaybackStep | undefined;
+  const sample = (next: PlaybackStep) => {
+    step = next;
+    out.clear();
+    clip.sample(0, out, false, next);
+  };
   const publish = (path: string, pose: BoneTransport) => {
     registry.set(path, pose);
-    written.add(path);
+    written.set(path, pose);
   };
   const release = (path: string) => {
     registry.set(path, null);
@@ -342,17 +347,19 @@ function mixedPose(
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
     const restarts = !written.size || elapsed === undefined;
-    step = { restarts, delta: restarts ? 0 : elapsed };
-    out.clear();
-    clip.sample(0, out, false, step);
-    for (const path of written) if (!out.has(path)) release(path);
+    sample({ restarts, delta: restarts ? 0 : elapsed });
+    for (const path of written.keys()) if (!out.has(path)) release(path);
     for (const [path, pose] of out) publish(path, pose);
   };
-  return {
-    write,
-    needsFrame: () => !!step?.needsFrame,
-    advanceHeld: () => clip.advanceHeld?.(publish, release),
+  const advanceHeld: AfterMix['advanceHeld'] = (delta) => {
+    // skeleton_3d.cpp:427-433
+    if (delta > 0 && step?.needsFrame) {
+      sample({ restarts: false, delta });
+      for (const [path, pose] of out)
+        if (registry.setHeld(path, pose, written.get(path))) written.set(path, pose);
+    } else clip.advanceHeld?.(publish, release);
   };
+  return { write, advanceHeld };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {

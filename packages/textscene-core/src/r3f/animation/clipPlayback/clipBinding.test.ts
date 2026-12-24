@@ -79,7 +79,7 @@ describe('ClipBinding', () => {
     const note = (what: string) => log.push(`${what} ${mesh.morphTargetInfluences![0]}`);
     declaredTracks.set(clip, {
       tracks: new Map([[mesh, new Set(['morphTargetInfluences'])]]),
-      afterMix: { write: () => note('modifier'), needsFrame: () => false, advanceHeld: () => {} },
+      afterMix: { write: () => note('modifier'), advanceHeld: () => {} },
     });
     const binding = new ClipBinding(
       { object: mesh, bind: () => ({ clips: [clip], targets: [mesh], isStale: () => false }) },

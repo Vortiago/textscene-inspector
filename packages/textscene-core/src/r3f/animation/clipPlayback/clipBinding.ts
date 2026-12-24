@@ -91,14 +91,11 @@ export class ClipBinding {
   }
 
   /**
-   * Lets the skeletons that read a held pose go on, and writes the pose again only for a modifier that turns.
+   * Lets the skeletons of a held pose go on, without a new sample of the clips.
    * @perFrame
    */
-  advanceHeld(move: () => void, seconds: number): void {
-    const { afterMix } = mixerOutputs(this.actions);
-    // skeleton_3d.cpp:427-433
-    if (seconds > 0 && afterMix?.needsFrame()) this.write(move, seconds);
-    else afterMix?.advanceHeld();
+  advanceHeld(seconds: number): void {
+    mixerOutputs(this.actions).afterMix?.advanceHeld(seconds);
   }
 
   /** @perFrame */

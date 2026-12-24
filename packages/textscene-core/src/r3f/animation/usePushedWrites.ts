@@ -52,6 +52,10 @@ export function usePushedWrites<T>(
 
   const clearKey = useCallback((_value: T, key: string) => store.set(key, null), [store]);
   const setKey = useCallback((value: T, key: string) => store.set(key, value), [store]);
+  const setHeldKey = useCallback(
+    (value: T, key: string) => void store.setHeld(key, value, written.current.get(key)),
+    [store]
+  );
   const clearUnsampled = useCallback(
     (_value: T, key: string) => {
       if (!sampled.current.has(key)) store.set(key, null);
@@ -105,12 +109,8 @@ export function usePushedWrites<T>(
     const { time, isMovingBack } = playhead;
     const delta = Math.max(0, frameDelta.current) * timeScale;
     const continuing = delta > 0 && previousStep.current?.needsFrame;
-    if (
-      !restarts &&
-      !continuing &&
-      time === sampledAt.current &&
-      isMovingBack === sampledMovingBack.current
-    ) {
+    const isHeld = !restarts && time === sampledAt.current && isMovingBack === sampledMovingBack.current;
+    if (isHeld && !continuing) {
       playing.advanceHeld?.(publishHeld, releaseHeld);
       return;
     }
@@ -122,7 +122,7 @@ export function usePushedWrites<T>(
     now.clear();
     previousStep.current = { delta: restarts ? 0 : delta, restarts };
     playing.sample(time, now, isMovingBack, previousStep.current);
-    now.forEach(setKey);
+    now.forEach(isHeld ? setHeldKey : setKey);
     written.current.forEach(clearUnsampled);
     sampled.current = written.current;
     written.current = now;
@@ -136,6 +136,7 @@ export function usePushedWrites<T>(
     publishHeld,
     releaseHeld,
     setKey,
+    setHeldKey,
     clearUnsampled,
   ]);
   // Inside flushSync, a reader of the store renders before this frame draws.
