@@ -10,7 +10,7 @@ import { ClipPlayback, type PlaybackFrame } from './clipPlayback';
 import type { PlaybackClass } from './clipPlayhead';
 import type { ProgramClip } from './blendProgram';
 import { AUTHORED_X } from './clipPlayback.testkit';
-import { authorPose, placeRelayed } from './movedTargets';
+import { placeRelayed } from './movedTargets';
 
 const only = (clip: string, options: Partial<ProgramClip> = {}): ProgramClip[] => [
   { clip, weight: 1, timeScale: 1, ...options },
@@ -19,13 +19,14 @@ const only = (clip: string, options: Partial<ProgramClip> = {}): ProgramClip[] =
 /** Two nodes, `x` of which each player holds at the places that its clips give them. */
 function shared({ isRuntime = false, declares = false, playsAs = 'AnimationPlayer' as PlaybackClass } = {}) {
   const nodes = { X: new Object3D(), Y: new Object3D() };
+  const edit = (name: keyof typeof nodes, x: number) =>
+    publishDeclaredPose(nodes[name], (object, local) => {
+      object.position.x = local?.origin.x ?? x;
+    });
   for (const [name, node] of Object.entries(nodes)) {
     node.name = name;
     node.position.x = AUTHORED_X;
-    if (declares)
-      publishDeclaredPose(node, (object, local) => {
-        object.position.x = local?.origin.x ?? AUTHORED_X;
-      });
+    if (declares) edit(name as keyof typeof nodes, AUTHORED_X);
   }
   const object = new Object3D().add(...Object.values(nodes));
   type Places = Partial<Record<keyof typeof nodes, number>>;
@@ -91,8 +92,6 @@ function shared({ isRuntime = false, declares = false, playsAs = 'AnimationPlaye
     };
   };
   const at = () => [nodes.X.position.x, nodes.Y.position.x];
-  const edit = (name: keyof typeof nodes, x: number) =>
-    authorPose(nodes[name], () => void (nodes[name].position.x = x));
   return { nodes, player, at, edit };
 }
 
@@ -174,7 +173,7 @@ describe('a held player whose pose is drawn again', () => {
 
 describe('a node that several held players move', () => {
   it('takes no other pose when the text changes its transform', () => {
-    const { player, at, edit } = shared();
+    const { player, at, edit } = shared({ declares: true });
     const [first, second] = [player({ X: 3 }), player({ X: 5 })];
     second.pause();
     first.pause();
@@ -186,7 +185,7 @@ describe('a node that several held players move', () => {
   });
 
   it('takes no other pose when the text changes another node of one of them', () => {
-    const { player, at, edit } = shared();
+    const { player, at, edit } = shared({ declares: true });
     const [first, second] = [player({ X: 3, Y: 3 }), player({ Y: 5 })];
     first.pause();
     second.pause();
@@ -198,23 +197,15 @@ describe('a node that several held players move', () => {
 
 describe('a held player in a running game', () => {
   it.each([1, 2])('leaves a node where a script puts it, with %d players on it', (count) => {
-    const { nodes, player, edit } = shared({ isRuntime: true });
+    const { nodes, player } = shared({ isRuntime: true });
     const players = [3, 5].slice(0, count).map((X) => player({ X }));
     for (const { pause } of players) pause();
-    edit('X', 4);
+    nodes.X.position.x = 4;
     for (const { frame, setAround } of players) {
       frame();
       setAround();
     }
     expect(nodes.X.position.x).toBe(4);
-  });
-
-  it('writes over the script once it plays on', () => {
-    const { nodes, player, edit } = shared({ isRuntime: true });
-    const first = player({ X: 3 });
-    edit('X', 4);
-    first.frame();
-    expect(nodes.X.position.x).toBe(3);
   });
 });
 

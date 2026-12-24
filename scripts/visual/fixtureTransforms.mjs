@@ -9,7 +9,7 @@ import {
 } from '../../packages/textscene-core/src/godot/import/gltf.ts';
 import { gltfImportNames } from '../../packages/textscene-core/src/godot/import/gltfImportNames.ts';
 import { NODE_3D_UNSTORED_POSE_KEYS } from '../../packages/textscene-core/src/godot/scene/node3d.ts';
-import { importGltfNaming, parseImportFile } from '../../packages/textscene-core/src/parser/importParser.ts';
+import { importGltfOptions, parseImportFile } from '../../packages/textscene-core/src/parser/importParser.ts';
 import { createRawNode } from '../../packages/textscene-core/src/parser/rawNode.ts';
 import { TscnParserCore } from '../../packages/textscene-core/src/parser/TscnParserCore.ts';
 import { resolveExtResourcePath } from '../../packages/textscene-core/src/resources/SubResourceResolver.ts';
@@ -35,7 +35,7 @@ function gltfTypes(path, read) {
   if (unsupportedRequiredGltfExtensions(requiredGltfExtensions(json)).length) return new Map();
   const sidecar = `${path}.import`;
   const options = existsSync(sidecar) ? parseImportFile(read(sidecar, 'utf8')) : null;
-  const { scene } = gltfImportNames(json, { ...importGltfNaming(options), fileName: parse(path).name });
+  const { scene } = gltfImportNames(json, { ...importGltfOptions(options), fileName: parse(path).name });
   // ADR-0058 gives paths and kinds. Every spatial kind shares Node3D's storage rules.
   const types = new Map([['', 'Node3D']]);
   for (const node of scene) {

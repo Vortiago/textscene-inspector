@@ -18,6 +18,7 @@ import {
 } from '../../contexts/AnimatedValueContext';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
@@ -45,11 +46,15 @@ const override = (name: string, instanceSubPath: string, raw: Record<string, str
   overridesExistingNode: true,
 });
 
-async function renderRig(children: TscnNode[] = [], glb: ArrayBuffer = RIG_GLB) {
+async function renderRig(
+  children: TscnNode[] = [],
+  glb: ArrayBuffer = RIG_GLB,
+  raw: Record<string, string> = {}
+) {
   const fake = createFakeResourceLoader();
   seedGlbInstance(fake, GLB_PATH, await createGLBMesh(glb, NO_SIDECAR));
   const instance: TscnNode = {
-    ...parsedNode({ name: 'Rig', type: 'Node', instance: 'ExtResource("rig")' }),
+    ...parsedNode({ name: 'Rig', type: 'Node3D', instance: 'ExtResource("rig")' }, raw),
     children,
   };
   const renderer = await ReactThreeTestRenderer.create(
@@ -71,6 +76,50 @@ async function renderRig(children: TscnNode[] = [], glb: ArrayBuffer = RIG_GLB) 
   };
   return { named, push };
 }
+
+describe('GLBSceneRoot: a node that KHR_node_visibility hides', () => {
+  const HIDDEN = { extensions: { KHR_node_visibility: { visible: false } } };
+  const model = nodesGlb(
+    [
+      { name: 'Hidden', mesh: 0, children: [1], ...HIDDEN },
+      { name: 'Kid', mesh: 0 },
+      { name: 'Shown', mesh: 0 },
+    ],
+    { extensionsUsed: ['KHR_node_visibility'] }
+  );
+  const drawnOf = (named: (name: string) => THREE.Object3D) =>
+    ['Hidden', 'Kid', 'Shown'].map((name) => visibleInTree(named(name)));
+
+  it('is not drawn, and neither is its child', async () => {
+    const { named } = await renderRig([], model);
+    expect(drawnOf(named)).toEqual([false, false, true]);
+  });
+
+  it('is drawn once a heading or a track shows it', async () => {
+    const shown = await renderRig([override('Hidden', '', { visible: 'true' })], model);
+    expect(drawnOf(shown.named)).toEqual([true, true, true]);
+    const { named, push } = await renderRig([], model);
+    await push('Rig/Hidden', [1]);
+    expect(drawnOf(named)).toEqual([true, true, true]);
+  });
+
+  it.each([
+    [{}, false],
+    [{ visible: 'true' }, true],
+  ])('hides the instance as its single root, with a heading of %j', async (raw, isDrawn) => {
+    const single = nodesGlb(
+      [
+        { name: 'Top', mesh: 0, children: [1], ...HIDDEN },
+        { name: 'Kid', mesh: 0 },
+      ],
+      {
+        extensionsUsed: ['GODOT_single_root', 'KHR_node_visibility'],
+      }
+    );
+    const { named } = await renderRig([parsedNode({ name: 'Added', type: 'Node3D' })], single, raw);
+    expect(['Kid', 'Added'].map((name) => visibleInTree(named(name)))).toEqual([isDrawn, isDrawn]);
+  });
+});
 
 describe('GLBSceneRoot — a pushed visible value', () => {
   it('hides the node at its Godot path, and shows it again when released', async () => {

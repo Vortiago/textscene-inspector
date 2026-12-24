@@ -6,7 +6,9 @@
 import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { GLTF_MODE_TRIANGLES } from '../../../godot/import/gltf';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
+import { applyRootScale } from '../../../resources/formats/glb/rootScale';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -273,6 +275,7 @@ describe('a GLB mesh as a visibility parent or a dependant', () => {
 });
 
 describe('a GODOT_single_root GLB, whose glTF node 0 is the instancing node', () => {
+  const worldOriginOf = (object: THREE.Object3D) => object.getWorldPosition(new THREE.Vector3()).toArray();
   const SINGLE_ROOT = { extensionsUsed: ['GODOT_single_root'] };
   const NODES: Parameters<typeof nodesGlb>[0] = [
     { name: 'RootNode', mesh: 0, translation: [0, 0, -1], children: [1] },
@@ -297,17 +300,17 @@ describe('a GODOT_single_root GLB, whose glTF node 0 is the instancing node', ()
 
   it('keeps node 0 at its own transform while the instancing node writes none', async () => {
     const { objectNamed } = await render('', '', NODES, SINGLE_ROOT);
-    expect(objectNamed('RootNode').position.toArray()).toEqual([0, 0, -1]);
+    expect(worldOriginOf(objectNamed('RootNode'))).toEqual([0, 0, -1]);
   });
 
-  it('puts node 0 at the origin once the instancing node writes a transform (edge case)', async () => {
+  it('puts node 0 at the transform the instancing node writes (edge case)', async () => {
     const { objectNamed } = await render(
       'transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)\n',
       '',
       NODES,
       SINGLE_ROOT
     );
-    expect(objectNamed('RootNode').position.toArray()).toEqual([0, 0, 0]);
+    expect(worldOriginOf(objectNamed('RootNode'))).toEqual([0, 0, 5]);
   });
 
   it('gives node 0 its own transform back once the instancing node stops writing one', async () => {
@@ -318,7 +321,7 @@ describe('a GODOT_single_root GLB, whose glTF node 0 is the instancing node', ()
       SINGLE_ROOT
     );
     await edit('');
-    expect(objectNamed('RootNode').position.toArray()).toEqual([0, 0, -1]);
+    expect(worldOriginOf(objectNamed('RootNode'))).toEqual([0, 0, -1]);
   });
 });
 
@@ -328,20 +331,26 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
 
   /** The host and the rig, whose Armature is 30 units behind the origin and whose triangle draws at the origin. */
   async function renderRig(rangeEnd: number, unusedVertex = false) {
-    const glb = skinnedRigGlb(ARMATURE_OFFSET, { unusedVertex });
-    const fake = createFakeResourceLoader();
-    fake.glbMeshes.seed(GLB_PATH, await createGLBMesh(glb, NO_SIDECAR));
-    const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
-    const lines = `\n[node name="Body" parent="Lamp/Armature/Skeleton3D"]\nvisibility_range_end = ${rangeEnd}\n`;
+    const rig = await createGLBMesh(skinnedRigGlb(ARMATURE_OFFSET, { unusedVertex }), NO_SIDECAR);
     const rigidLines = unusedVertex
       ? `\n[node name="Rigid" parent="Lamp"]\nvisibility_range_end = ${rangeEnd}\n`
       : '';
-    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines + rigidLines, ''), { camera });
+    return renderBody(rig, 'Lamp/Armature/Skeleton3D', rangeEnd, rigidLines);
+  }
+
+  async function renderBody(rig: THREE.Object3D, skeleton: string, rangeEnd: number, otherLines = '') {
+    const fake = createFakeResourceLoader();
+    fake.glbMeshes.seed(GLB_PATH, rig);
+    const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
+    const lines = `\n[node name="Body" parent="${skeleton}"]\nvisibility_range_end = ${rangeEnd}\n`;
+    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines + otherLines, ''), { camera });
     onTestFinished(() => renderer.unmount());
     await settleLoads();
     await renderScene(renderer, camera);
-    const mesh = renderer.scene.instance.getObjectByName('Body') as THREE.SkinnedMesh;
-    const rigid = renderer.scene.instance.getObjectByName('Rigid') as THREE.Mesh;
+    const { instance } = renderer.scene;
+    const body = instance.getObjectByName('Body')!;
+    const mesh = (body instanceof THREE.Mesh ? body : body.children[0]) as THREE.SkinnedMesh;
+    const rigid = instance.getObjectByName('Rigid') as THREE.Mesh;
     return { mesh, rigid, update: () => renderScene(renderer, camera) };
   }
 
@@ -368,5 +377,30 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
     hip.position.copy(start);
     await update();
     expect(drawsColour(mesh)).toBe(true);
+  });
+
+  it.each([
+    [28, false],
+    [31, true],
+  ])('measures an end of %s from the centre of its vertices at a baked root scale', async (end, isDrawn) => {
+    // The triangle is 1 wide and high, so its box at scale 40 has its centre 29.7 units away.
+    const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true }), NO_SIDECAR);
+    applyRootScale(rig, { scale: 40, bake: true });
+    expect(drawsColour((await renderBody(rig, 'Lamp/Skeleton3D', end)).mesh)).toBe(isDrawn);
+  });
+
+  it.each([
+    [44, false],
+    [47, true],
+  ])('takes a surface without weights into the box of an end of %s', async (end, isDrawn) => {
+    // It adds x 40 to 80 at scale 40, so the box of both surfaces has its centre 45.4 units away.
+    const rig = await createGLBMesh(
+      skinnedRigGlb([0, 0, 0], { isBare: true, unskinnedModes: [GLTF_MODE_TRIANGLES] }),
+      NO_SIDECAR
+    );
+    const [, unweighted] = rig.getObjectByName('Body')!.children as THREE.Mesh[];
+    unweighted!.geometry = unweighted!.geometry.clone().translate(1, 0, 0);
+    applyRootScale(rig, { scale: 40, bake: true });
+    expect(drawsColour((await renderBody(rig, 'Lamp/Skeleton3D', end)).mesh)).toBe(isDrawn);
   });
 });

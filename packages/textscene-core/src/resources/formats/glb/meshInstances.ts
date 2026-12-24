@@ -102,6 +102,18 @@ export function meshInstanceSurfaces(object: THREE.Object3D): MeshSurface[] {
   return object.children.filter((child): child is MeshSurface => !isMeshInstance(child) && isSurface(child));
 }
 
+/** The surfaces of a MeshInstance3D object that a skeleton moves. */
+export const skinnedSurfaces = (object: THREE.Object3D): THREE.SkinnedMesh[] =>
+  meshInstanceSurfaces(object).filter(
+    (surface): surface is MeshSurface & THREE.SkinnedMesh => 'isSkinnedMesh' in surface
+  );
+
+/** The children of a mesh object that stand for nodes of the glTF, and for no surface of the mesh. */
+export function childNodesOfMesh(mesh: THREE.Object3D): THREE.Object3D[] {
+  const surfaces = new Set<THREE.Object3D>(meshInstanceSurfaces(mesh));
+  return mesh.children.filter((child) => !surfaces.has(child));
+}
+
 /**
  * Sets the render-layer mask of the MeshInstance3D `object` on it and on each surface it draws. A
  * node under it keeps its own mask, as `layers` is per instance.

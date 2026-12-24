@@ -83,6 +83,7 @@ it.each(KEEPS_ITS_POSE)(
         '[node name="Root" type="Node3D"]\n[node name="X" type="Node3D" parent="."]\n' +
         node +
         'autoplay = "stand"\n',
+      {},
       (scene) => scene.getNode('First').call(method, ...args)
     );
     await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));

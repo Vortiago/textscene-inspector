@@ -4,7 +4,6 @@ import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { declaredTracks } from '../declaredPose';
 import { ClipPlayback } from './clipPlayback';
 import { alone, blend, slidingBody, stage, type Stage } from './clipPlayback.testkit';
-import { authorPose } from './movedTargets';
 
 const { LINEAR, PINGPONG } = AnimationLoopMode;
 const PLAYER = 'AnimationPlayer';
@@ -305,7 +304,7 @@ describe('the seconds that a skeleton modifier sees', () => {
     at.play();
     at.frames();
     at.pause();
-    authorPose(at.body, () => void (at.body.position.x = 9));
+    at.body.position.x = 9;
     at.frames(2);
     expect(at.heldSeconds).toEqual([0.1, 0.1]);
   });

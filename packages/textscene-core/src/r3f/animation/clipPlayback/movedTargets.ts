@@ -1,4 +1,4 @@
-import { Euler, type Object3D, type Quaternion } from 'three';
+import { Euler, type Object3D } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { applyPlacedParts, placedLocalParts, type NodeTransformParts } from '../../nodeTransform.js';
@@ -39,35 +39,6 @@ function authoredPoseOf(object: Object3D): PoseSnapshot {
   const writers = writersOf(object);
   if (writers.holders.length === 0 && !writers.relay) writers.authored = null;
   return (writers.authored ??= snapshotPose([object])[0]!);
-}
-
-/**
- * Runs `write`, which gives `object` the pose that a stop restores. The pose shows only where it is new.
- *
- * @canonical Tell the mixers that move an object of its new authored pose
- */
-export function authorPose(object: Object3D, write: () => void): void {
-  const { authored, holders, relay } = writersOf(object);
-  if (!authored || (holders.length === 0 && !relay)) return write();
-  const shown = snapshotPose([object])[0]!;
-  write();
-  const next = snapshotPose([object])[0]!;
-  const isNew = !isSamePose(authored, next);
-  Object.assign(authored, next);
-  if (!isNew) return showSnapshot(shown);
-  for (const holder of holders) holder.isOverwritten = true;
-}
-
-/** The turn of an object to another Euler order rounds its quaternion. */
-const SAME_TURN = 1e-6;
-
-function isSamePose(a: PoseSnapshot, b: PoseSnapshot): boolean {
-  return a.position.equals(b.position) && a.scale.equals(b.scale) && isSameTurn(a.quaternion, b.quaternion);
-}
-
-/** A file can round its quaternions, and `angleTo` takes unit ones. */
-function isSameTurn(a: Quaternion, b: Quaternion): boolean {
-  return a.clone().normalize().angleTo(b.clone().normalize()) < SAME_TURN;
 }
 
 /**
@@ -138,8 +109,6 @@ export class MovedTargets {
   private others: readonly MovedTargets[] = [];
   private readonly objects: ReadonlySet<Object3D>;
   private readonly authored: readonly PoseSnapshot[];
-  /** Whether an object shows a new authored pose, until the next sample at a new place. */
-  isOverwritten = false;
   /** Whether a relay came after the last sample. */
   isCovered = false;
   /** Written only by `noteSample`: a place in the order of all writes. Zero is before each sample. */
@@ -165,7 +134,7 @@ export class MovedTargets {
    * @perFrame
    */
   get isWrittenOver(): boolean {
-    return this.others.length > 0 || this.isOverwritten || this.isCovered;
+    return this.others.length > 0 || this.isCovered;
   }
 
   /** @perFrame */
@@ -197,14 +166,12 @@ export class MovedTargets {
     this.isHeldBack = isHeldBack;
     if (writtenAt === this.sampledAt) return;
     this.sampledAt = writtenAt;
-    this.isOverwritten = false;
     if (this.isCovered) this.showLaterRelays();
   }
 
-  /** Runs `draw`, which samples the owner once more at its old place. A new authored pose goes below it. */
+  /** Runs `draw`, which samples the owner once more at its old place. */
   redraw(draw: () => void): void {
     draw();
-    this.isOverwritten = false;
     this.showLater();
   }
 

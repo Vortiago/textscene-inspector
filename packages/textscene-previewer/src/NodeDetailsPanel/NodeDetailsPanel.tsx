@@ -85,7 +85,7 @@ export function NodeDetailsPanel({ scene, onCopyNodePath }: NodeDetailsPanelProp
         )}
       </div>
 
-      {inspection?.isCamera3D && preview !== null && (
+      {inspection?.canPreview && preview !== null && (
         <div className={styles.section}>
           <h4 className={styles.sectionTitle}>Camera</h4>
           {/* Godot's "Preview" checkbox for the selected Camera3D (`node_3d_editor_plugin.cpp:6303-6304`). */}

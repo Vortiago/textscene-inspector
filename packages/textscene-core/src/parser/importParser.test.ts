@@ -7,7 +7,8 @@ import {
   importClipOptions,
   importEnsuresTangents,
   importExternalMaterials,
-  importGltfNaming,
+  importGiMode,
+  importGltfOptions,
   importLightmapUnwrap,
   importLodGeneration,
   importNodeLayers,
@@ -18,6 +19,7 @@ import {
   importTextureOptions,
   parseImportFile,
 } from './importParser';
+import { GiMode } from '../godot/scene/geometryInstance';
 import { DEFAULT_TEXTURE_IMPORT, RoughnessChannel } from '../godot/import/textureImport';
 
 const TREE_IMPORT = `[remap]
@@ -286,6 +288,11 @@ describe('importNodeLayers', () => {
     expect([...importNodeLayers(parsed)]).toEqual([['root/Object_4', 2]]);
   });
 
+  it('ignores a key without the prefix, which names no node for Godot', () => {
+    const parsed = sidecar('"nodes": {\n"root/Object_4": {\n"mesh_instance/layers": 2\n}\n}');
+    expect(importNodeLayers(parsed).size).toBe(0);
+  });
+
   it('ignores a node entry carrying no layer mask', () => {
     const parsed = sidecar('"nodes": {\n"PATH:a": {\n"mesh_instance/cast_shadow": 1\n}\n}');
     expect(importNodeLayers(parsed).size).toBe(0);
@@ -358,21 +365,50 @@ _subresources={"animations":{"move":{
   });
 });
 
-describe('importGltfNaming', () => {
+describe('importGltfOptions', () => {
   it('reads the naming version and import_as_skeleton_bones', () => {
     const parsed = parseImportFile(
       '[params]\n\ngltf/naming_version=1\nnodes/import_as_skeleton_bones=true\n'
     );
-    expect(importGltfNaming(parsed)).toEqual({ namingVersion: 1, importAsSkeletonBones: true });
+    expect(importGltfOptions(parsed)).toEqual({
+      namingVersion: 1,
+      importAsSkeletonBones: true,
+      importsAnimations: true,
+    });
   });
 
   it("takes Godot's defaults without a sidecar", () => {
-    expect(importGltfNaming(null)).toEqual({ namingVersion: 2, importAsSkeletonBones: false });
+    expect(importGltfOptions(null)).toEqual({
+      namingVersion: 2,
+      importAsSkeletonBones: false,
+      importsAnimations: true,
+    });
   });
 
   it('takes the default version for one that is not an integer', () => {
     const parsed = parseImportFile('[params]\n\ngltf/naming_version="two"\n');
-    expect(importGltfNaming(parsed).namingVersion).toBe(2);
+    expect(importGltfOptions(parsed).namingVersion).toBe(2);
+  });
+});
+
+describe('importGiMode', () => {
+  const giModeOf = (params: string) => importGiMode(parseImportFile(`[params]\n\n${params}\n`)!);
+
+  it.each([
+    ['disabled', 0, GiMode.DISABLED],
+    ['static', 1, GiMode.STATIC],
+    ['with static lightmaps', 2, GiMode.STATIC],
+    ['dynamic', 3, GiMode.DYNAMIC],
+  ])('is the mode of a mesh that bakes %s', (_, baking, giMode) => {
+    expect(giModeOf(`meshes/light_baking=${baking}`)).toBe(giMode);
+  });
+
+  it('is static without the option', () => {
+    expect(giModeOf('')).toBe(GiMode.STATIC);
+  });
+
+  it('is static for a mode Godot does not know', () => {
+    expect(giModeOf('meshes/light_baking=9')).toBe(GiMode.STATIC);
   });
 });
 

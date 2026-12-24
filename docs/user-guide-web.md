@@ -46,7 +46,7 @@ In the 2D view, <kbd>F</kbd> centres the selected node and <kbd>Shift</kbd>+<kbd
 
 The right dock holds the scene tree above three tabs.
 
-- **Scene tree:** click a node to select it, or point at a row to outline its node in the view. Search, expand and collapse, and hide nodes with the eye icon. The eye sets the node's `visible` until the file changes. On a TabContainer page, the eye shows that page, as in Godot. A FoldableContainer sets its children's `visible` itself, so their eye follows the fold. A GLB model's parts have no eye.
+- **Scene tree:** click a node to select it, or point at a row to outline its node in the view. Search, expand and collapse, and hide nodes with the eye icon. The eye sets the node's `visible` until the file changes. On a TabContainer page, the eye shows that page, as in Godot. A FoldableContainer sets its children's `visible` itself, so their eye follows the fold. The primitives and the bones of a GLB model have no eye.
   A **Not Implemented** chip marks a node whose effect the previewer does not draw yet. Its children still draw.
 - **Inspector:** the type, path and properties of the selected node.
 - **Resources:** the files the scene needs, and which are missing.

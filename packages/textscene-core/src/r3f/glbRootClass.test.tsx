@@ -85,6 +85,12 @@ ${at(1)}`;
     const { x } = await mountGlbScene(source, await seedModel(kind));
     expect([x('Direct'), x('Attached')]).toEqual([9, 9]);
   });
+
+  it('carries a direct child from where the importer put it', async () => {
+    const siblings = `[node name="Direct" type="Node3D" parent="Target"]\n${at(1)}`;
+    const { x } = await mountGlbScene(hostSource({ type, siblings }), await seedModel(kind));
+    expect(x('Direct')).toBe(16);
+  });
 });
 
 describe('an instance of a scene that instances a GLB', () => {
@@ -193,6 +199,12 @@ describe('a reader of the live tree', () => {
   it('reads the global transform a joint and a look-at target take', async () => {
     const { tree } = await treeOf(hostSource({ lines: at(-2) }));
     expect(liveGlobalTransform3D(tree, 'Root/Target')?.origin.x).toBe(8);
+  });
+
+  it('reads the import transform of the root under a heading that writes none', async () => {
+    const { tree } = await treeOf(hostSource({}));
+    expect(liveGlobalTransform3D(tree, 'Root/Target')?.origin.x).toBe(15);
+    expect(liveGlobalTransform3D(tree, 'Root/Target/Part/Tip')?.origin.x).toBe(15);
   });
 
   it('starts a Node2D below the root at its own position', async () => {

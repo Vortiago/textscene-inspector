@@ -1,34 +1,74 @@
-/**
- * The node that instances a GLB is the GLB's root in Godot. A `transform` that node writes replaces
- * the root's own, and the node draws it, so the root sits at its parent's origin. A
- * `GODOT_single_root` GLB's root is its glTF node 0, which otherwise keeps that node's transform.
- */
+import { useCallback, useMemo, useState, type RefCallback } from 'react';
+import type * as THREE from 'three';
+import type { Node3DProperties } from '../../../nodes/base/node3d/types';
+import type { LiveNode } from '../../../resources/liveNode';
+import { firstWith } from '../../../utils/keyedLookup';
+import { publishDeclaredPose } from '../../animation/declaredPose';
+import { bindNamedTracks, isJointProperty } from '../../animation/trackTargets';
+import { transformFromNode3DProperties } from '../../nodeTransform';
+import type { GlbObjectEntry } from './glbHierarchy';
+import { posedAt } from './glbNodeTransform';
+import { withImportedPlacement, withImportedVisibility } from './importedNodes';
 
-import { useLayoutEffect } from 'react';
-import * as THREE from 'three';
-import type { TscnNode } from '../../../parser/types';
-import { ownTransformOf, placeGlbNode } from './glbNodeTransform';
+const UNPLACED: LiveNode = { name: '', type: 'Node3D', children: [], rawProperties: {}, properties: {} };
 
-/** Places `object`, the GLB root. `applied` is new each time that the scene writes its overrides on it. */
-export function useInstancingNodeTransform(
-  object: THREE.Object3D | undefined,
-  node: TscnNode,
-  applied: object | undefined
-): void {
-  // A RemoteTransform3D writes the parsed transform without changing the authored properties.
-  const writesTransform =
-    node.properties.transform !== undefined || node.rawProperties.transform !== undefined;
-  useLayoutEffect(() => {
-    if (!object) return;
-    // Read on each mount, before this effect or a clip moves the root.
-    const own = ownTransformOf(object);
-    const { position, quaternion, scale } = writesTransform ? AT_ORIGIN : own;
-    placeGlbNode(object, () => {
-      object.position.copy(position);
-      object.quaternion.copy(quaternion);
-      object.scale.copy(scale);
-    });
-  }, [object, writesTransform, applied]);
+function moveToOrigin(root: THREE.Object3D): void {
+  // This keeps the first transform it reads of a root, so it has to read before the root moves.
+  withImportedPlacement(UNPLACED, root);
+  root.position.set(0, 0, 0);
+  root.quaternion.identity();
+  root.scale.set(1, 1, 1);
+  root.updateMatrix();
 }
 
-const AT_ORIGIN = new THREE.Object3D();
+interface InstancingNodeTransform {
+  /** The instance, with what the import gives the root and the instance leaves unset. */
+  readonly drawn: LiveNode;
+  readonly group: THREE.Group | null;
+  /** For the group that draws `drawn`. */
+  readonly ref: RefCallback<THREE.Group>;
+}
+
+/** Leaves the transform of the GLB root `root` to the group of its instance, which declares it to clips. */
+export function useInstancingNodeTransform(
+  node: LiveNode,
+  root: THREE.Object3D | undefined
+): InstancingNodeTransform {
+  const drawn = useMemo(() => {
+    if (!root) return node;
+    const placed = withImportedVisibility(withImportedPlacement(node, root), root);
+    // Not in an effect: the effects of the children run first, and would read the transform twice.
+    moveToOrigin(root);
+    return placed;
+  }, [node, root]);
+  const properties = drawn.properties as Node3DProperties;
+  const [group, setGroup] = useState<THREE.Group | null>(null);
+  // Not an effect on `group`: a clip that plays at the mount binds the group before the next render.
+  const ref = useCallback(
+    (mounted: THREE.Group | null) => {
+      if (!mounted) return;
+      publishDeclaredPose(mounted, posedAt(transformFromNode3DProperties(properties)));
+      setGroup(mounted);
+    },
+    [properties]
+  );
+  return { drawn, group, ref };
+}
+
+// GLTFLoader names a track by the name of its object, or by the uuid of an object with none.
+const nameInClips = (object: THREE.Object3D) => object.name || object.uuid;
+const entryNamed = firstWith(({ object }: GlbObjectEntry) => nameInClips(object));
+
+/** Binds the tracks that `clips` still name by glTF node. A transform track of `root` moves `group`. */
+export function bindInstanceClips(
+  clips: readonly THREE.AnimationClip[],
+  root: THREE.Object3D,
+  entries: readonly GlbObjectEntry[],
+  group: THREE.Group
+): THREE.AnimationClip[] {
+  const objectOf = (name: string, property: string) => {
+    if (name !== nameInClips(root)) return entryNamed(entries, name)?.object;
+    return isJointProperty(property) ? group : root;
+  };
+  return clips.map((clip) => bindNamedTracks(clip, objectOf));
+}

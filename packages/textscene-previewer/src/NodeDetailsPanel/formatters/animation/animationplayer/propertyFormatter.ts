@@ -59,7 +59,7 @@ export async function formatAnimationPlayerProperties(node: InspectedNode): Prom
 async function librariesSection(node: InspectedNode): Promise<PropertySection> {
   const names = libraryNames(await node.call('get_animation_library_list'));
   if (names.length === 0) {
-    return { title: 'Animation Libraries', items: [{ label: 'Count', value: '0 — no libraries defined' }] };
+    return { title: 'Animation Libraries', items: [{ label: 'Count', value: '0 in the scene files' }] };
   }
   const libraries = await Promise.all(names.map((name) => node.call('get_animation_library', name)));
   return {

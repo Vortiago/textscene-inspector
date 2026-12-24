@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer, { act } from '@react-three/test-renderer';
 import { TscnSceneContents } from './SceneContents';
 import { TscnSceneProvider } from './TscnSceneProvider';
@@ -9,6 +9,7 @@ import { GodotEditorControls } from './editorView/GodotEditorControls';
 import { EditorControlsBridge } from './editorView/EditorControlsBridge';
 import { ViewCamera, assertLoadedCamera } from './viewCamera';
 import { r3fStateProbe } from './testing/R3FStateProbe';
+import { EYE_FILE } from './testing/eyeModel';
 import { settleLoads } from './testing/settleLoads';
 import { openScene } from '../scene/openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
@@ -44,6 +45,15 @@ const INSTANCING_SCENE = `[gd_scene load_steps=2 format=3]
 const RIG_FILE: ResourceProvider = {
   loadResource: async (path) => (path === 'res://rig.tscn' ? RIG_SCENE : null),
 };
+
+const MODEL_SCENE = `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://eye.glb" id="1"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Model" parent="." instance=ExtResource("1")]
+`;
 
 /** The editor's 3D canvas as `<TscnCanvas>` fills it, with the `camera` option set to `camera`. */
 async function mountedWith(camera: string | null, source = SCENE) {
@@ -163,6 +173,14 @@ describe('the camera of a loaded scene', () => {
   it('refuses a path that names no node once the scene has loaded', () => {
     expect(() => assertLoadedCamera(scene(), 'Rig/Gone')).toThrow(
       'expected a Camera3D at "Rig/Gone", got no node once the scene loaded'
+    );
+  });
+
+  it('refuses a camera inside a glTF model, which no view can draw through', async () => {
+    const withModel = openScene({ source: MODEL_SCENE, provider: EYE_FILE });
+    await vi.waitFor(() => expect(withModel.getNodeOrNull('Model/Eye')).not.toBeNull());
+    expect(() => assertLoadedCamera(withModel, 'Model/Eye')).toThrow(
+      'expected a Camera3D that a view can draw through at "Model/Eye", got a camera of a glTF model'
     );
   });
 

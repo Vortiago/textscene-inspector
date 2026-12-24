@@ -1,5 +1,4 @@
 import { perObject } from '@textscene/utils/perObject';
-import { poseTree } from '../../../../r3f/internal/glb-scene-root/glbPoseTree.js';
 import { passGlobals, type PassGlobals } from '../../../../r3f/liveGlobalTransform.js';
 import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import { attachmentBindings } from '../../../3d/skeleton/boneattachment3d/attachmentBindings.js';
@@ -89,7 +88,6 @@ function seatsOver(
   laysSeat: (seat: BoneSeat) => boolean
 ): Map<LiveLink, PlacedSeat> {
   const seats = new Map<LiveLink, PlacedSeat>();
-  tree = poseTree(tree);
   const bodies = physicalBonesOf(tree);
   if (bodies.length === 0) return seats;
   const laid = new Map<string, NodePatch>();

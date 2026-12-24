@@ -11,6 +11,7 @@ import type { NodePatches } from '../../../../r3f/nodePatch';
 import { resolveCsgPolygonPaths } from './csgPolygonPaths';
 import * as logger from '@textscene/utils/logger';
 import type { CSGPolygon3DResolvedPath } from './types';
+import { posedNodesTree } from '../../../../r3f/internal/glb-scene-root/posedNodes.testkit';
 
 const CURVE = `[sub_resource type="Curve3D" id="Curve3D_road"]
 _data = {
@@ -151,6 +152,19 @@ curve = SubResource("Curve3D_road")`;
     expect(base).not.toBeNull();
     expect(base!.origin.x).toBeCloseTo(10, 5);
     expect(base!.origin.y).toBeCloseTo(5, 5);
+  });
+
+  it('counts the import pose of a GLB node above the Path3D', async () => {
+    const tree = await posedNodesTree(`[node name="Swept" type="CSGPolygon3D" parent="."]
+mode = 2
+path_node = NodePath("../Model/Body/Beam")
+path_local = false
+[node name="Beam" type="Path3D" parent="Model/Body"]
+curve = SubResource("Curve3D_road")
+${CURVE}
+`);
+    const base = resolvedAt(resolveCsgPolygonPaths(tree, treeSnapshot(tree), new Map()), 'Root/Swept');
+    expect(base?.baseTransform?.origin).toEqual({ x: 5, y: 0, z: 0 });
   });
 
   it('reads the transform a RemoteTransform moved the Path3D to, since the path pass runs after the RemoteTransform pass', () => {

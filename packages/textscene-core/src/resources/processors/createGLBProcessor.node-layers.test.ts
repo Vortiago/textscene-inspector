@@ -5,8 +5,9 @@
  * instance, so the mask belongs to the asset and no scene mentions it. Decals read
  * it: Godot projects one only where `cull_mask & layers` is non-zero.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
+import * as logger from '@textscene/utils/logger';
 import { FileEventBus } from '../FileEventBus';
 import { ResourceEventBus } from '../ResourceEventBus';
 import { createGLBProcessor } from './createGLBProcessor';
@@ -122,6 +123,13 @@ describe('createGLBProcessor — import sidecar node layers', () => {
       [`${GLTF_PATH}.import`]: SIDECAR.replace('Object_4"', 'Object_9"'),
     });
     expect(visualLayersOf(theMesh(root))).toBe(1);
+  });
+
+  it('warns of a path that names a node with no mesh', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    await loadWith({ [`${GLTF_PATH}.import`]: SIDECAR.replace('/Object_4"', '"') });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Lowpoly lamp_105' names no mesh"));
   });
 
   describe('in a skinned glTF', () => {

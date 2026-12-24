@@ -75,14 +75,6 @@ export class ClipBinding {
     this.targets = new MovedTargets(targets, this.showAgain);
   }
 
-  /**
-   * Whether an object shows an authored pose that is newer than the sample.
-   * @perFrame
-   */
-  get isOverwritten(): boolean {
-    return this.targets.isOverwritten;
-  }
-
   /** @perFrame */
   get(clip: string): BoundClip | undefined {
     return this.clips.get(clip);

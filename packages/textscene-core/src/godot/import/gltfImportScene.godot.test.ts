@@ -5,38 +5,74 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { identityTransform3D, sameTransform3D } from '../math/transform3d';
 import { validateNodeName } from '../string/nodeName';
-import { gltfImportNames } from './gltfImportNames';
+import { transform3DText } from '../variant/transform3DVariant';
+import type { GltfJsonObject } from './gltf';
+import { gltfImportNames, type GltfImportNames } from './gltfImportNames';
+import type { GltfSceneNode } from './gltfImportScene';
 import measured from './gltfImportScene.godot.json';
 
-type MeasuredNode = [path: string, type: string, bone?: string | string[]];
+type MeasuredNode = [path: string, type: string, bone?: string | string[] | null, values?: object];
 
-/** The nodes the importer adds that no glTF node stands for. */
-const ADDED_TYPES = ['Skeleton3D', 'BoneAttachment3D', 'AnimationPlayer'];
-
-/**
- * A node as Godot lists it: the path and, for a node that is no glTF node, its type and bone. A
- * bone name may hold a `.`, which a node name may not.
- */
-function godotRow([path, type, bone]: MeasuredNode): unknown[] {
-  if (!ADDED_TYPES.includes(type)) return [path, 'Node3D', undefined];
-  return [path, type, typeof bone === 'string' ? validateNodeName(bone) : bone];
+interface MeasuredImport {
+  file: string;
+  namingVersion: number;
+  importAsSkeletonBones: boolean;
+  isRootVisible: boolean;
+  nodes: MeasuredNode[];
 }
 
-describe.each(measured.models)('the scene built from $name', (model) => {
-  it.each(model.imports)(
-    'matches Godot for $file',
-    ({ file, namingVersion, importAsSkeletonBones, nodes }) => {
-      const names = gltfImportNames(model.gltf, { namingVersion, importAsSkeletonBones, fileName: file });
-      const built = names.scene.map(({ path, kind, gltfNode, bones }) => {
-        if (kind === 'skeleton')
-          return [path, 'Skeleton3D', bones!.map((index) => names.nodes[index]!.bone!.name)];
-        if (kind === 'boneAttachment') return [path, 'BoneAttachment3D', names.nodes[gltfNode]!.name];
-        if (kind === 'animationPlayer') return [path, 'AnimationPlayer', undefined];
-        return [path, 'Node3D', undefined];
-      });
+interface MeasuredModel {
+  name: string;
+  gltf: GltfJsonObject;
+  imports: MeasuredImport[];
+}
 
-      expect(built).toEqual((nodes as MeasuredNode[]).map(godotRow));
-    }
-  );
-});
+/** A node as Godot lists it. A bone name may hold a `.`, which a node name may not. */
+function godotRow([path, type, bone = null, values = {}]: MeasuredNode): unknown[] {
+  return [path, type, typeof bone === 'string' ? validateNodeName(bone) : bone, values];
+}
+
+function bonesOf(names: GltfImportNames, { kind, gltfNode, bones }: GltfSceneNode): unknown {
+  if (kind === 'skeleton') return bones!.map((bone) => names.nodes[bone]!.bone!.name);
+  return kind === 'boneAttachment' ? names.nodes[gltfNode]!.name : null;
+}
+
+function valuesOf({ transform, properties }: GltfSceneNode): Record<string, string> {
+  if (!transform || sameTransform3D(transform, identityTransform3D())) return properties;
+  return { ...properties, transform: transform3DText(transform) };
+}
+
+function importedNames(
+  gltf: GltfJsonObject,
+  { file, namingVersion, importAsSkeletonBones }: MeasuredImport
+): GltfImportNames {
+  return gltfImportNames(gltf, {
+    namingVersion,
+    importAsSkeletonBones,
+    importsAnimations: true,
+    fileName: file,
+  });
+}
+
+describe.each(measured.models as unknown as MeasuredModel[])(
+  'the scene built from $name',
+  ({ gltf, imports }) => {
+    it.each(imports)('holds the nodes of Godot for $file', (measuredImport) => {
+      const names = importedNames(gltf, measuredImport);
+      const built = names.scene.map((node) => [
+        node.path,
+        node.className,
+        bonesOf(names, node),
+        valuesOf(node),
+      ]);
+
+      expect(built).toEqual(measuredImport.nodes.map(godotRow));
+    });
+
+    it.each(imports)('shows or hides its root as Godot does for $file', (measuredImport) => {
+      expect(importedNames(gltf, measuredImport).isRootVisible).toBe(measuredImport.isRootVisible);
+    });
+  }
+);

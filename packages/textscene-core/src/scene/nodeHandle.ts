@@ -1,6 +1,16 @@
 import type { SceneValue } from './variant.js';
 import type { CallArgument, CallResult } from './portedMethod.js';
 import { FreedNodeError } from './freedNodeError.js';
+import { nodeNameOf } from '../utils/nodePath.js';
+
+/** A bone, or one of several primitives of a mesh, in a glTF model. It is no node, so it has no handle. */
+export interface GlbPart {
+  /** No node beside it has the name. */
+  readonly name: string;
+  readonly type: 'GLBMesh' | 'GLBBone';
+  /** The bones below a bone. Empty for a primitive. */
+  readonly parts: readonly GlbPart[];
+}
 
 /** A node of the open scene, as a script holds it: by identity, for the life of the text. */
 export interface NodeHandle {
@@ -17,9 +27,11 @@ export interface NodeHandle {
   /** Null for the root window. */
   getParent(): NodeHandle | null;
   getChildren(): readonly NodeHandle[];
+  /** The primitives of an imported mesh with more than one, or the bones of an imported skeleton. */
+  getGlbParts(): readonly GlbPart[];
   /** False once a new text freed the node, or a load took it out of the tree. */
   isInsideTree(): boolean;
-  /** The last write, else the file's value, else the class default. Null for a name the class lacks. */
+  /** The last write, else a live pass, the files, the glTF import, the default. Null for no such property. */
   get(property: string): Promise<SceneValue | null>;
   /** `Object::set`: true where Godot reports the write valid. */
   set(property: string, value: SceneValue): Promise<boolean>;
@@ -32,6 +44,7 @@ export interface HandleHost {
   find(from: string, path: string): NodeHandle | null;
   typeOf(path: string): string | null;
   childPaths(path: string): readonly string[];
+  glbParts(path: string): readonly GlbPart[];
   handleAt(path: string): NodeHandle;
   get(path: string, property: string): Promise<SceneValue | null>;
   set(path: string, property: string, value: SceneValue): Promise<boolean>;
@@ -60,7 +73,7 @@ export class SceneNodeHandle implements NodeHandle {
     readonly type: string,
     readonly importedFrame: boolean
   ) {
-    this.name = path.slice(path.lastIndexOf('/') + 1);
+    this.name = nodeNameOf(path);
   }
 
   getNode(path: string): NodeHandle {
@@ -83,6 +96,11 @@ export class SceneNodeHandle implements NodeHandle {
   getChildren(): readonly NodeHandle[] {
     this.assertInsideTree();
     return this.host.childPaths(this.path).map((path) => this.host.handleAt(path));
+  }
+
+  getGlbParts(): readonly GlbPart[] {
+    this.assertInsideTree();
+    return this.host.glbParts(this.path);
   }
 
   isInsideTree(): boolean {

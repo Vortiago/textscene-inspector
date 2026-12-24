@@ -42,7 +42,6 @@ import { PushedWriter } from '../../../r3f/animation/pushedWriter';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
-import { poseTree } from '../../../r3f/internal/glb-scene-root/glbPoseTree';
 import { liveTreeOf } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { hasUnreadClips, resolveAnimations } from './animationResolver';
@@ -104,7 +103,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const candidates = useMemo(() => boneCandidatePaths(animations, scenePathOf), [animations, scenePathOf]);
   const skeletonsIn = useCallback(
     ({ roots, ctx }: SharedLiveTree) => {
-      const tree = poseTree(liveTreeOf(roots, ctx));
+      const tree = liveTreeOf(roots, ctx);
       return candidates.filter((path) => isSkeleton3D(tree.at(path)?.step));
     },
     [candidates]

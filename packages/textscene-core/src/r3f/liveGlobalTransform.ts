@@ -3,7 +3,9 @@
  * the way down to it, so it holds across an instance border.
  */
 
+import * as THREE from 'three';
 import type { TscnNode } from '../parser/types.js';
+import { parentPathOf } from '../utils/nodePath.js';
 import {
   affineInverseTransform3D,
   identityTransform3D,
@@ -12,7 +14,7 @@ import {
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import type { LiveTree } from './liveSceneTree.js';
 import { NO_PATCHES, patchedNode, type NodePatch, type PatchLookup } from './nodePatch.js';
-import { globalMatrix3D, matrixToTransform3D } from './nodeTreeTransforms.js';
+import { globalMatrix3D, matrixToTransform3D, stepIntoNode3D } from './nodeTreeTransforms.js';
 
 /**
  * The global transform of the Node3D at the live path `path`, or null where the path names no node
@@ -29,26 +31,45 @@ export function liveGlobalTransform3D(
 
 /** The global transforms a scene pass reads more than once, each walked once over `placed`. */
 export interface PassGlobals {
-  /** The global transform at `path`, the identity where it names no Node3D. */
+  /** The global transform at `path`, the identity for no node and for a node known to be no Node3D. */
   globalAt(path: string): Transform3D;
   inverseGlobalAt(path: string): Transform3D;
+  /** Drops what was read at `path`, so the next read sees its move. Call before any read below `path`. */
+  forget(path: string): void;
 }
 
 /**
- * A path keeps the global its first read gives, so `placed` must not move a path once read.
+ * A path keeps the global its first read gives, so `placed` must not move a read path before `forget`.
  * @canonical Global transforms a scene pass reads more than once
  */
 export function passGlobals(tree: LiveTree, placed: PatchLookup): PassGlobals {
+  const matrices = new Map<string, THREE.Matrix4>();
   const globals = new Map<string, Transform3D>();
   const inverses = new Map<string, Transform3D>();
+  // A node composes from its parent, so many nodes below one cost one product each.
+  const matrixAt = (path: string): THREE.Matrix4 => {
+    let matrix = matrices.get(path);
+    if (matrix) return matrix;
+    const parentPath = parentPathOf(path);
+    matrix = parentPath === null ? new THREE.Matrix4() : matrixAt(parentPath).clone();
+    const node = tree.at(path)?.step.node;
+    if (node) stepIntoNode3D(matrix, patchedNode(node as TscnNode, placed.get(path)));
+    matrices.set(path, matrix);
+    return matrix;
+  };
   const globalAt = (path: string): Transform3D => {
     let global = globals.get(path);
-    if (!global)
-      globals.set(path, (global = liveGlobalTransform3D(tree, path, placed) ?? identityTransform3D()));
+    if (!global) {
+      global = tree.at(path) ? matrixToTransform3D(matrixAt(path)) : identityTransform3D();
+      globals.set(path, global);
+    }
     return global;
   };
   return {
     globalAt,
+    forget(path) {
+      for (const read of [matrices, globals, inverses]) read.delete(path);
+    },
     inverseGlobalAt(path) {
       let inverse = inverses.get(path);
       if (!inverse) inverses.set(path, (inverse = affineInverseTransform3D(globalAt(path))));

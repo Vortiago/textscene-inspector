@@ -20,8 +20,9 @@ import { SceneStack } from '../../testing/SceneStack';
 import { visibleInTree } from '../../visibleInTree';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
-import { attachedRig, renamedAttachmentGlb, skeletonGlb } from './glbPoseTree.testkit';
+import { animatedSkeletonGlb, attachedRig, renamedAttachmentGlb, skeletonGlb } from './rigScene.testkit';
 import { worldPosition } from './glbGraph.testkit';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { trackTargetFinder } from '../../animation/trackTargets';
 import { godotMatrixWorld } from '../../../resources/formats/glb/skinnedMeshSpace';
@@ -37,8 +38,10 @@ import {
   pauseAt,
   play,
   sceneRoot,
+  select,
   stop,
 } from '../../testing/animationPlayback';
+import { subtreeObjects } from '../../animation/poseSnapshot';
 import { MovedTargets } from '../../animation/clipPlayback/movedTargets';
 import { nextWrite } from '../../writeOrder';
 import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
@@ -129,23 +132,24 @@ it('highlights both Body rows on the mounted mesh while only the holder moves Ca
   expect(find(meshPath)).toBeNull();
 });
 
-it('selects a primitive without binding a transform track to it', async () => {
+it('selects the mesh node for a primitive, which no transform track binds to', async () => {
   const renderer = await renderRig([], nodesGlb([{ name: 'Multi', mesh: 1 }]));
-  const objects = selection.nodeObjectMap;
-  const part = [...objects.keys()].find((key) => key.startsWith('Rig/Multi/'))!;
-  expect(objects.get(part)?.type).toBe('Mesh');
-  expect(trackTargetFinder(objects)(part)).toBeNull();
+  const { nodeObjectMap, objectPathMap } = selection;
+  const primitive = renderer.scene.instance.getObjectByName('mesh_1')!;
+  expect(primitive.type).toBe('Mesh');
+  expect(objectPathMap.get(primitive)).toBeUndefined();
+  expect(objectPathMap.get(primitive.parent!)).toBe('Rig/Multi');
+  expect(trackTargetFinder(nodeObjectMap)('Rig/Multi/mesh_1')).toBeNull();
   await renderer.unmount();
 });
 
 describe('GLBSceneRoot — a node added below a Skeleton3D', () => {
-  it('selects an authored Hand separately from the joint it shares a name with', async () => {
+  it('selects an authored Hand, not the joint it shares a name with', async () => {
     const glb = nodesGlb([{ name: 'Hand' }], { skins: [{ joints: [0] }] });
     await renderRig([{ ...marker('Skeleton3D'), name: 'Hand' }], glb);
     expect(
       selection.nodeObjectMap.get('Rig/Skeleton3D/Hand')?.getObjectByProperty('isMesh', true)
     ).toBeDefined();
-    expect(selection.nodeObjectMap.get('Rig/Skeleton3D/Hand@1')?.type).toBe('Bone');
     const find = trackTargetFinder(selection.nodeObjectMap);
     expect(find('Rig/Skeleton3D/Hand@1')).toBeNull();
     expect(find('Rig/Skeleton3D/Hand')?.name).toBe('Hand');
@@ -443,9 +447,8 @@ libraries = {&"": SubResource("Library")}`,
 it.each(['scene', 'embedded', 'tree'])(
   'carries Sword and a child through a %s clip and stop',
   async (source) => {
-    const glb = await skeletonGlb();
+    const glb = await (source === 'scene' ? skeletonGlb() : animatedSkeletonGlb());
     if (source !== 'scene') {
-      applyRootScale(glb, { scale: 2, bake: true });
       glb.animations = [
         new THREE.AnimationClip('turn', 1, [
           new THREE.QuaternionKeyframeTrack(
@@ -461,6 +464,7 @@ it.each(['scene', 'embedded', 'tree'])(
           new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0], [0, 0, 0, 1]),
         ]),
       ];
+      applyRootScale(glb, { scale: 2, bake: true });
     }
     const scene = (active: boolean, disabled = false) => `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
@@ -548,21 +552,74 @@ libraries = {&"": SubResource("Library")}`;
   }
 );
 
+// resource_importer_scene.cpp:561-568
+it.each([
+  ['a joint of a root skeleton', 'Hip', true, false],
+  ['a joint of a root skeleton with a modifier', 'Hip', true, true],
+  ['a joint below a node', 'Hip', false, false],
+  ['a joint below a node with a modifier', 'Hip', false, true],
+  ['a node at the root', 'Armature', false, false],
+])(
+  'plays the imported position and scale keys of %s at a baked root scale',
+  async (_, target, isRoot, hasModifier) => {
+    const rootRig = nodesGlb(
+      [
+        { name: 'Hip', children: [2] },
+        { name: 'Body', mesh: 0, skin: 0 },
+        { name: 'Knee', translation: [0, 1, 0] },
+      ],
+      { skins: [{ joints: [0, 2] }] }
+    );
+    const glb = isRoot ? await createGLBMesh(animatedGlb(rootRig), NO_SIDECAR) : await referenceGlb();
+    glb.animations = [
+      new THREE.AnimationClip('move', 1, [
+        new THREE.VectorKeyframeTrack(target + '.position', [0, 1], [0, 0, 0, 4, 0, 0]),
+        new THREE.VectorKeyframeTrack(target + '.scale', [0, 1], [3, 3, 3, 3, 3, 3]),
+      ]),
+    ];
+    applyRootScale(glb, { scale: 2, bake: true });
+    const skeleton = isRoot ? 'Model/Skeleton3D' : 'Model/Armature/Skeleton3D';
+    const modifier = `[node name="Copy" type="CopyTransformModifier3D" parent="${skeleton}"]
+setting_count = 1
+settings/0/apply_bone_name = "Knee"
+settings/0/reference_bone_name = "Hip"
+settings/0/copy = 2`;
+    const { renderer } = await mountWithPlayer(
+      `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${hasModifier ? modifier : ''}`,
+      'Root/Model/AnimationPlayer',
+      { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
+    await settleLoads();
+    await play();
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.5));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    expect(worldPosition(root, 'Hip')).toEqual([4, 0, 0]);
+    expect(root.getObjectByName('Hip')!.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(6);
+  }
+);
+
 async function referenceGlb(shear = false, second = false) {
   return createGLBMesh(
-    nodesGlb(
-      [
-        { name: 'Armature', children: [1, 2] },
-        { name: 'Hip', children: [5] },
-        { name: 'Body', mesh: 0, skin: 0 },
-        { name: 'Branch', children: [4], translation: [1, 0, 0] },
-        { name: 'Target', translation: shear ? [0, 1, 0] : [2, 0, 0] },
-        { name: 'Knee', translation: [0, 1, 0] },
-        ...(second
-          ? [{ name: 'Second', children: [7, 8] }, { name: 'Foot' }, { name: 'Shoe', mesh: 0, skin: 1 }]
-          : []),
-      ],
-      { skins: [{ joints: [1, 5] }, ...(second ? [{ joints: [7] }] : [])] }
+    animatedGlb(
+      nodesGlb(
+        [
+          { name: 'Armature', children: [1, 2] },
+          { name: 'Hip', children: [5] },
+          { name: 'Body', mesh: 0, skin: 0 },
+          { name: 'Branch', children: [4], translation: [1, 0, 0] },
+          { name: 'Target', translation: shear ? [0, 1, 0] : [2, 0, 0] },
+          { name: 'Knee', translation: [0, 1, 0] },
+          ...(second
+            ? [{ name: 'Second', children: [7, 8] }, { name: 'Foot' }, { name: 'Shoe', mesh: 0, skin: 1 }]
+            : []),
+        ],
+        { skins: [{ joints: [1, 5] }, ...(second ? [{ joints: [7] }] : [])] }
+      )
     ),
     NO_SIDECAR
   );
@@ -723,17 +780,19 @@ ${second ? socketReference : ''}`,
 it('updates every rig reading the same animated glTF target', async () => {
   const rigs = Array.from({ length: 32 }, (_, i) => i);
   const glb = await createGLBMesh(
-    nodesGlb(
-      [
-        ...rigs.flatMap((i) => [
-          { name: 'Rig' + i, children: [3 * i + 1, 3 * i + 2] },
-          { name: 'Hip' + i },
-          { name: 'Body' + i, mesh: 0, skin: i },
-        ]),
-        { name: 'Branch', children: [3 * rigs.length + 1] },
-        { name: 'Target', translation: [2, 0, 0] },
-      ],
-      { skins: rigs.map((i) => ({ joints: [3 * i + 1] })) }
+    animatedGlb(
+      nodesGlb(
+        [
+          ...rigs.flatMap((i) => [
+            { name: 'Rig' + i, children: [3 * i + 1, 3 * i + 2] },
+            { name: 'Hip' + i },
+            { name: 'Body' + i, mesh: 0, skin: i },
+          ]),
+          { name: 'Branch', children: [3 * rigs.length + 1] },
+          { name: 'Target', translation: [2, 0, 0] },
+        ],
+        { skins: rigs.map((i) => ({ joints: [3 * i + 1] })) }
+      )
     ),
     NO_SIDECAR
   );
@@ -847,7 +906,7 @@ active = ${isActive}`;
 
   /** The clip holds Hip still and moves Prop, which shows whether the clip plays. */
   async function mountTurning() {
-    const glb = await skeletonGlb();
+    const glb = await animatedSkeletonGlb();
     const prop = new THREE.Object3D();
     prop.name = 'Prop';
     glb.add(prop);
@@ -905,6 +964,18 @@ active = ${isActive}`;
     relayed.position.x = 90;
     await frames(1);
     expect(relayed.position.x).not.toBe(90);
+  });
+
+  it('frees the samples of the player once another node is selected', async () => {
+    const { renderer, frames } = await mountTurning();
+    const objectCount = () => subtreeObjects(sceneRoot(renderer)).length;
+    const playing = objectCount();
+    await select(null);
+    expect(objectCount()).toBeLessThan(playing);
+    await select('Root/Model/AnimationPlayer');
+    await play();
+    await frames(1);
+    expect(objectCount()).toBe(playing);
   });
 
   it('writes the pose no more once the turn has ended', async () => {
@@ -975,7 +1046,7 @@ active = ${isActive}`;
     ['is paused', async () => pause()],
     ['is inactive', async (update: (source: string) => Promise<void>) => update(scene(false))],
   ])('reaches the pose while the player %s', async (_state, hold) => {
-    const glb = await skeletonGlb();
+    const glb = await animatedSkeletonGlb();
     glb.animations = [
       new THREE.AnimationClip('slide', 1, [
         new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 10, 0, 0]),
@@ -1001,7 +1072,7 @@ it.each([
   ['Root/Player', 'speed_scale = 2.0'],
   ['Root/Model/AnimationPlayer', ''],
 ])('gives a modifier the seconds of the frame at any speed scale: %s', async (player, speedScale) => {
-  const glb = await skeletonGlb();
+  const glb = await animatedSkeletonGlb();
   const turn = [0, 0, 0, 1, 0, 0, Math.sin(1), Math.cos(1)];
   glb.animations = [
     new THREE.AnimationClip('turn', 1, [new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], turn)]),

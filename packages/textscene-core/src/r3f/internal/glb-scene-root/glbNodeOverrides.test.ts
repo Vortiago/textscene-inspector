@@ -6,17 +6,20 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { applyGlbNodeOverrides, resolveGlbAttachments } from './glbNodeOverrides';
+import { applyGlbNodeOverrides, resolveGlbAttachments, splitAttachedChildren } from './glbNodeOverrides';
 import { flattenGlbObjects } from './glbHierarchy';
 import { visualLayersOf } from '../../visualLayers';
+import { identityTransform3D } from '../../../godot/math/transform3d';
 import type { TscnNode } from '../../../parser/types';
 import { TscnParser } from '../../../parser/TscnParser';
-import { addBoneRig, buildTestGlbGraph } from './glbGraph.testkit';
+import { addBoneRig, buildTestGlbGraph, overrideGlb } from './glbGraph.testkit';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import {
   blendShapesGlb,
   type BlendShapesGlbOptions,
 } from '../../../resources/formats/glb/testing/blendShapesGlb';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
+import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { tagAsLoadedGlb } from '../../../resources/formats/glb/testing/loadedGlbTags';
 
@@ -36,7 +39,7 @@ describe('applyGlbNodeOverrides blend shapes', () => {
   }
 
   function write(root: THREE.Object3D, properties: Record<string, string>): void {
-    applyGlbNodeOverrides(root, [override('Quad', { rawProperties: properties })]);
+    overrideGlb(root, [override('Quad', { rawProperties: properties })]);
   }
 
   function weights(root: THREE.Object3D): number[][] {
@@ -111,7 +114,7 @@ describe('applyGlbNodeOverrides blend shapes', () => {
 down" = 0.25
 `);
 
-    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+    overrideGlb(root, scene.nodes[0]!.children[0]!.children);
 
     expect(weights(root)).toEqual([[0.25]]);
   });
@@ -127,7 +130,7 @@ down" = 0.25
 "blend_shapes/face_lift=up 2" = 0.75
 `);
 
-    applyGlbNodeOverrides(root, scene.nodes[0]!.children[0]!.children);
+    overrideGlb(root, scene.nodes[0]!.children[0]!.children);
 
     expect(weights(root)).toEqual([[0.25, 0.75]]);
   });
@@ -178,7 +181,7 @@ down" = 0.25
     write(root, { 'blend_shapes/lift': '0.5' });
     expect(weights(root)).toEqual([[0.5], [0.5]]);
 
-    applyGlbNodeOverrides(root, []);
+    overrideGlb(root, []);
 
     expect(weights(root)).toEqual([[0], [0]]);
   });
@@ -202,7 +205,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph([]);
     addBoneRig(root);
 
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       override('Sword', { instanceSubPath: 'Armature/Skeleton3D/Hip', rawProperties: { layers: '2' } }),
     ]);
 
@@ -234,7 +237,7 @@ describe('applyGlbNodeOverrides', () => {
     it('adds the transform to the rest pose the bone holds', () => {
       const { root, sword } = swordUnderBone(1);
 
-      applyGlbNodeOverrides(root, [move({ x: 0, y: 1.5, z: 0 })]);
+      overrideGlb(root, [move({ x: 0, y: 1.5, z: 0 })]);
 
       expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
@@ -243,8 +246,8 @@ describe('applyGlbNodeOverrides', () => {
       const { root, sword } = swordUnderBone(1);
       const overrides = [move({ x: 0, y: 1.5, z: 0 })];
 
-      applyGlbNodeOverrides(root, overrides);
-      applyGlbNodeOverrides(root, overrides);
+      overrideGlb(root, overrides);
+      overrideGlb(root, overrides);
 
       expect(sword.getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1.5, 2, 0]);
     });
@@ -255,9 +258,7 @@ describe('applyGlbNodeOverrides', () => {
       sword.position.set(1.5, 0.5, 0);
       tagAsLoadedGlb(root);
 
-      applyGlbNodeOverrides(root, [
-        { ...move({ x: 0, y: 1.5, z: 0 }), instanceSubPath: 'Armature/Skeleton3D/Hip' },
-      ]);
+      overrideGlb(root, [{ ...move({ x: 0, y: 1.5, z: 0 }), instanceSubPath: 'Armature/Skeleton3D/Hip' }]);
 
       expect(sword.position.toArray()).toEqual([0, 1.5, 0]);
     });
@@ -273,7 +274,7 @@ describe('applyGlbNodeOverrides', () => {
     root.add(body);
     tagAsLoadedGlb(root, { primitives: [part1!, part2!] });
 
-    applyGlbNodeOverrides(root, [override('Body', { rawProperties: { layers: '4' } })]);
+    overrideGlb(root, [override('Body', { rawProperties: { layers: '4' } })]);
 
     expect([body, part1, part2, hand].map((object) => visualLayersOf(object!))).toEqual([4, 4, 4, 1]);
   });
@@ -282,18 +283,18 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['Cube001'], { gltfNames: { Cube001: 'Cube.001' } });
     const cube = root.children[0]!;
 
-    applyGlbNodeOverrides(root, [override('Cube_001', { rawProperties: { layers: '2' } })]);
+    overrideGlb(root, [override('Cube_001', { rawProperties: { layers: '2' } })]);
 
     expect(visualLayersOf(cube)).toBe(2);
   });
 
-  it("resolves a shallow override to the root by Godot's name for it", () => {
+  it('leaves the root alone for an override with its name, which names a missing child', () => {
     // A glTF of one node loads with the node as the scene root.
-    const cube = buildTestGlbGraph(['Cube001'], { gltfNames: { Cube001: 'Cube.001' } }).children[0]!;
+    const cube = buildTestGlbGraph(['Cube']).children[0]!;
 
-    applyGlbNodeOverrides(cube, [override('Cube_001', { rawProperties: { visible: 'false' } })]);
+    overrideGlb(cube, [override('Cube', { rawProperties: { visible: 'false', layers: '2' } })]);
 
-    expect(cube.visible).toBe(false);
+    expect([cube.visible, visualLayersOf(cube)]).toEqual([true, 1]);
   });
 
   it('resolves a deep override by PATH, not by bare name', () => {
@@ -302,7 +303,7 @@ describe('applyGlbNodeOverrides', () => {
       gltfNames: { Body_1: 'Body' },
     });
 
-    applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       override('Body2', { instanceSubPath: 'Weapons', rawProperties: { layers: '2' } }),
       override('Body2', { instanceSubPath: 'Character/Torso', rawProperties: { layers: '4' } }),
     ]);
@@ -317,7 +318,7 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['plafoniera']);
     root.children[0]!.position.set(1.11, -9.73, -9.73);
 
-    const applied = applyGlbNodeOverrides(root, [
+    overrideGlb(root, [
       {
         rawProperties: {},
         type: '',
@@ -334,14 +335,13 @@ describe('applyGlbNodeOverrides', () => {
       },
     ]);
 
-    expect(applied.has('plafoniera')).toBe(true);
     expect(root.children[0]!.position.toArray()).toEqual([0, 0, 0]);
   });
 
   it('applies visible', () => {
     const root = buildTestGlbGraph(['Hidden']);
 
-    applyGlbNodeOverrides(root, [override('Hidden', { rawProperties: { visible: 'false' } })]);
+    overrideGlb(root, [override('Hidden', { rawProperties: { visible: 'false' } })]);
 
     expect(root.children[0]!.visible).toBe(false);
   });
@@ -350,50 +350,37 @@ describe('applyGlbNodeOverrides', () => {
     const root = buildTestGlbGraph(['Body']);
 
     expect(() =>
-      applyGlbNodeOverrides(root, [
-        override('Ghost', { instanceSubPath: 'No/Such', rawProperties: { layers: '2' } }),
-      ])
+      overrideGlb(root, [override('Ghost', { instanceSubPath: 'No/Such', rawProperties: { layers: '2' } })])
     ).not.toThrow();
     expect(visualLayersOf(root.children[0]!)).toBe(1);
   });
 
-  it('never applies a TYPED deep child as an override', () => {
-    // A typed `CoinCount` Label3D is a new node inside the GLB, not an override. Its path aliases
-    // to `Skeleton`, and applying it would write its 3.33x scale and 7.5-unit offset onto the
-    // whole robot.
+  it('writes nothing of a typed deep child to the imported node that has its name', () => {
     const root = buildTestGlbGraph(['Skeleton/Robot']);
-    const skeleton = root.children[0]!;
+    const robot = root.getObjectByName('Robot')!;
+    const added = override('Robot', {
+      type: 'Label3D',
+      instanceSubPath: 'Skeleton',
+      overridesExistingNode: false,
+      rawProperties: { layers: '2', visible: 'false' },
+      properties: { transform: { ...identityTransform3D(), origin: { x: 0, y: 7.5, z: 0 } } },
+    });
 
-    applyGlbNodeOverrides(root, [
-      {
-        rawProperties: {},
-        type: 'Label3D',
-        name: 'CoinCount',
-        instanceSubPath: 'Skeleton',
-        children: [],
-        properties: {
-          transform: {
-            basis_x: { x: 3.33, y: 0, z: 0 },
-            basis_y: { x: 0, y: 3.33, z: 0 },
-            basis_z: { x: 0, y: 0, z: 3.33 },
-            origin: { x: 0, y: 7.51, z: 0.53 },
-          },
-        },
-      },
-    ]);
+    overrideGlb(root, [added]);
 
-    expect(skeleton.position.toArray()).toEqual([0, 0, 0]);
-    expect(skeleton.scale.toArray()).toEqual([1, 1, 1]);
-  });
-
-  it('reports only transform overrides as applied — a layers-only override moves nothing', () => {
-    const root = buildTestGlbGraph(['Robot']);
-
-    const applied = applyGlbNodeOverrides(root, [override('Robot', { rawProperties: { layers: '2' } })]);
-
-    expect(applied.has('Robot')).toBe(false);
+    expect([visualLayersOf(robot), robot.visible, robot.position.y]).toEqual([1, true, 0]);
   });
 });
+
+const lamp = (instanceSubPath: string): TscnNode =>
+  override('Lamp', { type: 'Node3D', instanceSubPath, overridesExistingNode: false });
+
+/** A GLB with an AnimationPlayer whose root is its only object. */
+const loneRootGlb = () =>
+  createGLBMesh(
+    animatedGlb(nodesGlb([{ name: 'Body', mesh: 0 }], { extensionsUsed: ['GODOT_single_root'] })),
+    NO_SIDECAR
+  );
 
 describe('resolveGlbAttachments', () => {
   const boneRigRoot = (): THREE.Object3D => {
@@ -401,9 +388,6 @@ describe('resolveGlbAttachments', () => {
     addBoneRig(root);
     return root;
   };
-
-  const lamp = (instanceSubPath: string): TscnNode =>
-    override('Lamp', { type: 'Node3D', instanceSubPath, overridesExistingNode: false });
 
   it('attaches a typed child to the bone a BoneAttachment3D follows, across the level Godot synthesised', () => {
     const entries = flattenGlbObjects(boneRigRoot());
@@ -435,5 +419,40 @@ describe('resolveGlbAttachments', () => {
     const stray = lamp('Nowhere');
 
     expect(resolveGlbAttachments(entries, [stray])).toEqual({ attached: [], rest: [stray] });
+  });
+
+  it('attaches a child of the AnimationPlayer where the GLB root is the only object', async () => {
+    const root = await loneRootGlb();
+
+    const { attached } = resolveGlbAttachments(flattenGlbObjects(root), [lamp('AnimationPlayer')]);
+
+    expect(attached.map(({ parentPath, parentType }) => [parentPath, parentType])).toEqual([
+      ['AnimationPlayer', 'AnimationPlayer'],
+    ]);
+    expect(attached[0]!.host).toBe(root);
+  });
+});
+
+describe('splitAttachedChildren', () => {
+  it('gives a child of the AnimationPlayer its path where the GLB root is the only object', async () => {
+    const { attached, rest } = splitAttachedChildren(await loneRootGlb(), [lamp('AnimationPlayer')]);
+    expect(attached.map(({ name, glbTargetPath }) => [name, glbTargetPath])).toEqual([
+      ['Lamp', 'AnimationPlayer'],
+    ]);
+    expect(rest).toEqual([]);
+  });
+
+  it('keeps an override apart from the nodes the scene adds', () => {
+    const robot = override('Robot', { instanceSubPath: 'Skeleton' });
+    const added = lamp('Skeleton');
+    const split = splitAttachedChildren(buildTestGlbGraph(['Skeleton/Robot']), [robot, added]);
+    expect(split.overrides).toEqual([robot]);
+    expect(split.attached).toEqual([{ ...added, glbTargetPath: 'Skeleton' }]);
+  });
+
+  it('keeps a typed child whose parent path names no node among the rest', () => {
+    const stray = lamp('Nowhere');
+    const split = splitAttachedChildren(buildTestGlbGraph(['Skeleton']), [stray]);
+    expect(split).toEqual({ attached: [], rest: [stray], overrides: [] });
   });
 });

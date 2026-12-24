@@ -6,7 +6,7 @@
 import type * as THREE from 'three';
 import type { GLTFLoaderPlugin, GLTFParser } from 'three/addons/loaders/GLTFLoader.js';
 import { importDecodedImage, type ImageImport } from '../image/textureProcessing';
-import { gltfObjects } from '../../../godot/import/gltf';
+import { gltfObjectAt } from '../../../godot/import/gltf';
 import { copyGodotFormat } from '../../textures/sourceColorSpace';
 import { dropMipChain, hasDroppedMipChain } from '../../textures/godotTextureFilter';
 import { forEachMaterialTexture, forEachSurfaceMaterial } from './surfaceMaterials';
@@ -48,7 +48,7 @@ async function importedImage(
   imageImport: GltfImageImport
 ): Promise<THREE.Texture> {
   const texture = await decoded;
-  const image = gltfObjects(parser.json.images)[sourceIndex];
+  const image = gltfObjectAt(parser.json.images, sourceIndex);
   // The processor packs every image into a buffer view, so none is named by URI here.
   if (typeof image?.bufferView !== 'number') return texture;
   const bytes = new Uint8Array((await parser.getDependency('bufferView', image.bufferView)) as ArrayBuffer);

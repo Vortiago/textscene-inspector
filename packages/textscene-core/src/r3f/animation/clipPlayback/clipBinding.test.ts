@@ -18,7 +18,7 @@ import { applyRelayPose, declaredPoses, declaredTracks, publishDeclaredPose } fr
 import { ClipBinding, standOn } from './clipBinding';
 import { ClipPlayback } from './clipPlayback';
 import { nextWrite } from '../../writeOrder';
-import { authorPose, placeRelayed, releaseRelayed } from './movedTargets';
+import { placeRelayed, releaseRelayed } from './movedTargets';
 import { alone, AUTHORED_X, slidingBody } from './clipPlayback.testkit';
 import { newPlace } from '../posePlace.testkit';
 
@@ -245,15 +245,6 @@ describe('one object that two bindings move', () => {
     const { body, bindAt, players } = holding(3);
     players[0]!.draw();
     bindAt(5).binding.use(alone('hold'));
-    expect(body.position.x).toBe(3);
-  });
-
-  it('is written at the next sample after a new authored pose, by a binding that has it alone', () => {
-    const { body, players } = holding(3);
-    players[0]!.draw();
-    authorPose(body, () => void (body.position.x = 9));
-    expect(body.position.x).toBe(9);
-    players[0]!.draw();
     expect(body.position.x).toBe(3);
   });
 

@@ -190,9 +190,7 @@ export class ClipPlayback {
     seconds: number
   ): void {
     this.place.hold();
-    // A script moves a node over the held pose. An edit of the text waits for the stop.
-    if (isChanged || (!isRuntime && binding.isOverwritten))
-      binding.redraw(this.poseClips, this.place, seconds, !!isRuntime);
+    if (isChanged) binding.redraw(this.poseClips, this.place, seconds, !!isRuntime);
     else binding.advanceHeld(seconds);
   }
 

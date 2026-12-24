@@ -203,7 +203,7 @@ describe('a RemoteTransform3D targeting a GLB instance', () => {
     expect(worldX()).toBe(expected);
   });
 
-  it('moves a direct inline child in host space and keeps the imported root on the model', async () => {
+  it('moves one direct child and leaves its sibling on the imported root', async () => {
     const { worldX } = await mountTarget(
       `[node name="Child" type="Node3D" parent="Target"]
 [node name="Sibling" type="Node3D" parent="Target"]
@@ -212,7 +212,7 @@ ${RELAY.replace('../Target', '../Target/Child')}`,
       {}
     );
     expect(worldX()).toBe(15);
-    expect(worldX('Sibling')).toBe(10);
+    expect(worldX('Sibling')).toBe(15);
     expect(worldX('Child')).toBeCloseTo(12);
   });
 

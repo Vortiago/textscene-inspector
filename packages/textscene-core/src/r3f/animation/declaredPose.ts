@@ -37,6 +37,15 @@ export interface AfterMix {
   advanceHeld(delta: number): void;
 }
 
+type UpdateMatrix = Object3D['updateMatrix'];
+
+/** A transform outside the local of an object. Its updater calls `inner`, the updater of that local. */
+export interface OuterLayer {
+  /** Written only by `keepLayerOutside`, for each updater that a file pose or a keyed basis assigns. */
+  inner: UpdateMatrix;
+  readonly updateMatrix: UpdateMatrix;
+}
+
 interface MountedPose {
   file: DeclaredPose;
   intrinsicUpdate: Object3D['updateMatrix'];
@@ -46,10 +55,28 @@ interface MountedPose {
   relay?: { local: Transform3D | undefined; writtenAt: number };
   /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
   mixed?: MixedLocal;
+  /** Not in the channels, which a mixer holds and compares with its next sample. */
+  layer?: OuterLayer;
 }
 
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
+
+/** @perFrame */
+function keepLayerOutside(object: Object3D, { layer }: MountedPose) {
+  if (!layer || object.updateMatrix === layer.updateMatrix) return;
+  layer.inner = object.updateMatrix;
+  object.updateMatrix = layer.updateMatrix;
+  object.updateMatrix();
+}
+
+/** Draws `object` through `layer`, over the local its file and its mixers give it, or without one. */
+export function applyOuterLayer(object: Object3D, pose: MountedPose, layer: OuterLayer | undefined) {
+  if (pose.layer) object.updateMatrix = pose.layer.inner;
+  pose.layer = layer;
+  if (layer) keepLayerOutside(object, pose);
+  else object.updateMatrix();
+}
 
 /** Written only by {@link noteBasisChannels}, which {@link applyDeclaredPose} runs and reads at once. */
 let hasBasisChannels = false;
@@ -83,6 +110,7 @@ export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: T
   pose.file(object, relay ? relay.local : local, basisKeyed);
   owners?.forEach(replayOwner, object);
   if (basisKeyed) object.updateMatrix = pose.intrinsicUpdate;
+  keepLayerOutside(object, pose);
 }
 
 /** A relay shows over each owner from before `writtenAt`. Zero releases it, and `local` shows below them. */
@@ -234,6 +262,7 @@ export function declaredWrites(actions: Actions) {
       else if (place && held && !held.channels.positionOnly)
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
+      keepLayerOutside(object, pose);
       pose.mixed = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.

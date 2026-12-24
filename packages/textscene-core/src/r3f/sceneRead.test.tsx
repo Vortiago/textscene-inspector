@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useSceneAnswer, useSceneRead } from '@textscene/utils/sceneRead';
 import { openScene } from '../scene/openScene';
-import type { NodeHandle } from '../scene/nodeHandle';
+import type { GlbPart, NodeHandle } from '../scene/nodeHandle';
 import './sceneLiveTree.js';
 
 const sceneOf = (rootName: string) => `[gd_scene format=3]\n\n[node name="${rootName}" type="Node3D"]\n`;
@@ -57,7 +57,10 @@ describe('useSceneRead', () => {
       const node = getRoot(path);
       return (
         node &&
-        Object.assign(Object.create(node) as NodeHandle, { getChildren: () => (walks(scene.revision()), []) })
+        Object.assign(Object.create(node) as NodeHandle, {
+          getChildren: () => (walks(scene.revision()), []),
+          getGlbParts: () => [],
+        })
       );
     });
     const byName = async (root: NodeHandle) => root.name;
@@ -66,6 +69,29 @@ describe('useSceneRead', () => {
     await waitFor(() => expect(walks).toHaveBeenCalled());
     const revisions = walks.mock.calls.map(([revision]) => revision);
     expect(revisions).toEqual([...new Set(revisions)]);
+  });
+});
+
+describe('useSceneRead over a glTF', () => {
+  it('reads again once the parts of a node change, and not for a write that keeps them', async () => {
+    const scene = open();
+    const getRoot = scene.getNodeOrNull.bind(scene);
+    let parts: readonly GlbPart[] = [];
+    vi.spyOn(scene, 'getNodeOrNull').mockImplementation((path) => {
+      const node = getRoot(path);
+      const stub = { getChildren: () => [], getGlbParts: () => parts };
+      return node && Object.assign(Object.create(node) as NodeHandle, stub);
+    });
+    const read = vi.fn(async (root: NodeHandle) => root.name);
+    renderHook(() => useSceneRead(scene, read));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+
+    await act(() => scene.getNode('.').set('visible', false));
+    expect(read).toHaveBeenCalledTimes(1);
+
+    parts = [{ name: 'Half', type: 'GLBMesh', parts: [] }];
+    await act(() => scene.getNode('.').set('visible', true));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   });
 });
 
