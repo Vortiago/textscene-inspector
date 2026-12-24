@@ -3,21 +3,29 @@ import { perObject } from '@textscene/utils/perObject';
 import { surfaceBoxEnd } from '../../godot/math/aabb.js';
 import { transformBox, transformStoredBox } from '../pipeline/transformBox.js';
 
-/** The rest box of the vertices each bone of a skinned geometry moves, empty for a bone that moves none. */
-const boneBoxesOf = perObject((geometry: THREE.BufferGeometry): readonly THREE.Box3[] => {
+/** The rest box of the vertices that one bone moves. */
+interface BoneBox {
+  readonly bone: number;
+  readonly box: THREE.Box3;
+}
+
+/** The bones that move a vertex, and no others: one vertex can name joint 65,535 of a small file. */
+const boneBoxesOf = perObject((geometry: THREE.BufferGeometry): readonly BoneBox[] => {
   const position = geometry.getAttribute('position');
   const bones = geometry.getAttribute('skinIndex');
   const weights = geometry.getAttribute('skinWeight');
-  const boxes: THREE.Box3[] = [];
+  const boxes = new Map<number, THREE.Box3>();
   const vertex = new THREE.Vector3();
   for (let index = 0; index < position.count; index++) {
     vertex.fromBufferAttribute(position, index);
     for (let lane = 0; lane < bones.itemSize; lane++) {
       if (weights.getComponent(index, lane) === 0) continue;
-      (boxes[bones.getComponent(index, lane)] ??= new THREE.Box3()).expandByPoint(vertex);
+      const bone = bones.getComponent(index, lane);
+      const box = boxes.get(bone) ?? new THREE.Box3();
+      boxes.set(bone, box.expandByPoint(vertex));
     }
   }
-  return Array.from(boxes, (box = new THREE.Box3()) => box);
+  return Array.from(boxes, ([bone, box]) => ({ bone, box }));
 });
 
 /** Scratch of `writePosedBox`. */
@@ -33,9 +41,10 @@ export function writePosedBox(mesh: THREE.SkinnedMesh, target: THREE.Box3): bool
   const { boneMatrices, bones } = mesh.skeleton;
   const boxes = boneBoxesOf(mesh.geometry);
   target.makeEmpty();
-  for (let bone = 0; bone < Math.min(boxes.length, bones.length); bone++) {
-    if (boneBox.copy(boxes[bone]!).isEmpty()) continue;
-    const { min, max } = boneBox;
+  for (let index = 0; index < boxes.length; index++) {
+    const { bone, box } = boxes[index]!;
+    if (bone >= bones.length) continue;
+    const { min, max } = boneBox.copy(box);
     max.set(surfaceBoxEnd(min.x, max.x), surfaceBoxEnd(min.y, max.y), surfaceBoxEnd(min.z, max.z));
     boneToMesh
       .multiplyMatrices(mesh.bindMatrixInverse, boneMatrix.fromArray(boneMatrices!, bone * 16))
