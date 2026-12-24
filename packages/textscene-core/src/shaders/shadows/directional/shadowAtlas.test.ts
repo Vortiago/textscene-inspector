@@ -157,12 +157,15 @@ describe('sizeDirectionalShadowAtlas', () => {
     expect(freed()).toBe(0);
   });
 
-  it.each([0, -1, 0.5, Number.NaN])('refuses a side of %s, which rounds to no atlas (error case)', (side) => {
-    expect(() => atlasModule.sizeDirectionalShadowAtlas(side)).toThrow(
-      `expected a directional shadow size of 1 or more, got ${side}`
-    );
-    expect(atlasModule.directionalShadowAtlasSide()).toBeGreaterThan(0);
-  });
+  it.each([0, -1, 0.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses a side of %s, which gives no atlas to draw into (error case)',
+    (side) => {
+      expect(() => atlasModule.sizeDirectionalShadowAtlas(side)).toThrow(
+        `expected a finite directional shadow size of 1 or more, got ${side}`
+      );
+      expect(atlasModule.directionalShadowAtlasSide()).toBeGreaterThan(0);
+    }
+  );
 });
 
 describe('formatDirectionalShadowColour', () => {
