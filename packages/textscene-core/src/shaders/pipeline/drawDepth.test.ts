@@ -48,6 +48,13 @@ const hooksOf = perObject((instance: RepeatInstance): THREE.Object3D['onBeforeRe
   return hook;
 });
 
+/** The hooks are attached before the drawer can supply a node transform and world box. */
+const unplaced: RepeatInstance = {
+  isDrawn: () => true,
+  lodIndex: () => 0,
+  worldBox: (box) => void box.makeEmpty(),
+};
+
 describe('drawSortDepth', () => {
   it('measures a draw of no instance to the centre of its own box', () => {
     const mesh = boxAt(-6);
@@ -75,8 +82,8 @@ describe('drawSortDepth', () => {
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(4);
   });
 
-  it('follows bone motion on a standalone skin before its instance is placed', () => {
-    const mesh = skinnedCubeAt(-10);
+  it('follows bone motion before the instance is placed', () => {
+    const mesh = skinnedAt(-10, unplaced);
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(10);
     mesh.skeleton.bones[0]!.matrixWorld.makeTranslation(0, 0, -20);
     expect(drawSortDepth(mesh, mesh.geometry, VIEW)).toBeCloseTo(20);
@@ -95,13 +102,14 @@ describe('drawSortDepth', () => {
     const { geometry, skeleton } = skinnedCubeAt(-8);
     const draw = kind === 'points' ? new THREE.Points(geometry) : new THREE.LineSegments(geometry);
     const object = Object.assign(draw, { godotSkeleton: skeleton });
+    object.onBeforeRender = hooksOf(unplaced);
     object.position.z = -2;
     object.updateMatrixWorld();
     expect(drawSortDepth(object, geometry, VIEW)).toBeCloseTo(10);
   });
 
   it('measures each skinned draw of hooks that many instances share to its own pose', () => {
-    const shared = instanceBoxAt(-3, { isShared: true, worldBox: (box) => void box.makeEmpty() });
+    const shared = { ...unplaced, isShared: true };
     const [near, far] = [skinnedAt(-8, shared), skinnedAt(-12, shared)];
     new THREE.Group().add(near, far);
     expect(drawSortDepth(far, far.geometry, VIEW)).toBeCloseTo(12);

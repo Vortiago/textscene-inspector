@@ -1,4 +1,4 @@
-import { isFunction, variableOf } from '../eslintAst.mjs';
+import { isFunction, unwrapped, variableOf } from '../eslintAst.mjs';
 
 /** The calls that walk a list, each in one pass over its elements. */
 export const LIST_SCANS = new Set([
@@ -46,15 +46,6 @@ const LOOPS = new Set([
   'WhileStatement',
   'DoWhileStatement',
 ]);
-
-const TYPE_WRAPPERS = new Set([
-  'TSAsExpression',
-  'TSNonNullExpression',
-  'TSSatisfiesExpression',
-  'ChainExpression',
-]);
-
-export const unwrapped = (node) => (TYPE_WRAPPERS.has(node.type) ? unwrapped(node.expression) : node);
 
 const isWithin = (node, outer) => node.range[0] >= outer.range[0] && node.range[1] <= outer.range[1];
 
@@ -281,9 +272,9 @@ export function enclosingRepeat(node, scope) {
 }
 
 /** The names an expression reads, leaving out property keys and the functions it calls by name. */
-function namesRead(target, found = []) {
+function namesRead(value, found = []) {
+  const target = unwrapped(value);
   if (!target || typeof target.type !== 'string') return found;
-  if (TYPE_WRAPPERS.has(target.type)) return namesRead(target.expression, found);
   if (target.type === 'Identifier' || target.type === 'ThisExpression') found.push(target);
   else if (target.type === 'MemberExpression') {
     namesRead(target.object, found);

@@ -54,7 +54,7 @@ describe('CasterChanges', () => {
     expect(changes.touches(middle, 3, changes.revision)).toBe(false);
   });
 
-  it('retains both old and new bounds and layers until the next pass', () => {
+  it('keeps both bounds and their layers for a light that returns the next frame', () => {
     const scene = new THREE.Scene();
     const mesh = new THREE.Mesh(new THREE.BoxGeometry());
     mesh.castShadow = true;
@@ -74,6 +74,10 @@ describe('CasterChanges', () => {
     expect(changes.touches(next, 2, added)).toBe(true);
     const moved = changes.revision;
     changes.update(scene, null, 3);
+    expect(changes.touches(old, 1, added)).toBe(true);
+    expect(changes.touches(old, 2, added)).toBe(false);
+    expect(changes.touches(next, 1, added)).toBe(false);
+    expect(changes.touches(next, 2, added)).toBe(true);
     expect(changes.touches(next, 2, moved)).toBe(false);
   });
 });

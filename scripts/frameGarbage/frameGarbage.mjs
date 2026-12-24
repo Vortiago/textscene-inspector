@@ -1,4 +1,4 @@
-import { isFunction, variableOf } from '../eslintAst.mjs';
+import { isFunction, unwrapped, variableOf } from '../eslintAst.mjs';
 import { pluginVersion } from '../pluginVersion.mjs';
 
 const TAG = /@perFrame\b/;
@@ -818,16 +818,7 @@ const noDirectSceneRender = {
         const { callee } = node;
         const method = callee.computed ? callee.property.value : callee.property.name;
         if (method !== 'render' || node.arguments.length < 2) return;
-        let argument = node.arguments[0];
-        while (
-          argument.type === 'TSNonNullExpression' ||
-          argument.type === 'TSAsExpression' ||
-          argument.type === 'TSSatisfiesExpression' ||
-          argument.type === 'TSTypeAssertion' ||
-          argument.type === 'ChainExpression'
-        )
-          argument = argument.expression;
-        const target = nameOf(argument);
+        const target = nameOf(unwrapped(node.arguments[0]));
         if (target === 'world' || target === 'scene' || target?.endsWith('Scene'))
           context.report({ node, messageId: 'directRender' });
       },
