@@ -70,11 +70,15 @@ function writeDeclaredLocal(target: THREE.Object3D, transform: NodeTransformPart
   target.updateMatrix();
 }
 
+const NO_BOUNDS = { boundingSphere: null, boundingBox: null };
+
 // three SkinnedMesh.js:138
 /** Drops the bounds of each skinned mesh of a GLB, which three computes once, in the space of the world. */
 export function forgetSkinnedBounds(entries: readonly GlbObjectEntry[]): void {
   // A walk from the root also reaches an overlay and a GLB below a node, which no entry holds.
-  rootOfEntries(entries)?.traverse((object) => {
-    if ('isSkinnedMesh' in object) Object.assign(object, { boundingSphere: null, boundingBox: null });
-  });
+  rootOfEntries(entries)?.traverse(dropSkinnedBounds);
+}
+
+function dropSkinnedBounds(object: THREE.Object3D): void {
+  if ('isSkinnedMesh' in object) Object.assign(object, NO_BOUNDS);
 }

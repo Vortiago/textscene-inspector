@@ -16,6 +16,7 @@ import {
 } from './bounds.js';
 import { editorHelperUserData, nodeIconUserData } from './editorHelpers.js';
 import { drawRepeatsThroughSources, RepeatedDraw } from '../shaders/pipeline/repeats/repeatedDraw.js';
+import { GLTF_MODE_TRIANGLES } from '../godot/import/gltf.js';
 import { placeSkinnedMesh } from '../resources/formats/glb/testing/placeSkinnedMesh.js';
 import { cloneWithMaterials, createGLBMesh } from '../resources/formats/glb/glbProcessing.js';
 import { applyRootScale } from '../resources/formats/glb/rootScale.js';
@@ -268,13 +269,11 @@ describe('drawnWorldBox of a draw at the origin', () => {
 });
 
 describe('computeWorldBoundingBox of a rig whose import bakes a root scale', () => {
-  const TRIANGLES = 4;
-
   it.each([
     ['one skinned surface', {}],
     ['two skinned surfaces', { primitives: 2 }],
-    ['one surface without weights', { primitives: 0, unskinnedModes: [TRIANGLES] }],
-    ['surfaces of both kinds', { unskinnedModes: [TRIANGLES] }],
+    ['one surface without weights', { primitives: 0, unskinnedModes: [GLTF_MODE_TRIANGLES] }],
+    ['surfaces of both kinds', { unskinnedModes: [GLTF_MODE_TRIANGLES] }],
   ])('bounds a mesh of %s at the size it draws', async (_, surfaces) => {
     const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true, ...surfaces }), NO_SIDECAR);
     applyRootScale(rig, { scale: 0.5, bake: true });

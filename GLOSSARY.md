@@ -732,7 +732,7 @@ A node of a **scene** as a script holds it: by identity for the life of the text
 _Avoid_: a node path string as a handle, "node reference".
 
 **File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
-The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`), less each surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them, since the live tree gives it the class Node3D also where its glTF node is a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`), less each surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root for which no file and no write names a mesh keeps them, since the live tree gives it the class Node3D also where its glTF node is a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
 **Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):

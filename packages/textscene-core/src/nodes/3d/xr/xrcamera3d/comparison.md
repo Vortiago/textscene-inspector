@@ -31,4 +31,4 @@ XRCamera3D has no `linterParser.ts` of its own, so strict parsing validates what
 
 ## Known limitations
 
-- **Editor only** The frustum gizmo draws for every camera when the Gizmos toggle is on, which a capture keeps off.
+- **Editor only** The frustum gizmo of Camera3D draws only while the Gizmos toggle is on, which a capture keeps off.
