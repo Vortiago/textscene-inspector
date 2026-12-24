@@ -101,7 +101,9 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
 
 /** What the instancing scene sets on the AnimationPlayer of the GLB. */
 function readPlayerOverrides(overrides: readonly LiveNode[]) {
-  const player = overrides.find((override) => glbOverridePath(override) === GLB_ANIMATION_PLAYER_NAME);
+  const player = overrides.find(
+    (node) => node.overridesExistingNode && glbOverridePath(node) === GLB_ANIMATION_PLAYER_NAME
+  );
   const properties = player?.rawProperties ?? {};
   return {
     // The clips come from the glTF file alone, so a library that the scene adds is unread.

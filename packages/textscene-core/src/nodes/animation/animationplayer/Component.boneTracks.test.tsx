@@ -336,7 +336,7 @@ ${driver}`
   }
 );
 
-it('starts the limit again at a seek that waited for an inactive player', async () => {
+it('draws a limited bone at a seek that waited for an inactive player', async () => {
   const sourceOf = (isActive: boolean) => `${playedScene(TURN)}active = ${isActive}\n${LIMIT}`;
   const { renderer, update } = await mountWithPlayer(sourceOf(true), PLAYER);
   const angleAfterFrame = async () => {

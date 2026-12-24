@@ -56,7 +56,14 @@ function makeAnimatedGlb(slideLoopMode: number): THREE.Object3D {
 
 /** The node by which an instancing scene sets properties on the AnimationPlayer of the GLB. */
 function playerOverride(rawProperties: Record<string, string>): LiveNode {
-  return { name: 'AnimationPlayer', type: '', rawProperties, properties: {}, children: [] };
+  return {
+    name: 'AnimationPlayer',
+    type: '',
+    rawProperties,
+    properties: {},
+    children: [],
+    overridesExistingNode: true,
+  };
 }
 
 function makeLoader(glb: THREE.Object3D): ResourceLoader {
@@ -222,9 +229,12 @@ describe('GLBSceneRoot animation driver — playback', () => {
     expect(moverX(renderer)).toBeCloseTo(5);
   });
 
-  it('reads no property of another AnimationPlayer that the scene adds inside the GLB', async () => {
+  it.each([
+    ['below its root', { type: 'AnimationPlayer', overridesExistingNode: false }],
+    ['deeper in it', { type: 'AnimationPlayer', overridesExistingNode: false, instanceSubPath: 'Mover' }],
+  ])('reads no property of another AnimationPlayer that the scene adds %s', async (_where, heading) => {
     const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
-    const added = { ...playerOverride({ speed_scale: '2.0', active: 'false' }), instanceSubPath: 'Mover' };
+    const added = { ...playerOverride({ speed_scale: '2.0', active: 'false' }), ...heading };
     const renderer = await mountScene({ instance: { ...instance, children: [added] } });
     await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
     await ReactThreeTestRenderer.act(async () => transport.play());
