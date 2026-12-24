@@ -142,8 +142,9 @@ export class ClipPlayback {
       this.place.renew();
       binding.write(this.poseClips, this.place, restartsHistory ? undefined : seconds);
     } else {
+      this.place.hold();
       if (isChanged) this.redraw(binding, transport);
-      this.keep(binding, seconds);
+      binding.advanceHeld(seconds);
     }
     this.report(transport);
   }
@@ -183,21 +184,15 @@ export class ClipPlayback {
   ): void {
     const { program } = this.drawn;
     if (!program) return;
+    this.place.hold();
     if (this.takeFrame(binding, program, around)) this.redraw(binding, transport);
-    this.keep(binding, seconds);
+    binding.advanceHeld(seconds);
   }
 
-  /** @perFrame */
+  /** @notPerFrame only a new binding, a new `around` or an edit asks for it */
   private redraw(binding: ClipBinding, { isRuntime }: PlaybackTransport): void {
-    this.place.hold();
     if (isRuntime) binding.redrawBelowScripts(this.poseClips, this.place);
     else binding.redraw(this.poseClips, this.place);
-  }
-
-  /** @perFrame */
-  private keep(binding: ClipBinding, seconds: number): void {
-    this.place.hold();
-    binding.advanceHeld(seconds);
   }
 
   /**

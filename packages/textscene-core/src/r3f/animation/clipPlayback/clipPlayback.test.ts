@@ -62,6 +62,17 @@ describe('the times that a playback reports', () => {
     expect(at.reports).toEqual([{ time: 0.1, options: { immediate: true, isTurned: false } }]);
   });
 
+  it('holds the place of its last pose while it is inactive', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    const { place } = at.playback;
+    const { isHeld, writtenAt } = place;
+    at.setActive(false);
+    at.frames(2);
+    expect([isHeld, place.isHeld, place.writtenAt]).toEqual([false, true, writtenAt]);
+  });
+
   it('reports the held time of each inactive time', () => {
     const at = stage(PLAYER, LINEAR);
     at.play();

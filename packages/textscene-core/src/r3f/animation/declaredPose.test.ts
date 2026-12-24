@@ -151,7 +151,7 @@ describe('declaredWrites of several mixers on one object', () => {
       const actions = new Map([['hold', mixer.clipAction(clip).play()]]);
       const write = declaredWrites(actions)!;
       const place = new PosePlace();
-      const redraw = () => write(() => object.position.setX(x), place);
+      const redraw = (to = x) => write(() => object.position.setX(to), place);
       const draw = () => (place.renew(), redraw());
       const stop = () => (mixer.stopAllAction(), releaseStoppedChannels(actions));
       draw();
@@ -160,15 +160,41 @@ describe('declaredWrites of several mixers on one object', () => {
     return { object, drivers };
   }
 
-  it('reads no other driver in a frame where each one draws', () => {
-    const { object, drivers } = sharedObject(1, 2, 3);
+  /** Counts how often something reads the drivers of the object from now on. */
+  function readsOf(object: THREE.Object3D) {
     const { owners } = declaredPoses.get(object)!;
     const reads = (['forEach', 'keys', 'values', 'entries', Symbol.iterator] as const).map((read) =>
       vi.spyOn(owners!, read)
     );
+    return () => reads.reduce((count, read) => count + read.mock.calls.length, 0);
+  }
+
+  it('reads no other driver in a frame where each one draws', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    const reads = readsOf(object);
     for (const { draw } of drivers) draw();
     expect(object.position.x).toBe(3);
-    for (const read of reads) expect(read).not.toHaveBeenCalled();
+    expect(reads()).toBe(0);
+  });
+
+  it('reads the others no more than once for a held pose that came last since the last one stopped', () => {
+    const { object, drivers } = sharedObject(1, 2, 3);
+    drivers[2]!.stop();
+    drivers[1]!.redraw();
+    const reads = readsOf(object);
+    drivers[1]!.redraw();
+    expect(reads()).toBe(0);
+  });
+
+  it('leaves the last driver in its place while it draws alone', () => {
+    const { object, drivers } = sharedObject(1, 2);
+    const takesOut = vi.spyOn(declaredPoses.get(object)!.owners!, 'delete');
+    drivers[1]!.draw();
+    expect(takesOut).not.toHaveBeenCalled();
+    drivers[0]!.draw();
+    expect(object.position.x).toBe(1);
+    drivers[0]!.stop();
+    expect(object.position.x).toBe(2);
   });
 
   it('shows the last one where the earlier ones draw their held poses again', () => {
@@ -184,9 +210,11 @@ describe('declaredWrites of several mixers on one object', () => {
   it('shows a held pose that is drawn again once the drivers after it have stopped', () => {
     const { object, drivers } = sharedObject(1, 2, 3);
     drivers[2]!.stop();
-    drivers[1]!.redraw();
+    drivers[0]!.redraw(7);
     expect(object.position.x).toBe(2);
-    drivers[0]!.redraw();
-    expect(object.position.x).toBe(2);
+    drivers[1]!.redraw(5);
+    expect(object.position.x).toBe(5);
+    drivers[0]!.redraw(7);
+    expect(object.position.x).toBe(5);
   });
 });

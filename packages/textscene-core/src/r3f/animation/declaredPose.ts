@@ -55,6 +55,8 @@ interface MountedPose {
   owners?: Map<object, HeldChannels>;
   /** The greatest place of the owners, or of one that left since. Written only by `placeOwner`. */
   lastPlace?: number;
+  /** The owner at that place. Written only by `placeOwner`. */
+  lastOwner?: object;
   /** The relay that presents this pose, and its place in the same order. Written only by `applyRelayPose`. */
   relay?: { local: Transform3D | undefined; writtenAt: number };
   /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
@@ -128,21 +130,31 @@ export function applyRelayPose(
   applyDeclaredPose(object, pose, local);
 }
 
-/** Whether `held` came last. Only a held pose goes below the last place, so a frame reads no other owner. */
+type Owners = NonNullable<MountedPose['owners']>;
+
+/** Whether `held` came last. In a frame each owner does, so it reads no other one there. */
 function placeOwner(pose: MountedPose, owner: object, held: HeldChannels): boolean {
   const owners = pose.owners!;
-  const { writtenAt } = held;
-  const later =
-    writtenAt < (pose.lastPlace ?? 0) ? [...owners].filter(([, other]) => other.writtenAt > writtenAt) : [];
-  if (later.length === 0) pose.lastPlace = writtenAt;
-  if (owners.size === 1) return true;
+  if (held.writtenAt < (pose.lastPlace ?? 0) && placeBelow(owners, owner, held)) return false;
+  pose.lastPlace = held.writtenAt;
+  if (pose.lastOwner === owner) return true;
+  pose.lastOwner = owner;
+  owners.delete(owner);
+  owners.set(owner, held);
+  return true;
+}
+
+/** Places `held` below each owner that came after it. False where none did. */
+function placeBelow(owners: Owners, owner: object, held: HeldChannels): boolean {
+  const later = [...owners].filter(([, other]) => other.writtenAt > held.writtenAt);
+  if (later.length === 0) return false;
   owners.delete(owner);
   owners.set(owner, held);
   for (const [other, channels] of later) {
     owners.delete(other);
     owners.set(other, channels);
   }
-  return later.length === 0;
+  return true;
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
