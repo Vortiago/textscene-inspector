@@ -211,6 +211,19 @@ describe('AnimationPlayer loop modes', () => {
     expect(shownFrame).toBe(1);
   });
 
+  // animation_player.cpp:668
+  it('shows the key that a paused seek back crossed on a discrete track', async () => {
+    const renderer = await play('once');
+    await advance(renderer, 2);
+    await pause(renderer);
+    await act(() => transport.seek(0.3));
+    await advance(renderer, 1);
+    expect(shownFrame).toBe(1);
+    await act(() => transport.seek(0.4));
+    await advance(renderer, 1);
+    expect(shownFrame).toBe(0);
+  });
+
   it('holds the end of a looping clip under the Once override', async () => {
     const renderer = await play('bounce');
     await act(() => transport.setLoopOverride('once'));

@@ -12,20 +12,15 @@ import type { AnimationClip, Object3D } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
-import {
-  usePlayerTransport,
-  useIsActivePath,
-  type PlayState,
-} from '../../../r3f/contexts/AnimationTransportContext';
+import { usePlayerTransport, useIsActivePath } from '../../../r3f/contexts/AnimationTransportContext';
 import type { BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useGlbRegistry } from '../../../r3f/contexts/GlbRegistryContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
 import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
-import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
-import { applyLoopOverride } from '../../../r3f/animation/loopOverride';
-import { useAnimationDriverMount } from '../../../r3f/animation/useAnimationDriverMount';
-import { restoreSnapshot, snapshotPose, type PoseSnapshot } from '../../../r3f/animation/poseSnapshot';
+import { useClipPlayback } from '../../../r3f/animation/clipPlayback/useClipPlayback';
+import { usePlayerRegistration } from '../../../r3f/animation/usePlayerRegistration';
+import { usePublishedDriver } from '../../../r3f/animation/usePublishedDriver';
 import {
   bindClip,
   splitTrackName,
@@ -60,8 +55,6 @@ import {
 } from './drivenTracks';
 
 import type { AnimationPlayerProperties } from './types';
-
-/** Godot composes Euler rotations in YXZ order; THREE objects default to XYZ. */
 
 export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationPlayerProperties;
@@ -176,31 +169,25 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     };
   }, [clips, nodeObjectMap, registry]);
 
-  // Per-driver pose snapshot of the bound targets. GLBSceneRoot snapshots its whole subtree instead.
-  const snapshotRef = useRef<PoseSnapshot[]>([]);
-
-  const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
-  const onMixerBuilt = useCallback((targets: Object3D[]) => {
-    snapshotRef.current = snapshotPose(targets);
-  }, []);
-
-  const { mixerRef, actionsRef } = useAnimationDriverMount({
+  const speedScale = properties.speed_scale ?? 1;
+  // Godot lists the animations of an inactive player too, so `active` does not gate this.
+  usePlayerRegistration(
+    transport.registerPlayer,
+    isDriven
+      ? {
+          clips: animations.map((a) => a.name),
+          durations,
+          autoplay: properties.autoplay || undefined,
+          loops,
+          speedScale,
+        }
+      : null
+  );
+  const rig = usePublishedDriver(nodePath, {
     object: mixerRoot,
-    library: animations,
     clips,
     hasUnreadClips: holdsUnreadClips,
     bind,
-    nodePath,
-    // Registration stays on selection: Godot lists an inactive player's animations, and an
-    // AnimationTree reading them through `anim_player` is gated by its own active flag (ADR-0019).
-    isActive: isDriven,
-    buildMixer: isDriving,
-    autoplay: properties.autoplay || undefined,
-    durations,
-    loops,
-    speedScale: properties.speed_scale ?? 1,
-    onMixerBuilt,
-    restore,
   });
 
   // ADR-0016/0017: sample the clip's value and bone tracks at the transform mixer's playhead.
@@ -231,28 +218,26 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     [frames, trackedTransforms]
   );
   useLayoutEffect(() => () => mixerTargets.clear(), [mixerTargets, isPlaying, selectedClip]);
-  // A player that is not driving is forced to the 'stopped' state so it never
-  // touches the scene (and restores the authored pose when it stops driving).
-  const effectiveState: PlayState = isDriving ? transport.playState : 'stopped';
-  usePlaybackLoop({
-    playState: effectiveState,
-    selectedClip: isDriving ? transport.selectedClip : null,
-    transportTime: transport.time,
-    seeks: transport.seeks,
-    // The preview speed multiplier stacks on top of the authored
-    // speed_scale: it never replaces it.
-    speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,
-    mixerInputs: placement?.paths,
-    moveMixer:
-      selectFrames && selectedClip?.mixer.tracks.length
-        ? (action, move) => mixerTargets.move(action, placement?.paths ?? null, boundTargets.current!, move)
+  const posesRelays = selectFrames !== null && !!selectedClip?.mixer.tracks.length;
+  const relayPaths = placement?.paths ?? null;
+  const aroundMove = useMemo(
+    () =>
+      posesRelays
+        ? (clip: AnimationClip, move: () => void) =>
+            mixerTargets.move(clip, relayPaths, boundTargets.current!, move)
         : undefined,
-    mixerRef,
-    actionsRef,
-    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
-    reconfigureKey: transport.loopOverride,
-    reportTime: transport.reportTime,
-    restore,
+    [posesRelays, relayPaths, mixerTargets]
+  );
+  const program = useMemo(
+    () =>
+      transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: speedScale }] : [],
+    [transport.selectedClip, speedScale]
+  );
+  const drivingTransport = isDriving ? transport : null;
+  const playback = useClipPlayback('AnimationPlayer', rig, {
+    transport: drivingTransport,
+    program,
+    around: aroundMove,
   });
 
   const projectBones = useMemo(
@@ -263,8 +248,8 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => projectBones?.(frames, placement) ?? null,
     [projectBones, frames, placement]
   );
-  usePushedWrites(useAnimatedValueRegistry(), valueClip, effectiveState, actionsRef);
-  usePushedWrites(useBoneTransport(), boneClip, effectiveState, actionsRef, transport);
+  usePushedWrites(useAnimatedValueRegistry(), valueClip, playback, drivingTransport);
+  usePushedWrites(useBoneTransport(), boneClip, playback, drivingTransport);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationPlayer' }}>

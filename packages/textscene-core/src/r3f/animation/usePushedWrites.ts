@@ -1,15 +1,8 @@
-/**
- * Writes what a clip samples to a push store each frame, and releases it when the clip stops. The
- * AnimationPlayer's bone driver and value driver both run on it. The playhead is the one of the
- * mixer, so the pushed values and the transform tracks agree.
- */
-
-import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { flushSync, useFrame } from '@react-three/fiber';
-import type { AnimationAction } from 'three';
-import type { AnimationTransport, PlayState } from '../contexts/AnimationTransportContext';
+import type { AnimationTransport } from '../contexts/AnimationTransportContext';
 import type { PushStore } from '../contexts/pushStore';
-import { clipTimeOf, isMovingBack } from './actionHelpers';
+import type { ClipPlayback } from './clipPlayback/clipPlayback';
 
 export interface PlaybackStep {
   delta: number;
@@ -29,13 +22,19 @@ export interface PushedClip<T> {
   sample: (time: number, out: Map<string, T>, isMovingBack: boolean, step: PlaybackStep) => void;
 }
 
+/**
+ * Call it after the `useClipPlayback` that gives `playback`, because frames run in mount order.
+ *
+ * @canonical Push what a clip samples at its playhead to a store on each frame, until the clip stops
+ */
 export function usePushedWrites<T>(
   store: PushStore<T>,
   clip: PushedClip<T> | null,
-  playState: PlayState,
-  actionsRef: MutableRefObject<Map<string, AnimationAction>>,
-  timing?: Pick<AnimationTransport, 'isRuntime' | 'playbackSpeed' | 'seeks'>
+  playback: Pick<ClipPlayback, 'playheadOf'>,
+  /** Null while no transport drives the clip, which reads as stopped. */
+  transport: Pick<AnimationTransport, 'playState' | 'isRuntime' | 'playbackSpeed' | 'seeks'> | null
 ): void {
+  const playState = transport?.playState ?? 'stopped';
   /** Written only by the frame and `release`: what this clip writes now. */
   const written = useRef<Map<string, T>>(new Map());
   /** Written only by the frame: the next sample. It swaps with `written`, so the hook allocates no map for a frame; the sample of a clip may. */
@@ -86,41 +85,43 @@ export function usePushedWrites<T>(
   );
 
   // Runtime skeletons use process time even when scripts reverse or manually advance the mixer.
-  const seeks = timing?.isRuntime ? 0 : (timing?.seeks ?? 0);
-  const timeScale = timing?.isRuntime
+  const seeks = transport?.isRuntime ? 0 : (transport?.seeks ?? 0);
+  const timeScale = transport?.isRuntime
     ? 1
     : playState === 'playing'
-      ? Math.abs(timing?.playbackSpeed ?? 1)
+      ? Math.abs(transport?.playbackSpeed ?? 1)
       : 0;
   /** Written only by useFrame immediately before the synchronous store write. */
   const frameDelta = useRef(0);
   const writeFrame = useCallback(() => {
-    const action = clip ? actionsRef.current.get(clip.name) : undefined;
-    if (!clip || playState === 'stopped' || !action) {
+    const playhead = clip && playback.playheadOf(clip.name);
+    if (!playhead || playState === 'stopped') {
       release();
       return;
     }
-    // The live playhead, which the playback loop advanced earlier this frame. A paused clip stands
-    // on the values it wrote.
     const playing = clip.resolve?.() ?? clip;
     // Each call that sets the playhead changes the counter. A clip that loops keeps its rotation history.
     const restarts = playing !== sampledClip.current || seeks !== sampledSeeks.current;
-    const time = clipTimeOf(action);
-    const movesBack = isMovingBack(action);
+    const { time, isMovingBack } = playhead;
     const delta = Math.max(0, frameDelta.current) * timeScale;
     const continuing = delta > 0 && previousStep.current?.needsFrame;
-    if (!restarts && !continuing && time === sampledAt.current && movesBack === sampledMovingBack.current) {
+    if (
+      !restarts &&
+      !continuing &&
+      time === sampledAt.current &&
+      isMovingBack === sampledMovingBack.current
+    ) {
       playing.advanceHeld?.(publishHeld, releaseHeld);
       return;
     }
     sampledClip.current = playing;
     sampledSeeks.current = seeks;
     sampledAt.current = time;
-    sampledMovingBack.current = movesBack;
+    sampledMovingBack.current = isMovingBack;
     const now = sampled.current;
     now.clear();
     previousStep.current = { delta: restarts ? 0 : delta, restarts };
-    playing.sample(time, now, movesBack, previousStep.current);
+    playing.sample(time, now, isMovingBack, previousStep.current);
     now.forEach(setKey);
     written.current.forEach(clearUnsampled);
     sampled.current = written.current;
@@ -130,7 +131,7 @@ export function usePushedWrites<T>(
     playState,
     timeScale,
     seeks,
-    actionsRef,
+    playback,
     release,
     publishHeld,
     releaseHeld,

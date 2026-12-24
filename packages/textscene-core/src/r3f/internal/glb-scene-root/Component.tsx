@@ -1,7 +1,7 @@
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
@@ -36,24 +36,15 @@ import {
   hiddenGlbObjects,
 } from './glbNodeOverrides';
 import { glbRows, flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
-import {
-  usePlayerTransport,
-  useIsActivePath,
-  type PlayState,
-} from '../../contexts/AnimationTransportContext';
+import { usePlayerTransport, useIsActivePath } from '../../contexts/AnimationTransportContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
-import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
-import { applyLoopOverride } from '../../animation/loopOverride';
+import { useClipPlayback } from '../../animation/clipPlayback/useClipPlayback';
 import { clipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
-import {
-  restoreSnapshot,
-  snapshotPose,
-  subtreeObjects,
-  type PoseSnapshot,
-} from '../../animation/poseSnapshot';
-import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
+import { subtreeObjects } from '../../animation/poseSnapshot';
+import { usePlayerRegistration } from '../../animation/usePlayerRegistration';
+import { usePublishedDriver } from '../../animation/usePublishedDriver';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
 import { pathUnder } from '../../../utils/nodePath';
 
@@ -220,8 +211,6 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   );
   // A full-subtree snapshot (poseSnapshot.ts), since skeletal and blended clips touch any bone.
   // AnimationPlayer snapshots only its tracks. glTF clips come named for three's own binding.
-  const snapshotRef = useRef<PoseSnapshot[]>([]);
-  const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
   const bind = useCallback(
     // Every target is in the glTF's own subtree, which arrives whole, so nothing is missing.
     () => ({
@@ -236,42 +225,21 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     [clips, object, entries, mixed]
   );
 
-  const { mixerRef, actionsRef } = useAnimationDriverMount({
-    // Always passed, so the AnimationDriverRegistry entry exists whatever the selection, and an
-    // AnimationTree whose `anim_player` resolves here can root its mixer. The hook gates the
-    // mixer build on isActive.
+  usePlayerRegistration(
+    transport.registerPlayer,
+    isActive ? { clips: clips.map((c) => c.name), durations, loops } : null
+  );
+  const rig = usePublishedDriver(animationPlayerPath, {
     object: object ?? null,
     clips,
     hasUnreadClips,
     bind,
-    // The synthesised AnimationPlayer path, not the GLB root, so an AnimationTree resolving
-    // `anim_player` here finds the object and its clips.
-    nodePath: animationPlayerPath,
-    isActive,
-    durations,
-    loops,
-    onMixerBuilt: useCallback((targets) => {
-      snapshotRef.current = snapshotPose(targets);
-    }, []),
-    restore,
   });
-
-  // An inactive driver is 'stopped', so it never touches the scene and restores the authored
-  // pose when it loses selection.
-  const effectiveState: PlayState = isActive ? transport.playState : 'stopped';
-  usePlaybackLoop({
-    playState: effectiveState,
-    selectedClip: isActive ? transport.selectedClip : null,
-    transportTime: transport.time,
-    seeks: transport.seeks,
-    speedScale: transport.playbackSpeed,
-    mixerRef,
-    actionsRef,
-    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
-    reconfigureKey: transport.loopOverride,
-    reportTime: transport.reportTime,
-    restore,
-  });
+  const program = useMemo(
+    () => (transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: 1 }] : []),
+    [transport.selectedClip]
+  );
+  useClipPlayback('AnimationPlayer', rig, { transport: isActive ? transport : null, program });
 
   // The host transform also applies to its own children while the file is loading.
   return (

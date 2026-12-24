@@ -803,3 +803,49 @@ active = ${isActive}`;
   await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
   expect(branch.position.x).toBeCloseTo(4);
 });
+
+it.each([
+  ['Root/Player', 'speed_scale = 2.0'],
+  ['Root/Model/AnimationPlayer', ''],
+])('gives a modifier the seconds of the frame at any speed scale: %s', async (player, speedScale) => {
+  const glb = await skeletonGlb();
+  const turn = [0, 0, 0, 1, 0, 0, Math.sin(1), Math.cos(1)];
+  glb.animations = [
+    new THREE.AnimationClip('turn', 1, [new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], turn)]),
+  ];
+  const { renderer } = await mountWithPlayer(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="Animation" id="Turn"]
+length = 1.0
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Model/Skeleton3D:Hip")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,1,0,0,${Math.sin(1)},${Math.cos(1)})
+[sub_resource type="AnimationLibrary" id="Library"]
+_data = {&"turn": SubResource("Turn")}
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Model/Skeleton3D"]
+max_angular_velocity = 0.5
+chain_count = 1
+chains/0/root_bone_name = "Hip"
+chains/0/end_bone_name = "Hip"
+[node name="Player" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("Library")}
+${speedScale}`,
+    player,
+    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+  );
+  await settleLoads();
+  await play();
+  const turns: number[] = [];
+  for (let frame = 0; frame < 3; frame++) {
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    const { z, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
+    turns.push(2 * Math.atan2(z, w));
+  }
+  expect(turns[1]! - turns[0]!).toBeCloseTo(0.05, 4);
+  expect(turns[2]! - turns[1]!).toBeCloseTo(0.05, 4);
+});

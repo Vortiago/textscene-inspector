@@ -111,11 +111,10 @@ export function useRuntimeTransport(
       if (!scene || !players || path === null) return;
       // A held playback stands where its call set it: a stop that keeps the pose is at the start.
       if (!playback?.isPlaying) return;
-      // The view plays a turned playback at the turned speed, so its own return pass turns it back.
-      scene.drawPlayback(path, playback.seeks, time, (options?.isOnReturnPass ?? false) !== start.isTurned);
+      scene.drawPlayback(path, playback.seeks, time, options?.isTurned ?? false);
       if (isAtEnd(playback, players.registrations.get(path), time)) scene.endPlayback(path, playback.seeks);
     },
-    [scene, players, path, playback, start]
+    [scene, players, path, playback]
   );
 
   return useMemo(() => {
@@ -133,7 +132,8 @@ export function useRuntimeTransport(
       time: start.time,
       seeks: playback.seeks,
       duration: 0,
-      playbackSpeed: start.isTurned ? -playback.speed : playback.speed,
+      playbackSpeed: playback.speed,
+      isTurned: start.isTurned,
       setPlaybackSpeed: IGNORED,
       loopOverride: 'auto',
       setLoopOverride: IGNORED,

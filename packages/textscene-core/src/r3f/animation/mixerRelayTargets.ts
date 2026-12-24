@@ -1,4 +1,4 @@
-import { Object3D, type AnimationAction } from 'three';
+import { Object3D, type AnimationClip } from 'three';
 import { storedTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
@@ -18,7 +18,7 @@ export function mixerRelayTargets() {
     sampled: boolean;
     presented: boolean;
   };
-  let action: AnimationAction | undefined;
+  let clip: AnimationClip | undefined;
   let paths: ReadonlySet<string> | null = null;
   let selected = new Map<string, Target>();
   const read = (target: Target | undefined, local: Transform3D, spatial = false) => {
@@ -58,19 +58,19 @@ export function mixerRelayTargets() {
     clear() {
       for (const target of selected.values()) target.sampled = false;
       selected.clear();
-      action = undefined;
+      clip = undefined;
       paths = null;
     },
     move(
-      next: AnimationAction,
+      next: AnimationClip,
       wanted: ReadonlySet<string> | null,
       objects: ReadonlyMap<string, Object3D>,
       move: () => void
     ) {
       if (!wanted && !selected.size) return move();
-      if (next !== action || wanted !== paths) {
+      if (next !== clip || wanted !== paths) {
         const byObject = new Map<string, Set<string>>();
-        for (const track of next.getClip().tracks) {
+        for (const track of next.tracks) {
           const { path, property } = splitTrackName(track.name);
           let parts = byObject.get(path);
           if (!parts) byObject.set(path, (parts = new Set()));
@@ -85,7 +85,7 @@ export function mixerRelayTargets() {
           const last = previous.get(path);
           selected.set(
             path,
-            next === action && last?.object === object
+            next === clip && last?.object === object
               ? last
               : {
                   object,
@@ -97,11 +97,11 @@ export function mixerRelayTargets() {
           );
         }
         // A same-clip release follows this mixer update. Keep sampling its keyed parts through that release.
-        if (action === next)
+        if (clip === next)
           for (const [path, last] of previous)
             if (last.presented && !selected.has(path) && objects.get(path) === last.object)
               selected.set(path, last);
-        action = next;
+        clip = next;
         paths = wanted;
       }
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.

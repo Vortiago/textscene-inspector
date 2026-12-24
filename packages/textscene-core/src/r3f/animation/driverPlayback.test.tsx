@@ -7,11 +7,14 @@ import {
   mountWithPlayer,
   objectAt,
   overrideLoop,
+  pause,
+  pauseAt,
   play,
   sceneRoot,
   seek,
   select,
   selectClip,
+  stop,
 } from '../testing/animationPlayback';
 import { settleLoads } from '../testing/settleLoads';
 import { setClipLoopMode } from './clipLoopMode';
@@ -24,8 +27,10 @@ const DRIVERS = {
 type Driver = keyof typeof DRIVERS;
 const EVERY_DRIVER = Object.keys(DRIVERS) as Driver[];
 
+const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
 const GLB_PATH = 'res://model.glb';
 const STEP_SECONDS = 0.1;
+const AUTHORED_X = -7;
 
 interface ClipSettings {
   loopMode?: number;
@@ -34,7 +39,7 @@ interface ClipSettings {
 }
 
 /** Each driver plays "slide", which moves its Mover from x=0 to x=10 over one second. */
-function sceneSource({ loopMode = AnimationLoopMode.LINEAR, speed = 1 }: ClipSettings, extra = ''): string {
+function sceneSource({ loopMode = LINEAR, speed = 1 }: ClipSettings, extra = ''): string {
   return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [sub_resource type="Animation" id="Slide"]
@@ -61,6 +66,7 @@ node_connections = [&"output", 0, &"scale", &"scale", 0, &"clip"]
 [node name="Root" type="Node3D"]
 [node name="Holder" type="Node3D" parent="."]
 [node name="Mover" type="Node3D" parent="Holder"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${AUTHORED_X}, 0, 0)
 [node name="Model" parent="." instance=ExtResource("1")]
 [node name="Player" type="AnimationPlayer" parent="."]
 libraries = {&"": SubResource("Library")}
@@ -73,11 +79,12 @@ parameters/scale/scale = ${speed}
 ${extra}`;
 }
 
-function modelGlb({ loopMode = AnimationLoopMode.LINEAR }: ClipSettings): THREE.Object3D {
+function modelGlb({ loopMode = LINEAR }: ClipSettings): THREE.Object3D {
   const root = new THREE.Group();
   root.name = 'Scene';
   const mover = new THREE.Object3D();
   mover.name = 'Mover';
+  mover.position.x = AUTHORED_X;
   root.add(mover);
   const slide = new THREE.AnimationClip('slide', 1, [
     new THREE.VectorKeyframeTrack('Mover.position', [0, 1], [0, 0, 0, 10, 0, 0]),
@@ -147,45 +154,113 @@ describe('new content while a clip plays', () => {
   });
 });
 
-describe('a play, against Godot 4.6.3', () => {
-  it.each(['AnimationTree'] as const)('turns a ping-pong clip once in a long step: %s', async (driver) => {
-    const { frames } = await mountDriver(driver, { loopMode: AnimationLoopMode.PINGPONG });
+describe('a clip that plays, against Godot 4.6.3', () => {
+  it.each(EVERY_DRIVER)('turns a ping-pong clip once in a long step: %s', async (driver) => {
+    const { frames } = await mountDriver(driver, { loopMode: PINGPONG });
     await play();
     expect(await frames(1)).toEqual(near([1]));
     expect(await frames(1, 2.3)).toEqual(near([4]));
     expect(await frames(1)).toEqual(near([3]));
   });
 
-  it('lands on a seek while it plays: AnimationTree', async () => {
-    const { frames } = await mountDriver('AnimationTree');
+  it.each([
+    ['AnimationPlayer', [8, 9]],
+    ['GLB', [8, 9]],
+    ['AnimationTree', [7, 8]],
+  ] as const)('takes a seek: %s', async (driver, xs) => {
+    const { frames } = await mountDriver(driver);
     await play();
     await frames(2);
     await seek(0.7);
-    expect(await frames(2)).toEqual(near([7, 8]));
+    expect(await frames(2)).toEqual(near(xs));
+  });
+
+  it.each([
+    ['AnimationPlayer', [4, 3]],
+    ['GLB', [4, 3]],
+    ['AnimationTree', [5, 4]],
+  ] as const)('keeps the pass of a ping-pong clip on a seek: %s', async (driver, xs) => {
+    const { frames } = await mountDriver(driver, { loopMode: PINGPONG });
+    await play();
+    await frames(7, 0.2);
+    await seek(0.5);
+    expect(await frames(2)).toEqual(near(xs));
+  });
+});
+
+// animation_player.cpp:528-530
+describe('a play at the end of a clip', () => {
+  it.each([
+    ['AnimationPlayer', NONE, 1, [1, 2]],
+    ['AnimationPlayer', PINGPONG, 1, [1, 2]],
+    ['AnimationPlayer', NONE, -1, [0, 0]],
+    ['AnimationPlayer', PINGPONG, -1, [1, 2]],
+    ['GLB', NONE, 1, [1, 2]],
+    ['GLB', PINGPONG, 1, [1, 2]],
+  ] as const)('starts it again: %s, loop mode %i, speed %i', async (driver, loopMode, speed, xs) => {
+    const { frames } = await mountDriver(driver, { loopMode, speed });
+    await pauseAt(1);
+    expect(await frames(1)).toEqual(near([10]));
+    await play();
+    expect(await frames(2)).toEqual(near(xs));
   });
 });
 
 describe('a play of the Animation tab', () => {
-  it.each(['AnimationTree'] as const)(
-    'starts at 0 after a deselect and a select in one frame: %s',
+  it.each(EVERY_DRIVER)('starts at 0 after a deselect: %s', async (driver) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await select(null);
+    expect(await frames(1)).toEqual([AUTHORED_X]);
+    await select(DRIVERS[driver]);
+    await play();
+    expect(await frames(1)).toEqual(near([1]));
+  });
+
+  it.each(EVERY_DRIVER)('starts at 0 after a deselect and a select in one frame: %s', async (driver) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await select(null);
+    await select(DRIVERS[driver]);
+    await play();
+    expect(await frames(1)).toEqual(near([1]));
+  });
+
+  it.each([
+    ['AnimationPlayer', [1, 2]],
+    ['GLB', [1, 2]],
+    ['AnimationTree', [0, 1]],
+  ] as const)('starts at 0 after a stop in the same frame: %s', async (driver, xs) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await stop();
+    await play();
+    expect(await frames(2)).toEqual(near(xs));
+  });
+
+  it.each(EVERY_DRIVER)('keeps the authored pose on a pause after a stop: %s', async (driver) => {
+    const { frames } = await mountDriver(driver);
+    await play();
+    await frames(3);
+    await stop();
+    await frames(1);
+    await pause();
+    expect(await frames(2)).toEqual([AUTHORED_X, AUTHORED_X]);
+  });
+
+  it.each(['AnimationPlayer', 'AnimationTree'] as const)(
+    'goes on back after Loop and Auto: %s',
     async (driver) => {
-      const { frames } = await mountDriver(driver);
+      const { frames } = await mountDriver(driver, { loopMode: PINGPONG, speed: -1 });
       await play();
-      await frames(3);
-      await select(null);
-      await select(DRIVERS[driver]);
-      await play();
+      expect(await frames(3)).toEqual(near([1, 2, 3]));
+      await overrideLoop('loop');
+      expect(await frames(1)).toEqual(near([2]));
+      await overrideLoop('auto');
       expect(await frames(1)).toEqual(near([1]));
     }
   );
-
-  it.each(['AnimationTree'] as const)('goes on back after Loop and Auto: %s', async (driver) => {
-    const { frames } = await mountDriver(driver, { loopMode: AnimationLoopMode.PINGPONG, speed: -1 });
-    await play();
-    expect(await frames(3)).toEqual(near([1, 2, 3]));
-    await overrideLoop('loop');
-    expect(await frames(1)).toEqual(near([2]));
-    await overrideLoop('auto');
-    expect(await frames(1)).toEqual(near([1]));
-  });
 });

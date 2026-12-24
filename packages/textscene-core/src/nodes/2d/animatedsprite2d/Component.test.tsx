@@ -265,6 +265,20 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     expect(frameWidth()).toBe(32); // authored frame 0
   });
 
+  it('starts again when a stop and a play share a frame', async () => {
+    const r = await mount('0');
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.3);
+    await settle();
+    expect(frameWidth()).toBe(64);
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.05);
+    await settle();
+    expect(frameWidth()).toBe(32);
+  });
+
   it('stop rewinds the transport playhead to 0 (no stale flush overwrites the reset)', async () => {
     const r = await mount('0');
     await select(SPRITE_PATH);

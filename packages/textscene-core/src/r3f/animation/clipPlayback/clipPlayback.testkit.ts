@@ -81,6 +81,12 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     transport.time = time;
     transport.seeks++;
   };
+  const frames = (count = 1, seconds = 0.1, around?: PlaybackFrame['around']) => {
+    for (let i = 0; i < count; i++) {
+      playback.step({ transport: isDriven ? transport : null, program, around }, seconds);
+      drawn.push(body.position.x);
+    }
+  };
   return {
     body,
     playback,
@@ -106,11 +112,12 @@ export function stage(playsAs: PlaybackClass, loopModes: LoopModes, options: Sta
     },
     unbind: () => unbind(),
     setDriven: (next: boolean) => void (isDriven = next),
-    frames(count = 1, seconds = 0.1, around?: PlaybackFrame['around']) {
-      for (let i = 0; i < count; i++) {
-        playback.step({ transport: isDriven ? transport : null, program, around }, seconds);
-        drawn.push(body.position.x);
-      }
+    frames,
+    /** Holds the clip at `time`, as a paused scrub does. */
+    standAt(time: number) {
+      transport.playState = 'paused';
+      seek(time);
+      frames(1, 0);
     },
     /** The x of each frame since the last call. */
     takeDrawn: () =>
