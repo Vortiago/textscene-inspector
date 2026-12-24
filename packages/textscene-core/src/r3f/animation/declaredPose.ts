@@ -196,6 +196,12 @@ interface Writer {
   active: boolean;
 }
 
+interface WrittenObject {
+  /** Undefined for one that declares no pose before its clips bind, such as the sample of a bone. */
+  pose: MountedPose | undefined;
+  sources: Writer[];
+}
+
 /** Whether the object shows the relay over these values. */
 function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldChannels): boolean {
   return !!relay && (isHeldBack() || relay.writtenAt >= writtenAt);
@@ -203,7 +209,7 @@ function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldC
 
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
 export function declaredWrites(actions: Actions) {
-  let writers: Map<Object3D, Writer[]> | undefined;
+  let writers: Map<Object3D, WrittenObject> | undefined;
   let afterMix: AfterMix | undefined;
   for (const action of actions.values()) {
     const binding = declaredTracks.get(action.getClip());
@@ -213,9 +219,9 @@ export function declaredWrites(actions: Actions) {
     writers ??= new Map();
     for (const [object, parts] of tracks) {
       const source = { action, parts, active: false };
-      const list = writers.get(object);
-      if (list) list.push(source);
-      else writers.set(object, [source]);
+      const written = writers.get(object);
+      if (written) written.sources.push(source);
+      else writers.set(object, { pose: declaredPoses.get(object), sources: [source] });
     }
   }
   if (!writers) return;
@@ -224,35 +230,27 @@ export function declaredWrites(actions: Actions) {
   const owner = {};
   /** Null `place` is a release outside a write. */
   const report = (place: PosePlace | null = null, delta?: number) => {
-    for (const [object, sources] of bound) {
-      const pose = declaredPoses.get(object);
-      const previous = pose?.owners?.get(owner);
+    for (const [object, { pose, sources }] of bound) {
       let changed = false;
-      let isDriven = false;
       for (const source of sources) {
         const active = (place || source.active) && contributesToPose(source.action);
         if (active !== source.active) {
           source.active = active;
           changed = true;
         }
-        isDriven ||= source.active;
       }
-      // An object can declare its pose after the first write.
-      const isNew = !!(place && pose && !previous && isDriven);
-      const parts =
-        changed || isNew
-          ? new Set(sources.filter((source) => source.active).flatMap((source) => [...source.parts]))
-          : undefined;
+      const parts = changed
+        ? new Set(sources.filter((source) => source.active).flatMap((source) => [...source.parts]))
+        : undefined;
       if (parts && channels) {
         if (parts.size) channels.set(object, parts);
         else channels.delete(object);
       }
       if (!pose) continue;
+      const previous = pose.owners?.get(owner);
       let held = previous;
       if (parts) {
-        // A release registers nobody: only a write gives a place in the order.
-        const isRegistered = !!(place || previous) && parts.size > 0;
-        held = isRegistered
+        held = parts.size
           ? {
               channels: transformChannels(parts),
               values: previous?.values ?? new Object3D(),
@@ -285,8 +283,7 @@ export function declaredWrites(actions: Actions) {
   };
   sampledMixers.set(actions, report);
   return (move: () => void, place: PosePlace, delta?: number) => {
-    for (const object of bound.keys()) {
-      const pose = declaredPoses.get(object);
+    for (const [object, { pose }] of bound) {
       const held = pose?.relay && pose.owners?.get(owner);
       // THREE writes no value that did not change, also where a relay wrote over it.
       if (held) showHeld(held, object);
