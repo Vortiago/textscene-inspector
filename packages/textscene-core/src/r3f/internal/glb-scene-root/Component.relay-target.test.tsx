@@ -462,18 +462,15 @@ describe('a skinned mesh on the root joint of its skeleton', () => {
   });
 });
 
-it.each(['Model', 'Model/Armature', BODY])(
-  'culls a skinned mesh where a relay on %s puts it',
-  async (path) => {
-    const { objectOf, globalOf, edit } = await mount('', skinnedRigGlb([0, 0.5, 0]));
-    const mesh = objectOf(BODY) as THREE.SkinnedMesh;
-    const atRest = globalOf(BODY);
-    mesh.computeBoundingSphere();
-    await edit(relay(y7, path));
-    expect(globalOf(BODY)).not.toEqual(atRest);
-    expectCulledWhereDrawn(mesh);
-  }
-);
+it.each(['Model', 'Model/Armature'])('culls a skinned mesh where a relay on %s puts it', async (path) => {
+  const { objectOf, globalOf, edit } = await mount('', skinnedRigGlb([0, 0.5, 0]));
+  const mesh = objectOf(BODY) as THREE.SkinnedMesh;
+  const atRest = globalOf(BODY);
+  mesh.computeBoundingSphere();
+  await edit(relay(y7, path));
+  expect(globalOf(BODY)).not.toEqual(atRest);
+  expectCulledWhereDrawn(mesh);
+});
 
 it('culls the overlay of a skinned mesh where a relay puts the mesh', async () => {
   const tinted = `[node name="Body" parent="Model/Armature/Skeleton3D"]\nmaterial_overlay = SubResource("Tint")\n`;

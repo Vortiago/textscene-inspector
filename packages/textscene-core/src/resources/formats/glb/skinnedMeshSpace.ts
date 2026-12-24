@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { bakedBoneScale, frameGroupPath, godotJoint, skinnedMeshSkeleton } from './godotNodes';
 import { meshInstanceSurfaces, skinnedSurfaces } from './meshInstances';
+import { moveSkinnedBounds } from './skinnedMeshBounds';
 
 interface Placement {
   /** The skeleton frame, which the bones pose the vertices in. */
@@ -98,36 +99,18 @@ export function updateInSkeletonSpace(compose: UpdateMatrix): UpdateMatrix {
   };
 }
 
-const frameStep = new THREE.Matrix4();
-/** A step that scales by more than this resizes the bounds, which then have to come from the vertices. */
-const RIGID_TOLERANCE = 1e-6;
-const NO_BOUNDS = { boundingSphere: null, boundingBox: null };
-
-// three SkinnedMesh.js:138
-/** three computes the bounds of a skinned surface once, in the space of the world. */
 function keepBoundsInFrame(mesh: THREE.Object3D, { frame, boundsFrame }: Placement): void {
   if (boundsFrame.equals(frame.matrixWorld)) return;
-  frameStep.copy(boundsFrame).invert().premultiply(frame.matrixWorld);
+  moveDrawnBounds(mesh, boundsFrame, frame.matrixWorld);
   boundsFrame.copy(frame.matrixWorld);
-  const isRigid = Math.abs(frameStep.getMaxScaleOnAxis() - 1) < RIGID_TOLERANCE;
-  visitSkinnedDraws(mesh, isRigid ? stepBounds : dropBounds);
 }
 
-/** Each skinned surface of a placed `mesh`, and each overlay on one. */
-function visitSkinnedDraws(object: THREE.Object3D, visit: (mesh: THREE.SkinnedMesh) => void): void {
-  if ('isSkinnedMesh' in object) visit(object as THREE.SkinnedMesh);
+/** Moves the bounds of each skinned surface of a placed mesh, and of each overlay on one. */
+function moveDrawnBounds(object: THREE.Object3D, from: THREE.Matrix4, to: THREE.Matrix4): void {
+  if ('isSkinnedMesh' in object) moveSkinnedBounds(object as THREE.SkinnedMesh, from, to);
   for (const child of object.children) {
-    if ('isSkinnedMesh' in child && !placements.has(child)) visitSkinnedDraws(child, visit);
+    if ('isSkinnedMesh' in child && !placements.has(child)) moveDrawnBounds(child, from, to);
   }
-}
-
-function stepBounds(mesh: THREE.SkinnedMesh): void {
-  mesh.boundingSphere?.applyMatrix4(frameStep);
-  mesh.boundingBox?.applyMatrix4(frameStep);
-}
-
-function dropBounds(mesh: THREE.SkinnedMesh): void {
-  Object.assign(mesh, NO_BOUNDS);
 }
 
 function writeDrawnToNode({ frame, bake, drawsAtNode }: Placement, target: THREE.Matrix4): void {
