@@ -12,8 +12,8 @@ type Listener<T> = (value: T | null) => void;
 export interface PushStore<T> {
   /** The driver writes `value` to `key`, or `null` to release it. */
   set(key: string, value: T | null): void;
-  /** Writes over `last`, this driver's last write, or a release. False where another driver wrote since. */
-  setHeld(key: string, value: T | null, last: T | undefined): boolean;
+  /** Writes a free key, or over `last`, this driver's last write. Another driver's write stands. */
+  setHeld(key: string, value: T | null, last: T | undefined): void;
   /** Calls `listener` at once with the value written now, if any, then on every write. It answers the function that stops it. */
   subscribe(key: string, listener: Listener<T>): () => void;
 }
@@ -31,9 +31,7 @@ function createPushStore<T>(): PushStore<T> {
     set,
     setHeld(key, value, last) {
       const now = values.get(key);
-      if (now !== undefined && !Object.is(now, last)) return false;
-      set(key, value);
-      return true;
+      if (now === undefined || Object.is(now, last)) set(key, value);
     },
     subscribe(key, listener) {
       const listening = listeners.get(key) ?? new Set<Listener<T>>();
@@ -50,7 +48,7 @@ function createPushStore<T>(): PushStore<T> {
 
 const NO_STORE: PushStore<never> = {
   set: () => {},
-  setHeld: () => true,
+  setHeld: () => {},
   subscribe: () => () => {},
 };
 

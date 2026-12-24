@@ -4,7 +4,7 @@ import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/gl
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
-import { declaredPoses } from '../../animation/declaredPose';
+import { declaredPoses, declaredTracks } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
@@ -431,29 +431,48 @@ describe('a mixer holding the basis through an edit', () => {
   });
 });
 
-it('keeps the pose of a driver when another driver of the same GLB stops', async () => {
-  const { tree, glb } = await rigScene(SIMULATOR);
-  glb.animations = [
-    new THREE.AnimationClip('still', 1, [
-      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
-    ]),
-  ];
-  const skeleton = 'Root/Model/Skeleton3D';
-  const projected = poseTree(tree);
-  const rigs = new Map([
-    [skeleton, posedSkeletonOf(projected.at(skeleton)!, projected, runPass(liveNodePatches, tree))],
-  ]);
-  const store = newPushStore<BoneTransport>();
-  const pushed = vi.fn();
-  store.subscribe(skeleton, pushed);
-  const joints = prepareGlbJoints(flattenGlbObjects(glb));
-  const { group, bind } = joints.mixerBindings('Root/Model', store, rigs)!;
-  const drive = () => play(group, bind(glb.animations)[0]!);
-  const stopFirst = drive();
-  const stopSecond = drive();
-  pushed.mockClear();
-  stopFirst();
-  expect(pushed).not.toHaveBeenCalled();
-  stopSecond();
-  expect(pushed.mock.calls).toEqual([[null]]);
+describe('two drivers of the clips of one GLB', () => {
+  const SKELETON = 'Root/Model/Skeleton3D';
+
+  async function twoDrivers() {
+    const { tree, glb } = await rigScene(SIMULATOR);
+    const quarter = [0, Math.SQRT1_2, 0, Math.SQRT1_2];
+    glb.animations = [
+      new THREE.AnimationClip('still', 1, [
+        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [...quarter, ...quarter]),
+      ]),
+    ];
+    const projected = poseTree(tree);
+    const rig = posedSkeletonOf(projected.at(SKELETON)!, projected, runPass(liveNodePatches, tree));
+    const store = newPushStore<BoneTransport>();
+    const joints = prepareGlbJoints(flattenGlbObjects(glb));
+    const { group, bind } = joints.mixerBindings('Root/Model', store, new Map([[SKELETON, rig]]))!;
+    const drive = () => {
+      const [clip] = bind(glb.animations);
+      return { stop: play(group, clip!), hold: () => declaredTracks.get(clip!)!.afterMix!.advanceHeld(0) };
+    };
+    const pose = () => {
+      const listener = vi.fn();
+      store.subscribe(SKELETON, listener)();
+      return listener.mock.calls[0]?.[0] ?? null;
+    };
+    const [first, second] = [drive(), drive()];
+    return { first, second, pose };
+  }
+
+  it('keeps the last pose when the driver before it stops', async () => {
+    const { first, second, pose } = await twoDrivers();
+    const last = pose();
+    first.stop();
+    expect(pose()).toBe(last);
+    second.stop();
+    expect(pose()).toBeNull();
+  });
+
+  it('gives the skeleton back to a held driver when the driver after it stops', async () => {
+    const { first, second, pose } = await twoDrivers();
+    second.stop();
+    first.hold();
+    expect(pose().bones.get('Hip').rotation[0].y).toBeCloseTo(Math.SQRT1_2);
+  });
 });

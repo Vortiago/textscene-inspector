@@ -129,6 +129,40 @@ describe('a held sample', () => {
     expect(valueOf('b')).toBe(queued);
   });
 
+  it('takes a key back that another driver wrote and released between two frames', () => {
+    const { at, store, valueOf, write, hold } = stage('a');
+    at.isTurning = false;
+    write();
+    const last = valueOf('a');
+    store.set('a', OTHER);
+    store.set('a', null);
+    hold(0);
+    expect(valueOf('a')).toBe(last);
+  });
+
+  it('keeps the value of a write that follows a refused one', () => {
+    const { at, store, valueOf, write, hold } = stage('a');
+    write();
+    store.set('a', OTHER);
+    hold();
+    at.isTurning = false;
+    write();
+    const last = valueOf('a');
+    hold();
+    expect(valueOf('a')).toBe(last);
+  });
+
+  it('writes a key that still has its value no second time', () => {
+    const { at, store, write, hold } = stage('a');
+    at.isTurning = false;
+    write();
+    const listener = vi.fn();
+    store.subscribe('a', listener);
+    listener.mockClear();
+    hold();
+    expect(listener).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['release', ({ writer }: ReturnType<typeof stage>) => writer.release()],
     ['next write', ({ write }: ReturnType<typeof stage>) => write()],

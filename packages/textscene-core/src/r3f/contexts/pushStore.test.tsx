@@ -72,7 +72,7 @@ describe('a push store', () => {
     const last = [1];
     store.set('a', last);
     since(store);
-    expect(store.setHeld('a', [3], last)).toBe(held[0] === 3);
+    store.setHeld('a', [3], last);
     const listener = vi.fn();
     store.subscribe('a', listener);
     expect(listener).toHaveBeenCalledWith(held);
@@ -83,8 +83,8 @@ describe('a push store', () => {
     const listener = vi.fn();
     store.set('a', NaN);
     store.subscribe('a', listener);
-    expect(store.setHeld('a', null, 1)).toBe(false);
-    expect(store.setHeld('a', null, NaN)).toBe(true);
+    store.setHeld('a', null, 1);
+    store.setHeld('a', null, NaN);
     expect(listener.mock.calls).toEqual([[NaN], [null]]);
   });
 
