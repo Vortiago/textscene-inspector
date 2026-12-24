@@ -24,6 +24,11 @@ export function parentPathOf(path: string): string | null {
   return cut === -1 ? null : path.slice(0, cut);
 }
 
+/** @canonical The name a node path ends in */
+export function nodeNameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
 /**
  * A root-relative path placed below the node at `parentPath`. The root, at {@link SCENE_ROOT_PATH},
  * lands on `parentPath` itself.

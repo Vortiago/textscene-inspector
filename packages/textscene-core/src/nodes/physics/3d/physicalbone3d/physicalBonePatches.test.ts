@@ -28,7 +28,7 @@ remote_path = NodePath("../${target}")
 describe('the placed transform a reader gets for a PhysicalBone3D', () => {
   function placedTransformOf(parts: SceneParts) {
     const tree = treeOf(scene(parts));
-    return placedPropertiesOf(tree, treeSnapshot(tree))(tree.at(BODY)!, null, 'transform');
+    return placedPropertiesOf(tree, treeSnapshot(tree))(tree.at(BODY)!, 'transform');
   }
 
   it('reads the seat, not the stored transform', () => {

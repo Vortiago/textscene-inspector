@@ -9,7 +9,10 @@ import { AnimationClip, type KeyframeTrack, type Object3D } from 'three';
 import { declaredTracks, declaredPoses, type AfterMix } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
 import { godotNodeName } from '../../resources/formats/glb/godotNodes';
+import { scaleValues } from '../../resources/formats/glb/rootScale';
 import { glbRegistryOf } from '../internal/glb-scene-root/glbRegistry';
+import { declareRestingPose } from '../internal/glb-scene-root/glbNodeTransform';
+import { drawnFactorsOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits';
 
 /** A node name never holds a `.` (`godot/string/nodeName.ts`), so the first one ends the path. */
 export function splitTrackName(name: string): { path: string; property: string } {
@@ -80,12 +83,26 @@ export function trackTargetFinder(
   };
 }
 
-/**
- * The clip with each track renamed to its target's uuid. A track whose path has no target is
- * dropped with a warning, so the rest of the clip still plays.
- */
+/** Binds each track by uuid, with keys in its target's drawn units. A GLB target first declares its pose. */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
-  return bindTargets(clip, (path) => targets.get(path));
+  for (const target of targets.values()) if (glbRowOf(target)) declareRestingPose(target);
+  const bound = bindTargets(clip, (path) => targets.get(path));
+  for (const target of targets.values()) rescaleTracks(bound, target);
+  return bound;
+}
+
+/** Scales the keys a scene writes for an imported node to its object's units, under a baked root scale. */
+function rescaleTracks(bound: AnimationClip, target: Object3D): void {
+  const row = glbRowOf(target);
+  if (!row) return;
+  const factors = drawnFactorsOf(row);
+  if (factors.position === 1 && factors.scale === 1) return;
+  for (const track of bound.tracks) {
+    const { path, property } = splitTrackName(track.name);
+    if (path !== target.uuid) continue;
+    if (property.startsWith('.position')) scaleValues(track, factors.position);
+    else if (property.startsWith('.scale')) scaleValues(track, factors.scale);
+  }
 }
 
 export type ImportedTransformTarget = Object3D | 'skip';
@@ -93,6 +110,8 @@ export type ImportedTransformTarget = Object3D | 'skip';
 export function isJointProperty(property: string) {
   return property === '.position' || property === '.quaternion' || property === '.scale';
 }
+
+const isMorphProperty = (property: string) => property.startsWith('.morphTargetInfluences');
 
 /** Morph tracks keep their mesh bindings when transform tracks target a separate bone. */
 export function bindJointTracks(
@@ -110,12 +129,22 @@ export function bindJointTracks(
   );
 }
 
+/** Binds each track whose name `objectOf` knows, and leaves the rest as an earlier binding named them. */
+export function bindNamedTracks(
+  clip: AnimationClip,
+  objectOf: (name: string, property: string) => Object3D | undefined
+): AnimationClip {
+  return bindTargets(clip, (name, property) => objectOf(name, property) ?? null);
+}
+
 function bindTargets(
   clip: AnimationClip,
   targetOf: (path: string, property: string) => ImportedTransformTarget | null | undefined,
   afterMix?: AfterMix
 ): AnimationClip {
-  let declared: Map<Object3D, Set<string>> | undefined;
+  const earlier = declaredTracks.get(clip);
+  let declared =
+    earlier && new Map(Array.from(earlier.tracks, ([object, parts]) => [object, new Set(parts)]));
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
     const { path, property } = splitTrackName(track.name);
     const target = targetOf(path, property);
@@ -125,7 +154,7 @@ function bindTargets(
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
     }
-    if (afterMix || declaredPoses.has(target)) {
+    if (!isMorphProperty(property) && (afterMix || declaredPoses.has(target))) {
       declared ??= new Map();
       const parts = declared.get(target);
       if (parts) parts.add(property);
@@ -137,6 +166,6 @@ function bindTargets(
   });
   const result = new AnimationClip(clip.name, clip.duration, tracks, clip.blendMode);
   result.userData = { ...clip.userData };
-  if (declared) declaredTracks.set(result, { tracks: declared, afterMix });
+  if (declared) declaredTracks.set(result, { tracks: declared, afterMix: afterMix ?? earlier?.afterMix });
   return result;
 }

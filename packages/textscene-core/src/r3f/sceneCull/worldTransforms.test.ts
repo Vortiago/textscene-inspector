@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { BillboardMode } from '../../godot/rendering/materials/billboardMode.js';
-import { placeSkinnedMeshInSkeletonSpace } from '../../resources/formats/glb/skinnedMeshSpace.js';
+import { placeSkinnedMesh } from '../../resources/formats/glb/testing/placeSkinnedMesh.js';
 import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { applyBillboard } from '../hooks/nodeBillboard.js';
 import { SpaceAnchoredObject } from '../SpaceAnchoredObject.js';
@@ -212,7 +212,7 @@ describe('WorldTransforms', () => {
     const mesh = new THREE.SkinnedMesh();
     mesh.bind(new THREE.Skeleton([bone]), new THREE.Matrix4());
     const scene = new THREE.Scene().add(mesh, frame);
-    placeSkinnedMeshInSkeletonSpace(mesh);
+    placeSkinnedMesh(mesh);
     mesh.position.x = 2;
     const transforms = new WorldTransforms(scene);
     transforms.update();

@@ -1,7 +1,8 @@
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import type { Vector3 } from '../../godot/math/vector.js';
-import type { Transform3D } from '../../godot/math/transform3d.js';
+import { transform3DVariant } from '../../godot/variant/transform3DVariant.js';
+import { varToStr } from '../../godot/variant/varToStr.js';
 import { boneKeyOf } from '../../nodes/3d/skeleton3d/boneTable.js';
 import { readBones } from '../../nodes/3d/skeleton3d/readBones.js';
 import type { Bone } from '../../nodes/3d/skeleton3d/skeletonPose.js';
@@ -12,21 +13,28 @@ import type { ListedReads, NodeTexts } from './listedProperties.js';
 
 const vector3Value = ({ x, y, z }: Vector3): VariantValue => ({ type: T.VECTOR3, value: [x, y, z] });
 
-function transform3DValue({ basis_x, basis_y, basis_z, origin }: Transform3D): VariantValue {
-  const rows = [basis_x, basis_y, basis_z, origin].flatMap(({ x, y, z }) => [x, y, z]);
-  return { type: T.TRANSFORM3D, value: rows };
-}
-
 /** Each leaf `_get` has an arm for. `bone_meta` reads metadata, which no bone here keeps. */
 const BONE_LEAVES: Readonly<Record<string, (bone: Bone) => VariantValue>> = {
   name: (bone) => ({ type: T.STRING, value: bone.name }),
   parent: (bone) => intValue(bone.parent),
-  rest: (bone) => transform3DValue(bone.rest),
+  rest: (bone) => transform3DVariant(bone.rest),
   enabled: (bone) => boolValue(bone.enabled),
   position: (bone) => vector3Value(bone.position),
   rotation: ({ rotation: { x, y, z, w } }) => ({ type: T.QUATERNION, value: [x, y, z, w] }),
   scale: (bone) => vector3Value(bone.scale),
 };
+
+// skeleton_3d.cpp:182-201
+/** The texts a scene file stores for `bones`. */
+export function boneTextsOf(bones: readonly Bone[]): Record<string, string> {
+  const texts: Record<string, string> = {};
+  for (const [index, bone] of bones.entries()) {
+    for (const [leaf, valueOf] of Object.entries(BONE_LEAVES)) {
+      texts[`bones/${index}/${leaf}`] = varToStr(valueOf(bone));
+    }
+  }
+  return texts;
+}
 
 /** One read of the texts for every bone name a lookup asks. */
 const bonesOf = perObject((texts: NodeTexts) => readBones({ ...texts }));

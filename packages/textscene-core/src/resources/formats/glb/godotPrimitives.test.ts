@@ -8,7 +8,10 @@ import { surfaceGlb } from './testing/surfaceGlb.mjs';
 import { positionCases, positionGlb } from './testing/primitivePositions.testkit';
 import { geometryPrimitive } from '../../meshes/godotSurface';
 
-const NAMING = { ...NO_SIDECAR, naming: { namingVersion: 2, importAsSkeletonBones: false, fileName: 'fan' } };
+const NAMING = {
+  ...NO_SIDECAR,
+  importOptions: { namingVersion: 2, importAsSkeletonBones: false, importsAnimations: true, fileName: 'fan' },
+};
 
 /** Six vertices around a hub, as float32 xyz. */
 const DISC = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, -1, 1, 0, -1, 0, 0];

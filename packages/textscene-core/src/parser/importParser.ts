@@ -15,7 +15,7 @@ import { unquoteLiteral } from './utils';
 import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
-import { DEFAULT_GLTF_NAMING_VERSION, type GltfNamingOptions } from '../godot/import/gltfImportNames.js';
+import { DEFAULT_GLTF_NAMING_VERSION, type GltfImportOptions } from '../godot/import/gltfImportNames.js';
 import { parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import {
   DEFAULT_LIGHT_BAKE_MODE,
@@ -24,7 +24,10 @@ import {
   LightBakeMode,
   MeshOverride,
   unwrapTexelSize,
+  NODE_PATH_KEY,
 } from '../godot/import/sceneImport.js';
+import type { EnumValue } from '../godot/classdb/enumNames.js';
+import { GiMode } from '../godot/scene/geometryInstance.js';
 import {
   DEFAULT_TEXTURE_IMPORT,
   TEXTURE_COMPRESS_MODES,
@@ -65,15 +68,8 @@ export interface ParsedImportFile {
   importer: string | null;
   /** The `[remap] type=` value: the class `load` gives for the asset, `CompressedTexture2D` for an image. */
   resourceType: string | null;
-  /**
-   * The `[params]` block: a string literal's decoded text, as `VariantParser` reads it back
-   * (`resource_importer.cpp:76`), and any other value as written. The typed readers cover only
-   * `nodes/root_scale`, `nodes/apply_root_scale`, the glTF naming options, the lightmap unwrap
-   * options, `nodes/use_name_suffixes`, the `_subresources` material remaps, mesh layers, mesh
-   * lightmap overrides and clip loop modes, a texture's compression and a 3D texture's slices. A
-   * raw font takes the whole block as its FontFile properties. The rest is GLTFLoader's work or a
-   * bake concern with no visual effect.
-   */
+  // resource_importer.cpp:76
+  /** The `[params]` block: the decoded text of a string literal, and any other value as written. */
   params: Record<string, string>;
   /** False where `[remap] valid=false` records a failed import (resource_importer.cpp:113-116). */
   isValid: boolean;
@@ -252,16 +248,26 @@ function sliceCount(value: string | undefined): number {
   return parseOptionalInt(value) ?? 0;
 }
 
-/**
- * The options that change the node names of an imported glTF, each at its default when the
- * sidecar is absent or omits it (`editor_scene_importer_gltf.cpp:47-58`).
- */
-export function importGltfNaming(parsed: ParsedImportFile | null): Omit<GltfNamingOptions, 'fileName'> {
+// editor_scene_importer_gltf.cpp:47-72
+/** @canonical The options of an Import sidecar that change the names and the nodes of an imported glTF */
+export function importGltfOptions(parsed: ParsedImportFile | null): Omit<GltfImportOptions, 'fileName'> {
   const params = parsed?.params ?? {};
   return {
     namingVersion: parseOptionalInt(params['gltf/naming_version']) ?? DEFAULT_GLTF_NAMING_VERSION,
     importAsSkeletonBones: boolSlotValue(params['nodes/import_as_skeleton_bones']) === true,
+    importsAnimations: boolSlotValue(params['animation/import']) !== false,
   };
+}
+
+const lightBakeModeOf = (parsed: ParsedImportFile): number =>
+  parseOptionalInt(parsed.params['meshes/light_baking']) ?? DEFAULT_LIGHT_BAKE_MODE;
+
+/** The `gi_mode` that the import gives each mesh instance. */
+// resource_importer_scene.cpp:2763-2774
+export function importGiMode(parsed: ParsedImportFile): EnumValue<typeof GiMode> {
+  const mode = lightBakeModeOf(parsed);
+  if (mode === LightBakeMode.Disabled) return GiMode.DISABLED;
+  return mode === LightBakeMode.Dynamic ? GiMode.DYNAMIC : GiMode.STATIC;
 }
 
 /** Which meshes of an asset Godot's importer gives LODs, and how it welds their normals. */
@@ -320,20 +326,18 @@ export function importExternalMaterials(parsed: ParsedImportFile | null): Readon
   return remaps;
 }
 
-/**
- * Per-node render-layer masks, keyed by the node path Godot writes as `PATH:a/b/c`.
- * `resource_importer_scene.cpp:1836` sets the mask on the imported mesh instance.
- */
+// resource_importer_scene.cpp:1836
+/** The render-layer mask of each imported mesh instance that the sidecar gives one, by node path. */
 export function importNodeLayers(parsed: ParsedImportFile | null): ReadonlyMap<string, number> {
   const masks = new Map<string, number>();
   const nodes = subResourceCategory(parsed, 'nodes');
   if (!nodes) return masks;
 
   for (const [key, settings] of Object.entries(nodes)) {
-    if (typeof settings !== 'object' || settings === null) continue;
+    if (!key.startsWith(NODE_PATH_KEY) || typeof settings !== 'object' || settings === null) continue;
     const mask = (settings as Record<string, unknown>)['mesh_instance/layers'];
     if (typeof mask !== 'number' || !Number.isInteger(mask)) continue;
-    masks.set(key.startsWith('PATH:') ? key.slice('PATH:'.length) : key, mask);
+    masks.set(key.slice(NODE_PATH_KEY.length), mask);
   }
   return masks;
 }
@@ -375,9 +379,7 @@ export interface LightmapUnwrap {
 export function importLightmapUnwrap(parsed: ParsedImportFile | null): LightmapUnwrap | null {
   if (!parsed) return null;
   const overrides = meshLightmapOverrides(parsed);
-  const bakesAll =
-    (parseOptionalInt(parsed.params['meshes/light_baking']) ?? DEFAULT_LIGHT_BAKE_MODE) ===
-    LightBakeMode.StaticLightmaps;
+  const bakesAll = lightBakeModeOf(parsed) === LightBakeMode.StaticLightmaps;
   if (!bakesAll && ![...overrides.values()].includes(MeshOverride.Enable)) return null;
 
   const texelOption =

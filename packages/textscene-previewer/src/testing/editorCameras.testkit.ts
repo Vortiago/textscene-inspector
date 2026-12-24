@@ -53,6 +53,7 @@ function fakeCamera(type: CameraType) {
     getNodeOrNull: () => null,
     getParent: () => null,
     getChildren: () => [],
+    getGlbParts: () => [],
     isInsideTree: () => bound !== null,
     get: async (property) => (await mounted()).get(property),
     set: async (property, value) => {

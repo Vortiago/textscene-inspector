@@ -22,7 +22,10 @@ import type { NodePatches } from '../../../../r3f/nodePatch';
 import { identityTransform3D, transform3DFromQuaternionScale } from '../../../../godot/math/transform3d';
 import { bindMeshesToSkeletons, posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
 import { seatBoneAttachments, type BoneAttachmentSeat } from './boneAttachmentSeats';
+import { posedNodesTree } from '../../../../r3f/internal/glb-scene-root/posedNodes.testkit';
 import './index';
+import '../lookatmodifier3d/index';
+import '../lookatmodifier3d/index.r3f';
 import '../../skeleton3d/index';
 import '../copytransformmodifier3d/index';
 import '../copytransformmodifier3d/index.r3f';
@@ -410,6 +413,28 @@ remote_path = NodePath("../Child/Rig")
     [6, 11],
     [6, 21],
   ]);
+});
+
+it('aims a modifier at a node the import of a GLB poses', async () => {
+  const tree = await posedNodesTree(`[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "Eye"
+[node name="Look" type="LookAtModifier3D" parent="Rig"]
+bone_name = "Eye"
+bone = 0
+target_node = NodePath("../../Model/Body")
+[node name="Seat" type="BoneAttachment3D" parent="Rig"]
+bone_name = "Eye"
+bone_idx = 0
+`);
+  const {
+    basis_x: x,
+    basis_y: y,
+    basis_z: z,
+  } = runPass(seatBoneAttachments, tree).get('Root/Rig/Seat')!.global;
+  // The forward axis is the third column.
+  expect(x.z).toBeCloseTo(1, 5);
+  expect(y.z).toBeCloseTo(0, 5);
+  expect(z.z).toBeCloseTo(0, 5);
 });
 
 it('samples a modifier after the relay has moved its reference node', () => {

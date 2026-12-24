@@ -18,6 +18,7 @@ import { visibleInTree } from '../../visibleInTree';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { trackTargetFinder } from '../../animation/trackTargets';
+import { animatedGlb } from '../../../resources/formats/glb/testing/animatedGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
@@ -28,7 +29,6 @@ import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRig
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { liveTreeOf } from '../../liveSceneTree';
 import { contextOver } from '../../liveSceneTree.testkit';
-import { poseTree } from './glbPoseTree';
 import { liveGlobalTransform3D } from '../../liveGlobalTransform';
 import { matrixToTransform3D } from '../../nodeTreeTransforms';
 import { worldVertex } from './glbGraph.testkit';
@@ -206,6 +206,14 @@ describe('GLBSceneRoot — a typed node addressed into the GLB', () => {
     expect(position.y).toBeCloseTo(TORSO_HEIGHT, 5);
     expect(position.z).toBeCloseTo(0, 5);
     expect(marker.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(TORSO_SCALE, 5);
+  });
+
+  // node_3d.cpp:150
+  it('draws a node below the imported AnimationPlayer in the world, outside the instance', async () => {
+    const rig = await createGLBMesh(animatedGlb(nodesGlb([{ name: 'Body' }])), NO_SIDECAR);
+    const renderer = await render([typedMesh('Marker', 'AnimationPlayer', translated(1, 0, 0))], rig);
+    expect(onlyMesh(renderer).getWorldPosition(new THREE.Vector3()).toArray()).toEqual([1, 0, 0]);
+    expect(selection.nodeObjectMap.has('Rig/AnimationPlayer/Marker')).toBe(true);
   });
 
   it('mounts under the GLB a sub-scene instances, at any instance depth', async () => {
@@ -446,7 +454,7 @@ settings/0/copy = 1`
     const path = 'Root/Rig/Armature/Skeleton3D';
     const frame = selection.nodeObjectMap.get(path)!;
     expect(frame.matrixWorld.elements[12]).toBe(16);
-    expect(liveGlobalTransform3D(poseTree(liveTreeOf(scene.nodes, ctx)), path)).toEqual(
+    expect(liveGlobalTransform3D(liveTreeOf(scene.nodes, ctx), path)).toEqual(
       matrixToTransform3D(frame.matrixWorld)
     );
     const hip = glbObject(renderer, 'Hip');

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import { fileBytes } from '@textscene/dev-kit';
+import { PAIR_AND_EYE_GLTF } from '../testing/gltfModel.testkit';
 import { renderInspector } from './inspector.testkit';
 
 const LAMP = `[gd_scene format=3]
@@ -211,4 +212,62 @@ override_pose = true
     }
   );
   expect(await screen.findByText('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.5, 0)')).toBeTruthy();
+});
+
+describe('a camera inside an instanced glTF', () => {
+  const source = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://eye.gltf" id="eye"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("eye")]
+[node name="Own" type="Camera3D" parent="."]
+[editable path="Model"]`;
+  const options = { files: { 'res://eye.gltf': PAIR_AND_EYE_GLTF }, hasPreviewCamera: true };
+
+  it('shows its import values', async () => {
+    await renderInspector(source, 'Root/Model/Eye', options);
+    expect(await screen.findByText('FOV:')).toBeTruthy();
+    expect(screen.getByText('40.1°')).toBeTruthy();
+  });
+
+  it('has no Preview box, as no view can draw through it', async () => {
+    await renderInspector(source, 'Root/Model/Eye', options);
+    await screen.findByText('FOV:');
+    expect(screen.queryByRole('checkbox', { name: 'Preview' })).toBeNull();
+  });
+
+  it('leaves the Preview box of a camera of the scene', async () => {
+    await renderInspector(source, 'Root/Own', options);
+    expect(await screen.findByRole('checkbox', { name: 'Preview' })).toBeTruthy();
+  });
+});
+
+it('lists the override that a heading sets on a mesh inside an instanced glTF', async () => {
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://pair.gltf" id="pair"]
+[ext_resource type="Material" path="res://red.tres" id="red"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("pair")]
+[node name="Pair" parent="Model"]
+surface_material_override/1 = ExtResource("red")`,
+    'Root/Model/Pair',
+    { files: { 'res://pair.gltf': PAIR_AND_EYE_GLTF } }
+  );
+  expect(await screen.findByText('res://red.tres')).toBeTruthy();
+});
+
+it('counts no library in the scene files for the AnimationPlayer that a glTF clip makes', async () => {
+  const clip = fileBytes(
+    join(import.meta.dirname, '../../../../scenes/fixtures/meshes/unit-morph-quad-animated.glb')
+  );
+  await renderInspector(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://clip.glb" id="clip"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("clip")]
+[editable path="Model"]`,
+    'Root/Model/AnimationPlayer',
+    { files: { 'res://clip.glb': clip } }
+  );
+  expect(await screen.findByText('0 in the scene files')).toBeTruthy();
 });

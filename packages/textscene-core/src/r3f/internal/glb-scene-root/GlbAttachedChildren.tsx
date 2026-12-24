@@ -7,26 +7,27 @@
  */
 import { useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
-import { bakedBoneScale } from '../../../resources/formats/glb/godotNodes';
+import { updateAtPlacedNode } from '../../../resources/formats/glb/skinnedMeshSpace';
+import { importedPlayerPath } from '../../../resources/formats/glb/godotNodes';
 import type { LiveNode } from '../../../resources/liveNode';
-import { joinPath, pathUnder } from '../../../utils/nodePath';
+import { joinPath, pathUnder, SCENE_ROOT_PATH } from '../../../utils/nodePath';
 import { DispatchedNode } from '../../NodeDispatcher';
-import { AttachedToObject, ParentTypeProvider } from '../../parentSpaceScope';
+import { AttachedToObject, ParentTypeProvider, useWorldRoot } from '../../parentSpaceScope';
 import { VisibilityParentProvider } from '../../visibilityRange/VisibilityParentContext';
 import { TreeOrderProvider, useTreeOrder, type TreeOrder } from '../../contexts/TreeOrderContext';
-import { GLB_ROOT_INDEX, glbChildren, type GlbObjectEntry } from './glbHierarchy';
+import { GLB_ROOT_INDEX, glbChildren, rootOfEntries, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeLink, GlbRoot } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
+import { sceneSizeBelow } from './glbNodeUnits';
 import { warn } from '@textscene/utils/logger';
-
-/** A GLB object is a Node3D in Godot, so a child of another family escapes it as it escapes a Node3D. */
-const GLB_OBJECT_TYPE = 'Node3D';
 
 interface AttachedChild {
   node: LiveNode;
   /** The path the tree shows the node at, and its object registers under: below its GLB parent's. */
   path: string;
   target: THREE.Object3D;
+  /** Decides what the node inherits: in Godot a GLB object is a Node3D, and an AnimationPlayer a Node. */
+  parentType: GlbAttachment['parentType'];
   scale: number;
   order: TreeOrder;
   /** The visibility parent the target passes on (`node_3d.cpp:1307-1318`), or null for none. */
@@ -46,13 +47,19 @@ interface GlbAttachedChildrenProps {
 
 export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildrenProps): ReactNode {
   const rootOrder = useTreeOrder();
+  const worldRoot = useWorldRoot();
   const attached = useMemo(
     () => attachedChildren(entries, links, root, rootOrder),
     [entries, links, root, rootOrder]
   );
-  return attached.map(({ node, path, target, scale, order, visibilityParent }) => (
-    <AttachedToObject key={path} target={target} scale={scale}>
-      <ParentTypeProvider value={GLB_OBJECT_TYPE}>
+  return attached.map(({ node, path, target, parentType, scale, order, visibilityParent }) => (
+    <AttachedToObject
+      key={path}
+      target={parentType === 'AnimationPlayer' ? (worldRoot ?? target) : target}
+      scale={scale}
+      updateMatrix={updateAtPlacedNode(target)}
+    >
+      <ParentTypeProvider value={parentType}>
         <VisibilityParentProvider value={visibilityParent}>
           <TreeOrderProvider order={order}>
             <DispatchedNode node={node} path={path} />
@@ -63,10 +70,7 @@ export function GlbAttachedChildren({ entries, links, root }: GlbAttachedChildre
   ));
 }
 
-/**
- * Each typed node of `overrides` with the GLB object its parent path resolves to, in authored
- * order. A path that names no object drops its node, with a warning.
- */
+/** Each typed node of `overrides` at its GLB parent, in file order. One whose parent is missing warns. */
 function attachedChildren(
   entries: readonly GlbObjectEntry[],
   links: readonly GlbNodeLink[],
@@ -80,16 +84,19 @@ function attachedChildren(
   const { attached: placed, rest } = resolveGlbAttachments(entries, root.overrides);
   warnUnattached(rest);
   const orders = attachedOrders(entries, rootOrder, root.overrides, placed);
-  return placed.map(({ node, target, host, parentPath }) => ({
+  return placed.map(({ node, target, host, parentPath, parentType }) => ({
     node,
     path: joinPath(pathUnder(rootPath, parentPath), node.name),
     target: host,
-    // A scene child uses scene units. Only a root skeleton sits above the baked subtree.
-    scale: target === GLB_ROOT_INDEX ? 1 : 1 / bakedBoneScale(entries[target]!.root),
+    parentType,
+    scale: sceneSizeBelow(entries, parentPath),
     order: orders.get(node)!,
-    visibilityParent: target === GLB_ROOT_INDEX ? root.visibilityParent : links[target]!.place.parentPath,
+    visibilityParent: parentType === 'Node3D' ? visibilityParentAt(target, links, root) : null,
   }));
 }
+
+const visibilityParentAt = (target: number, links: readonly GlbNodeLink[], root: GlbRoot) =>
+  target === GLB_ROOT_INDEX ? root.visibilityParent : links[target]!.place.parentPath;
 
 /** Warns for each typed node of `unattached`, whose parent path names no GLB object. */
 function warnUnattached(unattached: readonly LiveNode[]): void {
@@ -126,6 +133,8 @@ function attachedOrders(
       }
     }
   }
-  visit('');
+  visit(SCENE_ROOT_PATH);
+  const player = importedPlayerPath(rootOfEntries(entries)!);
+  if (player !== null) visit(player);
   return orders;
 }

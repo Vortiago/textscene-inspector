@@ -82,6 +82,13 @@ export function gltfObjects(value: unknown): GltfJsonObject[] {
   return Array.isArray(value) ? value.map((entry) => (isGltfJsonObject(entry) ? entry : {})) : [];
 }
 
+/** @canonical One entry of a glTF array property, read as `gltfObjects` reads it, or undefined past its end */
+export function gltfObjectAt(value: unknown, index: number): GltfJsonObject | undefined {
+  if (!Array.isArray(value) || !(index in value)) return undefined;
+  const entry: unknown = value[index];
+  return isGltfJsonObject(entry) ? entry : {};
+}
+
 /**
  * Whether a parsed glTF document uses `GODOT_single_root`. Its glTF node 0 is then the scene root,
  * and the importer generates no other root (`gltf_document.cpp:6873-6883`).

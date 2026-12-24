@@ -4,6 +4,7 @@ import type { ProjectViewportSize } from '../parser/projectSettingsParser.js';
 import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnScene } from '../parser/types.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
+import type { GlbPart } from './nodeHandle.js';
 import type { Scene } from './openScene.js';
 import type { SceneWrites } from './sceneWrites.js';
 import type { WalkedFiles } from '../resources/sceneFiles/sceneFileWalk.js';
@@ -16,6 +17,10 @@ export interface SceneTreeNode {
   readonly importedFrame: boolean;
   readonly rawProperties: Readonly<Record<string, string>>;
   readonly childNames: readonly string[];
+  /** The GLB parts directly below the node. */
+  glbParts(): readonly GlbPart[];
+  /** How many surfaces the imported mesh of the node has, or null for a node with no imported mesh. */
+  importedSurfaceCount(): number | null;
   /** The resource an `ExtResource` or `SubResource` of the node's own texts names, or null with none. */
   resourceOf(kind: 'ExtResource' | 'SubResource', id: string): ResourceReference | null;
   /** The `visible` the parent container writes on the node, or null where none writes it. */

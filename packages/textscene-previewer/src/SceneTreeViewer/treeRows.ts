@@ -1,4 +1,4 @@
-import type { NodeHandle } from '@textscene/renderer';
+import type { GlbPart, NodeHandle } from '@textscene/renderer';
 import { isNodeHandle } from '@textscene/utils/treeNode';
 
 /** The classes that have the eye (scene_tree_editor.cpp:608). */
@@ -6,8 +6,11 @@ export type VisibilityChain = 'Node3D' | 'CanvasItem' | 'CanvasLayer' | 'Window'
 
 /** One row of the Scene dock, as the node handles answer it. */
 export interface TreeRow {
+  /** The node of the row. For a part of a glTF, which is no node, the node that holds the part. */
   readonly node: NodeHandle;
   /** The live path the selection names: `Main/Player`. */
+  readonly nodePath: string;
+  /** The live path of the row: `nodePath`, or the path of a part below it. */
   readonly path: string;
   /** The live path of each ancestor row, root first. */
   readonly ancestorPaths: readonly string[];
@@ -71,20 +74,46 @@ async function rowOf(
     node === walk.root ? '' : node.get('scene_file_path'),
     listedChildrenOf(walk, node),
   ]);
+  const opensScene = typeof sceneFilePath === 'string' && sceneFilePath !== '';
+  const parts = opensScene && !(await isEditable(walk, node)) ? [] : node.getGlbParts();
   const childAncestorPaths = [...ancestorPaths, path];
+  const nodeRows = await Promise.all(
+    children.map((child) => rowOf(walk, child, childAncestorPaths, `${path}/${child.name}`))
+  );
+  const holder = { node, nodePath: path };
   return {
-    node,
+    ...holder,
     path,
     ancestorPaths,
     name: node.name,
     type: node.type,
     chain,
     isViewport,
-    sceneFilePath: typeof sceneFilePath === 'string' ? sceneFilePath : '',
-    children: await Promise.all(
-      children.map((child) => rowOf(walk, child, childAncestorPaths, `${path}/${child.name}`))
-    ),
+    sceneFilePath: opensScene ? sceneFilePath : '',
+    children: [...nodeRows, ...partRowsOf(holder, parts, childAncestorPaths)],
   };
+}
+
+/** The rows of `parts`, which `holder` holds. A part has no property, so its row has no eye. */
+function partRowsOf(
+  holder: Pick<TreeRow, 'node' | 'nodePath'>,
+  parts: readonly GlbPart[],
+  ancestorPaths: readonly string[]
+): TreeRow[] {
+  return parts.map(({ name, type, parts: below }) => {
+    const path = `${ancestorPaths.at(-1)}/${name}`;
+    return {
+      ...holder,
+      path,
+      ancestorPaths,
+      name,
+      type,
+      chain: null,
+      isViewport: false,
+      sceneFilePath: '',
+      children: partRowsOf(holder, below, [...ancestorPaths, path]),
+    };
+  });
 }
 
 function classAnswersOf(walk: RowWalk, node: NodeHandle): Promise<ClassAnswers> {
@@ -108,7 +137,10 @@ async function listedChildrenOf(walk: RowWalk, node: NodeHandle): Promise<readon
 async function isListed(walk: RowWalk, node: NodeHandle): Promise<boolean> {
   const owner = await node.call('get_owner');
   if (owner === walk.root) return true;
-  if (!isNodeHandle(owner)) return false;
+  return isNodeHandle(owner) && isEditable(walk, owner);
+}
+
+function isEditable(walk: RowWalk, owner: NodeHandle): Promise<boolean> {
   let editable = walk.editableOwners.get(owner);
   if (!editable) {
     editable = walk.root.call('is_editable_instance', owner).then((answer) => answer === true);

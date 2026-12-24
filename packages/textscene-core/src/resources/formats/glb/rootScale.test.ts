@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { markFrameGroup } from './godotNodes';
-import { applyRootScale } from './rootScale';
+import { applyRootScale, bakedChildren, scaleValues } from './rootScale';
 
 /** A GLB-shaped root: a scene root with one transformed child holding a mesh. */
 function loadedGlb(): THREE.Object3D {
@@ -102,5 +102,110 @@ describe('applyRootScale', () => {
     applyRootScale(root, { scale: 0.01, bake: true });
 
     expect([group.scale.toArray(), bone.position.y]).toEqual([[1, 1, 1], 0.1]);
+  });
+
+  it('bakes the keys of a clip on a direct child, and leaves those below it in its space', () => {
+    const root = loadedGlb();
+    const leaf = new THREE.Object3D();
+    leaf.name = 'leaf';
+    root.children[0]!.add(leaf);
+    const turn = new THREE.QuaternionKeyframeTrack('tree.quaternion', [0], [0, 0, 0, 1]);
+    root.animations = [
+      new THREE.AnimationClip('move', 1, [
+        new THREE.VectorKeyframeTrack('tree.position', [0], [1, 2, 3]),
+        new THREE.VectorKeyframeTrack('tree.scale', [0], [1, 1, 1]),
+        new THREE.VectorKeyframeTrack('leaf.position', [0], [4, 5, 6]),
+        turn,
+      ]),
+    ];
+    applyRootScale(root, { scale: 2, bake: true });
+    expect(root.animations[0]!.tracks.map((track) => Array.from(track.values))).toEqual([
+      [2, 4, 6],
+      [2, 2, 2],
+      [4, 5, 6],
+      [0, 0, 0, 1],
+    ]);
+  });
+
+  it('bakes the position of a root that is a glTF node, and its position keys', () => {
+    const root = loadedGlb();
+    root.position.set(1, 0, 0);
+    root.animations = [
+      new THREE.AnimationClip('move', 1, [
+        new THREE.VectorKeyframeTrack('Sketchfab_Scene.position', [0], [3, 0, 0]),
+        new THREE.VectorKeyframeTrack('Sketchfab_Scene.scale', [0], [1, 1, 1]),
+      ]),
+    ];
+    applyRootScale(root, { scale: 2, bake: true });
+    expect(root.position.toArray()).toEqual([2, 0, 0]);
+    expect(root.animations[0]!.tracks.map((track) => Array.from(track.values))).toEqual([
+      [6, 0, 0],
+      [1, 1, 1],
+    ]);
+  });
+
+  it('bakes the keys once where two clips read one accessor', () => {
+    const root = loadedGlb();
+    const accessor = new Float32Array([1, 2, 3]);
+    root.animations = ['a', 'b'].map(
+      (name) =>
+        new THREE.AnimationClip(name, 1, [new THREE.VectorKeyframeTrack('tree.position', [0], accessor)])
+    );
+    applyRootScale(root, { scale: 2, bake: true });
+    for (const { tracks } of root.animations) expect(Array.from(tracks[0]!.values)).toEqual([2, 4, 6]);
+  });
+
+  it('leaves the clips alone when the root carries the scale', () => {
+    const root = loadedGlb();
+    root.animations = [
+      new THREE.AnimationClip('move', 1, [new THREE.VectorKeyframeTrack('tree.position', [0], [1, 2, 3])]),
+    ];
+    applyRootScale(root, { scale: 2, bake: false });
+    expect(Array.from(root.animations[0]!.tracks[0]!.values)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('bakedChildren', () => {
+  it('lists the direct children of a root', () => {
+    const root = loadedGlb();
+    expect(bakedChildren(root)).toEqual(root.children);
+  });
+
+  it('lists what a frame group holds in place of the group', () => {
+    const root = new THREE.Object3D();
+    const group = new THREE.Group();
+    const joint = new THREE.Bone();
+    markFrameGroup(group, 'Skeleton3D');
+    group.add(joint);
+    root.add(group);
+    expect(bakedChildren(root)[0]).toBe(joint);
+    expect(bakedChildren(root)).toHaveLength(1);
+  });
+
+  it('is empty for a childless root', () => {
+    expect(bakedChildren(new THREE.Object3D())).toEqual([]);
+  });
+});
+
+describe('scaleValues', () => {
+  const trackOver = (values: Float32Array) => new THREE.VectorKeyframeTrack('A.position', [0], values);
+
+  it('scales each value of a track', () => {
+    const track = trackOver(new Float32Array([1, 2, 3]));
+    scaleValues(track, 2);
+    expect([...track.values]).toEqual([2, 4, 6]);
+  });
+
+  it('leaves a second track over the same values alone', () => {
+    const [scaled, other] = [trackOver(new Float32Array([1, 2, 3])), trackOver(new Float32Array(3))];
+    other.values = scaled.values;
+    scaleValues(scaled, 2);
+    expect([...other.values]).toEqual([1, 2, 3]);
+  });
+
+  it('keeps the values under a factor of 1', () => {
+    const track = trackOver(new Float32Array([1, 2, 3]));
+    scaleValues(track, 1);
+    expect([...track.values]).toEqual([1, 2, 3]);
   });
 });

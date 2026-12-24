@@ -21,7 +21,7 @@ import styles from './SceneTreeViewer.module.css';
  * copy on the treeitem breaks every `[data-node-path="X"]` query that
  * expects one match per row.
  */
-function nodePathFor(row: HTMLElement): string | null {
+function rowPathFor(row: HTMLElement): string | null {
   return row.closest<HTMLElement>('[data-node-path]')?.dataset.nodePath ?? null;
 }
 
@@ -101,8 +101,8 @@ export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTr
       const focusAndSelect = (row: HTMLElement | null | undefined) => {
         if (!row) return;
         row.focus();
-        const path = nodePathFor(row);
-        if (path) selectPath(path);
+        const path = rowPathFor(row);
+        if (path) selectPath(rowsByPath.get(path)?.nodePath ?? path);
       };
 
       switch (e.key) {
@@ -118,7 +118,7 @@ export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTr
           e.preventDefault();
           const expanded = currentRow.getAttribute('aria-expanded');
           if (expanded === 'false') {
-            const path = nodePathFor(currentRow);
+            const path = rowPathFor(currentRow);
             if (path) expandedRows.toggle(path);
           } else if (expanded === 'true') {
             focusAndSelect(allRows[index + 1]);
@@ -128,14 +128,14 @@ export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTr
         case 'ArrowLeft': {
           e.preventDefault();
           const expanded = currentRow.getAttribute('aria-expanded');
-          const path = nodePathFor(currentRow);
+          const path = rowPathFor(currentRow);
           if (expanded === 'true') {
             if (path) expandedRows.toggle(path);
           } else if (path) {
             // The parent is the nearest ancestor row, not TreeNode's DOM nesting.
             const parentPath = rowsByPath.get(path)?.ancestorPaths.at(-1);
             if (parentPath) {
-              focusAndSelect(allRows.find((row) => nodePathFor(row) === parentPath));
+              focusAndSelect(allRows.find((row) => rowPathFor(row) === parentPath));
             }
           }
           break;

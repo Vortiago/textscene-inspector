@@ -1,26 +1,25 @@
-/**
- * Gives each Skeleton3D and BoneAttachment3D an object: a group below the object it follows, holding
- * what Godot puts below the node. Godot's node has a transform, a visibility and children, and three
- * has no object for it. The group is the identity until a scene writes to the node, and the walk of
- * the GLB's objects looks through it (`flattenGlbObjects`), so every path stays what it was.
- */
-
 import * as THREE from 'three';
+import { applyNodeTransform, decomposeForR3F } from '../../../r3f/nodeTransform';
+import { identityTransform3D, sameTransform3D } from '../../../godot/math/transform3d';
 import {
   godotBoneRest,
   godotFrames,
   godotJoint,
+  godotScene,
   isUnderGodotSkeleton,
   markFrameGroup,
   separateSkeletonParent,
   type GodotFrame,
 } from './godotNodes';
+import { childNodesOfMesh } from './meshInstances';
 
-/** Call once on a loaded glTF, after `tagGodotNodes`. */
+const IDENTITY = identityTransform3D();
+
+/** Gives each Skeleton3D and BoneAttachment3D a group for its children. Call once, after `tagGodotNodes`. */
 export function groupFrames(root: THREE.Object3D): THREE.Object3D {
   const hosts: THREE.Object3D[] = [];
   root.traverse((object) => {
-    if (godotFrames(object).length || (isUnderGodotSkeleton(object) && object.children.length))
+    if (godotFrames(object).length || (isUnderGodotSkeleton(object) && childNodesOfMesh(object).length))
       hosts.push(object);
   });
   // Keep the children at the mesh’s original path before putting the frames around them.
@@ -31,13 +30,18 @@ export function groupFrames(root: THREE.Object3D): THREE.Object3D {
     hosts[index] = holder;
     if (node === root) result = holder;
   }
+  const transforms = new Map(godotScene(result).map(({ path, transform }) => [path, transform]));
   for (const host of hosts) {
     for (const frame of godotFrames(host)) {
       // A promoted mesh keeps its children. A scene can attach siblings of the mesh to its bone.
       const needsEmptyAttachment = frame.kind === 'boneAttachment' && godotBoneRest(host) !== undefined;
       // eslint-disable-next-line work/no-nested-scan -- the frames are the skeletons and bone attachments of one node, read once per GLB load.
       const members = needsEmptyAttachment ? [] : host.children.filter((child) => belongsTo(child, frame));
-      if (needsEmptyAttachment || members.length) groupAt(host, frame.path, members);
+      if (!needsEmptyAttachment && !members.length) continue;
+      const group = groupAt(host, frame.path, members);
+      const transform = transforms.get(frame.path);
+      if (transform && !sameTransform3D(transform, IDENTITY))
+        applyNodeTransform(group, decomposeForR3F(transform));
     }
   }
   return result;
@@ -53,17 +57,18 @@ function belongsTo(child: THREE.Object3D, { path, kind }: GodotFrame): boolean {
   return kind === 'skeleton' ? skeleton === path : skeleton === undefined && !isUnderGodotSkeleton(child);
 }
 
-function groupAt(host: THREE.Object3D, framePath: string, members: THREE.Object3D[]): void {
+function groupAt(host: THREE.Object3D, framePath: string, members: THREE.Object3D[]): THREE.Group {
   const group = new THREE.Group();
   markFrameGroup(group, framePath);
   if (!members.length) {
     group.matrixAutoUpdate = false;
     host.add(group);
-    return;
+    return group;
   }
   const place = host.children.indexOf(members[0]!);
   group.add(...members);
   // `add` would append. The group takes the first member's place, so the tree order holds.
   host.children.splice(place, 0, group);
   group.parent = host;
+  return group;
 }

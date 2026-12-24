@@ -7,7 +7,6 @@
  */
 
 import { isSkeleton3D } from '../nodes/3d/skeleton3d/isSkeleton3D';
-import { poseTree } from './internal/glb-scene-root/glbPoseTree';
 import { useMemo } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
@@ -76,7 +75,7 @@ function keptPatches(
   patches: Map<string, NodePatch>
 ): NodePatches {
   for (const [path, patch] of patches) {
-    const node = (tree.at(path) ?? poseTree(tree).at(path))?.step.node;
+    const node = tree.at(path)?.step.node;
     if (!node) continue;
     const previous = previousPatches(node);
     const kept = previous.get(path);
@@ -148,7 +147,6 @@ function followersOf(inventory: ReturnType<typeof relayInventory>, snapshot: Res
 const relayPoses: LiveTreeDerivation<
   RelayPoses & { targets?: Set<string>; attachments(): ReturnType<typeof attachmentBindings> }
 > = (tree, snapshot) => {
-  tree = poseTree(tree);
   // Asked at most once: a tree with no relay that reads a pose solves no stack, and each ask
   // re-checks every read of the stacks.
   let files: ResourceSnapshot | undefined = snapshot;
@@ -218,7 +216,7 @@ export function solvedNodePatchesOf(tree: LiveTree, snapshot: ResourceSnapshot):
  * {@link liveNodePatches} with each mesh that draws behind its node moved to where Godot draws it.
  * Only the nodes the drawn transforms touch take a new patch, so only they are kept a second time.
  */
-const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
+export const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const { drawn } = liveTreeResult(relayPoses, tree, snapshot);
   if (drawn.size === 0) return patches;
@@ -270,11 +268,18 @@ class RelayedPlacement {
 const withRelayLocal = perObject((patch: NodePatch) => new RelayedPlacement(patch));
 const UNPATCHED: NodePatch = {};
 
+const NO_TARGETS: ReadonlySet<string> = new Set();
+
+/** The live path of each target of a relay on a bone, and of each node that such a target carries. */
+export function liveCarriedTargets(tree: LiveTree, snapshot: ResourceSnapshot): ReadonlySet<string> {
+  return liveTreeResult(relayPoses, tree, snapshot).targets ?? NO_TARGETS;
+}
+
 /** A dispatcher uses its existing placement subscription for a carried relay's live local as well. */
 const dispatchPatches: LiveScenePass<NodePatch | RelayedPlacement> = (tree, snapshot) => {
   const patches = liveScenePassResults(liveDrawnPatches, tree, snapshot);
-  const targets = liveTreeResult(relayPoses, tree, snapshot).targets;
-  if (!targets?.size) return patches;
+  const targets = liveCarriedTargets(tree, snapshot);
+  if (!targets.size) return patches;
   const marked = new Map<string, NodePatch | RelayedPlacement>(patches);
   for (const path of targets) marked.set(path, withRelayLocal(patches.get(path) ?? UNPATCHED));
   return marked;

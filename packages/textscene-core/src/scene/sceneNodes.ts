@@ -1,5 +1,11 @@
 import type { SceneGraph } from '../core/SceneGraph.js';
-import { nodeNotFound, SceneNodeHandle, type HandleHost, type NodeHandle } from './nodeHandle.js';
+import {
+  nodeNotFound,
+  SceneNodeHandle,
+  type GlbPart,
+  type HandleHost,
+  type NodeHandle,
+} from './nodeHandle.js';
 import {
   absolutePathOf,
   getNodeOrNull,
@@ -7,8 +13,9 @@ import {
   ROOT_WINDOW_PREFIX,
   type WalkedTree,
 } from './nodePathWalk.js';
+import { SURFACE_OVERRIDE_PREFIX } from '../godot/scene/meshInstance3d.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
-import { classExists } from '../godot/classdb/classBaseTypes.js';
+import { classExists, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
 import { FreedNodeError } from './freedNodeError.js';
@@ -147,9 +154,21 @@ export class SceneNodes implements HandleHost {
     return root ? this.find(root, path) : null;
   }
 
-  /** The names the files set on the node at the absolute `path`: a sub-scene's first, then its instance's. */
+  /** The names the files set on a node, a sub-scene's first, less each surface override without a mesh. */
   fileProperties(path: string): readonly string[] {
-    return Object.keys(this.nodeAt(path)?.rawProperties ?? {});
+    const node = this.nodeAt(path);
+    if (!node) return [];
+    const names = Object.keys(node.rawProperties);
+    return this.lacksMesh(node, path)
+      ? names.filter((name) => !name.startsWith(SURFACE_OVERRIDE_PREFIX))
+      : names;
+  }
+
+  /** False for a GLB root unless its `mesh` is null: a mesh root is Node3D here, MeshInstance3D in Godot. */
+  private lacksMesh(node: SceneTreeNode, path: string): boolean {
+    const mesh = this.properties.current?.writes().get(livePathOf(path))?.mesh ?? node.rawProperties.mesh;
+    if (mesh !== undefined) return mesh === 'null';
+    return descendsFromClass(node.type, 'MeshInstance3D') && node.importedSurfaceCount() === null;
   }
 
   typeOf(path: string, tree = this.source.tree()): string | null {
@@ -167,6 +186,10 @@ export class SceneNodes implements HandleHost {
     return (this.childNames(path) ?? [])
       .map((name) => `${path}/${name}`)
       .filter((child) => this.typeOf(child, tree) !== null);
+  }
+
+  glbParts(path: string): readonly GlbPart[] {
+    return this.nodeAt(path)?.glbParts() ?? [];
   }
 
   handleAt(path: string): NodeHandle {
@@ -488,6 +511,7 @@ function commandedHost(
     find: (from, path) => nodes.find(from, path),
     typeOf: (path) => nodes.typeOf(path),
     childPaths: (path) => nodes.childPaths(path),
+    glbParts: (path) => nodes.glbParts(path),
     handleAt: (path) => nodes.handleAt(path),
     get: (path, property) => nodes.get(path, property),
     set(path, property, value) {
