@@ -336,6 +336,23 @@ ${driver}`
   }
 );
 
+it('starts the limit again at a seek that waited for an inactive player', async () => {
+  const sourceOf = (isActive: boolean) => `${playedScene(TURN)}active = ${isActive}\n${LIMIT}`;
+  const { renderer, update } = await mountWithPlayer(sourceOf(true), PLAYER);
+  const angleAfterFrame = async () => {
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+    const matrices = boneMatrices(renderer);
+    return Math.atan2(matrices[1]!, matrices[0]!);
+  };
+  await pauseAt(0.2);
+  expect(await angleAfterFrame()).toBeCloseTo(0.4);
+  await update(sourceOf(false));
+  await seek(0.6);
+  expect(await angleAfterFrame()).toBeCloseTo(0.4);
+  await update(sourceOf(true));
+  expect(await angleAfterFrame()).toBeCloseTo(1.2);
+});
+
 describe('a limited skeleton in a running game', () => {
   async function game(manual = false) {
     const source = playedScene(TURN) + (manual ? 'callback_mode_process = 2\n' : '') + LIMIT;

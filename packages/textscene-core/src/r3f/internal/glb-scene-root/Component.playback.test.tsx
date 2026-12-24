@@ -147,16 +147,13 @@ describe('GLBSceneRoot animation driver — transport registration', () => {
     await renderer.unmount();
   });
 
-  it.each([
-    ['none', AnimationLoopMode.NONE, false],
-    ['linear', AnimationLoopMode.LINEAR, true],
-    ['ping-pong', AnimationLoopMode.PINGPONG, true],
-  ])('registers whether a clip of loop mode %s loops', async (_mode, slideLoopMode, isLooping) => {
+  /** What the driver registers on a transport on which it is selected. */
+  async function registrationOf(slideLoopMode: number, overrides: LiveNode[] = []) {
     await mountScene();
-    const registerPlayer = vi.fn(() => () => {});
+    const registerPlayer = vi.fn<AnimationTransport['registerPlayer']>(() => () => {});
     const provided = { ...transport, registerPlayer };
     const loader = makeLoader(makeAnimatedGlb(slideLoopMode));
-    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const instance = { ...synthesiseGLBScene(GLB_PATH).nodes[0]!, children: overrides };
     mounted.push(
       await ReactThreeTestRenderer.create(
         <ResourceLoaderProvider loader={loader}>
@@ -168,9 +165,22 @@ describe('GLBSceneRoot animation driver — transport registration', () => {
         </ResourceLoaderProvider>
       )
     );
-    expect(registerPlayer).toHaveBeenCalledWith(
-      expect.objectContaining({ loops: { idle: false, slide: isLooping } })
-    );
+    return registerPlayer.mock.lastCall![0];
+  }
+
+  it.each([
+    ['none', AnimationLoopMode.NONE, false],
+    ['linear', AnimationLoopMode.LINEAR, true],
+    ['ping-pong', AnimationLoopMode.PINGPONG, true],
+  ])('registers whether a clip of loop mode %s loops', async (_mode, slideLoopMode, isLooping) => {
+    expect((await registrationOf(slideLoopMode)).loops).toEqual({ idle: false, slide: isLooping });
+  });
+
+  it('registers the speed that the scene sets on its AnimationPlayer', async () => {
+    const { speedScale } = await registrationOf(AnimationLoopMode.NONE, [
+      playerOverride({ speed_scale: '-1.0' }),
+    ]);
+    expect(speedScale).toBe(-1);
   });
 });
 
@@ -210,6 +220,16 @@ describe('GLBSceneRoot animation driver — playback', () => {
     await renderer.update(sceneTree(loader, { ...instance, children: [playerOverride({ [key]: 'false' })] }));
     await renderer.advanceFrames(2, 0.1);
     expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
+  it('reads no property of another AnimationPlayer that the scene adds inside the GLB', async () => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const added = { ...playerOverride({ speed_scale: '2.0', active: 'false' }), instanceSubPath: 'Mover' };
+    const renderer = await mountScene({ instance: { ...instance, children: [added] } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(renderer)).toBeCloseTo(2.5);
   });
 
   it('plays at the `speed_scale` that the scene sets on its AnimationPlayer', async () => {

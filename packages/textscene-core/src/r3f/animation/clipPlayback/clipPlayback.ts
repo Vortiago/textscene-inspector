@@ -25,7 +25,7 @@ export interface PlaybackFrame {
   readonly program: readonly ProgramClip[];
   /** Runs `move` between its own work. A new function draws a held pose again. */
   readonly around?: (clip: AnimationClip, move: () => void) => void;
-  /** `AnimationMixer.active`: false holds the pose and each playhead, and a call waits. */
+  /** `AnimationMixer.active`: false holds the pose and each playhead, and each call but a stop waits. */
   readonly isActive?: boolean;
 }
 
@@ -109,6 +109,7 @@ export class ClipPlayback {
     const { binding, edges } = this;
     // No edge is read here, so a play and a seek wait for the clips.
     if (binding === null) return;
+    // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.hold(binding, frame.around);
       return;

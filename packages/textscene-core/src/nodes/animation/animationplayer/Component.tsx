@@ -233,7 +233,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     transport: drivingTransport,
     program,
     around: aroundMove,
-    // animation_player.cpp:664, animation_mixer.cpp:446-455
+    // animation_mixer.cpp:446-455
     isActive: properties.active,
   });
 

@@ -18,7 +18,7 @@ import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { useAnimatedBonePoses, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
-import { isActive as isMixerActive } from '../../../nodes/animation/animationplayer/parser';
+import { isActive as readActive } from '../../../nodes/animation/animationplayer/parser';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import { floatOr } from '../../../parser/valueParsers';
@@ -36,6 +36,7 @@ import {
   applyGlbNodeOverrides,
   hiddenGlbFramePaths,
   hiddenGlbObjects,
+  glbOverridePath,
 } from './glbNodeOverrides';
 import { glbRows, flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
 import { usePlayerTransport, useIsActivePath } from '../../contexts/AnimationTransportContext';
@@ -95,6 +96,18 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
         ? playbackFrames(tree, snapshot, modified, tracks, rigs)
         : undefined;
     return { seats, rigs, playback };
+  };
+}
+
+/** What the instancing scene sets on the AnimationPlayer of the GLB. */
+function readPlayerOverrides(overrides: readonly LiveNode[]) {
+  const player = overrides.find((override) => glbOverridePath(override) === GLB_ANIMATION_PLAYER_NAME);
+  const properties = player?.rawProperties ?? {};
+  return {
+    // The clips come from the glTF file alone, so a library that the scene adds is unread.
+    hasUnreadClips: Object.keys(properties).some(isLibraryKey),
+    speedScale: floatOr(properties.speed_scale, 1, 'speed_scale'),
+    isMixerActive: readActive(properties),
   };
 }
 
@@ -197,12 +210,10 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [object]);
 
-  const playerOverrides =
-    overrides.find(({ name }) => name === GLB_ANIMATION_PLAYER_NAME)?.rawProperties ?? {};
-  // The clips come from the glTF file alone, so a library the scene adds to its AnimationPlayer is unread.
-  const hasUnreadClips = Object.keys(playerOverrides).some(isLibraryKey);
-
-  const speedScale = floatOr(playerOverrides.speed_scale, 1);
+  const { hasUnreadClips, speedScale, isMixerActive } = useMemo(
+    () => readPlayerOverrides(overrides),
+    [overrides]
+  );
 
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
@@ -246,7 +257,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
   useClipPlayback('AnimationPlayer', rig, {
     transport: isActive ? transport : null,
     program,
-    isActive: isMixerActive(playerOverrides),
+    isActive: isMixerActive,
   });
 
   // The host transform also applies to its own children while the file is loading.
