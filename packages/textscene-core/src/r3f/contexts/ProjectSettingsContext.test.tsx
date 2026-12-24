@@ -308,7 +308,7 @@ describe('GameSettingsProvider', () => {
 
     land(OVERRIDE);
     await scaleBecomes('4');
-    expect(pending.pending()).toBe(0);
+    await waitFor(() => expect(pending.pending()).toBe(0));
     expect(seen.at(-1)).toEqual({ scale: 4, isSettled: true });
   });
 

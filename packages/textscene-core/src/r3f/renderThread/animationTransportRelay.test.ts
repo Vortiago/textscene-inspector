@@ -16,6 +16,8 @@ function pageTransport(overrides: Partial<AnimationTransport> = {}): AnimationTr
     playState: 'stopped',
     time: 0,
     seeks: 0,
+    plays: 0,
+    stopSeek: 0,
     duration: 2,
     playbackSpeed: 1,
     setPlaybackSpeed: vi.fn(),
@@ -55,6 +57,22 @@ describe('the animation transport relay', () => {
     served.show(pageTransport({ playState: 'playing' }));
     await delivered();
     expect(inWorker.get()).toMatchObject({ playState: 'playing', selectedClip: 'walk', hasPlayer: true });
+  });
+
+  it("gives the worker's view a play that leaves the page playing", async () => {
+    const { served, inWorker } = relayed();
+    served.show(pageTransport({ playState: 'playing', plays: 1 }));
+    served.show(pageTransport({ playState: 'playing', plays: 2 }));
+    await delivered();
+    expect(inWorker.get()?.plays).toBe(2);
+  });
+
+  it("gives the worker's view a stop that a play follows at once", async () => {
+    const { served, inWorker } = relayed();
+    served.show(pageTransport({ playState: 'playing', stopSeek: 1 }));
+    served.show(pageTransport({ playState: 'playing', stopSeek: 2 }));
+    await delivered();
+    expect(inWorker.get()?.stopSeek).toBe(2);
   });
 
   it("gives the worker's view why the selected driver has no clip", async () => {

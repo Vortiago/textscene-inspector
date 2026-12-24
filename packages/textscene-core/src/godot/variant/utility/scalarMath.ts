@@ -8,6 +8,7 @@ import {
   isEqualApprox,
   isZeroApprox,
   lerp,
+  pingpong,
   radToDeg,
   round,
   sign,
@@ -125,5 +126,5 @@ export const SCALAR_MATH: Readonly<Record<string, TypedFunction>> = {
   clampi: integer(clampInteger),
   clampf: real(clamp),
   nearest_po2: integer(nearestPowerOfTwo),
-  pingpong: real(double.pingpong),
+  pingpong: real(pingpong),
 };

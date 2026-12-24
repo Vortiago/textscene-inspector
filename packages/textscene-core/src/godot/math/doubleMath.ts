@@ -157,12 +157,6 @@ export function wrapi(value: bigint, min: bigint, max: bigint): bigint {
   return BigInt.asIntN(64, min + remainderInt64(folded, range));
 }
 
-export function pingpong(value: number, length: number): number {
-  if (length === 0) return 0;
-  const turns = (value - length) / (length * 2);
-  return Math.abs((turns - Math.floor(turns)) * length * 2 - length);
-}
-
 // Each threshold sits just under its power of ten, to "compensate for floating point error".
 const STEP_DECIMAL_THRESHOLDS = [
   0.9999, 0.09999, 0.009999, 0.0009999, 0.00009999, 0.000009999, 0.0000009999, 0.00000009999, 0.000000009999,

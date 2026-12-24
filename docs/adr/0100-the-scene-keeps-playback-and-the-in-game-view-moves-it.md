@@ -25,8 +25,8 @@ only the editor's dock moves it, so a host had no way to start an animation.
   `pause`, `stop`, `advance`, `is_playing`, and the setters of `frame`, `frame_progress` and
   `animation`. A negative speed plays backwards, and a clip that does not loop ends at its start.
 - The In-game view mounts `RuntimePlaybackScope`. In it, each driver reads a **Runtime transport**
-  built from the scene's playback in place of the **Animation transport**, so the drivers, the mixer
-  and the **Playback step** stay the ones the editor uses.
+  built from the scene's playback in place of the **Animation transport**, so the drivers and the
+  **Clip playback** stay the ones the editor uses. AnimatedSprite2D keeps its **Playback step**.
 - The view reports the end of an animation that does not loop. The scene then stops it, unless a
   later call made a new seek.
 - The 3D and 2D modes keep the **Animation transport** and its selection rule (ADR-0012).

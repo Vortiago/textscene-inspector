@@ -16,7 +16,8 @@ import * as logger from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import type { PlaybackState, ScenePlayback } from './scenePlayback.js';
 import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../godot/scene/animation.js';
-import { processPlayback, type ClipTiming } from './processPlayback.js';
+import type { ClipTiming } from './playhead.js';
+import { processPlayback } from './processPlayback.js';
 import { isAfter, isAtOrAfter, isAtOrBefore, nameOf, nameOfVariant, numberOf } from './playbackTarget.js';
 
 /** `animation_set`: each animation the libraries hold, by name. */

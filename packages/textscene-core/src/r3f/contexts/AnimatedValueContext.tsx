@@ -10,10 +10,7 @@ import { useNodePath } from './NodePathContext';
 import { createPushStoreContext, usePushedFold, type PushStore } from './pushStore';
 import type { Rgba } from '../../godot/math/math';
 
-/**
- * A flat tuple whose arity the property decides: `frame` is `[n]`, `modulate` `[r,g,b,a]`, `size`
- * `[x,y,z]`. `null` means the driver released it.
- */
+/** A flat tuple whose arity the property decides, as `[r,g,b,a]` for `modulate`. Null shows no value. */
 export type AnimatedValueRegistry = PushStore<readonly number[]>;
 
 /** The key of a node's property: property names never contain `:`, so this is unambiguous. */

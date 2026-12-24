@@ -2,29 +2,30 @@
  * The driver hook of the AnimationPlayer: it pushes what a clip samples at the live playhead, and
  * releases every key it wrote once the clip stops, is switched away or unmounts.
  */
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as THREE from 'three';
+import type * as THREE from 'three';
 import type { PushStore } from '../contexts/pushStore';
 import { newPushStore } from '../contexts/pushStore.testkit';
-import { startForwardPass } from './actionHelpers';
+import { AnimationLoopMode } from '../../godot/scene/animation';
+import { stage, type Stage } from './clipPlayback/clipPlayback.testkit';
+import { PushedWriter } from './pushedWriter';
 import { usePushedWrites, type PushedClip } from './usePushedWrites';
 import { useFrame } from '@react-three/fiber';
 import { usePushedFold } from '../contexts/pushStore';
 
-/** A mixer playing a 1 s clip named `name`, with the action ready at time 0. */
-function actionsFor(name: string): Map<string, THREE.AnimationAction> {
-  const mixer = new THREE.AnimationMixer(new THREE.Object3D());
-  const action = mixer.clipAction(new THREE.AnimationClip(name, 1, []));
-  action.play();
-  return new Map([[name, action]]);
+/** A real playback of a 1 s clip, which stands at 0. */
+function standingClip(loopMode: number = AnimationLoopMode.NONE): Stage {
+  const at = stage('AnimationPlayer', loopMode);
+  at.standAt(0);
+  return at;
 }
 
 /** A clip that writes the playhead to `a`, and to `b` once the playhead passes 0.25. */
-function clipNamed(name: string): PushedClip<number> {
+function timeClip(): PushedClip<number> {
   return {
-    name,
+    name: 'slide',
     sample: (time, out) => {
       out.set('a', time);
       if (time > 0.25) out.set('b', time);
@@ -40,26 +41,24 @@ function Harness(props: {
   timeScale?: number;
   seeks?: number;
   isRuntime?: boolean;
-  actions: Map<string, THREE.AnimationAction>;
+  at: Stage;
 }) {
-  const actionsRef = useRef(props.actions);
-  actionsRef.current = props.actions;
-  usePushedWrites(
-    props.store,
-    props.clip,
-    !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
-    actionsRef,
-    { playbackSpeed: props.timeScale ?? 1, seeks: props.seeks ?? 0, isRuntime: props.isRuntime ?? false }
-  );
+  const writer = useMemo(() => new PushedWriter(props.store), [props.store]);
+  usePushedWrites(writer, props.clip, props.at.playback, {
+    playState: !props.isPlaying ? 'stopped' : props.paused ? 'paused' : 'playing',
+    playbackSpeed: props.timeScale ?? 1,
+    seeks: props.seeks ?? 0,
+    isRuntime: props.isRuntime ?? false,
+  });
   return null;
 }
 
 async function mount(isPlaying = true) {
   const store = newPushStore<number>();
-  const actions = actionsFor('clip');
-  const clip = clipNamed('clip');
+  const at = standingClip();
+  const clip = timeClip();
   const renderer = await ReactThreeTestRenderer.create(
-    <Harness store={store} clip={clip} isPlaying={isPlaying} actions={actions} />
+    <Harness store={store} clip={clip} isPlaying={isPlaying} at={at} />
   );
   const rerender = (next: { clip?: PushedClip<number> | null; isPlaying?: boolean }) =>
     renderer.update(
@@ -67,7 +66,7 @@ async function mount(isPlaying = true) {
         store={store}
         clip={next.clip === undefined ? clip : next.clip}
         isPlaying={next.isPlaying ?? isPlaying}
-        actions={actions}
+        at={at}
       />
     );
   const seen = (key: string) => {
@@ -75,14 +74,14 @@ async function mount(isPlaying = true) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  return { renderer, actions, rerender, seen };
+  return { renderer, at, rerender, seen };
 }
 
 describe('usePushedWrites', () => {
   it('pushes the sample at the live playhead each frame', async () => {
-    const { renderer, actions, seen } = await mount();
+    const { renderer, at, seen } = await mount();
 
-    actions.get('clip')!.time = 0.1;
+    at.standAt(0.1);
     await renderer.advanceFrames(1, 0.016);
 
     expect(seen('a')).toBe(0.1);
@@ -90,20 +89,20 @@ describe('usePushedWrites', () => {
   });
 
   it('releases a key the clip stops writing', async () => {
-    const { renderer, actions, seen } = await mount();
-    actions.get('clip')!.time = 0.5;
+    const { renderer, at, seen } = await mount();
+    at.standAt(0.5);
     await renderer.advanceFrames(1, 0.016);
     expect(seen('b')).toBe(0.5);
 
-    actions.get('clip')!.time = 0.1;
+    at.standAt(0.1);
     await renderer.advanceFrames(1, 0.016);
 
     expect(seen('b')).toBeNull();
   });
 
   it('releases every key at once when the clip stops', async () => {
-    const { renderer, actions, rerender, seen } = await mount();
-    actions.get('clip')!.time = 0.5;
+    const { renderer, at, rerender, seen } = await mount();
+    at.standAt(0.5);
     await renderer.advanceFrames(1, 0.016);
 
     await rerender({ isPlaying: false });
@@ -112,8 +111,8 @@ describe('usePushedWrites', () => {
   });
 
   it('releases every key when the clip is deselected', async () => {
-    const { renderer, actions, rerender, seen } = await mount();
-    actions.get('clip')!.time = 0.5;
+    const { renderer, at, rerender, seen } = await mount();
+    at.standAt(0.5);
     await renderer.advanceFrames(1, 0.016);
 
     await rerender({ clip: null });
@@ -122,27 +121,26 @@ describe('usePushedWrites', () => {
   });
 
   it('samples a new clip again though the playhead has not moved', async () => {
-    const { renderer, actions, rerender, seen } = await mount();
-    actions.get('clip')!.time = 0.1;
+    const { renderer, at, rerender, seen } = await mount();
+    at.standAt(0.1);
     await renderer.advanceFrames(1, 0.016);
 
-    await rerender({ clip: { name: 'clip', sample: (_, out) => out.set('c', 7) } });
+    await rerender({ clip: { name: 'slide', sample: (_, out) => out.set('c', 7) } });
     await renderer.advanceFrames(1, 0.016);
 
     expect([seen('a'), seen('c')]).toEqual([null, 7]);
   });
 
   it('keeps the elapsed step across a natural loop', async () => {
-    const actions = actionsFor('clip');
-    const action = actions.get('clip')!;
-    action.setLoop(THREE.LoopRepeat, Infinity);
+    const at = standingClip(AnimationLoopMode.LINEAR);
+    at.play();
     const sample = vi.fn();
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={newPushStore<number>()} clip={{ name: 'clip', sample }} isPlaying actions={actions} />
+      <Harness store={newPushStore<number>()} clip={{ name: 'slide', sample }} isPlaying at={at} />
     );
-    action.getMixer().update(0.9);
+    at.frames(1, 0.9);
     await renderer.advanceFrames(1, 0.9);
-    action.getMixer().update(0.2);
+    at.frames(1, 0.2);
     await renderer.advanceFrames(1, 0.2);
     expect(sample).toHaveBeenLastCalledWith(expect.closeTo(0.1), expect.any(Map), false, {
       delta: 0.2,
@@ -151,17 +149,16 @@ describe('usePushedWrites', () => {
   });
 
   it('samples the return pass of a ping-pong at the clip time, and says the pass runs back', async () => {
-    const actions = actionsFor('clip');
-    const action = actions.get('clip')!;
-    action.setLoop(THREE.LoopPingPong, Infinity);
+    const at = standingClip(AnimationLoopMode.PINGPONG);
+    at.play();
     const sample = vi.fn();
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={newPushStore<number>()} clip={{ name: 'clip', sample }} isPlaying actions={actions} />
+      <Harness store={newPushStore<number>()} clip={{ name: 'slide', sample }} isPlaying at={at} />
     );
 
-    action.getMixer().update(0.4);
+    at.frames(1, 0.4);
     await renderer.advanceFrames(1, 0.016);
-    action.getMixer().update(0.8);
+    at.frames(1, 0.8);
     await renderer.advanceFrames(1, 0.016);
 
     expect(sample.mock.calls.map(([time, , isMovingBack]) => [time, isMovingBack])).toEqual([
@@ -171,17 +168,19 @@ describe('usePushedWrites', () => {
   });
 
   it('samples again when the pass turns forward though the clip time stands', async () => {
-    const actions = actionsFor('clip');
-    const action = actions.get('clip')!;
-    action.setLoop(THREE.LoopPingPong, Infinity);
+    const at = standingClip(AnimationLoopMode.PINGPONG);
+    at.play();
     const sample = vi.fn();
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={newPushStore<number>()} clip={{ name: 'clip', sample }} isPlaying actions={actions} />
+      <Harness store={newPushStore<number>()} clip={{ name: 'slide', sample }} isPlaying at={at} />
     );
-    action.getMixer().update(1.2);
+    at.frames(1, 1.2);
     await renderer.advanceFrames(1, 0.016);
 
-    startForwardPass(action);
+    at.pause();
+    at.frames(1);
+    at.play();
+    at.frames(1, 0);
     await renderer.advanceFrames(1, 0.016);
 
     expect(sample.mock.calls.map(([time, , isMovingBack]) => [time, isMovingBack])).toEqual([
@@ -191,10 +190,10 @@ describe('usePushedWrites', () => {
   });
 
   it('samples once while the playhead stands', async () => {
-    const actions = actionsFor('clip');
+    const at = standingClip();
     const sample = vi.fn((time: number, out: Map<string, number>) => void out.set('a', time));
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={newPushStore<number>()} clip={{ name: 'clip', sample }} isPlaying actions={actions} />
+      <Harness store={newPushStore<number>()} clip={{ name: 'slide', sample }} isPlaying at={at} />
     );
 
     await renderer.advanceFrames(3, 0.016);
@@ -206,16 +205,16 @@ describe('usePushedWrites', () => {
     'uses the right clock on a paused seek at the same time (runtime=%s)',
     async (isRuntime) => {
       const store = newPushStore<number>();
-      const actions = actionsFor('clip');
+      const at = standingClip();
       const sample = vi.fn<PushedClip<number>['sample']>();
-      const clip = { name: 'clip', sample, advanceHeld: vi.fn() };
+      const clip = { name: 'slide', sample, advanceHeld: vi.fn() };
       const view = (seeks: number) => (
         <Harness
           store={store}
           clip={clip}
           isPlaying
           paused
-          actions={actions}
+          at={at}
           isRuntime={isRuntime}
           timeScale={-2}
           seeks={seeks}
@@ -244,9 +243,9 @@ describe('usePushedWrites', () => {
       .fn<NonNullable<PushedClip<number>['advanceHeld']>>()
       .mockImplementationOnce((publish) => publish('relay', 7))
       .mockImplementationOnce((_, release) => release?.('relay'));
-    const clip = { ...clipNamed('clip'), advanceHeld };
+    const clip = { ...timeClip(), advanceHeld };
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={store} clip={clip} isPlaying actions={actionsFor('clip')} />
+      <Harness store={store} clip={clip} isPlaying at={standingClip()} />
     );
     await renderer.advanceFrames(frames, 0.1);
     const writes = relay.mock.calls.map(([value]) => value);
@@ -266,19 +265,17 @@ describe('usePushedWrites', () => {
   });
 
   it('holds a pending step through a pause and stops sampling when the reader settles', async () => {
-    const actions = actionsFor('clip');
+    const at = standingClip();
     const store = newPushStore<number>();
     const deltas: number[] = [];
     const clip: PushedClip<number> = {
-      name: 'clip',
+      name: 'slide',
       sample(_time, _out, _back, step) {
         deltas.push(step.delta);
         if (deltas.length < 3) step.needsFrame = true;
       },
     };
-    const view = (paused: boolean) => (
-      <Harness store={store} clip={clip} isPlaying paused={paused} actions={actions} />
-    );
+    const view = (paused: boolean) => <Harness store={store} clip={clip} isPlaying paused={paused} at={at} />;
     const renderer = await ReactThreeTestRenderer.create(view(false));
     await renderer.advanceFrames(1, 0.1);
     await renderer.update(view(true));
@@ -290,11 +287,11 @@ describe('usePushedWrites', () => {
 
   it('releases every key on unmount', async () => {
     const store = newPushStore<number>();
-    const actions = actionsFor('clip');
+    const at = standingClip();
     const renderer = await ReactThreeTestRenderer.create(
-      <Harness store={store} clip={clipNamed('clip')} isPlaying actions={actions} />
+      <Harness store={store} clip={timeClip()} isPlaying at={at} />
     );
-    actions.get('clip')!.time = 0.5;
+    at.standAt(0.5);
     await renderer.advanceFrames(1, 0.016);
 
     await renderer.unmount();
@@ -306,7 +303,7 @@ describe('usePushedWrites', () => {
 
   it('renders a reader of the pushed value before the frame that pushes it draws', async () => {
     const store = newPushStore<number>();
-    const actions = actionsFor('clip');
+    const at = standingClip();
     const drawn: string[] = [];
     function Reader() {
       const a = usePushedFold<number, number | null>(store, ['a'], (_, __, value) => value, null);
@@ -316,14 +313,14 @@ describe('usePushedWrites', () => {
     }
     const renderer = await ReactThreeTestRenderer.create(
       <>
-        <Harness store={store} clip={clipNamed('clip')} isPlaying actions={actions} />
+        <Harness store={store} clip={timeClip()} isPlaying at={at} />
         <Reader />
       </>
     );
 
-    actions.get('clip')!.time = 0.1;
+    at.standAt(0.1);
     await renderer.advanceFrames(1, 0.016);
-    actions.get('clip')!.time = 0.2;
+    at.standAt(0.2);
     await renderer.advanceFrames(1, 0.016);
 
     expect(drawn).toEqual(['a 0.1', 'a 0.2']);
@@ -332,23 +329,23 @@ describe('usePushedWrites', () => {
 
 it('scales only elapsed frames and restarts on a scrub, release or switch', async () => {
   const store = newPushStore<number>();
-  const actions = actionsFor('clip');
+  const at = standingClip();
   const sample = vi.fn();
-  const clip = { name: 'clip', sample };
+  const clip = { name: 'slide', sample };
   const view = (isPlaying: boolean, paused = false, selected = clip, seeks = 0) => (
     <Harness
       store={store}
       clip={selected}
       isPlaying={isPlaying}
       paused={paused}
-      actions={actions}
+      at={at}
       timeScale={2}
       seeks={seeks}
     />
   );
   const renderer = await ReactThreeTestRenderer.create(view(true));
   const advance = async (time: number) => {
-    actions.get('clip')!.time = time;
+    at.standAt(time);
     await renderer.advanceFrames(1, 0.125);
   };
   await advance(0);

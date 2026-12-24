@@ -177,16 +177,13 @@ describe('AnimationPlayer playback (E)', () => {
   });
 
   it('applies nothing while `active` is false, however it is told to play', async () => {
-    // animation_player.cpp:664: `seek_internal` opens with `if (!active) {
-    // return; }`, so the scrub this transport performs is refused outright,
-    // not merely the runtime process callback (animation_mixer.cpp:446-455).
     const renderer = await mountScene({ active: false });
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(2, 0.5);
     expect(targetX(renderer)).toBeCloseTo(0);
   });
 
-  it('refuses a paused scrub while `active` is false', async () => {
+  it('draws no paused scrub while `active` is false', async () => {
     const renderer = await mountScene({ active: false });
     await ReactThreeTestRenderer.act(async () => transport.pause());
     await ReactThreeTestRenderer.act(async () => transport.seek(0.8));
@@ -194,7 +191,7 @@ describe('AnimationPlayer playback (E)', () => {
     expect(targetX(renderer)).toBeCloseTo(0);
   });
 
-  it("still registers an inactive player's clips — Godot lists them, it only refuses to seek", async () => {
+  it("still registers an inactive player's clips — Godot lists them too", async () => {
     await mountScene({ active: false });
     expect(transport.clips).toEqual(['slide']);
   });

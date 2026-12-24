@@ -1,7 +1,7 @@
 import { PropertyBinding, type AnimationAction, type AnimationClip, type Mesh } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { renderedBlendShapeWeight } from '../../godot/rendering/meshBlendShapes';
-import { declaredWrites, releaseStoppedChannels } from './declaredPose';
+import { declaredTracks, declaredWrites, releaseStoppedChannels, type AfterMix } from './declaredPose';
 import { splitTrackName } from './trackTargets';
 import { trackBlendShapePlayback } from './authoredBlendShapes';
 
@@ -25,7 +25,9 @@ const targetsDrivenBy = perObject((clip: AnimationClip) => {
 export const mixerOutputs = perObject((actions: Actions) => {
   const uuids = new Set<string>();
   let morphSources: Map<number[], AnimationAction[]> | undefined;
+  let afterMix: AfterMix | undefined;
   for (const action of actions.values()) {
+    afterMix ??= declaredTracks.get(action.getClip())?.afterMix;
     const { paths, morphMeshes } = targetsDrivenBy(action.getClip());
     for (const path of paths) uuids.add(path);
     if (!morphMeshes) continue;
@@ -41,7 +43,7 @@ export const mixerOutputs = perObject((actions: Actions) => {
   }
   const blendShapes = morphSources ? trackMixerBlendShapes(morphSources) : undefined;
   if (blendShapes) sampledBlendShapes.set(actions, blendShapes);
-  return { uuids, declared: declaredWrites(actions), blendShapes };
+  return { uuids, declared: declaredWrites(actions), blendShapes, afterMix };
 });
 
 function trackMixerBlendShapes(sources: ReadonlyMap<number[], AnimationAction[]>): () => void {

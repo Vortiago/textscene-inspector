@@ -1,7 +1,7 @@
 import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transformChannels } from './transformChannels';
-import { contributesToPose } from './actionHelpers';
+import { contributesToPose } from './contributesToPose';
 
 export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: boolean) => void;
 
@@ -38,7 +38,15 @@ function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?:
 }
 
 type MixedChannels = Map<Object3D, Set<string>>;
-export type AfterMix = (channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number) => void;
+export interface AfterMix {
+  /** @perFrame */
+  write(channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number): void;
+  /**
+   * Moves what still changes over the pose that `write` gave last, `delta` seconds on.
+   * @perFrame
+   */
+  advanceHeld(delta: number): void;
+}
 
 interface MountedPose {
   file: DeclaredPose;
@@ -204,7 +212,7 @@ export function declaredWrites(actions: Actions) {
       pose.mixer = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.
-    if (channels) afterMix!(channels, delta);
+    if (channels) afterMix!.write(channels, delta);
   };
   sampledMixers.set(actions, report);
   return (move: () => void, delta?: number) => {

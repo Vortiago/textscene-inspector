@@ -17,7 +17,7 @@ async function mount(registry: GlbRegistry, path: string, selection?: SelectionC
 
 describe('mounted GLB paths', () => {
   it('rebinds a waiting player on registration without a loader event', async () => {
-    const bound = { current: { clips: [], targets: [], isStale: () => false } };
+    const bound = { isStale: () => false };
     const { result } = renderHook(
       () => ({
         key: useRebindKey(bound),
@@ -28,7 +28,7 @@ describe('mounted GLB paths', () => {
     );
     const { objects, registry, key } = result.current;
     const find = trackTargetFinder(objects);
-    bound.current.isStale = () => find('Rig/Armature') !== null;
+    bound.isStale = () => find('Rig/Armature') !== null;
     await act(async () => {
       await mount(registry, 'Other');
     });

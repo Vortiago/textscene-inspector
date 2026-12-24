@@ -5,7 +5,7 @@
 
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { useGlbRegistry } from '../contexts/GlbRegistryContext';
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState } from 'react';
 import type { BoundClips } from '../contexts/AnimationDriverContext';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { useDrawnContentVersion } from '../../resources/useCacheVersion';
@@ -15,12 +15,12 @@ import { useDrawnContentVersion } from '../../resources/useCacheVersion';
  * `loaded` event and the content it mounts land in one commit (`useResource`), so this effect sees
  * the new objects. A binding that is not stale keeps its mixer, and its playhead.
  */
-export function useRebindKey(bound: RefObject<BoundClips | null>): number {
+export function useRebindKey(bound: Pick<BoundClips, 'isStale'>): number {
   const mounts = useExternalStoreValue(useGlbRegistry().version);
   const loads = useDrawnContentVersion(useResourceLoader());
   const [key, setKey] = useState(0);
   useEffect(() => {
-    if (bound.current?.isStale()) setKey((k) => k + 1);
+    if (bound.isStale()) setKey((k) => k + 1);
   }, [loads, mounts, bound]);
   return key;
 }
