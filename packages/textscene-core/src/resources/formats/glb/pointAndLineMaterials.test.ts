@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { GLTF_MODE_LINES } from '../../../godot/import/gltf';
+import { GLTF_MODE_LINE_LOOP, GLTF_MODE_LINES } from '../../../godot/import/gltf';
 import { restorePointAndLineMaterials } from './pointAndLineMaterials';
 import { triangleGlb, type TriangleGlb } from './testing/triangleGlb';
 
-const RED = {
-  pbrMetallicRoughness: { baseColorFactor: [1, 0, 0, 1], metallicFactor: 0.25 },
-  emissiveFactor: [0, 0, 1],
-};
-
 const load = (options: TriangleGlb): Promise<GLTF> => new GLTFLoader().parseAsync(triangleGlb(options), '');
+
+/** A glTF of one primitive that names the second of two materials. */
+const loadNaming = (primitive: Record<string, unknown>): Promise<GLTF> => {
+  const metallic = { pbrMetallicRoughness: { metallicFactor: 0.25 }, emissiveFactor: [0, 0, 1] };
+  return load({ primitive: { ...primitive, material: 1 }, document: { materials: [{}, metallic] } });
+};
 
 const materialIn = (gltf: GLTF) => {
   const { scene } = gltf;
@@ -21,21 +22,20 @@ const materialIn = (gltf: GLTF) => {
 describe('restorePointAndLineMaterials', () => {
   it.each([
     ['points', 0],
-    ['lines', 1],
-    ['a line loop', 2],
+    ['lines', GLTF_MODE_LINES],
+    ['a line loop', GLTF_MODE_LINE_LOOP],
     ['a line strip', 3],
   ])('gives %s the material that the primitive names', async (_label, mode) => {
-    const gltf = await load({ material: RED, primitive: { mode } });
+    const gltf = await loadNaming({ mode });
 
     await restorePointAndLineMaterials(gltf.scene, gltf);
 
-    expect(gltf.parser.associations.get(materialIn(gltf))).toEqual({ materials: 0 });
+    expect(gltf.parser.associations.get(materialIn(gltf))).toEqual({ materials: 1 });
     expect(materialIn(gltf)).toMatchObject({ metalness: 0.25, emissive: new THREE.Color(0, 0, 1) });
   });
 
   it('keeps the vertex colours of a line', async () => {
-    const attributes = { POSITION: 0, COLOR_0: 1 };
-    const gltf = await load({ material: RED, primitive: { mode: GLTF_MODE_LINES, attributes } });
+    const gltf = await loadNaming({ mode: GLTF_MODE_LINES, attributes: { POSITION: 0, COLOR_0: 1 } });
 
     await restorePointAndLineMaterials(gltf.scene, gltf);
 

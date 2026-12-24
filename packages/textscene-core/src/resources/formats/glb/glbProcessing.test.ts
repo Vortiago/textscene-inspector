@@ -198,10 +198,8 @@ describe('createGLBMesh surface materials', () => {
   });
 
   it('imports a line with the material of its primitive', async () => {
-    const glb = triangleGlb({
-      material: { pbrMetallicRoughness: { metallicFactor: 0.25 } },
-      primitive: { mode: GLTF_MODE_LINES },
-    });
+    const materials = [{}, { pbrMetallicRoughness: { metallicFactor: 0.25 } }];
+    const glb = triangleGlb({ primitive: { mode: GLTF_MODE_LINES, material: 1 }, document: { materials } });
     const line = (await createGLBMesh(glb, NO_SIDECAR)).getObjectByProperty('isLine', true) as THREE.Line;
 
     expect(importedProperties(line.material as THREE.Material)?.metallic).toBe('0.25');
@@ -221,8 +219,7 @@ describe('createGLBMesh surface materials', () => {
     const glb = triangleGlb({
       material: { emissiveTexture: { index: 0 } },
       primitive: { mode: GLTF_MODE_LINES },
-      textures: [{ source: 0 }],
-      images: [{ bufferView: 0, mimeType: 'image/png' }],
+      document: { textures: [{ source: 0 }], images: [{ bufferView: 0, mimeType: 'image/png' }] },
     });
     const root = await createGLBMesh(glb, { ...NO_SIDECAR, imageImport: withoutMipmaps });
 
