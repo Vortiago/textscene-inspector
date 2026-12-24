@@ -240,6 +240,20 @@ describe('the bounds three sorts a placed mesh by', () => {
     expectFresh(overlay);
   });
 
+  it('let a ray find the mesh where its instance moved', async () => {
+    const { model, surfaces, nextFrame } = await boundedRig();
+    const [surface] = surfaces;
+    const middle = freshBounds(surface!).center.clone();
+    const isHitAt = ({ x, y }: THREE.Vector3) => {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x - 0.1, y - 0.1, 10), new THREE.Vector3(0, 0, -1));
+      return ray.intersectObject(surface!).length > 0;
+    };
+    expect(isHitAt(middle)).toBe(true);
+    nextFrame(() => model.position.set(-20, 3, 0));
+    expect(isHitAt(middle)).toBe(false);
+    expect(isHitAt(freshBounds(surface!).center)).toBe(true);
+  });
+
   it('stay with a mesh below another, which moves its own', async () => {
     const { model, mesh, nextFrame } = await boundedRig();
     const { mesh: inner } = await instancedRig({}, 1);

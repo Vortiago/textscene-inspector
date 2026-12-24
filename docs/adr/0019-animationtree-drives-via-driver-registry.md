@@ -26,7 +26,7 @@ Each clip carries its Godot loop mode (`clipLoopMode.ts`), so the mode reaches t
 
 ## Consequences
 
-- **One mixer at a time.** Only the selected node drives. When the AnimationTree is selected, the target driver is not, so the target's own mixer is idle and the tree's mixer (built on the same object) is the sole driver. Pose restoration snapshots the objects that `bind` names: the targets of an AnimationPlayer's tracks, or the group of a GLB instance and its whole subtree.
+- **One mixer at a time.** Only the selected node drives. When the AnimationTree is selected, the target driver is not, so the target's own mixer is idle and the tree's mixer (built on the same object) is the sole driver. Pose restoration covers the objects that `bind` names: the targets of an AnimationPlayer's tracks, or the group of a GLB instance and its whole subtree. An object with a declared pose takes that pose, and every other object takes a snapshot (ADR-0014).
 - **Drivers publish availability, not playback.** Registration into the AnimationDriverRegistry is decoupled from the transport. A driver registers its `{object, clips}` whenever loaded, so an AnimationTree finds it even while the driver itself is unselected. The register function is stable and the drivers map is reactive (two contexts), so the effect of a publishing driver never fires again on map changes.
 - **No new linter surface.** `parameters/*` and the `AnimationNode*` sub-resources are read at render time. The existing strict validators of AnimationTree are unchanged.
 - Playback is non-deterministic over time, so the fixture stays out of the visual-regression manifest. The default stopped render stays byte-stable.

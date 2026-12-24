@@ -152,7 +152,7 @@ export class SkinnedBounds {
     if (this.mesh) {
       toLocal.copy(this.mesh.bindMatrixInverse);
       if (this.child) toLocal.premultiply(this.child.matrix);
-      // godotMatrixWorld applies the skeleton frame once. Strip it from the GLB joints here.
+      // The GLB joints hold the skeleton frame, and the box is in the space of the node.
       if (this.frame) toLocal.premultiply(matrix.copy(this.frame.matrixWorld).invert());
     }
     for (let i = 0; i < this.surfaces.length; i++) {

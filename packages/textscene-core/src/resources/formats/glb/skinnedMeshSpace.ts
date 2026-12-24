@@ -146,7 +146,7 @@ export function updateAtPlacedNode(mesh: THREE.Object3D): UpdateMatrix | undefin
 }
 
 /**
- * Writes to `target` the world matrix that Godot gives the node of `object`, still with a baked root scale.
+ * The world matrix Godot gives the node of `object`, without a root scale that {@link vertexScaleOf} holds.
  *
  * @canonical The Godot world matrix of a node in an instanced GLB, which is not three's for a skinned mesh
  * @perFrame

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 
-/** In world space. The depth sort of three computes a null sphere once. A null box waits for a caller. */
+/** In world space. A depth sort and a pick compute a null sphere once. A null box waits for a caller. */
 interface SkinnedBounds {
   boundingSphere: THREE.Sphere | null;
   boundingBox: THREE.Box3 | null;

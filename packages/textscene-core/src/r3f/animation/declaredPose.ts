@@ -8,23 +8,33 @@ export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: 
 interface HeldChannels {
   channels: ReturnType<typeof transformChannels>;
   values: Object3D;
-  sample?: { drawn: BasisSample; before: BasisSample };
+  sample?: { drawn: LocalSample; before: LocalSample };
 }
 
-class BasisSample {
+class LocalSample {
+  private readonly position = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly scale = new Vector3();
 
   take(object: Object3D) {
+    this.position.copy(object.position);
     this.rotation.copy(object.quaternion);
     this.scale.copy(object.scale);
   }
 
-  matches(object: Object3D) {
+  matchesPosition(object: Object3D) {
+    return this.position.equals(object.position);
+  }
+
+  matchesBasis(object: Object3D) {
     return this.rotation.equals(object.quaternion) && this.scale.equals(object.scale);
   }
 
-  restore(object: Object3D) {
+  restorePosition(object: Object3D) {
+    object.position.copy(this.position);
+  }
+
+  restoreBasis(object: Object3D) {
     object.quaternion.copy(this.rotation);
     object.scale.copy(this.scale);
   }
@@ -32,8 +42,8 @@ class BasisSample {
 
 type PresentedTargets = Map<Object3D, HeldChannels>;
 
-function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
-  if (held && !held.channels.positionOnly) targets.set(object, held);
+function trackPresented(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
+  if (held) targets.set(object, held);
   else targets.delete(object);
 }
 
@@ -126,7 +136,7 @@ export function applyRelayPose(
     pose.presented = presented;
     if (pose.owners)
       for (const [targets, held] of pose.owners)
-        trackPresentedBasis(targets, object, presented ? held : undefined);
+        trackPresented(targets, object, presented ? held : undefined);
   }
   if (!presented) return applyDeclaredPose(object, pose, local);
   pose.file(object, local);
@@ -212,7 +222,9 @@ export function declaredWrites(actions: Actions) {
       }
       if (!pose) continue;
       const sample = wrote ? presented.get(object)?.sample : undefined;
-      const keepDrawn = !!pose.mixer || (!!sample && !changed && sample.before.matches(object));
+      const isDrawnBasisKept = !!pose.mixer || (!!sample && !changed && sample.before.matchesBasis(object));
+      const isDrawnPositionKept =
+        !!pose.mixer || (!!sample && !changed && sample.before.matchesPosition(object));
       const previous = pose.owners?.get(presented);
       let held = previous;
       if (parts) {
@@ -221,7 +233,7 @@ export function declaredWrites(actions: Actions) {
           : undefined;
         if (held) (pose.owners ??= new Map()).set(presented, held);
         else pose.owners?.delete(presented);
-        if (pose.presented) trackPresentedBasis(presented, object, held);
+        if (pose.presented) trackPresented(presented, object, held);
       }
       if (wrote && held) {
         if (held.values.rotation.order !== object.rotation.order)
@@ -232,9 +244,10 @@ export function declaredWrites(actions: Actions) {
           pose.owners!.set(presented, held);
         }
       }
-      if (sample && keepDrawn) sample.drawn.restore(object);
+      if (sample && isDrawnBasisKept) sample.drawn.restoreBasis(object);
+      if (sample && isDrawnPositionKept) sample.drawn.restorePosition(object);
       if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
-      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
+      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !isDrawnBasisKept))
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
       keepLayerOutside(object, pose);
@@ -247,10 +260,10 @@ export function declaredWrites(actions: Actions) {
   return (move: () => void, delta?: number) => {
     if (presented.size)
       for (const [object, held] of presented) {
-        const sample = (held.sample ??= { drawn: new BasisSample(), before: new BasisSample() });
+        const sample = (held.sample ??= { drawn: new LocalSample(), before: new LocalSample() });
         sample.drawn.take(object);
         // THREE compares this mixer's successive samples even if another producer has since drawn the object.
-        held.channels.copyBasis(held.values, object);
+        replayOwner.call(object, held);
         sample.before.take(object);
       }
     move();
