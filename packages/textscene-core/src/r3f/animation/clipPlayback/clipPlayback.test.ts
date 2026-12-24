@@ -239,7 +239,7 @@ describe('the seconds that a skeleton modifier sees', () => {
     declaredTracks.set(clip, {
       tracks: new Map([[at.body, new Set(['position'])]]),
       afterMix: {
-        write: (_channels, delta) => void seconds.push(delta),
+        write: (_channels, _writtenAt, delta) => void seconds.push(delta),
         advanceHeld: (delta) => void heldSeconds.push(delta),
       },
     });
@@ -272,14 +272,13 @@ describe('the seconds that a skeleton modifier sees', () => {
     expect(at.seconds).toEqual([undefined, 0.2]);
   });
 
-  it('gives no seconds to a held pose that is drawn again', () => {
+  it('draws a held pose again without seconds, and lets it go on in the same frame', () => {
     const at = stageWithModifier();
     at.play();
     at.frames();
-    at.pause();
-    at.setProgram(alone('slide'));
-    at.frames();
-    expect(at.seconds).toEqual([undefined, 0]);
+    at.setActive(false);
+    at.frames(1, 0.1, (_clip, move) => move());
+    expect([at.seconds, at.heldSeconds]).toEqual([[undefined, 0], [0.1]]);
   });
 
   it.each([
@@ -437,5 +436,45 @@ describe('isStale', () => {
     const playback = new ClipPlayback(PLAYER);
     playback.bind(rigThat(true), () => {})();
     expect(playback.isStale()).toBe(false);
+  });
+});
+
+describe('a pause that keeps the pose', () => {
+  /** A clip that a view drew up to 0.3. */
+  function drawn() {
+    const at = stage('AnimationPlayer', { slide: AnimationLoopMode.NONE });
+    at.transport.isRuntime = true;
+    at.play();
+    at.frames(3);
+    const { place } = at.playback;
+    const { writtenAt } = place;
+    return {
+      ...at,
+      time: () => at.playback.playheadOf('slide')!.time,
+      hasNewPose: () => place.writtenAt !== writtenAt,
+    };
+  }
+
+  it('draws no new pose in a view that stands at its time', () => {
+    const { keepPose, frames, time, hasNewPose } = drawn();
+    keepPose(time());
+    frames(2);
+    expect(hasNewPose()).toBe(false);
+  });
+
+  it('brings a view that lags to its time', () => {
+    const { keepPose, frames, time, hasNewPose } = drawn();
+    keepPose(0.8);
+    frames();
+    expect(time()).toBe(0.8);
+    expect(hasNewPose()).toBe(true);
+  });
+
+  it('draws the pose of a seek before it that no frame saw', () => {
+    const { seek, keepPose, frames, time, hasNewPose } = drawn();
+    seek(time());
+    keepPose(time());
+    frames();
+    expect(hasNewPose()).toBe(true);
   });
 });

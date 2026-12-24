@@ -74,7 +74,7 @@ async function mount(isPlaying = true) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  return { renderer, at, rerender, seen };
+  return { renderer, at, rerender, seen, store };
 }
 
 describe('usePushedWrites', () => {
@@ -86,6 +86,32 @@ describe('usePushedWrites', () => {
 
     expect(seen('a')).toBe(0.1);
     expect(seen('b')).toBeNull();
+  });
+
+  it('keeps the place of a held playback when its clip is projected again', async () => {
+    const { renderer, rerender, seen, store } = await mount();
+    await renderer.advanceFrames(1, 0.016);
+    store.set('a', 9);
+    await rerender({ clip: timeClip() });
+    await renderer.advanceFrames(1, 0.016);
+    expect(seen('a')).toBe(9);
+  });
+
+  it('draws a held pose once more without time, and lets it go on in the same frame', async () => {
+    const { renderer, at, rerender } = await mount();
+    await renderer.advanceFrames(1, 0.1);
+    at.playback.place.hold();
+    const clip = timeClip();
+    const sample = vi.spyOn(clip, 'sample');
+    clip.isTurning = () => true;
+    await rerender({ clip });
+    await renderer.advanceFrames(1, 0.1);
+    expect(
+      sample.mock.calls.map(([, , , { delta, restarts, isRedrawn }]) => [delta, restarts, isRedrawn])
+    ).toEqual([
+      [0, false, true],
+      [0.1, false, undefined],
+    ]);
   });
 
   it('releases a key the clip stops writing', async () => {
@@ -228,7 +254,9 @@ describe('usePushedWrites', () => {
       await renderer.advanceFrames(2, 0.25);
       expect(sample.mock.calls.map((call) => call[3])).toEqual([
         { delta: 0, restarts: true, needsFrame: true },
-        isRuntime ? { delta: 0.25, restarts: false } : { delta: 0, restarts: true },
+        isRuntime
+          ? { delta: 0.25, restarts: false, isCovered: expect.any(Function) }
+          : { delta: 0, restarts: true },
       ]);
       expect(clip.advanceHeld).toHaveBeenCalledTimes(2);
       await renderer.unmount();

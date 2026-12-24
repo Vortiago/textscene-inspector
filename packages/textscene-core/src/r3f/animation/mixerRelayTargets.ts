@@ -5,7 +5,8 @@ import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
-import { declaredPoses } from './declaredPose.js';
+import type { HoldsBack } from './clipPlayback/movedTargets.js';
+import { declaredPoses, declaredTracks, type MixedLocal } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
 import { drawnLocalOf, nodeLocalOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits.js';
 import type { PushedWriter } from './pushedWriter.js';
@@ -18,6 +19,9 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
     object: Object3D;
     channels: ReturnType<typeof transformChannels>;
     clean: Object3D;
+    mixed: MixedLocal;
+    /** Whether `declaredWrites` reads `mixed` for the clip, and clears it. */
+    isDeclared: boolean;
     shown?: Object3D;
     sampled: boolean;
     relayKey: string;
@@ -26,6 +30,8 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
   let clip: AnimationClip | undefined;
   let paths: ReadonlySet<string> | null = null;
   let selected = new Map<string, Target>();
+  /** Written only as `move` selects its targets. It outlives `clear`, because the last sample does too. */
+  let relayKeys = new Map<Object3D, string>();
   const read = (target: Target | undefined, base: Transform3D, spatial?: boolean) => {
     if (!target?.sampled) return;
     const row = glbRowOf(target.object);
@@ -51,18 +57,28 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
   };
 
   /** A correction moves the group around the target, and leaves the target to its mixer. */
-  const isRelayed = ({ relayKey }: Target) => {
+  const isRelayed = (relayKey: string) => {
     const value = writer.valueAt(relayKey);
     return value !== undefined && 'correction' in value && !value.correction;
   };
 
-  const createTarget = (path: string, object: Object3D, parts: Set<string>): Target => {
+  const isHeldBackBelowRelay: HoldsBack = (object) => {
+    const relayKey = relayKeys.get(object);
+    return relayKey !== undefined && isRelayed(relayKey);
+  };
+
+  const createTarget = (path: string, object: Object3D, parts: Set<string>, isDeclared: boolean): Target => {
+    const clean = new Object3D();
+    const relayKey = relayLocalKey(path);
+    const channels = transformChannels(parts);
     const target: Target = {
       object,
-      channels: transformChannels(parts),
-      clean: new Object3D(),
+      channels,
+      clean,
+      mixed: { channels, values: clean, isHeldBack: () => isRelayed(relayKey) },
+      isDeclared,
       sampled: false,
-      relayKey: relayLocalKey(path),
+      relayKey,
       release: (base) => (selected.get(path) === target ? read(target, base) : undefined),
     };
     return target;
@@ -81,7 +97,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
       next: AnimationClip,
       wanted: ReadonlySet<string> | null,
       objects: ReadonlyMap<string, Object3D>,
-      move: () => void
+      move: (isHeldBack?: HoldsBack) => void
     ) {
       if (!wanted && !selected.size) return move();
       if (next !== clip || wanted !== paths) {
@@ -92,6 +108,7 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
           if (!parts) byObject.set(path, (parts = new Set()));
           parts.add(property);
         }
+        const declared = declaredTracks.get(next)?.tracks;
         const previous = selected;
         selected = new Map();
         for (const path of wanted ?? []) {
@@ -101,20 +118,23 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
           const last = previous.get(path);
           selected.set(
             path,
-            next === clip && last?.object === object ? last : createTarget(path, object, parts)
+            next === clip && last?.object === object
+              ? last
+              : createTarget(path, object, parts, !!declared?.has(object))
           );
         }
         // A same-clip release follows this mixer update. Keep sampling its keyed parts through that release.
         if (clip === next)
           for (const [path, last] of previous)
             if (!selected.has(path) && objects.get(path) === last.object) selected.set(path, last);
+        relayKeys = new Map(Array.from(selected.values(), ({ object, relayKey }) => [object, relayKey]));
         clip = next;
         paths = wanted;
       }
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
       for (const [path, target] of selected) {
         const { object, clean, channels } = target;
-        const isHeldBack = isRelayed(target);
+        const isHeldBack = isRelayed(target.relayKey);
         clean.rotation.order = object.rotation.order;
         if (target.sampled) {
           if (isHeldBack) {
@@ -126,14 +146,12 @@ export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'val
         }
         if (!isHeldBack && !paths?.has(path)) selected.delete(path);
       }
-      move();
+      move(isHeldBackBelowRelay);
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && isRelayed(target)) {
-          const declared = declaredPoses.get(target.object);
-          if (declared) declared.mixer = target.clean;
-          target.channels.copy(target.shown!, target.object);
-        }
+        const declared = target.isDeclared && declaredPoses.get(target.object);
+        if (declared) declared.mixed = target.mixed;
+        if (target.sampled && isRelayed(target.relayKey)) target.channels.copy(target.shown!, target.object);
         target.sampled = true;
       }
     },

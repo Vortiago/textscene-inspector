@@ -8,7 +8,9 @@ import {
   declaredWrites,
   publishDeclaredPose,
 } from './declaredPose';
+import { newPlace } from './posePlace.testkit';
 import { bindClip } from './trackTargets';
+import { nextWrite } from '../writeOrder';
 
 /** An object at x 1 that draws through a layer 10 along x, once a test applies it. */
 function layeredObject() {
@@ -55,7 +57,7 @@ describe('applyOuterLayer', () => {
     const move = declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))!;
     apply(true);
     for (let frame = 0; frame < 3; frame++) {
-      move(() => mixer.update(0.1));
+      move(() => mixer.update(0.1), newPlace());
       expect(drawnX()).toBe(15);
     }
     standAt(3);
@@ -75,7 +77,7 @@ describe('applyRelayPose', () => {
   const POSITION = new THREE.VectorKeyframeTrack('Node.position', [0, 1], [4, 0, 0, 4, 0, 0]);
   const TURN = new THREE.QuaternionKeyframeTrack('Node.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]);
 
-  /** An object that a playing clip holds at x 4, and a relay that shows it at x 2 while `relay(true)`. */
+  /** An object that a playing clip holds at x 4, and that `relay(true)` moves to x 2 after it. */
   function heldObject(tracks: THREE.KeyframeTrack[]) {
     const object = new THREE.Object3D();
     publishDeclaredPose(object, (target, local) => target.position.set(local?.origin.x ?? 1, 0, 0));
@@ -83,13 +85,14 @@ describe('applyRelayPose', () => {
     const clip = bindClip(new THREE.AnimationClip('hold', 1, tracks), new Map([['Node', object]]));
     const move = declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))!;
     const at2: Transform3D = { ...identityTransform3D(), origin: { x: 2, y: 0, z: 0 } };
-    const frame = () => (move(() => mixer.update(0.1)), object.position.x);
+    const frame = () => (move(() => mixer.update(0.1), newPlace()), object.position.x);
     frame();
     return {
       object,
       frame,
       relay(isShown: boolean) {
-        applyRelayPose(object, declaredPoses.get(object)!, isShown ? at2 : undefined, isShown);
+        const pose = declaredPoses.get(object)!;
+        applyRelayPose(object, pose, isShown ? at2 : undefined, isShown ? nextWrite() : 0);
         return object.position.x;
       },
     };
@@ -101,8 +104,11 @@ describe('applyRelayPose', () => {
     ['its position and its rotation', [POSITION, TURN]],
   ])('gives back the place where a clip that keys %s holds the object', (_, tracks) => {
     const { frame, relay } = heldObject(tracks);
-    expect(relay(true)).toBe(2);
-    expect(frame()).toBe(2);
+    for (let count = 0; count < 2; count++) {
+      expect(relay(true)).toBe(2);
+      expect(frame()).toBe(4);
+    }
+    relay(true);
     expect(relay(false)).toBe(4);
     expect(frame()).toBe(4);
   });

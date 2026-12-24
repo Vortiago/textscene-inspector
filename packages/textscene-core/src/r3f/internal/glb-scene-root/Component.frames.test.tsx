@@ -38,8 +38,12 @@ import {
   pauseAt,
   play,
   sceneRoot,
+  select,
   stop,
 } from '../../testing/animationPlayback';
+import { subtreeObjects } from '../../animation/poseSnapshot';
+import { MovedTargets } from '../../animation/clipPlayback/movedTargets';
+import { nextWrite } from '../../writeOrder';
 import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 
 import '../../nodes/index';
@@ -555,45 +559,49 @@ it.each([
   ['a joint below a node', 'Hip', false, false],
   ['a joint below a node with a modifier', 'Hip', false, true],
   ['a node at the root', 'Armature', false, false],
-])('plays the imported position keys of %s at a baked root scale', async (_, target, isRoot, hasModifier) => {
-  const rootRig = nodesGlb(
-    [
-      { name: 'Hip', children: [2] },
-      { name: 'Body', mesh: 0, skin: 0 },
-      { name: 'Knee', translation: [0, 1, 0] },
-    ],
-    { skins: [{ joints: [0, 2] }] }
-  );
-  const glb = isRoot ? await createGLBMesh(animatedGlb(rootRig), NO_SIDECAR) : await referenceGlb();
-  glb.animations = [
-    new THREE.AnimationClip('move', 1, [
-      new THREE.VectorKeyframeTrack(target + '.position', [0, 1], [0, 0, 0, 4, 0, 0]),
-    ]),
-  ];
-  applyRootScale(glb, { scale: 2, bake: true });
-  const skeleton = isRoot ? 'Model/Skeleton3D' : 'Model/Armature/Skeleton3D';
-  const modifier = `[node name="Copy" type="CopyTransformModifier3D" parent="${skeleton}"]
+])(
+  'plays the imported position and scale keys of %s at a baked root scale',
+  async (_, target, isRoot, hasModifier) => {
+    const rootRig = nodesGlb(
+      [
+        { name: 'Hip', children: [2] },
+        { name: 'Body', mesh: 0, skin: 0 },
+        { name: 'Knee', translation: [0, 1, 0] },
+      ],
+      { skins: [{ joints: [0, 2] }] }
+    );
+    const glb = isRoot ? await createGLBMesh(animatedGlb(rootRig), NO_SIDECAR) : await referenceGlb();
+    glb.animations = [
+      new THREE.AnimationClip('move', 1, [
+        new THREE.VectorKeyframeTrack(target + '.position', [0, 1], [0, 0, 0, 4, 0, 0]),
+        new THREE.VectorKeyframeTrack(target + '.scale', [0, 1], [3, 3, 3, 3, 3, 3]),
+      ]),
+    ];
+    applyRootScale(glb, { scale: 2, bake: true });
+    const skeleton = isRoot ? 'Model/Skeleton3D' : 'Model/Armature/Skeleton3D';
+    const modifier = `[node name="Copy" type="CopyTransformModifier3D" parent="${skeleton}"]
 setting_count = 1
 settings/0/apply_bone_name = "Knee"
 settings/0/reference_bone_name = "Hip"
 settings/0/copy = 2`;
-  const { renderer } = await mountWithPlayer(
-    `[gd_scene format=3]
+    const { renderer } = await mountWithPlayer(
+      `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [node name="Root" type="Node3D"]
 [node name="Model" parent="." instance=ExtResource("1")]
 ${hasModifier ? modifier : ''}`,
-    'Root/Model/AnimationPlayer',
-    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
-  );
-  await settleLoads();
-  await play();
-  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.5));
-  const root = sceneRoot(renderer);
-  root.updateMatrixWorld(true);
-  expect(worldPosition(root, 'Hip')).toEqual([4, 0, 0]);
-  expect(root.getObjectByName('Hip')!.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(2);
-});
+      'Root/Model/AnimationPlayer',
+      { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
+    await settleLoads();
+    await play();
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.5));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    expect(worldPosition(root, 'Hip')).toEqual([4, 0, 0]);
+    expect(root.getObjectByName('Hip')!.getWorldScale(new THREE.Vector3()).x).toBeCloseTo(6);
+  }
+);
 
 async function referenceGlb(shear = false, second = false) {
   return createGLBMesh(
@@ -868,8 +876,22 @@ active = ${isActive}`;
 
 describe('a timed modifier over the held pose of an inactive GLB player', () => {
   const SKELETON = 'Root/Model/Skeleton3D';
+  const OTHER_MODIFIER = `[node name="Off" type="LookAtModifier3D" parent="Model/Skeleton3D"]
+active = false
+`;
+  const ATTACHMENTS = `[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Relay" type="RemoteTransform3D" parent="Model/Skeleton3D/Seat"]
+remote_path = NodePath("../../../../Relayed")
+[node name="Relayed" type="Node3D" parent="."]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "driven"
+[node name="Driver" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+override_pose = true
+`;
 
-  function scene(isActive: boolean): string {
+  function scene(isActive: boolean, attachments: string): string {
     return `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
 [node name="Root" type="Node3D"]
@@ -881,13 +903,13 @@ target_node = NodePath("../../../Target")
 bone_name = "Hip"
 forward_axis = 4
 primary_rotation_axis = 1
-duration = 0.3
-[node name="AnimationPlayer" parent="Model"]
+duration = 1.0
+${attachments}[node name="AnimationPlayer" parent="Model"]
 active = ${isActive}`;
   }
 
   /** The clip holds Hip still and moves Prop, which shows whether the clip plays. */
-  async function mountTurning() {
+  async function mountTurning(attachments = '') {
     const glb = await animatedSkeletonGlb();
     const prop = new THREE.Object3D();
     prop.name = 'Prop';
@@ -898,9 +920,11 @@ active = ${isActive}`;
         new THREE.VectorKeyframeTrack('Prop.position', [0, 1], [0, 0, 0, 10, 0, 0]),
       ]),
     ];
-    const { renderer, update, bonePoses } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
-      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
-    });
+    const { renderer, update, bonePoses } = await mountWithPlayer(
+      scene(true, attachments),
+      'Root/Model/AnimationPlayer',
+      { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+    );
     await settleLoads();
     const frames = async (count: number) => {
       const drawn: { turn: number; x: number }[] = [];
@@ -914,30 +938,86 @@ active = ${isActive}`;
       return drawn;
     };
     await play();
-    const { turn, x } = (await frames(6)).at(-1)!;
-    expect(turn).not.toBeCloseTo(0);
+    const { turn, x } = (await frames(4)).at(-1)!;
+    expect(turn).toBeGreaterThan(0);
     const writes = vi.fn();
     const setInactive = async () => {
-      await update(scene(false));
+      await update(scene(false, attachments));
       bonePoses.subscribe(SKELETON, writes);
       writes.mockClear();
     };
-    return { frames, setInactive, bonePoses, writes, held: { turn, x } };
+    const edit = (more: string) => update(scene(false, attachments + more));
+    return { renderer, frames, setInactive, edit, bonePoses, writes, held: { turn, x } };
   }
 
-  it('ends its turn, as Godot does', async () => {
-    const { frames, setInactive, held } = await mountTurning();
+  it.each([
+    ['alone', ''],
+    ['beside bone attachments', ATTACHMENTS],
+  ])('goes on with its turn %s and ends it, as Godot does', async (_what, attachments) => {
+    const { frames, setInactive, held } = await mountTurning(attachments);
     await setInactive();
-    const drawn = await frames(6);
-    expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
-    expect(drawn[0]!.turn).toBeCloseTo(0);
-    expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
+    const drawn = await frames(10);
+    expect(drawn.map(({ x }) => x)).toEqual(Array(10).fill(expect.closeTo(held.x)));
+    expect(drawn[1]!.turn).toBeGreaterThan(held.turn);
+    expect(drawn[1]!.turn).toBeLessThan(Math.PI / 4);
+    expect(drawn.at(-1)!.turn).toBeCloseTo(Math.PI / 4);
+  });
+
+  it('moves the target of a relay on, over a sample that another player made since', async () => {
+    const { renderer, frames, setInactive } = await mountTurning(ATTACHMENTS);
+    await setInactive();
+    await frames(2);
+    const relayed = objectAt(sceneRoot(renderer), 'Relayed');
+    const other: MovedTargets = new MovedTargets([relayed], () => {
+      if (other.shows(relayed)) relayed.position.x = 90;
+    });
+    other.noteSample(nextWrite());
+    relayed.position.x = 90;
+    await frames(1);
+    expect(relayed.position.x).not.toBe(90);
+  });
+
+  it('goes on with the turn after an edit that binds the clips again', async () => {
+    const { frames, setInactive, edit } = await mountTurning();
+    await setInactive();
+    const before = (await frames(2)).at(-1)!.turn;
+    await edit(OTHER_MODIFIER);
+    const [first, second] = await frames(2);
+    expect(first!.turn).toBeGreaterThan(before);
+    expect(second!.turn).toBeGreaterThan(first!.turn);
+  });
+
+  it('moves the target of a relay on that was on its way at such an edit', async () => {
+    const { renderer, frames, setInactive, edit } = await mountTurning(ATTACHMENTS);
+    await setInactive();
+    await frames(2);
+    const relayed = objectAt(sceneRoot(renderer), 'Relayed');
+    const other: MovedTargets = new MovedTargets([relayed], () => {
+      if (other.shows(relayed)) relayed.position.x = 90;
+    });
+    other.noteSample(nextWrite());
+    relayed.position.x = 90;
+    await edit('[node name="More" type="Node3D" parent="."]\n');
+    await frames(1);
+    expect(relayed.position.x).not.toBe(90);
+  });
+
+  it('frees the samples of the player once another node is selected', async () => {
+    const { renderer, frames } = await mountTurning();
+    const objectCount = () => subtreeObjects(sceneRoot(renderer)).length;
+    const playing = objectCount();
+    await select(null);
+    expect(objectCount()).toBeLessThan(playing);
+    await select('Root/Model/AnimationPlayer');
+    await play();
+    await frames(1);
+    expect(objectCount()).toBe(playing);
   });
 
   it('writes the pose no more once the turn has ended', async () => {
     const { frames, setInactive, writes } = await mountTurning();
     await setInactive();
-    await frames(6);
+    await frames(10);
     writes.mockClear();
     await frames(3);
     expect(writes).not.toHaveBeenCalled();

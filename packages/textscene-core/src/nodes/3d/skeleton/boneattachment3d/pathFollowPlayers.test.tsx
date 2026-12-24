@@ -103,6 +103,32 @@ it.each([
   expect(drawnY()).toEqual(shear);
   await call('A', 'pause');
   await call('B', 'advance', 0.55);
-  const finalY = clip === 'rotation' ? [0, Math.hypot(0.5, 2), 0] : shear;
-  expect(drawnY()).toEqual(finalY.map((value) => expect.closeTo(value, 5)));
+  expect(drawnY()).toEqual([0, Math.hypot(0.5, 2), 0].map((value) => expect.closeTo(value, 5)));
 });
+
+it.each([
+  ['before', ['B', 'A']],
+  ['after', ['A', 'B']],
+])(
+  'shows a relay while it moves, over a player that keys its target and stands %s it',
+  async (_what, order) => {
+    const [head, a, b] = relayScene.split(/(?=\[node name="[AB]" type="AnimationPlayer")/);
+    const [playerB, rest] = b!.split(/(?=\n\[node name="Independent")/);
+    const nodes = { A: a!, B: playerB! + '\n' };
+    const { root, call } = await mountPlayers(
+      head! + order.map((name) => nodes[name as 'A' | 'B']).join('') + rest!
+    );
+    const follow = objectAt(root, 'Follow');
+    const drawnY = () => {
+      follow.updateMatrix();
+      return follow.matrix.elements.slice(4, 7).map((value) => expect.closeTo(value, 5));
+    };
+    await call('A', 'play', 'carry');
+    await call('B', 'play', 'rotation');
+    expect([0.5, 2, 0]).toEqual(drawnY());
+    await call('A', 'pause');
+    expect([-Math.hypot(0.5, 2), 0, 0]).toEqual(drawnY());
+    await call('A', 'play');
+    expect([0.5, 2, 0]).toEqual(drawnY());
+  }
+);

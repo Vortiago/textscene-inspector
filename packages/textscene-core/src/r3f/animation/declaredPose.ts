@@ -1,56 +1,37 @@
-import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
+import { Object3D, type AnimationAction, type AnimationClip } from 'three';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transformChannels } from './transformChannels';
 import { contributesToPose } from './contributesToPose';
+import type { PosePlace } from './posePlace';
 
 export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: boolean) => void;
 
 interface HeldChannels {
   channels: ReturnType<typeof transformChannels>;
   values: Object3D;
-  sample?: { drawn: LocalSample; before: LocalSample };
+  /** The place of the values in the order of `nextWrite`. */
+  writtenAt: number;
+  isHeldBack: MixedLocal['isHeldBack'];
 }
 
-class LocalSample {
-  private readonly position = new Vector3();
-  private readonly rotation = new Quaternion();
-  private readonly scale = new Vector3();
-
-  take(object: Object3D) {
-    this.position.copy(object.position);
-    this.rotation.copy(object.quaternion);
-    this.scale.copy(object.scale);
-  }
-
-  matchesPosition(object: Object3D) {
-    return this.position.equals(object.position);
-  }
-
-  matchesBasis(object: Object3D) {
-    return this.rotation.equals(object.quaternion) && this.scale.equals(object.scale);
-  }
-
-  restorePosition(object: Object3D) {
-    object.position.copy(this.position);
-  }
-
-  restoreBasis(object: Object3D) {
-    object.quaternion.copy(this.rotation);
-    object.scale.copy(this.scale);
-  }
+/** What a mixer sampled for an object that a relay of its own driver can place. */
+export interface MixedLocal {
+  /** The parts that `values` holds, which can be fewer than a blend of several clips keys. */
+  channels: ReturnType<typeof transformChannels>;
+  values: Object3D;
+  /** Whether that relay stands over the values. Asked again on each use, because it can end. */
+  isHeldBack: () => boolean;
 }
 
-type PresentedTargets = Map<Object3D, HeldChannels>;
-
-function trackPresented(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
-  if (held) targets.set(object, held);
-  else targets.delete(object);
-}
+const isNeverHeldBack = () => false;
 
 type MixedChannels = Map<Object3D, Set<string>>;
 export interface AfterMix {
-  /** @perFrame */
-  write(channels: ReadonlyMap<Object3D, ReadonlySet<string>>, delta?: number): void;
+  /**
+   * Null `place` releases the pose.
+   * @perFrame
+   */
+  write(channels: ReadonlyMap<Object3D, ReadonlySet<string>>, place: PosePlace | null, delta?: number): void;
   /**
    * Moves what still changes over the pose that `write` gave last, `delta` seconds on.
    * @perFrame
@@ -70,9 +51,12 @@ export interface OuterLayer {
 interface MountedPose {
   file: DeclaredPose;
   intrinsicUpdate: Object3D['updateMatrix'];
-  owners?: Map<PresentedTargets, HeldChannels>;
-  presented?: boolean;
-  mixer?: Object3D;
+  /** In the order of their places, which `placeOwner` keeps. */
+  owners?: Map<object, HeldChannels>;
+  /** The relay that presents this pose, and its place in the same order. Written only by `applyRelayPose`. */
+  relay?: { local: Transform3D | undefined; writtenAt: number };
+  /** Written by the relay targets of a mixer in its move, cleared by the report after it. */
+  mixed?: MixedLocal;
   /** Not in the channels, which a mixer holds and compares with its next sample. */
   layer?: OuterLayer;
 }
@@ -98,15 +82,21 @@ export function applyOuterLayer(object: Object3D, pose: MountedPose, layer: Oute
 
 /** Written only by {@link noteBasisChannels}, which {@link applyDeclaredPose} runs and reads at once. */
 let hasBasisChannels = false;
+/** Written only by {@link applyDeclaredPose}: the relay of the pose that it replays. */
+let replayedRelay: MountedPose['relay'];
 
 function noteBasisChannels(held: HeldChannels): void {
-  hasBasisChannels ||= !held.channels.positionOnly;
+  hasBasisChannels ||= !isRelayed(replayedRelay, held) && !held.channels.positionOnly;
 }
 
 /** Replays one owner's channels onto the object it is called with as `this`. */
 function replayOwner(this: Object3D, held: HeldChannels): void {
-  held.channels.alignEuler(held.values, this);
-  held.channels.copy(held.values, this);
+  if (!isRelayed(replayedRelay, held)) showHeld(held, this);
+}
+
+function showHeld({ channels, values }: HeldChannels, object: Object3D): void {
+  channels.alignEuler(values, object);
+  channels.copy(values, object);
 }
 
 /**
@@ -114,32 +104,51 @@ function replayOwner(this: Object3D, held: HeldChannels): void {
  * @perFrame
  */
 export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: Transform3D) {
-  if (pose.presented) return;
-  const owners = pose.owners;
+  const { owners, relay } = pose;
   hasBasisChannels = false;
+  replayedRelay = relay;
   owners?.forEach(noteBasisChannels);
   const basisKeyed = hasBasisChannels;
-  pose.file(object, local, basisKeyed);
+  pose.file(object, relay ? relay.local : local, basisKeyed);
   owners?.forEach(replayOwner, object);
   if (basisKeyed) object.updateMatrix = pose.intrinsicUpdate;
   keepLayerOutside(object, pose);
 }
 
-/** A new relay write takes precedence. A release restores the other players' contributions. */
+/** A relay shows over each owner from before `writtenAt`. Zero releases it, and `local` shows below them. */
 export function applyRelayPose(
   object: Object3D,
   pose: MountedPose,
   local: Transform3D | undefined,
-  presented: boolean
+  writtenAt: number
 ) {
-  if (presented !== !!pose.presented) {
-    pose.presented = presented;
-    if (pose.owners)
-      for (const [targets, held] of pose.owners)
-        trackPresented(targets, object, presented ? held : undefined);
+  pose.relay = writtenAt > 0 ? { local, writtenAt } : undefined;
+  applyDeclaredPose(object, pose, local);
+}
+
+type Owners = NonNullable<MountedPose['owners']>;
+
+/** Written only by {@link notePlace}, which {@link placeOwner} runs and reads at once. */
+let lastPlace = 0;
+
+function notePlace(held: HeldChannels): void {
+  if (held.writtenAt > lastPlace) lastPlace = held.writtenAt;
+}
+
+/** Whether `held` came last. */
+function placeOwner(owners: Owners, owner: object, held: HeldChannels): boolean {
+  if (owners.size === 1) return true;
+  lastPlace = 0;
+  owners.forEach(notePlace);
+  owners.delete(owner);
+  const isLast = held.writtenAt === lastPlace;
+  const later = isLast ? [] : [...owners].filter(([, other]) => other.writtenAt > held.writtenAt);
+  owners.set(owner, held);
+  for (const [other, pose] of later) {
+    owners.delete(other);
+    owners.set(other, pose);
   }
-  if (!presented) return applyDeclaredPose(object, pose, local);
-  pose.file(object, local);
+  return isLast;
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -165,20 +174,25 @@ export const declaredTracks = new WeakMap<AnimationClip, { tracks: BoundProperti
 
 type Actions = ReadonlyMap<string, AnimationAction>;
 // eslint-disable-next-line no-restricted-syntax -- release reads only handles published when a mixer first writes
-const sampledMixers = new WeakMap<Actions, (wrote?: boolean) => void>();
+const sampledMixers = new WeakMap<Actions, () => void>();
 
 /**
  * A stop can end a contributor on a held playhead without another mixer update.
  * @perFrame
  */
 export function releaseStoppedChannels(actions: Actions) {
-  sampledMixers.get(actions)?.(false);
+  sampledMixers.get(actions)?.();
 }
 
 interface Writer {
   action: AnimationAction;
   parts: Set<string>;
   active: boolean;
+}
+
+/** Whether the object shows the relay over these values. */
+function isRelayed(relay: MountedPose['relay'], { isHeldBack, writtenAt }: HeldChannels): boolean {
+  return !!relay && (isHeldBack() || relay.writtenAt >= writtenAt);
 }
 
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
@@ -201,13 +215,15 @@ export function declaredWrites(actions: Actions) {
   if (!writers) return;
   const bound = writers;
   const channels: MixedChannels | undefined = afterMix && new Map();
-  const presented: PresentedTargets = new Map();
-  const report = (wrote = true, delta?: number) => {
+  const owner = {};
+  /** Null `place` is a release outside a write. */
+  const report = (place: PosePlace | null = null, delta?: number) => {
+    const writtenAt = place?.writtenAt ?? 0;
     for (const [object, sources] of bound) {
       const pose = declaredPoses.get(object);
       let changed = false;
       for (const source of sources) {
-        const active = (wrote || source.active) && contributesToPose(source.action);
+        const active = (place || source.active) && contributesToPose(source.action);
         if (active !== source.active) {
           source.active = active;
           changed = true;
@@ -221,52 +237,49 @@ export function declaredWrites(actions: Actions) {
         else channels.delete(object);
       }
       if (!pose) continue;
-      const sample = wrote ? presented.get(object)?.sample : undefined;
-      const isDrawnBasisKept = !!pose.mixer || (!!sample && !changed && sample.before.matchesBasis(object));
-      const isDrawnPositionKept =
-        !!pose.mixer || (!!sample && !changed && sample.before.matchesPosition(object));
-      const previous = pose.owners?.get(presented);
+      const previous = pose.owners?.get(owner);
       let held = previous;
       if (parts) {
         held = parts.size
-          ? { channels: transformChannels(parts), values: previous?.values ?? new Object3D() }
+          ? {
+              channels: transformChannels(parts),
+              values: previous?.values ?? new Object3D(),
+              writtenAt,
+              isHeldBack: isNeverHeldBack,
+            }
           : undefined;
-        if (held) (pose.owners ??= new Map()).set(presented, held);
-        else pose.owners?.delete(presented);
-        if (pose.presented) trackPresented(presented, object, held);
+        if (held) (pose.owners ??= new Map()).set(owner, held);
+        else pose.owners?.delete(owner);
       }
-      if (wrote && held) {
+      let isShown = true;
+      if (place && held) {
         if (held.values.rotation.order !== object.rotation.order)
           held.values.rotation.order = object.rotation.order;
-        held.channels.copy(pose.mixer ?? object, held.values);
-        if (pose.owners!.size > 1) {
-          pose.owners!.delete(presented);
-          pose.owners!.set(presented, held);
-        }
+        held.channels.copy(object, held.values);
+        pose.mixed?.channels.copy(pose.mixed.values, held.values);
+        held.writtenAt = writtenAt;
+        held.isHeldBack = pose.mixed?.isHeldBack ?? isNeverHeldBack;
+        isShown = placeOwner(pose.owners!, owner, held) && !isRelayed(pose.relay, held);
       }
-      if (sample && isDrawnBasisKept && !previous?.channels.positionOnly) sample.drawn.restoreBasis(object);
-      if (sample && isDrawnPositionKept) sample.drawn.restorePosition(object);
-      if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
-      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !isDrawnBasisKept))
+      if ((changed && previous) || !isShown) applyDeclaredPose(object, pose);
+      else if (place && held && !held.channels.positionOnly)
         // A keyed basis replaces a file shear. An intrinsic updater still maps into the object's space.
         object.updateMatrix = pose.intrinsicUpdate;
       keepLayerOutside(object, pose);
-      pose.mixer = undefined;
+      pose.mixed = undefined;
     }
     // A blended skeleton samples all its joints together, after every channel has settled.
-    if (channels) afterMix!.write(channels, delta);
+    if (channels) afterMix!.write(channels, place, delta);
   };
   sampledMixers.set(actions, report);
-  return (move: () => void, delta?: number) => {
-    if (presented.size)
-      for (const [object, held] of presented) {
-        const sample = (held.sample ??= { drawn: new LocalSample(), before: new LocalSample() });
-        sample.drawn.take(object);
-        // THREE compares this mixer's successive samples even if another producer has since drawn the object.
-        replayOwner.call(object, held);
-        sample.before.take(object);
-      }
+  return (move: () => void, place: PosePlace, delta?: number) => {
+    for (const object of bound.keys()) {
+      const pose = declaredPoses.get(object);
+      const held = pose?.relay && pose.owners?.get(owner);
+      // THREE writes no value that did not change, also where a relay wrote over it.
+      if (held) showHeld(held, object);
+    }
     move();
-    report(true, delta);
+    report(place, delta);
   };
 }

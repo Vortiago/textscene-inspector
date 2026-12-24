@@ -10,6 +10,7 @@ import { matrixToTransform3D } from '../../nodeTreeTransforms';
 import { prepareGlbJoints, type SeatedAttachment } from './glbBonePoses';
 import { glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
+import { flushedAt } from '../../writeOrder';
 import { correctorOf } from './corrector';
 import { bakeAbove, drawnLocalOf, nodeLocalOf } from './glbNodeUnits';
 import { bakedLocal } from './glbNodeTransform';
@@ -18,8 +19,8 @@ import { bakedLocal } from './glbNodeTransform';
 interface Carried {
   /** The local the node holds while no clip carries its relay. */
   resting(): Transform3D;
-  /** Undefined is a release with no local of its own. */
-  place(local: Transform3D | undefined, isMoved: boolean): void;
+  /** Undefined is a release with no local of its own. Zero `writtenAt` is any release. */
+  place(local: Transform3D | undefined, writtenAt: number): void;
   /** Lays `correction` outside the local of the node. Undefined takes the last one off. */
   correct(correction: Transform3D | undefined): void;
 }
@@ -37,8 +38,8 @@ function carriedNode(row: GlbRow, target: THREE.Object3D): Carried {
       pose.file(scratch);
       return nodeLocalOf(row, matrixToTransform3D(scratch.matrix));
     },
-    place(local, isMoved) {
-      applyRelayPose(target, pose, local && drawnLocalOf(row, local), isMoved);
+    place(local, writtenAt) {
+      applyRelayPose(target, pose, local && drawnLocalOf(row, local), writtenAt);
     },
     correct: (correction) => correct(correction && drawnCorrectionOf(row, correction)),
   };
@@ -57,7 +58,11 @@ class RelayedNode {
   /** Written only by `take`. */
   private last: RelayLocal | null = null;
 
-  constructor(private readonly carriedNow: () => Carried | undefined) {}
+  /** `placeNow` tells the place of the sample in the order of all writes. */
+  constructor(
+    private readonly carriedNow: () => Carried | undefined,
+    private readonly placeNow: () => number
+  ) {}
 
   /** Null is a release. */
   readonly take = (sample: BoneTransport | null): void => {
@@ -68,24 +73,24 @@ class RelayedNode {
     const carried = move || last ? this.carriedNow() : undefined;
     if (!carried) return;
     if (last && last.correction !== move?.correction) letGo(carried, last);
-    if (move) hold(carried, move);
+    if (move) hold(carried, move, this.placeNow());
   };
 
   /** Moves the node a new seating put at rest to its last sample. */
   holdLast(): void {
     const carried = this.last && this.carriedNow();
-    if (this.last && carried) hold(carried, this.last);
+    if (this.last && carried) hold(carried, this.last, this.placeNow());
   }
 }
 
 function letGo(carried: Carried, { correction, release }: RelayLocal): void {
   if (correction) carried.correct(undefined);
-  else carried.place(release?.(carried.resting()), false);
+  else carried.place(release?.(carried.resting()), 0);
 }
 
-function hold(carried: Carried, { transform, correction }: RelayLocal): void {
+function hold(carried: Carried, { transform, correction }: RelayLocal, writtenAt: number): void {
   if (correction) carried.correct(transform);
-  else carried.place(transform, true);
+  else carried.place(transform, writtenAt);
 }
 
 /** An edit seats an attachment anew, so each sample asks for the seat it has now. */
@@ -124,9 +129,10 @@ class GlbRelays {
   }
 
   private start(row: GlbRow): void {
-    const node = new RelayedNode(carriedReader(this.entries, row));
-    // The store replays the held sample to a new subscriber.
     const key = relayLocalKey(pathUnder(this.rootPath, row.path));
+    const placeNow = () => flushedAt(this.store.writtenAt(key));
+    const node = new RelayedNode(carriedReader(this.entries, row), placeNow);
+    // The store replays the held sample to a new subscriber.
     this.running.set(row.path, { node, unsubscribe: this.store.subscribe(key, node.take) });
   }
 

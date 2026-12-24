@@ -24,7 +24,7 @@ import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
 import { floatOr } from '../../../parser/valueParsers';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
-import { prepareGlbJoints } from './glbBonePoses';
+import { clipTargets, prepareGlbJoints } from './glbBonePoses';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
 import { glbNodeLinks } from './glbNodeLinks';
 import { glbNodeMoves, NO_MOVES } from './glbNodeMoves';
@@ -218,16 +218,13 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
         : undefined,
     [prepared, inputs, transportPoses]
   );
-  // The whole subtree, since a skeletal or a blended clip moves any bone. No target can be missing from it.
+  // The group is mounted and the glTF arrives whole, so no target is missing.
   const bind = useCallback((): BoundClips => {
     if (!object || !group) return { clips: [], targets: [], isStale: () => false };
-    const onJoints = mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips);
-    const below = subtreeObjects(object);
-    return {
-      clips: bindInstanceClips(onJoints, object, entries, group),
-      targets: [group, ...(mixed ? below.filter((target) => !mixed.driven.has(target)) : below)],
-      isStale: () => false,
-    };
+    const joints = mixed?.bind(clips) ?? { clips: prepareGlbJoints(entries).bindClips(clips) };
+    const bound = bindInstanceClips(joints.clips, object, entries, group);
+    const targets = clipTargets([group, ...subtreeObjects(object)], bound);
+    return { ...joints, clips: bound, targets, isStale: () => false };
   }, [clips, object, group, entries, mixed]);
 
   usePlayerRegistration(

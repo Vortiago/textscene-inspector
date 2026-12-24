@@ -1,13 +1,15 @@
-import { AnimationMixer, type AnimationAction, type AnimationClip } from 'three';
+import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
 import type { AnimationDriverEntry, BoundClips } from '../../contexts/AnimationDriverContext.js';
 import type { LoopOverride } from '../../contexts/AnimationTransportContext.js';
 import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import type { ClipTiming } from '../../../scene/playback/playhead.js';
 import { clipLoopMode } from '../clipLoopMode.js';
+import { declaredPoses } from '../declaredPose.js';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../mixerOutputs.js';
-import { restoreSnapshot, snapshotPose, type PoseSnapshot } from '../poseSnapshot.js';
 import type { ProgramClip } from './blendProgram.js';
 import type { ClipPlayhead } from './clipPlayhead.js';
+import { PosePlace } from '../posePlace.js';
+import { MovedTargets, type HoldsBack } from './movedTargets.js';
 
 /** What a driver publishes for its clips: the object a mixer roots on, and the bind of the clips. */
 export type ClipRig = Pick<AnimationDriverEntry, 'object' | 'bind'>;
@@ -15,6 +17,17 @@ export type ClipRig = Pick<AnimationDriverEntry, 'object' | 'bind'>;
 /** The private call by which THREE picks the slopes at the end keys of a spline. */
 interface EndsSplines {
   _setEndings(atStart: boolean, atEnd: boolean, isPingPong: boolean): void;
+}
+
+/** The private state that holds what a mixer sampled last for each property. */
+interface SampledValues {
+  readonly _accuIndex: number;
+  readonly _nActiveBindings: number;
+  readonly _bindings: readonly {
+    readonly binding: { readonly node: Object3D | null; setValue(from: number[], offset: number): void };
+    readonly buffer: number[];
+    readonly valueSize: number;
+  }[];
 }
 
 class BoundClip {
@@ -45,17 +58,21 @@ export class ClipBinding {
   /** Written only by `take`, as a new map, because `mixerOutputs` caches by the identity of the map. */
   private actions: ReadonlyMap<string, AnimationAction> = new Map();
   private readonly clips = new Map<string, BoundClip>();
-  private readonly authored: readonly PoseSnapshot[];
+  private readonly targets: MovedTargets;
+  private readonly free: BoundClips['release'];
+  /** Written only by `write`: the place of the running write. */
+  private place = new PosePlace();
 
   constructor(
     rig: ClipRig,
     private readonly announce: (posed: ReadonlySet<string>) => void
   ) {
-    const { clips, targets, isStale } = rig.bind();
+    const { clips, targets, isStale, release } = rig.bind();
     this.isStale = isStale;
+    this.free = release;
     this.mixer = new AnimationMixer(rig.object);
     for (const clip of clips) this.clips.set(clip.name, new BoundClip(clip, this.mixer));
-    this.authored = snapshotPose(targets);
+    this.targets = new MovedTargets(targets, this.showAgain);
   }
 
   /** @perFrame */
@@ -74,20 +91,34 @@ export class ClipBinding {
   }
 
   /** @perFrame */
-  readonly sample = (): void => {
+  readonly sample = (isHeldBack?: HoldsBack): void => {
     this.mixer.update(0);
+    // THREE skips a value that did not change, also where something else wrote over it.
+    if (this.targets.isWrittenOver) writeSample(this.mixer, isAnyObject);
+    this.targets.noteSample(this.place.writtenAt, isHeldBack);
   };
 
   /**
    * Undefined `seconds` restart the history of a skeleton modifier.
    * @perFrame
    */
-  write(move: () => void, seconds?: number): void {
+  write(move: () => void, place: PosePlace, seconds?: number): void {
+    this.place = place;
     const outputs = mixerOutputs(this.actions);
-    if (outputs.declared) outputs.declared(move, seconds);
+    if (outputs.declared) outputs.declared(move, place, seconds);
     else move();
     outputs.blendShapes?.();
     this.announce(outputs.uuids);
+  }
+
+  /**
+   * Draws a held pose once more below each write that came after its place. No time passes.
+   * @notPerFrame only a new binding, a new `around` or an edit asks for it
+   */
+  redraw(move: () => void, place: PosePlace, isRuntime: boolean): void {
+    const draw = () => this.write(move, place, 0);
+    if (isRuntime) this.targets.redrawBelowScripts(draw);
+    else this.targets.redraw(draw);
   }
 
   /**
@@ -100,13 +131,17 @@ export class ClipBinding {
 
   /** @perFrame */
   restore(): void {
-    this.write(this.standOnAuthored);
+    this.write(this.standOnAuthored, this.place);
+    this.targets.showOthers();
   }
 
   release(): void {
     this.stopActions();
-    restoreSnapshot(this.authored);
+    this.targets.restore();
     this.announce(mixerOutputs(this.actions).uuids);
+    this.targets.showOthers();
+    this.targets.release();
+    this.free?.();
   }
 
   /** @perFrame */
@@ -121,8 +156,13 @@ export class ClipBinding {
   }
 
   private take(program: readonly ProgramClip[]): void {
-    this.stopActions();
-    if (this.actions.size > 0) this.announce(mixerOutputs(this.actions).uuids);
+    if (this.actions.size > 0) {
+      const { uuids } = mixerOutputs(this.actions);
+      this.stopActions();
+      this.targets.restoreNamed(uuids);
+      this.announce(uuids);
+      this.targets.showOthers();
+    }
     this.actions = new Map(
       program.flatMap(({ clip }) => {
         const bound = this.clips.get(clip);
@@ -138,8 +178,31 @@ export class ClipBinding {
 
   private readonly standOnAuthored = (): void => {
     this.mixer.stopAllAction();
-    restoreSnapshot(this.authored);
+    this.targets.restore();
   };
+
+  private readonly showAgain = (objects: ReadonlySet<Object3D>): void => {
+    if (this.actions.size === 0) return;
+    // A declared pose replays the channels of each mixer itself.
+    writeSample(
+      this.mixer,
+      (object) => objects.has(object) && !declaredPoses.has(object) && this.targets.shows(object)
+    );
+    const { blendShapes, uuids } = mixerOutputs(this.actions);
+    blendShapes?.();
+    this.announce(uuids);
+  };
+}
+
+const isAnyObject = () => true;
+
+/** @perFrame */
+function writeSample(mixer: AnimationMixer, accepts: (object: Object3D) => boolean): void {
+  const { _accuIndex, _bindings, _nActiveBindings } = mixer as unknown as SampledValues;
+  for (let i = 0; i < _nActiveBindings; i++) {
+    const { binding, buffer, valueSize } = _bindings[i]!;
+    if (binding.node && accepts(binding.node)) binding.setValue(buffer, (_accuIndex + 1) * valueSize);
+  }
 }
 
 /** @perFrame */

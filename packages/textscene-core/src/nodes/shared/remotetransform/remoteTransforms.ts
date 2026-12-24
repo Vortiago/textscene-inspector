@@ -92,6 +92,12 @@ export interface AttachmentListeners {
   seats: Map<string, NodePatch>;
 }
 
+/** Hears which moved target queued a listener, and which target a relay then wrote, by live path. */
+export interface FlushListener {
+  queued(listener: string, movedTarget: string): void;
+  wrote(relay: string, target: string): void;
+}
+
 /** A single SceneTree transform list shared by relays, visual notifications and optional bone drivers. */
 export function relayRun(
   tree: LiveTree,
@@ -130,7 +136,8 @@ export function relayRun(
     writes: Map<string, NodePatch>,
     below: PatchLookup,
     seen: Map<string, Transform3D>,
-    written?: Set<string>
+    written?: Set<string>,
+    heard?: FlushListener
   ) {
     const reads = layeredPatches(below, writes);
     const pushing = new Set<Relay>();
@@ -139,11 +146,20 @@ export function relayRun(
       const before = writes.get(path);
       if (pushing.has(relay) || !moveTarget(relay, tree, writes, posed, reads)) return;
       history.record(path, before);
-      if (written && flagsAnyPart(relay.flags)) written.add(path);
+      if (flagsAnyPart(relay.flags)) {
+        written?.add(path);
+        heard?.wrote(relay.link.path, path);
+      }
       pushing.add(relay);
-      for (const queued of queuedBy(relay)) queue(queued.link.path);
+      for (const queued of queuedBy(relay)) {
+        queue(queued.link.path);
+        heard?.queued(queued.link.path, path);
+      }
       const localTarget = localRelayAt.get(path);
-      if (localTarget) push(localTarget, queue, history);
+      if (localTarget) {
+        heard?.queued(localTarget.link.path, path);
+        push(localTarget, queue, history);
+      }
       pushing.delete(relay);
     };
     return (paths: readonly string[], count: number, driver?: (path: string) => void) => {
@@ -210,7 +226,8 @@ export function relayRun(
       seen: Map<string, Transform3D>,
       written: Set<string>,
       targets: ReadonlySet<string>,
-      observers: ReadonlySet<string>
+      observers: ReadonlySet<string>,
+      heard?: FlushListener
     ) {
       const reads = layeredPatches(locals, active);
       const observed = visuals.filter((entry) => observers.has(entry.link.path));
@@ -225,13 +242,13 @@ export function relayRun(
         if (file && !seen.has(path)) seen.set(path, file);
       }
       return {
-        flush: flushIn(active, locals, seen, written),
+        flush: flushIn(active, locals, seen, written, heard),
         sampleTargets(read: MixerLocal, pending: Set<string>) {
           for (const path of targets) {
             const transform = read(path, transformAt(path));
             if (!transform) continue;
             active.set(path, { transform });
-            for (const entry of moved(tree.at(path)!, 'Node3D')) pending.add(entry.link.path);
+            for (const { link } of moved(tree.at(path)!, 'Node3D')) pending.add(link.path);
           }
         },
         locals() {

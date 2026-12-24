@@ -9,6 +9,7 @@ import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import type { LiveNode } from '../../../resources/liveNode';
 import { declaredWrites } from '../../animation/declaredPose';
+import { newPlace } from '../../animation/posePlace.testkit';
 import { bindClip } from '../../animation/trackTargets';
 import { useInstancingNodeTransform } from './instancingNodeTransform';
 
@@ -83,7 +84,10 @@ describe('an instance of a loaded GLB, at its first mount', () => {
         const track = new THREE.VectorKeyframeTrack('Model.position', [0, 1], [9, 0, 0, 9, 0, 0]);
         const clip = bindClip(new THREE.AnimationClip('hold', 1, [track]), new Map([['Model', instance]]));
         const mixer = new THREE.AnimationMixer(instance);
-        declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))?.(() => mixer.update(0.1));
+        declaredWrites(new Map([['hold', mixer.clipAction(clip).play()]]))?.(
+          () => mixer.update(0.1),
+          newPlace()
+        );
       }, []);
       return <group ref={ref} />;
     }

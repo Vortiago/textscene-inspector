@@ -4,11 +4,18 @@ import type { AnimationTransport } from '../contexts/AnimationTransportContext';
 import type { ClipPlayback } from './clipPlayback/clipPlayback';
 import type { PushedWriter } from './pushedWriter';
 
+/** Whether another driver shows its value at `key`. */
+export type IsCovered = (key: string) => boolean;
+
 export interface PlaybackStep {
   delta: number;
   restarts: boolean;
   /** A reader still approaching the sample can request another step at the same clip time. */
   needsFrame?: boolean;
+  /** Set by the writer for a held pose that is drawn once more. */
+  isRedrawn?: boolean;
+  /** Set for a held pose, which goes on with what is not covered. Only a redraw writes its tracks again. */
+  isCovered?: IsCovered;
 }
 
 /** What a driver samples into `out` by store key. A discrete track reads whether the time falls. */
@@ -17,7 +24,17 @@ export interface PushedClip<T> {
   /** Resolve a scene projection at frame time. Equivalent inputs keep the same playing clip. */
   resolve?: () => PushedClip<T>;
   /** Drain pending writes without resampling the held values or poses. */
-  advanceHeld?: (publish: (key: string, value: T) => void, release?: (key: string) => void) => void;
+  advanceHeld?: (
+    publish: (key: string, value: T) => void,
+    release?: (key: string) => void,
+    isCovered?: IsCovered
+  ) => void;
+  /** Drain at once all writes that the next frames would drain. */
+  land?: PushedClip<T>['advanceHeld'];
+  /** Whether a held sample still changes a value that is not covered. */
+  isTurning?: (isCovered: IsCovered) => boolean;
+  /** Whether the held value at `key` follows a covered or a redrawn one. It moves, and keeps its place. */
+  isBehind?: (key: string) => boolean;
   /** Compute fresh values or poses on every call, even at unchanged clip time. */
   sample: (time: number, out: Map<string, T>, isMovingBack: boolean, step: PlaybackStep) => void;
 }
@@ -30,7 +47,7 @@ export interface PushedClip<T> {
 export function usePushedWrites<T>(
   writer: PushedWriter<T>,
   clip: PushedClip<T> | null,
-  playback: Pick<ClipPlayback, 'playheadOf'>,
+  playback: Pick<ClipPlayback, 'playheadOf' | 'place'>,
   /** Null while no transport drives the clip, which reads as stopped. */
   transport: Pick<AnimationTransport, 'playState' | 'isRuntime' | 'playbackSpeed' | 'seeks'> | null
 ): void {
@@ -78,7 +95,9 @@ export function usePushedWrites<T>(
     sampledSeeks.current = seeks;
     sampledAt.current = time;
     sampledMovingBack.current = isMovingBack;
-    writer.write(playing, time, isMovingBack, { delta: restarts ? 0 : delta, restarts });
+    const step = { delta: restarts ? 0 : delta, restarts };
+    writer.write(playing, time, isMovingBack, step, playback.place);
+    if (playback.place.isHeld) writer.advanceHeld(playing, time, isMovingBack, delta);
   }, [clip, playState, timeScale, seeks, playback, writer, release]);
   // Inside flushSync, a reader of the store renders before this frame draws.
   useFrame((_, delta) => {

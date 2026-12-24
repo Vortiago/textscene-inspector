@@ -13,6 +13,7 @@ import {
 } from '../../contexts/AnimationTransportContext';
 import { SelectionProvider } from '../../contexts/SelectionContext';
 import { NodePathProvider } from '../../contexts/NodePathContext';
+import { identityTransform3D } from '../../../godot/math/transform3d';
 import { AnimationLoopMode } from '../../../godot/scene/animation';
 import { setClipLoopMode } from '../../animation/clipLoopMode';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
@@ -203,6 +204,106 @@ describe('GLBSceneRoot animation driver — playback', () => {
     await ReactThreeTestRenderer.act(async () => transport.play());
     await renderer.advanceFrames(1, 0.5); // t=0.5 -> x=5
     expect(moverX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  describe('a transform that the scene sets on a node of the GLB', () => {
+    const moverAt = (x: number): LiveNode => ({
+      ...synthesiseGLBScene(GLB_PATH).nodes[0]!,
+      children: [
+        {
+          ...playerOverride({}),
+          name: 'Mover',
+          properties: { transform: { ...identityTransform3D(), origin: { x, y: 0, z: 0 } } },
+        },
+      ],
+    });
+
+    const rootX = (renderer: Awaited<ReturnType<typeof mountScene>>) => {
+      const mover = (renderer.scene.instance as THREE.Object3D).getObjectByName('Mover')!;
+      return mover.parent!.getWorldPosition(new THREE.Vector3()).x;
+    };
+
+    async function sliding() {
+      const loader = makeLoader(makeAnimatedGlb(AnimationLoopMode.LINEAR));
+      const renderer = await mountScene({ loader, instance: moverAt(2) });
+      await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+      await ReactThreeTestRenderer.act(async () => transport.play());
+      await renderer.advanceFrames(1, 0.5);
+      const setTo = (x: number) => renderer.update(sceneTree(loader, moverAt(x)));
+      return { renderer, setTo };
+    }
+
+    it('shows after a stop where it changed while the clip played', async () => {
+      const { renderer, setTo } = await sliding();
+      await setTo(4);
+      await renderer.advanceFrames(1, 0.1);
+      expect(moverX(renderer)).toBeCloseTo(6);
+      await ReactThreeTestRenderer.act(async () => transport.stop());
+      await renderer.advanceFrames(1, 0.1);
+      expect(moverX(renderer)).toBe(4);
+    });
+
+    it.each([true, false])('keeps the root where it is once the text has a transform: %s', async (hasOne) => {
+      const template = makeAnimatedGlb(AnimationLoopMode.LINEAR);
+      template.position.x = 3;
+      const loader = makeLoader(template);
+      const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+      const placed = { ...instance, properties: { transform: identityTransform3D() } };
+      const renderer = await mountScene({ loader, instance: hasOne ? instance : placed });
+      await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+      await ReactThreeTestRenderer.act(async () => transport.play());
+      await renderer.advanceFrames(1, 0.5);
+      await renderer.update(sceneTree(loader, hasOne ? placed : instance));
+      await ReactThreeTestRenderer.act(async () => transport.stop());
+      await renderer.advanceFrames(1, 0.1);
+      expect(rootX(renderer)).toBe(hasOne ? 0 : 3);
+    });
+
+    it('gives a root that a clip moves its own transform back, also after an edit during the clip', async () => {
+      const template = makeAnimatedGlb(AnimationLoopMode.LINEAR);
+      template.position.x = 3;
+      const moveRoot = new THREE.VectorKeyframeTrack('Scene.position', [0, 1], [0, 0, 0, 10, 0, 0]);
+      template.animations = [new THREE.AnimationClip('slide', 1, [moveRoot])];
+      const loader = makeLoader(template);
+      const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+      const placed = { ...instance, properties: { transform: identityTransform3D() } };
+      const renderer = await mountScene({ loader, instance });
+      await ReactThreeTestRenderer.act(async () => transport.play());
+      await renderer.advanceFrames(1, 0.5);
+      expect(rootX(renderer)).toBeCloseTo(5);
+      for (const next of [placed, instance]) await renderer.update(sceneTree(loader, next));
+      await ReactThreeTestRenderer.act(async () => transport.stop());
+      await renderer.advanceFrames(1, 0.1);
+      expect(rootX(renderer)).toBe(3);
+    });
+
+    it('leaves the node on a paused clip', async () => {
+      const { renderer, setTo } = await sliding();
+      await ReactThreeTestRenderer.act(async () => transport.pause());
+      await renderer.advanceFrames(1, 0.1);
+      await setTo(4);
+      await renderer.advanceFrames(1, 0.1);
+      expect(moverX(renderer)).toBeCloseTo(5);
+    });
+  });
+
+  it('leaves a node that no clip of the GLB moves, over a stop and a change of the clip', async () => {
+    const template = makeAnimatedGlb(AnimationLoopMode.LINEAR);
+    const held = new THREE.Object3D();
+    held.name = 'Held';
+    template.add(held);
+    const renderer = await mountScene({ template });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    const drawn = (renderer.scene.instance as THREE.Object3D).getObjectByName('Held')!;
+    drawn.position.x = 8;
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('idle'));
+    await renderer.advanceFrames(1, 0.1);
+    expect(drawn.position.x).toBe(8);
+    await ReactThreeTestRenderer.act(async () => transport.stop());
+    await renderer.advanceFrames(1, 0.1);
+    expect(drawn.position.x).toBe(8);
   });
 
   it('restores the authored pose on stop', async () => {

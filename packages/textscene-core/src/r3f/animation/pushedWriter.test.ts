@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newPushStore } from '../contexts/pushStore.testkit';
 import { PushedWriter } from './pushedWriter';
-import type { PushedClip } from './usePushedWrites';
+import type { IsCovered, PushedClip } from './usePushedWrites';
+import { newPlace } from './posePlace.testkit';
 
 /** A clip that samples a new value for each of `keys`, and a store whose reader of `turning` needs time. */
 function stage(...keys: string[]) {
@@ -26,7 +27,7 @@ function stage(...keys: string[]) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true });
+  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true }, newPlace());
   const hold = (delta = 0.1) => writer.advanceHeld(clip, 0, false, delta);
   return { at, store, writer, clip, steps, valueOf, write, hold };
 }
@@ -169,12 +170,249 @@ describe('a held sample', () => {
     const { store, clip, write, valueOf } = stage('a');
     write();
     const last = new PushedWriter(store);
-    last.write(clip, 0, false, { delta: 5, restarts: true });
+    last.write(clip, 0, false, { delta: 5, restarts: true }, newPlace());
     store.set('a', OTHER);
     store.set('a', null);
     expect(valueOf('a')).toMatchObject({ delta: 5 });
     last.release();
     expect(valueOf('a')).toMatchObject({ delta: 0 });
+  });
+
+  it('goes over the value of another driver once it moved', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
+    store.set('a', OTHER);
+    const holdAt = (delta: number) => {
+      vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
+      writer.advanceHeld(clip, 0, false, 0.1);
+      return valueOf('a');
+    };
+    expect([holdAt(1), holdAt(2)]).toEqual([OTHER, { delta: 2 }]);
+  });
+
+  it('stays below another driver where it moved behind a covered value', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, () => true);
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
+    store.set('a', OTHER);
+    clip.isBehind = (key) => key === 'a';
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 2 }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect([valueOf('a'), writer.valueAt('a')]).toEqual([OTHER, { delta: 2 }]);
+  });
+
+  it('writes below a driver that came after its place', () => {
+    const { clip, store, writer, valueOf } = stage('a');
+    const place = newPlace();
+    store.set('a', OTHER);
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    expect(valueOf('a')).toBe(OTHER);
+  });
+
+  it('keeps the place of a key that moved on, also for a new writer that draws the held pose once more', () => {
+    const { at, clip, store, valueOf } = stage('a', 'b');
+    at.isTurning = false;
+    const place = newPlace();
+    const writerOf = () => new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const [first, second] = [writerOf(), writerOf()];
+    const step = () => ({ delta: 1, restarts: true });
+    first.write(clip, 0, false, step(), place);
+    for (const key of ['a', 'b']) store.set(key, OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 2 }));
+    first.advanceHeld(clip, 0, false, 0.1);
+    first.release();
+    place.hold();
+    second.write(clip, 0, false, step(), place);
+    expect(['a', 'b'].map(valueOf)).toEqual([expect.objectContaining({ delta: 1 }), OTHER]);
+  });
+
+  describe('drawn once more', () => {
+    /** A writer whose key is another driver's by now. `draw` draws its held pose with a value of `delta`. */
+    function drawn() {
+      const { at, clip, store, valueOf } = stage('a');
+      at.isTurning = false;
+      const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+      const place = newPlace();
+      const draw = (delta: number, next = clip) =>
+        writer.write(next, 0, false, { delta, restarts: true }, place);
+      draw(1);
+      store.set('a', OTHER);
+      place.hold();
+      return { at, clip, writer, valueOf, draw };
+    }
+
+    it('keeps its place with the value that it had', () => {
+      const { valueOf, draw } = drawn();
+      draw(1);
+      expect(valueOf('a')).toBe(OTHER);
+    });
+
+    it('goes over the others with a value that moved, and stays there', () => {
+      const { valueOf, draw } = drawn();
+      draw(2);
+      draw(2);
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
+    });
+
+    it('keeps its place where the clip says that the moved value is behind', () => {
+      const { clip, valueOf, writer, draw } = drawn();
+      draw(2, { ...clip, isBehind: (key) => key === 'a' });
+      expect([valueOf('a'), writer.valueAt('a')]).toEqual([OTHER, expect.objectContaining({ delta: 2 })]);
+    });
+
+    it('keeps the place of the pose at a key that it had not', () => {
+      const { clip, store, valueOf } = stage('a');
+      const place = newPlace();
+      store.set('a', OTHER);
+      place.hold();
+      new PushedWriter(store, () => true).write(clip, 0, false, { delta: 1, restarts: true }, place);
+      expect(valueOf('a')).toBe(OTHER);
+    });
+
+    it.each([
+      ['keeps its place with the value that it had', 1, OTHER],
+      ['goes over the others with another value', 2, { delta: 2 }],
+    ])('%s, at a key that the redraw reaches later', (_what, delta, shown) => {
+      const { at, clip, writer, valueOf, draw } = drawn();
+      at.keys = [];
+      draw(1);
+      vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
+      writer.advanceHeld(clip, 0, false, 0.1);
+      expect(valueOf('a')).toEqual(shown);
+    });
+
+    it.each([
+      ['keeps its place with the value that it had', 1, OTHER],
+      ['goes over the others with another value', 2, expect.objectContaining({ delta: 2 })],
+    ])('%s after a release', (_what, delta, shown) => {
+      const { writer, valueOf, draw } = drawn();
+      writer.release();
+      draw(delta);
+      expect(valueOf('a')).toEqual(shown);
+    });
+
+    it('covers no key after a release that shows a value from before its place', () => {
+      const { clip, store } = stage('a');
+      const writer = new PushedWriter(store);
+      store.set('a', OTHER);
+      const place = newPlace();
+      const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+      draw();
+      writer.release();
+      place.hold();
+      const covered: boolean[] = [];
+      vi.spyOn(clip, 'sample').mockImplementation((_time, _out, _isMovingBack, { isCovered }) => {
+        covered.push(isCovered!('a'));
+      });
+      draw();
+      expect(covered).toEqual([false]);
+    });
+
+    it('tells the sample which keys another driver covers', () => {
+      const { clip, draw } = drawn();
+      const sample = vi.spyOn(clip, 'sample');
+      draw(1);
+      const { isCovered } = sample.mock.lastCall![3];
+      expect(['a', 'absent'].map((key) => isCovered!(key))).toEqual([true, false]);
+    });
+
+    it('lands first what the clip before it had on its way', () => {
+      const { clip, valueOf, draw } = drawn();
+      clip.land = vi.fn((publish) => publish('a', { delta: 2 }));
+      const next = { ...clip, land: vi.fn(), isBehind: () => true };
+      draw(2, next);
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
+      expect(next.land).not.toHaveBeenCalled();
+    });
+
+    it('lands what was on its way at a release', () => {
+      const { clip, writer, valueOf, draw } = drawn();
+      clip.land = (publish) => publish('a', { delta: 2 });
+      writer.release();
+      draw(2, { ...clip, land: undefined, isBehind: () => true });
+      expect(valueOf('a')).toMatchObject({ delta: 2 });
+    });
+  });
+
+  it('moves on with the value that it had once a new pose lacked the key', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
+    const draw = () => writer.write(clip, 0, false, { delta: 1, restarts: true }, newPlace());
+    draw();
+    at.keys = [];
+    draw();
+    store.set('a', OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 1 }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(valueOf('a')).toEqual({ delta: 1 });
+  });
+
+  it.each([
+    ['a new pose', false],
+    ['a held pose that is drawn once more', true],
+  ])('tells the sample of %s', (_what, isHeld) => {
+    const { clip, writer } = stage('a');
+    const sample = vi.spyOn(clip, 'sample');
+    const place = newPlace();
+    if (isHeld) place.hold();
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, place);
+    expect(!!sample.mock.lastCall![3].isRedrawn).toBe(isHeld);
+  });
+
+  it('stays covered where its place moved on without a write', () => {
+    const { at, clip, store, writer } = stage('a');
+    at.isTurning = false;
+    const place = newPlace();
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    store.set('a', OTHER);
+    place.renew();
+    const covered: boolean[] = [];
+    clip.isTurning = (isCovered) => covered.push(isCovered('a')) > 1;
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(covered).toEqual([true]);
+  });
+
+  it('tells the clip and the sample which keys another driver covers', () => {
+    const { at, clip, store, write, hold } = stage('a', 'b');
+    at.isTurning = false;
+    write();
+    store.set('a', OTHER);
+    const asked: boolean[][] = [];
+    const ask = (isCovered: IsCovered) => void asked.push(['a', 'b', 'absent'].map(isCovered));
+    clip.isTurning = (isCovered) => {
+      ask(isCovered);
+      return true;
+    };
+    const sample = vi.spyOn(clip, 'sample').mockImplementation((_time, _out, _isMovingBack, step) => {
+      ask(step.isCovered!);
+    });
+    hold();
+    expect(sample).toHaveBeenCalledOnce();
+    clip.isTurning = () => false;
+    vi.mocked(clip.advanceHeld!).mockImplementation((_publish, _release, isCovered) => ask(isCovered!));
+    hold();
+    expect(asked).toEqual(Array(3).fill([true, false, false]));
+  });
+
+  it('samples on for a turn of the clip as for a reader, and not after a release', () => {
+    const { at, clip, writer, write, hold } = stage('a');
+    at.isTurning = false;
+    write();
+    hold();
+    const sample = vi.spyOn(clip, 'sample');
+    const samplesWhile = (isTurning: boolean) => {
+      clip.isTurning = () => isTurning;
+      sample.mockClear();
+      hold();
+      return sample.mock.calls.length;
+    };
+    expect([false, true, false].map(samplesWhile)).toEqual([0, 1, 0]);
+    writer.release();
+    expect(samplesWhile(true)).toBe(0);
   });
 
   it('writes a key that still has its value no second time', () => {
