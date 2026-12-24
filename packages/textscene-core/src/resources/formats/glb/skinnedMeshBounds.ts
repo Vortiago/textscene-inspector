@@ -7,14 +7,17 @@ interface SkinnedBounds {
   boundingBox: THREE.Box3 | null;
 }
 
-/** Only {@link moveSkinnedBounds} writes it. An empty `moved` equals no sphere of a mesh with vertices. */
+/** Only {@link moveSkinnedBounds} writes it. */
 const spheresOf = perObject((_: THREE.SkinnedMesh) => ({
-  /** The sphere from the vertices, and the way from the world to the skeleton frame that stood then. */
+  /** The sphere from the vertices, and the world matrix of the skeleton frame that stood then. */
   computed: new THREE.Sphere(),
-  toFrame: new THREE.Matrix4(),
+  computedIn: new THREE.Matrix4(),
   /** The sphere of the last move. Another one on the mesh comes from the vertices since. */
   moved: new THREE.Sphere(),
 }));
+
+/** A rig that starts small or flat gets a new sphere for each growth by this, not one far too large. */
+const LONGEST_STRETCH = 4;
 
 const step = new THREE.Matrix4();
 
@@ -27,43 +30,54 @@ export function moveSkinnedBounds(mesh: THREE.SkinnedMesh, from: THREE.Matrix4, 
   const bounds = mesh as unknown as SkinnedBounds;
   bounds.boundingBox = null;
   const { boundingSphere } = bounds;
-  if (!boundingSphere) return;
-  const { computed, toFrame, moved } = spheresOf(mesh);
+  // At scale 0 the mesh draws nothing, so its sphere can wait.
+  if (!boundingSphere || stretchOf(to) === 0) return;
+  const { computed, computedIn, moved } = spheresOf(mesh);
   if (!boundingSphere.equals(moved)) {
-    if (from.determinant() === 0) {
-      bounds.boundingSphere = null;
-      return;
-    }
     computed.copy(boundingSphere);
-    toFrame.copy(from).invert();
+    computedIn.copy(from);
   }
   // From the computed sphere, not the moved one, so that no rounding and no growth adds up.
-  step.multiplyMatrices(to, toFrame);
+  step.copy(computedIn).invert().premultiply(to);
+  const stretch = stretchOf(step);
+  if (isFlat(computedIn) || stretch > LONGEST_STRETCH) {
+    bounds.boundingSphere = null;
+    return;
+  }
   boundingSphere.center.copy(computed.center).applyMatrix4(step);
-  boundingSphere.radius = computed.radius * longestStretch(step);
+  boundingSphere.radius = computed.radius * stretch;
   moved.copy(boundingSphere);
 }
 
-/** How far the lengths and the angles of the axes may lie apart, for matrices from the floats of a scene. */
-const AXIS_TOLERANCE = 1e-5;
 const [x, y, z] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 
-/**
- * How much `matrix` lengthens a vector at most: exact for an even scale, else a bound that is not too small.
- * @perFrame
- */
-function longestStretch(matrix: THREE.Matrix4): number {
+function readAxes(matrix: THREE.Matrix4): void {
   x.setFromMatrixColumn(matrix, 0);
   y.setFromMatrixColumn(matrix, 1);
   z.setFromMatrixColumn(matrix, 2);
-  const size = x.lengthSq();
-  const unevenness = Math.max(
-    Math.abs(y.lengthSq() - size),
-    Math.abs(z.lengthSq() - size),
-    Math.abs(x.dot(y)),
-    Math.abs(y.dot(z)),
-    Math.abs(z.dot(x))
-  );
-  const isEven = unevenness <= size * AXIS_TOLERANCE;
-  return isEven ? matrix.getMaxScaleOnAxis() : Math.sqrt(size + y.lengthSq() + z.lengthSq());
+}
+
+/**
+ * How much `matrix` lengthens a vector at most, or a little more. It is exact for a scale along the axes.
+ * @perFrame
+ */
+function stretchOf(matrix: THREE.Matrix4): number {
+  readAxes(matrix);
+  const xy = Math.abs(x.dot(y));
+  const yz = Math.abs(y.dot(z));
+  const zx = Math.abs(z.dot(x));
+  // The largest row sum of the products of the axes bounds the square of the stretch.
+  return Math.sqrt(Math.max(x.lengthSq() + xy + zx, y.lengthSq() + xy + yz, z.lengthSq() + yz + zx));
+}
+
+/** The part of a full box that the axes of a matrix can fill by rounding alone. */
+const ROUNDING_VOLUME = 1e-9;
+
+/**
+ * Whether the axes of `matrix` lie in one plane, so that its inverse is rounding alone.
+ * @perFrame
+ */
+function isFlat(matrix: THREE.Matrix4): boolean {
+  readAxes(matrix);
+  return Math.abs(matrix.determinant()) <= ROUNDING_VOLUME * x.length() * y.length() * z.length();
 }
