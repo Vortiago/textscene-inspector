@@ -163,7 +163,9 @@ describe('declaredWrites of several mixers on one object', () => {
   it('reads no other driver in a frame where each one draws', () => {
     const { object, drivers } = sharedObject(1, 2, 3);
     const { owners } = declaredPoses.get(object)!;
-    const reads = [vi.spyOn(owners!, 'forEach'), vi.spyOn(owners!, Symbol.iterator)];
+    const reads = (['forEach', 'keys', 'values', 'entries', Symbol.iterator] as const).map((read) =>
+      vi.spyOn(owners!, read)
+    );
     for (const { draw } of drivers) draw();
     expect(object.position.x).toBe(3);
     for (const read of reads) expect(read).not.toHaveBeenCalled();
