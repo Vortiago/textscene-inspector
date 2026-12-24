@@ -4,10 +4,20 @@ import { availableParallelism, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { mapPool } from '../compare-docs/godotLinks/pool.mjs';
 import { godotSpawnPlan } from '../godot-ref/run.mjs';
+import { xvfbSupportsAutoDisplay } from '../godot-ref/engineTools.mjs';
 import { GODOT_VERSION } from '../godotVersion.mjs';
 
 /** A verdict run on twenty thousand shaders prints about 600 characters of standard error per refusal. */
 const OUTPUT_CHARACTERS_AT_MOST = 256 * 1024 * 1024;
+
+// An X server failure can precede thousands of lines of Godot shutdown errors.
+const ERROR_CONTEXT = 2048;
+
+function failureOutput({ stdout, stderr }) {
+  const text = stderr.trim() || stdout.trim();
+  if (text.length <= 2 * ERROR_CONTEXT) return text;
+  return `${text.slice(0, ERROR_CONTEXT)}\n…\n${text.slice(-ERROR_CONTEXT)}`;
+}
 
 /** A run compiles on one core, so 4 runs take 8 s against 29 s for 1,822 probes. */
 export const RUNS_AT_ONCE = availableParallelism();
@@ -63,10 +73,9 @@ script = ExtResource("1")
  * @param {RunOptions} [options]
  */
 export async function runGodotScript(mainScript, files, options = {}) {
-  const { status, stdout, stderr } = await runGodotScriptToExit(mainScript, files, options);
-  // Some xvfb-run versions redirect Godot's errors to standard output with the probe results.
-  if (status !== 0) throw new Error(`godot exited with ${status}:\n${stderr.trim() || stdout.slice(-4096)}`);
-  return stdout;
+  const result = await runGodotScriptToExit(mainScript, files, options);
+  if (result.status !== 0) throw new Error(`godot exited with ${result.status}:\n${failureOutput(result)}`);
+  return result.stdout;
 }
 
 /** For a run that may end Godot, which prints its crash report and exits with 134. */
@@ -78,11 +87,9 @@ export async function runGodotScriptToExit(
   const directory = writeProject({ 'main.gd': mainScript, ...files }, settings);
   try {
     if (before) {
-      const { status, stdout, stderr } = await runInProject(directory, before);
-      if (status !== 0)
-        throw new Error(
-          `godot ${before.join(' ')} exited with ${status}:\n${stderr.trim() || stdout.slice(-4096)}`
-        );
+      const result = await runInProject(directory, before);
+      if (result.status !== 0)
+        throw new Error(`godot ${before.join(' ')} exited with ${result.status}:\n${failureOutput(result)}`);
     }
     return await runInProject(directory, extra);
   } finally {
@@ -117,8 +124,11 @@ function writeProject(files, settings) {
 
 /** `error` for a run that did not start, did not exit in time, or printed more than a run may. */
 function spawnGodot(directory, extra) {
-  const firstServer = probeDisplay(runsStarted++, (id) => existsSync(`/tmp/.X${id}-lock`));
-  const plan = godotSpawnPlan(['--path', directory, ...extra], { display: true, firstServer });
+  const autoDisplay = xvfbSupportsAutoDisplay();
+  const firstServer = autoDisplay
+    ? null
+    : probeDisplay(runsStarted++, (id) => existsSync(`/tmp/.X${id}-lock`));
+  const plan = godotSpawnPlan(['--path', directory, ...extra], { display: true, autoDisplay, firstServer });
   return new Promise((resolve) => {
     // Its own process group, so a stop reaches `xvfb-run`, Godot and Xvfb, not only `timeout`.
     const child = spawn(plan.command, plan.argv, { env: plan.env, detached: true });

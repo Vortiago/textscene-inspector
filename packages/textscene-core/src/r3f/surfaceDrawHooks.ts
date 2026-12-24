@@ -1,12 +1,6 @@
-/**
- * Godot surface state that three holds per object, applied per draw group: a billboard's
- * cameras, the node's pose a program reads, the layers a probe's mask meets, shadow-pass membership,
- * the shadow's alpha cut and SHADOWS_ONLY. three calls each before-hook and its
- * after-hook around one group's draw, with that group's material (r187 `WebGLRenderer.js:2171-2196`,
- * `WebGLShadowMap.js:548-566`), so one mesh can mix surfaces the way Godot does.
- */
-
 import * as THREE from 'three';
+import { ProjectedObjects } from '../shaders/pipeline/projectedObjects';
+import type { InstanceBounds } from './sceneCull/instanceBounds';
 import { castsShadowOf } from '../shaders/pipeline/castsShadow';
 import { drawTranspiledCaster } from '../shaders/shadows/godotCasters';
 import { setCasterBounds, type CasterBounds } from '../shaders/shadows/casterVolume';
@@ -19,8 +13,9 @@ import { setRepeatInstance, type RepeatInstance } from '../shaders/pipeline/repe
 import { DEFAULT_SORTING } from '../godot/scene/geometryInstance';
 import type { InstanceSorting } from '../godot/rendering/sortDepth';
 
-/** The four `Object3D` hooks, one prop each: the material factory guard rejects a spread. */
+/** Pass each `Object3D` hook as a separate prop because the material factory guard rejects a spread. */
 export interface SurfaceDrawHooks {
+  intersectsFrustum: THREE.Object3D['intersectsFrustum'];
   onBeforeRender: THREE.Object3D['onBeforeRender'];
   onAfterRender: THREE.Object3D['onAfterRender'];
   onBeforeShadow: THREE.Object3D['onBeforeShadow'];
@@ -44,15 +39,9 @@ export interface DrawnInstance extends CasterBounds {
   readonly isVisible: boolean;
   /** Whether an occluder hides it from the render in progress, which skips its colour pass alone. */
   readonly isOccluded: boolean;
-  /**
-   * Writes the node's world transform as Godot holds it, which a billboard or `fixed_size` on the
-   * node never moves. False where the object's own pose is the node's.
-   */
+  readonly bounds?: InstanceBounds;
+  /** Writes the node transform before billboarding or fixed size. False if the draw has that pose. */
   nodeMatrixWorld(target: THREE.Matrix4): boolean;
-  /** Turns the world box of a skinned draw's pose into the instance's. Left out, the pose's stands. */
-  boundPose?(target: THREE.Box3): void;
-  /** The objects that each draw a surface of the instance. Left out where one object draws them all. */
-  readonly drawnSurfaces?: readonly THREE.Object3D[];
   /** `sorting_offset` and `sorting_use_aabb_center`. */
   readonly sorting: InstanceSorting;
   /** The LOD of `lods` this render's colour pass draws, or null for the full surface. */
@@ -61,7 +50,7 @@ export interface DrawnInstance extends CasterBounds {
   pickShadowLod(lods: readonly SurfaceLod[], canvasWidth: number): SurfaceLod | null;
 }
 
-/** An instance with no visibility range, posed by its object alone. */
+/** A standalone object draws without an instance cull. */
 export const UNRANGED_INSTANCE: DrawnInstance = Object.freeze({
   isVisible: true,
   isOccluded: false,
@@ -94,6 +83,20 @@ function drawnMaterial(object: unknown, group: unknown): THREE.Material | undefi
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   const hooks: SurfaceDrawHooks = {
+    /** @perFrame */
+    intersectsFrustum(this: THREE.Object3D, frustum) {
+      if (ProjectedObjects.isCollectingView) {
+        if (!drawsColour(rule, instance)) return false;
+        const { bounds } = instance;
+        if (
+          bounds?.view === ProjectedObjects.viewId &&
+          bounds.isInView !== undefined &&
+          frustum instanceof THREE.Frustum
+        )
+          return bounds.isInView;
+      } else if (isUnindexed(instance)) return false;
+      return frustum.intersectsObject(this);
+    },
     /** three calls it on the drawn object (r187 `WebGLRenderer.js:2171`). */
     onBeforeRender(this: THREE.Object3D, renderer, scene, _camera, geometry, _material, group) {
       // three passes the geometry group, or null for one material, typed as a `Group`.
@@ -121,7 +124,10 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       if (!material) return;
       rule.shadowSide(depthMaterial, material);
       // three gives only a DirectionalLight's shadow an orthographic camera.
-      if (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera) {
+      if (
+        isUnindexed(instance) ||
+        (!instance.isVisible && (shadowCamera as THREE.OrthographicCamera).isOrthographicCamera)
+      ) {
         skipDraw(geometry);
         return;
       }
@@ -163,10 +169,6 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
       else target.makeEmpty();
     },
     /** @perFrame */
-    boundPose: (target) => instance.boundPose?.(target),
-    /** @perFrame */
-    drawnSurfaces: () => instance.drawnSurfaces,
-    /** @perFrame */
     sorting: () => instance.sorting,
     /** @perFrame */
     nodeMatrixWorld: (target) => instance.nodeMatrixWorld(target),
@@ -179,8 +181,13 @@ function repeatOf(rule: CastRule, instance: DrawnInstance): RepeatInstance {
   };
 }
 
+// The opening frame bypasses frustum tests to compile programs, so the draw hooks check this too.
+function isUnindexed({ bounds }: DrawnInstance): boolean {
+  return bounds?.hasSurface === false && bounds.currentWorldBox !== null;
+}
+
 function drawsColour(rule: CastRule, instance: DrawnInstance): boolean {
-  return rule.drawsColour && instance.isVisible && !instance.isOccluded;
+  return rule.drawsColour && instance.isVisible && !instance.isOccluded && !isUnindexed(instance);
 }
 
 /** @perFrame */

@@ -13,9 +13,10 @@ import { nodeNameOf } from '../../../utils/nodePath';
 import { declaredWrites } from '../../animation/declaredPose';
 import { bindClip } from '../../animation/trackTargets';
 import { AnimatedBonePosesProvider, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
+import { updateAsDrawnFrame } from '../../testing/drawnFrame';
 import { prepareGlbJoints } from './glbBonePoses';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
-import { expectCulledWhereDrawn, worldPosition, worldVertex } from './glbGraph.testkit';
+import { expectBoundsWhereDrawn, worldPosition, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
 import { writeGlbTransforms } from './glbTransformWriter';
@@ -82,7 +83,7 @@ async function mountNodes({
     push: (sample: RelayLocal | null) => store.set(relayLocalKey(`Root/Model/${path}`), sample),
     /** Where the node at `path` draws in the space of the GLB root. */
     x() {
-      root.updateMatrixWorld(true);
+      updateAsDrawnFrame(root);
       return worldPosition(root, nodeNameOf(path))[0];
     },
   };
@@ -206,15 +207,15 @@ describe('useCarriedGlbNodes', () => {
     expect(x()).toBe(1.5);
   });
 
-  it('culls a rig where each sample and the release put its armature', async () => {
+  it('bounds a rig where each sample and the release put its armature', async () => {
     const { root, push } = await mountNodes({ file: skinnedRigGlb([0, 0, 0]), path: 'Armature' });
     const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
     mesh.computeBoundingSphere();
     for (const x of [2, 8, 0]) {
       push(x ? { transform: shifted(x), correction: false } : null);
-      root.updateMatrixWorld(true);
+      updateAsDrawnFrame(root);
       expect(worldVertex(mesh, 0).x).toBe(x);
-      expectCulledWhereDrawn(mesh);
+      expectBoundsWhereDrawn(mesh);
     }
   });
 });

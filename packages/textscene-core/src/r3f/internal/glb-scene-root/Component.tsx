@@ -1,7 +1,7 @@
 import { useIsUnownedSubtree } from '../../contexts/UnownedSubtreeContext.js';
 import { usePhysicalLightUnits } from '../../contexts/ProjectSettingsContext';
 import { applyPhysicalLightUnits } from '../../../resources/formats/glb/importedLights';
-import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import type { LiveNode } from '../../../resources/liveNode';
 import { useGlb } from '../../../resources/useGlb';
 import { MissingResourcePlaceholder } from '../../components/MissingResourcePlaceholder';
@@ -17,8 +17,11 @@ import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { useAnimatedBonePoses, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
+import { isActive as readActive } from '../../../nodes/animation/animationplayer/parser';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import { overlayPropertyWrites } from '../../../parser/overridePropertyWrites';
+import { floatOr } from '../../../parser/valueParsers';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries';
 import { prepareGlbJoints } from './glbBonePoses';
@@ -33,25 +36,16 @@ import { useUniqueNamePaths } from '../../useUniqueNames';
 import { bindInstanceClips, useInstancingNodeTransform } from './instancingNodeTransform';
 import { glbOverridePath, glbLightOverrides, applyGlbNodeOverrides } from './glbNodeOverrides';
 import { glbRows, flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
-import {
-  usePlayerTransport,
-  useIsActivePath,
-  type PlayState,
-} from '../../contexts/AnimationTransportContext';
+import { usePlayerTransport, useIsActivePath } from '../../contexts/AnimationTransportContext';
 import type { BoundClips } from '../../contexts/AnimationDriverContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { useOptionalSelection } from '../../contexts/SelectionContext';
-import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
-import { applyLoopOverride } from '../../animation/loopOverride';
+import { useClipPlayback } from '../../animation/clipPlayback/useClipPlayback';
 import { clipLoopMode } from '../../animation/clipLoopMode';
 import { AnimationLoopMode, isLibraryKey } from '../../../godot/scene/animation.js';
-import {
-  restoreSnapshot,
-  snapshotPose,
-  subtreeObjects,
-  type PoseSnapshot,
-} from '../../animation/poseSnapshot';
-import { useAnimationDriverMount } from '../../animation/useAnimationDriverMount';
+import { subtreeObjects } from '../../animation/poseSnapshot';
+import { usePlayerRegistration } from '../../animation/usePlayerRegistration';
+import { usePublishedDriver } from '../../animation/usePublishedDriver';
 import { useGlbRegistry } from '../../contexts/GlbRegistryContext';
 import { pathUnder } from '../../../utils/nodePath';
 
@@ -100,6 +94,20 @@ function poseInputs(rootPath: string, joints: ReturnType<typeof prepareGlbJoints
         ? playbackFrames(tree, snapshot, modified, tracks, rigs)
         : undefined;
     return { seats, rigs, playback };
+  };
+}
+
+/** What the instancing scene sets on the imported AnimationPlayer at `playerPath`. */
+function readPlayerOverrides(overrides: readonly LiveNode[], playerPath: string | null) {
+  const properties = overrides
+    .filter((node) => node.overridesExistingNode && glbOverridePath(node) === playerPath)
+    .map((node) => node.rawProperties)
+    .reduce(overlayPropertyWrites, {});
+  return {
+    // The clips come from the glTF file alone, so a library that the scene adds is unread.
+    hasUnreadClips: Object.keys(properties).some(isLibraryKey),
+    speedScale: floatOr(properties.speed_scale, 1, 'speed_scale'),
+    isMixerActive: readActive(properties),
   };
 }
 
@@ -197,10 +205,9 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [object]);
 
-  // The clips come from the glTF file alone, so a library the scene adds to its AnimationPlayer is unread.
-  const hasUnreadClips = overrides.some(
-    (override) =>
-      glbOverridePath(override) === playerPath && Object.keys(override.rawProperties).some(isLibraryKey)
+  const { hasUnreadClips, speedScale, isMixerActive } = useMemo(
+    () => readPlayerOverrides(overrides, playerPath),
+    [overrides, playerPath]
   );
 
   const transportPoses = useBoneTransport();
@@ -211,11 +218,7 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
         : undefined,
     [prepared, inputs, transportPoses]
   );
-  // A full-subtree snapshot (poseSnapshot.ts), since skeletal and blended clips touch any bone.
-  // AnimationPlayer snapshots only its tracks. glTF clips come named for three's own binding.
-  const snapshotRef = useRef<PoseSnapshot[]>([]);
-  const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
-  // Every target is in the glTF's own subtree or holds it, so nothing is missing.
+  // The whole subtree, since a skeletal or a blended clip moves any bone. No target can be missing from it.
   const bind = useCallback((): BoundClips => {
     if (!object || !group) return { clips: [], targets: [], isStale: () => false };
     const onJoints = mixed ? mixed.bind(clips) : prepareGlbJoints(entries).bindClips(clips);
@@ -227,40 +230,26 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [clips, object, group, entries, mixed]);
 
-  const { mixerRef, actionsRef } = useAnimationDriverMount({
-    // Always passed, so the AnimationDriverRegistry entry exists whatever the selection, and an
-    // AnimationTree whose `anim_player` resolves here can root its mixer. The hook gates the
-    // mixer build on isActive.
+  usePlayerRegistration(
+    transport.registerPlayer,
+    isActive ? { clips: clips.map((c) => c.name), durations, loops, speedScale } : null
+  );
+  // Not the path of the GLB root: the `anim_player` of an AnimationTree names the imported player.
+  const rig = usePublishedDriver(animationPlayerPath, {
     object: object ? group : null,
     clips,
     hasUnreadClips,
     bind,
-    // Not the path of the GLB root: the `anim_player` of an AnimationTree names the imported player.
-    nodePath: animationPlayerPath,
-    isActive,
-    durations,
-    loops,
-    onMixerBuilt: useCallback((targets) => {
-      snapshotRef.current = snapshotPose(targets);
-    }, []),
-    restore,
   });
-
-  // An inactive driver is 'stopped', so it never touches the scene and restores the authored
-  // pose when it loses selection.
-  const effectiveState: PlayState = isActive ? transport.playState : 'stopped';
-  usePlaybackLoop({
-    playState: effectiveState,
-    selectedClip: isActive ? transport.selectedClip : null,
-    transportTime: transport.time,
-    seeks: transport.seeks,
-    speedScale: transport.playbackSpeed,
-    mixerRef,
-    actionsRef,
-    configureAction: (action) => applyLoopOverride(action, transport.loopOverride),
-    reconfigureKey: transport.loopOverride,
-    reportTime: transport.reportTime,
-    restore,
+  const program = useMemo(
+    () =>
+      transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: speedScale }] : [],
+    [transport.selectedClip, speedScale]
+  );
+  useClipPlayback('AnimationPlayer', rig, {
+    transport: isActive ? transport : null,
+    program,
+    isActive: isMixerActive,
   });
 
   // The host transform also applies to its own children while the file is loading.

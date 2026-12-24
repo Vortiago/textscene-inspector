@@ -1,9 +1,10 @@
-import { hasTimedViews, recordFrames } from '../frameProfile/frameProfile.js';
+import { hasTimedViews, localViewDevices, recordFrames } from '../frameProfile/frameProfile.js';
 import { recordRun } from '../frameProfile/runIssue/recordRun.js';
 import { addFrameRecorder } from '../frameProfile/frameRecorders.js';
 import type { RecordOptions } from '../frameProfile/frameRecording.js';
 import type { EffectStage } from '../../shaders/effects/effectStages.js';
 import type { FrameRecording } from '../frameProfile/frameStats.js';
+import type { RecordedDevice } from '../frameProfile/recordedDevice.js';
 import type { Run } from '../frameProfile/runIssue/recordRun.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
 import { pinnedShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime.js';
@@ -13,6 +14,7 @@ export interface FrameRecorderProtocol {
   worker: {
     events: Record<never, never>;
     serves: {
+      devices(): RecordedDevice[];
       recordFrames(options: RecordOptions): FrameRecording[] | Promise<FrameRecording[]>;
       recordRun(): Promise<Run> | null;
       readEffectStages(): Promise<void>;
@@ -25,6 +27,7 @@ export interface FrameRecorderProtocol {
 /** The worker records its own views when the page asks, as the page's console and Record run do. */
 export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol>): void {
   let endStages: (() => EffectStage[]) | null = null;
+  channel.serve('devices', localViewDevices);
   // A worker with no view timed answers none, so the page still records the views that are.
   channel.serve('recordFrames', (options: RecordOptions) => (hasTimedViews() ? recordFrames(options) : []));
   channel.serve('recordRun', () => (hasTimedViews() ? recordRun() : null));
@@ -50,6 +53,7 @@ export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol
 export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>): () => void {
   followPagePin(channel);
   return addFrameRecorder({
+    devices: () => channel.request('devices', []),
     recordFrames: (options) => channel.request('recordFrames', [options]),
     recordRun: () => channel.request('recordRun', []),
     readEffectStages: async () => {

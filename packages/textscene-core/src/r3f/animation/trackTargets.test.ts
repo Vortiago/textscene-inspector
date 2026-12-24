@@ -337,7 +337,7 @@ describe('bindNamedTracks', () => {
 
   it('keeps what an earlier binding declared, with its sampler (edge case)', () => {
     const joint = new THREE.Bone();
-    const sampler = () => {};
+    const sampler = { write: () => {}, advanceHeld: () => {} };
     const lift = new THREE.VectorKeyframeTrack('Arm.position', [0], [1, 2, 3]);
     const earlier = bindJointTracks(
       new THREE.AnimationClip('lift', 1, [lift, morph]),

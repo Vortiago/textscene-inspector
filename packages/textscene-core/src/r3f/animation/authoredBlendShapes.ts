@@ -1,6 +1,6 @@
 import type { AnimationAction, Object3D } from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { contributesToPose } from './actionHelpers';
+import { contributesToPose } from './contributesToPose';
 
 interface SurfacePose {
   weights: number[];

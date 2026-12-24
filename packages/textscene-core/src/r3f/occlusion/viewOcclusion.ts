@@ -6,6 +6,7 @@ import {
 } from '../../godot/rendering/occlusion/hzBuffer';
 import { castOcclusionBuffer, occlusionBufferSize } from '../../godot/rendering/occlusion/raycastBuffer';
 import { isOrthogonalProjection, projectionZNear } from '../../godot/rendering/cameraProjection';
+import type { InstanceBounds } from '../sceneCull/instanceBounds';
 import { renderUnderWay } from '../viewportRender/worldRender';
 import { sceneOccluders, type SceneOccluders } from './sceneOccluders';
 import type { OcclusionCullingSettings } from '../../parser/projectSettingsParser';
@@ -14,6 +15,7 @@ import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 
 /** What the occlusion cull reads and writes of a geometry instance. */
 export interface OccludedInstance extends OcclusionTimeout {
+  readonly bounds?: InstanceBounds;
   /** `ignore_occlusion_culling` */
   readonly ignoresOcclusionCulling: boolean;
   /** Written by the cull before each render; the colour pass draws no occluded instance. */
@@ -107,10 +109,13 @@ function runCull(args: typeof cull): void {
 function occludeInstance(_state: unknown, instance: OccludedInstance): void {
   instance.isOccluded = false;
   if (!castBuffer || !instance.isVisible || instance.ignoresOcclusionCulling) return;
-  if (!instance.isPlaced || !instance.isIndexed) return;
-  instance.worldBox(box);
-  // Past the frustum test, so a box out of view keeps its timeout (renderer_scene_cull.cpp:2853).
-  if (!frustum.intersectsBox(box)) return;
+  // renderer_scene_cull.cpp:2853
+  if (instance.bounds?.isInView === false || !instance.isPlaced || !instance.isIndexed) return;
+  if (instance.bounds?.isInView) box.copy(instance.bounds.world);
+  else {
+    instance.worldBox(box);
+    if (!frustum.intersectsBox(box)) return;
+  }
   box.min.toArray(bounds, 0);
   box.max.toArray(bounds, 3);
   instance.isOccluded = castBuffer.isOccludedAfterTimeout(bounds, view, instance);

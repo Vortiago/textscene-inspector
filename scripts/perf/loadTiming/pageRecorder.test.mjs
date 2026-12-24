@@ -1,6 +1,8 @@
 /* global Document, HTMLCanvasElement, document */
+import { runInNewContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { installPageRecorder } from './pageRecorder.mjs';
+import { callSource } from '../../e2e/runFirstInWorkers.mjs';
+import { installDrawRecorder, installPageRecorder } from './pageRecorder.mjs';
 
 const PREFIX = '[test] ';
 
@@ -142,6 +144,27 @@ function drawProgramTwice(gl, vertexLength, fragmentLength) {
   gl.drawElements();
   gl.drawElements();
 }
+
+describe('the serialized draw recorder in a worker', () => {
+  it('reports one draw on the embedding frame clock without a document', () => {
+    const pageOrigin = performance.timeOrigin - 730;
+    const script = callSource([installDrawRecorder, { prefix: PREFIX, frame: 'view', pageOrigin }]);
+    runInNewContext(script, { performance, console, WebGL2RenderingContext: FakeGL });
+    const start = Math.round(performance.now() + 730);
+    drawProgramTwice(new FakeGL(), 5, 11);
+    const end = Math.round(performance.now() + 730);
+    expect(events).toMatchObject([
+      { frame: 'view', kind: 'first-draw', worker: true, shaderLengths: [5, 11] },
+    ]);
+    expect(events[0].at).toBeGreaterThanOrEqual(start);
+    expect(events[0].at).toBeLessThanOrEqual(end);
+  });
+
+  it('skips workers without WebGL', () => {
+    runInNewContext(callSource([installDrawRecorder, { prefix: PREFIX }]));
+    expect(events).toEqual([]);
+  });
+});
 
 describe('installPageRecorder in a page', () => {
   beforeEach(() => {

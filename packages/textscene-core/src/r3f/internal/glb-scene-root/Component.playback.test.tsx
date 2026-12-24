@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GLBSceneRoot } from './Component';
@@ -7,6 +7,7 @@ import type { ResourceLoader } from '../../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import {
   AnimationTransportProvider,
+  ProvidedAnimationTransport,
   useAnimationTransport,
   type AnimationTransport,
 } from '../../contexts/AnimationTransportContext';
@@ -50,6 +51,18 @@ function makeAnimatedGlb(slideLoopMode: number): THREE.Object3D {
   root.animations = [idle, slide];
   tagAsLoadedGlb(root);
   return root;
+}
+
+/** The node by which an instancing scene sets properties on the AnimationPlayer of the GLB. */
+function playerOverride(rawProperties: Record<string, string>): LiveNode {
+  return {
+    name: 'AnimationPlayer',
+    type: '',
+    rawProperties,
+    properties: {},
+    children: [],
+    overridesExistingNode: true,
+  };
 }
 
 function makeLoader(glb: THREE.Object3D): ResourceLoader {
@@ -139,6 +152,42 @@ describe('GLBSceneRoot animation driver — transport registration', () => {
     expect(transport.hasPlayer).toBe(true);
     await renderer.unmount();
   });
+
+  /** What the driver registers on a transport on which it is selected. */
+  async function registrationOf(slideLoopMode: number, overrides: LiveNode[] = []) {
+    await mountScene();
+    const registerPlayer = vi.fn<AnimationTransport['registerPlayer']>(() => () => {});
+    const provided = { ...transport, registerPlayer };
+    const loader = makeLoader(makeAnimatedGlb(slideLoopMode));
+    const instance = { ...synthesiseGLBScene(GLB_PATH).nodes[0]!, children: overrides };
+    mounted.push(
+      await ReactThreeTestRenderer.create(
+        <ResourceLoaderProvider loader={loader}>
+          <ProvidedAnimationTransport transport={provided}>
+            <NodePathProvider path={GLB_NODE_PATH}>
+              <GLBSceneRoot node={instance} />
+            </NodePathProvider>
+          </ProvidedAnimationTransport>
+        </ResourceLoaderProvider>
+      )
+    );
+    return registerPlayer.mock.lastCall![0];
+  }
+
+  it.each([
+    ['none', AnimationLoopMode.NONE, false],
+    ['linear', AnimationLoopMode.LINEAR, true],
+    ['ping-pong', AnimationLoopMode.PINGPONG, true],
+  ])('registers whether a clip of loop mode %s loops', async (_mode, slideLoopMode, isLooping) => {
+    expect((await registrationOf(slideLoopMode)).loops).toEqual({ idle: false, slide: isLooping });
+  });
+
+  it('registers the speed that the scene sets on its AnimationPlayer', async () => {
+    const { speedScale } = await registrationOf(AnimationLoopMode.NONE, [
+      playerOverride({ speed_scale: '-1.0' }),
+    ]);
+    expect(speedScale).toBe(-1);
+  });
 });
 
 describe('GLBSceneRoot animation driver — playback', () => {
@@ -167,9 +216,53 @@ describe('GLBSceneRoot animation driver — playback', () => {
     expect(moverX(renderer)).toBeCloseTo(0);
   });
 
+  it.each(['active', 'playback_active'])('holds its pose while the scene sets `%s` to false', async (key) => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const loader = makeLoader(makeAnimatedGlb(AnimationLoopMode.LINEAR));
+    const renderer = await mountScene({ loader, instance });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    await renderer.update(sceneTree(loader, { ...instance, children: [playerOverride({ [key]: 'false' })] }));
+    await renderer.advanceFrames(2, 0.1);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
+  it('folds the properties of two scenes that override its AnimationPlayer, the outer scene last', async () => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const inner = playerOverride({ speed_scale: '2.0', active: 'false' });
+    const outer = playerOverride({ active: 'true' });
+    const renderer = await mountScene({ instance: { ...instance, children: [inner, outer] } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
+  it.each([
+    ['that the scene adds below its root', { type: 'AnimationPlayer', overridesExistingNode: false }],
+    ['that stands deeper in the file', { instanceSubPath: 'Mover' }],
+  ])('reads no property of another AnimationPlayer %s', async (_where, heading) => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const added = { ...playerOverride({ speed_scale: '2.0', active: 'false' }), ...heading };
+    const renderer = await mountScene({ instance: { ...instance, children: [added] } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(renderer)).toBeCloseTo(2.5);
+  });
+
+  it('plays at the `speed_scale` that the scene sets on its AnimationPlayer', async () => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const children = [playerOverride({ speed_scale: '2.0' })];
+    const renderer = await mountScene({ instance: { ...instance, children } });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.25);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
   it('restores the authored pose when it loses selection mid-playback', async () => {
-    // Deselect removes the mixer, so the effect cleanup, not the playback loop, must restore the
-    // authored pose.
     const renderer = await mountScene();
     await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
     await ReactThreeTestRenderer.act(async () => transport.play());
@@ -197,6 +290,74 @@ it('plays a clip that moves the root of a GLB opened as the scene', async () => 
   expect(await originAfter(0.5)).toEqual([5.5, 0, 0]);
   await ReactThreeTestRenderer.act(async () => transport.stop());
   expect(await originAfter(0)).toEqual([5, 0, 0]);
+});
+
+describe('GLBSceneRoot animation driver — a clip that plays', () => {
+  const STEP_SECONDS = 0.25;
+  const { NONE, LINEAR, PINGPONG } = AnimationLoopMode;
+  const act = (change: () => void) => ReactThreeTestRenderer.act(async () => change());
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  async function playing(slideLoopMode: number) {
+    const renderer = await mountScene({ slideLoopMode });
+    await act(() => transport.selectClip('slide'));
+    await act(() => transport.play());
+    return {
+      /** The x of `Mover` after each of `steps` frames. */
+      async walk(steps: number): Promise<number[]> {
+        const xs: number[] = [];
+        for (let step = 0; step < steps; step++) {
+          await renderer.advanceFrames(1, STEP_SECONDS);
+          await act(() => {});
+          xs.push(moverX(renderer));
+        }
+        return xs;
+      },
+    };
+  }
+
+  const near = (xs: readonly number[]) => xs.map((x) => expect.closeTo(x, 4) as number);
+
+  it('goes on from a seek', async () => {
+    const { walk } = await playing(LINEAR);
+    await walk(1);
+    await act(() => transport.seek(0.5));
+    expect(await walk(2)).toEqual(near([7.5, 0]));
+  });
+
+  it.each([
+    ['once', LINEAR, [7.5, 10, 10]],
+    ['loop', NONE, [7.5, 0, 2.5]],
+  ] as const)('takes the %s override', async (override, loopMode, xs) => {
+    const { walk } = await playing(loopMode);
+    await walk(2);
+    await act(() => transport.setLoopOverride(override));
+    expect(await walk(xs.length)).toEqual(near(xs));
+  });
+
+  // A frozen clock lets only the first report through, so the second time comes from the pause.
+  it('reports the time of the clip as it plays and as it pauses', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const { walk } = await playing(LINEAR);
+    await walk(1);
+    expect(transport.time).toBeCloseTo(0.25);
+    await walk(1);
+    await act(() => transport.pause());
+    await walk(1);
+    expect(transport.time).toBeCloseTo(0.5);
+  });
+
+  it('plays forward when a ping-pong clip resumes from a pause on its return pass', async () => {
+    const { walk } = await playing(PINGPONG);
+    expect(await walk(6)).toEqual(near([2.5, 5, 7.5, 10, 7.5, 5]));
+    await act(() => transport.pause());
+    expect(await walk(1)).toEqual(near([5]));
+    await act(() => transport.play());
+    expect(await walk(1)).toEqual(near([7.5]));
+  });
 });
 
 describe('GLBSceneRoot blend shape animation', () => {

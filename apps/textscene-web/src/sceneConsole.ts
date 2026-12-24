@@ -1,4 +1,5 @@
 import { pinViewShaderTime, readViewEffectStages, recordFrames } from '@textscene/core';
+import { readViewDevices, sampleSceneJobs } from '@textscene/core/viewRecording';
 import { variant, type NodeHandle, type Scene } from '@textscene/renderer';
 import { resRelativePath, RES_SCHEME } from '@textscene/core/resources/resPath';
 
@@ -9,6 +10,10 @@ export interface SceneConsole {
   readonly variant: typeof variant;
   /** Selects a node, or none for null, as a click does. A capture script selects a node the tree hides. */
   readonly select: (node: NodeHandle | null) => void;
+  /** `await textscene.devices()` reports the views' drawing buffers and GPUs even with Performance off. */
+  readonly devices: typeof readViewDevices;
+  /** A fresh read, even when the worker has drawn no frame since the last sample. */
+  readonly sampleJobs: (events?: boolean) => ReturnType<typeof sampleSceneJobs>;
   /** `await textscene.profile({ frames: 240, saturate: true })` draws extra frames for GPU timing. */
   readonly profile: typeof recordFrames;
   /** `const end = await textscene.effectStages()`, frames, `await end()`: the last frame's effect targets. */
@@ -34,6 +39,8 @@ export function exposeScene(
     scene,
     variant,
     select,
+    devices: readViewDevices,
+    sampleJobs: (events) => sampleSceneJobs(scene, events),
     profile: recordFrames,
     effectStages: readViewEffectStages,
     pinShaderTime: pinViewShaderTime,

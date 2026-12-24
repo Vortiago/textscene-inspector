@@ -12,6 +12,8 @@ import {
 } from '../../godot/rendering/visibilityCull';
 import { NO_VISIBILITY_RANGE, type VisibilityRange } from '../../godot/rendering/visibilityRange';
 import { observeSceneCull, observeSceneRenderEnd } from '../sceneRenderCamera';
+import { PackedBounds } from '../sceneCull/packedBounds';
+import { countCameraBounds, withBoundsScan, withFrameStep } from '../frameProfile/frameProfile';
 import { SceneLodViews } from '../meshLod/sceneLodViews';
 import type { InstanceLod } from '../meshLod/instanceLod';
 import { sceneSplitsHold } from '../../shaders/shadows/directional/fitSceneDirectionalShadows';
@@ -76,6 +78,7 @@ interface Topology {
 
 interface SceneInstances {
   instances: Map<VisibilityInstance, InstanceState>;
+  bounds: PackedBounds;
   /** Null once an instance joins, leaves or relinks, until the next cull rebuilds it. */
   topology: Topology | null;
   lodViews: SceneLodViews;
@@ -89,11 +92,13 @@ const scenes = new WeakMap<THREE.Scene, SceneInstances>();
 /** Adds `instance` to the cull of `scene` until the returned function runs. */
 export function registerVisibilityInstance(scene: THREE.Scene, instance: VisibilityInstance): () => void {
   const registry = scenes.get(scene) ?? createRegistry(scene);
+  const removeBounds = instance.bounds && registry.bounds.add(instance.bounds);
   registry.instances.set(instance, { links: instance.links, hasResult: false, wasVisible: new WeakMap() });
   registry.topology = null;
   if (instance.lod) instance.lod.views = registry.lodViews;
   return () => {
     if (instance.lod) instance.lod.views = null;
+    removeBounds?.();
     registry.instances.delete(instance);
     registry.topology = null;
     if (registry.instances.size > 0) return;
@@ -105,13 +110,19 @@ export function registerVisibilityInstance(scene: THREE.Scene, instance: Visibil
 function createRegistry(scene: THREE.Scene): SceneInstances {
   const registry: SceneInstances = {
     instances: new Map(),
+    bounds: new PackedBounds(),
     topology: null,
     lodViews: new SceneLodViews(),
     stopObserving: () => {},
   };
+  const testView = (camera: THREE.Camera) => cullBounds(registry, camera);
+  const applyRanges = (camera: THREE.Camera) => cullScene(scene, registry, camera);
   const stopCulling = observeSceneCull(scene, (camera, target, renderer) => {
     registry.lodViews.open(camera, target);
-    cullScene(scene, registry, camera);
+    withBoundsScan(renderer, testView, camera);
+    withFrameStep(renderer, 'Visibility ranges', applyRanges, camera);
+    const { updates, tested, inside } = registry.bounds;
+    countCameraBounds(renderer, updates, tested, inside);
     occludeInstances(scene, registry.instances, camera, target, renderer);
   });
   const stopClosing = observeSceneRenderEnd(scene, () => registry.lodViews.close());
@@ -130,12 +141,17 @@ const box = new THREE.Box3();
 const boxCentre = new THREE.Vector3();
 
 /** @perFrame */
+function cullBounds(registry: SceneInstances, camera: THREE.Camera): void {
+  cameraFrustum(camera, frustum);
+  registry.bounds.cull(frustum);
+}
+
+/** @perFrame */
 function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.Camera): void {
   const { members, parents, unculled } = currentTopology(registry);
   for (let i = 0; i < unculled.length; i++) unculled[i]!.apply(true, 1);
   if (members.length === 0) return;
 
-  cameraFrustum(camera, frustum);
   cameraPosition.setFromMatrixPosition(camera.matrixWorld);
 
   const isMeasured = measuredMembers(members, parents);
@@ -168,13 +184,14 @@ function measuredInput(
   state: InstanceState,
   parent: number
 ): VisibilityCullInstance {
-  instance.worldBox(box);
+  if (instance.bounds) box.copy(instance.bounds.world);
+  else instance.worldBox(box);
   return {
     range: instance.range,
     isIndexed: instance.isIndexed,
     parent,
     distance: cameraPosition.distanceTo(box.getCenter(boxCentre)),
-    isInView: frustum.intersectsBox(box) || sceneSplitsHold(scene, box),
+    isInView: (instance.bounds?.isInView ?? frustum.intersectsBox(box)) || sceneSplitsHold(scene, box),
     wasVisible: state.wasVisible.get(camera) ?? false,
   };
 }

@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+; The one variable: a mesh whose first part has no bones while its points and line strip bind to Joint.
+; The zero-weight blend shape keeps the triangle in the instance. Component.skinned.test.tsx moves the bone.
+; No other golden: the triangle stays at the left while the skin brings two later parts into view.
+
+[sub_resource type="Environment" id="Environment_stage"]
+background_mode = 1
+background_color = Color(0.08, 0.1, 0.15, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_triangle"]
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(1, 0.63, 0.18, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_points"]
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.3, 1, 0.8, 1)
+use_point_size = true
+point_size = 16.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_line"]
+cull_mode = 2
+shading_mode = 0
+albedo_color = Color(0.4, 0.8, 1, 1)
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_parts"]
+_blend_shape_names = PackedStringArray("Lift")
+_surfaces = [{
+"aabb": AABB(-1.25, -0.5, 0, 1.25001, 1, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0),
+"format": 34359738369,
+"material": SubResource("StandardMaterial3D_triangle"),
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 160, 191, 0, 0, 0, 191, 0, 0, 0, 0, 0, 0, 64, 191, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 128, 190, 0, 0, 0, 191, 0, 0, 0, 0)
+}, {
+"aabb": AABB(-5.75, 0.25, 0, 5.75001, 0.25, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0),
+"bone_aabbs": [AABB(-5.75, 0.25, 0, 1, 0.25, 1e-05)],
+"format": 34359741441,
+"material": SubResource("StandardMaterial3D_points"),
+"primitive": 0,
+"skin_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0),
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 184, 192, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 168, 192, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 152, 192, 0, 0, 128, 62, 0, 0, 0, 0)
+}, {
+"aabb": AABB(-5.75, -0.5, 0, 5.75001, 0.75001, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 62, 0, 0, 0, 0),
+"bone_aabbs": [AABB(-5.75, -0.5, 0, 1, 0.25001, 1e-05)],
+"format": 34359741441,
+"material": SubResource("StandardMaterial3D_line"),
+"primitive": 2,
+"skin_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0),
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 184, 192, 0, 0, 128, 190, 0, 0, 0, 0, 0, 0, 168, 192, 0, 0, 0, 191, 0, 0, 0, 0, 0, 0, 152, 192, 0, 0, 128, 190, 0, 0, 0, 0)
+}]
+
+[node name="Root" type="Node3D"]
+
+[node name="Stage" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_stage")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+projection = 1
+size = 3.0
+
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "Joint"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(6, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("ArrayMesh_parts")
+skeleton = NodePath("../Rig")
+blend_shapes/Lift = 0.0

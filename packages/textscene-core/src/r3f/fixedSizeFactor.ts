@@ -9,13 +9,8 @@ import * as THREE from 'three';
 /** Scratch, overwritten by every call: this runs on every rendered frame. */
 const viewSpaceOrigin = new THREE.Vector3();
 
-/**
- * Whether the factor reads the view depth of the origin, so a caller updates the world matrix of the
- * origin only then. Branches on `PROJECTION_MATRIX[3][3]` as the emitted GLSL does, not on the
- * camera's class.
- * @perFrame
- */
-export function scalesWithDepth(camera: THREE.Camera): boolean {
+/** @perFrame */
+function scalesWithDepth(camera: THREE.Camera): boolean {
   return camera.projectionMatrix.elements[15] === 0;
 }
 

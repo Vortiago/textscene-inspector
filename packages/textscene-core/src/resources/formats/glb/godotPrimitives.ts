@@ -85,23 +85,19 @@ function readAsGodot(
   accessors: readonly GltfJsonObject[],
   label: string
 ): GltfJsonObject {
+  // gltf_document.cpp:1470
+  const position = (primitive['attributes'] as GltfJsonObject | undefined)?.['POSITION'];
+  if (typeof position !== 'number') throw new Error(`glTF: mesh ${label} has no POSITION accessor`);
   const mode = primitive['mode'] ?? GLTF_MODE_TRIANGLES;
   if (mode === GLTF_MODE_LINE_LOOP) return { ...primitive, mode: GLTF_MODE_LINES };
   if (mode !== GLTF_MODE_TRIANGLES && mode !== GLTF_MODE_TRIANGLE_FAN) return primitive;
-  const count = listedCount(primitive, accessors);
-  if (count % 3 !== 0)
+  const accessor = typeof primitive['indices'] === 'number' ? primitive['indices'] : position;
+  const count = accessors[accessor]?.['count'];
+  if (typeof count === 'number' && count % 3 !== 0)
     throw new Error(
       `glTF: mesh ${label} lists ${count} triangle indices, not a multiple of 3, so Godot refuses it`
     );
   return mode === GLTF_MODE_TRIANGLE_FAN ? { ...primitive, mode: GLTF_MODE_TRIANGLES } : primitive;
-}
-
-/** How many indices the primitive lists: its index accessor's count, else its vertex count. */
-function listedCount(primitive: GltfJsonObject, accessors: readonly GltfJsonObject[]): number {
-  const attributes = primitive['attributes'] as GltfJsonObject | undefined;
-  const accessor = typeof primitive['indices'] === 'number' ? primitive['indices'] : attributes?.['POSITION'];
-  const count = typeof accessor === 'number' ? accessors[accessor]?.['count'] : undefined;
-  return typeof count === 'number' ? count : 0;
 }
 
 /** The geometry three built for each primitive of glTF mesh `mesh`, by primitive index. */

@@ -7,9 +7,11 @@ import { storedDepthOf } from '../language/storedDepthReads.js';
 import {
   bindShadowAtlasColour,
   shadowAtlasNode,
+  shadowKernelsOf,
   unboundShadowAtlasColour,
   type StoredDepthRead,
 } from './shadowAtlasDepth.js';
+import { DEFAULT_SHADOW_QUALITY, SHADOW_QUALITIES } from '../../godot/rendering/lights/softShadowKernel.js';
 
 /** The fragment GLSL of one raw read of the atlas at a fixed UV. */
 function rawReadGlsl(read: StoredDepthRead): string {
@@ -93,5 +95,22 @@ describe('unboundShadowAtlasColour', () => {
     const { width, height } = unboundShadowAtlasColour().image as { width: number; height: number };
 
     expect([width, height]).toEqual([1, 1]);
+  });
+});
+
+describe('shadowKernelsOf', () => {
+  it.each(SHADOW_QUALITIES.map((quality, level) => [level, quality] as const))(
+    "builds quality %s's kernels at its own tap counts",
+    (_, quality) => {
+      const { soft, penumbra } = shadowKernelsOf(quality);
+      expect([soft.length, penumbra.length]).toEqual([
+        quality.softShadowSamples,
+        quality.penumbraShadowSamples,
+      ]);
+    }
+  );
+
+  it('builds each row once, so every draw of a quality binds the same arrays', () => {
+    expect(shadowKernelsOf(DEFAULT_SHADOW_QUALITY)).toBe(shadowKernelsOf(DEFAULT_SHADOW_QUALITY));
   });
 });

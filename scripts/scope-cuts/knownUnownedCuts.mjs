@@ -8,9 +8,6 @@
 /** ADR-0003 keeps why the DOM was chosen. ADR-0037 replaced its decision and its limits. */
 const SUPERSEDED_BY_ADR_0037 = 'a superseded record: ADR-0037 replaced the decision';
 
-/** The sentence tells what an earlier ADR put off, and this ADR then does that work. */
-const TELLS_WHAT_THIS_ADR_DOES = 'tells what ADR-0011 put off, which this ADR does';
-
 /**
  * @typedef {object} KnownCut
  * @property {string} path - from the repository root.
@@ -34,16 +31,6 @@ export const KNOWN_UNOWNED_CUTS = [
     path: 'docs/adr/0004-csg-as-primitive.md',
     startsWith: 'Scope is the three trivial CSG primitives.',
     reason: 'done since: each CSG type it names has a slice under `nodes/3d/csg/`',
-  },
-  {
-    path: 'docs/adr/0016-frame-tracks-via-push-registry.md',
-    startsWith: 'A Godot `value` track that targets `Sprite2D:frame`',
-    reason: TELLS_WHAT_THIS_ADR_DOES,
-  },
-  {
-    path: 'docs/adr/0016-frame-tracks-via-push-registry.md',
-    startsWith: 'This is the scoped form of the value push that ADR-0011 deferred',
-    reason: TELLS_WHAT_THIS_ADR_DOES,
   },
 ];
 

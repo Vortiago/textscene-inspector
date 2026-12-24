@@ -6,6 +6,7 @@ import { godotMatrixWorld, setPlacedMeshSpace } from '../../../resources/formats
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
 import { publishDeclaredPose } from '../../animation/declaredPose';
+import { updateAsDrawnFrame } from '../../testing/drawnFrame';
 import { correctorOf } from './corrector';
 import { worldVertex } from './glbGraph.testkit';
 
@@ -16,14 +17,14 @@ const originOf = (matrix: THREE.Matrix4) => new THREE.Vector3().setFromMatrixPos
 async function mountedBody() {
   const root = cloneWithMaterials(await createGLBMesh(skinnedRigGlb([0, 0.5, 0]), NO_SIDECAR));
   root.getObjectByName('Armature')!.rotation.z = Math.PI / 2;
-  root.updateMatrixWorld(true);
+  updateAsDrawnFrame(root);
   const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
   const correct = correctorOf(mesh);
   return {
     mesh,
     vertexUnder(correction: Transform3D | undefined) {
       correct(correction);
-      root.updateMatrixWorld(true);
+      updateAsDrawnFrame(root);
       return worldVertex(mesh, 0).toArray();
     },
     nodeOrigin: () => originOf(godotMatrixWorld(mesh, new THREE.Matrix4())),
@@ -61,7 +62,7 @@ describe('correctorOf', () => {
     const { mesh, vertexUnder, nodeOrigin } = await mountedBody();
     const anchor = new THREE.Object3D();
     anchor.position.x = 10;
-    anchor.updateMatrixWorld(true);
+    updateAsDrawnFrame(anchor);
     setPlacedMeshSpace(mesh, anchor);
     vertexUnder(shifted(2));
     expect(nodeOrigin()).toEqual([12, 0, 0]);

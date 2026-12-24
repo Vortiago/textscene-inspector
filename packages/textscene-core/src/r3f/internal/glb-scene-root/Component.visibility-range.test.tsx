@@ -3,7 +3,7 @@
  * instancing scene gives it `visibility_range_*`, `transparency`, `cast_shadow` and a visibility
  * parent, and another node can name it as its own. Driven by one scene render from 11 units.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { GLTF_MODE_TRIANGLES } from '../../../godot/import/gltf';
@@ -330,29 +330,53 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
   const ARMATURE_OFFSET = [0, 0, -30] as const;
 
   /** The host and the rig, whose Armature is 30 units behind the origin and whose triangle draws at the origin. */
-  async function renderRig(rangeEnd: number) {
-    const rig = await createGLBMesh(skinnedRigGlb(ARMATURE_OFFSET), NO_SIDECAR);
-    return renderBody(rig, 'Lamp/Armature/Skeleton3D', rangeEnd);
+  async function renderRig(rangeEnd: number, unusedVertex = false) {
+    const rig = await createGLBMesh(skinnedRigGlb(ARMATURE_OFFSET, { unusedVertex }), NO_SIDECAR);
+    const rigidLines = unusedVertex
+      ? `\n[node name="Rigid" parent="Lamp"]\nvisibility_range_end = ${rangeEnd}\n`
+      : '';
+    return renderBody(rig, 'Lamp/Armature/Skeleton3D', rangeEnd, rigidLines);
   }
 
-  async function renderBody(rig: THREE.Object3D, skeleton: string, rangeEnd: number) {
+  async function renderBody(rig: THREE.Object3D, skeleton: string, rangeEnd: number, otherLines = '') {
     const fake = createFakeResourceLoader();
     fake.glbMeshes.seed(GLB_PATH, rig);
     const camera = manualCameraAt({ x: 0.5, y: 0.5, z: 11 });
     const lines = `\n[node name="Body" parent="${skeleton}"]\nvisibility_range_end = ${rangeEnd}\n`;
-    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines, ''), { camera });
+    const renderer = await ReactThreeTestRenderer.create(hostTree(fake, lines + otherLines, ''), { camera });
+    onTestFinished(() => renderer.unmount());
     await settleLoads();
     await renderScene(renderer, camera);
-    const body = renderer.scene.instance.getObjectByName('Body')!;
-    return (body instanceof THREE.Mesh ? body : body.children[0]) as THREE.Mesh;
+    const { instance } = renderer.scene;
+    const body = instance.getObjectByName('Body')!;
+    const mesh = (body instanceof THREE.Mesh ? body : body.children[0]) as THREE.SkinnedMesh;
+    const rigid = instance.getObjectByName('Rigid') as THREE.Mesh;
+    return { mesh, rigid, update: () => renderScene(renderer, camera) };
   }
 
-  it('measures its range from the node Godot places it at, which holds the Armature offset', async () => {
-    expect(drawsColour(await renderRig(20))).toBe(false);
+  it('measures its range from the posed triangle, 11 units from the camera', async () => {
+    expect(drawsColour((await renderRig(10)).mesh)).toBe(false);
+    expect(drawsColour((await renderRig(20)).mesh)).toBe(true);
+    expect(drawsColour((await renderRig(60)).mesh)).toBe(true);
   });
 
-  it('draws within its range', async () => {
-    expect(drawsColour(await renderRig(60))).toBe(true);
+  it.each([10, 20])('uses only indexed vertices for both meshes at range %d', async (rangeEnd) => {
+    const { mesh, rigid } = await renderRig(rangeEnd, true);
+    expect(drawsColour(mesh)).toBe(rangeEnd === 20);
+    expect(drawsColour(rigid)).toBe(rangeEnd === 20);
+  });
+
+  it('follows the hip out of range and back with the armature stationary', async () => {
+    const { mesh, update } = await renderRig(20);
+    const hip = mesh.skeleton.bones[0]!;
+    const start = hip.position.clone();
+    expect(drawsColour(mesh)).toBe(true);
+    hip.position.z -= 15;
+    await update();
+    expect(drawsColour(mesh)).toBe(false);
+    hip.position.copy(start);
+    await update();
+    expect(drawsColour(mesh)).toBe(true);
   });
 
   it.each([
@@ -362,7 +386,7 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
     // The triangle is 1 wide and high, so its box at scale 40 has its centre 29.7 units away.
     const rig = await createGLBMesh(skinnedRigGlb([0, 0, 0], { isBare: true }), NO_SIDECAR);
     applyRootScale(rig, { scale: 40, bake: true });
-    expect(drawsColour(await renderBody(rig, 'Lamp/Skeleton3D', end))).toBe(isDrawn);
+    expect(drawsColour((await renderBody(rig, 'Lamp/Skeleton3D', end)).mesh)).toBe(isDrawn);
   });
 
   it.each([
@@ -377,6 +401,6 @@ describe('a skinned GLB mesh below a Skeleton3D', () => {
     const [, unweighted] = rig.getObjectByName('Body')!.children as THREE.Mesh[];
     unweighted!.geometry = unweighted!.geometry.clone().translate(1, 0, 0);
     applyRootScale(rig, { scale: 40, bake: true });
-    expect(drawsColour(await renderBody(rig, 'Lamp/Skeleton3D', end))).toBe(isDrawn);
+    expect(drawsColour((await renderBody(rig, 'Lamp/Skeleton3D', end)).mesh)).toBe(isDrawn);
   });
 });

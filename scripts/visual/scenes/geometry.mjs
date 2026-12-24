@@ -74,6 +74,8 @@ export const GEOMETRY_SCENES = [
   // Five boxes against `visibility_range`: the framed camera is past A's end and short of B's
   // begin, so both vanish while A's child stays, and C and D blend at a SELF margin fade.
   { name: 'visibility-range', file: 'unit-visibility-range.tscn' },
+  // The variables: custom_aabb and extra_cull_margin bring shader-displaced boxes into the camera.
+  { name: 'instance-cull-bounds', file: 'unit-instance-cull-bounds.tscn', camera: 'Root/Camera3D' },
   // Spheres that name the box below as their visibility parent: a box past its begin hides its
   // sphere, one short of it hides itself, and a DEPENDENCIES margin fades the sphere in.
   { name: 'visibility-parent', file: 'unit-visibility-parent.tscn' },
@@ -92,6 +94,11 @@ export const GEOMETRY_SCENES = [
     name: 'directional-shadow-far-caster',
     file: 'unit-directional-shadow-far-caster.tscn',
     camera: 'DirectionalShadowFarCasterRoot/Camera3D',
+  },
+  // The one variable: the project's directional shadow atlas at 1024, so the sun's edges soften wider.
+  {
+    name: 'directional-shadow-atlas-size',
+    file: 'directional-shadow-atlas-size/unit-directional-shadow-atlas-size.tscn',
   },
   // An omni light and a spot light, each with `shadow_blur = 4` and alone under a
   // dark sun. A board's straight shadow edge fades over the width of the light's

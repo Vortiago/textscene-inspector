@@ -16,8 +16,9 @@ import { useSelection, type SelectionContextValue } from '../../contexts/Selecti
 import { trackTargetFinder } from '../../animation/trackTargets';
 import { DispatchedScene } from '../../testing/DispatchedScene';
 import { mountRuntimePlayers, mountWithPlayer, play, sceneRoot, stop } from '../../testing/animationPlayback';
+import { updateAsDrawnFrame } from '../../testing/drawnFrame';
 import { settleLoads } from '../../testing/settleLoads';
-import { expectCulledWhereDrawn, worldPosition } from './glbGraph.testkit';
+import { expectBoundsWhereDrawn, worldPosition } from './glbGraph.testkit';
 
 import '../../nodes/index';
 import '../../../nodes/node/index';
@@ -126,7 +127,7 @@ async function mount(
     objectOf,
     /** The matrix Godot gives the node at `path`, by rows: the basis, then the origin. */
     globalOf(path: string) {
-      root.updateMatrixWorld(true);
+      updateAsDrawnFrame(root);
       const e = godotMatrixWorld(objectOf(path), new THREE.Matrix4()).elements;
       return [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10], e[12], e[13], e[14]].map(
         (value) => Math.round(value! * 1e5) / 1e5 + 0
@@ -462,17 +463,17 @@ describe('a skinned mesh on the root joint of its skeleton', () => {
   });
 });
 
-it.each(['Model', 'Model/Armature'])('culls a skinned mesh where a relay on %s puts it', async (path) => {
+it.each(['Model', 'Model/Armature'])('bounds a skinned mesh where a relay on %s puts it', async (path) => {
   const { objectOf, globalOf, edit } = await mount('', skinnedRigGlb([0, 0.5, 0]));
   const mesh = objectOf(BODY) as THREE.SkinnedMesh;
   const atRest = globalOf(BODY);
   mesh.computeBoundingSphere();
   await edit(relay(y7, path));
   expect(globalOf(BODY)).not.toEqual(atRest);
-  expectCulledWhereDrawn(mesh);
+  expectBoundsWhereDrawn(mesh);
 });
 
-it('culls the overlay of a skinned mesh where a relay puts the mesh', async () => {
+it('bounds the overlay of a skinned mesh where a relay puts the mesh', async () => {
   const tinted = `[node name="Body" parent="Model/Armature/Skeleton3D"]\nmaterial_overlay = SubResource("Tint")\n`;
   const { objectOf, globalOf, edit } = await mount(tinted, skinnedRigGlb([0, 0.5, 0]), undefined, (text) =>
     text.replace('[node name="Root"', '[sub_resource type="StandardMaterial3D" id="Tint"]\n$&')
@@ -483,7 +484,7 @@ it('culls the overlay of a skinned mesh where a relay puts the mesh', async () =
   await edit(tinted + relay(y7, 'Model/Armature'));
   expect(overlay.parent).toBe(objectOf(BODY));
   expect(globalOf(BODY)).not.toEqual(atRest);
-  expectCulledWhereDrawn(overlay);
+  expectBoundsWhereDrawn(overlay);
 });
 
 it('writes no node of a scene that an edit leaves still', async () => {
@@ -536,7 +537,7 @@ libraries = {&"": SubResource("Library")}`;
     return {
       originOf(name: string) {
         const root = sceneRoot(renderer);
-        root.updateMatrixWorld(true);
+        updateAsDrawnFrame(root);
         return worldPosition(root, name);
       },
       /** Two frames, since the playback pushes a relay on the frame after its bone moves. */
@@ -602,7 +603,7 @@ libraries = {&"": SubResource("Library")}`;
           await renderer.advanceFrames(1, delta);
           await renderer.advanceFrames(1, 0);
         });
-        root.updateMatrixWorld(true);
+        updateAsDrawnFrame(root);
         return worldPosition(root, name);
       };
       await call('Player', 'play', 'move');

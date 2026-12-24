@@ -63,6 +63,23 @@ function viewThrough(camera: THREE.Camera): RepeatView {
 const PERSPECTIVE = viewThrough(new THREE.PerspectiveCamera(70, 1, 1, 161));
 
 describe('fillSurfaceRepeat', () => {
+  it('keeps lines and points with their own bone buffers out of a repeated draw', () => {
+    const skeleton = new THREE.Skeleton([new THREE.Bone()]);
+    for (const part of [
+      new THREE.Points(GEOMETRY, material()),
+      new THREE.LineSegments(GEOMETRY, material()),
+    ]) {
+      part.onBeforeRender = instanceAt(-5, material()).onBeforeRender;
+      const repeat = new SurfaceRepeat();
+      const draw = { object: part, material: part.material, group: null };
+      fill(repeat, draw, PERSPECTIVE);
+      expect(repeat.canRepeat).toBe(true);
+      Object.assign(part, { godotSkeleton: skeleton });
+      fill(repeat, draw, PERSPECTIVE);
+      expect(repeat.canRepeat).toBe(false);
+    }
+  });
+
   it.each([
     [-9, 0],
     [-11, 1],

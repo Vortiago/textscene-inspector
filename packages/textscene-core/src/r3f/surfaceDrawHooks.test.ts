@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { CulledInstance } from './visibilityRange/culledInstance';
+import { partsPlacement } from './visibilityRange/placements';
 import { applyShadowCasting, shadowCastingEffects } from './shadowCasting';
 import { castsShadowUserData } from '../shaders/pipeline/castsShadow';
 import { ShadowCastingSetting } from '../godot/rendering/rendering';
@@ -218,12 +220,21 @@ describe('surfaceDrawHooks — repeats', () => {
     expect([repeat.sorting!(), repeat.nodeMatrixWorld!(pose), pose.elements[14]]).toEqual([sorting, true, 3]);
   });
 
-  it('tells the pose measure each surface the instance draws', () => {
-    const drawnSurfaces = [new THREE.Mesh(), new THREE.Mesh()];
-
-    expect(repeatOf(DRAWS_COLOUR, { ...UNRANGED_INSTANCE, drawnSurfaces }).drawnSurfaces!()).toBe(
-      drawnSurfaces
-    );
+  it('uses the whole instance for repeats, including a moved node and its cull margin', () => {
+    const instance = new CulledInstance();
+    const node = new THREE.Group();
+    instance.placement = partsPlacement({ current: node }, [
+      new THREE.BoxGeometry(),
+      new THREE.BoxGeometry().translate(4, 0, 0),
+    ]);
+    const repeat = repeatOf(DRAWS_COLOUR, instance);
+    const box = new THREE.Box3();
+    repeat.worldBox(box);
+    expect([box.min.x, box.max.x]).toEqual([-0.5, 4.5]);
+    node.matrixWorld.makeTranslation(3, 0, 0);
+    instance.extraCullMargin = 2;
+    repeat.worldBox(box);
+    expect([box.min.x, box.max.x]).toEqual([0.5, 9.5]);
   });
 
   it("gives the depth sort Godot's defaults for an instance with no range", () => {

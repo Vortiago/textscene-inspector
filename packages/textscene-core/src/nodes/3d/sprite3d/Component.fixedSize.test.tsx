@@ -1,9 +1,3 @@
-/**
- * `fixed_size`: the vertex rescale `FLAG_FIXED_SIZE` emits
- * (`scene/resources/material.cpp:1357-1381`), which keeps the sprite quad the same size on screen
- * at any distance. Label3D sets the same flag on the same cached shader. Driven against an explicit
- * camera per frame, as `Component.billboard.test.tsx` is.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -66,46 +60,40 @@ async function spriteAfterFrame(
     { camera }
   );
   await renderer.advanceFrames(2, 16);
-  return renderer.scene.children[0]!.instance as THREE.Object3D;
+  const object = renderer.scene.children[0]!.instance as THREE.Object3D;
+  await renderer.unmount();
+  return object;
 }
 
 const AT_ORIGIN = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)';
 const TWO_TOWARDS_CAMERA = 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)';
 
-describe('<Sprite3D> fixed_size', () => {
+describe('<Sprite3D> fixed_size while a texture loads', () => {
   it('leaves the authored scale alone when fixed_size is false (the default)', async () => {
     const object = await spriteAfterFrame({ transform: AT_ORIGIN }, perspective());
     expect(object.scale.x).toBeCloseTo(1, 6);
   });
 
-  it('scales by the view-space depth under a perspective camera', async () => {
-    // `material.cpp:1375`: `sc = -(MODELVIEW_MATRIX)[3].z`, the node origin's
-    // own view-space depth. Camera at z=5 looking down -Z: a node at z=0 is 5
-    // units in front of it, one at z=2 only 3.
+  it('leaves the scale by depth to the shader under a perspective camera', async () => {
     const far = await spriteAfterFrame({ fixed_size: 'true', transform: AT_ORIGIN }, perspective());
-    expect(far.scale.x).toBeCloseTo(5, 5);
-    expect(far.scale.y).toBeCloseTo(5, 5);
-    expect(far.scale.z).toBeCloseTo(5, 5);
+    expect(far.scale.toArray()).toEqual([1, 1, 1]);
 
     const near = await spriteAfterFrame({ fixed_size: 'true', transform: TWO_TOWARDS_CAMERA }, perspective());
-    expect(near.scale.x).toBeCloseTo(3, 5);
+    expect(near.scale.toArray()).toEqual([1, 1, 1]);
   });
 
-  it('scales by the viewport half-height under an orthographic camera, not by depth', async () => {
-    // `material.cpp:1361-1364`: `h = abs(1/(2*PROJECTION_MATRIX[1][1]))`, then `sc = h * 2`. With
-    // top-bottom = 4, `PROJECTION_MATRIX[1][1]` is 0.5, so `h` is 1 and `sc` is 2, the same at
-    // every depth, unlike the arm above.
+  it('keeps the node independent of orthographic viewport height', async () => {
     const atOrigin = await spriteAfterFrame({ fixed_size: 'true', transform: AT_ORIGIN }, orthographic());
-    expect(atOrigin.scale.x).toBeCloseTo(2, 5);
+    expect(atOrigin.scale.toArray()).toEqual([1, 1, 1]);
 
     const nearer = await spriteAfterFrame(
       { fixed_size: 'true', transform: TWO_TOWARDS_CAMERA },
       orthographic()
     );
-    expect(nearer.scale.x).toBeCloseTo(2, 5);
+    expect(nearer.scale.toArray()).toEqual([1, 1, 1]);
   });
 
-  it('multiplies the AUTHORED scale rather than replacing it, and never compounds across frames', async () => {
+  it('preserves a non-unit scale across frames', async () => {
     const fake = createFakeResourceLoader();
     const renderer = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
@@ -122,8 +110,9 @@ describe('<Sprite3D> fixed_size', () => {
     );
     await renderer.advanceFrames(2, 16);
     const object = renderer.scene.children[0]!.instance as THREE.Object3D;
-    expect(object.scale.x).toBeCloseTo(2.5, 5);
+    expect(object.scale.toArray()).toEqual([0.5, 0.5, 0.5]);
     await renderer.advanceFrames(8, 16);
-    expect(object.scale.x).toBeCloseTo(2.5, 5);
+    expect(object.scale.toArray()).toEqual([0.5, 0.5, 0.5]);
+    await renderer.unmount();
   });
 });

@@ -139,7 +139,12 @@ describe('<OmniLight3D> shadow fit', () => {
     renderThrough(renderer);
     const light = instanceAs<THREE.PointLight>(renderer.scene.findByType('PointLight'));
     expect(light.shadow.mapSize.x).toBe(512);
-    expect(positionalShadowOf(light)).toMatchObject({ slotTexels: 1024, blur: 1, normalBias: 1 });
+    expect(positionalShadowOf(light)).toMatchObject({
+      slotTexels: 1024,
+      blur: 1,
+      normalBias: 1,
+      qualityRadius: 2,
+    });
   });
 
   it('gives its row the authored shadow_blur and shadow_normal_bias', async () => {

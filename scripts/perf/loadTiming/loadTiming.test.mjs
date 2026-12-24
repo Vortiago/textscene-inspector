@@ -16,12 +16,6 @@ function logFrom(page, event) {
 }
 
 describe('recordLoadTimingWhenOn', () => {
-  it('installs the page recorder with the prefix it reads when the switch is on', async () => {
-    const context = fakeContext();
-    await recordLoadTimingWhenOn(context, ON, () => {});
-    expect(context.addInitScript).toHaveBeenCalledWith(expect.any(Function), LOAD_TIMING_PREFIX);
-  });
-
   it('installs nothing unless the switch is 1', async () => {
     const context = fakeContext();
     await recordLoadTimingWhenOn(context, {}, () => {});
@@ -33,11 +27,51 @@ describe('recordLoadTimingWhenOn', () => {
     const context = fakeContext();
     const lines = [];
     await recordLoadTimingWhenOn(context, ON, (line) => lines.push(line));
+    expect(context.addInitScript).toHaveBeenCalledOnce();
     const page = new EventEmitter();
     context.emit('page', page);
     logFrom(page, { at: 20, kind: 'navigate', label: '?fixture=lit.tscn' });
     page.emit('console', { text: () => 'an app log line' });
     expect(lines).toEqual(['[load-timing] 20 ms navigate ?fixture=lit.tscn']);
+  });
+
+  it('reports unreadable lines even when only a subscriber records the draws', async () => {
+    const context = fakeContext();
+    const lines = [];
+    const events = [];
+    await recordLoadTimingWhenOn(
+      context,
+      {},
+      (line) => lines.push(line),
+      (event) => events.push(event)
+    );
+    const page = new EventEmitter();
+    context.emit('page', page);
+    page.emit('console', { text: () => LOAD_TIMING_PREFIX + '{cut' });
+    logFrom(page, { kind: 'firstdraw', at: 41 });
+    const draw = { kind: 'first-draw', at: 42, worker: true, ms: 3, shaderLengths: [17] };
+    logFrom(page, draw);
+    page.emit('close');
+    expect(events).toEqual([draw]);
+    expect(lines).toEqual([expect.stringContaining('unread line'), expect.stringContaining('firstdraw')]);
+  });
+
+  it('still prints a measured event when the subscriber throws', async () => {
+    const context = fakeContext();
+    const lines = [];
+    await recordLoadTimingWhenOn(
+      context,
+      ON,
+      (line) => lines.push(line),
+      () => {
+        throw new Error('subscriber failure');
+      }
+    );
+    const page = new EventEmitter();
+    context.emit('page', page);
+    logFrom(page, { kind: 'load', at: 27 });
+    expect(lines).toContain('[load-timing] 27 ms load');
+    expect(lines.some((line) => line.includes('subscriber failure'))).toBe(true);
   });
 
   it('prints a line it cannot read with the reason, and keeps listening', async () => {

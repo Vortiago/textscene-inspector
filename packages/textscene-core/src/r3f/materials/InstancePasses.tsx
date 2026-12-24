@@ -9,8 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, type ReactNode, type RefObject } f
 import type * as THREE from 'three';
 import { useInstanceDraw } from '../visibilityRange/geometryInstance';
 import type { ScopedReference } from '../../resources/reading';
-import { drawnElementOf, NextPassChain } from './nextPass';
-import { NodePoseContext } from './extraDraw';
+import { NextPassChain } from './nextPass';
 import { setDrawPlace } from '../../shaders/pipeline/drawPlace';
 import { SurfaceMaterialSlots, overriddenSources } from './SurfaceMaterialSlots';
 import type { SurfacePrimitive } from '../../resources/meshes/godotSurface';
@@ -25,11 +24,6 @@ interface BaseDraw {
   skeleton?: THREE.Skeleton | null;
   /** The base draw's surface holds blend shapes, which its weights mix in. */
   blendShapes?: boolean;
-  /**
-   * The object a node billboard or `fixed_size` of the leaf moves, at or above the base draw. The
-   * extra draws then stay at the node's own pose (`extraDraw.ts`). Omitted, nothing moves it.
-   */
-  posedRef?: RefObject<THREE.Object3D | null>;
   /**
    * The geometry `material_overlay` fills, where the base draw holds another: the mesh Godot holds
    * for a leaf whose own material draws a stand-in. Omitted, the overlay shares the base draw's.
@@ -59,13 +53,11 @@ export function InstancePasses(props: InstancePassesProps) {
     primitive = 'triangles',
     skeleton,
     blendShapes,
-    posedRef,
     ownMaterial,
     overlayGeometry,
     surfaceIndices,
   } = props;
-  const { override, overlay, shadow, layers, instance } = useInstanceDraw();
-  const nodePose = useMemo(() => (posedRef ? { instance, posedRef } : null), [instance, posedRef]);
+  const { override, overlay, shadow, layers } = useInstanceDraw();
   const basePlace = useMemo(() => ({ pass: 0, surfaceIndices }), [surfaceIndices]);
   // No dependencies: a rebuilt draw is a new object, and the first one's ref lands after the layout pass.
   const placeBase = () => setDrawPlace(meshRef.current, basePlace);
@@ -75,14 +67,14 @@ export function InstancePasses(props: InstancePassesProps) {
   if (drawsOwnMaterial && !overlay) return ownMaterial;
   const sources = overriddenSources(props.sources ?? ONE_SURFACE, override);
   return (
-    <NodePoseContext.Provider value={nodePose}>
+    <>
       {drawsOwnMaterial ? (
         ownMaterial
       ) : (
         <SurfaceMaterialSlots
           sources={sources}
           surfaceIndices={surfaceIndices}
-          skinned={drawnElementOf(primitive, skeleton).Drawn === 'skinnedMesh'}
+          skinned={!!skeleton}
           blendShapes={blendShapes}
         />
       )}
@@ -98,6 +90,6 @@ export function InstancePasses(props: InstancePassesProps) {
         overlay={overlay}
         overlayGeometry={overlayGeometry}
       />
-    </NodePoseContext.Provider>
+    </>
   );
 }

@@ -974,6 +974,20 @@ describe('an expired engine pass is reaped as a process group', () => {
     expect(plan.argv.indexOf('-a')).toBeLessThan(plan.argv.indexOf('godot'));
   });
 
+  it('lets Xvfb claim its own display when parallel workers could choose the same number', () => {
+    const plan = godotSpawnPlan([], {
+      display: true,
+      autoDisplay: true,
+      firstServer: 108,
+      screen: { width: 640, height: 360 },
+    });
+    const args = plan.argv.slice(plan.argv.indexOf('xvfb-run') + 1, plan.argv.indexOf('godot'));
+    expect(args).toContain('-d');
+    expect(args).not.toContain('-a');
+    expect(args).not.toContain('-n');
+    expect(args).toContain('-screen 0 640x360x24');
+  });
+
   it('still runs the headless import arm, which has no wrapper to orphan', () => {
     const plan = godotSpawnPlan(['--headless', '--import'], { display: false });
     expect(plan.command).toBe('timeout');

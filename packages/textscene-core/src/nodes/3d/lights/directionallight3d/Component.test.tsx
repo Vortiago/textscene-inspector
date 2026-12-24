@@ -9,6 +9,8 @@ import { LIGHT_INTENSITY_SCALE } from '../../../../r3f/lightConstants';
 import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { readDirectionalShadowDeclaration } from '../../../../shaders/shadows/directional/declaration';
 import { skyLightEnergy, skyLightSize } from '../../../../r3f/sky/skyLight';
+import { withProject } from '../../../../r3f/testing/ProjectFixture';
+import { waitFor } from '@testing-library/react';
 
 function makeNode(overrides: Partial<DirectionalLight3DProperties> = {}): TscnNode {
   const props: DirectionalLight3DProperties = {
@@ -61,6 +63,20 @@ describe('<DirectionalLight3D>', () => {
     );
     const light = instanceAs<THREE.DirectionalLight>(renderer.scene.findByType('DirectionalLight'));
     expect(readDirectionalShadowDeclaration(light)?.depthBias).toBeCloseTo(-0.002, 12);
+  });
+
+  it("scales shadow_bias by the project's directional quality, Hard's radius of 1", async () => {
+    // 0.1 / 100 * 1 (`light_storage.cpp:700`, `:723`).
+    const Project = withProject(
+      '[rendering]\n\nlights_and_shadows/directional_shadow/soft_shadow_filter_quality=0\n'
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <Project>
+        <DirectionalLight3D node={makeNode({ shadow_enabled: true })} />
+      </Project>
+    );
+    const light = () => instanceAs<THREE.DirectionalLight>(renderer.scene.findByType('DirectionalLight'));
+    await waitFor(() => expect(readDirectionalShadowDeclaration(light())?.depthBias).toBeCloseTo(-0.001, 12));
   });
 
   it('parses light_color hex', async () => {

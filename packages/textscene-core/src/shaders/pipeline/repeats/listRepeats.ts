@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import { drawSortDepth, measurePosedInstances } from '../drawDepth.js';
+import { drawSortDepth } from '../drawDepth.js';
 import { fillTransparentKeys, type TransparentDraw } from '../transparentOrder.js';
 import { RepeatedDraws } from './repeatedDraw.js';
 import { mergeRepeats, type RepeatableDraw } from './repeatRuns.js';
@@ -93,7 +93,6 @@ function repeatList(renderer: THREE.WebGLRenderer, list: RenderList): void {
     if (camera) {
       view.width = renderer.domElement?.width ?? 0;
       view.lookThrough(camera);
-      measurePosedInstances(list);
       // three sorts both with the one transparent order (r187 `WebGLRenderLists.js:169-170`).
       fillTransparentKeys(list.transparent, view);
       fillTransparentKeys(list.transmissive, view);

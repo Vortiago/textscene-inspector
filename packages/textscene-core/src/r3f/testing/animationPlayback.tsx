@@ -15,11 +15,16 @@ import {
   useAnimatedValueRegistry,
   type AnimatedValueRegistry,
 } from '../contexts/AnimatedValueContext';
-import { AnimatedBonePosesProvider } from '../contexts/AnimatedBonePosesContext';
+import {
+  AnimatedBonePosesProvider,
+  useAnimatedBonePoses,
+  type AnimatedBonePoseRegistry,
+} from '../contexts/AnimatedBonePosesContext';
 import {
   AnimationTransportProvider,
   useAnimationTransport,
   type AnimationTransport,
+  type LoopOverride,
 } from '../contexts/AnimationTransportContext';
 import {
   createFakeResourceLoader,
@@ -46,10 +51,12 @@ afterEach(async () => {
 
 let transport: AnimationTransport;
 let values: AnimatedValueRegistry;
+let bonePoses: AnimatedBonePoseRegistry;
 let selection: SelectionContextValue | null;
 function Capture() {
   transport = useAnimationTransport();
   values = useAnimatedValueRegistry();
+  bonePoses = useAnimatedBonePoses();
   selection = useOptionalSelection();
   return null;
 }
@@ -127,7 +134,8 @@ export async function mountWithPlayer(
   );
   const renderer = await ReactThreeTestRenderer.create(view(tscn));
   mounted.push(renderer);
-  return { renderer, fake, transport, values, update: (source: string) => renderer.update(view(source)) };
+  const update = (source: string) => renderer.update(view(source));
+  return { renderer, fake, transport, values, bonePoses, update };
 }
 
 /** The root of the three scene `renderer` mounted. */
@@ -173,6 +181,15 @@ export async function pauseAt(time: number): Promise<void> {
 
 export async function stop(): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.stop());
+}
+
+/** The time that the Animation tab shows. */
+export function tabTime(): number {
+  return transport.time;
+}
+
+export async function overrideLoop(loopOverride: LoopOverride): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => transport.setLoopOverride(loopOverride));
 }
 
 /**

@@ -406,7 +406,7 @@ it('samples only the tracked external space after a follower and a rig have boun
         out.set(rig, animatedPose('tip', { position: { x: time, y: 0, z: 0 } }));
       },
     },
-    { read, present: () => undefined }
+    { read }
   )(playback, mixerPlacementInputs(playback, tracks));
   const out = new Map<string, BoneTransport>();
   clip.sample(0, out, false, { delta: 0.1, restarts: false });
@@ -435,7 +435,7 @@ it('releases the retained rider before another rig samples it without the emitti
         out.set('Root/B', animatedPose('b0', { position: { x: 24, y: 0, z: 0 } }));
       },
     },
-    { blendsBones: true, read: () => undefined, present: () => undefined }
+    { blendsBones: true, read: () => undefined }
   )(playbackFrames(tree, treeSnapshot(tree)));
   for (const time of [0, 1]) {
     const out = new Map<string, BoneTransport>();

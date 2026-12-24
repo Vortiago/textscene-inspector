@@ -1,15 +1,18 @@
-import { Object3D, type AnimationAction } from 'three';
+import { Object3D, type AnimationClip } from 'three';
 import { storedTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
+import { relayLocalKey, type BoneTransport } from '../../nodes/3d/skeleton3d/poseSample.js';
+import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
 import { declaredPoses } from './declaredPose.js';
 import { transformChannels } from './transformChannels.js';
 import { drawnLocalOf, nodeLocalOf, glbRowOf } from '../internal/glb-scene-root/glbNodeUnits.js';
+import type { PushedWriter } from './pushedWriter.js';
 import { splitTrackName } from './trackTargets.js';
 
-/** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
-export function mixerRelayTargets() {
+/** Keeps the mixer and drawn locals of targets shared by a carried relay of `writer` and the clip. */
+export function mixerRelayTargets(writer: Pick<PushedWriter<BoneTransport>, 'valueAt'>) {
   let scratch: Object3D | undefined;
   type Target = {
     object: Object3D;
@@ -17,9 +20,10 @@ export function mixerRelayTargets() {
     clean: Object3D;
     shown?: Object3D;
     sampled: boolean;
-    presented: boolean;
+    relayKey: string;
+    release: NonNullable<RelayLocal['release']>;
   };
-  let action: AnimationAction | undefined;
+  let clip: AnimationClip | undefined;
   let paths: ReadonlySet<string> | null = null;
   let selected = new Map<string, Target>();
   const read = (target: Target | undefined, base: Transform3D, spatial?: boolean) => {
@@ -46,37 +50,43 @@ export function mixerRelayTargets() {
     return storedTransform3D(matrixToTransform3D(scratch.matrix));
   };
 
+  /** A correction moves the group around the target, and leaves the target to its mixer. */
+  const isRelayed = ({ relayKey }: Target) => {
+    const value = writer.valueAt(relayKey);
+    return value !== undefined && 'correction' in value && !value.correction;
+  };
+
+  const createTarget = (path: string, object: Object3D, parts: Set<string>): Target => {
+    const target: Target = {
+      object,
+      channels: transformChannels(parts),
+      clean: new Object3D(),
+      sampled: false,
+      relayKey: relayLocalKey(path),
+      release: (base) => (selected.get(path) === target ? read(target, base) : undefined),
+    };
+    return target;
+  };
+
   return {
     read: (path: string, base: Transform3D, spatial?: boolean) => read(selected.get(path), base, spatial),
-    present(path: string) {
-      const target = selected.get(path);
-      if (!target) return;
-      target.shown ??= new Object3D();
-      target.presented = true;
-      return (base: Transform3D) => {
-        target.presented = false;
-        if (selected.get(path) !== target) return;
-        const local = read(target, base);
-        if (!paths?.has(path)) selected.delete(path);
-        return local;
-      };
-    },
+    releaseOf: (path: string) => selected.get(path)?.release,
     clear() {
       for (const target of selected.values()) target.sampled = false;
       selected.clear();
-      action = undefined;
+      clip = undefined;
       paths = null;
     },
     move(
-      next: AnimationAction,
+      next: AnimationClip,
       wanted: ReadonlySet<string> | null,
       objects: ReadonlyMap<string, Object3D>,
       move: () => void
     ) {
       if (!wanted && !selected.size) return move();
-      if (next !== action || wanted !== paths) {
+      if (next !== clip || wanted !== paths) {
         const byObject = new Map<string, Set<string>>();
-        for (const track of next.getClip().tracks) {
+        for (const track of next.tracks) {
           const { path, property } = splitTrackName(track.name);
           let parts = byObject.get(path);
           if (!parts) byObject.set(path, (parts = new Set()));
@@ -91,40 +101,35 @@ export function mixerRelayTargets() {
           const last = previous.get(path);
           selected.set(
             path,
-            next === action && last?.object === object
-              ? last
-              : {
-                  object,
-                  channels: transformChannels(parts),
-                  clean: new Object3D(),
-                  sampled: false,
-                  presented: false,
-                }
+            next === clip && last?.object === object ? last : createTarget(path, object, parts)
           );
         }
         // A same-clip release follows this mixer update. Keep sampling its keyed parts through that release.
-        if (action === next)
+        if (clip === next)
           for (const [path, last] of previous)
-            if (last.presented && !selected.has(path) && objects.get(path) === last.object)
-              selected.set(path, last);
-        action = next;
+            if (!selected.has(path) && objects.get(path) === last.object) selected.set(path, last);
+        clip = next;
         paths = wanted;
       }
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
-      for (const { object, clean, shown, channels, sampled, presented } of selected.values()) {
+      for (const [path, target] of selected) {
+        const { object, clean, channels } = target;
+        const isHeldBack = isRelayed(target);
         clean.rotation.order = object.rotation.order;
-        if (sampled) {
-          if (shown && presented) {
-            shown.rotation.order = object.rotation.order;
-            channels.copy(object, shown);
+        if (target.sampled) {
+          if (isHeldBack) {
+            target.shown ??= new Object3D();
+            target.shown.rotation.order = object.rotation.order;
+            channels.copy(object, target.shown);
           }
           channels.copy(clean, object);
         }
+        if (!isHeldBack && !paths?.has(path)) selected.delete(path);
       }
       move();
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && target.presented) {
+        if (target.sampled && isRelayed(target)) {
           const declared = declaredPoses.get(target.object);
           if (declared) declared.mixer = target.clean;
           target.channels.copy(target.shown!, target.object);

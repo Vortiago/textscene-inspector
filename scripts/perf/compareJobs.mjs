@@ -139,7 +139,7 @@ function validUploadCpu({ uploads, uploadCpuMs, lastUploadMs }, start, knownStar
 
 function validateJob(job, { trace, atMs }, assertField, index) {
   const check = (test, field) => assertField(test, `jobs[${index}].${field}`);
-  // The page reads atMs before copying the trace. Only the snapshot's end can advance during the copy.
+  // Older synchronous recordings stamped the page time just before copying the trace.
   const at = (value, from = trace.startMs) => ms(value) && value >= from && value <= atMs;
   check(count(job?.id), 'id');
   check(named(job.kind) && Object.hasOwn(jobBuffers, job.kind), 'kind');
@@ -149,12 +149,25 @@ function validateJob(job, { trace, atMs }, assertField, index) {
   check(at(job.endedMs, job.queuedMs), 'endedMs');
   check(Array.isArray(job.attempts) && (job.attempts.length || job.outcome === 'cancelled'), 'attempts');
   for (const [i, attempt] of job.attempts.entries()) validateAttempt(attempt, job, i, check);
-  const unmeasured = job.schedule === undefined && job.attempts[0]?.path !== 'worker';
-  check(count(job.queueDepth) || (unmeasured && job.queueDepth === null), 'queueDepth');
   check(
     ms(job.queueMs) && job.queueMs === (job.attempts[0]?.startMs ?? job.endedMs) - job.queuedMs,
     'queueMs'
   );
+  if (isImportStepName(job.kind)) {
+    // runImportStep returns its result to the importer on the same thread.
+    check(job.attempts.length === 1 && job.attempts[0].path === 'sync', 'attempts');
+    check(job.outcome !== 'cancelled', 'outcome');
+    check(job.queueDepth === null, 'queueDepth');
+    check(job.schedule === undefined, 'schedule');
+    check(job.staleReplies === 0, 'staleReplies');
+    if (job.outcome === 'failed') check(job.outputBytes === null, 'outputBytes');
+    check(job.applyStartMs === null, 'applyStartMs');
+    check(job.appliedMs === null, 'appliedMs');
+    check(Array.isArray(job.deliveries) && job.deliveries.length === 0, 'deliveries');
+    return;
+  }
+  const unmeasured = job.schedule === undefined && job.attempts[0]?.path !== 'worker';
+  check(count(job.queueDepth) || (unmeasured && job.queueDepth === null), 'queueDepth');
   if (job.attempts.at(-1)?.outcome === 'success') {
     check(at(job.applyStartMs, job.endedMs), 'applyStartMs');
     check(
@@ -1216,7 +1229,8 @@ function comparisonWindows(report, run, index) {
       assertField(
         job.queuedMs >= begin &&
           job.endedMs <= s.atMs &&
-          job.deliveries.some((use) => use.requestedMs >= begin && use.requestedMs <= s.atMs),
+          (isImportStepName(job.kind) ||
+            job.deliveries.some((use) => use.requestedMs >= begin && use.requestedMs <= s.atMs)),
         `samples[${i}].jobIds window`
       );
       checkCapture(window, job.appliedMs ?? job.applyStartMs ?? job.endedMs, assertField);

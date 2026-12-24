@@ -6,7 +6,10 @@ import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
 import { bindPositionalLights, HELD_LIGHTS_SPECIALISATIONS } from './compatibilityLights.js';
-import { specialiseDirectionalPasses } from './directionalPasses.js';
+import {
+  DIRECTIONAL_SHADOW_FILTER_SPECIALISATION,
+  specialiseDirectionalPasses,
+} from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
 import { SHADOW_BINDINGS } from './directionalShadowRows.js';
 import {
@@ -24,6 +27,7 @@ import { INSTANCE_FLAGS_NON_UNIFORM_SCALE } from '../../../godot/rendering/forwa
 
 const LIGHTS = 'DirectionalLights.directional_lights';
 const RADIANCE_BINDINGS = [RADIANCE_SPECIALISATION] as const;
+const SHADOW_FILTER_BINDINGS = [DIRECTIONAL_SHADOW_FILTER_SPECIALISATION] as const;
 
 /** No instance uniforms: `shader_uniforms_offset` of -1, as a uint. */
 const NO_INSTANCE_UNIFORMS = 0xffffffff;
@@ -209,6 +213,7 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
  */
 export function specialiseCompatibility(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
+  writeBindings(SHADOW_FILTER_BINDINGS, spatial.specialisations, render);
   specialiseFog(spatial.specialisations, render);
   writeBindings(RADIANCE_BINDINGS, spatial.specialisations, render);
   writeBindings(HELD_LIGHTS_SPECIALISATIONS, spatial.specialisations, render);

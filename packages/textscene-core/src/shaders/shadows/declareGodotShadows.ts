@@ -15,6 +15,7 @@ import {
   type PositionalShadowProperties,
 } from './positional/godotShadowDeclaration.js';
 import { omniShadowBias, spotShadowBias } from './shadowBias.js';
+import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isSpotLight } from './isLight.js';
 
 /** `shadow_opacity`, which every Light3D carries. */
@@ -22,13 +23,14 @@ interface ShadowOpacity {
   readonly shadow_opacity?: number;
 }
 
-/** Declares a DirectionalLight3D's shadow on `sun`, for `fitGodotShadows` to fit. */
+/** Declares a DirectionalLight3D's shadow on `sun` at `quality`, for `fitGodotShadows` to fit. */
 export function declareSunShadow(
   sun: THREE.DirectionalLight,
   properties: DirectionalShadowProperties & ShadowOpacity,
-  renderingMethod: RenderingMethod = 'forward_plus'
+  renderingMethod: RenderingMethod = 'forward_plus',
+  quality: ShadowQuality = DEFAULT_SHADOW_QUALITY
 ): void {
-  const declaration = directionalShadowDeclaration(properties, renderingMethod);
+  const declaration = directionalShadowDeclaration(properties, renderingMethod, quality.radius);
   Object.assign(sun.userData, directionalShadowUserData(declaration));
   // A mode with no split casts nothing, as Godot sets up no shadow map for it.
   sun.castShadow = declaration.sharesAtlas && declaration.splitCount > 0;
@@ -42,20 +44,21 @@ interface LightReach {
   readonly spot_angle?: number;
 }
 
-/** Declares an OmniLight3D's or SpotLight3D's shadow on `light`, with the reach and cone it covers. */
+/** Declares an omni or spot light's shadow on `light` at a quality's `radius`, with its reach and cone. */
 export function declarePositionalShadow(
   light: THREE.PointLight | THREE.SpotLight,
-  properties: PositionalShadowProperties & ShadowOpacity & LightReach & { readonly shadow_enabled: boolean }
+  properties: PositionalShadowProperties & ShadowOpacity & LightReach & { readonly shadow_enabled: boolean },
+  { radius }: ShadowQuality = DEFAULT_SHADOW_QUALITY
 ): void {
   const isSpot = isSpotLight(light);
   light.distance = lightBufferRange(
     (isSpot ? properties.spot_range : properties.omni_range) ?? LIGHT_3D_DEFAULTS.range
   );
   if (isSpot) light.angle = degToRad(properties.spot_angle ?? LIGHT_3D_DEFAULTS.spotAngle);
-  Object.assign(light.userData, positionalShadowUserData(positionalShadowDeclaration(properties)));
+  Object.assign(light.userData, positionalShadowUserData(positionalShadowDeclaration(properties, radius)));
   light.castShadow = properties.shadow_enabled;
   light.shadow.intensity = properties.shadow_opacity ?? LIGHT_3D_DEFAULTS.shadowOpacity;
   light.shadow.camera.near = positionalShadowNear(light.distance);
   light.shadow.camera.far = light.distance;
-  light.shadow.bias = isSpot ? spotShadowBias(properties) : omniShadowBias(properties.shadow_bias);
+  light.shadow.bias = isSpot ? spotShadowBias(properties, radius) : omniShadowBias(properties.shadow_bias);
 }

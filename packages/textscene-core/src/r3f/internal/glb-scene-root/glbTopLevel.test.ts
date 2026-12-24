@@ -4,8 +4,9 @@ import type { TscnNode } from '../../../parser/types';
 import { cloneWithMaterials, createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
 import { skinnedRigGlb } from '../../../resources/formats/glb/testing/skinnedRigGlb';
+import { updateAsDrawnFrame } from '../../testing/drawnFrame';
 import { anchorTopLevelNodes, releaseTopLevelNodes } from './glbTopLevel';
-import { buildTestGlbGraph } from './glbGraph.testkit';
+import { buildTestGlbGraph, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 
 const heading = (top_level: string, name = 'Body'): TscnNode => ({
@@ -23,7 +24,7 @@ function glbAtTen() {
   root.position.x = 10;
   const body = root.children[0]!;
   const worldX = () => {
-    root.updateMatrixWorld(true);
+    updateAsDrawnFrame(root);
     return new THREE.Vector3().setFromMatrixPosition(body.matrixWorld).x;
   };
   const names = () => root.children.map(({ name }) => name);
@@ -87,22 +88,35 @@ describe('releaseTopLevelNodes', () => {
   });
 });
 
-describe('the bounds three culls a skinned mesh by', () => {
-  /** `Armature` holds the skeleton of the skinned `Body` in a GLB at x 10. */
-  async function rigAtTen() {
-    const root = cloneWithMaterials(await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR));
-    root.position.x = 10;
-    const entries = flattenGlbObjects(root);
-    const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
-    const boundsAfter = (...headings: TscnNode[]) => {
-      releaseTopLevelNodes(entries);
-      anchorTopLevelNodes(entries, headings, null);
-      root.updateMatrixWorld(true);
-      if (!body.boundingSphere) body.computeBoundingSphere();
-      return body.boundingSphere!;
-    };
-    return { boundsAfter };
-  }
+/** `Armature` holds the skeleton of the skinned `Body` in a GLB at x 10. */
+async function rigAtTen() {
+  const root = cloneWithMaterials(await createGLBMesh(skinnedRigGlb([0, 0, 0]), NO_SIDECAR));
+  root.position.x = 10;
+  const entries = flattenGlbObjects(root);
+  const body = root.getObjectByName('Body') as THREE.SkinnedMesh;
+  const drawWith = (...headings: TscnNode[]) => {
+    releaseTopLevelNodes(entries);
+    anchorTopLevelNodes(entries, headings, null);
+    updateAsDrawnFrame(root);
+  };
+  const boundsAfter = (...headings: TscnNode[]) => {
+    drawWith(...headings);
+    if (!body.boundingSphere) body.computeBoundingSphere();
+    return body.boundingSphere!;
+  };
+  return { root, body, drawWith, boundsAfter };
+}
+
+it('leaves a top_level skinned mesh in its place while its armature moves', async () => {
+  const { root, body, drawWith } = await rigAtTen();
+  drawWith({ ...heading('true'), instanceSubPath: 'Armature/Skeleton3D' });
+  expect(worldVertex(body, 0).toArray()).toEqual([0, 0, 0]);
+  root.getObjectByName('Armature')!.position.set(0, 7, 0);
+  updateAsDrawnFrame(root);
+  expect(worldVertex(body, 0).toArray()).toEqual([0, 0, 0]);
+});
+
+describe('the bounds three sorts a skinned mesh by', () => {
   const isAtOrigin = (bounds: THREE.Sphere) => bounds.containsPoint(new THREE.Vector3(0.25, 0.25, 0));
 
   it('follow a node that a heading makes top_level', async () => {

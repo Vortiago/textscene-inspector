@@ -41,4 +41,22 @@ describe('processPlayback', () => {
     expect(next.position).toBeCloseTo(0.85);
     expect(next.speed).toBe(-1);
   });
+
+  // animation_player.cpp:191-198
+  it('turns a ping-pong on the step after the one that lands on its end', () => {
+    const speeds: number[] = [];
+    let playback = { position: 0, speed: 1 };
+    for (let step = 0; step < 11; step++) {
+      playback = processPlayback(playback, clip(AnimationLoopMode.PINGPONG), 0.1);
+      speeds.push(playback.speed);
+    }
+    expect(speeds).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1]);
+    expect(playback.position).toBeCloseTo(0.9);
+  });
+
+  it('folds a position past the end of a ping-pong with no turn', () => {
+    const next = processPlayback({ position: 1.2, speed: 1 }, clip(AnimationLoopMode.PINGPONG), 0.1);
+    expect(next.position).toBeCloseTo(0.7);
+    expect(next.speed).toBe(1);
+  });
 });

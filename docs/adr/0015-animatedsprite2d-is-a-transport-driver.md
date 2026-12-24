@@ -6,7 +6,7 @@ Rejected: an **autonomous loop** that plays every multi-frame sprite on load. Th
 
 ## Considered options
 
-- **Reuse `usePlaybackLoop`.** Rejected: that hook is bound to a `THREE.AnimationMixer` plus an `AnimationAction` that interpolates TRS, whereas sprite playback advances a discrete frame index and swaps a texture. AnimatedSprite2D reads the transport state in its own `useFrame` and computes `frameAtTime(time)`. No mixer, no shared loop.
+- **Reuse the Clip playback module (ADR-0011).** Rejected: that module samples `THREE.AnimationClip`s through a mixer that interpolates TRS, whereas sprite playback advances a discrete frame index and swaps a texture. AnimatedSprite2D reads the transport state in its own `useFrame` and computes `frameAtTime(time)`. No mixer, and a **Playback step** of its own.
 - **Respect Godot's `autoplay` as auto-start.** Rejected for parity with the other drivers: the transport always starts stopped and pre-selects the authored `animation` in the clip dropdown. Play is user-initiated.
 
 ## Consequences

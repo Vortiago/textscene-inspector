@@ -23,6 +23,12 @@ function expectWeights(actual: ArrayLike<number>, expected: readonly number[]): 
 }
 
 describe('decodeSkin', () => {
+  it('keeps every stored bone box even when the shader can skin with only four weights', () => {
+    const bounds = surfaces[4]!.bounds!;
+    expect(bounds.bones).toHaveLength(11);
+    expect(bounds.bones.every((bone) => bone.position.x >= bounds.surface.position.x)).toBe(true);
+  });
+
   it.each([0, 2])('reads the bones and weights of the 4-weight surface %i', (index) => {
     const bones = surfaces[index]!.bones!;
     for (let vertex = 0; vertex < 6; vertex++) {

@@ -187,9 +187,9 @@ describe('a surface without weights beside a skinned one', () => {
 });
 
 // three SkinnedMesh.js:138
-describe('the bounds three culls a placed mesh by', () => {
+describe('the bounds three sorts a placed mesh by', () => {
   /** The rig with the bounds that three gives each skinned surface in the first frame. */
-  async function culledRig(primitives = 1) {
+  async function boundedRig(primitives = 1) {
     const { scene, mesh } = await instancedRig({ primitives }, 1);
     const surfaces = skinnedSurfaces(mesh);
     for (const surface of surfaces) surface.computeBoundingSphere();
@@ -220,20 +220,20 @@ describe('the bounds three culls a placed mesh by', () => {
   }
 
   it.each([1, 2])('move with the instance, for each of %d surfaces', async (primitives) => {
-    const { model, surfaces, nextFrame } = await culledRig(primitives);
+    const { model, surfaces, nextFrame } = await boundedRig(primitives);
     nextFrame(() => model.position.set(-20, 3, 0));
     expect(surfaces).toHaveLength(primitives);
     surfaces.forEach(expectFresh);
   });
 
   it('move with the armature in the instance', async () => {
-    const { model, surfaces, nextFrame } = await culledRig();
+    const { model, surfaces, nextFrame } = await boundedRig();
     nextFrame(() => model.getObjectByName('Armature')!.position.set(0, 9, 0));
     surfaces.forEach(expectFresh);
   });
 
   it('move with an overlay of the mesh', async () => {
-    const { model, mesh, surfaces, nextFrame } = await culledRig();
+    const { model, mesh, surfaces, nextFrame } = await boundedRig();
     const overlay = surfaces[0]!.clone();
     mesh.add(overlay);
     nextFrame(() => model.position.set(-20, 3, 0));
@@ -241,7 +241,7 @@ describe('the bounds three culls a placed mesh by', () => {
   });
 
   it('stay with a mesh below another, which moves its own', async () => {
-    const { model, mesh, nextFrame } = await culledRig();
+    const { model, mesh, nextFrame } = await boundedRig();
     const { mesh: inner } = await instancedRig({}, 1);
     const [surface] = skinnedSurfaces(inner);
     surface!.computeBoundingSphere();

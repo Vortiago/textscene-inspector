@@ -13,7 +13,7 @@ import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import { useNodeReference } from '../../resources/reading';
 import { useCanvasColorSpace } from '../canvasColorSpace';
 import { sRGBChannelToLinear } from '../../utils/colorSpace';
-import { canvasMeshGeometry } from '../meshes/canvasMeshGeometry';
+import { canvasGeometries, canvasMeshGeometry } from '../meshes/canvasMeshGeometry';
 import { canvasInstancesGeometry, MESH_INSTANCE } from '../meshes/canvasMeshInstances';
 import type { SurfacedMesh } from '../meshes/meshContent';
 import { particlesFlipbook } from '../particlesFlipbook';
@@ -39,17 +39,16 @@ interface CanvasMeshItemProps {
 export function CanvasMeshItem({ node, props, mesh, instances, children }: CanvasMeshItemProps) {
   const scope = useSceneResources();
   const texture = useCanvasMeshTexture(props, { reference: useNodeReference(props.texture, scope) });
+  const geometries = useMemo(() => mesh && canvasGeometries(mesh.parts), [mesh]);
   const surfaces = useMemo(
     () =>
-      mesh && {
-        input: { mesh, instances },
+      geometries && {
+        input: { geometries, instances },
         useSurfaces: useMeshSurfaces,
-        shadedCommands: () => {
-          const geometries = mesh.parts.map(({ geometry }) => geometry);
-          return instances ? multiMeshCommands(geometries, instances) : meshCommands(geometries);
-        },
+        shadedCommands: () =>
+          instances ? multiMeshCommands(geometries, instances) : meshCommands(geometries),
       },
-    [mesh, instances]
+    [geometries, instances]
   );
   return (
     <CanvasMeshBody node={node} props={props} texture={texture} withoutTexture="white" surfaces={surfaces}>
@@ -58,13 +57,12 @@ export function CanvasMeshItem({ node, props, mesh, instances, children }: Canva
   );
 }
 
-/**
- * A surface for each part of `mesh`, released when it changes or the node unmounts. A mesh drawn
- * once with no flipbook shares the source buffers. Any other draw builds its own copy, whose vertex
- * colours a linear canvas decodes before the instance colours multiply.
- */
+/** Shares unmodified buffers and releases the canvas surfaces on replacement or unmount. */
 function useMeshSurfaces(
-  { mesh, instances }: { mesh: SurfacedMesh; instances: readonly MultiMeshInstance[] | undefined },
+  {
+    geometries,
+    instances,
+  }: { geometries: ReturnType<typeof canvasGeometries>; instances: readonly MultiMeshInstance[] | undefined },
   material: CanvasItemMaterialProperties | null
 ): readonly CanvasSurface[] {
   // Stable per material: a new object each render would rebuild the merged geometry.
@@ -73,12 +71,12 @@ function useMeshSurfaces(
   const surfaces = useMemo(() => {
     const drawn = instances ?? (flipbook ? [MESH_INSTANCE] : null);
     const decode = canvasSpace.isLinear ? sRGBChannelToLinear : undefined;
-    return mesh.parts.map(({ geometry }): CanvasSurface =>
+    return geometries.map((geometry): CanvasSurface =>
       drawn
         ? { geometry: canvasInstancesGeometry(geometry, drawn, flipbook, decode), vertexColors: 'instance' }
         : { geometry: canvasMeshGeometry(geometry) }
     );
-  }, [mesh, instances, flipbook, canvasSpace]);
+  }, [geometries, instances, flipbook, canvasSpace]);
   const disposable = useMemo(
     () => ({ dispose: () => surfaces.forEach(({ geometry }) => geometry.dispose()) }),
     [surfaces]

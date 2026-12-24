@@ -20,7 +20,9 @@ import { albedoHex } from '../../../nodes/3d/testing/surfaceUniforms';
 import '../../nodes/index';
 import { synthesiseGLBScene } from '../../../resources/glbRoot';
 import { drawPlaceOf, godotSurfaceIndexOf } from '../../../shaders/pipeline/drawPlace';
-import { repeatInstanceOf } from '../../../shaders/pipeline/repeats/repeatSources';
+import { drawSortDepth } from '../../../shaders/pipeline/drawDepth';
+import { RepeatView } from '../../../shaders/pipeline/repeats/surfaceRepeat';
+import { surfaceAtlasInputs } from '../../spatialShader/spatialSurface';
 import { worldVertex } from './glbGraph.testkit';
 
 const GLB_PATH = 'res://assets/town.glb';
@@ -327,12 +329,43 @@ describe('GLBSceneRoot: instance materials on a GLB mesh', () => {
     expect(draws.map((draw) => godotSurfaceIndexOf(draw, null))).toEqual([1, 1]);
   });
 
-  it('names each primitive of a road of two as a drawn surface of their one instance', async () => {
-    const road = roadOf(await ReactThreeTestRenderer.create(townStack(twoPrimitiveRoadLoader(), {})));
-
-    const surfaces = repeatInstanceOf(road.children[1]!)?.drawnSurfaces?.();
-    expect(surfaces?.map(({ name }) => name)).toEqual(['road_1', 'road_2']);
-  });
+  it.each(['rigid', 'skinned'])(
+    'sorts a %s primitive and its overlay by both primitives after bone edits',
+    async (kind) => {
+      let first = true;
+      const loader = twoPrimitiveRoadLoader((root) => {
+        const rigid = first && kind === 'rigid';
+        first = false;
+        return rigid ? boxPrimitive() : skinnedPrimitive(root);
+      });
+      const renderer = await ReactThreeTestRenderer.create(
+        townStack(loader, {
+          material_overlay: 'SubResource("Mat_blue_alpha")',
+        })
+      );
+      const road = roadOf(renderer);
+      const near = road.getObjectByName('road_1') as THREE.Mesh;
+      const far = road.getObjectByName('road_2') as THREE.SkinnedMesh;
+      await vi.waitFor(async () => {
+        await settleLoads();
+        expect(near.children).toHaveLength(1);
+      });
+      const overlay = near.children[0] as THREE.Mesh;
+      const view = new RepeatView();
+      view.lookThrough(new THREE.PerspectiveCamera());
+      for (const distance of [12, 8]) {
+        far.skeleton.bones[0]!.position.z = -distance;
+        renderer.scene.instance.updateMatrixWorld(true);
+        // Read just one part and its pass. The camera can leave the moving primitive out of its list.
+        for (const draw of [near, overlay]) {
+          expect(drawSortDepth(draw, draw.geometry, view)).toBeCloseTo(distance / 2);
+          const bounds = surfaceAtlasInputs.bounds(draw)!;
+          expect(bounds.min.z).toBeCloseTo(-distance - 0.5);
+          expect(bounds.max.z).toBeCloseTo(0.5);
+        }
+      }
+    }
+  );
 
   it.each([
     ['overlay', 'material_overlay', 'Mat_blue_alpha'],

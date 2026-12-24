@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { createGLBMesh } from './glbProcessing';
 import { binChunk, glbOfChunks, jsonChunk } from './testing/triangleGlb';
-import { isMesh } from '../../../r3f/testing/threeNarrow';
+import { meshInstanceSurfaces, type MeshSurface } from './meshInstances';
 import { NO_SIDECAR } from './testing/noSidecar';
 import { surfaceGlb } from './testing/surfaceGlb.mjs';
+import { positionCases, positionGlb } from './testing/primitivePositions.testkit';
 import { geometryPrimitive } from '../../meshes/godotSurface';
 
 const NAMING = {
@@ -51,13 +52,26 @@ function primitivesGlb(
   return glbOfChunks([jsonChunk(json), binChunk(bin)]);
 }
 
-async function surfaces(glb: ArrayBuffer): Promise<THREE.Mesh[]> {
-  const found: THREE.Mesh[] = [];
+async function surfaces(glb: ArrayBuffer): Promise<MeshSurface[]> {
+  const found: MeshSurface[] = [];
   (await createGLBMesh(glb, NAMING)).traverse((node) => {
-    if (isMesh(node)) found.push(node);
+    found.push(...meshInstanceSurfaces(node));
   });
   return found;
 }
+
+describe('godotPrimitives: required positions', () => {
+  it.each(positionCases)(
+    'refuses only the file without base positions for the %s primitive',
+    async (kind) => {
+      const valid = await surfaces(positionGlb(kind, true));
+      expect(valid.map((mesh) => mesh.geometry.getAttribute('position').count)).toEqual(
+        kind === 'trailing' ? [3, 3] : [3]
+      );
+      await expect(createGLBMesh(positionGlb(kind, false), NAMING)).rejects.toThrow(/\bPOSITION\b/);
+    }
+  );
+});
 
 describe('godotPrimitives: triangle fans', () => {
   it("reads an indexed fan's indices as a triangle list, as Godot does", async () => {
@@ -106,11 +120,8 @@ describe('godotPrimitives: refused surfaces', () => {
 });
 
 describe('godotPrimitives: points and lines', () => {
-  async function drawn(glb: ArrayBuffer): Promise<THREE.Object3D & { geometry: THREE.BufferGeometry }> {
-    let found: (THREE.Object3D & { geometry: THREE.BufferGeometry }) | undefined;
-    (await createGLBMesh(glb, NAMING)).traverse((node) => {
-      if ('geometry' in node) found ??= node as THREE.Object3D & { geometry: THREE.BufferGeometry };
-    });
+  async function drawn(glb: ArrayBuffer): Promise<MeshSurface> {
+    const [found] = await surfaces(glb);
     if (!found) throw new Error('expected a drawn glTF surface, found none');
     return found;
   }

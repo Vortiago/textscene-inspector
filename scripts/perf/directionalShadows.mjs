@@ -29,6 +29,9 @@ async function workload(server, THREE) {
     directional + 'godotShadowDeclaration.ts'
   );
   const { directionalShadowUserData } = await server.ssrLoadModule(directional + 'declaration.ts');
+  const { DEFAULT_SHADOW_QUALITY } = await server.ssrLoadModule(
+    core + 'godot/rendering/lights/softShadowKernel.ts'
+  );
   const { fitSceneDirectionalShadows, releaseSceneLights } = await server.ssrLoadModule(
     directional + 'fitSceneDirectionalShadows.ts'
   );
@@ -80,7 +83,8 @@ async function workload(server, THREE) {
       directionalShadowUserData(
         directionalShadowDeclaration(
           { shadow_enabled: true, directional_shadow_mode: mode, light_angular_distance: view.angle },
-          'forward_plus'
+          'forward_plus',
+          DEFAULT_SHADOW_QUALITY.radius
         )
       )
     );

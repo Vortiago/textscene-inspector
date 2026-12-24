@@ -64,8 +64,8 @@ export function worldVertex(mesh: THREE.SkinnedMesh, index: number) {
   return mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
 }
 
-/** Expects the sphere that three culls `mesh` by to hold each vertex that the mesh draws. */
-export function expectCulledWhereDrawn(mesh: THREE.SkinnedMesh): void {
+/** Expects the sphere that three sorts `mesh` by to hold each vertex that the mesh draws. */
+export function expectBoundsWhereDrawn(mesh: THREE.SkinnedMesh): void {
   if (!mesh.boundingSphere) mesh.computeBoundingSphere();
   const { center, radius } = mesh.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld);
   for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++)

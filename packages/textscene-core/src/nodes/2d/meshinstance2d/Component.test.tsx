@@ -193,6 +193,11 @@ describe('MeshInstance2D with an ArrayMesh of other primitives', () => {
     await drawnBy({ primitive: 3 }, POINTS, LINES);
     expect(drawnPrimitives()).toEqual(['triangles', 'points', 'lines']);
   });
+
+  it('keeps a triangle between two lines even when the mesh grouped the lines together', async () => {
+    await drawnBy(LINES, { primitive: 3 }, LINES);
+    expect(drawnPrimitives()).toEqual(['lines', 'triangles', 'lines']);
+  });
 });
 
 describe('MeshInstance2D with a CanvasTexture', () => {

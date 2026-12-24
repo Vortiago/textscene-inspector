@@ -29,7 +29,8 @@ export class TrackedObjects<Tracked extends THREE.Object3D> {
   /** `isTracked` must answer the same for an object for as long as it is under the root. */
   constructor(
     private readonly root: THREE.Object3D,
-    private readonly isTracked: (object: THREE.Object3D) => object is Tracked
+    private readonly isTracked: (object: THREE.Object3D) => object is Tracked,
+    private readonly release?: (object: Tracked) => void
   ) {}
 
   /**
@@ -49,6 +50,7 @@ export class TrackedObjects<Tracked extends THREE.Object3D> {
   dispose(): void {
     for (const object of this.watched) this.unwatch(object);
     this.watched.clear();
+    if (this.release) for (const object of this.tracked) this.release(object);
     this.tracked.length = 0;
     this.trackedIndex.clear();
     this.hasWalkedRoot = false;
@@ -79,6 +81,7 @@ export class TrackedObjects<Tracked extends THREE.Object3D> {
   private removeTracked(object: THREE.Object3D): void {
     const index = this.trackedIndex.get(object);
     if (index === undefined) return;
+    this.release?.(this.tracked[index]!);
     this.trackedIndex.delete(object);
     this.version++;
     const last = this.tracked.pop()!;

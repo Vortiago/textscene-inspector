@@ -22,7 +22,7 @@ import {
   type StepKey,
 } from './frameStats.js';
 import { add, statsOf, WindowSums } from './windowSums.js';
-import { recordedDevice } from './recordedDevice.js';
+import { recordedDevice, type RecordedDevice } from './recordedDevice.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import type { JobView } from './jobRecorder.js';
@@ -73,8 +73,28 @@ export function withFrameStep<A>(
   arg?: A
 ): void {
   const profile = profiles.get(renderer);
-  if (profile && step !== null) profile.runStep(step, draw, arg as A);
+  if (profile && step !== null) profile.runSegment(profile.beginStep(step), draw, arg as A);
   else draw(arg as A);
+}
+
+/**
+ * Count the camera once at its render list, which runs even when the view has no registered bounds.
+ * @perFrame
+ */
+export function withBoundsScan<A>(renderer: THREE.WebGLRenderer, scan: (arg: A) => void, arg: A): void {
+  const profile = profiles.get(renderer);
+  if (profile) profile.runSegment(profile.beginSegment('Camera cull'), scan, arg);
+  else scan(arg);
+}
+
+/** @perFrame */
+export function beginCameraCull(renderer: THREE.WebGLRenderer): StepKey | null {
+  return profiles.get(renderer)?.beginStep('Camera cull') ?? null;
+}
+
+/** @perFrame */
+export function endCameraCull(renderer: THREE.WebGLRenderer, outer: StepKey | null): void {
+  if (outer !== null) profiles.get(renderer)?.endStep(outer);
 }
 
 /**
@@ -96,6 +116,27 @@ export function jobUploadsOf(renderer: THREE.WebGLRenderer): JobView['uploads'] 
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countEvent('sceneRenders');
+}
+
+type CullEvent = 'worldTransforms' | 'boundsUpdates' | 'boundsTested' | 'boundsInView';
+
+/** @perFrame */
+export function countWorldTransforms(renderer: THREE.WebGLRenderer, writes: number): void {
+  profiles.get(renderer)?.countEvent('worldTransforms', writes);
+}
+
+/** @perFrame */
+export function countCameraBounds(
+  renderer: THREE.WebGLRenderer,
+  updates: number,
+  tested: number,
+  inside: number
+): void {
+  const profile = profiles.get(renderer);
+  if (!profile) return;
+  profile.countEvent('boundsUpdates', updates);
+  profile.countEvent('boundsTested', tested);
+  profile.countEvent('boundsInView', inside);
 }
 
 type ShadowEvent = 'positionalShadowUpdates' | 'positionalShadowReuses' | 'tightShadowUpdates';
@@ -190,6 +231,11 @@ export interface FrameProfile {
   startTimings(): void;
   stopTimings(): void;
   stop(): void;
+}
+
+/** @canonical The devices of views this thread draws, including ones with Performance off */
+export function localViewDevices(): RecordedDevice[] {
+  return Array.from(profiles.values(), (profile) => profile.device());
 }
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
@@ -492,16 +538,32 @@ class Profile implements FrameProfile {
   };
 
   /** @perFrame */
-  runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
-    if (!this.isFrameOpen) return draw(arg);
-    if (this.isTimed) for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
-    const outer = this.current;
-    this.switchTo(step);
+  runSegment<A>(outer: StepKey | null, draw: (arg: A) => void, arg: A): void {
     try {
       draw(arg);
     } finally {
-      if (this.isFrameOpen) this.switchTo(outer);
+      if (outer !== null) this.endStep(outer);
     }
+  }
+
+  /** @perFrame */
+  beginStep(step: RenderStep): StepKey | null {
+    if (this.isFrameOpen && this.isTimed)
+      for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).workOf(step).runs++;
+    return this.beginSegment(step);
+  }
+
+  /** @perFrame */
+  beginSegment(step: RenderStep): StepKey | null {
+    if (!this.isFrameOpen) return null;
+    const outer = this.current;
+    this.switchTo(step);
+    return outer;
+  }
+
+  /** @perFrame */
+  endStep(outer: StepKey): void {
+    if (this.isFrameOpen) this.switchTo(outer);
   }
 
   countShadowDraws(drawCalls: number): void {
@@ -509,7 +571,7 @@ class Profile implements FrameProfile {
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
   }
 
-  countEvent(event: ParticleEvent | ShadowEvent | 'sceneRenders', count = 1): void {
+  countEvent(event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders', count = 1): void {
     if (!this.isTimed) return;
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i)[event] += count;
   }
@@ -703,10 +765,15 @@ class Profile implements FrameProfile {
   /** @notPerFrame only a view that stopped drawing ends its recording early */
   private readonly endEarly = (recording: Recording): void => this.finish([recording]);
 
-  private finish(recordings: readonly Recording[]): void {
+  device(): RecordedDevice {
     this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
-    if (this.quality) device.quality = this.quality;
+    if (this.quality) device.quality = { ...this.quality };
+    return device;
+  }
+
+  private finish(recordings: readonly Recording[]): void {
+    const device = this.device();
     const resources = this.resources?.snapshot();
     const programs = this.programs();
     const gpu = this.gpu;

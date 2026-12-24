@@ -67,7 +67,7 @@ import type { SubViewportProperties } from '../../nodes/viewport/subviewport/typ
 import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
-import { renderInGodotRows } from '../../shaders/pipeline/godotRows';
+import { renderScene3D } from '../sceneCull/renderScene3D';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
@@ -367,16 +367,28 @@ export function OffscreenViewportPass({
   ]);
 
   // The camera is framed before the canvas runs its steps: the light pass reads it.
-  const renderPass = useCallback((): RenderClear | null => {
-    // A 3D pass waits for its stage, which mounts before the frame that first publishes the target.
-    if (kind === '3d' && !toneMapStage.current) return null;
-    if (kind === '2d') frameCanvas(passScene);
-    if (canvasScene) frameCanvas(canvasScene);
+  const renderPass = useMemo(() => {
     let clear: RenderClear | null = null;
-    drawWorld(canvasRender, () =>
-      runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, () => void (clear = drawPass()))
-    );
-    return clear;
+    const draw = () => {
+      clear = drawPass();
+    };
+    const drawCanvas = () => runCanvasFrame(gl, frameSteps, canvasScene ?? passScene, draw);
+    return (): RenderClear | null => {
+      // A 3D pass waits for its stage, which mounts before the frame that first publishes the target.
+      if (kind === '3d' && !toneMapStage.current) return null;
+      if (kind === '2d') frameCanvas(passScene);
+      if (canvasScene) frameCanvas(canvasScene);
+      // A plain 3D pass needs no canvas steps or second walk of the world.
+      const worldOnly =
+        kind === '3d' &&
+        !canvasScene &&
+        !frameSteps.lightPass &&
+        !frameSteps.recordWriters.size &&
+        !frameSteps.shadowSamplers.size;
+      clear = null;
+      drawWorld(canvasRender, worldOnly ? draw : drawCanvas);
+      return clear;
+    };
   }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender, gl]);
 
   // Consumers sample the texture directly. The ordered driver runs every
@@ -516,7 +528,7 @@ function drawCountedView(pass: WorldPass): void {
 
 /** @perFrame */
 function drawScene({ gl, scene, camera }: WorldPass): void {
-  renderInGodotRows(gl, scene, camera);
+  renderScene3D(gl, scene, camera);
 }
 
 /** A canvas lit by its viewport's light pass, or unlit with no `host`: its `steps` run either way. */

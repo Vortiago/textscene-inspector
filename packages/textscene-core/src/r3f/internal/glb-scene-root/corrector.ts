@@ -26,7 +26,7 @@ function objectCorrector(target: THREE.Object3D): Corrector {
   };
 }
 
-/** `godotMatrixWorld` reads the correction from the placement, which an outer layer does not reach. */
+/** Each reader of the pose of a skinned mesh takes the correction from its placement, not from a layer. */
 function skinnedMeshCorrector(target: THREE.Object3D): Corrector {
   const matrix = new THREE.Matrix4();
   return (correction) => {

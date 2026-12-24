@@ -732,7 +732,7 @@ A node of a **scene** as a script holds it: by identity for the life of the text
 _Avoid_: a node path string as a handle, "node reference".
 
 **File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
-The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`), less each surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them unless a file sets its `mesh` to null, since its glTF node can be a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). It has no surface override that the node's own property list leaves out for want of a mesh (`mesh_instance_3d.cpp:105-109`). A GLB root keeps them unless a file sets its `mesh` to null, since its glTF node can be a mesh. The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
 **Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
@@ -1526,8 +1526,16 @@ _Avoid_: "AnimatedFrame registry", "mixer", "central value context".
 
 **Clip time**:
 The time inside a **GodotAnimation** that playback shows, from zero to its `length`.
-On the return pass of a ping-pong loop it runs back, while the time of the `THREE.AnimationAction` runs on (ADR-0011).
-_Avoid_: "action time" for the mirrored value.
+On the return pass of a ping-pong loop it runs back. The **Clip playback** moves it, and the mixer only samples it (ADR-0011).
+_Avoid_: "action time".
+
+**Blend program** (`r3f/animation/clipPlayback/blendProgram.ts`):
+The clips that a driver plays at once, each with its weight and its time scale (ADR-0019). A player's program is its one selected clip at weight 1. The lead clip is the heaviest one, whose time the Animation tab shows.
+_Avoid_: a clip of a program twice. The loop mode as a part of it, because the clip carries that.
+
+**Clip playback** (`r3f/animation/clipPlayback/`):
+The module that plays the **Blend program** of an **AnimationPlayer**, a **GLB animation driver** or an **AnimationTree driver** on its transport. It keeps the playhead of each clip, by the rules of the Godot class that the driver plays as (ADR-0011).
+_Avoid_: a frame loop, a mixer or a playhead of a driver's own. AnimatedSprite2D as one of its drivers (ADR-0015).
 
 **Animation transport**:
 The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab UI, bound to the one driver selected in the scene tree.
@@ -1539,7 +1547,7 @@ What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: th
 _Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
 
 **Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
-The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100). It also gives the pass of a ping-pong clip that another view drew.
 _Avoid_: a second set of drivers for the running game.
 
 **RESET animation**:
@@ -1559,22 +1567,18 @@ A **GLBSceneRoot** that plays its **GLB-embedded clip**s with a mixer rooted on 
 _Avoid_: the **AnimationPlayer** slice as what plays these clips.
 
 **AnimationTree driver**:
-An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a blend program evaluated at the authored `parameters/*` state (ADR-0019).
+An **AnimationTree** that owns no clips and drives the driver its `anim_player` names with a **Blend program** evaluated at the authored `parameters/*` state (ADR-0019).
 It plays nothing where the evaluation reaches a clip that driver lacks, and its **Animation transport** entry then holds the reason.
 _Avoid_: **AnimationPlayer** for this driver. A selectable clip list.
 
 **AnimationDriverRegistry** (`AnimationDriverContext`):
-The `nodePath` to `{ object, clips }` lookup that an **AnimationPlayer** or **GLB animation driver** publishes into once its clips load.
+The `nodePath` to `{ object, clips, bind }` lookup that an **AnimationPlayer** or **GLB animation driver** publishes into once its clips load. `bind` gives the clips bound to the objects they move now.
 It is two contexts: a stable register function and a reactive drivers map.
 _Avoid_: **Animation transport** for this registry.
 
 **Playback step** (`r3f/animation/`):
-The pure per-frame decision, shared by every **Animation transport** driver, of which transition fires: ensure-playing, seek, hold-paused, stop-and-restore or none.
-_Avoid_: play, pause, seek and stop edges derived again inside a driver's `useFrame`. "state machine" for the adapters.
-
-**Driver mount** (`r3f/animation/`):
-The shared lifecycle by which a clip-owning driver (**AnimationPlayer**, **GLB animation driver**) registers clips, publishes to the **AnimationDriverRegistry** and builds its mixer.
-_Avoid_: this lifecycle for the **AnimationTree driver**.
+The pure per-frame decision of AnimatedSprite2D of which transition fires: ensure-playing, seek, hold-paused, stop-and-restore or none.
+_Avoid_: this decision for a driver that plays clips, whose edges the **Clip playback** reads.
 
 ## Relationships
 

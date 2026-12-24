@@ -903,6 +903,39 @@ export default [
     },
   },
 
+  // Every 3D viewport must update dirty transforms and reuse the camera's projected objects.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/sceneCull/renderScene3D.ts',
+      '**/nodes/**/index.ts',
+      '**/nodes/**/index.linter.ts',
+    ],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [
+          ...NODE_ONLY_PATTERNS,
+          {
+            group: [
+              '**/pipeline/godotRows',
+              '**/pipeline/godotRows.js',
+              '**/shaders',
+              '**/shaders/index',
+              '**/shaders/index.js',
+            ],
+            importNames: ['renderInGodotRows'],
+            message:
+              'Draw the 3D world through renderScene3D so still frames reuse world transforms and bounds.',
+          },
+        ],
+        NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+
   // Core's renderer code imports downward through its layers (ADR-0092). A test mounts any layer.
   {
     files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
@@ -964,6 +997,29 @@ export default [
     files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
     rules: { 'frame/no-group-copy': 'error' },
+  },
+
+  // A draw reuses the camera list or the scene's tracked objects.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f,shaders}/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],
+    rules: { 'frame/no-scene-traversal': 'error' },
+  },
+
+  // The 2D passes, filter probe and particle height field draw their own targets outside the 3D camera pass.
+  {
+    files: ['packages/textscene-core/src/{nodes,r3f}/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.{ts,tsx}',
+      '**/*.testkit.{ts,tsx}',
+      '**/testing/**',
+      '**/sceneCull/renderScene3D.ts',
+      '**/world2D/canvasFrame.ts',
+      '**/lighting2d/lightAccumulationPass.ts',
+      '**/directionalShadow/twoByteFilterProbe.ts',
+      '**/particles/volume/useHeightFieldTexture.ts',
+    ],
+    rules: { 'frame/no-direct-scene-render': 'error' },
   },
 
   // The renderer transforms whole batches of bounds both on load and per frame.

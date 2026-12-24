@@ -782,6 +782,8 @@ export const CANVAS_2D_SCENES = [
   // shows its texture upside down, (75,75) blue and (75,125) red, and the PlaneMesh at (100,300) draws
   // nothing. The ArrayMesh quad with colours reads (241,0,14) at (355,55) and (126,0,129) at its centre.
   { name: 'mesh-instance-2d', file: 'unit-mesh-instance-2d-meshes.tscn', mode: '2d' },
+  // The one variable: a canvas draws a skinned surface between two rigid ones in their original order.
+  { name: 'mesh-instance-2d-surface-order', file: 'unit-mesh-instance-2d-surface-order.tscn', mode: '2d' },
   // The normal map is read at the mesh's UV and never flipped: the mesh at (400,200) reads (245) at the
   // top and (160) at the bottom, where the Sprite2D with the same texture reads the reverse.
   { name: 'mesh-instance-2d-normal-map', file: 'unit-mesh-instance-2d-normal-map.tscn', mode: '2d' },

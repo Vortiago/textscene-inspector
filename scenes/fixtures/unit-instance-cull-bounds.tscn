@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+; The variables: custom_aabb and extra_cull_margin on otherwise identical shader-displaced boxes.
+; packedBounds.test.ts checks each property separately and clears both after a live edit.
+; No other golden: a vertex shader moves three off-camera meshes onto the screen. Only the two
+; with author-supplied cull bounds should appear to the right of the orange markers.
+
+[sub_resource type="Environment" id="Environment_stage"]
+background_mode = 1
+background_color = Color(0.08, 0.1, 0.15, 1)
+
+[sub_resource type="Shader" id="Shader_move"]
+code = "shader_type spatial;
+render_mode unshaded;
+
+void vertex() {
+	VERTEX.x -= 10.0;
+}
+
+void fragment() {
+	ALBEDO = vec3(0.05, 0.65, 0.5);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_move"]
+shader = SubResource("Shader_move")
+
+[sub_resource type="BoxMesh" id="BoxMesh_shifted"]
+material = SubResource("ShaderMaterial_move")
+size = Vector3(1.6, 0.6, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_marker"]
+shading_mode = 0
+albedo_color = Color(1, 0.55, 0.15, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_marker"]
+material = SubResource("StandardMaterial3D_marker")
+size = Vector3(0.3, 0.6, 0.5)
+
+[node name="Root" type="Node3D"]
+
+[node name="Stage" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_stage")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+projection = 1
+size = 4.0
+
+[node name="Custom" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 1, 0)
+mesh = SubResource("BoxMesh_shifted")
+custom_aabb = AABB(-10.8, -0.3, -0.25, 1.6, 0.6, 0.5)
+
+[node name="Margin" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0, 0)
+mesh = SubResource("BoxMesh_shifted")
+extra_cull_margin = 10.0
+
+[node name="Unexpanded" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, -1, 0)
+mesh = SubResource("BoxMesh_shifted")
+
+[node name="TopMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1, 0)
+mesh = SubResource("BoxMesh_marker")
+
+[node name="MiddleMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0, 0)
+mesh = SubResource("BoxMesh_marker")
+
+[node name="BottomMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -1, 0)
+mesh = SubResource("BoxMesh_marker")

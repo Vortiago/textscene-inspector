@@ -34,9 +34,9 @@ export function countTextureUploads(
         onUpload(texels);
         const jobs = jobUploads?.();
         if (!jobs) return upload.apply(gl, args);
-        const start = performance.now();
+        const start = jobs.now();
         const result = upload.apply(gl, args);
-        const end = performance.now();
+        const end = jobs.now();
         const offset = call === 'texImage3D' ? 9 : call === 'texSubImage3D' ? 10 : 8;
         jobs.submit(args[offset], texels, start, end);
         return result;

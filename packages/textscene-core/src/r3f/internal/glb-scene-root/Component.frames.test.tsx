@@ -31,7 +31,16 @@ import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
-import { mountWithPlayer, play, pauseAt, stop, sceneRoot } from '../../testing/animationPlayback';
+import {
+  mountWithPlayer,
+  objectAt,
+  pause,
+  pauseAt,
+  play,
+  sceneRoot,
+  stop,
+} from '../../testing/animationPlayback';
+import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 
 import '../../nodes/index';
 import '../../../nodes/3d/skeleton/copytransformmodifier3d/index';
@@ -736,7 +745,6 @@ ${second ? socketReference : ''}`,
       { withTree: true, seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
     );
     await settleLoads();
-    const actions = bind.mock.results.map((result) => result.value as THREE.AnimationAction);
     const root = sceneRoot(renderer);
     const advance = async (x: number, blended: boolean) => {
       await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
@@ -755,6 +763,7 @@ ${second ? socketReference : ''}`,
     };
     await play();
     await advance(next === 'position only' ? 8 : 7, true);
+    const actions = new Set(bind.mock.results.map((result) => result.value as THREE.AnimationAction));
     for (const action of actions) action.setEffectiveWeight(action.getClip().name === 'move' ? 1 : 0);
     await advance(next === 'position only' ? 5 : 3, false);
   }
@@ -824,4 +833,239 @@ ${socketReference}`,
   await advance(6);
   await stop();
   await advance(0);
+});
+
+it('plays on from where it drew when a modifier of its rig rebuilds the mixer', async () => {
+  const glb = await referenceGlb();
+  glb.animations = [
+    new THREE.AnimationClip('reach', 1, [
+      new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      new THREE.VectorKeyframeTrack('Branch.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+    ]),
+  ];
+  const scene = (isActive: boolean) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+${copyReference}
+active = ${isActive}`;
+  const { renderer, update } = await mountWithPlayer(scene(false), 'Root/Model/AnimationPlayer', {
+    seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+  });
+  await settleLoads();
+  const branch = sceneRoot(renderer).getObjectByName('Branch')!;
+  const mixers = vi.spyOn(THREE.AnimationMixer.prototype, 'clipAction');
+  onTestFinished(() => mixers.mockRestore());
+  await play();
+  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(3, 0.1));
+  expect(branch.position.x).toBeCloseTo(3);
+  await update(scene(true));
+  await settleLoads();
+  expect(mixers).toHaveBeenCalled();
+  await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+  expect(branch.position.x).toBeCloseTo(4);
+});
+
+describe('a timed modifier over the held pose of an inactive GLB player', () => {
+  const SKELETON = 'Root/Model/Skeleton3D';
+
+  function scene(isActive: boolean): string {
+    return `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Target" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 5)
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Look" type="LookAtModifier3D" parent="Model/Skeleton3D"]
+target_node = NodePath("../../../Target")
+bone_name = "Hip"
+forward_axis = 4
+primary_rotation_axis = 1
+duration = 0.3
+[node name="AnimationPlayer" parent="Model"]
+active = ${isActive}`;
+  }
+
+  /** The clip holds Hip still and moves Prop, which shows whether the clip plays. */
+  async function mountTurning() {
+    const glb = await animatedSkeletonGlb();
+    const prop = new THREE.Object3D();
+    prop.name = 'Prop';
+    glb.add(prop);
+    glb.animations = [
+      new THREE.AnimationClip('still', 1, [
+        new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+        new THREE.VectorKeyframeTrack('Prop.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      ]),
+    ];
+    const { renderer, update, bonePoses } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
+      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+    });
+    await settleLoads();
+    const frames = async (count: number) => {
+      const drawn: { turn: number; x: number }[] = [];
+      for (let frame = 0; frame < count; frame++) {
+        await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+        const root = sceneRoot(renderer);
+        root.updateMatrixWorld(true);
+        const { y, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
+        drawn.push({ turn: 2 * Math.atan2(y, w), x: root.getObjectByName('Prop')!.position.x });
+      }
+      return drawn;
+    };
+    await play();
+    const { turn, x } = (await frames(6)).at(-1)!;
+    expect(turn).not.toBeCloseTo(0);
+    const writes = vi.fn();
+    const setInactive = async () => {
+      await update(scene(false));
+      bonePoses.subscribe(SKELETON, writes);
+      writes.mockClear();
+    };
+    return { frames, setInactive, bonePoses, writes, held: { turn, x } };
+  }
+
+  it('ends its turn, as Godot does', async () => {
+    const { frames, setInactive, held } = await mountTurning();
+    await setInactive();
+    const drawn = await frames(6);
+    expect(drawn.map(({ x }) => x)).toEqual(Array(6).fill(expect.closeTo(held.x)));
+    expect(drawn[0]!.turn).toBeCloseTo(0);
+    expect(drawn.at(-1)!.turn).toBeCloseTo(held.turn);
+  });
+
+  it('writes the pose no more once the turn has ended', async () => {
+    const { frames, setInactive, writes } = await mountTurning();
+    await setInactive();
+    await frames(6);
+    writes.mockClear();
+    await frames(3);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['leaves the skeleton to another player that writes it', false],
+    ['takes the skeleton back once another player releases it', true],
+  ])('%s during the turn', async (_what, isReleased) => {
+    const { frames, setInactive, bonePoses, writes } = await mountTurning();
+    await setInactive();
+    await frames(1);
+    bonePoses.set(SKELETON, {
+      bones: new Map([['Hip', { rotation: [new THREE.Quaternion()] }]]),
+      playback: new ModifierPlayback(),
+      step: { delta: 0, restarts: true },
+    });
+    await frames(1);
+    if (isReleased) bonePoses.set(SKELETON, null);
+    writes.mockClear();
+    await frames(3);
+    expect(writes.mock.calls.length > 0).toBe(isReleased);
+  });
+
+  it('stands while the tab is paused', async () => {
+    const { frames, setInactive, writes } = await mountTurning();
+    await setInactive();
+    await frames(1);
+    await pause();
+    writes.mockClear();
+    await frames(3);
+    expect(writes).not.toHaveBeenCalled();
+  });
+});
+
+describe('a skeleton that follows the held pose of a GLB player through an attachment', () => {
+  const scene = (isActive: boolean) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Follower" type="Skeleton3D" parent="."]
+bones/0/name = "Bone"
+[node name="Drawn" type="BoneAttachment3D" parent="Follower"]
+bone_idx = 0
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Copy" type="CopyTransformModifier3D" parent="Model/Skeleton3D"]
+setting_count = 1
+settings/0/apply_bone_name = "Hip"
+settings/0/reference_bone_name = "Hip"
+settings/0/copy = 2
+settings/0/relative = false
+[node name="Seat" type="BoneAttachment3D" parent="Model/Skeleton3D"]
+bone_name = "Hip"
+[node name="Driver" type="BoneAttachment3D" parent="Model/Skeleton3D/Seat"]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../../../../Follower")
+override_pose = true
+[node name="AnimationPlayer" parent="Model"]
+active = ${isActive}`;
+
+  it.each([
+    ['is paused', async () => pause()],
+    ['is inactive', async (update: (source: string) => Promise<void>) => update(scene(false))],
+  ])('reaches the pose while the player %s', async (_state, hold) => {
+    const glb = await animatedSkeletonGlb();
+    glb.animations = [
+      new THREE.AnimationClip('slide', 1, [
+        new THREE.VectorKeyframeTrack('Hip.position', [0, 1], [0, 0, 0, 10, 0, 0]),
+      ]),
+    ];
+    const { renderer, update } = await mountWithPlayer(scene(true), 'Root/Model/AnimationPlayer', {
+      seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb),
+    });
+    await settleLoads();
+    const frames = (count: number) =>
+      ReactThreeTestRenderer.act(async () => renderer.advanceFrames(count, 0.1));
+    const x = (name: string) => objectAt(sceneRoot(renderer), name).position.x;
+    await play();
+    await frames(3);
+    await hold(update);
+    await frames(3);
+    expect(x('Seat')).toBeCloseTo(3);
+    expect(x('Drawn')).toBeCloseTo(3);
+  });
+});
+
+it.each([
+  ['Root/Player', 'speed_scale = 2.0'],
+  ['Root/Model/AnimationPlayer', ''],
+])('gives a modifier the seconds of the frame at any speed scale: %s', async (player, speedScale) => {
+  const glb = await animatedSkeletonGlb();
+  const turn = [0, 0, 0, 1, 0, 0, Math.sin(1), Math.cos(1)];
+  glb.animations = [
+    new THREE.AnimationClip('turn', 1, [new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], turn)]),
+  ];
+  const { renderer } = await mountWithPlayer(
+    `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${GLB_PATH}" id="1"]
+[sub_resource type="Animation" id="Turn"]
+length = 1.0
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Model/Skeleton3D:Hip")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,1,0,0,${Math.sin(1)},${Math.cos(1)})
+[sub_resource type="AnimationLibrary" id="Library"]
+_data = {&"turn": SubResource("Turn")}
+[node name="Root" type="Node3D"]
+[node name="Model" parent="." instance=ExtResource("1")]
+[node name="Limit" type="LimitAngularVelocityModifier3D" parent="Model/Skeleton3D"]
+max_angular_velocity = 0.5
+chain_count = 1
+chains/0/root_bone_name = "Hip"
+chains/0/end_bone_name = "Hip"
+[node name="Player" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("Library")}
+${speedScale}`,
+    player,
+    { seed: (fake) => seedGlbInstance(fake, GLB_PATH, glb) }
+  );
+  await settleLoads();
+  await play();
+  const turns: number[] = [];
+  for (let frame = 0; frame < 3; frame++) {
+    await ReactThreeTestRenderer.act(async () => renderer.advanceFrames(1, 0.1));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    const { z, w } = root.getObjectByName('Hip')!.getWorldQuaternion(new THREE.Quaternion());
+    turns.push(2 * Math.atan2(z, w));
+  }
+  expect(turns[1]! - turns[0]!).toBeCloseTo(0.05, 4);
+  expect(turns[2]! - turns[1]!).toBeCloseTo(0.05, 4);
 });

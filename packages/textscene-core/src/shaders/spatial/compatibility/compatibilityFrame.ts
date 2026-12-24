@@ -10,7 +10,15 @@ import { matrixResult } from '../../pipeline/matrixResult.js';
 /** A scene as one Compatibility draw reads it: its projection and the slot of each sun. */
 export interface CompatibilityFrame extends Pick<
   SpatialScene,
-  'camera' | 'width' | 'height' | 'time' | 'hasEnvironment' | 'ambientLight' | 'sky' | 'emissiveExposure'
+  | 'camera'
+  | 'width'
+  | 'height'
+  | 'time'
+  | 'hasEnvironment'
+  | 'ambientLight'
+  | 'sky'
+  | 'emissiveExposure'
+  | 'directionalShadowAtlas'
 > {
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
@@ -81,6 +89,7 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
     ambientLight: scene.ambientLight,
     sky: scene.sky,
     emissiveExposure: scene.emissiveExposure,
+    directionalShadowAtlas: scene.directionalShadowAtlas,
     projection,
     inverseProjection,
     sunSlots,

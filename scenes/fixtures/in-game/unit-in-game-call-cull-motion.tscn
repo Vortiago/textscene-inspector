@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+; The one variable: an AnimationPlayer moves off-camera nodes into view at half a second.
+; Component.extraDraws.test.ts checks a sprite and its extra draws on the way in and out.
+; No other golden: the camera must cull a Sprite3D, AnimatedSprite3D and Label3D at the live pose.
+
+[sub_resource type="Gradient" id="Stripe"]
+colors = PackedColorArray(0.2, 0.8, 1, 1, 0.2, 0.95, 0.5, 1)
+
+[sub_resource type="GradientTexture2D" id="Texture"]
+gradient = SubResource("Stripe")
+width = 48
+height = 16
+
+[sub_resource type="SpriteFrames" id="Frames"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": SubResource("Texture")
+}],
+"loop": true,
+"name": &"default",
+"speed": 5.0
+}]
+
+[sub_resource type="Animation" id="Cross"]
+resource_name = "cross"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Sprite")
+tracks/0/keys = PackedFloat32Array(0, 1, 12, 1, 0, 1, 1, -12, 1, 0)
+tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Frames")
+tracks/1/keys = PackedFloat32Array(0, 1, -12, -1, 0, 1, 1, 12, -1, 0)
+tracks/2/type = "position_3d"
+tracks/2/path = NodePath("Caption")
+tracks/2/keys = PackedFloat32Array(0, 1, 12, 0, 0, 1, 1, -12, 0, 0)
+
+[sub_resource type="AnimationLibrary" id="Clips"]
+_data = {
+&"cross": SubResource("Cross")
+}
+
+[node name="Main" type="Node3D"]
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 5)
+projection = 1
+size = 4.0
+current = true
+
+[node name="Sprite" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1, 0)
+texture = SubResource("Texture")
+pixel_size = 0.04
+billboard = 1
+
+[node name="Frames" type="AnimatedSprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, -1, 0)
+sprite_frames = SubResource("Frames")
+pixel_size = 0.04
+flip_h = true
+
+[node name="Caption" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
+text = "Visible"
+pixel_size = 0.016
+billboard = 1
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("Clips")
+callback_mode_process = 2

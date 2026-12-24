@@ -4,6 +4,7 @@ import {
   formatBytes,
   formatCount,
   formatPositionalShadows,
+  formatSceneWork,
   formatGpuShare,
   formatPendingMs,
   formatMs,
@@ -98,6 +99,7 @@ function functionsSection(profile: FunctionProfile, shown: number): string {
 
 function viewSection(recording: FrameRecording, view: number, drawsShown: number): string {
   const { device, timings } = recording;
+  const sceneWork = formatSceneWork(timings);
   const shadows = formatPositionalShadows(timings);
   const { width, height, pixelRatio } = device.canvas;
   const lines = [
@@ -113,6 +115,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame (${formatCount(timings.uploadedTexelsPerFrame)} texels)`,
     `- ${formatCount(timings.uniformBufferUploadsPerFrame)} uniform buffer uploads a frame (${formatBytes(timings.uniformBufferBytesPerFrame)})`,
     `- ${formatCount(timings.particleStepsPerFrame)} GPU particle steps, ${formatCount(timings.particleReadbacksPerFrame)} pose readbacks a frame`,
+    ...(sceneWork ? ['- ' + sceneWork + ' a frame'] : []),
     ...(shadows ? ['- ' + shadows + ' a frame'] : []),
     `- ${recording.programs} programs`,
     '',

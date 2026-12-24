@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+; The one variable: the order of overlapping rigid and skinned surfaces on a 2D canvas.
+; canvasMeshGeometry.test.ts checks the order and indices after the mesh splits into parts.
+; No other golden: a skinned triangle sits between two rigid ones in both a MeshInstance2D and a MultiMeshInstance2D.
+; Godot draws red, then green, then blue. The green stripe is lost if the skinned surface draws first.
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_layers"]
+_surfaces = [{
+"aabb": AABB(10, 10, 0, 180, 180, 1e-05),
+"attribute_data": PackedByteArray(255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255),
+"format": 34359738377,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 32, 65, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 62, 67, 0, 0, 0, 0, 0, 0, 62, 67, 0, 0, 32, 65, 0, 0, 0, 0)
+}, {
+"aabb": AABB(10, 10, 0, 120, 120, 1e-05),
+"attribute_data": PackedByteArray(0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255),
+"bone_aabbs": [AABB(10, 10, 0, 120, 120, 1e-05)],
+"format": 34359741449,
+"primitive": 3,
+"skin_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 0, 0, 0, 0, 0, 0),
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 32, 65, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 2, 67, 0, 0, 0, 0, 0, 0, 2, 67, 0, 0, 32, 65, 0, 0, 0, 0)
+}, {
+"aabb": AABB(10, 10, 0, 60, 60, 1e-05),
+"attribute_data": PackedByteArray(0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255),
+"format": 34359738377,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 32, 65, 0, 0, 32, 65, 0, 0, 0, 0, 0, 0, 32, 65, 0, 0, 140, 66, 0, 0, 0, 0, 0, 0, 140, 66, 0, 0, 32, 65, 0, 0, 0, 0)
+}]
+
+[sub_resource type="MultiMesh" id="MultiMesh_layers"]
+instance_count = 2
+mesh = SubResource("ArrayMesh_layers")
+buffer = PackedFloat32Array(1, 0, 0, 200, 0, 1, 0, 0, 1, 0, 0, 400, 0, 1, 0, 0)
+
+[node name="SurfaceOrder" type="Node2D"]
+
+[node name="Single" type="MeshInstance2D" parent="."]
+mesh = SubResource("ArrayMesh_layers")
+
+[node name="Multi" type="MultiMeshInstance2D" parent="."]
+multimesh = SubResource("MultiMesh_layers")

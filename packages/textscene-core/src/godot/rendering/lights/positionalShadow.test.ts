@@ -97,15 +97,19 @@ describe('searchesForBlockers', () => {
 
 describe('positionalSoftShadowScale', () => {
   it('is the blur alone for a sized light, which searches for blockers', () => {
-    expect(positionalSoftShadowScale(0.5, 1)).toBe(1);
+    expect(positionalSoftShadowScale(0.5, 1, 4)).toBe(1);
   });
 
-  it('is the blur times the quality radius for a light without a size (edge case)', () => {
-    expect(positionalSoftShadowScale(0, 1.5)).toBe(3);
+  it.each([
+    [1, 1.5],
+    [2, 3],
+    [4, 6],
+  ])('is the blur times the quality radius %s for a light without a size (edge case)', (radius, scale) => {
+    expect(positionalSoftShadowScale(0, 1.5, radius)).toBe(scale);
   });
 
   it('is zero for a light without a blur, whatever its size (edge case)', () => {
-    expect(positionalSoftShadowScale(0.5, 0)).toBe(0);
+    expect(positionalSoftShadowScale(0.5, 0, 2)).toBe(0);
   });
 });
 

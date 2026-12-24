@@ -32,7 +32,13 @@ import { vector3Scaled } from '../../../godot/math/vector';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { AnimatedBonePoseRegistry } from '../../contexts/AnimatedBonePosesContext';
-import { applyDeclaredPose, declaredPoses, publishDeclaredPose } from '../../animation/declaredPose';
+import {
+  applyDeclaredPose,
+  declaredPoses,
+  publishDeclaredPose,
+  type AfterMix,
+} from '../../animation/declaredPose';
+import { PushedWriter } from '../../animation/pushedWriter';
 import {
   trackTargetPaths,
   isJointProperty,
@@ -244,11 +250,14 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
     group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
     const spatial = spatialTracks(rootPath);
     const placement = mixerPlacementInputs(frames, [...spatial.keys()]);
-    const publish = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
     return {
       group,
       driven,
-      bind: (clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, targets, publish)),
+      // Each driver of the clips has its own writes, so a stop of one keeps the pose of another.
+      bind(clips: THREE.AnimationClip[]) {
+        const pose = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
+        return clips.map((clip) => bindJointTracks(clip, targets, pose));
+      },
     };
   }
   return {
@@ -286,7 +295,7 @@ function mixedPose(
   spatial: ReadonlyMap<string, THREE.Object3D>,
   frames: ReturnType<typeof playbackFrames> | undefined,
   placement: ReturnType<typeof mixerPlacementInputs>
-) {
+): AfterMix {
   const readers = new Map<THREE.Object3D | string, string[]>();
   for (const [path, frame] of frames?.frames ?? []) {
     const read = (object: THREE.Object3D | string) => {
@@ -327,15 +336,13 @@ function mixedPose(
         const local = matrixToTransform3D(matrix.compose(object.position, object.quaternion, object.scale));
         return bakedLocal(local, top, 1 / scale);
       },
-      present: () => undefined,
     }
   )(frames, placement);
   const includeReaders = (source: THREE.Object3D | string) => {
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
-  const written = new Set<string>();
-  const out = new Map<string, BoneTransport>();
-  return (channels: ReadonlyMap<THREE.Object3D, ReadonlySet<string>>, elapsed?: number) => {
+  const writer = new PushedWriter(registry);
+  const write: AfterMix['write'] = (channels, elapsed) => {
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
@@ -352,17 +359,10 @@ function mixedPose(
     }
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
-    const restarts = !written.size || elapsed === undefined;
-    const delta = restarts ? 0 : elapsed;
-    out.clear();
-    clip.sample(0, out, false, { restarts, delta });
-    for (const path of written) if (!out.has(path)) registry.set(path, null);
-    written.clear();
-    for (const [path, pose] of out) {
-      registry.set(path, pose);
-      written.add(path);
-    }
+    const restarts = writer.isEmpty || elapsed === undefined;
+    writer.write(clip, 0, false, { restarts, delta: restarts ? 0 : elapsed });
   };
+  return { write, advanceHeld: (delta) => writer.advanceHeld(clip, 0, false, delta) };
 }
 
 function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
@@ -371,18 +371,23 @@ function unchangedClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
 
 type Restore = () => void;
 
+// Match R3F's insertBefore so scene trackers see a restored subtree at its original slot.
+function insertAt(parent: THREE.Object3D, index: number, child: THREE.Object3D): void {
+  child.removeFromParent();
+  parent.children.splice(index, 0, child);
+  child.parent = parent;
+  child.matrixWorldNeedsUpdate = true;
+  child.dispatchEvent({ type: 'added' });
+  parent.dispatchEvent({ type: 'childadded', child });
+}
+
 export function move(object: THREE.Object3D, parent: THREE.Object3D, undo: Restore[]): void {
   const origin = object.parent!;
   if (origin === parent) return;
   const slot = origin.children.indexOf(object);
   parent.add(object);
   object.matrixWorldNeedsUpdate = true;
-  undo.push(() => {
-    object.removeFromParent();
-    origin.children.splice(slot, 0, object);
-    object.parent = origin;
-    object.matrixWorldNeedsUpdate = true;
-  });
+  undo.push(() => insertAt(origin, slot, object));
 }
 
 /** Godot makes a bone of some glTF nodes that THREE loads as just their mesh, camera or light. */
@@ -392,9 +397,7 @@ function jointTarget(object: THREE.Object3D): THREE.Object3D {
   const joint = new THREE.Bone();
   applyNodeTransform(joint, rest);
   const parent = object.parent!;
-  const index = parent.children.indexOf(object);
-  parent.children.splice(index, 0, joint);
-  joint.parent = parent;
+  insertAt(parent, parent.children.indexOf(object), joint);
   for (const child of object.children.slice()) {
     if (godotJoint(child) || frameGroupPath(child)) joint.add(child);
   }

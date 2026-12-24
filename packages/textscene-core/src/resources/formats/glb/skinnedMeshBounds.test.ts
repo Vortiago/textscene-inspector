@@ -8,7 +8,7 @@ const VERTICES = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].flatMap((
 const COUNT = VERTICES.length / 3;
 
 /** A skinned box on one bone, with the sphere that three gives it where the bone stands first. */
-function culledBox(first = AT_REST) {
+function skinnedBox(first = AT_REST) {
   const bone = new THREE.Bone();
   bone.matrixWorld.copy(first);
   const geometry = new THREE.BufferGeometry();
@@ -68,14 +68,14 @@ describe('moveSkinnedBounds', () => {
     ['a shear of y and z', SHEARS.yz, Math.sqrt(1.6)],
     ['a shear of z and x', SHEARS.zx, Math.sqrt(1.6)],
   ])('holds the mesh through %s, and grows no more than it', (_, to, stretch) => {
-    const { mesh, radius, moveTo } = culledBox();
+    const { mesh, radius, moveTo } = skinnedBox();
     moveTo(to);
     expectHeld(mesh);
     expect(mesh.boundingSphere!.radius).toBeCloseTo(radius * stretch, 5);
   });
 
   it('holds the mesh from a mirrored, turned and sheared frame to another', () => {
-    const { mesh, moveTo } = culledBox(
+    const { mesh, moveTo } = skinnedBox(
       scaled(-1, 1, 1)
         .multiply(turned(1, 2, 3))
         .multiply(SHEARS.yz)
@@ -89,7 +89,7 @@ describe('moveSkinnedBounds', () => {
   });
 
   it('adds up nothing over many small turns below an uneven scale', () => {
-    const { mesh, radius, moveTo } = culledBox();
+    const { mesh, radius, moveTo } = skinnedBox();
     for (let step = 1; step <= 1000; step++)
       moveTo(scaled(1.5, 1, 1).multiply(turned(0, 0, (step / 1000) * (Math.PI / 2))));
     expectHeld(mesh);
@@ -97,7 +97,7 @@ describe('moveSkinnedBounds', () => {
   });
 
   it('comes back to the size of the mesh after an uneven scale', () => {
-    const { mesh, radius, moveTo } = culledBox();
+    const { mesh, radius, moveTo } = skinnedBox();
     moveTo(scaled(1.5, 1, 1));
     moveTo(turned(1, 2, 3));
     expectHeld(mesh);
@@ -109,25 +109,25 @@ describe('moveSkinnedBounds', () => {
     ['almost flat', scaled(1, 0.01, 1)],
     ['at less than half its size', scaled(0.4, 0.4, 0.4)],
   ])('drops a sphere that three computed %s once the mesh has its size', (_, first) => {
-    const { mesh, moveTo } = culledBox(first);
+    const { mesh, moveTo } = skinnedBox(first);
     moveTo(AT_REST);
     expect(mesh.boundingSphere).toBeNull();
   });
 
   it('drops the sphere of a flat mesh that moves and stays flat', () => {
-    const { mesh, moveTo } = culledBox(FLAT_BY_ROUNDING);
+    const { mesh, moveTo } = skinnedBox(FLAT_BY_ROUNDING);
     moveTo(turned(0, 0, 0.5).multiply(FLAT_BY_ROUNDING));
     expect(mesh.boundingSphere).toBeNull();
   });
 
   it('asks for no new sphere while the mesh moves at scale 0', () => {
-    const { mesh, moveTo } = culledBox(scaled(0, 0, 0));
+    const { mesh, moveTo } = skinnedBox(scaled(0, 0, 0));
     moveTo(moved(5).multiply(scaled(0, 0, 0)));
     expect(mesh.boundingSphere).not.toBeNull();
   });
 
   it('moves a sphere that a host computes again', () => {
-    const { mesh, radius, moveTo } = culledBox();
+    const { mesh, radius, moveTo } = skinnedBox();
     moveTo(turned(1, 0, 0));
     mesh.geometry.getAttribute('position').applyMatrix4(scaled(2, 2, 2));
     mesh.computeBoundingSphere();
@@ -137,14 +137,14 @@ describe('moveSkinnedBounds', () => {
   });
 
   it('drops the box', () => {
-    const { mesh, moveTo } = culledBox();
+    const { mesh, moveTo } = skinnedBox();
     mesh.computeBoundingBox();
     moveTo(moved(1));
     expect(mesh.boundingBox).toBeNull();
   });
 
-  it('leaves a mesh that three has not culled yet without a sphere (edge case)', () => {
-    const { mesh, moveTo } = culledBox();
+  it('leaves a mesh that three has not sorted yet without a sphere (edge case)', () => {
+    const { mesh, moveTo } = skinnedBox();
     Object.assign(mesh, { boundingSphere: null });
     moveTo(moved(1));
     expect(mesh.boundingSphere).toBeNull();

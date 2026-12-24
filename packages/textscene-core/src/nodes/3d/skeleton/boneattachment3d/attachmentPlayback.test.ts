@@ -1,8 +1,10 @@
 import { createElement } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { AnimationMixer, AnimationClip, Object3D } from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
+import { AnimationLoopMode } from '../../../../godot/scene/animation';
+import { stage } from '../../../../r3f/animation/clipPlayback/clipPlayback.testkit';
+import { PushedWriter } from '../../../../r3f/animation/pushedWriter';
 import { usePushedWrites, type PushedClip } from '../../../../r3f/animation/usePushedWrites';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import '../limitangularvelocitymodifier3d/index.r3f';
@@ -75,16 +77,23 @@ function projected(scene: string, channels: readonly (readonly [string, number])
 
 async function play(clip: PushedClip<BoneTransport>) {
   const store = newPushStore<BoneTransport>();
-  const action = new AnimationMixer(new Object3D()).clipAction(new AnimationClip(clip.name, 1, []));
-  const actions = { current: new Map([[clip.name, action]]) };
+  const writer = new PushedWriter(store);
+  const at = stage('AnimationPlayer', AnimationLoopMode.NONE);
+  at.standAt(0);
+  const playback = { playheadOf: () => at.playback.playheadOf('slide') };
   function Driver({ selected, paused }: { selected: PushedClip<BoneTransport>; paused: boolean }) {
-    usePushedWrites(store, selected, paused ? 'paused' : 'playing', actions);
+    usePushedWrites(writer, selected, playback, {
+      playState: paused ? 'paused' : 'playing',
+      playbackSpeed: 1,
+      seeks: 0,
+      isRuntime: false,
+    });
     return null;
   }
   const view = (selected: PushedClip<BoneTransport>, paused = false) =>
     createElement(Driver, { selected, paused });
   const renderer = await ReactThreeTestRenderer.create(view(clip));
-  return { store, action, renderer, view };
+  return { store, at, renderer, view };
 }
 
 describe('a clip carrying an external bone driver', () => {
@@ -248,8 +257,8 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
       const tree = liveTreeOfText(text);
       return project(playbackFrames(tree, treeSnapshot(tree), new Set(['Root/A'])));
     };
-    const { store, action, renderer, view } = await play(from(scene));
-    action.time = 0.1;
+    const { store, at, renderer, view } = await play(from(scene));
+    at.standAt(0.1);
     let tip: number | undefined;
     store.subscribe('Root/A', (pose) => {
       tip = pose && 'drawn' in pose ? pose.locals.get('Root/A/Tip')?.origin.x : undefined;
@@ -364,7 +373,7 @@ chains/0/end_bone = 0
     return project(playbackFrames(tree, treeSnapshot(tree), new Set([path])));
   };
   const clip = select(scene);
-  const { store, action, renderer, view } = await play(clip);
+  const { store, at, renderer, view } = await play(clip);
   let angle = 0;
   store.subscribe(path, (pose) => {
     if (!pose || !('drawn' in pose)) return;
@@ -372,7 +381,7 @@ chains/0/end_bone = 0
     angle = 2 * Math.atan2(z, w);
   });
   await renderer.advanceFrames(1, 0.1);
-  action.time = 1;
+  at.standAt(1);
   await renderer.advanceFrames(1, 0.75);
   expect(angle).toBeCloseTo(0.75);
   const hold = async (clip: PushedClip<BoneTransport>) => {
