@@ -7,8 +7,7 @@
 import { useLayoutEffect } from 'react';
 import * as THREE from 'three';
 import type { TscnNode } from '../../../parser/types';
-import { authorPose } from '../../animation/clipPlayback/movedTargets';
-import { ownTransformOf } from './glbNodeTransform';
+import { ownTransformOf, placeGlbNode } from './glbNodeTransform';
 
 /** Places `object`, the GLB root. `applied` is new each time that the scene writes its overrides on it. */
 export function useInstancingNodeTransform(
@@ -24,11 +23,11 @@ export function useInstancingNodeTransform(
     // Read on each mount, before this effect or a clip moves the root.
     const own = ownTransformOf(object);
     const { position, quaternion, scale } = writesTransform ? AT_ORIGIN : own;
-    object.position.copy(position);
-    object.quaternion.copy(quaternion);
-    object.scale.copy(scale);
-    object.updateMatrix();
-    authorPose(object);
+    placeGlbNode(object, () => {
+      object.position.copy(position);
+      object.quaternion.copy(quaternion);
+      object.scale.copy(scale);
+    });
   }, [object, writesTransform, applied]);
 }
 

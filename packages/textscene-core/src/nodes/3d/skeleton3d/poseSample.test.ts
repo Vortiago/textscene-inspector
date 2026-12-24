@@ -38,6 +38,11 @@ describe('isNewWrite', () => {
     expect(isNewWrite({ drawn, locals: new Map() }, under('Rider'))).toBe(true);
   });
 
+  it('is false for a correction, which moves only what is drawn', () => {
+    expect(isNewWrite(relayAt(2, true), relayAt(1, true))).toBe(false);
+    expect(isNewWrite(relayAt(2, true), undefined)).toBe(false);
+  });
+
   it('is false for a pose of plain tracks, which its reader turns', () => {
     const pose = animatedPose('b0', { position: { x: 2, y: 0, z: 0 } });
     pose.playback.isTurning = true;

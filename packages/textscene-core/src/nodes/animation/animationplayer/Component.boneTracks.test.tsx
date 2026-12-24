@@ -21,6 +21,7 @@ import {
   stop,
 } from '../../../r3f/testing/animationPlayback';
 import { MovedTargets } from '../../../r3f/animation/clipPlayback/movedTargets';
+import { nextWrite } from '../../../r3f/writeOrder';
 import { ribbonBonesText, ribbonScene } from '../../3d/testing/skinnedRibbon.testkit';
 import { instanceAs } from '../../3d/testing/reactThreeTestInstance';
 
@@ -448,7 +449,7 @@ remote_path = NodePath("../../../Target")
     const other: MovedTargets = new MovedTargets([target], () => {
       if (other.shows(target)) target.position.y = 9;
     });
-    other.noteSample();
+    other.noteSample(nextWrite());
     target.position.y = 9;
     const turnBefore = target.rotation.z;
     await frame();

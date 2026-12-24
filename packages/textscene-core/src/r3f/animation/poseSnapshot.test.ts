@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { bindClip } from './trackTargets';
 import { publishDeclaredPose, declaredWrites, releaseStoppedChannels } from './declaredPose';
-import { restorePose, restoreSnapshot, snapshotPose, subtreeObjects } from './poseSnapshot';
+import { nextWrite } from '../writeOrder';
+import { restorePose, restoreSnapshot, snapshotPose, subtreeObjects, showSnapshot } from './poseSnapshot';
 
 function posed(): THREE.Object3D {
   const object = new THREE.Object3D();
@@ -101,12 +102,12 @@ it('a single bound position axis keeps its value when the other axes return to t
     ])
   )!;
   all.play();
-  wrote(() => mixer.update(0));
+  wrote(() => mixer.update(0), nextWrite());
   publishDeclaredPose(object, (target) => target.position.set(12, 4, 3));
   expect(object.position.toArray()).toEqual([7, 8, 9]);
   all.stop();
   x.play();
-  wrote(() => mixer.update(0));
+  wrote(() => mixer.update(0), nextWrite());
   expect(object.position.toArray()).toEqual([21, 4, 3]);
 });
 
@@ -125,7 +126,7 @@ it('releasing one mixer preserves the other mixer’s held channels after a file
     const actions = new Map([['move', action]]);
     const write = declaredWrites(actions)!;
     action.play();
-    write(() => mixer.update(0));
+    write(() => mixer.update(0), nextWrite());
     return () => {
       mixer.stopAllAction();
       releaseStoppedChannels(actions);
@@ -159,7 +160,7 @@ it('keeps the Euler order of a held rotation when another mixer restores an earl
   const action = mixer.clipAction(clip);
   const write = declaredWrites(new Map([['turn', action]]))!;
   action.play();
-  write(() => mixer.update(0));
+  write(() => mixer.update(0), nextWrite());
 
   restoreSnapshot(snapshot);
 
@@ -171,6 +172,37 @@ function bodyAt(x: number): THREE.Object3D {
   body.position.x = x;
   return body;
 }
+
+describe('showSnapshot', () => {
+  it('puts back the place, the turn and the size', () => {
+    const body = bodyAt(1);
+    body.rotation.set(0.1, 0.2, 0.3);
+    body.scale.setScalar(2);
+    const turn = body.quaternion.clone();
+    const [pose] = snapshotPose([body]);
+    body.position.x = 9;
+    body.quaternion.identity();
+    body.scale.setScalar(1);
+    showSnapshot(pose!);
+    expect([body.position.x, body.scale.x, body.quaternion.angleTo(turn)]).toEqual([1, 2, expect.closeTo(0)]);
+  });
+
+  it('puts back the Euler order', () => {
+    const body = bodyAt(1);
+    const [pose] = snapshotPose([body]);
+    body.rotation.reorder('YXZ');
+    showSnapshot(pose!);
+    expect(body.rotation.order).toBe('XYZ');
+  });
+
+  it('shows the pose also on an object that declares another one', () => {
+    const body = bodyAt(1);
+    const [pose] = snapshotPose([body]);
+    publishDeclaredPose(body, (target) => target.position.set(7, 0, 0));
+    showSnapshot(pose!);
+    expect(body.position.x).toBe(1);
+  });
+});
 
 describe('restorePose', () => {
   it('puts back the pose of the snapshot', () => {

@@ -13,6 +13,7 @@ import { mountWithPlayer, objectAt, play, sceneRoot, stop } from '../testing/ani
 import { DispatchedScene } from '../testing/DispatchedScene';
 import { settleLoads } from '../testing/settleLoads';
 import { MovedTargets } from './clipPlayback/movedTargets';
+import { enterFrame, nextWrite } from '../writeOrder';
 import { mixerRelayTargets } from './mixerRelayTargets';
 import { PushedWriter } from './pushedWriter';
 import type { PushedClip } from './usePushedWrites';
@@ -74,10 +75,13 @@ function playerOf(store: PushStore<BoneTransport>, target: Object3D, start: numb
   mixer.clipAction(clip).play();
   const planned = new Set([PATH]);
   const push = (sample: (out: Map<string, BoneTransport>) => void) =>
-    writer.write({ name: 'slide', sample: (_time, out) => sample(out) }, 0, false, {
-      delta: 0,
-      restarts: true,
-    });
+    writer.write(
+      { name: 'slide', sample: (_time, out) => sample(out) },
+      0,
+      false,
+      { delta: 0, restarts: true },
+      nextWrite()
+    );
   return {
     move: (paths: ReadonlySet<string> | null = planned) =>
       targets.move(
@@ -112,6 +116,10 @@ async function twoPlayers() {
   const { store, target } = await mountTarget();
   return { target, first: playerOf(store, target, 10), second: playerOf(store, target, 20) };
 }
+
+/** Written only by `startFrame`. */
+let frame = 0;
+const startFrame = () => void (frame = enterFrame(frame));
 
 describe('a relay target that two players move', () => {
   it('shows the relay of the last player, also while the mixer of the other one writes', async () => {
@@ -198,10 +206,13 @@ describe('a held relay when the scene renders again', () => {
         correction: false,
       });
     const sample = () => {
-      targets.noteSample();
+      targets.noteSample(nextWrite());
       targets.showAgain(new Set([target]));
     };
-    for (const write of sampleFirst ? [sample, relay] : [relay, sample]) write();
+    for (const write of sampleFirst ? [sample, relay] : [relay, sample]) {
+      startFrame();
+      write();
+    }
     return { target, renderAgain };
   }
 
@@ -236,11 +247,32 @@ describe('a held relay after a later sample of another player', () => {
     const targets: MovedTargets = new MovedTargets([target], () => {
       if (targets.shows(target)) target.position.x = 50;
     });
-    writer.write(clip, 0, false, { delta: 0, restarts: true });
-    targets.noteSample();
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
+    startFrame();
+    targets.noteSample(nextWrite());
     target.position.x = 50;
     writer.advanceHeld(clip, 0, false, 0.1);
     expect(target.position.x).toBe(shown);
+  });
+});
+
+describe('a held correction below the relay of another player', () => {
+  it('leaves the target at the relay when it changes', async () => {
+    const { store, target } = await mountTarget();
+    const correctionOf = (x: number) => ({
+      transform: { ...identityTransform3D(), origin: { x, y: 0, z: 0 } },
+      correction: true,
+    });
+    const writer = new PushedWriter(store, isNewWrite);
+    const clip: PushedClip<BoneTransport> = {
+      name: 'turn',
+      sample: (_time, out) => void out.set(relayLocalKey(PATH), correctionOf(1)),
+      advanceHeld: (publish) => publish(relayLocalKey(PATH), correctionOf(2)),
+    };
+    writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
+    playerOf(store, target, 0).relayTo(100);
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect(target.position.x).toBe(100);
   });
 });
 
@@ -258,7 +290,8 @@ describe('a relay that ends over the relay of another player', () => {
       if (targets.shows(target)) target.position.x = 50;
     });
     relayTo(100, below);
-    targets.noteSample();
+    startFrame();
+    targets.noteSample(nextWrite());
     relayTo(200, above);
     expect(target.position.x).toBe(200);
     store.set(relayLocalKey(PATH), null, above);

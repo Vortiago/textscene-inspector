@@ -84,19 +84,20 @@ Rejected: a central animation-value context that computes per-frame values and p
 >   A running game does this for each held pose that shows, and the Animation tab only while it plays.
 > - The store of the pushed values keeps one value for each driver of a key, and shows the one of the
 >   driver that wrote last. A held value changes at its place in that order, and a release shows the
->   value of the driver before. A held relay, or a skeleton that a held one drives, goes over the
->   other drivers once it moves (`remote_transform_3d.cpp:118-126`, `bone_attachment_3d.cpp:155-176`).
->   A held clip writes no track again (`animation_player.cpp:357-358`, `805-807`). Each driver has its
->   own pose of a skeleton, and runs all its modifiers on it, so the shown pose stands for the whole
->   skeleton. A held skeleton under another driver waits: its modifiers stop their turn until its pose
->   shows again. The late writes of a held clip wait too, once other drivers show each skeleton and
->   each node that it moves.
+>   value of the driver before. A held clip writes no track again (`animation_player.cpp:357-358`,
+>   `805-807`), so a held pose that is drawn once more keeps its place.
+> - A held relay, or a skeleton that a held one drives, goes over the other drivers once it moves
+>   (`remote_transform_3d.cpp:118-126`, `bone_attachment_3d.cpp:155-176`), while the pose that it
+>   follows shows. The modifiers of a held skeleton under another driver stop their turn until its
+>   pose shows again.
 > - Where several mixers move one object, each writes its values on each frame, as Godot does, so the
 >   last one shows. THREE skips a value that did not change. When one of them ends, the others show at
 >   once, and the authored pose comes back after the last (`movedTargets.ts`). The relay of a
->   `RemoteTransform3D` is one of these writers, and it has its place in the same order.
+>   `RemoteTransform3D` is one of these writers. It lands at the flush of its frame, so after each
+>   sample of that frame and before those of the next one (`writeOrder.ts`).
 > - The authored pose is the one of the text as it stands at the stop. An edit of a `transform` while a
 >   clip plays shows at once in the parts that the clip does not move, and in the others at the stop.
+>   What a script of a running game writes over a held pose stays until the clip plays on.
 > - A mixer holds the actions of the **Blend program** alone, because each write reads each action.
 > - THREE picks the end slopes of a spline only while it advances an action. The module calls THREE's
 >   private `_setEndings` when the loop mode of a clip changes, so a cubic track without a loop or with

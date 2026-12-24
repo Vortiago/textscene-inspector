@@ -9,6 +9,7 @@ import { useBoneTransport } from '../contexts/AnimatedBonePosesContext.js';
 import { useSelection } from '../contexts/SelectionContext.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { placeRelayed, releaseRelayed } from './clipPlayback/movedTargets.js';
+import { flushedAt } from '../writeOrder.js';
 import { lookupDrawnObjects, type DrawnObjects } from '../drawnObjects.js';
 
 /** A relay sets its target's local. Visual notification lag applies outside the node's own animated local. */
@@ -37,8 +38,9 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
             ? written.transform
             : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);
           const declared = declaredPoses.get(target);
-          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, !!written);
-          else if (written) placeRelayed(target, written.transform, store.writtenAt(key));
+          const writtenAt = written ? flushedAt(store.writtenAt(key)) : 0;
+          if (declared) applyRelayPose(target, declared, local === file ? undefined : local, writtenAt);
+          else if (written) placeRelayed(target, written.transform, writtenAt);
           else releaseRelayed(target, local);
         }
       }

@@ -84,7 +84,12 @@ async function play(clip: PushedClip<BoneTransport>) {
   const writer = new PushedWriter(store);
   const at = stage('AnimationPlayer', AnimationLoopMode.NONE);
   at.standAt(0);
-  const playback = { playheadOf: () => at.playback.playheadOf('slide') };
+  const playback = {
+    playheadOf: () => at.playback.playheadOf('slide'),
+    get writtenAt() {
+      return at.playback.writtenAt;
+    },
+  };
   function Driver({ selected, paused }: { selected: PushedClip<BoneTransport>; paused: boolean }) {
     usePushedWrites(writer, selected, playback, {
       playState: paused ? 'paused' : 'playing',

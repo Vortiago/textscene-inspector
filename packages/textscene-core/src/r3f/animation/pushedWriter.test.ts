@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { newPushStore } from '../contexts/pushStore.testkit';
+import { nextWrite } from '../writeOrder';
 import { PushedWriter } from './pushedWriter';
 import type { IsCovered, PushedClip } from './usePushedWrites';
 
@@ -26,7 +27,7 @@ function stage(...keys: string[]) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true });
+  const write = () => writer.write(clip, 0, false, { delta: 0, restarts: true }, nextWrite());
   const hold = (delta = 0.1) => writer.advanceHeld(clip, 0, false, delta);
   return { at, store, writer, clip, steps, valueOf, write, hold };
 }
@@ -169,7 +170,7 @@ describe('a held sample', () => {
     const { store, clip, write, valueOf } = stage('a');
     write();
     const last = new PushedWriter(store);
-    last.write(clip, 0, false, { delta: 5, restarts: true });
+    last.write(clip, 0, false, { delta: 5, restarts: true }, nextWrite());
     store.set('a', OTHER);
     store.set('a', null);
     expect(valueOf('a')).toMatchObject({ delta: 5 });
@@ -181,7 +182,7 @@ describe('a held sample', () => {
     const { at, clip, store, valueOf } = stage('a');
     at.isTurning = false;
     const writer = new PushedWriter(store, (value, last) => value.delta !== last?.delta);
-    writer.write(clip, 0, false, { delta: 1, restarts: true });
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, nextWrite());
     store.set('a', OTHER);
     const holdAt = (delta: number) => {
       vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta }));
@@ -189,6 +190,26 @@ describe('a held sample', () => {
       return valueOf('a');
     };
     expect([holdAt(1), holdAt(2)]).toEqual([OTHER, { delta: 2 }]);
+  });
+
+  it('stays below another driver where it moved behind a covered value', () => {
+    const { at, clip, store, valueOf } = stage('a');
+    at.isTurning = false;
+    const writer = new PushedWriter(store, () => true);
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, nextWrite());
+    store.set('a', OTHER);
+    clip.isBehind = (key) => key === 'a';
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('a', { delta: 2 }));
+    writer.advanceHeld(clip, 0, false, 0.1);
+    expect([valueOf('a'), writer.valueAt('a')]).toEqual([OTHER, { delta: 2 }]);
+  });
+
+  it('writes below a driver that came after its place', () => {
+    const { clip, store, writer, valueOf } = stage('a');
+    const place = nextWrite();
+    store.set('a', OTHER);
+    writer.write(clip, 0, false, { delta: 1, restarts: true }, place);
+    expect(valueOf('a')).toBe(OTHER);
   });
 
   it('tells the clip and the sample which keys another driver covers', () => {

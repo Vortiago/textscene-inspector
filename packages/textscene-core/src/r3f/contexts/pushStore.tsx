@@ -4,10 +4,10 @@ import { nextWrite } from '../writeOrder';
 type Listener<T> = (value: T | null) => void;
 
 export interface PushStore<T> {
-  /** Shows the `value` of `driver` over the others. Null releases it, and shows the one before. */
-  set(key: string, value: T | null, driver?: object): void;
-  /** Changes the value of `driver` at its place. A first value takes the place of its last `set`. */
-  hold(key: string, value: T, driver: object): void;
+  /** Null releases the value of `driver`. A driver never goes back from its place, by default the last. */
+  set(key: string, value: T | null, driver?: object, writtenAt?: number): void;
+  /** Changes the value of `driver` at its place. A first value takes `writtenAt`. */
+  hold(key: string, value: T, driver: object, writtenAt: number): void;
   /** The place in the order of `nextWrite` of the shown value, which a `hold` keeps. Zero without one. */
   writtenAt(key: string): number;
   /** Whether a driver other than `driver` wrote the value that shows at `key`. */
@@ -32,18 +32,24 @@ function indexOfDriver<T>(writes: readonly Write<T>[], driver: object): number {
 }
 
 /** @perFrame */
-function moveToEnd<T>(writes: Write<T>[], index: number): Write<T> {
-  const moved = writes[index]!;
+function takeOut<T>(writes: Write<T>[], index: number): Write<T> {
+  const taken = writes[index]!;
   for (let i = index + 1; i < writes.length; i++) writes[i - 1] = writes[i]!;
-  writes[writes.length - 1] = moved;
-  return moved;
+  writes.pop();
+  return taken;
+}
+
+/** @perFrame */
+function putInOrder<T>(writes: Write<T>[], write: Write<T>): void {
+  let index = writes.length;
+  for (; index > 0 && writes[index - 1]!.writtenAt > write.writtenAt; index--)
+    writes[index] = writes[index - 1]!;
+  writes[index] = write;
 }
 
 function createPushStore<T>(): PushStore<T> {
   /** Written only by `set` and `hold`: one write for each driver of a key, and the shown one last. */
   const writesOf = new Map<string, Write<T>[]>();
-  /** Written only by `set`: the place of the last one of each driver. */
-  const lastSet = new WeakMap<object, number>();
   const listeners = new Map<string, Set<Listener<T>>>();
   const shownAt = (key: string) => writesOf.get(key)?.at(-1);
   const show = (key: string) => {
@@ -59,36 +65,25 @@ function createPushStore<T>(): PushStore<T> {
     const writes = writesOf.get(key);
     const index = writes ? indexOfDriver(writes, driver) : -1;
     if (!writes || index < 0) return;
-    moveToEnd(writes, index);
-    writes.pop();
+    takeOut(writes, index);
     if (writes.length === 0) writesOf.delete(key);
     if (index === writes.length) show(key);
   };
-  const insert = (writes: Write<T>[], write: Write<T>) => {
-    let index = writes.length;
-    for (; index > 0 && writes[index - 1]!.writtenAt > write.writtenAt; index--)
-      writes[index] = writes[index - 1]!;
-    writes[index] = write;
-  };
   return {
-    set(key, value, driver = UNNAMED_DRIVER) {
+    set(key, value, driver = UNNAMED_DRIVER, writtenAt = nextWrite()) {
       if (value === null) return release(key, driver);
-      const writtenAt = nextWrite();
-      lastSet.set(driver, writtenAt);
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
-      if (index < 0) writes.push({ driver, value, writtenAt });
-      else {
-        const write = moveToEnd(writes, index);
-        write.value = value;
-        write.writtenAt = writtenAt;
-      }
+      const write = index < 0 ? { driver, value, writtenAt } : takeOut(writes, index);
+      write.value = value;
+      write.writtenAt = Math.max(write.writtenAt, writtenAt);
+      putInOrder(writes, write);
       show(key);
     },
-    hold(key, value, driver) {
+    hold(key, value, driver, writtenAt) {
       const writes = writesAt(key);
       const index = indexOfDriver(writes, driver);
-      if (index < 0) insert(writes, { driver, value, writtenAt: lastSet.get(driver) ?? 0 });
+      if (index < 0) putInOrder(writes, { driver, value, writtenAt });
       else writes[index]!.value = value;
       if (shownAt(key)!.driver === driver) show(key);
     },

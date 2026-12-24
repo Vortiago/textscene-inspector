@@ -25,6 +25,7 @@ import {
   move as moveAttachment,
 } from './glbBonePoses';
 import { WorldTransforms } from '../../sceneCull/worldTransforms';
+import { nextWrite } from '../../writeOrder';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
@@ -99,7 +100,7 @@ function play(root: THREE.Object3D, clip: THREE.AnimationClip, time = 0.5) {
   const snapshot = snapshotPose(subtreeObjects(root));
   const mixer = new THREE.AnimationMixer(root);
   const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-  mixerOutputs(actions).declared!(() => mixer.update(time));
+  mixerOutputs(actions).declared!(() => mixer.update(time), nextWrite());
   return () => {
     mixer.stopAllAction();
     releaseStoppedMixerOutputs(actions);
@@ -142,6 +143,27 @@ describe('an animated GLB joint with its own mesh', () => {
     expect(worldVertex(mesh, 1).toArray()).toEqual([2, 0, 0]);
     stop();
   });
+  it('goes back to the file pose of a joint once a clip ends, which is no new pose for another player', async () => {
+    const { root, x } = await rig();
+    const clip = firstBoundClip(root);
+    const joint = root.getObjectByProperty('uuid', clip.tracks[0]!.name.split('.')[0]!)!;
+    const authored = x();
+    const bindingOf = () =>
+      new ClipBinding(
+        { object: root, bind: () => ({ clips: [clip], targets: [joint], isStale: () => false }) },
+        () => {}
+      );
+    const [ending, other] = [bindingOf(), bindingOf()];
+    ending.use([{ clip: clip.name, weight: 1, timeScale: 1 }]);
+    ending.write(() => {
+      standOn(ending.get(clip.name)!, { ...STANDING, time: 0.5 });
+      ending.sample();
+    }, 0.1);
+    expect(x()).not.toBeCloseTo(authored);
+    ending.use([]);
+    expect([joint.matrix.elements[12], other.isOverwritten]).toEqual([joint.position.x, false]);
+    expect(x()).toBeCloseTo(authored);
+  });
   it('reads the relay local on a scratch object for a joint and its content', async () => {
     const { root, sword } = await rig();
     applyGlbNodeOverrides(root, [move]);
@@ -164,7 +186,7 @@ describe('an animated GLB joint with its own mesh', () => {
     const clip = bindClip(new THREE.AnimationClip('grow', 1, [track]), new Map([['Body', mesh]]));
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5));
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), nextWrite());
     expect(mesh.updateMatrix).toBe(update);
   });
   it('plays a joint track once, independently of another instance', async () => {
@@ -248,10 +270,10 @@ describe('an animated GLB joint with its own mesh', () => {
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), nextWrite());
       applyGlbNodeOverrides(root, initial ? [] : [move]);
       expect(x()).toBe(initial ? 9.5 : 8.5);
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), nextWrite());
       expect(x()).toBe(initial ? 12 : 11);
       mixer.stopAllAction();
       releaseStoppedMixerOutputs(actions);
@@ -389,12 +411,12 @@ describe('a mixer holding the basis through an edit', () => {
       const mixer = new THREE.AnimationMixer(root);
       const actions = new Map([[clip.name, mixer.clipAction(clip).play()]]);
       const sample = mixerOutputs(actions).declared!;
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), nextWrite());
       expect(x()).toBe(7);
       applyGlbNodeOverrides(root, []);
       expect(x()).toBe(5.5);
       applyGlbNodeOverrides(root, [hold]);
-      sample(() => mixer.update(0.25));
+      sample(() => mixer.update(0.25), nextWrite());
       expect(x()).toBe(7);
       applyGlbNodeOverrides(root, [move]);
       expect(x()).toBe(8);
@@ -412,7 +434,7 @@ describe('a mixer holding the basis through an edit', () => {
     const clip = firstBoundClip(root);
     const mixer = new THREE.AnimationMixer(root);
     const actions = new Map([[clip.name, mixer.clipAction(clip).setEffectiveWeight(0.5).play()]]);
-    mixerOutputs(actions).declared!(() => mixer.update(0.5));
+    mixerOutputs(actions).declared!(() => mixer.update(0.5), nextWrite());
     expect(x()).toBe(10);
     applyGlbNodeOverrides(root, [move]);
     expect(x()).toBe(7);

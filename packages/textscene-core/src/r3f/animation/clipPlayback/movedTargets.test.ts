@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Object3D } from 'three';
 import { identityTransform3D } from '../../../godot/math/transform3d';
-import { nextWrite } from '../../writeOrder';
+import { flushedAt, nextWrite } from '../../writeOrder';
 import { authorPose, MovedTargets, placeRelayed, releaseRelayed } from './movedTargets';
 
 const AUTHORED = 1;
@@ -38,7 +38,7 @@ describe('MovedTargets', () => {
     const [own, first, last] = ['own', 'first', 'last', 'none'].map(
       (name) => new MovedTargets([body!], () => shown.push(name))
     );
-    for (const targets of [first!, own!, last!, first!]) targets.noteSample();
+    for (const targets of [first!, own!, last!, first!]) targets.noteSample(nextWrite());
     own!.showOthers();
     expect(shown).toEqual(['last', 'first']);
   });
@@ -49,7 +49,7 @@ describe('MovedTargets', () => {
     const own = new MovedTargets([left!, middle!], askedOfOwn);
     const other = new MovedTargets([middle!, right!], asked);
     const stranger = new MovedTargets([right!], askedOfStranger);
-    for (const targets of [other, stranger, own]) targets.noteSample();
+    for (const targets of [other, stranger, own]) targets.noteSample(nextWrite());
     own.showOthers();
     expect(asked.mock.calls).toEqual([[new Set([left!, middle!])]]);
     expect([askedOfOwn, askedOfStranger].map((show) => show.mock.calls)).toEqual([[], []]);
@@ -99,11 +99,13 @@ describe('MovedTargets', () => {
 });
 
 describe('authorPose', () => {
+  const placeAt = (body: Object3D, x: number) => authorPose(body, () => void (body.position.x = x));
+
   it('gives a holder the pose that it restores from then on', () => {
     const [body] = bodies(1);
     const targets = new MovedTargets([body!], vi.fn());
-    body!.position.x = 4;
-    authorPose(body!);
+    placeAt(body!, 4);
+    expect(body!.position.x).toBe(4);
     body!.position.x = 9;
     targets.restore();
     expect(body!.position.x).toBe(4);
@@ -112,8 +114,7 @@ describe('authorPose', () => {
   it('gives it to each holder of the object', () => {
     const [body] = bodies(1);
     const [first, second] = [new MovedTargets([body!], vi.fn()), new MovedTargets([body!], vi.fn())];
-    body!.position.x = 4;
-    authorPose(body!);
+    placeAt(body!, 4);
     first.release();
     body!.position.x = 9;
     second.restore();
@@ -123,18 +124,30 @@ describe('authorPose', () => {
   it('tells only the holders of the object that it wrote over their sample', () => {
     const [left, right] = bodies(2);
     const holders = [left!, right!].map((body) => new MovedTargets([body], vi.fn()));
-    authorPose(right!);
+    placeAt(right!, 4);
     expect(holders.map(({ isOverwritten }) => isOverwritten)).toEqual([false, true]);
   });
 
-  it('keeps nothing for an object that no holder moves', () => {
+  it('leaves the pose of a holder where the authored one did not change', () => {
     const [body] = bodies(1);
-    authorPose(body!);
-    body!.position.x = 4;
     const targets = new MovedTargets([body!], vi.fn());
+    body!.rotation.set(0.3, 0.2, 0.1);
+    placeAt(body!, 4);
+    body!.rotation.reorder('YXZ');
     body!.position.x = 9;
-    targets.restore();
-    expect(body!.position.x).toBe(4);
+    placeAt(body!, 4);
+    expect([body!.position.x, targets.isOverwritten]).toEqual([9, true]);
+    targets.noteSample(nextWrite());
+    placeAt(body!, 4);
+    expect([body!.position.x, targets.isOverwritten]).toEqual([9, false]);
+  });
+
+  it('writes the pose on an object that no holder moves, also the one that it had', () => {
+    const [body] = bodies(1);
+    new MovedTargets([body!], vi.fn()).release();
+    body!.position.x = 9;
+    placeAt(body!, AUTHORED);
+    expect(body!.position.x).toBe(AUTHORED);
   });
 });
 
@@ -150,7 +163,7 @@ describe('a relay on an object that declares no pose', () => {
   }
 
   function sample(targets: MovedTargets): void {
-    targets.noteSample();
+    targets.noteSample(nextWrite());
     targets.showAgain(new Set());
   }
 
@@ -197,17 +210,40 @@ describe('a relay on an object that declares no pose', () => {
       expect(body!.position.x).toBe(8);
     });
 
+    it('stays over a later sample of its frame, and goes below the next one', () => {
+      const [body] = bodies(1);
+      const targets = holderAt(body!, 3);
+      const relayPlace = flushedAt(nextWrite());
+      placeRelayed(body!, localAt(8), relayPlace);
+      body!.position.x = 3;
+      targets.noteSample(nextWrite());
+      expect([body!.position.x, targets.isWrittenOver]).toEqual([8, true]);
+      body!.position.x = 3;
+      targets.noteSample(relayPlace + 1);
+      expect([body!.position.x, targets.isWrittenOver]).toEqual([3, false]);
+    });
+
     it('stays over the sample that its own driver holds back, whichever came last', () => {
       const [body] = bodies(1);
       const relay = { isHeld: true };
       const targets = holderAt(body!, 3);
       const writtenAt = nextWrite();
-      targets.noteSample(() => relay.isHeld);
+      targets.noteSample(nextWrite(), () => relay.isHeld);
       placeRelayed(body!, localAt(8), writtenAt);
       expect([body!.position.x, targets.isWrittenOver]).toEqual([8, false]);
       relay.isHeld = false;
       releaseRelayed(body!, localAt(2));
       expect(body!.position.x).toBe(3);
+    });
+
+    it('is no other writer for its own driver after a redraw', () => {
+      const [body] = bodies(1);
+      const targets = holderAt(body!, 3);
+      const writtenAt = nextWrite();
+      targets.noteSample(writtenAt, () => true);
+      placeRelayed(body!, localAt(8), flushedAt(writtenAt));
+      targets.redraw(() => void (body!.position.x = 3));
+      expect([body!.position.x, targets.isWrittenOver]).toEqual([8, false]);
     });
 
     it('stays over a restore of all objects and of the named ones', () => {

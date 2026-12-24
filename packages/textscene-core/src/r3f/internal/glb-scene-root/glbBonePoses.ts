@@ -24,7 +24,7 @@ import {
   localParts,
 } from '../../../resources/formats/glb/godotNodes';
 import { placedMeshFrame } from '../../../resources/formats/glb/skinnedMeshSpace';
-import { applyNodeTransform } from '../../nodeTransform';
+import { applyNodeTransform, applyPlacedParts } from '../../nodeTransform';
 import { transform3DToMatrix, matrixToTransform3D } from '../../nodeTreeTransforms';
 import { pathUnder, parentPathOf } from '../../../utils/nodePath';
 import type { BoneAttachmentSeat } from '../../../nodes/3d/skeleton/boneattachment3d/boneAttachmentSeats';
@@ -46,7 +46,7 @@ import {
   bindJointTracks,
   type ImportedTransformTarget,
 } from '../../animation/trackTargets';
-import { bakedLocal, glbPose, resetBoneContent, writeNodeTransform } from './glbNodeTransform';
+import { bakedLocal, glbPose, resetBoneContent } from './glbNodeTransform';
 import { indexGlbPaths, type GlbFrame } from './glbPathLookup';
 import type { GlbObjectEntry } from './glbHierarchy';
 
@@ -84,7 +84,10 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       content.push(object);
     }
     const parts = localParts(target);
-    const imported = glbPose((node) => writeNodeTransform(node, parts));
+    const imported = glbPose((node) => {
+      applyPlacedParts(node, parts);
+      node.updateMatrix();
+    });
     const autoUpdate = target.matrixAutoUpdate;
     const reset = () => {
       target.matrixAutoUpdate = autoUpdate;
@@ -338,7 +341,7 @@ function mixedPose(
     for (const path of readers.get(source) ?? []) if (!keyed.has(path)) keyed.set(path, new Map());
   };
   const writer = new PushedWriter(registry, isNewWrite);
-  const write: AfterMix['write'] = (channels, elapsed) => {
+  const write: AfterMix['write'] = (channels, writtenAt, elapsed) => {
     active = channels;
     keyed.clear();
     for (const [sample, parts] of channels) {
@@ -356,7 +359,7 @@ function mixedPose(
     // Each newly included rig may carry another reader. The attachment pass keeps its normal order.
     for (const source of keyed.keys()) includeReaders(source);
     const restarts = writer.isEmpty || elapsed === undefined;
-    writer.write(clip, 0, false, { restarts, delta: restarts ? 0 : elapsed });
+    writer.write(clip, 0, false, { restarts, delta: restarts ? 0 : elapsed }, writtenAt);
   };
   return { write, advanceHeld: (delta) => writer.advanceHeld(clip, 0, false, delta) };
 }

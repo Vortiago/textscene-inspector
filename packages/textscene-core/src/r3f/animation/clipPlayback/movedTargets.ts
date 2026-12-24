@@ -2,13 +2,18 @@ import { Euler, type Object3D } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { applyPlacedParts, placedLocalParts, type NodeTransformParts } from '../../nodeTransform.js';
-import { nextWrite } from '../../writeOrder.js';
 import { declaredPoses } from '../declaredPose.js';
-import { restorePose, restoreSnapshot, snapshotPose, type PoseSnapshot } from '../poseSnapshot.js';
+import {
+  restorePose,
+  restoreSnapshot,
+  showSnapshot,
+  snapshotPose,
+  type PoseSnapshot,
+} from '../poseSnapshot.js';
 
 interface Relay {
   place: NodeTransformParts;
-  /** The place of its driver in the order of `nextWrite`. */
+  /** The place of its driver in the order of all writes. */
   writtenAt: number;
 }
 
@@ -37,14 +42,29 @@ function authoredPoseOf(object: Object3D): PoseSnapshot {
 }
 
 /**
- * Takes the pose that the caller has written on `object` as the one a stop restores.
+ * Runs `write`, which gives `object` the pose that a stop restores. The pose shows only where it is new.
  *
  * @canonical Tell the mixers that move an object of its new authored pose
  */
-export function authorPose(object: Object3D): void {
-  const { authored, holders } = writersOf(object);
-  if (authored) Object.assign(authored, snapshotPose([object])[0]);
+export function authorPose(object: Object3D, write: () => void): void {
+  const { authored, holders, relay } = writersOf(object);
+  if (!authored || (holders.length === 0 && !relay)) return write();
+  const shown = snapshotPose([object])[0]!;
+  write();
+  const next = snapshotPose([object])[0]!;
+  const isNew = !isSamePose(authored, next);
+  Object.assign(authored, next);
+  if (!isNew) return showSnapshot(shown);
   for (const holder of holders) holder.isOverwritten = true;
+}
+
+/** The turn of an object to another Euler order rounds its quaternion. */
+const SAME_TURN = 1e-6;
+
+function isSamePose(a: PoseSnapshot, b: PoseSnapshot): boolean {
+  return (
+    a.position.equals(b.position) && a.scale.equals(b.scale) && a.quaternion.angleTo(b.quaternion) < SAME_TURN
+  );
 }
 
 /**
@@ -98,6 +118,12 @@ function sampledAfter(holders: readonly MovedTargets[], place: number): MovedTar
   return first;
 }
 
+const declaresNoPose = (object: Object3D) => !declaredPoses.has(object);
+
+function shownOver(object: Object3D) {
+  return { relay: writersOf(object).relay, pose: snapshotPose([object])[0]! };
+}
+
 /** Asked again on each use, because a relay can end between two samples. */
 export type HoldsBack = (object: Object3D) => boolean;
 
@@ -109,11 +135,11 @@ export class MovedTargets {
   private others: readonly MovedTargets[] = [];
   private readonly objects: ReadonlySet<Object3D>;
   private readonly authored: readonly PoseSnapshot[];
-  /** Whether an object lost its sample to a new authored pose, until the next sample of the owner. */
+  /** Whether an object shows a new authored pose, until the next sample at a new place. */
   isOverwritten = false;
-  /** Written only by `placeRelayed` and `noteSample`. A held pose stays below the relay. */
+  /** Whether a relay came after the last sample. */
   isCovered = false;
-  /** Written only by `noteSample`. Zero is before each sample. */
+  /** Written only by `noteSample`: a place in the order of all writes. Zero is before each sample. */
   sampledAt = 0;
 
   /** Whether a relay of the owner stands over the sample of the object. Written only by `noteSample`. */
@@ -164,10 +190,43 @@ export class MovedTargets {
    * Call it on each sample of the owner, once it is written.
    * @perFrame
    */
-  noteSample(isHeldBack: HoldsBack = holdsNothingBack): void {
+  noteSample(writtenAt: number, isHeldBack: HoldsBack = holdsNothingBack): void {
     this.isHeldBack = isHeldBack;
-    this.isOverwritten = this.isCovered = false;
-    this.sampledAt = nextWrite();
+    if (writtenAt === this.sampledAt) return;
+    this.sampledAt = writtenAt;
+    this.isOverwritten = false;
+    if (this.isCovered) this.showLaterRelays();
+  }
+
+  /** Runs `draw`, which samples the owner once more at its old place. A new authored pose goes below it. */
+  redraw(draw: () => void): void {
+    draw();
+    this.isOverwritten = false;
+    this.showLater();
+  }
+
+  /** The `redraw` of a running game, where what a script wrote since the sample stays. */
+  redrawBelowScripts(draw: () => void): void {
+    const isCovering = this.sampledAt > 0 && this.isWrittenOver;
+    const covering = isCovering ? [...this.objects].filter(declaresNoPose).map(shownOver) : [];
+    draw();
+    this.showLater();
+    for (const { relay, pose } of covering) if (writersOf(pose.object).relay === relay) showSnapshot(pose);
+  }
+
+  private showLater(): void {
+    this.showLaterRelays();
+    showInOrder(this.others, this.objects, this.sampledAt);
+  }
+
+  private showLaterRelays(): void {
+    this.isCovered = false;
+    for (const object of this.objects) {
+      const { relay } = writersOf(object);
+      if (!relay || relay.writtenAt < this.sampledAt) continue;
+      showRelay(object);
+      if (!this.isHeldBack(object)) this.isCovered = true;
+    }
   }
 
   /**

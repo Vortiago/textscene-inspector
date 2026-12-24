@@ -5,6 +5,7 @@ import { clipIn, leadClip, type ProgramClip } from './blendProgram.js';
 import { ClipBinding, standOn, type ClipRig } from './clipBinding.js';
 import type { HoldsBack } from './movedTargets.js';
 import { playClip, seekClip, stepClip, type ClipPlayhead, type PlaybackClass } from './clipPlayhead.js';
+import { enterFrame } from '../../writeOrder.js';
 
 export type PlaybackTransport = Pick<
   AnimationTransport,
@@ -51,6 +52,10 @@ export class ClipPlayback {
   private isOnHold = false;
   /** Whether an inactive time ended the play of a tree. Written only by `enterHold` and `startOver`. */
   private startsOver = false;
+  /** Written only by `step`: the last frame that it entered. */
+  private frame = 0;
+  /** Written only by `step`: the place of the last pose in the order of `nextWrite`. A held pose keeps it. */
+  writtenAt = 0;
   /** Written only by `enter`. */
   private lead: ProgramClip | null = null;
   /** Written only by `readEdges`, `readStop` and `stop`. */
@@ -105,6 +110,7 @@ export class ClipPlayback {
   /** @perFrame */
   step(frame: PlaybackFrame, delta: number): void {
     const { transport } = frame;
+    this.frame = enterFrame(this.frame);
     if (transport !== null) this.readStop(transport);
     if (transport === null || transport.playState === 'stopped') {
       this.stop();
@@ -117,7 +123,7 @@ export class ClipPlayback {
     // Godot refuses a seek here. It waits, so that the pose reaches the time that the tab shows.
     if (frame.isActive === false) {
       this.enterHold(transport);
-      this.hold(binding, frame.around, seconds);
+      this.hold(binding, frame.around, transport, seconds);
       return;
     }
     this.isOnHold = false;
@@ -126,12 +132,13 @@ export class ClipPlayback {
     const isHeld = !edges.isPlaying && !edges.isSeek;
     if (isHeld && this.playheads.size === 0) return;
 
+    const isNewPose = !isHeld || !isSameBlend(this.drawn.program, frame.program);
     const isChanged = this.takeFrame(binding, frame.program, frame.around);
     const hasStarted = this.moveClips(binding, frame.program, transport, delta);
-    if (!isHeld || isChanged || hasStarted) {
+    if (isNewPose || hasStarted) {
       const restartsHistory = hasStarted || (edges.isSeek && !transport.isRuntime);
-      binding.write(this.poseClips, restartsHistory ? undefined : seconds);
-    } else binding.advanceHeld(seconds);
+      this.writtenAt = binding.write(this.poseClips, restartsHistory ? undefined : seconds);
+    } else this.keep(binding, isChanged, transport, seconds);
     this.report(transport);
   }
 
@@ -162,10 +169,26 @@ export class ClipPlayback {
    * Draws the held pose again where a new binding or a new `around` lost it.
    * @perFrame
    */
-  private hold(binding: ClipBinding, around: PlaybackFrame['around'], seconds: number): void {
+  private hold(
+    binding: ClipBinding,
+    around: PlaybackFrame['around'],
+    transport: PlaybackTransport,
+    seconds: number
+  ): void {
     const { program } = this.drawn;
-    if (!program) return;
-    if (this.takeFrame(binding, program, around)) binding.write(this.poseClips, seconds);
+    if (program) this.keep(binding, this.takeFrame(binding, program, around), transport, seconds);
+  }
+
+  /** @perFrame */
+  private keep(
+    binding: ClipBinding,
+    isChanged: boolean,
+    { isRuntime }: PlaybackTransport,
+    seconds: number
+  ): void {
+    // A script moves a node over the held pose. An edit of the text waits for the stop.
+    if (isChanged || (!isRuntime && binding.isOverwritten))
+      binding.redraw(this.poseClips, this.writtenAt, seconds, !!isRuntime);
     else binding.advanceHeld(seconds);
   }
 
@@ -203,7 +226,7 @@ export class ClipPlayback {
   ): boolean {
     const { drawn } = this;
     const isNewBlend = drawn.binding !== binding || drawn.program !== program;
-    const isChanged = isNewBlend || drawn.around !== around || binding.isOverwritten;
+    const isChanged = isNewBlend || drawn.around !== around;
     drawn.binding = binding;
     drawn.program = program;
     drawn.around = around;
@@ -301,6 +324,18 @@ export class ClipPlayback {
     const playhead = this.lead && this.playheadOf(this.lead.clip);
     if (playhead) transport.reportTime(playhead.time, playhead.isTurned ? turned : forward);
   }
+}
+
+/**
+ * The speed of a clip is no part of its pose.
+ * @perFrame
+ */
+function isSameBlend(last: PlaybackFrame['program'] | null, next: PlaybackFrame['program']): boolean {
+  if (last === next) return true;
+  if (last === null || last.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++)
+    if (last[i]!.clip !== next[i]!.clip || last[i]!.weight !== next[i]!.weight) return false;
+  return true;
 }
 
 function playheadAtStart({ loopMode }: ClipTiming): ClipPlayhead {

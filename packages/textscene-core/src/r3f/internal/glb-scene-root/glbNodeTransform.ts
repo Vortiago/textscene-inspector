@@ -48,7 +48,17 @@ export function resetBoneContent(target: THREE.Object3D): void {
 }
 
 /** The transform of the file, or of the last override. A clip can hold the object at another one. */
-export const ownTransformOf = perObject((target: THREE.Object3D) => new THREE.Object3D().copy(target, false));
+export const ownTransformOf = perObject(({ position, quaternion, scale }: THREE.Object3D) => ({
+  position: position.clone(),
+  quaternion: quaternion.clone(),
+  scale: scale.clone(),
+}));
+
+/** Places `target` by its own transform. A clip that holds the node keeps it, unless the transform is new. */
+export function placeGlbNode(target: THREE.Object3D, place: () => void): void {
+  authorPose(target, place);
+  target.updateMatrix();
+}
 
 export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransformParts): void {
   if (godotBoneRest(target))
@@ -57,11 +67,14 @@ export function writeNodeTransform(target: THREE.Object3D, transform: NodeTransf
       glbPose((object) => writeDeclaredLocal(object, transform)),
       intrinsicUpdate(target)
     );
-  else {
-    writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
-    ownTransformOf(target).copy(target, false);
-    authorPose(target);
-  }
+  else
+    placeGlbNode(target, () => {
+      writeLocal(target, transform, 'quaternion' in transform ? undefined : intrinsicUpdate(target));
+      const own = ownTransformOf(target);
+      own.position.copy(target.position);
+      own.quaternion.copy(target.quaternion);
+      own.scale.copy(target.scale);
+    });
 }
 
 // A relay reuses its scratch object. Only a mounted target has an updater to restore.

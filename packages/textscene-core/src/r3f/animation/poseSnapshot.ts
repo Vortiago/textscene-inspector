@@ -89,9 +89,14 @@ export function restorePose(snap: PoseSnapshot): void {
     return;
   }
   followText(snap);
-  object.position.copy(snap.position);
+  showSnapshot(snap);
+}
+
+/** @perFrame */
+export function showSnapshot({ object, position, rotation, quaternion, scale }: PoseSnapshot): void {
+  object.position.copy(position);
   // Quaternion first: the Euler copy then derives it again, keeping a turn past π that it wraps.
-  object.quaternion.copy(snap.quaternion);
-  object.rotation.copy(snap.rotation);
-  object.scale.copy(snap.scale);
+  object.quaternion.copy(quaternion);
+  object.rotation.copy(rotation);
+  object.scale.copy(scale);
 }

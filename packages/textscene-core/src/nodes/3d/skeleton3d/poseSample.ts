@@ -16,13 +16,14 @@ export type BoneTransport = BoneSample | RelayLocal;
 export const relayLocalKey = (path: string) => '\0relay:' + path;
 
 /**
- * Whether a held value moved. The reader of plain tracks turns them, so they keep their place.
+ * Whether a held value moved the node. Plain tracks and a correction, which only draws, never do.
  *
  * @canonical Tell a held value that moved on from one that keeps its place
  * @perFrame
  */
 export function isNewWrite(value: BoneTransport, last: BoneTransport | undefined): boolean {
-  return !('bones' in value) && hasMoved(value, last);
+  if ('bones' in value || ('correction' in value && value.correction)) return false;
+  return hasMoved(value, last);
 }
 
 /** @perFrame */

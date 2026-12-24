@@ -10,9 +10,14 @@ import { sameData } from '../../../../utils/sameData.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import { ModifierPlayback, type BonePoses, type AnimatedPose } from '../../skeleton3d/skeletonPose.js';
-import type { MixerLocal, RelayLocal } from '../../../shared/remotetransform/remoteTransforms.js';
+import type {
+  FlushListener,
+  MixerLocal,
+  RelayLocal,
+} from '../../../shared/remotetransform/remoteTransforms.js';
 import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
+import { LateWrites } from './lateWrites.js';
 
 interface MixerTargets {
   blendsBones?: boolean;
@@ -113,6 +118,7 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
       sample: (time, out, returning, step) => forTree().sample(time, out, returning, step),
       advanceHeld: (publish, release, isCovered) => forTree().advanceHeld?.(publish, release, isCovered),
       isTurning: (isCovered) => forTree().isTurning?.(isCovered) ?? false,
+      isBehind: (key) => playing?.clip.isBehind?.(key) ?? false,
     };
   };
 }
@@ -127,8 +133,11 @@ function playAttachments(
   let hasSample = false;
   /** Filled by `track`, cleared by a sample that is not held: the skeletons that the clip keys or reads. */
   const tracked: string[] = [];
-  /** Written only by `readMixer`: the store keys of the nodes that the clip moves and a relay follows. */
-  const movedNodes: string[] = [];
+  const late = new LateWrites();
+  const heard: FlushListener = {
+    queued: (listener, movedTarget) => late.queue(listener, relayLocalKey(movedTarget)),
+    wrote: (relay, target) => late.write(relay, relayLocalKey(target)),
+  };
   const mixedBones = mixer?.blendsBones ? new Map<string, AnimatedPose['bones']>() : undefined;
   const active = new Map<string, NodePatch>();
   const spatialWrites = new Map<string, { mixed: NodePatch; previous: NodePatch | undefined }>();
@@ -146,7 +155,7 @@ function playAttachments(
     const observers = new Set(all.flatMap((frame) => frame.relayObservers));
     const relays =
       targets.size || observers.size
-        ? all[0]?.relays?.playback(active, seen, writtenTargets, targets, observers)
+        ? all[0]?.relays?.playback(active, seen, writtenTargets, targets, observers, heard)
         : undefined;
     // Carried drivers already have queued updates. A retained signal and its readers follow mixer order.
     const treeOrder = [...next.keys()].filter((path) => !next.get(path)!.followsMixerOrder);
@@ -164,7 +173,8 @@ function playAttachments(
     return { drivers, relays, treeOrder, movedSkeletons };
   };
   let plan = planFor(playback);
-  const signalled = new Set<string>();
+  /** The skeletons that a signal of another one moved, with that other one. */
+  const signalled = new Map<string, string>();
   const poseOf = (path: string) => {
     let pose = persistent.get(path);
     if (!pose) {
@@ -232,16 +242,20 @@ function playAttachments(
       poseOf,
       (target, bone, transform) => {
         poseOf(target).setGlobalPose(bone, transform);
-        signalled.add(target);
+        signalled.set(target, path);
       },
       plan.movedSkeletons.has(path)
     );
     if (sample.drawn.didWrite) {
       for (const rider of frame.retainedRiders) {
+        late.pass(path, rider);
         held.set(rider, sample);
         publish?.(rider, sample);
       }
-      for (const path of frame.notifications) pending.add(path);
+      for (const listener of frame.notifications) {
+        pending.add(listener);
+        late.queue(listener, path);
+      }
     }
     return sample;
   };
@@ -265,14 +279,13 @@ function playAttachments(
     if (release) for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(path));
     outputs = next;
   };
-  /** Whether other drivers show all that moves the clip, so its late writes wait with it. */
-  const isWaiting = (isCovered: IsCovered) =>
-    tracked.length + movedNodes.length > 0 && tracked.every(isCovered) && movedNodes.every(isCovered);
   const advance = (publish?: Publish, release?: (path: string) => void, isCovered?: IsCovered) => {
-    if ((!pending.size && !signalled.size) || (isCovered && isWaiting(isCovered))) return;
+    late.begin(isCovered);
+    if (!pending.size && !signalled.size) return;
     const queue = [...pending];
     pending.clear();
-    const due = [...signalled];
+    const due = [...signalled.keys()];
+    for (const [path, source] of signalled) late.pass(source, path);
     signalled.clear();
     const previousLocals = plan.relays && new Map(active);
     const previousVisuals = plan.relays && new Map(seen);
@@ -281,6 +294,7 @@ function playAttachments(
       const driver = plan.drivers.get(path)!;
       const pose = poseOf(driver.target);
       if (!dirty.has(driver.target)) dirty.set(driver.target, pose.copy());
+      late.write(path, driver.target);
       driver.write(pose, active);
     };
     const nextQueue = plan.relays
@@ -307,18 +321,12 @@ function playAttachments(
       changed ||=
         !sameEntries(previousLocals, active, sameData) ||
         !sameEntries(previousVisuals, seen, sameTransform3D);
-    if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled])) {
+    if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled.keys()])) {
       pending.clear();
       signalled.clear();
     }
   };
   const readMixer = (mixer: MixerTargets, out: ReadonlyMap<string, BoneTransport>) => {
-    movedNodes.length = 0;
-    const read: MixerTargets['read'] = (path, base, spatial) => {
-      const local = mixer.read(path, base, spatial);
-      if (local) movedNodes.push(relayLocalKey(path));
-      return local;
-    };
     // Release the last mix before reading unkeyed channels, keeping any later attachment write.
     for (const [path, { mixed, previous }] of spatialWrites) {
       if (active.get(path) !== mixed) continue;
@@ -330,13 +338,13 @@ function playAttachments(
     if (placement)
       for (const [path, base] of placement.spatial) {
         const previous = active.get(path);
-        const transform = read(path, (previous?.transform as Transform3D | undefined) ?? base, true);
+        const transform = mixer.read(path, (previous?.transform as Transform3D | undefined) ?? base, true);
         if (!transform) continue;
         const mixed = { transform };
         spatialWrites.set(path, { mixed, previous });
         active.set(path, mixed);
       }
-    plan.relays?.sampleTargets(read, pending);
+    plan.relays?.sampleTargets((path, base) => mixer.read(path, base), pending);
   };
   const trackAll = (out: ReadonlyMap<string, BoneTransport>) => {
     for (const path of plan.treeOrder) track(path, out.get(path));
@@ -346,6 +354,7 @@ function playAttachments(
   const projected: PushedClip<BoneTransport> = {
     name: clip.name,
     advanceHeld: advance,
+    isBehind: (key) => late.isBehind(key),
     isTurning: (isCovered) => tracked.some((path) => played.get(path)?.isTurning && !isCovered(path)),
     sample(time, out, movesBack, step) {
       // animation_player.cpp:357-358, 805-807

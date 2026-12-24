@@ -247,14 +247,13 @@ describe('one object that two bindings move', () => {
     expect(body.position.x).toBe(3);
   });
 
-  it('is written once more after a new authored pose, by a binding that has it alone', () => {
+  it('is written at the next sample after a new authored pose, by a binding that has it alone', () => {
     const { body, players } = holding(3);
     players[0]!.draw();
-    body.position.x = 9;
-    authorPose(body);
-    expect(players[0]!.binding.isOverwritten).toBe(true);
+    authorPose(body, () => void (body.position.x = 9));
+    expect(body.position.x).toBe(9);
     players[0]!.draw();
-    expect([body.position.x, players[0]!.binding.isOverwritten]).toEqual([3, false]);
+    expect(body.position.x).toBe(3);
   });
 
   it('goes to the other binding once the clip that moves it leaves a program', () => {
@@ -271,7 +270,7 @@ describe('one object that two bindings move', () => {
     publishDeclaredPose(body, (object, local) => void (object.position.x = local?.origin.x ?? AUTHORED_X));
     for (const { draw } of players) draw();
     const relayed = { ...identityTransform3D(), origin: { x: 8, y: 0, z: 0 } };
-    applyRelayPose(body, declaredPoses.get(body)!, relayed, true);
+    applyRelayPose(body, declaredPoses.get(body)!, relayed, nextWrite());
     players[1]!.binding.release();
     expect(body.position.x).toBe(8);
   });

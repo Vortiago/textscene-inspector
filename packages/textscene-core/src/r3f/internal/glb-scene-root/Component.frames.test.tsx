@@ -40,6 +40,7 @@ import {
   stop,
 } from '../../testing/animationPlayback';
 import { MovedTargets } from '../../animation/clipPlayback/movedTargets';
+import { nextWrite } from '../../writeOrder';
 import { ModifierPlayback } from '../../../nodes/3d/skeleton3d/skeletonPose';
 
 import '../../nodes/index';
@@ -900,7 +901,7 @@ active = ${isActive}`;
     const other: MovedTargets = new MovedTargets([relayed], () => {
       if (other.shows(relayed)) relayed.position.x = 90;
     });
-    other.noteSample();
+    other.noteSample(nextWrite());
     relayed.position.x = 90;
     await frames(1);
     expect(relayed.position.x).not.toBe(90);

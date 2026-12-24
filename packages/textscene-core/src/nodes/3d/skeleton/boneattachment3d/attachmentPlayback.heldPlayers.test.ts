@@ -3,6 +3,7 @@ import { quaternionFromAxisAngle } from '../../../../godot/math/quaternion';
 import { identityTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { PushedWriter } from '../../../../r3f/animation/pushedWriter';
 import type { PushStore } from '../../../../r3f/contexts/pushStore';
+import { nextWrite } from '../../../../r3f/writeOrder';
 import { newPushStore } from '../../../../r3f/contexts/pushStore.testkit';
 import type { LiveTree } from '../../../../r3f/liveSceneTree';
 import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
@@ -117,7 +118,8 @@ function player(
   return {
     angles,
     places,
-    play: (restarts = false) => writer.write(clip, 0, false, { delta: restarts ? 0 : 0.1, restarts }),
+    play: (restarts = false) =>
+      writer.write(clip, 0, false, { delta: restarts ? 0 : 0.1, restarts }, nextWrite()),
     hold: () => writer.advanceHeld(clip, 0, false, 0.1),
     release: () => writer.release(),
     samples: () => samples,
@@ -151,6 +153,12 @@ function stage(scene: string | LiveTree) {
     first.play();
     return first;
   };
+  /** A player whose relays have all landed. */
+  const settled = (angles: Record<string, Keyed>, places?: Record<string, number>) => {
+    const second = player(store, tree, angles, places);
+    for (let step = 0; step < 8; step++) second.play(step === 0);
+    return second;
+  };
   /** A later player that samples once and is held. */
   const later = (angles: Record<string, Keyed>, places?: Record<string, number>) => {
     const second = player(store, tree, angles, places);
@@ -160,7 +168,7 @@ function stage(scene: string | LiveTree) {
   const holdAll = (frames: number, ...players: { hold(): void }[]) => {
     for (let frame = 0; frame < frames; frame++) for (const each of players) each.hold();
   };
-  return { store, tree, shown, target, bone, turning, later, holdAll };
+  return { store, tree, shown, target, bone, turning, settled, later, holdAll };
 }
 
 describe('two held players', () => {
@@ -193,10 +201,20 @@ describe('two held players', () => {
       expect(angleOf(target('T5'))).toBeCloseTo(1, 4);
     });
 
-    it('moves a skeleton on that its attachment drives, also at the end of a chain of relays', () => {
-      const chain = relay('A/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4');
-      const scene = targets('T1', 'T2', 'T3', 'T4') + A + chain + rig('B') + drive('T4', 'B');
-      const { bone, turning, later, holdAll } = stage(scene);
+    it.each([
+      ['its attachment drives', drive('A/Seat', 'B')],
+      [
+        'the end of a chain of its relays drives',
+        relay('A/Seat', 'T1') +
+          relay('T1', 'T2') +
+          relay('T2', 'T3') +
+          relay('T3', 'T4') +
+          rig('B') +
+          drive('T4', 'B'),
+      ],
+    ])('moves a skeleton on that %s', (_what, driver) => {
+      const below = driver.includes(rig('B')) ? driver : rig('B') + driver;
+      const { bone, turning, later, holdAll } = stage(targets('T1', 'T2', 'T3', 'T4') + A + below);
       const first = turning({ A: 0 }, { A: 1 });
       const second = later({ B: 0.3 });
       holdAll(16, first, second);
@@ -236,12 +254,55 @@ describe('two held players', () => {
         seat('C') +
         relay('C/Seat', 'T4') +
         DRIVER;
-      const { bone, target, turning, later, holdAll } = stage(scene);
+      const { bone, target, turning, settled, holdAll } = stage(scene);
       const first = turning({ A: 0, C: 0 }, { A: 1 });
-      const second = later({ A: -0.3 });
+      const second = settled({ A: -0.3 });
+      first.play();
+      second.play();
       holdAll(16, first, second);
       expect([bone('A'), target('T4')].map(angleOf)).toEqual(
         [-0.3, -0.3].map((angle) => expect.closeTo(angle, 4))
+      );
+    });
+
+    it('leaves the target of a relay that is itself the target at the end of a chain', () => {
+      const chain = relay('A/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'L');
+      const local = `[node name="L" type="RemoteTransform3D" parent="."]
+remote_path = NodePath("../T")
+use_global_coordinates = false
+`;
+      const { store, tree, target, settled, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T') + rig('A') + seat('A') + chain + local + DRIVER
+      );
+      const second = settled({ A: -0.3 });
+      expect(angleOf(target('T'))).toBeCloseTo(-0.3, 4);
+      const first = player(store, tree, { A: 1 });
+      first.play(true);
+      second.play();
+      holdAll(6, first, second);
+      expect(['L', 'T'].map((name) => angleOf(target(name)))).toEqual(
+        [-0.3, -0.3].map((at) => expect.closeTo(at, 4))
+      );
+    });
+
+    it('leaves the end of a chain of relays below a skeleton whose own node both of them move', () => {
+      const chain = relay('A/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4');
+      const outside = `[node name="Outside" type="BoneAttachment3D" parent="."]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../A")
+`;
+      const { store, tree, target, settled, holdAll } = stage(
+        targets('T1', 'T2', 'T3', 'T4') + rig('A') + seat('A') + chain + outside + DRIVER
+      );
+      const second = settled({ A: -0.3 }, { A: 2 });
+      expect(target('T4').origin.x).toBeCloseTo(2, 4);
+      const first = player(store, tree, { A: 1 }, { A: 3 });
+      first.play(true);
+      second.play();
+      holdAll(6, first, second);
+      expect([angleOf(target('T4')), target('T4').origin.x]).toEqual(
+        [-0.3, 2].map((at) => expect.closeTo(at, 4))
       );
     });
 
@@ -332,12 +393,13 @@ describe('two held players', () => {
         limit('C') +
         seat('C') +
         DRIVER;
-      const { store, tree, bone, target, later, holdAll } = stage(scene);
+      const { store, tree, bone, target, settled, holdAll } = stage(scene);
       const first = player(store, tree, { A: 0, C: 0 }, { T: 50 });
       for (let step = 0; step < 4; step++) first.play(step === 0);
+      const second = settled({ A: -0.3 }, { T: 60 });
       Object.assign(first.angles, { A: 1, C: 1 });
       first.play();
-      const second = later({ A: -0.3 }, { T: 60 });
+      second.play();
       holdAll(6, first, second);
       expect(angleOf(bone('C'))).toBeGreaterThan(0.5);
       expect([target('T').origin.x, angleOf(target('T'))]).toEqual(
@@ -345,7 +407,7 @@ describe('two held players', () => {
       );
     });
 
-    it('leaves the skeleton, though a bone that the later one does not key has turned already', () => {
+    it('leaves the skeleton, though the later one does not key each bone of it', () => {
       const { bone, turning, later, holdAll } = stage(
         rig('A') + limit('A').replace('end_bone = 0', 'end_bone = 1') + seat('A') + DRIVER
       );
@@ -398,11 +460,11 @@ describe('two held players', () => {
     it('moves the end of a chain of relays below a node that it keys, where the later one covers its skeleton', () => {
       const chain = [1, 2, 3, 4, 5, 6, 7].map((at) => relay('T' + at, 'T' + (at + 1))).join('');
       const scene =
-        targets('T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8') +
+        targets('T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'U') +
         chain +
         rig('A') +
         seat('A') +
-        relay('A/Seat', 'T7', ['scale']) +
+        relay('A/Seat', 'U') +
         DRIVER +
         relay('Driving/Seat', 'T1', ['scale']);
       const { store, tree, target, later, holdAll } = stage(scene);
@@ -423,7 +485,10 @@ describe('two held players', () => {
       );
       const first = turning({ A: 0, Plain: 0 }, { A: 1 });
       const second = later({ A: -0.3 });
+      holdAll(2, first, second);
       const before = first.samples();
+      holdAll(1, first, second);
+      expect(first.samples()).toBe(before);
       const plain = shown('Root/Plain');
       if (!('step' in plain)) throw new Error('expected plain tracks');
       plain.step.needsFrame = true;
@@ -495,6 +560,40 @@ external_skeleton = NodePath("../../B")
       holdAll(20, first, second);
       expect(['B', 'C'].map((name) => angleOf(bone(name)))).toEqual(
         [1, 1].map((at) => expect.closeTo(at, 4))
+      );
+    });
+
+    it('leaves the skeleton to a later player that holds the one which signals', () => {
+      const scene = retargeted('Driver', attachment('Driver', 0) + 'override_pose = true\n');
+      const { store, tree, bone, settled, holdAll } = stage(scene);
+      const second = settled({ B: -0.3 }, { A: 2 });
+      expect(bone('C').origin.x).toBeCloseTo(2, 4);
+      const first = player(store, tree, { B: 1 }, { A: 3 });
+      first.play(true);
+      second.play();
+      holdAll(4, first, second);
+      expect([angleOf(bone('B')), bone('C').origin.x]).toEqual([-0.3, 2].map((at) => expect.closeTo(at, 4)));
+    });
+
+    it('leaves a plain attachment to a later player that holds what drives the skeleton that signals', () => {
+      const chain = relay('D/Seat', 'T1') + relay('T1', 'T2') + relay('T2', 'T3') + relay('T3', 'T4');
+      const below = targets('T1', 'T2', 'T3', 'T4') + rig('D') + seat('D') + chain + drive('T4', 'B', 1);
+      const { bone, shown, settled, store, tree, holdAll } = stage(
+        retargeted('Rider', attachment('Rider', 0), below)
+      );
+      const signalled = () => {
+        const value = shown('Root/A/Rider');
+        if (!('drawn' in value)) throw new Error('expected a sampled skeleton at the rider');
+        return value.drawn.globalPose(1);
+      };
+      const second = settled({ D: -0.3, B: 0 });
+      expect(angleOf(signalled())).toBeCloseTo(-0.3, 4);
+      const first = player(store, tree, { D: 1, B: 0 });
+      first.play(true);
+      second.play();
+      holdAll(4, first, second);
+      expect([bone('B', 1), signalled()].map(angleOf)).toEqual(
+        [-0.3, -0.3].map((at) => expect.closeTo(at, 4))
       );
     });
 

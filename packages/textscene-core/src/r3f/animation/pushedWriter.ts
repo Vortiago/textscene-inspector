@@ -9,8 +9,12 @@ export class PushedWriter<T> {
   private readonly sampled = new Map<string, T>();
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
   private step: PlaybackStep | null = null;
+  /** Written only by `write`. */
+  private writtenAt = 0;
+  /** Written only by `advanceHeld`. */
+  private held: PushedClip<T> | null = null;
 
-  /** `isNewWrite` tells a held value that goes over the values of the other drivers. */
+  /** `isNewWrite` tells a held value that moved, which goes over the values of the other drivers. */
   constructor(
     private readonly store: PushStore<T>,
     private readonly isNewWrite: (value: T, last: T | undefined) => boolean = () => false
@@ -29,8 +33,18 @@ export class PushedWriter<T> {
     return this.values.get(key);
   }
 
-  /** @perFrame */
-  write(clip: PushedClip<T>, time: number, isMovingBack: boolean, step: PlaybackStep): void {
+  /**
+   * `writtenAt` is the place of the values in the order of `nextWrite`.
+   * @perFrame
+   */
+  write(
+    clip: PushedClip<T>,
+    time: number,
+    isMovingBack: boolean,
+    step: PlaybackStep,
+    writtenAt: number
+  ): void {
+    this.writtenAt = writtenAt;
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
     this.values.forEach(this.dropUnsampled);
@@ -41,6 +55,7 @@ export class PushedWriter<T> {
    * @perFrame
    */
   advanceHeld(clip: PushedClip<T>, time: number, isMovingBack: boolean, delta: number): void {
+    this.held = clip;
     // skeleton_3d.cpp:427-433
     if (delta > 0 && this.step && (this.step.needsFrame || clip.isTurning?.(this.isCovered))) {
       this.sample(clip, time, isMovingBack, { delta, restarts: false, isCovered: this.isCovered });
@@ -67,13 +82,14 @@ export class PushedWriter<T> {
 
   private readonly take = (value: T, key: string): void => {
     this.values.set(key, value);
-    this.store.set(key, value, this);
+    this.store.set(key, value, this, this.writtenAt);
   };
 
   private readonly hold = (key: string, value: T): void => {
-    if (this.isNewWrite(value, this.values.get(key))) return this.take(value, key);
+    const isNew = this.isNewWrite(value, this.values.get(key)) && !this.held?.isBehind?.(key);
     this.values.set(key, value);
-    this.store.hold(key, value, this);
+    if (isNew) this.store.set(key, value, this);
+    else this.store.hold(key, value, this, this.writtenAt);
   };
 
   private readonly isCovered: IsCovered = (key) => this.store.isCovered(key, this);

@@ -4,10 +4,12 @@ import {
   bakedLocal,
   glbPose,
   ownTransformOf,
+  placeGlbNode,
   resetBoneContent,
   writeNodeTransform,
 } from './glbNodeTransform';
 import { applyNodeTransform, decomposeForR3F } from '../../nodeTransform';
+import { MovedTargets } from '../../animation/clipPlayback/movedTargets';
 import { declaredPoses } from '../../animation/declaredPose';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { parseTransform3D } from '../../../utils/transform';
@@ -27,6 +29,35 @@ describe('writeNodeTransform', () => {
     target.updateMatrix = own;
     writeNodeTransform(target, SHEARED);
     expect(target.updateMatrix).toBe(own);
+  });
+});
+
+describe('placeGlbNode', () => {
+  const placeAt = (target: THREE.Object3D, x: number) =>
+    placeGlbNode(target, () => void (target.position.x = x));
+
+  it('places a node that no clip holds, and its matrix with it', () => {
+    const target = new THREE.Object3D();
+    placeAt(target, 4);
+    expect([target.position.x, target.matrix.elements[12]]).toEqual([4, 4]);
+  });
+
+  it('leaves a node that a clip holds where the transform is not new, and its matrix with it', () => {
+    const target = new THREE.Object3D();
+    new MovedTargets([target], () => {});
+    placeAt(target, 4);
+    target.position.x = 9;
+    placeAt(target, 4);
+    expect([target.position.x, target.matrix.elements[12]]).toEqual([9, 9]);
+  });
+
+  it('gives a clip that holds the node the new transform to restore', () => {
+    const target = new THREE.Object3D();
+    const targets = new MovedTargets([target], () => {});
+    placeAt(target, 4);
+    target.position.x = 9;
+    targets.restore();
+    expect(target.position.x).toBe(4);
   });
 });
 

@@ -74,7 +74,7 @@ async function mount(isPlaying = true) {
     store.subscribe(key, listener)();
     return listener.mock.calls[0]?.[0] ?? null;
   };
-  return { renderer, at, rerender, seen };
+  return { renderer, at, rerender, seen, store };
 }
 
 describe('usePushedWrites', () => {
@@ -86,6 +86,15 @@ describe('usePushedWrites', () => {
 
     expect(seen('a')).toBe(0.1);
     expect(seen('b')).toBeNull();
+  });
+
+  it('keeps the place of a held playback when its clip is projected again', async () => {
+    const { renderer, rerender, seen, store } = await mount();
+    await renderer.advanceFrames(1, 0.016);
+    store.set('a', 9);
+    await rerender({ clip: timeClip() });
+    await renderer.advanceFrames(1, 0.016);
+    expect(seen('a')).toBe(9);
   });
 
   it('releases a key the clip stops writing', async () => {
