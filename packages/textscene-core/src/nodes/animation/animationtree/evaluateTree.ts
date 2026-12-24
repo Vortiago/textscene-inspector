@@ -1,6 +1,6 @@
+import { dominantClip } from './dominantClip';
 import type { AnimNode, InvalidNode, NamedNode, TransitionInput, TransitionNode } from './treeResources';
 import { unquoteLiteral } from '../../../parser/utils';
-import { clamp } from '../../../godot/math/math.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { scalarSlotValue } from '../../../godot/variant/variantBool.js';
 
@@ -28,10 +28,17 @@ interface IdleTransition {
   kind: 'idle';
   /** As the `reason` of an {@link InvalidNode}. */
   reason: string;
+  weight: number;
 }
 
-/** What a path of the tree ends in: a clip at any weight, a node that stops the tree, or no node. */
-type ReachedEnd = ClipWeight | InvalidNode | IdleTransition;
+/** A node that the previewer cannot read, such as a blend space. */
+interface UnreadNode {
+  kind: 'unread';
+  weight: number;
+}
+
+/** What a path of the tree ends in: a clip at any weight, or a node that stops the tree or is not read. */
+type ReachedEnd = ClipWeight | InvalidNode | IdleTransition | UnreadNode;
 
 /** Where the walk stands. `treePath` leads to what holds the node: empty at the root, else it ends in `/`. */
 interface Place extends Omit<ClipWeight, 'clip'> {
@@ -45,11 +52,11 @@ export function evaluateTree(root: AnimNode | null, parameters: Record<string, s
   const ends = reach(root, parameters, AT_ROOT);
   const clips = ends.filter(isClip);
   const invalid = ends.find(isInvalid);
-  const stop = invalid ?? ends.find(isStop);
+  const program = invalid ? [] : mergeByClip(clips);
   return {
-    program: invalid ? [] : mergeByClip(clips),
+    program,
     reached: [...new Set(clips.map(({ clip }) => clip))],
-    stopReason: stop?.reason ?? null,
+    stopReason: invalid?.reason ?? (program.length > 0 ? null : unplayedReason(ends)),
   };
 }
 
@@ -57,16 +64,27 @@ function isClip(end: ReachedEnd): end is ClipWeight {
   return 'clip' in end;
 }
 
-function isStop(end: ReachedEnd): end is InvalidNode | IdleTransition {
-  return !isClip(end);
+function isInvalid(end: ReachedEnd): end is InvalidNode {
+  return !isClip(end) && end.kind === 'invalid';
 }
 
-function isInvalid(end: ReachedEnd): end is InvalidNode {
-  return isStop(end) && end.kind === 'invalid';
+function isPlayedIdle(end: ReachedEnd): end is IdleTransition {
+  return !isClip(end) && end.kind === 'idle' && end.weight > WEIGHT_EPSILON;
+}
+
+function isPlayedUnread(end: ReachedEnd): boolean {
+  return !isClip(end) && end.kind === 'unread' && end.weight > WEIGHT_EPSILON;
+}
+
+function unplayedReason(ends: readonly ReachedEnd[]): string | null {
+  if (ends.some(isPlayedUnread)) return 'has its weight on a node that the previewer cannot read';
+  const idle = ends.find(isPlayedIdle);
+  if (idle) return idle.reason;
+  return ends.some(isClip) ? 'gives no clip a weight above 0' : null;
 }
 
 function reach(node: AnimNode | null, params: Record<string, string>, place: Place): ReachedEnd[] {
-  if (!node) return [];
+  if (!node) return [{ kind: 'unread', weight: place.weight }];
 
   switch (node.kind) {
     case 'invalid':
@@ -76,7 +94,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
       return [{ clip: node.clip, weight: place.weight, timeScale: place.timeScale }];
 
     case 'blend2': {
-      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), 0, 1);
+      const amount = numberParam(params, `${pathOf(node, place)}blend_amount`, 0);
       return [
         ...reach(node.in0, params, weighed(place, 1 - amount)),
         ...reach(node.in1, params, weighed(place, amount)),
@@ -84,17 +102,14 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     }
 
     case 'add2': {
-      // THREE mixes no negative weight, so an amount below 0 adds nothing.
-      const amount = Math.max(0, numberParam(params, `${pathOf(node, place)}add_amount`, 0));
+      const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
       return [...reach(node.base, params, place), ...reach(node.add, params, weighed(place, amount))];
     }
 
-    case 'sub2':
-      return [
-        ...reach(node.base, params, place),
-        // THREE mixes no negative weight, so the subtraction is reached and not drawn.
-        ...reach(node.subtracted, params, weighed(place, 0)),
-      ];
+    case 'sub2': {
+      const amount = numberParam(params, `${pathOf(node, place)}sub_amount`, 0);
+      return [...reach(node.base, params, place), ...reach(node.subtracted, params, weighed(place, -amount))];
+    }
 
     case 'add3': {
       const amount = numberParam(params, `${pathOf(node, place)}add_amount`, 0);
@@ -106,7 +121,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     }
 
     case 'blend3': {
-      const amount = clamp(numberParam(params, `${pathOf(node, place)}blend_amount`, 0), -1, 1);
+      const amount = numberParam(params, `${pathOf(node, place)}blend_amount`, 0);
       return [
         ...reach(node.minus, params, weighed(place, Math.max(0, -amount))),
         ...reach(node.base, params, weighed(place, 1 - Math.abs(amount))),
@@ -117,7 +132,10 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
     case 'transition': {
       const current = currentInput(node, params, pathOf(node, place));
       // animation_blend_tree.cpp:1373
-      if (!current) return [{ kind: 'idle', reason: `leaves the Transition "${node.name}" on no input` }];
+      if (!current) {
+        const reason = `leaves the Transition "${node.name}" on no input`;
+        return [{ kind: 'idle', reason, weight: place.weight }];
+      }
       const reachedInputs = node.isSynced ? node.inputs : node.inputs.filter((input) => input === current);
       return reachedInputs.flatMap((input) =>
         reach(input.node, params, input === current ? place : weighed(place, 0))
@@ -146,6 +164,7 @@ function reach(node: AnimNode | null, params: Record<string, string>, place: Pla
   }
 }
 
+/** The sign stays, since Godot adds an input that two nodes subtract. */
 function weighed(place: Place, factor: number): Place {
   return { ...place, weight: place.weight * factor };
 }
@@ -169,20 +188,30 @@ function currentInput(
   return requested ?? saved ?? (repairsIndex ? inputs[0] : undefined);
 }
 
-/** Sums the weights of each clip that has any. The timeScale of its heaviest path wins. */
+/** The mixer plays a clip once, so the timeScale of its heaviest share stands for all of them. */
 function mergeByClip(reached: readonly ClipWeight[]): BlendProgram {
-  const byClip = new Map<string, ClipWeight>();
-  for (const c of reached) {
-    if (c.weight <= WEIGHT_EPSILON) continue;
-    const existing = byClip.get(c.clip);
-    if (!existing) {
-      byClip.set(c.clip, { ...c });
-    } else {
-      if (c.weight > existing.weight) existing.timeScale = c.timeScale;
-      existing.weight += c.weight;
-    }
+  const sharesByClip = new Map<string, ClipWeight[]>();
+  for (const share of playedShares(reached)) {
+    const shares = sharesByClip.get(share.clip) ?? [];
+    sharesByClip.set(share.clip, [...shares, share]);
   }
-  return [...byClip.values()];
+  return [...sharesByClip].map(([clip, shares]) => ({
+    clip,
+    weight: shares.reduce((sum, { weight }) => sum + weight, 0),
+    timeScale: dominantClip(shares)!.timeScale,
+  }));
+}
+
+/** The weight of each clip at each timeScale. THREE mixes no weight below 0, so such a share is left out. */
+function playedShares(reached: readonly ClipWeight[]): ClipWeight[] {
+  const shares = new Map<string, ClipWeight>();
+  for (const path of reached) {
+    // The order of the factors moves the last digits of a product of scales.
+    const place = `${path.timeScale.toPrecision(12)} ${path.clip}`;
+    const weight = (shares.get(place)?.weight ?? 0) + path.weight;
+    shares.set(place, { ...path, weight });
+  }
+  return [...shares.values()].filter(({ weight }) => weight > WEIGHT_EPSILON);
 }
 
 function numberParam(params: Record<string, string>, key: string, fallback: number): number {

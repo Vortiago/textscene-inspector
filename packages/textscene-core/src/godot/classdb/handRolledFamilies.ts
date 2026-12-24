@@ -86,6 +86,7 @@ export const SKIN_BINDS = defineIndexedFamily({
   owner: 'Skin',
   prefix: 'bind/',
   indexParse: 'to_int',
+  // skin.cpp:34
   countKey: { key: 'bind_count' },
   outOfBounds: { policy: 'dropped', at: 'skin.cpp:56' },
 });
@@ -95,6 +96,7 @@ export const SKELETON_MODIFICATION_2D_CCDIK_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DCCDIK',
   prefix: 'joint_data/',
   indexParse: 'to_int',
+  // cowdata.h:396
   countKey: { key: 'ccdik_data_chain_length' },
   outOfBounds: { policy: 'dropped', at: 'skeleton_modification_2d_ccdik.cpp:40' },
 });
@@ -104,6 +106,7 @@ export const SKELETON_MODIFICATION_2D_FABRIK_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DFABRIK',
   prefix: 'joint_data/',
   indexParse: 'to_int',
+  // cowdata.h:396
   countKey: { key: 'fabrik_data_chain_length' },
   outOfBounds: { policy: 'dropped', at: 'skeleton_modification_2d_fabrik.cpp:40' },
 });
@@ -113,6 +116,7 @@ export const SKELETON_MODIFICATION_2D_JIGGLE_JOINTS = defineIndexedFamily({
   owner: 'SkeletonModification2DJiggle',
   prefix: 'joint_data/',
   indexParse: 'to_int',
+  // skeleton_modification_2d_jiggle.cpp:401
   countKey: { key: 'jiggle_data_chain_length' },
   outOfBounds: { policy: 'dropped', at: 'skeleton_modification_2d_jiggle.cpp:42' },
 });

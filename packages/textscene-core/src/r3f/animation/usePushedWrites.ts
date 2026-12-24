@@ -42,7 +42,7 @@ export function usePushedWrites<T>(
   const sampled = useRef<Map<string, T>>(new Map());
   /** Written by the frame after resolving the clip, cleared by `release`. */
   const sampledClip = useRef<PushedClip<T> | null>(null);
-  /** Written only by the frame when sampling an editor seek. */
+  /** Written only by the frame: the counter of the calls that set the playhead, at the last sample. */
   const sampledSeeks = useRef(0);
   /** Written only by the frame and `release`: the playhead the values were sampled at. */
   const sampledAt = useRef<number | null>(null);
@@ -103,7 +103,7 @@ export function usePushedWrites<T>(
     // The live playhead, which the playback loop advanced earlier this frame. A paused clip stands
     // on the values it wrote.
     const playing = clip.resolve?.() ?? clip;
-    // Only explicit editor seeks change the counter, so natural loops preserve rotation history.
+    // Each call that sets the playhead changes the counter. A clip that loops keeps its rotation history.
     const restarts = playing !== sampledClip.current || seeks !== sampledSeeks.current;
     const time = clipTimeOf(action);
     const movesBack = isMovingBack(action);
