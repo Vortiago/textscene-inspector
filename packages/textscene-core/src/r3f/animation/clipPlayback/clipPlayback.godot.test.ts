@@ -172,6 +172,35 @@ describe('a player, against Godot 4.6.3', () => {
     expect(step(at)).toBe('0.5');
   });
 
+  it('draws the pose it holds on a new binding while it is inactive', () => {
+    const at = played(PLAYER, LINEAR, 4);
+    const drawnX = at.body.position.x;
+    at.setActive(false);
+    at.rebind();
+    expect(at.body.position.x).toBe(AUTHORED_X);
+    expect(step(at, 2)).toBe('0.4 0.4');
+    expect(at.body.position.x).toBeCloseTo(drawnX);
+  });
+
+  it('refuses a seek while it is inactive', () => {
+    const at = played(PLAYER, LINEAR, 4);
+    at.setActive(false);
+    callSeek(at, 0.6);
+    expect(step(at)).toBe('0.4');
+    at.setActive(true);
+    expect(step(at)).toBe('0.5');
+  });
+
+  it('keeps a call of a running game waiting while it is inactive', () => {
+    const at = played(PLAYER, LINEAR, 4);
+    at.transport.isRuntime = true;
+    at.setActive(false);
+    callSeek(at, 0.6);
+    expect(step(at)).toBe('0.4');
+    at.setActive(true);
+    expect(step(at)).toBe('0.7');
+  });
+
   it('draws nothing for a play while it is inactive, and plays from the start once it is active', () => {
     const at = stage(PLAYER, LINEAR, { lengths: MEASURED });
     at.setActive(false);
@@ -184,6 +213,34 @@ describe('a player, against Godot 4.6.3', () => {
 });
 
 describe('a tree, against Godot 4.6.3', () => {
+  it('holds its pose while it is inactive, and starts again once it is active', () => {
+    const at = played(TREE, LINEAR, 4);
+    const drawnX = at.body.position.x;
+    at.setActive(false);
+    expect(step(at, 2)).toBe('0.4 0.4');
+    expect(at.body.position.x).toBe(drawnX);
+    at.setActive(true);
+    expect(step(at, 2)).toBe('0.1 0.2');
+  });
+
+  it('keeps a seek waiting while it is inactive, as the seek request of its tree waits', () => {
+    const at = played(TREE, LINEAR, 4);
+    at.setActive(false);
+    callSeek(at, 0.6);
+    expect(step(at)).toBe('0.4');
+    at.setActive(true);
+    expect(step(at, 2)).toBe('0.6 0.7');
+  });
+
+  it('holds a paused pose through an inactive time', () => {
+    const at = played(TREE, LINEAR, 4);
+    at.pause();
+    at.setActive(false);
+    step(at);
+    at.setActive(true);
+    expect(step(at, 2)).toBe('0.4 0.4');
+  });
+
   it('lands on a seek', () => {
     const at = played(TREE, NONE, 2);
     callSeek(at, 0.5);

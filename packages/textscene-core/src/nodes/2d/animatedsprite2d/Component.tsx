@@ -70,11 +70,13 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const prevAnimRef = useRef<string | null>(null);
   const prevTimeRef = useRef(0);
   const prevSeeksRef = useRef(transport.seeks);
+  const prevPlaysRef = useRef(transport.plays);
   const lastPlayingTimeRef = useRef(0);
 
   useFrame((_, delta) => {
     if (!currentAnim) return;
 
+    const isPlay = transport.plays !== prevPlaysRef.current;
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: effectiveState,
@@ -84,6 +86,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       isPlayheadSet: transport.seeks !== prevSeeksRef.current,
     });
     prevSeeksRef.current = transport.seeks;
+    prevPlaysRef.current = transport.plays;
 
     if (step.flushTime) {
       reportTime(lastPlayingTimeRef.current, { immediate: true });
@@ -93,10 +96,13 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       case 'ensure-playing': {
         const dur = clipDuration(currentAnim);
         // Re-seed the local clock on a fresh entry into playing or a clip switch.
-        const base = step.resume ? transportTime : lastPlayingTimeRef.current;
+        const from = step.resume ? transportTime : lastPlayingTimeRef.current;
         // A negative speed runs back (animated_sprite_2d.cpp:201), and a loop wraps past either end.
         const speed = transport.playbackSpeed * speedScale;
         const loops = loopsUnderOverride(transport.loopOverride, currentAnim.loop);
+        // animated_sprite_2d.cpp:510
+        const startsAgain = isPlay && !loops && !isBackward(speed) && from >= dur;
+        const base = startsAgain ? 0 : from;
         const t =
           dur > 0 && loops
             ? loopedTime(base + delta * speed, dur, isBackward(speed))

@@ -186,9 +186,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
 
   // ADR-0016/0017: the value and bone tracks sample at the playhead of the Clip playback.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
+  const drawnClip = useDrawnClip(transport.selectedClip, properties.active);
   const selectedClip = useMemo(
-    () => (isDriven ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),
-    [isDriven, driven, transport.selectedClip]
+    () => (isDriven ? (driven.find((d) => d.name === drawnClip) ?? null) : null),
+    [isDriven, driven, drawnClip]
   );
   const valueClip = useMemo(
     () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
@@ -252,6 +253,13 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
       {children}
     </group>
   );
+}
+
+/** An inactive player holds the clip it drew, so its pushed tracks stay on the clip of its mixer. */
+function useDrawnClip(selected: string | null, isActive: boolean): string | null {
+  const drawn = useRef(selected);
+  if (isActive) drawn.current = selected;
+  return drawn.current;
 }
 
 /**

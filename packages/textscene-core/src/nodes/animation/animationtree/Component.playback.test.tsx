@@ -261,7 +261,7 @@ async function mountTree(
 }
 
 describe('AnimationTree — transport registration', () => {
-  it('shows the Animation tab only while selected and active', async () => {
+  it('shows the Animation tab only while selected', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode(), { select: null });
     expect(transport.hasPlayer).toBe(false);
@@ -271,12 +271,12 @@ describe('AnimationTree — transport registration', () => {
     await renderer.unmount();
   });
 
-  it('does not register when active is false, even if selected', async () => {
+  it('lists its lead clip while it is inactive, as an AnimationPlayer lists its clips', async () => {
     const driver = makeDriver();
     const renderer = await mountTree(driver, makeTreeNode({ active: false }), {
       select: TREE_PATH,
     });
-    expect(transport.hasPlayer).toBe(false);
+    expect(transport.clips).toEqual(['left']);
     await renderer.unmount();
   });
 });
@@ -504,6 +504,20 @@ describe('AnimationTree — gating and restore', () => {
     await renderer.advanceFrames(2, 0.5);
     expect(moverX(driver.object)).toBeCloseTo(0);
     await renderer.unmount();
+  });
+
+  it('holds the pose when it becomes inactive, and starts again when it is active', async () => {
+    const driver = makeDriver();
+    const renderer = await mountTree(driver, makeTreeNode());
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    const held = moverX(driver.object);
+    await renderer.update(sceneOf(driver, makeTreeNode({ active: false })));
+    await renderer.advanceFrames(2, 0.1);
+    expect(moverX(driver.object)).toBe(held);
+    await renderer.update(sceneOf(driver, makeTreeNode()));
+    await renderer.advanceFrames(1, 0.1);
+    expect(moverX(driver.object)).toBeCloseTo(held / 5);
   });
 
   it('restores the authored pose on stop', async () => {

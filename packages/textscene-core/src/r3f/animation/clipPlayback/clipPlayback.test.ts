@@ -119,6 +119,20 @@ describe('the poses that a playback draws', () => {
     expect(moves).toEqual(['slide 1 1', 'slide 1 5']);
   });
 
+  it('runs the move inside a new `around` while it is inactive', () => {
+    const at = stage(PLAYER, LINEAR);
+    at.play();
+    at.frames();
+    at.setActive(false);
+    const moved: string[] = [];
+    const around = (clip: AnimationClip, move: () => void) => {
+      move();
+      moved.push(`${clip.name} ${at.body.position.x}`);
+    };
+    at.frames(2, 0.1, around);
+    expect(moved).toEqual(['slide 1']);
+  });
+
   it('draws the weights of a program that changes while it plays', () => {
     const at = stage(TREE, LINEAR, { program: blend(0.5) });
     at.play();

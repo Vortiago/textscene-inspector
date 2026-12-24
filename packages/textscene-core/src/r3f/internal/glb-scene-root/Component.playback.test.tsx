@@ -195,6 +195,25 @@ describe('GLBSceneRoot animation driver — playback', () => {
     expect(moverX(renderer)).toBeCloseTo(0);
   });
 
+  it.each(['active', 'playback_active'])('holds its pose while the scene sets `%s` to false', async (key) => {
+    const instance = synthesiseGLBScene(GLB_PATH).nodes[0]!;
+    const inactive: LiveNode = {
+      name: 'AnimationPlayer',
+      type: '',
+      rawProperties: { [key]: 'false' },
+      properties: {},
+      children: [],
+    };
+    const loader = makeLoader(makeAnimatedGlb(AnimationLoopMode.LINEAR));
+    const renderer = await mountScene({ loader, instance });
+    await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await renderer.advanceFrames(1, 0.5);
+    await renderer.update(sceneTree(loader, { ...instance, children: [inactive] }));
+    await renderer.advanceFrames(2, 0.1);
+    expect(moverX(renderer)).toBeCloseTo(5);
+  });
+
   it('restores the authored pose when it loses selection mid-playback', async () => {
     const renderer = await mountScene();
     await ReactThreeTestRenderer.act(async () => transport.selectClip('slide'));

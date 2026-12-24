@@ -209,15 +209,18 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
       const { animation, speed, keptPose } = await stateOf(target);
-      // A kept pose holds the way it was drawn: the speed reset (:802) shows only through the next play.
-      if (!isPoseKept) target.playback().straighten(nodePath(target));
+      // animation_player.cpp:664
+      const isSeekRefused = !isPoseKept && (await target.readStored('active')) === false;
+      const holdsPose = isPoseKept || isSeekRefused;
+      // A held pose stays the way it was drawn: the speed reset (:802) shows only through the next play.
+      if (!holdsPose) target.playback().straighten(nodePath(target));
       target.playback().seek(nodePath(target), {
         animation,
         isPlaying: false,
-        playhead: 0,
+        playhead: isSeekRefused ? positionOf(target) : 0,
         // A second kept stop holds the first one's pose (animation_player.cpp:797).
-        keptPose: isPoseKept ? (keptPose ?? positionOf(target)) : null,
-        speed: isPoseKept ? speed : 1,
+        keptPose: holdsPose ? (keptPose ?? positionOf(target)) : null,
+        speed: holdsPose ? speed : 1,
         hasCurrent: false,
       });
       return null;

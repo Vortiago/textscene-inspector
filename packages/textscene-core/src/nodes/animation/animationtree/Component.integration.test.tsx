@@ -121,7 +121,7 @@ describe('AnimationTree integration — unit-animation-tree-state-machine.tscn',
     await renderer.unmount();
   });
 
-  it('registers a transport entry only while selected (active-gated, like AnimationPlayer)', async () => {
+  it('registers a transport entry only while selected, as an AnimationPlayer does', async () => {
     const renderer = await mountFixture('unit-animation-tree-state-machine.tscn', { select: null });
     expect(transport.hasPlayer).toBe(false);
     await setSelection(AT_PATH);
@@ -146,9 +146,9 @@ describe('AnimationTree integration — unit-animation-tree-stateless.tscn', () 
     await renderer.unmount();
   });
 
-  it('never registers a transport entry, even when selected', async () => {
+  it('lists its clip while it is selected, as an inactive AnimationPlayer does', async () => {
     const renderer = await mountFixture('unit-animation-tree-stateless.tscn');
-    expect(transport.hasPlayer).toBe(false);
+    expect(transport.clips).toEqual(['idle']);
     await renderer.unmount();
   });
 });

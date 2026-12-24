@@ -324,6 +324,49 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     // 'auto' would wrap ((0.55 % 0.4) = 0.15s → frame 0). 'once' clamps to the
     // end and holds the last frame.
     expect(frameWidth()).toBe(64);
+    await r.advanceFrames(1, 0.05);
+    await settle();
+    expect(frameWidth()).toBe(64);
+  });
+
+  it('starts again on a play at the end of an animation that does not loop', async () => {
+    const r = await mount('0');
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.setLoopOverride('once'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.55);
+    await ReactThreeTestRenderer.act(async () => transport.pause());
+    await r.advanceFrames(1, 0.1);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.05);
+    await settle();
+    expect(frameWidth()).toBe(32);
+  });
+
+  it('runs back from the end at a negative speed_scale', async () => {
+    const r = await mount('0');
+    await r.write({ speed_scale: '-1.0' });
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.setLoopOverride('once'));
+    await ReactThreeTestRenderer.act(async () => transport.seek(0.4));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.05);
+    await settle();
+    expect(frameWidth()).toBe(64);
+  });
+
+  it('goes on from a pause before the end of an animation that does not loop', async () => {
+    const r = await mount('0');
+    await select(SPRITE_PATH);
+    await ReactThreeTestRenderer.act(async () => transport.setLoopOverride('once'));
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.3);
+    await ReactThreeTestRenderer.act(async () => transport.pause());
+    await r.advanceFrames(1, 0.1);
+    await ReactThreeTestRenderer.act(async () => transport.play());
+    await r.advanceFrames(1, 0.05);
+    await settle();
+    expect(frameWidth()).toBe(64);
   });
 
   it('stops driving when another node is selected', async () => {

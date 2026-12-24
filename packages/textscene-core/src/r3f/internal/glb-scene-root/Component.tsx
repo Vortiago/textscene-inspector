@@ -18,6 +18,7 @@ import { liveTreeOf } from '../../liveSceneTree';
 import { liveNodePatches, sceneAttachments } from '../../liveNodePatches';
 import { useAnimatedBonePoses, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { playbackFrames, samePlayback } from '../../../nodes/3d/skeleton/boneattachment3d/attachmentPlayback';
+import { isActive as isMixerActive } from '../../../nodes/animation/animationplayer/parser';
 import { isSkeleton3D } from '../../../nodes/3d/skeleton3d/isSkeleton3D';
 import { posedSkeletonOf, type PosedSkeleton } from '../../../nodes/3d/skeleton3d/skeletonBindings';
 import type { ResourceSnapshot } from '../../../resources/reading';
@@ -195,11 +196,10 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     };
   }, [object]);
 
+  const playerOverrides =
+    overrides.find(({ name }) => name === GLB_ANIMATION_PLAYER_NAME)?.rawProperties ?? {};
   // The clips come from the glTF file alone, so a library the scene adds to its AnimationPlayer is unread.
-  const hasUnreadClips = overrides.some(
-    ({ name, rawProperties }) =>
-      name === GLB_ANIMATION_PLAYER_NAME && Object.keys(rawProperties).some(isLibraryKey)
-  );
+  const hasUnreadClips = Object.keys(playerOverrides).some(isLibraryKey);
 
   const transportPoses = useBoneTransport();
   const mixed = useMemo(
@@ -239,7 +239,11 @@ export function GLBSceneRoot({ node, children }: { node: LiveNode; children?: Re
     () => (transport.selectedClip ? [{ clip: transport.selectedClip, weight: 1, timeScale: 1 }] : []),
     [transport.selectedClip]
   );
-  useClipPlayback('AnimationPlayer', rig, { transport: isActive ? transport : null, program });
+  useClipPlayback('AnimationPlayer', rig, {
+    transport: isActive ? transport : null,
+    program,
+    isActive: isMixerActive(playerOverrides),
+  });
 
   // The host transform also applies to its own children while the file is loading.
   return (

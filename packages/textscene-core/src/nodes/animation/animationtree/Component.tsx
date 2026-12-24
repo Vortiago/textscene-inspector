@@ -74,13 +74,10 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
     return `"${node.name}" ${reason}, so it plays nothing`;
   }, [program, missingClip, targetPath, properties.tree_root, evaluated, node.name]);
 
-  // Honour `active` (Godot only processes an active tree) and selection-driven
-  // transport (ADR-0012): drive only while this is the selected, active node.
-  const isActive = properties.active && isDriven;
-
+  const isProcessing = isDriven && properties.active;
   useEffect(() => {
-    if (isActive && stopReason) warn(`[AnimationTree] ${stopReason}`);
-  }, [isActive, stopReason]);
+    if (isProcessing && stopReason) warn(`[AnimationTree] ${stopReason}`);
+  }, [isProcessing, stopReason]);
 
   const lead = useMemo(() => leadClip(program), [program]);
   // The longest clip of the blend, because the lead clip can be shorter and would cut a seek short.
@@ -98,7 +95,7 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
   const { registerPlayer } = transport;
   usePlayerRegistration(
     registerPlayer,
-    isActive
+    isDriven
       ? {
           clips: lead ? [lead.clip] : [],
           durations: lead ? { [lead.clip]: scrubberDuration } : {},
@@ -109,7 +106,11 @@ export function AnimationTree({ node, children }: NodeComponentProps) {
 
   // An empty program poses nothing, so a rig for it would announce a pose on each frame.
   const rig = program.length > 0 ? driver : null;
-  useClipPlayback('AnimationTree', rig, { transport: isActive ? transport : null, program });
+  useClipPlayback('AnimationTree', rig, {
+    transport: isDriven ? transport : null,
+    program,
+    isActive: properties.active,
+  });
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationTree' }}>
