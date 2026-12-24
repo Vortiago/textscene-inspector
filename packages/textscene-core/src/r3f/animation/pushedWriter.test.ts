@@ -92,6 +92,16 @@ describe('a held sample', () => {
     expect(valueOf('a')).toMatchObject({ delta: 0.3 });
   });
 
+  it('samples no more for a key that another driver has', () => {
+    const { store, steps, write, hold } = stage('a');
+    write();
+    store.set('a', OTHER);
+    hold();
+    hold();
+    hold();
+    expect(steps).toEqual([0, 0.1]);
+  });
+
   it('takes its only key back after frames in which another driver had it', () => {
     const { store, valueOf, write, hold } = stage('a');
     write();
@@ -100,7 +110,40 @@ describe('a held sample', () => {
     hold();
     store.set('a', null);
     hold(0.3);
-    expect(valueOf('a')).toMatchObject({ delta: 0.3 });
+    expect(valueOf('a')).toMatchObject({ delta: 0.1 });
+    hold(0.4);
+    expect(valueOf('a')).toMatchObject({ delta: 0.4 });
+  });
+
+  it('publishes a queued update that was refused once its key is free', () => {
+    const { at, clip, store, valueOf, write, hold } = stage('a', 'b');
+    at.isTurning = false;
+    write();
+    store.set('b', OTHER);
+    const queued = { delta: 7 };
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('b', queued));
+    hold();
+    expect(valueOf('b')).toBe(OTHER);
+    store.set('b', null);
+    hold();
+    expect(valueOf('b')).toBe(queued);
+  });
+
+  it.each([
+    ['release', ({ writer }: ReturnType<typeof stage>) => writer.release()],
+    ['next write', ({ write }: ReturnType<typeof stage>) => write()],
+  ])('forgets a refused value at the %s', (_what, end) => {
+    const staged = stage('a');
+    const { at, clip, store, valueOf, write, hold } = staged;
+    at.isTurning = false;
+    write();
+    store.set('queued', OTHER);
+    vi.mocked(clip.advanceHeld!).mockImplementationOnce((publish) => publish('queued', { delta: 7 }));
+    hold();
+    end(staged);
+    store.set('queued', null);
+    hold();
+    expect(valueOf('queued')).toBeNull();
   });
 
   it('releases a key that the turned sample lacks', () => {

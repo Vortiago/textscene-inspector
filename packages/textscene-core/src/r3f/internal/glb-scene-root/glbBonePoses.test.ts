@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createGLBMesh, cloneWithMaterials } from '../../../resources/formats/glb/glbProcessing';
 import { AS_BONES, NO_SIDECAR } from '../../../resources/formats/glb/testing/noSidecar';
@@ -10,13 +10,22 @@ import { bindClip } from '../../animation/trackTargets';
 import { snapshotPose, restoreSnapshot, subtreeObjects } from '../../animation/poseSnapshot';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import { BonePoses } from '../../../nodes/3d/skeleton3d/skeletonPose';
+import { posedSkeletonOf } from '../../../nodes/3d/skeleton3d/skeletonBindings';
+import { liveNodePatches } from '../../liveNodePatches';
+import { newPushStore } from '../../contexts/pushStore.testkit';
+import type { BoneTransport } from '../../../nodes/3d/skeleton3d/poseSample';
 import { importedBoneTables } from '../../../resources/formats/glb/godotNodes';
 import { mixerOutputs, releaseStoppedMixerOutputs } from '../../animation/mixerOutputs';
 import { prepareGlbJoints, bindGlbJoints, writeGlbBonePoses } from './glbBonePoses';
 import { worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects } from './glbHierarchy';
 import { findGlbFrame } from './glbPathLookup';
+import { poseTree } from './glbPoseTree';
+import { rigScene } from './glbPoseTree.testkit';
+import { runPass } from '../../liveSceneTree.testkit';
 import { applyGlbNodeOverrides } from './glbNodeOverrides';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index';
+import '../../../nodes/3d/skeleton/physicalbonesimulator3d/index.r3f';
 
 const pose = (rawProperties: Record<string, string>) => ({
   type: '',
@@ -28,6 +37,10 @@ const pose = (rawProperties: Record<string, string>) => ({
 });
 const move = pose({ 'bones/2/position': 'Vector3(3,0,0)' });
 const path = 'Model/Skeleton3D/Sword/Sword';
+const SIMULATOR = `[node name="Simulator" type="PhysicalBoneSimulator3D" parent="Model/Skeleton3D"]
+[node name="Body" type="PhysicalBone3D" parent="Model/Skeleton3D/Simulator"]
+bone_name = "Hip"
+`;
 
 async function rig() {
   const glb = nodesGlb(
@@ -416,4 +429,31 @@ describe('a mixer holding the basis through an edit', () => {
     stop();
     expect(x()).toBe(3);
   });
+});
+
+it('keeps the pose of a driver when another driver of the same GLB stops', async () => {
+  const { tree, glb } = await rigScene(SIMULATOR);
+  glb.animations = [
+    new THREE.AnimationClip('still', 1, [
+      new THREE.QuaternionKeyframeTrack('Hip.quaternion', [0, 1], [0, 0, 0, 1, 0, 0, 0, 1]),
+    ]),
+  ];
+  const skeleton = 'Root/Model/Skeleton3D';
+  const projected = poseTree(tree);
+  const rigs = new Map([
+    [skeleton, posedSkeletonOf(projected.at(skeleton)!, projected, runPass(liveNodePatches, tree))],
+  ]);
+  const store = newPushStore<BoneTransport>();
+  const pushed = vi.fn();
+  store.subscribe(skeleton, pushed);
+  const joints = prepareGlbJoints(flattenGlbObjects(glb));
+  const { group, bind } = joints.mixerBindings('Root/Model', store, rigs)!;
+  const drive = () => play(group, bind(glb.animations)[0]!);
+  const stopFirst = drive();
+  const stopSecond = drive();
+  pushed.mockClear();
+  stopFirst();
+  expect(pushed).not.toHaveBeenCalled();
+  stopSecond();
+  expect(pushed.mock.calls).toEqual([[null]]);
 });

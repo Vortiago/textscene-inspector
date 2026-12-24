@@ -237,11 +237,14 @@ export const prepareGlbJoints = perObject((entries: readonly GlbObjectEntry[]) =
       const object = spatial.get(path)!;
       targets.set(object.name || object.uuid, object);
     }
-    const publish = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
     return {
       group,
       driven,
-      bind: (clips: THREE.AnimationClip[]) => clips.map((clip) => bindJointTracks(clip, targets, publish)),
+      // Each driver of the clips has its own writes, so a stop of one keeps the pose of another.
+      bind(clips: THREE.AnimationClip[]) {
+        const pose = mixedPose(rootPath, registry, samples, scale, spatial, frames, placement);
+        return clips.map((clip) => bindJointTracks(clip, targets, pose));
+      },
     };
   }
   return {

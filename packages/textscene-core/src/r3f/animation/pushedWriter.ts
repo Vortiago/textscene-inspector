@@ -5,7 +5,9 @@ import type { PlaybackStep, PushedClip } from './usePushedWrites';
 export class PushedWriter<T> {
   /** Written only by `take`, `publish` and `drop`: the last write of each key. */
   private readonly written = new Map<string, T>();
-  /** Written only by `sample`. */
+  /** Written only by `take`, `publish` and `drop`: the held value of each key that another driver has. */
+  private readonly refused = new Map<string, T>();
+  /** Written only by `sample` and `release`. */
   private readonly sampled = new Map<string, T>();
   /** Written only by `sample` and `release`. A reader of the sample sets its `needsFrame`. */
   private step: PlaybackStep | null = null;
@@ -21,7 +23,7 @@ export class PushedWriter<T> {
   write(clip: PushedClip<T>, time: number, isMovingBack: boolean, step: PlaybackStep): void {
     this.sample(clip, time, isMovingBack, step);
     this.sampled.forEach(this.take);
-    this.written.forEach(this.dropUnsampled);
+    this.dropMissing();
   }
 
   /**
@@ -33,14 +35,17 @@ export class PushedWriter<T> {
     if (delta > 0 && this.step?.needsFrame) {
       this.sample(clip, time, isMovingBack, { delta, restarts: false });
       this.sampled.forEach(this.publishSampled);
-      this.written.forEach(this.dropUnsampled);
-    } else clip.advanceHeld?.(this.publish, this.drop);
+      this.dropMissing();
+      return;
+    }
+    this.refused.forEach(this.publishSampled);
+    clip.advanceHeld?.(this.publish, this.drop);
   }
 
   /** @perFrame */
   release(): void {
     this.sampled.clear();
-    this.written.forEach(this.dropUnsampled);
+    this.dropMissing();
     this.step = null;
   }
 
@@ -51,23 +56,29 @@ export class PushedWriter<T> {
     clip.sample(time, this.sampled, isMovingBack, step);
   }
 
+  /** @perFrame */
+  private dropMissing(): void {
+    this.written.forEach(this.dropUnsampled);
+    this.refused.forEach(this.dropUnsampled);
+  }
+
   private readonly take = (value: T, key: string): void => {
+    this.refused.delete(key);
     this.store.set(key, value);
     this.written.set(key, value);
   };
 
-  private readonly publish = (key: string, value: T): boolean => {
-    const isTaken = this.store.setHeld(key, value, this.written.get(key));
-    if (isTaken) this.written.set(key, value);
-    return isTaken;
+  private readonly publish = (key: string, value: T): void => {
+    if (this.store.setHeld(key, value, this.written.get(key))) {
+      this.refused.delete(key);
+      this.written.set(key, value);
+    } else this.refused.set(key, value);
   };
 
-  private readonly publishSampled = (value: T, key: string): void => {
-    // No reader sees a refused sample, so none asks for the frame that takes the key back.
-    if (!this.publish(key, value)) this.step!.needsFrame = true;
-  };
+  private readonly publishSampled = (value: T, key: string): void => this.publish(key, value);
 
   private readonly drop = (key: string): void => {
+    this.refused.delete(key);
     const last = this.written.get(key);
     if (this.written.delete(key)) this.store.setHeld(key, null, last);
   };
