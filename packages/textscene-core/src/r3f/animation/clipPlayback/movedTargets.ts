@@ -64,8 +64,8 @@ export function releaseRelayed(object: Object3D, local: Transform3D | undefined)
 
 function showWriters(object: Object3D): void {
   showRelay(object);
-  const { holders, itself, relay } = writersOf(object);
-  showInOrder(holders, itself, relay?.writtenAt);
+  const writers = writersOf(object);
+  showInOrder([writers], writers.itself, writers.relay?.writtenAt);
 }
 
 /** @perFrame */
@@ -74,23 +74,33 @@ function showRelay(object: Object3D): void {
   if (relay && !declaredPoses.has(object)) applyPlacedParts(object, relay.place);
 }
 
-/** @perFrame */
-function showInOrder(holders: readonly MovedTargets[], objects: ReadonlySet<Object3D>, after = 0): void {
-  let shown = after;
-  for (let next = sampledAfter(holders, shown); next; next = sampledAfter(holders, shown)) {
-    next.showAgain(objects);
-    shown = next.sampledAt;
+/**
+ * Shows each holder that sampled after the place, but `except`. It makes no array where there is none.
+ * @perFrame
+ */
+function showInOrder(
+  writers: readonly ObjectWriters[],
+  objects: ReadonlySet<Object3D>,
+  after = 0,
+  except?: MovedTargets
+): void {
+  let later: MovedTargets[] | undefined;
+  for (let i = 0; i < writers.length; i++) {
+    const { holders } = writers[i]!;
+    for (let j = 0; j < holders.length; j++) {
+      const holder = holders[j]!;
+      if (holder !== except && holder.sampledAt > after) (later ??= []).push(holder);
+    }
   }
+  if (!later) return;
+  later.sort(bySample);
+  // One that holds several of the objects stands there once for each.
+  for (let i = 0; i < later.length; i++) if (later[i] !== later[i - 1]) later[i]!.showAgain(objects);
 }
 
 /** @perFrame */
-function sampledAfter(holders: readonly MovedTargets[], place: number): MovedTargets | null {
-  let first: MovedTargets | null = null;
-  for (let i = 0; i < holders.length; i++) {
-    const holder = holders[i]!;
-    if (holder.sampledAt > place && (!first || holder.sampledAt < first.sampledAt)) first = holder;
-  }
-  return first;
+function bySample(a: MovedTargets, b: MovedTargets): number {
+  return a.sampledAt - b.sampledAt;
 }
 
 const declaresNoPose = (object: Object3D) => !declaredPoses.has(object);
@@ -106,9 +116,9 @@ const holdsNothingBack: HoldsBack = () => false;
 
 /** @canonical Share the objects that a mixer moves with the other mixers that move them */
 export class MovedTargets {
-  /** The others that move an object of this one. Each of them writes it as it joins or leaves. */
-  private others: readonly MovedTargets[] = [];
   private readonly objects: ReadonlySet<Object3D>;
+  /** The writers of each object. A list of the others in each player would grow with their square. */
+  private readonly writers: readonly ObjectWriters[];
   private readonly authored: readonly PoseSnapshot[];
   /** Whether a relay came after the last sample. */
   isCovered = false;
@@ -124,10 +134,8 @@ export class MovedTargets {
     readonly showAgain: (objects: ReadonlySet<Object3D>) => void
   ) {
     this.objects = new Set(objects);
-    const others = new Set<MovedTargets>();
-    this.authored = Array.from(this.objects, (object) => this.claim(object, others));
-    this.others = [...others];
-    for (const other of others) other.others = [...other.others, this];
+    this.writers = Array.from(this.objects, writersOf);
+    this.authored = Array.from(this.objects, (object) => this.claim(object));
   }
 
   /**
@@ -135,7 +143,9 @@ export class MovedTargets {
    * @perFrame
    */
   get isWrittenOver(): boolean {
-    return this.others.length > 0 || this.isCovered;
+    if (this.isCovered) return true;
+    for (let i = 0; i < this.writers.length; i++) if (this.writers[i]!.holders.length > 1) return true;
+    return false;
   }
 
   /** @perFrame */
@@ -187,7 +197,7 @@ export class MovedTargets {
 
   private showLater(): void {
     this.showLaterRelays();
-    showInOrder(this.others, this.objects, this.sampledAt);
+    showInOrder(this.writers, this.objects, this.sampledAt);
   }
 
   private showLaterRelays(): void {
@@ -205,7 +215,7 @@ export class MovedTargets {
    * @perFrame
    */
   showOthers(): void {
-    showInOrder(this.others, this.objects);
+    showInOrder(this.writers, this.objects, 0, this);
   }
 
   release(): void {
@@ -216,14 +226,11 @@ export class MovedTargets {
       if (writers.holders.length === 0 && object.rotation.order !== Euler.DEFAULT_ORDER)
         object.rotation.reorder(Euler.DEFAULT_ORDER);
     }
-    for (const other of this.others) other.others = other.others.filter((targets) => targets !== this);
-    this.others = [];
   }
 
-  private claim(object: Object3D, others: Set<MovedTargets>): PoseSnapshot {
+  private claim(object: Object3D): PoseSnapshot {
     const authored = keepAuthoredPose(object);
     const writers = writersOf(object);
-    for (const holder of writers.holders) others.add(holder);
     writers.holders = [...writers.holders, this];
     // The bind of a later player can turn the object to the order that its own tracks need.
     if (authored.rotation.order !== object.rotation.order) authored.rotation.reorder(object.rotation.order);

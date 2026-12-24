@@ -43,6 +43,25 @@ describe('MovedTargets', () => {
     expect(shown).toEqual(['last', 'first']);
   });
 
+  it('asks one that holds several of its objects once', () => {
+    const [left, right] = bodies(2);
+    const own = new MovedTargets([left!, right!], vi.fn());
+    const show = vi.fn();
+    new MovedTargets([left!, right!], show).noteSample(nextWrite());
+    own.showOthers();
+    expect(show).toHaveBeenCalledOnce();
+  });
+
+  it('keeps no list that grows with the players of its objects', () => {
+    const [body] = bodies(1);
+    const first = new MovedTargets([body!], vi.fn());
+    const listLengths = () =>
+      Object.values(first).flatMap((held) => (Array.isArray(held) ? [held.length] : []));
+    const alone = listLengths();
+    for (let count = 0; count < 10; count++) new MovedTargets([body!], vi.fn());
+    expect(listLengths()).toEqual(alone);
+  });
+
   it('names its own objects to the others, and to no one else', () => {
     const [left, middle, right] = bodies(3);
     const [asked, askedOfOwn, askedOfStranger] = [vi.fn(), vi.fn(), vi.fn()];
