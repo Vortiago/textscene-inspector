@@ -10,7 +10,7 @@ import { prepareGlbJoints } from './glbBonePoses';
 import { glbRows, rootOfEntries, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
 import { glbOverridePath, isApplicableGlbOverride } from './glbNodeOverrides';
-import { forgetSkinnedBounds, writeNodeTransform } from './glbNodeTransform';
+import { writeNodeTransform } from './glbNodeTransform';
 import { drawnLocalOf } from './glbNodeUnits';
 
 /** The import pose of each node of one glTF file, read from its first clone before a mixer can move it. */
@@ -48,7 +48,6 @@ export function writeGlbTransforms(
   const written = writtenLocals(entries);
   if (!overrides.length && !moves.size && !written.size) return;
   const headings = overrideTransforms(overrides);
-  let hasMoved = false;
   for (const row of glbRows(entries)) {
     const { path, transform: target } = row;
     if (!target) continue;
@@ -61,7 +60,5 @@ export function writeGlbTransforms(
     if (local) written.set(target, local);
     else written.delete(target);
     writeNodeTransform(target, local ? decomposeForR3F(drawnLocalOf(row, local)) : imports.get(path)!);
-    hasMoved = true;
   }
-  if (hasMoved) forgetSkinnedBounds(entries);
 }

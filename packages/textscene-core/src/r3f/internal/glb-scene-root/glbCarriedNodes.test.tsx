@@ -15,7 +15,7 @@ import { bindClip } from '../../animation/trackTargets';
 import { AnimatedBonePosesProvider, useBoneTransport } from '../../contexts/AnimatedBonePosesContext';
 import { prepareGlbJoints } from './glbBonePoses';
 import { useCarriedGlbNodes } from './glbCarriedNodes';
-import { worldPosition } from './glbGraph.testkit';
+import { expectCulledWhereDrawn, worldPosition, worldVertex } from './glbGraph.testkit';
 import { flattenGlbObjects, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
 import { writeGlbTransforms } from './glbTransformWriter';
@@ -206,17 +206,15 @@ describe('useCarriedGlbNodes', () => {
     expect(x()).toBe(1.5);
   });
 
-  it('drops the bounds that three culls a rig by on each move of its armature', async () => {
+  it('culls a rig where each sample and the release put its armature', async () => {
     const { root, push } = await mountNodes({ file: skinnedRigGlb([0, 0, 0]), path: 'Armature' });
     const mesh = root.getObjectByName('Body') as THREE.SkinnedMesh;
-    for (const sample of [
-      { transform: shifted(2), correction: false },
-      { transform: shifted(8), correction: false },
-      null,
-    ]) {
-      mesh.computeBoundingSphere();
-      push(sample);
-      expect(mesh.boundingSphere).toBeNull();
+    mesh.computeBoundingSphere();
+    for (const x of [2, 8, 0]) {
+      push(x ? { transform: shifted(x), correction: false } : null);
+      root.updateMatrixWorld(true);
+      expect(worldVertex(mesh, 0).x).toBe(x);
+      expectCulledWhereDrawn(mesh);
     }
   });
 });

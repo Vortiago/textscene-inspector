@@ -3,24 +3,16 @@ import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { TscnNode } from '../../../parser/types';
 import { leavePlacedMeshSpace, setPlacedMeshSpace } from '../../../resources/formats/glb/skinnedMeshSpace';
-import { sameElements } from '../../../utils/sameElements';
 import { SpaceAnchoredObject } from '../../SpaceAnchoredObject';
 import { move } from './glbBonePoses';
 import { glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
 import { glbOverridePath, isApplicableGlbOverride } from './glbNodeOverrides';
-import { forgetSkinnedBounds } from './glbNodeTransform';
 import { bakeAbove } from './glbNodeUnits';
 
-/** What {@link anchorTopLevelNodes} did to one GLB. */
-interface Anchors {
-  /** The rows the last call stood in world space. A release keeps them for the next call to compare. */
-  rows: readonly GlbRow[];
-  /** The steps that undo the call. A release runs and clears them. */
-  readonly waysBack: (() => void)[];
-}
-
 const NO_ROWS: readonly GlbRow[] = [];
-const anchorsOf = perObject((_: readonly GlbObjectEntry[]): Anchors => ({ rows: NO_ROWS, waysBack: [] }));
+
+/** The steps that undo {@link anchorTopLevelNodes}, which writes them. `releaseTopLevelNodes` clears them. */
+const waysBackOf = perObject((_: readonly GlbObjectEntry[]): (() => void)[] => []);
 
 function topLevelPaths(overrides: readonly TscnNode[]): ReadonlySet<string> {
   const paths = new Set<string>();
@@ -41,7 +33,7 @@ function topLevelRows(entries: readonly GlbObjectEntry[], overrides: readonly Ts
 
 /** Puts each node back below its own parent, where the edits of a skeleton look for it. */
 export function releaseTopLevelNodes(entries: readonly GlbObjectEntry[]): void {
-  const { waysBack } = anchorsOf(entries);
+  const waysBack = waysBackOf(entries);
   while (waysBack.length) waysBack.pop()!();
 }
 
@@ -51,11 +43,9 @@ export function anchorTopLevelNodes(
   overrides: readonly TscnNode[],
   worldRoot: THREE.Object3D | null
 ): void {
-  const anchors = anchorsOf(entries);
-  const rows = topLevelRows(entries, overrides);
-  for (const row of rows) anchor(row.transform!, bakeAbove(row), worldRoot, anchors.waysBack);
-  if (!sameElements(rows, anchors.rows)) forgetSkinnedBounds(entries);
-  anchors.rows = rows;
+  const waysBack = waysBackOf(entries);
+  for (const row of topLevelRows(entries, overrides))
+    anchor(row.transform!, bakeAbove(row), worldRoot, waysBack);
 }
 
 function anchor(

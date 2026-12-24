@@ -11,7 +11,6 @@ import { vector3Scaled } from '../../../godot/math/vector';
 import { localParts } from '../../../resources/formats/glb/godotNodes';
 import { updateInSkeletonSpace } from '../../../resources/formats/glb/skinnedMeshSpace';
 import { declaredPoses, publishDeclaredPose, type DeclaredPose } from '../../animation/declaredPose';
-import { rootOfEntries, type GlbObjectEntry } from './glbHierarchy';
 
 /** The first object's basis carries the bake, so descendant offsets use unscaled units. */
 export function bakedLocal(local: Transform3D, top: boolean, bake: number): Transform3D {
@@ -68,17 +67,4 @@ function writeDeclaredLocal(target: THREE.Object3D, transform: NodeTransformPart
   if (update && update !== THREE.Object3D.prototype.updateMatrix)
     target.updateMatrix = transform.updateMatrix ? updateInSkeletonSpace(transform.updateMatrix) : update;
   target.updateMatrix();
-}
-
-const NO_BOUNDS = { boundingSphere: null, boundingBox: null };
-
-// three SkinnedMesh.js:138
-/** Drops the bounds of each skinned mesh of a GLB, which three computes once, in the space of the world. */
-export function forgetSkinnedBounds(entries: readonly GlbObjectEntry[]): void {
-  // A walk from the root also reaches an overlay and a GLB below a node, which no entry holds.
-  rootOfEntries(entries)?.traverse(dropSkinnedBounds);
-}
-
-function dropSkinnedBounds(object: THREE.Object3D): void {
-  if ('isSkinnedMesh' in object) Object.assign(object, NO_BOUNDS);
 }

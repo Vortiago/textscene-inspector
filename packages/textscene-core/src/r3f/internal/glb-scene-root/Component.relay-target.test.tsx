@@ -17,7 +17,7 @@ import { trackTargetFinder } from '../../animation/trackTargets';
 import { DispatchedScene } from '../../testing/DispatchedScene';
 import { mountRuntimePlayers, mountWithPlayer, play, sceneRoot, stop } from '../../testing/animationPlayback';
 import { settleLoads } from '../../testing/settleLoads';
-import { worldPosition } from './glbGraph.testkit';
+import { expectCulledWhereDrawn, worldPosition } from './glbGraph.testkit';
 
 import '../../nodes/index';
 import '../../../nodes/node/index';
@@ -58,6 +58,7 @@ const RIG = nodesGlb(
 );
 
 const SKELETON = 'Model/Armature/Skeleton3D';
+const BODY = `${SKELETON}/Body`;
 
 const sceneText = (nodes: string) => `[gd_scene format=3]
 [ext_resource type="PackedScene" path="${FILE}" id="1"]
@@ -461,26 +462,31 @@ describe('a skinned mesh on the root joint of its skeleton', () => {
   });
 });
 
-it('culls a skinned mesh by the bounds of where a relay puts it', async () => {
-  const { objectOf, edit } = await mount('', skinnedRigGlb([0, 0.5, 0]));
-  const path = 'Model/Armature/Skeleton3D/Body';
-  const mesh = objectOf(path) as THREE.SkinnedMesh;
-  mesh.computeBoundingSphere();
-  await edit(relay(y7, path));
-  expect(mesh.boundingSphere).toBeNull();
-});
+it.each(['Model', 'Model/Armature', BODY])(
+  'culls a skinned mesh where a relay on %s puts it',
+  async (path) => {
+    const { objectOf, globalOf, edit } = await mount('', skinnedRigGlb([0, 0.5, 0]));
+    const mesh = objectOf(BODY) as THREE.SkinnedMesh;
+    const atRest = globalOf(BODY);
+    mesh.computeBoundingSphere();
+    await edit(relay(y7, path));
+    expect(globalOf(BODY)).not.toEqual(atRest);
+    expectCulledWhereDrawn(mesh);
+  }
+);
 
-it('culls the overlay of a skinned mesh by the bounds of where a relay puts the mesh', async () => {
-  const path = 'Model/Armature/Skeleton3D/Body';
+it('culls the overlay of a skinned mesh where a relay puts the mesh', async () => {
   const tinted = `[node name="Body" parent="Model/Armature/Skeleton3D"]\nmaterial_overlay = SubResource("Tint")\n`;
-  const { objectOf, edit } = await mount(tinted, skinnedRigGlb([0, 0.5, 0]), undefined, (text) =>
+  const { objectOf, globalOf, edit } = await mount(tinted, skinnedRigGlb([0, 0.5, 0]), undefined, (text) =>
     text.replace('[node name="Root"', '[sub_resource type="StandardMaterial3D" id="Tint"]\n$&')
   );
-  const overlay = objectOf(path).children.find((child) => 'isSkinnedMesh' in child) as THREE.SkinnedMesh;
+  const overlay = objectOf(BODY).children.find((child) => 'isSkinnedMesh' in child) as THREE.SkinnedMesh;
+  const atRest = globalOf(BODY);
   overlay.computeBoundingSphere();
-  await edit(tinted + relay(y7, path));
-  expect(overlay.parent).toBe(objectOf(path));
-  expect(overlay.boundingSphere).toBeNull();
+  await edit(tinted + relay(y7, 'Model/Armature'));
+  expect(overlay.parent).toBe(objectOf(BODY));
+  expect(globalOf(BODY)).not.toEqual(atRest);
+  expectCulledWhereDrawn(overlay);
 });
 
 it('writes no node of a scene that an edit leaves still', async () => {

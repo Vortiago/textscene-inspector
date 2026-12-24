@@ -11,9 +11,10 @@ import {
   updateInSkeletonSpace,
   vertexScaleOf,
 } from './skinnedMeshSpace';
+import { GLTF_MODE_TRIANGLES } from '../../../godot/import/gltf';
 import { cloneWithMaterials, createGLBMesh } from './glbProcessing';
 import { markFrameGroup } from './godotNodes';
-import { meshInstanceSurfaces, type MeshSurface } from './meshInstances';
+import { meshInstanceSurfaces, skinnedSurfaces, type MeshSurface } from './meshInstances';
 import { applyRootScale } from './rootScale';
 import { NO_SIDECAR } from './testing/noSidecar';
 import { skinnedRigGlb } from './testing/skinnedRigGlb';
@@ -108,13 +109,19 @@ function drawnCorners({ geometry, matrixWorld }: MeshSurface): number[] {
   return [min.x, min.y, max.x, max.y].map((value) => Math.round(value * 1e5) / 1e5);
 }
 
-const [TRIANGLES, LINE_STRIP, POINTS] = [4, 3, 0];
+const [LINE_STRIP, POINTS] = [3, 0];
 
 // Each corner is where Godot 4.6.3 draws a surface without weights (measured with blend shapes).
 describe.each([
-  ['a mesh that mixes skinned surfaces with others', { unskinnedModes: [TRIANGLES, LINE_STRIP, POINTS] }],
-  ['a mesh of one surface without weights', { primitives: 0, unskinnedModes: [TRIANGLES] }],
-  ['a mesh of several surfaces without weights', { primitives: 0, unskinnedModes: [TRIANGLES, LINE_STRIP] }],
+  [
+    'a mesh that mixes skinned surfaces with others',
+    { unskinnedModes: [GLTF_MODE_TRIANGLES, LINE_STRIP, POINTS] },
+  ],
+  ['a mesh of one surface without weights', { primitives: 0, unskinnedModes: [GLTF_MODE_TRIANGLES] }],
+  [
+    'a mesh of several surfaces without weights',
+    { primitives: 0, unskinnedModes: [GLTF_MODE_TRIANGLES, LINE_STRIP] },
+  ],
 ])('%s', (_, surfaces) => {
   describe.each([
     ['below an armature', {}, 1, [10, 2, 11, 3], [6, 3, 8, 5], [8, -5, 9, -4]],
@@ -159,7 +166,7 @@ describe.each([
 });
 
 describe('a surface without weights beside a skinned one', () => {
-  const MIXED = { isBare: true, unskinnedModes: [TRIANGLES] };
+  const MIXED = { isBare: true, unskinnedModes: [GLTF_MODE_TRIANGLES] };
 
   it('keeps its place in the node as its own matrix, which the box of the mesh reads', async () => {
     const { scene, mesh } = await instancedRig(MIXED, 0.5);
@@ -175,6 +182,75 @@ describe('a surface without weights beside a skinned one', () => {
   it('has its drawn matrix as its Godot one', async () => {
     const [surface] = surfacesWithoutWeights((await instancedRig(MIXED, 0.5)).mesh);
     expect(godotMatrixWorld(surface!, new THREE.Matrix4())).toEqual(surface!.matrixWorld);
+  });
+});
+
+// three SkinnedMesh.js:138
+describe('the bounds three culls a placed mesh by', () => {
+  /** The rig with the bounds that three gives each skinned surface in the first frame. */
+  async function culledRig(primitives = 1) {
+    const { scene, mesh } = await instancedRig({ primitives }, 1);
+    const surfaces = skinnedSurfaces(mesh);
+    for (const surface of surfaces) surface.computeBoundingSphere();
+    const model = scene.children[0]!;
+    return {
+      model,
+      mesh,
+      surfaces,
+      nextFrame(edit: () => void) {
+        edit();
+        scene.updateMatrixWorld();
+      },
+    };
+  }
+
+  /** The sphere three gives the surface where its bones stand now. */
+  function freshBounds(surface: THREE.SkinnedMesh): THREE.Sphere {
+    const fresh = surface.clone();
+    fresh.boundingSphere = null;
+    fresh.computeBoundingSphere();
+    return fresh.boundingSphere!;
+  }
+
+  function expectFresh(surface: THREE.SkinnedMesh) {
+    const { center, radius } = surface.boundingSphere!;
+    const fresh = freshBounds(surface);
+    expect(center.distanceTo(fresh.center)).toBeCloseTo(0);
+    expect(radius).toBeCloseTo(fresh.radius);
+  }
+
+  it.each([1, 2])('move with the instance, for each of %d surfaces', async (primitives) => {
+    const { model, surfaces, nextFrame } = await culledRig(primitives);
+    nextFrame(() => model.position.set(-20, 3, 0));
+    expect(surfaces).toHaveLength(primitives);
+    surfaces.forEach(expectFresh);
+  });
+
+  it('keep their size while the instance turns', async () => {
+    const { model, surfaces, nextFrame } = await culledRig();
+    for (let step = 0; step < 100; step++) nextFrame(() => model.rotateY(0.3));
+    surfaces.forEach(expectFresh);
+  });
+
+  it('move with an overlay of the mesh', async () => {
+    const { model, mesh, surfaces, nextFrame } = await culledRig();
+    const overlay = surfaces[0]!.clone();
+    mesh.add(overlay);
+    nextFrame(() => model.position.set(-20, 3, 0));
+    expectFresh(overlay);
+  });
+
+  it.each([2, 0])('are new after the instance takes the scale %d', async (scale) => {
+    const { model, surfaces, nextFrame } = await culledRig();
+    nextFrame(() => model.scale.setScalar(scale));
+    expect(surfaces[0]!.boundingSphere).toBeNull();
+  });
+
+  it('are none before the first frame that culls the mesh (edge case)', async () => {
+    const { model, surfaces, nextFrame } = await culledRig();
+    surfaces[0]!.boundingSphere = null;
+    nextFrame(() => model.position.set(-20, 3, 0));
+    expect(surfaces[0]!.boundingSphere).toBeNull();
   });
 });
 
@@ -228,7 +304,7 @@ describe('updateAtPlacedNode', () => {
   });
 
   it('stands a child at the node of a mesh that no bone moves, whose own scale holds the root scale', async () => {
-    const rig = { isBare: true, primitives: 0, unskinnedModes: [TRIANGLES] };
+    const rig = { isBare: true, primitives: 0, unskinnedModes: [GLTF_MODE_TRIANGLES] };
     const { scene, mesh } = await instancedRig(rig, 0.5);
     const child = new THREE.Object3D();
     child.updateMatrix = updateAtPlacedNode(mesh)!;

@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { expect } from 'vitest';
 import type { TscnNode } from '../../../parser/types';
 import { flattenGlbObjects } from './glbHierarchy';
 import { NO_MOVES } from './glbNodeMoves';
@@ -61,6 +62,14 @@ export function overrideGlb(
 
 export function worldVertex(mesh: THREE.SkinnedMesh, index: number) {
   return mesh.getVertexPosition(index, new THREE.Vector3()).applyMatrix4(mesh.matrixWorld);
+}
+
+/** Expects the sphere that three culls `mesh` by to hold each vertex that the mesh draws. */
+export function expectCulledWhereDrawn(mesh: THREE.SkinnedMesh): void {
+  if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+  const { center, radius } = mesh.boundingSphere!.clone().applyMatrix4(mesh.matrixWorld);
+  for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++)
+    expect(worldVertex(mesh, i).distanceTo(center)).toBeLessThan(radius + 1e-6);
 }
 
 export function worldPosition(root: THREE.Object3D, name: string) {

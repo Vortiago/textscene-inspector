@@ -12,7 +12,7 @@ import { glbRows, type GlbObjectEntry, type GlbRow } from './glbHierarchy';
 import type { GlbNodeMoves } from './glbNodeMoves';
 import { correctionLayer } from './correctionLayer';
 import { bakeAbove, drawnLocalOf, nodeLocalOf } from './glbNodeUnits';
-import { bakedLocal, forgetSkinnedBounds } from './glbNodeTransform';
+import { bakedLocal } from './glbNodeTransform';
 
 /** What a sample moves: a node by its declared pose, or a BoneAttachment3D by the group of its bone. */
 interface Carried {
@@ -60,10 +60,7 @@ class RelayedNode {
   /** Written only by `take`. */
   private last: RelayLocal | null = null;
 
-  constructor(
-    private readonly carriedNow: () => Carried | undefined,
-    private readonly onMove: () => void
-  ) {}
+  constructor(private readonly carriedNow: () => Carried | undefined) {}
 
   /** Null is a release. */
   readonly take = (sample: BoneTransport | null): void => {
@@ -75,15 +72,12 @@ class RelayedNode {
     if (!carried) return;
     if (last && last.correction !== move?.correction) letGo(carried, last);
     if (move) hold(carried, move);
-    this.onMove();
   };
 
   /** Moves the node a new seating put at rest to its last sample. */
   holdLast(): void {
     const carried = this.last && this.carriedNow();
-    if (!this.last || !carried) return;
-    hold(carried, this.last);
-    this.onMove();
+    if (this.last && carried) hold(carried, this.last);
   }
 }
 
@@ -133,8 +127,7 @@ class GlbRelays {
   }
 
   private start(row: GlbRow): void {
-    const forgetBounds = () => forgetSkinnedBounds(this.entries);
-    const node = new RelayedNode(carriedReader(this.entries, row), forgetBounds);
+    const node = new RelayedNode(carriedReader(this.entries, row));
     // The store replays the held sample to a new subscriber.
     const key = relayLocalKey(pathUnder(this.rootPath, row.path));
     this.running.set(row.path, { node, unsubscribe: this.store.subscribe(key, node.take) });
