@@ -267,11 +267,14 @@ export interface MeshArgumentMount {
   readonly mesh: string;
 }
 
-/** Mesh-likes constructed with a material argument. One entry per call. */
+/** Mesh-like objects constructed with a material or a list that can contain materials. */
 export function meshArgumentMounts(source: string): MeshArgumentMount[] {
   return callSites(source, MESH_LIKE_CONSTRUCTOR).flatMap(({ line, callee, args }) => {
     const mesh = MESH_LIKE_CONSTRUCTOR.exec(callee)![1]!;
-    return args.length > MESH_LIKE_ARITY[mesh]! ? [{ line, mesh }] : [];
+    const slot = MESH_LIKE_ARITY[mesh]!;
+    // An empty literal leaves a CPU picker without a material and avoids allocating three's default.
+    if (slot === 1 && args[slot] === '[]') return [];
+    return args.length > slot ? [{ line, mesh }] : [];
   });
 }
 
@@ -662,6 +665,12 @@ describe('Material factory conformance', () => {
     expect(mounts('  return new SkinnedMesh(geometry, built);')).toEqual(['1:SkinnedMesh']);
     expect(mounts('  scene.add(new THREE.Points(geometry, dots));')).toEqual(['1:Points']);
     expect(mounts('  const l = new THREE.LineSegments(geometry, lineMaterial);')).toEqual(['1:LineSegments']);
+    expect(mounts('  new THREE.SkinnedMesh(undefined, []);')).toEqual([]);
+    expect(mounts('  new THREE.Points(geometry, []);')).toEqual([]);
+    expect(mounts('  new THREE.LineSegments(geometry, []);')).toEqual([]);
+    expect(mounts('  new THREE.SkinnedMesh(geometry, [skin]);')).toEqual(['1:SkinnedMesh']);
+    expect(mounts('  new THREE.Points(geometry, [dots, extra]);')).toEqual(['1:Points']);
+    expect(mounts('  new THREE.LineSegments(geometry, [...materials]);')).toEqual(['1:LineSegments']);
     // Its material is the first argument, so any argument at all is a mount.
     expect(mounts('  const s = new THREE.Sprite(billboard);')).toEqual(['1:Sprite']);
     expect(mounts('  const s = new THREE.Sprite();')).toEqual([]);
