@@ -1,7 +1,3 @@
-/**
- * Git plumbing shared by the vendor scripts, in one place like vendor-prune.mjs, so the vendored
- * corpora cannot diverge.
- */
 import { mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
