@@ -38,10 +38,12 @@ describe('createCaptureContext', () => {
     expect(seeded.get(SHOW_GIZMOS_STORAGE_KEY)).toBe('true');
   });
 
-  it('keeps the compositor from filtering the canvas, so a screenshot is the drawing buffer', async () => {
-    const { browser, opened } = recordingBrowser();
-    await createCaptureContext(browser, { frameOnOpen: true });
-    expect(opened.css).toContain('canvas{image-rendering:pixelated');
+  it('keeps the compositor from filtering the canvas in both modes, so a screenshot is the drawing buffer', async () => {
+    for (const canvas2D of [false, true]) {
+      const { browser, opened } = recordingBrowser();
+      await createCaptureContext(browser, { frameOnOpen: true, canvas2D });
+      expect(opened.css).toContain('canvas{image-rendering:pixelated');
+    }
   });
 });
 
