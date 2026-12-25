@@ -49,11 +49,11 @@ export function upgradeTemplateFiles(text, { tag, files }) {
   return renderTemplateModule(tag.split('-')[0], entries);
 }
 
-async function writeFromGitHub() {
+function writeFromGitHub() {
   const checksums = JSON.parse(readFileSync(CHECKSUMS_PATH, 'utf8'));
   const treeDir = mkdtempSync(join(tmpdir(), 'godot-templates-'));
   try {
-    await downloadTemplateTree(checksums, treeDir);
+    downloadTemplateTree(checksums, treeDir);
     console.log(`[${TOOL}] downloaded Godot ${checksums.tag}'s template files from GitHub.`);
     writeFrom(treeDir);
   } finally {
@@ -67,7 +67,7 @@ export function templateFilesSource({ godotDir, generated }) {
   return generated.includes("The template files of Godot's renderers, unchanged,") ? 'upgrade' : 'kept';
 }
 
-export async function installTemplateFiles(argv) {
+export function installTemplateFiles(argv) {
   const godotDir = foundGodotSourceDir(argv);
   const generated =
     !godotDir && existsSync(TEMPLATE_FILES_PATH) ? readFileSync(TEMPLATE_FILES_PATH, 'utf8') : undefined;
@@ -86,5 +86,5 @@ export async function installTemplateFiles(argv) {
 
 // `pathToFileURL`, not a `file://` template: on Windows `process.argv[1]` is a `C:\...` path.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await installTemplateFiles(process.argv);
+  installTemplateFiles(process.argv);
 }
