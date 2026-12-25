@@ -99,7 +99,7 @@ export async function createCaptureContext(
       [VIEWPORT_MODE_STORAGE_KEY, JSON.stringify('in-game')]
     );
   }
-  await context.addInitScript(installStyle, paintedOutChromeCss({ canvas2D }));
+  await context.addInitScript(installStyle, paintedOutChromeCss({ canvas2D }) + UNFILTERED_CANVAS_CSS);
   await installWorkerFrameCount(context);
   await recordLoadTimingWhenOn(context, process.env);
   return context;
@@ -112,6 +112,9 @@ function contextViewport({ canvas2D, canvas2DFrame, stageFitsFrame, inGameFrame,
   if (inGameFrame) return windowForCanvas(inGameFrame);
   return viewport;
 }
+
+// The software compositor filters a canvas with alpha, which moves its rows by 1/16 px in a screenshot.
+const UNFILTERED_CANVAS_CSS = 'canvas{image-rendering:pixelated !important}';
 
 /** The "switch to 2D" hint carries no testid, so a capture finds it by its title. */
 const SWITCH_TO_2D_HINT = 'button[title*="switch to the 2D view"]';

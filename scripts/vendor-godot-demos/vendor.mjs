@@ -73,7 +73,8 @@ function vendor() {
   try {
     const checkout = join(work, 'godot-demo-projects');
     try {
-      fetchCheckout(checkout);
+      console.log(`[vendor-godot-demos] fetching ${SOURCE.url} @ ${SHORT_COMMIT}`);
+      fetchShallow(SOURCE.url, SOURCE.commit, checkout);
     } catch (e) {
       // Offline, an older recipe's corpora beat none: the install and the tests still run.
       if (!holdsAnyKey(CORPORA)) throw e;
@@ -89,18 +90,6 @@ function vendor() {
     return true;
   } finally {
     rmSync(work, { recursive: true, force: true });
-  }
-}
-
-function fetchCheckout(checkout) {
-  console.log(`[vendor-godot-demos] fetching ${SOURCE.url} @ ${SHORT_COMMIT}`);
-  try {
-    fetchShallow(SOURCE.url, SOURCE.commit, checkout);
-  } catch (e) {
-    throw new Error(
-      `could not fetch ${SOURCE.url} @ ${SOURCE.commit}. Check the network access: ${e.stderr ?? e}`,
-      { cause: e }
-    );
   }
 }
 

@@ -1,43 +1,34 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256 } from '../download.mjs';
-import { downloadTemplateTree, godotTag, templateUrl } from './templateDownload.mjs';
+import { downloadTemplateTree, godotTag } from './templateDownload.mjs';
 
 const VERSION_PY = 'major = 4\nminor = 6\npatch = 3\nstatus = "stable"\n';
+const SKY_PATH = 'servers/rendering/renderer_rd/shaders/environment/sky.glsl';
 const SKY = 'void main() {}\n';
 
 const CHECKSUMS = {
   tag: '4.6.3-stable',
   files: {
     'version.py': sha256(VERSION_PY),
-    'servers/rendering/renderer_rd/shaders/environment/sky.glsl': sha256(SKY),
+    [SKY_PATH]: sha256(SKY),
   },
 };
 
-/** A fetch that serves `served` by URL, as GitHub serves Godot's tree. */
-const fetchFrom = (served) => async (url) => {
-  if (!(url in served)) throw new Error(`no file at ${url}`);
-  return Buffer.from(served[url]);
-};
-
-const servedTree = (sky = SKY) => ({
-  [templateUrl('4.6.3-stable', 'version.py')]: VERSION_PY,
-  [templateUrl('4.6.3-stable', 'servers/rendering/renderer_rd/shaders/environment/sky.glsl')]: sky,
-});
+/** A fetch of the listed paths of `tree`, the text of each file by its path. */
+const fetchFrom = (tree) =>
+  vi.fn((url, ref, dest, paths) => {
+    for (const path of paths) {
+      mkdirSync(dirname(join(dest, path)), { recursive: true });
+      writeFileSync(join(dest, path), tree[path]);
+    }
+  });
 
 describe('godotTag', () => {
   it("reads Godot's release tag from version.py", () => {
     expect(godotTag(VERSION_PY)).toBe('4.6.3-stable');
-  });
-});
-
-describe('templateUrl', () => {
-  it("names the file in Godot's GitHub tree at the tag", () => {
-    expect(templateUrl('4.6.3-stable', 'version.py')).toBe(
-      'https://raw.githubusercontent.com/godotengine/godot/4.6.3-stable/version.py'
-    );
   });
 });
 
@@ -48,19 +39,19 @@ describe('downloadTemplateTree', () => {
   });
   afterEach(() => rmSync(outDir, { recursive: true, force: true }));
 
-  it("writes each file at its path in Godot's tree", async () => {
-    await downloadTemplateTree(CHECKSUMS, outDir, fetchFrom(servedTree()));
-    expect(readFileSync(join(outDir, 'version.py'), 'utf8')).toBe(VERSION_PY);
-    expect(
-      readFileSync(join(outDir, 'servers/rendering/renderer_rd/shaders/environment/sky.glsl'), 'utf8')
-    ).toBe(SKY);
+  it("fetches Godot's tree once, at the tag, for the listed files alone", () => {
+    const fetchTree = fetchFrom({ 'version.py': VERSION_PY, [SKY_PATH]: SKY });
+    downloadTemplateTree(CHECKSUMS, outDir, fetchTree);
+    expect(fetchTree.mock.calls).toEqual([
+      ['https://github.com/godotengine/godot.git', '4.6.3-stable', outDir, ['version.py', SKY_PATH]],
+    ]);
   });
 
-  it('refuses a file whose checksum differs, naming the file and both sums', async () => {
+  it('refuses a file whose checksum differs, naming the file and both sums', () => {
     const changed = 'void main() { discard; }\n';
-    await expect(downloadTemplateTree(CHECKSUMS, outDir, fetchFrom(servedTree(changed)))).rejects.toThrow(
-      `expected sha256 ${sha256(SKY)} for servers/rendering/renderer_rd/shaders/environment/sky.glsl at ` +
-        `4.6.3-stable, got ${sha256(changed)}`
+    const fetchTree = fetchFrom({ 'version.py': VERSION_PY, [SKY_PATH]: changed });
+    expect(() => downloadTemplateTree(CHECKSUMS, outDir, fetchTree)).toThrow(
+      `expected sha256 ${sha256(SKY)} for ${SKY_PATH} at 4.6.3-stable, got ${sha256(changed)}`
     );
   });
 });

@@ -1,23 +1,20 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { godotVersion } from '../godot-shader-language/readSource.mjs';
-import { fetchBytes, sha256 } from '../download.mjs';
+import { sha256 } from '../download.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { fetchShallowPaths } from '../vendor-git.mjs';
 import { fsrPaths, templatePaths } from './templateFiles.mjs';
 
 export const CHECKSUMS_PATH = join(REPO_ROOT, 'scripts/godot-templates/templateChecksums.generated.json');
 
-const GODOT_RAW_URL = 'https://raw.githubusercontent.com/godotengine/godot';
+const GODOT_REPOSITORY_URL = 'https://github.com/godotengine/godot.git';
 
 /** Godot's release tag, such as `4.6.3-stable`, from the text of its `version.py`. */
 export function godotTag(versionPy) {
   const status = /^status = "(\w+)"$/m.exec(versionPy);
   if (!status) throw new Error('expected status = "<word>" in version.py, found none');
   return `${godotVersion(versionPy)}-${status[1]}`;
-}
-
-export function templateUrl(tag, path) {
-  return `${GODOT_RAW_URL}/${tag}/${path}`;
 }
 
 /** The paths of Godot's tree that the template files read: `version.py`, each template and FSR's includes. */
@@ -35,16 +32,11 @@ export function renderChecksums(godotDir) {
 }
 
 /** Throws with the file and both sums on a sha256 mismatch, so a moved tag fails the build. */
-export async function downloadTemplateTree(checksums, outDir, fetchFile = fetchBytes) {
-  const { tag, files } = checksums;
-  await Promise.all(
-    Object.entries(files).map(async ([path, expected]) => {
-      const bytes = await fetchFile(templateUrl(tag, path));
-      const found = sha256(bytes);
-      if (found !== expected)
-        throw new Error(`expected sha256 ${expected} for ${path} at ${tag}, got ${found}`);
-      mkdirSync(dirname(join(outDir, path)), { recursive: true });
-      writeFileSync(join(outDir, path), bytes);
-    })
-  );
+export function downloadTemplateTree({ tag, files }, outDir, fetchTree = fetchShallowPaths) {
+  fetchTree(GODOT_REPOSITORY_URL, tag, outDir, Object.keys(files));
+  for (const [path, expected] of Object.entries(files)) {
+    const found = sha256(readFileSync(join(outDir, path)));
+    if (found !== expected)
+      throw new Error(`expected sha256 ${expected} for ${path} at ${tag}, got ${found}`);
+  }
 }

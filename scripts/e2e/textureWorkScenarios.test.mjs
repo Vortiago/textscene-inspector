@@ -62,7 +62,7 @@ describe('checkWorkerArm', () => {
 /** A settle control with overrides for the captures that hold back the worker. */
 function settleControl(delayed, unwaited = {}, delayedInWorker = {}) {
   const frame = Buffer.from('frame');
-  const workerFrame = Buffer.from('composited differently');
+  const workerFrame = Buffer.from('worker frame');
   return {
     baseline: { buffer: frame },
     delayed: { buffer: frame, workers: 1, replies: 1, ...delayed },

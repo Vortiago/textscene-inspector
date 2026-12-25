@@ -125,9 +125,10 @@ page's own canvas.**
 - A run recorded in the worker has no function table.
 - A gate probe for the worker runs in the worker. The gate starts each page worker from a script
   that runs the probe first, since Playwright reaches a worker only after it starts.
-- The browser composites a transferred canvas differently from a page canvas: a screenshot of the
-  same scene differs by 1/255 over part of the frame and more at edges. `captureImage` reads the same
-  bytes on both paths, so a gate compares a worker's screenshot only with another worker's.
+- A software compositor filters a canvas that has alpha, on the page and in the worker. A screenshot
+  of the canvas then differs from its drawing buffer by 1/255 over part of the frame, and by more at
+  edges. `createCaptureContext` sets `image-rendering: pixelated` on the canvas, so each row of a
+  golden is a row of the drawing buffer. `captureImage` reads the same bytes on both paths.
 
 ## Measurements
 
