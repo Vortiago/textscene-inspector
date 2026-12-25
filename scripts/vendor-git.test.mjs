@@ -13,7 +13,7 @@ function taggedRepository(paths) {
     commit(path, path);
   }
   git('tag', 'v1');
-  return dir;
+  return { url: dir, git };
 }
 
 describe('fetchShallowPaths', () => {
@@ -24,7 +24,12 @@ describe('fetchShallowPaths', () => {
   afterEach(() => rmSync(dest, { recursive: true, force: true }));
 
   it('writes the listed files alone, not a file of the same name in another folder', () => {
-    const url = taggedRepository(['version.py', 'shaders/sky.glsl', 'shaders/fog.glsl', 'misc/version.py']);
+    const { url } = taggedRepository([
+      'version.py',
+      'shaders/sky.glsl',
+      'shaders/fog.glsl',
+      'misc/version.py',
+    ]);
     fetchShallowPaths(url, 'v1', dest, ['version.py', 'shaders/sky.glsl']);
     expect(readdirSync(dest, { recursive: true }).sort()).toEqual([
       'shaders',
@@ -34,10 +39,19 @@ describe('fetchShallowPaths', () => {
     expect(readFileSync(join(dest, 'shaders/sky.glsl'), 'utf8')).toBe('shaders/sky.glsl');
   });
 
+  it('asks for the text of no other file, so a repository that lost one still serves the list', () => {
+    const { url, git } = taggedRepository(['version.py', 'shaders/fog.glsl']);
+    git('config', 'uploadpack.allowFilter', 'true');
+    const fog = git('rev-parse', 'v1:shaders/fog.glsl');
+    rmSync(join(url, '.git/objects', fog.slice(0, 2), fog.slice(2)));
+    fetchShallowPaths(url, 'v1', dest, ['version.py']);
+    expect(readdirSync(dest)).toEqual(['version.py']);
+  });
+
   it('names the ref, the repository and the error of git when the fetch fails', () => {
-    const url = taggedRepository(['version.py']);
+    const { url } = taggedRepository(['version.py']);
     expect(() => fetchShallowPaths(url, 'v2', dest, ['version.py'])).toThrow(
-      /expected to fetch v2 from \S*git-repository-\S*, got: .*couldn't find remote ref v2/s
+      new RegExp(`expected to fetch v2 from ${RegExp.escape(url)}, got: .*couldn't find remote ref v2`, 's')
     );
   });
 });

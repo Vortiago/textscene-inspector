@@ -49,7 +49,7 @@ export function fetchShallowPaths(url, ref, dest, paths) {
   const git = initRepository(url, ref, dest);
   // Without its leading slash, a pattern matches the name in every folder.
   git('sparse-checkout', 'set', '--no-cone', ...paths.map((path) => `/${path}`));
-  // With no blobs in the fetch, the checkout asks for those of `paths` in one request.
+  // The fetch brings no file text, and the checkout then asks for that of `paths` together.
   git('fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', ref);
   writeFetchedFiles(git, dest);
 }
