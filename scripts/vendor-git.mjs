@@ -12,6 +12,9 @@ export function gitEnvironmentFor(dir) {
   return { ...withoutHookRepository(), GIT_CEILING_DIRECTORIES: dirname(resolve(dir)) };
 }
 
+/** Git waits for ever on a connection that sends nothing, which would hold an install open. */
+const STALL_SECONDS = '60';
+
 /** Makes a repository in `dest` with `url` as its origin. Returns the function that runs git in it. */
 function initRepository(url, ref, dest) {
   mkdirSync(dest, { recursive: true });
@@ -25,6 +28,8 @@ function initRepository(url, ref, dest) {
   };
   git('init', '-q');
   git('remote', 'add', 'origin', url);
+  git('config', 'http.lowSpeedLimit', '1');
+  git('config', 'http.lowSpeedTime', STALL_SECONDS);
   return git;
 }
 
