@@ -6,15 +6,16 @@ import {
   VIEWPORT_MODE_STORAGE_KEY,
   windowForCanvas,
 } from './appContract.mjs';
-import { createCaptureContext, paintedOutChromeCss } from './captureContext.mjs';
+import { createCaptureContext, installStyle, paintedOutChromeCss } from './captureContext.mjs';
 
-/** A browser that records the localStorage entries a context seeds, as `[key, value]` pairs. */
+/** A browser that records the localStorage entries a context seeds, its window and its styles. */
 function recordingBrowser() {
   const seeded = new Map();
-  const opened = {};
+  const opened = { css: '' };
   const context = {
-    addInitScript: async (_script, argument) => {
+    addInitScript: async (script, argument) => {
       if (Array.isArray(argument)) seeded.set(argument[0], argument[1]);
+      if (script === installStyle) opened.css += argument;
     },
   };
   const newContext = async (options) => {
@@ -35,6 +36,12 @@ describe('createCaptureContext', () => {
     const { browser, seeded } = recordingBrowser();
     await createCaptureContext(browser, { frameOnOpen: true, showGizmos: true });
     expect(seeded.get(SHOW_GIZMOS_STORAGE_KEY)).toBe('true');
+  });
+
+  it('keeps the compositor from filtering the canvas, so a screenshot is the drawing buffer', async () => {
+    const { browser, opened } = recordingBrowser();
+    await createCaptureContext(browser, { frameOnOpen: true });
+    expect(opened.css).toContain('canvas{image-rendering:pixelated');
   });
 });
 

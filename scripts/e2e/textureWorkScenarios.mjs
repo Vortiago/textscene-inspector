@@ -80,7 +80,6 @@ async function captureSettled(browser, baseUrl, { thread, isDelayed, waitForText
   };
 }
 
-// A worker's frame is compared only with its own: the browser composites a transferred canvas differently.
 export async function runSettleControl(browser, baseUrl) {
   const capture = (thread, isDelayed, waitForTextureWork = true) =>
     captureSettled(browser, baseUrl, { thread, isDelayed, waitForTextureWork });
