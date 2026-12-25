@@ -127,8 +127,8 @@ page's own canvas.**
   that runs the probe first, since Playwright reaches a worker only after it starts.
 - A software compositor filters a canvas that has alpha, on the page and in the worker. A screenshot
   of the canvas then differs from its drawing buffer by 1/255 over part of the frame, and by more at
-  edges. `createCaptureContext` sets `image-rendering: pixelated` on the canvas, so a golden holds the
-  drawing buffer's bytes. `captureImage` reads the same bytes on both paths.
+  edges. `createCaptureContext` sets `image-rendering: pixelated` on the canvas, so each row of a
+  golden is a row of the drawing buffer. `captureImage` reads the same bytes on both paths.
 
 ## Measurements
 
