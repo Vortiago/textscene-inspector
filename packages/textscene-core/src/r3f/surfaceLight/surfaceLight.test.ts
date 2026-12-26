@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
+import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
+import { AtlasColour } from '../../shaders/shadows/atlasColour';
+import { setShadowPassHooks, shadowPassHooks } from '../../shaders/shadows/shadowPassHooks';
+import { setVisualLayers, visualLayersOf } from '../visualLayers';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
 import { attachSplitSun } from '../../shaders/shadows/directional/splitSun';
 import {
@@ -21,6 +26,7 @@ import {
   releaseSceneSuns,
   renderedSuns,
   sceneSuns,
+  surfaceLightCullMask,
   surfaceLightEnergy,
   surfaceLightUserData,
 } from './surfaceLight';
@@ -88,6 +94,32 @@ function onlyLight(scene: THREE.Scene): DirectionalLight {
 }
 
 describe('sceneSuns', () => {
+  it('matches a split sun’s raw reads to its declared mask after layer and light edits', () => {
+    const scene = new THREE.Scene();
+    const light = shadowedSun(scene);
+    const lights = [attachSplitSun(light)];
+    const list = new WebGLRenderList(new WebGLProperties());
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(mesh);
+    list.unshift(mesh, mesh.geometry, mesh.material, 0, 0, null);
+    const colour = new AtlasColour();
+    const previous = shadowPassHooks();
+    setShadowPassHooks({ ...previous, layers: visualLayersOf, cullMask: surfaceLightCullMask });
+    try {
+      setVisualLayers(mesh, 2);
+      colour.select(lights, scene, list);
+      expect(colour.directional).toBe(true);
+      setVisualLayers(mesh, 0x80000000);
+      colour.select(lights, scene, list);
+      expect(colour.directional).toBe(false);
+      Object.assign(light.userData, surfaceLightUserData({ ...OWN, cullMask: 0x80000000 }));
+      colour.select(lights, scene, list);
+      expect(colour.directional).toBe(true);
+    } finally {
+      setShadowPassHooks(previous);
+    }
+  });
+
   it('points each light from its target to itself', () => {
     const scene = new THREE.Scene();
     sun(scene, [0, 3, 4]);

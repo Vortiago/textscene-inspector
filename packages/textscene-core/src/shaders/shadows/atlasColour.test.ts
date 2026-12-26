@@ -60,7 +60,12 @@ function area(size: number, blur: number) {
 const omni = (size: number, blur: number) => positional(new THREE.PointLight(), size, blur);
 const spot = (size: number, blur: number) => positional(new THREE.SpotLight(), size, blur);
 
-describe.each([sun, omni, spot, area])('atlas colour for $name', (light) => {
+describe.each([
+  { name: 'sun', light: sun },
+  { name: 'omni', light: omni },
+  { name: 'spot', light: spot },
+  { name: 'area', light: area },
+])('atlas colour for $name', ({ light }) => {
   it.each([
     { size: 0, blur: 1, shader: '', reads: false },
     { size: 0.5, blur: 1, shader: '', reads: true },
@@ -94,9 +99,37 @@ describe.each([sun, omni, spot, area])('atlas colour for $name', (light) => {
     colour.select([lamp], scene, list);
     expect(colour.directional || colour.positional).toBe(false);
   });
+
+  it('starts reading raw depth above the shader’s opacity threshold', () => {
+    const lamp = light(0, 1);
+    const { list, scene } = draw(surface(TRANSMIT));
+    const colour = new AtlasColour();
+    lamp.shadow.intensity = 0.001;
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(false);
+    lamp.shadow.intensity = 0.0011;
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(true);
+  });
 });
 
 describe('atlas colour for a render', () => {
+  it('does not carry reader state into an empty render or a pass without shadow lights', () => {
+    const { scene, list, mesh } = draw(surface(TRANSMIT));
+    const colour = new AtlasColour();
+    colour.select([sun(0, 1), omni(0, 1)], scene, list);
+    expect(colour.select([], scene, list)).toBe(true);
+    expect([colour.hasDirectional, colour.directional, colour.hasPositional, colour.positional]).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    scene.remove(mesh);
+    list.init();
+    expect(colour.select([], scene, list)).toBe(false);
+  });
+
   it.each([
     ['forward_plus', true],
     ['mobile', true],
