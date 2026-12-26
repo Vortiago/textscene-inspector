@@ -17,7 +17,8 @@ pnpm perf:resources demos/3d/platformer/game.tscn --render-thread page --out /tm
 
 The command launches Chromium on the host Vulkan driver, waits for scene and texture loads and
 prints JSON. It uses the render worker by default. Pass `--render-thread page` to measure the
-page thread and record that choice in the report. Both output paths are optional. The image shows
+page thread and record that choice in the report. Both output paths are optional and relative to
+the repository root. The image shows
 the panel expanded. The JSON holds every row, even those outside the visible area. Each view
 includes the graphics device, pixel ratio and canvas dimensions. Match these, the browser version
 and the input files when comparing runs. Repeat measurements to account for driver caches.

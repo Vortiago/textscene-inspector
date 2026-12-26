@@ -6,6 +6,8 @@ import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
 import { builtProgram } from './generatedShader.testkit';
 import { installNodesHandler } from './nodesHandler';
+import { cpuOnlyRenderer } from '../r3f/frameProfile/frameProfile.testkit.js';
+import { RenderResources } from '../r3f/frameProfile/resources/renderResources.js';
 import { specialiseSpatial } from './spatial/spatialBindings';
 import { EVERY_FEATURE, litSpatial } from './spatial/textureUnitFit.testkit';
 import { HARNESS_UNITS, MIN_SAMPLERS, unitsOf } from './template/programLimits.testkit';
@@ -21,7 +23,7 @@ function recordingRenderer(onShaderError: unknown = null, maxTextures = MIN_SAMP
   const renderer = {
     render: vi.fn(),
     setNodesHandler,
-    debug: { onShaderError },
+    debug: { onShaderError, diagnostics: { keywords: false } },
     properties: {
       has: (material: object) => programs.has(material),
       get: (material: object) => programs.get(material),
@@ -69,6 +71,32 @@ function faultRecordingMaterial(faults: TranslatorFault[]): BoundNodeMaterial {
 type OutputHook = { getOutputCallback: (outputNode: Node) => Node };
 
 describe('installNodesHandler', () => {
+  it('counts builds when profiling starts after installation and stops when the session ends', () => {
+    const recording = recordingRenderer();
+    const renderer = Object.assign(cpuOnlyRenderer(), recording.renderer);
+    installNodesHandler(renderer, 'linear');
+    const handler = recording.setNodesHandler.mock.calls[0]![0] as WebGLNodesHandler;
+    handler.setRenderer(renderer);
+    const material = new BoundNodeMaterial();
+    material.codeKey = { pass: 'colour', source: 'white', textures: () => [] };
+    material.fragmentNode = float(1) as unknown as Node;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), material);
+    const build = () => {
+      handler.renderStart(new THREE.Scene(), new THREE.PerspectiveCamera());
+      handler.setObject(mesh, material);
+      handler.build(material, mesh, {} as Parameters<WebGLNodesHandler['build']>[2]);
+      handler.renderEnd();
+    };
+    build();
+    const session = new RenderResources(renderer, performance.now.bind(performance));
+    build();
+    session.stop();
+    build();
+    expect(session.snapshot().nodeBuilds).toMatchObject([{ pass: 'colour', materials: 1, builds: 1 }]);
+    material.dispose();
+    mesh.geometry.dispose();
+  });
+
   it('preserves shared particle buffers when building a program adds no attributes', async () => {
     const { renderer, setNodesHandler } = recordingRenderer();
     installNodesHandler(renderer);

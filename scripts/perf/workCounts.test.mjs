@@ -13,7 +13,7 @@ describe('node build budgets', () => {
   function recorded(builds, materials = 3) {
     const colour = { pass: 'colour', builds, materials };
     const depth = { pass: 'depth', builds: 2, materials: 1 };
-    return { frames: 2, resources: { nodeBuilds: [depth, colour] } };
+    return { frames: 2, resources: { programs: 1, nodeBuilds: [depth, colour] } };
   }
 
   it('allows a depth variant to change while the colour materials build once', () => {

@@ -14,8 +14,11 @@ import { displayRenderer } from './godotView.js';
 export function checkTextureSwap() {
   const spatial = transpileSpatial(`shader_type spatial;
     render_mode unshaded, cull_disabled;
-    uniform sampler2D image : source_color, filter_linear_mipmap;
-    void fragment() { ALBEDO = texture(image, UV).rgb; }`);
+    uniform sampler2D image : filter_linear_mipmap;
+    void fragment() {
+      vec4 texel = texture(image, UV);
+      ALBEDO = UV.x < 0.5 ? texel.rgb : texel.aaa;
+    }`);
   const { material } = spatial;
   const image = spatial.parameters.get('image');
   const mesh = new THREE.Mesh(withGodotAttributes(new THREE.PlaneGeometry(2, 2)), material);
@@ -36,29 +39,48 @@ export function checkTextureSwap() {
   // Three calls this after each node build, even when it can reuse a linked GL program.
   let builds = 0;
   material.onBeforeCompile = () => builds++;
-  const texture = new THREE.DataTexture(
-    new Uint8Array(4 * view.width * view.height),
-    view.width,
-    view.height
-  );
-  texture.generateMipmaps = true;
-  const draw = (value) => {
-    // Have three look the program up again even when the parameter left the material version alone.
-    material.needsUpdate = true;
+  const white = [255, 255, 255];
+  const textures = [];
+  const bind = (format, texel) => {
+    const bytes = new Uint8Array(texel.length * view.width * view.height);
+    for (let offset = 0; offset < bytes.length; offset += texel.length) bytes.set(texel, offset);
+    const texture = new THREE.DataTexture(bytes, view.width, view.height, format);
+    texture.generateMipmaps = true;
+    textures.push(texture);
+    image.set(texture);
+  };
+  const draw = (rgb, alpha = 255) => {
     const pixels = framePixels(displayRenderer, scene, camera, view);
-    if (pixels.some((lane, index) => index % 4 !== 3 && lane !== value))
-      throw new Error(`Expected the bound sampler to read ${value}, got ${pixels.slice(0, 4)}`);
+    for (let offset = 0; offset < pixels.length; offset += 4) {
+      const left = (offset / 4) % view.width < view.width / 2;
+      const expected = left ? rgb : [alpha, alpha, alpha];
+      const actual = pixels.slice(offset, offset + 3);
+      if (actual.some((lane, index) => lane !== expected[index]))
+        throw new Error(`Expected sampler ${left ? 'RGB' : 'alpha'} ${expected}, got ${actual}`);
+    }
   };
   try {
-    draw(255);
-    image.set(texture);
-    draw(0);
+    draw(white);
+    bind(THREE.RGBAFormat, [0, 255, 0, 255]);
+    // Have three look the program up even when the binding left the material version alone.
+    material.needsUpdate = true;
+    draw([0, 255, 0]);
     image.set(null);
-    draw(255);
+    material.needsUpdate = true;
+    draw(white);
     if (builds !== 1) throw new Error(`Expected one node build across texture swaps, got ${builds}`);
+    // A change of channel count must work on the next draw without help from the host.
+    bind(THREE.RedFormat, [255]);
+    draw([255, 0, 0]);
+    bind(THREE.RedFormat, [0]);
+    draw([0, 0, 0]);
+    bind(THREE.RGFormat, [255, 255]);
+    draw([255, 255, 0]);
+    bind(THREE.RGBAFormat, [0, 0, 255, 0]);
+    draw([0, 0, 255], 0);
   } finally {
     disposeSpatial(spatial);
     mesh.geometry.dispose();
-    texture.dispose();
+    for (const texture of textures) texture.dispose();
   }
 }

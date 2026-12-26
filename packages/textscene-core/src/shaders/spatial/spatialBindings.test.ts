@@ -65,6 +65,9 @@ describe('a draw of a live camera', () => {
     specialiseSpatial(spatial, { ...render, holdsDecals: true });
     const withDecals = key();
     expect(withDecals).not.toBe(withoutDecals);
+    const defaults = ['decal_atlas', 'decal_atlas_srgb', 'light_projector_atlas'].map(
+      (name) => [name, spatial.textures.get(name)!.value] as const
+    );
 
     const linearAtlas = new THREE.Texture();
     const atlas = new THREE.Texture();
@@ -79,6 +82,7 @@ describe('a draw of a live camera', () => {
     expect(key()).toBe(withDecals);
 
     writeSpatialBindings(spatial, scene);
+    for (const [name, value] of defaults) expect(spatial.textures.get(name)!.value).toBe(value);
     expect(key()).toBe(withDecals);
     specialiseSpatial(spatial, { ...render, holdsDecals: false });
     expect(key()).toBe(withoutDecals);

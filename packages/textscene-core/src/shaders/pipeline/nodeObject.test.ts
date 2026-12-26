@@ -5,7 +5,7 @@ import { RenderResources } from '../../r3f/frameProfile/resources/renderResource
 import { nodeBuildHooksOf } from './nodeObject.js';
 
 describe('the node build hooks of a renderer', () => {
-  it('lets a handler installed before profiling see the session clock and its stop', () => {
+  it('exposes the session clock only while profiling', () => {
     const renderer = cpuOnlyRenderer();
     const hooks = nodeBuildHooksOf(renderer);
     expect(hooks.observer).toBeNull();

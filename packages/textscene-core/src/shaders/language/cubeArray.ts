@@ -6,7 +6,7 @@ import { swizzles, untyped, type Swizzles } from './compositeParts.js';
 import { cubeFaceOf, directionOf, FACES_PER_CUBE, footprintOf, type CubeFace } from './cubeFaces.js';
 import { FragmentOnlyNode } from './fragmentOnly.js';
 import { cubeLevelOf, lastLevelNodeOf } from './textureQueries.js';
-import { TextureBuiltNode } from './textureBuiltNode.js';
+import { texelChannels, TextureBuiltNode } from './textureBuiltNode.js';
 import { roundedLayer } from './textureLayer.js';
 import { SizeNode } from './textureSize.js';
 
@@ -44,7 +44,8 @@ const lerp = (a: Node, b: Node, w: Node): Node =>
 /** One texel of level `level` of cube `cube`, on the face that `face` names. */
 function fetched(textureNode: TextureNode, face: CubeFace, cube: Node, level: Node, texel: Node): Node {
   const layer = TSL.add(TSL.mul(untyped(cube), FACES_PER_CUBE), untyped(face.index));
-  return textureNode.load(untyped(texel)).depth(untyped(layer)).level(untyped(level)) as unknown as Node;
+  const read = textureNode.load(untyped(texel)).depth(untyped(layer)).level(untyped(level));
+  return texelChannels(read as unknown as Node, textureNode);
 }
 
 /** A face of `size` texels, as an `ivec2` and a `vec2`. */

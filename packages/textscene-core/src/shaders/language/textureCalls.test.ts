@@ -211,16 +211,20 @@ describe('builtInCall of a texture function', () => {
   });
 
   it.each([
-    ['normalised', new DataTexture()],
-    ['signed', new DataTexture(null, 1, 1, RGBAIntegerFormat, IntType)],
-    ['unsigned', new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType)],
-    ['float depth', new DepthTexture(1, 1, FloatType)],
-    ['unsigned depth', new DepthTexture(1, 1, UnsignedIntType)],
-  ] as const)('keys an integer read of a %s texture by whether it needs a bit conversion', (_, value) => {
-    const sampler = texture(value) as unknown as Node;
-    const glsl = glslOf('texture(usampler2D,vec2)', [sampler, uv()]);
-    expect(IntegerReadNode.keyOf(value)).toBe(!glsl.includes('floatBitsToUint('));
-  });
+    ['normalised', new DataTexture(), false],
+    ['signed', new DataTexture(null, 1, 1, RGBAIntegerFormat, IntType), true],
+    ['unsigned', new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType), true],
+    ['float depth', new DepthTexture(1, 1, FloatType), false],
+    ['unsigned depth', new DepthTexture(1, 1, UnsignedIntType), true],
+  ] as const)(
+    'keys an integer read of a %s texture by whether it needs a bit conversion',
+    (_, value, integer) => {
+      const sampler = texture(value) as unknown as Node;
+      const glsl = glslOf('texture(usampler2D,vec2)', [sampler, uv()]);
+      expect(IntegerReadNode.keyOf(value)).toBe(integer);
+      expect(/\bfloatBitsToUint\s*\(/.test(glsl)).toBe(!integer);
+    }
+  );
 
   // Godot's Vulkan driver reads an RGBA8 texel through a usampler2D as the bits of its floats.
   it('reads the float bits of a normalised texture through an integer sampler', () => {
@@ -310,7 +314,11 @@ describe('builtInCall of a texture function', () => {
   it('gathers a depth texture, whose read three types as one float, as a vec4 per texel', () => {
     const depth = texture(new DepthTexture(1, 1)) as unknown as Node;
     const glsl = glslOf('textureGather(sampler2D,vec2)', [depth, uv()]);
-    expect(glsl.match(/vec4\( nodeVar\d+ \)\[ 0 \]/g)).toHaveLength(4);
+    const sampler = glsl.match(/\buniform\s+(?:\w+\s+)?sampler2D\s+(\w+)\s*;/)?.[1];
+    expect(sampler).toBeDefined();
+    const taps = [...glsl.matchAll(/\btextureLod\s*\(\s*(\w+)\s*,/g)].map((match) => match[1]);
+    expect(taps).toEqual(Array(4).fill(sampler));
+    expect(glsl.match(/\bvec4\s*\([^()]+\)\s*\[\s*0\s*\]/g)).toHaveLength(4);
   });
 
   it('gathers inline, so a compiler drops each texel no swizzle reads', () => {

@@ -21,9 +21,14 @@ describe('resourceOptions', () => {
     });
   });
 
+  it('rejects an unknown render thread', () => {
+    expect(() => resourceOptions(['a.tscn', '--render-thread', 'unknown'])).toThrow(
+      'expected --render-thread page'
+    );
+  });
+
   it.each([
     [],
-    ['a.tscn', '--render-thread', 'unknown'],
     ['a.tscn', 'b.tscn'],
     ['a.tscn', '--out', ''],
     ['a.tscn', '--out', 'p.png', '--panel', './p.png'],

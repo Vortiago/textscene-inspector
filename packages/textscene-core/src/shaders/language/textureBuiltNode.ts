@@ -1,13 +1,54 @@
 import type { Texture } from 'three';
-import { Node as TslNode, NodeUpdateType, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
+import {
+  Node as TslNode,
+  NodeUpdateType,
+  type Node,
+  type NodeBuilder,
+  type NodeFrame,
+  type TextureNode,
+} from 'three/webgpu';
+import { isLuminanceVolume } from '../uniforms/srgbView.js';
+import { CONSTRUCTORS, scalarNode } from './emitConstant.js';
+import { shapeOf, vectorType } from './types.js';
 
 /** Three asks for the program key before a lazy shader function constructs the read. */
 export interface ReadSampler extends TextureNode {
   textureBuildKey?: (texture: Texture) => string | boolean;
 }
 
+/** Three narrows the GL texel to the stored channels. A scalar cast would fill all four with red. */
+class TexelRead extends TslNode {
+  constructor(
+    private readonly read: Node,
+    private readonly texture: TextureNode
+  ) {
+    super();
+  }
+
+  override getNodeType(builder: NodeBuilder): string {
+    return vectorType(shapeOf(this.read.getNodeType(builder))!.scalar, 4);
+  }
+
+  override setup(builder: NodeBuilder): Node {
+    const { scalar, lanes } = shapeOf(this.read.getNodeType(builder))!;
+    if (lanes === 4) return this.read;
+    const make = CONSTRUCTORS[vectorType(scalar, 4)]!;
+    const alpha = scalarNode(scalar, 1);
+    // texture_storage.cpp:1846-1852
+    if (isLuminanceVolume(this.texture.value)) return make(this.read, this.read, this.read, alpha);
+    const zero = scalarNode(scalar, 0);
+    if (lanes === 1) return make(this.read, zero, zero, alpha);
+    return lanes === 2 ? make(this.read, zero, alpha) : make(this.read, alpha);
+  }
+}
+
+/** @canonical Restore a sampled texel's missing channels at build time, before any swizzle or bit cast. */
+export function texelChannels(read: Node, texture: TextureNode): Node {
+  return new TexelRead(read, texture) as unknown as Node;
+}
+
 /**
- * A read whose program depends on the bound texture: three's program key misses it, so dispose rebuilds.
+ * An in-place change to a filter or mip chain can bypass the sampler binding's set call.
  * @canonical Rebuild the program when the bound texture needs another one.
  */
 export abstract class TextureBuiltNode<Key extends string | boolean> extends TslNode {

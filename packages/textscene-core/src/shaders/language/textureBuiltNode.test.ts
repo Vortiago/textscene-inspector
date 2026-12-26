@@ -1,9 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NearestFilter } from 'three';
-import { texture, vec4 } from 'three/tsl';
+import {
+  DataArrayTexture,
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  NearestFilter,
+  RedFormat,
+  RGFormat,
+  RGBFormat,
+  RGBAFormat,
+} from 'three';
+import { texture, vec2, vec4 } from 'three/tsl';
 import { NodeMaterial, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
-import { generatedFragmentShader } from '../generatedShader.testkit.js';
+import { generatedFragmentShader, oneBackendBuilds } from '../generatedShader.testkit.js';
 import { CubeArrayReadNode } from './cubeArray.js';
+import { texelChannels } from './textureBuiltNode.js';
+import { CONSTRUCTORS, floatNode } from './emitConstant.js';
+
+describe('a four-channel texel', () => {
+  it.each([
+    ['red', RedFormat, [0, 0, 1]],
+    ['red and green', RGFormat, [0, 1]],
+    ['RGB', RGBFormat, [1]],
+    ['RGBA', RGBAFormat, []],
+  ] as const)('matches the explicit GLSL expansion of %s', (_, format, missing) => {
+    const value = new DataTexture(null, 1, 1, format);
+    const sampler = texture(value) as unknown as TextureNode;
+    const read = sampler.sample(vec2(0.25) as never) as unknown as Node;
+    const explicit = new NodeMaterial();
+    const actual = new NodeMaterial();
+    explicit.fragmentNode = missing.length ? CONSTRUCTORS.vec4!(read, ...missing.map(floatNode)) : read;
+    actual.fragmentNode = texelChannels(read, sampler);
+    const build = oneBackendBuilds();
+    expect(build(actual)).toEqual(build(explicit));
+    actual.dispose();
+    explicit.dispose();
+    value.dispose();
+  });
+});
 
 const cubesOf = (magFilter: number, minFilter: number) => {
   const cubes = new DataArrayTexture(new Uint8Array(4 * 6), 1, 1, 6);
