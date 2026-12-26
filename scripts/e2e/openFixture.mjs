@@ -24,7 +24,11 @@ export async function switchFixture(page, file) {
   // Folders carry aria-expanded. Only a scene button carries aria-current.
   const scenes = palette.getByRole('tree').locator('button[aria-current]');
   const count = await scenes.count();
-  if (count !== 1)
+  if (!count)
+    throw new Error(
+      `[${file}] absent from the picker. Run pnpm generate:fixtures for a new scene or open it directly.`
+    );
+  if (count > 1)
     throw new Error(`[${file}] matched ${count} scenes. Use the full path of a scene listed in the picker.`);
   // The app writes the opened scene into the URL with no navigation.
   const previous = new URL(page.url()).searchParams.get('fixture');

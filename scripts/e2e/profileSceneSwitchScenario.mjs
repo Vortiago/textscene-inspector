@@ -16,18 +16,31 @@ export function runProfileSceneSwitch(browser, baseUrl) {
   });
 }
 
+function gameDraws(view) {
+  return view.timings.steps.find(({ step }) => step === 'SubViewports')?.drawCallsPerFrame ?? 0;
+}
+
 export function checkProfileSceneSwitch(gate, { from, fixture, views, drawViews = [] }) {
   gate.check(from === FROM && fixture === IN_GAME_FIXTURE, `[profile] recorded ${from} to ${fixture}`);
-  gate.check(views.length > 0 && drawViews.length === views.length, '[profile] missing frame or draw window');
+  gate.check(
+    views.length === 1 && drawViews.length === 1,
+    '[profile] expected one frame and one draw window'
+  );
+  if (!views.length || !drawViews.length) return;
   for (const { device } of [...views, ...drawViews]) {
     const opened = new URL(device.url).searchParams.get('fixture');
     gate.check(opened === IN_GAME_FIXTURE, `[profile] worker reported ${opened} after the switch`);
   }
+  // The page URL can change before the worker draws the scene. Both windows must see the same game.
+  const frames = gameDraws(views[0]);
+  const details = gameDraws(drawViews[0]);
+  gate.check(
+    frames > 0 && frames === details,
+    `[profile] game draws per frame changed from ${frames} to ${details}`
+  );
   // The camera scene draws Square in the game viewport. The opening sprite has no such draw.
   gate.check(
-    drawViews.some(({ draws }) =>
-      draws.some(({ step, object }) => step === 'SubViewports' && object === 'Square')
-    ),
+    drawViews[0].draws.some(({ step, object }) => step === 'SubViewports' && object === 'Square'),
     '[profile] the recording missed the game camera’s Square draw'
   );
 }
