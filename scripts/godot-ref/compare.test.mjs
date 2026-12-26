@@ -29,6 +29,18 @@ function report() {
 }
 
 describe('compareReferences', () => {
+  it('reports when a live view no longer retains the same state through a resize', () => {
+    const before = report();
+    const after = report();
+    const resize = { directPixels: 109, godotPixels: 108 };
+    before.rows[1].freshFrame.resize = resize;
+    expect(() => compareReferences(before, after)).toThrow(/resize history/);
+    after.rows[1].freshFrame.resize = { ...resize };
+    expect(compareReferences(before, after).freshChecks).toBe(1);
+    after.rows[1].freshFrame.resize.directPixels++;
+    expect(() => compareReferences(before, after)).toThrow(/resize history/);
+  });
+
   it('reports a smaller error against the same Godot image and checks the live view', () => {
     const before = report();
     const row = before.rows[0];

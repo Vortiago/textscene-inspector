@@ -3,6 +3,14 @@ import { createCaptureContext } from '../preview/captureContext.mjs';
 import { openScene, settledFrame } from '../preview/capture.mjs';
 import { applySceneWrites } from '../sceneWrites.mjs';
 import { showDisplayOverlay } from '../preview/viewportProbes.mjs';
+import { callSource, runFirstInWorkers } from '../../e2e/runFirstInWorkers.mjs';
+import {
+  afterDraw,
+  countsOn,
+  holdContexts,
+  setContextsLost,
+  watchDrawingBuffer,
+} from '../preview/webglContexts.mjs';
 
 /** Out past the opening view and back past it, so the frames between draw views on both sides. */
 const DRAG_PATH = [
@@ -23,7 +31,7 @@ const NAVIGATIONS = {
 };
 
 /** No frame on open: a fit would leave the view the reset returns to, and fit again on a resize. */
-export async function openLiveView(browser, baseUrl, scene, canvas) {
+export async function openLiveView(browser, baseUrl, scene, canvas, { restoreAt } = {}) {
   const navigation = NAVIGATIONS[scene.mode];
   if (!navigation) throw new Error(`expected a scene in 2d or 3d, got ${scene.mode}`);
   const context = await createCaptureContext(browser, {
@@ -32,6 +40,14 @@ export async function openLiveView(browser, baseUrl, scene, canvas) {
     viewport: windowForCanvas(canvas),
   });
   try {
+    if (restoreAt) {
+      const probes = [holdContexts, watchDrawingBuffer];
+      for (const probe of probes) await context.addInitScript(probe, restoreAt);
+      await context.addInitScript(
+        runFirstInWorkers,
+        probes.map((probe) => callSource([probe, restoreAt]))
+      );
+    }
     return {
       ...(await viewIn(context, baseUrl, scene, canvas)),
       navigation: navigation.name,
@@ -40,6 +56,33 @@ export async function openLiveView(browser, baseUrl, scene, canvas) {
   } catch (error) {
     await context.close();
     throw error;
+  }
+}
+
+/**
+ * Rebuild the GPU buffers after the new page has reproduced the positional light slots.
+ * @canonical A fresh drawing buffer with the same sequence of canvas sizes
+ */
+export async function freshResizeFrame(browser, baseUrl, scene, sizes) {
+  const view = await openLiveView(browser, baseUrl, scene, sizes[0], { restoreAt: sizes.at(-1) });
+  try {
+    await view.capture();
+    for (const size of sizes.slice(1)) {
+      await view.resize(size);
+      await view.capture();
+    }
+    const { page } = view;
+    const thread = (await page.locator('canvas[data-render-thread]').count()) ? 'worker' : 'page';
+    const realms = thread === 'page' ? [page] : page.workers();
+    if ((await setContextsLost(realms, true)) !== 1) throw new Error('Expected to lose one drawing context');
+    const before = await countsOn(page, thread);
+    if ((await setContextsLost(realms, false)) !== 1)
+      throw new Error('Expected to restore one drawing context');
+    const after = await afterDraw(page, thread, before);
+    if (after.draws <= before.draws) throw new Error('No draw to the canvas after context restoration');
+    return await view.capture();
+  } finally {
+    await view.close();
   }
 }
 

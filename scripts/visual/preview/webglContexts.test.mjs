@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countsForView, drawingBufferProblem } from './drawingBufferScenario.mjs';
+import { countsForView, drawingBufferProblem } from './webglContexts.mjs';
 
 const COPY = { draws: 12, drawsWhileOpen: 6, withDepth: 0, tests: 0, writes: 0 };
 

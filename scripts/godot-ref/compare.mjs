@@ -77,6 +77,8 @@ export function compareReferences(before, after) {
       for (const frame of [a.freshFrame, b.freshFrame])
         if (frame?.changedPixels !== 0 || frame.sizeMismatch !== undefined)
           throw new Error(`Stale or missing fresh frame for ${label}`);
+      if (!isDeepStrictEqual(a.freshFrame.resize, b.freshFrame.resize))
+        throw new Error(`Different resize history for ${label}`);
       freshChecks++;
       continue;
     }

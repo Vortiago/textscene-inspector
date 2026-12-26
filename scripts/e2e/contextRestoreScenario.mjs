@@ -1,5 +1,11 @@
+import {
+  afterDraw,
+  countsOn,
+  holdContexts,
+  setContextsLost,
+  watchDrawingBuffer,
+} from '../visual/preview/webglContexts.mjs';
 import { FIXTURE_3D } from './editorViewScenarios.mjs';
-import { askedFrames } from '../visual/preview/workerFrames.mjs';
 import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture, shootCanvas, SMALL_DESKTOP_WINDOW } from './openFixture.mjs';
@@ -14,78 +20,33 @@ const STALE_DELETES = [
   /^WebGL: INVALID_OPERATION: delete(VertexArray)?: object does not belong to this context/,
 ];
 
-/* global OffscreenCanvas, HTMLCanvasElement, window */
-// These globals exist only in the realm that runs the init script.
-
-/** Only the renderer cancels the loss event. The image readback context cannot be restored. */
-function holdContexts() {
-  const canvasClass = typeof window === 'undefined' ? OffscreenCanvas : HTMLCanvasElement;
-  const nativeGetContext = canvasClass.prototype.getContext;
-  const extensions = new Map();
-  const held = new Set();
-  canvasClass.prototype.getContext = function getContext(type, ...rest) {
-    const context = nativeGetContext.call(this, type, ...rest);
-    if (type === 'webgl2' && context && !extensions.has(context)) {
-      extensions.set(context, context.getExtension('WEBGL_lose_context'));
-    }
-    return context;
-  };
-  globalThis.__textsceneSetContextsLost = async (lose) => {
-    const event = lose ? 'webglcontextlost' : 'webglcontextrestored';
-    const changes = [];
-    for (const [context, extension] of extensions) {
-      if (!extension || (lose ? context.isContextLost() : !held.has(context))) continue;
-      changes.push(
-        new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(new Error(`No ${event} event`)), 30_000);
-          context.canvas.addEventListener(
-            event,
-            (e) => {
-              clearTimeout(timer);
-              if (lose && e.defaultPrevented) held.add(context);
-              if (!lose) held.delete(context);
-              resolve(!lose || e.defaultPrevented);
-            },
-            { once: true }
-          );
-          if (lose) extension.loseContext();
-          else extension.restoreContext();
-        })
-      );
-    }
-    return (await Promise.all(changes)).filter(Boolean).length;
-  };
-}
-
-async function setContextsLost(realms, lost) {
-  const counts = await Promise.all(
-    realms.map((realm) => realm.evaluate((lose) => globalThis.__textsceneSetContextsLost(lose), lost))
-  );
-  return counts.reduce((sum, count) => sum + count, 0);
-}
-
-async function pixelsChangedByRestore(browser, baseUrl, fixture, params) {
-  const label = `context restore, ${fixture}`;
+async function pixelsChangedByRestore(browser, baseUrl, fixture, thread) {
+  const label = `context restore, ${fixture}, ${thread}`;
+  const probes = [
+    [holdContexts, undefined],
+    [watchDrawingBuffer, undefined],
+  ];
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture,
     label,
-    initScripts: [[holdContexts, undefined]],
-    workerScripts: [[holdContexts, undefined]],
+    initScripts: probes,
+    workerScripts: probes,
     viewport: fixture === FIXTURE_3D ? undefined : SMALL_DESKTOP_WINDOW,
-    params,
+    params: thread === 'page' ? { renderThread: 'page' } : {},
   });
   try {
     const before = await shootCanvas(page, label);
-    const realms = params.renderThread === 'page' ? [page] : page.workers();
+    const realms = thread === 'page' ? [page] : page.workers();
     const lost = await setContextsLost(realms, true);
-    const framesAtRestore = await askedFrames(page);
+    // A worker can request another frame while the canvas still shows its last draw.
+    const whileLost = await countsOn(page, thread);
     const restored = await setContextsLost(realms, false);
+    const drawn = await afterDraw(page, thread, whileLost);
     const after = await shootCanvas(page, label);
     await page.waitForTimeout(STILL_MS);
     const later = await shootCanvas(page, label);
-    const framesAfter = await askedFrames(page);
     const changed = Math.max(diffMask(before, after).diffPixels, diffMask(before, later).diffPixels);
-    return { changed, framesAtRestore, framesAfter, diagnostics, lost, restored };
+    return { changed, diagnostics, lost, restored, drawsAfterRestore: drawn.draws - whileLost.draws };
   } finally {
     await context.close();
   }
@@ -94,29 +55,26 @@ async function pixelsChangedByRestore(browser, baseUrl, fixture, params) {
 /** The pixels a lost and restored context changes, drawn by the page and by the render worker. */
 export async function runContextRestoreScenario(browser, baseUrl, fixture) {
   return {
-    page: await pixelsChangedByRestore(browser, baseUrl, fixture, { renderThread: 'page' }),
-    worker: await pixelsChangedByRestore(browser, baseUrl, fixture, {}),
+    page: await pixelsChangedByRestore(browser, baseUrl, fixture, 'page'),
+    worker: await pixelsChangedByRestore(browser, baseUrl, fixture, 'worker'),
   };
 }
 
+export function contextRestoreProblem({ lost, restored, drawsAfterRestore }) {
+  if (!(lost > 0 && restored === lost)) return `Lost ${lost} rendering contexts and restored ${restored}.`;
+  return drawsAfterRestore > 0 ? null : 'No draw reached the canvas after context restoration.';
+}
+
 export function checkContextRestore(gate, results, fixture) {
-  // A worker's canvas keeps its last frame while lost, so only a frame after the restore proves a drawing.
-  gate.check(
-    results.worker.framesAfter > results.worker.framesAtRestore,
-    `[context restore, ${fixture}] the render worker drew no frame after the restore`
-  );
-  for (const [thread, { changed, diagnostics, lost, restored }] of Object.entries(results)) {
-    gate.check(
-      lost > 0 && restored === lost,
-      `[context restore, ${fixture}, ${thread}] lost ${lost} rendering contexts and restored ${restored}`
-    );
+  for (const [thread, result] of Object.entries(results)) {
+    const label = `[context restore, ${fixture}, ${thread}]`;
+    const { changed, diagnostics } = result;
+    const problem = contextRestoreProblem(result);
+    gate.check(!problem, `${label} ${problem}`);
     gate.check(
       changed <= MAX_CHANGED_PIXELS,
-      `[context restore, ${fixture}] drawn by the ${thread}: a lost and restored context changed ${changed} px, ` +
-        `expected at most ${MAX_CHANGED_PIXELS}`
+      `${label} A restored context changed ${changed} px, expected at most ${MAX_CHANGED_PIXELS}.`
     );
-    checkDiagnostics(gate, `[context restore, ${fixture}, ${thread}]`, diagnostics, {
-      expectedWarnings: STALE_DELETES,
-    });
+    checkDiagnostics(gate, label, diagnostics, { expectedWarnings: STALE_DELETES });
   }
 }

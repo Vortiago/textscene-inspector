@@ -58,9 +58,9 @@ function usage() {
       '  --report <file>  record the inputs, renderer, pixel hashes and results for each view as JSON\n' +
       '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
       '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
-      '                   a fresh frame (any pixel fails). --keep also replays any mismatched 3D\n' +
-      '                   resize in Godot. Pinned and live use the same unstretched viewport\n' +
-      '                   and wait for each size to settle, without matching exact wall times.'
+      '                   a fresh frame (any pixel fails). A 3D resize mismatch also runs in Godot.\n' +
+      '                   If Godot confirms the change, a fresh GPU draw with the same sizes must\n' +
+      '                   match every pixel. --keep saves the direct-open difference as well.'
   );
 }
 
@@ -219,7 +219,7 @@ export async function diffOne(
     priorSizes,
     camera = null,
   },
-  { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
+  { render = renderReference, capture = captureOurs, outDir = OUT_DIR, onFrames } = {}
 ) {
   const renderAs = async (renderMode) => ({
     rootWindow: renderMode === ROOT_WINDOW_MODE,
@@ -272,6 +272,7 @@ export async function diffOne(
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
   const preview = PNG.sync.read(oursBuffer);
+  onFrames?.({ reference, preview });
   // A sweep keeps its rows until the end. Release the full-resolution image after this comparison.
   const { diff, ...result } = compareFrames(reference, preview, { peak: Boolean(report) });
   if (result.changedPixels > 0) {
@@ -362,9 +363,15 @@ function formatResult(result) {
   );
 }
 
-function freshFrameText({ changedPixels, sizeMismatch }) {
+function freshFrameText({ changedPixels, sizeMismatch, resize }) {
   if (sizeMismatch) return `STALE: ${sizeMismatch}`;
   if (changedPixels > 0) return `STALE: ${changedPixels} px differ from a fresh frame`;
+  if (resize) {
+    return (
+      'identical to a fresh draw with the same sizes. ' +
+      `Direct open differs by ${resize.directPixels} px in the preview and ${resize.godotPixels} px in Godot`
+    );
+  }
   return 'identical to a fresh frame';
 }
 
