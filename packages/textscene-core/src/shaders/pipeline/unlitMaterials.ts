@@ -18,12 +18,15 @@ type AtlasRead = 'unlit' | 'compare' | 'soft' | 'transmittance';
 // eslint-disable-next-line no-restricted-syntax -- A declaration written by the shader, never built on a read.
 const reads = new WeakMap<THREE.Material, AtlasRead>();
 
-/** The declaration is available before the first draw compiles the surface. */
+/** @canonical Declare how a material reads the shadow atlas before its first draw */
 export function setAtlasRead(material: THREE.Material, read: AtlasRead): void {
   reads.set(material, read);
 }
 
-/** @perFrame */
+/**
+ * @canonical Read the shadow atlas requirement of a material
+ * @perFrame
+ */
 export function atlasRead(material: THREE.Material): AtlasRead {
   return UNLIT_TYPES.has(material.type) ? 'unlit' : (reads.get(material) ?? 'soft');
 }

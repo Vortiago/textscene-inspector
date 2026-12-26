@@ -3,6 +3,7 @@ import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/lig
 import { searchesForBlockers } from '../../godot/rendering/lights/positionalShadow.js';
 import { MIN_SHADOW_OPACITY } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isEngineDraw } from '../pipeline/engineDraw.js';
+import { repeatedDrawOf } from '../pipeline/repeats/repeatedDraw.js';
 import { atlasRead } from '../pipeline/unlitMaterials.js';
 import { readDirectionalShadowDeclaration } from './directional/declaration.js';
 import { isSplitSun } from './directional/splitSun.js';
@@ -13,7 +14,7 @@ import { readPositionalShadowDeclaration } from './positional/declaration.js';
 import { needsPositionalColour } from './positional/shadowAtlasTarget.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
 
-/** A raw read needs the second copy of depth. Shadow comparisons and volumetric fog use depth alone. */
+/** A raw read needs the second copy of depth. Comparisons and the previewer's fog use depth alone. */
 export class AtlasColour {
   directional = false;
   hasDirectional = false;
@@ -32,7 +33,7 @@ export class AtlasColour {
   ): boolean {
     this.lit = !list;
     this.softLayers = 0;
-    this.transmittanceLayers = list ? 0 : LIGHT_3D_DEFAULTS.cullMask;
+    this.transmittanceLayers = 0;
     this.directional = false;
     this.hasDirectional = false;
     this.positional = false;
@@ -47,6 +48,7 @@ export class AtlasColour {
       const light = lights[index]!;
       if (isSplitSun(light)) {
         this.hasDirectional = true;
+        if (!list) this.directional = true;
         if (this.directional || light.shadow.intensity <= MIN_SHADOW_OPACITY) continue;
         const sun = light.parent as THREE.DirectionalLight | null;
         const soft =
@@ -54,7 +56,7 @@ export class AtlasColour {
           !!(sun && readDirectionalShadowDeclaration(sun)?.drawsSoftShadow);
         this.directional = this.reads(sun ?? light, soft);
       } else if (!this.positional) {
-        this.positional = this.positionalRead(light);
+        this.positional = this.positionalRead(light, !list);
       }
     }
     if (this.hasPositional) this.positional = needsPositionalColour(this.positional);
@@ -69,24 +71,31 @@ export class AtlasColour {
   ): void {
     if (!shadows && this.lit) return;
     for (let index = 0; index < items.length; index++) {
-      const { object, material } = items[index]!;
+      const { object, material, geometry } = items[index]!;
       if (isEngineDraw(object)) continue;
       const read = atlasRead(override && material.allowOverride ? override : material);
       if (read === 'unlit') continue;
       this.lit = true;
       if (!shadows) return;
       if (read === 'compare') continue;
-      const layers = shadowPassHooks().layers?.(object) ?? LIGHT_3D_DEFAULTS.cullMask;
+      const maskOf = shadowPassHooks().layers;
+      let layers = maskOf?.(object) ?? LIGHT_3D_DEFAULTS.cullMask;
+      // Sorting has already folded the other instances out of three's list.
+      const members = repeatedDrawOf(geometry)?.members;
+      if (maskOf && members) {
+        for (let member = 1; member < members.length; member++) layers |= maskOf(members[member]!);
+      }
       if (read === 'transmittance') this.transmittanceLayers |= layers;
       else this.softLayers |= layers;
     }
   }
 
   /** @perFrame */
-  private positionalRead(light: THREE.Light): boolean {
+  private positionalRead(light: THREE.Light, external: boolean): boolean {
     if (!isAtlasLight(light) || !light.shadow.slot) return false;
     const { shadow } = light;
     this.hasPositional = true;
+    if (external) return true;
     if (shadow.intensity <= MIN_SHADOW_OPACITY) return false;
     const defaults = shadow instanceof AtlasAreaShadow ? AREA_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS;
     const declaration = readPositionalShadowDeclaration(light);

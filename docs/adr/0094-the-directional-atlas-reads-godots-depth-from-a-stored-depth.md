@@ -30,7 +30,13 @@ The directional and positional atlases keep their colour attachments. Before eac
 `AtlasColour` checks the lights and the surfaces in the current render lists. A light that reaches
 a surface needs raw depth for a soft shadow's blocker search or the surface's transmittance.
 The shader declares this when translated. Waiting for the first draw to compile its program
-would miss the first frame after a shader edit. Volumetric fog reads the depth texture.
+would miss the first frame after a shader edit. The previewer's volumetric fog reads the depth
+texture. A repeated draw takes the union of its members' render layers.
+
+The previewer owns both the render lists and the light buffers. A standalone shader package
+consumer can supply an independent light size in a buffer row or run `VolumetricFogProcess`,
+which samples the stored colour. The package keeps both attachments current for those external
+reads, even when the render list alone suggests that depth would suffice.
 
 For an atlas with no raw reader, the pass clears only depth and selects `NONE` as the draw
 buffer. This also covers copies from cube maps. A colour mask alone can still make a tiled GPU

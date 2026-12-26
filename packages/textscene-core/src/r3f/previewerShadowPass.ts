@@ -32,5 +32,5 @@ const PREVIEWER_HOOKS: ShadowPassHooks = {
 /** Wraps `renderer`'s shadow pass, with the previewer's hooks. */
 export function installPreviewerShadowPass(renderer: THREE.WebGLRenderer): void {
   setShadowPassHooks(PREVIEWER_HOOKS);
-  installShadowPass(renderer);
+  installShadowPass(renderer, 'listed');
 }

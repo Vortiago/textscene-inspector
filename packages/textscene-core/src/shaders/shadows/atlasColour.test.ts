@@ -35,6 +35,7 @@ function sun(size: number, blur: number) {
 
 function positional(light: THREE.PointLight | THREE.SpotLight, size: number, blur: number) {
   declarePositionalShadow(light, { shadow_enabled: true, light_size: size, shadow_blur: blur });
+  Object.assign(light.userData, lightSizeUserData(size));
   const fitted = adoptAtlasShadow(light);
   fitted.shadow.place({
     x: 0,
@@ -114,6 +115,29 @@ describe.each([
 });
 
 describe('atlas colour for a render', () => {
+  it('uses the angle of the fitted shadow even before the declaration changes', () => {
+    const { scene, list } = draw(surface());
+    const split = sun(0, 1);
+    const colour = new AtlasColour();
+    colour.select([split], scene, list);
+    expect(colour.directional).toBe(false);
+    split.shadow.softShadowAngle = 0.01;
+    colour.select([split], scene, list);
+    expect(colour.directional).toBe(true);
+  });
+
+  it('keeps transmittance when a cloned surface replaces the original, until copied over', () => {
+    const clone = surface(TRANSMIT).clone();
+    const { scene, list } = draw(clone);
+    const lights = [sun(0, 1), spot(0, 1)];
+    const colour = new AtlasColour();
+    colour.select(lights, scene, list);
+    expect([colour.directional, colour.positional]).toEqual([true, true]);
+    clone.copy(surface());
+    colour.select(lights, scene, list);
+    expect([colour.directional, colour.positional]).toEqual([false, false]);
+  });
+
   it('does not carry reader state into an empty render or a pass without shadow lights', () => {
     const { scene, list, mesh } = draw(surface(TRANSMIT));
     const colour = new AtlasColour();

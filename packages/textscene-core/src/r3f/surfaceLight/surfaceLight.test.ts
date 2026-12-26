@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { AtlasColour } from '../../shaders/shadows/atlasColour';
+import { RepeatedDraw } from '../../shaders/pipeline/repeats/repeatedDraw';
 import { setShadowPassHooks, shadowPassHooks } from '../../shaders/shadows/shadowPassHooks';
 import { setVisualLayers, visualLayersOf } from '../visualLayers';
 import { LIGHT_INTENSITY_SCALE } from '../lightConstants';
@@ -94,6 +95,33 @@ function onlyLight(scene: THREE.Scene): DirectionalLight {
 }
 
 describe('sceneSuns', () => {
+  it('keeps raw depth for a repeated draw when only a later member sees the sun', () => {
+    const scene = new THREE.Scene();
+    const lights = [attachSplitSun(shadowedSun(scene))];
+    const first = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    const second = first.clone();
+    scene.add(first, second);
+    setVisualLayers(first, 1);
+    setVisualLayers(second, 2);
+    const run = new RepeatedDraw(first.geometry);
+    run.start(first, 0);
+    run.add(second);
+    const list = new WebGLRenderList(new WebGLProperties());
+    list.unshift(first, run.geometry, first.material, 0, 0, null);
+    const colour = new AtlasColour();
+    const previous = shadowPassHooks();
+    setShadowPassHooks({ ...previous, layers: visualLayersOf, cullMask: surfaceLightCullMask });
+    try {
+      colour.select(lights, scene, list);
+      expect(colour.directional).toBe(true);
+      setVisualLayers(second, 8);
+      colour.select(lights, scene, list);
+      expect(colour.directional).toBe(false);
+    } finally {
+      setShadowPassHooks(previous);
+    }
+  });
+
   it('matches a split sun’s raw reads to its declared mask after layer and light edits', () => {
     const scene = new THREE.Scene();
     const light = shadowedSun(scene);

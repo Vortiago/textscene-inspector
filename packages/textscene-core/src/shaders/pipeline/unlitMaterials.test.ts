@@ -5,6 +5,8 @@ import { atlasRead, readsLight, setAtlasRead } from './unlitMaterials.js';
 describe('raw depth from an atlas', () => {
   it.each(['soft', 'compare', 'unlit', 'transmittance'] as const)('records %s for one material', (read) => {
     const material = new THREE.ShaderMaterial();
+    setAtlasRead(material, read === 'soft' ? 'transmittance' : 'soft');
+    expect(atlasRead(material)).not.toBe(read);
     setAtlasRead(material, read);
     expect(atlasRead(material)).toBe(read);
     expect(atlasRead(new THREE.ShaderMaterial())).toBe('soft');

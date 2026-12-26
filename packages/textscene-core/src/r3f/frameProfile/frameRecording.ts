@@ -340,10 +340,11 @@ export class DrawSources {
     return sourceFor(this.draws, step, nameOf(object), material.name || material.type);
   }
 
-  /** A clear of the bound target, named by its texture, or `canvas` for the screen. */
+  /** A depth-only clear uses the depth texture's name if it has one. */
   ofClear(step: StepKey, target: THREE.WebGLRenderTarget | null, colour = true): DrawSource {
-    const name = colour ? target?.texture.name : target?.depthTexture?.name;
-    return sourceFor(this.clears, step, 'Clear', target ? name || UNNAMED_TARGET : 'canvas');
+    if (!target) return sourceFor(this.clears, step, 'Clear', 'canvas');
+    const name = (!colour && target.depthTexture?.name) || target.texture?.name;
+    return sourceFor(this.clears, step, 'Clear', name || UNNAMED_TARGET);
   }
 }
 

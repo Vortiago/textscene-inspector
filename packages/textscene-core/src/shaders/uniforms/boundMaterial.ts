@@ -2,6 +2,7 @@ import type { Material } from 'three';
 import { positionLocal } from 'three/tsl';
 import { NodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
+import { atlasRead, setAtlasRead } from '../pipeline/unlitMaterials.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { FormatReader, TranspiledUniform } from './transpiledUniform.js';
 import { materialCodeKey, programKeyOf, type CodeKey, type ProgramSamplers } from './programKey.js';
@@ -194,6 +195,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   override copy(source: BoundNodeMaterial): this {
     this.unsubscribe();
     super.copy(source);
+    setAtlasRead(this, atlasRead(source));
     this.shader = source.shader;
     this.programParameters = source.programParameters;
     this.#stage = source.#stage;

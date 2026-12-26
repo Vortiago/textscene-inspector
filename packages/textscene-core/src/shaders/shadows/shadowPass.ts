@@ -28,7 +28,7 @@ type ShadowMapReader = (camera: THREE.Camera) => void;
 const READERS = Symbol.for('textscene.shadowPass');
 
 /** A WeakMap: a reader never disposed keeps no scene alive. */
-type Readers = WeakMap<THREE.Object3D, Set<ShadowMapReader>>;
+type Readers = WeakMap<THREE.Object3D, Set<ShadowMapReader>> & { external?: true };
 
 /** The render step a frame profile times the readers as: the fog volumes are the only reader. */
 const READ_STEP: ShadowPassStep = 'Fog';
@@ -42,9 +42,13 @@ interface OmniLight extends THREE.PointLight {
 /** Shared only while empty: each copy is a render, which runs this pass again inside it. */
 const NO_LIGHTS: readonly never[] = [];
 
-/** Wraps `renderer`'s shadow pass once. A second call changes nothing. */
-export function installShadowPass(renderer: THREE.WebGLRenderer): void {
-  readersOf(renderer);
+/** Only a host that owns every light row and raw depth read can account for them from the lists. */
+export function installShadowPass(
+  renderer: THREE.WebGLRenderer,
+  reads: 'listed' | 'external' = 'external'
+): void {
+  const readers = readersOf(renderer);
+  if (reads === 'external') readers.external = true;
 }
 
 /** Calls `read` after each shadow pass of `renderer` that renders `scene`, until the disposer runs. */
@@ -199,7 +203,9 @@ class WrappedShadowPass {
    * @perFrame
    */
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
-    const lit = this.colour.select(lights, scene, this.lists.get(scene));
+    // A package app can supply different light sizes in its rows and read raw depth in a fog pass.
+    const list = this.readers.external ? undefined : this.lists.get(scene);
+    const lit = this.colour.select(lights, scene, list);
     if (!lit && !this.isReading && !this.readers.has(scene)) return;
     const draws = passDraws(this.shadowMap);
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
@@ -266,7 +272,8 @@ class WrappedShadowPass {
     this.sunAtlasClear.start(true, !hasDirectional || directional);
     this.positionalAtlasClear.start(
       this.updates.clearsWhole && !lights.some(keepsOmniSlot),
-      !hasPositional || positional
+      !hasPositional || positional,
+      this.updates.colourBorders
     );
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);

@@ -346,15 +346,15 @@ export const SCENARIOS = [
     measure: ({ page, worker }) =>
       `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
   },
-  {
-    name: 'context restore',
-    title: `context restore: ${FIXTURE_3D} drawn by the page and by the render worker`,
+  ...[FIXTURE_3D, 'unit-spatial-shader-omni-spot.tscn'].map((fixture) => ({
+    name: fixture === FIXTURE_3D ? 'context restore' : 'shadow context restore',
+    title: `context restore: ${fixture} drawn by the page and by the render worker`,
     seconds: 20,
-    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, FIXTURE_3D),
+    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, fixture),
     check: checkContextRestore,
     measure: ({ page, worker }) =>
       `context restore  changed page=${page.changed} worker=${worker.changed} px`,
-  },
+  })),
   {
     name: 'shadow atlas',
     title: 'shadow atlas after a light size or shader edit',

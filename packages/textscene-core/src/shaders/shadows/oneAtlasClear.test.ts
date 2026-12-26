@@ -11,14 +11,22 @@ function clearingRenderer() {
   let isScissored = false;
   const masks = { colour: true, depth: true };
   const cleared: [THREE.WebGLRenderTarget | null, boolean][] = [];
+  const scissor = new THREE.Vector4();
+  const rectangles: number[][] = [];
+  const outputs: number[][] = [];
   const maskedAtClear: (typeof masks)[] = [];
   const renderer = {
+    getContext: () => ({ drawBuffers: (slots: number[]) => outputs.push([...slots]) }),
     getRenderTarget: () => bound,
     clear: vi.fn(() => {
       cleared.push([bound, isScissored]);
+      if (isScissored) rectangles.push(scissor.toArray());
       maskedAtClear.push({ ...masks });
     }),
     state: {
+      scissor: (rect: THREE.Vector4) => scissor.copy(rect),
+      drawBuffers: (target: THREE.WebGLRenderTarget) =>
+        outputs.push(target.textures.map((_, i) => 0x8ce0 + i)),
       setScissorTest: (on: boolean) => (isScissored = on),
       buffers: {
         color: { setMask: (on: boolean) => (masks.colour = on) },
@@ -29,14 +37,67 @@ function clearingRenderer() {
   const bindAndClear = (target: THREE.WebGLRenderTarget) => {
     bound = target;
     isScissored = target.scissorTest;
+    scissor.copy(target.scissor);
     renderer.clear();
   };
-  return { renderer, cleared, bindAndClear, isScissored: () => isScissored, masks, maskedAtClear };
+  return {
+    renderer,
+    cleared,
+    bindAndClear,
+    isScissored: () => isScissored,
+    masks,
+    maskedAtClear,
+    rectangles,
+    outputs,
+  };
 }
 
 describe('OneAtlasClear', () => {
+  it('routes only the atlas to NONE and releases the hook at the end of the pass', () => {
+    const { renderer, outputs } = clearingRenderer();
+    const other = new THREE.WebGLRenderTarget(8, 8, { count: 2 });
+    const pass = new OneAtlasClear(renderer, isAtlas);
+    const framebuffer = {};
+    const original = renderer.state.drawBuffers;
+    pass.start(true, false);
+    try {
+      renderer.state.drawBuffers(atlas, framebuffer);
+      expect(outputs.at(-1)).toEqual([0]);
+      renderer.state.drawBuffers(other, framebuffer);
+      expect(outputs.at(-1)).toEqual([0x8ce0, 0x8ce1]);
+    } finally {
+      pass.end();
+    }
+    expect(renderer.state.drawBuffers).toBe(original);
+    renderer.state.drawBuffers(atlas, framebuffer);
+    expect(outputs.at(-1)).toEqual([0x8ce0]);
+  });
+
+  it.each([
+    { step: [1, 0] as const, next: [8, 0, 4, 4] },
+    { step: [-1, 1] as const, next: [0, 4, 4, 4] },
+  ])(
+    'refills both raw borders without touching other slots or clearing their depth ($step)',
+    ({ step, next }) => {
+      const { renderer, bindAndClear, rectangles } = clearingRenderer();
+      const target = new THREE.WebGLRenderTarget(16, 16);
+      target.scissorTest = true;
+      target.scissor.set(5, 1, 2, 2);
+      const pass = new OneAtlasClear(renderer, (t) => t === target);
+      const clear = vi.mocked(renderer.clear);
+      pass.start(false, true, [{ x: 4, y: 0, size: 4, paraboloidStep: step }]);
+      bindAndClear(target);
+      target.scissor.set(5 + step[0] * 2, 1 + step[1] * 2, 2, 2);
+      bindAndClear(target);
+      pass.end();
+      expect(rectangles).toEqual([[4, 0, 4, 4], next, [5, 1, 2, 2], target.scissor.toArray()]);
+      expect(clear).toHaveBeenNthCalledWith(1, true, false, false);
+      expect(clear).toHaveBeenNthCalledWith(2, true, false, false);
+    }
+  );
+
   it('clears depth alone without enabling colour on a depth-only pass', () => {
-    const { renderer, bindAndClear, maskedAtClear } = clearingRenderer();
+    const { renderer, bindAndClear, maskedAtClear, masks } = clearingRenderer();
     const clear = renderer.clear;
     const pass = new OneAtlasClear(renderer, isAtlas);
     pass.start(true, false);
@@ -44,6 +105,7 @@ describe('OneAtlasClear', () => {
     pass.end();
     expect(clear).toHaveBeenCalledWith(false, undefined, undefined);
     expect(maskedAtClear).toEqual([{ colour: false, depth: true }]);
+    expect(masks.colour).toBe(true);
     pass.start();
     bindAndClear(atlas);
     pass.end();

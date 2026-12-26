@@ -76,7 +76,9 @@ no other view uses it. Removing the last large request shrinks a shared target.
   so here a receiver reads as lit only where it is strictly nearer than the caster: `Less`.
 - The colour attachment holds the depth again, as two 8-bit channels, high byte in red. A lit draw
   compares the depth texture, and the blocker search reads the depth uncompared, which one texture
-  cannot do in one draw. Every depth draw into the atlas writes it, and so does the omni copy.
+  cannot do in one draw. The depth draws and the omni copy write colour only when a view needs
+  raw depth. The first such read of a kept depth-only slot makes the pass refill it before use.
+  Dropping the last reader leaves every kept slot in place.
 - `atlasDepthKinds.ts` lists the depth draws. A surface that draws Godot's text casts with its own depth
   variant (`../transpiledCaster.ts`). Any other caster draws with a depth material of
   `../../../r3f/positionalShadow/atlasDepthMaterials.ts`.
@@ -134,7 +136,9 @@ In Dual Paraboloid mode, Godot draws each caster straight into the two paraboloi
 vertices (`render_forward_clustered.cpp:2695-2710`). `AtlasOmniShadow` then renders no cube. It hands
 three one `ParaboloidHalfLight` per paraboloid (`dualParaboloidShadow.ts`). Each half draws its slot
 through a `ParaboloidCamera`, with the casters culled by Godot's planes for that half
-(`DUAL_PARABOLOID_CULL_PLANES`).
+(`DUAL_PARABOLOID_CULL_PLANES`). The inset leaves a border that a filtered raw read can sample.
+On a partial refill the pass clears both owned colour squares before either half draws. This
+preserves the depth scissor and the maps of neighbouring lights.
 
 An omni light's row holds the first slot's rectangle, the step to the second and the light's pose,
 which gives Godot's `shadow_matrix` (`light_storage.cpp:981-1003`).

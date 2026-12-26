@@ -70,14 +70,23 @@ describe('positional atlas colour readers', () => {
     expect(target.needsPositionalColour(false)).toBe(false);
   });
 
-  it('keeps separate targets independent and forgets readers on release', () => {
+  it('keeps separate targets independent', () => {
     const first = {};
     target.holdPositionalShadowAtlas(first, 4096);
     target.needsPositionalColour(true);
     target.holdPositionalShadowAtlas({}, 2048);
     expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
+  it('forgets readers when a new viewport takes the sole released target', () => {
+    const first = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    const shared = target.positionalShadowAtlas();
+    expect(target.needsPositionalColour(true)).toBe(true);
     target.releasePositionalShadowAtlas(first);
+    expect(shared.width).toBe(1);
     target.holdPositionalShadowAtlas({}, 4096);
+    expect(target.positionalShadowAtlas()).toBe(shared);
     expect(target.needsPositionalColour(false)).toBe(false);
   });
 

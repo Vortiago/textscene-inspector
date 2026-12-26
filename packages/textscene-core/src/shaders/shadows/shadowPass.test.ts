@@ -1,10 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
+import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
+import { registerNodesHandler } from '../pipeline/nodeObject';
+import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess';
+import { sceneLights } from './directional/lightLists';
+import { fitScenePositionalShadows } from './positional/fitScenePositionalShadows';
+import { ViewportShadowAtlas } from './positional/viewportShadowAtlas';
+import { declarePositionalShadow } from './declareGodotShadows';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { AtlasOmniShadow } from './positional/atlasOmniShadow';
 import { OmniShadowCopy } from './positional/omniShadowCopy';
-import { readShadowMaps } from './shadowPass';
+import { installShadowPass, readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
 import { holdPositionalShadowAtlas, positionalShadowAtlas } from './positional/shadowAtlasTarget';
 import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaShadow';
@@ -27,6 +34,7 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
   const target = new THREE.WebGLRenderTarget(64, 48);
   const renderer = {
     ...profiledRendererMembers(),
+    domElement: document.createElement('canvas'),
     shadowMap: {
       enabled: true,
       autoUpdate: true,
@@ -45,14 +53,18 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
 }
 
 /** Runs a pass as three updates, binds, clears and draws each map: the clears, and each draw's scissor. */
-function clearingPass(lights: THREE.Light[]) {
+function clearingPass(lights: THREE.Light[], externalList?: THREE.WebGLRenderList) {
   const { renderer, threePass } = fakeRenderer();
   let bound: THREE.RenderTarget | null = null;
   let isScissored = false;
   vi.mocked(renderer.getRenderTarget).mockImplementation(() => bound as THREE.WebGLRenderTarget | null);
   const cleared: (THREE.RenderTarget | null)[] = [];
   const drawsScissored: boolean[] = [];
-  renderer.clear = () => void cleared.push(bound);
+  const colours: boolean[] = [];
+  renderer.clear = (colour = true) => {
+    cleared.push(bound);
+    colours.push(colour);
+  };
   const writeMask = { setMask: () => undefined };
   (renderer as { state: unknown }).state = {
     setScissorTest: (on: boolean) => (isScissored = on),
@@ -70,9 +82,13 @@ function clearingPass(lights: THREE.Light[]) {
       shadow.needsUpdate = false;
     }
   });
-  installPreviewerShadowPass(renderer);
+  if (externalList) {
+    (renderer as { renderLists: unknown }).renderLists = { get: () => externalList };
+    installShadowPass(renderer);
+    renderer.renderLists.get(SCENE, 0);
+  } else installPreviewerShadowPass(renderer);
   runPass(renderer, lights);
-  return { cleared, drawsScissored };
+  return { cleared, colours, drawsScissored };
 }
 
 /** An omni light that holds a slot in the atlas, or none. */
@@ -109,6 +125,66 @@ const runPass = (renderer: THREE.WebGLRenderer, lights: THREE.Light[], scene: TH
   renderer.shadowMap.render(lights, scene, new THREE.PerspectiveCamera());
 
 describe('installShadowPass', () => {
+  it('keeps the colour copy for a standalone app that supplies its own light rows', () => {
+    const light = spotLight();
+    declarePositionalShadow(light, { shadow_enabled: true });
+    const { colours } = clearingPass([light], listOf(new THREE.MeshStandardMaterial()));
+    expect(colours).toEqual([true]);
+  });
+
+  it('keeps both raw atlases for the shader package fog pass, even without a lit surface', () => {
+    const fog = new VolumetricFogProcess();
+    const pass = fog.createPass(() => {
+      throw new Error('The shadow pass should only prepare the maps');
+    });
+    try {
+      const list = listOf(pass.mesh.material);
+      list.opaque[0]!.object = pass.mesh;
+      const { colours } = clearingPass([new SplitSunLight(), spotLight()], list);
+      expect(colours).toEqual([true, true]);
+    } finally {
+      pass.dispose();
+      fog.dispose();
+    }
+  });
+
+  it('refills a kept colour slot after three replaces the shadow map on context restore', () => {
+    const { renderer } = fakeRenderer();
+    const next = fakeRenderer();
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 100);
+    camera.position.z = 10;
+    const light = new THREE.SpotLight();
+    declarePositionalShadow(light, { shadow_enabled: true, light_size: 0.5, spot_range: 6 });
+    scene.add(light);
+    const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [16, 16, 4, 4] });
+    registerNodesHandler(renderer, new WebGLNodesHandler());
+    installPreviewerShadowPass(renderer);
+    let frame = 0;
+    function requestsSlot() {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      fitScenePositionalShadows(sceneLights(scene), camera, atlas, ++frame * 16, true);
+      renderer.shadowMap.render([light], scene, camera);
+      const requested = light.shadow.needsUpdate;
+      // Three consumes the request when it draws the map (r187 WebGLShadowMap.js).
+      light.shadow.needsUpdate = false;
+      return requested;
+    }
+    try {
+      expect(requestsSlot()).toBe(true);
+      requestsSlot();
+      expect(requestsSlot()).toBe(false);
+      renderer.shadowMap = next.renderer.shadowMap;
+      renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+      expect(requestsSlot()).toBe(true);
+      requestsSlot();
+      expect(requestsSlot()).toBe(false);
+    } finally {
+      atlas.dispose();
+    }
+  });
+
   it('allocates the positional atlas before three’s pass, so a program samples it with no slot drawn', () => {
     const { renderer, threePass } = fakeRenderer();
     installPreviewerShadowPass(renderer);

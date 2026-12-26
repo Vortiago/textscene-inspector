@@ -132,6 +132,8 @@ export class PositionalUpdates {
   private owners = 0;
   private writesColour = false;
 
+  /** Pairs whose inset leaves the filtered colour at the border unwritten. */
+  readonly colourBorders: PositionalShadowSlot[] = [];
   reused = 0;
   tight = 0;
 
@@ -193,10 +195,12 @@ export class PositionalUpdates {
         slot.hasColour = this.writesColour;
       } else {
         slot.version = -1;
+        slot.hasColour = false;
         updates.invalidate();
       }
     }
     truncate(this.pending, 0);
+    truncate(this.colourBorders, 0);
     truncate(this.selected, 0);
   }
 
@@ -254,6 +258,13 @@ export class PositionalUpdates {
       state.planes.set(this.view, this.position, false);
     }
     setPlanes(light, tight ? state.planes : null, state.casterMask);
+    if (
+      this.writesColour &&
+      shadow instanceof AtlasOmniShadow &&
+      shadow.halfLights &&
+      (!slot.hasColour || slot.generation !== generation || slot.state !== state)
+    )
+      this.colourBorders.push(placement);
     slot.state = state;
     slot.generation = generation;
     slot.layers = camera.layers.mask;

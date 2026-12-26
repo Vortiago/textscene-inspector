@@ -46,7 +46,7 @@ function stage(...lights: PositionalLight[]) {
   caster.castShadow = true;
   caster.position.z = -2;
   scene.add(caster, ...lights);
-  let updates = new PositionalUpdates();
+  const updates = new PositionalUpdates();
   const first = viewport();
   let frame = 0;
   let colour = false;
@@ -60,10 +60,12 @@ function stage(...lights: PositionalLight[]) {
     const selected = updates.select(visible, scene, camera, frame, colour);
     const draws = selected.map((light) => light.id);
     const clearsWhole = updates.clearsWhole;
+    lastBorders = updates.colourBorders.length;
     updates.completePass(success);
     return { draws, clearsWhole };
   }
 
+  let lastBorders = 0;
   function settle() {
     render();
     render();
@@ -72,6 +74,7 @@ function stage(...lights: PositionalLight[]) {
 
   return {
     scene,
+    borders: () => lastBorders,
     view,
     caster,
     render,
@@ -79,13 +82,24 @@ function stage(...lights: PositionalLight[]) {
     readColour(read: boolean) {
       colour = read;
     },
-    restoreContext() {
-      updates = new PositionalUpdates();
-    },
   };
 }
 
 describe('positional shadow slots', () => {
+  it('initialises a partial Dual Paraboloid refill once while the spot keeps its slot', () => {
+    const lamp = omni(true);
+    const other = spot();
+    const { render, settle, readColour, borders } = stage(lamp, other);
+    settle();
+    other.position.x = 100;
+    readColour(true);
+    expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
+    expect(borders()).toBe(1);
+    lamp.position.x = 1;
+    expect(render().draws).toEqual([lamp.id]);
+    expect(borders()).toBe(0);
+  });
+
   it.each([omni(), omni(true), spot(), area()])(
     'fills missing colour once on the first raw read and keeps it when the reader leaves, case %#',
     (light) => {
@@ -123,18 +137,6 @@ describe('positional shadow slots', () => {
     expect(render(undefined, undefined, true, false).draws).toEqual([light.id]);
     expect(render().draws).toEqual([light.id]);
     settle();
-  });
-
-  it('starts a restored context with empty slots, even with the same lights and camera', () => {
-    const light = spot();
-    const { render, settle, readColour, restoreContext } = stage(light);
-    readColour(true);
-    settle();
-    restoreContext();
-    expect(render().draws).toEqual([light.id]);
-    settle();
-    readColour(false);
-    expect(render().draws).toEqual([]);
   });
 
   it('fills every missing raw depth on the first read even when the kept maps span more than 512 faces', () => {

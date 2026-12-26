@@ -8,6 +8,7 @@ import { openFixture, shootCanvas } from './openFixture.mjs';
 const FIXTURE = 'unit-spatial-shader-omni-spot.tscn';
 const SOURCE = readFileSync(join(REPO_ROOT, 'scenes/fixtures', FIXTURE), 'utf8');
 const HARD = SOURCE.replace('light_size = 0.15', 'light_size = 0.0');
+const DUAL = HARD.replace('omni_range = 4.0', 'omni_range = 4.0\nomni_shadow_mode = 0');
 const TRANSMITTANCE = `
   SSS_STRENGTH = 1.0;
   SSS_TRANSMITTANCE_COLOR = vec4(1.0, 0.4, 0.2, 1.0);
@@ -80,11 +81,19 @@ async function render(browser, baseUrl, initial, edit) {
 
 export async function runShadowAtlasScenario(browser, baseUrl) {
   const results = [];
-  for (const [name, source] of [
-    ['light size', HARD.replace('light_size = 0.0', 'light_size = 1.0')],
-    ['transmittance', HARD.replace('void fragment() {', 'void fragment() {' + TRANSMITTANCE)],
+  for (const [name, initial, source] of [
+    ['light size', HARD, HARD.replace('light_size = 0.0', 'light_size = 1.0')],
+    ['transmittance', HARD, HARD.replace('void fragment() {', 'void fragment() {' + TRANSMITTANCE)],
+    [
+      'Dual Paraboloid with the spot out of view',
+      DUAL,
+      DUAL.replace('light_size = 0.0', 'light_size = 1.0').replace(
+        'light_energy = 3.0',
+        'light_energy = 3.0\nvisible = false'
+      ),
+    ],
   ]) {
-    const edited = await render(browser, baseUrl, HARD, source);
+    const edited = await render(browser, baseUrl, initial, source);
     const fresh = await render(browser, baseUrl, source);
     const difference = diffMask(edited.pixels, fresh.pixels, 0).diffPixels;
     results.push({ name, difference, edited, fresh });
