@@ -123,7 +123,7 @@ export const UPDATE_BADGE_TESTID = 'update-badge';
  * so it shows no scene load status, and the work budget check waits for this one too.
  */
 export const FIXTURE_LOADING_TESTID = 'fixture-loading';
-// Ceiling for that wait: the largest budget demo loads in tens of seconds under software GL.
+// No load can go this long without finishing work. A worker opening has a second interval at most.
 export const SCENE_LOAD_WAIT_MS = 180000;
 
 // Capture at SceneTree load. AnimatedTexture fixtures pause rendering-time playback or finish a one-shot.

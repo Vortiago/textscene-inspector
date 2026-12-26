@@ -21,6 +21,7 @@ import {
   PERFORMANCE_TESTIDS,
   LOADING_SCREEN_TESTID,
   SCENE_LOAD_STATUS_TESTID,
+  SCENE_LOAD_WAIT_MS,
   SETTLE_SIM_SECONDS,
   SHOW_GIZMOS_STORAGE_KEY,
   SHOW_PERFORMANCE_STORAGE_KEY,
@@ -28,7 +29,13 @@ import {
   UPDATE_BADGE_TESTID,
   WORKER_DRAWING_SELECTOR,
 } from './preview/appContract.mjs';
-import { isUniformImage, sceneStillLoading, settleCanvas, writeCaptureImage } from './preview/capture.mjs';
+import {
+  isUniformImage,
+  openingAfterTimeout,
+  sceneStillLoading,
+  settleCanvas,
+  writeCaptureImage,
+} from './preview/capture.mjs';
 import { killPreviewGroup, startPreview } from './preview/server.mjs';
 import { EventEmitter, once } from 'node:events';
 import { bootstrapScript } from '../godot-ref/run.mjs';
@@ -224,6 +231,37 @@ describe('settleCanvas', () => {
     await expect(settleCanvas(page, canvas, { simSeconds: 0.5 })).rejects.toThrow(
       /cannot reach it|no global clock/
     );
+  });
+});
+
+describe('openingAfterTimeout', () => {
+  const screen = byTestId(LOADING_SCREEN_TESTID);
+  const stillOpening = (elapsedMs, idleMs) => openingAfterTimeout(elapsedMs, { attached: [screen], idleMs });
+
+  it('accepts a load that finished between the timeout and the status snapshot', () => {
+    expect(openingAfterTimeout(SCENE_LOAD_WAIT_MS, { attached: [], idleMs: null })).toEqual({
+      timeout: 0,
+      reason: null,
+    });
+  });
+
+  it('keeps the opening alive for the remaining wait since real work finished', () => {
+    // A single core drew the last new program before the deadline at 130,945 ms.
+    expect(stillOpening(180_000, 180_000 - 130_945)).toEqual({ timeout: 130_945, reason: null });
+  });
+
+  it.each([null, NaN, -1, SCENE_LOAD_WAIT_MS, SCENE_LOAD_WAIT_MS + 1])(
+    'ends a stalled load when the last progress age is %s',
+    (idle) => {
+      const { timeout, reason } = stillOpening(SCENE_LOAD_WAIT_MS, idle);
+      expect(timeout).toBe(0);
+      expect(reason).toContain(screen);
+    }
+  );
+
+  it('bounds a scene that builds new programs forever', () => {
+    expect(stillOpening(359_900, 10).timeout).toBe(100);
+    expect(stillOpening(360_000, 0).timeout).toBe(0);
   });
 });
 

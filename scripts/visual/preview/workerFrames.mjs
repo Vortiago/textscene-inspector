@@ -3,6 +3,7 @@ import { WORKER_FRAME_ASK } from './appContract.mjs';
 /* global window */
 /** Written by the init script on each ask, read by `workerFrameGate`. */
 const COUNTER = '__textsceneWorkerFrames';
+export const OPENING = '__textsceneWorkerOpening';
 
 /** Two asks: the frame drawing at the mark may end after it, so the second is wholly after. */
 const FRAMES_AFTER_MARK = 2;
@@ -16,21 +17,80 @@ const POLL_MS = 50;
  * @canonical A count of the frames a render worker asks the page for
  */
 export async function installWorkerFrameCount(context) {
-  await context.addInitScript(
-    ([counter, ask]) => {
-      window[counter] = 0;
-      // A listener of its own on each worker, so the app's listeners stay as it added and removes them.
-      window.Worker = class extends window.Worker {
-        constructor(...args) {
-          super(...args);
-          this.addEventListener('message', (event) => {
-            if (event.data?.name === ask) window[counter] += 1;
-          });
+  const args = [COUNTER, WORKER_FRAME_ASK, OPENING].map((key) => JSON.stringify(key));
+  await context.addInitScript({ content: `(${countWorkerFrames})(${args.join(',')}, ${WorkerOpening});` });
+}
+
+function countWorkerFrames(counter, ask, opening, Opening) {
+  window[counter] = 0;
+  const fixture = new URLSearchParams(window.location.search).get('fixture');
+  window.Worker = class extends window.Worker {
+    #stage;
+    #hasScene = false;
+
+    constructor(...args) {
+      super(...args);
+      this.addEventListener('message', ({ data }) => {
+        if (data?.name === ask) window[counter] += 1;
+        if (data?.kind === 'event' && data.name === 'status')
+          this.#stage?.report(data.payload, performance.now());
+      });
+    }
+
+    postMessage(message, ...rest) {
+      if (fixture && message?.kind === 'event') {
+        if (message.name === 'mount' && Number.isInteger(message.payload?.view)) {
+          this.#stage = new Opening(fixture, message.payload.view);
+          window[opening] = this.#stage;
+        } else if (message.name === 'scene') {
+          // A scene switch can reuse the stage. A late report must not extend its wait.
+          if (this.#hasScene && window[opening] === this.#stage) window[opening] = null;
+          this.#hasScene = true;
+        } else if (message.name === 'dispose' && window[opening] === this.#stage) {
+          window[opening] = null;
         }
-      };
-    },
-    [COUNTER, WORKER_FRAME_ASK]
-  );
+      }
+      return super.postMessage(message, ...rest);
+    }
+  };
+}
+
+/** Only a first load can earn more time, and only for work that has actually finished. */
+export class WorkerOpening {
+  programs = 0;
+  hadWork = false;
+  finishedWork = false;
+  lastProgress = null;
+
+  constructor(fixture, view) {
+    this.fixture = fixture;
+    this.view = view;
+  }
+
+  report({ view, status }, now) {
+    if (view !== this.view) return;
+    if (!status.loading) {
+      this.lastProgress = null;
+      return;
+    }
+    const { resources, textures, modules, fonts } = status.pending;
+    const pending = resources + textures + modules + fonts;
+    if (pending > 0) this.hadWork = true;
+    if (this.hadWork && !this.finishedWork && pending === 0) {
+      this.finishedWork = true;
+      this.lastProgress = now;
+    }
+    const programs = status.frame?.programs ?? 0;
+    if (programs > this.programs) {
+      this.programs = programs;
+      this.lastProgress = now;
+    }
+  }
+
+  idleMs(fixture, now) {
+    if (this.fixture !== fixture || this.lastProgress === null) return null;
+    return now - this.lastProgress;
+  }
 }
 
 const browserClock = {

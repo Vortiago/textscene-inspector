@@ -2,7 +2,51 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REPO_ROOT } from '../../repoRoot.mjs';
 import { isTestFile, readImporters } from '../../sourceTree.mjs';
-import { awaitWorkerAnswer, workerFrameGate } from './workerFrames.mjs';
+import { awaitWorkerAnswer, workerFrameGate, WorkerOpening } from './workerFrames.mjs';
+
+const fixture = 'demos/3d/platformer/game.tscn';
+
+function loading(view, programs, resources = 0) {
+  return {
+    view,
+    status: {
+      loading: { splash: null },
+      frame: programs ? { programs } : null,
+      pending: { resources, textures: 0, fonts: 0, modules: 0 },
+    },
+  };
+}
+
+describe('WorkerOpening', () => {
+  it('counts new programs on the mounted view and the completion of pending resources', () => {
+    const opening = new WorkerOpening(fixture, 3);
+    opening.report(loading(3, 0, 4), 10);
+    expect(opening.idleMs(fixture, 20)).toBeNull();
+    opening.report(loading(3, 1, 2), 30);
+    expect(opening.idleMs(fixture, 40)).toBe(10);
+    opening.report(loading(3, 1), 50);
+    expect(opening.idleMs(fixture, 55)).toBe(5);
+  });
+
+  it('does not renew the deadline for repeated frames or fluctuating work', () => {
+    const opening = new WorkerOpening(fixture, 1);
+    opening.report(loading(1, 32, 1), 130_945);
+    opening.report(loading(1, 32), 131_000);
+    opening.report(loading(1, 30, 1), 150_000);
+    opening.report(loading(1, 32), 179_000);
+    expect(opening.idleMs(fixture, 180_000)).toBe(49_000);
+  });
+
+  it('ignores another view, a scene switch and reports after opening', () => {
+    const opening = new WorkerOpening(fixture, 2);
+    opening.report(loading(1, 32), 30);
+    expect(opening.idleMs(fixture, 40)).toBeNull();
+    opening.report(loading(2, 32), 50);
+    expect(opening.idleMs('unit-box-mesh.tscn', 60)).toBeNull();
+    opening.report({ view: 2, status: { loading: null } }, 70);
+    expect(opening.idleMs(fixture, 80)).toBeNull();
+  });
+});
 
 /** A page whose worker has asked `asks()` frames, read through `evaluate` as the browser counter is. */
 function pageAsking(asks) {
