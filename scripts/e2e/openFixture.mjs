@@ -11,6 +11,9 @@ import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { callSource, runFirstInWorkers } from './runFirstInWorkers.mjs';
 import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
 
+/** A small desktop window with both the dock and the source pane open. */
+export const SMALL_DESKTOP_WINDOW = { width: 805, height: 314 };
+
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(
   browser,

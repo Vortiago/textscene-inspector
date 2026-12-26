@@ -16,8 +16,13 @@ function allocatedAtlas(renderer: THREE.WebGLRenderer) {
   const atlas = positionalShadowAtlas();
   atlas.viewport.set(3, 5, 7, 9);
   atlas.scissor.copy(atlas.viewport);
+  atlas.scissorTest = false;
   renderer.setRenderTarget(atlas);
   return atlas;
+}
+
+function beforeDraw<T>(calls: { calls: T[]; invocationCallOrder: number[] }, draw: number): T[] {
+  return calls.calls.filter((_, i) => calls.invocationCallOrder[i]! < draw);
 }
 
 describe('refillAtlasColour', () => {
@@ -27,9 +32,19 @@ describe('refillAtlasColour', () => {
     const { renderer } = await nodeTestRenderer();
     const atlas = allocatedAtlas(renderer);
     renderer.setRenderTarget(null);
-    const scissor = vi.spyOn(renderer.getContext(), 'scissor');
+    const gl = renderer.getContext();
+    const scissor = vi.spyOn(gl, 'scissor');
+    const viewport = vi.spyOn(gl, 'viewport');
+    const enable = vi.spyOn(gl, 'enable');
+    const disable = vi.spyOn(gl, 'disable');
+    const draw = vi.spyOn(gl, 'drawArrays');
     refillAtlasColour(renderer, area);
-    expect(scissor).toHaveBeenCalledWith(8, 16, 16, 32);
+    expect(draw).toHaveBeenCalledOnce();
+    const at = draw.mock.invocationCallOrder[0]!;
+    expect(beforeDraw(enable.mock, at)).toContainEqual([gl.SCISSOR_TEST]);
+    expect(beforeDraw(disable.mock, at)).not.toContainEqual([gl.SCISSOR_TEST]);
+    expect(beforeDraw(scissor.mock, at).at(-1)).toEqual([8, 16, 16, 32]);
+    expect(beforeDraw(viewport.mock, at).at(-1)).toEqual([0, 0, 64, 64]);
     expect(renderer.getRenderTarget()).toBeNull();
     expect(atlas.viewport.toArray()).toEqual([3, 5, 7, 9]);
     expect(atlas.scissor.toArray()).toEqual([3, 5, 7, 9]);
@@ -48,13 +63,13 @@ describe('refillAtlasColour', () => {
     const { scissorTest } = atlas;
     expect(() => refillAtlasColour(renderer, area)).toThrow('expected a nodes handler');
     expect(attach).toHaveBeenCalledWith(gl.DRAW_FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
-    expect(attach).toHaveBeenLastCalledWith(
+    expect(attach.mock.lastCall?.slice(0, 3)).toEqual([
       gl.DRAW_FRAMEBUFFER,
       gl.DEPTH_ATTACHMENT,
       gl.TEXTURE_2D,
-      depth.__webglTexture,
-      0
-    );
+    ]);
+    expect(depth.__webglTexture).toBeDefined();
+    expect(attach.mock.lastCall?.[3]).toBe(depth.__webglTexture);
     expect(renderer.autoClear).toBe(autoClear);
     expect(renderer.info.autoReset).toBe(autoReset);
     expect(atlas.scissorTest).toBe(scissorTest);

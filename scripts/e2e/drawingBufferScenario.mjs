@@ -1,6 +1,6 @@
-import { viewStillOpening, windowForCanvas } from '../visual/previewServer.mjs';
+import { viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, SMALL_DESKTOP_WINDOW } from './openFixture.mjs';
 import { SWITCH_FIXTURE, viewButton } from './modeSwitchScenario.mjs';
 
 // The probe runs in each realm before its first draw, including frames before the view owns the render.
@@ -74,7 +74,7 @@ async function drawViews(browser, baseUrl, thread) {
   const probe = [[watchDrawingBuffer, undefined]];
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: SWITCH_FIXTURE,
-    viewport: windowForCanvas({ width: 480, height: 270 }),
+    viewport: SMALL_DESKTOP_WINDOW,
     label: `drawing buffer, ${thread}`,
     initScripts: probe,
     workerScripts: probe,

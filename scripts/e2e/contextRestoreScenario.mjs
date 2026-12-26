@@ -1,9 +1,8 @@
-import { windowForCanvas } from '../visual/preview/appContract.mjs';
 import { FIXTURE_3D } from './editorViewScenarios.mjs';
 import { askedFrames } from '../visual/preview/workerFrames.mjs';
 import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
-import { openFixture, shootCanvas } from './openFixture.mjs';
+import { openFixture, shootCanvas, SMALL_DESKTOP_WINDOW } from './openFixture.mjs';
 
 /** A second shot this long after the first, so a part restored only every other frame shows. */
 const STILL_MS = 1500;
@@ -72,7 +71,7 @@ async function pixelsChangedByRestore(browser, baseUrl, fixture, params) {
     label,
     initScripts: [[holdContexts, undefined]],
     workerScripts: [[holdContexts, undefined]],
-    viewport: fixture === FIXTURE_3D ? undefined : windowForCanvas({ width: 480, height: 270 }),
+    viewport: fixture === FIXTURE_3D ? undefined : SMALL_DESKTOP_WINDOW,
     params,
   });
   try {
