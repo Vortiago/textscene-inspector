@@ -146,8 +146,10 @@ type ShadowEvent =
   | 'depthOnlyShadowPasses'
   | 'colourShadowPasses';
 
-/** Count one update of an atlas, regardless of the number of slots or caster draws. */
-/** @perFrame */
+/**
+ * Count one update of an atlas, regardless of the number of slots or caster draws.
+ * @perFrame
+ */
 export function countShadowAtlas(renderer: THREE.WebGLRenderer, colour: boolean): void {
   profiles.get(renderer)?.countEvent(colour ? 'colourShadowPasses' : 'depthOnlyShadowPasses');
 }

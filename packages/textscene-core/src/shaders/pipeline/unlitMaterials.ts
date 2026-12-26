@@ -13,9 +13,9 @@ const UNLIT_TYPES: ReadonlySet<string> = new Set([
   'SpriteMaterial',
 ]);
 
-type AtlasRead = 'unlit' | 'compare' | 'soft' | 'transmittance';
+type AtlasRead = 'unlit' | 'compare' | 'soft' | 'transmittance' | 'raw';
 
-// eslint-disable-next-line no-restricted-syntax -- A declaration written by the shader, never built on a read.
+// eslint-disable-next-line no-restricted-syntax -- setAtlasRead stores the declaration. Reading it creates nothing.
 const reads = new WeakMap<THREE.Material, AtlasRead>();
 
 /** @canonical Declare how a material reads the shadow atlas before its first draw */
@@ -28,7 +28,7 @@ export function setAtlasRead(material: THREE.Material, read: AtlasRead): void {
  * @perFrame
  */
 export function atlasRead(material: THREE.Material): AtlasRead {
-  return UNLIT_TYPES.has(material.type) ? 'unlit' : (reads.get(material) ?? 'soft');
+  return reads.get(material) ?? (UNLIT_TYPES.has(material.type) ? 'unlit' : 'soft');
 }
 
 /**

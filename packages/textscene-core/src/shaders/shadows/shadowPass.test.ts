@@ -125,6 +125,14 @@ const runPass = (renderer: THREE.WebGLRenderer, lights: THREE.Light[], scene: TH
   renderer.shadowMap.render(lights, scene, new THREE.PerspectiveCamera());
 
 describe('installShadowPass', () => {
+  it('skips both atlases for an unlit pass in a standalone app', () => {
+    const { cleared } = clearingPass(
+      [new SplitSunLight(), spotLight()],
+      listOf(new THREE.MeshNormalMaterial())
+    );
+    expect(cleared).toEqual([]);
+  });
+
   it('keeps the colour copy for a standalone app that supplies its own light rows', () => {
     const light = spotLight();
     declarePositionalShadow(light, { shadow_enabled: true });

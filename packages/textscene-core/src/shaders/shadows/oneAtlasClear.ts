@@ -23,8 +23,10 @@ export class OneAtlasClear {
     this.clear = renderer.clear;
   }
 
-  /** On top of every other clear hook, so a frame profile counts only the clears that reach the GPU. */
-  /** @perFrame */
+  /**
+   * Runs above the other hooks so a profile counts only clears that reach the GPU.
+   * @perFrame
+   */
   start(whole = true, colour = true, borders?: readonly PositionalShadowSlot[]): void {
     this.whole = whole;
     this.borders = !whole && colour && borders?.length ? borders : undefined;

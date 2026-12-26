@@ -70,7 +70,7 @@ function setContextsLost(page, isLost) {
 async function pixelsChangedByRestore(browser, baseUrl, fixture, params) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture,
-    label: 'context restore',
+    label: `context restore, ${fixture}`,
     initScripts: [
       [holdContexts, CONTEXT_MESSAGE],
       [keepWorkers, undefined],
@@ -103,18 +103,20 @@ export async function runContextRestoreScenario(browser, baseUrl, fixture) {
   };
 }
 
-export function checkContextRestore(gate, results) {
+export function checkContextRestore(gate, results, fixture) {
   // A worker's canvas keeps its last frame while lost, so only a frame after the restore proves a drawing.
   gate.check(
     results.worker.framesAfter > results.worker.framesAtRestore,
-    '[context restore] the render worker drew no frame after the restore'
+    `[context restore, ${fixture}] the render worker drew no frame after the restore`
   );
   for (const [thread, { changed, diagnostics }] of Object.entries(results)) {
     gate.check(
       changed <= MAX_CHANGED_PIXELS,
-      `[context restore] drawn by the ${thread}: a lost and restored context changed ${changed} px, ` +
+      `[context restore, ${fixture}] drawn by the ${thread}: a lost and restored context changed ${changed} px, ` +
         `expected at most ${MAX_CHANGED_PIXELS}`
     );
-    checkDiagnostics(gate, `[context restore, ${thread}]`, diagnostics, { expectedWarnings: STALE_DELETES });
+    checkDiagnostics(gate, `[context restore, ${fixture}, ${thread}]`, diagnostics, {
+      expectedWarnings: STALE_DELETES,
+    });
   }
 }

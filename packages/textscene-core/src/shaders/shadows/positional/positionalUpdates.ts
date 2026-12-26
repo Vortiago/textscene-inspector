@@ -145,8 +145,10 @@ export class PositionalUpdates {
     return this.owners === this.pending.length;
   }
 
-  /** Three's own lights pass through. Directional splits consume their budget before positional lights. */
-  /** @perFrame */
+  /**
+   * Three's own lights pass through. Directional splits consume the budget before positional lights.
+   * @perFrame
+   */
   select(
     lights: THREE.Light[],
     scene: THREE.Scene,
@@ -184,8 +186,10 @@ export class PositionalUpdates {
     return this.selected;
   }
 
-  /** A failed pass never publishes a version, even if it cleared the target. */
-  /** @perFrame */
+  /**
+   * A failed pass never publishes a version, even if it cleared the target.
+   * @perFrame
+   */
   completePass(drawn: boolean): void {
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;

@@ -85,7 +85,7 @@ export async function runShadowAtlasScenario(browser, baseUrl) {
     ['light size', HARD, HARD.replace('light_size = 0.0', 'light_size = 1.0')],
     ['transmittance', HARD, HARD.replace('void fragment() {', 'void fragment() {' + TRANSMITTANCE)],
     [
-      'Dual Paraboloid with the spot out of view',
+      'Dual Paraboloid with a hidden spot',
       DUAL,
       DUAL.replace('light_size = 0.0', 'light_size = 1.0').replace(
         'light_energy = 3.0',

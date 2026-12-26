@@ -205,7 +205,7 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
   (`renderer_scene_cull.cpp:2286-2299`), so a caster the search reaches is in the box.
 - The search reads raw depth from the atlas's colour attachment. The positional shadow pass
   also draws the suns' shares (`../positional/atlasDepthPass.ts`), so a `DirectionalSplitShadow`
-  turns three's own update off. The pass writes depth into colour only when a light and a
+  disables three's own update. The previewer writes depth into colour only when a light and a
   surface need a raw read. See [ADR-0094](../../../../../../docs/adr/0094-the-directional-atlas-reads-godots-depth-from-a-stored-depth.md#when-an-atlas-writes-colour).
 - The first canvas's renderer decides how the page reads that colour
   (`../../../r3f/directionalShadow/storedDepthRead.ts`). A GPU that filters two bytes exactly takes one
@@ -232,7 +232,7 @@ in the shadow list draws its map through two parts, whatever its split count:
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
 `DirectionalShadowBoxFitter`, which computes the light's axes once per fit. Each light keeps
 its own boxes and caster planes for each viewing camera. If any box is non-finite, the fit
-keeps the previous cameras, biases and caster planes and turns off the fade. Each slot supplies
+keeps the previous cameras, biases and caster planes and disables the fade. Each slot supplies
 its split's far end, biases, range start and depth range to the light's row.
 
 A light with one split takes the same path as one with more.

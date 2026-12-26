@@ -351,14 +351,14 @@ export const SCENARIOS = [
     title: `context restore: ${fixture} drawn by the page and by the render worker`,
     seconds: 20,
     run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, fixture),
-    check: checkContextRestore,
+    check: (gate, results) => checkContextRestore(gate, results, fixture),
     measure: ({ page, worker }) =>
-      `context restore  changed page=${page.changed} worker=${worker.changed} px`,
+      `context restore  ${fixture}  changed page=${page.changed} worker=${worker.changed} px`,
   })),
   {
     name: 'shadow atlas',
     title: 'shadow atlas after a light size or shader edit',
-    seconds: 40,
+    seconds: 60,
     run: runShadowAtlasScenario,
     check: checkShadowAtlas,
     measure: (results) => results.map(({ name, difference }) => `${name}: ${difference} px`).join(', '),

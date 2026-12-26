@@ -541,9 +541,10 @@ pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --viewport 2013x1008
 ```
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
-scale factor. The editor panels take part of the viewport. Match the actual drawing buffer
-in `views[].device.canvas`, as well as the camera and quality settings, before comparing
-recordings. `--angle gl-egl` requests OpenGL ES through EGL. The default requests Vulkan.
+scale factor. The editor panels take part of the viewport. Before comparing recordings,
+match the drawing buffer in `views[].device.canvas`, the camera and the quality settings.
+
+`--angle gl-egl` requests OpenGL ES through EGL. The default requests Vulkan.
 Check `views[].device.gpu` for the driver that Chromium selected.
 
 `--draws` records a second window of the same length. Use `views` for frame times and
@@ -570,17 +571,19 @@ the device for each view. Check the actual driver before comparing frame times.
 
 ### Compare steps in live frames
 
-Run the first command on each build. Use `after.json` for the second build.
+Record the original build with `--out before.json`. On the changed build, use `--out after.json`.
+Keep both files in the directory where you run the comparison.
 
 ```sh
 pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out before.json
+pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out after.json
 pnpm perf:compare --steps before.json after.json --out comparison.json
 ```
 
 `--steps` matches step names within each view. For example, compare the GPU time of
 **Canvas copy** with the GPU time of the whole frame. Both runs must have the same
 steps and measurements. If neither run has GPU times, compare CPU times and draw calls.
-Omit `--steps` if the steps differ or an earlier recording lacks them.
+If the steps differ or an earlier recording lacks them, omit `--steps`.
 
 ### Check which 3D work repeats
 

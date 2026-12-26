@@ -52,7 +52,7 @@ async function countsOn(page, thread) {
   return total;
 }
 
-// Include the draws while this view loaded, then require a draw after it opened.
+// Count draws while the view loads. Require a draw after it opens.
 export function countsForView(previous, opened, settled) {
   const counts = { ...settled };
   if (previous) for (const name of Object.keys(counts)) counts[name] -= previous[name];

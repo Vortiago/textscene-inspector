@@ -204,8 +204,7 @@ class WrappedShadowPass {
    */
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
     // A package app can supply different light sizes in its rows and read raw depth in a fog pass.
-    const list = this.readers.external ? undefined : this.lists.get(scene);
-    const lit = this.colour.select(lights, scene, list);
+    const lit = this.colour.select(lights, scene, this.lists.get(scene), this.readers.external);
     if (!lit && !this.isReading && !this.readers.has(scene)) return;
     const draws = passDraws(this.shadowMap);
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).

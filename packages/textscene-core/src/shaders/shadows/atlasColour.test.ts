@@ -3,6 +3,7 @@ import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
 import { describe, expect, it } from 'vitest';
 import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw.js';
+import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
 import { AtlasColour } from './atlasColour.js';
 import { declarePositionalShadow, declareSunShadow } from './declareGodotShadows.js';
@@ -115,6 +116,30 @@ describe.each([
 });
 
 describe('atlas colour for a render', () => {
+  it('recognises the fog pass as a reader until it leaves the render list', () => {
+    const fog = new VolumetricFogProcess();
+    const pass = fog.createPass(() => {
+      throw new Error('Reading the list must not run the fog');
+    });
+    try {
+      const { scene, list } = draw(surface('', 'render_mode unshaded;'));
+      const colour = new AtlasColour();
+      const lights = [sun(0, 1), spot(0, 1)];
+      scene.add(pass);
+      scene.overrideMaterial = new THREE.MeshNormalMaterial();
+      list.unshift(pass.mesh, pass.mesh.geometry, pass.mesh.material, 0, 0, null);
+      expect(colour.select(lights, scene, list)).toBe(true);
+      expect([colour.directional, colour.positional]).toEqual([true, true]);
+      scene.remove(pass);
+      list.opaque.shift();
+      expect(colour.select(lights, scene, list)).toBe(false);
+      expect([colour.directional, colour.positional]).toEqual([false, false]);
+    } finally {
+      pass.dispose();
+      fog.dispose();
+    }
+  });
+
   it('uses the angle of the fitted shadow even before the declaration changes', () => {
     const { scene, list } = draw(surface());
     const split = sun(0, 1);

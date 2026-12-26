@@ -21,6 +21,7 @@ export class AtlasColour {
   positional = false;
   hasPositional = false;
   private lit = false;
+  private readsBoth = false;
   private softLayers = 0;
   private transmittanceLayers = 0;
 
@@ -29,9 +30,11 @@ export class AtlasColour {
   select(
     lights: readonly THREE.Light[],
     scene: THREE.Scene,
-    list: THREE.WebGLRenderList | undefined
+    list: THREE.WebGLRenderList | undefined,
+    external = false
   ): boolean {
     this.lit = !list;
+    this.readsBoth = !list || external;
     this.softLayers = 0;
     this.transmittanceLayers = 0;
     this.directional = false;
@@ -48,7 +51,7 @@ export class AtlasColour {
       const light = lights[index]!;
       if (isSplitSun(light)) {
         this.hasDirectional = true;
-        if (!list) this.directional = true;
+        if (this.readsBoth) this.directional = true;
         if (this.directional || light.shadow.intensity <= MIN_SHADOW_OPACITY) continue;
         const sun = light.parent as THREE.DirectionalLight | null;
         const soft =
@@ -56,7 +59,7 @@ export class AtlasColour {
           !!(sun && readDirectionalShadowDeclaration(sun)?.drawsSoftShadow);
         this.directional = this.reads(sun ?? light, soft);
       } else if (!this.positional) {
-        this.positional = this.positionalRead(light, !list);
+        this.positional = this.positionalRead(light);
       }
     }
     if (this.hasPositional) this.positional = needsPositionalColour(this.positional);
@@ -69,14 +72,19 @@ export class AtlasColour {
     override: THREE.Material | null,
     shadows: boolean
   ): void {
-    if (!shadows && this.lit) return;
+    if (this.lit && (!shadows || this.readsBoth)) return;
     for (let index = 0; index < items.length; index++) {
       const { object, material, geometry } = items[index]!;
-      if (isEngineDraw(object)) continue;
-      const read = atlasRead(override && material.allowOverride ? override : material);
-      if (read === 'unlit') continue;
+      const engine = isEngineDraw(object);
+      const read = atlasRead(!engine && override && material.allowOverride ? override : material);
+      if (read === 'raw') {
+        this.lit = true;
+        this.readsBoth = true;
+        return;
+      }
+      if (engine || read === 'unlit') continue;
       this.lit = true;
-      if (!shadows) return;
+      if (!shadows || this.readsBoth) return;
       if (read === 'compare') continue;
       const maskOf = shadowPassHooks().layers;
       let layers = maskOf?.(object) ?? LIGHT_3D_DEFAULTS.cullMask;
@@ -91,11 +99,11 @@ export class AtlasColour {
   }
 
   /** @perFrame */
-  private positionalRead(light: THREE.Light, external: boolean): boolean {
+  private positionalRead(light: THREE.Light): boolean {
     if (!isAtlasLight(light) || !light.shadow.slot) return false;
     const { shadow } = light;
     this.hasPositional = true;
-    if (external) return true;
+    if (this.readsBoth) return true;
     if (shadow.intensity <= MIN_SHADOW_OPACITY) return false;
     const defaults = shadow instanceof AtlasAreaShadow ? AREA_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS;
     const declaration = readPositionalShadowDeclaration(light);
