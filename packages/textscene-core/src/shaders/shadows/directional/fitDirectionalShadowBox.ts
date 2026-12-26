@@ -41,21 +41,41 @@ export interface DirectionalShadowFitInput {
 }
 
 /** The shadow camera's frustum relative to the light, where `near` and `far` are depths along -Z. */
-export interface DirectionalShadowBox {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  near: number;
-  far: number;
-  /** The declared depth bias in world units, for this box's depth, with Godot's sign. */
-  depthBias: number;
-  /** The declared normal bias in world units, for this box's texel size. */
-  normalBias: number;
-  /** Godot's `range_begin` (`renderer_scene_cull.cpp:2349`): the box's light side along the light's +Z. */
-  rangeBegin: number;
-  /** Godot's `farplane` (`renderer_scene_cull.cpp:2340`): the depth from `rangeBegin` to the far side. */
-  zRange: number;
+export class DirectionalShadowBox {
+  static readonly size = 10;
+
+  constructor(readonly values: Float64Array) {}
+
+  get left(): number {
+    return this.values[0]!;
+  }
+  get right(): number {
+    return this.values[1]!;
+  }
+  get top(): number {
+    return this.values[2]!;
+  }
+  get bottom(): number {
+    return this.values[3]!;
+  }
+  get near(): number {
+    return this.values[4]!;
+  }
+  get far(): number {
+    return this.values[5]!;
+  }
+  get depthBias(): number {
+    return this.values[6]!;
+  }
+  get normalBias(): number {
+    return this.values[7]!;
+  }
+  get rangeBegin(): number {
+    return this.values[8]!;
+  }
+  get zRange(): number {
+    return this.values[9]!;
+  }
 }
 
 /** The light's axes, as three's `lookAt` builds them. +Z points back towards the light. */
@@ -87,24 +107,30 @@ const scratchBasis = new THREE.Matrix4();
  * @perFrame
  */
 export function viewSlice(
-  input: Pick<DirectionalShadowFitInput, 'camera' | 'declaration'>
+  input: Pick<DirectionalShadowFitInput, 'camera' | 'declaration'>,
+  target: DirectionalShadowSlice
 ): DirectionalShadowSlice {
   const { camera, declaration } = input;
   return directionalShadowSlice(
     camera.near,
     camera.far,
     declaration.maxDistance,
-    camera.isOrthographicCamera === true
+    camera.isOrthographicCamera === true,
+    target
   );
 }
 
 /** Fits each split's box on the light's axes. */
 export class DirectionalShadowBoxFitter {
+  readonly axes = new LightAxes();
+
+  constructor(readonly input: DirectionalShadowFitInput) {
+    this.orient();
+  }
+
   /** @perFrame */
-  constructor(
-    private readonly input: DirectionalShadowFitInput,
-    private readonly axes = new LightAxes()
-  ) {
+  orient(): void {
+    const { input, axes } = this;
     // Match three's LightShadow.updateMatrices, including its choice of roll.
     scratchBasis.lookAt(input.lightPosition, input.targetPosition, input.up);
     scratchBasis.extractBasis(axes.x, axes.y, axes.z);
@@ -114,8 +140,12 @@ export class DirectionalShadowBoxFitter {
    * A box over a depth range of the view, or null for no finite box, as a non-invertible camera gives.
    * @perFrame
    */
-  fit(depths: DirectionalShadowSlice, casters?: THREE.Frustum): DirectionalShadowBox | null {
-    return fitBox(this.input, this.axes, depths, casters);
+  fit(
+    depths: DirectionalShadowSlice,
+    box: DirectionalShadowBox,
+    casters?: THREE.Frustum
+  ): DirectionalShadowBox | null {
+    return fitBox(this.input, this.axes, depths, box, casters);
   }
 }
 
@@ -124,6 +154,7 @@ function fitBox(
   input: DirectionalShadowFitInput,
   axes: LightAxes,
   depths: DirectionalShadowSlice,
+  box: DirectionalShadowBox,
   casters?: THREE.Frustum
 ): DirectionalShadowBox | null {
   const { camera, declaration, shadowMapSize } = input;
@@ -150,19 +181,18 @@ function fitBox(
   const eyeX = axes.x.dot(input.lightPosition);
   const eyeY = axes.y.dot(input.lightPosition);
   const eyeZ = axes.z.dot(input.lightPosition);
-  const box: DirectionalShadowBox = {
-    left: xMin - eyeX,
-    right: xMax - eyeX,
-    bottom: yMin - eyeY,
-    top: yMax - eyeY,
-    near: eyeZ - zNear,
-    far: eyeZ - zFar,
-    // light_storage.cpp:723
-    depthBias: -declaration.depthBias * (zNear - zFar),
-    normalBias: declaration.normalBias * directionalShadowTexelSize(radius, shadowMapSize),
-    rangeBegin: zNear,
-    zRange: zNear - zFar,
-  };
+  const { values } = box;
+  values[0] = xMin - eyeX;
+  values[1] = xMax - eyeX;
+  values[2] = yMax - eyeY;
+  values[3] = yMin - eyeY;
+  values[4] = eyeZ - zNear;
+  values[5] = eyeZ - zFar;
+  // light_storage.cpp:723
+  values[6] = -declaration.depthBias * (zNear - zFar);
+  values[7] = declaration.normalBias * directionalShadowTexelSize(radius, shadowMapSize);
+  values[8] = zNear;
+  values[9] = zNear - zFar;
   return isFiniteBox(box) ? box : null;
 }
 
@@ -204,20 +234,10 @@ function fitCasterPlanes(
   planes[5]!.set(axes.z, -minZ);
 }
 
-/** Field by field, so the check builds no array on every render. */
 function isFiniteBox(box: DirectionalShadowBox): boolean {
-  return (
-    Number.isFinite(box.left) &&
-    Number.isFinite(box.right) &&
-    Number.isFinite(box.top) &&
-    Number.isFinite(box.bottom) &&
-    Number.isFinite(box.near) &&
-    Number.isFinite(box.far) &&
-    Number.isFinite(box.depthBias) &&
-    Number.isFinite(box.normalBias) &&
-    Number.isFinite(box.rangeBegin) &&
-    Number.isFinite(box.zRange)
-  );
+  const { values } = box;
+  for (let i = 0; i < values.length; i++) if (!Number.isFinite(values[i])) return false;
+  return true;
 }
 
 /**

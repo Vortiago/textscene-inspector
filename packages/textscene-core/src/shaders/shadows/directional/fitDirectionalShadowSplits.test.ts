@@ -5,13 +5,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import type { DirectionalShadowBox } from './fitDirectionalShadowBox';
+import type { DirectionalShadowBox, DirectionalShadowFitInput } from './fitDirectionalShadowBox';
 import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
-import {
-  fitDirectionalShadowSplits,
-  type DirectionalShadowSplitFitInput,
-  type DirectionalShadowSplits,
-} from './fitDirectionalShadowSplits';
+import { fitDirectionalShadowSplits, DirectionalShadowSplits } from './fitDirectionalShadowSplits';
 import type { DirectionalShadowDeclaration } from './declaration';
 
 const ATLAS_SIZE = 4096;
@@ -52,6 +48,10 @@ function perspectiveCamera(): THREE.PerspectiveCamera {
   return camera;
 }
 
+interface DirectionalShadowSplitFitInput extends DirectionalShadowFitInput {
+  lightRect: typeof WHOLE_ATLAS;
+}
+
 function fitInput(declaration = declaring(), lightRect = WHOLE_ATLAS): DirectionalShadowSplitFitInput {
   const lightPosition = new THREE.Vector3(11, 12.3, -31);
   return {
@@ -61,12 +61,13 @@ function fitInput(declaration = declaring(), lightRect = WHOLE_ATLAS): Direction
     up: new THREE.Vector3(0, 1, 0),
     declaration,
     lightRect,
+    shadowMapSize: 0,
   };
 }
 
 function fit(input: DirectionalShadowSplitFitInput): DirectionalShadowSplits {
-  const splits = fitDirectionalShadowSplits(input);
-  if (!splits) throw new Error('expected finite split boxes, got null');
+  const splits = new DirectionalShadowSplits(input);
+  if (!fitDirectionalShadowSplits(splits, input.lightRect)) throw new Error('expected finite split boxes');
   return splits;
 }
 
@@ -96,6 +97,20 @@ function boxWidth(box: DirectionalShadowBox): number {
 }
 
 describe('fitDirectionalShadowSplits', () => {
+  it('updates the same boxes and split ends when the camera moves', () => {
+    const input = fitInput();
+    const splits = fit(input);
+    const boxes = splits.boxes.slice();
+    const { ends } = splits;
+    const far = boxes[0]!.far;
+    input.camera.position.z += 20;
+    input.camera.updateMatrixWorld();
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    boxes.forEach((box, index) => expect(splits.box(index)).toBe(box));
+    expect(splits.ends).toBe(ends);
+    expect(splits.box(0).far).not.toBe(far);
+  });
+
   it('covers every corner of each split’s own slice', () => {
     const input = fitInput();
     const { boxes } = fit(input);
@@ -122,13 +137,13 @@ describe('fitDirectionalShadowSplits', () => {
 
   it('counts each of two splits’ texels against the whole atlas width', () => {
     const { boxes } = fit(fitInput(declaring({ splitCount: 2 })));
-    boxes.forEach((box) => expect(box.normalBias / 2).toBeCloseTo(boxWidth(box) / ATLAS_SIZE, 2));
+    boxes.slice(0, 2).forEach((box) => expect(box.normalBias / 2).toBeCloseTo(boxWidth(box) / ATLAS_SIZE, 2));
   });
 
   it('counts each of two splits’ texels against half the atlas for one of two lights', () => {
     // `light_storage.cpp:2614-2617`: two splits of a 2048-wide share are 2048 square.
     const { boxes } = fit(fitInput(declaring({ splitCount: 2 }), SECOND_OF_TWO));
-    boxes.forEach((box) => expect(box.normalBias / 2).toBeCloseTo(boxWidth(box) / 2048, 2));
+    boxes.slice(0, 2).forEach((box) => expect(box.normalBias / 2).toBeCloseTo(boxWidth(box) / 2048, 2));
   });
 
   it('counts each of four splits’ texels against the taller side for one of two lights (edge case)', () => {
@@ -153,10 +168,10 @@ describe('fitDirectionalShadowSplits', () => {
   });
 
   it('writes each split’s far end and box into its slot', () => {
-    const { boxes, slots } = fit(fitInput());
-    slots.forEach(({ splitEnd, box }, slot) => {
+    const splits = fit(fitInput());
+    splits.ends.forEach((splitEnd, slot) => {
       expect(splitEnd).toBeCloseTo(SPLIT_ENDS[slot]!, 9);
-      expect(box).toBe(boxes[slot]);
+      expect(splits.box(slot)).toBe(splits.boxes[slot]);
     });
   });
 
@@ -168,17 +183,17 @@ describe('fitDirectionalShadowSplits', () => {
   });
 
   it('fades the shadow out over the far end of the last split', () => {
-    const { fade, slots } = fit(fitInput());
-    expect(fade.to).toBe(slots[3]!.splitEnd);
+    const { fade, ends } = fit(fitInput());
+    expect(fade.to).toBe(ends[3]);
     expect(fade.to).toBe(80);
     expect(fade.from).toBeCloseTo(64, 12);
   });
 
   it('fades from the fade start of the last split’s far end, whichever split holds it', () => {
-    const { fade, slots } = fit(fitInput(declaring({ fadeStart: 0.1 })));
+    const { fade, ends } = fit(fitInput(declaring({ fadeStart: 0.1 })));
     // Godot scales the far end itself, not the last split's own range.
     expect(fade.from).toBeCloseTo(8, 12);
-    expect(fade.from).toBeLessThan(slots[0]!.splitEnd);
+    expect(fade.from).toBeLessThan(ends[0]!);
   });
 
   it('keeps a finite fade for a nan fade start (error case)', () => {
@@ -186,18 +201,19 @@ describe('fitDirectionalShadowSplits', () => {
   });
 
   it('ends a split behind the eye for a negative split offset, which Godot’s setter keeps (edge case)', () => {
-    const { slots } = fit(fitInput(declaring({ splitOffsets: [-0.1, 0.2, 0.5] })));
-    expect(slots[0]!.splitEnd).toBeLessThan(0);
+    const { ends } = fit(fitInput(declaring({ splitOffsets: [-0.1, 0.2, 0.5] })));
+    expect(ends[0]).toBeLessThan(0);
   });
 
   it('repeats the last of two splits in the slots past it (edge case)', () => {
-    const { boxes, fade, slots } = fit(fitInput(declaring({ splitCount: 2, blendSplits: true })));
-    expect(boxes).toHaveLength(2);
-    expect(slots).toHaveLength(4);
-    expect(fade.to).toBe(80);
-    expect(slots[2]).toEqual(slots[1]);
-    expect(slots[3]).toEqual(slots[1]);
-    expect(slots[1]!.splitEnd).toBe(80);
+    const splits = fit(fitInput(declaring({ splitCount: 2, blendSplits: true })));
+    expect(splits.ends).toHaveLength(4);
+    expect(splits.fade.to).toBe(80);
+    expect(splits.ends[1]).toBe(80);
+    for (const slot of [2, 3]) {
+      expect(splits.ends[slot]).toBe(splits.ends[1]);
+      expect(splits.box(slot)).toBe(splits.box(1));
+    }
   });
 
   it('starts each split’s range unmoved by the declared bias', () => {
@@ -206,9 +222,9 @@ describe('fitDirectionalShadowSplits', () => {
     expect(rangeBegins(-0.006)).toEqual(rangeBegins(0));
   });
 
-  it('answers null when a split gets no finite box (error case)', () => {
+  it('reports failure when a split gets no finite box (error case)', () => {
     const input = fitInput();
     input.camera.projectionMatrixInverse.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    expect(fitDirectionalShadowSplits(input)).toBeNull();
+    expect(fitDirectionalShadowSplits(new DirectionalShadowSplits(input), input.lightRect)).toBe(false);
   });
 });

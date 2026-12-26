@@ -74,11 +74,10 @@ export class ViewportShadowAtlas {
   /**
    * Frees the slot and the parked cube of every light that left the scene. A bound cube stays with its
    * light, which disposes it when it unmounts.
+   * @perFrame
    */
   retain(lights: ReadonlySet<PositionalLight>): void {
-    for (const owner of this.slots.ownersHoldingSlots()) {
-      if (!lights.has(owner)) this.slots.release(owner);
-    }
+    this.slots.retain(lights);
     if (!this.cubes.size) return;
     lights.forEach(this.markCube, this);
     this.cubes.forEach(this.releaseUnmarked, this);

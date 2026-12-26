@@ -13,6 +13,7 @@ import {
   type DirectionalShadowFade,
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import { DirectionalCasterCull } from './casterPlanes.js';
+import { updateShadowProjection } from '../shadowProjection.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import {
   directionalShadowAtlasSide,
@@ -104,6 +105,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   private readonly laidOutRect: DirectionalShadowAtlasRect = { x: NaN, y: NaN, width: NaN, height: NaN };
   /** One split's rectangle in texels, as `layOut` last set `mapSize`. */
   private readonly splitSize = new THREE.Vector2();
+  private readonly splitRect: DirectionalShadowAtlasRect = { x: 0, y: 0, width: 0, height: 0 };
 
   constructor() {
     super(new THREE.OrthographicCamera());
@@ -152,16 +154,16 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     this.laidOutRect.y = lightRect.y;
     this.laidOutRect.width = lightRect.width;
     this.laidOutRect.height = lightRect.height;
-    const first = directionalShadowSplitAtlasRect(splitCount, 0, lightRect);
-    this.mapSize.set(first.width, first.height);
+    const { width, height } = directionalShadowSplitAtlasRect(splitCount, 0, lightRect, this.splitRect);
+    this.mapSize.set(width, height);
     this.splitSize.copy(this.mapSize);
     const atlasSide = directionalShadowAtlasSide();
-    this._frameExtents.set(atlasSide / first.width, atlasSide / first.height);
+    this._frameExtents.set(atlasSide / width, atlasSide / height);
     this.share.set(
-      lightRect.x / first.width,
-      lightRect.y / first.height,
-      lightRect.width / first.width,
-      lightRect.height / first.height
+      lightRect.x / width,
+      lightRect.y / height,
+      lightRect.width / width,
+      lightRect.height / height
     );
     for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
       const viewport = this._viewports[slot]!;
@@ -169,8 +171,8 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
         viewport.set(0, 0, 0, 0);
         continue;
       }
-      const rect = directionalShadowSplitAtlasRect(splitCount, slot, lightRect);
-      viewport.set(rect.x / first.width, rect.y / first.height, 1, 1);
+      const rect = directionalShadowSplitAtlasRect(splitCount, slot, lightRect, this.splitRect);
+      viewport.set(rect.x / width, rect.y / height, 1, 1);
     }
   }
 
@@ -206,6 +208,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
    * three calls this before it draws the light's share (r187 `WebGLShadowMap.js:291`). The cameras are
    * already placed, so only their matrices follow. An undrawn slot repeats the last split's matrix,
    * as its vec4 repeats that split's far end. With no split drawn, every slot keeps its matrix.
+   * @perFrame
    */
   override updateMatrices(_light: THREE.Light): void {
     this.casterCull.beginPass(this.splitCount);
@@ -239,6 +242,6 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     const reversedDepth = this.camera.reversedDepth;
     if (camera.reversedDepth === reversedDepth) return;
     (camera as unknown as { _reversedDepth: boolean })._reversedDepth = reversedDepth;
-    camera.updateProjectionMatrix();
+    updateShadowProjection(camera);
   }
 }

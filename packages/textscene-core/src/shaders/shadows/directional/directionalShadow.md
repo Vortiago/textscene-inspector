@@ -230,9 +230,10 @@ in the shadow list draws its map through two parts, whatever its split count:
   and repeats the last split's matrix.
 
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
-`DirectionalShadowBoxFitter`, which computes the light's axes once. It returns the boxes, the
-light's fade and four slots. The light's row takes from each slot its split's far end, its two
-biases, its range start and its depth range.
+`DirectionalShadowBoxFitter`, which computes the light's axes once per fit. Each light keeps
+its own boxes and caster planes for each viewing camera. The fit updates the shadow only
+when every box is finite. Each slot supplies its split's far end, biases, range start and
+depth range to the light's row.
 
 A light with one split takes the same path as one with more.
 

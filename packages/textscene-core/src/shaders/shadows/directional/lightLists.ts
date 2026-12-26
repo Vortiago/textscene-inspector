@@ -7,6 +7,7 @@ import {
 import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } from './declaration.js';
 import { isLight } from '../isLight.js';
 import { truncate } from '@textscene/utils/truncate';
+import { perObject } from '@textscene/utils/perObject';
 
 /** A light in the scene, and whether three's render reaches it: it and every ancestor are visible. */
 export interface SceneLight {
@@ -23,23 +24,39 @@ export interface DeclaredLight<Light extends THREE.Light, Declaration> extends S
 /** A directional light that declared its shadow. */
 export type DeclaredDirectionalLight = DeclaredLight<THREE.DirectionalLight, DirectionalShadowDeclaration>;
 
+const lightsOf = perObject((_scene: THREE.Object3D): SceneLight[] => []);
+const directionalOf = perObject((_lights: readonly SceneLight[]): DeclaredDirectionalLight[] => []);
+
 /**
  * Every light in the scene in the pre-order of three's `projectObject` (r187 `WebGLRenderer.js:1873-1897`).
  * @perFrame
  */
 export function sceneLights(scene: THREE.Object3D): SceneLight[] {
-  const lights: SceneLight[] = [];
-  collectLights(scene, true, lights);
+  const lights = lightsOf(scene);
+  truncate(lights, collectLights(scene, true, lights, 0));
   return lights;
 }
 
 /** @perFrame */
-function collectLights(object: THREE.Object3D, isParentVisible: boolean, lights: SceneLight[]): void {
+function collectLights(
+  object: THREE.Object3D,
+  isParentVisible: boolean,
+  lights: SceneLight[],
+  count: number
+): number {
   const isVisible = isParentVisible && object.visible;
-  if (isLight(object)) lights.push({ light: object, isVisible });
-  for (let index = 0; index < object.children.length; index++) {
-    collectLights(object.children[index]!, isVisible, lights);
+  if (isLight(object)) {
+    const entry = lights[count];
+    if (entry) {
+      entry.light = object;
+      entry.isVisible = isVisible;
+    } else lights[count] = { light: object, isVisible };
+    count++;
   }
+  for (let index = 0; index < object.children.length; index++) {
+    count = collectLights(object.children[index]!, isVisible, lights, count);
+  }
+  return count;
 }
 
 /**
@@ -49,15 +66,24 @@ function collectLights(object: THREE.Object3D, isParentVisible: boolean, lights:
 export function declaredLights<Light extends THREE.Light, Declaration>(
   lights: readonly SceneLight[],
   isKind: (light: THREE.Light) => light is Light,
-  read: (light: Light) => Declaration | null
+  read: (light: Light) => Declaration | null,
+  declared: DeclaredLight<Light, Declaration>[]
 ): DeclaredLight<Light, Declaration>[] {
-  const declared: DeclaredLight<Light, Declaration>[] = [];
+  let count = 0;
   for (let index = 0; index < lights.length; index++) {
     const { light, isVisible } = lights[index]!;
     if (!isKind(light)) continue;
     const declaration = read(light);
-    if (declaration) declared.push({ light, declaration, isVisible });
+    if (!declaration) continue;
+    const entry = declared[count];
+    if (entry) {
+      entry.light = light;
+      entry.declaration = declaration;
+      entry.isVisible = isVisible;
+    } else declared[count] = { light, declaration, isVisible };
+    count++;
   }
+  truncate(declared, count);
   return declared;
 }
 
@@ -66,7 +92,7 @@ export function declaredLights<Light extends THREE.Light, Declaration>(
  * @perFrame
  */
 export function declaredDirectionalLights(lights: readonly SceneLight[]): DeclaredDirectionalLight[] {
-  return declaredLights(lights, isDirectionalLight, readDirectionalShadowDeclaration);
+  return declaredLights(lights, isDirectionalLight, readDirectionalShadowDeclaration, directionalOf(lights));
 }
 
 /**
@@ -85,44 +111,52 @@ export interface DirectionalLightLists {
   shares: ReadonlyMap<THREE.DirectionalLight, DirectionalShadowAtlasRect>;
 }
 
-/** Each call rewrites the lists `directionalLightLists` returns and the scratch it builds them from. */
-const visibleLights: DeclaredDirectionalLight[] = [];
-const shadowedLights: DeclaredDirectionalLight[] = [];
-const sharedLists = {
+const listsOf = perObject((_declared: readonly DeclaredDirectionalLight[]) => ({
+  visible: [] as DeclaredDirectionalLight[],
+  selected: [] as DeclaredDirectionalLight[],
+  order: [] as THREE.DirectionalLight[],
   drawn: new Set<THREE.DirectionalLight>(),
   first: null as THREE.DirectionalLight | null,
   shares: new Map<THREE.DirectionalLight, DirectionalShadowAtlasRect>(),
-};
+  rects: [] as DirectionalShadowAtlasRect[],
+  side: 0,
+}));
 
-/**
- * The lists ignore layers, as the previewer maps no `cull_mask` to three (`renderer_scene_cull.cpp:3258`).
- * @perFrame
- */
+/** @perFrame */
 export function directionalLightLists(
   declared: readonly DeclaredDirectionalLight[],
   atlasSide: number
 ): DirectionalLightLists {
-  let visibleCount = 0;
+  const lists = listsOf(declared);
+  let count = 0;
   for (let index = 0; index < declared.length; index++) {
-    if (declared[index]!.isVisible) visibleLights[visibleCount++] = declared[index]!;
+    if (declared[index]!.isVisible) lists.visible[count++] = declared[index]!;
   }
-  truncate(visibleLights, visibleCount);
-  const drawn = directionalLightsDrawn(visibleLights);
-  // `renderer_scene_cull.cpp:3257-3277`
-  let shadowedCount = 0;
-  sharedLists.drawn.clear();
+  truncate(lists.visible, count);
+  const drawn = directionalLightsDrawn(lists.visible, lists.selected);
+  let changed = lists.order.length !== drawn.length || lists.side !== atlasSide;
+  let shadowed = 0;
   for (let index = 0; index < drawn.length; index++) {
-    sharedLists.drawn.add(drawn[index]!.light);
-    if (drawn[index]!.declaration.sharesAtlas) shadowedLights[shadowedCount++] = drawn[index]!;
+    const { light, declaration } = drawn[index]!;
+    if (declaration.sharesAtlas) shadowed++;
+    if (lists.order[index] !== light || lists.shares.has(light) !== declaration.sharesAtlas) changed = true;
   }
-  truncate(shadowedLights, shadowedCount);
-  sharedLists.shares.clear();
-  for (let index = 0; index < shadowedCount; index++) {
-    sharedLists.shares.set(
-      shadowedLights[index]!.light,
-      directionalShadowLightRect(atlasSide, shadowedCount, index)
-    );
+  // Clearing a Set or Map frees its backing store.
+  if (!changed) return lists;
+  lists.side = atlasSide;
+  lists.first = drawn[0]?.light ?? null;
+  lists.drawn.clear();
+  lists.shares.clear();
+  let slot = 0;
+  for (let index = 0; index < drawn.length; index++) {
+    const { light, declaration } = drawn[index]!;
+    lists.drawn.add(light);
+    lists.order[index] = light;
+    if (!declaration.sharesAtlas) continue;
+    const rect = (lists.rects[slot] ??= { x: 0, y: 0, width: 0, height: 0 });
+    lists.shares.set(light, directionalShadowLightRect(atlasSide, shadowed, slot, rect));
+    slot++;
   }
-  sharedLists.first = drawn[0]?.light ?? null;
-  return sharedLists;
+  truncate(lists.order, drawn.length);
+  return lists;
 }

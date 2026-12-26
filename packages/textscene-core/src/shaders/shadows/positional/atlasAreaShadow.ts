@@ -13,10 +13,14 @@ import { PositionalCasterVolume } from '../casterVolume.js';
 import { drawIntoAtlasSlot, positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
 import { ParaboloidCamera } from './paraboloidCamera.js';
+import { updateShadowProjection } from '../shadowProjection.js';
 
 /** The casters the paraboloid renders: those in the light's volume (`renderer_scene_cull.cpp:2599-2662`). */
 class AreaShadowVolume extends PositionalCasterVolume {
-  /** Sets the planes to the faces of `box`, a box in the space of `pose`. */
+  /**
+   * Sets the planes to the faces of `box`, a box in the space of `pose`.
+   * @perFrame
+   */
   enclose(box: LightBounds, pose: THREE.Matrix4): void {
     for (let axis = 0; axis < 3; axis++) {
       const lower = this.planes[axis * 2]!;
@@ -26,7 +30,7 @@ class AreaShadowVolume extends PositionalCasterVolume {
       upper.normal.set(0, 0, 0).setComponent(axis, -1);
       upper.constant = box.max[axis]!;
     }
-    for (const plane of this.planes) plane.applyMatrix4(pose);
+    for (let index = 0; index < this.planes.length; index++) this.planes[index]!.applyMatrix4(pose);
   }
 }
 
@@ -59,7 +63,10 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
     drawIntoAtlasSlot(this, slot, this.slotViewport);
   }
 
-  /** Sets the pose, the slot scissor and the casters before three draws (r187 `WebGLShadowMap.js:291`). */
+  /**
+   * Sets the pose, the slot scissor and the casters before three draws (r187 `WebGLShadowMap.js:291`).
+   * @perFrame
+   */
   override updateMatrices(light: THREE.Object3D): void {
     this.fitCamera(light);
     (this._frustum as AreaShadowVolume).enclose(this.bounds(this.localBox), this.camera.matrixWorld);
@@ -104,7 +111,7 @@ export class AtlasAreaShadow extends AreaShadowBase implements ParaboloidShadow 
     readLightPose(light, this.camera.position, this.camera.quaternion);
     this.camera.updateMatrixWorld();
     this.camera.far = areaLightShadowFar(this.range, this.size);
-    this.camera.updateProjectionMatrix();
+    updateShadowProjection(this.camera);
   }
 }
 

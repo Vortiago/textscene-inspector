@@ -57,14 +57,16 @@ export function directionalShadowSlice(
   zNear: number,
   zFar: number,
   shadowMaxDistance: number,
-  isOrthogonal: boolean
+  isOrthogonal: boolean,
+  target: DirectionalShadowSlice
 ): DirectionalShadowSlice {
   let far = zFar;
   if (shadowMaxDistance > 0 && !isOrthogonal) far = shadowMaxDistance < far ? shadowMaxDistance : far;
   const nearFloor = zNear + 0.001;
   far = far > nearFloor ? far : nearFloor;
-  const near = zNear < far ? zNear : far;
-  return { near, far };
+  target.near = zNear < far ? zNear : far;
+  target.far = far;
+  return target;
 }
 
 /**
@@ -142,14 +144,15 @@ export function directionalShadowSplitCount(mode: number): 0 | 1 | 2 | 4 {
  * slice's far end, so a light with two splits never reads `split_2`.
  * @perFrame
  */
-export function directionalShadowSplitDistances(
+export function directionalShadowSplitDistances<T extends number[] | Float64Array>(
   slice: DirectionalShadowSlice,
   splitCount: number,
-  splitOffsets: readonly number[]
-): number[] {
+  splitOffsets: readonly number[],
+  distances: T
+): T {
   const range = slice.far - slice.near;
-  const distances = [slice.near];
-  for (let i = 0; i < splitCount; i++) distances.push(slice.near + (splitOffsets[i] ?? 0) * range);
+  distances[0] = slice.near;
+  for (let i = 1; i < splitCount; i++) distances[i] = slice.near + (splitOffsets[i - 1] ?? 0) * range;
   distances[splitCount] = slice.far;
   return distances;
 }
@@ -160,12 +163,15 @@ export function directionalShadowSplitDistances(
  * @perFrame
  */
 export function directionalShadowSplitRange(
-  distances: readonly number[],
+  distances: ArrayLike<number>,
   index: number,
-  blendSplits: boolean
+  blendSplits: boolean,
+  target: DirectionalShadowSlice
 ): DirectionalShadowSlice {
   const nearIndex = index === 0 || !blendSplits ? index : index - 1;
-  return { near: distances[nearIndex]!, far: distances[index + 1]! };
+  target.near = distances[nearIndex]!;
+  target.far = distances[index + 1]!;
+  return target;
 }
 
 /**
@@ -174,10 +180,13 @@ export function directionalShadowSplitRange(
  * a light with fewer splits repeats its last far end.
  * @perFrame
  */
-export function directionalShadowSplitEnds(distances: readonly number[], splitCount: number): number[] {
-  const ends: number[] = [];
+export function directionalShadowSplitEnds<T extends number[] | Float64Array>(
+  distances: ArrayLike<number>,
+  splitCount: number,
+  ends: T
+): T {
   for (let j = 0; j < DIRECTIONAL_SHADOW_MAX_SPLITS; j++) {
-    ends.push(distances[Math.min(splitCount - 1, j) + 1]!);
+    ends[j] = distances[Math.min(splitCount - 1, j) + 1]!;
   }
   return ends;
 }
@@ -206,9 +215,11 @@ export function sharesDirectionalShadowAtlas(shadowEnabled: boolean, skyMode: nu
  * `MAX_DIRECTIONAL_LIGHTS`th, shadowed or not, so a light past it neither lights nor casts.
  * @perFrame
  */
-export function directionalLightsDrawn<Light>(lights: readonly Light[]): readonly Light[] {
-  // eslint-disable-next-line frame/no-garbage -- only a scene past the cap copies
-  return lights.length <= MAX_DIRECTIONAL_LIGHTS ? lights : lights.slice(0, MAX_DIRECTIONAL_LIGHTS);
+export function directionalLightsDrawn<Light>(lights: readonly Light[], target: Light[]): readonly Light[] {
+  const count = Math.min(lights.length, MAX_DIRECTIONAL_LIGHTS);
+  for (let index = 0; index < count; index++) target[index] = lights[index]!;
+  while (target.length > count) target.pop();
+  return target;
 }
 
 /** A rectangle of the directional shadow atlas, in texels. */
@@ -229,7 +240,8 @@ export interface DirectionalShadowAtlasRect {
 export function directionalShadowLightRect(
   atlasSize: number,
   lightCount: number,
-  lightIndex: number
+  lightIndex: number,
+  target: DirectionalShadowAtlasRect
 ): DirectionalShadowAtlasRect {
   let columns = 1;
   let rows = 1;
@@ -239,12 +251,19 @@ export function directionalShadowLightRect(
   }
   const width = Math.trunc(atlasSize / columns);
   const height = Math.trunc(atlasSize / rows);
-  return {
-    x: width * (lightIndex % columns),
-    y: height * Math.trunc(lightIndex / columns),
-    width,
-    height,
-  };
+  target.x = width * (lightIndex % columns);
+  target.y = height * Math.trunc(lightIndex / columns);
+  target.width = width;
+  target.height = height;
+  return target;
+}
+
+function splitWidth(splitCount: number, width: number): number {
+  return splitCount === 4 ? Math.trunc(width / 2) : width;
+}
+
+function splitHeight(splitCount: number, height: number): number {
+  return splitCount === 2 || splitCount === 4 ? Math.trunc(height / 2) : height;
 }
 
 /**
@@ -257,13 +276,7 @@ export function directionalShadowSplitTextureSize(
   splitCount: number,
   lightRect: Pick<DirectionalShadowAtlasRect, 'width' | 'height'>
 ): number {
-  const split = directionalShadowSplitAtlasRect(splitCount, 0, {
-    x: 0,
-    y: 0,
-    width: lightRect.width,
-    height: lightRect.height,
-  });
-  return Math.max(split.width, split.height);
+  return Math.max(splitWidth(splitCount, lightRect.width), splitHeight(splitCount, lightRect.height));
 }
 
 /**
@@ -275,27 +288,17 @@ export function directionalShadowSplitTextureSize(
 export function directionalShadowSplitAtlasRect(
   splitCount: number,
   index: number,
-  lightRect: DirectionalShadowAtlasRect
+  lightRect: DirectionalShadowAtlasRect,
+  target: DirectionalShadowAtlasRect
 ): DirectionalShadowAtlasRect {
-  const halfWidth = Math.trunc(lightRect.width / 2);
-  const halfHeight = Math.trunc(lightRect.height / 2);
-  if (splitCount === 4) {
-    return {
-      x: lightRect.x + (index % 2) * halfWidth,
-      y: lightRect.y + Math.trunc(index / 2) * halfHeight,
-      width: halfWidth,
-      height: halfHeight,
-    };
-  }
-  if (splitCount === 2) {
-    return {
-      x: lightRect.x,
-      y: lightRect.y + index * halfHeight,
-      width: lightRect.width,
-      height: halfHeight,
-    };
-  }
-  return { x: lightRect.x, y: lightRect.y, width: lightRect.width, height: lightRect.height };
+  const width = splitWidth(splitCount, lightRect.width);
+  const height = splitHeight(splitCount, lightRect.height);
+  const row = splitCount === 4 ? Math.trunc(index / 2) : index;
+  target.x = splitCount === 4 ? lightRect.x + (index % 2) * width : lightRect.x;
+  target.y = splitCount === 4 || splitCount === 2 ? lightRect.y + row * height : lightRect.y;
+  target.width = width;
+  target.height = height;
+  return target;
 }
 
 /**
@@ -317,8 +320,14 @@ export interface DirectionalShadowFade {
  * (`scene_forward_clustered.glsl:2491`), so nothing past the last split is shadowed.
  * @perFrame
  */
-export function directionalShadowFade(lastSplitFar: number, fadeStart: number): DirectionalShadowFade {
+export function directionalShadowFade(
+  lastSplitFar: number,
+  fadeStart: number,
+  target: DirectionalShadowFade
+): DirectionalShadowFade {
   // Godot's `MIN` is a ternary, so a `nan` fade start takes the ceiling.
   const start = fadeStart < FADE_START_CEILING ? fadeStart : FADE_START_CEILING;
-  return { from: lastSplitFar * start, to: lastSplitFar };
+  target.from = lastSplitFar * start;
+  target.to = lastSplitFar;
+  return target;
 }

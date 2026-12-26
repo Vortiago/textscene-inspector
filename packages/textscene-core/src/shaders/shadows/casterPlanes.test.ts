@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CasterPlanes, ShadowView, furthest } from './casterPlanes.js';
+import { CasterPlanes, ShadowView, outsidePlane } from './casterPlanes.js';
 
 const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, 1, 10);
 const view = new ShadowView().set(camera);
@@ -37,10 +37,47 @@ describe('the positional light volume', () => {
     expect(planes.holds(box(2.01, -6))).toBe(true);
   });
 
-  it('tests the corner furthest inside each plane, including a box touching it', () => {
-    const plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 2);
-    expect(furthest(plane, box(2, -6))).toBe(0);
-    expect(furthest(plane, box(1, -6))).toBe(1);
-    expect(furthest(plane, box(3, -6))).toBe(-1);
+  it('updates a light and its view in place between fits', () => {
+    const moving = camera.clone();
+    const currentView = new ShadowView().set(moving);
+    const origin = new THREE.Vector3(0, 0, -5);
+    const planes = new CasterPlanes();
+    const caster = box(3, -5);
+    planes.set(currentView, origin, false);
+    expect(planes.holds(caster)).toBe(false);
+    origin.x = 4;
+    planes.set(currentView, origin, false);
+    expect(planes.holds(caster)).toBe(true);
+    origin.x = 0;
+    moving.position.x = 3;
+    moving.updateMatrixWorld();
+    planes.set(currentView.set(moving), origin, false);
+    expect(planes.holds(caster)).toBe(true);
+    moving.zoom = 4;
+    moving.updateProjectionMatrix();
+    planes.set(currentView.set(moving), origin, false);
+    expect(planes.holds(box(4, -5))).toBe(false);
+    planes.set(currentView.set(moving), new THREE.Vector3(1, 0, 0), true);
+    expect(planes.holds(box(4, -5))).toBe(true);
+  });
+});
+
+describe('outsidePlane', () => {
+  const plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 2);
+
+  it('rejects a caster touching a split plane only for a strict test', () => {
+    expect(outsidePlane(plane, box(2, -6), 'inclusive')).toBe(false);
+    expect(outsidePlane(plane, box(2, -6), 'strict')).toBe(true);
+  });
+
+  it('accepts a box with a corner inside either side of a plane', () => {
+    expect(outsidePlane(plane, box(1, -6), 'strict')).toBe(false);
+    expect(outsidePlane(plane, box(1.9, -6), 'strict')).toBe(false);
+    expect(outsidePlane(plane.clone().negate(), box(1.9, -6), 'strict')).toBe(false);
+  });
+
+  it('rejects a box entirely outside the plane', () => {
+    expect(outsidePlane(plane, box(3, -6), 'inclusive')).toBe(true);
+    expect(outsidePlane(plane, box(3, -6), 'strict')).toBe(true);
   });
 });

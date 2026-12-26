@@ -12,6 +12,7 @@ import { drawsGodotRows } from '../pipeline/godotRows.js';
 const GODOT_ORDER = [5, 4, 1, 3, 0, 2];
 const TURNED_ORDER = [5, 4, 1, 2, 0, 3];
 const projection = new THREE.Frustum();
+const unprojected = new THREE.Vector3();
 const third = new THREE.Vector3();
 
 /**
@@ -26,6 +27,7 @@ function realPoint(point: THREE.Vector3): void {
 export class ShadowView {
   readonly corners = Array.from({ length: 8 }, () => new THREE.Vector3());
   readonly planes = GODOT_ORDER.map(() => new THREE.Plane());
+  revision = 0;
 
   /** @perFrame */
   set(camera: THREE.Camera): this {
@@ -34,18 +36,26 @@ export class ShadowView {
     const turned = drawsGodotRows(camera);
     const order = turned ? TURNED_ORDER : GODOT_ORDER;
     const top = turned ? -1 : 1;
+    let changed = false;
     for (let i = 0; i < order.length; i++) {
-      const plane = this.planes[i]!.copy(source[order[i]!]!);
+      const plane = source[order[i]!]!;
       realPoint(plane.normal);
+      if (!this.planes[i]!.equals(plane)) {
+        this.planes[i]!.copy(plane);
+        changed = true;
+      }
     }
     const near = camera.reversedDepth ? 1 : camera.coordinateSystem === THREE.WebGPUCoordinateSystem ? 0 : -1;
     const far = camera.reversedDepth ? 0 : 1;
     for (let i = 0; i < this.corners.length; i++) {
-      const corner = this.corners[i]!.set(i & 2 ? 1 : -1, i & 1 ? -top : top, i & 4 ? near : far).unproject(
-        camera
-      );
-      realPoint(corner);
+      unprojected.set(i & 2 ? 1 : -1, i & 1 ? -top : top, i & 4 ? near : far).unproject(camera);
+      realPoint(unprojected);
+      if (!this.corners[i]!.equals(unprojected)) {
+        this.corners[i]!.copy(unprojected);
+        changed = true;
+      }
     }
+    if (changed) this.revision++;
     return this;
   }
 
@@ -61,25 +71,48 @@ export class ShadowView {
   }
 }
 
-/** The largest distance from an inward-facing plane to a point in the box. */
-export function furthest(plane: THREE.Plane, box: THREE.Box3): number {
+/**
+ * Compare the furthest corner here so a fractional distance does not escape for every caster.
+ * @canonical Test a shadow caster against an inward-facing plane
+ * @perFrame
+ */
+export function outsidePlane(plane: THREE.Plane, box: THREE.Box3, test: 'strict' | 'inclusive'): boolean {
   const { x, y, z } = plane.normal;
-  return (
+  const distance =
     x * (x > 0 ? box.max.x : box.min.x) +
     y * (y > 0 ? box.max.y : box.min.y) +
     z * (z > 0 ? box.max.z : box.min.z) +
-    plane.constant
-  );
+    plane.constant;
+  return test === 'strict' ? distance <= 0 : distance < 0;
 }
 
 export class CasterPlanes {
   private readonly planes = Array.from({ length: MAX_SHADOW_CULL_PLANES }, () => new THREE.Plane());
   private count = 0;
+  private view: ShadowView | null = null;
+  private revision = -1;
+  private readonly light = new THREE.Vector3();
+  private directional = false;
 
-  /** three's planes face inwards (rendering_light_culler.cpp:240-314, :350-470). */
+  /**
+   * rendering_light_culler.cpp:240-314, :350-470
+   * @perFrame
+   */
   set(view: ShadowView | null, light: THREE.Vector3, directional: boolean): void {
+    if (
+      view &&
+      this.view === view &&
+      this.revision === view.revision &&
+      this.directional === directional &&
+      this.light.equals(light)
+    )
+      return;
+    this.view = view;
     this.count = 0;
     if (!view) return;
+    this.revision = view.revision;
+    this.directional = directional;
+    this.light.copy(light);
     let mask = 0;
     for (let i = 0; i < view.planes.length; i++) {
       const plane = view.planes[i]!;
@@ -101,9 +134,12 @@ export class CasterPlanes {
     }
   }
 
-  /** Boundary contact passes this test (rendering_light_culler.cpp:138-144). */
+  /**
+   * rendering_light_culler.cpp:138-144
+   * @perFrame
+   */
   holds(box: THREE.Box3): boolean {
-    for (let i = 0; i < this.count; i++) if (furthest(this.planes[i]!, box) < 0) return false;
+    for (let i = 0; i < this.count; i++) if (outsidePlane(this.planes[i]!, box, 'inclusive')) return false;
     return true;
   }
 }

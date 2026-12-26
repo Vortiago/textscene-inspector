@@ -42,16 +42,17 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
     return this;
   }
 
-  /** Dual Paraboloid draws both halves, Cube mode a cube (`render_forward_clustered.cpp:2679`). */
+  /**
+   * render_forward_clustered.cpp:2679
+   * @perFrame
+   */
   setShadowMode(light: THREE.PointLight, isDualParaboloid: boolean): void {
     this.camera.light = light;
     if (!isDualParaboloid) {
       this.halfLights = null;
       return;
     }
-    this.halfLights ??= DUAL_PARABOLOID_PASSES.map(
-      (pass) => new ParaboloidHalfLight(light, new ParaboloidHalf(pass))
-    );
+    this.halfLights ??= makeHalfLights(light);
     this.map?.dispose();
     this.map = null;
   }
@@ -101,12 +102,12 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
     const slot = this.slot;
     if (!slot?.paraboloidStep) return null;
     const atlasSize = positionalShadowAtlas().width;
-    const [stepX, stepY] = slot.paraboloidStep;
+    const step = slot.paraboloidStep;
     return target.set(
       slot.x / atlasSize,
       slot.y / atlasSize,
-      (stepX * slot.size) / atlasSize,
-      (stepY * slot.size) / atlasSize
+      (step[0] * slot.size) / atlasSize,
+      (step[1] * slot.size) / atlasSize
     );
   }
 
@@ -115,6 +116,11 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
     this.map?.dispose();
     this.map = null;
   }
+}
+
+/** @notPerFrame the light makes its halves once when it enters Dual Paraboloid mode */
+function makeHalfLights(light: THREE.PointLight): ParaboloidHalfLight[] {
+  return DUAL_PARABOLOID_PASSES.map((pass) => new ParaboloidHalfLight(light, new ParaboloidHalf(pass)));
 }
 
 readIntensityThroughSlot(AtlasOmniShadow);

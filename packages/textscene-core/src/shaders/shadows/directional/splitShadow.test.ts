@@ -225,7 +225,12 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     const starts = [0.05, 8.045, 16.04, 40.025];
     const ends = [8.045, 16.04, 40.025, 80];
     for (let split = 0; split < 4; split++) {
-      const rect = directionalShadowSplitAtlasRect(4, split, WHOLE_ATLAS);
+      const rect = directionalShadowSplitAtlasRect(4, split, WHOLE_ATLAS, {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+      });
       for (const corner of cameraSliceCorners(camera, starts[split]!, ends[split]!)) {
         expect(landsIn(shadow.getMatrix(split), corner, rect)).toBe(true);
       }
@@ -236,7 +241,12 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     // `light_storage.cpp:727-731`: the split's share of the atlas over the box's width and height.
     const shadow = fittedShadow(viewingCamera(), 2, 2);
     for (let split = 0; split < 2; split++) {
-      const rect = directionalShadowSplitAtlasRect(2, split, SECOND_OF_TWO);
+      const rect = directionalShadowSplitAtlasRect(2, split, SECOND_OF_TWO, {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+      });
       const camera = shadow.getCamera(split);
       const [x, y] = matrixRowLengths(shadow.getMatrix(split));
       expect(x).toBeCloseTo(rect.width / ATLAS_SIZE / (camera.right - camera.left), 12);
@@ -247,7 +257,7 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
   it('maps each of two splits’ slices into its own half', () => {
     const camera = viewingCamera();
     const shadow = fittedShadow(camera, 2);
-    const rect = directionalShadowSplitAtlasRect(2, 1, WHOLE_ATLAS);
+    const rect = directionalShadowSplitAtlasRect(2, 1, WHOLE_ATLAS, { x: 0, y: 0, width: 0, height: 0 });
     for (const corner of cameraSliceCorners(camera, 8.045, 80)) {
       expect(landsIn(shadow.getMatrix(1), corner, rect)).toBe(true);
     }
@@ -259,7 +269,12 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     const starts = [0.05, 8.045, 16.04, 40.025];
     const ends = [8.045, 16.04, 40.025, 80];
     for (let split = 0; split < 4; split++) {
-      const rect = directionalShadowSplitAtlasRect(4, split, SECOND_OF_TWO);
+      const rect = directionalShadowSplitAtlasRect(4, split, SECOND_OF_TWO, {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+      });
       for (const corner of cameraSliceCorners(camera, starts[split]!, ends[split]!)) {
         expect(landsIn(shadow.getMatrix(split), corner, rect)).toBe(true);
       }

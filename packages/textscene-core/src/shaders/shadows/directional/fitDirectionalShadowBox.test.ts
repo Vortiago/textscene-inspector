@@ -8,7 +8,7 @@ import {
   DirectionalShadowBoxFitter,
   isViewingCamera,
   viewSlice,
-  type DirectionalShadowBox,
+  DirectionalShadowBox,
   type DirectionalShadowFitInput,
 } from './fitDirectionalShadowBox';
 import type { DirectionalShadowSlice } from '../../../godot/rendering/lights/directionalShadow';
@@ -16,12 +16,16 @@ import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
 
 const MAP_SIZE = 2048;
 
+function destination(): DirectionalShadowBox {
+  return new DirectionalShadowBox(new Float64Array(DirectionalShadowBox.size));
+}
+
 /** The box over `depths`, for a light that draws one box. */
 function fitDirectionalShadowBox(
   input: DirectionalShadowFitInput,
   depths: DirectionalShadowSlice
 ): DirectionalShadowBox | null {
-  return new DirectionalShadowBoxFitter(input).fit(depths);
+  return new DirectionalShadowBoxFitter(input).fit(depths, destination());
 }
 /** The sun's travel direction: down and away, as in most outdoor scenes. */
 const SUN_DIRECTION = new THREE.Vector3(-0.4, -0.8, -0.45).normalize();
@@ -87,7 +91,7 @@ function fitInput(overrides: Partial<DirectionalShadowFitInput> = {}): Direction
 /** The box over the whole view slice, as a light that draws one box fits it. */
 function fit(overrides: Partial<DirectionalShadowFitInput> = {}): DirectionalShadowBox {
   const input = fitInput(overrides);
-  const box = fitDirectionalShadowBox(input, viewSlice(input));
+  const box = fitDirectionalShadowBox(input, viewSlice(input, { near: 0, far: 0 }));
   if (!box) throw new Error('expected a finite shadow box, got null');
   return box;
 }
@@ -204,7 +208,7 @@ describe('fitDirectionalShadowBox', () => {
     const camera = perspectiveCamera();
     camera.projectionMatrixInverse.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     const input = fitInput({ camera });
-    expect(fitDirectionalShadowBox(input, viewSlice(input))).toBeNull();
+    expect(fitDirectionalShadowBox(input, viewSlice(input, { near: 0, far: 0 }))).toBeNull();
   });
 });
 
@@ -230,15 +234,16 @@ describe('fitDirectionalShadowBox over given depths', () => {
 
 describe('viewSlice', () => {
   it('ends at the max distance for a perspective camera', () => {
-    expect(viewSlice(fitInput())).toEqual({ near: 0.05, far: 80 });
+    expect(viewSlice(fitInput(), { near: 0, far: 0 })).toEqual({ near: 0.05, far: 80 });
   });
 
   it('ends at the camera far plane for a max distance of zero (edge case)', () => {
-    expect(viewSlice(fitInput({ declaration: declaring(0) }))).toEqual({ near: 0.05, far: 4000 });
+    const input = fitInput({ declaration: declaring(0) });
+    expect(viewSlice(input, { near: 0, far: 0 })).toEqual({ near: 0.05, far: 4000 });
   });
 
   it('keeps the far end past the near end for a camera with an empty range (error case)', () => {
-    const slice = viewSlice(fitInput({ camera: perspectiveCamera(0.01) }));
+    const slice = viewSlice(fitInput({ camera: perspectiveCamera(0.01) }), { near: 0, far: 0 });
     expect(slice.far).toBeCloseTo(0.051, 9);
     expect(slice.near).toBe(0.05);
   });
@@ -248,8 +253,12 @@ describe('DirectionalShadowBoxFitter', () => {
   it('fits each depth range as a single box fit of that range does', () => {
     const input = fitInput();
     const fitter = new DirectionalShadowBoxFitter(input);
-    for (const depths of [viewSlice(input), { near: 0.05, far: 8 }, { near: 20, far: 40 }]) {
-      expect(fitter.fit(depths)).toEqual(fitDirectionalShadowBox(input, depths));
+    for (const depths of [
+      viewSlice(input, { near: 0, far: 0 }),
+      { near: 0.05, far: 8 },
+      { near: 20, far: 40 },
+    ]) {
+      expect(fitter.fit(depths, destination())).toEqual(fitDirectionalShadowBox(input, depths));
     }
   });
 
@@ -257,8 +266,8 @@ describe('DirectionalShadowBoxFitter', () => {
     const camera = perspectiveCamera();
     camera.projectionMatrixInverse.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     const fitter = new DirectionalShadowBoxFitter(fitInput({ camera }));
-    expect(fitter.fit({ near: 0.05, far: 8 })).toBeNull();
-    expect(fitter.fit({ near: 20, far: 40 })).toBeNull();
+    expect(fitter.fit({ near: 0.05, far: 8 }, destination())).toBeNull();
+    expect(fitter.fit({ near: 20, far: 40 }, destination())).toBeNull();
   });
 });
 
@@ -278,7 +287,7 @@ describe('isViewingCamera', () => {
 
 /** The padded radius of the sphere round the whole view slice, as Godot fits it. */
 function sliceSphere(input: DirectionalShadowFitInput): { centre: THREE.Vector3; radius: number } {
-  const slice = viewSlice(input);
+  const slice = viewSlice(input, { near: 0, far: 0 });
   const corners = cameraSliceCorners(input.camera, slice.near, slice.far);
   const centre = corners.reduce((sum, corner) => sum.add(corner), new THREE.Vector3()).divideScalar(8);
   const radius =

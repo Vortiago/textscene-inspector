@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { perObject } from '@textscene/utils/perObject';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
 import { transformBox } from '../../pipeline/transformBox.js';
@@ -24,11 +25,12 @@ import { isPointLight, isSpotLight } from '../isLight.js';
 /** An omni, spot or area light that declared its shadow. */
 type DeclaredPositionalLight = DeclaredLight<PositionalLight, PositionalShadowDeclaration>;
 
-/**
- * The fit runs on every render, so it works in these. Each belongs to the one function that writes
- * it, and is valid until that function runs again.
- */
-const declaredSet = new Set<PositionalLight>();
+/** Each viewport keeps these lists until its next fit. */
+const inputsOf = perObject((_atlas: ViewportShadowAtlas) => ({
+  declared: [] as DeclaredPositionalLight[],
+  requests: [] as PositionalShadowRequest<PositionalLight>[],
+  retained: new Set<PositionalLight>(),
+}));
 const scratchFrustum = new THREE.Frustum();
 export const shadowFitOf = perObject((light: PositionalLight) => ({
   request: { owner: light, isOmni: isPointLight(light), coverage: 0 },
@@ -57,9 +59,11 @@ export function fitScenePositionalShadows(
   tighterCasterCulling = DEFAULT_TIGHTER_SHADOW_CASTER_CULLING
 ): void {
   if (!isViewingCamera(camera)) return;
-  const declared = declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration);
-  retainDeclared(atlas, declared);
-  atlas.allocate(slotRequests(declared, camera), tickMsec);
+  const { declared, requests, retained } = inputsOf(atlas);
+  declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration, declared);
+  retainDeclared(atlas, declared, retained);
+  slotRequests(declared, camera, requests);
+  atlas.allocate(requests, tickMsec);
   for (let index = 0; index < declared.length; index++) {
     const { light, declaration } = declared[index]!;
     const fit = shadowFitOf(light);
@@ -72,14 +76,19 @@ export function fitScenePositionalShadows(
   }
 }
 
-/**
- * Frees what the atlas holds for a light that left. The set empties again, so it keeps no light.
- * @perFrame
- */
-function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredPositionalLight[]): void {
-  for (let index = 0; index < declared.length; index++) declaredSet.add(declared[index]!.light);
-  atlas.retain(declaredSet);
-  declaredSet.clear();
+/** @perFrame */
+function retainDeclared(
+  atlas: ViewportShadowAtlas,
+  declared: readonly DeclaredPositionalLight[],
+  retained: Set<PositionalLight>
+): void {
+  let changed = retained.size !== declared.length;
+  for (let i = 0; !changed && i < declared.length; i++) changed = !retained.has(declared[i]!.light);
+  if (changed) {
+    retained.clear();
+    for (let i = 0; i < declared.length; i++) retained.add(declared[i]!.light);
+  }
+  atlas.retain(retained);
 }
 
 /**
@@ -91,11 +100,12 @@ function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredP
  */
 function slotRequests(
   declared: readonly DeclaredPositionalLight[],
-  camera: ViewingCamera
-): PositionalShadowRequest<PositionalLight>[] {
+  camera: ViewingCamera,
+  requests: PositionalShadowRequest<PositionalLight>[]
+): void {
   const frustum = cameraFrustum(camera, scratchFrustum);
-  const requests: PositionalShadowRequest<PositionalLight>[] = [];
-  for (let index = 0; index < declared.length; index++) {
+  let count = 0;
+  for (let index = declared.length - 1; index >= 0; index--) {
     const { light, isVisible } = declared[index]!;
     const fit = shadowFitOf(light);
     const visible = isVisible && light.castShadow;
@@ -104,9 +114,9 @@ function slotRequests(
     fit.inView = visible && frustum.intersectsBox(lightVolume(light, fit.volume));
     if (!fit.inView) continue;
     fit.request.coverage = lightCoverage(light, camera);
-    requests.push(fit.request);
+    requests[count++] = fit.request;
   }
-  return requests.reverse();
+  truncate(requests, count);
 }
 
 /**
