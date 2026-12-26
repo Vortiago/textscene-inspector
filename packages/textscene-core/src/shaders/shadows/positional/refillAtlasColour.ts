@@ -13,8 +13,17 @@ const depthsOf = perObject((depth: THREE.DepthTexture) => [depth]);
  * scene_forward_lights_inc.glsl:858-863
  * @perFrame
  */
-export function refillAtlasColour(renderer: THREE.WebGLRenderer): void {
-  drawOffscreen(renderer, refill, renderer);
+export function refillAtlasColour(renderer: THREE.WebGLRenderer, area: THREE.Box2): void {
+  const atlas = positionalShadowAtlas();
+  const { x, y, z, w } = atlas.scissor;
+  const { min, max } = area;
+  atlas.scissor.set(min.x, min.y, max.x - min.x + 1, max.y - min.y + 1);
+  try {
+    drawOffscreen(renderer, refill, renderer);
+  } finally {
+    atlas.scissor.set(x, y, z, w);
+    if (renderer.getRenderTarget() === atlas) renderer.state.scissor(atlas.scissor);
+  }
 }
 
 /** @perFrame */
@@ -28,7 +37,7 @@ function refill(renderer: THREE.WebGLRenderer): void {
   const { autoReset } = renderer.info;
   renderer.info.autoReset = false;
   atlas.viewport.set(0, 0, atlas.width, atlas.height);
-  atlas.scissorTest = false;
+  atlas.scissorTest = true;
   try {
     renderer.setRenderTarget(atlas);
     // A draw cannot sample an attachment of its own framebuffer, even with depth writes off.

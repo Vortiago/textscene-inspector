@@ -1,6 +1,7 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import type { PositionalShadowSlot } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import { searchesForBlockers } from '../../godot/rendering/lights/positionalShadow.js';
 import { MIN_SHADOW_OPACITY } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isEngineDraw } from '../pipeline/engineDraw.js';
@@ -19,32 +20,75 @@ import {
 } from './positional/shadowAtlasTarget.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
 
-/** The raw copy follows the renderer's target across views, including slots no light drew this time. */
-export class KeptAtlasColour {
-  private readonly copyOf = perObject((_target: THREE.WebGLRenderTarget) => ({ missing: -1 }));
-  private copy!: { missing: number };
-  private build = -1;
-  private writes = false;
-  refill = false;
+/** Inclusive texel bounds keep adjacent slots disjoint. An omni pair can cross a row boundary. */
+function boundsOf({ x, y, size, paraboloidStep }: PositionalShadowSlot, box: THREE.Box2): THREE.Box2 {
+  const nextX = x + size * (paraboloidStep?.[0] ?? 0);
+  const nextY = y + size * (paraboloidStep?.[1] ?? 0);
+  box.min.set(Math.min(x, nextX), Math.min(y, nextY));
+  box.max.set(Math.max(x, nextX) + size - 1, Math.max(y, nextY) + size - 1);
+  return box;
+}
 
-  /**
-   * A new target, a resize or a restored renderer starts with no held slots.
-   * @perFrame
-   */
+class HeldColour {
+  readonly missing = new THREE.Box2();
+  build = -1;
+  whole = false;
+}
+
+/** One bounding box per target covers even hidden slots without keeping old placements alive. */
+export class KeptAtlasColour {
+  private readonly copyOf = perObject((_target: THREE.WebGLRenderTarget) => new HeldColour());
+  private readonly slot = new THREE.Box2();
+  private copy!: HeldColour;
+  private writes = false;
+  private size = 0;
+
+  /** @perFrame */
   begin(writesColour: boolean): void {
-    this.copy = this.copyOf(positionalShadowAtlas());
-    this.build = positionalShadowAtlasBuild();
+    const atlas = positionalShadowAtlas();
+    this.copy = this.copyOf(atlas);
+    this.size = atlas.width;
     this.writes = writesColour;
-    this.refill = writesColour && this.copy.missing === this.build;
+    const build = positionalShadowAtlasBuild();
+    if (this.copy.build !== build) {
+      this.copy.build = build;
+      this.clear();
+    }
+  }
+
+  get refill(): THREE.Box2 | null {
+    return this.writes && !this.copy.missing.isEmpty() ? this.copy.missing : null;
+  }
+
+  /** @perFrame */
+  touches(placement: PositionalShadowSlot): boolean {
+    const refill = this.refill;
+    return !!refill && (this.copy.whole || refill.intersectsBox(boundsOf(placement, this.slot)));
+  }
+
+  /** @perFrame */
+  record(placement: PositionalShadowSlot): void {
+    if (!this.writes && !this.copy.whole) this.copy.missing.union(boundsOf(placement, this.slot));
   }
 
   /**
    * A partial clear can change depth even if a later draw fails.
    * @perFrame
    */
-  complete(drawn: boolean, redraws: number): void {
-    if (!this.writes && redraws) this.copy.missing = this.build;
-    if (this.refill && drawn) this.copy.missing = -1;
+  complete(drawn: boolean, whole: boolean): void {
+    if (this.writes) {
+      if (drawn) this.clear();
+    } else if (whole && !this.copy.whole) {
+      this.copy.whole = true;
+      this.copy.missing.min.set(0, 0);
+      this.copy.missing.max.set(this.size - 1, this.size - 1);
+    }
+  }
+
+  /** @perFrame */
+  private clear(): void {
+    this.copy.missing.makeEmpty();
+    this.copy.whole = false;
   }
 }
 

@@ -95,7 +95,18 @@ function observeAtlas(acrossSlots) {
       if (isAtlas(this, target)) {
         if (acrossSlots) watchSlot(this, target);
         if (this.getParameter(this.DRAW_BUFFER0) === this.NONE) seen.depth++;
-        else seen.colour++;
+        else {
+          if (acrossSlots && seen.colour === 0) {
+            // The refill samples depth with the attachment detached. Casters write to it.
+            const attachment = this.getFramebufferAttachmentParameter(
+              this.DRAW_FRAMEBUFFER,
+              this.DEPTH_ATTACHMENT,
+              this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
+            );
+            seen.refillFirst = attachment === this.NONE;
+          }
+          seen.colour++;
+        }
       }
       return draw.apply(this, args);
     };
@@ -181,6 +192,10 @@ export function checkShadowAtlas(gate, results) {
     gate.check(edited.writes.colour > 0 && reference.initialWrites.colour > 0, `${label} missing raw depth`);
     gate.check(edited.changed > 0, `${label} the edit changed no pixels`);
     if (reference.neighbour !== undefined) {
+      gate.check(
+        edited.writes.refillFirst && edited.writes.colour > 1,
+        `${label} expected the refill before the first caster`
+      );
       gate.check(reference.neighbour > 0 && reference.neighbour < 65535, `${label} no neighbouring caster`);
       gate.check(
         edited.neighbour === reference.neighbour,

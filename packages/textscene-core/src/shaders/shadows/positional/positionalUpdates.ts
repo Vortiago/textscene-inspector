@@ -144,8 +144,9 @@ export class PositionalUpdates {
    * Cube copies draw without a clear. A partial redraw must preserve even hidden neighbours.
    * @perFrame
    */
-  needsColourCopy(whole: boolean): boolean {
-    return this.colour.refill && (!whole || !this.selected.some(clearsAtlas));
+  colourCopy(whole: boolean): THREE.Box2 | null {
+    const area = this.colour.refill;
+    return area && whole && this.selected.some(clearsAtlas) ? null : area;
   }
 
   get redraws(): number {
@@ -202,7 +203,7 @@ export class PositionalUpdates {
    * @perFrame
    */
   completePass(drawn: boolean): void {
-    this.colour.complete(drawn, this.redraws);
+    this.colour.complete(drawn, this.redraws > 0 && this.clearsWhole);
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;
       const updates = slot.state!.updates;
@@ -242,7 +243,7 @@ export class PositionalUpdates {
       slot.version === updates.version &&
       slot.generation === generation &&
       slot.layers === camera.layers.mask;
-    if (current && !this.colour.refill) {
+    if (current && !this.colour.touches(placement)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
       state.lastSlot = slot;
@@ -274,6 +275,7 @@ export class PositionalUpdates {
     slot.generation = generation;
     slot.layers = camera.layers.mask;
     state.lastSlot = slot;
+    this.colour.record(placement);
     this.pending.push(slot);
     return true;
   }

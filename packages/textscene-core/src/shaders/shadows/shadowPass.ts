@@ -264,9 +264,9 @@ class WrappedShadowPass {
     const { hasDirectional, directional, hasPositional, positional } = this.colour;
     const whole = this.updates.clearsWhole && !lights.some(keepsOmniSlot);
     // Let visible casters write last. Their rounding can differ from D16 at a half step.
-    const restore = this.updates.needsColourCopy(whole);
-    if (restore && hasNodesHandler(this.renderer)) refillAtlasColour(this.renderer);
-    if (!lights.length) return restore;
+    const restore = this.updates.colourCopy(whole);
+    if (restore && hasNodesHandler(this.renderer)) refillAtlasColour(this.renderer, restore);
+    if (!lights.length) return !!restore;
     const copied = collected(lights, needsCopy);
     const projected = collected(lights, isProjectedShadowLight);
     const areas = collected(lights, isSlottedAreaLight);
@@ -285,7 +285,7 @@ class WrappedShadowPass {
       this.positionalAtlasClear.end();
       this.sunAtlasClear.end();
     }
-    return restore;
+    return !!restore;
   }
 
   /**

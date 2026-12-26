@@ -3,7 +3,7 @@
  * checks the single box: a box is right when `LightShadow.updateMatrices` maps its slice into the
  * map's unit cube.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import type { DirectionalShadowBox, DirectionalShadowFitInput } from './fitDirectionalShadowBox';
 import { cameraSliceCorners } from './fitDirectionalShadowBox.testkit';
@@ -133,6 +133,19 @@ const edits: [string, (input: DirectionalShadowSplitFitInput) => void][] = [
 ];
 
 describe('fitDirectionalShadowSplits', () => {
+  it('fits each box once until a camera edit changes the view', () => {
+    const input = fitInput();
+    const splits = new DirectionalShadowSplits(input);
+    const fits = vi.spyOn(splits.fitter, 'fit');
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(fits).toHaveBeenCalledTimes(input.declaration.splitCount);
+    input.camera.position.x += 2;
+    input.camera.updateMatrixWorld();
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(fits).toHaveBeenCalledTimes(2 * input.declaration.splitCount);
+  });
+
   it.each(edits)('matches a fresh fit after a change to %s', (_, edit) => {
     const input = fitInput();
     const splits = fit(input);

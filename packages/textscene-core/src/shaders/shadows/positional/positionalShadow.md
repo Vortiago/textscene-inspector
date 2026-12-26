@@ -77,8 +77,9 @@ no other view uses it. Removing the last large request shrinks a shared target.
 - The colour attachment holds the depth again, as two 8-bit channels, high byte in red. A lit draw
   compares the depth texture, and the blocker search reads the depth uncompared, which one texture
   cannot do in one draw. In the previewer, depth draws and the omni copy write colour when a view needs
-  raw depth. The first such read after a depth-only draw redraws the visible maps.
-  A partial pass first copies the stored depth into the colour channels (`refillAtlasColour.ts`).
+  raw depth. The first such read redraws visible maps in the rectangle around depth-only changes.
+  A partial pass first copies the stored depth in that rectangle into the colour channels
+  (`refillAtlasColour.ts`). This covers both sides of an omni light and any hidden slots.
   Dropping the last reader leaves every kept slot in place.
 - `atlasDepthKinds.ts` lists the depth draws. A surface that draws Godot's text casts with its own depth
   variant (`../transpiledCaster.ts`). Any other caster draws with a depth material of

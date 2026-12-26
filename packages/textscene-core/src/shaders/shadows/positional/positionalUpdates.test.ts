@@ -49,7 +49,7 @@ function stage(...lights: PositionalLight[]) {
   const updates = new PositionalUpdates();
   const first = viewport();
   let frame = 0;
-  let copies = 0;
+  const copies: THREE.Box2[] = [];
   let read = false;
 
   function render(atlas = first, camera: THREE.Camera = view, next = true, success = true, tighter = true) {
@@ -59,7 +59,8 @@ function stage(...lights: PositionalLight[]) {
     fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
     const selected = updates.select(visible, scene, camera, frame, read);
-    if (updates.needsColourCopy(updates.clearsWhole)) copies++;
+    const copy = updates.colourCopy(updates.clearsWhole);
+    if (copy) copies.push(copy.clone());
     const draws = selected.map((light) => light.id);
     const clearsWhole = updates.clearsWhole;
     updates.completePass(success);
@@ -77,8 +78,9 @@ function stage(...lights: PositionalLight[]) {
     view,
     caster,
     render,
+    atlas: first,
     settle,
-    copies: () => copies,
+    copies,
     readColour: (value: boolean) => {
       read = value;
     },
@@ -101,7 +103,7 @@ describe('positional shadow slots', () => {
     }
   );
 
-  it('copies the hidden neighbour and both inset borders before a partial Dual Paraboloid draw', () => {
+  it('requests one copy for a partial Dual Paraboloid refill with a hidden neighbour', () => {
     const lamp = omni(true);
     const hidden = spot();
     const { render, settle, readColour, copies } = stage(lamp, hidden);
@@ -109,12 +111,29 @@ describe('positional shadow slots', () => {
     hidden.visible = false;
     readColour(true);
     expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
-    expect(copies()).toBe(1);
+    expect(copies).toHaveLength(1);
     readColour(false);
     render();
     readColour(true);
     expect(render().draws).toEqual([]);
-    expect(copies()).toBe(1);
+    expect(copies).toHaveLength(1);
+  });
+
+  it.each([spot(), omni(), omni(true)])('limits a partial refill to the changed map, case %#', (moved) => {
+    const fixed = spot();
+    const { render, settle, readColour, copies, atlas } = stage(fixed, moved);
+    readColour(true);
+    settle();
+    readColour(false);
+    moved.position.x++;
+    settle();
+    readColour(true);
+    expect(render()).toEqual({ draws: [moved.id], clearsWhole: false });
+    const { x, y, size, paraboloidStep } = atlas.slot(moved)!;
+    expect(copies).toHaveLength(1);
+    expect(copies[0]!.min.toArray()).toEqual([x, y]);
+    expect(copies[0]!.max.toArray()).toEqual([x + (paraboloidStep ? 2 : 1) * size - 1, y + size - 1]);
+    expect(render().draws).toEqual([]);
   });
 
   it('does not copy when a full redraw replaces the atlas', () => {
@@ -122,7 +141,7 @@ describe('positional shadow slots', () => {
     settle();
     readColour(true);
     expect(render().clearsWhole).toBe(true);
-    expect(copies()).toBe(0);
+    expect(copies).toHaveLength(0);
   });
 
   it('retries a failed colour draw before reusing a slot', () => {
@@ -133,7 +152,7 @@ describe('positional shadow slots', () => {
     expect(render(undefined, undefined, true, false).draws).toEqual([light.id]);
     expect(render().draws).toEqual([light.id]);
     settle();
-    expect(copies()).toBe(2);
+    expect(copies).toHaveLength(2);
   });
 
   it('fills every missing raw depth on the first read even when the kept maps span more than 512 faces', () => {
@@ -219,10 +238,10 @@ describe('positional shadow slots', () => {
     const { draws, clearsWhole } = render(atlas);
     expect(draws).toEqual(cubes.slice(0, 85).map((light) => light.id));
     expect(clearsWhole).toBe(false);
-    expect(copies()).toBe(1);
+    expect(copies).toHaveLength(1);
     caster.position.x += 0.05;
     render(atlas);
-    expect(copies()).toBe(1);
+    expect(copies).toHaveLength(1);
   });
 
   it('changes spot angle, range, shadow bias and mode independently of colour and energy', () => {

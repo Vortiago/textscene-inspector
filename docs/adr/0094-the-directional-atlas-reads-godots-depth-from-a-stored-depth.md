@@ -44,10 +44,11 @@ buffer. This also covers copies from cube maps. A colour mask alone can still ma
 load and store the attachment. The pass tells three that the framebuffer has zero colour outputs
 so the next bind with colour restores the attachment through three's own state cache.
 
-The positional atlas records whether a pass wrote depth alone. The first raw read redraws
-the visible maps with the caster shader's usual rounding. A full clear covers the rest.
-If the pass keeps part of the atlas, it first copies the stored 16-bit depth into the two
-colour bytes. That copy covers hidden slots, borders and maps outside the budget of 512
+The positional atlas tracks a rectangle around the texels written with depth alone.
+The first raw read redraws the visible maps that overlap it with the caster shader's
+usual rounding. A full clear covers the rest. If the pass keeps part of the atlas, it
+first copies the stored 16-bit depth in that rectangle into the two colour bytes.
+That copy covers hidden slots, borders and maps outside the budget of 512
 shadow views. A biased transmittance sample can cross a slot edge
 (`scene_forward_lights_inc.glsl:858-863`). Only this transition needs a copy program.
 Dropping the last reader costs no redraw.
