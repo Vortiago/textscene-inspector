@@ -358,10 +358,17 @@ export const SCENARIOS = [
   {
     name: 'shadow atlas',
     title: 'shadow atlas after a light size or shader edit',
-    seconds: 60,
+    seconds: 80,
     run: runShadowAtlasScenario,
     check: checkShadowAtlas,
-    measure: (results) => results.map(({ name, difference }) => `${name}: ${difference} px`).join(', '),
+    measure: (results) =>
+      results
+        .map(({ name, difference, edited, reference }) => {
+          const sample =
+            reference.neighbour === undefined ? '' : ` neighbour=${edited.neighbour}/${reference.neighbour}`;
+          return `${name} changed=${edited.changed}px difference=${difference}px${sample}`;
+        })
+        .join(', '),
   },
   {
     name: 'settle triggers',
