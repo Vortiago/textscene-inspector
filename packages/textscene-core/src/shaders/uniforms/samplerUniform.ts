@@ -108,7 +108,11 @@ export class SamplerBinding implements TranspiledUniform {
     this.set(undefined);
     for (const node of this.nodes) {
       if (node.textureBuildKey)
-        node.boundBuild = { key: node.textureBuildKey(node.value), readers: this.formatReaders };
+        node.boundBuild = {
+          key: node.textureBuildKey(node.value),
+          readers: this.formatReaders,
+          changed: () => this.reportChange(),
+        };
     }
   }
 
@@ -140,15 +144,21 @@ export class SamplerBinding implements TranspiledUniform {
       node.value = next;
       if (node.boundBuild && node.textureBuildKey) {
         // The old texture may have gained mipmaps since the last draw.
-        const key = node.textureBuildKey(next);
-        changed ||= node.boundBuild.key !== key;
-        node.boundBuild.key = key;
+        changed ||= node.boundBuild.key !== node.textureBuildKey(next);
       }
       if (previous !== undefined) changed ||= previous !== textureKeyOf(node);
     });
     this.copies.release(this.nodes.map((node) => node.value));
     this.isDrawable = isDrawableWith(chosen);
-    if (changed) this.formatReaders.forEach((reader) => reader());
+    if (changed) this.reportChange();
+  }
+
+  /** Array elements can share a copy. Record every key before notifying the passes that read them. */
+  private reportChange(): void {
+    for (const node of this.nodes) {
+      if (node.boundBuild && node.textureBuildKey) node.boundBuild.key = node.textureBuildKey(node.value);
+    }
+    for (const reader of this.formatReaders) reader();
   }
 
   dispose(): void {

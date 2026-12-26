@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { NodeFrame } from 'three/webgpu';
 import type { TranspiledUniform } from './transpiledUniform.js';
 import { TranslatorFault } from '../fault/translatorFault.js';
-import { BoundNodeMaterial } from './boundMaterial.js';
+import { BoundNodeMaterial, keyProgramOf } from './boundMaterial.js';
 import { Specialisation } from '../template/specialisation.js';
 
 const uniform = (isDrawable: boolean) => ({ isDrawable }) as TranspiledUniform;
@@ -60,6 +61,25 @@ describe('the specialisation constants of a BoundNodeMaterial', () => {
   it('stop asking once the material is disposed', () => {
     const { constant, material } = specialised();
     material.dispose();
+    expect(constant.readers.size).toBe(0);
+  });
+
+  it('resume on the first draw after disposal while a clone remains live', () => {
+    const { constant, material } = specialised();
+    const copy = material.clone();
+    material.dispose();
+    const version = material.version;
+    material.customProgramCacheKey();
+    constant.value = 1;
+    expect(material.version).toBe(version);
+    const draw = new NodeFrame();
+    draw.material = material;
+    keyProgramOf(draw, () => material.customProgramCacheKey());
+    const resumed = material.version;
+    constant.value = 2;
+    expect(material.version).toBe(resumed + 1);
+    material.dispose();
+    copy.dispose();
     expect(constant.readers.size).toBe(0);
   });
 });

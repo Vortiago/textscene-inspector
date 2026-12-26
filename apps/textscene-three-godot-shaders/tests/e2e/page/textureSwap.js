@@ -94,6 +94,16 @@ export function checkTextureSwap() {
     draw([255, 0, 0], 0);
     ids.set(null);
     draw([0, 0, 255], 0);
+    // Three can draw a disposed material again while a copy still follows the uniforms.
+    const copy = material.clone();
+    try {
+      material.dispose();
+      draw([0, 0, 255], 0);
+      ids.set(swap);
+      draw([255, 0, 0], 0);
+    } finally {
+      copy.dispose();
+    }
   } finally {
     disposeSpatial(spatial);
     mesh.geometry.dispose();

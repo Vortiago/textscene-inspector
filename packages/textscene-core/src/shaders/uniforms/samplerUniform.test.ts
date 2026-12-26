@@ -16,7 +16,7 @@ import {
   UnsignedIntType,
   type Texture,
 } from 'three';
-import { vec2, vec4 } from 'three/tsl';
+import { add, vec2, vec4 } from 'three/tsl';
 import { NodeFrame, type Node, type TextureNode } from 'three/webgpu';
 import { oneBackendBuilds } from '../generatedShader.testkit.js';
 import { IntegerReadNode } from '../language/textureCalls.js';
@@ -48,19 +48,23 @@ const imageTexture = () => {
 };
 
 describe('SamplerBinding', () => {
-  it('reports an in-place cube filter change and its reversal to each material once', () => {
-    const binding = bindingOf('uniform samplerCubeArray sky : filter_nearest;');
-    binding.set(new DataArrayTexture(new Uint8Array(4 * 6), 1, 1, 6));
+  it('reports a shared cube filter change and its reversal to each material once', () => {
+    const binding = bindingOf('uniform samplerCubeArray sky[2] : filter_nearest;');
+    const cubes = new DataArrayTexture(new Uint8Array(4 * 6), 1, 1, 6);
+    binding.set([cubes, cubes]);
     const material = new BoundNodeMaterial({
       parameters: [binding],
       source: { text: '', file: 'res://sky.gdshader' },
     });
-    const sampler = binding.textureNodes[0]!;
-    const read = new CubeArrayReadNode(sampler, vec4(1, 0, 0, 0) as unknown as Node, {
-      kind: 'explicit',
-      level: vec4(0).x as unknown as Node,
-    });
-    material.fragmentNode = read as unknown as Node;
+    const reads = binding.textureNodes.map(
+      (sampler) =>
+        new CubeArrayReadNode(sampler, vec4(1, 0, 0, 0) as unknown as Node, {
+          kind: 'explicit',
+          level: vec4(0).x as unknown as Node,
+        })
+    );
+    expect(binding.boundTextures[1]).toBe(binding.boundTextures[0]);
+    material.fragmentNode = add(reads[0] as never, reads[1] as never) as unknown as Node;
     const copy = material.clone();
     const build = oneBackendBuilds();
     const first = build(material);
@@ -68,10 +72,10 @@ describe('SamplerBinding', () => {
     const versions = () => [material.version, copy.version];
     for (const filter of [LinearFilter, NearestFilter]) {
       const previous = versions();
-      sampler.value.magFilter = filter;
+      binding.boundTextures[0]!.magFilter = filter;
       for (const drawn of [material, copy]) {
         frame.material = drawn;
-        read.update(frame);
+        for (const read of reads) read.update(frame);
       }
       expect(versions()).toEqual(previous.map((value) => value + 1));
       expect(build(material).fragment === first.fragment).toBe(filter === NearestFilter);

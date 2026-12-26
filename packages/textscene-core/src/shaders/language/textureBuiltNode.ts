@@ -15,7 +15,7 @@ import { shapeOf, vectorType } from './types.js';
 export interface ReadSampler extends TextureNode {
   textureBuildKey?: (texture: Texture) => string | boolean;
   /** The last key the binding reported to all its materials, including other passes and copies. */
-  boundBuild?: { key: string | boolean; readers: ReadonlySet<() => void> };
+  boundBuild?: { key: string | boolean; readers: ReadonlySet<() => void>; changed: () => void };
 }
 
 /** Three narrows the GL texel to the stored channels. A scalar cast would fill all four with red. */
@@ -48,8 +48,6 @@ class TexelRead extends TslNode {
 export function texelChannels(read: Node, texture: TextureNode): Node {
   return new TexelRead(read, texture) as unknown as Node;
 }
-
-const notifyReader = (reader: () => void) => reader();
 
 /**
  * An in-place change to a filter or mip chain can bypass the sampler binding's set call.
@@ -85,10 +83,7 @@ export abstract class TextureBuiltNode<Key extends string | boolean> extends Tsl
     const bound = this.binding;
     // Three updates the old program before looking up the one `set` requested (WebGLRenderer.js:2176).
     if (bound?.readers.size) {
-      if (bound.key !== key) {
-        bound.key = key;
-        bound.readers.forEach(notifyReader);
-      }
+      if (bound.key !== key) bound.changed();
     } else if (this.builtKey !== key) frame.material!.dispose();
     return undefined;
   }

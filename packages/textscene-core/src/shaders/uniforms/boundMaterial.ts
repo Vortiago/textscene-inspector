@@ -18,7 +18,7 @@ const NO_SHADER: MaterialShader = { parameters: [], source: { text: '', file: ''
 // Hoisted: three reads `visible` for each draw, and a new closure there is garbage each draw.
 const isDrawable = (parameter: TranspiledUniform): boolean => parameter.isDrawable;
 
-/** Written by the constructor and `dispose`: each transpiled material a refused program is matched to. */
+/** Written by `subscribe` and `dispose`: each transpiled material a refused program is matched to. */
 const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 
 /** Written only by `refuseSharedProgram`, never cleared: the code keys of programs the GPU refused. */
@@ -90,7 +90,6 @@ export class BoundNodeMaterial extends NodeMaterial {
     private programParameters: readonly ProgramSamplers[] = shader.parameters
   ) {
     super();
-    liveMaterials.add(this.#ref);
     this.subscribe();
     // three reads `visible` before it draws (`WebGLRenderer.js:1969`), so the gate holds for each mesh.
     Object.defineProperty(this, 'visible', {
@@ -129,6 +128,11 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   /** three keeps one program for each key, so a draw with other specialisation values gets its own. */
   override customProgramCacheKey(): string {
+    // Three permits another draw after disposal. A key queried outside a draw must leave it disposed.
+    if (keyedDraw?.material === this && !liveMaterials.has(this.#ref)) {
+      this.subscribe();
+      this.#stage?.(this);
+    }
     this.onBeforeProgram?.(keyedDraw);
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
@@ -150,6 +154,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   }
 
   private subscribe(): void {
+    liveMaterials.add(this.#ref);
     for (const parameter of this.programParameters) parameter.formatReaders?.add(this.#respecialise);
     if (this.#stage) for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
