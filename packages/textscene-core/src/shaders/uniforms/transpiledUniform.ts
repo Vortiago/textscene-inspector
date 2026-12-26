@@ -151,7 +151,7 @@ class GlobalSamplerBinding implements TranspiledUniform {
     return this.sampler.textureNodes;
   }
 
-  get formatReaders(): Set<() => void> | undefined {
+  get formatReaders(): Set<() => void> {
     return this.sampler.formatReaders;
   }
 

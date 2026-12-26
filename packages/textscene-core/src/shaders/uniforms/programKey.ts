@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
-import type { TextureNode } from 'three/webgpu';
+import { NodeUtils, type TextureNode } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
+import type { ReadSampler } from '../language/textureBuiltNode.js';
 import { isLuminanceVolume } from './srgbView.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 
@@ -19,7 +20,7 @@ export interface CodeKey {
   readonly pass?: string;
   /** A hash of the translated text with each option that changes the code. */
   readonly source: string;
-  /** The texture nodes the code samples, whose texture's type and filters change the code. */
+  /** A sampler can change type when the host replaces a placeholder. */
   readonly textures: () => Iterable<TextureNode>;
 }
 
@@ -58,14 +59,22 @@ const SAMPLER_FLAGS = [
   'isData3DTexture',
 ] as const;
 
-/** three's own texture key (`TextureNode.js:274`), with the format, colour space and sampler it reads. */
-function textureKeyOf({ value }: TextureNode): string {
-  const { type, minFilter, magFilter, colorSpace, format } = value;
+// The r187 types omit the function TextureNode calls to choose its GLSL type (TextureNode.js:296).
+const { getTextureType } = NodeUtils as unknown as { getTextureType(texture: THREE.Texture): string };
+
+/**
+ * Only a video needs colour conversion in GLSL (GLSLNodeBuilder.js:224). WGSL also reads the filters.
+ * @canonical The texture facts that change a WebGL program on a cache lookup or a live rebind
+ */
+export function textureKeyOf(node: ReadSampler): string {
+  const { value } = node;
   const { compareFunction } = value as Partial<THREE.DepthTexture>;
   const flagged = value as unknown as Partial<Record<(typeof SAMPLER_FLAGS)[number], boolean>>;
   const flags = SAMPLER_FLAGS.map((flag) => Number(flagged[flag] === true));
   if (isLuminanceVolume(value)) flags.push(1);
-  return `${type},${minFilter},${magFilter},${colorSpace},${format},${flags.join('')},${compareFunction ?? ''}`;
+  const conversion = (value as Partial<THREE.VideoTexture>).isVideoTexture ? value.colorSpace : '';
+  const read = node.textureBuildKey?.(value) ?? '';
+  return `${getTextureType(value)},${flags.join('')},${compareFunction ?? ''},${conversion},${read}`;
 }
 
 /**

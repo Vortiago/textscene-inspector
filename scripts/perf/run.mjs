@@ -35,6 +35,7 @@ import { renderThreadOption } from './renderThread.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
   compareToBudget,
+  nodeBuildMismatch,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
@@ -180,6 +181,12 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
+  if (scene.buildOnce) {
+    const views = await profiledViews(page, 2);
+    const mismatch = nodeBuildMismatch(views, 2, scene.buildOnce);
+    if (mismatch) return { work: null, reason: mismatch };
+    console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+  }
   if (scene.staticBoxes) {
     const views = await profiledViews(page, STEADY_FRAMES);
     const mismatch = staticSceneMismatch(views, STEADY_FRAMES, scene.staticBoxes);

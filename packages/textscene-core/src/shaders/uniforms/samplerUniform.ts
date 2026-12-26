@@ -3,14 +3,15 @@ import type { Node, TextureNode } from 'three/webgpu';
 import type { ArrayValue, Value } from '../language/emitValue.js';
 import { SamplerChoice } from '../language/textureCalls.js';
 import type { UniformNode } from '../language/shaderTree.js';
-import { isSamplerType, textureKindOf, type TextureKind } from '../language/types.js';
+import { isSamplerType, opaqueTypeInfo, textureKindOf, type TextureKind } from '../language/types.js';
 import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
 import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
 import { readThroughSceneSampler } from './viewportMipmapBias.js';
 import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
-import { hasSrgbView, volumeFormatKey } from './srgbView.js';
+import { hasSrgbView } from './srgbView.js';
+import { textureKeyOf } from './programKey.js';
 import {
   samplerSettings,
   samplerTextures,
@@ -85,7 +86,7 @@ export class SamplerBinding implements TranspiledUniform {
   private readonly nodes: TextureNode[];
   private readonly kind: TextureKind;
   private readonly copies: TextureCopies;
-  readonly formatReaders?: Set<() => void>;
+  readonly formatReaders = new Set<() => void>();
   /** False while an element reads no texture at all: Godot then builds no uniform set and draws nothing. */
   isDrawable = false;
 
@@ -94,12 +95,12 @@ export class SamplerBinding implements TranspiledUniform {
     context: SamplerContext
   ) {
     this.kind = textureKindOf(declaration.type);
-    if (this.kind === 'volume') this.formatReaders = new Set();
     const { copies, settings } = samplerCopies(declaration, context);
     this.copies = copies;
     const placeholder = this.textureOf('white');
+    const isInteger = (opaqueTypeInfo(declaration.type)?.scalar ?? 'float') !== 'float';
     this.nodes = Array.from({ length: Math.max(1, declaration.arraySize ?? 0) }, () =>
-      samplerNodeOf(this.kind, placeholder)
+      samplerNodeOf(this.kind, placeholder, isInteger)
     );
     if (context.readsSceneSamplers && settings.filter.includes('mipmap'))
       this.nodes.forEach(readThroughSceneSampler);
@@ -128,13 +129,15 @@ export class SamplerBinding implements TranspiledUniform {
     chosen.forEach((texture, index) => {
       const node = this.nodes[index]!;
       const next = this.textureOf(texture);
-      const old = node.value;
-      if (this.formatReaders && old !== next) changed ||= volumeFormatKey(old) !== volumeFormatKey(next);
+      if (node.value === next) return;
+      // Three only asks for a new key on a material update (WebGLRenderer.js:2454).
+      const previous = !changed && this.formatReaders.size ? textureKeyOf(node) : undefined;
       node.value = next;
+      if (previous !== undefined) changed = previous !== textureKeyOf(node);
     });
     this.copies.release(this.nodes.map((node) => node.value));
     this.isDrawable = isDrawableWith(chosen);
-    if (changed) this.formatReaders?.forEach((reader) => reader());
+    if (changed) this.formatReaders.forEach((reader) => reader());
   }
 
   dispose(): void {

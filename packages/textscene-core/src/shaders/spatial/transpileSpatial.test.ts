@@ -332,13 +332,15 @@ describe('the program key of a transpiled spatial material', () => {
     expect(keyOf(transpileSpatial(LIT))).not.toBe(keyOf(mobile));
   });
 
-  it('differs when a sampler reads a texture of another type, as three keys a texture node', () => {
+  it('shares a program for normalised bytes and floats that both sample as vec4', () => {
     const [bytes, floats] = [transpileSpatial(SAMPLED), transpileSpatial(SAMPLED)];
     floats.parameters
       .get('tex')!
       .set(new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType));
     bytes.parameters.get('tex')!.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
-    expect(keyOf(bytes)).not.toBe(keyOf(floats));
+    const build = oneBackendBuilds();
+    expect(build(bytes.material)).toEqual(build(floats.material));
+    expect(keyOf(bytes)).toBe(keyOf(floats));
   });
 
   it('is one key when both samplers read textures of one type', () => {

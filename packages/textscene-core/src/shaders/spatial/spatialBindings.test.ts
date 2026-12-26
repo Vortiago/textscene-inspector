@@ -16,7 +16,7 @@ import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
 import { renderInGodotRows } from '../pipeline/godotRows.js';
-import { transpileSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import { rowTextureHolding } from '../template/rowStore.js';
 import {
@@ -48,6 +48,42 @@ describe('a draw of a live camera', () => {
       directionalLights: [],
     };
   }
+
+  it('keeps the lit program when each decal atlas arrives and leaves', () => {
+    const spatial = transpileSpatial(LIT);
+    const scene = sceneOf(new THREE.PerspectiveCamera());
+    const render = {
+      directionalLights: [],
+      drawsDirectionalSoftShadows: false,
+      holdsReflectionProbes: false,
+      pairedLights: { hasProjector: true, hasSoftShadows: false },
+    };
+    const key = () => spatial.material.customProgramCacheKey();
+    specialiseSpatial(spatial, { ...render, holdsDecals: false });
+    writeSpatialBindings(spatial, scene);
+    const withoutDecals = key();
+    specialiseSpatial(spatial, { ...render, holdsDecals: true });
+    const withDecals = key();
+    expect(withDecals).not.toBe(withoutDecals);
+
+    const linearAtlas = new THREE.Texture();
+    const atlas = new THREE.Texture();
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    const lightProjectorAtlas = atlas.clone();
+    lightProjectorAtlas.minFilter = THREE.LinearFilter;
+    const decals = { sources: [], linearAtlas, atlas };
+    writeSpatialBindings(spatial, { ...scene, decals, lightProjectorAtlas });
+    expect(spatial.textures.get('decal_atlas')?.value).toBe(linearAtlas);
+    expect(spatial.textures.get('decal_atlas_srgb')?.value).toBe(atlas);
+    expect(spatial.textures.get('light_projector_atlas')?.value).toBe(lightProjectorAtlas);
+    expect(key()).toBe(withDecals);
+
+    writeSpatialBindings(spatial, scene);
+    expect(key()).toBe(withDecals);
+    specialiseSpatial(spatial, { ...render, holdsDecals: false });
+    expect(key()).toBe(withoutDecals);
+    disposeSpatial(spatial);
+  });
 
   it('shares the projection across pose and pass changes, replacing both matrices on a lens edit', () => {
     const camera = new THREE.PerspectiveCamera(53, 16 / 9, 0.03, 270);

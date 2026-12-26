@@ -35,6 +35,19 @@ function countMismatch(views, frames, label, counts) {
   return null;
 }
 
+// Several node builds can share one linked program.
+export function nodeBuildMismatch(views, frames, pass) {
+  const mismatch = countMismatch(views, frames, 'node build', {});
+  if (mismatch) return mismatch;
+  for (const view of views) {
+    const row = view.resources?.nodeBuilds?.find((entry) => entry.pass === pass);
+    if (!row || !(row.materials > 0)) return `missing ${pass} node builds`;
+    if (row.builds !== row.materials)
+      return `expected one ${pass} node build per material, got ${row.builds} for ${row.materials}`;
+  }
+  return null;
+}
+
 /** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
 export function positionalShadowMismatch(views, frames, expected) {
   return countMismatch(views, frames, 'positional shadow', {

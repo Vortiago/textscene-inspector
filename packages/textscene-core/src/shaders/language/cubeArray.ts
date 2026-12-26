@@ -33,13 +33,6 @@ const FILTERS = {
 
 type FilterName = keyof typeof FILTERS;
 
-function filterNameOf(texture: Texture): FilterName {
-  const isLinear = texture.magFilter === LinearFilter;
-  if (BLENDED_LEVELS.has(texture.minFilter) && lastLevelOf(texture) > 0)
-    return isLinear ? 'linear-blended' : 'nearest-blended';
-  return isLinear ? 'linear' : 'nearest';
-}
-
 /** The size of level `level` of the 2D array: its face size, then its layers. */
 const arraySizeOf = (textureNode: TextureNode, level: Node): Swizzles =>
   swizzles(new SizeNode(textureNode, untyped(level), 'ivec3'));
@@ -153,15 +146,18 @@ function unclampedLevel(face: CubeFace, levelZero: Swizzles, direction: Node, ch
 /** A cube array call, built from the texture bound when three builds the shader, which names the filter. */
 export class CubeArrayReadNode extends TextureBuiltNode<FilterName> {
   constructor(
-    private readonly textureNode: TextureNode,
+    textureNode: TextureNode,
     private readonly coordinate: Node,
     private readonly choice: CubeArrayLevel
   ) {
-    super('vec4');
+    super('vec4', textureNode, CubeArrayReadNode.keyOf);
   }
 
-  protected override keyOf(): FilterName {
-    return filterNameOf(this.textureNode.value);
+  static keyOf(texture: Texture): FilterName {
+    const isLinear = texture.magFilter === LinearFilter;
+    if (BLENDED_LEVELS.has(texture.minFilter) && lastLevelOf(texture) > 0)
+      return isLinear ? 'linear-blended' : 'nearest-blended';
+    return isLinear ? 'linear' : 'nearest';
   }
 
   // The face variables come before any `select`: a `toVar` joins whichever stack three builds then.

@@ -4,7 +4,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
- *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number,
+ *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number, buildOnce?: string,
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -40,7 +40,12 @@ export const BUDGET_SCENES = [
   { name: 'spatial-shader-lit', file: 'unit-spatial-shader-lit-sun-light.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },
-  { name: 'demo-3d-platformer', file: 'demos/3d/platformer/game.tscn', pointSteps: ['Back buffer copy'] },
+  {
+    name: 'demo-3d-platformer',
+    file: 'demos/3d/platformer/game.tscn',
+    pointSteps: ['Back buffer copy'],
+    buildOnce: 'colour',
+  },
   {
     name: 'demo-3d-platformer-write-each-frame',
     pointSteps: ['Back buffer copy'],

@@ -1,4 +1,4 @@
-import { IntType, UnsignedIntType } from 'three';
+import { IntType, UnsignedIntType, type Texture } from 'three';
 import { heldInVariable } from './heldInVariable.js';
 import * as TSL from 'three/tsl';
 import { Node as TslNode, type Node, type NodeBuilder, type TextureNode } from 'three/webgpu';
@@ -305,22 +305,20 @@ class VolumeRead extends TslNode {
 
 const INTEGER_TYPES: ReadonlySet<number> = new Set([IntType, UnsignedIntType]);
 
-/** @perFrame */
-const isInteger = (texture: TextureNode) => INTEGER_TYPES.has(texture.value.type);
-
 /** An integer sampler over normalised or float texels reads their float bits, as Godot's driver does. */
 // GL types an integer sampler apart, so the bound texture decides the read.
-class IntegerReadNode extends TextureBuiltNode<boolean> {
+export class IntegerReadNode extends TextureBuiltNode<boolean> {
   constructor(
     private readonly read: Node,
     private readonly returns: string,
-    private readonly texture: TextureNode
+    texture: TextureNode
   ) {
-    super(returns);
+    super(returns, texture, IntegerReadNode.keyOf);
   }
 
-  protected override keyOf(): boolean {
-    return isInteger(this.texture);
+  /** @perFrame */
+  static keyOf(texture: Texture): boolean {
+    return INTEGER_TYPES.has(texture.type);
   }
 
   protected override composite(isIntegerTexture: boolean): Node {

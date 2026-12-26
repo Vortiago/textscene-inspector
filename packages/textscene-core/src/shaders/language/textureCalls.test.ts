@@ -4,6 +4,8 @@ import {
   DataArrayTexture,
   DataTexture,
   DepthTexture,
+  FloatType,
+  IntType,
   LessEqualCompare,
   LinearMipmapLinearFilter,
   RedFormat,
@@ -21,7 +23,7 @@ import {
 import { builtInCall } from './emitBuiltIn.js';
 import { instruction } from './instructions.js';
 import { GLSL_FUNCTION_ROWS } from '../template/glslBuiltIns.js';
-import { SamplerChoice } from './textureCalls.js';
+import { IntegerReadNode, SamplerChoice } from './textureCalls.js';
 import { levelCountOf } from './textureQueries.js';
 import { treeOf } from './parsedTree.testkit.js';
 import { GODOT_SAMPLING } from '../uniforms/samplerState.js';
@@ -206,6 +208,18 @@ describe('builtInCall of a texture function', () => {
     expect(glslOf('textureSize(sampler2D,int)', [windowed, int(0) as unknown as Node])).toContain(
       'ivec2( 7, 5 )'
     );
+  });
+
+  it.each([
+    ['normalised', new DataTexture()],
+    ['signed', new DataTexture(null, 1, 1, RGBAIntegerFormat, IntType)],
+    ['unsigned', new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType)],
+    ['float depth', new DepthTexture(1, 1, FloatType)],
+    ['unsigned depth', new DepthTexture(1, 1, UnsignedIntType)],
+  ] as const)('keys an integer read of a %s texture by whether it needs a bit conversion', (_, value) => {
+    const sampler = texture(value) as unknown as Node;
+    const glsl = glslOf('texture(usampler2D,vec2)', [sampler, uv()]);
+    expect(IntegerReadNode.keyOf(value)).toBe(!glsl.includes('floatBitsToUint('));
   });
 
   // Godot's Vulkan driver reads an RGBA8 texel through a usampler2D as the bits of its floats.

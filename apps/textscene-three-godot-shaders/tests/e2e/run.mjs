@@ -73,6 +73,8 @@ async function transpiledImages() {
   return withConsumerPage(
     { pageDir: join(import.meta.dirname, 'page'), module: 'e2ePage.js', harness: 'shaderEndToEnd' },
     async (page) => {
+      await page.evaluate(() => globalThis.checkTextureSwap());
+      console.log('Texture swap drew white, the mipmapped texture and white again with one node build');
       const images = new Map();
       for (const { spec, draw } of DRAWN_SCENES.filter(({ spec }) => isSelected(spec))) {
         const drawn = await page.evaluate(([value, name]) => globalThis[name](value), [spec, draw]);
