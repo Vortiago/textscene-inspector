@@ -96,7 +96,75 @@ function boxWidth(box: DirectionalShadowBox): number {
   return box.right - box.left;
 }
 
+function snapshot(splits: DirectionalShadowSplits) {
+  const boxes = Array.from(splits.ends, (_, slot) => {
+    const { left, right, top, bottom, near, far, depthBias, normalBias, rangeBegin, zRange } =
+      splits.box(slot);
+    return { left, right, top, bottom, near, far, depthBias, normalBias, rangeBegin, zRange };
+  });
+  const planes = splits.planes
+    .slice(0, splits.input.declaration.splitCount)
+    .map((frustum) => frustum.clone());
+  return { boxes, planes, ends: Array.from(splits.ends), fade: { ...splits.fade } };
+}
+
+const edits: [string, (input: DirectionalShadowSplitFitInput) => void][] = [
+  ['the view transform', ({ camera }) => (camera.matrixWorld.elements[12] += 1)],
+  ['the lens offset', ({ camera }) => (camera.projectionMatrix.elements[8] += 0.2)],
+  ['the inverse projection', ({ camera }) => (camera.projectionMatrixInverse.elements[0] *= 2)],
+  ['the near plane', ({ camera }) => (camera.near = 1)],
+  ['the far plane', ({ camera }) => (camera.far = 40)],
+  ['the camera mode', ({ camera }) => (camera.isOrthographicCamera = true)],
+  ['the light position', ({ lightPosition }) => (lightPosition.x += 1)],
+  ['the target', ({ targetPosition }) => (targetPosition.y += 1)],
+  ['the light roll', ({ up }) => up.set(1, 0, 0)],
+  ['the atlas width', (input) => (input.lightRect = { ...WHOLE_ATLAS, width: 8192 })],
+  ['the atlas height', (input) => (input.lightRect = { ...WHOLE_ATLAS, height: 8192 })],
+  ['the split count', ({ declaration }) => (declaration.splitCount = 2)],
+  ['blending', ({ declaration }) => (declaration.blendSplits = true)],
+  ['the first offset', ({ declaration }) => (declaration.splitOffsets = [0.15, 0.2, 0.5])],
+  ['the second offset', ({ declaration }) => (declaration.splitOffsets = [0.1, 0.25, 0.5])],
+  ['the third offset', ({ declaration }) => (declaration.splitOffsets = [0.1, 0.2, 0.6])],
+  ['the pancake size', ({ declaration }) => (declaration.pancakeSize = 10)],
+  ['the soft shadow angle', ({ declaration }) => (declaration.softShadowAngle = 0.1)],
+  ['the depth bias', ({ declaration }) => (declaration.depthBias = 0.1)],
+  ['the normal bias', ({ declaration }) => (declaration.normalBias = 3)],
+  ['the fade start', ({ declaration }) => (declaration.fadeStart = 0.7)],
+];
+
 describe('fitDirectionalShadowSplits', () => {
+  it.each(edits)('matches a fresh fit after a change to %s', (_, edit) => {
+    const input = fitInput();
+    const splits = fit(input);
+    const before = snapshot(splits);
+    edit(input);
+    const expected = snapshot(fit({ ...input }));
+    expect(expected).not.toEqual(before);
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(snapshot(splits)).toEqual(expected);
+  });
+
+  it('rebuilds all boxes after a failed fit, even if the previous inputs return', () => {
+    const input = fitInput();
+    const splits = fit(input);
+    const before = snapshot(splits);
+    input.declaration = declaring({ splitOffsets: [0.12, 0.25, Number.NaN] });
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(false);
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(false);
+    input.declaration = declaring();
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(snapshot(splits)).toEqual(before);
+  });
+
+  it('keeps the sign of a zero depth bias through an edit', () => {
+    const input = fitInput(declaring({ depthBias: 0 }));
+    const splits = fit(input);
+    expect(splits.box(0).depthBias).toBe(-0);
+    input.declaration.depthBias = -0;
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    expect(splits.box(0).depthBias).toBe(0);
+  });
+
   it('updates the same boxes when the camera moves', () => {
     const input = fitInput();
     const splits = fit(input);

@@ -229,11 +229,16 @@ in the shadow list draws its map through two parts, whatever its split count:
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing
   and repeats the last split's matrix.
 
-`fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
-`DirectionalShadowBoxFitter`, which computes the light's axes once per fit. Each light keeps
-its own boxes and caster planes for each viewing camera. If any box is non-finite, the fit
-keeps the previous cameras, biases and caster planes and disables the fade. Each slot supplies
-its split's far end, biases, range start and depth range to the light's row.
+`fitDirectionalShadowSplits.ts` fits one box per split through `DirectionalShadowBoxFitter`.
+The fitter computes the light's axes once per fit. Each light keeps its own boxes and
+caster planes for each viewing camera. Each render checks the camera matrices and depth
+range, light transform, atlas dimensions and split settings. A change since the last
+successful fit rebuilds all splits. If a box is non-finite, the fit keeps the previous cameras, biases and
+caster planes and turns off the fade. It retries all splits on the next render.
+
+Each render still places the cameras, assigns atlas slots and checks casters. This restores the
+outer view after a nested render. Each slot supplies its split's far end, biases, range start
+and depth range to the light's row.
 
 A light with one split takes the same path as one with more.
 

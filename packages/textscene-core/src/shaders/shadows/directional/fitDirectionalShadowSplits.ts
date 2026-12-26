@@ -20,16 +20,22 @@ const SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 const BOX_SIZE = DirectionalShadowBox.size;
 const BOX_END = SLOTS * BOX_SIZE;
 const ENDS_END = BOX_END + SLOTS;
+const DISTANCES_END = ENDS_END + SLOTS + 1;
+
+// Camera matrices, light vectors, camera settings, atlas extents and declaration values.
+const inputs = new Float64Array(3 * 16 + 3 * 3 + 3 + 2 + 11);
 
 export class DirectionalShadowSplits {
-  private readonly storage = new Float64Array(ENDS_END + SLOTS + 1);
+  private readonly storage = new Float64Array(DISTANCES_END + inputs.length);
   readonly boxes = Array.from(
     { length: SLOTS },
     (_, index) => new DirectionalShadowBox(this.storage.subarray(index * BOX_SIZE, (index + 1) * BOX_SIZE))
   );
   readonly planes = Array.from({ length: SLOTS }, () => new Frustum());
   readonly ends = this.storage.subarray(BOX_END, ENDS_END);
-  readonly distances = this.storage.subarray(ENDS_END);
+  readonly distances = this.storage.subarray(ENDS_END, DISTANCES_END);
+  readonly fittedInputs = this.storage.subarray(DISTANCES_END);
+  valid = false;
   readonly depths = { near: 0, far: 0 };
   readonly fade = { from: 0, to: 0 };
   readonly fitter: DirectionalShadowBoxFitter;
@@ -44,11 +50,51 @@ export class DirectionalShadowSplits {
   }
 }
 
+/**
+ * Record the inputs before the fit writes any box. One invalid split invalidates all previous boxes.
+ * @perFrame
+ */
+function needsFit(target: DirectionalShadowSplits, lightRect: DirectionalShadowAtlasRect): boolean {
+  const { camera, lightPosition, targetPosition, up, declaration } = target.input;
+  inputs.set(camera.matrixWorld.elements, 0);
+  inputs.set(camera.projectionMatrix.elements, 16);
+  inputs.set(camera.projectionMatrixInverse.elements, 32);
+  lightPosition.toArray(inputs, 48);
+  targetPosition.toArray(inputs, 51);
+  up.toArray(inputs, 54);
+  let next = 57;
+  inputs[next++] = camera.near;
+  inputs[next++] = camera.far;
+  inputs[next++] = Number(camera.isOrthographicCamera === true);
+  inputs[next++] = lightRect.width;
+  inputs[next++] = lightRect.height;
+  inputs[next++] = declaration.maxDistance;
+  inputs[next++] = declaration.splitCount;
+  inputs[next++] = Number(declaration.blendSplits);
+  for (let split = 1; split < declaration.splitCount; split++) {
+    inputs[next++] = declaration.splitOffsets[split - 1] ?? 0;
+  }
+  inputs[next++] = declaration.pancakeSize;
+  inputs[next++] = declaration.softShadowAngle;
+  inputs[next++] = declaration.depthBias;
+  inputs[next++] = declaration.normalBias;
+  inputs[next++] = declaration.fadeStart;
+
+  const previous = target.fittedInputs;
+  let current = target.valid;
+  for (let index = 0; current && index < next; index++) current = Object.is(inputs[index], previous[index]);
+  if (current) return false;
+  previous.set(inputs);
+  target.valid = false;
+  return true;
+}
+
 /** @perFrame */
 export function fitDirectionalShadowSplits(
   target: DirectionalShadowSplits,
   lightRect: DirectionalShadowAtlasRect
 ): boolean {
+  if (!needsFit(target, lightRect)) return true;
   const { input, fitter, distances, depths } = target;
   const { declaration } = input;
   const { splitCount } = declaration;
@@ -62,5 +108,6 @@ export function fitDirectionalShadowSplits(
   }
   directionalShadowSplitEnds(distances, splitCount, target.ends);
   directionalShadowFade(distances[splitCount]!, declaration.fadeStart, target.fade);
+  target.valid = true;
   return true;
 }
