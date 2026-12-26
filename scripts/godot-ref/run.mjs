@@ -617,11 +617,20 @@ export function projectSize({ rootWindow, inGame, onHostGpu, width, height, canv
 }
 
 const WINDOW_MODE_SETTING = 'display/window/size/mode';
+const TIME_ROLLOVER_SETTING = 'rendering/limits/time/time_rollover_secs';
 
 /** The generated `project.godot`. `inGame` keeps the default environment and the window settings. */
 export function projectConfig(
   writes,
-  { width, height, pinWindowToViewport = false, unstretched = false, runScripts = true, inGame = false }
+  {
+    width,
+    height,
+    pinWindowToViewport = false,
+    unstretched = false,
+    runScripts = true,
+    inGame = false,
+    gpuTimeFrames = 0,
+  }
 ) {
   const pinned = {
     config_version: 5,
@@ -641,6 +650,9 @@ export function projectConfig(
 
   // The previewer has no default-environment channel, so keeping one biases a comparison. The game has it.
   if (!inGame) dropped.add('rendering/environment/defaults/default_environment');
+
+  // A feature override would take precedence over the bootstrap's clock.
+  if (gpuTimeFrames === 0) dropped.add(TIME_ROLLOVER_SETTING);
 
   // The monitor a fullscreen or maximised window fills is unknown here, so only the sizes stay.
   if (inGame) dropped.add(WINDOW_MODE_SETTING);
@@ -834,6 +846,10 @@ export function bootstrapScript({
   }
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
+  // A positive double divisor whose remainder rounds to exactly zero in a float shader uniform.
+  const pinShaderTime =
+    gpuTimeFrames === 0 ? `\tProjectSettings.set_setting(${gdString(TIME_ROLLOVER_SETTING)}, 1e-50)\n` : '';
+  const holdTimeScale = gpuTimeFrames > 0 ? '_hold_time_scale()' : 'Engine.time_scale = 0.0';
   const checkKind = viewCapture
     ? '\tif kind != "3d":\n\t\t_capture_error("expected a 3D scene")\n\t\tget_tree().quit(1)\n\t\treturn\n'
     : '';
@@ -894,7 +910,7 @@ func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
 	# Math::rand() (gpu_particles_3d.cpp:438-439), and Godot seeds that from the clock.
 	seed(0)
-	# This is where the settle contract is honoured. SETTLE_SIM_SECONDS is 0, and
+${pinShaderTime}	# This is where the settle contract is honoured. SETTLE_SIM_SECONDS is 0, and
 	# pausing BEFORE the scene is instantiated is how the reference advances
 	# exactly that much of the scene's own clock — the same instant the previewer
 	# captures at. Nothing later can put simulated time back, so it has to be
@@ -926,7 +942,7 @@ func _ready() -> void:
 	_write_mode(kind)
 ${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
 	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
-		Engine.time_scale = 0.0
+		${holdTimeScale}
 	match kind:
 		"in-game":
 			await _render_in_game(target)
@@ -1357,15 +1373,12 @@ func _await_reflection_probe_captures(source: Viewport) -> void:
 	for _frame in probes.size() * maxi(layers, COMPATIBILITY_PROBE_FRAMES):
 		await RenderingServer.frame_post_draw
 
-# Draws on until the picture, the renderer's pending work and every global transform have held
-# still for RENDER_QUIET_FRAMES frames and RENDER_QUIET_MSEC milliseconds in a row. The time scale
-# stays 0 after the wait: the process quits once it has saved. The Godot source behind each kind of
-# pending work is in render-wait.md. False when the wait ends at NEVER_SETTLES_CAPTURE_FRAME.
+# The quiet window and each kind of pending work are described in render-wait.md.
 func _await_rendered(source: Viewport, last_frame: int) -> bool:
 	var period := FOG_JITTER_CYCLE_FRAMES if _has_fog_history(source) else 1
 	if not (PREVIEWS or IN_GAME) and not _has_frame_history(source):
 		return true
-	Engine.time_scale = 0.0
+	${holdTimeScale}
 	var pictures: Array[PackedByteArray] = []
 	var pending := _pending_work()
 	var movers := _transformed_nodes(source)
@@ -2013,6 +2026,7 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(writes, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
+        gpuTimeFrames,
         ...(priorSizes && {
           ...frameSizeOf(priorSizes[0] ?? { width, height }),
           pinWindowToViewport: true,

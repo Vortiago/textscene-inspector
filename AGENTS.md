@@ -128,6 +128,10 @@ When a hook or a CI job fails, fix the cause.
 `pnpm ref:godot <scene.tscn> [--camera x,y,z] [--probe x,y]` renders through real Godot 4.6
 and prints exact pixels. It is a tool, not a gate.
 
+Reference pictures hold shader `TIME` at zero on both sides, including In-game and across
+`--settle`. Use `--gpu-time` to measure frames with shader time advancing on both sides.
+See [the render wait](scripts/godot-ref/render-wait.md) for how this differs from stepping particles.
+
 - Measure, never derive. Put a measurement in the pull request, never in a comparison sheet.
 - A report on a rendering change leads with the measurement against Godot: `pnpm ref:diff` on scenes
   with several values for each feature the change touches, before and after. A refactor reports it

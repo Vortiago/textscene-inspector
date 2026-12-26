@@ -195,6 +195,35 @@ describe('projectConfig — an autoload is a script too', () => {
   });
 });
 
+describe('shader TIME in the reference project', () => {
+  const setting = 'rendering/limits/time/time_rollover_secs';
+
+  it('uses a positive rollover whose remainder is zero at shader precision before loading the scene', () => {
+    const script = bootstrap();
+    const write = /ProjectSettings\.set_setting\(\s*"([^"]+)"\s*,\s*([\de.-]+)\s*\)/gi;
+    const pin = [...script.matchAll(write)].find(([, key]) => key === setting);
+    expect(pin).toBeDefined();
+    expect(pin.index).toBeLessThan(script.indexOf('load(SCENE_PATH)'));
+    const rollover = Number(pin[2]);
+    expect(rollover).toBeGreaterThan(0);
+    expect(Math.fround(rollover)).toBe(0);
+  });
+
+  it('leaves the clock to the project when timing the GPU', () => {
+    expect(bootstrap({ gpuTimeFrames: 1 })).not.toContain(setting);
+  });
+
+  it('drops project and feature overrides only for pictures', () => {
+    const configured = writesOf(`${setting}=42\n${setting}.desktop=30\n${setting}.mobile.web=20`);
+    const settingsFor = (gpuTimeFrames) =>
+      writesOf(projectConfig(configured, { width: 100, height: 100, gpuTimeFrames })).filter(([name]) =>
+        name.startsWith(setting)
+      );
+    expect(settingsFor(0)).toEqual([]);
+    expect(settingsFor(1)).toEqual(configured);
+  });
+});
+
 describe('bootstrapScript — the random generator is seeded', () => {
   /**
    * A GPUParticles3D without `use_fixed_seed` draws its seed from `Math::rand()` on entering the

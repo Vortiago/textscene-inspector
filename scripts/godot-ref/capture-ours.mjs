@@ -8,7 +8,7 @@ import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } f
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { hostActivity, hostCounters } from '../perf/hostActivity.mjs';
-import { applySceneWrites } from '../visual/sceneWrites.mjs';
+import { applySceneWrites, pinShaderTimeThroughConsole } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
@@ -163,15 +163,18 @@ export function withHostGpuSession(work) {
 
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
 export function captureOursIn(browser, baseUrl, capture) {
-  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
+  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer, { pinTime: true });
 }
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
   return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
+    // Start playback after the opening image, when Godot restores its time scale for timing.
+    const reason = await showDisplayOverlay(page, 'Play shaders');
+    if (reason) throw new Error(reason);
     const before = hostCounters();
     const recording = await profileCanvas(page, frames, capture, opening);
-    return { ...recording, host: hostActivity(before, hostCounters()) };
+    return { ...recording, playShaders: true, host: hostActivity(before, hostCounters()) };
   });
 }
 
@@ -281,7 +284,8 @@ async function withSettledScene(
     showPerformance = false,
     renderThread = undefined,
   },
-  read
+  read,
+  { pinTime = false } = {}
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -309,6 +313,7 @@ async function withSettledScene(
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);
+    if (pinTime) await pinShaderTimeThroughConsole(page, 0);
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);

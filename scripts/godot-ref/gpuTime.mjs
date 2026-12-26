@@ -73,7 +73,17 @@ export function gpuTimeScript({ frames, out }) {
 const GPU_TIME_WARMUP_FRAMES := ${GPU_TIME_WARMUP_FRAMES}
 const GPU_TIME_OUT := ${JSON.stringify(out)}
 
+var _running_time_scale: Variant = null
+
+# The 2D particle hold and repeated settle requests can all precede one recording.
+func _hold_time_scale() -> void:
+	if _running_time_scale == null:
+		_running_time_scale = Engine.time_scale
+	Engine.time_scale = 0.0
+
 func _record_gpu_time(source: Viewport) -> void:
+	if _running_time_scale != null:
+		Engine.time_scale = _running_time_scale
 	var viewport := source.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(viewport, true)
 	var device := RenderingServer.get_rendering_device()

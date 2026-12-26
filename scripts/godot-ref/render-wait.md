@@ -163,10 +163,24 @@ reprojection. With that fog history, the wait compares each picture with the one
 
 ## The time scale
 
-A paused tree gives the wait frames no simulated time, but a shader's `TIME` advances by the frame
-step the main loop hands the renderer (`main.cpp:4841,4990-4994`). A sprite that sways a pixel in
-30 ms would then decide the picture, so the wait sets `Engine.time_scale` to 0. The process quits
-after it saves the picture, so nothing restores the scale.
+Every reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
+still gives the renderer a frame step (`main.cpp:4837-4841,4990-4994`). The bootstrap sets
+`rendering/limits/time/time_rollover_secs` to `1e-50` before loading the scene. The renderer
+takes the remainder in double precision (`renderer_compositor_rd.cpp:108-117`). The divisor
+is positive and every remainder rounds to zero in a shader's float uniform. The scratch project
+omits the project's feature overrides for this setting. The frame delta, particle requests and
+fog jitter frame count keep their values.
+
+`ref:ours` pins the previewer's shader clock before the first host operation, including a
+`--settle`. This covers the In-game view, whose clock normally runs. Effect stages and the
+visual golden tests keep their own clock settings.
+
+The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it
+from before the first draw so a CPU emitter sees a zero delta. A Godot `--gpu-time` run keeps the
+project's rollover and restores the scale from before the first hold after it saves the picture.
+`ref:ours --gpu-time` switches on Play shaders after the opening image, before it starts
+collecting samples. Both engines then advance shader time during recording, including sky
+radiance updates (`sky.cpp:1031`).
 
 The harness always runs the wait in preview mode and in `--mode in-game`. With `--no-previews`,
 it runs the wait only when the active `Environment` enables SSIL or volumetric fog with temporal
