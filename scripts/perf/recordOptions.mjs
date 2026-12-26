@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { pixelSize } from '../visual/preview/pixelSize.mjs';
 import { cameraGesture } from './cameraGestures.mjs';
 import { jobFlags, jobWidth, recordingMode } from './jobRecording.mjs';
 import { renderThreadFlag, renderThreadOption, renderThreadParams } from './renderThread.mjs';
@@ -21,6 +22,10 @@ export function recordOptions(argv) {
       uploads: { type: 'boolean' },
       cpu: { type: 'boolean' },
       frames: { type: 'string' },
+      viewport: { type: 'string' },
+      'pixel-ratio': { type: 'string' },
+      angle: { type: 'string' },
+      draws: { type: 'boolean' },
       gesture: { type: 'string' },
       'play-shaders': { type: 'boolean' },
       'in-game': { type: 'boolean' },
@@ -37,6 +42,9 @@ export function recordOptions(argv) {
     cameraGesture(values.gesture);
   }
   const profile = values.frames !== undefined && !values.allocations && !values.uploads;
+  const replay = replayOptions(values);
+  if (!profile && Object.keys(replay).length)
+    throw new Error('view and draw options need a --frames profile');
   if (values['in-game'] && (!profile || values['play-shaders']))
     throw new Error('--in-game needs a --frames profile and already plays shaders');
   if (values['play-shaders'] && !values.allocations && !profile)
@@ -65,9 +73,26 @@ export function recordOptions(argv) {
     fixture,
     ...(profile ? { profile: true, inGame: Boolean(values['in-game']) } : { allocations: true }),
     frames,
+    ...replay,
     gesture: values.gesture,
     ...(values['play-shaders'] && { playShaders: true }),
     ...drawnOn,
     out: values.out,
   };
+}
+
+function replayOptions({ viewport, 'pixel-ratio': ratio, angle, draws }) {
+  const options = {};
+  if (viewport !== undefined) options.viewport = pixelSize('--viewport', viewport);
+  if (ratio !== undefined) {
+    const scale = Number(ratio);
+    if (!Number.isFinite(scale) || scale <= 0) throw new Error('--pixel-ratio needs a positive number');
+    options.deviceScaleFactor = scale;
+  }
+  if (angle !== undefined) {
+    if (angle !== 'vulkan' && angle !== 'gl-egl') throw new Error('--angle needs vulkan or gl-egl');
+    options.angle = angle;
+  }
+  if (draws) options.draws = true;
+  return options;
 }

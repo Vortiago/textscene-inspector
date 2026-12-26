@@ -29,11 +29,12 @@ export const runPerformanceRunScenario = (browser, baseUrl) =>
   });
 
 /** Start a measured view before its first draw so the profile can include program builds. */
-export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport }) {
+export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport, deviceScaleFactor }) {
   return openFixture(browser, baseUrl, {
     fixture,
     params,
     viewport,
+    deviceScaleFactor,
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
     documentHeaders: PROFILING_HEADERS,

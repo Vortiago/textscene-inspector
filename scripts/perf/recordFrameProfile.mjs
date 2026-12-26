@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
@@ -11,13 +12,13 @@ import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
 // Keep the deadline outside the page in case its renderer stops.
-export async function profiledViews(page, frames) {
+export async function profiledViews(page, frames, options) {
   let timer;
   try {
     const deadline = new Promise((_, reject) => {
       timer = setTimeout(() => reject(new Error('Timed out recording frames')), RECORD_TIMEOUT_MS);
     });
-    const result = page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames);
+    const result = page.evaluate((request) => globalThis.textscene.profile(request), { frames, ...options });
     return await Promise.race([result, deadline]);
   } finally {
     clearTimeout(timer);
@@ -27,10 +28,15 @@ export async function profiledViews(page, frames) {
 export async function recordFrameProfile(
   browser,
   baseUrl,
-  { fixture, frames, inGame, playShaders, renderThread }
+  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws }
 ) {
   const params = renderThreadParams(renderThread);
-  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, { fixture, params });
+  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, {
+    fixture,
+    params,
+    viewport,
+    deviceScaleFactor,
+  });
   try {
     if (inGame) await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
@@ -41,6 +47,22 @@ export async function recordFrameProfile(
     const views = await profiledViews(page, frames);
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
+    // Timing each draw adds a query to it. Keep that work out of the frame sample.
+    const drawViews = draws && (await profiledViews(page, frames, { draws: true, waitForGpu: true }));
+    if (
+      drawViews &&
+      (drawViews.length !== views.length ||
+        drawViews.some((view) => view.stall || view.frames !== frames || !Array.isArray(view.draws)))
+    )
+      throw new Error(`[${fixture}] incomplete draw recording`);
+    if (
+      drawViews &&
+      drawViews.some(
+        ({ mode, device }, index) =>
+          views[index].mode !== mode || !isDeepStrictEqual(views[index].device, device)
+      )
+    )
+      throw new Error(`[${fixture}] view changed between the frame and draw recordings`);
     if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
     return {
       fixture,
@@ -51,6 +73,7 @@ export async function recordFrameProfile(
       warmup: STEADY_FRAMES,
       frames,
       views,
+      ...(drawViews && { drawViews }),
     };
   } finally {
     await context.close();

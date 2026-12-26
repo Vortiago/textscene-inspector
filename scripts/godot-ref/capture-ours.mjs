@@ -12,6 +12,7 @@ import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
+import { pixelSize } from '../visual/preview/pixelSize.mjs';
 import {
   createCaptureContext,
   openScene,
@@ -23,15 +24,6 @@ import {
 
 // Cross-revision evidence observes the exact fixture URL that this harness opens.
 export { fixtureFileUrl };
-
-function canvasSize(value) {
-  const match = /^(\d+)x(\d+)$/.exec(value);
-  const width = Number(match?.[1]);
-  const height = Number(match?.[2]);
-  if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1)
-    throw new Error('--canvas needs WIDTHxHEIGHT in whole positive pixels');
-  return { width, height };
-}
 
 export function parseArgs(argv) {
   const args = {
@@ -100,7 +92,7 @@ export function parseArgs(argv) {
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--canvas':
-        args.canvas = canvasSize(argv[++i]);
+        args.canvas = pixelSize('--canvas', argv[++i]);
         break;
       case '--lavapipe':
         args.lavapipe = true;

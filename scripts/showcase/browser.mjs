@@ -90,6 +90,20 @@ export function launchHostVulkanBrowser() {
   return chromium.launch({ headless: true, args: ANGLE_VULKAN_ARGS });
 }
 
+// A Linux desktop browser can run ANGLE over the host's OpenGL ES driver.
+export function launchHostGlBrowser() {
+  return chromium.launch({
+    headless: true,
+    args: [
+      '--enable-gpu',
+      '--ozone-platform=headless',
+      '--ignore-gpu-blocklist',
+      '--use-gl=angle',
+      '--use-angle=gl-egl',
+    ],
+  });
+}
+
 /** WARP, the D3D11 driver of a Windows host with no GPU: ANGLE writes the HLSL a user's GPU compiles. */
 const D3D11_WARP_ARGS = [
   '--ignore-gpu-blocklist',

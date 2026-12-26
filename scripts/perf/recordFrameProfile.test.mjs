@@ -44,6 +44,52 @@ afterEach(() => {
 });
 
 describe('recordFrameProfile', () => {
+  it('records the draws after the frame window at the requested size', async () => {
+    const views = [{ frames, fps: 60 }];
+    const { profile } = preview(views);
+    const drawViews = [{ frames, fps: 42, draws: [{ step: 'Shadows' }] }];
+    profile.mockResolvedValueOnce(views).mockResolvedValueOnce(drawViews);
+    const viewport = { width: 2020, height: 1080 };
+    const result = await recordFrameProfile(browser, 'url', {
+      fixture,
+      frames,
+      inGame: false,
+      viewport,
+      deviceScaleFactor: 1.9,
+      draws: true,
+    });
+    expect(openTimedFixture).toHaveBeenCalledWith(
+      browser,
+      'url',
+      expect.objectContaining({
+        viewport,
+        deviceScaleFactor: 1.9,
+      })
+    );
+    expect(profile).toHaveBeenLastCalledWith({ frames, draws: true, waitForGpu: true });
+    expect(result).toMatchObject({ views, drawViews });
+  });
+
+  it('rejects a partial draw window even when the frame window completed', async () => {
+    const { profile } = preview([{ frames }]);
+    profile.mockResolvedValueOnce([{ frames }]).mockResolvedValueOnce([{ frames: frames - 1 }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /draw/
+    );
+  });
+
+  it.each([
+    { mode: '2d', device: { canvas: { width: 800 } } },
+    { mode: '3d', device: { canvas: { width: 799 } } },
+  ])('rejects draw timings from a different view (%j)', async (drawView) => {
+    const views = [{ frames, mode: '3d', device: { canvas: { width: 800 } } }];
+    const { profile } = preview(views);
+    profile.mockResolvedValueOnce(views).mockResolvedValueOnce([{ ...drawView, frames, draws: [] }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /view/
+    );
+  });
+
   it('opens In-game before warming, then returns all measured views', async () => {
     const views = [{ frames, timings: { particleStepsPerFrame: 1 } }, { frames }];
     const { page, click, profile, close } = preview(views);

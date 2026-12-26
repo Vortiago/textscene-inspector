@@ -534,6 +534,23 @@ This ratio measures the preview's commands. It cannot tell you the GPU frequency
 other applications are. Delayed samples can put the ratio above 100%. The share stays
 `null` without GPU results or a positive frame interval.
 
+### Replay a desktop view
+
+```sh
+pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
+```
+
+`--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
+scale factor. The editor panels take part of the viewport. Match the actual drawing buffer
+in `views[].device.canvas`, as well as the camera and quality settings, before comparing
+recordings. `--angle gl-egl` requests OpenGL ES through EGL. The default requests Vulkan.
+Check `views[].device.gpu` for the driver that Chromium selected.
+
+`--draws` records a second window of the same length. Use `views` for frame times and
+`drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
+Timing each draw adds GPU queries. The windows sample different frames, so their totals
+can differ.
+
 ### Record live GPU particles
 
 ```sh
@@ -591,6 +608,11 @@ Use `--render-thread page` to check the same work on the page. For edits, [repla
 sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
 
 ### Check shadow and particle work
+
+`depthOnlyShadowPassesPerFrame` and `colourShadowPassesPerFrame` count atlas updates
+across views. A directional pass with four splits counts once. Reusing every positional
+map adds no pass. Run `pnpm test:perf --scene demo-3d-platformer` for a depth-only sun and
+`pnpm test:perf --scene sun-soft-shadow-hard-twin` for a hard shadow with transmittance.
 
 The shared viewport scene shows two cameras in one world. Each sees a different light.
 Both shadow maps must be reused on all 30 settled frames. Moving a box across the
