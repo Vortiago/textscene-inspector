@@ -1,4 +1,4 @@
-import { IntType, UnsignedIntType } from 'three';
+import { IntType, UnsignedIntType, type Texture } from 'three';
 import { heldInVariable } from './heldInVariable.js';
 import * as TSL from 'three/tsl';
 import { Node as TslNode, type Node, type NodeBuilder, type TextureNode } from 'three/webgpu';
@@ -7,7 +7,7 @@ import type { InstructionRow } from './instructionTable.generated.js';
 import { gathered } from './textureGather.js';
 import { levelCountOf, levelOfDetail } from './textureQueries.js';
 import { arrayLayerSize, cubeArraySize, isArrayLayerRead, isWindowed, SizeNode } from './textureSize.js';
-import { TextureBuiltNode } from './textureBuiltNode.js';
+import { texelChannels, TextureBuiltNode } from './textureBuiltNode.js';
 import { roundedLayer } from './textureLayer.js';
 import { layerScaledRead } from './layerScaledReads.js';
 import { swizzles } from './compositeParts.js';
@@ -16,7 +16,6 @@ import { storedDepthOf, storedDepthRead } from './storedDepthReads.js';
 import { offsetRead } from './offsetReads.js';
 import { FragmentOnlyNode } from './fragmentOnly.js';
 import { readsViewportMipmapBias, viewportMipmapBiasNode } from '../uniforms/viewportMipmapBias.js';
-import { isLuminanceVolume } from '../uniforms/srgbView.js';
 
 /** A gradient of its own type: three builds every `textureGrad` gradient as `vec2` (`TextureNode.js:699`). */
 class GradientNode extends TslNode {
@@ -278,49 +277,28 @@ function sampledCall(name: string, row: InstructionRow, operands: readonly Node[
   const stored = storedDepthOf(texture);
   // A stored depth filters its own texels, so the call's level, bias or gradients have nothing to pick.
   if (stored && isFiltered && placed.reference === undefined) return storedDepthRead(stored, placed.uv);
-  const read = CALLS[call]!(texture, placed, rest, sampler!);
-  if (textureKindOf(sampler!) === 'volume') return new VolumeRead(read, texture) as unknown as Node;
+  const sample = CALLS[call]!(texture, placed, rest, sampler!);
+  if (placed.reference !== undefined || call === 'textureGather') return sample;
+  const read = texelChannels(sample, texture);
   return placed.layer && isFiltered ? layerScaledRead(texture, read, placed.layer) : read;
-}
-
-// texture_storage.cpp:1846-1852
-class VolumeRead extends TslNode {
-  constructor(
-    private readonly read: Node,
-    private readonly texture: TextureNode
-  ) {
-    super();
-  }
-
-  override getNodeType(builder: NodeBuilder): string {
-    return isLuminanceVolume(this.texture.value) ? 'vec4' : this.read.getNodeType(builder);
-  }
-
-  override setup(): Node {
-    if (!isLuminanceVolume(this.texture.value)) return this.read;
-    const gray = TSL.float(this.read as never);
-    return TSL.vec4(gray, gray, gray, 1) as unknown as Node;
-  }
 }
 
 const INTEGER_TYPES: ReadonlySet<number> = new Set([IntType, UnsignedIntType]);
 
-/** @perFrame */
-const isInteger = (texture: TextureNode) => INTEGER_TYPES.has(texture.value.type);
-
 /** An integer sampler over normalised or float texels reads their float bits, as Godot's driver does. */
 // GL types an integer sampler apart, so the bound texture decides the read.
-class IntegerReadNode extends TextureBuiltNode<boolean> {
+export class IntegerReadNode extends TextureBuiltNode<boolean> {
   constructor(
     private readonly read: Node,
     private readonly returns: string,
-    private readonly texture: TextureNode
+    texture: TextureNode
   ) {
-    super(returns);
+    super(returns, texture, IntegerReadNode.keyOf);
   }
 
-  protected override keyOf(): boolean {
-    return isInteger(this.texture);
+  /** @perFrame */
+  static keyOf(texture: Texture): boolean {
+    return INTEGER_TYPES.has(texture.type);
   }
 
   protected override composite(isIntegerTexture: boolean): Node {

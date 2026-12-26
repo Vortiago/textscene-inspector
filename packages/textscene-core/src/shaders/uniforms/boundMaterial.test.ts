@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { NodeFrame } from 'three/webgpu';
 import type { TranspiledUniform } from './transpiledUniform.js';
 import { TranslatorFault } from '../fault/translatorFault.js';
-import { BoundNodeMaterial } from './boundMaterial.js';
+import { BoundNodeMaterial, boundMaterials, keyProgramOf } from './boundMaterial.js';
 import { Specialisation } from '../template/specialisation.js';
 
 const uniform = (isDrawable: boolean) => ({ isDrawable }) as TranspiledUniform;
@@ -61,6 +62,69 @@ describe('the specialisation constants of a BoundNodeMaterial', () => {
     const { constant, material } = specialised();
     material.dispose();
     expect(constant.readers.size).toBe(0);
+  });
+
+  it('resume on the first draw after disposal while a clone remains live', () => {
+    const { constant, material } = specialised();
+    const stages: (number | boolean)[] = [];
+    material.stageWith((target) => {
+      if (target === material) stages.push(constant.value);
+    });
+    const copy = material.clone();
+    material.dispose();
+    const version = material.version;
+    material.customProgramCacheKey();
+    constant.value = 1;
+    expect(material.version).toBe(version);
+    const draw = new NodeFrame();
+    draw.material = material;
+    keyProgramOf(draw, material, () => material.customProgramCacheKey());
+    expect(stages).toEqual([0, 1]);
+    const resumed = material.version;
+    constant.value = 2;
+    expect(material.version).toBe(resumed + 1);
+    material.dispose();
+    copy.dispose();
+    expect(constant.readers.size).toBe(0);
+  });
+
+  it('resume once with the values of the new draw after disposal', () => {
+    const { constant, material } = specialised();
+    const stages: (number | boolean)[] = [];
+    material.stageWith(() => stages.push(constant.value));
+    material.dispose();
+    const version = material.version;
+    material.onBeforeProgram = () => {
+      constant.value = 3;
+    };
+    const draw = new NodeFrame();
+    draw.material = material;
+    keyProgramOf(draw, material, () => material.customProgramCacheKey());
+    expect(stages).toEqual([0, 3]);
+    expect(material.version).toBe(version);
+    material.dispose();
+  });
+
+  it('resume only the material being precompiled when the frame still names a different one', () => {
+    const { constant, material } = specialised();
+    const copy = material.clone();
+    const frame = new NodeFrame();
+    frame.material = copy;
+    material.dispose();
+    copy.dispose();
+    keyProgramOf(frame, material, () => material.customProgramCacheKey());
+    const compiled = material.version;
+    const idle = copy.version;
+    expect([...boundMaterials()]).toContain(material);
+    expect([...boundMaterials()]).not.toContain(copy);
+    constant.value = 1;
+    expect(material.version).toBe(compiled + 1);
+    expect(copy.version).toBe(idle);
+    material.dispose();
+    expect([...boundMaterials()]).not.toContain(material);
+    expect(constant.readers.size).toBe(0);
+    constant.value = 2;
+    expect(material.version).toBe(compiled + 1);
   });
 });
 

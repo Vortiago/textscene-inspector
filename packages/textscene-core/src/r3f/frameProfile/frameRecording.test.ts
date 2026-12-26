@@ -411,7 +411,12 @@ describe('recorded render resources', () => {
     const recorded = recordFrames({ frames: 2 });
     runFrames(profile, 0, 2);
 
-    expect((await recorded)[0]!.resources).toEqual({ targets: [], targetBytes: 0, programBuilds: [] });
+    expect((await recorded)[0]!.resources).toEqual({
+      targets: [],
+      targetBytes: 0,
+      programBuilds: [],
+      nodeBuilds: [],
+    });
   });
 });
 

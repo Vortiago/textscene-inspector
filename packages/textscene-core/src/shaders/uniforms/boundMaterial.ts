@@ -1,8 +1,9 @@
+import type { Material } from 'three';
 import { positionLocal } from 'three/tsl';
 import { NodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
 import type { Specialisation } from '../template/specialisation.js';
-import type { TranspiledUniform } from './transpiledUniform.js';
+import type { FormatReader, TranspiledUniform } from './transpiledUniform.js';
 import { materialCodeKey, programKeyOf, type CodeKey, type ProgramSamplers } from './programKey.js';
 
 /** The shader a transpiled material draws: its uniforms and the Godot text it comes from. */
@@ -18,25 +19,26 @@ const NO_SHADER: MaterialShader = { parameters: [], source: { text: '', file: ''
 // Hoisted: three reads `visible` for each draw, and a new closure there is garbage each draw.
 const isDrawable = (parameter: TranspiledUniform): boolean => parameter.isDrawable;
 
-/** Written by the constructor and `dispose`: each transpiled material a refused program is matched to. */
+/** `subscribe` adds a material. `dispose` and `boundMaterials` remove disposed and collected entries. */
 const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 
 /** Written only by `refuseSharedProgram`, never cleared: the code keys of programs the GPU refused. */
 const refusedCodes = new Set<string>();
 
-/** Written only by `keyProgramOf`: the draw three keys a program for, null outside a key. */
-let keyedDraw: NodeFrame | null = null;
+/** Written and restored by `keyProgramOf`: the request from three, null outside a key. */
+let keyRequest: { frame: NodeFrame; material: Material } | null = null;
 
 /**
- * The key `key` gives while three keys a program for the draw `frame` holds.
+ * The key three asks for on `material`. During a compile, `frame.material` can still name an earlier draw.
  * @notPerFrame three keys a program only on a program change
  */
-export function keyProgramOf(frame: NodeFrame, key: () => string): string {
-  keyedDraw = frame;
+export function keyProgramOf(frame: NodeFrame, material: Material, key: () => string): string {
+  const previous = keyRequest;
+  keyRequest = { frame, material };
   try {
     return key();
   } finally {
-    keyedDraw = null;
+    keyRequest = previous;
   }
 }
 
@@ -68,8 +70,8 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Fits a program past the device's texture units, true once it fits. `rebuild` returns a new count. */
   onOverTextureUnits: ((samplers: number, limit: number, rebuild: () => number) => boolean) | null = null;
 
-  /** Runs with the draw three keys a program for: a first program is keyed before its draw's nodes update. */
-  onBeforeProgram: ((draw: NodeFrame | null) => void) | null = null;
+  /** Write specialisations before nodes update. During compile the frame can name the last draw. */
+  onBeforeProgram: ((frame: NodeFrame | null) => void) | null = null;
 
   /** Written only by `customProgramCacheKey`: the shared code key of the material's last program. */
   private sharedCode: string | null = null;
@@ -77,9 +79,18 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** A copy shares the stage builder, which must write to the material requesting the program. */
   #stage: ((target: BoundNodeMaterial) => void) | null = null;
 
+  // Two uniforms can share a texture. Emit once after all reads of a draw have checked it.
+  #pendingStage = false;
+
   // NodeMaterial.copy shares enumerable properties. Each material needs its own subscription.
-  readonly #respecialise = () => {
-    this.#stage?.(this);
+  readonly #respecialise: FormatReader = (change) => {
+    if (change === 'in-place') {
+      if (this.#pendingStage) return;
+      this.#pendingStage = true;
+    } else {
+      this.#stage?.(this);
+      this.#pendingStage = false;
+    }
     this.needsUpdate = true;
   };
 
@@ -90,7 +101,6 @@ export class BoundNodeMaterial extends NodeMaterial {
     private programParameters: readonly ProgramSamplers[] = shader.parameters
   ) {
     super();
-    liveMaterials.add(this.#ref);
     this.subscribe();
     // three reads `visible` before it draws (`WebGLRenderer.js:1969`), so the gate holds for each mesh.
     Object.defineProperty(this, 'visible', {
@@ -109,6 +119,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   stageWith(stage: (target: BoundNodeMaterial) => void): void {
     this.#stage = stage;
     stage(this);
+    this.#pendingStage = false;
     for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
 
@@ -129,7 +140,15 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   /** three keeps one program for each key, so a draw with other specialisation values gets its own. */
   override customProgramCacheKey(): string {
-    this.onBeforeProgram?.(keyedDraw);
+    // A compile keys its material before the frame names it (WebGLRenderer.js:1362-1383).
+    const frame = keyRequest?.material === this ? keyRequest.frame : null;
+    this.onBeforeProgram?.(frame);
+    const resume = frame && !liveMaterials.has(this.#ref);
+    if (resume) this.subscribe();
+    if (resume || this.#pendingStage) {
+      this.#stage?.(this);
+      this.#pendingStage = false;
+    }
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
     this.sharedCode = shared && !refusedCodes.has(shared) ? shared : null;
@@ -149,7 +168,13 @@ export class BoundNodeMaterial extends NodeMaterial {
     return positionLocal;
   }
 
+  /** A material can use a sampler node without subscribing to the binding that owns it. */
+  readsFormatsFrom(readers: ReadonlySet<FormatReader>): boolean {
+    return readers.has(this.#respecialise);
+  }
+
   private subscribe(): void {
+    liveMaterials.add(this.#ref);
     for (const parameter of this.programParameters) parameter.formatReaders?.add(this.#respecialise);
     if (this.#stage) for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
@@ -161,6 +186,7 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   override dispose(): void {
     liveMaterials.delete(this.#ref);
+    this.#pendingStage = false;
     this.unsubscribe();
     super.dispose();
   }
@@ -171,6 +197,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     this.shader = source.shader;
     this.programParameters = source.programParameters;
     this.#stage = source.#stage;
+    this.#pendingStage = source.#pendingStage;
     this.subscribe();
     this.isShown = source.isShown;
     this.onTranslatorFault = source.onTranslatorFault;

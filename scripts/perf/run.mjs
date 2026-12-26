@@ -35,6 +35,7 @@ import { renderThreadOption } from './renderThread.mjs';
 import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
   compareToBudget,
+  nodeBuildMismatch,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
@@ -46,6 +47,8 @@ const BUDGETS_PATH = resolve(import.meta.dirname, 'budgets.json');
 
 /** Shorter than the overlay's 500 ms window, so no window goes unread. */
 const READ_INTERVAL_MS = 250;
+/** The counts span the whole load. Record a frame and its successor to include the next draw. */
+const BUILD_CHECK_FRAMES = 2;
 /** A large demo under software GL loads in tens of seconds and draws a few frames a second. */
 const MAX_STEADY_WAIT_MS = 180000;
 /** Two of the overlay's windows: long enough for a gesture's sweep, out and back. */
@@ -180,6 +183,12 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
+  if (scene.buildOnce) {
+    const views = await profiledViews(page, BUILD_CHECK_FRAMES);
+    const mismatch = nodeBuildMismatch(views, BUILD_CHECK_FRAMES, scene.buildOnce);
+    if (mismatch) return { work: null, reason: mismatch };
+    console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+  }
   if (scene.staticBoxes) {
     const views = await profiledViews(page, STEADY_FRAMES);
     const mismatch = staticSceneMismatch(views, STEADY_FRAMES, scene.staticBoxes);

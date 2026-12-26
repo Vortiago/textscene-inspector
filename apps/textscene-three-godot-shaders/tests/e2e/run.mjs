@@ -111,11 +111,25 @@ async function unlinkedCanvasVariants(page) {
   );
 }
 
-/** The failures of the checks that read a refused program on one page. */
-async function refusalFailures() {
+async function textureSwapFailures(page) {
+  try {
+    await page.evaluate(() => globalThis.checkTextureSwap());
+    console.log('One build across mipmap swaps. Live R, RG and RGBA reads preserved colour and alpha.');
+    return [];
+  } catch (error) {
+    return [error.message];
+  }
+}
+
+/** The checks that run on the installed package outside the image comparisons. */
+async function consumerFailures() {
   return withConsumerPage(
     { pageDir: join(import.meta.dirname, 'page'), module: 'e2ePage.js', harness: 'shaderEndToEnd' },
-    async (page) => [...(await unreportedFaults(page)), ...(await unlinkedCanvasVariants(page))]
+    async (page) => [
+      ...(await unreportedFaults(page)),
+      ...(await unlinkedCanvasVariants(page)),
+      ...(await textureSwapFailures(page)),
+    ]
   );
 }
 
@@ -175,7 +189,7 @@ async function main() {
     }
     return result;
   });
-  failures.push(...(await refusalFailures()));
+  failures.push(...(await consumerFailures()));
   const table = resultTable(results);
   console.log(table);
   writeJobSummary(`## Shader showcases against Godot\n\n${table}\n`);

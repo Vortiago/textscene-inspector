@@ -2,15 +2,18 @@ import { NoColorSpace, SRGBColorSpace, type Texture } from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import type { ArrayValue, Value } from '../language/emitValue.js';
 import { SamplerChoice } from '../language/textureCalls.js';
+import type { ReadSampler } from '../language/textureBuiltNode.js';
 import type { UniformNode } from '../language/shaderTree.js';
 import { isSamplerType, textureKindOf, type TextureKind } from '../language/types.js';
-import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
+import type { FormatReader, ParameterValue, TranspiledUniform } from './transpiledUniform.js';
 import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
 import { readThroughSceneSampler } from './viewportMipmapBias.js';
 import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
-import { hasSrgbView, volumeFormatKey } from './srgbView.js';
+import { hasSrgbView } from './srgbView.js';
+import { textureKeyOf } from './programKey.js';
+import { BoundNodeMaterial } from './boundMaterial.js';
 import {
   samplerSettings,
   samplerTextures,
@@ -82,10 +85,10 @@ export function holdSamplerViews(
 
 /** A sampler uniform: one texture node per element, each reading a copy with the shader's sampler. */
 export class SamplerBinding implements TranspiledUniform {
-  private readonly nodes: TextureNode[];
+  private readonly nodes: ReadSampler[];
   private readonly kind: TextureKind;
   private readonly copies: TextureCopies;
-  readonly formatReaders?: Set<() => void>;
+  readonly formatReaders = new Set<FormatReader>();
   /** False while an element reads no texture at all: Godot then builds no uniform set and draws nothing. */
   isDrawable = false;
 
@@ -94,16 +97,24 @@ export class SamplerBinding implements TranspiledUniform {
     context: SamplerContext
   ) {
     this.kind = textureKindOf(declaration.type);
-    if (this.kind === 'volume') this.formatReaders = new Set();
     const { copies, settings } = samplerCopies(declaration, context);
     this.copies = copies;
     const placeholder = this.textureOf('white');
     this.nodes = Array.from({ length: Math.max(1, declaration.arraySize ?? 0) }, () =>
-      samplerNodeOf(this.kind, placeholder)
+      samplerNodeOf(declaration.type, placeholder)
     );
     if (context.readsSceneSamplers && settings.filter.includes('mipmap'))
       this.nodes.forEach(readThroughSceneSampler);
     this.set(undefined);
+    for (const node of this.nodes) {
+      if (node.textureBuildKey)
+        node.boundBuild = {
+          key: node.textureBuildKey(node.value),
+          notifies: (material) =>
+            material instanceof BoundNodeMaterial && material.readsFormatsFrom(this.formatReaders),
+          changed: () => this.reportChange('in-place'),
+        };
+    }
   }
 
   /** The texture each element reads now. */
@@ -128,13 +139,27 @@ export class SamplerBinding implements TranspiledUniform {
     chosen.forEach((texture, index) => {
       const node = this.nodes[index]!;
       const next = this.textureOf(texture);
-      const old = node.value;
-      if (this.formatReaders && old !== next) changed ||= volumeFormatKey(old) !== volumeFormatKey(next);
+      if (node.value === next) return;
+      // Three only asks for a new key on a material update (WebGLRenderer.js:2454).
+      const previous = !changed && this.formatReaders.size ? textureKeyOf(node) : undefined;
       node.value = next;
+      if (node.boundBuild && node.textureBuildKey) {
+        // The old texture may have gained mipmaps since the last draw.
+        changed ||= node.boundBuild.key !== node.textureBuildKey(next);
+      }
+      if (previous !== undefined) changed ||= previous !== textureKeyOf(node);
     });
     this.copies.release(this.nodes.map((node) => node.value));
     this.isDrawable = isDrawableWith(chosen);
-    if (changed) this.formatReaders?.forEach((reader) => reader());
+    if (changed) this.reportChange();
+  }
+
+  /** Array elements can share a copy. Record every key before notifying the passes that read them. */
+  private reportChange(change?: 'in-place'): void {
+    for (const node of this.nodes) {
+      if (node.boundBuild && node.textureBuildKey) node.boundBuild.key = node.textureBuildKey(node.value);
+    }
+    for (const reader of this.formatReaders) reader(change);
   }
 
   dispose(): void {

@@ -6,7 +6,7 @@ import { swizzles, untyped, type Swizzles } from './compositeParts.js';
 import { cubeFaceOf, directionOf, FACES_PER_CUBE, footprintOf, type CubeFace } from './cubeFaces.js';
 import { FragmentOnlyNode } from './fragmentOnly.js';
 import { cubeLevelOf, lastLevelNodeOf } from './textureQueries.js';
-import { TextureBuiltNode } from './textureBuiltNode.js';
+import { texelChannels, TextureBuiltNode } from './textureBuiltNode.js';
 import { roundedLayer } from './textureLayer.js';
 import { SizeNode } from './textureSize.js';
 
@@ -33,13 +33,6 @@ const FILTERS = {
 
 type FilterName = keyof typeof FILTERS;
 
-function filterNameOf(texture: Texture): FilterName {
-  const isLinear = texture.magFilter === LinearFilter;
-  if (BLENDED_LEVELS.has(texture.minFilter) && lastLevelOf(texture) > 0)
-    return isLinear ? 'linear-blended' : 'nearest-blended';
-  return isLinear ? 'linear' : 'nearest';
-}
-
 /** The size of level `level` of the 2D array: its face size, then its layers. */
 const arraySizeOf = (textureNode: TextureNode, level: Node): Swizzles =>
   swizzles(new SizeNode(textureNode, untyped(level), 'ivec3'));
@@ -51,7 +44,8 @@ const lerp = (a: Node, b: Node, w: Node): Node =>
 /** One texel of level `level` of cube `cube`, on the face that `face` names. */
 function fetched(textureNode: TextureNode, face: CubeFace, cube: Node, level: Node, texel: Node): Node {
   const layer = TSL.add(TSL.mul(untyped(cube), FACES_PER_CUBE), untyped(face.index));
-  return textureNode.load(untyped(texel)).depth(untyped(layer)).level(untyped(level)) as unknown as Node;
+  const read = textureNode.load(untyped(texel)).depth(untyped(layer)).level(untyped(level));
+  return texelChannels(read as unknown as Node, textureNode);
 }
 
 /** A face of `size` texels, as an `ivec2` and a `vec2`. */
@@ -153,15 +147,18 @@ function unclampedLevel(face: CubeFace, levelZero: Swizzles, direction: Node, ch
 /** A cube array call, built from the texture bound when three builds the shader, which names the filter. */
 export class CubeArrayReadNode extends TextureBuiltNode<FilterName> {
   constructor(
-    private readonly textureNode: TextureNode,
+    textureNode: TextureNode,
     private readonly coordinate: Node,
     private readonly choice: CubeArrayLevel
   ) {
-    super('vec4');
+    super('vec4', textureNode, CubeArrayReadNode.keyOf);
   }
 
-  protected override keyOf(): FilterName {
-    return filterNameOf(this.textureNode.value);
+  static keyOf(texture: Texture): FilterName {
+    const isLinear = texture.magFilter === LinearFilter;
+    if (BLENDED_LEVELS.has(texture.minFilter) && lastLevelOf(texture) > 0)
+      return isLinear ? 'linear-blended' : 'nearest-blended';
+    return isLinear ? 'linear' : 'nearest';
   }
 
   // The face variables come before any `select`: a `toVar` joins whichever stack three builds then.

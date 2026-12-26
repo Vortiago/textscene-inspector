@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { openTimedFixture, resourceSummary } from '../e2e/performanceRunScenario.mjs';
 import { profiledViews } from './recordFrameProfile.mjs';
+import { renderThreadFlag, renderThreadOption, renderThreadParams } from './renderThread.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { PERFORMANCE_TESTIDS } from '../visual/preview/appContract.mjs';
 import {
@@ -18,18 +19,20 @@ export function resourceOptions(args) {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
-    options: { out: { type: 'string' }, panel: { type: 'string' } },
+    options: { ...renderThreadFlag, out: { type: 'string' }, panel: { type: 'string' } },
   });
   if (positionals.length !== 1 || !positionals[0]) throw new Error('expected one fixture');
   if (values.out === '' || values.panel === '') throw new Error('expected a path after --out or --panel');
   if (values.out && values.panel && resolve(values.out) === resolve(values.panel))
     throw new Error('use different paths for the report and the panel image');
-  return { fixture: positionals[0], ...values };
+  const { 'render-thread': thread, ...paths } = values;
+  return { fixture: positionals[0], ...paths, ...renderThreadParams(renderThreadOption(thread)) };
 }
 
 /** Wait for scene and texture loads. A live timing overlay can change on every frame. */
 export async function resourceReport(browser, baseUrl, options) {
-  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, options);
+  const params = renderThreadParams(options.renderThread);
+  const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, { ...options, params });
   try {
     const overlay = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
     const summary = resourceSummary(overlay);
@@ -45,7 +48,7 @@ export async function resourceReport(browser, baseUrl, options) {
       await page.screenshot({ path: options.panel });
     }
     if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
-    return { fixture: options.fixture, browser: browser.version(), views };
+    return { fixture: options.fixture, ...params, browser: browser.version(), views };
   } finally {
     await context.close();
   }
@@ -57,7 +60,9 @@ async function main() {
     options = resourceOptions(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    console.error('Usage: pnpm perf:resources <fixture.tscn> [--out report.json] [--panel panel.png]');
+    console.error(
+      'Usage: pnpm perf:resources <fixture.tscn> [--render-thread page] [--out report.json] [--panel panel.png]'
+    );
     process.exit(2);
   }
   const preview = { ...previewPort('perfResources'), launchBrowser: launchHostVulkanBrowser };

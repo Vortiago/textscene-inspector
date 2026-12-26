@@ -1,8 +1,9 @@
 import type * as THREE from 'three';
-import type { TextureNode } from 'three/webgpu';
+import { NodeUtils, type TextureNode } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
+import type { ReadSampler } from '../language/textureBuiltNode.js';
 import { isLuminanceVolume } from './srgbView.js';
-import type { TranspiledUniform } from './transpiledUniform.js';
+import type { FormatReader, TranspiledUniform } from './transpiledUniform.js';
 
 /** Both a shader parameter and a template's own samplers can affect the generated code. */
 export type ProgramSamplers = Pick<TranspiledUniform, 'textureNodes' | 'formatReaders'>;
@@ -11,14 +12,15 @@ export type ProgramSamplers = Pick<TranspiledUniform, 'textureNodes' | 'formatRe
 export const templateVolumesOf: (textures: ReadonlyMap<string, TextureNode>) => Required<ProgramSamplers> =
   perObject((textures) => ({
     textureNodes: [...textures.values()].filter((node) => 'isTexture3DNode' in node),
-    formatReaders: new Set<() => void>(),
+    formatReaders: new Set<FormatReader>(),
   }));
 
 /** What decides a translated material's code apart from three's own program parameters. */
 export interface CodeKey {
-  /** The pass, and a hash of the translated text with each option that changes the code. */
+  readonly pass?: string;
+  /** A hash of the translated text with each option that changes the code. */
   readonly source: string;
-  /** The texture nodes the code samples, whose texture's type and filters change the code. */
+  /** A sampler can change type when the host replaces a placeholder. */
   readonly textures: () => Iterable<TextureNode>;
 }
 
@@ -26,9 +28,11 @@ export interface CodeKey {
 export function materialCodeKey(
   source: string,
   template: ReadonlyMap<string, TextureNode> | null,
-  parameters: ReadonlyMap<string, TranspiledUniform> | readonly ProgramSamplers[]
+  parameters: ReadonlyMap<string, TranspiledUniform> | readonly ProgramSamplers[],
+  pass?: string
 ): CodeKey {
   return {
+    pass,
     source,
     textures: function* () {
       if (template) yield* template.values();
@@ -38,11 +42,11 @@ export function materialCodeKey(
 }
 
 /** `key` drawn in another pass of the same text, whose code differs. */
-export const inPass = (key: CodeKey, pass: string): CodeKey => ({ ...key, source: `${pass}|${key.source}` });
+export const inPass = (key: CodeKey, pass: string): CodeKey => ({ ...key, pass });
 
 /** The program key of `key`'s code with the textures its samplers read now. */
-export function programKeyOf({ source, textures }: CodeKey): string {
-  return `${source}|${[...textures()].map(textureKeyOf).join(';')}`;
+export function programKeyOf({ pass, source, textures }: CodeKey): string {
+  return `${pass ?? 'graph'}|${source}|${[...textures()].map(textureKeyOf).join(';')}`;
 }
 
 /** The flags three's GLSL builder reads to pick a texture's sampler and its sample call. */
@@ -55,14 +59,35 @@ const SAMPLER_FLAGS = [
   'isData3DTexture',
 ] as const;
 
-/** three's own texture key (`TextureNode.js:274`), with the format, colour space and sampler it reads. */
-function textureKeyOf({ value }: TextureNode): string {
-  const { type, minFilter, magFilter, colorSpace, format } = value;
+// The r187 types omit the function TextureNode calls to choose its GLSL type (TextureNode.js:296).
+const { getTextureType } = NodeUtils as unknown as { getTextureType(texture: THREE.Texture): string };
+
+// `textureKeyOf` keeps one string per GLSL type and flag set. Shared emitters swap volumes each step.
+const ordinaryKeys = new Map<string, string[]>();
+
+/**
+ * Only a video needs colour conversion in GLSL (GLSLNodeBuilder.js:224). WGSL also reads the filters.
+ * @canonical The texture facts that change a WebGL program on a cache lookup or a live rebind
+ * @perFrame
+ */
+export function textureKeyOf(node: ReadSampler): string {
+  const { value } = node;
   const { compareFunction } = value as Partial<THREE.DepthTexture>;
   const flagged = value as unknown as Partial<Record<(typeof SAMPLER_FLAGS)[number], boolean>>;
-  const flags = SAMPLER_FLAGS.map((flag) => Number(flagged[flag] === true));
-  if (isLuminanceVolume(value)) flags.push(1);
-  return `${type},${minFilter},${magFilter},${colorSpace},${format},${flags.join('')},${compareFunction ?? ''}`;
+  const type = getTextureType(value);
+  let flags = Number(isLuminanceVolume(value));
+  for (let index = 0; index < SAMPLER_FLAGS.length; index++)
+    flags = 2 * flags + Number(flagged[SAMPLER_FLAGS[index]!] === true);
+  const conversion = (value as Partial<THREE.VideoTexture>).isVideoTexture ? value.colorSpace : '';
+  const read = node.textureBuildKey?.(value) ?? '';
+  if (compareFunction != null || conversion || read !== '')
+    return `${type},${flags},${compareFunction ?? ''},${conversion},${read}`;
+  let keys = ordinaryKeys.get(type);
+  if (!keys) {
+    keys = [];
+    ordinaryKeys.set(type, keys);
+  }
+  return (keys[flags] ??= `${type},${flags}`);
 }
 
 /**

@@ -379,6 +379,8 @@ export class BackBufferBinding implements TranspiledUniform {
 
   private screenNode(store: BufferStore): ScreenTextureNode {
     const node = nodeObject(new ScreenTextureNode(this.unbound)) as unknown as ScreenTextureNode;
+    // Two hints can share a frame copy after the build, but each starts with its own unbound texture.
+    node.mergeable = false;
     node.sampling = this.sampling;
     node.store = store;
     return node;
@@ -422,8 +424,6 @@ export class BackBufferBinding implements TranspiledUniform {
 
   /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
   private readsEachRender(): void {
-    // A mergeable texture node shares the uniform of any node bound to the same texture at the build.
-    this.node.mergeable = false;
     // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
     this.node.onRenderUpdate(() => this.readLive());
   }

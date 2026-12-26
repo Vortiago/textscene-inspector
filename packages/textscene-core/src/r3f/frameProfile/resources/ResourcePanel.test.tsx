@@ -9,7 +9,11 @@ const PROGRAM = { id: 17, name: 'Water', compileMs: 1.25, linkMs: 4.5, firstQuer
 function resources(width: number) {
   const target = new THREE.WebGLRenderTarget(width, 128, { type: THREE.FloatType, depthBuffer: false });
   target.texture.name = 'Back buffer';
-  return { ...targetMemory([target], 4), programBuilds: [PROGRAM] };
+  return {
+    ...targetMemory([target], 4),
+    programBuilds: [PROGRAM],
+    nodeBuilds: [{ pass: 'colour', materials: 3, builds: 5, ms: 42.75 }],
+  };
 }
 
 describe('ResourcePanel', () => {
@@ -26,6 +30,20 @@ describe('ResourcePanel', () => {
     rerender(<ResourcePanel resources={resources(128)} />);
     expect(screen.getByText('128×128')).not.toBeNull();
     expect(screen.getByText('256.0 KiB')).not.toBeNull();
+  });
+
+  it('shows node builds separately from the live program count', async () => {
+    const { rerender } = render(<ResourcePanel resources={resources(128)} />);
+    fireEvent.click(screen.getByText(/1 shader build/));
+    const row = await screen.findByRole('row', { name: /colour/ });
+    expect([...row.querySelectorAll('th, td')].map((cell) => cell.textContent)).toEqual([
+      'colour',
+      '3',
+      '5',
+      '42.75',
+    ]);
+    rerender(<ResourcePanel resources={{ ...resources(128), nodeBuilds: [] }} />);
+    expect(screen.queryByRole('table', { name: 'Node builds' })).toBeNull();
   });
 
   it('shows the build and leaves pending timings distinct from zero', async () => {

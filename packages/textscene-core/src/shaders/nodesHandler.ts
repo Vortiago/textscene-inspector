@@ -11,7 +11,7 @@ import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.
 import { BoundNodeMaterial, boundMaterials, keyProgramOf } from './uniforms/boundMaterial.js';
 import { releaseShaderStages, type BuildHook } from './shaderStageRelease.js';
 import { scopeToDraw } from './pipeline/drawScope.js';
-import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
+import { hasNodesHandler, nodeBuildHooksOf, registerNodesHandler } from './pipeline/nodeObject.js';
 import { NodeFrameScope, type HandlerDraw } from './pipeline/nodeFrameScope.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -54,6 +54,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   refreshAddedAttributes(handler as unknown as GeometryHook);
   scopeToDraw(renderer, new NodeFrameScope(handler as unknown as HandlerDraw, renderer.info));
   bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
+  observeNodeBuilds(handler as unknown as BuildHook, renderer);
   fitTextureUnits(handler as unknown as BuildHook, renderer);
   releaseShaderStages(handler as unknown as BuildHook);
   renderer.setNodesHandler(handler);
@@ -99,7 +100,7 @@ function refreshAddedAttributes(handler: GeometryHook): void {
 function keyProgramsOnDraw(handler: ProgramKeyHook): void {
   const keyOfDraw = handler.customProgramCacheKeyCallback;
   handler.customProgramCacheKeyCallback = function (this: THREE.Material) {
-    const key = keyProgramOf(handler.nodeFrame, () => keyOfDraw.call(this));
+    const key = keyProgramOf(handler.nodeFrame, this, () => keyOfDraw.call(this));
     return `${key}|${attributesKeyOf(handler.nodeFrame.object)}`;
   };
 }
@@ -124,6 +125,23 @@ const SAMPLER_TYPES: ReadonlySet<string> = new Set([
   'cubeTexture',
   'cubeDepthTexture',
 ]);
+
+// A build can reuse an existing GL program, so the link count misses it.
+function observeNodeBuilds(handler: BuildHook, renderer: THREE.WebGLRenderer): void {
+  const hooks = nodeBuildHooksOf(renderer);
+  const build = handler.build.bind(handler);
+  handler.build = (material, object, parameters) => {
+    const { observer } = hooks;
+    if (!observer) return build(material, object, parameters);
+    const pass = material instanceof BoundNodeMaterial ? material.codeKey?.pass : undefined;
+    const start = observer.now();
+    try {
+      build(material, object, parameters);
+    } finally {
+      observer.built(pass ?? 'other', material, observer.now() - start);
+    }
+  };
+}
 
 /** Hands a transpiled program past the units to its material, which builds it again as it drops features. */
 function fitTextureUnits(handler: BuildHook, renderer: THREE.WebGLRenderer): void {

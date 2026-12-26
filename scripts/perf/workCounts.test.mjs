@@ -1,12 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import {
   compareToBudget,
+  nodeBuildMismatch,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
+
+describe('node build budgets', () => {
+  function recorded(builds, materials = 3) {
+    const colour = { pass: 'colour', builds, materials };
+    const depth = { pass: 'depth', builds: 2, materials: 1 };
+    return { frames: 2, resources: { programs: 1, nodeBuilds: [depth, colour] } };
+  }
+
+  it('allows a depth variant to change while the colour materials build once', () => {
+    expect(nodeBuildMismatch([recorded(3)], 2, 'colour')).toBeNull();
+  });
+
+  it('identifies a repeat in a second view even with the same link count', () => {
+    expect(nodeBuildMismatch([recorded(3), recorded(4)], 2, 'colour')).toMatch(/4 for 3/);
+  });
+
+  it('rejects missing, empty and partial readings', () => {
+    for (const views of [[], [recorded(0, 0)], [{ frames: 2 }], [{ ...recorded(3), stall: true }]]) {
+      expect(nodeBuildMismatch(views, 2, 'colour')).toBeTruthy();
+    }
+    expect(nodeBuildMismatch([recorded(3)], 3, 'colour')).toMatch(/incomplete/);
+    expect(nodeBuildMismatch([recorded(3)], 2, 'canvas')).toMatch(/missing/);
+  });
+});
 
 describe('static scene budgets', () => {
   const still = {

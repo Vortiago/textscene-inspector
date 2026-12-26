@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { writeSpatialBindings, type BackBufferTextures } from './spatialBindings.js';
-import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
+import { oneBackendBuilds } from '../generatedShader.testkit.js';
 
 /** A shader whose uniform `buffer` carries `hint`, read in `fragment()`. */
 const readingWith = (hint: string) =>
@@ -33,6 +34,29 @@ const BUFFERS = [
 ] as const;
 
 describe('a spatial uniform of a back buffer hint', () => {
+  it.each(BUFFERS)('keeps the sampler layout when two %s reads share one copy', (hint, buffer) => {
+    const source = `shader_type spatial;
+      render_mode unshaded;
+      uniform sampler2D sharp : ${hint}, filter_nearest;
+      uniform sampler2D blurred : ${hint}, filter_linear_mipmap;
+      void fragment() {
+        ALBEDO = texture(sharp, SCREEN_UV).rgb + textureLod(blurred, SCREEN_UV, 1.0).rgb;
+      }`;
+    const unbound = transpileSpatial(source);
+    const bound = transpileSpatial(source);
+    const target = new THREE.WebGLRenderTarget(64, 32, {
+      type: buffer === 'depth' ? THREE.FloatType : THREE.HalfFloatType,
+      format: buffer === 'depth' ? THREE.RedFormat : THREE.RGBAFormat,
+    });
+    bind(bound, { color: null, depth: null, normalRoughness: null, [buffer]: target.texture });
+    expect(bound.material.customProgramCacheKey()).toBe(unbound.material.customProgramCacheKey());
+    const build = oneBackendBuilds();
+    expect(build(bound.material)).toEqual(build(unbound.material));
+    disposeSpatial(bound);
+    disposeSpatial(unbound);
+    target.dispose();
+  });
+
   it.each(BUFFERS)('%s reads the %s buffer of the frame', (hint, buffer) => {
     const spatial = transpileSpatial(readingWith(hint));
     const texture = new THREE.Texture();

@@ -4,6 +4,8 @@ import {
   DataArrayTexture,
   DataTexture,
   DepthTexture,
+  FloatType,
+  IntType,
   LessEqualCompare,
   LinearMipmapLinearFilter,
   RedFormat,
@@ -12,8 +14,9 @@ import {
 } from 'three';
 import { float, int, ivec2, ivec3, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { readFlipFrom, readRowsReversed } from './readAsStored';
-import { NodeMaterial, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
+import type { Node, TextureNode } from 'three/webgpu';
 import {
+  disposalsOnRebind,
   generatedFragmentShader,
   generatedProgram,
   generatedVertexShader,
@@ -21,7 +24,7 @@ import {
 import { builtInCall } from './emitBuiltIn.js';
 import { instruction } from './instructions.js';
 import { GLSL_FUNCTION_ROWS } from '../template/glslBuiltIns.js';
-import { SamplerChoice } from './textureCalls.js';
+import { IntegerReadNode, SamplerChoice } from './textureCalls.js';
 import { levelCountOf } from './textureQueries.js';
 import { treeOf } from './parsedTree.testkit.js';
 import { GODOT_SAMPLING } from '../uniforms/samplerState.js';
@@ -208,6 +211,22 @@ describe('builtInCall of a texture function', () => {
     );
   });
 
+  it.each([
+    ['normalised', new DataTexture(), false],
+    ['signed', new DataTexture(null, 1, 1, RGBAIntegerFormat, IntType), true],
+    ['unsigned', new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType), true],
+    ['float depth', new DepthTexture(1, 1, FloatType), false],
+    ['unsigned depth', new DepthTexture(1, 1, UnsignedIntType), true],
+  ] as const)(
+    'keys an integer read of a %s texture by whether it needs a bit conversion',
+    (_, value, integer) => {
+      const sampler = texture(value) as unknown as Node;
+      const glsl = glslOf('texture(usampler2D,vec2)', [sampler, uv()]);
+      expect(IntegerReadNode.keyOf(value)).toBe(integer);
+      expect(/\bfloatBitsToUint\s*\(/.test(glsl)).toBe(!integer);
+    }
+  );
+
   // Godot's Vulkan driver reads an RGBA8 texel through a usampler2D as the bits of its floats.
   it('reads the float bits of a normalised texture through an integer sampler', () => {
     expect(glslOf('texture(usampler2D,vec2)', [flat(), uv()])).toContain('floatBitsToUint(');
@@ -240,15 +259,7 @@ describe('builtInCall of a texture function', () => {
         sampler as unknown as Node,
         uv(),
       ]);
-      generatedFragmentShader(vec4(call as never) as unknown as Node);
-      sampler.value = bound;
-      const material = new NodeMaterial();
-      let disposed = 0;
-      material.addEventListener('dispose', () => disposed++);
-      // `builtInCall` converts the read to the row's type.
-      const read = (call as unknown as { node: Node }).node;
-      read.update({ material } as unknown as NodeFrame);
-      expect(disposed).toBe(disposals);
+      expect(disposalsOnRebind(vec4(call as never) as unknown as Node, sampler, bound)).toBe(disposals);
     }
   );
 
@@ -296,7 +307,11 @@ describe('builtInCall of a texture function', () => {
   it('gathers a depth texture, whose read three types as one float, as a vec4 per texel', () => {
     const depth = texture(new DepthTexture(1, 1)) as unknown as Node;
     const glsl = glslOf('textureGather(sampler2D,vec2)', [depth, uv()]);
-    expect(glsl.match(/vec4\( nodeVar\d+ \)\[ 0 \]/g)).toHaveLength(4);
+    const sampler = glsl.match(/\buniform\s+(?:\w+\s+)?sampler2D\s+(\w+)\s*;/)?.[1];
+    expect(sampler).toBeDefined();
+    const taps = [...glsl.matchAll(/\btextureLod\s*\(\s*(\w+)\s*,/g)].map((match) => match[1]);
+    expect(taps).toEqual(Array(4).fill(sampler));
+    expect(glsl.match(/\bvec4\s*\([^()]+\)\s*\[\s*0\s*\]/g)).toHaveLength(4);
   });
 
   it('gathers inline, so a compiler drops each texel no swizzle reads', () => {

@@ -21,6 +21,12 @@ describe('resourceOptions', () => {
     });
   });
 
+  it('rejects an unknown render thread', () => {
+    expect(() => resourceOptions(['a.tscn', '--render-thread', 'unknown'])).toThrow(
+      'expected --render-thread page'
+    );
+  });
+
   it.each([
     [],
     ['a.tscn', 'b.tscn'],
@@ -33,7 +39,7 @@ describe('resourceOptions', () => {
 
 const browser = { version: () => 'test' };
 const fixture = 'a.tscn';
-const resources = { targetBytes: 4, targets: [], programBuilds: [] };
+const resources = { targetBytes: 4, targets: [], programBuilds: [], nodeBuilds: [] };
 const diagnostics = { consoleErrors: [], pageErrors: [], failedRequests: [] };
 
 function preview() {
@@ -82,6 +88,21 @@ describe('resourceReport', () => {
     expect(report).toEqual({ browser: 'test', fixture, views: [view, view] });
     expect(summary.click).not.toHaveBeenCalled();
     expect(context.close).toHaveBeenCalledOnce();
+  });
+
+  it('records the page thread in the report and opens the same thread in the preview', async () => {
+    preview();
+    profile.mockResolvedValue([{ resources }]);
+    const options = resourceOptions([fixture, '--render-thread', 'page']);
+    const report = await resourceReport(browser, 'url', options);
+    expect(report.renderThread).toBe('page');
+    expect(openTimedFixture).toHaveBeenCalledWith(
+      browser,
+      'url',
+      expect.objectContaining({
+        params: { renderThread: 'page' },
+      })
+    );
   });
 
   it('opens only the resource inventory for a panel screenshot when geometry is available', async () => {

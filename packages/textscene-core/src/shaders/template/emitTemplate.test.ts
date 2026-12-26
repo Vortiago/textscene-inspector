@@ -3,6 +3,7 @@ import { screenCoordinate, texture, uv, vec2 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { fragmentSamples, generatedFragmentShader } from '../generatedShader.testkit';
+import { textureKeyOf } from '../uniforms/programKey.js';
 import { parse } from '../language/parse.js';
 import { tokenize } from '../language/tokenizer.js';
 import { emitTemplateStage, programResources } from './emitTemplate.js';
@@ -224,6 +225,34 @@ describe('emitTemplateStage', () => {
     const globals = 'uniform utexture2D lanes;\nlayout(set = 0, binding = 2) uniform sampler lane_sampler;';
     const fetch = 'texelFetch(usampler2D(lanes, lane_sampler), ivec2(0), 0)';
     expect(fragmentOf(globals, `color = vec4(${fetch});`)).toMatch(/uvec4|usampler2D/);
+  });
+
+  it.each([
+    ['utexture2D', 'usampler2D(lanes, state)', 'floatBitsToUint'],
+    ['itexture2D', 'isampler2D(lanes, state)', 'floatBitsToInt'],
+    ['texture2D', 'sampler2D(lanes, state)', null],
+    ['usampler2D', 'lanes', 'floatBitsToUint'],
+    ['isampler2D', 'lanes', 'floatBitsToInt'],
+    ['sampler2D', 'lanes', null],
+  ] as const)('keys the %s template fetch on its integer conversion', (type, sampler, conversion) => {
+    const generate = (depth: THREE.DepthTexture) => {
+      const state = sampler === 'lanes' ? '' : '\nlayout(set = 0, binding = 2) uniform sampler state;';
+      const globals = `uniform ${type} lanes;${state}`;
+      const fetch = `texelFetch(${sampler}, ivec2(0), 0)`;
+      const stage = stageOf(globals, `color = vec4(${fetch});`);
+      const node = stage.textures.get('lanes')!;
+      node.value = depth;
+      const key = textureKeyOf(node);
+      const code = generatedFragmentShader(stage.result);
+      depth.dispose();
+      return { key, code };
+    };
+    const integer = generate(new THREE.DepthTexture(1, 1, THREE.UnsignedIntType));
+    const floating = generate(new THREE.DepthTexture(1, 1, THREE.FloatType));
+    expect(integer.code).not.toMatch(/\bfloatBitsTo(?:Int|Uint)\s*\(/);
+    if (conversion) expect(floating.code).toContain(conversion);
+    else expect(floating.code).not.toMatch(/\bfloatBitsTo(?:Int|Uint)\s*\(/);
+    expect(integer.key !== floating.key).toBe(conversion !== null);
   });
 
   it('holds a global that a function writes in main, and passes it to the function', () => {
