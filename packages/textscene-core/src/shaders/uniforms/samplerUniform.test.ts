@@ -74,14 +74,20 @@ describe('SamplerBinding', () => {
     const first = build(material);
     const frame = new NodeFrame();
     const versions = () => [material.version, copy.version];
+    // A material can combine notifications. Count the reports of each binding independently.
+    const reports: SamplerBinding[] = [];
+    for (const binding of bindings) binding.formatReaders.add(() => reports.push(binding));
     for (const filter of [LinearFilter, NearestFilter]) {
       const previous = versions();
       stages.length = 0;
+      reports.length = 0;
       samplers[0]!.value.magFilter = filter;
       for (const drawn of [material, copy]) {
         frame.material = drawn;
         for (const read of reads) read.update(frame);
       }
+      expect(reports).toHaveLength(bindings.length);
+      for (const binding of bindings) expect(reports).toContain(binding);
       expect(versions()).toEqual(previous.map((value) => value + 1));
       material.customProgramCacheKey();
       copy.customProgramCacheKey();

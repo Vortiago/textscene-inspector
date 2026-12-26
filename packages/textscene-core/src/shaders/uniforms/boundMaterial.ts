@@ -25,11 +25,11 @@ const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 /** Written only by `refuseSharedProgram`, never cleared: the code keys of programs the GPU refused. */
 const refusedCodes = new Set<string>();
 
-/** Written only by `keyProgramOf`: the draw three keys a program for, null outside a key. */
+/** Written and restored by `keyProgramOf`: the request from three, null outside a key. */
 let keyedDraw: { frame: NodeFrame; material: Material } | null = null;
 
 /**
- * The key `key` gives while three keys a program for the draw `frame` holds.
+ * The key three asks for on `material`. During a compile, `frame.material` can still name an earlier draw.
  * @notPerFrame three keys a program only on a program change
  */
 export function keyProgramOf(frame: NodeFrame, material: Material, key: () => string): string {
@@ -70,7 +70,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Fits a program past the device's texture units, true once it fits. `rebuild` returns a new count. */
   onOverTextureUnits: ((samplers: number, limit: number, rebuild: () => number) => boolean) | null = null;
 
-  /** Runs with the draw three keys a program for: a first program is keyed before its draw's nodes update. */
+  /** The frame at the key request. During a compile its material can belong to the previous draw. */
   onBeforeProgram: ((draw: NodeFrame | null) => void) | null = null;
 
   /** Written only by `customProgramCacheKey`: the shared code key of the material's last program. */

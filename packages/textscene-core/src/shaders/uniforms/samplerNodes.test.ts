@@ -25,10 +25,10 @@ function rendering(): NodeFrame {
 }
 
 describe('samplerNodeOf', () => {
-  it.each(SAMPLERS)('follows the copy of a %s before each render', (kind) => {
-    const source = TEXTURES[kind]();
+  it.each(SAMPLERS)('follows the copy of a %s before each render', (declared) => {
+    const source = TEXTURES[declared]();
     const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
-    const node = samplerNodeOf(kind, copy);
+    const node = samplerNodeOf(declared, copy);
     const frame = rendering();
     frame.updateNode(node);
     const before = copy.version;
@@ -38,10 +38,10 @@ describe('samplerNodeOf', () => {
     expect(copy.version).toBe(before + 1);
   });
 
-  it.each(SAMPLERS)('follows the copy of a %s once a render, not each draw', (kind) => {
-    const source = TEXTURES[kind]();
+  it.each(SAMPLERS)('follows the copy of a %s once a render, not each draw', (declared) => {
+    const source = TEXTURES[declared]();
     const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
-    const node = samplerNodeOf(kind, copy);
+    const node = samplerNodeOf(declared, copy);
     const frame = rendering();
     frame.updateNode(node);
     const before = copy.version;
@@ -54,8 +54,8 @@ describe('samplerNodeOf', () => {
   // A volume or a cube ignores three's matrix (r187 `Texture3DNode.js:115`, `CubeTextureNode.js:99`).
   it.each(['sampler2D', 'sampler2DArray', 'samplerCubeArray'] as const)(
     'reads a %s at the UV the shader gives',
-    (kind) => {
-      expect(samplerNodeOf(kind, TEXTURES[kind]()).updateMatrix).toBe(false);
+    (declared) => {
+      expect(samplerNodeOf(declared, TEXTURES[declared]()).updateMatrix).toBe(false);
     }
   );
 
@@ -75,8 +75,8 @@ describe('samplerNodeOf', () => {
 
   it.each(['sampler2DArray', 'sampler3D'] as const)(
     'uploads every level of a %s before each render',
-    (kind) => {
-      const source = TEXTURES[kind]() as DataArrayTexture | Data3DTexture;
+    (declared) => {
+      const source = TEXTURES[declared]() as DataArrayTexture | Data3DTexture;
       source.mipmaps = [1, 1].map(() => ({
         data: new Uint8Array(4),
         width: 1,
@@ -85,7 +85,7 @@ describe('samplerNodeOf', () => {
       })) as never;
       const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
       const { copies, renderer } = recordingRenderer();
-      samplerNodeOf(kind, copy).update({ renderer } as unknown as NodeFrame);
+      samplerNodeOf(declared, copy).update({ renderer } as unknown as NodeFrame);
       expect(copies.map(({ level }) => level)).toEqual([1]);
     }
   );
