@@ -1,5 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { inChunksAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
+import { eachAtOnce, inChunksAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
+
+describe('eachAtOnce', () => {
+  it.each([0, -1, 0.5, NaN])('refuses a limit of %s instead of returning unmeasured items', (limit) => {
+    expect(() => eachAtOnce(['probe'], String, limit)).toThrow(RangeError);
+  });
+
+  it('runs no process for an empty sweep', async () => {
+    await expect(eachAtOnce([], String)).resolves.toEqual([]);
+  });
+
+  it('keeps a heavy sweep within its process budget and retains every result in order', async () => {
+    let active = 0;
+    let peak = 0;
+    const items = [3, 1, 2, 0];
+    const results = await eachAtOnce(
+      items,
+      async (item) => {
+        peak = Math.max(peak, ++active);
+        await Promise.resolve();
+        active--;
+        return item * 2;
+      },
+      1
+    );
+    expect(peak).toBe(1);
+    expect(results).toEqual([6, 2, 4, 0]);
+  });
+});
 
 describe('probeDisplay', () => {
   it('keeps simultaneous starts apart across a run of occupied X displays', () => {

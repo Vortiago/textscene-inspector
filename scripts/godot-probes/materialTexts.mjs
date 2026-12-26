@@ -18,6 +18,9 @@ export const RANDOM_CASES = 3000;
 /** A run records about 45 materials a second, so 16 runs of about 1,800 stay well inside its 300 s limit. */
 const MATERIAL_RUNS = 16;
 
+// Each process ran 46 threads on a 12-thread host. Twelve at once hit the 300 s deadline.
+const MATERIAL_WORKERS = 4;
+
 /** A sweep of BaseMaterial3D's properties: each case is recorded alone, with Godot's text. */
 const MATERIAL_SCRIPT = `extends Node
 ${SHADER_BETWEEN}
@@ -172,12 +175,16 @@ export function parseCaseId(id) {
 /** Each case's hash and each hash's compiler verdict, from Godot, and `texts`, each text by its hash. */
 export async function materialRecord() {
   const chunks = Array.from({ length: MATERIAL_RUNS }, (_, chunk) => chunk);
-  const runs = await eachAtOnce(chunks, async (chunk) => {
-    const output = await runGodotScript(MATERIAL_SCRIPT, {
-      'run.json': JSON.stringify({ classes: MATERIAL_CLASSES, chunk, chunks: MATERIAL_RUNS }),
-    });
-    return { godot: printedField(output, 'GODOT '), texts: parseMaterialOutput(output) };
-  });
+  const runs = await eachAtOnce(
+    chunks,
+    async (chunk) => {
+      const output = await runGodotScript(MATERIAL_SCRIPT, {
+        'run.json': JSON.stringify({ classes: MATERIAL_CLASSES, chunk, chunks: MATERIAL_RUNS }),
+      });
+      return { godot: printedField(output, 'GODOT '), texts: parseMaterialOutput(output) };
+    },
+    MATERIAL_WORKERS
+  );
   const { godot } = oneGodot(runs);
   const entries = runs
     .flatMap((run) => run.texts)

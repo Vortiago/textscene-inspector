@@ -1,6 +1,20 @@
 import { lanesAgree, returnsFloat, ulpDistance } from '../../../../scripts/godot-probes/laneAgreement.mjs';
 import { hex } from '../../../../scripts/godot-probes/record.mjs';
 
+const llvmVersion = (name) => name?.match(/\bLLVM\s+(\d+(?:\.\d+)+)\b/i)?.[1];
+
+// A different compiler can change the last bit. An unknown version still gets every lane check.
+export function checkProbeDriver(adapter, renderer) {
+  const expected = llvmVersion(adapter);
+  const actual = llvmVersion(renderer);
+  if (expected && actual && expected !== actual) {
+    throw new Error(
+      `Expected LLVM ${expected} from Godot's answers, got LLVM ${actual} in Chromium. ` +
+        'Run `pnpm test:shaders:ci` to compare both in the same image.'
+    );
+  }
+}
+
 /** Whether `probe` returns floats, whose NaN lanes agree whatever their bits. */
 export const isFloatResult = (probe) => returnsFloat(probe.source);
 

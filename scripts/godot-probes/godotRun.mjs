@@ -189,10 +189,14 @@ export function inChunksOfAtMost(items, sizeAtMost, run) {
 }
 
 /**
- * `run` of each of `items`, with at most as many runs at once as Godot runs at once.
+ * One Godot process per item. A sweep with heavy per-process work can further limit concurrency.
  * @canonical Items run one Godot run each, as many at once as Godot runs at once
  */
-export const eachAtOnce = (items, run) => mapPool(items, RUNS_AT_ONCE, (item) => run(item));
+export function eachAtOnce(items, run, limit = RUNS_AT_ONCE) {
+  if (!Number.isSafeInteger(limit) || limit <= 0)
+    throw new RangeError('Expected a positive Godot process limit');
+  return mapPool(items, Math.min(limit, RUNS_AT_ONCE), (item) => run(item));
+}
 
 /**
  * Answers from two engines would mix otherwise.

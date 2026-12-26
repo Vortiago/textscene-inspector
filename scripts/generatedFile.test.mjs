@@ -109,13 +109,14 @@ describe('writeGenerated and checkGenerated', () => {
     it('fails the run, naming each stale path and the command that regenerates it', () => {
       const stale = fileWith('stale.txt', 'old');
       const fresh = fileWith('fresh.txt', 'same');
-      checkGenerated(
+      const matches = checkGenerated(
         [
           [stale, 'new'],
           [fresh, 'same'],
         ],
         report
       );
+      expect(matches).toBe(false);
       expect(process.exitCode).toBe(1);
       expect(printed(errors)).toContain('stale.txt');
       expect(printed(errors)).not.toContain('fresh.txt');
@@ -135,13 +136,13 @@ describe('writeGenerated and checkGenerated', () => {
     });
 
     it('names a missing file as missing', () => {
-      checkGenerated([[join(dir, 'missing.txt'), 'text']], report);
+      expect(checkGenerated([[join(dir, 'missing.txt'), 'text']], report)).toBe(false);
       expect(printed(errors)).toContain('missing.txt (missing)');
     });
 
     it('leaves the exit code alone and says up to date when every file is fresh', () => {
       const fresh = fileWith('fresh.txt', 'same');
-      checkGenerated([[fresh, 'same']], report);
+      expect(checkGenerated([[fresh, 'same']], report)).toBe(true);
       expect(process.exitCode).toBeUndefined();
       expect(printed(logs)).toBe('[gen] up to date.');
     });
