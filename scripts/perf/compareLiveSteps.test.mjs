@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { compareReports } from './compare.mjs';
+
+const copy = (gpuMs) => ({ step: 'Canvas copy', cpuMs: 0.1, gpuMs, drawCallsPerFrame: 1 });
+const scene = { step: 'Scene', cpuMs: 0.2, gpuMs: 3, drawCallsPerFrame: 8 };
+const gpuSpread = { lowMs: 1, medianMs: 2, highMs: 3, slowFrameMeanMs: 2.8 };
+
+function live(...stepsByView) {
+  return {
+    fixture: 'world.tscn',
+    browser: 'test',
+    warmup: 30,
+    frames: 60,
+    inGame: false,
+    playShaders: false,
+    views: stepsByView.map((steps) => ({
+      device: { gpu: 'test', canvas: { width: 640, height: 360 }, url: 'http://localhost:4351/' },
+      frames: 60,
+      mode: 'display',
+      fps: 60,
+      frameMs: 16.67,
+      cpuMs: 1,
+      drawCallsPerFrame: 9,
+      timings: { gpuMs: 6, particleStepsPerFrame: 0, particleReadbacksPerFrame: 0, steps },
+    })),
+  };
+}
+
+const steps = { steps: true };
+
+describe('live frame steps in perf:compare', () => {
+  it('pairs runs with the same opening scene and rejects a different one or a direct load', () => {
+    const switched = { ...live([scene]), from: 'plane.tscn' };
+    expect(compareReports([switched, switched], steps).setup.from).toBe('plane.tscn');
+    for (const other of [live([scene]), { ...live([scene]), from: 'box.tscn' }])
+      expect(() => compareReports([switched, other], steps)).toThrow(
+        /different environment or workload.*from/
+      );
+  });
+
+  it.each(['', '  ', 7, 'world.tscn'])('rejects an invalid opening scene %j', (from) => {
+    const invalid = { ...live([scene]), from };
+    expect(() => compareReports([invalid, invalid])).toThrow(/Invalid live frame recording/);
+  });
+
+  it('matches steps by name within each view, independent of their order', () => {
+    const before = live([scene, copy(2)], [copy(1)]);
+    const after = live([copy(1), scene], [copy(1)]);
+    const { results } = compareReports([before, after], steps);
+    const copies = results.filter((row) => row.metric === 'gpuMs' && row.label.endsWith('Canvas copy'));
+    expect(copies.map((row) => row.percent)).toEqual([-50, 0]);
+  });
+
+  it('compares CPU and draw counts when neither side has GPU times', () => {
+    const report = live([{ ...copy(null), gpuSpread: null }]);
+    report.views[0].timings.gpuMs = null;
+    const { results } = compareReports([report, report], steps);
+    const metrics = results.filter((row) => row.label.endsWith('Canvas copy')).map((row) => row.metric);
+    expect(metrics).toEqual(expect.arrayContaining(['cpuMs', 'drawCallsPerFrame']));
+    expect(metrics).not.toContain('gpuMs');
+  });
+
+  it('requires CPU time when no GPU timer was available', () => {
+    const report = live([{ step: 'Canvas copy', gpuMs: null, drawCallsPerFrame: 1 }]);
+    report.views[0].timings.gpuMs = null;
+    expect(() => compareReports([report, report], steps)).toThrow(/missing CPU time/);
+  });
+
+  it('rejects a GPU sample without a GPU frame time even when CPU time is available', () => {
+    const report = live([copy(2)]);
+    report.views[0].timings.gpuMs = null;
+    expect(() => compareReports([report, report], steps)).toThrow(/timed step without GPU frame time/);
+  });
+
+  it('marks the comparison and checks the spread of each timed step', () => {
+    const report = live([{ ...copy(2), gpuSpread }]);
+    const { setup, results } = compareReports([report, report], steps);
+    expect(setup.steps).toBe(true);
+    expect(results.find((row) => row.metric === 'slowFrameMeanMs')?.before).toBe(2.8);
+    expect(() => compareReports([report, live([copy(1)])], steps)).toThrow(/Mixed profiled/);
+  });
+
+  it('rejects a spread whose low time exceeds the median', () => {
+    const report = live([{ ...copy(2), gpuSpread: { ...gpuSpread, lowMs: 2.5 } }]);
+    expect(() => compareReports([report, report], steps)).toThrow(/inconsistent GPU spread for Canvas copy/);
+  });
+
+  it('rejects a missing spread within a recording that measured spreads', () => {
+    const report = live([scene, { ...copy(2), gpuSpread }]);
+    expect(() => compareReports([report, report], steps)).toThrow(
+      /missing or inconsistent GPU spread for Scene/
+    );
+  });
+
+  it('keeps a frame comparison available with an old report or different steps', () => {
+    const reports = [live(undefined), live([copy(1)])];
+    expect(compareReports(reports).results.some((row) => row.metric === 'frameMs')).toBe(true);
+    expect(() => compareReports(reports, steps)).toThrow(/step/i);
+    expect(() => compareReports([live([scene]), live([copy(1)])], steps)).toThrow(/differs/);
+  });
+
+  it('reserves the steps option for live recordings', () => {
+    const capture = { recording: live([scene]).views[0] };
+    expect(() => compareReports([capture, capture], steps)).toThrow(/live frame recordings/);
+  });
+
+  it.each([[copy(1), copy(2)], [copy(-1)], [copy(null)], [{ ...copy(1), step: '' }]])(
+    'rejects ambiguous steps or invalid samples, case %#',
+    (...invalid) => {
+      const report = live(invalid);
+      expect(() => compareReports([report, report], steps)).toThrow(/step/i);
+    }
+  );
+});

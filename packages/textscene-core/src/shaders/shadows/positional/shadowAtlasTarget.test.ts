@@ -53,6 +53,68 @@ describe('the positional shadow atlas texture', () => {
   });
 });
 
+describe('positional atlas colour readers', () => {
+  it('combines both viewports on a shared target until the last reader leaves', () => {
+    const first = {};
+    const second = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    expect(target.needsPositionalColour(true)).toBe(true);
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(false)).toBe(true);
+    target.holdPositionalShadowAtlas(first, 4096);
+    expect(target.needsPositionalColour(false)).toBe(false);
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(true)).toBe(true);
+    target.releasePositionalShadowAtlas(second);
+    target.holdPositionalShadowAtlas(first, 4096);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
+  it('drops a reader when its next fit has no visible shadow light to visit', () => {
+    const first = {};
+    const second = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    target.needsPositionalColour(true);
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(false)).toBe(true);
+    target.holdPositionalShadowAtlas(first, 4096);
+    // The first viewport retains the hidden light's slot and has no draw that could update it.
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
+  it('keeps separate targets independent', () => {
+    const first = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    target.needsPositionalColour(true);
+    target.holdPositionalShadowAtlas({}, 2048);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
+  it('forgets readers when a new viewport takes the sole released target', () => {
+    const first = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    const shared = target.positionalShadowAtlas();
+    expect(target.needsPositionalColour(true)).toBe(true);
+    target.releasePositionalShadowAtlas(first);
+    expect(shared.width).toBe(1);
+    target.holdPositionalShadowAtlas({}, 4096);
+    expect(target.positionalShadowAtlas()).toBe(shared);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
+  it('keeps a surviving reader through a resize and drops it on reassignment', () => {
+    const small = {};
+    const large = {};
+    target.holdPositionalShadowAtlas(small, 2048);
+    target.needsPositionalColour(true);
+    target.holdPositionalShadowAtlas(large, 8192);
+    expect(target.needsPositionalColour(false)).toBe(true);
+    target.holdPositionalShadowAtlas(small, 4096);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+});
+
 describe('holdPositionalShadowAtlas', () => {
   it('binds the requested size when a second viewport draws', () => {
     target.holdPositionalShadowAtlas({}, 2048);

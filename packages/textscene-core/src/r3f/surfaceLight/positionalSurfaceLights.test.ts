@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
-import { lightSizeUserData } from '../lightSize/lightSize.js';
+import { lightSizeUserData } from '../../shaders/shadows/lightSize.js';
 import { lightSpecularUserData } from '../lightSpecular/lightSpecular.js';
 import { positionalShadowUserData } from '../../shaders/shadows/positional/declaration.js';
 import { AtlasSpotShadow } from '../../shaders/shadows/positional/atlasSpotShadow.js';

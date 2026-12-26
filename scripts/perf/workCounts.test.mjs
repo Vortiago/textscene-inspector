@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atlasMismatch,
   compareToBudget,
   nodeBuildMismatch,
   parseWorkCounts,
@@ -8,6 +9,27 @@ import {
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
+
+describe('shadow atlas budgets', () => {
+  const view = (depth, colour) => ({
+    frames: 30,
+    timings: { depthOnlyShadowPassesPerFrame: depth, colourShadowPassesPerFrame: colour },
+  });
+
+  it('counts each atlas once across all views', () => {
+    expect(atlasMismatch([view(1, 0), view(0, 1)], 30, { depth: 1, colour: 1 })).toBeNull();
+  });
+
+  it('detects one extra colour write in a timing window', () => {
+    expect(atlasMismatch([view(1, 1 / 30)], 30, { depth: 1, colour: 0 })).toMatch(/colourShadowPasses/);
+  });
+
+  it('rejects an absent depth pass and an incomplete recording', () => {
+    const expected = { depth: 1, colour: 0 };
+    expect(atlasMismatch([view(0, 0)], 30, expected)).toMatch(/depthOnlyShadowPasses/);
+    expect(atlasMismatch([view(1, 0)], 60, expected)).toMatch(/incomplete/);
+  });
+});
 
 describe('node build budgets', () => {
   function recorded(builds, materials = 3) {

@@ -9,73 +9,71 @@ import { CMP_EPSILON, isZeroApprox } from '../../../godot/math/math.js';
 import { uprightProjection } from '../../pipeline/godotRows.js';
 import type { ViewingCamera } from '../directional/fitDirectionalShadowBox.js';
 
-/**
- * The fit measures every light on every render, so the measure works in these. Each coverage call
- * writes them, and they are valid only inside that call.
- */
+type CoverageTarget = { coverage: number };
+
 const scratchNear = new THREE.Vector3();
 const scratchFar = new THREE.Vector3();
-const scratchRight = new THREE.Vector3();
-const scratchEye = new THREE.Vector3();
 const scratchBack = new THREE.Vector3();
 const scratchForward = new THREE.Vector3();
 const scratchCoplanar = new THREE.Vector3();
 const scratchProjection = new THREE.Matrix4();
 const scratchSegment = new THREE.Vector3();
-const scratchNearPlane = new THREE.Plane();
 
-/**
- * An omni light's coverage: its position and a point one range along the camera's right axis.
- * @perFrame
- */
-export function omniShadowCoverage(position: THREE.Vector3, range: number, camera: ViewingCamera): number {
-  const right = scratchRight.setFromMatrixColumn(camera.matrixWorld, 0);
-  scratchNear.copy(position);
-  scratchFar.copy(position).addScaledVector(right, range);
-  return nearPlaneCoverage(scratchNear, scratchFar, camera);
-}
+/** The lights in one fit share the same near plane and viewport. */
+export class ShadowCoverage {
+  private readonly right = new THREE.Vector3();
+  private readonly eye = new THREE.Vector3();
+  private readonly plane = new THREE.Plane();
+  private near = 0;
+  private orthogonal = false;
+  private extentSum = 0;
 
-/**
- * A spot light's coverage: the centre of its cone's base, one range away at the cone's edge, and a
- * point the base's radius along the camera's right axis. `angle` is `spot_angle` in radians and
- * `direction` the unit vector the light shines along.
- * @perFrame
- */
-export function spotShadowCoverage(
-  position: THREE.Vector3,
-  direction: THREE.Vector3,
-  range: number,
-  angle: number,
-  camera: ViewingCamera
-): number {
-  const base = scratchNear.copy(position).addScaledVector(direction, range * Math.cos(angle));
-  const right = scratchRight.setFromMatrixColumn(camera.matrixWorld, 0);
-  scratchFar.copy(base).addScaledVector(right, range * Math.sin(angle));
-  return nearPlaneCoverage(base, scratchFar, camera);
-}
-
-/**
- * A perspective camera first maps both points onto its near plane along the ray from its eye, in
- * place. An orthogonal camera measures them where they are.
- */
-function nearPlaneCoverage(near: THREE.Vector3, far: THREE.Vector3, camera: ViewingCamera): number {
-  if (!camera.isOrthographicCamera) {
-    const eye = scratchEye.setFromMatrixPosition(camera.matrixWorld);
-    const nearPlane = cameraNearPlane(camera, eye);
-    mapOntoNearPlane(near, eye, nearPlane, camera.near);
-    mapOntoNearPlane(far, eye, nearPlane, camera.near);
+  /** @perFrame */
+  set(camera: ViewingCamera): this {
+    this.right.setFromMatrixColumn(camera.matrixWorld, 0);
+    this.near = camera.near;
+    this.orthogonal = camera.isOrthographicCamera === true;
+    this.extentSum = viewportHalfExtentSum(camera);
+    if (!this.orthogonal) {
+      this.eye.setFromMatrixPosition(camera.matrixWorld);
+      // renderer_scene_cull.cpp:3411
+      const back = scratchBack.setFromMatrixColumn(camera.matrixWorld, 2);
+      this.plane.setFromNormalAndCoplanarPoint(
+        scratchForward.copy(back).negate(),
+        scratchCoplanar.copy(this.eye).addScaledVector(back, -camera.near)
+      );
+    }
+    return this;
   }
-  return (near.distanceTo(far) * 2) / viewportHalfExtentSum(camera);
-}
 
-/** `renderer_scene_cull.cpp:3411`: facing the view, `zn` in front of the eye. */
-function cameraNearPlane(camera: ViewingCamera, eye: THREE.Vector3): THREE.Plane {
-  const back = scratchBack.setFromMatrixColumn(camera.matrixWorld, 2);
-  const forward = scratchForward.copy(back).negate();
-  return scratchNearPlane.setFromNormalAndCoplanarPoint(
-    forward,
-    scratchCoplanar.copy(eye).addScaledVector(back, -camera.near)
-  );
+  /** @perFrame */
+  omni(position: THREE.Vector3, range: number, target: CoverageTarget): void {
+    scratchNear.copy(position);
+    scratchFar.copy(position).addScaledVector(this.right, range);
+    this.measure(target);
+  }
+
+  /** @perFrame */
+  spot(
+    position: THREE.Vector3,
+    direction: THREE.Vector3,
+    range: number,
+    angle: number,
+    target: CoverageTarget
+  ): void {
+    const base = scratchNear.copy(position).addScaledVector(direction, range * Math.cos(angle));
+    scratchFar.copy(base).addScaledVector(this.right, range * Math.sin(angle));
+    this.measure(target);
+  }
+
+  /** @perFrame */
+  private measure(target: CoverageTarget): void {
+    if (!this.orthogonal) {
+      mapOntoNearPlane(scratchNear, this.eye, this.plane, this.near);
+      mapOntoNearPlane(scratchFar, this.eye, this.plane, this.near);
+    }
+    target.coverage = (scratchNear.distanceTo(scratchFar) * 2) / this.extentSum;
+  }
 }
 
 /**

@@ -4,6 +4,7 @@ import { truncate } from '@textscene/utils/truncate';
 import { LIGHT_3D_DEFAULTS } from '../../../godot/scene/light.js';
 import { MAX_UPDATE_SHADOWS, ShadowUpdates } from '../../../godot/rendering/lights/shadowUpdates.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
+import { KeptAtlasColour } from '../atlasColour.js';
 import { CasterPlanes, ShadowView } from '../casterPlanes.js';
 import type { PositionalCasterVolume } from '../casterVolume.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
@@ -11,7 +12,7 @@ import { DirectionalSplitShadow } from '../directional/splitShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
 import { AtlasOmniShadow } from './atlasOmniShadow.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
-import type { AtlasLight } from './adoptAtlasShadow.js';
+import { isAtlasLight, type AtlasLight } from './adoptAtlasShadow.js';
 import { shadowFitOf } from './fitScenePositionalShadows.js';
 import { positionalShadowAtlasGeneration } from './shadowAtlasTarget.js';
 import { readPositionalShadowDeclaration } from './declaration.js';
@@ -99,11 +100,6 @@ function facesOf(light: AtlasLight): number {
   return light.shadow instanceof AtlasOmniShadow ? (light.shadow.halfLights ? 2 : 6) : 1;
 }
 
-function atlasLight(light: THREE.Light): light is AtlasLight {
-  const { shadow } = light as { shadow?: unknown };
-  return shadow instanceof AtlasSpotShadow || shadow instanceof AtlasOmniShadow || isAreaShadowLight(light);
-}
-
 /** A second viewport can have a different matrix for the same spot light and shadow object. */
 function restoreLookup(light: AtlasLight): void {
   const { shadow } = light;
@@ -120,6 +116,12 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   }
 }
 
+/** @perFrame */
+function clearsAtlas(light: THREE.Light): boolean {
+  if (!isAtlasLight(light) || !light.shadow.slot) return false;
+  return !(light.shadow instanceof AtlasOmniShadow) || light.shadow.halfLights !== null;
+}
+
 /** The changes a renderer has seen and the versions stored in its viewport slots. */
 export class PositionalUpdates {
   private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
@@ -134,9 +136,18 @@ export class PositionalUpdates {
   private hasView = false;
   private remaining = 0;
   private owners = 0;
-
+  private readonly colour = new KeptAtlasColour();
   reused = 0;
   tight = 0;
+
+  /**
+   * Cube copies draw without a clear. A partial redraw must preserve even hidden neighbours.
+   * @perFrame
+   */
+  colourCopy(whole: boolean): THREE.Box2 | null {
+    const area = this.colour.refill;
+    return area && whole && this.selected.some(clearsAtlas) ? null : area;
+  }
 
   get redraws(): number {
     return this.pending.length;
@@ -146,8 +157,18 @@ export class PositionalUpdates {
     return this.owners === this.pending.length;
   }
 
-  /** Three's own lights pass through. Directional splits consume their budget before positional lights. */
-  select(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera, frame: number): THREE.Light[] {
+  /**
+   * Three's own lights pass through. Directional splits consume the budget before positional lights.
+   * @perFrame
+   */
+  select(
+    lights: THREE.Light[],
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    frame: number,
+    writesColour: boolean
+  ): THREE.Light[] {
+    this.colour.begin(writesColour);
     this.hasView = false;
     this.remaining = MAX_UPDATE_SHADOWS;
     this.owners = 0;
@@ -158,14 +179,14 @@ export class PositionalUpdates {
       const light = lights[index]!;
       const shadow = (light as { shadow?: unknown }).shadow;
       if (shadow instanceof DirectionalSplitShadow) this.remaining -= shadow.splitCount;
-      else if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+      else if (isAtlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         this.volume.union(shadowFitOf(light).volume);
       }
     }
     let changes: CasterChanges | null = null;
     for (let index = 0; index < lights.length; index++) {
       const light = lights[index]!;
-      if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+      if (isAtlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         if (!changes) {
           changes = this.changesOf(scene);
           changes.update(scene, this.volume, frame);
@@ -177,8 +198,12 @@ export class PositionalUpdates {
     return this.selected;
   }
 
-  /** A failed pass never publishes a version, even if it cleared the target. */
+  /**
+   * A failed pass never publishes a version, even if it cleared the target.
+   * @perFrame
+   */
   completePass(drawn: boolean): void {
+    this.colour.complete(drawn, this.redraws > 0 && this.clearsWhole);
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;
       const updates = slot.state!.updates;
@@ -192,6 +217,7 @@ export class PositionalUpdates {
     truncate(this.selected, 0);
   }
 
+  /** @perFrame */
   private needsDraw(
     light: AtlasLight,
     placement: PositionalShadowSlot,
@@ -211,31 +237,34 @@ export class PositionalUpdates {
     updates.visit(frame);
     const slot = this.slotOf(placement);
     const generation = positionalShadowAtlasGeneration();
-    if (
+    const current =
       !updates.pending &&
       slot.state === state &&
       slot.version === updates.version &&
       slot.generation === generation &&
-      slot.layers === camera.layers.mask
-    ) {
+      slot.layers === camera.layers.mask;
+    if (current && !this.colour.touches(placement)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
       state.lastSlot = slot;
       return false;
     }
-    this.position.setFromMatrixPosition(light.matrixWorld);
-    if (fit.tighter) {
-      if (!this.hasView) {
-        this.view.set(camera);
-        this.hasView = true;
+    // Godot already has raw depth for each current map. Rebuilding its copy consumes no Godot update.
+    if (!current) {
+      if (fit.tighter) {
+        this.position.setFromMatrixPosition(light.matrixWorld);
+        if (!this.hasView) {
+          this.view.set(camera);
+          this.hasView = true;
+        }
+        if (!this.inRange(light)) return false;
       }
-      if (!this.inRange(light)) return false;
+      if (faces > this.remaining) {
+        updates.invalidate();
+        return false;
+      }
+      this.remaining -= faces;
     }
-    if (faces > this.remaining) {
-      updates.invalidate();
-      return false;
-    }
-    this.remaining -= faces;
     const tight = updates.advance() && fit.tighter;
     if (tight) {
       this.tight++;
@@ -246,6 +275,7 @@ export class PositionalUpdates {
     slot.generation = generation;
     slot.layers = camera.layers.mask;
     state.lastSlot = slot;
+    this.colour.record(placement);
     this.pending.push(slot);
     return true;
   }

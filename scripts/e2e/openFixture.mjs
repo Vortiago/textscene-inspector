@@ -6,10 +6,31 @@ import {
   settleCanvas,
   viewStillDrawing,
   VIEWPORT,
+  windowForCanvas,
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { callSource, runFirstInWorkers } from './runFirstInWorkers.mjs';
 import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
+
+// Leave a 480×270 canvas beside the source pane and splitter, above the 768px compact layout limit.
+export const SMALL_DESKTOP_WINDOW = windowForCanvas({ width: 480 + 320 + 4, height: 270 });
+
+/** @canonical Switch fixtures through the scene picker without reloading the preview */
+export async function switchFixture(page, file) {
+  await page.keyboard.press('Control+K');
+  const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
+  await palette.getByLabel('Filter built-in scenes').fill(file);
+  // Filtering by main.tscn can also show every nested main.tscn.
+  const scene = palette.getByRole('tree').getByTitle(file, { exact: true });
+  const count = await scene.count();
+  if (count !== 1)
+    throw new Error(
+      `[${file}] expected one exact picker entry, found ${count}. Check the full path in the scene title.`
+    );
+  // The app writes the opened scene into the URL with no navigation.
+  await scene.click();
+  await page.waitForURL((url) => url.searchParams.get('fixture') === file);
+}
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(

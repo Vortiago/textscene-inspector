@@ -16,6 +16,7 @@ import {
   PERFORMANCE_RUN_FIXTURE,
   runPerformanceRunScenario,
 } from './performanceRunScenario.mjs';
+import { checkProfileSceneSwitch, runProfileSceneSwitch } from './profileSceneSwitchScenario.mjs';
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
@@ -53,6 +54,7 @@ import {
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
 import { checkShaderTime, runShaderTimeScenario, SHADER_TIME_FIXTURE } from './shaderTimeScenario.mjs';
+import { checkShadowAtlas, runShadowAtlasScenario } from './shadowAtlasScenario.mjs';
 import {
   checkParticlesPlay,
   PARTICLES_PLAY_FIXTURE,
@@ -106,6 +108,7 @@ import {
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
 import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
+import { checkDrawingBuffer, runDrawingBufferScenario } from './drawingBufferScenario.mjs';
 import { checkContextRestore, runContextRestoreScenario } from './contextRestoreScenario.mjs';
 import {
   checkSettleTriggers,
@@ -300,6 +303,13 @@ export const SCENARIOS = [
     measure: measurePerformanceRun,
   },
   {
+    name: 'profile scene switch',
+    title: `profile scene switch: frame and draw windows after opening ${IN_GAME_FIXTURE}`,
+    seconds: 11,
+    run: runProfileSceneSwitch,
+    check: checkProfileSceneSwitch,
+  },
+  {
     name: '2D',
     title: `2D scenario: ${FIXTURE_2D}`,
     seconds: 4,
@@ -327,6 +337,15 @@ export const SCENARIOS = [
     measure: measureLongTasks,
   },
   {
+    name: 'drawing buffer',
+    title: 'drawing buffer: colour only in 3D, 2D and In-game on the page and in the render worker',
+    seconds: 55,
+    run: runDrawingBufferScenario,
+    check: checkDrawingBuffer,
+    measure: ({ page, worker }) =>
+      `drawing buffer  page=${JSON.stringify(page.views)} worker=${JSON.stringify(worker.views)}`,
+  },
+  {
     name: 'pixel ratio',
     title: `pixel ratio: ${FIXTURE_3D} drawn by the page and by the render worker`,
     seconds: 12,
@@ -335,14 +354,29 @@ export const SCENARIOS = [
     measure: ({ page, worker }) =>
       `pixel ratio  page=${page.width}x${page.height} worker=${worker.width}x${worker.height}`,
   },
-  {
-    name: 'context restore',
-    title: `context restore: ${FIXTURE_3D} drawn by the page and by the render worker`,
+  ...[FIXTURE_3D, 'unit-spatial-shader-omni-spot.tscn'].map((fixture) => ({
+    name: fixture === FIXTURE_3D ? 'context restore' : 'shadow context restore',
+    title: `context restore: ${fixture} drawn by the page and by the render worker`,
     seconds: 20,
-    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, FIXTURE_3D),
-    check: checkContextRestore,
+    run: (browser, baseUrl) => runContextRestoreScenario(browser, baseUrl, fixture),
+    check: (gate, results) => checkContextRestore(gate, results, fixture),
     measure: ({ page, worker }) =>
-      `context restore  changed page=${page.changed} worker=${worker.changed} px`,
+      `context restore  ${fixture}  changed page=${page.changed} worker=${worker.changed} px`,
+  })),
+  {
+    name: 'shadow atlas',
+    title: 'shadow atlas after a light size or shader edit',
+    seconds: 80,
+    run: runShadowAtlasScenario,
+    check: checkShadowAtlas,
+    measure: (results) =>
+      results
+        .map(({ name, difference, edited, reference }) => {
+          const sample =
+            reference.neighbour === undefined ? '' : ` neighbour=${edited.neighbour}/${reference.neighbour}`;
+          return `${name} changed=${edited.changed}px difference=${difference}px${sample}`;
+        })
+        .join(', '),
   },
   {
     name: 'settle triggers',

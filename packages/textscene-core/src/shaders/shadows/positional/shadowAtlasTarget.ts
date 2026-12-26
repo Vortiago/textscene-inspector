@@ -35,7 +35,8 @@ const MAX_RESIDENT_TEXELS = ROOT_POSITIONAL_SHADOW_ATLAS.size ** 2 + SUBVIEWPORT
 
 interface Atlas {
   readonly target: THREE.WebGLRenderTarget;
-  readonly sizes: Map<object, number>;
+  readonly views: Map<object, { side: number; readsColour: boolean }>;
+  colourReaders: number;
   // Removing many views of one size should scan the distinct sizes only once.
   readonly counts: Map<number, number>;
   writer: object | null;
@@ -50,7 +51,8 @@ let generations = 0;
 function newAtlas(side: number): Atlas {
   return {
     target: createAtlas(side),
-    sizes: new Map(),
+    views: new Map(),
+    colourReaders: 0,
     counts: new Map(),
     writer: null,
     build: ++builds,
@@ -89,7 +91,7 @@ function availableTexels(): number {
 }
 
 function takeAtlas(side: number): Atlas {
-  if (!pool[0]!.sizes.size) return pool[0]!;
+  if (!pool[0]!.views.size) return pool[0]!;
   const requested = charge(side);
   let needed = requested - availableTexels();
   if (needed <= 0) {
@@ -111,7 +113,8 @@ function takeAtlas(side: number): Atlas {
     needed -= charge(last.target.width);
     if (needed <= 0) {
       // The displaced small views can join the remaining small target on their next fits.
-      last.sizes.clear();
+      last.views.clear();
+      last.colourReaders = 0;
       last.counts.clear();
       return last;
     }
@@ -134,6 +137,8 @@ function select(atlas: Atlas, holder: object, side: number): void {
     setCasterScreenSide(atlas.target, side);
     atlas.generation = ++generations;
   }
+  // Start this view's fit with no reader. A hidden light can keep a slot but miss the render list.
+  needsPositionalColour(false);
 }
 
 /** @perFrame */
@@ -141,17 +146,17 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
   const side = Math.max(UNHELD_SIZE, size);
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    const held = atlas.sizes.get(holder);
+    const held = atlas.views.get(holder);
     if (held === undefined) continue;
     // A shared view can keep its maps again once a larger viewport leaves.
-    if (held === side && (atlas.sizes.size === 1 || availableTexels() < charge(side))) {
+    if (held.side === side && (atlas.views.size === 1 || availableTexels() < charge(side))) {
       return select(atlas, holder, side);
     }
-    detach(atlas, index, holder, held);
+    detach(atlas, index, holder, held.side);
     break;
   }
   const atlas = takeAtlas(side);
-  atlas.sizes.set(holder, side);
+  atlas.views.set(holder, { side, readsColour: false });
   atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
   if (side > atlas.target.width) resize(atlas, side);
   select(atlas, holder, side);
@@ -159,7 +164,8 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
 
 /** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
 function detach(atlas: Atlas, index: number, holder: object, side: number): void {
-  atlas.sizes.delete(holder);
+  if (atlas.views.get(holder)?.readsColour) atlas.colourReaders--;
+  atlas.views.delete(holder);
   if (atlas.writer === holder) atlas.writer = null;
   const left = atlas.counts.get(side)! - 1;
   if (left) {
@@ -167,7 +173,7 @@ function detach(atlas: Atlas, index: number, holder: object, side: number): void
     return;
   }
   atlas.counts.delete(side);
-  if (atlas.sizes.size) {
+  if (atlas.views.size) {
     if (side === atlas.target.width) resize(atlas, maxOf(atlas.counts.keys()));
   } else if (pool.length > 1) {
     pool[index] = pool[pool.length - 1]!;
@@ -184,9 +190,21 @@ function detach(atlas: Atlas, index: number, holder: object, side: number): void
 export function releasePositionalShadowAtlas(holder: object): void {
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    const side = atlas.sizes.get(holder);
-    if (side !== undefined) return detach(atlas, index, holder, side);
+    const view = atlas.views.get(holder);
+    if (view) return detach(atlas, index, holder, view.side);
   }
+}
+
+// The active viewport can add or drop a reader without replacing the other viewports on this target.
+/** @perFrame */
+export function needsPositionalColour(readsColour: boolean): boolean {
+  const view = active.writer && active.views.get(active.writer);
+  if (!view) return readsColour;
+  if (view.readsColour !== readsColour) {
+    view.readsColour = readsColour;
+    active.colourReaders += readsColour ? 1 : -1;
+  }
+  return active.colourReaders > 0;
 }
 
 /** @perFrame */

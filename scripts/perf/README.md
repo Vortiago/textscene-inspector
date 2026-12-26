@@ -534,6 +534,31 @@ This ratio measures the preview's commands. It cannot tell you the GPU frequency
 other applications are. Delayed samples can put the ratio above 100%. The share stays
 `null` without GPU results or a positive frame interval.
 
+### Replay a desktop view
+
+```sh
+pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
+```
+
+`--from` opens a different fixture first, then switches through the scene picker.
+The target must appear in that picker. Hover over a scene to see the full path to pass to the command.
+The run sets In-game or Play shaders on the opening scene. Scenes that share the canvas can reuse its programs.
+Omit the flag for a direct load.
+`perf:compare` checks that both runs opened the same scene first.
+
+`--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
+scale factor. The editor panels take part of the viewport. Before comparing recordings,
+match the drawing buffer in `views[].device.canvas`, the camera and the quality settings.
+
+`--angle gl-egl` requests OpenGL ES through EGL. The default requests Vulkan.
+Check `views[].device.gpu` for the driver that Chromium selected.
+
+`--draws` records a second window of the same length. Use `views` for frame times and
+`drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
+Timing each draw adds GPU queries. The windows sample different frames, so their totals
+can differ. Each window waits up to ten seconds for pending GPU queries after the last
+frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
+
 ### Record live GPU particles
 
 ```sh
@@ -549,6 +574,26 @@ On any fixture, `--frames N` records each active view with `textscene.profile()`
 `--in-game` to run the game's cameras with shaders playing. Add `--render-thread page`
 to repeat the run on the main thread. The report keeps the browser version, settings and
 the device for each view. Check the actual driver before comparing frame times.
+
+### Compare steps in live frames
+
+Record the original build.
+
+```sh
+pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out before.json
+```
+
+Switch to the changed build. Keep `before.json` in the directory where you run the comparison.
+
+```sh
+pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out after.json
+pnpm perf:compare --steps before.json after.json --out comparison.json
+```
+
+`--steps` matches step names within each view. For example, compare the GPU time of
+**Canvas copy** with the GPU time of the whole frame. Both runs must have the same
+steps and measurements. If neither run has GPU times, compare CPU times and draw calls.
+If the steps differ or an earlier recording lacks them, omit `--steps`.
 
 ### Check which 3D work repeats
 
@@ -591,6 +636,11 @@ Use `--render-thread page` to check the same work on the page. For edits, [repla
 sequence of saves](#replay-your-own-saves) and compare each result with a fresh open.
 
 ### Check shadow and particle work
+
+`depthOnlyShadowPassesPerFrame` and `colourShadowPassesPerFrame` count atlas updates
+across views. A directional pass with four splits counts once. Reusing every positional
+map adds no pass. Run `pnpm test:perf --scene demo-3d-platformer` for a depth-only sun and
+`pnpm test:perf --scene sun-soft-shadow-hard-twin` for a hard shadow with transmittance.
 
 The shared viewport scene shows two cameras in one world. Each sees a different light.
 Both shadow maps must be reused on all 30 settled frames. Moving a box across the

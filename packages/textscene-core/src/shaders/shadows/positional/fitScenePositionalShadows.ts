@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { perObject } from '@textscene/utils/perObject';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
 import { transformBox } from '../../pipeline/transformBox.js';
@@ -16,7 +17,7 @@ import { declaredLights, type DeclaredLight, type SceneLight } from '../directio
 import { readPositionalShadowDeclaration, type PositionalShadowDeclaration } from './declaration.js';
 import { adoptAtlasShadow } from './adoptAtlasShadow.js';
 import { fitPositionalShadow } from './fitPositionalShadow.js';
-import { omniShadowCoverage, spotShadowCoverage } from './shadowCoverage.js';
+import { ShadowCoverage } from './shadowCoverage.js';
 import type { PositionalLight, ViewportShadowAtlas } from './viewportShadowAtlas.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
@@ -24,11 +25,13 @@ import { isPointLight, isSpotLight } from '../isLight.js';
 /** An omni, spot or area light that declared its shadow. */
 type DeclaredPositionalLight = DeclaredLight<PositionalLight, PositionalShadowDeclaration>;
 
-/**
- * The fit runs on every render, so it works in these. Each belongs to the one function that writes
- * it, and is valid until that function runs again.
- */
-const declaredSet = new Set<PositionalLight>();
+/** Each viewport keeps these lists until its next fit. */
+const inputsOf = perObject((_atlas: ViewportShadowAtlas) => ({
+  declared: [] as DeclaredPositionalLight[],
+  requests: [] as PositionalShadowRequest<PositionalLight>[],
+  retained: new Set<PositionalLight>(),
+  coverage: new ShadowCoverage(),
+}));
 const scratchFrustum = new THREE.Frustum();
 export const shadowFitOf = perObject((light: PositionalLight) => ({
   request: { owner: light, isOmni: isPointLight(light), coverage: 0 },
@@ -57,9 +60,11 @@ export function fitScenePositionalShadows(
   tighterCasterCulling = DEFAULT_TIGHTER_SHADOW_CASTER_CULLING
 ): void {
   if (!isViewingCamera(camera)) return;
-  const declared = declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration);
-  retainDeclared(atlas, declared);
-  atlas.allocate(slotRequests(declared, camera), tickMsec);
+  const { declared, requests, retained, coverage } = inputsOf(atlas);
+  declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration, declared);
+  retainDeclared(atlas, declared, retained);
+  slotRequests(declared, camera, requests, coverage);
+  atlas.allocate(requests, tickMsec);
   for (let index = 0; index < declared.length; index++) {
     const { light, declaration } = declared[index]!;
     const fit = shadowFitOf(light);
@@ -72,14 +77,19 @@ export function fitScenePositionalShadows(
   }
 }
 
-/**
- * Frees what the atlas holds for a light that left. The set empties again, so it keeps no light.
- * @perFrame
- */
-function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredPositionalLight[]): void {
-  for (let index = 0; index < declared.length; index++) declaredSet.add(declared[index]!.light);
-  atlas.retain(declaredSet);
-  declaredSet.clear();
+/** @perFrame */
+function retainDeclared(
+  atlas: ViewportShadowAtlas,
+  declared: readonly DeclaredPositionalLight[],
+  retained: Set<PositionalLight>
+): void {
+  let changed = retained.size !== declared.length;
+  for (let i = 0; !changed && i < declared.length; i++) changed = !retained.has(declared[i]!.light);
+  if (changed) {
+    retained.clear();
+    for (let i = 0; i < declared.length; i++) retained.add(declared[i]!.light);
+  }
+  atlas.retain(retained);
 }
 
 /**
@@ -91,11 +101,13 @@ function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredP
  */
 function slotRequests(
   declared: readonly DeclaredPositionalLight[],
-  camera: ViewingCamera
-): PositionalShadowRequest<PositionalLight>[] {
+  camera: ViewingCamera,
+  requests: PositionalShadowRequest<PositionalLight>[],
+  coverage: ShadowCoverage
+): void {
   const frustum = cameraFrustum(camera, scratchFrustum);
-  const requests: PositionalShadowRequest<PositionalLight>[] = [];
-  for (let index = 0; index < declared.length; index++) {
+  let count = 0;
+  for (let index = declared.length - 1; index >= 0; index--) {
     const { light, isVisible } = declared[index]!;
     const fit = shadowFitOf(light);
     const visible = isVisible && light.castShadow;
@@ -103,10 +115,11 @@ function slotRequests(
     fit.visible = visible;
     fit.inView = visible && frustum.intersectsBox(lightVolume(light, fit.volume));
     if (!fit.inView) continue;
-    fit.request.coverage = lightCoverage(light, camera);
-    requests.push(fit.request);
+    if (count === 0) coverage.set(camera);
+    measureCoverage(fit.request, coverage);
+    requests[count++] = fit.request;
   }
-  return requests.reverse();
+  truncate(requests, count);
 }
 
 /**
@@ -126,13 +139,17 @@ function localBounds(light: PositionalLight): LightBounds {
   return positionalLightBounds(light.distance, spotAngle, scratchBounds);
 }
 
-/** An area light measures as an omni light of its coverage radius (4.7.2 `renderer_scene_cull.cpp:3573-3593`). */
-function lightCoverage(light: PositionalLight, camera: ViewingCamera): number {
+/**
+ * 4.7.2 renderer_scene_cull.cpp:3573-3593
+ * @perFrame
+ */
+function measureCoverage(request: PositionalShadowRequest<PositionalLight>, coverage: ShadowCoverage): void {
+  const light = request.owner;
   const position = light.getWorldPosition(scratchPosition);
-  if (isAreaShadowLight(light)) return omniShadowCoverage(position, light.shadow.coverageRadius(), camera);
-  if (isPointLight(light)) return omniShadowCoverage(position, light.distance, camera);
+  if (isAreaShadowLight(light)) return coverage.omni(position, light.shadow.coverageRadius(), request);
+  if (isPointLight(light)) return coverage.omni(position, light.distance, request);
   const direction = light.target.getWorldPosition(scratchDirection).sub(position).normalize();
-  return spotShadowCoverage(position, direction, light.distance, light.angle, camera);
+  coverage.spot(position, direction, light.distance, light.angle, request);
 }
 
 /** @perFrame */

@@ -1,4 +1,4 @@
-import { userDataDeclaration } from '../../shaders/shadows/userDataDeclaration.js';
+import { userDataDeclaration } from './userDataDeclaration.js';
 
 /** The size a light carries to the writer. */
 interface LightSizeDeclaration {
@@ -13,7 +13,7 @@ const declaration = userDataDeclaration<LightSizeDeclaration>(
 /** The light's declaration, or null for a light that made none, such as a GLB light. */
 export const readLightSizeDeclaration = declaration.read;
 
-/** The `userData` entry that declares a light's size, to merge into its `userData`. */
+/** @canonical Declare a light's size in its userData for the shadow pass and the light buffer */
 export function lightSizeUserData(size: number): Record<string, unknown> {
   return declaration.userData({ size });
 }

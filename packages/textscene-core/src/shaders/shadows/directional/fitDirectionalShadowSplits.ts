@@ -1,80 +1,113 @@
-import type { Frustum } from 'three';
+import { Frustum } from 'three';
 import {
   blendsSplits,
+  DIRECTIONAL_SHADOW_MAX_SPLITS,
   directionalShadowFade,
   directionalShadowSplitDistances,
   directionalShadowSplitEnds,
   directionalShadowSplitRange,
   directionalShadowSplitTextureSize,
   type DirectionalShadowAtlasRect,
-  type DirectionalShadowFade,
 } from '../../../godot/rendering/lights/directionalShadow.js';
 import {
+  DirectionalShadowBox,
   DirectionalShadowBoxFitter,
   viewSlice,
-  type DirectionalShadowBox,
   type DirectionalShadowFitInput,
-  type LightAxes,
 } from './fitDirectionalShadowBox.js';
 
-export interface DirectionalShadowSplitFitInput extends Omit<DirectionalShadowFitInput, 'shadowMapSize'> {
-  /** The light's share of Godot's atlas. Each split counts its texels against its own part of it. */
-  lightRect: DirectionalShadowAtlasRect;
-}
+const SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
+const BOX_SIZE = DirectionalShadowBox.size;
+const BOX_END = SLOTS * BOX_SIZE;
+const ENDS_END = BOX_END + SLOTS;
+const DISTANCES_END = ENDS_END + SLOTS + 1;
 
-interface SplitSlot {
-  splitEnd: number;
-  box: DirectionalShadowBox;
-}
+// Camera matrices, light vectors, camera settings, atlas extents and declaration values.
+const inputs = new Float64Array(3 * 16 + 3 * 3 + 3 + 2 + 11);
 
-export interface DirectionalShadowSplits {
-  /** One box per drawn split, nearest first. */
-  boxes: DirectionalShadowBox[];
-  /** The light's fade over the far end of its last split (`light_storage.cpp:752-754`). */
-  fade: DirectionalShadowFade;
-  /** Always four: a light with two splits repeats its last split in the slots past it. */
-  slots: SplitSlot[];
+export class DirectionalShadowSplits {
+  private readonly storage = new Float64Array(DISTANCES_END + inputs.length);
+  readonly boxes = Array.from(
+    { length: SLOTS },
+    (_, index) => new DirectionalShadowBox(this.storage.subarray(index * BOX_SIZE, (index + 1) * BOX_SIZE))
+  );
+  readonly planes = Array.from({ length: SLOTS }, () => new Frustum());
+  readonly ends = this.storage.subarray(BOX_END, ENDS_END);
+  readonly distances = this.storage.subarray(ENDS_END, DISTANCES_END);
+  readonly fittedInputs = this.storage.subarray(DISTANCES_END);
+  valid = false;
+  readonly depths = { near: 0, far: 0 };
+  readonly fade = { from: 0, to: 0 };
+  readonly fitter: DirectionalShadowBoxFitter;
+
+  constructor(readonly input: DirectionalShadowFitInput) {
+    this.fitter = new DirectionalShadowBoxFitter(input);
+  }
+
+  /** light_storage.cpp:704-711 */
+  box(slot: number): DirectionalShadowBox {
+    return this.boxes[Math.min(slot, this.input.declaration.splitCount - 1)]!;
+  }
 }
 
 /**
- * Null when a split gets no finite box. The caller then leaves the light's shadow as it is.
+ * Record the inputs before the fit writes any box. One invalid split invalidates all previous boxes.
  * @perFrame
  */
+function needsFit(target: DirectionalShadowSplits, lightRect: DirectionalShadowAtlasRect): boolean {
+  const { camera, lightPosition, targetPosition, up, declaration } = target.input;
+  inputs.set(camera.matrixWorld.elements, 0);
+  inputs.set(camera.projectionMatrix.elements, 16);
+  inputs.set(camera.projectionMatrixInverse.elements, 32);
+  lightPosition.toArray(inputs, 48);
+  targetPosition.toArray(inputs, 51);
+  up.toArray(inputs, 54);
+  let next = 57;
+  inputs[next++] = camera.near;
+  inputs[next++] = camera.far;
+  inputs[next++] = Number(camera.isOrthographicCamera === true);
+  inputs[next++] = lightRect.width;
+  inputs[next++] = lightRect.height;
+  inputs[next++] = declaration.maxDistance;
+  inputs[next++] = declaration.splitCount;
+  inputs[next++] = Number(declaration.blendSplits);
+  for (let split = 1; split < declaration.splitCount; split++) {
+    inputs[next++] = declaration.splitOffsets[split - 1] ?? 0;
+  }
+  inputs[next++] = declaration.pancakeSize;
+  inputs[next++] = declaration.softShadowAngle;
+  inputs[next++] = declaration.depthBias;
+  inputs[next++] = declaration.normalBias;
+  inputs[next++] = declaration.fadeStart;
+
+  const previous = target.fittedInputs;
+  let current = target.valid;
+  for (let index = 0; current && index < next; index++) current = Object.is(inputs[index], previous[index]);
+  if (current) return false;
+  previous.set(inputs);
+  target.valid = false;
+  return true;
+}
+
+/** @perFrame */
 export function fitDirectionalShadowSplits(
-  input: DirectionalShadowSplitFitInput,
-  casters?: { axes: LightAxes; planes: readonly Frustum[] }
-): DirectionalShadowSplits | null {
+  target: DirectionalShadowSplits,
+  lightRect: DirectionalShadowAtlasRect
+): boolean {
+  if (!needsFit(target, lightRect)) return true;
+  const { input, fitter, distances, depths } = target;
   const { declaration } = input;
   const { splitCount } = declaration;
   const blends = blendsSplits(splitCount, declaration.blendSplits);
-  const distances = directionalShadowSplitDistances(viewSlice(input), splitCount, declaration.splitOffsets);
-  const fitter = new DirectionalShadowBoxFitter(
-    {
-      camera: input.camera,
-      lightPosition: input.lightPosition,
-      targetPosition: input.targetPosition,
-      up: input.up,
-      declaration,
-      shadowMapSize: directionalShadowSplitTextureSize(splitCount, input.lightRect),
-    },
-    casters?.axes
-  );
-
-  const boxes: DirectionalShadowBox[] = [];
+  input.shadowMapSize = directionalShadowSplitTextureSize(splitCount, lightRect);
+  directionalShadowSplitDistances(viewSlice(input, depths), splitCount, declaration.splitOffsets, distances);
+  fitter.prepare();
   for (let split = 0; split < splitCount; split++) {
-    const box = fitter.fit(directionalShadowSplitRange(distances, split, blends), casters?.planes[split]);
-    if (!box) return null;
-    boxes.push(box);
+    directionalShadowSplitRange(distances, split, blends, depths);
+    if (!fitter.fit(depths, target.boxes[split]!, target.planes[split])) return false;
   }
-
-  const splitEnds = directionalShadowSplitEnds(distances, splitCount);
-  const slots: SplitSlot[] = [];
-  for (let slot = 0; slot < splitEnds.length; slot++) {
-    slots.push({ splitEnd: splitEnds[slot]!, box: boxes[Math.min(slot, splitCount - 1)]! });
-  }
-  return {
-    boxes,
-    fade: directionalShadowFade(distances[splitCount]!, declaration.fadeStart),
-    slots,
-  };
+  directionalShadowSplitEnds(distances, splitCount, target.ends);
+  directionalShadowFade(distances[splitCount]!, declaration.fadeStart, target.fade);
+  target.valid = true;
+  return true;
 }

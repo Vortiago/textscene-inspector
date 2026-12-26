@@ -14,7 +14,7 @@ import type { HeldLights } from '../../shaders/spatial/packedSpecialisation.js';
 import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
 import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
-import { readLightSizeDeclaration } from '../lightSize/lightSize.js';
+import { readLightSizeDeclaration } from '../../shaders/shadows/lightSize.js';
 import { readLightBakeModeDeclaration } from '../lightBakeMode/lightBakeMode.js';
 import { positionalShadowOf } from '../../shaders/shadows/positional/positionalShadowRow.js';
 import { countBefore, rankRows } from './pairingOrder.js';

@@ -93,6 +93,7 @@ function Branch({ node, path, depth, expanded, searching, selectedFile, onToggle
               <li key={child.file} role="treeitem">
                 <button
                   type="button"
+                  title={child.file}
                   aria-current={child.file === selectedFile}
                   className={child.file === selectedFile ? styles.sceneActive : styles.scene}
                   style={{ paddingLeft: (depth + 1) * 14 + 8 }}

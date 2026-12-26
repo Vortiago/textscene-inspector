@@ -164,7 +164,7 @@ describe('PackedBounds', () => {
       render(() => {
         fitScenePositionalShadows(sceneLights(scene), view, target, frame * 16);
         expect(target.ownerCount).toBe(1);
-        updates.select(lights, scene, view, frame);
+        updates.select(lights, scene, view, frame, false);
       }, view);
       const counts = { redraws: updates.redraws, reused: updates.reused };
       updates.completePass(true);

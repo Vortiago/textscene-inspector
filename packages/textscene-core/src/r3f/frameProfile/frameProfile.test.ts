@@ -9,6 +9,7 @@ import {
   beginCameraCull,
   endCameraCull,
   countPositionalShadows,
+  countShadowAtlas,
   countParticleWork,
   innermostStep,
   localViewDevices,
@@ -378,6 +379,29 @@ describe('scene work', () => {
     withFrameStep(renderer, 'Scene draw', () => {
       expect(() => withBoundsScan(renderer, fail, undefined)).toThrow('interrupted scan');
       expect(innermostStep(renderer)).toBe('Scene draw');
+    });
+    profile.stop();
+  });
+});
+
+describe('countShadowAtlas', () => {
+  it.each([0, 1, 2])('counts a depth pass and %s colour passes through all views', (passes) => {
+    const renderer = cpuOnlyRenderer();
+    let window: FrameStats | null = null;
+    const profile = startFrameProfile(
+      renderer,
+      (stats) => (window ??= stats),
+      () => 0
+    );
+    for (let frame = 0; frame < FRAMES_PER_WINDOW; frame++) {
+      profile.beginFrame(frame * FRAME_INTERVAL_MS);
+      countShadowAtlas(renderer, false);
+      for (let view = 0; view < passes; view++) countShadowAtlas(renderer, true);
+      profile.endFrame();
+    }
+    expect(timingsOf(window)).toMatchObject({
+      depthOnlyShadowPassesPerFrame: 1,
+      colourShadowPassesPerFrame: passes,
     });
     profile.stop();
   });

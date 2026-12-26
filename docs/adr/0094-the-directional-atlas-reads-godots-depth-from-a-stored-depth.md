@@ -24,6 +24,39 @@ The depth in the atlas also runs the other way. Godot's depth is 1 at the near s
 - Spot and area lights keep the RG8 colour in their own atlas.
 - `readStoredDepth` hooks the translator's texture calls, so the template's text is not changed.
 
+### When an atlas writes colour
+
+The directional and positional atlases keep their colour attachments. Before each shadow pass,
+`AtlasColour` checks the lights and the surfaces in the current render lists. A light that reaches
+a surface needs raw depth for a soft shadow's blocker search or the surface's transmittance.
+The translator records whether the material uses transmittance. Waiting for the first draw
+to compile its program would miss the first frame after a shader edit.
+A repeated draw takes the union of its members' render layers.
+
+The previewer owns both the render lists and the light buffers. Its volumetric fog reads the
+depth texture. A standalone shader package
+consumer can supply an independent light size in a buffer row or run `VolumetricFogProcess`,
+which samples the stored colour. The package keeps both attachments current for those external
+reads. An unlit pass with no reader skips the maps.
+
+For an atlas with no raw reader, the pass clears only depth and selects `NONE` as the draw
+buffer. This also covers copies from cube maps. A colour mask alone can still make a tiled GPU
+load and store the attachment. The pass tells three that the framebuffer has zero colour outputs
+so the next bind with colour restores the attachment through three's own state cache.
+
+The positional atlas tracks a rectangle around the texels written with depth alone.
+The first raw read redraws the visible maps that overlap it with the caster shader's
+usual rounding. A full clear covers the rest. If the pass keeps part of the atlas, it
+first copies the stored 16-bit depth in that rectangle into the two colour bytes.
+That copy covers hidden slots, borders and maps outside the budget of 512
+shadow views. A biased transmittance sample can cross a slot edge
+(`scene_forward_lights_inc.glsl:858-863`). Only this transition needs a copy program.
+Dropping the last reader costs no redraw.
+
+Viewports sharing a target keep colour enabled while any of them needs it. Each fit replaces
+that viewport's previous request, even when the last light becomes hidden. Switching writers,
+resizing an atlas or restoring the context invalidates the stored maps.
+
 ### How each format filters
 
 `node scripts/gl-filter-precision/run.mjs` takes linear samples between two texels and gives the worst error as a share of the gap between their depths. The pair 255 and 256 tests the low byte.

@@ -112,6 +112,9 @@ export interface FrameTimings {
   positionalShadowReusesPerFrame: number;
   /** The subset of updates culled to the camera on the first frame after a change. */
   tightShadowUpdatesPerFrame: number;
+  /** Atlas writes over all views, one per atlas drawn. Reused positional maps add no writes. */
+  depthOnlyShadowPassesPerFrame: number;
+  colourShadowPassesPerFrame: number;
   /** GPU particle simulations submitted per frame, including steps between renders. */
   particleStepsPerFrame: number;
   /** Pose readbacks issued per frame. One read can follow several fixed steps. */

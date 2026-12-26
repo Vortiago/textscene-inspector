@@ -1,9 +1,32 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { adoptAtlasShadow } from './adoptAtlasShadow';
+import { adoptAtlasShadow, isAtlasLight } from './adoptAtlasShadow';
+import { AtlasAreaShadow, type AreaShadowLight } from './atlasAreaShadow';
 import { AtlasOmniShadow } from './atlasOmniShadow';
 import { AtlasSpotShadow } from './atlasSpotShadow';
 import { positionalShadowAtlas } from './shadowAtlasTarget';
+
+describe('isAtlasLight', () => {
+  it.each([THREE.PointLight, THREE.SpotLight])('recognises an adopted %s before it gets a slot', (Light) => {
+    const light = new Light();
+    expect(isAtlasLight(light)).toBe(false);
+    adoptAtlasShadow(light);
+    expect(isAtlasLight(light)).toBe(true);
+  });
+
+  it('recognises an area light with a paraboloid shadow', () => {
+    const area = new THREE.RectAreaLight() as AreaShadowLight;
+    expect(isAtlasLight(area)).toBe(false);
+    area.shadow = new AtlasAreaShadow();
+    expect(isAtlasLight(area)).toBe(true);
+  });
+
+  it('excludes a directional light even when it casts a shadow', () => {
+    const sun = new THREE.DirectionalLight();
+    sun.castShadow = true;
+    expect(isAtlasLight(sun)).toBe(false);
+  });
+});
 
 describe('adoptAtlasShadow', () => {
   it('gives a spot light a shadow that draws into the atlas, with what its component set', () => {

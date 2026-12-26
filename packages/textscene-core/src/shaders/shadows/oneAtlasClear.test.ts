@@ -11,14 +11,18 @@ function clearingRenderer() {
   let isScissored = false;
   const masks = { colour: true, depth: true };
   const cleared: [THREE.WebGLRenderTarget | null, boolean][] = [];
+  const outputs: number[][] = [];
   const maskedAtClear: (typeof masks)[] = [];
   const renderer = {
+    getContext: () => ({ drawBuffers: (slots: number[]) => outputs.push([...slots]) }),
     getRenderTarget: () => bound,
     clear: vi.fn(() => {
       cleared.push([bound, isScissored]);
       maskedAtClear.push({ ...masks });
     }),
     state: {
+      drawBuffers: (target: THREE.WebGLRenderTarget) =>
+        outputs.push(target.textures.map((_, i) => 0x8ce0 + i)),
       setScissorTest: (on: boolean) => (isScissored = on),
       buffers: {
         color: { setMask: (on: boolean) => (masks.colour = on) },
@@ -31,10 +35,54 @@ function clearingRenderer() {
     isScissored = target.scissorTest;
     renderer.clear();
   };
-  return { renderer, cleared, bindAndClear, isScissored: () => isScissored, masks, maskedAtClear };
+  return {
+    renderer,
+    cleared,
+    bindAndClear,
+    isScissored: () => isScissored,
+    masks,
+    maskedAtClear,
+    outputs,
+  };
 }
 
 describe('OneAtlasClear', () => {
+  it('routes only the atlas to NONE and releases the hook at the end of the pass', () => {
+    const { renderer, outputs } = clearingRenderer();
+    const other = new THREE.WebGLRenderTarget(8, 8, { count: 2 });
+    const pass = new OneAtlasClear(renderer, isAtlas);
+    const framebuffer = {};
+    const original = renderer.state.drawBuffers;
+    pass.start(true, false);
+    try {
+      renderer.state.drawBuffers(atlas, framebuffer);
+      expect(outputs.at(-1)).toEqual([0]);
+      renderer.state.drawBuffers(other, framebuffer);
+      expect(outputs.at(-1)).toEqual([0x8ce0, 0x8ce1]);
+    } finally {
+      pass.end();
+    }
+    expect(renderer.state.drawBuffers).toBe(original);
+    renderer.state.drawBuffers(atlas, framebuffer);
+    expect(outputs.at(-1)).toEqual([0x8ce0]);
+  });
+
+  it('clears depth alone without enabling colour on a depth-only pass', () => {
+    const { renderer, bindAndClear, maskedAtClear, masks } = clearingRenderer();
+    const clear = renderer.clear;
+    const pass = new OneAtlasClear(renderer, isAtlas);
+    pass.start(true, false);
+    bindAndClear(atlas);
+    pass.end();
+    expect(clear).toHaveBeenCalledWith(false, undefined, undefined);
+    expect(maskedAtClear).toEqual([{ colour: false, depth: true }]);
+    expect(masks.colour).toBe(true);
+    pass.start();
+    bindAndClear(atlas);
+    pass.end();
+    expect(maskedAtClear[1]).toEqual({ colour: true, depth: true });
+  });
+
   it('clears the atlas at its first clear in a pass and keeps it for each later light', () => {
     const { renderer, cleared, bindAndClear } = clearingRenderer();
     const clears = new OneAtlasClear(renderer, isAtlas);

@@ -11,7 +11,7 @@ import { isDropped } from '../../shaders/shadows/directional/droppedLight.js';
 import { shineDirection } from '../fog/fogLights.js';
 import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
-import { readLightSizeDeclaration } from '../lightSize/lightSize.js';
+import { readLightSizeDeclaration } from '../../shaders/shadows/lightSize.js';
 import { readLightBakeModeDeclaration } from '../lightBakeMode/lightBakeMode.js';
 
 /** The light buffer's values that no other declaration of the light carries. */

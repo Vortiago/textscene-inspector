@@ -2,12 +2,11 @@ import * as THREE from 'three';
 import type { PositionalShadow } from '../../spatial/positionalLights.js';
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../../godot/scene/light.js';
 import { readPositionalShadowDeclaration } from './declaration.js';
-import { AtlasOmniShadow } from './atlasOmniShadow.js';
+import { isAtlasLight } from './adoptAtlasShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
 import { lightPoseMatrix } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { isSpotLight } from '../isLight.js';
-import { AtlasAreaShadow } from './atlasAreaShadow.js';
 
 /** The atlas rect of a slot `x, y, size` texels, in units of the atlas texture. */
 function slotRect(x: number, y: number, size: number): THREE.Vector4 {
@@ -22,14 +21,11 @@ function slotRect(x: number, y: number, size: number): THREE.Vector4 {
 export function positionalShadowOf(
   light: THREE.PointLight | THREE.SpotLight | THREE.RectAreaLight
 ): PositionalShadow | undefined {
-  const { shadow } = light as { shadow?: unknown };
   const declaration = readPositionalShadowDeclaration(light);
-  const isSlotted =
-    shadow instanceof AtlasOmniShadow ||
-    shadow instanceof AtlasSpotShadow ||
-    shadow instanceof AtlasAreaShadow;
-  if (!light.castShadow || !declaration || !isSlotted || !shadow.slot) return undefined;
+  if (!light.castShadow || !declaration || !isAtlasLight(light)) return undefined;
+  const { shadow } = light;
   const { slot } = shadow;
+  if (!slot) return undefined;
   const common = {
     opacity: shadow.intensity,
     normalBias: declaration.normalBias,

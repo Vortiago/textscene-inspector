@@ -54,4 +54,19 @@ describe('FixtureTreeView', () => {
     act(() => fireEvent.click(screen.getByRole('button', { name: /^coin$/ })));
     expect(onSelect).toHaveBeenCalledWith('demos/3d/platformer/coin/coin.tscn');
   });
+
+  it('shows the full path of each matching scene when two share a file name', () => {
+    const selected: string[] = [];
+    const paths = ['main.tscn', 'demos/3d/waypoints/main.tscn'];
+    render(
+      <FixtureTreeView
+        fixtures={paths.map((file) => ({ file, name: 'Main', category: 'Scenes' }))}
+        query="main.tscn"
+        selectedFile=""
+        onSelect={(file) => selected.push(file)}
+      />
+    );
+    for (const file of paths) fireEvent.click(screen.getByTitle(file));
+    expect(selected).toEqual(paths);
+  });
 });

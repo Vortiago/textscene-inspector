@@ -25,6 +25,7 @@ import {
 } from '../../template/compute/texelNames.js';
 import { writeBindings } from '../../uniforms/bindingTable.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
+import { setAtlasRead } from '../../pipeline/unlitMaterials.js';
 import { createFirstOpaqueSentinel, type OpaqueSentinel } from '../../pipeline/opaqueSentinel.js';
 import type { SkyVolumetricFog } from '../../sky/skyBindings.js';
 import type { SpatialScene } from '../../spatial/spatialBindings.js';
@@ -223,9 +224,12 @@ export class VolumetricFogProcess {
 
   /** A sentinel first in each opaque list, after the shadow atlases, that runs the fog for `frameOf`. */
   createPass(frameOf: () => VolumetricFogFrame): OpaqueSentinel {
-    return createFirstOpaqueSentinel('VolumetricFog', (renderer) => {
+    const pass = createFirstOpaqueSentinel('VolumetricFog', (renderer) => {
       this.run(renderer, frameOf());
     });
+    // The density pass reads both atlas colours in bindScene, even with no lit surfaces.
+    setAtlasRead(pass.mesh.material, 'raw');
+    return pass;
   }
 
   /** @perFrame */

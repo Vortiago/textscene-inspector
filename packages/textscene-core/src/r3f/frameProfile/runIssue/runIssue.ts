@@ -4,6 +4,7 @@ import {
   formatBytes,
   formatCount,
   formatPositionalShadows,
+  formatShadowPasses,
   formatSceneWork,
   formatGpuShare,
   formatPendingMs,
@@ -101,6 +102,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
   const { device, timings } = recording;
   const sceneWork = formatSceneWork(timings);
   const shadows = formatPositionalShadows(timings);
+  const atlases = formatShadowPasses(timings);
   const { width, height, pixelRatio } = device.canvas;
   const lines = [
     `## View ${view}: ${recording.fps.toFixed(1)} FPS`,
@@ -117,6 +119,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     `- ${formatCount(timings.particleStepsPerFrame)} GPU particle steps, ${formatCount(timings.particleReadbacksPerFrame)} pose readbacks a frame`,
     ...(sceneWork ? ['- ' + sceneWork + ' a frame'] : []),
     ...(shadows ? ['- ' + shadows + ' a frame'] : []),
+    ...(atlases ? ['- ' + atlases + ' a frame'] : []),
     `- ${recording.programs} programs`,
     '',
     ...stepTable(timings.steps),
