@@ -162,6 +162,7 @@ function fitSplitLight(
   const { input } = splits;
   light.getWorldPosition(input.lightPosition);
   light.target.getWorldPosition(input.targetPosition);
+  // renderer_scene_cull.cpp:2214
   input.up.setFromMatrixColumn(light.matrixWorld, 1).normalize();
   input.declaration = declaration;
   // No camera, bias or caster plane changes until every split is finite.

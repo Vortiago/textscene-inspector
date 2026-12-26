@@ -178,17 +178,36 @@ describe('directionalLightLists', () => {
     expect(listsOf(outer).shares.get(first)).toBe(firstRect);
   });
 
-  it('recomputes light order and atlas shares after an edit with the same light count', () => {
+  it('moves the shares when two shadowed lights change order', () => {
     const scene = new THREE.Scene();
     const first = addDeclaredLight(scene);
-    const second = addDeclaredLight(scene, { sharesAtlas: false });
-    expect(listsOf(scene).shares.get(first)?.width).toBe(4096);
+    const second = addDeclaredLight(scene);
+    expect(listsOf(scene).shares.get(first)?.x).toBe(0);
     scene.add(first);
-    second.userData = directionalShadowUserData({ ...DECLARATION, sharesAtlas: true });
     const { drawn, shares } = listsOf(scene);
     expect([...drawn]).toEqual([second, first]);
     expect([...shares.keys()]).toEqual([second, first]);
     expect(shares.get(first)?.x).toBe(2048);
+  });
+
+  it('resizes a share when only the second light starts or stops sharing', () => {
+    const scene = new THREE.Scene();
+    const first = addDeclaredLight(scene);
+    const second = addDeclaredLight(scene, { sharesAtlas: false });
+    expect(listsOf(scene).shares.get(first)?.width).toBe(4096);
+    second.userData = directionalShadowUserData({ ...DECLARATION, sharesAtlas: true });
+    const { shares } = listsOf(scene);
+    expect(shares.get(first)?.width).toBe(2048);
+    expect(shares.get(second)?.x).toBe(2048);
+    second.userData = directionalShadowUserData({ ...DECLARATION, sharesAtlas: false });
+    expect(listsOf(scene).shares.get(first)?.width).toBe(4096);
+  });
+
+  it('resizes the same light’s share after only the atlas side changes', () => {
+    const scene = new THREE.Scene();
+    const light = addDeclaredLight(scene);
+    expect(listsOf(scene, 4096).shares.get(light)?.width).toBe(4096);
+    expect(listsOf(scene, 1024).shares.get(light)?.width).toBe(1024);
   });
 
   it('gives the shadowed lights their shares in visible pre-order', () => {

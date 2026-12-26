@@ -97,18 +97,26 @@ function boxWidth(box: DirectionalShadowBox): number {
 }
 
 describe('fitDirectionalShadowSplits', () => {
-  it('updates the same boxes and split ends when the camera moves', () => {
+  it('updates the same boxes when the camera moves', () => {
     const input = fitInput();
     const splits = fit(input);
     const boxes = splits.boxes.slice();
-    const { ends } = splits;
     const far = boxes[0]!.far;
     input.camera.position.z += 20;
     input.camera.updateMatrixWorld();
     expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
     boxes.forEach((box, index) => expect(splits.box(index)).toBe(box));
-    expect(splits.ends).toBe(ends);
     expect(splits.box(0).far).not.toBe(far);
+  });
+
+  it('rewrites all four split ends when the light’s maximum distance shrinks', () => {
+    const input = fitInput();
+    const splits = fit(input);
+    const { ends } = splits;
+    expect(ends[3]).toBe(80);
+    input.declaration = declaring({ maxDistance: 40 });
+    expect(fitDirectionalShadowSplits(splits, input.lightRect)).toBe(true);
+    [4.045, 8.04, 20.025, 40].forEach((depth, slot) => expect(ends[slot]).toBeCloseTo(depth, 9));
   });
 
   it('covers every corner of each split’s own slice', () => {

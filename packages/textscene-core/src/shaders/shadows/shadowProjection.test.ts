@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { ParaboloidCamera } from './positional/paraboloidCamera.js';
 import { updateShadowProjection } from './shadowProjection.js';
 
+function expectLensChange(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera): void {
+  const expected = camera.clone();
+  expected.updateProjectionMatrix();
+  expect(camera.projectionMatrix.equals(expected.projectionMatrix)).toBe(false);
+  updateShadowProjection(camera);
+  expect(camera.projectionMatrix.equals(expected.projectionMatrix)).toBe(true);
+  expect(camera.projectionMatrixInverse.equals(expected.projectionMatrixInverse)).toBe(true);
+}
+
 describe('updateShadowProjection', () => {
   it('rebuilds a paraboloid projection only when its range changes', () => {
     const camera = new ParaboloidCamera();
@@ -17,24 +26,38 @@ describe('updateShadowProjection', () => {
   });
 
   it.each([new THREE.PerspectiveCamera(), new THREE.OrthographicCamera()])(
-    'tracks in-place lens and view offsets on camera %#',
+    'tracks in-place view offsets and disabling the view on camera %#',
     (camera) => {
-      const updates = vi.spyOn(camera, 'updateProjectionMatrix');
       camera.setViewOffset(100, 200, 1, 1, 20, 20);
+      const updates = vi.spyOn(camera, 'updateProjectionMatrix');
       updateShadowProjection(camera);
-      const baseline = updates.mock.calls.length;
-      const first = camera.projectionMatrix.clone();
       updateShadowProjection(camera);
-      expect(updates).toHaveBeenCalledTimes(baseline);
+      expect(updates).toHaveBeenCalledTimes(1);
       camera.view!.offsetX++;
-      updateShadowProjection(camera);
-      expect(camera.projectionMatrix.equals(first)).toBe(false);
+      expectLensChange(camera);
       camera.view!.enabled = false;
-      camera.zoom = 1.2;
+      expectLensChange(camera);
+    }
+  );
+
+  it.each(['zoom', 'near', 'far', 'fov', 'aspect', 'filmGauge', 'filmOffset'] as const)(
+    'tracks a change to perspective %s alone',
+    (key) => {
+      const camera = new THREE.PerspectiveCamera();
+      camera.filmOffset = 1;
       updateShadowProjection(camera);
-      const expected = camera.clone();
-      expected.updateProjectionMatrix();
-      expect(camera.projectionMatrix.equals(expected.projectionMatrix)).toBe(true);
+      camera[key] += 0.25;
+      expectLensChange(camera);
+    }
+  );
+
+  it.each(['zoom', 'near', 'far', 'left', 'right', 'bottom', 'top'] as const)(
+    'tracks a change to orthographic %s alone',
+    (key) => {
+      const camera = new THREE.OrthographicCamera();
+      updateShadowProjection(camera);
+      camera[key] += 0.25;
+      expectLensChange(camera);
     }
   );
 

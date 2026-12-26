@@ -64,15 +64,18 @@ export class DirectionalShadowBox {
   get far(): number {
     return this.values[5]!;
   }
+  /** Both biases use world units. The depth bias takes Godot's sign. */
   get depthBias(): number {
     return this.values[6]!;
   }
   get normalBias(): number {
     return this.values[7]!;
   }
+  /** renderer_scene_cull.cpp:2349 */
   get rangeBegin(): number {
     return this.values[8]!;
   }
+  /** renderer_scene_cull.cpp:2340 */
   get zRange(): number {
     return this.values[9]!;
   }
