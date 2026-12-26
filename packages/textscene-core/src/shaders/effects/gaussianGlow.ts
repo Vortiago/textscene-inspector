@@ -27,7 +27,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
-import { passMesh } from '../template/compute/emitComputePass.js';
+import { passMesh } from '../template/compute/passMesh.js';
 import { GLOW_FIREFLY_LUMA_WEIGHTS, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow.js';
 import { pairedEdge } from './gaussianTaps.js';
 

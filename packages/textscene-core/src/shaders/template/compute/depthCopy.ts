@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { int, ivec2, screenCoordinate, screenSize, textureLoad } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { readAsStored } from '../../language/readAsStored.js';
-import { passMesh } from './emitComputePass.js';
+import { passMesh } from './passMesh.js';
 import { drawPassMesh } from './drawCompute.js';
 
 /** One depth texel per output texel, in the same row. The encoder takes Godot's reversed depth. */

@@ -3,13 +3,11 @@ import {
   int,
   ivec3,
   outputStruct,
-  float,
   expression,
   positionGeometry,
   uint,
   uniform,
   uvec3,
-  vec2,
   vec4,
   vertexIndex,
 } from 'three/tsl';
@@ -35,6 +33,7 @@ import type { RowBlock } from '../rowBlock.js';
 import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { colorCountOf, type ComputePass, type ComputeTarget } from './computePasses.js';
+import { passMesh } from './passMesh.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, COMPUTE_GROUP_ROW, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import { tileImageName, tileSize, type TileTarget } from './groupTiles.js';
@@ -415,25 +414,6 @@ function invocationIdsOf(globalId: Node, [x, y, z]: readonly [number, number, nu
   ]);
 }
 
-/** The triangle that covers the target, drawn with `colour`. */
-export function passMesh(
-  colour: Node,
-  parameters?: readonly TranspiledUniform[]
-): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
-  const material = new BoundNodeMaterial(undefined, parameters);
-  material.vertexNode = vec4(triangleCorner(), 0, 1) as unknown as Node;
-  material.fragmentNode = colour;
-  material.depthTest = false;
-  material.depthWrite = false;
-  const mesh = new THREE.Mesh(geometry, material as unknown as THREE.Material);
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
-
 /** Frees what a draw owns: three keeps its buffers and compiled program until each is disposed. */
 export function disposeDraw({ mesh }: ComputeDraw): void {
   mesh.geometry.dispose();
@@ -444,12 +424,4 @@ export function disposeDraw({ mesh }: ComputeDraw): void {
 export function placeByGeometry(mesh: THREE.Mesh): void {
   const material = mesh.material as unknown as BoundNodeMaterial;
   material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
-}
-
-/** `FULL_SCREEN_TRIANGLE`'s corner from `gl_VertexID`: a program that reads no attribute replays. */
-function triangleCorner() {
-  const index = int(vertexIndex);
-  const x = float(index.bitAnd(1).shiftLeft(2)).sub(1);
-  const y = float(index.bitAnd(2).shiftLeft(1)).sub(1);
-  return vec2(x, y);
 }

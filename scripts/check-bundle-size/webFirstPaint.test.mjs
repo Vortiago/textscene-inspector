@@ -79,6 +79,18 @@ describe('findEagerLazyOnlyModules', () => {
     expect(findEagerLazyOnlyModules(GRAPH, paint)).toEqual(['three/examples/fflate.js']);
   });
 
+  it('keeps shader lowering on demand even when an eager draw helper imports it transitively', () => {
+    const helper = '../../packages/textscene-core/dist/shaders/template/compute/draw.js';
+    const compiler = '../../packages/textscene-core/dist/shaders/language/lowering/loops.js';
+    const graph = {
+      ...GRAPH,
+      staticImports: { ...GRAPH.staticImports, 'src/shared.ts': [helper], [helper]: [compiler] },
+    };
+    const paint = [chunk('draw.js', { modules: [helper, compiler] })];
+
+    expect(findEagerLazyOnlyModules(graph, paint)).toEqual([compiler]);
+  });
+
   it('passes the bundler runtime, which no import names', () => {
     const paint = [chunk('runtime.js', { modules: ['\0rolldown/runtime.js'] })];
 

@@ -33,11 +33,15 @@ export function staticClosure({ entryModules, staticImports }) {
 // A virtual module that no import names, such as `\0rolldown/runtime.js`, is the bundler's own runtime.
 const isBundlerRuntime = (id) => id.startsWith('\0');
 
-/** The modules of `paintChunks` that load only on demand: an import() target, or one no import reaches. */
+// A static import of the compiler makes it reachable even in scenes that use only built-in passes.
+const isShaderLowering = (id) => id.replaceAll('\\', '/').includes('/shaders/language/lowering/');
+
+/** The modules of `paintChunks` that must load only on demand. */
 export function findEagerLazyOnlyModules(graph, paintChunks) {
   const targets = new Set(graph.dynamicTargets);
   const reached = staticClosure(graph);
-  const isLazyOnly = (id) => targets.has(id) || !(reached.has(id) || isBundlerRuntime(id));
+  const isLazyOnly = (id) =>
+    isShaderLowering(id) || targets.has(id) || !(reached.has(id) || isBundlerRuntime(id));
   return paintChunks.flatMap(({ modules }) => modules.filter(isLazyOnly));
 }
 
