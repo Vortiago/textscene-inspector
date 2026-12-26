@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { recordOptions } from './recordOptions.mjs';
 
 describe('recordOptions', () => {
+  it('keeps the opening fixture separate from the one measured after the switch', () => {
+    expect(recordOptions(['dir/game.tscn', '--from', 'start.tscn', '--frames', '120'])).toMatchObject({
+      fixture: 'dir/game.tscn',
+      from: 'start.tscn',
+      profile: true,
+    });
+  });
+
+  it.each(['', '  ', 'game.tscn'])('rejects an empty or unchanged opening fixture %j', (from) => {
+    expect(() => recordOptions(['game.tscn', '--frames', '120', '--from', from])).toThrow('--from');
+  });
+
   it('replays a desktop view and asks for draw timings on the same backend', () => {
     const args = ['a.tscn', '--frames', '120', '--viewport', '2013x1008', '--pixel-ratio', '1.9'];
     expect(recordOptions([...args, '--angle', 'gl-egl', '--draws'])).toMatchObject({
@@ -25,6 +37,7 @@ describe('recordOptions', () => {
 
   it('rejects a view option that would be ignored by another recording mode', () => {
     for (const option of [
+      ['--from', 'start.tscn'],
       ['--draws'],
       ['--pixel-ratio', '2'],
       ['--viewport', '1200x720'],

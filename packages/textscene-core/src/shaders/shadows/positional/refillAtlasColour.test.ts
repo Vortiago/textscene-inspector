@@ -70,6 +70,7 @@ describe('refillAtlasColour', () => {
     ]);
     expect(depth.__webglTexture).toBeDefined();
     expect(attach.mock.lastCall?.[3]).toBe(depth.__webglTexture);
+    expect(attach.mock.lastCall?.[4]).toBe(0);
     expect(renderer.autoClear).toBe(autoClear);
     expect(renderer.info.autoReset).toBe(autoReset);
     expect(atlas.scissorTest).toBe(scissorTest);

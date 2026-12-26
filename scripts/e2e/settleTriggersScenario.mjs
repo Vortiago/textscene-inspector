@@ -17,13 +17,13 @@ import {
 import { diffMask } from '../vscode/pixels.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { slowPageFrames } from './framePacingScenario.mjs';
-import { openFixture, shootCanvas } from './openFixture.mjs';
+import { openFixture, shootCanvas, switchFixture } from './openFixture.mjs';
 
 /** A shader floor, a decal texture and two suns: each trigger below has something to change. */
 export const SETTLE_TRIGGERS_FIXTURE = 'unit-spatial-shader-decal.tscn';
-const SWAPPED_FIXTURE = { file: 'unit-box-mesh.tscn', label: 'Box Mesh' };
+const SWAPPED_FIXTURE = 'unit-box-mesh.tscn';
 /** Its fog draws another picture in each of the 16 frames after the first whole one. */
-const FOGGED_FIXTURE = { file: 'unit-volumetric-fog-shadow.tscn', label: 'Volumetric Fog Shadow' };
+const FOGGED_FIXTURE = 'unit-volumetric-fog-shadow.tscn';
 /** A frame of the converging fog moves a channel by 1 or 2 of 255, under the default of `diffMask`. */
 const FOG_THRESHOLD = 0;
 const FIXTURE_TEXT = readFileSync(join(REPO_ROOT, 'scenes/fixtures', SETTLE_TRIGGERS_FIXTURE), 'utf8');
@@ -133,22 +133,10 @@ async function hideAndShow(page) {
   await page.bringToFront();
 }
 
-async function swapScene(page, { file, label }) {
-  await page.keyboard.press('Control+K');
-  const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
-  await palette.getByLabel('Filter built-in scenes').fill(label);
-  await palette.getByText(label, { exact: true }).click();
-  // The app writes the opened scene into the URL with no navigation.
-  await page.waitForFunction(
-    (fixture) => new URL(window.location.href).searchParams.get('fixture') === fixture,
-    file
-  );
-}
-
 /** Slows the frames of this trigger and the later ones, whose views converge. */
 async function swapToFog(page) {
   await page.evaluate(slowPageFrames, CONVERGING_FRAME_MS);
-  await swapScene(page, FOGGED_FIXTURE);
+  await switchFixture(page, FOGGED_FIXTURE);
 }
 
 /** Frame on open is on, so each opened scene fits its camera once it settles. */
@@ -179,7 +167,7 @@ export const TRIGGERS = [
   { name: 'shader recompile', apply: (page) => editText(page, NEW_SHADER) },
   { name: 'texture edit', apply: (page) => replaceTexture(page, DECAL_TEXTURE) },
   { name: 'visibility change', apply: hideAndShow, isViewKept: true },
-  { name: 'scene swap', apply: (page) => swapScene(page, SWAPPED_FIXTURE) },
+  { name: 'scene swap', apply: (page) => switchFixture(page, SWAPPED_FIXTURE) },
   { name: 'volumetric fog', apply: swapToFog, threshold: FOG_THRESHOLD },
   { name: 'reflection probe', apply: (page) => editText(page, PROBED_WALL) },
   { name: 'reflected texture edit', apply: (page) => replaceTexture(page, REFLECTED_TEXTURE) },

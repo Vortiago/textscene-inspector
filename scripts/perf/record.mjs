@@ -16,7 +16,7 @@ async function main() {
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: pnpm perf:record <fixture.tscn> [--frames N [--viewport WIDTHxHEIGHT] [--pixel-ratio N] [--angle vulkan|gl-egl] [--draws] [--in-game | --play-shaders] [--render-thread page] | --uploads [--cpu] [--render-thread page] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
+      'Usage: pnpm perf:record <fixture.tscn> [--frames N [--from fixture.tscn] [--viewport WIDTHxHEIGHT] [--pixel-ratio N] [--angle vulkan|gl-egl] [--draws] [--in-game | --play-shaders] [--render-thread page] | --uploads [--cpu] [--render-thread page] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
     );
     process.exit(2);
   }

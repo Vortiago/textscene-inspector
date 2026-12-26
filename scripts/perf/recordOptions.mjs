@@ -22,6 +22,7 @@ export function recordOptions(argv) {
       uploads: { type: 'boolean' },
       cpu: { type: 'boolean' },
       frames: { type: 'string' },
+      from: { type: 'string' },
       viewport: { type: 'string' },
       'pixel-ratio': { type: 'string' },
       angle: { type: 'string' },
@@ -42,7 +43,7 @@ export function recordOptions(argv) {
     cameraGesture(values.gesture);
   }
   const profile = values.frames !== undefined && !values.allocations && !values.uploads;
-  const replay = replayOptions(values);
+  const replay = replayOptions(values, fixture);
   if (!profile && Object.keys(replay).length)
     throw new Error('view and draw options need a --frames profile');
   if (values['in-game'] && (!profile || values['play-shaders']))
@@ -81,8 +82,12 @@ export function recordOptions(argv) {
   };
 }
 
-function replayOptions({ viewport, 'pixel-ratio': ratio, angle, draws }) {
+function replayOptions({ viewport, 'pixel-ratio': ratio, angle, draws, from }, fixture) {
   const options = {};
+  if (from !== undefined) {
+    if (!from.trim() || from === fixture) throw new Error('--from needs a different opening fixture');
+    options.from = from;
+  }
   if (viewport !== undefined) options.viewport = pixelSize('--viewport', viewport);
   if (ratio !== undefined) {
     const scale = Number(ratio);

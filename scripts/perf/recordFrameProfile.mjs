@@ -1,11 +1,13 @@
 import { isDeepStrictEqual } from 'node:util';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
 import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
+import { switchFixture } from '../e2e/openFixture.mjs';
 import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
 import {
   errorReport,
   loggedErrors,
   PERFORMANCE_TESTIDS,
+  viewStillDrawing,
   viewStillOpening,
 } from '../visual/previewServer.mjs';
 import { renderThreadParams } from './renderThread.mjs';
@@ -28,16 +30,21 @@ export async function profiledViews(page, frames, options) {
 export async function recordFrameProfile(
   browser,
   baseUrl,
-  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws }
+  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws, from }
 ) {
   const params = renderThreadParams(renderThread);
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, {
-    fixture,
+    fixture: from ?? fixture,
     params,
     viewport,
     deviceScaleFactor,
   });
   try {
+    if (from) {
+      const opening = (await viewStillOpening(page)) ?? (await viewStillDrawing(page));
+      if (opening) throw new Error(`[${from}] ${opening}`);
+      await switchFixture(page, fixture);
+    }
     if (inGame) await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
     await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
@@ -60,6 +67,7 @@ export async function recordFrameProfile(
     if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
     return {
       fixture,
+      ...(from && { from }),
       browser: browser.version(),
       ...params,
       inGame,

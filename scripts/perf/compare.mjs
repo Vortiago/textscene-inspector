@@ -345,11 +345,12 @@ function addTimingSteps({ steps, gpuMs }, problem, add) {
 
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports, { steps }) {
-  const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
+  const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views, from } = report ?? {};
   const invalid = (reason = '') =>
     new Error(`Invalid live frame recording ${index + 1}${reason && ': ' + reason}`);
   if (
     !fixture ||
+    (from !== undefined && (typeof from !== 'string' || !from.trim() || from === fixture)) ||
     !browser ||
     !isCount(frames) ||
     !frames ||
@@ -406,6 +407,7 @@ function liveFrameRun(report, index, reports, { steps }) {
     return { ...comparableDevice(device), mode: view.mode };
   });
   const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
+  if (from !== undefined) setup.from = from;
   if (steps) setup.steps = true;
   return { setup, rows };
 }

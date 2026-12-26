@@ -6,13 +6,28 @@ import {
   settleCanvas,
   viewStillDrawing,
   VIEWPORT,
+  windowForCanvas,
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { callSource, runFirstInWorkers } from './runFirstInWorkers.mjs';
 import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
 
-/** A small desktop window with both the dock and the source pane open. */
-export const SMALL_DESKTOP_WINDOW = { width: 805, height: 314 };
+// Leave a 480×270 canvas beside the source pane and splitter, above the 768px compact layout limit.
+export const SMALL_DESKTOP_WINDOW = windowForCanvas({ width: 480 + 320 + 4, height: 270 });
+
+/** Open a second fixture in the same preview so the first scene's GPU programs stay in the run. */
+export async function switchFixture(page, file) {
+  await page.keyboard.press('Control+K');
+  const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
+  await palette.getByLabel('Filter built-in scenes').fill(file);
+  // Folders carry aria-expanded. Only a scene button carries aria-current.
+  await palette.getByRole('tree').locator('button[aria-current]').click();
+  // The app writes the opened scene into the URL with no navigation.
+  await page.waitForFunction(
+    (fixture) => new URL(globalThis.location.href).searchParams.get('fixture') === fixture,
+    file
+  );
+}
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(

@@ -29,6 +29,20 @@ function live(...stepsByView) {
 const steps = { steps: true };
 
 describe('live frame steps in perf:compare', () => {
+  it('pairs runs with the same opening scene and rejects a different one or a direct load', () => {
+    const switched = { ...live([scene]), from: 'plane.tscn' };
+    expect(compareReports([switched, switched], steps).setup.from).toBe('plane.tscn');
+    for (const other of [live([scene]), { ...live([scene]), from: 'box.tscn' }])
+      expect(() => compareReports([switched, other], steps)).toThrow(
+        /different environment or workload.*from/
+      );
+  });
+
+  it.each(['', '  ', 7, 'world.tscn'])('rejects an invalid opening scene %j', (from) => {
+    const invalid = { ...live([scene]), from };
+    expect(() => compareReports([invalid, invalid])).toThrow(/Invalid live frame recording/);
+  });
+
   it('matches steps by name within each view, independent of their order', () => {
     const before = live([scene, copy(2)], [copy(1)]);
     const after = live([copy(1), scene], [copy(1)]);

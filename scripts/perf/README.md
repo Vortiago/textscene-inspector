@@ -537,8 +537,12 @@ other applications are. Delayed samples can put the ratio above 100%. The share 
 ### Replay a desktop view
 
 ```sh
-pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
+pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
 ```
+
+`--from` opens a different fixture first, then switches through the scene picker.
+The measured scene can reuse programs from the opening scene. Omit the flag for a direct load.
+`perf:compare` checks that both runs opened the same scene first.
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
 scale factor. The editor panels take part of the viewport. Before comparing recordings,
