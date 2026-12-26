@@ -2,6 +2,7 @@ import { NoColorSpace, SRGBColorSpace, type Texture } from 'three';
 import type { Node, TextureNode } from 'three/webgpu';
 import type { ArrayValue, Value } from '../language/emitValue.js';
 import { SamplerChoice } from '../language/textureCalls.js';
+import type { ReadSampler } from '../language/textureBuiltNode.js';
 import type { UniformNode } from '../language/shaderTree.js';
 import { isSamplerType, opaqueTypeInfo, textureKindOf, type TextureKind } from '../language/types.js';
 import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
@@ -83,7 +84,7 @@ export function holdSamplerViews(
 
 /** A sampler uniform: one texture node per element, each reading a copy with the shader's sampler. */
 export class SamplerBinding implements TranspiledUniform {
-  private readonly nodes: TextureNode[];
+  private readonly nodes: ReadSampler[];
   private readonly kind: TextureKind;
   private readonly copies: TextureCopies;
   readonly formatReaders = new Set<() => void>();
@@ -105,6 +106,10 @@ export class SamplerBinding implements TranspiledUniform {
     if (context.readsSceneSamplers && settings.filter.includes('mipmap'))
       this.nodes.forEach(readThroughSceneSampler);
     this.set(undefined);
+    for (const node of this.nodes) {
+      if (node.textureBuildKey)
+        node.boundBuild = { key: node.textureBuildKey(node.value), readers: this.formatReaders };
+    }
   }
 
   /** The texture each element reads now. */
@@ -133,7 +138,13 @@ export class SamplerBinding implements TranspiledUniform {
       // Three only asks for a new key on a material update (WebGLRenderer.js:2454).
       const previous = !changed && this.formatReaders.size ? textureKeyOf(node) : undefined;
       node.value = next;
-      if (previous !== undefined) changed = previous !== textureKeyOf(node);
+      if (node.boundBuild && node.textureBuildKey) {
+        // The old texture may have gained mipmaps since the last draw.
+        const key = node.textureBuildKey(next);
+        changed ||= node.boundBuild.key !== key;
+        node.boundBuild.key = key;
+      }
+      if (previous !== undefined) changed ||= previous !== textureKeyOf(node);
     });
     this.copies.release(this.nodes.map((node) => node.value));
     this.isDrawable = isDrawableWith(chosen);

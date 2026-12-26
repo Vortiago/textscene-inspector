@@ -4,15 +4,23 @@ import {
   Data3DTexture,
   DataArrayTexture,
   DataTexture,
+  LinearFilter,
   LinearMipmapLinearFilter,
   NearestFilter,
   NoColorSpace,
   RedFormat,
+  RedIntegerFormat,
   RepeatWrapping,
+  RGBAIntegerFormat,
   SRGBColorSpace,
+  UnsignedIntType,
   type Texture,
 } from 'three';
-import type { TextureNode } from 'three/webgpu';
+import { vec2, vec4 } from 'three/tsl';
+import { NodeFrame, type Node, type TextureNode } from 'three/webgpu';
+import { oneBackendBuilds } from '../generatedShader.testkit.js';
+import { IntegerReadNode } from '../language/textureCalls.js';
+import { CubeArrayReadNode } from '../language/cubeArray.js';
 import { NIL } from '../../godot/variant/value/variant.js';
 import { treeOf } from '../language/parsedTree.testkit.js';
 import type { ArrayValue } from '../language/emitValue.js';
@@ -40,6 +48,84 @@ const imageTexture = () => {
 };
 
 describe('SamplerBinding', () => {
+  it('reports an in-place cube filter change and its reversal to each material once', () => {
+    const binding = bindingOf('uniform samplerCubeArray sky : filter_nearest;');
+    binding.set(new DataArrayTexture(new Uint8Array(4 * 6), 1, 1, 6));
+    const material = new BoundNodeMaterial({
+      parameters: [binding],
+      source: { text: '', file: 'res://sky.gdshader' },
+    });
+    const sampler = binding.textureNodes[0]!;
+    const read = new CubeArrayReadNode(sampler, vec4(1, 0, 0, 0) as unknown as Node, {
+      kind: 'explicit',
+      level: vec4(0).x as unknown as Node,
+    });
+    material.fragmentNode = read as unknown as Node;
+    const copy = material.clone();
+    const build = oneBackendBuilds();
+    const first = build(material);
+    const frame = new NodeFrame();
+    const versions = () => [material.version, copy.version];
+    for (const filter of [LinearFilter, NearestFilter]) {
+      const previous = versions();
+      sampler.value.magFilter = filter;
+      for (const drawn of [material, copy]) {
+        frame.material = drawn;
+        read.update(frame);
+      }
+      expect(versions()).toEqual(previous.map((value) => value + 1));
+      expect(build(material).fragment === first.fragment).toBe(filter === NearestFilter);
+    }
+    material.dispose();
+    copy.dispose();
+    binding.dispose();
+  });
+
+  it('compares a rebind with the last reported filter when mipmaps arrive between draws', () => {
+    const binding = bindingOf('uniform samplerCubeArray sky : filter_linear_mipmap;');
+    const material = new BoundNodeMaterial({
+      parameters: [binding],
+      source: { text: '', file: 'res://sky.gdshader' },
+    });
+    const cubes = () => new DataArrayTexture(new Uint8Array(4 * 4 * 4 * 6), 4, 4, 6);
+    binding.set(cubes());
+    const version = material.version;
+    const live = textureOf(binding);
+    live.generateMipmaps = true;
+    live.minFilter = LinearMipmapLinearFilter;
+    const replacement = cubes();
+    replacement.generateMipmaps = true;
+    binding.set(replacement);
+    expect(material.version).toBeGreaterThan(version);
+    material.dispose();
+    binding.dispose();
+  });
+
+  it('still reacts to a channel change after rebuilding an integer sampler', () => {
+    const binding = bindingOf('uniform usampler2D s : filter_nearest;');
+    const material = new BoundNodeMaterial({
+      parameters: [binding],
+      source: { text: '', file: 'res://integer.gdshader' },
+    });
+    const sampler = binding.textureNodes[0]!;
+    const read = new IntegerReadNode(sampler.sample(vec2(0) as never), 'uvec4', sampler);
+    material.fragmentNode = vec4(read as never) as unknown as Node;
+    const build = oneBackendBuilds();
+    expect(build(material).fragment).toMatch(/\bfloatBitsToUint\s*\(/);
+    const frame = new NodeFrame();
+    frame.material = material;
+    binding.set(new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType));
+    const requested = material.version;
+    read.update(frame);
+    expect(material.version).toBe(requested);
+    expect(build(material).fragment).not.toMatch(/\bfloatBitsToUint\s*\(/);
+    const version = material.version;
+    binding.set(new DataTexture(null, 1, 1, RedIntegerFormat, UnsignedIntType));
+    expect(material.version).toBeGreaterThan(version);
+    material.dispose();
+    binding.dispose();
+  });
+
   it.each(['shared', 'refused', 'graph'])('keys a %s program on each volume array element', (mode) => {
     const binding = bindingOf('uniform sampler3D s[2];');
     const material = new BoundNodeMaterial({

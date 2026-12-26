@@ -14,6 +14,8 @@ import { shapeOf, vectorType } from './types.js';
 /** Three asks for the program key before a lazy shader function constructs the read. */
 export interface ReadSampler extends TextureNode {
   textureBuildKey?: (texture: Texture) => string | boolean;
+  /** The last key the binding reported to all its materials, including other passes and copies. */
+  boundBuild?: { key: string | boolean; readers: ReadonlySet<() => void> };
 }
 
 /** Three narrows the GL texel to the stored channels. A scalar cast would fill all four with red. */
@@ -47,6 +49,8 @@ export function texelChannels(read: Node, texture: TextureNode): Node {
   return new TexelRead(read, texture) as unknown as Node;
 }
 
+const notifyReader = (reader: () => void) => reader();
+
 /**
  * An in-place change to a filter or mip chain can bypass the sampler binding's set call.
  * @canonical Rebuild the program when the bound texture needs another one.
@@ -56,6 +60,7 @@ export abstract class TextureBuiltNode<Key extends string | boolean> extends Tsl
   override updateType = NodeUpdateType.RENDER;
   /** Written only by `setup`: the key three built the program from. */
   private builtKey: Key | undefined;
+  private readonly binding: ReadSampler['boundBuild'];
 
   constructor(
     type: string,
@@ -63,6 +68,7 @@ export abstract class TextureBuiltNode<Key extends string | boolean> extends Tsl
     private readonly keyOf: (texture: Texture) => Key
   ) {
     super(type);
+    this.binding = (textureNode.getBase() as ReadSampler).boundBuild;
   }
 
   /** The composite for `key`. three sets it up once for every stage that reaches it. */
@@ -74,8 +80,16 @@ export abstract class TextureBuiltNode<Key extends string | boolean> extends Tsl
   }
 
   override update(frame: NodeFrame): undefined {
-    if (this.builtKey !== undefined && this.builtKey !== this.keyOf(this.textureNode.value))
-      frame.material!.dispose();
+    if (this.builtKey === undefined) return;
+    const key = this.keyOf(this.textureNode.value);
+    const bound = this.binding;
+    // Three updates the old program before looking up the one `set` requested (WebGLRenderer.js:2176).
+    if (bound?.readers.size) {
+      if (bound.key !== key) {
+        bound.key = key;
+        bound.readers.forEach(notifyReader);
+      }
+    } else if (this.builtKey !== key) frame.material!.dispose();
     return undefined;
   }
 }

@@ -15,8 +15,10 @@ export function checkTextureSwap() {
   const spatial = transpileSpatial(`shader_type spatial;
     render_mode unshaded, cull_disabled;
     uniform sampler2D image : filter_linear_mipmap;
+    uniform usampler2D ids : filter_nearest;
     void fragment() {
       vec4 texel = texture(image, UV);
+      if (texture(ids, UV).r == 2u) texel = texel.bgra;
       ALBEDO = UV.x < 0.5 ? texel.rgb : texel.aaa;
     }`);
   const { material } = spatial;
@@ -76,7 +78,21 @@ export function checkTextureSwap() {
     draw([0, 0, 0]);
     bind(THREE.RGFormat, [255, 255]);
     draw([255, 255, 0]);
+    const ids = spatial.parameters.get('ids');
+    const swap = new THREE.DataTexture(
+      new Uint32Array([2, 0, 0, 1]),
+      1,
+      1,
+      THREE.RGBAIntegerFormat,
+      THREE.UnsignedIntType
+    );
+    textures.push(swap);
+    ids.set(swap);
+    draw([0, 255, 255]);
+    // Rebuilding the integer read must keep the material subscribed to the next edit of image.
     bind(THREE.RGBAFormat, [0, 0, 255, 0]);
+    draw([255, 0, 0], 0);
+    ids.set(null);
     draw([0, 0, 255], 0);
   } finally {
     disposeSpatial(spatial);
