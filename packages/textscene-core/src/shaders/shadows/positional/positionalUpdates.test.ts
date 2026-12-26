@@ -112,6 +112,9 @@ describe('positional shadow slots', () => {
     readColour(true);
     expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
     expect(copies).toHaveLength(1);
+    // The depth-only pass cleared even the texels outside the two lights' slots.
+    expect(copies[0]!.min.toArray()).toEqual([0, 0]);
+    expect(copies[0]!.max.toArray()).toEqual([1023, 1023]);
     readColour(false);
     render();
     readColour(true);
@@ -134,6 +137,28 @@ describe('positional shadow slots', () => {
     expect(copies[0]!.min.toArray()).toEqual([x, y]);
     expect(copies[0]!.max.toArray()).toEqual([x + (paraboloidStep ? 2 : 1) * size - 1, y + size - 1]);
     expect(render().draws).toEqual([]);
+  });
+
+  it('includes the second half when the changed omni pair wraps to the next row', () => {
+    const moved = omni(true);
+    const fixed = spot();
+    const atlas = new ViewportShadowAtlas({ size: 1024, quadrantShadows: [4, 0, 0, 0] });
+    atlases.push(atlas);
+    const { render, readColour, copies } = stage(moved, fixed);
+    readColour(true);
+    render(atlas);
+    render(atlas);
+    expect(render(atlas).draws).toEqual([]);
+    expect(atlas.slot(moved)?.paraboloidStep).toEqual([-1, 1]);
+    readColour(false);
+    fixed.visible = false;
+    moved.position.x++;
+    expect(render(atlas).draws).toEqual([moved.id]);
+    readColour(true);
+    render(atlas);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]!.min.toArray()).toEqual([0, 0]);
+    expect(copies[0]!.max.toArray()).toEqual([511, 511]);
   });
 
   it('does not copy when a full redraw replaces the atlas', () => {

@@ -1,6 +1,6 @@
-import { viewStillOpening } from '../visual/previewServer.mjs';
+import { viewStillOpening, windowForCanvas } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
-import { openFixture, shootCanvas } from './openFixture.mjs';
+import { openFixture } from './openFixture.mjs';
 import { SWITCH_FIXTURE, viewButton } from './modeSwitchScenario.mjs';
 
 // The probe runs in each realm before its first draw, including frames before the view owns the render.
@@ -52,6 +52,17 @@ async function countsOn(page, thread) {
   return total;
 }
 
+// The worker can draw a frame after the page reports the view open.
+async function afterDraw(page, thread, opened) {
+  const deadline = Date.now() + 30_000;
+  let drawn;
+  do {
+    await page.waitForTimeout(50);
+    drawn = await countsOn(page, thread);
+  } while (drawn.draws === opened.draws && Date.now() < deadline);
+  return drawn;
+}
+
 // Count draws while the view loads. Require a draw after it opens.
 export function countsForView(previous, opened, settled) {
   const counts = { ...settled };
@@ -63,6 +74,7 @@ async function drawViews(browser, baseUrl, thread) {
   const probe = [[watchDrawingBuffer, undefined]];
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: SWITCH_FIXTURE,
+    viewport: windowForCanvas({ width: 480, height: 270 }),
     label: `drawing buffer, ${thread}`,
     initScripts: probe,
     workerScripts: probe,
@@ -73,15 +85,14 @@ async function drawViews(browser, baseUrl, thread) {
   try {
     for (const mode of ['3D', '2D', 'In-game']) {
       const button = viewButton(page, mode);
-      await button.click();
+      if (mode !== '3D') await button.click();
       const loading = await viewStillOpening(page);
       if (loading) throw new Error(`[${mode}] ${loading}`);
       if ((await button.getAttribute('aria-pressed')) !== 'true') {
         throw new Error(`[drawing buffer, ${thread}] expected the ${mode} view to open`);
       }
       const opened = await countsOn(page, thread);
-      await shootCanvas(page, mode);
-      const settled = await countsOn(page, thread);
+      const settled = await afterDraw(page, thread, opened);
       views[mode] = countsForView(previous, opened, settled);
       previous = settled;
     }

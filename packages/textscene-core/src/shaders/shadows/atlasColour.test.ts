@@ -1,19 +1,75 @@
 import * as THREE from 'three';
 import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
 import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw.js';
 import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
-import { AtlasColour } from './atlasColour.js';
+import { AtlasColour, KeptAtlasColour } from './atlasColour.js';
 import { declarePositionalShadow, declareSunShadow } from './declareGodotShadows.js';
 import { attachSplitSun } from './directional/splitSun.js';
 import { lightSizeUserData } from './lightSize.js';
 import { adoptAtlasShadow } from './positional/adoptAtlasShadow.js';
 import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaShadow.js';
 import { positionalShadowUserData } from './positional/declaration.js';
+import { holdPositionalShadowAtlas, releasePositionalShadowAtlas } from './positional/shadowAtlasTarget.js';
 
 const TRANSMIT = 'SSS_STRENGTH = 0.7; SSS_TRANSMITTANCE_DEPTH = 0.5;';
+
+describe('retained atlas colour', () => {
+  function hold() {
+    const view = {};
+    holdPositionalShadowAtlas(view, 512);
+    onTestFinished(() => releasePositionalShadowAtlas(view));
+    return view;
+  }
+
+  const first = { x: 128, y: 0, size: 64, paraboloidStep: null };
+  const last = { x: 256, y: 256, size: 128, paraboloidStep: null };
+
+  it('joins changes from successive depth passes and leaves the adjacent texels alone', () => {
+    hold();
+    const colour = new KeptAtlasColour();
+    for (const slot of [first, last]) {
+      colour.begin(false);
+      colour.record(slot);
+      colour.complete(true, false);
+    }
+    colour.begin(true);
+    expect(colour.refill?.min.toArray()).toEqual([128, 0]);
+    expect(colour.refill?.max.toArray()).toEqual([383, 383]);
+    expect(colour.touches(first)).toBe(true);
+    expect(colour.touches({ ...first, x: 64 })).toBe(false);
+    colour.complete(true, false);
+    expect(colour.refill).toBeNull();
+  });
+
+  it('keeps a failed depth clear until the colour pass succeeds', () => {
+    hold();
+    const colour = new KeptAtlasColour();
+    colour.begin(false);
+    colour.record(first);
+    colour.complete(false, true);
+    colour.begin(true);
+    expect(colour.touches(last)).toBe(true);
+    colour.complete(false, false);
+    colour.begin(true);
+    expect(colour.refill?.max.toArray()).toEqual([511, 511]);
+    colour.complete(true, true);
+    expect(colour.refill).toBeNull();
+  });
+
+  it('drops the old rectangle when a view shrinks its storage', () => {
+    const view = hold();
+    const colour = new KeptAtlasColour();
+    colour.begin(false);
+    colour.record(last);
+    colour.complete(true, false);
+    holdPositionalShadowAtlas(view, 128);
+    colour.begin(true);
+    expect(colour.refill).toBeNull();
+  });
+});
 
 function surface(fragment = '', modes = '') {
   return transpileSpatial(`shader_type spatial; ${modes} void fragment() { ${fragment} }`).material;

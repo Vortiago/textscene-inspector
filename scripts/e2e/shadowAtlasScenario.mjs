@@ -43,13 +43,13 @@ spot_angle = 45.0
 }
 
 // scene_forward_lights_inc.glsl:858-863
-function neighbours(hidden = false) {
+function neighbours(hidden = false, height = 0.026, hideSpot = false) {
   const scene = SOURCE.split('[node name="ShadowedOmni"')[0].replace(
     'void fragment() {',
     'void fragment() {\n NORMAL = mat3(VIEW_MATRIX) * vec3(-1.0, 0.0, 0.0);'
   );
   // The bias at the right rim of Spot reaches the next slot, where Neighbour sees the floor up close.
-  return scene + spot('Neighbour', 0.026, hidden) + spot('Spot', 1.5) + FILL;
+  return scene + spot('Neighbour', height, hidden) + spot('Spot', 1.5, hideSpot) + FILL;
 }
 
 /* global WebGL2RenderingContext */
@@ -58,11 +58,16 @@ function observeAtlas(acrossSlots) {
   const seen = (globalThis.atlasWrites = { colour: 0, depth: 0 });
   const proto = WebGL2RenderingContext.prototype;
   const atlases = new WeakMap();
-  let rightmost = 0;
+  let current;
   function watchSlot(gl, target) {
     const [x, y, side] = gl.getParameter(gl.VIEWPORT);
-    if (x <= rightmost) return;
-    rightmost = x;
+    if (current !== target) {
+      current = target;
+      seen.slot = undefined;
+      globalThis.readNeighbour = undefined;
+    }
+    if (x <= (seen.slot?.[0] ?? 0)) return;
+    seen.slot = [x, y, side, side];
     globalThis.readNeighbour = () => {
       const previous = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING);
       const pixel = new Uint8Array(4);
@@ -103,7 +108,9 @@ function observeAtlas(acrossSlots) {
               this.DEPTH_ATTACHMENT,
               this.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
             );
-            seen.refillFirst = attachment === this.NONE;
+            if (attachment === this.NONE && this.isEnabled(this.SCISSOR_TEST)) {
+              seen.refill = Array.from(this.getParameter(this.SCISSOR_BOX));
+            }
           }
           seen.colour++;
         }
@@ -113,8 +120,28 @@ function observeAtlas(acrossSlots) {
   }
 }
 
-async function render(browser, baseUrl, initial, edit, acrossSlots = false) {
+async function replaceScene(page, source) {
+  await page.evaluate((text) => {
+    const writes = globalThis.atlasWrites;
+    writes.depth = writes.colour = 0;
+    writes.refill = undefined;
+    globalThis.textscene.scene.setSource(text);
+  }, source);
+  return shootCanvas(page, 'shadow atlas');
+}
+
+async function capture(page, source) {
+  const pixels = await replaceScene(page, source);
+  const { writes, neighbour } = await page.evaluate(() => ({
+    writes: globalThis.atlasWrites,
+    neighbour: globalThis.readNeighbour?.(),
+  }));
+  return { pixels, writes, neighbour };
+}
+
+async function render(browser, baseUrl, initial, edit, reader) {
   const label = 'shadow atlas';
+  const acrossSlots = reader !== undefined;
   const { page, context, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: FIXTURE,
     label,
@@ -132,22 +159,21 @@ async function render(browser, baseUrl, initial, edit, acrossSlots = false) {
     },
   });
   try {
-    const before = await shootCanvas(page, label);
+    let before = await shootCanvas(page, label);
     const initialWrites = await page.evaluate(() => globalThis.atlasWrites);
     if (!edit) return { pixels: before, initialWrites, diagnostics };
-    await page.evaluate((source) => {
-      globalThis.atlasWrites.depth = globalThis.atlasWrites.colour = 0;
-      globalThis.textscene.scene.setSource(source);
-    }, edit);
-    const pixels = await shootCanvas(page, label);
-    return {
-      pixels,
-      initialWrites,
-      changed: diffMask(before, pixels, 0).diffPixels,
-      writes: await page.evaluate(() => globalThis.atlasWrites),
-      neighbour: acrossSlots ? await page.evaluate(() => globalThis.readNeighbour()) : undefined,
-      diagnostics,
-    };
+    // Hide Neighbour first so only the shader changes between the two captures.
+    const depthOnly = reader === 'add';
+    if (acrossSlots && depthOnly) before = await replaceScene(page, neighbours(true));
+    const result = await capture(page, edit);
+    const changed = diffMask(before, result.pixels, 0).diffPixels;
+    if (acrossSlots) {
+      // Change only Neighbour's depth, then hide it before the next raw read.
+      const moved = neighbours(false, 0.045, true);
+      await replaceScene(page, depthOnly ? moved : transmit(moved, 12));
+      result.partial = await capture(page, transmit(neighbours(true, 0.045), 12));
+    }
+    return { ...result, initialWrites, changed, diagnostics };
   } finally {
     await context.close();
   }
@@ -174,9 +200,9 @@ export async function runShadowAtlasScenario(browser, baseUrl) {
       ),
     ],
   ]) {
-    const edited = await render(browser, baseUrl, initial, source, Boolean(referenceStart));
+    const edited = await render(browser, baseUrl, initial, source, referenceStart && 'add');
     const reference = referenceStart
-      ? await render(browser, baseUrl, referenceStart, source, true)
+      ? await render(browser, baseUrl, referenceStart, source, 'keep')
       : await render(browser, baseUrl, source);
     const difference = diffMask(edited.pixels, reference.pixels, 0).diffPixels;
     results.push({ name, difference, edited, reference });
@@ -191,9 +217,9 @@ export function checkShadowAtlas(gate, results) {
     gate.check(depth > 0 && !colour, `${label} expected only depth, saw ${depth} depth and ${colour} colour`);
     gate.check(edited.writes.colour > 0 && reference.initialWrites.colour > 0, `${label} missing raw depth`);
     gate.check(edited.changed > 0, `${label} the edit changed no pixels`);
-    if (reference.neighbour !== undefined) {
+    if (reference.partial) {
       gate.check(
-        edited.writes.refillFirst && edited.writes.colour > 1,
+        edited.writes.refill && edited.writes.colour > 1,
         `${label} expected the refill before the first caster`
       );
       gate.check(reference.neighbour > 0 && reference.neighbour < 65535, `${label} no neighbouring caster`);
@@ -201,6 +227,20 @@ export function checkShadowAtlas(gate, results) {
         edited.neighbour === reference.neighbour,
         `${label} neighbouring depth ${edited.neighbour} differs from ${reference.neighbour}`
       );
+      const { writes, neighbour, pixels } = edited.partial;
+      gate.check(
+        writes.refill?.every((value, i) => value === writes.slot?.[i]),
+        `${label} copied ${writes.refill} instead of the changed slot ${writes.slot}`
+      );
+      gate.check(
+        neighbour > 0 &&
+          neighbour < 65535 &&
+          neighbour === reference.partial.neighbour &&
+          neighbour !== edited.neighbour,
+        `${label} moved depth ${neighbour} differs from ${reference.partial.neighbour} or did not move`
+      );
+      const partial = diffMask(pixels, reference.partial.pixels, 0).diffPixels;
+      gate.check(partial === 0, `${label} ${partial} pixels differ after the partial refill`);
     }
     gate.check(difference === 0, `${label} ${difference} pixels differ from the reference`);
     checkDiagnostics(gate, label, edited.diagnostics);
