@@ -11,12 +11,16 @@ import type { ViewingCamera } from '../directional/fitDirectionalShadowBox.js';
 
 type CoverageTarget = { coverage: number };
 
+// omni and spot overwrite both endpoints per light. measure projects them in place.
 const scratchNear = new THREE.Vector3();
 const scratchFar = new THREE.Vector3();
+// ShadowCoverage.set overwrites these vectors for each perspective camera and keeps only the plane.
 const scratchBack = new THREE.Vector3();
 const scratchForward = new THREE.Vector3();
 const scratchCoplanar = new THREE.Vector3();
+// viewportHalfExtentSum overwrites the projection for each camera.
 const scratchProjection = new THREE.Matrix4();
+// intersectSegment overwrites this for each projected endpoint.
 const scratchSegment = new THREE.Vector3();
 
 /** The lights in one fit share the same near plane and viewport. */

@@ -11,8 +11,10 @@ import { drawsGodotRows } from '../pipeline/godotRows.js';
 // three orders the planes right, left, bottom, top, far, near (Frustum.js:104-123).
 const GODOT_ORDER = [5, 4, 1, 3, 0, 2];
 const TURNED_ORDER = [5, 4, 1, 2, 0, 3];
+// ShadowView.set overwrites the frustum per camera and the point per corner, copying changes before reuse.
 const projection = new THREE.Frustum();
 const unprojected = new THREE.Vector3();
+// CasterPlanes.set overwrites this point for each silhouette edge.
 const third = new THREE.Vector3();
 
 /**

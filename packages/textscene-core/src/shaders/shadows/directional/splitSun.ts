@@ -106,6 +106,7 @@ function releaseRemovedLight(event: { target: THREE.Object3D }): void {
   releaseSplitSun(event.target as THREE.DirectionalLight);
 }
 
+// followDeclaredLight overwrites this for each sun and copies it into that sun's world matrix.
 const sunDirection = new THREE.Vector3();
 
 /**

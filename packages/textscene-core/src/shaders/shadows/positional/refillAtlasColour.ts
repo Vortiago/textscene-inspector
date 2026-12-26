@@ -31,7 +31,6 @@ function refill(renderer: THREE.WebGLRenderer): void {
   const atlas = positionalShadowAtlas();
   const depth = atlas.depthTexture!;
   const gl = renderer.getContext() as WebGL2RenderingContext;
-  const { __webglTexture } = renderer.properties.get(depth) as { __webglTexture: WebGLTexture };
   const { x, y, z, w } = atlas.viewport;
   const { scissorTest } = atlas;
   const { autoReset } = renderer.info;
@@ -40,6 +39,7 @@ function refill(renderer: THREE.WebGLRenderer): void {
   atlas.scissorTest = true;
   try {
     renderer.setRenderTarget(atlas);
+    const { __webglTexture } = renderer.properties.get(depth) as { __webglTexture: WebGLTexture };
     // A draw cannot sample an attachment of its own framebuffer, even with depth writes off.
     gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
     try {

@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
+import { testRenderer } from '../../testing/recordingWebGL';
 import { registerNodesHandler } from '../pipeline/nodeObject';
 import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess';
 import { sceneLights } from './directional/lightLists';
@@ -13,7 +14,12 @@ import { AtlasOmniShadow } from './positional/atlasOmniShadow';
 import { OmniShadowCopy } from './positional/omniShadowCopy';
 import { installShadowPass, readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
-import { holdPositionalShadowAtlas, positionalShadowAtlas } from './positional/shadowAtlasTarget';
+import {
+  holdPositionalShadowAtlas,
+  positionalColourRead,
+  positionalShadowAtlas,
+  releasePositionalShadowAtlas,
+} from './positional/shadowAtlasTarget';
 import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaShadow';
 import { CLASSIC_ATLAS_DEPTHS } from '../../r3f/positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow';
@@ -138,6 +144,31 @@ describe('installShadowPass', () => {
     declarePositionalShadow(light, { shadow_enabled: true });
     const { colours } = clearingPass([light], listOf(new THREE.MeshStandardMaterial()));
     expect(colours).toEqual([true]);
+  });
+
+  it('keeps external reads when a listed install follows the default install', async () => {
+    const { renderer } = await testRenderer();
+    const view = {};
+    holdPositionalShadowAtlas(view, 2048);
+    onTestFinished(() => releasePositionalShadowAtlas(view));
+    const scene = new THREE.Scene();
+    const light = spotLight();
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(light, mesh);
+    installShadowPass(renderer, 'listed');
+    const list = renderer.renderLists.get(scene, 0);
+    list.unshift(mesh, mesh.geometry, mesh.material, 0, 0, null);
+    runPass(renderer, [light], scene);
+    expect(positionalColourRead()).toBe(false);
+
+    installShadowPass(renderer);
+    runPass(renderer, [light], scene);
+    expect(positionalColourRead()).toBe(true);
+
+    holdPositionalShadowAtlas(view, 2048);
+    installShadowPass(renderer, 'listed');
+    runPass(renderer, [light], scene);
+    expect(positionalColourRead()).toBe(true);
   });
 
   it('keeps both raw atlases for the shader package fog pass, even without a lit surface', () => {

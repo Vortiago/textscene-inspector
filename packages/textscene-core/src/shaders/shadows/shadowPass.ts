@@ -43,7 +43,7 @@ interface OmniLight extends THREE.PointLight {
 /** Shared only while empty: each copy is a render, which runs this pass again inside it. */
 const NO_LIGHTS: readonly never[] = [];
 
-/** Only a host that owns every light row and raw depth read can account for them from the lists. */
+/** 'listed' requires all light rows and raw depth reads to be known. 'external' wins across installs. */
 export function installShadowPass(
   renderer: THREE.WebGLRenderer,
   reads: 'listed' | 'external' = 'external'
@@ -243,16 +243,16 @@ class WrappedShadowPass {
       return;
     }
     const frame = shadowPassHooks().frame?.(this.renderer) || ++this.renderNumber;
-    const { hasDirectional, directional, positional } = this.colour;
+    const { hasDirectional, writesDirectionalColour, writesPositionalColour } = this.colour;
     let complete = false;
     try {
-      const selected = this.updates.select(lights, scene, camera, frame, positional);
+      const selected = this.updates.select(lights, scene, camera, frame, writesPositionalColour);
       const { redraws, reused, tight } = this.updates;
       const copied = this.drawSelected(selected, scene, camera);
       if (!hasNodesHandler(this.renderer)) return;
       complete = true;
-      if (hasDirectional) shadowPassHooks().countAtlas?.(this.renderer, directional);
-      if (redraws || copied) shadowPassHooks().countAtlas?.(this.renderer, positional);
+      if (hasDirectional) shadowPassHooks().countAtlas?.(this.renderer, writesDirectionalColour);
+      if (redraws || copied) shadowPassHooks().countAtlas?.(this.renderer, writesPositionalColour);
       if (redraws || reused) shadowPassHooks().countMaps?.(this.renderer, redraws, reused, tight);
     } finally {
       this.updates.completePass(complete);
@@ -261,10 +261,10 @@ class WrappedShadowPass {
 
   /** @perFrame */
   private drawSelected(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): boolean {
-    const { hasDirectional, directional, hasPositional, positional } = this.colour;
-    const whole = this.updates.clearsWhole && !lights.some(keepsOmniSlot);
+    const { hasDirectional, writesDirectionalColour, hasPositional, writesPositionalColour } = this.colour;
+    const clearsWhole = this.updates.clearsWhole && !lights.some(keepsOmniSlot);
     // Let visible casters write last. Their rounding can differ from D16 at a half step.
-    const restore = this.updates.colourCopy(whole);
+    const restore = this.updates.colourCopy(clearsWhole);
     if (restore && hasNodesHandler(this.renderer)) refillAtlasColour(this.renderer, restore);
     if (!lights.length) return !!restore;
     const copied = collected(lights, needsCopy);
@@ -272,8 +272,8 @@ class WrappedShadowPass {
     const areas = collected(lights, isSlottedAreaLight);
     const paraboloids = collected(lights, isDualParaboloidLight);
     this.threePass.draw(lights, scene, camera);
-    this.sunAtlasClear.start(true, !hasDirectional || directional);
-    this.positionalAtlasClear.start(whole, !hasPositional || positional);
+    this.sunAtlasClear.start(true, !hasDirectional || writesDirectionalColour);
+    this.positionalAtlasClear.start(clearsWhole, !hasPositional || writesPositionalColour);
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);
       drawAreaShadows(this.threePass, areas, scene, camera);

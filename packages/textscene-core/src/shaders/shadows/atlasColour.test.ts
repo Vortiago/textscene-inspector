@@ -135,8 +135,8 @@ describe.each([
     const { scene, list } = draw(surface(shader));
     const colour = new AtlasColour();
     colour.select([light(size, blur)], scene, list);
-    expect(colour.directional).toBe(light === sun && reads);
-    expect(colour.positional).toBe(light !== sun && reads);
+    expect(colour.writesDirectionalColour).toBe(light === sun && reads);
+    expect(colour.writesPositionalColour).toBe(light !== sun && reads);
   });
 
   it('ignores opacity zero and lights with no surface receiving shadows', () => {
@@ -145,17 +145,17 @@ describe.each([
     const { scene, list, mesh } = draw(surface(TRANSMIT));
     lamp.shadow.intensity = 0;
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(false);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(false);
     lamp.shadow.intensity = 0.5;
     scene.overrideMaterial = surface('', 'render_mode shadows_disabled;');
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(false);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(false);
     mesh.material.allowOverride = false;
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(true);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(true);
     mesh.userData[ENGINE_DRAW_FLAG] = true;
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(false);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(false);
   });
 
   it('starts reading raw depth above the shader’s opacity threshold', () => {
@@ -164,10 +164,10 @@ describe.each([
     const colour = new AtlasColour();
     lamp.shadow.intensity = 0.001;
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(false);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(false);
     lamp.shadow.intensity = 0.0011;
     colour.select([lamp], scene, list);
-    expect(colour.directional || colour.positional).toBe(true);
+    expect(colour.writesDirectionalColour || colour.writesPositionalColour).toBe(true);
   });
 });
 
@@ -185,11 +185,11 @@ describe('atlas colour for a render', () => {
       scene.overrideMaterial = new THREE.MeshNormalMaterial();
       list.unshift(pass.mesh, pass.mesh.geometry, pass.mesh.material, 0, 0, null);
       expect(colour.select(lights, scene, list)).toBe(true);
-      expect([colour.directional, colour.positional]).toEqual([true, true]);
+      expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([true, true]);
       scene.remove(pass);
       list.opaque.shift();
       expect(colour.select(lights, scene, list)).toBe(false);
-      expect([colour.directional, colour.positional]).toEqual([false, false]);
+      expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([false, false]);
     } finally {
       pass.dispose();
       fog.dispose();
@@ -201,10 +201,10 @@ describe('atlas colour for a render', () => {
     const split = sun(0, 1);
     const colour = new AtlasColour();
     colour.select([split], scene, list);
-    expect(colour.directional).toBe(false);
+    expect(colour.writesDirectionalColour).toBe(false);
     split.shadow.softShadowAngle = 0.01;
     colour.select([split], scene, list);
-    expect(colour.directional).toBe(true);
+    expect(colour.writesDirectionalColour).toBe(true);
   });
 
   it('keeps transmittance when a cloned surface replaces the original, until copied over', () => {
@@ -213,10 +213,10 @@ describe('atlas colour for a render', () => {
     const lights = [sun(0, 1), spot(0, 1)];
     const colour = new AtlasColour();
     colour.select(lights, scene, list);
-    expect([colour.directional, colour.positional]).toEqual([true, true]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([true, true]);
     clone.copy(surface());
     colour.select(lights, scene, list);
-    expect([colour.directional, colour.positional]).toEqual([false, false]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([false, false]);
   });
 
   it('does not carry reader state into an empty render or a pass without shadow lights', () => {
@@ -224,12 +224,12 @@ describe('atlas colour for a render', () => {
     const colour = new AtlasColour();
     colour.select([sun(0, 1), omni(0, 1)], scene, list);
     expect(colour.select([], scene, list)).toBe(true);
-    expect([colour.hasDirectional, colour.directional, colour.hasPositional, colour.positional]).toEqual([
-      false,
-      false,
-      false,
-      false,
-    ]);
+    expect(colour).toMatchObject({
+      hasDirectional: false,
+      writesDirectionalColour: false,
+      hasPositional: false,
+      writesPositionalColour: false,
+    });
     scene.remove(mesh);
     list.init();
     expect(colour.select([], scene, list)).toBe(false);
@@ -244,7 +244,7 @@ describe('atlas colour for a render', () => {
     const { scene, list } = draw(transpileSpatial(shader, { renderingMethod }).material);
     const colour = new AtlasColour();
     colour.select([sun(0, 1), omni(0, 1)], scene, list);
-    expect([colour.directional, colour.positional]).toEqual([reads, reads]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([reads, reads]);
   });
 
   it('does not count a light whose mask admits no receiver', () => {
@@ -254,16 +254,16 @@ describe('atlas colour for a render', () => {
     declarePositionalShadow(light, { shadow_enabled: true, light_cull_mask: 0 });
     const colour = new AtlasColour();
     colour.select([light], scene, list);
-    expect(colour.positional).toBe(false);
+    expect(colour.writesPositionalColour).toBe(false);
   });
 
   it('picks the atlas with the soft shadow again for every draw', () => {
     const { scene, list } = draw(surface());
     const colour = new AtlasColour();
     colour.select([sun(0, 1), omni(1, 1)], scene, list);
-    expect([colour.directional, colour.positional]).toEqual([false, true]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([false, true]);
     colour.select([sun(1, 1), omni(0, 1)], scene, list);
-    expect([colour.directional, colour.positional]).toEqual([true, false]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([true, false]);
   });
 
   it('reads both atlases from a transparent surface, even with an opaque item first', () => {
@@ -273,7 +273,7 @@ describe('atlas colour for a render', () => {
     list.unshift(opaque, opaque.geometry, opaque.material, 0, 0, null);
     const colour = new AtlasColour();
     colour.select([sun(0, 1), spot(0, 1)], scene, list);
-    expect([colour.directional, colour.positional]).toEqual([true, true]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([true, true]);
   });
 
   it('keeps both attachments for an unknown list and neither for an unshaded one', () => {
@@ -281,8 +281,8 @@ describe('atlas colour for a render', () => {
     const { scene, list } = draw(surface('', 'render_mode unshaded;'));
     const colour = new AtlasColour();
     colour.select(lights, scene, undefined);
-    expect([colour.directional, colour.positional]).toEqual([true, true]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([true, true]);
     colour.select(lights, scene, list);
-    expect([colour.directional, colour.positional]).toEqual([false, false]);
+    expect([colour.writesDirectionalColour, colour.writesPositionalColour]).toEqual([false, false]);
   });
 });

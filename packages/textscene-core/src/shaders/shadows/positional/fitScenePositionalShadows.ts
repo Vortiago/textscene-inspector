@@ -32,6 +32,7 @@ const inputsOf = perObject((_atlas: ViewportShadowAtlas) => ({
   retained: new Set<PositionalLight>(),
   coverage: new ShadowCoverage(),
 }));
+// slotRequests overwrites the frustum once per camera, before visiting the lights.
 const scratchFrustum = new THREE.Frustum();
 export const shadowFitOf = perObject((light: PositionalLight) => ({
   request: { owner: light, isOmni: isPointLight(light), coverage: 0 },
@@ -43,7 +44,9 @@ export const shadowFitOf = perObject((light: PositionalLight) => ({
   tighter: DEFAULT_TIGHTER_SHADOW_CASTER_CULLING,
   owners: 0,
 }));
+// localBounds overwrites these per light. lightVolume copies them before the next call.
 const scratchBounds = new LightBounds();
+// measureCoverage overwrites the position per light and the direction per spot light.
 const scratchPosition = new THREE.Vector3();
 const scratchDirection = new THREE.Vector3();
 

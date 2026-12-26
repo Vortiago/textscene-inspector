@@ -10,13 +10,14 @@ import { atlasRead } from '../pipeline/unlitMaterials.js';
 import { readDirectionalShadowDeclaration } from './directional/declaration.js';
 import { isSplitSun } from './directional/splitSun.js';
 import { readLightSizeDeclaration } from './lightSize.js';
-import { isAtlasLight } from './positional/adoptAtlasShadow.js';
+import { isAtlasLight, type AtlasLight } from './positional/adoptAtlasShadow.js';
 import { AtlasAreaShadow } from './positional/atlasAreaShadow.js';
 import { readPositionalShadowDeclaration } from './positional/declaration.js';
 import {
-  needsPositionalColour,
+  positionalColourRead,
   positionalShadowAtlas,
   positionalShadowAtlasBuild,
+  setPositionalColourReader,
 } from './positional/shadowAtlasTarget.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
 
@@ -32,7 +33,7 @@ function boundsOf({ x, y, size, paraboloidStep }: PositionalShadowSlot, box: THR
 class HeldColour {
   readonly missing = new THREE.Box2();
   build = -1;
-  whole = false;
+  isWholeMissing = false;
 }
 
 /** One bounding box per target covers even hidden slots without keeping old placements alive. */
@@ -40,7 +41,7 @@ export class KeptAtlasColour {
   private readonly copyOf = perObject((_target: THREE.WebGLRenderTarget) => new HeldColour());
   private readonly slot = new THREE.Box2();
   private copy!: HeldColour;
-  private writes = false;
+  private writesColour = false;
   private size = 0;
 
   /** @perFrame */
@@ -48,7 +49,7 @@ export class KeptAtlasColour {
     const atlas = positionalShadowAtlas();
     this.copy = this.copyOf(atlas);
     this.size = atlas.width;
-    this.writes = writesColour;
+    this.writesColour = writesColour;
     const build = positionalShadowAtlasBuild();
     if (this.copy.build !== build) {
       this.copy.build = build;
@@ -57,29 +58,30 @@ export class KeptAtlasColour {
   }
 
   get refill(): THREE.Box2 | null {
-    return this.writes && !this.copy.missing.isEmpty() ? this.copy.missing : null;
+    return this.writesColour && !this.copy.missing.isEmpty() ? this.copy.missing : null;
   }
 
   /** @perFrame */
   touches(placement: PositionalShadowSlot): boolean {
     const refill = this.refill;
-    return !!refill && (this.copy.whole || refill.intersectsBox(boundsOf(placement, this.slot)));
+    return !!refill && (this.copy.isWholeMissing || refill.intersectsBox(boundsOf(placement, this.slot)));
   }
 
   /** @perFrame */
   record(placement: PositionalShadowSlot): void {
-    if (!this.writes && !this.copy.whole) this.copy.missing.union(boundsOf(placement, this.slot));
+    if (!this.writesColour && !this.copy.isWholeMissing)
+      this.copy.missing.union(boundsOf(placement, this.slot));
   }
 
   /**
    * A partial clear can change depth even if a later draw fails.
    * @perFrame
    */
-  complete(drawn: boolean, whole: boolean): void {
-    if (this.writes) {
-      if (drawn) this.clear();
-    } else if (whole && !this.copy.whole) {
-      this.copy.whole = true;
+  complete(didDraw: boolean, clearsWhole: boolean): void {
+    if (this.writesColour) {
+      if (didDraw) this.clear();
+    } else if (clearsWhole && !this.copy.isWholeMissing) {
+      this.copy.isWholeMissing = true;
       this.copy.missing.min.set(0, 0);
       this.copy.missing.max.set(this.size - 1, this.size - 1);
     }
@@ -88,17 +90,17 @@ export class KeptAtlasColour {
   /** @perFrame */
   private clear(): void {
     this.copy.missing.makeEmpty();
-    this.copy.whole = false;
+    this.copy.isWholeMissing = false;
   }
 }
 
 /** A raw read needs the second copy of depth. Comparisons and the previewer's fog use depth alone. */
 export class AtlasColour {
-  directional = false;
+  writesDirectionalColour = false;
   hasDirectional = false;
-  positional = false;
+  writesPositionalColour = false;
   hasPositional = false;
-  private lit = false;
+  private isLit = false;
   private readsBoth = false;
   private softLayers = 0;
   private transmittanceLayers = 0;
@@ -109,60 +111,64 @@ export class AtlasColour {
     lights: readonly THREE.Light[],
     scene: THREE.Scene,
     list: THREE.WebGLRenderList | undefined,
-    external = false
+    hasExternalReaders = false
   ): boolean {
-    this.lit = !list;
-    this.readsBoth = !list || external;
+    this.isLit = !list;
+    this.readsBoth = !list || hasExternalReaders;
     this.softLayers = 0;
     this.transmittanceLayers = 0;
-    this.directional = false;
+    this.writesDirectionalColour = false;
     this.hasDirectional = false;
-    this.positional = false;
+    this.writesPositionalColour = false;
     this.hasPositional = false;
     if (list) {
-      const shadows = lights.length > 0;
-      this.surfaces(list.opaque, scene.overrideMaterial, shadows);
-      this.surfaces(list.transmissive, scene.overrideMaterial, shadows);
-      this.surfaces(list.transparent, scene.overrideMaterial, shadows);
+      const hasShadows = lights.length > 0;
+      this.surfaces(list.opaque, scene.overrideMaterial, hasShadows);
+      this.surfaces(list.transmissive, scene.overrideMaterial, hasShadows);
+      this.surfaces(list.transparent, scene.overrideMaterial, hasShadows);
     }
     for (let index = 0; index < lights.length; index++) {
       const light = lights[index]!;
       if (isSplitSun(light)) {
         this.hasDirectional = true;
-        if (this.readsBoth) this.directional = true;
-        if (this.directional || light.shadow.intensity <= MIN_SHADOW_OPACITY) continue;
+        if (this.readsBoth) this.writesDirectionalColour = true;
+        if (this.writesDirectionalColour || light.shadow.intensity <= MIN_SHADOW_OPACITY) continue;
         const sun = light.parent as THREE.DirectionalLight | null;
-        const soft =
+        const hasSoftShadow =
           light.shadow.softShadowAngle > 0 ||
           !!(sun && readDirectionalShadowDeclaration(sun)?.drawsSoftShadow);
-        this.directional = this.reads(sun ?? light, soft);
-      } else if (!this.positional) {
-        this.positional = this.positionalRead(light);
+        this.writesDirectionalColour = this.reads(sun ?? light, hasSoftShadow);
+      } else if (!this.writesPositionalColour && isAtlasLight(light) && light.shadow.slot) {
+        this.hasPositional = true;
+        this.writesPositionalColour = this.positionalRead(light);
       }
     }
-    if (this.hasPositional) this.positional = needsPositionalColour(this.positional);
-    return this.lit;
+    if (this.hasPositional) {
+      setPositionalColourReader(this.writesPositionalColour);
+      this.writesPositionalColour ||= positionalColourRead();
+    }
+    return this.isLit;
   }
 
   /** @perFrame */
   private surfaces(
     items: readonly THREE.RenderItem[],
     override: THREE.Material | null,
-    shadows: boolean
+    hasShadows: boolean
   ): void {
-    if (this.lit && (!shadows || this.readsBoth)) return;
+    if (this.isLit && (!hasShadows || this.readsBoth)) return;
     for (let index = 0; index < items.length; index++) {
       const { object, material, geometry } = items[index]!;
-      const engine = isEngineDraw(object);
-      const read = atlasRead(!engine && override && material.allowOverride ? override : material);
+      const drawsForEngine = isEngineDraw(object);
+      const read = atlasRead(!drawsForEngine && override && material.allowOverride ? override : material);
       if (read === 'raw') {
-        this.lit = true;
+        this.isLit = true;
         this.readsBoth = true;
         return;
       }
-      if (engine || read === 'unlit') continue;
-      this.lit = true;
-      if (!shadows || this.readsBoth) return;
+      if (drawsForEngine || read === 'unlit') continue;
+      this.isLit = true;
+      if (!hasShadows || this.readsBoth) return;
       if (read === 'compare') continue;
       const maskOf = shadowPassHooks().layers;
       let layers = maskOf?.(object) ?? LIGHT_3D_DEFAULTS.cullMask;
@@ -177,10 +183,8 @@ export class AtlasColour {
   }
 
   /** @perFrame */
-  private positionalRead(light: THREE.Light): boolean {
-    if (!isAtlasLight(light) || !light.shadow.slot) return false;
+  private positionalRead(light: AtlasLight): boolean {
     const { shadow } = light;
-    this.hasPositional = true;
     if (this.readsBoth) return true;
     if (shadow.intensity <= MIN_SHADOW_OPACITY) return false;
     const defaults = shadow instanceof AtlasAreaShadow ? AREA_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS;
@@ -191,8 +195,12 @@ export class AtlasColour {
   }
 
   /** @perFrame */
-  private reads(light: THREE.Light, soft: boolean, mask: number = LIGHT_3D_DEFAULTS.cullMask): boolean {
-    const layers = this.transmittanceLayers | (soft ? this.softLayers : 0);
+  private reads(
+    light: THREE.Light,
+    hasSoftShadow: boolean,
+    mask: number = LIGHT_3D_DEFAULTS.cullMask
+  ): boolean {
+    const layers = this.transmittanceLayers | (hasSoftShadow ? this.softLayers : 0);
     return (layers & (shadowPassHooks().cullMask?.(light) ?? mask)) !== 0;
   }
 }

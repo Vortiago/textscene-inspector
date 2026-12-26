@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { atlasRead, readsLight, setAtlasRead } from './unlitMaterials.js';
 
 describe('raw depth from an atlas', () => {
+  it('assumes a soft shadow read for an unmarked shader material', () => {
+    expect(atlasRead(new THREE.ShaderMaterial())).toBe('soft');
+  });
+
   it.each(['soft', 'compare', 'unlit', 'transmittance', 'raw'] as const)(
     'records %s for one material',
     (read) => {
@@ -11,7 +15,6 @@ describe('raw depth from an atlas', () => {
       expect(atlasRead(material)).not.toBe(read);
       setAtlasRead(material, read);
       expect(atlasRead(material)).toBe(read);
-      expect(atlasRead(new THREE.ShaderMaterial())).toBe('soft');
     }
   );
 });

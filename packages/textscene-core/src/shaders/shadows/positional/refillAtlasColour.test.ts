@@ -9,7 +9,7 @@ import {
   releasePositionalShadowAtlas,
 } from './shadowAtlasTarget.js';
 
-function allocatedAtlas(renderer: THREE.WebGLRenderer) {
+function heldAtlas() {
   const view = {};
   holdPositionalShadowAtlas(view, 64);
   onTestFinished(() => releasePositionalShadowAtlas(view));
@@ -17,7 +17,6 @@ function allocatedAtlas(renderer: THREE.WebGLRenderer) {
   atlas.viewport.set(3, 5, 7, 9);
   atlas.scissor.copy(atlas.viewport);
   atlas.scissorTest = false;
-  renderer.setRenderTarget(atlas);
   return atlas;
 }
 
@@ -30,7 +29,8 @@ describe('refillAtlasColour', () => {
 
   it('scissors to the touched texels and returns to the previous target', async () => {
     const { renderer } = await nodeTestRenderer();
-    const atlas = allocatedAtlas(renderer);
+    const atlas = heldAtlas();
+    renderer.setRenderTarget(atlas);
     renderer.setRenderTarget(null);
     const gl = renderer.getContext();
     const scissor = vi.spyOn(gl, 'scissor');
@@ -50,18 +50,20 @@ describe('refillAtlasColour', () => {
     expect(atlas.scissor.toArray()).toEqual([3, 5, 7, 9]);
   });
 
-  it('restores the attachment and renderer state if the pass cannot draw', async () => {
+  it.each(['new', 'bound'])('restores a %s atlas and the renderer if the pass cannot draw', async (state) => {
     const { renderer } = await testRenderer();
-    const atlas = allocatedAtlas(renderer);
+    const atlas = heldAtlas();
+    if (state === 'bound') renderer.setRenderTarget(atlas);
+    const previous = renderer.getRenderTarget();
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const attach = vi.spyOn(gl, 'framebufferTexture2D');
-    const depth = renderer.properties.get(atlas.depthTexture!) as { __webglTexture: WebGLTexture };
     const {
       autoClear,
       info: { autoReset },
     } = renderer;
     const { scissorTest } = atlas;
     expect(() => refillAtlasColour(renderer, area)).toThrow('expected a nodes handler');
+    const depth = renderer.properties.get(atlas.depthTexture!) as { __webglTexture: WebGLTexture };
     expect(attach).toHaveBeenCalledWith(gl.DRAW_FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, null, 0);
     expect(attach.mock.lastCall?.slice(0, 3)).toEqual([
       gl.DRAW_FRAMEBUFFER,
@@ -74,12 +76,13 @@ describe('refillAtlasColour', () => {
     expect(renderer.autoClear).toBe(autoClear);
     expect(renderer.info.autoReset).toBe(autoReset);
     expect(atlas.scissorTest).toBe(scissorTest);
-    expect(renderer.getRenderTarget()).toBe(atlas);
+    expect(renderer.getRenderTarget()).toBe(previous);
   });
 
   it('restores the bound slot after copying only the top corner texel', async () => {
     const { renderer } = await nodeTestRenderer();
-    const atlas = allocatedAtlas(renderer);
+    const atlas = heldAtlas();
+    renderer.setRenderTarget(atlas);
     const scissor = vi.spyOn(renderer.getContext(), 'scissor');
     const corner = new THREE.Vector2(63, 63);
     refillAtlasColour(renderer, new THREE.Box2(corner, corner));

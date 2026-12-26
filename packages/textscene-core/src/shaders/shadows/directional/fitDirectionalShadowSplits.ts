@@ -23,10 +23,12 @@ const ENDS_END = BOX_END + SLOTS;
 const DISTANCES_END = ENDS_END + SLOTS + 1;
 
 // Camera matrices, light vectors, camera settings, atlas extents and declaration values.
-const inputs = new Float64Array(3 * 16 + 3 * 3 + 3 + 2 + 11);
+const INPUT_COUNT = 3 * 16 + 3 * 3 + 3 + 2 + 11;
+// needsFit overwrites the active prefix on each call and keeps the previous inputs on the split set.
+const inputs = new Float64Array(INPUT_COUNT);
 
 export class DirectionalShadowSplits {
-  private readonly storage = new Float64Array(DISTANCES_END + inputs.length);
+  private readonly storage = new Float64Array(DISTANCES_END + INPUT_COUNT);
   readonly boxes = Array.from(
     { length: SLOTS },
     (_, index) => new DirectionalShadowBox(this.storage.subarray(index * BOX_SIZE, (index + 1) * BOX_SIZE))

@@ -138,7 +138,7 @@ function select(atlas: Atlas, holder: object, side: number): void {
     atlas.generation = ++generations;
   }
   // Start this view's fit with no reader. A hidden light can keep a slot but miss the render list.
-  needsPositionalColour(false);
+  setPositionalColourReader(false);
 }
 
 /** @perFrame */
@@ -197,14 +197,17 @@ export function releasePositionalShadowAtlas(holder: object): void {
 
 // The active viewport can add or drop a reader without replacing the other viewports on this target.
 /** @perFrame */
-export function needsPositionalColour(readsColour: boolean): boolean {
+export function setPositionalColourReader(readsColour: boolean): void {
   const view = active.writer && active.views.get(active.writer);
-  if (!view) return readsColour;
-  if (view.readsColour !== readsColour) {
-    view.readsColour = readsColour;
-    active.colourReaders += readsColour ? 1 : -1;
-  }
-  return active.colourReaders > 0;
+  if (!view || view.readsColour === readsColour) return;
+  view.readsColour = readsColour;
+  active.colourReaders += readsColour ? 1 : -1;
+}
+
+// Without a writer the pass has only its own readers, even if other views still hold the target.
+/** @perFrame */
+export function positionalColourRead(): boolean {
+  return active.writer !== null && active.colourReaders > 0;
 }
 
 /** @perFrame */

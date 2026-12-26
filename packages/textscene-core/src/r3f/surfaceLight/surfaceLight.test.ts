@@ -113,10 +113,10 @@ describe('sceneSuns', () => {
     setShadowPassHooks({ ...previous, layers: visualLayersOf, cullMask: surfaceLightCullMask });
     try {
       colour.select(lights, scene, list);
-      expect(colour.directional).toBe(true);
+      expect(colour.writesDirectionalColour).toBe(true);
       setVisualLayers(second, 8);
       colour.select(lights, scene, list);
-      expect(colour.directional).toBe(false);
+      expect(colour.writesDirectionalColour).toBe(false);
     } finally {
       setShadowPassHooks(previous);
     }
@@ -136,13 +136,13 @@ describe('sceneSuns', () => {
     try {
       setVisualLayers(mesh, 2);
       colour.select(lights, scene, list);
-      expect(colour.directional).toBe(true);
+      expect(colour.writesDirectionalColour).toBe(true);
       setVisualLayers(mesh, 0x80000000);
       colour.select(lights, scene, list);
-      expect(colour.directional).toBe(false);
+      expect(colour.writesDirectionalColour).toBe(false);
       Object.assign(light.userData, surfaceLightUserData({ ...OWN, cullMask: 0x80000000 }));
       colour.select(lights, scene, list);
-      expect(colour.directional).toBe(true);
+      expect(colour.writesDirectionalColour).toBe(true);
     } finally {
       setShadowPassHooks(previous);
     }
