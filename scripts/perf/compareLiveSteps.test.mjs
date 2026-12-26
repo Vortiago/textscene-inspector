@@ -3,6 +3,7 @@ import { compareReports } from './compare.mjs';
 
 const copy = (gpuMs) => ({ step: 'Canvas copy', cpuMs: 0.1, gpuMs, drawCallsPerFrame: 1 });
 const scene = { step: 'Scene', cpuMs: 0.2, gpuMs: 3, drawCallsPerFrame: 8 };
+const gpuSpread = { lowMs: 1, medianMs: 2, highMs: 3, slowFrameMeanMs: 2.8 };
 
 function live(...stepsByView) {
   return {
@@ -45,21 +46,36 @@ describe('live frame steps in perf:compare', () => {
     expect(metrics).not.toContain('gpuMs');
   });
 
-  it('rejects a step without a time and a GPU sample without a frame time', () => {
-    for (const gpuMs of [null, 2]) {
-      const report = live([{ step: 'Canvas copy', gpuMs, drawCallsPerFrame: 1 }]);
-      report.views[0].timings.gpuMs = null;
-      expect(() => compareReports([report, report], steps)).toThrow(/step/i);
-    }
+  it('requires CPU time when no GPU timer was available', () => {
+    const report = live([{ step: 'Canvas copy', gpuMs: null, drawCallsPerFrame: 1 }]);
+    report.views[0].timings.gpuMs = null;
+    expect(() => compareReports([report, report], steps)).toThrow(/missing CPU time/);
+  });
+
+  it('rejects a GPU sample without a GPU frame time even when CPU time is available', () => {
+    const report = live([copy(2)]);
+    report.views[0].timings.gpuMs = null;
+    expect(() => compareReports([report, report], steps)).toThrow(/timed step without GPU frame time/);
   });
 
   it('marks the comparison and checks the spread of each timed step', () => {
-    const gpuSpread = { lowMs: 1, medianMs: 2, highMs: 3, slowFrameMeanMs: 2.8 };
     const report = live([{ ...copy(2), gpuSpread }]);
     const { setup, results } = compareReports([report, report], steps);
     expect(setup.steps).toBe(true);
     expect(results.find((row) => row.metric === 'slowFrameMeanMs')?.before).toBe(2.8);
     expect(() => compareReports([report, live([copy(1)])], steps)).toThrow(/Mixed profiled/);
+  });
+
+  it('rejects a spread whose low time exceeds the median', () => {
+    const report = live([{ ...copy(2), gpuSpread: { ...gpuSpread, lowMs: 2.5 } }]);
+    expect(() => compareReports([report, report], steps)).toThrow(/inconsistent GPU spread for Canvas copy/);
+  });
+
+  it('rejects a missing spread within a recording that measured spreads', () => {
+    const report = live([scene, { ...copy(2), gpuSpread }]);
+    expect(() => compareReports([report, report], steps)).toThrow(
+      /missing or inconsistent GPU spread for Scene/
+    );
   });
 
   it('keeps a frame comparison available with an old report or different steps', () => {

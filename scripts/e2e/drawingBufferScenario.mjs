@@ -52,6 +52,13 @@ async function countsOn(page, thread) {
   return total;
 }
 
+// Include the draws while this view loaded, then require a draw after it opened.
+export function countsForView(previous, opened, settled) {
+  const counts = { ...settled };
+  if (previous) for (const name of Object.keys(counts)) counts[name] -= previous[name];
+  return { ...counts, drawsWhileOpen: settled.draws - opened.draws };
+}
+
 async function drawViews(browser, baseUrl, thread) {
   const probe = [[watchDrawingBuffer, undefined]];
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
@@ -62,6 +69,7 @@ async function drawViews(browser, baseUrl, thread) {
     params: thread === 'page' ? { renderThread: 'page' } : {},
   });
   const views = {};
+  let previous;
   try {
     for (const mode of ['3D', '2D', 'In-game']) {
       const button = viewButton(page, mode);
@@ -71,11 +79,11 @@ async function drawViews(browser, baseUrl, thread) {
       if ((await button.getAttribute('aria-pressed')) !== 'true') {
         throw new Error(`[drawing buffer, ${thread}] expected the ${mode} view to open`);
       }
-      const before = await countsOn(page, thread);
+      const opened = await countsOn(page, thread);
       await shootCanvas(page, mode);
-      const counts = await countsOn(page, thread);
-      // Require a draw of this view, but keep a fault from any earlier frame.
-      views[mode] = { ...counts, drawsWhileOpen: counts.draws - before.draws };
+      const settled = await countsOn(page, thread);
+      views[mode] = countsForView(previous, opened, settled);
+      previous = settled;
     }
     return { diagnostics, views };
   } finally {
