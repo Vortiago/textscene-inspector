@@ -9,6 +9,10 @@ import { picksNodes, stageDprOf, stageGlOf, stageShowOf, useStageCanvas } from '
 afterEach(() => vi.unstubAllGlobals());
 
 describe('stageGlOf', () => {
+  it.each(['2D', '3D', 'in-game'] as const)('keeps the %s drawing buffer free of depth', (mode) => {
+    expect(stageGlOf(mode)).toMatchObject({ depth: false });
+  });
+
   it('draws the 2D world with alpha, over the chrome behind it', () => {
     expect(stageGlOf('2D')).toEqual({ ...CANVAS_RENDERER_GL, alpha: true });
   });

@@ -22,7 +22,7 @@ export function redPixels(buffer) {
   return pixelsWhere(buffer, (r, g, b) => r > 230 && g < 30 && b < 30);
 }
 
-const viewButton = (page, view) =>
+export const viewButton = (page, view) =>
   page.getByRole('group', { name: 'Viewport dimension' }).getByText(view, { exact: true });
 
 const shoot = (page) => shootCanvas(page, 'Mode switch');

@@ -107,6 +107,7 @@ import {
   runClickTravelScenario,
 } from './clickTravelScenario.mjs';
 import { checkPixelRatio, runPixelRatioScenario } from './pixelRatioScenario.mjs';
+import { checkDrawingBuffer, runDrawingBufferScenario } from './drawingBufferScenario.mjs';
 import { checkContextRestore, runContextRestoreScenario } from './contextRestoreScenario.mjs';
 import {
   checkSettleTriggers,
@@ -326,6 +327,15 @@ export const SCENARIOS = [
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,
+  },
+  {
+    name: 'drawing buffer',
+    title: 'drawing buffer: colour only in 3D, 2D and In-game on the page and in the render worker',
+    seconds: 55,
+    run: runDrawingBufferScenario,
+    check: checkDrawingBuffer,
+    measure: ({ page, worker }) =>
+      `drawing buffer  page=${JSON.stringify(page.views)} worker=${JSON.stringify(worker.views)}`,
   },
   {
     name: 'pixel ratio',
