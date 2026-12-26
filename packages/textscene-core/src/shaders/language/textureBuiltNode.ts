@@ -15,7 +15,7 @@ import { shapeOf, vectorType } from './types.js';
 export interface ReadSampler extends TextureNode {
   textureBuildKey?: (texture: Texture) => string | boolean;
   /** The last key the binding reported to all its materials, including other passes and copies. */
-  boundBuild?: { key: string | boolean; readers: ReadonlySet<() => void>; changed: () => void };
+  boundBuild?: { key: string | boolean; readers: ReadonlySet<unknown>; changed: () => void };
 }
 
 /** Three narrows the GL texel to the stored channels. A scalar cast would fill all four with red. */

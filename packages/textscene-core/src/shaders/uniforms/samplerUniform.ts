@@ -4,8 +4,8 @@ import type { ArrayValue, Value } from '../language/emitValue.js';
 import { SamplerChoice } from '../language/textureCalls.js';
 import type { ReadSampler } from '../language/textureBuiltNode.js';
 import type { UniformNode } from '../language/shaderTree.js';
-import { isSamplerType, opaqueTypeInfo, textureKindOf, type TextureKind } from '../language/types.js';
-import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
+import { isSamplerType, textureKindOf, type TextureKind } from '../language/types.js';
+import type { FormatReader, ParameterValue, TranspiledUniform } from './transpiledUniform.js';
 import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
 import { readThroughSceneSampler } from './viewportMipmapBias.js';
@@ -87,7 +87,7 @@ export class SamplerBinding implements TranspiledUniform {
   private readonly nodes: ReadSampler[];
   private readonly kind: TextureKind;
   private readonly copies: TextureCopies;
-  readonly formatReaders = new Set<() => void>();
+  readonly formatReaders = new Set<FormatReader>();
   /** False while an element reads no texture at all: Godot then builds no uniform set and draws nothing. */
   isDrawable = false;
 
@@ -99,9 +99,8 @@ export class SamplerBinding implements TranspiledUniform {
     const { copies, settings } = samplerCopies(declaration, context);
     this.copies = copies;
     const placeholder = this.textureOf('white');
-    const isInteger = (opaqueTypeInfo(declaration.type)?.scalar ?? 'float') !== 'float';
     this.nodes = Array.from({ length: Math.max(1, declaration.arraySize ?? 0) }, () =>
-      samplerNodeOf(this.kind, placeholder, isInteger)
+      samplerNodeOf(declaration.type, placeholder)
     );
     if (context.readsSceneSamplers && settings.filter.includes('mipmap'))
       this.nodes.forEach(readThroughSceneSampler);
@@ -111,7 +110,7 @@ export class SamplerBinding implements TranspiledUniform {
         node.boundBuild = {
           key: node.textureBuildKey(node.value),
           readers: this.formatReaders,
-          changed: () => this.reportChange(),
+          changed: () => this.reportChange('in-place'),
         };
     }
   }
@@ -154,11 +153,11 @@ export class SamplerBinding implements TranspiledUniform {
   }
 
   /** Array elements can share a copy. Record every key before notifying the passes that read them. */
-  private reportChange(): void {
+  private reportChange(change?: 'in-place'): void {
     for (const node of this.nodes) {
       if (node.boundBuild && node.textureBuildKey) node.boundBuild.key = node.textureBuildKey(node.value);
     }
-    for (const reader of this.formatReaders) reader();
+    for (const reader of this.formatReaders) reader(change);
   }
 
   dispose(): void {

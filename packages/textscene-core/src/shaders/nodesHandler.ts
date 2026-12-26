@@ -100,7 +100,7 @@ function refreshAddedAttributes(handler: GeometryHook): void {
 function keyProgramsOnDraw(handler: ProgramKeyHook): void {
   const keyOfDraw = handler.customProgramCacheKeyCallback;
   handler.customProgramCacheKeyCallback = function (this: THREE.Material) {
-    const key = keyProgramOf(handler.nodeFrame, () => keyOfDraw.call(this));
+    const key = keyProgramOf(handler.nodeFrame, this, () => keyOfDraw.call(this));
     return `${key}|${attributesKeyOf(handler.nodeFrame.object)}`;
   };
 }

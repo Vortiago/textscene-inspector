@@ -48,23 +48,27 @@ const imageTexture = () => {
 };
 
 describe('SamplerBinding', () => {
-  it('reports a shared cube filter change and its reversal to each material once', () => {
-    const binding = bindingOf('uniform samplerCubeArray sky[2] : filter_nearest;');
+  function checkSharedFilter(bindings: SamplerBinding[]) {
     const cubes = new DataArrayTexture(new Uint8Array(4 * 6), 1, 1, 6);
-    binding.set([cubes, cubes]);
+    for (const binding of bindings) binding.set(binding.textureNodes.length === 1 ? cubes : [cubes, cubes]);
     const material = new BoundNodeMaterial({
-      parameters: [binding],
+      parameters: bindings,
       source: { text: '', file: 'res://sky.gdshader' },
     });
-    const reads = binding.textureNodes.map(
+    const samplers = bindings.flatMap((binding) => binding.textureNodes);
+    const reads = samplers.map(
       (sampler) =>
         new CubeArrayReadNode(sampler, vec4(1, 0, 0, 0) as unknown as Node, {
           kind: 'explicit',
           level: vec4(0).x as unknown as Node,
         })
     );
-    expect(binding.boundTextures[1]).toBe(binding.boundTextures[0]);
-    material.fragmentNode = add(reads[0] as never, reads[1] as never) as unknown as Node;
+    expect(samplers[1]!.value).toBe(samplers[0]!.value);
+    const stages: BoundNodeMaterial[] = [];
+    material.stageWith((drawn) => {
+      stages.push(drawn);
+      drawn.fragmentNode = add(reads[0] as never, reads[1] as never) as unknown as Node;
+    });
     const copy = material.clone();
     const build = oneBackendBuilds();
     const first = build(material);
@@ -72,17 +76,35 @@ describe('SamplerBinding', () => {
     const versions = () => [material.version, copy.version];
     for (const filter of [LinearFilter, NearestFilter]) {
       const previous = versions();
-      binding.boundTextures[0]!.magFilter = filter;
+      stages.length = 0;
+      samplers[0]!.value.magFilter = filter;
       for (const drawn of [material, copy]) {
         frame.material = drawn;
         for (const read of reads) read.update(frame);
       }
       expect(versions()).toEqual(previous.map((value) => value + 1));
+      material.customProgramCacheKey();
+      copy.customProgramCacheKey();
+      expect(stages).toHaveLength(2);
+      expect(stages[0]).toBe(material);
+      expect(stages[1]).toBe(copy);
       expect(build(material).fragment === first.fragment).toBe(filter === NearestFilter);
     }
     material.dispose();
     copy.dispose();
-    binding.dispose();
+    for (const binding of bindings) binding.dispose();
+    cubes.dispose();
+  }
+
+  it('reports a shared cube filter change and its reversal to each material once', () => {
+    checkSharedFilter([bindingOf('uniform samplerCubeArray sky[2] : filter_nearest;')]);
+  });
+
+  it('emits one stage per material when two uniforms share a changed cube array', () => {
+    checkSharedFilter([
+      bindingOf('uniform samplerCubeArray sky : filter_nearest;'),
+      bindingOf('uniform samplerCubeArray night : filter_nearest;'),
+    ]);
   });
 
   it('compares a rebind with the last reported filter when mipmaps arrive between draws', () => {

@@ -6,8 +6,10 @@ interface NodeBuildObserver {
   built(pass: string, material: THREE.Material, ms: number): void;
 }
 
-// The profile can start before the renderer loads the handler.
-/** @canonical Observe node builds on one renderer, including retries before a link. */
+/**
+ * RenderResources sets the observer even before the handler loads and clears it on stop.
+ * @canonical Observe node builds on one renderer, including retries before a link.
+ */
 export const nodeBuildHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
   observer: null as NodeBuildObserver | null,
 }));

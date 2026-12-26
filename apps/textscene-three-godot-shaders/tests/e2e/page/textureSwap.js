@@ -98,8 +98,16 @@ export function checkTextureSwap() {
     const copy = material.clone();
     try {
       material.dispose();
-      draw([0, 0, 255], 0);
       ids.set(swap);
+      draw([255, 0, 0], 0);
+      ids.set(null);
+      draw([0, 0, 255], 0);
+      // Three can also compile a disposed material without calling its draw hook.
+      material.dispose();
+      displayRenderer.compile(scene, camera);
+      const compiled = material.version;
+      ids.set(swap);
+      if (material.version === compiled) throw new Error('The precompiled material missed the integer edit');
       draw([255, 0, 0], 0);
     } finally {
       copy.dispose();

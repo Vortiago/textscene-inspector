@@ -15,22 +15,25 @@ import { GODOT_FORMAT } from './srgbView.js';
 type Kind = TextureKind | 'compare';
 
 const coordinates = {
-  flat: ['sampler2D,vec2', vec2(0.25)],
-  layers: ['sampler2DArray,vec3', vec3(0.25)],
-  cube: ['samplerCube,vec3', vec3(0.25)],
-  cubes: ['samplerCubeArray,vec4', vec4(0.25)],
-  volume: ['sampler3D,vec3', vec3(0.25)],
+  flat: ['sampler2D', 'vec2', vec2(0.25)],
+  layers: ['sampler2DArray', 'vec3', vec3(0.25)],
+  cube: ['samplerCube', 'vec3', vec3(0.25)],
+  cubes: ['samplerCubeArray', 'vec4', vec4(0.25)],
+  volume: ['sampler3D', 'vec3', vec3(0.25)],
 } as const;
 
 function sample(kind: Kind, sampler: TextureNode): Node {
   if (kind === 'compare')
     return sampler.sample(vec2(0.25) as never).compare(float(0.5) as never) as unknown as Node;
-  const [signature, uv] = coordinates[kind];
-  return builtInCall('texture', instruction(`texture(${signature})`)!, [sampler, uv as unknown as Node]);
+  const [type, coordinate, uv] = coordinates[kind];
+  return builtInCall('texture', instruction(`texture(${type},${coordinate})`)!, [
+    sampler,
+    uv as unknown as Node,
+  ]);
 }
 
 function generated(kind: Kind, value: THREE.Texture, build: ReturnType<typeof oneBackendBuilds>) {
-  const sampler = samplerNodeOf(kind === 'compare' ? 'flat' : kind, value);
+  const sampler = samplerNodeOf(kind === 'compare' ? 'sampler2DShadow' : coordinates[kind][0], value);
   const material = new NodeMaterial();
   material.fragmentNode = vec4(sample(kind, sampler) as never) as unknown as Node;
   const key = textureKeyOf(sampler);

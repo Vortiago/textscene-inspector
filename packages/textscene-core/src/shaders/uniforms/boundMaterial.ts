@@ -1,8 +1,9 @@
+import type { Material } from 'three';
 import { positionLocal } from 'three/tsl';
 import { NodeMaterial, type Node, type NodeFrame } from 'three/webgpu';
 import type { ShaderSource, TranslatorFault } from '../fault/translatorFault.js';
 import type { Specialisation } from '../template/specialisation.js';
-import type { TranspiledUniform } from './transpiledUniform.js';
+import type { FormatReader, TranspiledUniform } from './transpiledUniform.js';
 import { materialCodeKey, programKeyOf, type CodeKey, type ProgramSamplers } from './programKey.js';
 
 /** The shader a transpiled material draws: its uniforms and the Godot text it comes from. */
@@ -25,18 +26,19 @@ const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 const refusedCodes = new Set<string>();
 
 /** Written only by `keyProgramOf`: the draw three keys a program for, null outside a key. */
-let keyedDraw: NodeFrame | null = null;
+let keyedDraw: { frame: NodeFrame; material: Material } | null = null;
 
 /**
  * The key `key` gives while three keys a program for the draw `frame` holds.
  * @notPerFrame three keys a program only on a program change
  */
-export function keyProgramOf(frame: NodeFrame, key: () => string): string {
-  keyedDraw = frame;
+export function keyProgramOf(frame: NodeFrame, material: Material, key: () => string): string {
+  const previous = keyedDraw;
+  keyedDraw = { frame, material };
   try {
     return key();
   } finally {
-    keyedDraw = null;
+    keyedDraw = previous;
   }
 }
 
@@ -77,9 +79,18 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** A copy shares the stage builder, which must write to the material requesting the program. */
   #stage: ((target: BoundNodeMaterial) => void) | null = null;
 
+  // Two uniforms can share a texture. Emit once after all reads of a draw have checked it.
+  #pendingStage = false;
+
   // NodeMaterial.copy shares enumerable properties. Each material needs its own subscription.
-  readonly #respecialise = () => {
-    this.#stage?.(this);
+  readonly #respecialise: FormatReader = (change) => {
+    if (change === 'in-place') {
+      if (this.#pendingStage) return;
+      this.#pendingStage = true;
+    } else {
+      this.#stage?.(this);
+      this.#pendingStage = false;
+    }
     this.needsUpdate = true;
   };
 
@@ -108,6 +119,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   stageWith(stage: (target: BoundNodeMaterial) => void): void {
     this.#stage = stage;
     stage(this);
+    this.#pendingStage = false;
     for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
 
@@ -128,12 +140,15 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   /** three keeps one program for each key, so a draw with other specialisation values gets its own. */
   override customProgramCacheKey(): string {
-    // Three permits another draw after disposal. A key queried outside a draw must leave it disposed.
-    if (keyedDraw?.material === this && !liveMaterials.has(this.#ref)) {
-      this.subscribe();
+    // A compile keys its material before the frame names it (WebGLRenderer.js:1362-1383).
+    const frame = keyedDraw?.material === this ? keyedDraw.frame : null;
+    this.onBeforeProgram?.(frame);
+    const resume = frame && !liveMaterials.has(this.#ref);
+    if (resume) this.subscribe();
+    if (resume || this.#pendingStage) {
       this.#stage?.(this);
+      this.#pendingStage = false;
     }
-    this.onBeforeProgram?.(keyedDraw);
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
     this.sharedCode = shared && !refusedCodes.has(shared) ? shared : null;
@@ -166,6 +181,7 @@ export class BoundNodeMaterial extends NodeMaterial {
 
   override dispose(): void {
     liveMaterials.delete(this.#ref);
+    this.#pendingStage = false;
     this.unsubscribe();
     super.dispose();
   }
@@ -176,6 +192,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     this.shader = source.shader;
     this.programParameters = source.programParameters;
     this.#stage = source.#stage;
+    this.#pendingStage = source.#pendingStage;
     this.subscribe();
     this.isShown = source.isShown;
     this.onTranslatorFault = source.onTranslatorFault;

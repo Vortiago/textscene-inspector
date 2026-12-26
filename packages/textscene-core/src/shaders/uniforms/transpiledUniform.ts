@@ -18,12 +18,15 @@ import { SHADER_UNIFORM_BLOCK_BYTES_AT_MOST } from '../../godot/rendering/shader
 /** A value as `set_shader_parameter` takes it: a Variant, or a texture or list of them for a sampler. */
 export type ParameterValue = Variant | SamplerValue | null;
 
+/** A read that finds an in-place change can wait for the other reads of the same draw. */
+export type FormatReader = (change?: 'in-place') => void;
+
 /** A uniform of a transpiled shader, which takes the material's value. */
 export interface TranspiledUniform {
   readonly declaration: UniformNode;
   readonly version?: number;
   readonly textureNodes?: readonly TextureNode[];
-  readonly formatReaders?: Set<() => void>;
+  readonly formatReaders?: Set<FormatReader>;
   /** False while Godot cannot build the material's uniform set, so it does not draw the material. */
   readonly isDrawable: boolean;
   /** The material's value. Nothing, null or NIL erases it (`material.cpp:450`). */
@@ -151,7 +154,7 @@ class GlobalSamplerBinding implements TranspiledUniform {
     return this.sampler.textureNodes;
   }
 
-  get formatReaders(): Set<() => void> {
+  get formatReaders(): Set<FormatReader> {
     return this.sampler.formatReaders;
   }
 

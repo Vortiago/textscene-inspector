@@ -109,7 +109,7 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
   );
-  const source = samplerNodeOf('flat', placeholderOf('texture2D'));
+  const source = samplerNodeOf('texture2D', placeholderOf('texture2D'));
   resources.textures.set('source_color', source);
   const uvInterp = varyingProperty('vec2', 'uv_interp') as unknown as Node;
   const vertex = emitTemplateStage(

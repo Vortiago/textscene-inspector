@@ -3,7 +3,7 @@ import { NodeUtils, type TextureNode } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import type { ReadSampler } from '../language/textureBuiltNode.js';
 import { isLuminanceVolume } from './srgbView.js';
-import type { TranspiledUniform } from './transpiledUniform.js';
+import type { FormatReader, TranspiledUniform } from './transpiledUniform.js';
 
 /** Both a shader parameter and a template's own samplers can affect the generated code. */
 export type ProgramSamplers = Pick<TranspiledUniform, 'textureNodes' | 'formatReaders'>;
@@ -12,7 +12,7 @@ export type ProgramSamplers = Pick<TranspiledUniform, 'textureNodes' | 'formatRe
 export const templateVolumesOf: (textures: ReadonlyMap<string, TextureNode>) => Required<ProgramSamplers> =
   perObject((textures) => ({
     textureNodes: [...textures.values()].filter((node) => 'isTexture3DNode' in node),
-    formatReaders: new Set<() => void>(),
+    formatReaders: new Set<FormatReader>(),
   }));
 
 /** What decides a translated material's code apart from three's own program parameters. */

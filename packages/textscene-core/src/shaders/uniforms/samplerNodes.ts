@@ -9,7 +9,7 @@ import {
   type NodeFrame,
 } from 'three/webgpu';
 import { equal, float, nodeObject, select } from 'three/tsl';
-import type { TextureKind } from '../language/types.js';
+import { opaqueTypeInfo, textureKindOf, type TextureKind, type ValueType } from '../language/types.js';
 import { CubeArrayReadNode } from '../language/cubeArray.js';
 import type { ReadSampler } from '../language/textureBuiltNode.js';
 import { IntegerReadNode } from '../language/textureCalls.js';
@@ -70,11 +70,13 @@ const NODE_OF_KIND: Readonly<Record<TextureKind, (value: Texture) => TextureNode
 };
 
 /** Unmergeable, as three shares a texture's sampler. It follows the texture held at a render's first draw. */
-export function samplerNodeOf(kind: TextureKind, value: Texture, isInteger = false): ReadSampler {
+export function samplerNodeOf(declared: ValueType, value: Texture): ReadSampler {
+  const kind = textureKindOf(declared);
   const node = nodeObject(NODE_OF_KIND[kind](value)) as unknown as ReadSampler;
   node.mergeable = false;
   if (kind === 'cubes') node.textureBuildKey = CubeArrayReadNode.keyOf;
-  else if (isInteger) node.textureBuildKey = IntegerReadNode.keyOf;
+  else if ((opaqueTypeInfo(declared)?.scalar ?? 'float') !== 'float')
+    node.textureBuildKey = IntegerReadNode.keyOf;
   return node;
 }
 

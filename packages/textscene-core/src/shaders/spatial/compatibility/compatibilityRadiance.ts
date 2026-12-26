@@ -17,7 +17,7 @@ const NO_RADIANCE = defaultTexture('cube', 'black');
 
 /** Declares the radiance cube and its specialisation, off until a sky sets it. Call it before the emit. */
 export function declareRadianceMap(textures: Map<string, TextureNode>, uniforms: TemplateUniforms): void {
-  textures.set(RADIANCE_MAP, samplerNodeOf('cube', NO_RADIANCE));
+  textures.set(RADIANCE_MAP, samplerNodeOf('samplerCube', NO_RADIANCE));
   uniforms.specialisation(USES_RADIANCE_MAP, 'bool', false);
 }
 
