@@ -1,6 +1,5 @@
 /** Opens one fixture in a fresh browser context, the way every web gate scenario starts. */
 import {
-  assertOpenedFixture,
   attachDiagnostics,
   findCanvas,
   gotoFixture,
@@ -21,17 +20,16 @@ export async function switchFixture(page, file) {
   await page.keyboard.press('Control+K');
   const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
   await palette.getByLabel('Filter built-in scenes').fill(file);
-  // Folders carry aria-expanded. Only a scene button carries aria-current.
-  const scenes = palette.getByRole('tree').locator('button[aria-current]');
-  const count = await scenes.count();
+  // Filtering by main.tscn can also show every nested main.tscn.
+  const scene = palette.getByRole('tree').getByTitle(file, { exact: true });
+  const count = await scene.count();
   if (count !== 1)
-    throw new Error(`[${file}] matched ${count} scenes. Use the full path of a scene listed in the picker.`);
+    throw new Error(
+      `[${file}] expected one exact picker entry, found ${count}. Check the full path in the scene title.`
+    );
   // The app writes the opened scene into the URL with no navigation.
-  const previous = new URL(page.url()).searchParams.get('fixture');
-  const current = (await scenes.getAttribute('aria-current')) === 'true';
-  await scenes.click();
-  if (!current) await page.waitForURL((url) => url.searchParams.get('fixture') !== previous);
-  assertOpenedFixture(page, file);
+  await scene.click();
+  await page.waitForURL((url) => url.searchParams.get('fixture') === file);
 }
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */

@@ -21,7 +21,10 @@ function gameDraws(view) {
 }
 
 export function checkProfileSceneSwitch(gate, { from, fixture, views, drawViews = [] }) {
-  gate.check(from === FROM && fixture === IN_GAME_FIXTURE, `[profile] recorded ${from} to ${fixture}`);
+  gate.check(
+    from === FROM && fixture === IN_GAME_FIXTURE,
+    `[profile] expected ${FROM} to ${IN_GAME_FIXTURE}, recorded ${from} to ${fixture}`
+  );
   gate.check(
     views.length === 1 && drawViews.length === 1,
     `[profile] expected one frame and one draw window, found ${views.length} and ${drawViews.length}`
@@ -29,7 +32,10 @@ export function checkProfileSceneSwitch(gate, { from, fixture, views, drawViews 
   if (!views.length || !drawViews.length) return;
   for (const { device } of [...views, ...drawViews]) {
     const opened = new URL(device.url).searchParams.get('fixture');
-    gate.check(opened === IN_GAME_FIXTURE, `[profile] worker reported ${opened} after the switch`);
+    gate.check(
+      opened === IN_GAME_FIXTURE,
+      `[profile] expected ${IN_GAME_FIXTURE}, worker reported ${opened}`
+    );
   }
   // The page URL can change before the worker draws the scene. Both windows must see the same game.
   const frames = gameDraws(views[0]);
