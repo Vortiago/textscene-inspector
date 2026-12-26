@@ -310,10 +310,44 @@ function sceneWork(timings) {
   return { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame };
 }
 
+function rowWriter(rows, problem, output) {
+  return (label, metrics, target = rows) => {
+    if (target.has(label)) throw problem(`repeated row ${label}`);
+    if (Object.values(metrics).some((value) => !Number.isFinite(value) || value < 0))
+      throw problem(`missing or negative measurement for ${label}`);
+    target.set(label, { output, metrics });
+  };
+}
+
+function addTimingSteps({ steps, gpuMs }, problem, add) {
+  if (!Array.isArray(steps) || !steps.length) throw problem('expected timing steps');
+  const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
+  const recordedGeometry = steps.some((s) => geometry.some((key) => s?.[key] !== undefined));
+  const recordedSpreads = gpuMs !== null && steps.some((s) => s?.gpuSpread !== undefined);
+  for (const s of steps) {
+    if (typeof s?.step !== 'string' || !s.step.trim()) throw problem('unnamed step');
+    const step = {};
+    if (gpuMs !== null) step.gpuMs = s.gpuMs;
+    else if (s.gpuMs != null || s.gpuSpread != null) throw problem('timed step without GPU frame time');
+    else if (s.cpuMs === undefined) throw problem(`missing CPU time for step ${s.step}`);
+    step.drawCallsPerFrame = s.drawCallsPerFrame;
+    if (recordedGeometry) for (const key of geometry) step[key] = s[key];
+    if (recordedSpreads) {
+      const spread = s.gpuSpread;
+      if (!spread || spread.lowMs > spread.medianMs || spread.medianMs > spread.highMs)
+        throw problem(`missing or inconsistent GPU spread for ${s.step}`);
+      for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
+    }
+    if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
+    add(`Step ${s.step}`, step);
+  }
+}
+
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
-function liveFrameRun(report, index, reports) {
+function liveFrameRun(report, index, reports, { steps }) {
   const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views } = report ?? {};
-  const invalid = () => new Error(`Invalid live frame recording ${index + 1}`);
+  const invalid = (reason = '') =>
+    new Error(`Invalid live frame recording ${index + 1}${reason && ': ' + reason}`);
   if (
     !fixture ||
     !browser ||
@@ -327,6 +361,7 @@ function liveFrameRun(report, index, reports) {
   )
     throw invalid();
   const rows = new Map();
+  const add = rowWriter(rows, invalid);
   const devices = views.map((view, i) => {
     const { device, timings, fps, frameMs, cpuMs, drawCallsPerFrame } = view ?? {};
     if (
@@ -364,15 +399,19 @@ function liveFrameRun(report, index, reports) {
     if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
       Object.assign(metrics, sceneWork(timings));
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
-    if (!fps || !frameMs || Object.values(metrics).some((n) => !Number.isFinite(n) || n < 0)) throw invalid();
-    rows.set(`${fixture} view ${i + 1}`, { metrics });
+    if (!fps || !frameMs) throw invalid();
+    const label = `${fixture} view ${i + 1}`;
+    add(label, metrics);
+    if (steps) addTimingSteps(timings, invalid, (name, values) => add(`${label} ${name}`, values));
     return { ...comparableDevice(device), mode: view.mode };
   });
-  return { setup: { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices }, rows };
+  const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
+  if (steps) setup.steps = true;
+  return { setup, rows };
 }
 
 /** A host GPU report of one settled capture. Only the preview server port may change between runs. */
-function gpuRun(report, index, reports, frameOnly) {
+function gpuRun(report, index, reports, { frameOnly }) {
   const { recording, capture, browser } = report ?? {};
   const {
     device,
@@ -426,12 +465,7 @@ function gpuRun(report, index, reports, frameOnly) {
   const rows = new Map();
   // Validate every step and draw even when only frame totals are comparable.
   const details = frameOnly ? new Map() : rows;
-  const add = (label, metrics, target = rows) => {
-    if (target.has(label)) throw problem(`repeated row ${label}`);
-    if (Object.values(metrics).some((value) => !Number.isFinite(value) || value < 0))
-      throw problem(`missing or negative measurement for ${label}`);
-    target.set(label, { output: sha256, metrics });
-  };
+  const add = rowWriter(rows, problem, sha256);
   const { lowMs, medianMs, highMs } = gpuSpread;
   const frame = { lowMs, medianMs, highMs, gpuMs, frameMs, gpuBusyShare };
   if (reports.every((run) => run?.recording?.fps !== undefined)) frame.fps = recording.fps;
@@ -442,22 +476,7 @@ function gpuRun(report, index, reports, frameOnly) {
   add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');
-  const geometry = ['trianglesPerFrame', 'linesPerFrame', 'pointsPerFrame'];
-  const recordedGeometry = steps.some((s) => geometry.some((key) => s?.[key] !== undefined));
-  const recordedSpreads = steps.some((s) => s?.gpuSpread !== undefined);
-  for (const s of steps) {
-    if (!named(s?.step)) throw problem('unnamed step');
-    const step = { gpuMs: s.gpuMs, drawCallsPerFrame: s.drawCallsPerFrame };
-    if (recordedGeometry) for (const key of geometry) step[key] = s[key];
-    if (recordedSpreads) {
-      const spread = s.gpuSpread;
-      if (!spread || spread.lowMs > spread.medianMs || spread.medianMs > spread.highMs)
-        throw problem(`missing or inconsistent GPU spread for ${s.step}`);
-      for (const key of ['lowMs', 'medianMs', 'highMs', 'slowFrameMeanMs']) step[key] = spread[key];
-    }
-    if (s.cpuMs !== undefined) step.cpuMs = s.cpuMs;
-    add(`Step ${s.step}`, step, details);
-  }
+  addTimingSteps(timings, problem, (label, metrics) => add(label, metrics, details));
   for (const d of draws ?? []) {
     const key = [d?.step, d?.object, d?.material];
     if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
@@ -643,7 +662,8 @@ function changedField(left, right) {
 }
 
 /** Each pair has a control first. Summarise runs independently to keep one slow process visible. */
-export function compareReports(reports, { frameOnly = false } = {}) {
+export function compareReports(reports, options = {}) {
+  const { frameOnly, steps } = options;
   if (!reports.length || reports.length % 2) throw new Error('Expected one or more before/after pairs');
   const allocations = reports.some((report) => report?.samplingIntervalBytes !== undefined);
   const gpu = reports.some((report) => report?.recording !== undefined);
@@ -655,7 +675,9 @@ export function compareReports(reports, { frameOnly = false } = {}) {
   const live = reports.some((report) => report?.views !== undefined && report?.frames !== undefined);
   const read = gpu ? gpuRun : edits ? editRun : uploads ? uploadRun : live ? liveFrameRun : run;
   if (frameOnly && (!gpu || allocations)) throw new Error('--frame-only requires GPU recordings');
-  const runs = allocations ? allocationRuns(reports) : reports.map((r, i) => read(r, i, reports, frameOnly));
+  if (steps && (read !== liveFrameRun || allocations))
+    throw new Error('--steps requires live frame recordings');
+  const runs = allocations ? allocationRuns(reports) : reports.map((r, i) => read(r, i, reports, options));
   if (read === uploadRun && !allocations) compareReplyWindows(reports, runs);
   if (jobs) compareJobProfiles(reports, runs);
   const { setup, rows } = runs[0];
@@ -718,12 +740,12 @@ export function compareReports(reports, { frameOnly = false } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { out: { type: 'string' }, 'frame-only': { type: 'boolean' } },
+    options: { out: { type: 'string' }, 'frame-only': { type: 'boolean' }, steps: { type: 'boolean' } },
   });
   const reports = await Promise.all(
     positionals.map(async (path) => JSON.parse(await readFile(path, 'utf8')))
   );
-  const result = compareReports(reports, { frameOnly: values['frame-only'] });
+  const result = compareReports(reports, { frameOnly: values['frame-only'], steps: values.steps });
   if (result.coverage?.[0]?.gpuSamples !== undefined) console.table(result.coverage);
   if (values.out)
     await writeFile(values.out, JSON.stringify({ files: positionals, ...result }, null, 2) + '\n');

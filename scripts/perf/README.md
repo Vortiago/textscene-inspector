@@ -567,6 +567,20 @@ On any fixture, `--frames N` records each active view with `textscene.profile()`
 to repeat the run on the main thread. The report keeps the browser version, settings and
 the device for each view. Check the actual driver before comparing frame times.
 
+### Compare steps in live frames
+
+Run the first command on each build. Use `after.json` for the second build.
+
+```sh
+pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out before.json
+pnpm perf:compare --steps before.json after.json --out comparison.json
+```
+
+`--steps` matches step names within each view. For example, compare the GPU time of
+**Canvas copy** with the GPU time of the whole frame. Both runs must have the same
+steps and measurements. If neither run has GPU times, compare CPU times and draw calls.
+Omit `--steps` if the steps differ or an earlier recording lacks them.
+
 ### Check which 3D work repeats
 
 ```sh
