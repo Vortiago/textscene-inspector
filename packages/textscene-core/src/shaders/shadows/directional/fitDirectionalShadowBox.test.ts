@@ -250,6 +250,20 @@ describe('viewSlice', () => {
 });
 
 describe('DirectionalShadowBoxFitter', () => {
+  it('updates every ray when the same camera changes its lens', () => {
+    const camera = perspectiveCamera();
+    const input = fitInput({ camera });
+    const fitter = new DirectionalShadowBoxFitter(input);
+    const depths = { near: 0.05, far: 8 };
+    const first = fitter.fit(depths, destination());
+    camera.zoom = 2;
+    camera.updateProjectionMatrix();
+    fitter.prepare();
+    const after = fitter.fit(depths, destination());
+    expect(after).not.toEqual(first);
+    expect(after).toEqual(fitDirectionalShadowBox(input, depths));
+  });
+
   it('fits each depth range as a single box fit of that range does', () => {
     const input = fitInput();
     const fitter = new DirectionalShadowBoxFitter(input);

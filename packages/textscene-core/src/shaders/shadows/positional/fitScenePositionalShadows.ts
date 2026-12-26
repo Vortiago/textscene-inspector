@@ -17,7 +17,7 @@ import { declaredLights, type DeclaredLight, type SceneLight } from '../directio
 import { readPositionalShadowDeclaration, type PositionalShadowDeclaration } from './declaration.js';
 import { adoptAtlasShadow } from './adoptAtlasShadow.js';
 import { fitPositionalShadow } from './fitPositionalShadow.js';
-import { omniShadowCoverage, spotShadowCoverage } from './shadowCoverage.js';
+import { ShadowCoverage } from './shadowCoverage.js';
 import type { PositionalLight, ViewportShadowAtlas } from './viewportShadowAtlas.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
@@ -30,6 +30,7 @@ const inputsOf = perObject((_atlas: ViewportShadowAtlas) => ({
   declared: [] as DeclaredPositionalLight[],
   requests: [] as PositionalShadowRequest<PositionalLight>[],
   retained: new Set<PositionalLight>(),
+  coverage: new ShadowCoverage(),
 }));
 const scratchFrustum = new THREE.Frustum();
 export const shadowFitOf = perObject((light: PositionalLight) => ({
@@ -59,10 +60,10 @@ export function fitScenePositionalShadows(
   tighterCasterCulling = DEFAULT_TIGHTER_SHADOW_CASTER_CULLING
 ): void {
   if (!isViewingCamera(camera)) return;
-  const { declared, requests, retained } = inputsOf(atlas);
+  const { declared, requests, retained, coverage } = inputsOf(atlas);
   declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration, declared);
   retainDeclared(atlas, declared, retained);
-  slotRequests(declared, camera, requests);
+  slotRequests(declared, camera, requests, coverage);
   atlas.allocate(requests, tickMsec);
   for (let index = 0; index < declared.length; index++) {
     const { light, declaration } = declared[index]!;
@@ -101,7 +102,8 @@ function retainDeclared(
 function slotRequests(
   declared: readonly DeclaredPositionalLight[],
   camera: ViewingCamera,
-  requests: PositionalShadowRequest<PositionalLight>[]
+  requests: PositionalShadowRequest<PositionalLight>[],
+  coverage: ShadowCoverage
 ): void {
   const frustum = cameraFrustum(camera, scratchFrustum);
   let count = 0;
@@ -113,7 +115,8 @@ function slotRequests(
     fit.visible = visible;
     fit.inView = visible && frustum.intersectsBox(lightVolume(light, fit.volume));
     if (!fit.inView) continue;
-    fit.request.coverage = lightCoverage(light, camera);
+    if (count === 0) coverage.set(camera);
+    measureCoverage(fit.request, coverage);
     requests[count++] = fit.request;
   }
   truncate(requests, count);
@@ -136,13 +139,17 @@ function localBounds(light: PositionalLight): LightBounds {
   return positionalLightBounds(light.distance, spotAngle, scratchBounds);
 }
 
-/** An area light measures as an omni light of its coverage radius (4.7.2 `renderer_scene_cull.cpp:3573-3593`). */
-function lightCoverage(light: PositionalLight, camera: ViewingCamera): number {
+/**
+ * 4.7.2 renderer_scene_cull.cpp:3573-3593
+ * @perFrame
+ */
+function measureCoverage(request: PositionalShadowRequest<PositionalLight>, coverage: ShadowCoverage): void {
+  const light = request.owner;
   const position = light.getWorldPosition(scratchPosition);
-  if (isAreaShadowLight(light)) return omniShadowCoverage(position, light.shadow.coverageRadius(), camera);
-  if (isPointLight(light)) return omniShadowCoverage(position, light.distance, camera);
+  if (isAreaShadowLight(light)) return coverage.omni(position, light.shadow.coverageRadius(), request);
+  if (isPointLight(light)) return coverage.omni(position, light.distance, request);
   const direction = light.target.getWorldPosition(scratchDirection).sub(position).normalize();
-  return spotShadowCoverage(position, direction, light.distance, light.angle, camera);
+  coverage.spot(position, direction, light.distance, light.angle, request);
 }
 
 /** @perFrame */

@@ -55,7 +55,7 @@ export function fitDirectionalShadowSplits(
   const blends = blendsSplits(splitCount, declaration.blendSplits);
   input.shadowMapSize = directionalShadowSplitTextureSize(splitCount, lightRect);
   directionalShadowSplitDistances(viewSlice(input, depths), splitCount, declaration.splitOffsets, distances);
-  fitter.orient();
+  fitter.prepare();
   for (let split = 0; split < splitCount; split++) {
     directionalShadowSplitRange(distances, split, blends, depths);
     if (!fitter.fit(depths, target.boxes[split]!, target.planes[split])) return false;

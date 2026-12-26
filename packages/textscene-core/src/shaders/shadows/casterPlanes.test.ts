@@ -57,8 +57,32 @@ describe('the positional light volume', () => {
     moving.updateProjectionMatrix();
     planes.set(currentView.set(moving), origin, false);
     expect(planes.holds(box(4, -5))).toBe(false);
-    planes.set(currentView.set(moving), new THREE.Vector3(1, 0, 0), true);
-    expect(planes.holds(box(4, -5))).toBe(true);
+  });
+
+  it('distinguishes a light position from a direction with the same components', () => {
+    const planes = new CasterPlanes();
+    const light = new THREE.Vector3(1, 0, 0);
+    const caster = box(3, -5);
+    planes.set(view, light, true);
+    expect(planes.holds(caster)).toBe(true);
+    planes.set(view, light, false);
+    expect(planes.holds(caster)).toBe(false);
+  });
+
+  it('keeps the planes of two views separate when the light does not move', () => {
+    const nested = camera.clone();
+    nested.position.x = 5;
+    nested.updateMatrixWorld();
+    const inner = new ShadowView().set(nested);
+    const planes = new CasterPlanes();
+    const origin = new THREE.Vector3(0, 0, -5);
+    const caster = box(4, -5);
+    planes.set(view, origin, false);
+    expect(planes.holds(caster)).toBe(false);
+    planes.set(inner, origin, false);
+    expect(planes.holds(caster)).toBe(true);
+    planes.set(view, origin, false);
+    expect(planes.holds(caster)).toBe(false);
   });
 });
 

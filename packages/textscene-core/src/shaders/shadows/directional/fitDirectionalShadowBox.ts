@@ -96,8 +96,6 @@ const CORNER_COUNT = 2 * NDC_CORNERS.length;
 
 /** Scratch for the fit on every render, valid until the next box is fitted. No fitted box keeps one. */
 const scratchCorners = Array.from({ length: CORNER_COUNT }, () => new THREE.Vector3());
-const scratchOnNearPlane = new THREE.Vector3();
-const scratchOnFarPlane = new THREE.Vector3();
 const scratchMean = new THREE.Vector3();
 const scratchSphere = new THREE.Sphere();
 const scratchBasis = new THREE.Matrix4();
@@ -123,17 +121,19 @@ export function viewSlice(
 /** Fits each split's box on the light's axes. */
 export class DirectionalShadowBoxFitter {
   readonly axes = new LightAxes();
+  private readonly rays = Array.from({ length: CORNER_COUNT }, () => new THREE.Vector3());
 
   constructor(readonly input: DirectionalShadowFitInput) {
-    this.orient();
+    this.prepare();
   }
 
   /** @perFrame */
-  orient(): void {
+  prepare(): void {
     const { input, axes } = this;
     // Match three's LightShadow.updateMatrices, including its choice of roll.
     scratchBasis.lookAt(input.lightPosition, input.targetPosition, input.up);
     scratchBasis.extractBasis(axes.x, axes.y, axes.z);
+    readCameraRays(input.camera, this.rays);
   }
 
   /**
@@ -145,7 +145,8 @@ export class DirectionalShadowBoxFitter {
     box: DirectionalShadowBox,
     casters?: THREE.Frustum
   ): DirectionalShadowBox | null {
-    return fitBox(this.input, this.axes, depths, box, casters);
+    sliceCorners(this.input.camera, this.rays, depths, scratchCorners);
+    return fitBox(this.input, this.axes, scratchCorners, box, casters);
   }
 }
 
@@ -153,15 +154,12 @@ export class DirectionalShadowBoxFitter {
 function fitBox(
   input: DirectionalShadowFitInput,
   axes: LightAxes,
-  depths: DirectionalShadowSlice,
+  corners: THREE.Vector3[],
   box: DirectionalShadowBox,
   casters?: THREE.Frustum
 ): DirectionalShadowBox | null {
-  const { camera, declaration, shadowMapSize } = input;
-  const { center: centre, radius } = paddedSphere(
-    writeCameraSliceCorners(camera, depths.near, depths.far, scratchCorners),
-    shadowMapSize
-  );
+  const { declaration, shadowMapSize } = input;
+  const { center: centre, radius } = paddedSphere(corners, shadowMapSize);
 
   const centreX = axes.x.dot(centre);
   const centreY = axes.y.dot(centre);
@@ -170,7 +168,7 @@ function fitBox(
   const zFar = centreZ - radius;
   const zNear = centreZ + radius + declaration.pancakeSize;
   const expansion = softShadowExpand(declaration.softShadowAngle, zNear - zFar);
-  if (casters) fitCasterPlanes(casters, axes, scratchCorners, expansion);
+  if (casters) fitCasterPlanes(casters, axes, corners, expansion);
   const halfWidth = radius + expansion;
   const step = directionalShadowSnapStep(halfWidth, shadowMapSize);
   const xMin = snapped(centreX - halfWidth, step);
@@ -251,15 +249,10 @@ function paddedSphere(corners: THREE.Vector3[], shadowMapSize: number): THREE.Sp
 }
 
 /**
- * Writes the eight view corners between two depths into `corners` (`renderer_scene_cull.cpp:2206`).
+ * Each split cuts the same four rays at different depths.
  * @perFrame
  */
-function writeCameraSliceCorners(
-  camera: THREE.Camera,
-  nearDepth: number,
-  farDepth: number,
-  corners: THREE.Vector3[]
-): THREE.Vector3[] {
+function readCameraRays(camera: THREE.Camera, rays: THREE.Vector3[]): void {
   // Undo the lens offset only for the split. The tighter light cull takes the actual viewing frustum.
   const m = camera.projectionMatrix.elements;
   const orthogonal = m[11] === 0;
@@ -269,17 +262,30 @@ function writeCameraSliceCorners(
   for (let ray = 0; ray < NDC_CORNERS.length; ray++) {
     const x = centreX + NDC_CORNERS[ray]![0] * extent;
     const y = centreY + NDC_CORNERS[ray]![1] * extent;
-    scratchOnNearPlane.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
-    scratchOnFarPlane.set(x, y, 1).applyMatrix4(camera.projectionMatrixInverse);
-    writeCornerAtDepth(camera, nearDepth, corners[2 * ray]!);
-    writeCornerAtDepth(camera, farDepth, corners[2 * ray + 1]!);
+    rays[2 * ray]!.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
+    rays[2 * ray + 1]!.set(x, y, 1).applyMatrix4(camera.projectionMatrixInverse);
   }
-  return corners;
 }
 
-/** Cuts the ray through the two scratch plane points at `depth`, in world space. */
-function writeCornerAtDepth(camera: THREE.Camera, depth: number, corner: THREE.Vector3): void {
-  pointAtDepth(scratchOnNearPlane, scratchOnFarPlane, depth, corner).applyMatrix4(camera.matrixWorld);
+/**
+ * renderer_scene_cull.cpp:2206
+ * @perFrame
+ */
+function sliceCorners(
+  camera: THREE.Camera,
+  rays: THREE.Vector3[],
+  depths: DirectionalShadowSlice,
+  corners: THREE.Vector3[]
+): void {
+  for (let index = 0; index < rays.length; index += 2) {
+    const near = rays[index]!;
+    const far = rays[index + 1]!;
+    const span = far.z - near.z;
+    const start = (-depths.near - near.z) / span;
+    const end = (-depths.far - near.z) / span;
+    corners[index]!.copy(near).lerp(far, start).applyMatrix4(camera.matrixWorld);
+    corners[index + 1]!.copy(near).lerp(far, end).applyMatrix4(camera.matrixWorld);
+  }
 }
 
 /**
@@ -290,15 +296,4 @@ function meanCentredSphere(points: THREE.Vector3[]): THREE.Sphere {
   scratchMean.set(0, 0, 0);
   for (let index = 0; index < points.length; index++) scratchMean.add(points[index]!);
   return scratchSphere.setFromPoints(points, scratchMean.divideScalar(points.length));
-}
-
-/** Writes into `target` the point on the view-space line through `a` and `b` at `depth` along -Z. */
-function pointAtDepth(
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  depth: number,
-  target: THREE.Vector3
-): THREE.Vector3 {
-  const t = (-depth - a.z) / (b.z - a.z);
-  return target.copy(a).lerp(b, t);
 }
