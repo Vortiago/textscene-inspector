@@ -308,9 +308,10 @@ function canvasDraw(
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = materialCodeKey(
-    `canvas|${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
+    `${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
     resources.textures,
-    program.parameters
+    program.parameters,
+    'canvas'
   );
   // Godot's canvas pipeline: no cull and no depth (`renderer_canvas_render_rd.cpp:1535`).
   Object.assign(material, blend, {

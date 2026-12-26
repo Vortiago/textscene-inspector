@@ -1,4 +1,16 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+
+interface NodeBuildObserver {
+  now(): number;
+  built(pass: string, material: THREE.Material, ms: number): void;
+}
+
+// The profile can start before the renderer loads the handler.
+/** @canonical Observe node builds on one renderer, including retries before a link. */
+export const nodeBuildHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
+  observer: null as NodeBuildObserver | null,
+}));
 
 /** The part of three's `WebGLNodesHandler` that a draw outside the render list calls. */
 interface ObjectHook {

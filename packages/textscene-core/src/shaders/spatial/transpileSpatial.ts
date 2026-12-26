@@ -355,9 +355,23 @@ function codeKeyOf(
 ): CodeKey {
   // No `file`: it names a fault's position only, so two files of one text share a program.
   return materialCodeKey(
-    `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded, multiMesh, skinned, blendShapes]))}`,
+    textHash(
+      JSON.stringify([
+        code,
+        renderingMethod,
+        glVaryings,
+        sampling,
+        storedDepthRead,
+        sceneShading,
+        isFaded,
+        multiMesh,
+        skinned,
+        blendShapes,
+      ])
+    ),
     templateTextures,
-    parameters
+    parameters,
+    'colour'
   );
 }
 

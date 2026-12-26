@@ -11,10 +11,13 @@ from the previewer's fixture list.
 ```sh
 pnpm perf:resources sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn --out /tmp/sun.json --panel /tmp/sun.png
 pnpm perf:resources dungeon.tscn --out /tmp/dungeon.json
+pnpm perf:resources demos/3d/platformer/game.tscn --out /tmp/platformer.json
+pnpm perf:resources demos/3d/platformer/game.tscn --render-thread page --out /tmp/platformer-page.json
 ```
 
 The command launches Chromium on the host Vulkan driver, waits for scene and texture loads and
-prints JSON. Both output paths are optional and relative to the repository root. The image shows
+prints JSON. It uses the render worker by default. Pass `--render-thread page` to measure the
+page thread and record that choice in the report. Both output paths are optional. The image shows
 the panel expanded. The JSON holds every row, even those outside the visible area. Each view
 includes the graphics device, pixel ratio and canvas dimensions. Match these, the browser version
 and the input files when comparing runs. Repeat measurements to account for driver caches.
@@ -41,6 +44,19 @@ The next bind after a resize reports the new size. Disposing a target removes it
 - The estimate excludes driver padding, tiling, compression, temporary work, the browser's
   drawing buffer and ordinary sampled textures. Actual GPU memory use can differ.
   An unsized or unknown format gives a null size and total.
+
+## Node builds
+
+Each row of `resources.nodeBuilds` counts the work of three's node builder for one pass since
+Performance started. `materials` counts distinct materials, `builds` counts every attempt and
+`ms` totals CPU time inside the nodes handler's build call. The most expensive pass comes first.
+The counts survive a material's disposal. Restart Performance to clear them.
+The `other` row covers draws without a named pass.
+
+A material may need several builds when its shader changes or a device has few texture units.
+A build can also generate code the renderer already linked. To check an edit, compare the rows
+before and after it in the same session. The platformer work budget checks that each colour
+material builds once as textures arrive.
 
 ## Shader builds
 

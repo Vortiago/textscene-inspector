@@ -43,7 +43,7 @@ function ProgramRow({ build }: { build: ProgramBuild }) {
 /** The tables can have hundreds of rows. Only build them while the user is looking at them. */
 export function ResourcePanel({ resources }: { resources: ResourceStats }) {
   const [isOpen, setOpen] = useState(false);
-  const { targets, targetBytes, programBuilds } = resources;
+  const { targets, targetBytes, programBuilds, nodeBuilds } = resources;
   return (
     <details className={styles.resources} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>
@@ -53,6 +53,31 @@ export function ResourcePanel({ resources }: { resources: ResourceStats }) {
       </summary>
       {isOpen && (
         <div className={styles.inventory} role="region" aria-label="Render resources" tabIndex={0}>
+          {nodeBuilds.length > 0 && (
+            <>
+              <p>Node builds since Performance started, including builds that reused a linked program.</p>
+              <table aria-label="Node builds">
+                <thead>
+                  <tr>
+                    <th scope="col">Pass</th>
+                    <th scope="col">Materials</th>
+                    <th scope="col">Builds</th>
+                    <th scope="col">CPU ms</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {nodeBuilds.map(({ pass, materials, builds, ms }) => (
+                    <tr key={pass}>
+                      <th scope="row">{pass}</th>
+                      <td>{materials}</td>
+                      <td>{builds}</td>
+                      <td>{formatMs(ms)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
           <p>
             Live resources observed since Performance was enabled. Shared textures count once in the total.
           </p>

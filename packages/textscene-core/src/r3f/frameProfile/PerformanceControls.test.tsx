@@ -39,7 +39,7 @@ describe('optional Performance sections', () => {
         '[Performance] Render resources unavailable',
         expect.anything()
       );
-      const resources = { targets: [], targetBytes: 0, programBuilds: [] };
+      const resources = { targets: [], targetBytes: 0, programBuilds: [], nodeBuilds: [] };
       rerender(<PerformancePanel stats={{ ...stats, resources, fps: 40 }} controls={controls} />);
       expect((await screen.findByTestId('performance-fps')).textContent).toBe('40 FPS');
       expect(await screen.findByText('Render resources unavailable')).toBeTruthy();

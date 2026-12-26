@@ -48,7 +48,7 @@ describe('PerformanceOverlay', () => {
     const button = await screen.findByRole('button', { name: 'Record run' });
     await screen.findByTestId('performance-fps');
     expect(screen.queryByText(/shader builds/)).toBeNull();
-    const resources = { targets: [], targetBytes: 0, programBuilds: [] };
+    const resources = { targets: [], targetBytes: 0, programBuilds: [], nodeBuilds: [] };
     act(() => store.frameMeasured({ ...STATS, resources, fps: 40 }));
     expect(screen.getByTestId('performance-fps').textContent).toBe('40 FPS');
     fireEvent.click(await screen.findByText('Targets ~0 B · 0 shader builds'));

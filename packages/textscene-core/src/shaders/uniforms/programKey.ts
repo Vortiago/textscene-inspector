@@ -16,7 +16,8 @@ export const templateVolumesOf: (textures: ReadonlyMap<string, TextureNode>) => 
 
 /** What decides a translated material's code apart from three's own program parameters. */
 export interface CodeKey {
-  /** The pass, and a hash of the translated text with each option that changes the code. */
+  readonly pass?: string;
+  /** A hash of the translated text with each option that changes the code. */
   readonly source: string;
   /** The texture nodes the code samples, whose texture's type and filters change the code. */
   readonly textures: () => Iterable<TextureNode>;
@@ -26,9 +27,11 @@ export interface CodeKey {
 export function materialCodeKey(
   source: string,
   template: ReadonlyMap<string, TextureNode> | null,
-  parameters: ReadonlyMap<string, TranspiledUniform> | readonly ProgramSamplers[]
+  parameters: ReadonlyMap<string, TranspiledUniform> | readonly ProgramSamplers[],
+  pass?: string
 ): CodeKey {
   return {
+    pass,
     source,
     textures: function* () {
       if (template) yield* template.values();
@@ -38,11 +41,11 @@ export function materialCodeKey(
 }
 
 /** `key` drawn in another pass of the same text, whose code differs. */
-export const inPass = (key: CodeKey, pass: string): CodeKey => ({ ...key, source: `${pass}|${key.source}` });
+export const inPass = (key: CodeKey, pass: string): CodeKey => ({ ...key, pass });
 
 /** The program key of `key`'s code with the textures its samplers read now. */
-export function programKeyOf({ source, textures }: CodeKey): string {
-  return `${source}|${[...textures()].map(textureKeyOf).join(';')}`;
+export function programKeyOf({ pass, source, textures }: CodeKey): string {
+  return `${pass ?? 'graph'}|${source}|${[...textures()].map(textureKeyOf).join(';')}`;
 }
 
 /** The flags three's GLSL builder reads to pick a texture's sampler and its sample call. */
