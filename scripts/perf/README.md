@@ -571,11 +571,15 @@ the device for each view. Check the actual driver before comparing frame times.
 
 ### Compare steps in live frames
 
-Record the original build with `--out before.json`. On the changed build, use `--out after.json`.
-Keep both files in the directory where you run the comparison.
+Record the original build.
 
 ```sh
 pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out before.json
+```
+
+Switch to the changed build. Keep `before.json` in the directory where you run the comparison.
+
+```sh
 pnpm perf:record unit-sprite2d-magnified.tscn --frames 120 --out after.json
 pnpm perf:compare --steps before.json after.json --out comparison.json
 ```
