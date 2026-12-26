@@ -24,7 +24,7 @@ export function checkProfileSceneSwitch(gate, { from, fixture, views, drawViews 
   gate.check(from === FROM && fixture === IN_GAME_FIXTURE, `[profile] recorded ${from} to ${fixture}`);
   gate.check(
     views.length === 1 && drawViews.length === 1,
-    '[profile] expected one frame and one draw window'
+    `[profile] expected one frame and one draw window, found ${views.length} and ${drawViews.length}`
   );
   if (!views.length || !drawViews.length) return;
   for (const { device } of [...views, ...drawViews]) {
@@ -36,7 +36,7 @@ export function checkProfileSceneSwitch(gate, { from, fixture, views, drawViews 
   const details = gameDraws(drawViews[0]);
   gate.check(
     frames > 0 && frames === details,
-    `[profile] game draws per frame changed from ${frames} to ${details}`
+    `[profile] expected matching positive game draws per frame, found ${frames} and ${details}`
   );
   // The camera scene draws Square in the game viewport. The opening sprite has no such draw.
   gate.check(

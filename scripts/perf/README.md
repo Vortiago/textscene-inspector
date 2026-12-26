@@ -541,7 +541,7 @@ pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --fra
 ```
 
 `--from` opens a different fixture first, then switches through the scene picker.
-The target must appear in that picker. Use a direct load for an unlisted scene.
+The target must appear in that picker. Only paths under `demos/` or `games/` can open directly without a picker entry.
 The run sets In-game or Play shaders on the opening scene. Scenes that share the canvas can reuse its programs.
 Omit the flag for a direct load.
 `perf:compare` checks that both runs opened the same scene first.

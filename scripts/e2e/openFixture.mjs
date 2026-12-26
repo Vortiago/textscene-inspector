@@ -16,7 +16,7 @@ import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
 // Leave a 480×270 canvas beside the source pane and splitter, above the 768px compact layout limit.
 export const SMALL_DESKTOP_WINDOW = windowForCanvas({ width: 480 + 320 + 4, height: 270 });
 
-/** Open a second fixture in the same preview so the first scene's GPU programs stay in the run. */
+/** @canonical Switch fixtures through the scene picker without reloading the preview */
 export async function switchFixture(page, file) {
   await page.keyboard.press('Control+K');
   const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
@@ -24,11 +24,7 @@ export async function switchFixture(page, file) {
   // Folders carry aria-expanded. Only a scene button carries aria-current.
   const scenes = palette.getByRole('tree').locator('button[aria-current]');
   const count = await scenes.count();
-  if (!count)
-    throw new Error(
-      `[${file}] absent from the picker. Run pnpm generate:fixtures for a new scene or open it directly.`
-    );
-  if (count > 1)
+  if (count !== 1)
     throw new Error(`[${file}] matched ${count} scenes. Use the full path of a scene listed in the picker.`);
   // The app writes the opened scene into the URL with no navigation.
   const previous = new URL(page.url()).searchParams.get('fixture');
