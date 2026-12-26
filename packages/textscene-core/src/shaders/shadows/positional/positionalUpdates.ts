@@ -4,6 +4,7 @@ import { truncate } from '@textscene/utils/truncate';
 import { LIGHT_3D_DEFAULTS } from '../../../godot/scene/light.js';
 import { MAX_UPDATE_SHADOWS, ShadowUpdates } from '../../../godot/rendering/lights/shadowUpdates.js';
 import type { PositionalShadowSlot } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
+import { KeptAtlasColour } from '../atlasColour.js';
 import { CasterPlanes, ShadowView } from '../casterPlanes.js';
 import type { PositionalCasterVolume } from '../casterVolume.js';
 import { isPointLight, isSpotLight } from '../isLight.js';
@@ -91,7 +92,6 @@ class Slot {
   generation = -1;
   version = -1;
   layers = 0;
-  hasColour = false;
   state: LightState | null = null;
 }
 
@@ -116,6 +116,12 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   }
 }
 
+/** @perFrame */
+function clearsAtlas(light: THREE.Light): boolean {
+  if (!isAtlasLight(light) || !light.shadow.slot) return false;
+  return !(light.shadow instanceof AtlasOmniShadow) || light.shadow.halfLights !== null;
+}
+
 /** The changes a renderer has seen and the versions stored in its viewport slots. */
 export class PositionalUpdates {
   private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
@@ -130,12 +136,17 @@ export class PositionalUpdates {
   private hasView = false;
   private remaining = 0;
   private owners = 0;
-  private writesColour = false;
-
-  /** Pairs whose inset leaves the filtered colour at the border unwritten. */
-  readonly colourBorders: PositionalShadowSlot[] = [];
+  private readonly colour = new KeptAtlasColour();
   reused = 0;
   tight = 0;
+
+  /**
+   * Cube copies draw without a clear. A partial redraw must preserve even hidden neighbours.
+   * @perFrame
+   */
+  needsColourCopy(whole: boolean): boolean {
+    return this.colour.refill && (!whole || !this.selected.some(clearsAtlas));
+  }
 
   get redraws(): number {
     return this.pending.length;
@@ -156,7 +167,7 @@ export class PositionalUpdates {
     frame: number,
     writesColour: boolean
   ): THREE.Light[] {
-    this.writesColour = writesColour;
+    this.colour.begin(writesColour);
     this.hasView = false;
     this.remaining = MAX_UPDATE_SHADOWS;
     this.owners = 0;
@@ -191,20 +202,17 @@ export class PositionalUpdates {
    * @perFrame
    */
   completePass(drawn: boolean): void {
+    this.colour.complete(drawn, this.redraws);
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;
       const updates = slot.state!.updates;
-      if (drawn) {
-        slot.version = updates.version;
-        slot.hasColour = this.writesColour;
-      } else {
+      if (drawn) slot.version = updates.version;
+      else {
         slot.version = -1;
-        slot.hasColour = false;
         updates.invalidate();
       }
     }
     truncate(this.pending, 0);
-    truncate(this.colourBorders, 0);
     truncate(this.selected, 0);
   }
 
@@ -234,7 +242,7 @@ export class PositionalUpdates {
       slot.version === updates.version &&
       slot.generation === generation &&
       slot.layers === camera.layers.mask;
-    if (current && (!this.writesColour || slot.hasColour)) {
+    if (current && !this.colour.refill) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
       state.lastSlot = slot;
@@ -262,13 +270,6 @@ export class PositionalUpdates {
       state.planes.set(this.view, this.position, false);
     }
     setPlanes(light, tight ? state.planes : null, state.casterMask);
-    if (
-      this.writesColour &&
-      shadow instanceof AtlasOmniShadow &&
-      shadow.halfLights &&
-      (!slot.hasColour || slot.generation !== generation || slot.state !== state)
-    )
-      this.colourBorders.push(placement);
     slot.state = state;
     slot.generation = generation;
     slot.layers = camera.layers.mask;

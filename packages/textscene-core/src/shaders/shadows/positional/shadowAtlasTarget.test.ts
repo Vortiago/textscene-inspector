@@ -70,6 +70,19 @@ describe('positional atlas colour readers', () => {
     expect(target.needsPositionalColour(false)).toBe(false);
   });
 
+  it('drops a reader when its next fit has no visible shadow light to visit', () => {
+    const first = {};
+    const second = {};
+    target.holdPositionalShadowAtlas(first, 4096);
+    target.needsPositionalColour(true);
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(false)).toBe(true);
+    target.holdPositionalShadowAtlas(first, 4096);
+    // The first viewport retains the hidden light's slot and has no draw that could update it.
+    target.holdPositionalShadowAtlas(second, 4096);
+    expect(target.needsPositionalColour(false)).toBe(false);
+  });
+
   it('keeps separate targets independent', () => {
     const first = {};
     target.holdPositionalShadowAtlas(first, 4096);

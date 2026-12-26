@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { PositionalShadowSlot } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 
 // Only the attachment count goes to three's state cache. This target never gets a framebuffer.
 const DEPTH_ONLY = new THREE.WebGLRenderTarget(1, 1, { count: 0 });
@@ -13,8 +12,6 @@ export class OneAtlasClear {
   private whole = true;
   private colour = true;
   private drawBuffers!: DrawBuffers;
-  private readonly square = new THREE.Vector4();
-  private borders: readonly PositionalShadowSlot[] | undefined;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -27,9 +24,8 @@ export class OneAtlasClear {
    * Runs above the other hooks so a profile counts only clears that reach the GPU.
    * @perFrame
    */
-  start(whole = true, colour = true, borders?: readonly PositionalShadowSlot[]): void {
+  start(whole = true, colour = true): void {
     this.whole = whole;
-    this.borders = !whole && colour && borders?.length ? borders : undefined;
     this.colour = colour;
     if (!colour) {
       this.drawBuffers = this.renderer.state.drawBuffers;
@@ -70,10 +66,7 @@ export class OneAtlasClear {
     if (!this.colour) color = false;
     this.renderer.state.buffers.color.setMask(this.colour);
     this.renderer.state.buffers.depth.setMask(true);
-    if (!this.whole) {
-      if (this.borders) this.clearBorders(this.borders, target!.scissor);
-      return this.clear.call(this.renderer, color, depth, stencil);
-    }
+    if (!this.whole) return this.clear.call(this.renderer, color, depth, stencil);
     this.isCleared = true;
     this.renderer.state.setScissorTest(false);
     try {
@@ -82,27 +75,4 @@ export class OneAtlasClear {
       this.renderer.state.setScissorTest(target!.scissorTest);
     }
   };
-
-  /**
-   * The inset halves can touch. Clear both owned colour squares before either draws.
-   * @perFrame
-   */
-  private clearBorders(pairs: readonly PositionalShadowSlot[], scissor: THREE.Vector4): void {
-    this.borders = undefined;
-    const { state } = this.renderer;
-    try {
-      for (let index = 0; index < pairs.length; index++) {
-        const { x, y, size, paraboloidStep } = pairs[index]!;
-        state.scissor(this.square.set(x, y, size, size));
-        this.clear.call(this.renderer, true, false, false);
-        // render_forward_clustered.cpp:2676-2701
-        this.square.x = x + paraboloidStep![0] * size;
-        this.square.y = y + paraboloidStep![1] * size;
-        state.scissor(this.square);
-        this.clear.call(this.renderer, true, false, false);
-      }
-    } finally {
-      state.scissor(scissor);
-    }
-  }
 }

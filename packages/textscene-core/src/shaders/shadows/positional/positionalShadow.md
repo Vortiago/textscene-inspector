@@ -77,7 +77,8 @@ no other view uses it. Removing the last large request shrinks a shared target.
 - The colour attachment holds the depth again, as two 8-bit channels, high byte in red. A lit draw
   compares the depth texture, and the blocker search reads the depth uncompared, which one texture
   cannot do in one draw. In the previewer, depth draws and the omni copy write colour when a view needs
-  raw depth. The first such read of a kept depth-only slot makes the pass refill it before use.
+  raw depth. The first such read after a depth-only draw redraws the visible maps.
+  A partial pass first copies the stored depth into the colour channels (`refillAtlasColour.ts`).
   Dropping the last reader leaves every kept slot in place.
 - `atlasDepthKinds.ts` lists the depth draws. A surface that draws Godot's text casts with its own depth
   variant (`../transpiledCaster.ts`). Any other caster draws with a depth material of
@@ -138,9 +139,8 @@ three one `ParaboloidHalfLight` per paraboloid (`dualParaboloidShadow.ts`). Each
 through a `ParaboloidCamera`, with the casters culled by Godot's planes for that half
 (`DUAL_PARABOLOID_CULL_PLANES`).
 
-The inset leaves a border that a filtered raw read can sample. The first colour draw in a new
-or depth-only slot needs a clear of both colour squares. If other slots keep their maps, the
-pass clears only those two squares before either half draws. This preserves the depth scissor.
+The inset leaves a border that a filtered raw read can sample. The copy includes this border
+and both halves. It leaves the depth texture intact and restores its compare and filter.
 
 An omni light's row holds the first slot's rectangle, the step to the second and the light's pose,
 which gives Godot's `shadow_matrix` (`light_storage.cpp:981-1003`).
@@ -192,7 +192,7 @@ Vulkan counts `gl_FragCoord` rows from the top of the framebuffer, so the templa
 The volumetric fog reads the same slots with a lookup of its own (`../../../r3f/fog/volumetricFogShaders.ts`).
 It takes an omni slot without the inset of one texel that a surface takes (4.7.2
 `volumetric_fog_process.glsl:502-511`). It reads the depth texture raw, so its draw turns the compare
-and the filter off (`../../../r3f/shadowFilter/uncomparedDepth.ts`).
+and the filter off (`../filter/uncomparedDepth.ts`).
 
 ## Texture units
 

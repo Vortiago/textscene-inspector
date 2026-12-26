@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { searchesForBlockers } from '../../godot/rendering/lights/positionalShadow.js';
 import { MIN_SHADOW_OPACITY } from '../../godot/rendering/lights/softShadowKernel.js';
@@ -11,8 +12,41 @@ import { readLightSizeDeclaration } from './lightSize.js';
 import { isAtlasLight } from './positional/adoptAtlasShadow.js';
 import { AtlasAreaShadow } from './positional/atlasAreaShadow.js';
 import { readPositionalShadowDeclaration } from './positional/declaration.js';
-import { needsPositionalColour } from './positional/shadowAtlasTarget.js';
+import {
+  needsPositionalColour,
+  positionalShadowAtlas,
+  positionalShadowAtlasBuild,
+} from './positional/shadowAtlasTarget.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
+
+/** The raw copy follows the renderer's target across views, including slots no light drew this time. */
+export class KeptAtlasColour {
+  private readonly copyOf = perObject((_target: THREE.WebGLRenderTarget) => ({ missing: -1 }));
+  private copy!: { missing: number };
+  private build = -1;
+  private writes = false;
+  refill = false;
+
+  /**
+   * A new target, a resize or a restored renderer starts with no held slots.
+   * @perFrame
+   */
+  begin(writesColour: boolean): void {
+    this.copy = this.copyOf(positionalShadowAtlas());
+    this.build = positionalShadowAtlasBuild();
+    this.writes = writesColour;
+    this.refill = writesColour && this.copy.missing === this.build;
+  }
+
+  /**
+   * A partial clear can change depth even if a later draw fails.
+   * @perFrame
+   */
+  complete(drawn: boolean, redraws: number): void {
+    if (!this.writes && redraws) this.copy.missing = this.build;
+    if (this.refill && drawn) this.copy.missing = -1;
+  }
+}
 
 /** A raw read needs the second copy of depth. Comparisons and the previewer's fog use depth alone. */
 export class AtlasColour {

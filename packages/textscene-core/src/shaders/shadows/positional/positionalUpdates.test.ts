@@ -49,7 +49,8 @@ function stage(...lights: PositionalLight[]) {
   const updates = new PositionalUpdates();
   const first = viewport();
   let frame = 0;
-  let colour = false;
+  let copies = 0;
+  let read = false;
 
   function render(atlas = first, camera: THREE.Camera = view, next = true, success = true, tighter = true) {
     if (next) frame++;
@@ -57,15 +58,14 @@ function stage(...lights: PositionalLight[]) {
     camera.updateMatrixWorld();
     fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
-    const selected = updates.select(visible, scene, camera, frame, colour);
+    const selected = updates.select(visible, scene, camera, frame, read);
+    if (updates.needsColourCopy(updates.clearsWhole)) copies++;
     const draws = selected.map((light) => light.id);
     const clearsWhole = updates.clearsWhole;
-    lastBorders = updates.colourBorders.length;
     updates.completePass(success);
     return { draws, clearsWhole };
   }
 
-  let lastBorders = 0;
   function settle() {
     render();
     render();
@@ -74,32 +74,18 @@ function stage(...lights: PositionalLight[]) {
 
   return {
     scene,
-    borders: () => lastBorders,
     view,
     caster,
     render,
     settle,
-    readColour(read: boolean) {
-      colour = read;
+    copies: () => copies,
+    readColour: (value: boolean) => {
+      read = value;
     },
   };
 }
 
 describe('positional shadow slots', () => {
-  it('initialises a partial Dual Paraboloid refill once while the spot keeps its slot', () => {
-    const lamp = omni(true);
-    const other = spot();
-    const { render, settle, readColour, borders } = stage(lamp, other);
-    settle();
-    other.position.x = 100;
-    readColour(true);
-    expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
-    expect(borders()).toBe(1);
-    lamp.position.x = 1;
-    expect(render().draws).toEqual([lamp.id]);
-    expect(borders()).toBe(0);
-  });
-
   it.each([omni(), omni(true), spot(), area()])(
     'fills missing colour once on the first raw read and keeps it when the reader leaves, case %#',
     (light) => {
@@ -115,28 +101,39 @@ describe('positional shadow slots', () => {
     }
   );
 
-  it('refreshes just the map that changed while the atlas wrote depth alone', () => {
-    const fixed = omni();
-    const moved = spot();
-    const { render, settle, readColour } = stage(fixed, moved);
-    readColour(true);
+  it('copies the hidden neighbour and both inset borders before a partial Dual Paraboloid draw', () => {
+    const lamp = omni(true);
+    const hidden = spot();
+    const { render, settle, readColour, copies } = stage(lamp, hidden);
     settle();
+    hidden.visible = false;
+    readColour(true);
+    expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
+    expect(copies()).toBe(1);
     readColour(false);
-    moved.position.x++;
+    render();
+    readColour(true);
+    expect(render().draws).toEqual([]);
+    expect(copies()).toBe(1);
+  });
+
+  it('does not copy when a full redraw replaces the atlas', () => {
+    const { render, settle, readColour, copies } = stage(spot(), omni());
     settle();
     readColour(true);
-    expect(render()).toEqual({ draws: [moved.id], clearsWhole: false });
-    expect(render().draws).toEqual([]);
+    expect(render().clearsWhole).toBe(true);
+    expect(copies()).toBe(0);
   });
 
   it('retries a failed colour draw before reusing a slot', () => {
     const light = omni();
-    const { render, settle, readColour } = stage(light);
+    const { render, settle, readColour, copies } = stage(light);
     settle();
     readColour(true);
     expect(render(undefined, undefined, true, false).draws).toEqual([light.id]);
     expect(render().draws).toEqual([light.id]);
     settle();
+    expect(copies()).toBe(2);
   });
 
   it('fills every missing raw depth on the first read even when the kept maps span more than 512 faces', () => {
@@ -207,6 +204,25 @@ describe('positional shadow slots', () => {
     expect(render(atlas).draws).toEqual([cubes[85]!.id]);
     expect(render(atlas).draws).toEqual([cubes[85]!.id]);
     expect(render(atlas).draws).toEqual([]);
+  });
+
+  it('restores the raw depth of a previous frame even when 85 cubes take this frame’s budget', () => {
+    const cubes = Array.from({ length: 86 }, () => omni());
+    const atlas = new ViewportShadowAtlas({ size: 4096, quadrantShadows: [256, 256, 256, 256] });
+    atlases.push(atlas);
+    const { render, caster, readColour, copies } = stage(...cubes);
+    for (let frame = 0; frame < 4; frame++) render(atlas);
+    expect(render(atlas).draws).toEqual([]);
+
+    readColour(true);
+    caster.position.x += 0.05;
+    const { draws, clearsWhole } = render(atlas);
+    expect(draws).toEqual(cubes.slice(0, 85).map((light) => light.id));
+    expect(clearsWhole).toBe(false);
+    expect(copies()).toBe(1);
+    caster.position.x += 0.05;
+    render(atlas);
+    expect(copies()).toBe(1);
   });
 
   it('changes spot angle, range, shadow bias and mode independently of colour and energy', () => {

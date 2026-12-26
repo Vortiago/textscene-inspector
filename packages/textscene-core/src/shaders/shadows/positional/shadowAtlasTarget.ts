@@ -137,6 +137,8 @@ function select(atlas: Atlas, holder: object, side: number): void {
     setCasterScreenSide(atlas.target, side);
     atlas.generation = ++generations;
   }
+  // Start this view's fit with no reader. A hidden light can keep a slot but miss the render list.
+  needsPositionalColour(false);
 }
 
 /** @perFrame */
