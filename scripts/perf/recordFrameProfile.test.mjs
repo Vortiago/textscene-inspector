@@ -35,7 +35,7 @@ function preview(views) {
     .mockResolvedValueOnce([{ frames: STEADY_FRAMES }])
     .mockResolvedValue(views);
   vi.stubGlobal('textscene', { profile });
-  return { click, close, page, profile };
+  return { click, close, page, profile, diagnostics };
 }
 
 afterEach(() => {
@@ -119,6 +119,29 @@ describe('recordFrameProfile', () => {
     expect(click).not.toHaveBeenCalled();
     expect(flipDisplayToggle).toHaveBeenCalledWith(page, 'Play shaders');
     expect(flipDisplayToggle).toHaveBeenCalledBefore(profile);
+  });
+
+  it('enters In-game on the opening scene and stops there if it never settles', async () => {
+    const { click, close, profile } = preview([{ frames }]);
+    const from = 'opening.tscn';
+    viewStillOpening.mockResolvedValueOnce('still loading');
+    await expect(recordFrameProfile(browser, 'url', { fixture, from, frames, inGame: true })).rejects.toThrow(
+      '[opening.tscn] still loading'
+    );
+    expect(openTimedFixture).toHaveBeenCalledWith(browser, 'url', expect.objectContaining({ fixture: from }));
+    expect(click).toHaveBeenCalledBefore(viewStillOpening);
+    expect(profile).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('attributes an opening error to the scene that logged it before recording the next one', async () => {
+    const { diagnostics, close, profile } = preview([{ frames }]);
+    diagnostics.pageErrors.push('texture missing');
+    await expect(recordFrameProfile(browser, 'url', { fixture, from: 'bad.tscn', frames })).rejects.toThrow(
+      '[bad.tscn] page error: texture missing'
+    );
+    expect(profile).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it.each([[], [{ frames: 89 }], [{ frames }, { frames, stall: true }]].map((views) => ({ views })))(

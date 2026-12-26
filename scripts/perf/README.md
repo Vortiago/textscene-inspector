@@ -541,7 +541,8 @@ pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --fra
 ```
 
 `--from` opens a different fixture first, then switches through the scene picker.
-The measured scene can reuse programs from the opening scene. Omit the flag for a direct load.
+The run sets In-game or Play shaders on the opening scene. Scenes that share the canvas can reuse its programs.
+Omit the flag for a direct load.
 `perf:compare` checks that both runs opened the same scene first.
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device

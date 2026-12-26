@@ -47,7 +47,7 @@ export async function gotoFixture(page, baseUrl, fixture, onSlow = () => {}, ext
  * stored or default scene for an unknown `?fixture=`, which suits a shared link but not a
  * measurement. It writes the scene it opened back into the URL, which this reads.
  */
-function assertOpenedFixture(page, requested) {
+export function assertOpenedFixture(page, requested) {
   const opened = new URL(page.url()).searchParams.get('fixture');
   if (opened === requested) return;
   throw new Error(

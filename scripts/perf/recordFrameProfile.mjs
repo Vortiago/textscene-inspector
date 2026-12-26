@@ -4,10 +4,10 @@ import { IN_GAME_BUTTON } from '../e2e/inGameScenario.mjs';
 import { switchFixture } from '../e2e/openFixture.mjs';
 import { openTimedFixture, RECORD_TIMEOUT_MS } from '../e2e/performanceRunScenario.mjs';
 import {
+  clearDiagnostics,
   errorReport,
   loggedErrors,
   PERFORMANCE_TESTIDS,
-  viewStillDrawing,
   viewStillOpening,
 } from '../visual/previewServer.mjs';
 import { renderThreadParams } from './renderThread.mjs';
@@ -27,6 +27,13 @@ export async function profiledViews(page, frames, options) {
   }
 }
 
+async function waitForProfileScene(page, diagnostics, fixture) {
+  await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
+  const loading = await viewStillOpening(page);
+  if (loading) throw new Error(`[${fixture}] ${loading}`);
+  if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
+}
+
 export async function recordFrameProfile(
   browser,
   baseUrl,
@@ -40,16 +47,15 @@ export async function recordFrameProfile(
     deviceScaleFactor,
   });
   try {
-    if (from) {
-      const opening = (await viewStillOpening(page)) ?? (await viewStillDrawing(page));
-      if (opening) throw new Error(`[${from}] ${opening}`);
-      await switchFixture(page, fixture);
-    }
+    // Changing mode replaces the canvas. Enter the requested mode before the first scene settles.
     if (inGame) await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
-    await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
-    const loading = await viewStillOpening(page);
-    if (loading) throw new Error(`[${fixture}] ${loading}`);
+    if (from) {
+      await waitForProfileScene(page, diagnostics, from);
+      clearDiagnostics(diagnostics);
+      await switchFixture(page, fixture);
+    }
+    await waitForProfileScene(page, diagnostics, fixture);
     await profiledViews(page, STEADY_FRAMES);
     const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
@@ -64,7 +70,7 @@ export async function recordFrameProfile(
       throw new Error(`[${fixture}] incomplete draw recording`);
     if (drawViews && drawViews.some(({ device }, index) => !isDeepStrictEqual(views[index].device, device)))
       throw new Error(`[${fixture}] view changed between the frame and draw recordings`);
-    if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
+    if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
     return {
       fixture,
       ...(from && { from }),

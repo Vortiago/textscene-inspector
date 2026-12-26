@@ -45,7 +45,7 @@ export function recordOptions(argv) {
   const profile = values.frames !== undefined && !values.allocations && !values.uploads;
   const replay = replayOptions(values, fixture);
   if (!profile && Object.keys(replay).length)
-    throw new Error('view and draw options need a --frames profile');
+    throw new Error('--from, --viewport, --pixel-ratio, --angle and --draws need a --frames profile');
   if (values['in-game'] && (!profile || values['play-shaders']))
     throw new Error('--in-game needs a --frames profile and already plays shaders');
   if (values['play-shaders'] && !values.allocations && !profile)

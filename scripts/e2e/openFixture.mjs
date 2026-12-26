@@ -1,5 +1,6 @@
 /** Opens one fixture in a fresh browser context, the way every web gate scenario starts. */
 import {
+  assertOpenedFixture,
   attachDiagnostics,
   findCanvas,
   gotoFixture,
@@ -21,12 +22,19 @@ export async function switchFixture(page, file) {
   const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
   await palette.getByLabel('Filter built-in scenes').fill(file);
   // Folders carry aria-expanded. Only a scene button carries aria-current.
-  await palette.getByRole('tree').locator('button[aria-current]').click();
+  const scenes = palette.getByRole('tree').locator('button[aria-current]');
+  const count = await scenes.count();
+  if (count !== 1)
+    throw new Error(
+      `[${file}] matched ${count} scenes. Use the full fixture path. Run pnpm generate:fixtures for a new scene.`
+    );
   // The app writes the opened scene into the URL with no navigation.
-  await page.waitForFunction(
-    (fixture) => new URL(globalThis.location.href).searchParams.get('fixture') === fixture,
-    file
-  );
+  if ((await scenes.getAttribute('aria-current')) !== 'true') {
+    const previous = new URL(page.url()).searchParams.get('fixture');
+    await scenes.click();
+    await page.waitForURL((url) => url.searchParams.get('fixture') !== previous);
+  }
+  assertOpenedFixture(page, file);
 }
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */

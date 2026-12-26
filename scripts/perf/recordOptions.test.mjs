@@ -43,7 +43,9 @@ describe('recordOptions', () => {
       ['--viewport', '1200x720'],
       ['--angle', 'gl-egl'],
     ]) {
-      expect(() => recordOptions(['a.tscn', '--allocations', ...option])).toThrow(/--frames/);
+      const record = () => recordOptions(['a.tscn', '--allocations', ...option]);
+      expect(record).toThrow(option[0]);
+      expect(record).toThrow(/--frames/);
     }
   });
 
