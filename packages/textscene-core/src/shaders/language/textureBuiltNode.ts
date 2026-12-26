@@ -1,4 +1,5 @@
-import type { Texture } from 'three';
+import type { Material, Texture } from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import {
   Node as TslNode,
   NodeUpdateType,
@@ -15,7 +16,11 @@ import { shapeOf, vectorType } from './types.js';
 export interface ReadSampler extends TextureNode {
   textureBuildKey?: (texture: Texture) => string | boolean;
   /** The last key the binding reported to all its materials, including other passes and copies. */
-  boundBuild?: { key: string | boolean; readers: ReadonlySet<unknown>; changed: () => void };
+  boundBuild?: {
+    key: string | boolean;
+    notifies: (material: Material) => boolean;
+    changed: () => void;
+  };
 }
 
 /** Three narrows the GL texel to the stored channels. A scalar cast would fill all four with red. */
@@ -56,8 +61,8 @@ export function texelChannels(read: Node, texture: TextureNode): Node {
 export abstract class TextureBuiltNode<Key extends string | boolean> extends TslNode {
   // eslint-disable-next-line no-restricted-syntax -- each draw may bind a texture that needs another program
   override updateType = NodeUpdateType.RENDER;
-  /** Written only by `setup`: the key three built the program from. */
-  private builtKey: Key | undefined;
+  // A single node can build programs for a subscribed material and for a plain three material.
+  private unsubscribedBuild?: (material: Material) => { key?: Key };
   private readonly binding: ReadSampler['boundBuild'];
 
   constructor(
@@ -72,19 +77,23 @@ export abstract class TextureBuiltNode<Key extends string | boolean> extends Tsl
   /** The composite for `key`. three sets it up once for every stage that reaches it. */
   protected abstract composite(key: Key): Node;
 
-  override setup(): Node {
-    this.builtKey = this.keyOf(this.textureNode.value);
-    return this.composite(this.builtKey);
+  override setup(builder: NodeBuilder): Node {
+    const key = this.keyOf(this.textureNode.value);
+    if (!this.binding?.notifies(builder.material)) {
+      this.unsubscribedBuild ??= perObject<Material, { key?: Key }>(() => ({}));
+      this.unsubscribedBuild(builder.material).key = key;
+    }
+    return this.composite(key);
   }
 
   override update(frame: NodeFrame): undefined {
-    if (this.builtKey === undefined) return;
+    if (!frame.material) return;
     const key = this.keyOf(this.textureNode.value);
     const bound = this.binding;
+    if (bound && bound.key !== key) bound.changed();
     // Three updates the old program before looking up the one `set` requested (WebGLRenderer.js:2176).
-    if (bound?.readers.size) {
-      if (bound.key !== key) bound.changed();
-    } else if (this.builtKey !== key) frame.material!.dispose();
+    const built = this.unsubscribedBuild?.(frame.material).key;
+    if (built !== undefined && built !== key && !bound?.notifies(frame.material)) frame.material.dispose();
     return undefined;
   }
 }

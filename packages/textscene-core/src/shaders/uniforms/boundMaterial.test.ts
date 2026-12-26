@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { NodeFrame } from 'three/webgpu';
 import type { TranspiledUniform } from './transpiledUniform.js';
 import { TranslatorFault } from '../fault/translatorFault.js';
-import { BoundNodeMaterial, keyProgramOf } from './boundMaterial.js';
+import { BoundNodeMaterial, boundMaterials, keyProgramOf } from './boundMaterial.js';
 import { Specialisation } from '../template/specialisation.js';
 
 const uniform = (isDrawable: boolean) => ({ isDrawable }) as TranspiledUniform;
@@ -115,10 +115,16 @@ describe('the specialisation constants of a BoundNodeMaterial', () => {
     keyProgramOf(frame, material, () => material.customProgramCacheKey());
     const compiled = material.version;
     const idle = copy.version;
+    expect([...boundMaterials()]).toContain(material);
+    expect([...boundMaterials()]).not.toContain(copy);
     constant.value = 1;
     expect(material.version).toBe(compiled + 1);
     expect(copy.version).toBe(idle);
     material.dispose();
+    expect([...boundMaterials()]).not.toContain(material);
+    expect(constant.readers.size).toBe(0);
+    constant.value = 2;
+    expect(material.version).toBe(compiled + 1);
   });
 });
 

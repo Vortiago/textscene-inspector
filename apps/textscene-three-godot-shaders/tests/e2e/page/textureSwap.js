@@ -109,6 +109,13 @@ export function checkTextureSwap() {
       ids.set(swap);
       if (material.version === compiled) throw new Error('The precompiled material missed the integer edit');
       draw([255, 0, 0], 0);
+      scene.remove(mesh);
+      material.dispose();
+      displayRenderer.compile(scene, camera);
+      const removed = material.version;
+      ids.set(null);
+      if (material.version !== removed)
+        throw new Error('A removed material still follows the integer sampler');
     } finally {
       copy.dispose();
     }

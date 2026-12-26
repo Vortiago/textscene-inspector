@@ -19,26 +19,26 @@ const NO_SHADER: MaterialShader = { parameters: [], source: { text: '', file: ''
 // Hoisted: three reads `visible` for each draw, and a new closure there is garbage each draw.
 const isDrawable = (parameter: TranspiledUniform): boolean => parameter.isDrawable;
 
-/** Written by `subscribe` and `dispose`: each transpiled material a refused program is matched to. */
+/** `subscribe` adds a material. `dispose` and `boundMaterials` remove disposed and collected entries. */
 const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 
 /** Written only by `refuseSharedProgram`, never cleared: the code keys of programs the GPU refused. */
 const refusedCodes = new Set<string>();
 
 /** Written and restored by `keyProgramOf`: the request from three, null outside a key. */
-let keyedDraw: { frame: NodeFrame; material: Material } | null = null;
+let keyRequest: { frame: NodeFrame; material: Material } | null = null;
 
 /**
  * The key three asks for on `material`. During a compile, `frame.material` can still name an earlier draw.
  * @notPerFrame three keys a program only on a program change
  */
 export function keyProgramOf(frame: NodeFrame, material: Material, key: () => string): string {
-  const previous = keyedDraw;
-  keyedDraw = { frame, material };
+  const previous = keyRequest;
+  keyRequest = { frame, material };
   try {
     return key();
   } finally {
-    keyedDraw = previous;
+    keyRequest = previous;
   }
 }
 
@@ -70,8 +70,8 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Fits a program past the device's texture units, true once it fits. `rebuild` returns a new count. */
   onOverTextureUnits: ((samplers: number, limit: number, rebuild: () => number) => boolean) | null = null;
 
-  /** The frame at the key request. During a compile its material can belong to the previous draw. */
-  onBeforeProgram: ((draw: NodeFrame | null) => void) | null = null;
+  /** Write specialisations before nodes update. During compile the frame can name the last draw. */
+  onBeforeProgram: ((frame: NodeFrame | null) => void) | null = null;
 
   /** Written only by `customProgramCacheKey`: the shared code key of the material's last program. */
   private sharedCode: string | null = null;
@@ -141,7 +141,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** three keeps one program for each key, so a draw with other specialisation values gets its own. */
   override customProgramCacheKey(): string {
     // A compile keys its material before the frame names it (WebGLRenderer.js:1362-1383).
-    const frame = keyedDraw?.material === this ? keyedDraw.frame : null;
+    const frame = keyRequest?.material === this ? keyRequest.frame : null;
     this.onBeforeProgram?.(frame);
     const resume = frame && !liveMaterials.has(this.#ref);
     if (resume) this.subscribe();
@@ -166,6 +166,11 @@ export class BoundNodeMaterial extends NodeMaterial {
   // The template places each vertex: three's skin and instance nodes bake counts into shared code.
   override setupPosition(): Node {
     return positionLocal;
+  }
+
+  /** A material can use a sampler node without subscribing to the binding that owns it. */
+  readsFormatsFrom(readers: ReadonlySet<FormatReader>): boolean {
+    return readers.has(this.#respecialise);
   }
 
   private subscribe(): void {

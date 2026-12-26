@@ -13,6 +13,7 @@ import { applySamplerState, samplingKey, type ProjectSampling } from './samplerS
 import { TextureCopies } from './textureCopies.js';
 import { hasSrgbView } from './srgbView.js';
 import { textureKeyOf } from './programKey.js';
+import { BoundNodeMaterial } from './boundMaterial.js';
 import {
   samplerSettings,
   samplerTextures,
@@ -109,7 +110,8 @@ export class SamplerBinding implements TranspiledUniform {
       if (node.textureBuildKey)
         node.boundBuild = {
           key: node.textureBuildKey(node.value),
-          readers: this.formatReaders,
+          notifies: (material) =>
+            material instanceof BoundNodeMaterial && material.readsFormatsFrom(this.formatReaders),
           changed: () => this.reportChange('in-place'),
         };
     }

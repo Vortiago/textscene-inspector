@@ -159,6 +159,21 @@ it.each(['draw', 'emissionCapture'] as const)(
       expect(material.version).toBe(before + 6);
       expect(material.customProgramCacheKey()).toBe(plainKey);
       expect(copy.version).toBe(copied + 5);
+      const signed = new THREE.Data3DTexture(new Int32Array(4), 1, 1, 1);
+      signed.format = THREE.RGBAIntegerFormat;
+      signed.type = THREE.IntType;
+      const unsigned = new THREE.Data3DTexture(new Uint32Array(4), 1, 1, 1);
+      unsigned.format = THREE.RGBAIntegerFormat;
+      unsigned.type = THREE.UnsignedIntType;
+      await emitter(signed, rgba).compile(renderer);
+      const signedKey = material.customProgramCacheKey();
+      const signedVersion = material.version;
+      await emitter(unsigned, rgba).compile(renderer);
+      expect(material.customProgramCacheKey()).not.toBe(signedKey);
+      expect(material.version).toBe(signedVersion + 1);
+      expect(copy.version).toBe(copied + 5);
+      signed.dispose();
+      unsigned.dispose();
     } finally {
       processes.forEach((process) => process.dispose());
       disposeParticles(particles);

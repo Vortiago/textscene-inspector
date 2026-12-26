@@ -56,8 +56,12 @@ The `other` row covers draws without a named pass.
 
 A material may need several builds when its shader changes or a device has few texture units.
 A build can also generate code the renderer already linked. To check an edit, compare the rows
-before and after it in the same session. The platformer work budget checks that each colour
-material builds once as textures arrive.
+before and after it in the same session.
+
+The `demo-3d-platformer` budget covers the initial load on the test renderer. Its colour
+materials each use one specialisation that fits without dropping features. The check counts
+all attempts and allows one build per material. A new specialisation or a retry on a device
+with fewer texture units would also fail this check. Other scenes and live edits have no such limit.
 
 ## Shader builds
 

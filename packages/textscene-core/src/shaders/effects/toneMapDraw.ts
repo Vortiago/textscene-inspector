@@ -20,7 +20,7 @@ import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec2, Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { levelTexturesOf, samplerNodeOf } from '../uniforms/samplerNodes.js';
-import { volumeFormatKey } from '../uniforms/srgbView.js';
+import { isLuminanceVolume } from '../uniforms/srgbView.js';
 
 /** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
 export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
@@ -64,7 +64,10 @@ export function toneMapVariantKey(variant: ToneMapVariant, correction?: THREE.Te
     (Number(variant.isEncodedOnWrite) << 3);
   const literals = variant.flags + 256 * (variant.toneMapper + 8 * variant.glowMode);
   // The draw restores its placeholder after each frame. Keep one variant per volume read (tonemap.glsl:470).
-  const format = correction && !variant.usesOneDimensionalLut ? volumeFormatKey(correction) : 0;
+  const format =
+    correction && !variant.usesOneDimensionalLut
+      ? 2 * correction.format + Number(isLuminanceVolume(correction))
+      : 0;
   const levels = variant.weighedGlowLevels + (1 << GLOW_LEVELS) * format;
   return switches + 16 * (literals + 256 * 8 * 8 * levels);
 }

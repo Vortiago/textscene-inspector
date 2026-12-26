@@ -17,7 +17,7 @@ import {
   type Texture,
 } from 'three';
 import { add, vec2, vec4 } from 'three/tsl';
-import { NodeFrame, type Node, type TextureNode } from 'three/webgpu';
+import { NodeFrame, NodeMaterial, type Node, type TextureNode } from 'three/webgpu';
 import { oneBackendBuilds } from '../generatedShader.testkit.js';
 import { IntegerReadNode } from '../language/textureCalls.js';
 import { CubeArrayReadNode } from '../language/cubeArray.js';
@@ -157,6 +157,48 @@ describe('SamplerBinding', () => {
     material.dispose();
     binding.dispose();
   });
+
+  it.each(['plain', 'bound'] as const)(
+    'refreshes an unsubscribed %s material even after a subscriber rebuilt the same read',
+    (kind) => {
+      const binding = bindingOf('uniform usampler2D ids : filter_nearest;');
+      const owner = new BoundNodeMaterial({
+        parameters: [binding],
+        source: { text: '', file: 'res://ids.gdshader' },
+      });
+      const other = kind === 'plain' ? new NodeMaterial() : new BoundNodeMaterial();
+      const sampler = binding.textureNodes[0]!;
+      const read = new IntegerReadNode(sampler.sample(vec2(0) as never), 'uvec4', sampler);
+      owner.fragmentNode = vec4(read as never) as unknown as Node;
+      other.fragmentNode = owner.fragmentNode;
+      const build = oneBackendBuilds();
+      const readsBits = /\bfloatBitsToUint\s*\(/;
+      expect(build(other).fragment).toMatch(readsBits);
+      expect(build(owner).fragment).toMatch(readsBits);
+      let disposals = 0;
+      other.addEventListener('dispose', () => disposals++);
+      const frame = new NodeFrame();
+      frame.material = other;
+      read.update(frame);
+      expect(disposals).toBe(0);
+      const integer = new DataTexture(null, 1, 1, RGBAIntegerFormat, UnsignedIntType);
+      binding.set(integer);
+      expect(build(owner).fragment).toMatch(/\busampler2D\b/);
+      read.update(frame);
+      expect(disposals).toBe(1);
+      const after = build(other).fragment;
+      expect(after).toMatch(/\busampler2D\b/);
+      expect(after).not.toMatch(readsBits);
+      binding.set(null);
+      read.update(frame);
+      expect(disposals).toBe(2);
+      expect(build(other).fragment).toMatch(readsBits);
+      owner.dispose();
+      other.dispose();
+      binding.dispose();
+      integer.dispose();
+    }
+  );
 
   it.each(['shared', 'refused', 'graph'])('keys a %s program on each volume array element', (mode) => {
     const binding = bindingOf('uniform sampler3D s[2];');

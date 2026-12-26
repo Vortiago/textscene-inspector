@@ -11,8 +11,7 @@ import {
   wordTarget,
 } from '../template/compute/drawCompute.js';
 import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
-import { templateVolumesOf } from '../uniforms/programKey.js';
-import { volumeFormatKey } from '../uniforms/srgbView.js';
+import { templateVolumesOf, textureKeyOf } from '../uniforms/programKey.js';
 import type { ParticleCollisions } from './particleCollisions.js';
 import { ParticlesFrameLimit } from '../../godot/rendering/particlesFrameParams.js';
 import type { TranspiledParticles } from './transpileParticles.js';
@@ -328,8 +327,9 @@ function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: C
     if (!binding) continue;
     const texture = textures3D[index] ?? WHITE_3D;
     if (binding.value === texture) continue;
-    changed ||= volumeFormatKey(binding.value) !== volumeFormatKey(texture);
+    const previous: string | undefined = changed ? undefined : textureKeyOf(binding);
     binding.value = texture;
+    changed ||= previous !== textureKeyOf(binding);
   }
   if (changed) templateVolumesOf(draw.textures).formatReaders.forEach((reader) => reader());
   const height = draw.textures.get('height_field_texture');
