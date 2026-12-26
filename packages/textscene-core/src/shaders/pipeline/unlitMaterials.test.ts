@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { readsLight, setUnlit } from './unlitMaterials.js';
+import { atlasRead, readsLight, setAtlasRead } from './unlitMaterials.js';
+
+describe('raw depth from an atlas', () => {
+  it.each(['soft', 'compare', 'unlit', 'transmittance'] as const)('records %s for one material', (read) => {
+    const material = new THREE.ShaderMaterial();
+    setAtlasRead(material, read);
+    expect(atlasRead(material)).toBe(read);
+    expect(atlasRead(new THREE.ShaderMaterial())).toBe('soft');
+  });
+});
 
 describe('readsLight', () => {
   it('holds for a lit material of three', () => {
@@ -26,7 +35,7 @@ describe('readsLight', () => {
 
   it('fails for a material marked unlit', () => {
     const material = new THREE.ShaderMaterial();
-    setUnlit(material);
+    setAtlasRead(material, 'unlit');
     expect(readsLight(material)).toBe(false);
   });
 });

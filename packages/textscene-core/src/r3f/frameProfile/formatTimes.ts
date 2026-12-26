@@ -34,6 +34,15 @@ export function formatBytes(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
 }
 
+/** @canonical Shadow atlas writes in the Performance panel and a recorded run */
+export function formatShadowPasses(
+  timings: Pick<FrameTimings, 'depthOnlyShadowPassesPerFrame' | 'colourShadowPassesPerFrame'>
+): string | null {
+  const { depthOnlyShadowPassesPerFrame: depth, colourShadowPassesPerFrame: colour } = timings;
+  if (!depth && !colour) return null;
+  return `Shadow atlases · ${workCount(depth)} depth only, ${workCount(colour)} with colour`;
+}
+
 /** @canonical Positional shadows in the Performance panel and a recorded run */
 export function formatPositionalShadows(
   timings: Pick<

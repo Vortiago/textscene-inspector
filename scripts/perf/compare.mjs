@@ -357,6 +357,10 @@ function liveFrameRun(report, index, reports) {
         tightShadowUpdatesPerFrame,
       });
     }
+    if (reports.every((run) => run?.views?.[0]?.timings?.depthOnlyShadowPassesPerFrame !== undefined)) {
+      const { depthOnlyShadowPassesPerFrame, colourShadowPassesPerFrame } = timings;
+      Object.assign(metrics, { depthOnlyShadowPassesPerFrame, colourShadowPassesPerFrame });
+    }
     if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
       Object.assign(metrics, sceneWork(timings));
     if (gpuMs !== null) metrics.gpuMs = gpuMs;

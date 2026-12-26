@@ -13,7 +13,7 @@ import {
 } from './lightStrength';
 import { lightSpecularUserData } from '../../../../r3f/lightSpecular/lightSpecular';
 import { lightBakeModeUserData } from '../../../../r3f/lightBakeMode/lightBakeMode';
-import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
+import { lightSizeUserData } from '../../../../shaders/shadows/lightSize';
 import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { usePositionalShadowUserData } from './positionalShadowDeclaration';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';

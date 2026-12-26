@@ -10,7 +10,7 @@ import { NO_SHADOW_FADE } from '../../shaders/shadows/directional/splitShadow';
 import { dropLight } from '../../shaders/shadows/directional/droppedLight';
 import type { DirectionalLight } from '../../shaders/spatial/directionalLights';
 import { lightSpecularUserData } from '../lightSpecular/lightSpecular';
-import { lightSizeUserData } from '../lightSize/lightSize';
+import { lightSizeUserData } from '../../shaders/shadows/lightSize';
 import { lightBakeModeUserData } from '../lightBakeMode/lightBakeMode';
 import { fogLightUserData } from '../fog/fogLightDeclaration';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists';

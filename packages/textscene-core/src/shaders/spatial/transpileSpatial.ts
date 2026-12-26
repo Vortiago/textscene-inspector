@@ -67,7 +67,7 @@ import { materialCodeKey, textHash, type CodeKey } from '../uniforms/programKey.
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './buffersRead.js';
-import { setUnlit } from '../pipeline/unlitMaterials.js';
+import { setAtlasRead } from '../pipeline/unlitMaterials.js';
 import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
@@ -263,7 +263,9 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
-  if (pipeline.isUnshaded) setUnlit(material);
+  if (pipeline.isUnshaded) setAtlasRead(material, 'unlit');
+  else if (renderer === 'gl_compatibility' || pipeline.shadowsDisabled) setAtlasRead(material, 'compare');
+  else if (pipeline.usesTransmittance) setAtlasRead(material, 'transmittance');
   setBuffersRead(material, {
     hints: pipeline.buffersRead,
     samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),

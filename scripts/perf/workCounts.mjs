@@ -48,6 +48,14 @@ export function nodeBuildMismatch(views, frames, pass) {
   return null;
 }
 
+/** One atlas draw can write one or both attachments without changing the draw count. */
+export function atlasMismatch(views, frames, { depth, colour }) {
+  return countMismatch(views, frames, 'shadow atlas', {
+    depthOnlyShadowPassesPerFrame: depth,
+    colourShadowPassesPerFrame: colour,
+  });
+}
+
 /** A skipped pass also draws nothing. Require the visible maps to be present on every frame. */
 export function positionalShadowMismatch(views, frames, expected) {
   return countMismatch(views, frames, 'positional shadow', {

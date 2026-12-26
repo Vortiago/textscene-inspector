@@ -11,7 +11,7 @@ import { DirectionalSplitShadow } from '../directional/splitShadow.js';
 import { AtlasSpotShadow } from './atlasSpotShadow.js';
 import { AtlasOmniShadow } from './atlasOmniShadow.js';
 import { isAreaShadowLight } from './atlasAreaShadow.js';
-import type { AtlasLight } from './adoptAtlasShadow.js';
+import { isAtlasLight, type AtlasLight } from './adoptAtlasShadow.js';
 import { shadowFitOf } from './fitScenePositionalShadows.js';
 import { positionalShadowAtlasGeneration } from './shadowAtlasTarget.js';
 import { readPositionalShadowDeclaration } from './declaration.js';
@@ -91,17 +91,13 @@ class Slot {
   generation = -1;
   version = -1;
   layers = 0;
+  hasColour = false;
   state: LightState | null = null;
 }
 
 /** renderer_scene_cull.cpp:2370, :2438, :2527 */
 function facesOf(light: AtlasLight): number {
   return light.shadow instanceof AtlasOmniShadow ? (light.shadow.halfLights ? 2 : 6) : 1;
-}
-
-function atlasLight(light: THREE.Light): light is AtlasLight {
-  const { shadow } = light as { shadow?: unknown };
-  return shadow instanceof AtlasSpotShadow || shadow instanceof AtlasOmniShadow || isAreaShadowLight(light);
 }
 
 /** A second viewport can have a different matrix for the same spot light and shadow object. */
@@ -134,6 +130,7 @@ export class PositionalUpdates {
   private hasView = false;
   private remaining = 0;
   private owners = 0;
+  private writesColour = false;
 
   reused = 0;
   tight = 0;
@@ -147,7 +144,15 @@ export class PositionalUpdates {
   }
 
   /** Three's own lights pass through. Directional splits consume their budget before positional lights. */
-  select(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera, frame: number): THREE.Light[] {
+  /** @perFrame */
+  select(
+    lights: THREE.Light[],
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    frame: number,
+    writesColour: boolean
+  ): THREE.Light[] {
+    this.writesColour = writesColour;
     this.hasView = false;
     this.remaining = MAX_UPDATE_SHADOWS;
     this.owners = 0;
@@ -158,14 +163,14 @@ export class PositionalUpdates {
       const light = lights[index]!;
       const shadow = (light as { shadow?: unknown }).shadow;
       if (shadow instanceof DirectionalSplitShadow) this.remaining -= shadow.splitCount;
-      else if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+      else if (isAtlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         this.volume.union(shadowFitOf(light).volume);
       }
     }
     let changes: CasterChanges | null = null;
     for (let index = 0; index < lights.length; index++) {
       const light = lights[index]!;
-      if (atlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
+      if (isAtlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
         if (!changes) {
           changes = this.changesOf(scene);
           changes.update(scene, this.volume, frame);
@@ -178,12 +183,15 @@ export class PositionalUpdates {
   }
 
   /** A failed pass never publishes a version, even if it cleared the target. */
+  /** @perFrame */
   completePass(drawn: boolean): void {
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;
       const updates = slot.state!.updates;
-      if (drawn) slot.version = updates.version;
-      else {
+      if (drawn) {
+        slot.version = updates.version;
+        slot.hasColour = this.writesColour;
+      } else {
         slot.version = -1;
         updates.invalidate();
       }
@@ -192,6 +200,7 @@ export class PositionalUpdates {
     truncate(this.selected, 0);
   }
 
+  /** @perFrame */
   private needsDraw(
     light: AtlasLight,
     placement: PositionalShadowSlot,
@@ -211,31 +220,34 @@ export class PositionalUpdates {
     updates.visit(frame);
     const slot = this.slotOf(placement);
     const generation = positionalShadowAtlasGeneration();
-    if (
+    const current =
       !updates.pending &&
       slot.state === state &&
       slot.version === updates.version &&
       slot.generation === generation &&
-      slot.layers === camera.layers.mask
-    ) {
+      slot.layers === camera.layers.mask;
+    if (current && (!this.writesColour || slot.hasColour)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
       state.lastSlot = slot;
       return false;
     }
-    this.position.setFromMatrixPosition(light.matrixWorld);
-    if (fit.tighter) {
-      if (!this.hasView) {
-        this.view.set(camera);
-        this.hasView = true;
+    // Godot already has raw depth for each current map. Rebuilding its copy consumes no Godot update.
+    if (!current) {
+      if (fit.tighter) {
+        this.position.setFromMatrixPosition(light.matrixWorld);
+        if (!this.hasView) {
+          this.view.set(camera);
+          this.hasView = true;
+        }
+        if (!this.inRange(light)) return false;
       }
-      if (!this.inRange(light)) return false;
+      if (faces > this.remaining) {
+        updates.invalidate();
+        return false;
+      }
+      this.remaining -= faces;
     }
-    if (faces > this.remaining) {
-      updates.invalidate();
-      return false;
-    }
-    this.remaining -= faces;
     const tight = updates.advance() && fit.tighter;
     if (tight) {
       this.tight++;

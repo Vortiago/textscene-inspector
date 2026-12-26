@@ -187,6 +187,8 @@ describe('spatialPipeline', () => {
       readsScreen: false,
       writesDepth: false,
       usesScattering: false,
+      usesTransmittance: false,
+      shadowsDisabled: false,
       depthFlags: new Set(),
       stencil: null,
       pointDraw: null,

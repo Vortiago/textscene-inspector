@@ -13,12 +13,19 @@ const UNLIT_TYPES: ReadonlySet<string> = new Set([
   'SpriteMaterial',
 ]);
 
-/** Written only by `setUnlit`. An entry goes with its material. */
-const unlit = new WeakSet<THREE.Material>();
+type AtlasRead = 'unlit' | 'compare' | 'soft' | 'transmittance';
 
-/** Records that `material`'s program reads no light: Godot's `render_mode unshaded`. */
-export function setUnlit(material: THREE.Material): void {
-  unlit.add(material);
+// eslint-disable-next-line no-restricted-syntax -- A declaration written by the shader, never built on a read.
+const reads = new WeakMap<THREE.Material, AtlasRead>();
+
+/** The declaration is available before the first draw compiles the surface. */
+export function setAtlasRead(material: THREE.Material, read: AtlasRead): void {
+  reads.set(material, read);
+}
+
+/** @perFrame */
+export function atlasRead(material: THREE.Material): AtlasRead {
+  return UNLIT_TYPES.has(material.type) ? 'unlit' : (reads.get(material) ?? 'soft');
 }
 
 /**
@@ -26,5 +33,5 @@ export function setUnlit(material: THREE.Material): void {
  * @perFrame
  */
 export function readsLight(material: THREE.Material): boolean {
-  return !UNLIT_TYPES.has(material.type) && !unlit.has(material);
+  return atlasRead(material) !== 'unlit';
 }

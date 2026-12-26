@@ -17,6 +17,7 @@ import {
 import { omniShadowBias, spotShadowBias } from './shadowBias.js';
 import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { isSpotLight } from './isLight.js';
+import { lightSizeUserData } from './lightSize.js';
 
 /** `shadow_opacity`, which every Light3D carries. */
 interface ShadowOpacity {
@@ -55,7 +56,11 @@ export function declarePositionalShadow(
     (isSpot ? properties.spot_range : properties.omni_range) ?? LIGHT_3D_DEFAULTS.range
   );
   if (isSpot) light.angle = degToRad(properties.spot_angle ?? LIGHT_3D_DEFAULTS.spotAngle);
-  Object.assign(light.userData, positionalShadowUserData(positionalShadowDeclaration(properties, radius)));
+  Object.assign(
+    light.userData,
+    positionalShadowUserData(positionalShadowDeclaration(properties, radius)),
+    lightSizeUserData(properties.light_size ?? LIGHT_3D_DEFAULTS.size)
+  );
   light.castShadow = properties.shadow_enabled;
   light.shadow.intensity = properties.shadow_opacity ?? LIGHT_3D_DEFAULTS.shadowOpacity;
   light.shadow.camera.near = positionalShadowNear(light.distance);

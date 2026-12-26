@@ -9,7 +9,9 @@ export interface ShadowPassHooks {
   frame?(renderer: THREE.WebGLRenderer): number;
   /** Slot counts across all the views of a frame. A cube with six faces updates one slot pair. */
   countMaps?(renderer: THREE.WebGLRenderer, redraws: number, reused: number, tight: number): void;
+  countAtlas?(renderer: THREE.WebGLRenderer, colour: boolean): void;
   layers?(object: THREE.Object3D): number;
+  cullMask?(light: THREE.Light): number;
   /** Transforms and custom data a MultiMesh reads from its row texture. */
   instanceRows?(object: THREE.Object3D): THREE.DataTexture | null;
   /** Undefined for targets whose writes the host cannot observe. */

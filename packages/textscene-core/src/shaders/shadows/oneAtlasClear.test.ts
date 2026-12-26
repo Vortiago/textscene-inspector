@@ -35,6 +35,21 @@ function clearingRenderer() {
 }
 
 describe('OneAtlasClear', () => {
+  it('clears depth alone without enabling colour on a depth-only pass', () => {
+    const { renderer, bindAndClear, maskedAtClear } = clearingRenderer();
+    const clear = renderer.clear;
+    const pass = new OneAtlasClear(renderer, isAtlas);
+    pass.start(true, false);
+    bindAndClear(atlas);
+    pass.end();
+    expect(clear).toHaveBeenCalledWith(false, undefined, undefined);
+    expect(maskedAtClear).toEqual([{ colour: false, depth: true }]);
+    pass.start();
+    bindAndClear(atlas);
+    pass.end();
+    expect(maskedAtClear[1]).toEqual({ colour: true, depth: true });
+  });
+
   it('clears the atlas at its first clear in a pass and keeps it for each later light', () => {
     const { renderer, cleared, bindAndClear } = clearingRenderer();
     const clears = new OneAtlasClear(renderer, isAtlas);

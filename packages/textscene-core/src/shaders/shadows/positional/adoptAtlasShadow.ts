@@ -15,6 +15,13 @@ export type AtlasLight =
   | (THREE.SpotLight & { shadow: AtlasSpotShadow })
   | AreaShadowLight;
 
+/** @canonical Identify a light that uses the positional shadow atlas */
+/** @perFrame */
+export function isAtlasLight(light: THREE.Light): light is AtlasLight {
+  const { shadow } = light as { shadow?: unknown };
+  return shadow instanceof AtlasSpotShadow || shadow instanceof AtlasOmniShadow || isAreaShadowLight(light);
+}
+
 /**
  * The light, its shadow replaced once. The new shadow copies what the light's component set on the
  * old one (`LightShadow.copy`), and react-three-fiber sets each later change on the light's current

@@ -46,9 +46,10 @@ function stage(...lights: PositionalLight[]) {
   caster.castShadow = true;
   caster.position.z = -2;
   scene.add(caster, ...lights);
-  const updates = new PositionalUpdates();
+  let updates = new PositionalUpdates();
   const first = viewport();
   let frame = 0;
+  let colour = false;
 
   function render(atlas = first, camera: THREE.Camera = view, next = true, success = true, tighter = true) {
     if (next) frame++;
@@ -56,7 +57,7 @@ function stage(...lights: PositionalLight[]) {
     camera.updateMatrixWorld();
     fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
-    const selected = updates.select(visible, scene, camera, frame);
+    const selected = updates.select(visible, scene, camera, frame, colour);
     const draws = selected.map((light) => light.id);
     const clearsWhole = updates.clearsWhole;
     updates.completePass(success);
@@ -69,10 +70,85 @@ function stage(...lights: PositionalLight[]) {
     expect(render().draws).toEqual([]);
   }
 
-  return { scene, view, caster, render, settle };
+  return {
+    scene,
+    view,
+    caster,
+    render,
+    settle,
+    readColour(read: boolean) {
+      colour = read;
+    },
+    restoreContext() {
+      updates = new PositionalUpdates();
+    },
+  };
 }
 
 describe('positional shadow slots', () => {
+  it.each([omni(), omni(true), spot(), area()])(
+    'fills missing colour once on the first raw read and keeps it when the reader leaves, case %#',
+    (light) => {
+      const { render, settle, readColour } = stage(light);
+      settle();
+      readColour(true);
+      expect(render().draws).toEqual([light.id]);
+      expect(render().draws).toEqual([]);
+      readColour(false);
+      expect(render().draws).toEqual([]);
+      readColour(true);
+      expect(render().draws).toEqual([]);
+    }
+  );
+
+  it('refreshes just the map that changed while the atlas wrote depth alone', () => {
+    const fixed = omni();
+    const moved = spot();
+    const { render, settle, readColour } = stage(fixed, moved);
+    readColour(true);
+    settle();
+    readColour(false);
+    moved.position.x++;
+    settle();
+    readColour(true);
+    expect(render()).toEqual({ draws: [moved.id], clearsWhole: false });
+    expect(render().draws).toEqual([]);
+  });
+
+  it('retries a failed colour draw before reusing a slot', () => {
+    const light = omni();
+    const { render, settle, readColour } = stage(light);
+    settle();
+    readColour(true);
+    expect(render(undefined, undefined, true, false).draws).toEqual([light.id]);
+    expect(render().draws).toEqual([light.id]);
+    settle();
+  });
+
+  it('starts a restored context with empty slots, even with the same lights and camera', () => {
+    const light = spot();
+    const { render, settle, readColour, restoreContext } = stage(light);
+    readColour(true);
+    settle();
+    restoreContext();
+    expect(render().draws).toEqual([light.id]);
+    settle();
+    readColour(false);
+    expect(render().draws).toEqual([]);
+  });
+
+  it('fills every missing raw depth on the first read even when the kept maps span more than 512 faces', () => {
+    const lights = Array.from({ length: 86 }, () => omni());
+    const atlas = new ViewportShadowAtlas({ size: 4096, quadrantShadows: [256, 256, 256, 256] });
+    atlases.push(atlas);
+    const { render, readColour } = stage(...lights);
+    for (let frame = 0; frame < 4; frame++) render(atlas);
+    expect(render(atlas).draws).toEqual([]);
+    readColour(true);
+    expect(render(atlas).draws).toEqual(lights.map((light) => light.id));
+    expect(render(atlas).draws).toEqual([]);
+  });
+
   it.each([omni(), omni(true), spot(), area()])(
     'keeps a settled map when only the view moves, case %#',
     (light) => {

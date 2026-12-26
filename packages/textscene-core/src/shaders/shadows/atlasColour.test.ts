@@ -1,0 +1,150 @@
+import * as THREE from 'three';
+import { WebGLProperties } from 'three/src/renderers/webgl/WebGLProperties.js';
+import { WebGLRenderList } from 'three/src/renderers/webgl/WebGLRenderLists.js';
+import { describe, expect, it } from 'vitest';
+import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw.js';
+import { transpileSpatial } from '../spatial/transpileSpatial.js';
+import { AtlasColour } from './atlasColour.js';
+import { declarePositionalShadow, declareSunShadow } from './declareGodotShadows.js';
+import { attachSplitSun } from './directional/splitSun.js';
+import { lightSizeUserData } from './lightSize.js';
+import { adoptAtlasShadow } from './positional/adoptAtlasShadow.js';
+import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaShadow.js';
+import { positionalShadowUserData } from './positional/declaration.js';
+
+const TRANSMIT = 'SSS_STRENGTH = 0.7; SSS_TRANSMITTANCE_DEPTH = 0.5;';
+
+function surface(fragment = '', modes = '') {
+  return transpileSpatial(`shader_type spatial; ${modes} void fragment() { ${fragment} }`).material;
+}
+
+function draw(material: THREE.Material) {
+  const scene = new THREE.Scene();
+  const list = new WebGLRenderList(new WebGLProperties());
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
+  scene.add(mesh);
+  list.unshift(mesh, mesh.geometry, material, 0, 0, null);
+  return { list, scene, mesh };
+}
+
+function sun(size: number, blur: number) {
+  const light = new THREE.DirectionalLight();
+  declareSunShadow(light, { shadow_enabled: true, light_angular_distance: size, shadow_blur: blur });
+  return attachSplitSun(light);
+}
+
+function positional(light: THREE.PointLight | THREE.SpotLight, size: number, blur: number) {
+  declarePositionalShadow(light, { shadow_enabled: true, light_size: size, shadow_blur: blur });
+  const fitted = adoptAtlasShadow(light);
+  fitted.shadow.place({
+    x: 0,
+    y: 0,
+    size: 1,
+    paraboloidStep: light instanceof THREE.PointLight ? [1, 0] : null,
+  });
+  return fitted;
+}
+
+function area(size: number, blur: number) {
+  const light = new THREE.RectAreaLight() as AreaShadowLight;
+  light.castShadow = true;
+  light.shadow = new AtlasAreaShadow();
+  light.shadow.place({ x: 0, y: 0, size: 1, paraboloidStep: null });
+  light.userData = {
+    ...lightSizeUserData(size),
+    ...positionalShadowUserData({ normalBias: 1, qualityRadius: 2, blur }),
+  };
+  return light;
+}
+
+const omni = (size: number, blur: number) => positional(new THREE.PointLight(), size, blur);
+const spot = (size: number, blur: number) => positional(new THREE.SpotLight(), size, blur);
+
+describe.each([sun, omni, spot, area])('atlas colour for $name', (light) => {
+  it.each([
+    { size: 0, blur: 1, shader: '', reads: false },
+    { size: 0.5, blur: 1, shader: '', reads: true },
+    { size: 0, blur: 1, shader: TRANSMIT, reads: true },
+    { size: 2, blur: 0, shader: '', reads: false },
+    { size: 0, blur: 1, shader: 'SSS_STRENGTH = 0.7;', reads: false },
+    { size: 0, blur: 1, shader: 'SSS_TRANSMITTANCE_DEPTH = 1.0;', reads: false },
+  ])('size $size, blur $blur, fragment "$shader"', ({ size, blur, shader, reads }) => {
+    const { scene, list } = draw(surface(shader));
+    const colour = new AtlasColour();
+    colour.select([light(size, blur)], scene, list);
+    expect(colour.directional).toBe(light === sun && reads);
+    expect(colour.positional).toBe(light !== sun && reads);
+  });
+
+  it('ignores opacity zero and lights with no surface receiving shadows', () => {
+    const lamp = light(1, 1);
+    const colour = new AtlasColour();
+    const { scene, list, mesh } = draw(surface(TRANSMIT));
+    lamp.shadow.intensity = 0;
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(false);
+    lamp.shadow.intensity = 0.5;
+    scene.overrideMaterial = surface('', 'render_mode shadows_disabled;');
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(false);
+    mesh.material.allowOverride = false;
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(true);
+    mesh.userData[ENGINE_DRAW_FLAG] = true;
+    colour.select([lamp], scene, list);
+    expect(colour.directional || colour.positional).toBe(false);
+  });
+});
+
+describe('atlas colour for a render', () => {
+  it.each([
+    ['forward_plus', true],
+    ['mobile', true],
+    ['gl_compatibility', false],
+  ] as const)('reads the active %s template before compiling a program', (renderingMethod, reads) => {
+    const shader = `shader_type spatial; void fragment() { ${TRANSMIT} }`;
+    const { scene, list } = draw(transpileSpatial(shader, { renderingMethod }).material);
+    const colour = new AtlasColour();
+    colour.select([sun(0, 1), omni(0, 1)], scene, list);
+    expect([colour.directional, colour.positional]).toEqual([reads, reads]);
+  });
+
+  it('does not count a light whose mask admits no receiver', () => {
+    const { scene, list } = draw(surface(TRANSMIT));
+    const light = new THREE.SpotLight();
+    positional(light, 1, 1);
+    declarePositionalShadow(light, { shadow_enabled: true, light_cull_mask: 0 });
+    const colour = new AtlasColour();
+    colour.select([light], scene, list);
+    expect(colour.positional).toBe(false);
+  });
+
+  it('picks the atlas with the soft shadow again for every draw', () => {
+    const { scene, list } = draw(surface());
+    const colour = new AtlasColour();
+    colour.select([sun(0, 1), omni(1, 1)], scene, list);
+    expect([colour.directional, colour.positional]).toEqual([false, true]);
+    colour.select([sun(1, 1), omni(0, 1)], scene, list);
+    expect([colour.directional, colour.positional]).toEqual([true, false]);
+  });
+
+  it('reads both atlases from a transparent surface, even with an opaque item first', () => {
+    const { scene, list } = draw(surface('ALPHA = 0.5; ' + TRANSMIT));
+    const opaque = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    scene.add(opaque);
+    list.unshift(opaque, opaque.geometry, opaque.material, 0, 0, null);
+    const colour = new AtlasColour();
+    colour.select([sun(0, 1), spot(0, 1)], scene, list);
+    expect([colour.directional, colour.positional]).toEqual([true, true]);
+  });
+
+  it('keeps both attachments for an unknown list and neither for an unshaded one', () => {
+    const lights = [sun(1, 1), spot(1, 1)];
+    const { scene, list } = draw(surface('', 'render_mode unshaded;'));
+    const colour = new AtlasColour();
+    colour.select(lights, scene, undefined);
+    expect([colour.directional, colour.positional]).toEqual([true, true]);
+    colour.select(lights, scene, list);
+    expect([colour.directional, colour.positional]).toEqual([false, false]);
+  });
+});

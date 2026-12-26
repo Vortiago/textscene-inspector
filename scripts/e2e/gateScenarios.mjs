@@ -53,6 +53,7 @@ import {
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
 import { checkShaderTime, runShaderTimeScenario, SHADER_TIME_FIXTURE } from './shaderTimeScenario.mjs';
+import { checkShadowAtlas, runShadowAtlasScenario } from './shadowAtlasScenario.mjs';
 import {
   checkParticlesPlay,
   PARTICLES_PLAY_FIXTURE,
@@ -343,6 +344,14 @@ export const SCENARIOS = [
     check: checkContextRestore,
     measure: ({ page, worker }) =>
       `context restore  changed page=${page.changed} worker=${worker.changed} px`,
+  },
+  {
+    name: 'shadow atlas',
+    title: 'shadow atlas after a light size or shader edit',
+    seconds: 40,
+    run: runShadowAtlasScenario,
+    check: checkShadowAtlas,
+    measure: (results) => results.map(({ name, difference }) => `${name}: ${difference} px`).join(', '),
   },
   {
     name: 'settle triggers',

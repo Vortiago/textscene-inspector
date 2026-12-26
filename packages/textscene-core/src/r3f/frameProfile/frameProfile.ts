@@ -139,7 +139,18 @@ export function countCameraBounds(
   profile.countEvent('boundsInView', inside);
 }
 
-type ShadowEvent = 'positionalShadowUpdates' | 'positionalShadowReuses' | 'tightShadowUpdates';
+type ShadowEvent =
+  | 'positionalShadowUpdates'
+  | 'positionalShadowReuses'
+  | 'tightShadowUpdates'
+  | 'depthOnlyShadowPasses'
+  | 'colourShadowPasses';
+
+/** Count one update of an atlas, regardless of the number of slots or caster draws. */
+/** @perFrame */
+export function countShadowAtlas(renderer: THREE.WebGLRenderer, colour: boolean): void {
+  profiles.get(renderer)?.countEvent(colour ? 'colourShadowPasses' : 'depthOnlyShadowPasses');
+}
 
 /** Count lights separately from the shadow step's caster draws, which also include the sun. */
 export function countPositionalShadows(
@@ -707,9 +718,9 @@ class Profile implements FrameProfile {
     this.beginSource(this.drawSources.of(this.current, object, material));
   };
 
-  private readonly beginClear = (): void => {
+  private readonly beginClear = (colour: boolean): void => {
     if (!this.timesThisDraw()) return;
-    this.beginSource(this.drawSources.ofClear(this.current, this.renderer.getRenderTarget()));
+    this.beginSource(this.drawSources.ofClear(this.current, this.renderer.getRenderTarget(), colour));
   };
 
   private timesThisDraw(): boolean {

@@ -1828,6 +1828,16 @@ describe('DrawSources', () => {
       sources.of('Other', named(new THREE.Mesh(), 'Clear'), material)
     );
   });
+
+  it('attributes a depth-only clear to the depth texture and keeps the colour clear separate', () => {
+    const target = new THREE.WebGLRenderTarget(32, 32);
+    target.texture.name = 'colour';
+    target.depthTexture = new THREE.DepthTexture(32, 32);
+    target.depthTexture.name = 'depth';
+    const sources = new DrawSources();
+    expect(sources.ofClear('Shadows', target, false).material).toBe('depth');
+    expect(sources.ofClear('Shadows', target).material).toBe('colour');
+  });
 });
 
 describe('addDrawGpuTime', () => {

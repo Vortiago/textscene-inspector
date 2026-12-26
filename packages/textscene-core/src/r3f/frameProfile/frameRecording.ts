@@ -341,8 +341,9 @@ export class DrawSources {
   }
 
   /** A clear of the bound target, named by its texture, or `canvas` for the screen. */
-  ofClear(step: StepKey, target: THREE.WebGLRenderTarget | null): DrawSource {
-    return sourceFor(this.clears, step, 'Clear', target ? target.texture.name || UNNAMED_TARGET : 'canvas');
+  ofClear(step: StepKey, target: THREE.WebGLRenderTarget | null, colour = true): DrawSource {
+    const name = colour ? target?.texture.name : target?.depthTexture?.name;
+    return sourceFor(this.clears, step, 'Clear', target ? name || UNNAMED_TARGET : 'canvas');
   }
 }
 
@@ -380,7 +381,7 @@ export function addDrawGpuTime(
 /** What `timeEachDraw` calls around each draw and each clear. */
 export interface DrawBrackets {
   beginDraw: (object: THREE.Object3D, material: THREE.Material) => void;
-  beginClear: () => void;
+  beginClear: (colour: boolean) => void;
   end: (replayed?: boolean) => void;
 }
 
@@ -403,7 +404,7 @@ export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBracke
   };
   const timedClear: typeof clear = (color, depth, stencil) => {
     const hooks = active;
-    hooks?.beginClear();
+    hooks?.beginClear(color !== false);
     try {
       clear.call(renderer, color, depth, stencil);
     } finally {

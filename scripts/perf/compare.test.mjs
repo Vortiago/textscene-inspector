@@ -69,15 +69,19 @@ describe('compareReports', () => {
           positionalShadowUpdatesPerFrame: updates,
           positionalShadowReusesPerFrame: 8 - updates,
           tightShadowUpdatesPerFrame: 0,
+          colourShadowPassesPerFrame: updates ? 1 : 0,
+          depthOnlyShadowPassesPerFrame: updates ? 0 : 1,
         },
       })),
     });
     const maps = compareReports([withShadows(8), withShadows(0)]).results;
+    expect(maps.find((row) => row.metric === 'colourShadowPassesPerFrame')?.percent).toBe(-100);
+    expect(maps.find((row) => row.metric === 'depthOnlyShadowPassesPerFrame')?.after).toBe(1);
     expect(maps.find((row) => row.metric === 'positionalShadowUpdatesPerFrame')?.percent).toBe(-100);
     expect(maps.find((row) => row.metric === 'positionalShadowReusesPerFrame')?.after).toBe(8);
     expect(
-      compareReports([live, withShadows(0)]).results.some(
-        (row) => row.metric === 'tightShadowUpdatesPerFrame'
+      compareReports([live, withShadows(0)]).results.some((row) =>
+        ['tightShadowUpdatesPerFrame', 'colourShadowPassesPerFrame'].includes(row.metric)
       )
     ).toBe(false);
     const { results } = compareReports([live, next]);

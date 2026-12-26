@@ -69,6 +69,9 @@ export interface SpatialPipeline {
   readonly writesDepth: boolean;
   /** `uses_sss`: a function names SSS_STRENGTH (`scene_shader_forward_clustered.cpp:130`). */
   readonly usesScattering: boolean;
+  /** scene_shader_forward_clustered.cpp:838-839, scene_forward_clustered.glsl:1022-1025 */
+  readonly usesTransmittance: boolean;
+  readonly shadowsDisabled: boolean;
   /** Each flag that is set of those that keep a surface off the shared depth material. */
   readonly depthFlags: ReadonlySet<DepthFlag>;
   readonly animatedShadow?: boolean;
@@ -147,6 +150,8 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     usesAlphaAntialiasing: reads('ALPHA_ANTIALIASING_EDGE', 'ALPHA_TEXTURE_COORDINATE'),
     writesDepth: reads('DEPTH'),
     usesScattering: reads('SSS_STRENGTH'),
+    usesTransmittance: reads('SSS_STRENGTH') && reads('SSS_TRANSMITTANCE_DEPTH'),
+    shadowsDisabled: modes.includes('shadows_disabled'),
     readsScreen: buffersRead.size > 0,
     buffersRead,
     bufferUniformsRead: new Set(bufferUniforms.map(({ name }) => name)),
