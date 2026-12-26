@@ -16,6 +16,7 @@ import {
   PERFORMANCE_RUN_FIXTURE,
   runPerformanceRunScenario,
 } from './performanceRunScenario.mjs';
+import { checkProfileSceneSwitch, runProfileSceneSwitch } from './profileSceneSwitchScenario.mjs';
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
@@ -300,6 +301,13 @@ export const SCENARIOS = [
     run: runPerformanceRunScenario,
     check: checkPerformanceRun,
     measure: measurePerformanceRun,
+  },
+  {
+    name: 'profile scene switch',
+    title: `profile scene switch: frame and draw windows after opening ${IN_GAME_FIXTURE}`,
+    seconds: 11,
+    run: runProfileSceneSwitch,
+    check: checkProfileSceneSwitch,
   },
   {
     name: '2D',

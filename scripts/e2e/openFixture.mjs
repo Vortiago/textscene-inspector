@@ -25,15 +25,12 @@ export async function switchFixture(page, file) {
   const scenes = palette.getByRole('tree').locator('button[aria-current]');
   const count = await scenes.count();
   if (count !== 1)
-    throw new Error(
-      `[${file}] matched ${count} scenes. Use the full fixture path. Run pnpm generate:fixtures for a new scene.`
-    );
+    throw new Error(`[${file}] matched ${count} scenes. Use the full path of a scene listed in the picker.`);
   // The app writes the opened scene into the URL with no navigation.
-  if ((await scenes.getAttribute('aria-current')) !== 'true') {
-    const previous = new URL(page.url()).searchParams.get('fixture');
-    await scenes.click();
-    await page.waitForURL((url) => url.searchParams.get('fixture') !== previous);
-  }
+  const previous = new URL(page.url()).searchParams.get('fixture');
+  const current = (await scenes.getAttribute('aria-current')) === 'true';
+  await scenes.click();
+  if (!current) await page.waitForURL((url) => url.searchParams.get('fixture') !== previous);
   assertOpenedFixture(page, file);
 }
 
