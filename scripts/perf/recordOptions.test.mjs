@@ -15,11 +15,12 @@ describe('recordOptions', () => {
   it.each([
     ['--viewport', '1280'],
     ['--viewport', '0x300'],
+    ['--pixel-ratio', '0'],
     ['--pixel-ratio', '-1'],
     ['--pixel-ratio', 'Infinity'],
     ['--angle', 'unrecognised'],
   ])('rejects invalid %s %s', (key, value) => {
-    expect(() => recordOptions(['a.tscn', '--frames', '120', key, value])).toThrow(key);
+    expect(() => recordOptions(['a.tscn', '--frames', '120', `${key}=${value}`])).toThrow(key);
   });
 
   it('rejects a view option that would be ignored by another recording mode', () => {

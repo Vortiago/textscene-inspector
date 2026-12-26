@@ -185,7 +185,7 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
   }
   if (!work) return { work, reason: unsteady };
   if (scene.buildOnce || scene.atlases) {
-    const frames = scene.buildOnce ? BUILD_CHECK_FRAMES : STEADY_FRAMES;
+    const frames = scene.atlases ? STEADY_FRAMES : BUILD_CHECK_FRAMES;
     const views = await profiledViews(page, frames);
     if (scene.buildOnce) {
       const mismatch = nodeBuildMismatch(views, frames, scene.buildOnce);

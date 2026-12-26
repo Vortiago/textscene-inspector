@@ -549,7 +549,8 @@ Check `views[].device.gpu` for the driver that Chromium selected.
 `--draws` records a second window of the same length. Use `views` for frame times and
 `drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
 Timing each draw adds GPU queries. The windows sample different frames, so their totals
-can differ.
+can differ. Each window waits up to ten seconds for pending GPU queries after the last
+frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
 
 ### Record live GPU particles
 

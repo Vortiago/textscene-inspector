@@ -66,23 +66,29 @@ describe('recordFrameProfile', () => {
         deviceScaleFactor: 1.9,
       })
     );
+    expect(profile).toHaveBeenNthCalledWith(2, { frames, waitForGpu: true });
     expect(profile).toHaveBeenLastCalledWith({ frames, draws: true, waitForGpu: true });
     expect(result).toMatchObject({ views, drawViews });
   });
 
   it('rejects a partial draw window even when the frame window completed', async () => {
     const { profile } = preview([{ frames }]);
-    profile.mockResolvedValueOnce([{ frames }]).mockResolvedValueOnce([{ frames: frames - 1 }]);
+    profile.mockResolvedValueOnce([{ frames }]).mockResolvedValueOnce([{ frames: frames - 1, draws: [] }]);
     await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
       /draw/
     );
   });
 
-  it.each([
-    { mode: '2d', device: { canvas: { width: 800 } } },
-    { mode: '3d', device: { canvas: { width: 799 } } },
-  ])('rejects draw timings from a different view (%j)', async (drawView) => {
-    const views = [{ frames, mode: '3d', device: { canvas: { width: 800 } } }];
+  it('rejects a complete second window with missing draw timings', async () => {
+    preview([{ frames }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /draw/
+    );
+  });
+
+  it('rejects draw timings after a resize between windows', async () => {
+    const views = [{ frames, device: { canvas: { width: 800 } } }];
+    const drawView = { device: { canvas: { width: 799 } } };
     const { profile } = preview(views);
     profile.mockResolvedValueOnce(views).mockResolvedValueOnce([{ ...drawView, frames, draws: [] }]);
     await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
@@ -102,7 +108,7 @@ describe('recordFrameProfile', () => {
     expect(page.getByRole).toHaveBeenCalledWith('button', { name: IN_GAME_BUTTON });
     expect(click).toHaveBeenCalledBefore(viewStillOpening);
     expect(flipDisplayToggle).not.toHaveBeenCalled();
-    expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames }]]);
+    expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames, waitForGpu: true }]]);
     expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
     expect(close).toHaveBeenCalledOnce();
   });

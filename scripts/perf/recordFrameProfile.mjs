@@ -44,7 +44,7 @@ export async function recordFrameProfile(
     const loading = await viewStillOpening(page);
     if (loading) throw new Error(`[${fixture}] ${loading}`);
     await profiledViews(page, STEADY_FRAMES);
-    const views = await profiledViews(page, frames);
+    const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
     // Timing each draw adds a query to it. Keep that work out of the frame sample.
@@ -55,13 +55,7 @@ export async function recordFrameProfile(
         drawViews.some((view) => view.stall || view.frames !== frames || !Array.isArray(view.draws)))
     )
       throw new Error(`[${fixture}] incomplete draw recording`);
-    if (
-      drawViews &&
-      drawViews.some(
-        ({ mode, device }, index) =>
-          views[index].mode !== mode || !isDeepStrictEqual(views[index].device, device)
-      )
-    )
+    if (drawViews && drawViews.some(({ device }, index) => !isDeepStrictEqual(views[index].device, device)))
       throw new Error(`[${fixture}] view changed between the frame and draw recordings`);
     if (loggedErrors(diagnostics).length) throw new Error(errorReport(diagnostics));
     return {
