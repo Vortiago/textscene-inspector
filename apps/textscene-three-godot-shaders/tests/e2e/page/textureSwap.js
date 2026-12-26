@@ -111,9 +111,12 @@ export function checkTextureSwap() {
       draw([255, 0, 0], 0);
       scene.remove(mesh);
       material.dispose();
+      scene.add(new THREE.Mesh(mesh.geometry, copy));
       displayRenderer.compile(scene, camera);
       const removed = material.version;
+      const retained = copy.version;
       ids.set(null);
+      if (copy.version === retained) throw new Error('The remaining material missed the integer edit');
       if (material.version !== removed)
         throw new Error('A removed material still follows the integer sampler');
     } finally {

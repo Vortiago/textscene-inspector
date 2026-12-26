@@ -6,16 +6,18 @@
  */
 
 import * as THREE from 'three';
-import { Compatibility, NodeMaterial, TextureNode, WebGPURenderer, type Node } from 'three/webgpu';
+import { Compatibility, NodeFrame, NodeMaterial, TextureNode, WebGPURenderer, type Node } from 'three/webgpu';
 
 /** The members of a node builder that three's types leave out. */
 interface ProgramBuilder {
+  object: THREE.Object3D;
   scene: THREE.Scene;
   material: THREE.Material;
   camera: THREE.Camera;
   build(): void;
   fragmentShader: string | null;
   vertexShader: string | null;
+  updateNodes: readonly Node[];
   uniforms: Record<'vertex' | 'fragment', readonly { name: string; node: Node }[]>;
 }
 
@@ -64,6 +66,22 @@ function fragmentMaterial(fragmentNode: Node): NodeMaterial {
 /** The fragment shader of a material whose output is `fragmentNode`. */
 export function generatedFragmentShader(fragmentNode: Node): string {
   return builtProgram(fragmentMaterial(fragmentNode)).fragmentShader ?? '';
+}
+
+/** Run the updates of the same material that built the read (WebGLNodesHandler.js:594-602). */
+export function disposalsOnRebind(fragment: Node, sampler: TextureNode, replacement: THREE.Texture): number {
+  const material = fragmentMaterial(fragment);
+  const renderer = unstartedRenderer();
+  const { updateNodes, camera, object, scene } = builtProgram(material, renderer);
+  let disposals = 0;
+  material.addEventListener('dispose', () => disposals++);
+  sampler.value = replacement;
+  const frame = new NodeFrame();
+  Object.assign(frame, { renderer, material, camera, object, scene });
+  frame.update();
+  frame.renderId++;
+  for (const node of updateNodes) frame.updateNode(node);
+  return disposals;
 }
 
 /** Match each actual sample to the node three bound, even when two uniforms share a default texture. */

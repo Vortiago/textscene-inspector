@@ -62,19 +62,32 @@ const SAMPLER_FLAGS = [
 // The r187 types omit the function TextureNode calls to choose its GLSL type (TextureNode.js:296).
 const { getTextureType } = NodeUtils as unknown as { getTextureType(texture: THREE.Texture): string };
 
+// `textureKeyOf` keeps one string per GLSL type and flag set. Shared emitters swap volumes each step.
+const ordinaryKeys = new Map<string, string[]>();
+
 /**
  * Only a video needs colour conversion in GLSL (GLSLNodeBuilder.js:224). WGSL also reads the filters.
  * @canonical The texture facts that change a WebGL program on a cache lookup or a live rebind
+ * @perFrame
  */
 export function textureKeyOf(node: ReadSampler): string {
   const { value } = node;
   const { compareFunction } = value as Partial<THREE.DepthTexture>;
   const flagged = value as unknown as Partial<Record<(typeof SAMPLER_FLAGS)[number], boolean>>;
-  const flags = SAMPLER_FLAGS.map((flag) => Number(flagged[flag] === true));
-  if (isLuminanceVolume(value)) flags.push(1);
+  const type = getTextureType(value);
+  let flags = Number(isLuminanceVolume(value));
+  for (let index = 0; index < SAMPLER_FLAGS.length; index++)
+    flags = 2 * flags + Number(flagged[SAMPLER_FLAGS[index]!] === true);
   const conversion = (value as Partial<THREE.VideoTexture>).isVideoTexture ? value.colorSpace : '';
   const read = node.textureBuildKey?.(value) ?? '';
-  return `${getTextureType(value)},${flags.join('')},${compareFunction ?? ''},${conversion},${read}`;
+  if (compareFunction != null || conversion || read !== '')
+    return `${type},${flags},${compareFunction ?? ''},${conversion},${read}`;
+  let keys = ordinaryKeys.get(type);
+  if (!keys) {
+    keys = [];
+    ordinaryKeys.set(type, keys);
+  }
+  return (keys[flags] ??= `${type},${flags}`);
 }
 
 /**

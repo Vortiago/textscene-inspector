@@ -11,8 +11,8 @@ import {
   RGBAFormat,
 } from 'three';
 import { texture, vec2, vec4 } from 'three/tsl';
-import { NodeFrame, NodeMaterial, type Node, type TextureNode } from 'three/webgpu';
-import { builtProgram, oneBackendBuilds } from '../generatedShader.testkit.js';
+import { NodeMaterial, type Node, type TextureNode } from 'three/webgpu';
+import { disposalsOnRebind, oneBackendBuilds } from '../generatedShader.testkit.js';
 import { CubeArrayReadNode } from './cubeArray.js';
 import { texelChannels } from './textureBuiltNode.js';
 import { CONSTRUCTORS, floatNode } from './emitConstant.js';
@@ -52,16 +52,7 @@ const disposalsAfterRebinding = (rebound: DataArrayTexture) => {
     kind: 'explicit',
     level: vec4(0).x as unknown as Node,
   });
-  const material = new NodeMaterial();
-  material.fragmentNode = read as unknown as Node;
-  builtProgram(material);
-  sampler.value = rebound;
-  let disposals = 0;
-  material.addEventListener('dispose', () => disposals++);
-  const frame = new NodeFrame();
-  frame.material = material;
-  read.update(frame);
-  return disposals;
+  return disposalsOnRebind(read as unknown as Node, sampler, rebound);
 };
 
 // A cube array read builds its filter into the program, which three keys apart from a function body.

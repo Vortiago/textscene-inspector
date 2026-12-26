@@ -16,7 +16,7 @@ import type { ParticleCollisions } from './particleCollisions.js';
 import { ParticlesFrameLimit } from '../../godot/rendering/particlesFrameParams.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 import { replaceParameterValues } from '../uniforms/materialParameters.js';
-import type { ParameterValue } from '../uniforms/transpiledUniform.js';
+import type { FormatReader, ParameterValue } from '../uniforms/transpiledUniform.js';
 import { capturedEmissions, sourceBufferWords, type CapturedEmission } from './particleEmissions.js';
 import { NO_EMISSIONS, type ParticleEmissions } from './particleEmissions.js';
 
@@ -320,10 +320,17 @@ const BLACK = Object.assign(new THREE.DataTexture(new Uint8Array(DEFAULT_TEXELS.
   needsUpdate: true,
 });
 
+const volumeSlots = Array.from(
+  { length: ParticlesFrameLimit.MAX_3D_TEXTURES },
+  (_, index) => `sdf_vec_textures[${index}]`
+);
+const notifyFormatReader = (reader: FormatReader) => reader();
+
+/** @perFrame */
 function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: CollisionTextures): void {
   let changed = false;
-  for (let index = 0; index < ParticlesFrameLimit.MAX_3D_TEXTURES; index++) {
-    const binding = draw.textures.get(`sdf_vec_textures[${index}]`);
+  for (let index = 0; index < volumeSlots.length; index++) {
+    const binding = draw.textures.get(volumeSlots[index]!);
     if (!binding) continue;
     const texture = textures3D[index] ?? WHITE_3D;
     if (binding.value === texture) continue;
@@ -331,7 +338,7 @@ function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: C
     binding.value = texture;
     changed ||= previous !== textureKeyOf(binding);
   }
-  if (changed) templateVolumesOf(draw.textures).formatReaders.forEach((reader) => reader());
+  if (changed) templateVolumesOf(draw.textures).formatReaders.forEach(notifyFormatReader);
   const height = draw.textures.get('height_field_texture');
   if (height) height.value = heightfield ?? BLACK;
 }

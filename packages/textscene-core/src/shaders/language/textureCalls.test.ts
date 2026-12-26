@@ -14,8 +14,9 @@ import {
 } from 'three';
 import { float, int, ivec2, ivec3, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { readFlipFrom, readRowsReversed } from './readAsStored';
-import { NodeMaterial, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
+import type { Node, TextureNode } from 'three/webgpu';
 import {
+  disposalsOnRebind,
   generatedFragmentShader,
   generatedProgram,
   generatedVertexShader,
@@ -258,15 +259,7 @@ describe('builtInCall of a texture function', () => {
         sampler as unknown as Node,
         uv(),
       ]);
-      generatedFragmentShader(vec4(call as never) as unknown as Node);
-      sampler.value = bound;
-      const material = new NodeMaterial();
-      let disposed = 0;
-      material.addEventListener('dispose', () => disposed++);
-      // `builtInCall` converts the read to the row's type.
-      const read = (call as unknown as { node: Node }).node;
-      read.update({ material } as unknown as NodeFrame);
-      expect(disposed).toBe(disposals);
+      expect(disposalsOnRebind(vec4(call as never) as unknown as Node, sampler, bound)).toBe(disposals);
     }
   );
 
