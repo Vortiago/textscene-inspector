@@ -5,10 +5,17 @@ import { computePasses, type ComputePass } from '../../template/compute/computeP
 import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
 import { TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { ownTemplateStage } from '../../template/link.js';
-import { FORWARD_BUFFERS_APART } from '../../spatial/sceneElements.js';
-import { radianceOctmapNode } from '../../spatial/sceneSky.js';
-import { readDirectionalShadowAtlas } from '../../spatial/directionalLights.js';
-import { readPositionalShadowAtlas } from '../../spatial/positionalShadows.js';
+import { writeBindings } from '../../uniforms/bindingTable.js';
+import type { SpatialScene } from '../../spatial/spatialBindings.js';
+import type { Cluster } from '../../spatial/cluster/cluster.js';
+import { FORWARD_BUFFERS_APART, showSceneElements } from '../../spatial/sceneElements.js';
+import { bindRadianceLayers, radianceOctmapNode } from '../../spatial/sceneSky.js';
+import {
+  bindDirectionalShadowAtlas,
+  DIRECTIONAL_LIGHT_BINDINGS,
+  readDirectionalShadowAtlas,
+} from '../../spatial/directionalLights.js';
+import { bindPositionalShadowAtlas, readPositionalShadowAtlas } from '../../spatial/positionalShadows.js';
 import { storedDepthReadFor } from '../../shadows/directional/pageStoredDepthRead.js';
 
 const PROCESS = 'environment/volumetric_fog_process.glsl';
@@ -27,7 +34,7 @@ const MODE_DEFINES: Readonly<Record<FogProcessMode, string>> = {
 const VOLUME_MAPS: ReadonlySet<string> = new Set(['density_only_map', 'emissive_only_map', 'light_only_map']);
 
 /** The sky's layers, the radiance read as the scene reads it (`fog.cpp:976-983`). */
-export const FOG_SKY_TEXTURE = 'sky_texture';
+const FOG_SKY_TEXTURE = 'sky_texture';
 
 /** One mode's dispatch, and the invocations of its groups. */
 export interface FogProcessDispatch {
@@ -73,4 +80,22 @@ const dispatchesOf = perObject(
 /** The renderer's dispatch of `mode`. @perFrame */
 export function fogProcessDispatch(renderer: THREE.WebGLRenderer, mode: FogProcessMode): FogProcessDispatch {
   return dispatchesOf(renderer)[mode];
+}
+
+/**
+ * Points the density pass at the scene's lights, shadow atlases and sky, and answers its cluster.
+ * @perFrame
+ */
+export function bindDensityScene(renderer: THREE.WebGLRenderer, frame: SpatialScene): Cluster {
+  const { draws } = fogProcessDispatch(renderer, 'density').dispatch;
+  let cluster!: Cluster;
+  for (let index = 0; index < draws.length; index++) {
+    const draw = draws[index]!;
+    cluster = showSceneElements(draw.buffers, frame);
+    writeBindings(DIRECTIONAL_LIGHT_BINDINGS, draw.uniforms, frame);
+    bindDirectionalShadowAtlas(draw.textures, frame.directionalShadowAtlas);
+    bindPositionalShadowAtlas(draw.textures, frame.positionalShadowAtlas);
+    bindRadianceLayers(draw.textures.get(FOG_SKY_TEXTURE)!, frame.sky);
+  }
+  return cluster;
 }
