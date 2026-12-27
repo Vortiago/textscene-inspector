@@ -4,7 +4,7 @@
  * viewport over a bottom sheet, one half of the sheet at a time, and no sideways scroll.
  */
 import { attachDiagnostics, findCanvas, gotoFixture, settledFrame } from '../visual/previewServer.mjs';
-import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
+import { observeWorkerFrames } from '../visual/preview/workerFrames.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { checkNodePaths, expandAllTreeRows, readOutlinerPaths, selectOutlinerNode } from './outliner.mjs';
@@ -31,7 +31,7 @@ function inspectorVisible(page) {
 export async function runPhoneScenario(browser, baseUrl, { fixture, selectPath }) {
   const context = await browser.newContext({ viewport: PHONE_VIEWPORT, isMobile: true, hasTouch: true });
   await recordLoadTimingWhenOn(context, process.env);
-  await installWorkerFrameCount(context);
+  await observeWorkerFrames(context);
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
 

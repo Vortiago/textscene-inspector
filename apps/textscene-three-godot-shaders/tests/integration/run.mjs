@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { join } from 'node:path';
 import { INSTRUCTION_TABLE } from '../../../../packages/textscene-core/src/shaders/language/instructionTable.generated.ts';
+import { readRasteriser } from '../../../../scripts/showcase/browser.mjs';
 import { withConsumerPage, writeJobSummary } from '../consumer.mjs';
 import { liveGodotAnswers } from '../godotAnswers.mjs';
 import { KNOWN_PROBE_DIFFERENCES } from '../probes/knownProbeDifferences.mjs';
 import { PROBES } from '../probes/probes.mjs';
 import { KNOWN_DIFFERENCE_CASES } from '../random/knownDifferences.mjs';
 import { RANDOM_PROGRAMS } from '../random/randomSet.mjs';
-import { compareProbe, coverageFailures, isFloatResult } from './compare.mjs';
+import { checkProbeDriver, compareProbe, coverageFailures, isFloatResult } from './compare.mjs';
 import { runOnPage } from './pageRun.mjs';
 import {
   compareKnownCases,
@@ -51,11 +52,15 @@ async function probeVerdicts(page) {
 async function main() {
   const { verdicts, random, known } = await withConsumerPage(
     { pageDir: join(import.meta.dirname, 'page'), module: 'probePage.js', harness: 'shaderProbes' },
-    async (page) => ({
-      verdicts: await probeVerdicts(page),
-      random: await compareRandomPrograms(page, RANDOM_PROGRAMS, RANDOM_RECORD.probes),
-      known: await compareKnownCases(page, KNOWN_DIFFERENCE_CASES, RANDOM_RECORD.probes),
-    })
+    async (page) => {
+      const { renderer } = await readRasteriser(page.context().browser());
+      checkProbeDriver(RECORD.adapter, renderer);
+      return {
+        verdicts: await probeVerdicts(page),
+        random: await compareRandomPrograms(page, RANDOM_PROGRAMS, RANDOM_RECORD.probes),
+        known: await compareKnownCases(page, KNOWN_DIFFERENCE_CASES, RANDOM_RECORD.probes),
+      };
+    }
   );
   const transpiled = new Set(PROBES.flatMap((probe) => probe.rows));
   const failures = coverageFailures(PROBES, verdicts, KNOWN_PROBE_DIFFERENCES);

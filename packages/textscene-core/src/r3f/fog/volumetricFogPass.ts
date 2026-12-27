@@ -24,7 +24,7 @@ import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
 import { setGodotColorLinear } from '../godotColor.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { positionalShadowAtlasDepth } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
-import { drawWithUncomparedDepth } from '../shadowFilter/uncomparedDepth.js';
+import { drawWithUncomparedDepth } from '../../shaders/shadows/filter/uncomparedDepth.js';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas.js';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch.js';
 import { CasterPose } from './casterPose.js';

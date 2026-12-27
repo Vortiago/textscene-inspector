@@ -13,9 +13,10 @@ export const CANVAS_RENDERER_PROPS = {
   },
 } as const satisfies Pick<CanvasProps, 'shadows' | 'flat' | 'onCreated'>;
 
-// A ScrollContainer clips through `clippingPlanes`, and MSAA comes from a target, not the buffer (ADR-0052).
+// A ScrollContainer clips through `clippingPlanes`. The render targets own MSAA and depth (ADR-0052).
 export const CANVAS_RENDERER_GL = {
   localClippingEnabled: true,
   antialias: false,
+  depth: false,
 } as const satisfies THREE.WebGLRendererParameters &
   Partial<Pick<THREE.WebGLRenderer, 'localClippingEnabled'>>;

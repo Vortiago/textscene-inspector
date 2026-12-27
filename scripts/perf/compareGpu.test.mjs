@@ -147,6 +147,19 @@ describe('CPU frames in GPU reports', () => {
 });
 
 describe('GPU recordings in perf:compare', () => {
+  it.each([false, true])('compares only like shader playback with frameOnly=%s', (frameOnly) => {
+    const legacy = profile(5);
+    const held = profile(5);
+    held.recording.playShaders = false;
+    const playing = profile(5);
+    playing.recording.playShaders = true;
+    const compare = (a, b) => compareReports([a, b], { frameOnly });
+    expect(compare(legacy, held).setup.playShaders).toBe(false);
+    expect(compare(playing, playing).setup.playShaders).toBe(true);
+    expect(() => compare(legacy, playing)).toThrow(/playShaders/);
+    expect(() => compare(playing, held)).toThrow(/playShaders/);
+  });
+
   it('can compare whole frames across a change to the timing steps and draw list', () => {
     const before = profile(8);
     const after = profile(6);
@@ -334,6 +347,8 @@ describe('GPU recordings in perf:compare', () => {
     (r) => (r.recording.timings.gpuBusyShare = NaN),
     (r) => (r.recording.gpuSpread.medianMs = -1),
     (r) => (r.recording.displayTicks = 0),
+    (r) => (r.recording.playShaders = 'false'),
+    (r) => (r.recording.playShaders = null),
     (r) => r.recording.frames++,
     (r) => delete r.recording.openingSha256,
     (r) => delete r.recording.draws,

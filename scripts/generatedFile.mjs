@@ -43,22 +43,20 @@ export function writeGenerated(outputs, { tool, summary }) {
 }
 
 /**
- * Writes nothing. Names each stale path of `outputs` with the line where it first differs and the
- * `command` that regenerates it, and fails the run, or says every file is up to date. `tool` and
- * `summary` work as in `writeGenerated`.
- *
+ * Returns true only when every file matches. A mismatch fails the run and leaves all files intact.
  * @canonical A script that generates a committed file
  */
 export function checkGenerated(outputs, { tool, command, summary }) {
   const stale = staleOutputs(outputs);
   if (stale.length === 0) {
     console.log(outcome(tool, 'up to date', summary, '.'));
-    return;
+    return true;
   }
   console.error(outcome(tool, `${stale.length} file(s) are STALE`, summary, `, run \`${command}\`:`));
   for (const { path, text, actual } of stale)
     console.error(`  ${displayPath(path)} (${difference(actual, text)})`);
   process.exitCode = 1;
+  return false;
 }
 
 /** Each output whose file differs from its text, with the text the file holds now. */

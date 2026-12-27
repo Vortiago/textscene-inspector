@@ -4,12 +4,19 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fakeView, freshAfterReset, freshAt } from '../visual/freshFrame/freshFrame.testkit.mjs';
+import { compareImages } from '../visual/imageDelta.mjs';
 import { checkLiveAgainstFresh, diffViews, VIEW_SIZES } from './views.mjs';
 
 const TARGET = { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' };
 
 function blankPng({ width, height }) {
   return PNG.sync.write(new PNG({ width, height }));
+}
+
+function markedPng(size, red) {
+  const image = new PNG({ ...size });
+  image.data.set([red, 0, 0, 255]);
+  return PNG.sync.write(image);
 }
 
 /** Runs `diffViews` with Godot and our capture stubbed to answer frames of the size each was asked for. */
@@ -20,6 +27,7 @@ async function diffStubbed({
   collisions = false,
   forms = {},
   failingView,
+  resizeFrames,
   save,
 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
@@ -31,7 +39,8 @@ async function diffStubbed({
       {
         render: async ({ out, width, height, camera, priorSizes }) => {
           if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
-          await writeFile(out, blankPng({ width, height }));
+          const resized = priorSizes && (priorSizes.length ? resizeFrames?.resized : resizeFrames?.direct);
+          await writeFile(out, resized ?? blankPng({ width, height }));
           asked.push({ side: 'godot', width, height, camera, priorSizes });
           return { out, mode };
         },
@@ -40,6 +49,7 @@ async function diffStubbed({
           return blankPng(canvas);
         },
         checkLive,
+        rebuild: resizeFrames?.rebuild,
         save,
         session: (work) => work(null, null),
         outDir: dir,
@@ -82,28 +92,24 @@ describe('diffViews', () => {
     expect(rows.at(-1)).toEqual({ label: 's orbit', freshFrame: { changedPixels: 7 } });
   });
 
-  it('keeps a stale result and measures the same 3D resize in Godot under --keep', async () => {
+  it.each([false, true])('keeps a 3D resize stale if Godot draws the same frame (keep=%s)', async (keep) => {
     const start = { width: 8, height: 7 };
     const size = { width: 5, height: 4 };
     const check = 'resize to 5x4';
-    const live = blankPng(size);
+    const fresh = blankPng(size);
+    const live = markedPng(size, 10);
+    const { diff, changedPixels } = compareImages(fresh, live, { diff: true });
     const { rows, asked } = await diffStubbed({
-      forms: { keep: true },
+      forms: { keep },
       checkLive: async (_scene, record) => {
-        await record({
-          check,
-          fresh: blankPng(size),
-          live,
-          diff: new PNG({ ...size }),
-          sizes: [start, size],
-        });
-        return [{ check, changedPixels: 1 }];
+        record({ check, fresh, live, diff, sizes: [start, size] });
+        return [{ check, changedPixels }];
       },
     });
     expect(asked.at(-2)).toMatchObject({ side: 'godot', ...size, priorSizes: [] });
     expect(asked.at(-1)).toMatchObject({ side: 'godot', ...size, priorSizes: [start] });
     expect(rows.at(-3)).toMatchObject({ label: 's@pinned-5x4', changedPixels: 0 });
-    expect(rows.at(-2)).toMatchObject({ label: 's@live-5x4', changedPixels: 0 });
+    expect(rows.at(-2)).toMatchObject({ label: 's@live-5x4', changedPixels: 1 });
     expect(rows.at(-1)).toEqual({ label: 's resize to 5x4', freshFrame: { changedPixels: 1 } });
   });
 
@@ -211,6 +217,57 @@ describe('diffViews', () => {
   it('refuses a scene whose mode Godot did not report', async () => {
     const { rows } = await diffStubbed({ mode: null });
     expect(rows.at(-1).failed).toMatch(/--views needs a 2D or 3D scene/);
+  });
+});
+
+describe('diffViews when Godot also draws a different frame after a resize', () => {
+  const size = { width: 5, height: 4 };
+  const fresh = markedPng(size, 30);
+  const live = markedPng(size, 50);
+  const resized = markedPng(size, 49);
+  const check = 'resize to 5x4';
+  const resize = { directPixels: 1, godotPixels: 1 };
+  const sizes = [{ width: 8, height: 7 }, size];
+
+  function compareResize(rebuild) {
+    return diffStubbed({
+      resizeFrames: { direct: fresh, resized, rebuild },
+      checkLive: async (_scene, record) => {
+        const { diff, changedPixels } = compareImages(fresh, live, { diff: true });
+        record({ check, fresh, live, diff, sizes });
+        return [
+          { check: 'orbit', changedPixels: 7 },
+          { check, changedPixels },
+        ];
+      },
+    });
+  }
+
+  it.each([
+    ['the live frame', live, 0],
+    ['Godot alone, one step from the live frame', resized, 1],
+  ])(
+    'keeps the orbit and both resize counts when the rebuild matches %s',
+    async (_, frame, changedPixels) => {
+      const { rows } = await compareResize(async (scene, sequence) => {
+        expect(scene.fixture).toBe('s.tscn');
+        expect(sequence).toEqual(sizes);
+        return frame;
+      });
+      expect(rows).toContainEqual({ label: 's orbit', freshFrame: { changedPixels: 7 } });
+      expect(rows).toContainEqual({ label: 's resize to 5x4', freshFrame: { changedPixels, resize } });
+    }
+  );
+
+  it('retains the direct-open difference and reports a failed rebuild', async () => {
+    const { rows } = await compareResize(async () => {
+      throw new Error('No draw after context restoration');
+    });
+    expect(rows).toContainEqual({ label: 's resize to 5x4', freshFrame: { changedPixels: 1 } });
+    expect(rows).toContainEqual({
+      label: 's rebuild resize to 5x4',
+      failed: 'No draw after context restoration',
+    });
   });
 });
 

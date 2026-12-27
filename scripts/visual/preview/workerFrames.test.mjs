@@ -1,8 +1,103 @@
+import { once } from 'node:events';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { MessageChannel } from 'node:worker_threads';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { REPO_ROOT } from '../../repoRoot.mjs';
 import { isTestFile, readImporters } from '../../sourceTree.mjs';
-import { awaitWorkerAnswer, workerFrameGate } from './workerFrames.mjs';
+import { awaitWorkerAnswer, workerFrameGate, WorkerOpening } from './workerFrames.mjs';
+
+const fixture = 'demos/3d/platformer/game.tscn';
+
+function loading(view, programs, pending = {}) {
+  return {
+    view,
+    status: {
+      loading: { splash: null },
+      frame: programs ? { programs } : null,
+      pending: { resources: 0, textures: 0, fonts: 0, modules: 0, ...pending },
+    },
+  };
+}
+
+const source = (text) => ({ name: 'command', payload: { kind: 'source', source: text } });
+const mount = (view) => ({ name: 'mount', payload: { view } });
+
+function drawing(view) {
+  const opening = new WorkerOpening(fixture);
+  opening.sent(mount(view), () => {});
+  opening.sent(source('[gd_scene format=3]'));
+  return opening;
+}
+
+describe('WorkerOpening', () => {
+  it.each([
+    { name: 'scene', payload: { rootScenePath: 'res://other.tscn' } },
+    { name: 'dispose' },
+    source('[gd_scene format=3]'),
+  ])('follows the first text source and discards late reports after $name', async (last) => {
+    const { port1, port2 } = new MessageChannel();
+    onTestFinished(() => {
+      port1.close();
+      port2.close();
+    });
+    let current;
+    new WorkerOpening(fixture).observe(port1, (stage) => {
+      current = stage;
+    });
+    const send = (message) => port1.postMessage({ kind: 'event', ...message });
+    async function report(count) {
+      const delivered = once(port1, 'message');
+      port2.postMessage({ kind: 'event', name: 'status', payload: loading(2, count) });
+      await delivered;
+      return current.idleMs(fixture, performance.now());
+    }
+    send(mount(2));
+    send({ name: 'scene', payload: { rootScenePath: 'res://empty.tscn' } });
+    send(source(null));
+    expect(await report(2)).toBeNull();
+    send({ name: 'scene', payload: { rootScenePath: 'res://game.tscn' } });
+    send(source('[gd_scene format=3]'));
+    expect(await report(3)).toBeGreaterThanOrEqual(0);
+    send(last);
+    expect(await report(4)).toBeNull();
+  });
+
+  it.each(['resources', 'textures', 'modules', 'fonts'])('counts draining %s as progress', (name) => {
+    const opening = drawing(1);
+    opening.report(loading(1, 0, { [name]: 1 }), 5);
+    opening.report(loading(1, 0), 20);
+    expect(opening.idleMs(fixture, 25)).toBe(5);
+  });
+
+  it('counts new programs on the mounted view and the completion of pending resources', () => {
+    const opening = drawing(3);
+    opening.report(loading(3, 0, { resources: 4 }), 10);
+    expect(opening.idleMs(fixture, 20)).toBeNull();
+    opening.report(loading(3, 1, { resources: 2 }), 30);
+    expect(opening.idleMs(fixture, 40)).toBe(10);
+    opening.report(loading(3, 1), 50);
+    expect(opening.idleMs(fixture, 55)).toBe(5);
+  });
+
+  it('does not renew the deadline for repeated frames or fluctuating work', () => {
+    const opening = drawing(1);
+    opening.report(loading(1, 32, { resources: 1 }), 130_945);
+    opening.report(loading(1, 32), 131_000);
+    opening.report(loading(1, 30, { resources: 1 }), 150_000);
+    opening.report(loading(1, 32), 179_000);
+    expect(opening.idleMs(fixture, 180_000)).toBe(49_000);
+  });
+
+  it('ignores another view, a different URL and reports after opening', () => {
+    const opening = drawing(2);
+    opening.report(loading(1, 32), 30);
+    expect(opening.idleMs(fixture, 40)).toBeNull();
+    opening.report(loading(2, 32), 50);
+    expect(opening.idleMs('unit-box-mesh.tscn', 60)).toBeNull();
+    opening.report({ view: 2, status: { loading: null } }, 70);
+    expect(opening.idleMs(fixture, 80)).toBeNull();
+  });
+});
 
 /** A page whose worker has asked `asks()` frames, read through `evaluate` as the browser counter is. */
 function pageAsking(asks) {
@@ -112,7 +207,7 @@ describe('the scripts that open a context of their own and wait for a worker fra
   });
 
   it('install the count, without which a wait returns at once', () => {
-    const uncounted = openers.filter(([, text]) => !text.includes('await installWorkerFrameCount(context)'));
+    const uncounted = openers.filter(([, text]) => !text.includes('await observeWorkerFrames(context)'));
     expect(uncounted.map(([path]) => path)).toEqual([]);
   });
 });

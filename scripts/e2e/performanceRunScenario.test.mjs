@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { panelRecordWaitMs, RECORD_TIMEOUT_MS, recordingProblem } from './performanceRunScenario.mjs';
+
+describe('panelRecordWaitMs', () => {
+  it('keeps the ordinary limit when both windows fit comfortably', () => {
+    expect(panelRecordWaitMs(62.6)).toBe(RECORD_TIMEOUT_MS);
+  });
+
+  it('allows both real 120-frame windows at two frames a second', () => {
+    expect(panelRecordWaitMs(500)).toBeGreaterThan(2 * 120 * 500);
+  });
+
+  it('bounds an unresponsive page even with an extreme opening frame', () => {
+    expect(panelRecordWaitMs(93_108)).toBe(360_000);
+    for (const invalid of [NaN, Infinity, 0, -1]) expect(panelRecordWaitMs(invalid)).toBe(RECORD_TIMEOUT_MS);
+  });
+});
+
+const title = 'Performance run: Intel UHD Graphics 630, 16.0 FPS';
+const frames = '- 62.60 ms a frame over 120 frames, CPU 58.60 ms';
+const draws = 'A second recording of 120 frames timed each draw (120 GPU samples, 0 pending, 0 dropped).';
+
+describe('recordingProblem', () => {
+  it('accepts the two complete windows, with and without GPU timing', () => {
+    expect(recordingProblem(title, [frames, draws].join('\n'))).toBeNull();
+    const calls =
+      "A second recording of 120 frames counted each draw's calls, as this browser offers no GPU timer.";
+    expect(recordingProblem(title, [frames, calls].join('\n'))).toBeNull();
+  });
+
+  it('rejects a partial result even when the panel offers a Send link', () => {
+    expect(recordingProblem(title + ', partial', [frames, draws].join('\n'))).toMatch(/stopped early/);
+  });
+
+  it.each([
+    [frames.replace('120', '40'), draws],
+    [frames, draws.replace('120', '90')],
+    [frames, ''],
+  ])('rejects a short or missing window (%s, %s)', (first, second) =>
+    expect(recordingProblem(title, [first, second].join('\n'))).toMatch(/120 frames/)
+  );
+});

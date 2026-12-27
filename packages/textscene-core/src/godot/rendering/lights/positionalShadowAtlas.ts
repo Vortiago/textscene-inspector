@@ -86,14 +86,20 @@ export interface PositionalShadowSlot {
 /** A Dual Paraboloid omni light's two passes: the first draws its -Z half, the second its +Z half. */
 export const DUAL_PARABOLOID_PASSES = [0, 1] as const;
 
-/** The texel square of pass `pass`, stepped by the inset side (`render_forward_clustered.cpp:2696-2701`). */
+/**
+ * render_forward_clustered.cpp:2696-2701
+ * @perFrame
+ */
 export function dualParaboloidRect(
   slot: PositionalShadowSlot,
-  pass: (typeof DUAL_PARABOLOID_PASSES)[number]
+  pass: (typeof DUAL_PARABOLOID_PASSES)[number],
+  target: { x: number; y: number; size: number }
 ): { x: number; y: number; size: number } {
   const size = slot.size - 2;
-  const [stepX, stepY] = slot.paraboloidStep ?? [1, 0];
-  return { x: slot.x + 1 + pass * size * stepX, y: slot.y + 1 + pass * size * stepY, size };
+  target.x = slot.x + 1 + pass * size * (slot.paraboloidStep?.[0] ?? 1);
+  target.y = slot.y + 1 + pass * size * (slot.paraboloidStep?.[1] ?? 0);
+  target.size = size;
+  return target;
 }
 
 /** The slots a light claims: the first one's quadrant and index, and its neighbour for an omni light. */
@@ -106,6 +112,7 @@ interface Claim {
 /** A claim and where it lies, laid out once when the light claims it and dropped when it is freed. */
 interface Ownership extends Claim {
   layout: PositionalShadowSlot;
+  lastScenePass: number;
 }
 
 /** The quadrant and first slot a search found. */
@@ -125,8 +132,7 @@ export class PositionalShadowAtlas<Owner> {
   private readonly sizeOrder = [0, 1, 2, 3];
   private smallestSubdiv = 0;
   private readonly owners = new Map<Owner, Ownership>();
-  /** The scene pass that last saw each light, Godot's `last_scene_pass`. */
-  private readonly lastScenePass = new Map<Owner, number>();
+  private retained: ReadonlySet<Owner> | null = null;
   private scenePass = 0;
 
   constructor(settings: PositionalShadowAtlasSettings) {
@@ -135,17 +141,31 @@ export class PositionalShadowAtlas<Owner> {
   }
 
   /**
-   * One render, Godot's scene pass: every requesting light is marked seen first, as the cull does
-   * (`renderer_scene_cull.cpp:2856-2860`), and then each asks for a slot in order
-   * (`:3392-3498`). `tickMsec` is the render's clock, which the reallocation tolerance reads.
+   * renderer_scene_cull.cpp:2856-2860,3392-3498
+   * @perFrame
    */
   allocate(requests: readonly PositionalShadowRequest<Owner>[], tickMsec: number): void {
     this.scenePass++;
-    // Only a slot's owner is ever asked when it was last seen.
-    for (const owner of this.lastScenePass.keys())
-      if (!this.owners.has(owner)) this.lastScenePass.delete(owner);
-    for (const { owner } of requests) this.lastScenePass.set(owner, this.scenePass);
-    for (const request of requests) this.updateLight(request, tickMsec);
+    for (let i = 0; i < requests.length; i++) {
+      const held = this.owners.get(requests[i]!.owner);
+      if (held) held.lastScenePass = this.scenePass;
+    }
+    for (let i = 0; i < requests.length; i++) this.updateLight(requests[i]!, tickMsec);
+  }
+
+  /** @perFrame */
+  retain(lights: ReadonlySet<Owner>): void {
+    this.retained = lights;
+    try {
+      this.owners.forEach(this.releaseMissing, this);
+    } finally {
+      this.retained = null;
+    }
+  }
+
+  /** @perFrame */
+  private releaseMissing(_held: Ownership, owner: Owner): void {
+    if (!this.retained!.has(owner)) this.release(owner);
   }
 
   /** The slot `owner` holds, or null when it holds none. */
@@ -160,16 +180,7 @@ export class PositionalShadowAtlas<Owner> {
 
   /** Frees a light's slots, as freeing the light instance does. */
   release(owner: Owner): void {
-    this.lastScenePass.delete(owner);
     this.evict(owner);
-  }
-
-  /**
-   * Every light that holds a slot, read live from the atlas. A `Map` iterator survives the deletion
-   * of the entry it stands on, so the caller may release each light it visits.
-   */
-  ownersHoldingSlots(): IterableIterator<Owner> {
-    return this.owners.keys();
   }
 
   /** `light_instance_get_shadow_atlas_rect` (`light_storage.h:663-697`) in texels. */
@@ -220,14 +231,16 @@ export class PositionalShadowAtlas<Owner> {
     } while (swaps > 0);
   }
 
-  /** `shadow_atlas_update_light` (`light_storage.cpp:2373-2499`). */
+  /**
+   * light_storage.cpp:2373-2499
+   * @perFrame
+   */
   private updateLight({ owner, isOmni, coverage }: PositionalShadowRequest<Owner>, tick: number): void {
     if (this.size === 0 || this.smallestSubdiv === 0) return;
     const quadSize = this.quadSize();
-    const { validQuadrants, bestSubdiv } = this.fittingQuadrants(
-      this.desiredFit(quadSize, coverage),
-      quadSize
-    );
+    const count = this.fittingQuadrants(this.desiredFit(quadSize, coverage), quadSize);
+    if (count === 0) return;
+    const bestSubdiv = this.quadrants[this.sizeOrder[count - 1]!]!.subdivision;
 
     const old = this.owners.get(owner);
     let oldSubdivision = -1;
@@ -241,11 +254,11 @@ export class PositionalShadowAtlas<Owner> {
     }
 
     const found = isOmni
-      ? this.findOmniSlots(validQuadrants, oldSubdivision, tick)
-      : this.findSlot(validQuadrants, oldSubdivision, tick);
+      ? this.findOmniSlots(count, oldSubdivision, tick)
+      : this.findSlot(count, oldSubdivision, tick);
     if (!found) return;
     if (old) this.freeSlots(old);
-    this.claim(owner, { ...found, isOmni }, tick);
+    this.claim(owner, found, isOmni, tick);
   }
 
   /**
@@ -259,26 +272,21 @@ export class PositionalShadowAtlas<Owner> {
   }
 
   /**
-   * `light_storage.cpp:2386-2412`: the quadrants from the smallest slots up to the smallest slot that
-   * holds the desired fit, and that last quadrant's subdivision.
+   * light_storage.cpp:2386-2412
+   * @perFrame
    */
-  private fittingQuadrants(
-    desiredFit: number,
-    quadSize: number
-  ): { validQuadrants: number[]; bestSubdiv: number } {
-    const validQuadrants: number[] = [];
+  private fittingQuadrants(desiredFit: number, quadSize: number): number {
+    // The fitting quadrants form a prefix of sizeOrder, including ties. Empty quadrants come last.
     let bestSize = -1;
-    let bestSubdiv = -1;
-    for (const quadrant of this.sizeOrder) {
-      const subdivision = this.quadrants[quadrant]!.subdivision;
-      if (subdivision === 0) continue;
+    let count = 0;
+    for (; count < this.sizeOrder.length; count++) {
+      const subdivision = this.quadrants[this.sizeOrder[count]!]!.subdivision;
+      if (subdivision === 0) break;
       const maxFit = Math.trunc(quadSize / subdivision);
       if (bestSize !== -1 && maxFit > bestSize) break;
-      validQuadrants.push(quadrant);
-      bestSubdiv = subdivision;
       if (maxFit >= desiredFit) bestSize = maxFit;
     }
-    return { validQuadrants, bestSubdiv };
+    return count;
   }
 
   /**
@@ -287,55 +295,52 @@ export class PositionalShadowAtlas<Owner> {
    */
   private isStealable(slot: Slot<Owner>, tick: number): boolean {
     if (slot.owner === null) return true;
-    if (this.lastScenePass.get(slot.owner) === this.scenePass) return false;
+    if (this.ownerPass(slot) === this.scenePass) return false;
     return tick - slot.allocTick >= POSITIONAL_SHADOW_REALLOC_TOLERANCE_MSEC;
   }
 
   /**
-   * `_shadow_atlas_find_shadow` (`light_storage.cpp:2255-2306`): the best quadrant first, a free slot
-   * before the least recently seen light's. It stops at the quadrant the light already sits in.
+   * light_storage.cpp:2255-2306
+   * @perFrame
    */
-  private findSlot(validQuadrants: readonly number[], currentSubdiv: number, tick: number): Found | null {
-    for (let i = validQuadrants.length - 1; i >= 0; i--) {
-      const quadrant = validQuadrants[i]!;
+  private findSlot(count: number, currentSubdiv: number, tick: number): Found | null {
+    for (let i = count - 1; i >= 0; i--) {
+      const quadrant = this.sizeOrder[i]!;
       const { subdivision, slots } = this.quadrants[quadrant]!;
       if (subdivision === currentSubdiv) return null;
-      const free = slots.findIndex((slot) => slot.owner === null);
-      if (free !== -1) return { quadrant, slot: free };
       let used = -1;
       let minPass = 0;
-      slots.forEach((slot, index) => {
-        if (!this.isStealable(slot, tick)) return;
+      for (let index = 0; index < slots.length; index++) {
+        const slot = slots[index]!;
+        if (slot.owner === null) return { quadrant, slot: index };
+        if (!this.isStealable(slot, tick)) continue;
         const pass = this.ownerPass(slot);
         if (used === -1 || pass < minPass) {
           used = index;
           minPass = pass;
         }
-      });
+      }
       if (used !== -1) return { quadrant, slot: used };
     }
     return null;
   }
 
   /**
-   * `_shadow_atlas_find_omni_shadows` (`light_storage.cpp:2308-2371`): two neighbouring slots, the
-   * pair whose lights were seen least recently, and the first free pair at once.
+   * light_storage.cpp:2308-2371
+   * @perFrame
    */
-  private findOmniSlots(
-    validQuadrants: readonly number[],
-    currentSubdiv: number,
-    tick: number
-  ): Found | null {
-    for (let i = validQuadrants.length - 1; i >= 0; i--) {
-      const quadrant = validQuadrants[i]!;
+  private findOmniSlots(count: number, currentSubdiv: number, tick: number): Found | null {
+    for (let i = count - 1; i >= 0; i--) {
+      const quadrant = this.sizeOrder[i]!;
       const { subdivision, slots } = this.quadrants[quadrant]!;
       if (subdivision === currentSubdiv) return null;
       let found = -1;
       let minPass = 0;
       for (let j = 0; j < slots.length - 1; j++) {
-        const pair = [slots[j]!, slots[j + 1]!];
-        if (!pair.every((slot) => this.isStealable(slot, tick))) continue;
-        const pass = pair.reduce((sum, slot) => sum + this.ownerPass(slot), 0);
+        const first = slots[j]!;
+        const second = slots[j + 1]!;
+        if (!this.isStealable(first, tick) || !this.isStealable(second, tick)) continue;
+        const pass = this.ownerPass(first) + this.ownerPass(second);
         if (found === -1 || pass < minPass) {
           found = j;
           minPass = pass;
@@ -349,19 +354,26 @@ export class PositionalShadowAtlas<Owner> {
 
   /** The pass that last saw a slot's light. A free slot counts as never seen. */
   private ownerPass(slot: Slot<Owner>): number {
-    return slot.owner === null ? 0 : (this.lastScenePass.get(slot.owner) ?? 0);
+    return slot.owner === null ? 0 : this.owners.get(slot.owner)!.lastScenePass;
   }
 
   /** Takes the slot, and its neighbour for an omni light, from whichever light held them. */
-  private claim(owner: Owner, claim: Claim, tick: number): void {
-    const count = claim.isOmni ? 2 : 1;
+  private claim(owner: Owner, found: Found, isOmni: boolean, tick: number): void {
+    const claim = { quadrant: found.quadrant, slot: found.slot, isOmni };
+    const count = isOmni ? 2 : 1;
     for (let k = 0; k < count; k++) {
       const slot = this.quadrants[claim.quadrant]!.slots[claim.slot + k]!;
       if (slot.owner !== null) this.evict(slot.owner);
       slot.owner = owner;
       slot.allocTick = tick;
     }
-    this.owners.set(owner, { ...claim, layout: this.layoutOf(claim) });
+    this.owners.set(owner, {
+      quadrant: claim.quadrant,
+      slot: claim.slot,
+      isOmni,
+      lastScenePass: this.scenePass,
+      layout: this.layoutOf(claim),
+    });
   }
 
   /** `_shadow_atlas_invalidate_shadow` (`light_storage.cpp:2501-2522`): the old light loses every slot. */

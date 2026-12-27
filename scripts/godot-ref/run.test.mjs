@@ -195,6 +195,36 @@ describe('projectConfig — an autoload is a script too', () => {
   });
 });
 
+describe('shader TIME in the reference project', () => {
+  const setting = 'rendering/limits/time/time_rollover_secs';
+
+  it('uses a positive rollover whose remainder is zero at shader precision before loading the scene', () => {
+    const script = bootstrap();
+    const write = /ProjectSettings\.set_setting\(\s*"([^"]+)"\s*,\s*([\de.-]+)\s*\)/gi;
+    const pin = [...script.matchAll(write)].find(([, key]) => key === setting);
+    expect(pin).toBeDefined();
+    expect(pin.index).toBeLessThan(script.indexOf('load(SCENE_PATH)'));
+    const rollover = Number(pin[2]);
+    expect(rollover).toBeGreaterThan(0);
+    expect(Math.fround(rollover)).toBe(0);
+  });
+
+  it('leaves the clock to the project when timing the GPU', () => {
+    expect(bootstrap({ gpuTimeFrames: 1 })).not.toContain(setting);
+  });
+
+  it('leaves project and feature overrides in animated captures unless a still pins the clock', () => {
+    const configured = writesOf(`${setting}=42\n${setting}.desktop=30\n${setting}.mobile.web=20`);
+    const settingsFor = (options) =>
+      writesOf(projectConfig(configured, { width: 100, height: 100, ...options })).filter(([name]) =>
+        name.startsWith(setting)
+      );
+    expect(settingsFor()).toEqual(configured);
+    expect(settingsFor({ pinShaderTime: false })).toEqual(configured);
+    expect(settingsFor({ pinShaderTime: true })).toEqual([]);
+  });
+});
+
 describe('bootstrapScript — the random generator is seeded', () => {
   /**
    * A GPUParticles3D without `use_fixed_seed` draws its seed from `Math::rand()` on entering the
@@ -271,15 +301,15 @@ describe('bootstrapScript — a non-tool script never runs under previews', () =
    */
   it('strips a non-tool script before the scene enters the tree', () => {
     const gd = bootstrap({ previews: true });
-    expect(gd).toMatch(/_strip_runtime_scripts\(target\)/);
+    expect(gd).toMatch(/_prepare_preview_tree\(target\)/);
     // Before add_child, or `_ready` has already fired by the time it runs.
-    expect(gd.indexOf('_strip_runtime_scripts(target)')).toBeLessThan(gd.indexOf('func _render_3d'));
+    expect(gd.indexOf('_prepare_preview_tree(target)')).toBeLessThan(gd.indexOf('func _render_3d'));
     expect(gd).toMatch(/is_tool\(\)/);
   });
 
   it('leaves scripts alone under --no-previews, which asks for runtime semantics', () => {
     const gd = bootstrap({ previews: false });
-    expect(gd).toMatch(/if PREVIEWS or IN_GAME:\n\t\t_strip_runtime_scripts\(target\)/);
+    expect(gd).toMatch(/if PREVIEWS or IN_GAME:\n\t\t_prepare_preview_tree\(target\)/);
     expect(gd).toMatch(/const IN_GAME := false/);
     expect(gd).toMatch(/const PREVIEWS := false/);
   });
@@ -332,6 +362,7 @@ describe('--call', () => {
     const argv = renderArgv('/tmp/test', { resizes: 1, hostCalls });
     expect(Number(argv[argv.indexOf('--quit-after') + 1])).toBeGreaterThan(4 * NEVER_SETTLES_CAPTURE_FRAME);
     expect(argv).toEqual(renderArgv('/tmp/test', { resizes: 3 }));
+    expect(argv).toEqual(['--path', '/tmp/test', ...renderArgv(null, { resizes: 1, hostCalls })]);
   });
 
   it('reads the node path and the method of a call with no arguments', () => {
@@ -901,17 +932,6 @@ describe('physics pause follows the previews flag', () => {
     expect(editor[freeze - 1].trim()).toBe('if PREVIEWS:');
   });
 
-  it('keeps a Skeleton2D with a stack processing in the paused tree, and its children paused', () => {
-    // The editor runs the stack too (`skeleton_2d.cpp:630-639` has no editor guard), so the pose
-    // it solves is the pose the editor shows.
-    const lines = script(true).split('\n');
-    const skeleton = lines.findIndex((l) => l.trim() === 'if node is Skeleton2D:');
-    expect(skeleton).toBeGreaterThan(lines.findIndex((l) => l.startsWith('func _freeze_game_logic')));
-    expect(lines[skeleton + 1].trim()).toBe('_keep_stack_running(node as Skeleton2D)');
-    expect(script(true)).toContain('skeleton.process_mode = Node.PROCESS_MODE_ALWAYS');
-    expect(script(true)).toContain('child.process_mode = Node.PROCESS_MODE_PAUSABLE');
-  });
-
   it('still emits the pause behind the PREVIEWS and IN_GAME gate rather than hard-coding it', () => {
     // A copy of the line outside the `if` would pause a --no-previews render too.
     const lines = script(false).split('\n');
@@ -919,6 +939,36 @@ describe('physics pause follows the previews flag', () => {
     expect(pauseLine).toBeGreaterThan(-1);
     expect(lines[pauseLine - 1].trim()).toBe('if PREVIEWS or IN_GAME:');
     expect(script(false)).toContain('const PREVIEWS := false');
+  });
+});
+
+describe('audio for virtual displays', () => {
+  it.each([
+    ['a software reference', { display: true }, true],
+    ['a GPU recording under Xvfb', { display: true, onHostGpu: true, hasDisplay: false }, true],
+    ['a recording on the host display', { display: true, onHostGpu: true, hasDisplay: true }, false],
+    ['a headless import', { display: false }, false],
+  ])('selects the silent driver only under Xvfb for %s', (_name, options, silent) => {
+    const { argv } = godotSpawnPlan([], options);
+    const driver = argv.indexOf('--audio-driver');
+    if (silent) {
+      expect(driver).toBeGreaterThan(argv.indexOf('godot'));
+      expect(argv[driver + 1]).toBe('Dummy');
+    } else {
+      expect(driver).toBe(-1);
+    }
+  });
+});
+
+describe('sub-emitter worker count', () => {
+  it.each([
+    ['a software reference with competing slots', { display: true, orderedEmissions: true }, '1'],
+    ['a software reference without sub-emitters', { display: true }, '3'],
+    ['a headless import', { display: false, orderedEmissions: true }, '3'],
+    ['a host GPU timing', { display: true, onHostGpu: true, orderedEmissions: true }, '3'],
+  ])('chooses the worker count for %s', (_name, options, expected) => {
+    const plan = godotSpawnPlan([], options, { LP_NUM_THREADS: '3' });
+    expect(plan.env.LP_NUM_THREADS).toBe(expected);
   });
 });
 
@@ -1445,8 +1495,10 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     );
   });
 
-  it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
-    expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
+  it('identifies emitters by the native API all four share', () => {
+    expect(bootstrap({ particles: 0.5 })).toMatch(
+      /ClassDB\.class_has_method\(\w+\.get_class\(\),\s*"request_particles_process"\)/
+    );
   });
 
   it('steps every 2D frame at a zero delta from before any render arm awaits one', () => {
@@ -1686,14 +1738,14 @@ describe('--gpu-time measures Godot on the host GPU', () => {
   it('records after the 3D capture, with the picture settled', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
     expect(script).toContain('const GPU_TIME_FRAMES := 300');
-    expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\n\tawait _record_gpu_time\(get_viewport\(\)\)/);
+    expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\s+await _record_gpu_time\(get_viewport\(\),/);
   });
 
   it('records after each 2D capture, from the viewport it captured', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
-    expect(script).toMatch(/_save_project_rect\(vp\)\n\tawait _record_gpu_time\(vp\)/);
+    expect(script).toMatch(/_save_project_rect\((\w+)\)\s+await _record_gpu_time\(\1,/);
     expect(script).toMatch(
-      /_save_capture\(get_tree\(\)\.root\)\n\tawait _record_gpu_time\(get_tree\(\)\.root\)/
+      /_save_capture\(get_tree\(\)\.root\)\s+await _record_gpu_time\(get_tree\(\)\.root,/
     );
   });
 

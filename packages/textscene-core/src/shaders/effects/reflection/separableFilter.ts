@@ -26,7 +26,7 @@ import type { Float } from '../../tslTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import { readAsStored } from '../../language/readAsStored.js';
 import { shaderUvTexture } from '../../uniforms/shaderUvTexture.js';
-import { passMesh } from '../../template/compute/emitComputePass.js';
+import { passMesh } from '../../template/compute/passMesh.js';
 import { drawPassMesh } from '../../template/compute/drawCompute.js';
 
 /** The taps each side of a texel, and the rows the blur down reads past each edge of the level. */

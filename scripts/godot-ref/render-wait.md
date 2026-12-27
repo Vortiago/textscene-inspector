@@ -154,23 +154,101 @@ transform of every Node3D and CanvasItem in the viewport, so such a scene runs t
 the frame it is captured at does not depend on the host.
 
 A Skeleton2D with a modification stack keeps processing through the pause, as the editor runs the
-stack on the bones (`skeleton_2d.cpp:630-639`). Its children stay paused. A stack that never
-settles runs the whole wait too.
+stack on the bones (`skeleton_2d.cpp:630-639`). Children retain the mode they inherited.
+A stack that never settles runs the whole wait too. An intermediate `--settle` restores
+process mode inheritance before the next host edit.
+
+In an editor view, a VisibleOnScreenEnabler2D or VisibleOnScreenEnabler3D leaves its target
+alone (`visible_on_screen_notifier_2d.cpp:211-225`, `visible_on_screen_notifier_3d.cpp:168-182`).
+The scratch scene clears the enabler's target path before the nodes enter the tree.
+In-game and `--no-previews` keep the target path.
 
 **Picture comparison.** The wait compares consecutive pictures unless volumetric fog uses temporal
 reprojection. With that fog history, the wait compares each picture with the one
 `FOG_JITTER_CYCLE_FRAMES` frames back.
 
+## Audio under Xvfb
+
+The virtual display draws the scene with Godot's normal renderer. The `godotSpawnPlan` launcher
+selects `--audio-driver Dummy` under Xvfb. Without a sound device, trying ALSA first reports an engine
+error before Godot selects Dummy (`audio_driver_alsa.cpp:90`, `audio_server.cpp:225-247`).
+The dummy driver still mixes audio (`audio_driver_dummy.cpp:54-72`). A GPU recording on a real
+host display keeps the host driver. Headless imports already use Dummy.
+
 ## The time scale
 
-A paused tree gives the wait frames no simulated time, but a shader's `TIME` advances by the frame
-step the main loop hands the renderer (`main.cpp:4841,4990-4994`). A sprite that sways a pixel in
-30 ms would then decide the picture, so the wait sets `Engine.time_scale` to 0. The process quits
-after it saves the picture, so nothing restores the scale.
+An untimed reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
+still gives the renderer a frame step (`main.cpp:4837-4841,4990-4994`). The bootstrap sets
+`rendering/limits/time/time_rollover_secs` to `1e-50` before loading the scene. The renderer
+takes the remainder in double precision (`renderer_compositor_rd.cpp:108-117`). The divisor
+is positive and every remainder rounds to zero in a shader's float uniform. The scratch project
+omits the project's feature overrides for this setting. The frame delta, particle requests and
+fog jitter frame count keep their values.
+
+`ref:ours` pins the preview clock through `textscene.pinShaderTime(0)` before a host write
+or `--settle`. The editor already opens with playback off. In-game normally plays from the
+first draw, so the capture holds the scene request until the empty view and its render
+worker have the pin. This keeps a live particle step from changing the opening pose.
+Effect stages, animated captures and visual golden tests keep their own clock settings.
+
+The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it
+from before the first draw so a CPU emitter sees a zero delta. A Godot `--gpu-time` run keeps the
+project's rollover, holds the preview clock before loading the scene, and restores the scale
+from before the first hold after it saves the picture. With `--gpu-time --no-previews`,
+the scene runs through convergence before the render wait. Its opening picture can already
+show elapsed time.
+`ref:ours --gpu-time` leaves the clock unpinned and switches on Play shaders after the opening image.
+Both engines then advance shader time and particles during recording, including sky
+radiance updates (`sky.cpp:1031`). For preview timings Godot resumes pausable emitters
+while the tree stays paused. The harness follows inherited process modes, leaves disabled
+emitters off and preserves the mode of emitters that run only while paused. Freezing a
+soft body or running a skeleton stack keeps each child's inherited mode. Resuming an
+emitter keeps its pausable children paused unless they are emitters too. Use
+`--particles settle` on the Godot side to start at the preview pose.
+Godot keeps its fixed 1 ms frame step. The previewer uses its own frame deltas, so a
+recording measures playback work and does not synchronise poses by frame number.
+`perf:compare` checks `recording.playShaders` to keep playing and held runs separate.
 
 The harness always runs the wait in preview mode and in `--mode in-game`. With `--no-previews`,
 it runs the wait only when the active `Environment` enables SSIL or volumetric fog with temporal
 reprojection. Other scenes keep their runtime time scale.
+
+## Particle order in software
+
+For software references of scenes that can link sub-emitters, the harness gives lavapipe
+[one worker](https://docs.mesa3d.org/envvars.html#envvar-LP_NUM_THREADS) with
+`LP_NUM_THREADS=1`. A sub-emitter has 64 particles per workgroup. Each inactive
+slot tries to claim an emission with `atomicAdd` (`particles.glsl:7,342-347`).
+Two groups can claim them in different orders across runs, even with a single
+emission, a fixed seed and a stopped clock. A shader that reads `INDEX` can
+then choose a different velocity. Waiting longer repeats the resulting picture.
+
+The single worker gives the preview's index order a reproducible comparison.
+Hardware can schedule the groups in a different order.
+
+After import, a headless Godot pass can follow the selected scene's dependencies
+with `ResourceLoader.get_dependencies`. It uses the imported UID map, including
+the fallback paths of missing UIDs. The pass starts only the harness scene.
+It does not walk unrelated scenes or the editor's import cache.
+
+The check includes nested scenes, imported scenes, scripts that can create
+links, loaded native extensions, opaque resources, runtime autoloads and
+host edits that can attach scripts, load resources or call methods. It can
+select one worker even if the scene never emits a particle. Examples include
+an imported model stored as a packed scene, a binary resource and an inherited
+script.
+
+Godot 4.6.3 returns no dependencies from the GDScript parser
+(`gdscript_parser.h:1634–1637`). The probe treats constructors, loads, script
+parents, references to other registered classes and access to `RenderingServer`,
+`ResourceLoader` or `GDScript` as possible sources of links. It counts these
+identifiers in comments and strings too, since a string can name a method.
+Other scenes keep the normal worker count so heavy captures can finish within
+the engine timeout.
+
+The report's `renderer.lpNumThreads` holds the setting that Godot received, or
+`null` when the driver selects the count. Imports, shader probes, browser
+captures and host GPU timings keep their own settings.
 
 ## The quiet window
 

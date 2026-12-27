@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalAnswers, isSmokeId, renderAnswersFile, staleFamilies } from './answerDigest.mjs';
+import {
+  answerSourceDifference,
+  canonicalAnswers,
+  isSmokeId,
+  renderAnswersFile,
+  staleFamilies,
+} from './answerDigest.mjs';
 
 const FLOAT = 'float probe(float a) { return a; }';
 const INT = 'int probe(int a) { return a; }';
@@ -10,10 +16,10 @@ const answersOf = (source, lanes, adapter = 'a') => {
   return {
     probes: record,
     random: record,
-    operators: { cases: {} },
-    corpus: { cases: {} },
-    expressions: { cases: {} },
-    heads: { cases: {} },
+    operators: { godot: 'g', cases: {} },
+    corpus: { godot: 'g', cases: {} },
+    expressions: { godot: 'g', cases: {} },
+    heads: { godot: 'g', cases: {} },
     materials: { godot: 'g', cases: {}, verdicts: {} },
   };
 };
@@ -68,6 +74,30 @@ describe('the answers as every reader sees them', () => {
       fileOf(FLOAT, ['3f800000'], 'llvmpipe (LLVM 20.1.2, 512 bits)')
     );
   });
+
+  it('refuse records from different versions of Godot even if the case results agree', () => {
+    const records = answersOf(INT, ['00000001']);
+    records.operators.godot = 'other';
+    expect(() => canonicalAnswers(records)).toThrow(/expected one Godot.*other/);
+  });
+
+  it('refuse a random program capture from another adapter', () => {
+    const records = answersOf(INT, ['00000001']);
+    records.random = { ...records.random, adapter: 'other' };
+    expect(() => canonicalAnswers(records)).toThrow(/expected one Godot.*other/);
+  });
+
+  it('refuse a missing adapter', () => {
+    const records = answersOf(INT, ['00000001']);
+    delete records.probes.adapter;
+    expect(() => canonicalAnswers(records)).toThrow(/adapter.*none/);
+  });
+
+  it('refuse a missing Godot version', () => {
+    const records = answersOf(INT, ['00000001']);
+    delete records.probes.godot;
+    expect(() => canonicalAnswers(records)).toThrow(/Godot version.*none/);
+  });
 });
 
 describe('a run that skips the material sweep', () => {
@@ -98,6 +128,18 @@ describe('a run that skips the material sweep', () => {
 
 describe('a live run against the committed digests', () => {
   const committed = JSON.parse(fileOf(FLOAT, ['3f800000']));
+
+  it('matches the recorded source', () => {
+    expect(answerSourceDifference(committed, { godot: 'g', adapter: 'a' })).toBeUndefined();
+  });
+
+  it('names both adapters for identical data from a different driver', () => {
+    expect(answerSourceDifference(committed, { godot: 'g', adapter: 'b' })).toMatch(/on a.*on b/);
+  });
+
+  it('names both versions on a change of Godot alone', () => {
+    expect(answerSourceDifference(committed, { godot: 'other', adapter: 'a' })).toMatch(/Godot g.*other/);
+  });
 
   it('names each family whose digest differs', () => {
     expect(staleFamilies(canonicalAnswers(answersOf(FLOAT, ['ffc00000'])), committed)).toEqual([

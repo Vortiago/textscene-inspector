@@ -2,7 +2,7 @@
 
 import { writeFile } from 'node:fs/promises';
 import { recordPerformanceRun } from '../e2e/performanceRunScenario.mjs';
-import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
+import { launchHostGlBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
 import { recordAllocations } from './frameAllocations.mjs';
 import { recordUploads } from './textureUploads.mjs';
@@ -16,11 +16,12 @@ async function main() {
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: pnpm perf:record <fixture.tscn> [--frames N [--in-game | --play-shaders] [--render-thread page] | --uploads [--cpu] [--render-thread page] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
+      'Usage: pnpm perf:record <fixture.tscn> [--frames N [--from fixture.tscn] [--viewport WIDTHxHEIGHT] [--pixel-ratio N] [--angle vulkan|gl-egl] [--draws] [--in-game | --play-shaders] [--render-thread page] | --uploads [--cpu] [--render-thread page] [--jobs [--job-events] [--job-width auto|1|2|4]] | --allocations [--frames N] [--gesture name] [--play-shaders] [--render-thread page]] [--out report.json]'
     );
     process.exit(2);
   }
-  const preview = { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser };
+  const launchBrowser = run.angle === 'gl-egl' ? launchHostGlBrowser : launchHostVulkanBrowser;
+  const preview = { ...previewPort('perfRecord'), launchBrowser };
   if (run.allocations || run.uploads || run.profile) {
     const record = run.profile ? recordFrameProfile : run.uploads ? recordUploads : recordAllocations;
     if (run.uploads) run.mode ??= 'off';

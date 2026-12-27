@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { onlyRecording, parseArgs, profileCanvas, timedCapture } from './capture-ours.mjs';
+import { onlyRecording, parseArgs, profileCanvas, timedCapture, timeOursIn } from './capture-ours.mjs';
 import { GPU_TIME_DEFAULT_FRAMES, GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { formatFrameCpu } from '../perf/frameCpu.mjs';
 
@@ -28,6 +28,11 @@ describe('ref:ours --effect-stages', () => {
 });
 
 describe('ref:ours --gpu-time', () => {
+  it('refuses a timed In-game view whose Play shaders toggle is disabled', () => {
+    const inGameFrame = { width: 320, height: 180 };
+    expect(() => timeOursIn(null, null, { inGameFrame }, 12)).toThrow(/--gpu-time.*In-game/);
+  });
+
   it('can repeat a run on the comparison driver at a known canvas size', () => {
     const args = parseArgs(['--canvas', '95x216', 'a.tscn', '--gpu-time', '240', '--lavapipe']);
     expect(args).toMatchObject({

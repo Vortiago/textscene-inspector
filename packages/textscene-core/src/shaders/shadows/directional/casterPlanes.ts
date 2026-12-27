@@ -1,12 +1,10 @@
 import * as THREE from 'three';
 import { basisOrthonormalize, basisSetColumn, type MutableBasis } from '../../../godot/math/basis.js';
 import { vector3NormalizeInto } from '../../../godot/math/vector.js';
-import type { LightAxes } from './fitDirectionalShadowBox.js';
-import { CasterPlanes, furthest, type ShadowView } from '../casterPlanes.js';
+import { LightAxes } from './fitDirectionalShadowBox.js';
+import { CasterPlanes, outsidePlane, type ShadowView } from '../casterPlanes.js';
 import { DIRECTIONAL_SHADOW_MAX_SPLITS } from '../../../godot/rendering/lights/directionalShadow.js';
 import { CasterVolume, type CasterSplits } from '../casterVolume.js';
-
-const towardLight = new THREE.Vector3();
 
 /** Scratch for one light's culling direction. */
 const basis: MutableBasis = [0, 0, 0, 0, 0, 0, 0, 0, 0];
@@ -15,7 +13,7 @@ const basis: MutableBasis = [0, 0, 0, 0, 0, 0, 0, 0, 0];
  * Scale removal can tip a parallel edge in real_t (light_3d.cpp:497, rendering_light_culler.cpp:109-110).
  * @perFrame
  */
-function faceLight(axes: LightAxes): void {
+function faceLight(axes: LightAxes, towardLight: THREE.Vector3): void {
   basisSetColumn(basis, 0, axes.x);
   basisSetColumn(basis, 1, axes.y);
   basisSetColumn(basis, 2, axes.z);
@@ -36,6 +34,8 @@ export class DirectionalCasterCull implements CasterSplits {
   pass = 0;
   private splitCount = 0;
   private readonly planes = new CasterPlanes();
+  private readonly axes = new LightAxes();
+  private readonly towardLight = new THREE.Vector3();
 
   /** three walks all slots synchronously after updateMatrices (WebGLShadowMap.js:291-358). */
   beginPass(splitCount: number): void {
@@ -56,8 +56,14 @@ export class DirectionalCasterCull implements CasterSplits {
   /** @perFrame */
   set(view: ShadowView | null, axes: LightAxes): void {
     this.pass = 0;
-    if (view) faceLight(axes);
-    this.planes.set(view, towardLight, true);
+    const { x, y, z } = this.axes;
+    if (view && !(x.equals(axes.x) && y.equals(axes.y) && z.equals(axes.z))) {
+      x.copy(axes.x);
+      y.copy(axes.y);
+      z.copy(axes.z);
+      faceLight(axes, this.towardLight);
+    }
+    this.planes.set(view, this.towardLight, true);
   }
 
   holds(box: THREE.Box3): boolean {
@@ -74,8 +80,10 @@ class DirectionalCasterVolume extends CasterVolume {
     super(cull, 1 << slot);
   }
 
+  /** @perFrame */
   holdsSplit(box: THREE.Box3): boolean {
-    for (let i = 0; i < this.planes.length; i++) if (furthest(this.planes[i]!, box) <= 0) return false;
+    for (let i = 0; i < this.planes.length; i++)
+      if (outsidePlane(this.planes[i]!, box, 'strict')) return false;
     return true;
   }
 

@@ -125,7 +125,7 @@ function bind(draw: TemplatePass, name: string, binding: Binding, value: unknown
 /** The pass `drawPassMesh` renders, for `renderPass`. Written only by `drawPassMesh`. */
 const pass = {
   gl: null as THREE.WebGLRenderer | null,
-  mesh: null as THREE.Mesh | null,
+  mesh: null as THREE.Mesh | THREE.Points | null,
   target: null as THREE.WebGLRenderTarget | null,
   layer: 0,
   mip: 0,
@@ -139,7 +139,7 @@ const pass = {
  */
 export function drawPassMesh(
   gl: THREE.WebGLRenderer,
-  mesh: THREE.Mesh,
+  mesh: THREE.Mesh | THREE.Points,
   target: THREE.WebGLRenderTarget | null,
   layer = 0,
   mip = 0
@@ -196,7 +196,7 @@ function withMipViewport(target: THREE.WebGLRenderTarget | null, mip: number, dr
 /** Builds the program of `mesh` for `target`, linked on the driver's threads (`shader_rd.cpp:555`). */
 export function compilePassMesh(
   gl: THREE.WebGLRenderer,
-  mesh: THREE.Mesh,
+  mesh: THREE.Mesh | THREE.Points,
   target: THREE.WebGLRenderTarget
 ): Promise<unknown> {
   if (!hasNodesHandler(gl))

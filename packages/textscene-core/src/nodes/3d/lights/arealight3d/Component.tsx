@@ -32,7 +32,7 @@ import {
 } from '../../../../r3f/areaLight/areaLightAtlas';
 import { useLtcTexturesSettled } from '../../../../r3f/areaLight/useLtcTexturesSettled';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
-import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
+import { lightSizeUserData } from '../../../../shaders/shadows/lightSize';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
 
 /** Normalise by area before applying exposure (Godot 4.7.2 light_storage.cpp:1094-1100). */

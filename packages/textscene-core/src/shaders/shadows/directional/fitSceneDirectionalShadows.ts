@@ -6,21 +6,14 @@
  */
 
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
-import {
-  DIRECTIONAL_SHADOW_MAX_SPLITS,
-  type DirectionalShadowAtlasRect,
-} from '../../../godot/rendering/lights/directionalShadow.js';
+import { type DirectionalShadowAtlasRect } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
 import { directionalShadowAtlasSide } from './shadowAtlas.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
-import {
-  isViewingCamera,
-  LightAxes,
-  type DirectionalShadowBox,
-  type ViewingCamera,
-} from './fitDirectionalShadowBox.js';
-import { fitDirectionalShadowSplits, type DirectionalShadowSplits } from './fitDirectionalShadowSplits.js';
+import { isViewingCamera, type DirectionalShadowBox, type ViewingCamera } from './fitDirectionalShadowBox.js';
+import { fitDirectionalShadowSplits, DirectionalShadowSplits } from './fitDirectionalShadowSplits.js';
 import {
   declaredDirectionalLights,
   directionalLightLists,
@@ -38,22 +31,8 @@ import {
 } from './splitSun.js';
 import { NO_SHADOW_FADE } from './splitShadow.js';
 import { ShadowView } from '../casterPlanes.js';
+import { updateShadowProjection } from '../shadowProjection.js';
 import { DEFAULT_TIGHTER_SHADOW_CASTER_CULLING } from '../../../godot/rendering/lights/shadowCasterCull.js';
-
-/** A declared light and its share of Godot's directional shadow atlas for this render. */
-interface SharingLight {
-  light: THREE.DirectionalLight;
-  declaration: DirectionalShadowDeclaration;
-  lightRect: DirectionalShadowAtlasRect;
-}
-
-/** Where the light stands, what it looks at and how it rolls, in world space. */
-interface LightPlacement {
-  lightPosition: THREE.Vector3;
-  targetPosition: THREE.Vector3;
-  /** The light's Y axis: Godot fits each split on the light's own basis (`renderer_scene_cull.cpp:2214`). */
-  up: THREE.Vector3;
-}
 
 /**
  * The split suns each scene's last fit placed. Written only by `fitSceneDirectionalShadows`, on
@@ -94,8 +73,8 @@ export function fitSceneDirectionalShadows(
   fittedSuns.set(scene, NO_SUNS);
   if (!isViewingCamera(camera)) return;
   const declared = declaredDirectionalLights(lights);
-  if (declared.length === 0) return;
   const lists = directionalLightLists(declared, directionalShadowAtlasSide());
+  if (declared.length === 0) return;
   const view = tighterCasterCulling && lists.shares.size ? scratchView.set(camera) : null;
   for (let index = 0; index < declared.length; index++)
     fitDeclaredLight(declared[index]!, lists, camera, view);
@@ -107,14 +86,14 @@ function sunsOf(
   declared: readonly DeclaredDirectionalLight[],
   last: readonly SplitSunLight[] | undefined
 ): SplitSunLight[] {
-  // The scene's own array from the last fit, emptied: no array a render.
   const suns = last && last !== NO_SUNS ? (last as SplitSunLight[]) : [];
-  truncate(suns, 0);
+  let count = 0;
   for (let index = 0; index < declared.length; index++) {
     const { light } = declared[index]!;
     const sun = isDropped(light) ? null : splitSunOf(light);
-    if (sun) suns.push(sun);
+    if (sun) suns[count++] = sun;
   }
+  truncate(suns, count);
   return suns;
 }
 
@@ -148,96 +127,74 @@ function fitDeclaredLight(
     releaseSplitSun(light);
     return;
   }
-  fitSplitLight({ light, declaration, lightRect }, camera, view);
+  fitSplitLight(light, declaration, lightRect, camera, view);
   const sun = splitSunOf(light);
   if (sun) sun.shadow.isDrawnFirst = lists.first === light;
 }
 
-/**
- * The placement of the light in its fit. Written only by `placementOf`, and valid until the next
- * light's fit, so no fit keeps it: this runs on every render.
- */
-const scratchPlacement: LightPlacement = {
-  lightPosition: new THREE.Vector3(),
-  targetPosition: new THREE.Vector3(),
-  up: new THREE.Vector3(),
-};
+const fitOf = perObject((_light: THREE.DirectionalLight) =>
+  perObject((_camera: ViewingCamera) => ({ splits: null as DirectionalShadowSplits | null }))
+);
 
-/** Valid through one light's fit. A failed fit must leave the previous planes and cameras together. */
-const scratchCasters = {
-  axes: new LightAxes(),
-  planes: Array.from({ length: DIRECTIONAL_SHADOW_MAX_SPLITS }, () => new THREE.Frustum()),
-};
-
-/** The current camera, held only through this pass over its lights. */
 const scratchView = new ShadowView();
 
-/** @perFrame */
-function placementOf(light: THREE.DirectionalLight): LightPlacement {
-  light.getWorldPosition(scratchPlacement.lightPosition);
-  light.target.getWorldPosition(scratchPlacement.targetPosition);
-  scratchPlacement.up.setFromMatrixColumn(light.matrixWorld, 1).normalize();
-  return scratchPlacement;
+/** @notPerFrame one fit per sun and viewing camera */
+function newFit(camera: ViewingCamera, declaration: DirectionalShadowDeclaration): DirectionalShadowSplits {
+  return new DirectionalShadowSplits({
+    camera,
+    declaration,
+    lightPosition: new THREE.Vector3(),
+    targetPosition: new THREE.Vector3(),
+    up: new THREE.Vector3(),
+    shadowMapSize: 0,
+  });
 }
 
-/**
- * The sun draws into the light's share of Godot's atlas, and each split takes its own part of that
- * share (`render_forward_clustered.cpp:2610-2630`). The sun attaches with its first fit, so it
- * never shades with slots no fit has written. The sun casts in the declared light's place, so the
- * fade goes to the sun.
- * @perFrame
- */
+/** @perFrame */
 function fitSplitLight(
-  { light, declaration, lightRect }: SharingLight,
+  light: THREE.DirectionalLight,
+  declaration: DirectionalShadowDeclaration,
+  lightRect: DirectionalShadowAtlasRect,
   camera: ViewingCamera,
   view: ShadowView | null
 ): void {
-  const placement = placementOf(light);
-  const splits = fitDirectionalShadowSplits(
-    {
-      camera,
-      lightPosition: placement.lightPosition,
-      targetPosition: placement.targetPosition,
-      up: placement.up,
-      declaration,
-      lightRect,
-    },
-    scratchCasters
-  );
-  if (!splits) {
-    // A sun from an earlier fit keeps its splits, unfaded.
+  const splits = (fitOf(light)(camera).splits ??= newFit(camera, declaration));
+  const { input } = splits;
+  light.getWorldPosition(input.lightPosition);
+  light.target.getWorldPosition(input.targetPosition);
+  // renderer_scene_cull.cpp:2214
+  input.up.setFromMatrixColumn(light.matrixWorld, 1).normalize();
+  input.declaration = declaration;
+  // No camera, bias or caster plane changes until every split is finite.
+  if (!fitDirectionalShadowSplits(splits, lightRect)) {
     const sun = splitSunOf(light);
     if (sun) sun.shadow.fade = NO_SHADOW_FADE;
     return;
   }
   const sun = attachSplitSun(light);
-  followDeclaredLight(sun, light, placement.lightPosition, placement.targetPosition);
-  sun.shadow.setSplits(declaration.splitCount, lightRect);
-  sun.shadow.flattensNearCasters = declaration.flattensNearCasters;
-  sun.shadow.casterBias = declaration.casterBias;
-  sun.shadow.casterCull.set(view, scratchCasters.axes);
-  applySplits(sun, placement, splits);
-}
-
-/** @perFrame */
-function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: DirectionalShadowSplits): void {
-  for (let split = 0; split < splits.boxes.length; split++) {
-    const splitCamera = sun.shadow.getCamera(split);
-    splitCamera.position.copy(placement.lightPosition);
-    splitCamera.up.copy(placement.up);
-    splitCamera.lookAt(placement.targetPosition);
-    applyShadowCameraBox(splitCamera, splits.boxes[split]!);
-    splitCamera.updateMatrixWorld();
+  followDeclaredLight(sun, light, input.lightPosition, input.targetPosition);
+  const { shadow } = sun;
+  shadow.setSplits(declaration.splitCount, lightRect);
+  shadow.flattensNearCasters = declaration.flattensNearCasters;
+  shadow.casterBias = declaration.casterBias;
+  shadow.casterCull.set(view, splits.fitter.axes);
+  for (let slot = 0; slot < splits.ends.length; slot++) {
+    const box = splits.box(slot);
+    if (slot < shadow.splitCount) {
+      const splitCamera = shadow.getCamera(slot);
+      splitCamera.position.copy(input.lightPosition);
+      splitCamera.up.copy(input.up);
+      splitCamera.lookAt(input.targetPosition);
+      applyShadowCameraBox(splitCamera, box);
+      splitCamera.updateMatrixWorld();
+    }
+    shadow._cascadeData[slot]!.set(splits.ends[slot]!, 0, box.normalBias, 0);
+    shadow.depthBiases.setComponent(slot, box.depthBias);
+    shadow.godotRangeBegins.setComponent(slot, box.rangeBegin);
+    shadow.zRanges.setComponent(slot, box.zRange);
   }
-  for (let slot = 0; slot < splits.slots.length; slot++) {
-    const { splitEnd, box } = splits.slots[slot]!;
-    sun.shadow._cascadeData[slot]!.set(splitEnd, 0, box.normalBias, 0);
-    sun.shadow.depthBiases.setComponent(slot, box.depthBias);
-    sun.shadow.godotRangeBegins.setComponent(slot, box.rangeBegin);
-    sun.shadow.zRanges.setComponent(slot, box.zRange);
-  }
-  sun.shadow.fade = splits.fade;
-  sun.shadow.placeSplitFrusta(scratchCasters.planes);
+  shadow.fade = splits.fade;
+  shadow.placeSplitFrusta(splits.planes);
 }
 
 /** @perFrame */
@@ -248,5 +205,5 @@ function applyShadowCameraBox(shadowCamera: THREE.OrthographicCamera, box: Direc
   shadowCamera.bottom = box.bottom;
   shadowCamera.near = box.near;
   shadowCamera.far = box.far;
-  shadowCamera.updateProjectionMatrix();
+  updateShadowProjection(shadowCamera);
 }

@@ -48,6 +48,7 @@ Install a `.vsix` with **Extensions: Install from VSIX…**.
 | `pnpm perf:canvas` | [Measure CanvasItem command updates](../scripts/perf/canvas.md) and sample allocation sites with `--allocations` |
 | `pnpm perf:compare <before.json> <after.json>` | [Check CPU benchmark outputs and compare timings across paired runs](../scripts/perf/README.md#compare-cpu-reports) |
 | `pnpm test:gpu` | The sky layer passes in headless Chromium: a uniform sky keeps its colour, and no layer goes below black |
+| `pnpm test:shaders:ci` | [Check shader probes with Godot and Chromium in the CI image](#compare-shader-bits) |
 | `pnpm perf:resources <fixture.tscn>` | [Record live render targets and shader builds](../scripts/perf/resources.md) |
 | `pnpm test:renderer-consumer` | The packed `@textscene/renderer` in a plain Vite React app: it builds and renders a scene in headless Chromium |
 | `pnpm perf:shaders` | [Measure CPU work to prepare materials after shader edits](../scripts/perf/shaders.md) |
@@ -66,3 +67,35 @@ Install a `.vsix` with **Extensions: Install from VSIX…**.
 | `pnpm format:check` | Prettier check, as in CI |
 | `pnpm type-check` | Type check |
 | `pnpm clean` | Remove build output |
+
+## Compare shader bits
+
+Run `pnpm test:shaders:ci` with Git, tar and Podman or Docker on Linux. It selects the same
+[image as CI](adr/0065-the-browser-jobs-of-ci-run-in-one-prebuilt-image.md) from the Dockerfile and
+the locked Playwright version. The first run downloads the image and installs the pinned Node and pnpm.
+The command packs the current shader sources, including local edits and new files that Git sees.
+It runs `pnpm godot:probes --check` and then `pnpm test:shaders:gpu` against those live answers.
+The temporary container keeps the answers separate from your working tree.
+CI must have published the image for that Dockerfile and Playwright version. The default run
+includes the material sweep. For a GPU-only investigation, `MATERIAL_SWEEP=false pnpm test:shaders:ci`
+keeps the committed material digests and checks all the shader probes.
+
+The local container has an 8 GiB memory limit and runs one Godot process at a time.
+On a machine with both engines installed, the command tries Podman first.
+Set `CONTAINER_ENGINE=docker` to select Docker.
+
+Outside the container, local Godot probes default to at most two processes at a time.
+Use `TEXTSCENE_PROBE_WORKERS=1` on a shared machine. The setting covers material generation,
+shader compilation and the shader scene tests. CI requests four workers. Each batch caps
+the requested count by available CPUs and budgets 2 GiB per worker with 4 GiB in reserve.
+There is always at least one worker, so check free memory before starting a run.
+
+Different lavapipe builds can give different bits for the same shader. Keep the same driver for
+both sides of a comparison. If a host run reports different answers, check the same sources
+in the image before changing any expected value.
+
+To regenerate answers intentionally, run `pnpm godot:probes` in the matching CI environment
+with your checkout mounted. Review the changes to `apps/textscene-three-godot-shaders/tests/godot-answers.json`,
+then run `pnpm test:shaders:ci`. To populate the checkout's live answers without changing the
+committed file, run `pnpm godot:probes --check` there. A failed comparison leaves the candidate
+under `tests/.godot-answers/rejected/` for diagnosis. Live readers reject missing or stale families.

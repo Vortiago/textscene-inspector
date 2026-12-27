@@ -12,13 +12,18 @@ import { dirname, join } from 'node:path';
 import { PNG } from 'pngjs';
 import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
+import { printedField, runGodotScriptToExit } from '../godot-probes/godotRun.mjs';
 import { CANVAS_2D_CAPTURE } from '../visual/preview/appContract.mjs';
+import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
+  bootstrapScript,
   EDITOR_CAMERA_DIRECTION,
   EDITOR_FOV,
+  PARTICLES_SETTLE,
   RENDER_BUDGET_MS,
   FRAME_MARGIN,
   probePixels,
+  renderArgv,
   renderReference,
 } from './run.mjs';
 
@@ -512,6 +517,438 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     expect(Math.max(...lit.ground)).toBeGreaterThan(3 * Math.max(...unlit.ground));
     expect(Math.max(...unlit.ground)).toBeLessThan(80);
   });
+
+  /** The sub-resources of a text scene come first, then its root node and the children. */
+  const sceneOf = ({ header = '', resources = '', root = 'Node3D', nodes = '' }) =>
+    `[gd_scene format=3]\n${header}\n${resources}\n[node name="Root" type="${root}"]\n${nodes}\n`;
+
+  /** Renders `main.tscn` of a project that holds `files`, and reads pixels of the image. */
+  async function renderProject(files, { mode = 'in-game', ...options } = {}) {
+    const dir = await scratchDir();
+    for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+    const out = join(dir, 'shot.png');
+    const { mode: reported, renderer } = await renderReference({
+      scene: join(dir, 'main.tscn'),
+      out,
+      mode,
+      ...options,
+    });
+    const buffer = await readFile(out);
+    const png = PNG.sync.read(buffer);
+    const sample = (points) => probePixels(buffer, points);
+    const at = (point) => sample([point])[0].rgb;
+    return { png, at, sample, reported, renderer };
+  }
+
+  it('limits the software worker count only when the captured scene reaches a sub-emitter', async () => {
+    const root = 'Node2D';
+    const burst = sceneOf({
+      root,
+      nodes: `[node name="Trail" type="GPUParticles2D" parent="."]
+sub_emitter = NodePath("../Burst")
+
+[node name="Burst" type="GPUParticles2D" parent="."]`,
+    });
+    const instance = sceneOf({
+      root,
+      header: '[ext_resource type="PackedScene" path="res://burst.tscn" id="1"]',
+      nodes: '[node name="Effects" parent="." instance=ExtResource("1")]',
+    });
+    const capture = (main) =>
+      renderProject({ 'project.godot': '', 'main.tscn': main, 'burst.tscn': burst }, { mode: 'auto' });
+    const previous = process.env.LP_NUM_THREADS;
+    try {
+      process.env.LP_NUM_THREADS = '2';
+      expect((await capture(sceneOf({ root }))).renderer.lpNumThreads).toBe('2');
+      expect((await capture(instance)).renderer.lpNumThreads).toBe('1');
+    } finally {
+      if (previous === undefined) delete process.env.LP_NUM_THREADS;
+      else process.env.LP_NUM_THREADS = previous;
+    }
+  });
+
+  it('gives the first slot of every sub-emitter its only emission across several workgroups', async () => {
+    const centres = Array.from({ length: 32 }, (_, i) => [16 + (i % 8) * 16, 16 + Math.floor(i / 8) * 16]);
+    // The custom payload distinguishes a claimed emission from a particle the child emits on its own.
+    const scene = sceneOf({
+      root: 'Node2D',
+      resources: `[sub_resource type="Shader" id="Send"]
+code = "shader_type particles;
+void process() {
+  emit_subparticle(TRANSFORM, VELOCITY, COLOR, vec4(1.0), FLAG_EMIT_CUSTOM);
+}"
+
+[sub_resource type="ShaderMaterial" id="Source"]
+shader = SubResource("Send")
+
+[sub_resource type="Shader" id="Receive"]
+code = "shader_type particles;
+void process() {
+  TRANSFORM[0].x = 8.0;
+  TRANSFORM[1].y = 8.0;
+  TRANSFORM[3].xy = vec2(0.0);
+  COLOR = INDEX == 0u && CUSTOM.x == 1.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Destination"]
+shader = SubResource("Receive")
+`,
+      nodes: centres
+        .map(
+          ([x, y], i) => `[node name="Parent${i}" type="GPUParticles2D" parent="."]
+amount = 1
+preprocess = 0.1
+sub_emitter = NodePath("../Child${i}")
+process_material = SubResource("Source")
+
+[node name="Child${i}" type="GPUParticles2D" parent="."]
+position = Vector2(${x}, ${y})
+local_coords = true
+amount = 256
+preprocess = 0.1
+process_material = SubResource("Destination")
+`
+        )
+        .join('\n'),
+    });
+    const { sample } = await renderProject({ 'project.godot': '', 'main.tscn': scene }, { mode: 'auto' });
+    for (const { x, y, rgb } of sample(centres)) expect(rgb, `sub-emitter at ${x},${y}`).toEqual(GREEN);
+  });
+
+  it('keeps a real display without opening an audio device for a capture', async () => {
+    const probe = `extends Node
+
+func _ready() -> void:
+    print("AUDIO ", AudioServer.get_driver_name())
+    print("DISPLAY ", DisplayServer.get_name())
+    get_tree().quit()
+`;
+    const { status, stdout, stderr } = await runGodotScriptToExit(probe, {}, { arguments: renderArgv(null) });
+    const log = `${stdout}\n${stderr}`;
+    expect(status, log).toBe(0);
+    expect(log).not.toContain('ERROR:');
+    expect(printedField(stdout, 'AUDIO ')).toBe('Dummy');
+    expect(printedField(stdout, 'DISPLAY ')).not.toBe('headless');
+  });
+
+  describe('shader TIME', () => {
+    const clockScene = (unitsPerSecond, { resources = '', nodes = '' } = {}) =>
+      sceneOf({
+        root: 'ColorRect',
+        resources: `[sub_resource type="Shader" id="Clock"]
+code = "shader_type canvas_item;
+void fragment() {
+  COLOR = vec4(TIME * ${unitsPerSecond}.0 / 255.0, TIME == 0.0 ? 1.0 : 0.0, 0.0, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ReadTime"]
+shader = SubResource("Clock")
+${resources}
+`,
+        nodes: `material = SubResource("ReadTime")
+offset_right = 100.0
+offset_bottom = 100.0
+${nodes}
+`,
+      });
+
+    it.each([
+      { mode: 'auto', previews: true },
+      { mode: 'auto', previews: false },
+      { mode: '2d-root', previews: true },
+      { mode: 'in-game', previews: true },
+    ])(
+      'reads shader TIME as exactly zero in $mode mode with previews $previews',
+      async ({ mode, previews }) => {
+        const { at, reported } = await renderProject(
+          {
+            'project.godot': `[rendering]
+limits/time/time_rollover_secs=120
+limits/time/time_rollover_secs.debug.release=60
+`,
+            'main.tscn': clockScene(10000),
+          },
+          { mode, previews }
+        );
+        expect(reported).toBe(mode === 'in-game' ? 'in-game' : '2d');
+        expect(at([50, 50])).toEqual(GREEN);
+      }
+    );
+
+    it('steps a particle by DELTA while holding shader TIME at zero with --particles settle', async () => {
+      const scene = sceneOf({
+        root: 'GPUParticles2D',
+        resources: `[sub_resource type="Shader" id="Motion"]
+code = "shader_type particles;
+void start() {
+  CUSTOM.x = 0.0;
+}
+void process() {
+  CUSTOM.x += DELTA;
+  TRANSFORM[0].x = 8.0;
+  TRANSFORM[1].y = 8.0;
+  TRANSFORM[3].xy = vec2(TIME == 0.0 ? 32.0 : 64.0, 32.0);
+  COLOR = CUSTOM.x > 0.25 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Move"]
+shader = SubResource("Motion")
+`,
+        nodes: `amount = 1
+one_shot = true
+lifetime = 1.0
+process_material = SubResource("Move")
+`,
+      });
+      const { at } = await renderProject(
+        { 'project.godot': '', 'main.tscn': scene },
+        { mode: 'auto', particles: PARTICLES_SETTLE }
+      );
+      expect(at([32, 32])).toEqual(GREEN);
+    });
+
+    async function runCaptureScript(scene, probe, mode, options = {}) {
+      const gpuTimeFrames = mode === 'in-game' ? 0 : 16;
+      const capture = bootstrapScript({
+        scenePath: 'res://clock.tscn',
+        previews: true,
+        mode,
+        out: 'res://opening.png',
+        modeOut: 'res://mode.txt',
+        fov: EDITOR_FOV,
+        canvas2DSize: { width: 64, height: 64 },
+        ...options,
+        gpuTimeFrames,
+        gpuTimeOut: 'res://gpu.json',
+      });
+      const { status, stdout, stderr } = await runGodotScriptToExit(
+        probe,
+        { 'capture.gd': capture, 'clock.tscn': scene },
+        { arguments: renderArgv(null, { ...options, gpuTimeFrames }) }
+      );
+      // xvfb-run can redirect Godot's errors to standard output.
+      const log = `${stdout}\n${stderr}`;
+      expect(status, log).toBe(0);
+      expect(log).not.toContain('ERROR:');
+      return stdout;
+    }
+
+    describe('process modes during capture', () => {
+      const scene = sceneOf({
+        resources: `[sub_resource type="BoxMesh" id="Mesh"]
+
+[sub_resource type="SkeletonModificationStack2D" id="DisabledStack"]
+enabled = true
+
+[sub_resource type="SkeletonModificationStack2D" id="Stack"]
+enabled = true`,
+        nodes: `[node name="Group" type="Node3D" parent="."]
+process_mode = 4
+
+[node name="Body" type="SoftBody3D" parent="Group"]
+mesh = SubResource("Mesh")
+
+[node name="Pausable" type="GPUParticles3D" parent="Group/Body"]
+emitting = false
+
+[node name="Child" type="Node" parent="Group/Body/Pausable"]
+
+[node name="Disabled" type="GPUParticles3D" parent="."]
+process_mode = 4
+emitting = false
+
+[node name="Inherited" type="CPUParticles3D" parent="Disabled"]
+emitting = false
+
+[node name="Override" type="CPUParticles3D" parent="Disabled"]
+process_mode = 1
+emitting = false
+
+[node name="Stack" type="Skeleton2D" parent="Disabled"]
+modification_stack = SubResource("DisabledStack")
+
+[node name="Off" type="GPUParticles2D" parent="Disabled/Stack"]
+emitting = false
+
+[node name="WhenPaused" type="CPUParticles2D" parent="."]
+process_mode = 2
+emitting = false
+
+[node name="Bones" type="Skeleton2D" parent="."]
+modification_stack = SubResource("Stack")
+
+[node name="Child" type="Node" parent="Bones"]
+
+[node name="On" type="GPUParticles2D" parent="Bones"]
+emitting = false
+
+[node name="Enabler" type="VisibleOnScreenEnabler2D" parent="Bones"]
+position = Vector2(5000, 5000)
+
+[node name="Offscreen" type="Node3D" parent="."]
+
+[node name="Cloth" type="SoftBody3D" parent="Disabled"]
+mesh = SubResource("Mesh")
+
+[node name="Enabler" type="VisibleOnScreenEnabler3D" parent="Offscreen"]
+position = Vector3(5000, 5000, 5000)
+
+[node name="NoStack" type="Skeleton2D" parent="."]`,
+      });
+      const probe = `extends Node
+
+func _ready() -> void:
+    var capture := preload("res://capture.gd").new()
+    add_child(capture)
+    while not FileAccess.file_exists("res://opening.png"):
+        await RenderingServer.frame_post_draw
+    var scene := capture.get_node("Root")
+    var running := {}
+    for path in [
+        "Group/Body/Pausable", "Group/Body/Pausable/Child",
+        "Disabled", "Disabled/Inherited", "Disabled/Override",
+        "Bones", "Bones/Child", "Bones/On", "Disabled/Stack/Off", "NoStack",
+    ]:
+        running[path] = scene.get_node(path).can_process()
+    running["paused_only"] = scene.get_node("WhenPaused").process_mode == Node.PROCESS_MODE_WHEN_PAUSED
+    running["frozen"] = scene.get_node("Group/Body").process_mode == Node.PROCESS_MODE_DISABLED
+    running["inherited_frozen"] = scene.get_node("Disabled/Cloth").process_mode == Node.PROCESS_MODE_DISABLED
+    running["offscreen_disabled"] = scene.get_node("Offscreen").process_mode == Node.PROCESS_MODE_DISABLED
+    print("RUNNING ", JSON.stringify(running))
+`;
+      it('limits the preview process overrides to the soft body, the skeleton stack and active emitters', async () => {
+        const output = await runCaptureScript(scene, probe, '3d', {
+          hostCalls: [{ settle: true }, { path: 'Group', property: 'process_mode', text: '0' }],
+        });
+        expect(JSON.parse(printedField(output, 'RUNNING '))).toEqual({
+          'Group/Body/Pausable': true,
+          'Group/Body/Pausable/Child': false,
+          Disabled: false,
+          'Disabled/Inherited': false,
+          'Disabled/Override': true,
+          Bones: true,
+          'Bones/Child': false,
+          'Bones/On': true,
+          'Disabled/Stack/Off': false,
+          NoStack: false,
+          paused_only: true,
+          frozen: true,
+          inherited_frozen: true,
+          offscreen_disabled: false,
+        });
+      });
+
+      it('leaves both screen enablers active with --no-previews', async () => {
+        const output = await runCaptureScript(scene, probe, '3d', { previews: false });
+        expect(JSON.parse(printedField(output, 'RUNNING '))).toMatchObject({
+          'Bones/On': false,
+          offscreen_disabled: true,
+        });
+      });
+
+      it('keeps the enabler targets when the In-game scene enters the window', async () => {
+        const game = `extends Node
+
+func _ready() -> void:
+    add_child(preload("res://capture.gd").new())
+    var window := get_tree().root
+    while not window.has_node("Root"):
+        await get_tree().process_frame
+    var scene := window.get_node("Root")
+    print("TARGETS ", JSON.stringify([
+        str(scene.get_node("Bones/Enabler").enable_node_path),
+        str(scene.get_node("Offscreen/Enabler").enable_node_path),
+        scene.get_node("Offscreen").process_mode == Node.PROCESS_MODE_DISABLED,
+    ]))
+`;
+        const output = await runCaptureScript(scene, game, 'in-game');
+        expect(JSON.parse(printedField(output, 'TARGETS '))).toEqual(['..', '..', true]);
+      });
+    });
+
+    it.each([
+      { particles: PARTICLES_SETTLE, preprocess: 0 },
+      { particles: 0.5, preprocess: 0 },
+      { particles: 0, preprocess: 0.5 },
+    ])(
+      'advances TIME and particle DELTA only after the GPU opening with particles=$particles',
+      async ({ particles, preprocess }) => {
+        const scene = clockScene(1000, {
+          resources: `[sub_resource type="Shader" id="ParticleClock"]
+code = "shader_type particles;
+void start() {
+  CUSTOM.x = 0.0;
+}
+void process() {
+  CUSTOM.x += DELTA;
+  TRANSFORM[0].x = 8.0;
+  TRANSFORM[1].y = 8.0;
+  TRANSFORM[3].xy = vec2(16.0, 16.0);
+  COLOR = vec4(0.0, 0.0, 2.0 * CUSTOM.x - 0.5, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="ReadParticleClock"]
+shader = SubResource("ParticleClock")
+
+[sub_resource type="GDScript" id="NonEmitter"]
+script/source = "@tool
+extends Node
+var requested := 0.0
+func request_particles_process(seconds: float):
+    requested += seconds
+"`,
+          nodes: `[node name="Emitter" type="GPUParticles2D" parent="."]
+amount = 1
+one_shot = true
+lifetime = 1.0
+preprocess = ${preprocess}
+fixed_fps = 0
+process_material = SubResource("ReadParticleClock")
+
+[node name="Child" type="Node" parent="Emitter"]
+script = SubResource("NonEmitter")
+
+[node name="CPU" type="CPUParticles2D" parent="Emitter"]
+emitting = false`,
+        });
+        const probe = `extends Node
+
+func clocks(image: Image) -> Array:
+    return [image.get_pixel(32, 32).r8, image.get_pixel(16, 16).b8]
+
+func _ready() -> void:
+    Engine.time_scale = 0.5
+    add_child(preload("res://capture.gd").new())
+    while not FileAccess.file_exists("res://opening.png"):
+        await RenderingServer.frame_post_draw
+    var opening := clocks(Image.load_from_file("res://opening.png"))
+    for _i in ${GPU_TIME_WARMUP_FRAMES + 1}:
+        await RenderingServer.frame_post_draw
+    var first := clocks(get_viewport().get_texture().get_image())
+    for _i in 8:
+        await RenderingServer.frame_post_draw
+    var last := clocks(get_viewport().get_texture().get_image())
+    var emitter := get_tree().root.get_node("Root/Emitter")
+    print("CLOCK ", JSON.stringify([opening, first, last, Engine.time_scale]))
+    var cpu := emitter.get_node("CPU").can_process()
+    var child := emitter.get_node("Child")
+    print("PROCESS ", JSON.stringify([get_tree().paused, cpu, child.can_process(), child.get("requested")]))
+`;
+        const output = await runCaptureScript(scene, probe, '2d-root', { particles });
+        const [opening, first, last, scale] = JSON.parse(printedField(output, 'CLOCK '));
+        const [time, particle] = opening;
+        expect(time).toBe(0);
+        expect(first[0]).toBeGreaterThan(time);
+        expect(last[0]).toBeGreaterThan(first[0]);
+        expect(particle).toBeGreaterThan(0);
+        expect(first[1]).toBeGreaterThan(particle);
+        expect(last[1]).toBeGreaterThan(first[1]);
+        expect(scale).toBe(0.5);
+        expect(JSON.parse(printedField(output, 'PROCESS '))).toEqual([true, true, false, 0]);
+      }
+    );
+  });
+
   /** Each case writes a project of its own, so the project settings are the ones under test. */
   describe('--mode in-game', () => {
     const RED = [255, 0, 0];
@@ -520,10 +957,6 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     const CLEAR = [76, 76, 76];
     const PROJECT_WINDOW = [CANVAS_2D_CAPTURE.width, CANVAS_2D_CAPTURE.height];
     const CENTRE = PROJECT_WINDOW.map((side) => side / 2);
-
-    /** The sub-resources of a text scene come first, then its root node and the children. */
-    const sceneOf = ({ header = '', resources = '', root = 'Node3D', nodes = '' }) =>
-      `[gd_scene format=3]\n${header}\n${resources}\n[node name="Root" type="${root}"]\n${nodes}\n`;
 
     /** A 2-unit box that no light or environment moves the colour of. */
     const unshadedBox = (name, x, [r, g, b]) => ({
@@ -552,23 +985,6 @@ current = ${isCurrent}
         resources: boxes.map((box) => box.resources).join('\n'),
         nodes: boxes.map((box) => box.nodes).join('\n') + nodes,
       });
-
-    /** Renders `main.tscn` of a project that holds `files`, and reads pixels of the image. */
-    async function renderProject(files, { mode = 'in-game', ...options } = {}) {
-      const dir = await scratchDir();
-      for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
-      const out = join(dir, 'shot.png');
-      const { mode: reported } = await renderReference({
-        scene: join(dir, 'main.tscn'),
-        out,
-        mode,
-        ...options,
-      });
-      const buffer = await readFile(out);
-      const png = PNG.sync.read(buffer);
-      const at = (point) => probePixels(buffer, [point])[0].rgb;
-      return { png, at, reported };
-    }
 
     const ambientRedEnvironment = `[gd_resource type="Environment" format=3]
 

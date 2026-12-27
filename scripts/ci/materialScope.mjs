@@ -5,7 +5,7 @@ import { changedPathsOf } from './docScope.mjs';
 
 /** The generator, the sweep that records Godot's texts, its digests and the image that holds Godot. */
 const SWEEP_INPUTS =
-  /^(?:packages\/textscene-core\/src\/(?:shaders\/material\/|godot\/rendering\/materials\/|godot\/scene\/baseMaterial3D\.ts$)|scripts\/godot-probes\/(?:materialTexts|shaderBetween|shaderVerdicts|godotRun|answerDigest|run)\.mjs$|apps\/textscene-three-godot-shaders\/tests\/(?:materials\/|godotAnswers\.mjs$)|\.github\/ci-image\/)/;
+  /^(?:packages\/textscene-core\/src\/(?:shaders\/material\/|godot\/rendering\/materials\/|godot\/scene\/baseMaterial3D\.ts$)|scripts\/godot-probes\/(?:materialTexts|shaderBetween|shaderVerdicts|godotRun|answerDigest|answerFiles|run)\.mjs$|apps\/textscene-three-godot-shaders\/tests\/(?:materials\/|godotAnswers\.mjs$)|\.github\/ci-image\/)/;
 
 /**
  * @param {string[]} changedPaths - repo-relative paths, as `git diff --name-only` prints them.

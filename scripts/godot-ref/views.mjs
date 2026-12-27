@@ -1,6 +1,7 @@
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { checkNavigation, checkResize, sizeText } from '../visual/freshFrame/freshFrame.mjs';
-import { freshViews, openLiveView } from '../visual/freshFrame/liveView.mjs';
+import { freshResizeFrame, freshViews, openLiveView } from '../visual/freshFrame/liveView.mjs';
+import { checkResizeDraw, resizeHistory } from './resizeHistory.mjs';
 import { captureOursIn, withParitySession } from './capture-ours.mjs';
 import { diffOne, keepMismatch } from './diff.mjs';
 
@@ -44,12 +45,13 @@ export function diffViews(target, args, { session = withParitySession, ...deps }
     diffViewsIn(target, args, {
       capture: (capture) => captureOursIn(browser, baseUrl, capture),
       checkLive: (scene, onMismatch) => checkFreshFrames(browser, baseUrl, scene, onMismatch),
+      rebuild: (scene, sizes) => freshResizeFrame(browser, baseUrl, scene, sizes),
       ...deps,
     })
   );
 }
 
-async function diffViewsIn(target, args, { checkLive, save = keepMismatch, ...deps }) {
+async function diffViewsIn(target, args, { checkLive, rebuild, save = keepMismatch, ...deps }) {
   const [opening, ...others] = VIEWS;
   const first = await diffOne(target, { ...args, ...opening }, deps);
   if (first.mode !== '3d' && first.mode !== '2d') {
@@ -61,30 +63,40 @@ async function diffViewsIn(target, args, { checkLive, save = keepMismatch, ...de
     for (const view of others) rows.push(await diffView(target, args, view, deps));
   }
   const mismatches = [];
-  const record = (pair) => mismatches.push(pair);
+  const scene = {
+    fixture: target.fixtureName,
+    hostCalls: args.hostCalls,
+    mode: first.mode,
+    showCollisions: Boolean(args.collisions),
+    storedDepthRead: args.storedDepthRead,
+  };
   let checks;
   try {
-    checks = await checkLive(
-      {
-        fixture: target.fixtureName,
-        hostCalls: args.hostCalls,
-        mode: first.mode,
-        showCollisions: Boolean(args.collisions),
-        storedDepthRead: args.storedDepthRead,
-      },
-      args.keep ? record : undefined
-    );
+    checks = await checkLive(scene, (pair) => mismatches.push(pair));
   } catch (error) {
     return [...rows, { label: `${target.label} fresh frames`, failed: error.message.split('\n')[0] }];
   }
   for (const pair of mismatches) {
-    try {
-      await save(target.label, pair, deps.outDir);
-    } catch (error) {
-      rows.push({ label: `${target.label} save ${pair.check}`, failed: error.message.split('\n')[0] });
+    if (args.keep) {
+      try {
+        await save(target.label, pair, deps.outDir);
+      } catch (error) {
+        rows.push({ label: `${target.label} save ${pair.check}`, failed: error.message.split('\n')[0] });
+      }
     }
     if (pair.diff && pair.sizes && first.mode === '3d') {
-      rows.push(...(await replayResize(target, args, pair, deps)));
+      const replay = await replayResize(target, args, pair, deps);
+      rows.push(...replay.rows);
+      if (replay.history) {
+        try {
+          const frame = await rebuild(scene, pair.sizes);
+          checks = checks.map((check) =>
+            check.check === pair.check ? checkResizeDraw(check, replay.history, frame, pair.live) : check
+          );
+        } catch (error) {
+          rows.push({ label: `${target.label} rebuild ${pair.check}`, failed: error.message.split('\n')[0] });
+        }
+      }
     }
   }
   return [
@@ -96,14 +108,16 @@ async function diffViewsIn(target, args, { checkLive, save = keepMismatch, ...de
 // Both runs pin the viewport so only the sequence of sizes differs, even with project stretch settings.
 async function replayResize(target, args, { sizes, fresh, live }, deps) {
   const canvas = sizes.at(-1);
+  const frames = [];
   const replay = (name, priorSizes, frame) =>
     diffView(
       target,
       { ...args, mode: '3d', priorSizes },
       { name: `${name}-${sizeText(canvas)}`, canvas, camera: null },
-      { ...deps, capture: async () => frame }
+      { ...deps, capture: async () => frame, onFrames: (pair) => frames.push(pair) }
     );
-  return [await replay('pinned', [], fresh), await replay('live', sizes.slice(0, -1), live)];
+  const rows = [await replay('pinned', [], fresh), await replay('live', sizes.slice(0, -1), live)];
+  return { rows, history: resizeHistory(...frames) };
 }
 
 /** A view that cannot render is a `failed` row under its own label, so the other views stand. */

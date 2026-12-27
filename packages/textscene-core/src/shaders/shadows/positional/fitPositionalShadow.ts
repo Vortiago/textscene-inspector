@@ -3,6 +3,7 @@ import type { PositionalShadowSlot } from '../../../godot/rendering/lights/posit
 import type { AtlasLight } from './adoptAtlasShadow.js';
 import type { PositionalShadowDeclaration } from './declaration.js';
 import { AtlasOmniShadow } from './atlasOmniShadow.js';
+import { updateShadowProjection } from '../shadowProjection.js';
 
 /**
  * A null slot draws no shadow (`slotOpacity.ts`) and leaves the light's map alone.
@@ -19,5 +20,5 @@ export function fitPositionalShadow(
   shadow.place(slot);
   if (slot === null) return;
   // three builds the projection only for its own map or a moved far plane (r187 `WebGLShadowMap.js:277`).
-  shadow.camera.updateProjectionMatrix();
+  updateShadowProjection(shadow.camera);
 }

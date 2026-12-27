@@ -18,7 +18,7 @@ import {
   type SssQuality,
 } from '../../../godot/rendering/environment/subsurfaceScattering.js';
 import { readAsStored } from '../../language/readAsStored.js';
-import { passMesh } from '../../template/compute/emitComputePass.js';
+import { passMesh } from '../../template/compute/passMesh.js';
 import { drawCompute, drawPassMesh } from '../../template/compute/drawCompute.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { effectDispatch } from '../effectDispatch.js';

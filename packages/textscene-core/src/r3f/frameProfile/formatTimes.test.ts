@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { formatPositionalShadows, formatSceneWork, formatBytes, formatGpuShare } from './formatTimes.js';
+import {
+  formatShadowPasses,
+  formatPositionalShadows,
+  formatSceneWork,
+  formatBytes,
+  formatGpuShare,
+} from './formatTimes.js';
+
+describe('formatShadowPasses', () => {
+  it.each([
+    [0, 0, null],
+    [1, 0, 'Shadow atlases · 1 depth only, 0 with colour'],
+    [0, 1 / 60, 'Shadow atlases · 0 depth only, <0.05 with colour'],
+  ] as const)('reports %s depth and %s colour passes', (depth, colour, text) => {
+    expect(
+      formatShadowPasses({ depthOnlyShadowPassesPerFrame: depth, colourShadowPassesPerFrame: colour })
+    ).toBe(text);
+  });
+});
 
 describe('formatSceneWork', () => {
   const idle = {

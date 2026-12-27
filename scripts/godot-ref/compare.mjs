@@ -50,6 +50,17 @@ function view(row) {
   };
 }
 
+function checkedHistory({ freshFrame, label }) {
+  if (freshFrame?.changedPixels !== 0 || freshFrame.sizeMismatch !== undefined)
+    throw new Error(`Stale or missing fresh frame for ${label}`);
+  const { resize } = freshFrame;
+  if (resize === undefined) return;
+  for (const count of [resize?.directPixels, resize?.godotPixels])
+    if (!Number.isInteger(count) || count <= 0)
+      throw new Error(`Expected positive resize pixel counts for ${label}, got ${JSON.stringify(resize)}`);
+  return resize;
+}
+
 /** Compare two ref:diff reports in capture order, including each --views check of a live frame. */
 export function compareReferences(before, after) {
   const { capture, overDelta, rows } = before;
@@ -66,6 +77,7 @@ export function compareReferences(before, after) {
   if (!Array.isArray(rows) || !rows.length || !Array.isArray(after.rows) || rows.length !== after.rows.length)
     throw new Error('Different or missing capture rows');
   const views = [];
+  const resizes = [];
   let freshChecks = 0;
   for (const [index, a] of rows.entries()) {
     const b = after.rows[index];
@@ -74,14 +86,15 @@ export function compareReferences(before, after) {
       throw new Error(`Different view or browser at row ${index + 1}`);
     if (a.failed || b.failed || a.sizeMismatch || b.sizeMismatch) throw new Error(`Unmeasured view ${label}`);
     if (a.freshFrame || b.freshFrame) {
-      for (const frame of [a.freshFrame, b.freshFrame])
-        if (frame?.changedPixels !== 0 || frame.sizeMismatch !== undefined)
-          throw new Error(`Stale or missing fresh frame for ${label}`);
+      const first = checkedHistory(a);
+      const second = checkedHistory(b);
+      if (Boolean(first) !== Boolean(second)) throw new Error(`Different resize history for ${label}`);
+      if (first) resizes.push({ label, before: first, after: second });
       freshChecks++;
       continue;
     }
     if (!isDeepStrictEqual(view(a), view(b))) throw new Error(`Different view settings for ${label}`);
-    // Godot can emit different sub-particles at the same settings, so only compare against identical pixels.
+    // A changed resource can move the reference even when the camera and settings match.
     const godotChanged = a.godot.rgbaSha256 !== b.godot.rgbaSha256;
     const previewChanged = a.preview.rgbaSha256 !== b.preview.rgbaSha256;
     const delta = godotChanged
@@ -94,7 +107,7 @@ export function compareReferences(before, after) {
     views.push({ label, godotChanged, previewChanged, delta });
   }
   if (!views.length) throw new Error('No measured views');
-  return { capture, overDelta, freshChecks, views };
+  return { capture, overDelta, freshChecks, views, resizes };
 }
 
 async function main() {
@@ -120,6 +133,16 @@ async function main() {
       [`Δ pixels over ${result.overDelta}/255`]: delta?.overPixels ?? 'n/a',
     }))
   );
+  if (result.resizes.length)
+    console.table(
+      result.resizes.map(({ label, before, after }) => ({
+        'pixels different from direct open': label,
+        'preview before': before.directPixels,
+        'preview after': after.directPixels,
+        'Godot before': before.godotPixels,
+        'Godot after': after.godotPixels,
+      }))
+    );
   if (result.freshChecks) console.log(`${result.freshChecks} fresh-frame checks passed on both sides.`);
 }
 

@@ -5,7 +5,8 @@ import { checkParticlesPlay, movedPixelsByHalf } from './particlesPlayScenario.m
 
 const STILL = { cpu: 0, gpu: 0 };
 const MOVING = { cpu: 120, gpu: 80 };
-const PASSING = { held: STILL, playing: MOVING, game: MOVING };
+const CAPTURE = { gameRepeats: true, openingMatches: true, steps: 1 };
+const PASSING = { held: STILL, playing: MOVING, game: MOVING, capture: CAPTURE };
 
 function failuresOf(result) {
   const gate = fakeGate();
@@ -23,6 +24,16 @@ function pngWith(x, value) {
 }
 
 describe('checkParticlesPlay', () => {
+  it.each([
+    [{ gameRepeats: false }, 'In-game particle poses changed'],
+    [{ openingMatches: false }, 'did not start at the held editor pose'],
+    [{ steps: 0 }, 'did not step particles'],
+  ])('fails mismatched capture playback %j', (changed, message) => {
+    expect(failuresOf({ ...PASSING, capture: { ...CAPTURE, ...changed } })).toEqual([
+      expect.stringContaining(message),
+    ]);
+  });
+
   it('passes emitters held with Play shaders off, stepped with it on, and stepped In-game', () => {
     expect(failuresOf(PASSING)).toEqual([]);
   });

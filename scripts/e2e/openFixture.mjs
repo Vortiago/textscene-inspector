@@ -4,12 +4,34 @@ import {
   findCanvas,
   gotoFixture,
   settleCanvas,
+  targetShooter,
   viewStillDrawing,
   VIEWPORT,
+  windowForCanvas,
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { callSource, runFirstInWorkers } from './runFirstInWorkers.mjs';
-import { installWorkerFrameCount } from '../visual/preview/workerFrames.mjs';
+import { awaitWorkerAnswer, observeWorkerFrames, workerFrameGate } from '../visual/preview/workerFrames.mjs';
+
+// Leave a 480×270 canvas beside the source pane and splitter, above the 768px compact layout limit.
+export const SMALL_DESKTOP_WINDOW = windowForCanvas({ width: 480 + 320 + 4, height: 270 });
+
+/** @canonical Switch fixtures through the scene picker without reloading the preview */
+export async function switchFixture(page, file) {
+  await page.keyboard.press('Control+K');
+  const palette = page.getByRole('dialog', { name: 'Open or switch scene' });
+  await palette.getByLabel('Filter built-in scenes').fill(file);
+  // Filtering by main.tscn can also show every nested main.tscn.
+  const scene = palette.getByRole('tree').getByTitle(file, { exact: true });
+  const count = await scene.count();
+  if (count !== 1)
+    throw new Error(
+      `[${file}] expected one exact picker entry, found ${count}. Check the full path in the scene title.`
+    );
+  // The app writes the opened scene into the URL with no navigation.
+  await scene.click();
+  await page.waitForURL((url) => url.searchParams.get('fixture') === file);
+}
 
 /** Runs the init scripts before the first navigation, and the worker scripts first in each page worker. */
 export async function openFixture(
@@ -30,7 +52,7 @@ export async function openFixture(
 ) {
   const context = await browser.newContext({ viewport, deviceScaleFactor });
   await recordLoadTimingWhenOn(context, process.env, console.log, onLoadEvent);
-  await installWorkerFrameCount(context);
+  await observeWorkerFrames(context);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
   if (workerScripts.length > 0) await context.addInitScript(runFirstInWorkers, workerScripts.map(callSource));
@@ -55,6 +77,21 @@ export async function shootCanvas(page, label) {
   const { buffer, reason: settleReason } = await settleCanvas(page, canvas);
   if (!buffer) throw new Error(`[${label}] the canvas never settled: ${settleReason}`);
   return buffer;
+}
+
+// A software fog draw can take longer than the gap. Two screenshots can then show the same frame.
+/** @canonical Sample a canvas twice across a playback interval and a worker frame */
+export async function playbackShots(page, label, gapMs) {
+  const { canvas, reason } = await findCanvas(page);
+  if (reason) throw new Error(`${label}: ${reason}`);
+  const shooter = targetShooter(canvas);
+  const frames = workerFrameGate(page);
+  await awaitWorkerAnswer(page);
+  const first = await shooter.shoot();
+  await frames.markShot();
+  await page.waitForTimeout(gapMs);
+  await frames.awaitFrames();
+  return [first, await shooter.shoot()];
 }
 
 // A camera eased by a key or a wheel moves for about 10 frames, each under this.

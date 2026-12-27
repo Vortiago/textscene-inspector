@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { compareProbe, coverageFailures } from './compare.mjs';
+import { checkProbeDriver, compareProbe, coverageFailures } from './compare.mjs';
+
+describe('the browser driver for live Godot probes', () => {
+  const godot = 'llvmpipe (LLVM 20.1.2)';
+
+  it('rejects the version mismatch between a downloaded capture and local ANGLE', () => {
+    const renderer = 'ANGLE (Mesa, Vulkan 1.4.354 (llvmpipe (LLVM 22.1.8 256 bits) (0x00000000)), llvmpipe)';
+    expect(() => checkProbeDriver(godot, renderer)).toThrow(/20\.1\.2.*22\.1\.8.*pnpm test:shaders:ci/);
+  });
+
+  it('runs the comparison when the vector width differs', () => {
+    expect(() => checkProbeDriver(godot, 'ANGLE (Mesa, llvmpipe (LLVM 20.1.2, 512 bits))')).not.toThrow();
+  });
+
+  it('leaves the lane checks in force when a driver does not expose its version', () => {
+    expect(() => checkProbeDriver(godot, 'ANGLE (Mesa, llvmpipe, Vulkan)')).not.toThrow();
+  });
+});
 
 const ENDS_GODOT = {
   source: '',

@@ -12,7 +12,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
-import { passMesh } from '../template/compute/emitComputePass.js';
+import { passMesh } from '../template/compute/passMesh.js';
 import { COPY_GAUSSIAN_KERNEL } from '../../godot/rendering/copyEffects.js';
 import { blurred, pairedEdge } from './gaussianTaps.js';
 import type { Vec4 } from '../tslTypes.js';

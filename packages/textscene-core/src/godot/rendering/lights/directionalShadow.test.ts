@@ -22,6 +22,47 @@ import {
 } from './directionalShadow.js';
 import { DirectionalLightSkyMode } from './directionalLightSkyMode.js';
 
+function emptyRange() {
+  return { near: 0, far: 0 };
+}
+
+function emptyRect() {
+  return { x: 0, y: 0, width: 0, height: 0 };
+}
+
+describe('destinations for a directional shadow fit', () => {
+  it('writes each split distance and each repeated end through the supplied storage', () => {
+    const distances = new Float64Array(5);
+    const ends = new Float64Array(4);
+    const range = emptyRange();
+    expect(directionalShadowSlice(1, 101, 0, false, range)).toBe(range);
+    expect(directionalShadowSplitDistances(range, 2, [0.25], distances)).toBe(distances);
+    expect(directionalShadowSplitEnds(distances, 2, ends)).toBe(ends);
+    expect([...ends]).toEqual([26, 101, 101, 101]);
+    expect(directionalShadowSplitRange(distances, 1, false, range)).toBe(range);
+    expect(range).toEqual({ near: 26, far: 101 });
+  });
+
+  it('rewrites the same rectangles when the light count and split count change', () => {
+    const light = emptyRect();
+    const split = { ...light };
+    expect(directionalShadowLightRect(4096, 4, 3, light)).toBe(light);
+    expect(directionalShadowSplitAtlasRect(4, 3, light, split)).toBe(split);
+    expect(split).toEqual({ x: 3072, y: 3072, width: 1024, height: 1024 });
+    directionalShadowLightRect(4096, 1, 0, light);
+    directionalShadowSplitAtlasRect(1, 0, light, split);
+    expect(split).toEqual({ x: 0, y: 0, width: 4096, height: 4096 });
+  });
+
+  it('writes a new fade over the same record after a non-finite start', () => {
+    const fade = { from: 0, to: 0 };
+    expect(directionalShadowFade(100, Number.NaN, fade)).toBe(fade);
+    expect(fade.from).toBeCloseTo(99.9, 12);
+    directionalShadowFade(50, 0.5, fade);
+    expect(fade).toEqual({ from: 25, to: 50 });
+  });
+});
+
 describe('centredSplitExtent', () => {
   it('keeps the full half-width of a centred projection', () => {
     expect(centredSplitExtent(2, 0)).toBe(1);
@@ -39,30 +80,30 @@ describe('centredSplitExtent', () => {
 
 describe('directionalShadowSlice', () => {
   it('pulls the far end in to the shadow max distance for a perspective camera', () => {
-    expect(directionalShadowSlice(0.05, 4000, 80, false)).toEqual({ near: 0.05, far: 80 });
+    expect(directionalShadowSlice(0.05, 4000, 80, false, emptyRange())).toEqual({ near: 0.05, far: 80 });
   });
 
   it('keeps the camera far plane when it is nearer than the shadow max distance', () => {
-    expect(directionalShadowSlice(0.1, 50, 80, false)).toEqual({ near: 0.1, far: 50 });
+    expect(directionalShadowSlice(0.1, 50, 80, false, emptyRange())).toEqual({ near: 0.1, far: 50 });
   });
 
   it('ignores the shadow max distance for an orthogonal camera', () => {
-    expect(directionalShadowSlice(0.05, 4000, 80, true)).toEqual({ near: 0.05, far: 4000 });
+    expect(directionalShadowSlice(0.05, 4000, 80, true, emptyRange())).toEqual({ near: 0.05, far: 4000 });
   });
 
   it('reads a zero shadow max distance as the camera far plane', () => {
-    expect(directionalShadowSlice(0.05, 300, 0, false)).toEqual({ near: 0.05, far: 300 });
+    expect(directionalShadowSlice(0.05, 300, 0, false, emptyRange())).toEqual({ near: 0.05, far: 300 });
   });
 
   it('keeps the far end 0.001 past the near end (edge case)', () => {
-    const slice = directionalShadowSlice(10, 20, 5, false);
+    const slice = directionalShadowSlice(10, 20, 5, false, emptyRange());
     expect(slice.near).toBe(10);
     expect(slice.far).toBeCloseTo(10.001, 12);
   });
 
   it('passes a nan far plane through to the near floor (error case)', () => {
     // MIN and MAX answer their second operand when a comparison with nan fails.
-    const slice = directionalShadowSlice(1, Number.NaN, 0, false);
+    const slice = directionalShadowSlice(1, Number.NaN, 0, false, emptyRange());
     expect(slice.far).toBeCloseTo(1.001, 12);
     expect(slice.near).toBe(1);
   });
@@ -145,20 +186,20 @@ describe('directionalShadowSplitDistances', () => {
   const offsets = [0.1, 0.2, 0.5];
 
   it('places the four splits at their fractions of the slice', () => {
-    const distances = directionalShadowSplitDistances(slice, 4, offsets);
+    const distances = directionalShadowSplitDistances(slice, 4, offsets, []);
     expect(distances).toHaveLength(5);
     [0.05, 10.05, 20.05, 50.05, 100.05].forEach((depth, i) => expect(distances[i]).toBeCloseTo(depth, 9));
   });
 
   it('ends two splits at the slice far end, never at split_2 (edge case)', () => {
-    const distances = directionalShadowSplitDistances(slice, 2, offsets);
+    const distances = directionalShadowSplitDistances(slice, 2, offsets, []);
     expect(distances).toHaveLength(3);
     expect(distances[1]).toBeCloseTo(10.05, 9);
     expect(distances[2]).toBe(100.05);
   });
 
   it('places a missing offset at the slice near end (error case)', () => {
-    const distances = directionalShadowSplitDistances(slice, 4, [0.1]);
+    const distances = directionalShadowSplitDistances(slice, 4, [0.1], []);
     expect(distances[2]).toBe(0.05);
   });
 });
@@ -167,37 +208,37 @@ describe('directionalShadowSplitRange', () => {
   const distances = [0, 10, 20, 50, 100];
 
   it('covers its own depths without blending', () => {
-    expect(directionalShadowSplitRange(distances, 2, false)).toEqual({ near: 20, far: 50 });
+    expect(directionalShadowSplitRange(distances, 2, false, emptyRange())).toEqual({ near: 20, far: 50 });
   });
 
   it('starts where the previous split starts with blending', () => {
-    expect(directionalShadowSplitRange(distances, 2, true)).toEqual({ near: 10, far: 50 });
+    expect(directionalShadowSplitRange(distances, 2, true, emptyRange())).toEqual({ near: 10, far: 50 });
   });
 
   it('keeps the first split at the slice near end with blending (edge case)', () => {
-    expect(directionalShadowSplitRange(distances, 0, true)).toEqual({ near: 0, far: 10 });
+    expect(directionalShadowSplitRange(distances, 0, true, emptyRange())).toEqual({ near: 0, far: 10 });
   });
 
   it('answers an undefined far end for a split past the last (error case)', () => {
-    expect(directionalShadowSplitRange(distances, 4, false).far).toBeUndefined();
+    expect(directionalShadowSplitRange(distances, 4, false, emptyRange()).far).toBeUndefined();
   });
 });
 
 describe('directionalShadowSplitEnds', () => {
   it('gives each of four splits its own far end', () => {
-    expect(directionalShadowSplitEnds([0, 10, 20, 50, 100], 4)).toEqual([10, 20, 50, 100]);
+    expect(directionalShadowSplitEnds([0, 10, 20, 50, 100], 4, [])).toEqual([10, 20, 50, 100]);
   });
 
   it('repeats the last far end for two splits (edge case)', () => {
-    expect(directionalShadowSplitEnds([0, 10, 100], 2)).toEqual([10, 100, 100, 100]);
+    expect(directionalShadowSplitEnds([0, 10, 100], 2, [])).toEqual([10, 100, 100, 100]);
   });
 
   it('repeats the one far end for an orthogonal light (edge case)', () => {
-    expect(directionalShadowSplitEnds([0, 100], 1)).toEqual([100, 100, 100, 100]);
+    expect(directionalShadowSplitEnds([0, 100], 1, [])).toEqual([100, 100, 100, 100]);
   });
 
   it('answers undefined ends for distances shorter than the split count (error case)', () => {
-    expect(directionalShadowSplitEnds([0], 2)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(directionalShadowSplitEnds([0], 2, [])).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
 
@@ -236,44 +277,84 @@ describe('sharesDirectionalShadowAtlas', () => {
 
 describe('directionalLightsDrawn', () => {
   it('draws every light up to the eighth, in order', () => {
-    expect(directionalLightsDrawn(['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
+    expect(directionalLightsDrawn(['a', 'b', 'c'], [])).toEqual(['a', 'b', 'c']);
   });
 
   it('stops at the eighth light (edge case)', () => {
     const lights = Array.from({ length: MAX_DIRECTIONAL_LIGHTS + 1 }, (_, index) => index);
-    expect(directionalLightsDrawn(lights)).toEqual(lights.slice(0, MAX_DIRECTIONAL_LIGHTS));
+    expect(directionalLightsDrawn(lights, [])).toEqual(lights.slice(0, MAX_DIRECTIONAL_LIGHTS));
   });
 
   it('draws no light for a scene without one (error case)', () => {
-    expect(directionalLightsDrawn([])).toEqual([]);
+    expect(directionalLightsDrawn([], ['old'])).toEqual([]);
   });
 });
 
 describe('directionalShadowLightRect', () => {
   it('gives one light the whole atlas', () => {
-    expect(directionalShadowLightRect(4096, 1, 0)).toEqual({ x: 0, y: 0, width: 4096, height: 4096 });
+    expect(directionalShadowLightRect(4096, 1, 0, emptyRect())).toEqual({
+      x: 0,
+      y: 0,
+      width: 4096,
+      height: 4096,
+    });
   });
 
   it('gives two lights the halves of the width at full height', () => {
-    expect(directionalShadowLightRect(4096, 2, 0)).toEqual({ x: 0, y: 0, width: 2048, height: 4096 });
-    expect(directionalShadowLightRect(4096, 2, 1)).toEqual({ x: 2048, y: 0, width: 2048, height: 4096 });
+    expect(directionalShadowLightRect(4096, 2, 0, emptyRect())).toEqual({
+      x: 0,
+      y: 0,
+      width: 2048,
+      height: 4096,
+    });
+    expect(directionalShadowLightRect(4096, 2, 1, emptyRect())).toEqual({
+      x: 2048,
+      y: 0,
+      width: 2048,
+      height: 4096,
+    });
   });
 
   it('gives three lights quadrants in reading order (edge case)', () => {
-    expect(directionalShadowLightRect(4096, 3, 2)).toEqual({ x: 0, y: 2048, width: 2048, height: 2048 });
+    expect(directionalShadowLightRect(4096, 3, 2, emptyRect())).toEqual({
+      x: 0,
+      y: 2048,
+      width: 2048,
+      height: 2048,
+    });
   });
 
   it('doubles the columns again past four lights', () => {
-    expect(directionalShadowLightRect(4096, 5, 4)).toEqual({ x: 0, y: 2048, width: 1024, height: 2048 });
-    expect(directionalShadowLightRect(4096, 8, 7)).toEqual({ x: 3072, y: 2048, width: 1024, height: 2048 });
+    expect(directionalShadowLightRect(4096, 5, 4, emptyRect())).toEqual({
+      x: 0,
+      y: 2048,
+      width: 1024,
+      height: 2048,
+    });
+    expect(directionalShadowLightRect(4096, 8, 7, emptyRect())).toEqual({
+      x: 3072,
+      y: 2048,
+      width: 1024,
+      height: 2048,
+    });
   });
 
   it('truncates an odd share to whole texels, as Rect2i does (edge case)', () => {
-    expect(directionalShadowLightRect(4095, 2, 1)).toEqual({ x: 2047, y: 0, width: 2047, height: 4095 });
+    expect(directionalShadowLightRect(4095, 2, 1, emptyRect())).toEqual({
+      x: 2047,
+      y: 0,
+      width: 2047,
+      height: 4095,
+    });
   });
 
   it('gives a count of zero the whole atlas (error case)', () => {
-    expect(directionalShadowLightRect(4096, 0, 0)).toEqual({ x: 0, y: 0, width: 4096, height: 4096 });
+    expect(directionalShadowLightRect(4096, 0, 0, emptyRect())).toEqual({
+      x: 0,
+      y: 0,
+      width: 4096,
+      height: 4096,
+    });
   });
 });
 
@@ -305,19 +386,19 @@ describe('directionalShadowSplitAtlasRect', () => {
   const SECOND_OF_TWO = { x: 2048, y: 0, width: 2048, height: 4096 };
 
   it('puts four splits in the quadrants in reading order', () => {
-    expect(directionalShadowSplitAtlasRect(4, 1, ALONE)).toEqual({
+    expect(directionalShadowSplitAtlasRect(4, 1, ALONE, emptyRect())).toEqual({
       x: 2048,
       y: 0,
       width: 2048,
       height: 2048,
     });
-    expect(directionalShadowSplitAtlasRect(4, 2, ALONE)).toEqual({
+    expect(directionalShadowSplitAtlasRect(4, 2, ALONE, emptyRect())).toEqual({
       x: 0,
       y: 2048,
       width: 2048,
       height: 2048,
     });
-    expect(directionalShadowSplitAtlasRect(4, 3, ALONE)).toEqual({
+    expect(directionalShadowSplitAtlasRect(4, 3, ALONE, emptyRect())).toEqual({
       x: 2048,
       y: 2048,
       width: 2048,
@@ -326,7 +407,7 @@ describe('directionalShadowSplitAtlasRect', () => {
   });
 
   it('puts two splits in the halves of the height (edge case)', () => {
-    expect(directionalShadowSplitAtlasRect(2, 1, ALONE)).toEqual({
+    expect(directionalShadowSplitAtlasRect(2, 1, ALONE, emptyRect())).toEqual({
       x: 0,
       y: 2048,
       width: 4096,
@@ -335,13 +416,13 @@ describe('directionalShadowSplitAtlasRect', () => {
   });
 
   it('lays the splits out inside a light that shares the atlas', () => {
-    expect(directionalShadowSplitAtlasRect(4, 3, SECOND_OF_TWO)).toEqual({
+    expect(directionalShadowSplitAtlasRect(4, 3, SECOND_OF_TWO, emptyRect())).toEqual({
       x: 3072,
       y: 2048,
       width: 1024,
       height: 2048,
     });
-    expect(directionalShadowSplitAtlasRect(2, 1, SECOND_OF_TWO)).toEqual({
+    expect(directionalShadowSplitAtlasRect(2, 1, SECOND_OF_TWO, emptyRect())).toEqual({
       x: 2048,
       y: 2048,
       width: 2048,
@@ -350,32 +431,32 @@ describe('directionalShadowSplitAtlasRect', () => {
   });
 
   it('gives an orthogonal light its whole rectangle', () => {
-    expect(directionalShadowSplitAtlasRect(1, 0, SECOND_OF_TWO)).toEqual(SECOND_OF_TWO);
+    expect(directionalShadowSplitAtlasRect(1, 0, SECOND_OF_TWO, emptyRect())).toEqual(SECOND_OF_TWO);
   });
 
   it('gives an unknown count the whole rectangle (error case)', () => {
-    expect(directionalShadowSplitAtlasRect(3, 2, ALONE)).toEqual(ALONE);
+    expect(directionalShadowSplitAtlasRect(3, 2, ALONE, emptyRect())).toEqual(ALONE);
   });
 });
 
 describe('directionalShadowFade', () => {
   it('fades from the fade start of the slice to its far end', () => {
-    const fade = directionalShadowFade(80, 0.8);
+    const fade = directionalShadowFade(80, 0.8, { from: 0, to: 0 });
     expect(fade.from).toBeCloseTo(64, 12);
     expect(fade.to).toBe(80);
   });
 
   it('caps a fade start of 1 below the far end, so the fade stays defined (edge case)', () => {
-    const fade = directionalShadowFade(100, 1);
+    const fade = directionalShadowFade(100, 1, { from: 0, to: 0 });
     expect(fade.from).toBeCloseTo(99.9, 12);
     expect(fade.from).toBeLessThan(fade.to);
   });
 
   it('reads a nan fade start as the ceiling, as Godot MIN does (error case)', () => {
-    expect(directionalShadowFade(100, Number.NaN).from).toBeCloseTo(99.9, 12);
+    expect(directionalShadowFade(100, Number.NaN, { from: 0, to: 0 }).from).toBeCloseTo(99.9, 12);
   });
 
   it('fades across the whole slice for a fade start of 0 (edge case)', () => {
-    expect(directionalShadowFade(50, 0)).toEqual({ from: 0, to: 50 });
+    expect(directionalShadowFade(50, 0, { from: 0, to: 0 })).toEqual({ from: 0, to: 50 });
   });
 });

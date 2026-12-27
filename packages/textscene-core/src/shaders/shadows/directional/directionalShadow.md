@@ -203,10 +203,10 @@ surface with its size term, `1 - cos` of the angle (`light_storage.cpp:670`,
   `0.9999` of the depth range (`scene_forward_clustered.glsl:679-682`), so the divisor stays above zero.
 - The fitter widens each split's box by the tangent of the angle times its depth
   (`renderer_scene_cull.cpp:2286-2299`), so a caster the search reaches is in the box.
-- The search reads the atlas's depth raw, from its colour attachment. The atlas pass of the
-  positional shadows draws the suns' shares too, and each depth it draws writes the depth again into
-  that colour (`../positional/atlasDepthPass.ts`). So a `DirectionalSplitShadow` turns three's own
-  update off.
+- The search reads raw depth from the atlas's colour attachment. The positional shadow pass
+  also draws the suns' shares (`../positional/atlasDepthPass.ts`), so a `DirectionalSplitShadow`
+  disables three's own update. The previewer writes depth into colour only when a light and a
+  surface need a raw read. See [ADR-0094](../../../../../../docs/adr/0094-the-directional-atlas-reads-godots-depth-from-a-stored-depth.md#when-an-atlas-writes-colour).
 - The first canvas's renderer decides how the page reads that colour
   (`../../../r3f/directionalShadow/storedDepthRead.ts`). A GPU that filters two bytes exactly takes one
   filtered sample of an RG8 colour. A GPU that filters and draws a float colour takes one filtered
@@ -229,10 +229,16 @@ in the shadow list draws its map through two parts, whatever its split count:
   the splits where Godot puts them in that share. A slot past the light's last split draws nothing
   and repeats the last split's matrix.
 
-`fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
-`DirectionalShadowBoxFitter`, which computes the light's axes once. It returns the boxes, the
-light's fade and four slots. The light's row takes from each slot its split's far end, its two
-biases, its range start and its depth range.
+`fitDirectionalShadowSplits.ts` fits one box per split through `DirectionalShadowBoxFitter`.
+The fitter computes the light's axes once per fit. Each light keeps its own boxes and
+caster planes for each viewing camera. Each render checks the camera matrices and depth
+range, light transform, atlas dimensions and split settings. A change since the last
+successful fit rebuilds all splits. If a box is non-finite, the fit keeps the previous cameras, biases and
+caster planes and turns off the fade. It retries all splits on the next render.
+
+Each render still places the cameras, assigns atlas slots and checks casters. This restores the
+outer view after a nested render. Each slot supplies its split's far end, biases, range start
+and depth range to the light's row.
 
 A light with one split takes the same path as one with more.
 

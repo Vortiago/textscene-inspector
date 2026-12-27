@@ -33,11 +33,15 @@ export function staticClosure({ entryModules, staticImports }) {
 // A virtual module that no import names, such as `\0rolldown/runtime.js`, is the bundler's own runtime.
 const isBundlerRuntime = (id) => id.startsWith('\0');
 
-/** The modules of `paintChunks` that load only on demand: an import() target, or one no import reaches. */
+// A static import of the compiler makes it reachable even in scenes that use only built-in passes.
+const isShaderLowering = (id) => id.replaceAll('\\', '/').includes('/shaders/language/lowering/');
+
+/** The modules of `paintChunks` that must load only on demand. */
 export function findEagerLazyOnlyModules(graph, paintChunks) {
   const targets = new Set(graph.dynamicTargets);
   const reached = staticClosure(graph);
-  const isLazyOnly = (id) => targets.has(id) || !(reached.has(id) || isBundlerRuntime(id));
+  const isLazyOnly = (id) =>
+    isShaderLowering(id) || targets.has(id) || !(reached.has(id) || isBundlerRuntime(id));
   return paintChunks.flatMap(({ modules }) => modules.filter(isLazyOnly));
 }
 
@@ -65,7 +69,7 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
   const eager = findEagerLazyOnlyModules(graph, paintChunks);
   if (eager.length > 0) {
     console.error(
-      `[bundle-size] FAIL: ${eager.length} module(s) loaded only on demand are in the first paint:`
+      `[bundle-size] FAIL: ${eager.length} module(s) that must load on demand reached the first paint:`
     );
     for (const id of eager) console.error(`  ${id}`);
     return { verdict: 'eager-lazy-only', measure: null };
@@ -73,7 +77,7 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
 
   const budgetName = BUDGET_NAMES[graph.edition];
   if (!budgetName) {
-    console.log(`[bundle-size] PASS: the ${graph.edition} first paint loads nothing only on demand.`);
+    console.log(`[bundle-size] PASS: the ${graph.edition} first paint excludes on-demand modules.`);
     return { verdict: 'ok', measure: null };
   }
   const gz = paintChunks.reduce(

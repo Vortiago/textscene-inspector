@@ -16,6 +16,7 @@ describe('needsMaterialSweep', () => {
     for (const path of [
       'scripts/godot-probes/materialTexts.mjs',
       'scripts/godot-probes/answerDigest.mjs',
+      'scripts/godot-probes/answerFiles.mjs',
       'apps/textscene-three-godot-shaders/tests/materials/materialTexts.test.mjs',
       'apps/textscene-three-godot-shaders/tests/godotAnswers.mjs',
     ]) {

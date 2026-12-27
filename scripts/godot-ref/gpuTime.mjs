@@ -73,7 +73,25 @@ export function gpuTimeScript({ frames, out }) {
 const GPU_TIME_WARMUP_FRAMES := ${GPU_TIME_WARMUP_FRAMES}
 const GPU_TIME_OUT := ${JSON.stringify(out)}
 
-func _record_gpu_time(source: Viewport) -> void:
+var _running_time_scale: Variant = null
+
+# The 2D particle hold and repeated settle requests can all precede one recording.
+func _hold_time_scale() -> void:
+	if _running_time_scale == null:
+		_running_time_scale = Engine.time_scale
+	Engine.time_scale = 0.0
+
+# Only PAUSABLE emitters lose their normal updates to the capture pause (node.cpp:906-931).
+func _run_timed_emitter(emitter: Node) -> void:
+	if _effective_process_mode(emitter) == Node.PROCESS_MODE_PAUSABLE:
+		_override_process_mode(emitter, Node.PROCESS_MODE_ALWAYS)
+
+func _record_gpu_time(source: Viewport, target: Node) -> void:
+	if _running_time_scale != null:
+		Engine.time_scale = _running_time_scale
+	if PREVIEWS:
+		# node.cpp:663-711, gpu_particles_2d.cpp:758-765, gpu_particles_3d.cpp:576-583
+		_for_each_emitter(target, _run_timed_emitter)
 	var viewport := source.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(viewport, true)
 	var device := RenderingServer.get_rendering_device()

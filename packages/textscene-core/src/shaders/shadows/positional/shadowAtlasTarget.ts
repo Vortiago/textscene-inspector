@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { maxOf } from '../../../godot/math/extremes.js';
 import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,
@@ -33,9 +34,51 @@ const UNHELD_SIZE = 1;
 const SUBVIEWPORT_TEXELS = VIEWPORT_POSITIONAL_SHADOW_ATLAS.size ** 2;
 const MAX_RESIDENT_TEXELS = ROOT_POSITIONAL_SHADOW_ATLAS.size ** 2 + SUBVIEWPORT_TEXELS;
 
+interface AtlasView {
+  side: number;
+  readers: ColourReaders;
+  readEpoch: number;
+}
+
+/** Keep late readers for one frame without walking the holders or waiting for a paused view to return. */
+class ColourReaders {
+  private frame = 0;
+  private epoch = 1;
+  private current = 0;
+  private previous = 0;
+
+  get any(): boolean {
+    return this.current + this.previous > 0;
+  }
+
+  /** @perFrame */
+  set(view: AtlasView, reads: boolean, frame = this.frame): void {
+    if (frame !== this.frame) {
+      const consecutive = frame === this.frame + 1;
+      this.previous = consecutive ? this.current : 0;
+      this.current = 0;
+      // A frame jump or clock restart drops both generations, even when a stale holder leaves next.
+      this.epoch += consecutive ? 1 : 2;
+      this.frame = frame;
+    }
+    if (view.readEpoch === this.epoch) {
+      if (reads) return;
+      this.current--;
+    } else if (view.readEpoch === this.epoch - 1) this.previous--;
+    view.readEpoch = reads ? this.epoch : -1;
+    if (reads) this.current++;
+  }
+}
+
+/** @notPerFrame a table is made when a target enters the pool or replaces an evicted target */
+function canvasReaders() {
+  return perObject((_canvas: object) => new ColourReaders());
+}
+
 interface Atlas {
   readonly target: THREE.WebGLRenderTarget;
-  readonly sizes: Map<object, number>;
+  readonly views: Map<object, AtlasView>;
+  readersFor: ReturnType<typeof canvasReaders>;
   // Removing many views of one size should scan the distinct sizes only once.
   readonly counts: Map<number, number>;
   writer: object | null;
@@ -50,7 +93,8 @@ let generations = 0;
 function newAtlas(side: number): Atlas {
   return {
     target: createAtlas(side),
-    sizes: new Map(),
+    views: new Map(),
+    readersFor: canvasReaders(),
     counts: new Map(),
     writer: null,
     build: ++builds,
@@ -89,7 +133,7 @@ function availableTexels(): number {
 }
 
 function takeAtlas(side: number): Atlas {
-  if (!pool[0]!.sizes.size) return pool[0]!;
+  if (!pool[0]!.views.size) return pool[0]!;
   const requested = charge(side);
   let needed = requested - availableTexels();
   if (needed <= 0) {
@@ -111,7 +155,8 @@ function takeAtlas(side: number): Atlas {
     needed -= charge(last.target.width);
     if (needed <= 0) {
       // The displaced small views can join the remaining small target on their next fits.
-      last.sizes.clear();
+      last.views.clear();
+      last.readersFor = canvasReaders();
       last.counts.clear();
       return last;
     }
@@ -134,6 +179,8 @@ function select(atlas: Atlas, holder: object, side: number): void {
     setCasterScreenSide(atlas.target, side);
     atlas.generation = ++generations;
   }
+  // Start this view's fit with no reader. A hidden light can keep a slot but miss the render list.
+  setPositionalColourReader(false);
 }
 
 /** @perFrame */
@@ -141,25 +188,27 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
   const side = Math.max(UNHELD_SIZE, size);
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    const held = atlas.sizes.get(holder);
+    const held = atlas.views.get(holder);
     if (held === undefined) continue;
     // A shared view can keep its maps again once a larger viewport leaves.
-    if (held === side && (atlas.sizes.size === 1 || availableTexels() < charge(side))) {
+    if (held.side === side && (atlas.views.size === 1 || availableTexels() < charge(side))) {
       return select(atlas, holder, side);
     }
     detach(atlas, index, holder, held);
     break;
   }
   const atlas = takeAtlas(side);
-  atlas.sizes.set(holder, side);
+  atlas.views.set(holder, { side, readers: atlas.readersFor(atlas.target), readEpoch: -1 });
   atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
   if (side > atlas.target.width) resize(atlas, side);
   select(atlas, holder, side);
 }
 
 /** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
-function detach(atlas: Atlas, index: number, holder: object, side: number): void {
-  atlas.sizes.delete(holder);
+function detach(atlas: Atlas, index: number, holder: object, view: AtlasView): void {
+  const { side, readers } = view;
+  readers.set(view, false);
+  atlas.views.delete(holder);
   if (atlas.writer === holder) atlas.writer = null;
   const left = atlas.counts.get(side)! - 1;
   if (left) {
@@ -167,7 +216,7 @@ function detach(atlas: Atlas, index: number, holder: object, side: number): void
     return;
   }
   atlas.counts.delete(side);
-  if (atlas.sizes.size) {
+  if (atlas.views.size) {
     if (side === atlas.target.width) resize(atlas, maxOf(atlas.counts.keys()));
   } else if (pool.length > 1) {
     pool[index] = pool[pool.length - 1]!;
@@ -184,9 +233,30 @@ function detach(atlas: Atlas, index: number, holder: object, side: number): void
 export function releasePositionalShadowAtlas(holder: object): void {
   for (let index = 0; index < pool.length; index++) {
     const atlas = pool[index]!;
-    const side = atlas.sizes.get(holder);
-    if (side !== undefined) return detach(atlas, index, holder, side);
+    const view = atlas.views.get(holder);
+    if (view) return detach(atlas, index, holder, view);
   }
+}
+
+// The active viewport can add or drop a reader without replacing the other viewports on this target.
+/** @perFrame */
+export function setPositionalColourReader(readsColour: boolean, frame?: number, canvas?: object): void {
+  const view = active.writer && active.views.get(active.writer);
+  if (!view) return;
+  if (canvas) {
+    const readers = active.readersFor(canvas);
+    if (readers !== view.readers) {
+      view.readers.set(view, false);
+      view.readers = readers;
+    }
+  }
+  view.readers.set(view, readsColour, frame);
+}
+
+// Without a writer the pass has only its own readers, even if other views still hold the target.
+/** @perFrame */
+export function positionalColourRead(): boolean {
+  return active.writer !== null && active.views.get(active.writer)!.readers.any;
 }
 
 /** @perFrame */

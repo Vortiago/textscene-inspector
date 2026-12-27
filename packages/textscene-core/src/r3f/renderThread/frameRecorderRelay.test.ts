@@ -11,19 +11,26 @@ afterEach(() => vi.restoreAllMocks());
 afterEach(() => pinShaderTime(null));
 
 describe('the worker’s frame recording', () => {
-  it('records the worker’s views when the page records frames', async () => {
-    const recorded = [{ frames: 2 }] as unknown as FrameRecording[];
+  it('records the URL at the start of the run after a scene change', async () => {
+    const recorded = [{ frames: 2, device: { url: '?fixture=first' } }] as FrameRecording[];
     vi.spyOn(frameProfile, 'hasTimedViews').mockReturnValue(true);
     const record = vi.spyOn(frameProfile, 'recordFrames').mockResolvedValue(recorded);
     const { page, worker } = channelPair<FrameRecorderProtocol>();
     serveFrameRecording(worker);
     const stop = recordWorkerFrames(page);
 
-    const views = await frameRecorders()[0]!.recordFrames({ frames: 2 });
-
-    expect(views).toEqual(recorded);
-    expect(record).toHaveBeenCalledWith({ frames: 2 });
-    stop();
+    const previous = window.location.href;
+    try {
+      window.history.replaceState(null, '', '?fixture=second');
+      const start = window.location.href;
+      const views = frameRecorders()[0]!.recordFrames({ frames: 2 });
+      window.history.replaceState(null, '', '?fixture=third');
+      expect(await views).toMatchObject([{ frames: 2, device: { url: start } }]);
+      expect(record).toHaveBeenCalledWith({ frames: 2 });
+    } finally {
+      window.history.replaceState(null, '', previous);
+      stop();
+    }
   });
 
   it('answers no recording for a worker with no view that has Performance on', async () => {

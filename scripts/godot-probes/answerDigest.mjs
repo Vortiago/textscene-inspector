@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { oneGodot } from './godotRun.mjs';
 import { isNaNBits, returnsFloat } from './laneAgreement.mjs';
 import { NEXT_PASS } from './materialTexts.mjs';
 
@@ -37,11 +38,24 @@ const canonicalProbes = (record) => ({
 });
 
 /** `llvmpipe (LLVM 20.1.2, 256 bits)` as `llvmpipe (LLVM 20.1.2)`: lavapipe names the CPU's vector width. */
-const adapterWithoutWidth = (adapter) => adapter.replace(/, \d+ bits\)$/, ')');
+function adapterWithoutWidth(adapter) {
+  if (!adapter) throw new Error('Expected the adapter that rendered the probes, found none');
+  return adapter.replace(/, \d+ bits\)$/, ')');
+}
 
 /** The same on every CPU: one NaN form, and the adapter without its vector width. */
 export function canonicalAnswers({ probes, random, ...verdicts }) {
-  return { probes: canonicalProbes(probes), random: canonicalProbes(random), ...verdicts };
+  if (!probes.godot) throw new Error('Expected the Godot version that rendered the probes, found none');
+  const answers = { probes: canonicalProbes(probes), random: canonicalProbes(random), ...verdicts };
+  oneGodot([answers.probes, answers.random]);
+  oneGodot([{ godot: probes.godot }, ...Object.values(verdicts).filter(Boolean)]);
+  return answers;
+}
+
+// The family digests cover case entries only. The source of those entries is in the file header.
+export function answerSourceDifference(expected, actual) {
+  if (expected.godot === actual.godot && expected.adapter === actual.adapter) return undefined;
+  return `Expected Godot ${expected.godot} on ${expected.adapter}, got ${actual.godot} on ${actual.adapter}.`;
 }
 
 /** Each family's answers, `{ id: answer }`: by probe name, by text hash for verdicts, else by case id. */

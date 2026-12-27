@@ -19,8 +19,19 @@ function failureOutput({ stdout, stderr }) {
   return `${text.slice(0, ERROR_CONTEXT)}\n…\n${text.slice(-ERROR_CONTEXT)}`;
 }
 
-/** A run compiles on one core, so 4 runs take 8 s against 29 s for 1,822 probes. */
-export const RUNS_AT_ONCE = availableParallelism();
+const GIB = 1024 ** 3;
+
+// A 500-shader verdict run held 1.4 GiB. Budget 2 GiB each and leave 4 GiB for the host.
+function probeWorkerCount({
+  available = availableParallelism(),
+  bytes = process.availableMemory(),
+  limit = Number(process.env.TEXTSCENE_PROBE_WORKERS ?? 2),
+} = {}) {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 4)
+    throw new RangeError(`Expected TEXTSCENE_PROBE_WORKERS from 1 to 4, got ${limit}`);
+  const byMemory = Math.max(1, Math.floor((bytes / GIB - 4) / 2));
+  return Math.min(available, byMemory, limit);
+}
 
 /** Written only by spawnGodot. Display slots rotate after 64 starts. */
 let runsStarted = 0;
@@ -168,31 +179,24 @@ function killGroup(child) {
 }
 
 /**
- * No items make one empty chunk, so the caller still reads Godot's version.
- *
- * @canonical Items run in chunks, one Godot run for each chunk at once
- */
-export function inChunksAtOnce(items, run) {
-  return inChunksOfAtMost(items, Infinity, run);
-}
-
-/**
  * No more chunks than Godot runs at once where that keeps the size. No items make one empty chunk.
  *
  * @canonical Items run in chunks of a bounded size, as many at once as Godot runs at once
  */
-export function inChunksOfAtMost(items, sizeAtMost, run) {
-  const size = Math.max(1, Math.min(sizeAtMost, Math.ceil(items.length / RUNS_AT_ONCE)));
+export function inChunksOfAtMost(items, sizeAtMost, run, capacity) {
+  const countAtOnce = probeWorkerCount(capacity);
+  const size = Math.max(1, Math.min(sizeAtMost, Math.ceil(items.length / countAtOnce)));
   const count = Math.max(1, Math.ceil(items.length / size));
   const chunks = Array.from({ length: count }, (_, index) => items.slice(index * size, (index + 1) * size));
-  return mapPool(chunks, RUNS_AT_ONCE, (chunk) => run(chunk));
+  return mapPool(chunks, countAtOnce, (chunk) => run(chunk));
 }
 
 /**
- * `run` of each of `items`, with at most as many runs at once as Godot runs at once.
  * @canonical Items run one Godot run each, as many at once as Godot runs at once
  */
-export const eachAtOnce = (items, run) => mapPool(items, RUNS_AT_ONCE, (item) => run(item));
+export function eachAtOnce(items, run, capacity) {
+  return mapPool(items, probeWorkerCount(capacity), (item) => run(item));
+}
 
 /**
  * Answers from two engines would mix otherwise.

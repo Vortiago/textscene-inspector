@@ -106,12 +106,15 @@ export interface FrameTimings {
   boundsTestedPerFrame: number;
   /** Frustum hits before visibility ranges and occlusion. */
   boundsInViewPerFrame: number;
-  /** Omni, spot and area maps redrawn per frame. A cube and a pair of paraboloids each count once. */
+  /** Redrawn omni, spot and area maps, including colour rebuilds. A cube or paraboloid pair counts once. */
   positionalShadowUpdatesPerFrame: number;
-  /** Visible light maps already current in their viewport's atlas. */
+  /** Current visible maps the scheduler reuses. It skips cubes with autoUpdate and needsUpdate both off. */
   positionalShadowReusesPerFrame: number;
   /** The subset of updates culled to the camera on the first frame after a change. */
   tightShadowUpdatesPerFrame: number;
+  /** Atlas writes over all views, one per atlas drawn. Reused positional maps add no writes. */
+  depthOnlyShadowPassesPerFrame: number;
+  colourShadowPassesPerFrame: number;
   /** GPU particle simulations submitted per frame, including steps between renders. */
   particleStepsPerFrame: number;
   /** Pose readbacks issued per frame. One read can follow several fixed steps. */

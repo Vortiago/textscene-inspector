@@ -4,7 +4,7 @@ import type { Node, TextureNode } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { readAsStored } from '../../language/readAsStored.js';
 import { drawPassMesh } from './drawCompute.js';
-import { passMesh } from './emitComputePass.js';
+import { passMesh } from './passMesh.js';
 
 /** The side of the block of texels one texel of a reduction level sums. */
 const BLOCK = 4;

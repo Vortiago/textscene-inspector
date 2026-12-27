@@ -186,7 +186,7 @@ describe('PositionalShadowAtlas, reallocation', () => {
     atlas.release('spot0');
     atlas.allocate(lights.slice(1), 0);
     expect(slotSizeOf(atlas, 'spot8')).toBe(1024);
-    expect([...atlas.ownersHoldingSlots()]).not.toContain('spot0');
+    expect(atlas.slot('spot0')).toBeNull();
   });
 
   it('takes nothing from a light seen in the same render, however old its slot (error case)', () => {
@@ -250,28 +250,58 @@ describe('PositionalShadowAtlas.slot', () => {
   });
 });
 
-describe('PositionalShadowAtlas.ownersHoldingSlots', () => {
-  it('lets the caller release each light it visits', () => {
+describe('PositionalShadowAtlas.retain', () => {
+  it('releases every departed light without a list of owners', () => {
+    const atlas = rootAfter([spot('first'), omni('second'), spot('third')]);
+    const slot = atlas.slot('second');
+    atlas.retain(new Set(['second']));
+    expect(atlas.slot('first')).toBeNull();
+    expect(atlas.slot('second')).toBe(slot);
+    expect(atlas.slot('third')).toBeNull();
+    expect(atlas.ownerCount).toBe(1);
+  });
+
+  it('releases every slot when a scene loses its last lights', () => {
     const atlas = rootAfter(names('spot', 3).map((name) => spot(name)));
-    for (const owner of atlas.ownersHoldingSlots()) atlas.release(owner);
-    expect([...atlas.ownersHoldingSlots()]).toEqual([]);
+    atlas.retain(new Set());
+    expect(atlas.ownerCount).toBe(0);
     expect(atlas.slot('spot2')).toBeNull();
+  });
+
+  it('keeps the same slot while a light stays in the scene', () => {
+    const atlas = rootAfter([spot('lamp')]);
+    const slot = atlas.slot('lamp');
+    atlas.retain(new Set(['lamp']));
+    expect(slot).not.toBeNull();
+    expect(atlas.slot('lamp')).toBe(slot);
   });
 });
 
 describe('dualParaboloidRect', () => {
   const slot = { x: 512, y: 1024, size: 256, paraboloidStep: [1, 0] as const };
 
+  it('overwrites the same destination for each half', () => {
+    const rect = { x: 0, y: 0, size: 0 };
+    expect(dualParaboloidRect(slot, 1, rect)).toBe(rect);
+    expect(rect.x).toBe(767);
+    expect(dualParaboloidRect(slot, 0, rect)).toBe(rect);
+    expect(rect.x).toBe(513);
+  });
+
   it('insets the first paraboloid one texel a side', () => {
-    expect(dualParaboloidRect(slot, 0)).toEqual({ x: 513, y: 1025, size: 254 });
+    expect(dualParaboloidRect(slot, 0, { x: 0, y: 0, size: 0 })).toEqual({ x: 513, y: 1025, size: 254 });
   });
 
   it('steps the second by the inset side, so it starts two texels short of the next slot’s inset', () => {
-    expect(dualParaboloidRect(slot, 1)).toEqual({ x: 767, y: 1025, size: 254 });
+    expect(dualParaboloidRect(slot, 1, { x: 0, y: 0, size: 0 })).toEqual({ x: 767, y: 1025, size: 254 });
   });
 
   it('steps a pair that wraps back along the row and down one (edge case)', () => {
     const wrapped = { ...slot, paraboloidStep: [-3, 1] as const };
-    expect(dualParaboloidRect(wrapped, 1)).toEqual({ x: 513 - 3 * 254, y: 1025 + 254, size: 254 });
+    expect(dualParaboloidRect(wrapped, 1, { x: 0, y: 0, size: 0 })).toEqual({
+      x: 513 - 3 * 254,
+      y: 1025 + 254,
+      size: 254,
+    });
   });
 });

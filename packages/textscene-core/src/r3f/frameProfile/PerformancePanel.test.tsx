@@ -34,6 +34,8 @@ const TIMINGS: FrameTimings = {
   boundsTestedPerFrame: 0,
   boundsInViewPerFrame: 0,
   tightShadowUpdatesPerFrame: 1,
+  depthOnlyShadowPassesPerFrame: 0,
+  colourShadowPassesPerFrame: 2,
   particleStepsPerFrame: 3.5,
   particleReadbacksPerFrame: 2,
   steps: [
@@ -209,6 +211,7 @@ describe('PerformancePanel', () => {
     expect(screen.getByText('6.0 KiB uniform data')).toBeTruthy();
     expect(screen.getByText('3.5 GPU particle steps, 2 pose readbacks')).toBeTruthy();
     expect(screen.getByText('Positional shadows · 2 updated (1 tightly culled), 4.5 reused')).toBeTruthy();
+    expect(screen.getByText('Shadow atlases · 0 depth only, 2 with colour')).toBeTruthy();
   });
 
   it('shows the programs the renderer holds, each one a compile the scene paid for', async () => {

@@ -49,6 +49,8 @@ const RECORDING: FrameRecording = {
     boundsTestedPerFrame: 0,
     boundsInViewPerFrame: 0,
     tightShadowUpdatesPerFrame: 1,
+    depthOnlyShadowPassesPerFrame: 1,
+    colourShadowPassesPerFrame: 0,
     particleStepsPerFrame: 3.5,
     particleReadbacksPerFrame: 2,
     steps: [
@@ -128,6 +130,7 @@ describe('runIssueUrl', () => {
     expect(body).toContain('2.5 uniform buffer uploads a frame (6.0 KiB)');
     expect(body).toContain('3.5 GPU particle steps, 2 pose readbacks a frame');
     expect(body).toContain('Positional shadows · 2 updated (1 tightly culled), 4.5 reused a frame');
+    expect(body).toContain('Shadow atlases · 1 depth only, 0 with colour a frame');
     expect(body).toContain('1440×2856 at pixel ratio 3');
     expect(body).toContain('124.38 ms a frame over 120 frames, CPU 3.46 ms');
     expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');

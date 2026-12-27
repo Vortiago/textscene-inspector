@@ -28,7 +28,43 @@ function report() {
   };
 }
 
+function resizeReport(resize) {
+  const run = report();
+  run.rows[1].label = 'particles resize';
+  run.rows[1].freshFrame.resize = resize;
+  return run;
+}
+
 describe('compareReferences', () => {
+  const history = { directPixels: 109, godotPixels: 108 };
+
+  it('rejects a resize history on just one side', () => {
+    const direct = resizeReport(undefined);
+    const replay = resizeReport(history);
+    expect(() => compareReferences(direct, replay)).toThrow(/resize history/);
+    expect(() => compareReferences(replay, direct)).toThrow(/resize history/);
+  });
+
+  it('reports both direct-open counts when both rebuilt frames matched exactly', () => {
+    const changed = { directPixels: 108, godotPixels: 110 };
+    const result = compareReferences(resizeReport(history), resizeReport(changed));
+    expect(result.freshChecks).toBe(1);
+    expect(result.resizes).toEqual([{ label: 'particles resize', before: history, after: changed }]);
+  });
+
+  it('rejects a stale rebuilt draw despite identical direct-open counts', () => {
+    const stale = resizeReport(history);
+    stale.rows[1].freshFrame.changedPixels = 1;
+    expect(() => compareReferences(resizeReport(history), stale)).toThrow(/Stale/);
+  });
+
+  it.each([null, { directPixels: 1 }, { ...history, directPixels: 0 }])(
+    'rejects incomplete resize counts %s',
+    (resize) => {
+      expect(() => compareReferences(resizeReport(history), resizeReport(resize))).toThrow(/pixel counts/);
+    }
+  );
+
   it('reports a smaller error against the same Godot image and checks the live view', () => {
     const before = report();
     const row = before.rows[0];

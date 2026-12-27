@@ -6,8 +6,16 @@ import { openFixture } from './openFixture.mjs';
 export const PERFORMANCE_RUN_FIXTURE = 'unit-box-mesh.tscn';
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
-/** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
+/** One measurement window on a slow driver. */
 export const RECORD_TIMEOUT_MS = 90_000;
+const RUN_FRAMES = 120;
+
+// At two frames a second two windows already take 120 s. Timing each draw can slow the second one.
+export function panelRecordWaitMs(frameMs) {
+  if (!Number.isFinite(frameMs) || frameMs <= 0) return RECORD_TIMEOUT_MS;
+  const expected = 2 * RUN_FRAMES * frameMs;
+  return Math.min(4 * RECORD_TIMEOUT_MS, Math.max(RECORD_TIMEOUT_MS, Math.ceil(2 * expected)));
+}
 
 /** Short enough that the totals alone need scrolling, wide enough for the viewport help pill. */
 const GATE_VIEWPORT = { width: 1024, height: 480 };
@@ -29,11 +37,12 @@ export const runPerformanceRunScenario = (browser, baseUrl) =>
   });
 
 /** Start a measured view before its first draw so the profile can include program builds. */
-export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport }) {
+export function openTimedFixture(browser, baseUrl, { fixture, params = {}, viewport, deviceScaleFactor }) {
   return openFixture(browser, baseUrl, {
     fixture,
     params,
     viewport,
+    deviceScaleFactor,
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
     documentHeaders: PROFILING_HEADERS,
@@ -97,13 +106,23 @@ async function measureAndExpandPanel(panel) {
 
 /** The issue link the panel offers after a recorded run, or the reason it shows instead. */
 async function recordedIssue(panel) {
+  const frameMs = Number.parseFloat(await panel.getByTestId(PERFORMANCE_TESTIDS.frameMs).textContent());
   await panel.getByRole('button', { name: 'Record run' }).click();
   const send = panel.getByRole('link', { name: 'Send to GitHub' });
   const failure = panel.getByRole('alert');
-  await send.or(failure).waitFor({ timeout: RECORD_TIMEOUT_MS });
+  await send.or(failure).waitFor({ timeout: panelRecordWaitMs(frameMs) });
   const issueUrl = (await send.count()) > 0 ? await send.getAttribute('href') : null;
   const reason = issueUrl ? null : await failure.textContent();
   return { issueUrl, reason };
+}
+
+export function recordingProblem(title, body) {
+  if (title.endsWith(', partial')) return 'the recording stopped early';
+  const frames = body.match(/\bover\s+(\d+)\s+frames\b/)?.[1];
+  const draws = body.match(/\bsecond recording of\s+(\d+)\s+frames\b/)?.[1];
+  if (Number(frames) !== RUN_FRAMES || Number(draws) !== RUN_FRAMES)
+    return `expected ${RUN_FRAMES} frames in each window, got ${frames ?? 'none'} and ${draws ?? 'none'}`;
+  return null;
 }
 
 /** Records the scenario's claims on `gate`. */
@@ -128,6 +147,8 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics, layou
     `[performance run] expected a link to ${NEW_ISSUE_URL}, got ${url.origin}${url.pathname}`
   );
   gate.check(title.startsWith('Performance run: '), `[performance run] expected a run title, got "${title}"`);
+  const problem = recordingProblem(title, body);
+  gate.check(problem === null, `[performance run] ${problem}`);
   gate.check(body.includes('in frustum'), '[performance run] the issue is missing the 3D visibility counts');
   gate.check(
     body.includes('| Step | CPU ms | GPU ms | Draws | Runs | Triangles | Lines | Points |') &&

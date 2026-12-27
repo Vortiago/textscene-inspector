@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import { directionalShadowUserData, type DirectionalShadowDeclaration } from './declaration';
 import {
@@ -9,7 +9,7 @@ import {
 import { isDropped } from './droppedLight';
 import { sceneLights } from './lightLists';
 import { directionalShadowOf } from './directionalShadowRow';
-import { splitSunOf } from './splitSun';
+import { attachSplitSun, splitSunOf } from './splitSun';
 import { NO_SHADOW_FADE } from './splitShadow';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
 
@@ -81,6 +81,92 @@ function firstSplitLeft(light: THREE.DirectionalLight): number | null {
 }
 
 describe('fitSceneDirectionalShadows', () => {
+  it.each([
+    { splitCount: 1, blendSplits: false, orthogonal: false },
+    { splitCount: 2, blendSplits: false, orthogonal: false },
+    { splitCount: 4, blendSplits: false, orthogonal: false },
+    { splitCount: 4, blendSplits: true, orthogonal: false },
+    { splitCount: 2, blendSplits: true, orthogonal: true },
+  ])('updates the same split records across fits, case %#', ({ splitCount, blendSplits, orthogonal }) => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true });
+    light.userData = directionalShadowUserData({ ...DECLARATION, splitCount, blendSplits });
+    const camera = orthogonal ? new THREE.OrthographicCamera(-2, 2, 1, -1, 0.1, 100) : viewingCamera();
+    fitRender(scene, camera);
+    const { shadow } = splitSunOf(light)!;
+    const { fade } = shadow;
+    const slots = shadow._cascadeData.slice();
+    const cameras = slots.map((_, index) => shadow.getCamera(index));
+    camera.far = 30;
+    camera.updateProjectionMatrix();
+    fitRender(scene, camera);
+    expect(shadow.fade).toBe(fade);
+    expect(shadow.fade.to).toBe(30);
+    slots.forEach((slot, index) => {
+      expect(shadow._cascadeData[index]).toBe(slot);
+      expect(shadow.getCamera(index)).toBe(cameras[index]);
+    });
+    expect(slots[3]!.x).toBe(30);
+  });
+
+  it('keeps all four split records when only a later split has no finite box', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
+    const camera = viewingCamera();
+    fitRender(scene, camera);
+    const { shadow } = splitSunOf(light)!;
+    const slots = shadow._cascadeData.map((slot) => slot.clone());
+    const projections = slots.map((_, index) => shadow.getCamera(index).projectionMatrix.clone());
+    const volumes = slots.map((_, index) => shadow.getFrustum(index).planes.map((plane) => plane.clone()));
+    light.userData = directionalShadowUserData({
+      ...DECLARATION,
+      splitCount: 4,
+      splitOffsets: [0.35, 0.6, Number.NaN],
+    });
+    fitRender(scene, camera);
+    expect(shadow.fade).toBe(NO_SHADOW_FADE);
+    expect(shadow._cascadeData).toEqual(slots);
+    projections.forEach((projection, index) => {
+      expect(shadow.getCamera(index).projectionMatrix.equals(projection)).toBe(true);
+      expect(shadow.getFrustum(index).planes).toEqual(volumes[index]);
+    });
+  });
+
+  it('keeps separate fades for two lights and for a nested camera', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
+    const second = sceneWithSun({ declared: true, casts: true }).light;
+    second.userData = directionalShadowUserData({ ...DECLARATION, maxDistance: 60 });
+    scene.add(second, second.target);
+    const outer = viewingCamera();
+    const inner = viewingCamera();
+    inner.far = 25;
+    inner.updateProjectionMatrix();
+    fitRender(scene, outer);
+    const { fade } = splitSunOf(light)!.shadow;
+    const other = splitSunOf(second)!.shadow.fade;
+    fitRender(scene, inner);
+    expect(splitSunOf(light)!.shadow.fade.to).toBe(25);
+    expect(fade.to).toBe(80);
+    expect(other.to).toBe(60);
+    fitRender(scene, outer);
+    expect(splitSunOf(light)!.shadow.fade).toBe(fade);
+    expect(splitSunOf(second)!.shadow.fade).toBe(other);
+  });
+
+  it('projects a still split once and projects it again after the view changes its size', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
+    const camera = viewingCamera();
+    const split = attachSplitSun(light).shadow.getCamera(2);
+    const updates = vi.spyOn(split, 'updateProjectionMatrix');
+    fitRender(scene, camera);
+    const projection = split.projectionMatrix.clone();
+    fitRender(scene, camera);
+    expect(updates).toHaveBeenCalledTimes(1);
+    camera.fov -= 10;
+    camera.updateProjectionMatrix();
+    fitRender(scene, camera);
+    expect(updates).toHaveBeenCalledTimes(2);
+    expect(split.projectionMatrix.equals(projection)).toBe(false);
+  });
+
   it('fits a declared, casting orthogonal light to the camera, through a sun with one split', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true });
     fitRender(scene, viewingCamera());

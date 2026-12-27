@@ -106,6 +106,9 @@ function releaseRemovedLight(event: { target: THREE.Object3D }): void {
   releaseSplitSun(event.target as THREE.DirectionalLight);
 }
 
+// followDeclaredLight overwrites this for each sun and copies it into that sun's world matrix.
+const sunDirection = new THREE.Vector3();
+
 /**
  * Copies what the declared light shades with, and points the sun as three points the declared
  * light: from its target towards its position (r187 `WebGLLights.js:575-582`).
@@ -120,9 +123,5 @@ export function followDeclaredLight(
   sun.color.copy(light.color);
   sun.intensity = light.intensity;
   sun.shadow.intensity = light.shadow.intensity;
-  sun.matrixWorld.makeTranslation(
-    lightPosition.x - targetPosition.x,
-    lightPosition.y - targetPosition.y,
-    lightPosition.z - targetPosition.z
-  );
+  sun.matrixWorld.identity().setPosition(sunDirection.subVectors(lightPosition, targetPosition));
 }

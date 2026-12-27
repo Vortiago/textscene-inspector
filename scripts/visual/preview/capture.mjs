@@ -21,7 +21,7 @@ import {
 import { fixtureUrl } from './fixtureUrl.mjs';
 import { findCanvas2DFrame } from './viewportProbes.mjs';
 import { targetShooter } from './targetShot.mjs';
-import { workerFrameGate } from './workerFrames.mjs';
+import { OPENING, workerFrameGate } from './workerFrames.mjs';
 import { compareImages } from '../imageDelta.mjs';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { PNG } from 'pngjs';
@@ -195,39 +195,92 @@ export function viewStillDrawing(page) {
   return statusesStillAttached(page, [WORKER_DRAWING_SELECTOR]);
 }
 
-/** Waits until no element matches one of `selectors`. Answers null then, or the reason it gave up. */
-async function statusesStillAttached(page, selectors) {
-  try {
-    await page.waitForFunction(
-      (statuses) => statuses.every((selector) => !document.querySelector(selector)),
-      selectors,
-      { timeout: SCENE_LOAD_WAIT_MS }
-    );
-    return null;
-  } catch (error) {
-    if (error?.name === 'TimeoutError') {
-      return `scene still loading after ${SCENE_LOAD_WAIT_MS}ms: ${await attachedStatuses(page, selectors)}`;
+// A software worker spent 93 s drawing one sky program. Allow a second opening interval for progress.
+function remainingOpenMs(elapsedMs, idleMs) {
+  if (!Number.isFinite(idleMs) || idleMs < 0) return 0;
+  const remaining = Math.min(SCENE_LOAD_WAIT_MS * 2 - elapsedMs, SCENE_LOAD_WAIT_MS - idleMs);
+  return Math.max(0, Math.floor(remaining));
+}
+
+/** The last status can disappear between Playwright's timeout and the snapshot. */
+export function openingAfterTimeout(elapsedMs, { attached, idleMs }) {
+  if (attached?.length === 0) return { timeout: 0, reason: null };
+  const timeout = remainingOpenMs(elapsedMs, idleMs);
+  const reason = timeout
+    ? null
+    : `scene still loading after ${elapsedMs}ms: ${attached?.join(', ') ?? 'unknown'}`;
+  return { timeout, reason };
+}
+
+/** Waits for the same opening throughout. An ask for another frame says nothing about its contents. */
+function statusesStillAttached(page, selectors) {
+  const start = performance.now();
+  return waitForOpening(async (timeout) => {
+    try {
+      await page.waitForFunction(
+        (statuses) => statuses.every((selector) => !document.querySelector(selector)),
+        selectors,
+        { timeout }
+      );
+      return null;
+    } catch (error) {
+      if (error?.name !== 'TimeoutError')
+        throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
     }
-    throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
+    const state = await openingState(page, selectors);
+    return { ...state, elapsed: Math.round(performance.now() - start) };
+  });
+}
+
+/** A wait returns null on success or the current opening report when its interval expired. */
+export async function waitForOpening(wait) {
+  let timeout = SCENE_LOAD_WAIT_MS;
+  for (;;) {
+    const state = await wait(timeout);
+    if (!state) return null;
+    const { elapsed } = state;
+    const next = openingAfterTimeout(elapsed, state);
+    if (process.env.TEXTSCENE_LOAD_TIMING === '1') {
+      const { idleMs, programs, finishedWork, attached } = state;
+      console.log('[load-timing] opening', {
+        elapsed,
+        idleMs,
+        programs,
+        finishedWork,
+        attached,
+        nextWaitMs: next.timeout,
+      });
+    }
+    if (!next.timeout) return next.reason;
+    timeout = next.timeout;
   }
 }
 
-/** The selectors of `selectors` an element still matches, for a failure message. */
-async function attachedStatuses(page, selectors) {
+async function openingState(page, selectors) {
   try {
-    const attached = await attachedOf(page, selectors);
-    return attached.join(', ') || 'none';
+    const state = await page.waitForFunction(
+      ({ selectors, key, screen }) => {
+        const attached = selectors.filter((selector) => document.querySelector(selector));
+        const fixture = new URLSearchParams(document.location.search).get('fixture');
+        const opening = attached.includes(screen) && document.defaultView[key];
+        return {
+          attached,
+          idleMs: opening ? opening.idleMs(fixture, performance.now()) : null,
+          programs: opening?.programs,
+          finishedWork: opening?.finishedWork,
+        };
+      },
+      { selectors, key: OPENING, screen: byTestId(LOADING_SCREEN_TESTID) },
+      { timeout: 2000 }
+    );
+    try {
+      return await state.jsonValue();
+    } finally {
+      await state.dispose();
+    }
   } catch {
-    // The page may have closed with the wait: the message then names no status.
-    return 'unknown';
+    return { attached: null, idleMs: null };
   }
-}
-
-function attachedOf(page, selectors) {
-  return page.evaluate(
-    (statuses) => statuses.filter((selector) => document.querySelector(selector)),
-    selectors
-  );
 }
 
 /** True while an element matches one of `selectors`. */

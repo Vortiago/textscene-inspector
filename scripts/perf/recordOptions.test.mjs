@@ -2,6 +2,53 @@ import { describe, expect, it } from 'vitest';
 import { recordOptions } from './recordOptions.mjs';
 
 describe('recordOptions', () => {
+  it('keeps the opening fixture separate from the one measured after the switch', () => {
+    expect(recordOptions(['dir/game.tscn', '--from', 'start.tscn', '--frames', '120'])).toMatchObject({
+      fixture: 'dir/game.tscn',
+      from: 'start.tscn',
+      profile: true,
+    });
+  });
+
+  it.each(['', '  ', 'game.tscn'])('rejects an empty or unchanged opening fixture %j', (from) => {
+    expect(() => recordOptions(['game.tscn', '--frames', '120', '--from', from])).toThrow('--from');
+  });
+
+  it('replays a desktop view and asks for draw timings on the same backend', () => {
+    const args = ['a.tscn', '--frames', '120', '--viewport', '2013x1008', '--pixel-ratio', '1.9'];
+    expect(recordOptions([...args, '--angle', 'gl-egl', '--draws'])).toMatchObject({
+      viewport: { width: 2013, height: 1008 },
+      deviceScaleFactor: 1.9,
+      angle: 'gl-egl',
+      draws: true,
+    });
+  });
+
+  it.each([
+    ['--viewport', '1280'],
+    ['--viewport', '0x300'],
+    ['--pixel-ratio', '0'],
+    ['--pixel-ratio', '-1'],
+    ['--pixel-ratio', 'Infinity'],
+    ['--angle', 'unrecognised'],
+  ])('rejects invalid %s %s', (key, value) => {
+    expect(() => recordOptions(['a.tscn', '--frames', '120', `${key}=${value}`])).toThrow(key);
+  });
+
+  it('rejects a view option that would be ignored by another recording mode', () => {
+    for (const option of [
+      ['--from', 'start.tscn'],
+      ['--draws'],
+      ['--pixel-ratio', '2'],
+      ['--viewport', '1200x720'],
+      ['--angle', 'gl-egl'],
+    ]) {
+      const record = () => recordOptions(['a.tscn', '--allocations', ...option]);
+      expect(record).toThrow(option[0]);
+      expect(record).toThrow(/--frames/);
+    }
+  });
+
   it('opts into jobs and optional transfer events only for a cold upload recording', () => {
     const open = ['a.tscn', '--uploads', '--jobs'];
     expect(recordOptions(open).mode).toBe('jobs');

@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { renderInGodotRows } from '../../pipeline/godotRows';
-import { omniShadowCoverage, spotShadowCoverage } from './shadowCoverage';
+import { ShadowCoverage } from './shadowCoverage';
+import type { ViewingCamera } from '../directional/fitDirectionalShadowBox';
 
 const NEAR = 0.05;
+
+function omniShadowCoverage(position: THREE.Vector3, range: number, camera: ViewingCamera): number {
+  const target = { coverage: 0 };
+  new ShadowCoverage().set(camera).omni(position, range, target);
+  return target.coverage;
+}
+
+function spotShadowCoverage(
+  position: THREE.Vector3,
+  direction: THREE.Vector3,
+  range: number,
+  angle: number,
+  camera: ViewingCamera
+): number {
+  const target = { coverage: 0 };
+  new ShadowCoverage().set(camera).spot(position, direction, range, angle, target);
+  return target.coverage;
+}
 
 /** At the origin, looking down -z, with a square 90-degree view: each near-plane half extent is `NEAR`. */
 function squareCamera(): THREE.PerspectiveCamera {
@@ -13,6 +32,30 @@ function squareCamera(): THREE.PerspectiveCamera {
 }
 
 describe('shadow coverage during a render', () => {
+  it('writes a new coverage into the same request after a lens change', () => {
+    const camera = squareCamera();
+    const coverage = new ShadowCoverage().set(camera);
+    const target = { coverage: 0 };
+    const position = new THREE.Vector3(0, 0, -10);
+    coverage.omni(position, 2, target);
+    expect(target.coverage).toBeCloseTo(0.2, 9);
+    camera.zoom = 2;
+    camera.updateProjectionMatrix();
+    coverage.set(camera).omni(position, 2, target);
+    expect(target.coverage).toBeCloseTo(0.4, 9);
+  });
+
+  it('keeps the coverage of a nested camera separate from the outer camera', () => {
+    const outer = new ShadowCoverage().set(squareCamera());
+    const inner = new ShadowCoverage().set(new THREE.OrthographicCamera(-5, 5, 5, -5, NEAR, 100));
+    const position = new THREE.Vector3(0, 0, -10);
+    const target = { coverage: 0 };
+    inner.omni(position, 2, target);
+    expect(target.coverage).toBeCloseTo(0.4, 9);
+    outer.omni(position, 2, target);
+    expect(target.coverage).toBeCloseTo(0.2, 9);
+  });
+
   it.each([
     new THREE.PerspectiveCamera(90, 0.75, NEAR, 100),
     squareCamera(),

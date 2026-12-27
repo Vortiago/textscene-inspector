@@ -20,12 +20,12 @@ const browser = { version: () => 'test' };
 const fixture = 'dir/particles.tscn';
 const frames = 90;
 
-function preview(views) {
+function preview(views, pressed = 'true') {
   const click = vi.fn();
   const close = vi.fn();
   const page = {
     getByTestId: () => ({ waitFor: vi.fn() }),
-    getByRole: vi.fn(() => ({ click })),
+    getByRole: vi.fn(() => ({ click, getAttribute: (name) => (name === 'aria-pressed' ? pressed : null) })),
     evaluate: (read, arg) => read(arg),
   };
   const diagnostics = { consoleErrors: [], pageErrors: [], failedRequests: [] };
@@ -35,7 +35,7 @@ function preview(views) {
     .mockResolvedValueOnce([{ frames: STEADY_FRAMES }])
     .mockResolvedValue(views);
   vi.stubGlobal('textscene', { profile });
-  return { click, close, page, profile };
+  return { click, close, page, profile, diagnostics };
 }
 
 afterEach(() => {
@@ -44,6 +44,58 @@ afterEach(() => {
 });
 
 describe('recordFrameProfile', () => {
+  it('records the draws after the frame window at the requested size', async () => {
+    const views = [{ frames, fps: 60 }];
+    const { profile } = preview(views);
+    const drawViews = [{ frames, fps: 42, draws: [{ step: 'Shadows' }] }];
+    profile.mockResolvedValueOnce(views).mockResolvedValueOnce(drawViews);
+    const viewport = { width: 2020, height: 1080 };
+    const result = await recordFrameProfile(browser, 'url', {
+      fixture,
+      frames,
+      inGame: false,
+      viewport,
+      deviceScaleFactor: 1.9,
+      draws: true,
+    });
+    expect(openTimedFixture).toHaveBeenCalledWith(
+      browser,
+      'url',
+      expect.objectContaining({
+        viewport,
+        deviceScaleFactor: 1.9,
+      })
+    );
+    expect(profile).toHaveBeenNthCalledWith(2, { frames, waitForGpu: true });
+    expect(profile).toHaveBeenLastCalledWith({ frames, draws: true, waitForGpu: true });
+    expect(result).toMatchObject({ views, drawViews });
+  });
+
+  it('rejects a partial draw window even when the frame window completed', async () => {
+    const { profile } = preview([{ frames }]);
+    profile.mockResolvedValueOnce([{ frames }]).mockResolvedValueOnce([{ frames: frames - 1, draws: [] }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /draw/
+    );
+  });
+
+  it('rejects a complete second window with missing draw timings', async () => {
+    preview([{ frames }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /draw/
+    );
+  });
+
+  it('rejects draw timings after a resize between windows', async () => {
+    const views = [{ frames, device: { canvas: { width: 800 } } }];
+    const drawView = { device: { canvas: { width: 799 } } };
+    const { profile } = preview(views);
+    profile.mockResolvedValueOnce(views).mockResolvedValueOnce([{ ...drawView, frames, draws: [] }]);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, draws: true })).rejects.toThrow(
+      /view/
+    );
+  });
+
   it('opens In-game before warming, then returns all measured views', async () => {
     const views = [{ frames, timings: { particleStepsPerFrame: 1 } }, { frames }];
     const { page, click, profile, close } = preview(views);
@@ -56,10 +108,22 @@ describe('recordFrameProfile', () => {
     expect(page.getByRole).toHaveBeenCalledWith('button', { name: IN_GAME_BUTTON });
     expect(click).toHaveBeenCalledBefore(viewStillOpening);
     expect(flipDisplayToggle).not.toHaveBeenCalled();
-    expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames }]]);
+    expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames, waitForGpu: true }]]);
     expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
     expect(close).toHaveBeenCalledOnce();
   });
+
+  it.each([{ pressed: 'false' }, { pressed: null }, { pressed: 'false', from: 'opening.tscn' }])(
+    'reports the scene that did not enter In-game before warming, %j',
+    async ({ pressed, from }) => {
+      const { profile, close } = preview([{ frames }], pressed);
+      await expect(
+        recordFrameProfile(browser, 'url', { fixture, from, frames, inGame: true })
+      ).rejects.toThrow(`[${from ?? fixture}] expected the In-game view to be active`);
+      expect(profile).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledOnce();
+    }
+  );
 
   it('plays shaders in the editor when requested', async () => {
     const { page, click, profile } = preview([{ frames }]);
@@ -67,6 +131,29 @@ describe('recordFrameProfile', () => {
     expect(click).not.toHaveBeenCalled();
     expect(flipDisplayToggle).toHaveBeenCalledWith(page, 'Play shaders');
     expect(flipDisplayToggle).toHaveBeenCalledBefore(profile);
+  });
+
+  it('enters In-game on the opening scene and stops there if it never settles', async () => {
+    const { click, close, profile } = preview([{ frames }]);
+    const from = 'opening.tscn';
+    viewStillOpening.mockResolvedValueOnce('still loading');
+    await expect(recordFrameProfile(browser, 'url', { fixture, from, frames, inGame: true })).rejects.toThrow(
+      '[opening.tscn] still loading'
+    );
+    expect(openTimedFixture).toHaveBeenCalledWith(browser, 'url', expect.objectContaining({ fixture: from }));
+    expect(click).toHaveBeenCalledBefore(viewStillOpening);
+    expect(profile).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('attributes an opening error to the scene that logged it before recording the next one', async () => {
+    const { diagnostics, close, profile } = preview([{ frames }]);
+    diagnostics.pageErrors.push('texture missing');
+    await expect(recordFrameProfile(browser, 'url', { fixture, from: 'bad.tscn', frames })).rejects.toThrow(
+      '[bad.tscn] page error: texture missing'
+    );
+    expect(profile).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it.each([[], [{ frames: 89 }], [{ frames }, { frames, stall: true }]].map((views) => ({ views })))(

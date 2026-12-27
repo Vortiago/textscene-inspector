@@ -36,6 +36,7 @@ import { STEADY_FRAMES, SteadyWork } from './steadyWork.mjs';
 import {
   compareToBudget,
   nodeBuildMismatch,
+  atlasMismatch,
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
@@ -183,11 +184,19 @@ async function measureScene({ page, diagnostics }, baseUrl, scene, renderThread)
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
   }
   if (!work) return { work, reason: unsteady };
-  if (scene.buildOnce) {
-    const views = await profiledViews(page, BUILD_CHECK_FRAMES);
-    const mismatch = nodeBuildMismatch(views, BUILD_CHECK_FRAMES, scene.buildOnce);
-    if (mismatch) return { work: null, reason: mismatch };
-    console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+  if (scene.buildOnce || scene.atlases) {
+    const frames = scene.atlases ? STEADY_FRAMES : BUILD_CHECK_FRAMES;
+    const views = await profiledViews(page, frames);
+    if (scene.buildOnce) {
+      const mismatch = nodeBuildMismatch(views, frames, scene.buildOnce);
+      if (mismatch) return { work: null, reason: mismatch };
+      console.log(`[perf]   One ${scene.buildOnce} node build per material`);
+    }
+    if (scene.atlases) {
+      const mismatch = atlasMismatch(views, frames, scene.atlases);
+      if (mismatch) return { work: null, reason: mismatch };
+      console.log(`[perf]   Shadow atlas passes over ${frames} frames`, scene.atlases);
+    }
   }
   if (scene.staticBoxes) {
     const views = await profiledViews(page, STEADY_FRAMES);

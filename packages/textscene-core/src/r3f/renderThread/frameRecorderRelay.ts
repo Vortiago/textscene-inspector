@@ -8,6 +8,7 @@ import type { RecordedDevice } from '../frameProfile/recordedDevice.js';
 import type { Run } from '../frameProfile/runIssue/recordRun.js';
 import type { PageChannel, WorkerChannel } from './portChannel.js';
 import { pinnedShaderTime, pinShaderTime } from '../shaderTime/canvasShaderTime.js';
+import { pageEnvironment } from '../../utils/pageEnvironment.js';
 
 export interface FrameRecorderProtocol {
   page: { events: Record<never, never>; serves: Record<never, never> };
@@ -53,15 +54,29 @@ export function serveFrameRecording(channel: WorkerChannel<FrameRecorderProtocol
 export function recordWorkerFrames(channel: PageChannel<FrameRecorderProtocol>): () => void {
   followPagePin(channel);
   return addFrameRecorder({
-    devices: () => channel.request('devices', []),
-    recordFrames: (options) => channel.request('recordFrames', [options]),
-    recordRun: () => channel.request('recordRun', []),
+    devices: () => withPageUrl(channel.request('devices', [])),
+    recordFrames: (options) => withPageUrl(channel.request('recordFrames', [options])),
+    recordRun: () => withPageUrl(channel.request('recordRun', [])),
     readEffectStages: async () => {
       await channel.request('readEffectStages', []);
       return () => channel.request('endEffectStages', []);
     },
     pinShaderTime: (seconds) => channel.request('pinShaderTime', [seconds]),
   });
+}
+
+// The worker knows only the page URL at startup. A scene switch can also happen while we wait.
+async function withPageUrl<T extends RecordedDevice[] | FrameRecording[] | Run | null>(
+  pending: Promise<T>
+): Promise<T> {
+  const { url } = pageEnvironment();
+  const result = await pending;
+  if (!result) return result;
+  for (const entry of Array.isArray(result) ? result : result.views) {
+    const device = 'device' in entry ? entry.device : entry;
+    device.url = url;
+  }
+  return result;
 }
 
 /** A worker started after a pin holds its views at the page's pinned `TIME` too. */

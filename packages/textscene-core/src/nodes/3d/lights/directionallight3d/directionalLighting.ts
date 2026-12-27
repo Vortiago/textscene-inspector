@@ -5,7 +5,7 @@ import {
   directionalLightLightsSurfaces,
 } from '../../../../godot/rendering/lights/directionalLightSkyMode';
 import { skyLightUserData } from '../../../../r3f/sky/skyLight';
-import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
+import { lightSizeUserData } from '../../../../shaders/shadows/lightSize';
 import { directionalLightSize } from '../../../../godot/rendering/lights/directionalSoftShadow';
 import { degToRad } from '../../../../godot/math/math';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';

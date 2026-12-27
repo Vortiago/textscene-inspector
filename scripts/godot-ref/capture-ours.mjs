@@ -8,10 +8,11 @@ import { gpuTimeFramesAt, parseCall, parseSet, probePixels, reportPath, vec3 } f
 import { formatOursGpuTime, saturationArg } from './oursGpuTime.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import { hostActivity, hostCounters } from '../perf/hostActivity.mjs';
-import { applySceneWrites } from '../visual/sceneWrites.mjs';
+import { applySceneWrites, pinShaderTimeThroughConsole } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, recordedView, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
+import { pixelSize } from '../visual/preview/pixelSize.mjs';
 import {
   createCaptureContext,
   openScene,
@@ -23,15 +24,6 @@ import {
 
 // Cross-revision evidence observes the exact fixture URL that this harness opens.
 export { fixtureFileUrl };
-
-function canvasSize(value) {
-  const match = /^(\d+)x(\d+)$/.exec(value);
-  const width = Number(match?.[1]);
-  const height = Number(match?.[2]);
-  if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1)
-    throw new Error('--canvas needs WIDTHxHEIGHT in whole positive pixels');
-  return { width, height };
-}
 
 export function parseArgs(argv) {
   const args = {
@@ -100,7 +92,7 @@ export function parseArgs(argv) {
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--canvas':
-        args.canvas = canvasSize(argv[++i]);
+        args.canvas = pixelSize('--canvas', argv[++i]);
         break;
       case '--lavapipe':
         args.lavapipe = true;
@@ -171,15 +163,19 @@ export function withHostGpuSession(work) {
 
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
 export function captureOursIn(browser, baseUrl, capture) {
-  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
+  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer, { pinTime: true });
 }
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
+  if (capture.inGameFrame) throw new Error('--gpu-time cannot take an In-game view');
   return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
+    // Start playback after the opening image, when Godot restores its time scale for timing.
+    const reason = await showDisplayOverlay(page, 'Play shaders');
+    if (reason) throw new Error(reason);
     const before = hostCounters();
     const recording = await profileCanvas(page, frames, capture, opening);
-    return { ...recording, host: hostActivity(before, hostCounters()) };
+    return { ...recording, playShaders: true, host: hostActivity(before, hostCounters()) };
   });
 }
 
@@ -289,7 +285,8 @@ async function withSettledScene(
     showPerformance = false,
     renderThread = undefined,
   },
-  read
+  read,
+  { pinTime = false } = {}
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -309,6 +306,21 @@ async function withSettledScene(
       sceneCamera,
       recordedCamera,
     });
+    // In-game advances particles on the first draw. Hold the empty view before handing it the scene.
+    let held;
+    if (pinTime && inGameFrame) {
+      const file = new URL(fixtureFileUrl(fixture), baseUrl);
+      await page.route(
+        (url) => url.href === file.href,
+        async (route) => {
+          held ??= pinShaderTimeThroughConsole(page, 0);
+          await held.then(
+            () => route.fallback(),
+            () => route.abort()
+          );
+        }
+      );
+    }
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
@@ -316,7 +328,12 @@ async function withSettledScene(
       renderThread,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
+    if (held) await held;
     if (!target) throw new Error(targetReason);
+    if (pinTime && !held) {
+      if (inGameFrame) throw new Error(`Missing scene request for ${fixture}`);
+      await pinShaderTimeThroughConsole(page, 0);
+    }
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);

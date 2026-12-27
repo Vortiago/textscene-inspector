@@ -66,6 +66,32 @@ describe('fitScenePositionalShadows', () => {
     expect(lights.map((light) => light.shadow.mapSize.x)).toEqual([256, 512, 512, 512, 512]);
   });
 
+  it('keeps the occupied slots when a wider view brings another light into a full quadrant', () => {
+    const lights = Array.from({ length: 4 }, (_, i) => omniAt(i * 0.1, `lamp${i}`));
+    // Its nearest x is 22. At the box's back face the frustum reaches 18, then 36.
+    const entering = omniAt(30, 'entering');
+    // Last in the tree, so the entering light would get first choice on a direct open.
+    const scene = lightsOf(...lights, entering);
+    const view = camera();
+    const live = rootAtlas();
+    const direct = rootAtlas();
+    try {
+      fitScenePositionalShadows(scene, view, live, 0);
+      expect(live.slot(entering)).toBeNull();
+      const before = lights.map((light) => live.slot(light));
+      view.aspect = 2;
+      view.updateProjectionMatrix();
+      fitScenePositionalShadows(scene, view, live, 1000);
+      fitScenePositionalShadows(scene, view, direct, 1000);
+      expect(lights.map((light) => live.slot(light))).toEqual(before);
+      expect(live.slot(entering)?.size).toBe(512);
+      expect(direct.slot(entering)?.size).toBe(1024);
+    } finally {
+      live.dispose();
+      direct.dispose();
+    }
+  });
+
   it('leaves a light outside the frustum out of the allocation (edge case)', () => {
     const lights = Array.from({ length: 4 }, (_, i) => omniAt(i * 0.1, `lamp${i}`));
     const behind = omniAt(0, 'behind');

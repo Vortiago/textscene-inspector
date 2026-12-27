@@ -1,6 +1,9 @@
 import type { EnumValue } from '../../classdb/enumNames.js';
 import { storedReal as f } from '../../math/real.js';
 
+/** scene_forward_clustered.glsl:2298,2541, scene_forward_lights_inc.glsl:473,608,779,858 */
+export const MIN_SHADOW_OPACITY = 0.001;
+
 /** `RS::ShadowQuality` rendering_server.h:622-630 */
 export const ShadowQualityLevel = {
   HARD: 0,

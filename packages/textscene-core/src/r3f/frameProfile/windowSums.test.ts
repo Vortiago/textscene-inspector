@@ -75,6 +75,8 @@ describe('statsOf', () => {
       boundsTestedPerFrame: 0,
       boundsInViewPerFrame: 0,
       tightShadowUpdatesPerFrame: 0,
+      depthOnlyShadowPassesPerFrame: 0,
+      colourShadowPassesPerFrame: 0,
       particleStepsPerFrame: 0,
       particleReadbacksPerFrame: 0,
       steps: [

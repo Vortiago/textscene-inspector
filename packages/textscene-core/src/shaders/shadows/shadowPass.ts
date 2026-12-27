@@ -16,11 +16,16 @@ import { DirectionalSplitShadow } from './directional/splitShadow.js';
 import { OneAtlasClear } from './oneAtlasClear.js';
 import { isDirectionalShadowAtlas } from './directional/shadowAtlas.js';
 import { OmniShadowCopy } from './positional/omniShadowCopy.js';
-import { positionalShadowAtlas, positionalShadowAtlasBuild } from './positional/shadowAtlasTarget.js';
+import {
+  positionalColourRead,
+  positionalShadowAtlas,
+  positionalShadowAtlasBuild,
+  setPositionalColourReader,
+} from './positional/shadowAtlasTarget.js';
 import { perObject } from '@textscene/utils/perObject';
 import { shadowPassHooks, type ShadowPassStep } from './shadowPassHooks.js';
-import { isEngineDraw } from '../pipeline/engineDraw.js';
-import { readsLight } from '../pipeline/unlitMaterials.js';
+import { AtlasColour } from './atlasColour.js';
+import { refillAtlasColour } from './positional/refillAtlasColour.js';
 
 /** A reader may render, and its renders run the pass again for their own objects. */
 type ShadowMapReader = (camera: THREE.Camera) => void;
@@ -29,7 +34,7 @@ type ShadowMapReader = (camera: THREE.Camera) => void;
 const READERS = Symbol.for('textscene.shadowPass');
 
 /** A WeakMap: a reader never disposed keeps no scene alive. */
-type Readers = WeakMap<THREE.Object3D, Set<ShadowMapReader>>;
+type Readers = WeakMap<THREE.Object3D, Set<ShadowMapReader>> & { external?: true };
 
 /** The render step a frame profile times the readers as: the fog volumes are the only reader. */
 const READ_STEP: ShadowPassStep = 'Fog';
@@ -43,9 +48,13 @@ interface OmniLight extends THREE.PointLight {
 /** Shared only while empty: each copy is a render, which runs this pass again inside it. */
 const NO_LIGHTS: readonly never[] = [];
 
-/** Wraps `renderer`'s shadow pass once. A second call changes nothing. */
-export function installShadowPass(renderer: THREE.WebGLRenderer): void {
-  readersOf(renderer);
+/** 'listed' requires all light rows and raw depth reads to be known. 'external' wins across installs. */
+export function installShadowPass(
+  renderer: THREE.WebGLRenderer,
+  reads: 'listed' | 'external' = 'external'
+): void {
+  const readers = readersOf(renderer);
+  if (reads === 'external') readers.external = true;
 }
 
 /** Calls `read` after each shadow pass of `renderer` that renders `scene`, until the disposer runs. */
@@ -103,27 +112,6 @@ function recordedLists(renderer: THREE.WebGLRenderer): RenderLists {
   return lists;
 }
 
-/**
- * Whether a surface `list` draws may read a shadow map. A list never seen taken may.
- * @perFrame
- */
-function drawsLitSurface(scene: THREE.Object3D, list: THREE.WebGLRenderList | undefined): boolean {
-  if (!list) return true;
-  // three draws every item with the scene's override material, not the item's own (r187 `renderObjects`).
-  const { overrideMaterial } = scene as THREE.Scene;
-  if (overrideMaterial) return readsLight(overrideMaterial);
-  return hasLitItem(list.opaque) || hasLitItem(list.transmissive) || hasLitItem(list.transparent);
-}
-
-/** @perFrame */
-function hasLitItem(items: readonly THREE.RenderItem[]): boolean {
-  for (let index = 0; index < items.length; index++) {
-    const { object, material } = items[index]!;
-    if (!isEngineDraw(object) && readsLight(material)) return true;
-  }
-  return false;
-}
-
 /** @perFrame */
 function isPositionalAtlas(target: THREE.WebGLRenderTarget | null): boolean {
   return target === positionalShadowAtlas();
@@ -163,6 +151,7 @@ class WrappedShadowPass {
   private readonly threePass: ThreeShadowPass;
   private readonly copy = new OmniShadowCopy();
   private readonly updates = new PositionalUpdates();
+  private readonly colour = new AtlasColour();
   private renderNumber = 0;
   /** Written only by `render`, which keeps one per pass: a render under a copy writes it again. */
   private readonly mapsDraw = {} as MapsDraw;
@@ -220,7 +209,9 @@ class WrappedShadowPass {
    * @perFrame
    */
   readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
-    if (!this.isReading && !this.isRead(scene)) return;
+    // A package app can supply different light sizes in its rows and read raw depth in a fog pass.
+    const lit = this.colour.select(lights, scene, this.lists.get(scene), this.readers.external);
+    if (!lit && !this.isReading && !this.readers.has(scene)) return;
     const draws = passDraws(this.shadowMap);
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
     const isTimed = draws && lights.length > 0 && !this.isReading;
@@ -246,57 +237,67 @@ class WrappedShadowPass {
     }
   };
 
-  /** @perFrame */
-  private isRead(scene: THREE.Object3D): boolean {
-    return this.readers.has(scene) || drawsLitSurface(scene, this.lists.get(scene));
-  }
-
   /**
    * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.
    * @perFrame
    */
   private readonly drawMaps = ({ lights, scene, camera, draws }: MapsDraw): void => {
     allocatePositionalShadowAtlas(this.renderer);
+    const canvasFrame = this.colour.hasPositional ? shadowPassHooks().frame?.(this.renderer) : undefined;
+    if (this.colour.hasPositional) {
+      // A reader's own render can need raw depth, but it does not own the viewport's render list.
+      if (!this.isReading)
+        setPositionalColourReader(this.colour.writesPositionalColour, canvasFrame, this.renderer);
+      this.colour.writesPositionalColour ||= positionalColourRead();
+    }
     if (!draws || !lights.length) {
       this.threePass.draw(lights, scene, camera);
       return;
     }
-    const frame = shadowPassHooks().frame?.(this.renderer) || ++this.renderNumber;
+    const frame = canvasFrame || ++this.renderNumber;
+    const { hasDirectional, writesDirectionalColour, writesPositionalColour } = this.colour;
     let complete = false;
     try {
-      const selected = this.updates.select(lights, scene, camera, frame);
-      this.drawSelected(selected, scene, camera);
-      complete = hasNodesHandler(this.renderer);
-      if (complete) {
-        const { redraws, reused, tight } = this.updates;
-        if (redraws || reused) shadowPassHooks().countMaps?.(this.renderer, redraws, reused, tight);
-      }
+      const selected = this.updates.select(lights, scene, camera, frame, writesPositionalColour);
+      const { redraws, reused, tight } = this.updates;
+      const copied = this.drawSelected(selected, scene, camera);
+      if (!hasNodesHandler(this.renderer)) return;
+      complete = true;
+      if (hasDirectional) shadowPassHooks().countAtlas?.(this.renderer, writesDirectionalColour);
+      if (redraws || copied) shadowPassHooks().countAtlas?.(this.renderer, writesPositionalColour);
+      if (redraws || reused) shadowPassHooks().countMaps?.(this.renderer, redraws, reused, tight);
     } finally {
       this.updates.completePass(complete);
     }
   };
 
   /** @perFrame */
-  private drawSelected(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): void {
-    if (!lights.length) return;
+  private drawSelected(lights: THREE.Light[], scene: THREE.Scene, camera: THREE.Camera): boolean {
+    const { hasDirectional, writesDirectionalColour, hasPositional, writesPositionalColour } = this.colour;
+    const { clearsWhole } = this.updates;
+    // Let visible casters write last. Their rounding can differ from D16 at a half step.
+    const restore = this.updates.colourCopy();
+    if (restore && hasNodesHandler(this.renderer)) refillAtlasColour(this.renderer, restore);
+    if (!lights.length) return !!restore;
     const copied = collected(lights, needsCopy);
     const projected = collected(lights, isProjectedShadowLight);
     const areas = collected(lights, isSlottedAreaLight);
     const paraboloids = collected(lights, isDualParaboloidLight);
     this.threePass.draw(lights, scene, camera);
-    this.sunAtlasClear.start();
-    this.positionalAtlasClear.start(this.updates.clearsWhole && !lights.some(keepsOmniSlot));
+    this.sunAtlasClear.start(true, !hasDirectional || writesDirectionalColour);
+    this.positionalAtlasClear.start(clearsWhole, !hasPositional || writesPositionalColour);
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);
       drawAreaShadows(this.threePass, areas, scene, camera);
       drawDualParaboloidShadows(this.threePass, paraboloids, scene, camera);
+      // Copy after the slot draws so that their clear keeps the copies.
+      copyOmniShadows(this.renderer, this.copy, copied);
     } finally {
       // Off in the reverse order, so each hook finds its own clear on top.
       this.positionalAtlasClear.end();
       this.sunAtlasClear.end();
     }
-    // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
-    copyOmniShadows(this.renderer, this.copy, copied);
+    return !!restore;
   }
 
   /**
@@ -392,16 +393,9 @@ function collected<Kind extends THREE.Light>(
   return kind ?? NO_LIGHTS;
 }
 
-/** An omni light with a slot whose cube three's pass is about to draw. */
+/** PositionalUpdates has already left out every cube that keeps its slot. */
 function needsCopy(light: THREE.Light): light is OmniLight {
-  const shadow = slottedCubeShadow(light);
-  return shadow !== null && isRedrawn(shadow);
-}
-
-/** An omni light with a slot that this pass does not copy, so its slot keeps an earlier pass's map. */
-function keepsOmniSlot(light: THREE.Light): boolean {
-  const shadow = slottedCubeShadow(light);
-  return shadow !== null && !isRedrawn(shadow);
+  return slottedOmniShadow(light)?.halfLights === null;
 }
 
 /** An omni light with a slot that draws its paraboloids itself, which each pass that draws redraws. */
@@ -410,21 +404,10 @@ function isDualParaboloidLight(light: THREE.Light): light is DualParaboloidLight
   return shadow !== null && shadow.halfLights !== null;
 }
 
-/** The light's omni shadow in Cube mode when it holds a slot, else null. */
-function slottedCubeShadow(light: THREE.Light): AtlasOmniShadow | null {
-  const shadow = slottedOmniShadow(light);
-  return shadow?.halfLights === null ? shadow : null;
-}
-
 /** The light's omni shadow when it holds a slot, else null. */
 function slottedOmniShadow(light: THREE.Light): AtlasOmniShadow | null {
   const { shadow } = light as THREE.Light & { shadow?: unknown };
   return shadow instanceof AtlasOmniShadow && shadow.slot !== null ? shadow : null;
-}
-
-/** True when three's pass draws this shadow again (r187 `WebGLShadowMap.js:170`). */
-function isRedrawn(shadow: THREE.LightShadow): boolean {
-  return shadow.autoUpdate || shadow.needsUpdate;
 }
 
 /** three's pass never draws one of these by itself (`splitShadow.ts`, `atlasSpotShadow.ts`). */
