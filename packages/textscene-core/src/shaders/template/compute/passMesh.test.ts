@@ -37,9 +37,12 @@ describe('passPoints', () => {
     expect(points.material.depthWrite).toBe(false);
   });
 
-  it('does not replay a dispatch of three points as a full-screen triangle', () => {
-    const points = passPoints(vec4(1) as unknown as Node, vec4(0) as unknown as Node);
-    points.geometry.setDrawRange(0, 3);
+  it('only replays the triangle when a point draw has the same three vertices', () => {
+    const colour = vec4(0) as unknown as Node;
+    const triangle = passMesh(colour);
+    const points = passPoints(vec4(1) as unknown as Node, colour);
+    points.geometry = triangle.geometry;
+    expect(isPassMesh(triangle)).toBe(true);
     expect(isPassMesh(points)).toBe(false);
   });
 });
