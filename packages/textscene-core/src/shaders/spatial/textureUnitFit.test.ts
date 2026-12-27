@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial.js';
 import { MIN_SAMPLERS } from '../template/programLimits.testkit.js';
 import {
   GODOT_SHADER_QUALITY,
@@ -7,7 +8,13 @@ import {
   type SpecialisedRender,
 } from './packedSpecialisation.js';
 import { specialiseSpatial } from './spatialBindings.js';
-import { dropNextFeatures, dropsToRestore, fittedRenderOf, textureUnitDropOf } from './textureUnitFit.js';
+import {
+  dropNextFeatures,
+  dropsToRestore,
+  fittedRenderOf,
+  precompileRenderOf,
+  textureUnitDropOf,
+} from './textureUnitFit.js';
 import {
   BARE,
   DROP_TABLE,
@@ -15,11 +22,12 @@ import {
   fitted,
   LIT_BUILDS_TIMEOUT_MS,
   litSamplers,
+  litSpatial,
   samplersAfterEachDrop,
   samplersNow,
 } from './textureUnitFit.testkit.js';
 import { EVERY_SCREEN_SPACE_EFFECT, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
-import { transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
 
 const DROP_ORDER_NAMES = DROP_TABLE.map(([name]) => name);
 
@@ -268,12 +276,38 @@ describe('fittedRenderOf', () => {
   });
 });
 
+describe('precompileRenderOf', () => {
+  const compact = { ...BARE, heldLights: { omni: false, spot: false }, holdsAtMostOneSun: true };
+
+  it('has no render before the first specialisation', () => {
+    const spatial = litSpatial();
+    expect(precompileRenderOf(spatial)).toBeNull();
+    disposeSpatial(spatial);
+  });
+
+  it('widens only the positional lists for vertex lighting', () => {
+    const spatial = transpileSpatial('shader_type spatial; render_mode vertex_lighting;');
+    specialiseSpatial(spatial, compact);
+    expect(precompileRenderOf(spatial)).toEqual({ ...BARE, holdsAtMostOneSun: true });
+    disposeSpatial(spatial);
+  });
+
+  it('keeps the sampler budget of a Mobile program with fixed light loops', () => {
+    const spatial = transpileSpatial(DEFAULT_MATERIAL_SHADER, { renderingMethod: 'mobile' });
+    specialiseSpatial(spatial, compact);
+    expect(precompileRenderOf(spatial)).toBe(compact);
+    disposeSpatial(spatial);
+  });
+});
+
 describe(
   'a lit program past the texture units of a 16-unit device',
   { timeout: LIT_BUILDS_TIMEOUT_MS },
   () => {
-    it('drops features until the program fits', () => {
-      expect(samplersNow(fitted(EVERY_FEATURE))).toBeLessThanOrEqual(MIN_SAMPLERS);
+    it('keeps all requested features for a precompile after fitting the program', () => {
+      const spatial = fitted(EVERY_FEATURE);
+      expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
+      expect(precompileRenderOf(spatial)).toBe(EVERY_FEATURE);
     });
 
     it('names the features it drops in their order, with the limit', () => {

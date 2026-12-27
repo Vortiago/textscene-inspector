@@ -1,5 +1,6 @@
 import { perObject } from '@textscene/utils/perObject';
 import {
+  DIRECTIONAL_LIGHT_LIMIT,
   DRAWS_POSITIONAL_LIGHTS,
   type EverySpecialisedField,
   type PairedLights,
@@ -272,6 +273,21 @@ export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRe
   fit.render = render;
   if (fit.dropped.size === 0) return render;
   return fittedRender(render, fit.dropped.get(renderKeyOf(render)) ?? 0, fit.fitted);
+}
+
+/** @notPerFrame three can precompile before the frame identifies the draw */
+export function precompileRenderOf(spatial: TranspiledSpatial): SpecialisedRender | null {
+  if (!spatial.bindings.fit) return null;
+  // The full lists can need another sampler, so start with the features before any drops.
+  const { render } = fitOf(spatial);
+  if (!render) return null;
+  const { specialisations } = spatial;
+  const heldLights = specialisations.has(DRAWS_POSITIONAL_LIGHTS.uniform) ? undefined : render.heldLights;
+  const holdsAtMostOneSun = specialisations.has(DIRECTIONAL_LIGHT_LIMIT.uniform)
+    ? undefined
+    : render.holdsAtMostOneSun;
+  if (heldLights === render.heldLights && holdsAtMostOneSun === render.holdsAtMostOneSun) return render;
+  return { ...render, heldLights, holdsAtMostOneSun };
 }
 
 /**

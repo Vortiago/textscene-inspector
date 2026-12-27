@@ -60,6 +60,7 @@ import type {
   PairedLights,
   ShaderQuality,
 } from '../../shaders/spatial/packedSpecialisation.js';
+import { precompileRenderOf } from '../../shaders/spatial/textureUnitFit.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -223,14 +224,13 @@ function drawnRowsOf(object: THREE.Object3D): THREE.DataTexture | null {
 }
 
 /** @perFrame */
-function specialiseSurface(
+function surfaceRenderOf(
   state: SurfaceDrawState,
   drawn?: SpatialDraw,
   scene?: SpatialScene
-): PairedLights | undefined {
+): EverySpecialisedField {
   const directionalLights = scene?.directionalLights ?? renderedSuns();
-  const pairedLights = drawn && pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
-  const render: EverySpecialisedField = {
+  return {
     fog: renderedEnvironmentFog(),
     volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
@@ -240,14 +240,12 @@ function specialiseSurface(
     quality: state.quality,
     usesLightmap: scene?.drawsLightmap === true,
     screenSpaceEffects: scene?.screenSpaceEffects,
-    pairedLights,
+    pairedLights: drawn && pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object),
     drawsAreaLights: scene?.areaLightTextures !== undefined,
     holdsDecals: scene?.holdsDecals === true,
     holdsReflectionProbes: scene?.holdsReflectionProbes === true,
     heldLights: scene?.heldLights,
   };
-  specialiseSpatial(state.spatial, render);
-  return pairedLights;
 }
 
 // Importing these from the optional recorder splits the surface code across extra first-paint requests.
@@ -278,9 +276,10 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
   writeSpatialBindings(spatial, scene);
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
-  const pairedLights = specialiseSurface(state, drawn, scene);
+  const render = surfaceRenderOf(state, drawn, scene);
+  specialiseSpatial(spatial, render);
   if (scene.decals || scene.lightProjectorAtlas || scene.areaLightTextures)
-    jobUploadsOf(gl)?.surface(gl, drawn, scene, spatial.textures, surfaceAtlasInputs, pairedLights);
+    jobUploadsOf(gl)?.surface(gl, drawn, scene, spatial.textures, surfaceAtlasInputs, render.pairedLights);
   followWithAddedPasses(drawn.object, spatial);
 }
 
@@ -288,15 +287,16 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
 function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {
   // A direct key read inspects the current program. Three supplies a frame even for a precompile.
   if (!frame) return;
-  if (frame.material !== state.spatial.material || !frame.object || !frame.scene || !frame.camera) {
-    specialiseCluster(state.spatial);
-    specialiseSurface(state);
+  const { spatial } = state;
+  if (frame.material !== spatial.material || !frame.object || !frame.scene || !frame.camera) {
+    specialiseCluster(spatial);
+    specialiseSpatial(spatial, precompileRenderOf(spatial) ?? surfaceRenderOf(state));
     return;
   }
   const drawn = spatialDrawOf(frame);
   const scene = sceneOf(state, drawn);
-  specialiseCluster(state.spatial, scene);
-  specialiseSurface(state, drawn, scene);
+  specialiseCluster(spatial, scene);
+  specialiseSpatial(spatial, surfaceRenderOf(state, drawn, scene));
 }
 
 /**

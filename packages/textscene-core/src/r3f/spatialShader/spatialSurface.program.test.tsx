@@ -6,13 +6,25 @@ import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directional
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser.js';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
+import { lightSizeUserData } from '../../shaders/shadows/lightSize.js';
 import {
+  COLOR_PASS_LIGHTMAP,
   DIRECTIONAL_LIGHT_LIMIT,
   DRAWS_POSITIONAL_LIGHTS,
   GODOT_SHADER_QUALITY,
 } from '../../shaders/spatial/packedSpecialisation.js';
 import { CLUSTER_MASKS } from '../../shaders/spatial/sceneElements.js';
+import { fitForward, specialiseSpatial } from '../../shaders/spatial/spatialBindings.js';
+import { textureUnitDropOf } from '../../shaders/spatial/textureUnitFit.js';
+import {
+  BARE,
+  EVERY_FEATURE,
+  LIT_BUILDS_TIMEOUT_MS,
+  samplersNow,
+} from '../../shaders/spatial/textureUnitFit.testkit.js';
 import { keyProgramOf } from '../../shaders/uniforms/boundMaterial.js';
+import { bindLightmap } from '../lightmap/lightmapProgram.js';
+import { LightmapInstance, lightmapsOf } from '../lightmap/sceneLightmaps.js';
 import { publishScenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
 import { publishSceneSuns } from '../surfaceLight/surfaceLight.js';
 import { CaptureRenderer } from '../testing/CaptureRenderer.js';
@@ -85,7 +97,7 @@ it('inspects the Forward+ key between draws without emitting either stage again'
   expectSameStages();
 });
 
-it('precompiles full lists for a mismatched frame and reads the next scene afresh', async () => {
+it('precompiles full lists for a mismatched frame', async () => {
   const { frame, scene, material, spatial, key, draw } = await surface('forward_plus');
   publish(scene);
   const compact = key();
@@ -96,7 +108,96 @@ it('precompiles full lists for a mismatched frame and reads the next scene afres
   expect(spatial.specialisations.get(CLUSTER_MASKS)?.value).toBe(false);
   expect(spatial.specialisations.get(DIRECTIONAL_LIGHT_LIMIT.uniform)?.value).toBe(MAX_DIRECTIONAL_LIGHTS);
   expect(spatial.specialisations.get(DRAWS_POSITIONAL_LIGHTS.uniform)?.value).toBe(true);
+  const { version } = material;
+  expect(key()).toBe(full);
+  expect(material.version).toBe(version);
+});
+
+it('keeps the lightmap and paired soft light of the last colour draw when precompiling', async () => {
+  const { frame, scene, material, spatial, key, draw } = await surface('forward_plus');
+  const light = new THREE.PointLight(0xffffff, 1, 4);
+  light.userData = lightSizeUserData(1);
+  scene.add(light);
+  publish(scene);
+  const lightmap = new LightmapInstance(new THREE.Object3D());
+  lightmap.atlas = new THREE.DataArrayTexture();
+  lightmapsOf(scene).shown = [lightmap];
+  bindLightmap(material, {
+    lightmap,
+    user: {
+      path: '../Mesh',
+      subInstance: -1,
+      sliceIndex: 0,
+      uvScale: { x: 0, y: 0, width: 1, height: 1 },
+    },
+  });
+  draw();
+  const compact = material.customProgramCacheKey();
+  expect(spatial.specialisations.get(COLOR_PASS_LIGHTMAP)?.value).toBe(true);
+  frame.material = new THREE.MeshBasicMaterial();
+  const full = key();
+  expect(full).not.toBe(compact);
+  const { version } = material;
+  specialiseSpatial(spatial, {
+    ...BARE,
+    usesLightmap: true,
+    pairedLights: { hasSoftShadows: true, hasProjector: false },
+  });
+  expect(material.customProgramCacheKey()).toBe(full);
+  expect(material.version).toBe(version);
   frame.material = material;
+  expect(key()).toBe(compact);
+});
+
+it('keeps the stages of a full program with decals, probes, effects and projectors', async () => {
+  const { frame, material, spatial, key } = await surface('forward_plus');
+  specialiseSpatial(spatial, EVERY_FEATURE);
+  const full = material.customProgramCacheKey();
+  const { version, vertexNode, fragmentNode } = material;
+  frame.object = null;
+  expect(key()).toBe(full);
+  expect(material.version).toBe(version);
+  expect(material.vertexNode === vertexNode).toBe(true);
+  expect(material.fragmentNode === fragmentNode).toBe(true);
+});
+
+it(
+  'fits a precompile with the positional atlas without taking reflections from the compact program',
+  async () => {
+    const { frame, material, spatial, key } = await surface('forward_plus');
+    const empty = {
+      ...EVERY_FEATURE,
+      drawsAreaLights: false,
+      pairedLights: undefined,
+      heldLights: { omni: false, spot: false },
+    };
+    specialiseSpatial(spatial, empty);
+    const compact = material.customProgramCacheKey();
+    const limit = samplersNow(spatial);
+    frame.camera = null;
+    expect(key()).not.toBe(compact);
+    const full = samplersNow(spatial);
+    expect(full).toBeGreaterThan(limit);
+    expect(fitForward(spatial, full, limit, () => samplersNow(spatial))).toBe(true);
+    expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+    const fitted = material.customProgramCacheKey();
+    const { version } = material;
+    expect(key()).toBe(fitted);
+    expect(material.version).toBe(version);
+    specialiseSpatial(spatial, empty);
+    expect(textureUnitDropOf(spatial)).toBeNull();
+    expect(material.customProgramCacheKey()).toBe(compact);
+  },
+  LIT_BUILDS_TIMEOUT_MS
+);
+
+it('reads the next scene and a newly published spot light afresh', async () => {
+  const { frame, scene, material, spatial, key, draw } = await surface('forward_plus');
+  const full = key();
+  publish(scene);
+  const compact = key();
+  expect(compact).not.toBe(full);
+  draw();
   frame.scene = new THREE.Scene();
   expect(key()).toBe(full);
   frame.scene = scene;
