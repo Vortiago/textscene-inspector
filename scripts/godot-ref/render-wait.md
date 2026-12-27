@@ -229,9 +229,11 @@ host edits that can attach scripts, load resources or call methods. It can
 select one worker even if the scene never emits a particle. Examples include
 an imported model stored as a packed scene, a binary resource and an inherited
 script. Godot 4.6.3 returns no dependencies from the GDScript parser
-(`gdscript_parser.h:1634–1637`), so the probe treats constructors, loads and
-script parents as possible sources of links. Other scenes keep
-the normal worker count so heavy captures can finish within the engine timeout.
+(`gdscript_parser.h:1634–1637`). The probe treats constructors, loads, script
+parents, references to other registered classes and access to `RenderingServer`
+as possible sources of links. Text in comments and strings can also match.
+Other scenes keep the normal worker count so heavy captures can finish within
+the engine timeout.
 The report's `renderer.lpNumThreads` holds the setting that Godot received, or
 `null` when the driver selects the count. Imports, shader probes, browser
 captures and host GPU timings keep their own settings.

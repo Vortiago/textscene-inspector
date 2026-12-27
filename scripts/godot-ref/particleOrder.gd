@@ -17,6 +17,9 @@ func _needs_order(scene: String, mode: String) -> bool:
 	# Native node classes need no external resource in the scene.
 	if not GDExtensionManager.get_loaded_extensions().is_empty():
 		return true
+	var script_classes := {}
+	for entry in ProjectSettings.get_global_class_list():
+		script_classes[entry["class"]] = entry["path"]
 	var markers: Array[String] = ["sub_emitter", "GDScript"]
 	var seen := {}
 	var pending: Array[String] = [scene]
@@ -31,7 +34,7 @@ func _needs_order(scene: String, mode: String) -> bool:
 			"scn", "res", "pck", "gdextension", "cs", "gdc":
 				return true
 			"gd":
-				if _can_run_on_load(path, mode):
+				if _can_run_on_load(path, mode, script_classes):
 					return true
 			"tscn", "tres", "escn":
 				if _contains(path, markers):
@@ -45,22 +48,26 @@ func _needs_order(scene: String, mode: String) -> bool:
 
 
 # gdscript_parser.h:1634-1637
-func _can_run_on_load(path: String, mode: String) -> bool:
+func _can_run_on_load(path: String, mode: String, script_classes: Dictionary) -> bool:
 	if mode == "runtime":
 		return true
 	var code := FileAccess.get_file_as_string(path)
-	if code.contains("sub_emitter") or code.contains("RenderingServer"):
-		return true
 	if mode == "editor" and code.contains("@tool"):
 		return true
 	# A constructor, script parent or helper can run before the preview detaches scripts.
-	var references := RegEx.create_from_string(r"\b(?:_init|preload|load)\s*\(|\bextends\s+(\w*)")
+	var references := RegEx.create_from_string(
+		r"(*UCP)\b(?:_init|preload|load|load_threaded_request|load_threaded_get)\s*\(|\bextends\s+(\w*)"
+	)
 	for entry in references.search_all(code):
 		var parent := entry.get_string(1)
 		if parent.is_empty() or not ClassDB.class_exists(parent):
 			return true
-	for entry in ProjectSettings.get_global_class_list():
-		if code.contains(entry["class"]):
+	var identifiers := RegEx.create_from_string(r"(*UCP)\b\w+\b")
+	for entry in identifiers.search_all(code):
+		var identifier := entry.get_string()
+		if identifier == "sub_emitter" or identifier == "RenderingServer":
+			return true
+		if script_classes.has(identifier) and script_classes[identifier] != path:
 			return true
 	return false
 
