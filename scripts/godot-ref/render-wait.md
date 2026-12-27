@@ -167,6 +167,14 @@ In-game and `--no-previews` keep the target path.
 reprojection. With that fog history, the wait compares each picture with the one
 `FOG_JITTER_CYCLE_FRAMES` frames back.
 
+## Audio under Xvfb
+
+The virtual display draws the scene with Godot's normal renderer. Reference runs and probes under
+Xvfb select `--audio-driver Dummy`. Without a sound device, trying ALSA first reports an engine
+error before Godot selects Dummy (`audio_driver_alsa.cpp:90`, `audio_server.cpp:225-247`).
+The dummy driver still mixes audio (`audio_driver_dummy.cpp:54-72`). A GPU recording on a real
+host display keeps the host driver. Headless imports already use Dummy.
+
 ## The time scale
 
 An untimed reference picture holds shader `TIME` at zero from the first draw. A paused tree alone

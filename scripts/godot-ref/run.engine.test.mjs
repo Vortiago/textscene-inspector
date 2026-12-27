@@ -615,6 +615,22 @@ process_material = SubResource("Destination")
     for (const { x, y, rgb } of sample(centres)) expect(rgb, `sub-emitter at ${x},${y}`).toEqual(GREEN);
   });
 
+  it('keeps a real display without opening an audio device for a capture', async () => {
+    const probe = `extends Node
+
+func _ready() -> void:
+    print("AUDIO ", AudioServer.get_driver_name())
+    print("DISPLAY ", DisplayServer.get_name())
+    get_tree().quit()
+`;
+    const { status, stdout, stderr } = await runGodotScriptToExit(probe, {}, { arguments: renderArgv(null) });
+    const log = `${stdout}\n${stderr}`;
+    expect(status, log).toBe(0);
+    expect(log).not.toContain('ERROR:');
+    expect(printedField(stdout, 'AUDIO ')).toBe('Dummy');
+    expect(printedField(stdout, 'DISPLAY ')).not.toBe('headless');
+  });
+
   describe('shader TIME', () => {
     const clockScene = (unitsPerSecond, { resources = '', nodes = '' } = {}) =>
       sceneOf({

@@ -1773,7 +1773,8 @@ export function godotSpawnPlan(
   const xvfb = ['xvfb-run', ...serverArgs, ...screenArgs];
   // A GPU timing opens its window on the host's screen, where the GPU and its vsync live.
   const virtualDisplay = display && !(onHostGpu && hasDisplay);
-  const engine = virtualDisplay ? [...xvfb, 'godot', ...args] : ['godot', ...args];
+  // Xvfb provides no audio device. Selecting Dummy avoids an ALSA error before Godot falls back to it.
+  const engine = virtualDisplay ? [...xvfb, 'godot', '--audio-driver', 'Dummy', ...args] : ['godot', ...args];
   // `spawnSync` signals only the `xvfb-run` wrapper, and the orphaned `godot` and `Xvfb` render
   // on and hold the display lock. `timeout` signals the whole group (coreutils `timeout.c` calls
   // `setpgid` unless `--foreground`), and `-k` follows with SIGKILL.

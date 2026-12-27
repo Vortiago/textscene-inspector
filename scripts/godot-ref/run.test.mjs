@@ -942,6 +942,24 @@ describe('physics pause follows the previews flag', () => {
   });
 });
 
+describe('audio for virtual displays', () => {
+  it.each([
+    ['a software reference', { display: true }, true],
+    ['a GPU recording under Xvfb', { display: true, onHostGpu: true, hasDisplay: false }, true],
+    ['a recording on the host display', { display: true, onHostGpu: true, hasDisplay: true }, false],
+    ['a headless import', { display: false }, false],
+  ])('selects the silent driver only under Xvfb for %s', (_name, options, silent) => {
+    const { argv } = godotSpawnPlan([], options);
+    const driver = argv.indexOf('--audio-driver');
+    if (silent) {
+      expect(driver).toBeGreaterThan(argv.indexOf('godot'));
+      expect(argv[driver + 1]).toBe('Dummy');
+    } else {
+      expect(driver).toBe(-1);
+    }
+  });
+});
+
 describe('sub-emitter worker count', () => {
   it.each([
     ['a software reference with competing slots', { display: true, orderedEmissions: true }, '1'],
