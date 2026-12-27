@@ -80,11 +80,11 @@ no other view uses it. Removing the last large request shrinks a shared target.
   raw depth. The first such read redraws visible maps in the rectangle around depth-only changes.
   A partial pass first copies the stored depth in that rectangle into the colour channels
   (`refillAtlasColour.ts`). This covers both sides of an omni light and any hidden slots.
-  A shared target remembers raw reads through the next canvas frame, so an early view can
-  prepare colour for a later one. A new fit or a release clears that view's demand immediately.
+  A shared target remembers raw reads through the next frame on the same canvas, so an early view
+  can prepare colour for a later one. A new fit or a release clears that view's demand immediately.
   A paused view keeps its slots and stops requesting colour after a frame without a draw.
   Renders inside a shadow reader use their own materials without replacing the view's demand.
-  A cube copy clears no texels. A slot clear leaves a parked cube intact. Only an unscissored
+  A cube copy clears no texels. A slot clear leaves a cube with updates off intact. Only an unscissored
   atlas clear makes the entire colour attachment stale.
   Dropping the last reader leaves every kept slot in place.
 - `atlasDepthKinds.ts` lists the depth draws. A surface that draws Godot's text casts with its own depth

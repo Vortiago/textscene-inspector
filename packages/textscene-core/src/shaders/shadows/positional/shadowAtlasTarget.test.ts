@@ -149,19 +149,39 @@ describe('positional atlas colour readers', () => {
     expect(target.positionalColourRead()).toBe(false);
   });
 
-  it('does not revive or double count expired readers after a frame jump and a clock restart', () => {
+  it.each([10, 1])('can release an expired reader immediately after a jump from frame 7 to %i', (frame) => {
     const paused = {};
     const writer = {};
     target.holdPositionalShadowAtlas(paused, 4096);
     target.setPositionalColourReader(true, 7);
     target.holdPositionalShadowAtlas(writer, 4096);
-    target.setPositionalColourReader(false, 10);
+    target.setPositionalColourReader(false, frame);
     expect(target.positionalColourRead()).toBe(false);
-    target.setPositionalColourReader(false, 7);
     target.releasePositionalShadowAtlas(paused);
-    target.setPositionalColourReader(true, 7);
+    target.setPositionalColourReader(true, frame);
     expect(target.positionalColourRead()).toBe(true);
-    target.setPositionalColourReader(false, 8);
+    target.setPositionalColourReader(false, frame + 1);
+    expect(target.positionalColourRead()).toBe(false);
+  });
+
+  it('keeps the frame clocks of two canvases with the same target independent', () => {
+    const a = {};
+    const b = {};
+    const early = {};
+    const late = {};
+    const other = {};
+    target.holdPositionalShadowAtlas(late, 4096);
+    const shared = target.positionalShadowAtlas();
+    target.setPositionalColourReader(true, 100, a);
+    target.holdPositionalShadowAtlas(other, 4096);
+    expect(target.positionalShadowAtlas()).toBe(shared);
+    target.setPositionalColourReader(false, 57, b);
+    expect(target.positionalColourRead()).toBe(false);
+    target.holdPositionalShadowAtlas(early, 4096);
+    expect(target.positionalShadowAtlas()).toBe(shared);
+    target.setPositionalColourReader(false, 101, a);
+    expect(target.positionalColourRead()).toBe(true);
+    target.setPositionalColourReader(false, 102, a);
     expect(target.positionalColourRead()).toBe(false);
   });
 

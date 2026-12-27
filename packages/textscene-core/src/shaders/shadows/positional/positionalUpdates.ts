@@ -181,12 +181,20 @@ export class PositionalUpdates {
       if (isAtlasLight(light) && light.shadow.slot) {
         const { shadow } = light;
         const cube = shadow instanceof AtlasOmniShadow && shadow.halfLights === null;
+        const fit = shadowFitOf(light);
         // Three leaves this cube alone (r187 WebGLShadowMap.js:170). Keep its slot, too.
         if (cube && !shadow.autoUpdate && !shadow.needsUpdate) {
           keepsCube = true;
+          const slot = this.slotOf(light.shadow.slot);
+          if (
+            fit.inView &&
+            slot.version >= 0 &&
+            slot.state === this.stateOf(shadow) &&
+            slot.generation === positionalShadowAtlasGeneration()
+          )
+            this.reused++;
           continue;
         }
-        const fit = shadowFitOf(light);
         if (fit.fitted) {
           owners = fit.owners;
           if (!changes) {

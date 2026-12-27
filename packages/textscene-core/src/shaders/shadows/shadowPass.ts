@@ -246,7 +246,8 @@ class WrappedShadowPass {
     const canvasFrame = this.colour.hasPositional ? shadowPassHooks().frame?.(this.renderer) : undefined;
     if (this.colour.hasPositional) {
       // A reader's own render can need raw depth, but it does not own the viewport's render list.
-      if (!this.isReading) setPositionalColourReader(this.colour.writesPositionalColour, canvasFrame);
+      if (!this.isReading)
+        setPositionalColourReader(this.colour.writesPositionalColour, canvasFrame, this.renderer);
       this.colour.writesPositionalColour ||= positionalColourRead();
     }
     if (!draws || !lights.length) {

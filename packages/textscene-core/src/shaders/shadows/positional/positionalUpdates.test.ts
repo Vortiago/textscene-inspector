@@ -147,7 +147,7 @@ describe('positional shadow slots', () => {
     expect(copies[0]!.max.toArray()).toEqual([x + 2 * size - 1, y + size - 1]);
   });
 
-  it('keeps a parked cube out of the spot’s clear and colour refill', () => {
+  it('keeps a cube with updates off out of the spot’s clear and colour refill', () => {
     const cube = omni();
     const cone = spot();
     const { scene, view, atlas, updates, settle, readColour } = stage(cube, cone);
@@ -160,6 +160,7 @@ describe('positional shadow slots', () => {
     const lights = [cube, cone];
     expect(updates.select(lights, scene, view, 4, false).map((light) => light.id)).toEqual([cone.id]);
     expect(updates.clearsWhole).toBe(false);
+    expect([updates.redraws, updates.reused]).toEqual([1, 1]);
     updates.completePass(true);
     cube.shadow.autoUpdate = true;
     cube.shadow.bias = bias;
@@ -309,7 +310,7 @@ describe('positional shadow slots', () => {
     const cubes = Array.from({ length: 86 }, () => omni());
     const atlas = new ViewportShadowAtlas({ size: 4096, quadrantShadows: [256, 256, 256, 256] });
     atlases.push(atlas);
-    const { render, caster, readColour, copies } = stage(...cubes);
+    const { render, caster, readColour, copies, updates } = stage(...cubes);
     for (let frame = 0; frame < 4; frame++) render(atlas);
     expect(render(atlas).draws).toEqual([]);
 
@@ -318,6 +319,7 @@ describe('positional shadow slots', () => {
     const { draws, clearsWhole } = render(atlas);
     expect(draws).toEqual(cubes.slice(0, 85).map((light) => light.id));
     expect(clearsWhole).toBe(false);
+    expect(updates.reused).toBe(0);
     expect(copies).toHaveLength(1);
     caster.position.x += 0.05;
     render(atlas);

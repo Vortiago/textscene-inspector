@@ -654,7 +654,9 @@ map to restore its raw depth colour counts as an update in the profile and work 
 It spends none of Godot's face budget, since Godot already has the raw depth. A copy
 that reads the depth texture directly adds no map draw. `tightShadowUpdatesPerFrame`
 counts the subset culled to the camera on the first dirty frame. `positionalShadowReusesPerFrame`
-counts visible maps used without a redraw in the viewport. The Performance panel shows these
+counts current visible maps used without a redraw in the viewport, including cubes kept
+with updates turned off. A stale map waiting for the face budget counts as neither a
+redraw nor a reuse. The Performance panel shows these
 counts alongside the Shadows step, whose draw calls also include the directional sun.
 `pnpm test:perf --scene omni-spot-lights` requires all eight maps reused at rest, even
 when updating budgets. `pnpm perf:compare` compares these counters when both recordings include them.

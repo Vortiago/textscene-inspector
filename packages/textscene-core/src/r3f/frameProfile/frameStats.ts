@@ -108,7 +108,7 @@ export interface FrameTimings {
   boundsInViewPerFrame: number;
   /** Redrawn omni, spot and area maps, including colour rebuilds. A cube or paraboloid pair counts once. */
   positionalShadowUpdatesPerFrame: number;
-  /** Visible light maps used without a redraw in their viewport's atlas. */
+  /** Current visible maps used without redrawing, including kept cubes with updates off. */
   positionalShadowReusesPerFrame: number;
   /** The subset of updates culled to the camera on the first frame after a change. */
   tightShadowUpdatesPerFrame: number;
