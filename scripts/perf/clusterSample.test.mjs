@@ -6,7 +6,7 @@ import {
   buildClusterMasks,
 } from '../../packages/textscene-core/src/shaders/spatial/cluster/cluster.ts';
 import { FrameRows } from '../../packages/textscene-core/src/shaders/template/frameRows.ts';
-import { observeCluster } from './clusterSample.mjs';
+import { centreOmniMask, observeCluster } from './clusterSample.mjs';
 
 const view = { camera: new THREE.PerspectiveCamera(90, 1, 0.05, 32), width: 96, height: 96 };
 const { OMNI_LIGHT, SPOT_LIGHT, DECAL, REFLECTION_PROBE } = elements.ClusterElement;
@@ -29,6 +29,14 @@ function record(cluster, changes = []) {
   }
   return observer.summary();
 }
+
+it('samples the same centre light bits at depth in both layouts, including the high bit', () => {
+  const boxes = [...Array.from({ length: 31 }, () => box(OMNI_LIGHT, 8)), box(OMNI_LIGHT), box(SPOT_LIGHT)];
+  for (const cluster of [buildCluster(view, boxes), buildClusterMasks(view, boxes)]) {
+    expect(centreOmniMask(cluster, elements, 8)).toBe(0x80000000);
+    expect(centreOmniMask(cluster, elements, 0)).toBe(0);
+  }
+});
 
 it('compares the four clipped lists across layouts including holes, a full mask and bit 31', () => {
   const boxes = [

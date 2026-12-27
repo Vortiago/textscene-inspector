@@ -62,6 +62,7 @@ the camera still and then pans it. These run before the dense rows because the s
 frame texture keeps its largest allocation. The timer includes preparing the view, packing
 the light and cluster rows and updating the CPU texture.
 
+The checksum samples the centre tile's omni mask at the first light's depth.
 Outside the timer, the script hashes the texture's omni, spot, decal and probe masks
 for every tile and depth slice on each draw. It stores the result in `clusterMasksSha256`.
 For a checkout that uses full lists, the script

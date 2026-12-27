@@ -6,6 +6,24 @@ function maskStorage({ width, height }, { ClusterElement, CLUSTER_Z_SLICES: slic
   return { types, slices, scratch: new Uint32Array(width * height * slices * types.length) };
 }
 
+// scene_forward_clustered.glsl:1166-1180
+function clippedMask(bits, range) {
+  const first = range & 0xffff;
+  const end = range >>> 16;
+  if (end > 32) throw new Error('Expected at most 32 rows per sparse cluster list');
+  return end ? bits & (0xffffffff << first) & (0xffffffff >>> (32 - end)) : 0;
+}
+
+/** One light mask for the timed draw and the allocation replay, in either layout. */
+export function centreOmniMask(cluster, { CLUSTER_Z_SLICES: slices }, slice) {
+  const { width, height, words, maxElementsDiv32 } = cluster;
+  const tile = Math.floor(height / 2) * width + Math.floor(width / 2);
+  // Omni lights use the first channel or the first list.
+  if (maxElementsDiv32 === 0) return words[(tile * slices + slice) * 4];
+  const base = tile * (maxElementsDiv32 + slices);
+  return clippedMask(words[base], words[base + maxElementsDiv32 + slice]) >>> 0;
+}
+
 // Read the texture a draw consumes, including a stale tile even if the builder has since corrected it.
 function masksOf({ cluster, texture, firstRow }, { scratch, slices, types }) {
   const { width, height, maxElementsDiv32, typeSize } = cluster;
@@ -18,12 +36,7 @@ function masksOf({ cluster, texture, firstRow }, { scratch, slices, types }) {
       const base = start + type * typeSize + tile * (maxElementsDiv32 + slices);
       const bits = data[base];
       for (let z = 0; z < slices; z++, out += types.length) {
-        const range = data[base + maxElementsDiv32 + z];
-        const first = range & 0xffff;
-        const end = range >>> 16;
-        if (end > 32) throw new Error('Expected at most 32 rows per sparse cluster list');
-        // scene_forward_clustered.glsl:1166-1180
-        scratch[out] = end ? bits & (0xffffffff << first) & (0xffffffff >>> (32 - end)) : 0;
+        scratch[out] = clippedMask(bits, data[base + maxElementsDiv32 + z]);
       }
     }
   }

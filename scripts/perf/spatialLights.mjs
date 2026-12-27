@@ -4,7 +4,7 @@ import { cpus } from 'node:os';
 import { sourceServer } from '../sourceServer.mjs';
 import { batchTimes } from './batchTimes.mjs';
 import { sampleBatches, samplingInterval } from './batchAllocations.mjs';
-import { observeCluster } from './clusterSample.mjs';
+import { centreOmniMask, observeCluster } from './clusterSample.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
 import { lightPairSteps } from './lightPairs.mjs';
 
@@ -89,14 +89,14 @@ function* lighting(THREE, pairing, showSceneElements, elements) {
   ]);
   const observe = () => observeCluster(frame);
   const observeMasks = () => observeCluster(frame, elements);
-  function draw(view = camera, w = width, h = height, active = lights, sparse = false) {
-    const cluster = showSceneElements(
-      buffers,
-      { camera: view, width: w, height: h, positionalLights: active.slice(), fitsClusterMasks: sparse },
-      sparse
-    );
+  function draw(view = camera, w = width, h = height, active = lights) {
+    const cluster = showSceneElements(buffers, {
+      camera: view,
+      width: w,
+      height: h,
+      positionalLights: active.slice(),
+    });
     frame.cluster = cluster;
-    if (sparse) return cluster.width * cluster.height;
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
   }
   function pan(i) {
@@ -111,7 +111,18 @@ function* lighting(THREE, pairing, showSceneElements, elements) {
       isSpot: i % 2 === 1,
     }));
     const label = `${count / 2} omni and ${count / 2} spot lights`;
-    const drawMasks = () => draw(camera, width, height, active, true);
+    const depth = -active[0].transform.elements[14];
+    const slice = Math.floor((depth / camera.far) * elements.CLUSTER_Z_SLICES);
+    const drawMasks = () => {
+      frame.cluster = showSceneElements(buffers, {
+        camera,
+        width,
+        height,
+        positionalLights: active.slice(),
+        fitsClusterMasks: true,
+      });
+      return centreOmniMask(frame.cluster, elements, slice);
+    };
     yield workload('unchanged view with ' + label, drawMasks, observeMasks);
     yield workload(
       'pan camera with ' + label,
