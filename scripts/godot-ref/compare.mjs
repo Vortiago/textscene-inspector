@@ -94,7 +94,7 @@ export function compareReferences(before, after) {
       continue;
     }
     if (!isDeepStrictEqual(view(a), view(b))) throw new Error(`Different view settings for ${label}`);
-    // Godot can emit different sub-particles at the same settings, so only compare against identical pixels.
+    // A changed resource can move the reference even when the camera and settings match.
     const godotChanged = a.godot.rgbaSha256 !== b.godot.rgbaSha256;
     const previewChanged = a.preview.rgbaSha256 !== b.preview.rgbaSha256;
     const delta = godotChanged

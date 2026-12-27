@@ -15,6 +15,7 @@ const HARNESS_DIR = 'scripts/godot-ref';
 const ENGINE_RUN_ENTRIES = [
   `${HARNESS_DIR}/vitest.config.ts`,
   `${HARNESS_DIR}/engineTestSetup.mjs`,
+  `${HARNESS_DIR}/particleOrder.gd`,
   'packages/textscene-core/src/resources/projectSettingsFile.ts',
 ];
 /** Where a test finds a scene it names without a folder: its own scenes first, then the fixtures. */

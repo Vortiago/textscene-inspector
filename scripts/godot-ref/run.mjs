@@ -36,7 +36,7 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
-import { needsOrderedEmissions } from './particleOrder.mjs';
+import { needsOrderedEmissions, stageParticleProbe } from './particleOrder.mjs';
 import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
@@ -1504,6 +1504,7 @@ func _write_renderer(source: Viewport) -> void:
 		"method": RenderingServer.get_current_rendering_method(),
 		"driver": RenderingServer.get_current_rendering_driver_name(),
 		"adapter": RenderingServer.get_video_adapter_name(),
+		"lpNumThreads": OS.get_environment("LP_NUM_THREADS") if OS.has_environment("LP_NUM_THREADS") else null,
 		"viewport": {
 			"size": [source.get_texture().get_width(), source.get_texture().get_height()],
 			"visible": _render_info(source, Viewport.RENDER_INFO_TYPE_VISIBLE),
@@ -1790,8 +1791,8 @@ export function godotSpawnPlan(
   };
 }
 
-/** The longest that a render takes: an import and a draw, each of which can hang once. */
-export const RENDER_BUDGET_MS = 2 * 2 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
+/** Two imports, one dependency check and two draws at the engine limit. */
+export const RENDER_BUDGET_MS = 5 * (ENGINE_TIMEOUT_S + ENGINE_KILL_AFTER_S) * 1000;
 
 /** Tells the limit of `timeout(1)` from a SIGKILL before it, which the system sends where memory runs out. */
 export function earlyEnd({ status, signal }, elapsedMs) {
@@ -2051,29 +2052,9 @@ async function renderInto(
   const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
-  let orderedEmissions = false;
-  const stage = async () => {
-    await rm(work, { recursive: true, force: true });
-    await cp(root, work, { recursive: true, dereference: true });
-    orderedEmissions = !onHostGpu && (await needsOrderedEmissions(work, { hostCalls, previews, inGame }));
-    if (viewCapture) await viewCapture.recordInputs(work);
-    await writeFile(
-      join(work, 'project.godot'),
-      projectConfig(writes, {
-        ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
-        pinShaderTime: gpuTimeFrames === 0,
-        ...(priorSizes && {
-          ...frameSizeOf(priorSizes[0] ?? { width, height }),
-          pinWindowToViewport: true,
-          unstretched: true,
-        }),
-        // Only a game runs an autoload (main.cpp:4397), with no `@tool` exception. The game view runs none.
-        runScripts: !previews && !inGame,
-      })
-    );
-
-    const resPath = `res://${relative(root, scenePath).split(sep).join('/')}`;
-    await writeFile(
+  const resPath = `res://${relative(root, scenePath).split(sep).join('/')}`;
+  const writeDrawingScript = () =>
+    writeFile(
       join(work, '__ref_bootstrap.gd'),
       bootstrapScript({
         scenePath: resPath,
@@ -2101,6 +2082,28 @@ async function renderInto(
         gpuTimeOut,
       })
     );
+
+  const stage = async () => {
+    await rm(work, { recursive: true, force: true });
+    await cp(root, work, { recursive: true, dereference: true });
+    if (viewCapture) await viewCapture.recordInputs(work);
+    await writeFile(
+      join(work, 'project.godot'),
+      projectConfig(writes, {
+        ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
+        pinShaderTime: gpuTimeFrames === 0,
+        ...(priorSizes && {
+          ...frameSizeOf(priorSizes[0] ?? { width, height }),
+          pinWindowToViewport: true,
+          unstretched: true,
+        }),
+        // main.cpp:4397
+        runScripts: !previews && !inGame,
+      })
+    );
+
+    if (onHostGpu) await writeDrawingScript();
+    else await stageParticleProbe(work);
     await writeFile(join(work, '__ref_main.tscn'), MAIN_SCENE);
   };
   await stage();
@@ -2115,6 +2118,9 @@ async function renderInto(
     restage: stage,
   });
 
+  const orderedEmissions =
+    !onHostGpu && needsOrderedEmissions(runGodot, work, resPath, { hostCalls, previews, inGame, writes });
+  if (!onHostGpu) await writeDrawingScript();
   const resizes = priorSizes?.length ?? 0;
   const hasImage = () => existsSync(resolve(out));
   const render = renderPass({

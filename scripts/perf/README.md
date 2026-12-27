@@ -422,9 +422,8 @@ pnpm ref:compare /tmp/before.json /tmp/after.json --out /tmp/comparison.json
 Each view lists whether Godot and the preview changed independently. The deltas are
 the second error minus the first. If the Godot pixels changed, the table shows `n/a`
 and the JSON gives `delta: null`. Check the scene, its resources and the reference
-settings on both builds. Older reports can differ even with a fixed seed because
-several workgroups could compete for a sub-emission. Software references now
-[order those claims](../godot-ref/render-wait.md#particle-order-in-software). The command
+settings on both builds. For a scene with sub-emitters, check `renderer.lpNumThreads`
+for the [worker setting](../godot-ref/render-wait.md#particle-order-in-software). The command
 checks capture settings, dimensions, renderers and cameras. It rejects failed captures
 and stale live frames.
 

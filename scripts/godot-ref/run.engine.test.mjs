@@ -527,7 +527,7 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     const dir = await scratchDir();
     for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
     const out = join(dir, 'shot.png');
-    const { mode: reported } = await renderReference({
+    const { mode: reported, renderer } = await renderReference({
       scene: join(dir, 'main.tscn'),
       out,
       mode,
@@ -537,8 +537,35 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     const png = PNG.sync.read(buffer);
     const sample = (points) => probePixels(buffer, points);
     const at = (point) => sample([point])[0].rgb;
-    return { png, at, sample, reported };
+    return { png, at, sample, reported, renderer };
   }
+
+  it('limits the software worker count only when the captured scene reaches a sub-emitter', async () => {
+    const root = 'Node2D';
+    const burst = sceneOf({
+      root,
+      nodes: `[node name="Trail" type="GPUParticles2D" parent="."]
+sub_emitter = NodePath("../Burst")
+
+[node name="Burst" type="GPUParticles2D" parent="."]`,
+    });
+    const instance = sceneOf({
+      root,
+      header: '[ext_resource type="PackedScene" path="res://burst.tscn" id="1"]',
+      nodes: '[node name="Effects" parent="." instance=ExtResource("1")]',
+    });
+    const capture = (main) =>
+      renderProject({ 'project.godot': '', 'main.tscn': main, 'burst.tscn': burst }, { mode: 'auto' });
+    const previous = process.env.LP_NUM_THREADS;
+    try {
+      process.env.LP_NUM_THREADS = '2';
+      expect((await capture(sceneOf({ root }))).renderer.lpNumThreads).toBe('2');
+      expect((await capture(instance)).renderer.lpNumThreads).toBe('1');
+    } finally {
+      if (previous === undefined) delete process.env.LP_NUM_THREADS;
+      else process.env.LP_NUM_THREADS = previous;
+    }
+  });
 
   it('gives the first slot of every sub-emitter its only emission across several workgroups', async () => {
     const centres = Array.from({ length: 32 }, (_, i) => [16 + (i % 8) * 16, 16 + Math.floor(i / 8) * 16]);

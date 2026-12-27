@@ -1,36 +1,33 @@
-import { createReadStream } from 'node:fs';
-import { opendir } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, unlinkSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
-// A binary scene or native script can link emitters without spelling the property in a text scene.
-const OPAQUE = new Set(['.scn', '.res', '.pck', '.gdextension', '.gdc', '.cs']);
-const TEXT = new Set(['.tscn', '.tres', '.gd']);
-
-// A packed mesh can occupy a single line much larger than the rest of the scene.
-async function containsAny(path, markers) {
-  const overlap = Math.max(...markers.map((word) => word.length)) - 1;
-  let tail = '';
-  for await (const chunk of createReadStream(path, { encoding: 'utf8' })) {
-    const text = tail + chunk;
-    if (markers.some((word) => text.includes(word))) return true;
-    tail = text.slice(-overlap);
-  }
-  return false;
+// main.cpp:4223-4229
+export function stageParticleProbe(work) {
+  return copyFile(join(import.meta.dirname, 'particleOrder.gd'), join(work, '__ref_bootstrap.gd'));
 }
 
-/** Check the staged project so that nested and inherited scenes count too. */
-export async function needsOrderedEmissions(work, { hostCalls, previews, inGame }) {
+/** Ask Godot after import so it resolves UIDs without instantiating the scene. */
+export function needsOrderedEmissions(runGodot, work, scene, { hostCalls, previews, inGame, writes }) {
   if (hostCalls.some(({ method, property }) => method || property === 'sub_emitter')) return true;
-  const markers = ['sub_emitter'];
-  // A script that can run on entry can create the link dynamically.
-  if (!inGame) markers.push(previews ? '@tool' : 'GDScript');
-  for await (const entry of await opendir(work, { recursive: true })) {
-    if (!entry.isFile()) continue;
-    const ext = extname(entry.name).toLowerCase();
-    if (OPAQUE.has(ext)) return true;
-    if (!previews && !inGame && ext === '.gd') return true;
-    if (!TEXT.has(ext)) continue;
-    if (await containsAny(join(entry.parentPath, entry.name), markers)) return true;
+  const mode = inGame ? 'game' : previews ? 'editor' : 'runtime';
+  // The probe must never start a game's autoloads.
+  if (mode === 'runtime' && writes.some(([key]) => /^autoload(?:_prepend)?\//.test(key))) return true;
+  // Both output streams can be disabled by the project.
+  const answer = join(work, `__ref_order_${randomUUID()}.txt`);
+  const result = runGodot(['--headless', '--path', work, '--quit-after', '1', '--', scene, mode, answer], {
+    display: false,
+  });
+  if (result.error) throw result.error;
+  const log = result.stdout + '\n' + result.stderr;
+  let value;
+  if (existsSync(answer)) {
+    value = readFileSync(answer, 'utf8');
+    unlinkSync(answer);
   }
-  return false;
+  if (result.status !== 0 || log.includes('SCRIPT ERROR:') || (value !== 'true' && value !== 'false')) {
+    throw new Error(`Godot could not check sub-emitters in ${scene} (exit ${result.status})\n${log}`);
+  }
+  return value === 'true';
 }

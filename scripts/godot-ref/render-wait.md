@@ -218,13 +218,17 @@ then choose a different velocity. Waiting longer repeats the resulting picture.
 The single worker gives the preview's index order a reproducible comparison.
 Hardware can schedule the groups in a different order.
 
-The harness checks the staged project before writing its own bootstrap. It
-includes links in nested scenes, scripts that can create a link, opaque scene
-and script formats, writes to `sub_emitter` and method calls. An unused scene
-in that project can therefore select one worker too. Projects without those
-inputs keep the normal worker count so heavy scenes can finish within the
-engine timeout. Imports, shader probes, browser captures and host GPU timings
-also keep their own settings.
+After import, one headless Godot pass follows the selected scene's dependencies
+with `ResourceLoader.get_dependencies`. It uses the imported UID map, including
+the fallback paths of missing UIDs. The pass starts no scene or autoload.
+Unrelated scenes and the editor's import cache do not affect the worker count.
+
+The check includes links in nested scenes, scripts that can create a link,
+opaque resources, writes to `sub_emitter` and method calls. Other scenes keep
+the normal worker count so heavy captures can finish within the engine timeout.
+The report's `renderer.lpNumThreads` holds the setting that Godot received, or
+`null` when the driver selects the count. Imports, shader probes, browser
+captures and host GPU timings keep their own settings.
 
 ## The quiet window
 
