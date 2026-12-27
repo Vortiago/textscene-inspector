@@ -27,6 +27,8 @@ export type SkyFog = Pick<
 
 /** The environment's volumetric fog as the background reads it (`sky.cpp:1148-1165`, `:1227-1228`). */
 export interface SkyVolumetricFog {
+  /** The density pass reads the frame's full light lists before colour draws. */
+  readonly needsFullCluster?: boolean;
   /** Rows bottom first, as a GL pass writes them (`sky.glsl:150-158`). */
   readonly volume: THREE.Texture;
   /** 1 over the fog's length, or 1 for a fog of no length. */

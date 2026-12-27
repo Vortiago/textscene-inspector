@@ -303,7 +303,13 @@ export function showSceneElements(
 
 /** @perFrame */
 function clusterOf(frame: SpatialScene, supportsMasks: boolean): Cluster {
-  elementFrame.update(frame, supportsMasks && frame.fitsClusterMasks === true && !frame.areaLightTextures);
+  // Keep the same rows from fog density through colour. An external volume reads no cluster.
+  const masks =
+    supportsMasks &&
+    frame.fitsClusterMasks === true &&
+    !frame.areaLightTextures &&
+    !frame.volumetricFog?.needsFullCluster;
+  elementFrame.update(frame, masks);
   return elementFrame.cluster;
 }
 

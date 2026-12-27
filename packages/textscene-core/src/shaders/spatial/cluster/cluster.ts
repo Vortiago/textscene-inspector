@@ -123,7 +123,8 @@ export function buildCluster(
     typeSize: width * height * tileWords,
     maxElementsDiv32,
   };
-  return markBoxes(cluster, view, boxes, maxElements);
+  markBoxes(cluster, view, boxes, maxElements);
+  return cluster;
 }
 
 /** One RGBA32UI texel holds the omni, spot, decal and probe masks of a tile and slice. */
@@ -148,18 +149,21 @@ export function buildClusterMasks(
     typeSize: 0,
     maxElementsDiv32: 0,
   };
-  return markBoxes(cluster, view, boxes, MASK_BITS, tileMasks.take(count, boxes.length > 0));
+  const tiles = tileMasks.take(count, boxes.length > 0);
+  return markBoxes(cluster, view, boxes, MASK_BITS, tiles)
+    ? cluster
+    : buildCluster(view, boxes, undefined, storage);
 }
 
-/** @perFrame */
+/** Returns false if the masks cannot hold every box. Full lists stop at the engine limit. @perFrame */
 function markBoxes(
   cluster: Cluster,
   source: ClusterView,
   boxes: readonly ClusterBox[],
   maxElements: number,
   tileMasks?: Uint32Array
-): Cluster {
-  if (!boxes.length) return cluster;
+): boolean {
+  if (!boxes.length) return true;
   const { width, height } = cluster;
   const view = { camera: uprightCamera(source.camera), width: source.width, height: source.height };
   countByType.fill(0);
@@ -175,8 +179,7 @@ function markBoxes(
   for (let i = 0; i < boxes.length; i++) {
     const box = boxes[i]!;
     const index = countByType[box.type]!;
-    if (tileMasks && (box.type === ClusterElement.AREA_LIGHT || index === MASK_BITS))
-      return buildCluster(source, boxes);
+    if (tileMasks && (box.type === ClusterElement.AREA_LIGHT || index === MASK_BITS)) return false;
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
@@ -189,7 +192,7 @@ function markBoxes(
           : outlines.box(corners, tiled);
     mark(cluster, box.type, index, extent, covers, tileMasks);
   }
-  return cluster;
+  return true;
 }
 
 /** `division_round_up(pixels, cluster_size)` (`cluster_builder_rd.cpp:338-339`). */

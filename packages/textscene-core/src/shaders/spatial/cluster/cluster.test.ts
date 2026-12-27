@@ -43,11 +43,15 @@ describe('one cluster texel per tile and depth slice', () => {
   it('falls back for an area light or a 33rd row even when earlier boxes miss the view', () => {
     const hidden = box(OMNI_LIGHT, 0, 0, 8);
     const overflow = [...Array.from({ length: 32 }, () => hidden), box(OMNI_LIGHT, 0, 0, -8)];
+    const storage = new ClusterWords();
+    const held = buildCluster(view, [], undefined, storage).words;
     for (const boxes of [overflow, [box(ClusterElement.AREA_LIGHT, 0, 0, -8)]]) {
-      const result = buildClusterMasks(view, boxes);
+      const result = buildClusterMasks(view, boxes, storage);
       expect(result.packed).toBe(false);
+      expect(result.words).toBe(held);
       expect(result.words).toEqual(buildCluster(view, boxes).words);
     }
+    expect(buildClusterMasks(view, [], storage).words.every((word) => !word)).toBe(true);
   });
 
   it('intersects the whole tile mask with the slice range, including holes and bit 31', () => {

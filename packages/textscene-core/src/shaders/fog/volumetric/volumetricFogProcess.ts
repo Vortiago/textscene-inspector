@@ -198,6 +198,7 @@ export class VolumetricFogProcess {
   private frameNumber = 0;
   /** The volume the scene and the sky read, the same object every run rewrites. */
   readonly volume: HeldVolume = {
+    needsFullCluster: true,
     volume: this.fogMap.texture,
     inverseLength: 1,
     inverseDetailSpread: 1,

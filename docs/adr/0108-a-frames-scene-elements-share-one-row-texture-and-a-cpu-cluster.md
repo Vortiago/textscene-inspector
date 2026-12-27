@@ -22,6 +22,7 @@ WebGL 2 has no storage buffer, no compute shader and no atomic. ADR-0093 gives e
 - A light projector is a rectangle of the decal atlas, as in Godot. An omni light's projector is held as a panorama, which the CPU atlas build copies as two paraboloids (`copy_to_fb.glsl:130-158`).
 - The full cluster stores the words that `cluster_store.glsl` writes. A WebGPU backend can run Godot's raster and store passes into this layout.
 - Forward+ can pack a cluster if the scene has no area lights. The limit is 32 each for omni lights, spot lights, decals and probes. Count hidden elements too. Check the actual rows before packing. A reader that needs full lists or lacks these bounds uses the full cluster.
+- The shader package's volumetric fog reads full lists. Its volume tells colour draws to reuse them, so a still view keeps one cluster and one texture. The previewer's own fog pass supplies a volume without reading the cluster.
 - One texel at `tile * 32 + slice` holds four masks in omni, spot, decal and probe order. For each type the CPU clips the tile mask to the slice's first and last rows. A row between them can touch the tile in another slice. Keep that bit so the shader visits the same rows in the same order as Godot.
 - The program key and the row writer use the same layout for a draw. A camera or a light can move without a program change. Adding the 33rd row of any type selects full lists before the next draw. Removing it allows packed masks again.
 - `decal_atlas` is a second upload of the `decal_atlas_srgb` bytes, because WebGL 2 has no texture views.
