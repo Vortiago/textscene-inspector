@@ -205,6 +205,21 @@ The harness always runs the wait in preview mode and in `--mode in-game`. With `
 it runs the wait only when the active `Environment` enables SSIL or volumetric fog with temporal
 reprojection. Other scenes keep their runtime time scale.
 
+## Particle order in software
+
+For displayed Godot references and shader probes, the harness gives lavapipe
+[one worker](https://docs.mesa3d.org/envvars.html#envvar-LP_NUM_THREADS) with
+`LP_NUM_THREADS=1`. A sub-emitter has 64 particles per workgroup. Each inactive
+slot tries to claim an emission with `atomicAdd` (`particles.glsl:7,342-347`).
+Two groups can claim them in different orders across runs, even with a single
+emission, a fixed seed and a stopped clock. A shader that reads `INDEX` can
+then choose a different velocity. Waiting longer repeats the resulting picture.
+
+The software reference uses a single worker to give the preview's index order
+a reproducible comparison. Hardware can schedule the groups in a different
+order. Imports, browser captures and host GPU timings keep their own worker
+settings.
+
 ## The quiet window
 
 Godot signals no end of a pipeline compilation, which runs on a worker thread. The window must

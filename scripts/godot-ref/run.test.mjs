@@ -1023,6 +1023,15 @@ describe('an expired engine pass is reaped as a process group', () => {
     }
   });
 
+  it('uses one software worker to order sub-emitter claims in reference pictures', () => {
+    expect(godotSpawnPlan([], { display: true }).env.LP_NUM_THREADS).toBe('1');
+  });
+
+  it('leaves the worker count of a headless import alone', () => {
+    const plan = godotSpawnPlan(['--headless', '--import'], { display: false });
+    expect(plan.env.LP_NUM_THREADS).toBe(process.env.LP_NUM_THREADS);
+  });
+
   it('falls back to spawning the engine directly where the group killer is absent', () => {
     const plan = godotSpawnPlan(['--path', '/tmp/work'], {
       display: true,
@@ -1685,6 +1694,7 @@ describe('--gpu-time measures Godot on the host GPU', () => {
   it('leaves the Vulkan loader to pick the host GPU', () => {
     const plan = godotSpawnPlan([], { display: true, onHostGpu: true, hasDisplay: true });
     expect(plan.env.VK_LOADER_DRIVERS_SELECT).toBe(process.env.VK_LOADER_DRIVERS_SELECT);
+    expect(plan.env.LP_NUM_THREADS).toBe(process.env.LP_NUM_THREADS);
   });
 
   it('opens the window on the host screen when there is one', () => {

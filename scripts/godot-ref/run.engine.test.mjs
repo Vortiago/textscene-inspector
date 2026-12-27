@@ -539,6 +539,47 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     return { png, at, reported };
   }
 
+  it('gives the first sub-emitter slot the only emission across several workgroups', async () => {
+    // The custom payload distinguishes a claimed emission from a particle the child emits on its own.
+    const scene = sceneOf({
+      root: 'Node2D',
+      resources: `[sub_resource type="Shader" id="Send"]
+code = "shader_type particles;
+void process() {
+  emit_subparticle(TRANSFORM, VELOCITY, COLOR, vec4(1.0), FLAG_EMIT_CUSTOM);
+}"
+
+[sub_resource type="ShaderMaterial" id="Source"]
+shader = SubResource("Send")
+
+[sub_resource type="Shader" id="Receive"]
+code = "shader_type particles;
+void process() {
+  TRANSFORM[0].x = 8.0;
+  TRANSFORM[1].y = 8.0;
+  TRANSFORM[3].xy = vec2(32.0);
+  COLOR = INDEX == 0u && CUSTOM.x == 1.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Destination"]
+shader = SubResource("Receive")
+`,
+      nodes: `[node name="Parent" type="GPUParticles2D" parent="."]
+amount = 1
+preprocess = 0.1
+sub_emitter = NodePath("../Child")
+process_material = SubResource("Source")
+
+[node name="Child" type="GPUParticles2D" parent="."]
+amount = 256
+preprocess = 0.1
+process_material = SubResource("Destination")
+`,
+    });
+    const { at } = await renderProject({ 'project.godot': '', 'main.tscn': scene }, { mode: 'auto' });
+    expect(at([32, 32])).toEqual(GREEN);
+  });
+
   describe('shader TIME', () => {
     const clockScene = (unitsPerSecond, { resources = '', nodes = '' } = {}) =>
       sceneOf({

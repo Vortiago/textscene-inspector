@@ -1776,11 +1776,14 @@ export function godotSpawnPlan(
   const argv = groupTimeout
     ? ['timeout', '-k', String(ENGINE_KILL_AFTER_S), String(ENGINE_TIMEOUT_S), ...engine]
     : engine;
+  const env = onHostGpu ? { ...process.env } : { ...process.env, ...LAVAPIPE_LOADER_ENV };
+  // Workgroups race to claim a sub-emission even with a fixed seed.
+  if (display && !onHostGpu) env.LP_NUM_THREADS = '1';
   return {
     command: argv[0],
     argv: argv.slice(1),
     timeoutMs: SPAWN_BACKSTOP_MS,
-    env: onHostGpu ? { ...process.env } : { ...process.env, ...LAVAPIPE_LOADER_ENV },
+    env,
   };
 }
 
