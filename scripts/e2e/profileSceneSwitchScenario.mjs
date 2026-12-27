@@ -20,10 +20,7 @@ function gameDraws(view) {
   return view.timings.steps.find(({ step }) => step === 'SubViewports')?.drawCallsPerFrame ?? 0;
 }
 
-export function profileSceneSwitchProblem({ from, fixture, inGame, views, drawViews = [] }) {
-  if (!inGame) return 'expected an In-game recording';
-  if (from !== FROM || fixture !== IN_GAME_FIXTURE)
-    return `expected ${FROM} to ${IN_GAME_FIXTURE}, recorded ${from} to ${fixture}`;
+export function profileSceneSwitchProblem({ views, drawViews = [] }) {
   if (views.length !== 1 || drawViews.length !== 1)
     return `expected one frame and one draw window, found ${views.length} and ${drawViews.length}`;
   for (const { device } of [...views, ...drawViews]) {

@@ -56,6 +56,11 @@ export async function recordFrameProfile(
       await switchFixture(page, fixture);
     }
     await waitForProfileScene(page, diagnostics, fixture);
+    if (from && inGame) {
+      const game = page.getByRole('button', { name: IN_GAME_BUTTON });
+      if ((await game.getAttribute('aria-pressed')) !== 'true')
+        throw new Error(`[${fixture}] left In-game when switching from ${from}`);
+    }
     await profiledViews(page, STEADY_FRAMES);
     const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))

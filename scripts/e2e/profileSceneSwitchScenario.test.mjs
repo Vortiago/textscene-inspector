@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { IN_GAME_FIXTURE } from './inGameScenario.mjs';
 import { profileSceneSwitchProblem } from './profileSceneSwitchScenario.mjs';
 
-const from = 'unit-sprite2d-magnified.tscn';
 function view(scene, count) {
   return {
     device: { url: `https://example.test/?${new URLSearchParams({ fixture: scene })}` },
@@ -12,9 +11,6 @@ function view(scene, count) {
 const game = view(IN_GAME_FIXTURE, 2);
 const square = { step: 'SubViewports', object: 'Square' };
 const recording = {
-  inGame: true,
-  from,
-  fixture: IN_GAME_FIXTURE,
   views: [game],
   drawViews: [{ ...game, draws: [square] }],
 };
@@ -24,8 +20,9 @@ describe('profileSceneSwitchProblem', () => {
     expect(profileSceneSwitchProblem(recording)).toBeNull();
   });
 
-  it('rejects an editor recording of the same path', () => {
-    expect(profileSceneSwitchProblem({ ...recording, inGame: false })).toMatch(/In-game/);
+  it('rejects an editor window of the same path with no game viewport', () => {
+    const editor = { ...game, timings: { steps: [{ step: 'Colour', drawCallsPerFrame: 2 }] } };
+    expect(profileSceneSwitchProblem({ ...recording, views: [editor] })).toMatch(/draws per frame/);
   });
 
   it('requires a second recording for the draws', () => {
@@ -41,6 +38,12 @@ describe('profileSceneSwitchProblem', () => {
   it.each([0, 1])('rejects an earlier frame window with %i game draws despite the new URL', (count) => {
     const result = { ...recording, views: [view(IN_GAME_FIXTURE, count)] };
     expect(profileSceneSwitchProblem(result)).toMatch(/draws per frame/);
+  });
+
+  it('rejects two matching windows with zero game draws', () => {
+    const idle = view(IN_GAME_FIXTURE, 0);
+    const result = { ...recording, views: [idle], drawViews: [{ ...idle, draws: [] }] };
+    expect(profileSceneSwitchProblem(result)).toMatch(/positive game draws/);
   });
 
   it('requires the game camera to draw Square, even if the totals agree', () => {

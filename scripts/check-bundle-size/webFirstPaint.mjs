@@ -69,7 +69,7 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
   const eager = findEagerLazyOnlyModules(graph, paintChunks);
   if (eager.length > 0) {
     console.error(
-      `[bundle-size] FAIL: ${eager.length} module(s) loaded only on demand are in the first paint:`
+      `[bundle-size] FAIL: ${eager.length} module(s) that must load on demand reached the first paint:`
     );
     for (const id of eager) console.error(`  ${id}`);
     return { verdict: 'eager-lazy-only', measure: null };
@@ -77,7 +77,7 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
 
   const budgetName = BUDGET_NAMES[graph.edition];
   if (!budgetName) {
-    console.log(`[bundle-size] PASS: the ${graph.edition} first paint loads nothing only on demand.`);
+    console.log(`[bundle-size] PASS: the ${graph.edition} first paint excludes on-demand modules.`);
     return { verdict: 'ok', measure: null };
   }
   const gz = paintChunks.reduce(
