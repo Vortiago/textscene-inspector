@@ -139,10 +139,12 @@ See [the render wait](scripts/godot-ref/render-wait.md) for how this differs fro
 - A rendering change also runs `pnpm ref:diff <scene> --views` on each golden and scene it touches.
   It diffs a 3D scene against Godot at three canvas sizes and at four camera angles, and a 2D scene
   at its project frame. Then the editor camera moves: an orbit and Reset Camera in 3D, a pan, a zoom
-  and Fit in 2D. The canvas also resizes. Each frame after must be byte-identical to a fresh view of
-  the same view and size. A golden is one still frame, so it never shows a buffer that keeps an
-  earlier view or size. A stale frame exits 1, with or without `--max-mean`. A scene that draws
-  nothing where the checks start fails them.
+  and Fit in 2D. The canvas also resizes. Each result must match a fresh draw byte for byte.
+  When a direct open differs after a 3D resize, check both sizes and their signed pixel changes
+  against Godot. Only when Godot confirms the history within one channel step may the fresh draw
+  reproduce the resize sequence. It must use a new page and freshly restored GPU buffers. Report
+  both direct-open differences. A stale frame exits 1, with or without `--max-mean`. A scene that
+  draws nothing where the checks start fails them.
 - `pnpm test:godot-ref` runs the tests that render through real Godot
   (`scripts/godot-ref/*.engine.test.mjs`). It takes about 6 minutes, and `pnpm test:unit` never
   runs it. Run it after a change to a file the tests read: a module they import, a file of

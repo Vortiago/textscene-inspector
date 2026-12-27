@@ -689,6 +689,16 @@ describe('residueTable', () => {
     expect(table).toContain('| `s resize` | STALE: 12 px differ from a fresh frame |  |  |  |  |');
   });
 
+  it.each([
+    [0, 'identical to'],
+    [1, 'STALE: 1 px differ from'],
+  ])('distinguishes %i changed pixels after the rebuild from both direct opens', (changedPixels, result) => {
+    const resize = { directPixels: 109, godotPixels: 108 };
+    const table = residueTable([{ label: 's resize', freshFrame: { changedPixels, resize } }]);
+    expect(table).toContain(`${result} a fresh draw with the same sizes`);
+    expect(table).toContain('Direct open differs by 109 px in the preview and 108 px in Godot');
+  });
+
   it('says why a scene has no numbers (error path)', () => {
     const table = residueTable([
       { label: 'a', failed: 'Godot produced no image' },

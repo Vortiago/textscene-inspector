@@ -106,8 +106,8 @@ export async function countsOn(page, thread) {
 
 // The worker can draw a frame after the page reports the view open.
 /** @canonical Wait for a new draw to the canvas after a view change */
-export async function afterDraw(page, thread, opened) {
-  const deadline = Date.now() + 30_000;
+export async function afterDraw(page, thread, opened, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
   let drawn;
   do {
     await page.waitForTimeout(50);

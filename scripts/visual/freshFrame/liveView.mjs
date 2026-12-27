@@ -1,4 +1,4 @@
-import { windowForCanvas } from '../preview/appContract.mjs';
+import { SCENE_LOAD_WAIT_MS, windowForCanvas } from '../preview/appContract.mjs';
 import { createCaptureContext } from '../preview/captureContext.mjs';
 import { openScene, settledFrame } from '../preview/capture.mjs';
 import { applySceneWrites } from '../sceneWrites.mjs';
@@ -78,7 +78,8 @@ export async function freshResizeFrame(browser, baseUrl, scene, sizes) {
     const before = await countsOn(page, thread);
     if ((await setContextsLost(realms, false)) !== 1)
       throw new Error('Expected to restore one drawing context');
-    const after = await afterDraw(page, thread, before);
+    // Restoring a context can recompile every program without putting the loading screen back.
+    const after = await afterDraw(page, thread, before, SCENE_LOAD_WAIT_MS);
     if (after.draws <= before.draws) throw new Error('No draw to the canvas after context restoration');
     return await view.capture();
   } finally {

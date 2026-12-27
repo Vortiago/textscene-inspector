@@ -365,14 +365,14 @@ function formatResult(result) {
 
 function freshFrameText({ changedPixels, sizeMismatch, resize }) {
   if (sizeMismatch) return `STALE: ${sizeMismatch}`;
-  if (changedPixels > 0) return `STALE: ${changedPixels} px differ from a fresh frame`;
-  if (resize) {
-    return (
-      'identical to a fresh draw with the same sizes. ' +
-      `Direct open differs by ${resize.directPixels} px in the preview and ${resize.godotPixels} px in Godot`
-    );
-  }
-  return 'identical to a fresh frame';
+  const reference = resize ? 'a fresh draw with the same sizes' : 'a fresh frame';
+  const result =
+    changedPixels > 0 ? `STALE: ${changedPixels} px differ from ${reference}` : `identical to ${reference}`;
+  if (!resize) return result;
+  return (
+    `${result}. Direct open differs by ${resize.directPixels} px in the preview ` +
+    `and ${resize.godotPixels} px in Godot`
+  );
 }
 
 /** The inclusive pixel rectangle `bounds`, as its top-left and bottom-right corners. */
