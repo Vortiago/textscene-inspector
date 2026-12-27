@@ -113,14 +113,17 @@ describe('recordFrameProfile', () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it.each(['false', null])('rejects a recording before warming when In-game reports %s', async (pressed) => {
-    const { profile, close } = preview([{ frames }], pressed);
-    await expect(recordFrameProfile(browser, 'url', { fixture, frames, inGame: true })).rejects.toThrow(
-      'did not enter In-game'
-    );
-    expect(profile).not.toHaveBeenCalled();
-    expect(close).toHaveBeenCalledOnce();
-  });
+  it.each([{ pressed: 'false' }, { pressed: null }, { pressed: 'false', from: 'opening.tscn' }])(
+    'reports the scene that did not enter In-game before warming, %j',
+    async ({ pressed, from }) => {
+      const { profile, close } = preview([{ frames }], pressed);
+      await expect(
+        recordFrameProfile(browser, 'url', { fixture, from, frames, inGame: true })
+      ).rejects.toThrow(`[${from ?? fixture}] expected the In-game view to be active`);
+      expect(profile).not.toHaveBeenCalled();
+      expect(close).toHaveBeenCalledOnce();
+    }
+  );
 
   it('plays shaders in the editor when requested', async () => {
     const { page, click, profile } = preview([{ frames }]);

@@ -27,11 +27,13 @@ export async function profiledViews(page, frames, options) {
   }
 }
 
-async function waitForProfileScene(page, diagnostics, fixture) {
+async function waitForProfileScene(page, diagnostics, fixture, game) {
   await page.getByTestId(PERFORMANCE_TESTIDS.overlay).waitFor();
   const loading = await viewStillOpening(page);
   if (loading) throw new Error(`[${fixture}] ${loading}`);
   if (loggedErrors(diagnostics).length) throw new Error(`[${fixture}] ${errorReport(diagnostics)}`);
+  if (game && (await game.getAttribute('aria-pressed')) !== 'true')
+    throw new Error(`[${fixture}] expected the In-game view to be active`);
 }
 
 export async function recordFrameProfile(
@@ -52,15 +54,11 @@ export async function recordFrameProfile(
     if (game) await game.click();
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
     if (from) {
-      await waitForProfileScene(page, diagnostics, from);
+      await waitForProfileScene(page, diagnostics, from, game);
       clearDiagnostics(diagnostics);
       await switchFixture(page, fixture);
     }
-    await waitForProfileScene(page, diagnostics, fixture);
-    if (game && (await game.getAttribute('aria-pressed')) !== 'true')
-      throw new Error(
-        `[${fixture}] ${from ? `left In-game when switching from ${from}` : 'did not enter In-game'}`
-      );
+    await waitForProfileScene(page, diagnostics, fixture, game);
     await profiledViews(page, STEADY_FRAMES);
     const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
