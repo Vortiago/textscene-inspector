@@ -616,6 +616,104 @@ process_material = SubResource("Move")
       expect(at([32, 32])).toEqual(GREEN);
     });
 
+    function runTimedPreview(scene, probe, mode, particles = 0) {
+      const gpuTimeFrames = 16;
+      const capture = bootstrapScript({
+        scenePath: 'res://clock.tscn',
+        previews: true,
+        mode,
+        out: 'res://opening.png',
+        modeOut: 'res://mode.txt',
+        fov: EDITOR_FOV,
+        canvas2DSize: { width: 64, height: 64 },
+        particles,
+        gpuTimeFrames,
+        gpuTimeOut: 'res://gpu.json',
+      });
+      return runGodotScript(
+        probe,
+        { 'capture.gd': capture, 'clock.tscn': scene },
+        {
+          arguments: [
+            ...GPU_TIME_ARGV,
+            '--fixed-fps',
+            String(REFERENCE_FIXED_FPS),
+            '--quit-after',
+            String(NEVER_SETTLES_CAPTURE_FRAME + GPU_TIME_WARMUP_FRAMES + gpuTimeFrames + 1),
+          ],
+        }
+      );
+    }
+
+    it('limits the preview process overrides to the soft body, the skeleton stack and active emitters', async () => {
+      const scene = sceneOf({
+        resources: `[sub_resource type="BoxMesh" id="Mesh"]
+
+[sub_resource type="SkeletonModificationStack2D" id="Stack"]
+enabled = true`,
+        nodes: `[node name="Body" type="SoftBody3D" parent="."]
+mesh = SubResource("Mesh")
+
+[node name="Pausable" type="GPUParticles3D" parent="Body"]
+emitting = false
+
+[node name="Child" type="Node" parent="Body/Pausable"]
+
+[node name="Disabled" type="GPUParticles3D" parent="."]
+process_mode = 4
+emitting = false
+
+[node name="Inherited" type="CPUParticles3D" parent="Disabled"]
+emitting = false
+
+[node name="Override" type="CPUParticles3D" parent="Disabled"]
+process_mode = 1
+emitting = false
+
+[node name="WhenPaused" type="CPUParticles2D" parent="."]
+process_mode = 2
+emitting = false
+
+[node name="Bones" type="Skeleton2D" parent="."]
+modification_stack = SubResource("Stack")
+
+[node name="Child" type="Node" parent="Bones"]
+
+[node name="NoStack" type="Skeleton2D" parent="."]`,
+      });
+      const probe = `extends Node
+
+func _ready() -> void:
+    var capture := preload("res://capture.gd").new()
+    add_child(capture)
+    while not FileAccess.file_exists("res://opening.png"):
+        await RenderingServer.frame_post_draw
+    var scene := capture.get_node("Root")
+    var running := {}
+    for path in [
+        "Body", "Body/Pausable", "Body/Pausable/Child",
+        "Disabled", "Disabled/Inherited", "Disabled/Override",
+        "Bones", "Bones/Child", "NoStack",
+    ]:
+        running[path] = scene.get_node(path).can_process()
+    running["paused_only"] = scene.get_node("WhenPaused").process_mode == Node.PROCESS_MODE_WHEN_PAUSED
+    print("RUNNING ", JSON.stringify(running))
+`;
+      const output = await runTimedPreview(scene, probe, '3d');
+      expect(JSON.parse(printedField(output, 'RUNNING '))).toEqual({
+        Body: false,
+        'Body/Pausable': true,
+        'Body/Pausable/Child': false,
+        Disabled: false,
+        'Disabled/Inherited': false,
+        'Disabled/Override': true,
+        Bones: true,
+        'Bones/Child': false,
+        NoStack: false,
+        paused_only: true,
+      });
+    });
+
     it.each([
       { particles: PARTICLES_SETTLE, preprocess: 0 },
       { particles: 0.5, preprocess: 0 },
@@ -623,19 +721,6 @@ process_material = SubResource("Move")
     ])(
       'advances TIME and particle DELTA only after the GPU opening with particles=$particles',
       async ({ particles, preprocess }) => {
-        const gpuTimeFrames = 16;
-        const capture = bootstrapScript({
-          scenePath: 'res://clock.tscn',
-          previews: true,
-          mode: '2d-root',
-          out: 'res://opening.png',
-          modeOut: 'res://mode.txt',
-          fov: EDITOR_FOV,
-          canvas2DSize: { width: 64, height: 64 },
-          particles,
-          gpuTimeFrames,
-          gpuTimeOut: 'res://gpu.json',
-        });
         const scene = clockScene(1000, {
           resources: `[sub_resource type="Shader" id="ParticleClock"]
 code = "shader_type particles;
@@ -672,21 +757,6 @@ process_material = SubResource("ReadParticleClock")
 script = SubResource("NonEmitter")
 
 [node name="CPU" type="CPUParticles2D" parent="Emitter"]
-emitting = false
-
-[node name="Disabled" type="GPUParticles3D" parent="."]
-process_mode = 4
-emitting = false
-
-[node name="Inherited" type="CPUParticles3D" parent="Disabled"]
-emitting = false
-
-[node name="Pausable" type="CPUParticles3D" parent="Disabled"]
-process_mode = 1
-emitting = false
-
-[node name="WhenPaused" type="CPUParticles2D" parent="."]
-process_mode = 2
 emitting = false`,
         });
         const probe = `extends Node
@@ -711,28 +781,8 @@ func _ready() -> void:
     var cpu := emitter.get_node("CPU").can_process()
     var child := emitter.get_node("Child")
     print("PROCESS ", JSON.stringify([get_tree().paused, cpu, child.can_process(), child.get("requested")]))
-    var disabled := get_tree().root.get_node("Root/Disabled")
-    var paused_only := get_tree().root.get_node("Root/WhenPaused")
-    print("DISABLED ", JSON.stringify([
-        disabled.can_process(),
-        disabled.get_node("Inherited").can_process(),
-        disabled.get_node("Pausable").can_process(),
-        paused_only.process_mode == Node.PROCESS_MODE_WHEN_PAUSED,
-    ]))
 `;
-        const output = await runGodotScript(
-          probe,
-          { 'capture.gd': capture, 'clock.tscn': scene },
-          {
-            arguments: [
-              ...GPU_TIME_ARGV,
-              '--fixed-fps',
-              String(REFERENCE_FIXED_FPS),
-              '--quit-after',
-              String(NEVER_SETTLES_CAPTURE_FRAME + GPU_TIME_WARMUP_FRAMES + gpuTimeFrames + 1),
-            ],
-          }
-        );
+        const output = await runTimedPreview(scene, probe, '2d-root', particles);
         const [opening, first, last, scale] = JSON.parse(printedField(output, 'CLOCK '));
         const [time, particle] = opening;
         expect(time).toBe(0);
@@ -743,7 +793,6 @@ func _ready() -> void:
         expect(last[1]).toBeGreaterThan(first[1]);
         expect(scale).toBe(0.5);
         expect(JSON.parse(printedField(output, 'PROCESS '))).toEqual([true, true, false, 0]);
-        expect(JSON.parse(printedField(output, 'DISABLED '))).toEqual([false, false, true, true]);
       }
     );
   });

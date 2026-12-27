@@ -187,7 +187,8 @@ show elapsed time.
 Both engines then advance shader time and particles during recording, including sky
 radiance updates (`sky.cpp:1031`). For preview timings Godot resumes pausable emitters
 while the tree stays paused. The harness follows inherited process modes, leaves disabled
-emitters off and preserves the mode of emitters that run only while paused. Resuming an
+emitters off and preserves the mode of emitters that run only while paused. Freezing a
+soft body or running a skeleton stack keeps each child's inherited mode. Resuming an
 emitter keeps its pausable children paused unless they are emitters too. Use
 `--particles settle` on the Godot side to start at the preview pose.
 Godot keeps its fixed 1 ms frame step. The previewer uses its own frame deltas, so a

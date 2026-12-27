@@ -1223,7 +1223,7 @@ func _freeze_game_logic(node: Node) -> void:
 		# REMOVE first: KEEP_ACTIVE keeps the disabled node in the physics space, where Jolt
 		# rewrites its normals each frame, which the editor never does (soft_body_3d.cpp:459-478).
 		(node as SoftBody3D).disable_mode = SoftBody3D.DISABLE_MODE_REMOVE
-		(node as SoftBody3D).process_mode = Node.PROCESS_MODE_DISABLED
+		_override_process_mode(node, Node.PROCESS_MODE_DISABLED)
 	if node is Skeleton2D:
 		_keep_stack_running(node as Skeleton2D)
 	for child in node.get_children():
@@ -1234,14 +1234,23 @@ func _freeze_game_logic(node: Node) -> void:
 func _keep_stack_running(skeleton: Skeleton2D) -> void:
 	if skeleton.get_modification_stack() == null:
 		return
-	_process_while_paused(skeleton)
+	_override_process_mode(skeleton, Node.PROCESS_MODE_ALWAYS)
 
-# A child that inherits the mode must stay paused.
-func _process_while_paused(node: Node) -> void:
+# An attached node inherits from the nearest process owner. The root cannot inherit (node.cpp:113-121,906-931).
+func _effective_process_mode(node: Node) -> Node.ProcessMode:
+	while node.process_mode == Node.PROCESS_MODE_INHERIT:
+		node = node.get_parent()
+	return node.process_mode
+
+# Keep the capture override on this node. A soft body's emitters still need the mode they inherited.
+func _override_process_mode(node: Node, mode: Node.ProcessMode) -> void:
+	var original := _effective_process_mode(node)
+	if original == mode:
+		return
 	for child in node.get_children():
-		if child.process_mode == Node.PROCESS_MODE_INHERIT and not child.can_process():
-			child.process_mode = Node.PROCESS_MODE_PAUSABLE
-	node.process_mode = Node.PROCESS_MODE_ALWAYS
+		if child.process_mode == Node.PROCESS_MODE_INHERIT:
+			child.process_mode = original
+	node.process_mode = mode
 
 # The root's own scene, so the project's clear colour, environment and window apply.
 # One frame passes first: the root rejects an add_child while it adds this node (node.cpp:1709).

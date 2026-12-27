@@ -83,11 +83,8 @@ func _hold_time_scale() -> void:
 
 # Only PAUSABLE emitters lose their normal updates to the capture pause (node.cpp:906-931).
 func _run_timed_emitter(emitter: Node) -> void:
-	var mode_owner := emitter
-	while mode_owner.process_mode == Node.PROCESS_MODE_INHERIT:
-		mode_owner = mode_owner.get_parent()
-	if mode_owner.process_mode == Node.PROCESS_MODE_PAUSABLE:
-		_process_while_paused(emitter)
+	if _effective_process_mode(emitter) == Node.PROCESS_MODE_PAUSABLE:
+		_override_process_mode(emitter, Node.PROCESS_MODE_ALWAYS)
 
 func _record_gpu_time(source: Viewport, target: Node) -> void:
 	if _running_time_scale != null:
