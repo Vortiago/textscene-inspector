@@ -119,8 +119,10 @@ const POSITIONAL_LIGHTS: TemplateEdit = {
 
 // scene_forward_clustered.glsl:555,590,2652,2713
 function positionalLoop(declaration: string): TemplateEdit {
-  const godot = '\t{\n' + declaration;
-  return { godot, edited: godot.replace('{', 'if (sc_draws_positional_lights) {') };
+  return {
+    godot: '\t{\n' + declaration,
+    edited: '\tif (sc_draws_positional_lights) {\n' + declaration,
+  };
 }
 
 /** The constants the folds read, on a line Godot has so every later line keeps its number. */
