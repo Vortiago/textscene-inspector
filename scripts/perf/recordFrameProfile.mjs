@@ -48,7 +48,8 @@ export async function recordFrameProfile(
   });
   try {
     // Changing mode replaces the canvas. Enter the requested mode before the first scene settles.
-    if (inGame) await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
+    const game = inGame && page.getByRole('button', { name: IN_GAME_BUTTON });
+    if (game) await game.click();
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
     if (from) {
       await waitForProfileScene(page, diagnostics, from);
@@ -56,11 +57,10 @@ export async function recordFrameProfile(
       await switchFixture(page, fixture);
     }
     await waitForProfileScene(page, diagnostics, fixture);
-    if (from && inGame) {
-      const game = page.getByRole('button', { name: IN_GAME_BUTTON });
-      if ((await game.getAttribute('aria-pressed')) !== 'true')
-        throw new Error(`[${fixture}] left In-game when switching from ${from}`);
-    }
+    if (game && (await game.getAttribute('aria-pressed')) !== 'true')
+      throw new Error(
+        `[${fixture}] ${from ? `left In-game when switching from ${from}` : 'did not enter In-game'}`
+      );
     await profiledViews(page, STEADY_FRAMES);
     const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))

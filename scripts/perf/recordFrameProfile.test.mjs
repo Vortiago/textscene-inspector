@@ -20,12 +20,12 @@ const browser = { version: () => 'test' };
 const fixture = 'dir/particles.tscn';
 const frames = 90;
 
-function preview(views) {
+function preview(views, pressed = 'true') {
   const click = vi.fn();
   const close = vi.fn();
   const page = {
     getByTestId: () => ({ waitFor: vi.fn() }),
-    getByRole: vi.fn(() => ({ click })),
+    getByRole: vi.fn(() => ({ click, getAttribute: (name) => (name === 'aria-pressed' ? pressed : null) })),
     evaluate: (read, arg) => read(arg),
   };
   const diagnostics = { consoleErrors: [], pageErrors: [], failedRequests: [] };
@@ -110,6 +110,15 @@ describe('recordFrameProfile', () => {
     expect(flipDisplayToggle).not.toHaveBeenCalled();
     expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames, waitForGpu: true }]]);
     expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it.each(['false', null])('rejects a recording before warming when In-game reports %s', async (pressed) => {
+    const { profile, close } = preview([{ frames }], pressed);
+    await expect(recordFrameProfile(browser, 'url', { fixture, frames, inGame: true })).rejects.toThrow(
+      'did not enter In-game'
+    );
+    expect(profile).not.toHaveBeenCalled();
     expect(close).toHaveBeenCalledOnce();
   });
 

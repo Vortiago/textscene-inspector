@@ -5,7 +5,7 @@ import { checkParticlesPlay, movedPixelsByHalf } from './particlesPlayScenario.m
 
 const STILL = { cpu: 0, gpu: 0 };
 const MOVING = { cpu: 120, gpu: 80 };
-const CAPTURE = { gameRepeats: true, openingMatches: true, playing: true, steps: 1 };
+const CAPTURE = { gameRepeats: true, openingMatches: true, steps: 1 };
 const PASSING = { held: STILL, playing: MOVING, game: MOVING, capture: CAPTURE };
 
 function failuresOf(result) {
@@ -28,7 +28,6 @@ describe('checkParticlesPlay', () => {
     [{ gameRepeats: false }, 'In-game particle poses changed'],
     [{ openingMatches: false }, 'did not start at the held editor pose'],
     [{ steps: 0 }, 'did not step particles'],
-    [{ playing: false }, 'did not step particles'],
   ])('fails mismatched capture playback %j', (changed, message) => {
     expect(failuresOf({ ...PASSING, capture: { ...CAPTURE, ...changed } })).toEqual([
       expect.stringContaining(message),

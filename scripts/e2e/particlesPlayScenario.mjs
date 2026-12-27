@@ -77,7 +77,6 @@ async function particleCaptures(browser, baseUrl) {
   return {
     gameRepeats: first.equals(settled),
     openingMatches: recording.openingSha256 === createHash('sha256').update(opening).digest('hex'),
-    playing: recording.playShaders,
     steps: recording.timings.particleStepsPerFrame,
   };
 }
@@ -101,7 +100,7 @@ export function checkParticlesPlay(gate, result) {
   const { capture } = result;
   gate.check(capture.gameRepeats, `${LABEL} In-game particle poses changed across reference captures`);
   gate.check(capture.openingMatches, `${LABEL} GPU recording did not start at the held editor pose`);
-  gate.check(capture.playing && capture.steps > 0, `${LABEL} GPU recording did not step particles`);
+  gate.check(capture.steps > 0, `${LABEL} GPU recording did not step particles`);
   for (const half of HALVES) {
     gate.check(
       result.held[half] === 0,

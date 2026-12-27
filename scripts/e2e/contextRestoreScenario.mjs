@@ -1,3 +1,4 @@
+import { SCENE_LOAD_WAIT_MS } from '../visual/preview/appContract.mjs';
 import {
   afterDraw,
   countsOn,
@@ -41,7 +42,7 @@ async function pixelsChangedByRestore(browser, baseUrl, fixture, thread) {
     // A worker can request another frame while the canvas still shows its last draw.
     const whileLost = await countsOn(page, thread);
     const restored = await setContextsLost(realms, false);
-    const drawn = await afterDraw(page, thread, whileLost);
+    const drawn = await afterDraw(page, thread, whileLost, SCENE_LOAD_WAIT_MS);
     const after = await shootCanvas(page, label);
     await page.waitForTimeout(STILL_MS);
     const later = await shootCanvas(page, label);
