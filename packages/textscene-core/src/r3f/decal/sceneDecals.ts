@@ -47,7 +47,6 @@ export class SceneDecals {
   private readonly releaseSceneRows: () => void;
   /** How the atlas is sampled in this scene's renders, set by `setFilter`. */
   private filter = godotTextureFilterState(projectDecalFilter(null));
-  /** The `version` of the atlas whose anisotropy was last written, so one upload is written once. */
   /** The visible decals in tree order, rewritten by each `show`. */
   private readonly ordered: DecalObject[] = [];
   private readonly stopObserving: (() => void)[];
@@ -84,11 +83,11 @@ export class SceneDecals {
   }
 
   /**
-   * Whether the scene holds a decal, shown in this render or not.
+   * How many decals the scene holds, including invisible and mapless decals.
    * @perFrame
    */
-  holdsDecals(): boolean {
-    return this.decals.current().length > 0;
+  heldCount(): number {
+    return this.decals.current().length;
   }
 
   /** Points every program at this scene's decals for a render from `camera`. */

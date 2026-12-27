@@ -3,7 +3,11 @@ import { multiMeshRowsOf } from '../materials/multiMeshRows.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
-import { sceneHoldsReflectionProbes, sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
+import {
+  sceneHoldsReflectionProbes,
+  sceneProbeCount,
+  sceneReflectionProbes,
+} from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -37,8 +41,9 @@ import { sceneOfDraw, type DrawnScene } from '../../shaders/spatial/drawnScene.j
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog, renderedVolumetricFog } from '../fog/fogFrame.js';
-import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
+import { renderedSuns, sceneHoldsAtMostOneSun, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import {
+  sceneFitsClusterMasks,
   sceneHeldLights,
   sceneLightPairs,
   sceneLightsBefore,
@@ -75,7 +80,7 @@ import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.j
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
-import { sceneHoldsDecals, sceneShownDecals } from '../decal/useSceneDecals.js';
+import { sceneDecalCount, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
 import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf, drawsGi } from '../lightmap/drawnGi.js';
@@ -92,7 +97,7 @@ import {
 } from '../../shaders/pipeline/repeats/surfaceRepeat.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 import { jobUploadsOf } from '../frameProfile/frameProfile.js';
-import { boundSceneElements } from '../../shaders/spatial/sceneElements.js';
+import { boundSceneElements, specialiseCluster } from '../../shaders/spatial/sceneElements.js';
 import { BakeMode } from '../../godot/scene/light.js';
 import { MAX_CLUSTERED_ELEMENTS_DEFAULT } from '../../godot/rendering/forwardLimits.js';
 import { transformBox } from '../../shaders/pipeline/transformBox.js';
@@ -166,7 +171,7 @@ interface SurfaceDrawState {
   drawsAreaLights: boolean;
   holdsDecals: boolean;
   holdsReflectionProbes: boolean;
-  heldLights: HeldLights | undefined;
+  addedPassLights: HeldLights | undefined;
   readonly pairedObject: DrawnObject;
 }
 
@@ -206,7 +211,7 @@ export function spatialSurfaceOf(
     drawsAreaLights: false,
     holdsDecals: false,
     holdsReflectionProbes: false,
-    heldLights: undefined,
+    addedPassLights: undefined,
     pairedObject: new DrawnObject(),
   };
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
@@ -238,12 +243,13 @@ function drawnRowsOf(object: THREE.Object3D): THREE.DataTexture | null {
 }
 
 /** @perFrame */
-function specialiseSurface(state: SurfaceDrawState): void {
+function specialiseSurface(state: SurfaceDrawState, scene?: SpatialScene): void {
   const render: EverySpecialisedField = {
     fog: renderedEnvironmentFog(),
     volumetricFog: renderedVolumetricFog(),
     drawsDirectionalSoftShadows: state.drawsSoftShadows,
-    directionalLights: renderedSuns(),
+    directionalLights: scene?.directionalLights ?? renderedSuns(),
+    holdsAtMostOneSun: scene?.holdsAtMostOneSun,
     sky: sceneSkyLight(),
     quality: state.quality,
     usesLightmap: state.usesLightmap,
@@ -252,7 +258,7 @@ function specialiseSurface(state: SurfaceDrawState): void {
     drawsAreaLights: state.drawsAreaLights,
     holdsDecals: state.holdsDecals,
     holdsReflectionProbes: state.holdsReflectionProbes,
-    heldLights: state.heldLights,
+    heldLights: scene?.heldLights ?? state.addedPassLights,
   };
   specialiseSpatial(state.spatial, render);
 }
@@ -303,9 +309,14 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
  * @notPerFrame three keys a program only on a program change
  */
 function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {
-  if (frame?.material !== state.spatial.material || !frame.object) return specialiseSurface(state);
+  if (frame?.material !== state.spatial.material || !frame.object) {
+    specialiseCluster(state.spatial);
+    return specialiseSurface(state);
+  }
   const drawn = spatialDrawOf(frame);
-  specialiseColourDraw(state, drawn, sceneOf(state, drawn));
+  const scene = sceneOf(state, drawn);
+  specialiseCluster(state.spatial, scene);
+  specialiseColourDraw(state, drawn, scene);
 }
 
 /** @perFrame */
@@ -317,8 +328,8 @@ function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene
   state.drawsAreaLights = scene.areaLightTextures !== undefined;
   state.holdsDecals = scene.holdsDecals === true;
   state.holdsReflectionProbes = scene.holdsReflectionProbes === true;
-  state.heldLights = scene.heldLights;
-  specialiseSurface(state);
+  if (state.spatial.addedPassMaterial) state.addedPassLights = scene.heldLights;
+  specialiseSurface(state, scene);
 }
 
 /**
@@ -367,6 +378,7 @@ function sceneOf(
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene, gl);
   const pairs = sceneLightPairs(scene);
+  const decalCount = sceneDecalCount(scene);
   const drawn: DrawnScene = {
     camera: camera as SpatialScene['camera'],
     width,
@@ -378,14 +390,16 @@ function sceneOf(
     fog: renderedEnvironmentFog(),
     volumetricFog: renderedVolumetricFog(),
     directionalLights,
+    holdsAtMostOneSun: sceneHoldsAtMostOneSun(scene),
     positionalLights,
     heldLights: sceneHeldLights(scene),
+    fitsClusterMasks: sceneFitsClusterMasks(scene, decalCount, sceneProbeCount(scene)),
     pairedObject: pairedObject.of(draw),
     roughnessLimiter,
     quality,
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
-    holdsDecals: sceneHoldsDecals(scene),
+    holdsDecals: decalCount > 0,
     holdsReflectionProbes: sceneHoldsReflectionProbes(scene),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,

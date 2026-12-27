@@ -83,6 +83,8 @@ export interface SpatialScene {
   readonly volumetricFog?: SkyVolumetricFog;
   /** The directional lights that light surfaces, the ones Godot's cull draws. */
   readonly directionalLights: readonly DirectionalLight[];
+  /** Include hidden suns. Leave this unset when the scene's light list is incomplete. */
+  readonly holdsAtMostOneSun?: boolean;
   /** The atlas every `splitMatrix` maps to, left out when no light has a shadow. */
   readonly directionalShadowAtlas?: DirectionalShadowAtlasTextures;
   /** The project's screen-space roughness limiter, Godot's defaults when left out. */
@@ -93,8 +95,10 @@ export interface SpatialScene {
   readonly backBuffers?: BackBufferTextures;
   /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */
   readonly positionalLights?: readonly PositionalLight[];
-  /** The omni and spot lights the scene holds, which Compatibility folds. Both types when left out. */
+  /** The omni and spot lights the scene holds, including hidden lights. Both types when left out. */
   readonly heldLights?: HeldLights;
+  /** Every held list, including hidden elements, fits 32 bits and the scene holds no area lights. */
+  readonly fitsClusterMasks?: boolean;
   /** The drawn object, for Compatibility's light pairing. One on layer 1 with no bounds when left out. */
   readonly pairedObject?: PairedObject;
   /** The textures the area lights read, left out when the render shows no area light. */

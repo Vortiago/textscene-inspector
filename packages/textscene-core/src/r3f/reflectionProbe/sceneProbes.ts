@@ -255,6 +255,11 @@ export class SceneProbes {
     return this.visibleProbes.length > 0;
   }
 
+  /** The bound for every view, including hidden probes and probes waiting for capture. */
+  heldCount(): number {
+    return this.probes.current().length;
+  }
+
   /**
    * Whether a probe the last `update` saw visible holds no capture.
    * @perFrame

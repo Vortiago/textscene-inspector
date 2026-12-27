@@ -14,30 +14,15 @@ vi.mock('./cluster/cluster.js', async (importOriginal) => {
   return { ...original, buildCluster: vi.fn(original.buildCluster) };
 });
 
-const SIZE = 640;
+import { frameOf } from './sceneFeatures.testkit.js';
 
 /** A spatial that holds no buffer, uniform or texture, so a bind only moves the frame's elements. */
 const BARE_SPATIAL = {
   buffers: new Map(),
+  specialisations: new Map(),
   uniforms: new Map(),
   textures: new Map(),
 } as unknown as TranspiledSpatial;
-
-function frameOf(overrides: Partial<SpatialScene> = {}): SpatialScene {
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-  camera.updateMatrixWorld();
-  return {
-    camera,
-    width: SIZE,
-    height: SIZE,
-    time: 0,
-    ambientLight: new THREE.Color(),
-    hasEnvironment: false,
-    emissiveExposure: 1,
-    directionalLights: [],
-    ...overrides,
-  };
-}
 
 function decalAt(z: number): DecalSource {
   return {

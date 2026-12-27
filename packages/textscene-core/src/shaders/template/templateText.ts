@@ -10,6 +10,7 @@
 import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 import { AREA_LIGHT_EDITS, AREA_LIGHT_FILES } from './areaLightTemplate.js';
+import { CLUSTER_EDITS } from './clusterTemplate.js';
 import type { TemplateEdit } from './templateEdit.js';
 
 /** canvas.glsl:507-535 as one loop with the same sums: SwiftShader spills on 18 taps (ADR-0106). */
@@ -85,13 +86,47 @@ const PROBES_WHEN_HELD: TemplateEdit = {
   edited: '\tif (sc_draws_reflection_probes) {\n\n\t\tvec4 reflection_accum =',
 };
 
+// Only per-pixel lighting needs a different program when a second sun arrives.
+const DIRECTIONAL_LIMIT: TemplateEdit = {
+  godot: '#include "scene_forward_clustered_inc.glsl"\n\n\n\n',
+  edited:
+    '#include "scene_forward_clustered_inc.glsl"\n' +
+    '#if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED) && !defined(USE_VERTEX_LIGHTING)\n' +
+    'layout(constant_id = 5) const uint sc_directional_light_limit = MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS;\n' +
+    '#endif\n',
+};
+
+// scene_forward_clustered.glsl:2282-2286,2525-2529
+const DIRECTIONAL_LOOPS: TemplateEdit = {
+  godot: 'for (uint i = 0; i < 8; i++) {\n\t\t\tif (i >= scene_data.directional_light_count)',
+  edited:
+    'for (uint i = 0; i < sc_directional_light_limit; i++) {\n\t\t\tif (i >= scene_data.directional_light_count)',
+};
+
+// Both stages share this include. Vertex lighting walks these clusters before interpolation.
+const POSITIONAL_LIGHTS: TemplateEdit = {
+  godot: 'draw_call;\n\n\n\n',
+  edited:
+    'draw_call;\n' +
+    '#if !defined(MODE_RENDER_DEPTH) && !defined(MODE_UNSHADED)\n' +
+    'layout(constant_id = 6) const bool sc_draws_positional_lights = true;\n' +
+    '#endif\n',
+};
+
+// scene_forward_clustered.glsl:555,590,2652,2713
+function positionalLoop(declaration: string): TemplateEdit {
+  const godot = '\t{\n' + declaration;
+  return { godot, edited: godot.replace('{', 'if (sc_draws_positional_lights) {') };
+}
+
 /** The constants the folds read, on a line Godot has so every later line keeps its number. */
 const DRAWN_ELEMENT_CONSTANTS: TemplateEdit = {
   godot: 'layout(constant_id = 2) const bool sc_emulate_point_size = false;\n',
   edited:
     'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
     'layout(constant_id = 3) const bool sc_draws_decals = false; ' +
-    'layout(constant_id = 4) const bool sc_draws_reflection_probes = false;\n',
+    'layout(constant_id = 4) const bool sc_draws_reflection_probes = false; ' +
+    'layout(constant_id = 7) const bool sc_cluster_masks = false;\n',
 };
 
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
@@ -152,8 +187,21 @@ const PORT_EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
   'canvas.glsl': [PCF_TAPS_AS_LOOP, ...LIGHTS_FROM_PARAMS, ALPHA_WEIGHTED_RGB, SHADOW_BASE_LEVEL],
   'canvas_uniforms_inc.glsl': [DRAW_LIGHTS_IN_PARAMS],
   'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
-  'forward_clustered/scene_forward_clustered.glsl': [NO_GI_BUFFERS, DECALS_WHEN_DRAWN, PROBES_WHEN_HELD],
-  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11), DRAWN_ELEMENT_CONSTANTS],
+  'forward_clustered/scene_forward_clustered.glsl': [
+    NO_GI_BUFFERS,
+    DECALS_WHEN_DRAWN,
+    PROBES_WHEN_HELD,
+    DIRECTIONAL_LIMIT,
+    DIRECTIONAL_LOOPS,
+    positionalLoop('\n\t\tuint cluster_omni_offset ='),
+    positionalLoop('\t\tuint cluster_spot_offset ='),
+    positionalLoop('\n\t\tuint cluster_spot_offset ='),
+  ],
+  'forward_clustered/scene_forward_clustered_inc.glsl': [
+    projectorTexture(11),
+    DRAWN_ELEMENT_CONSTANTS,
+    POSITIONAL_LIGHTS,
+  ],
   'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],
 };
 
@@ -167,7 +215,7 @@ function joinedEdits(
   return joined;
 }
 
-const EDITS = joinedEdits(PORT_EDITS, AREA_LIGHT_EDITS);
+const EDITS = joinedEdits(PORT_EDITS, AREA_LIGHT_EDITS, CLUSTER_EDITS);
 
 /** `text` of the template at `path` with each edit at every place; throws when its Godot text is gone. */
 function editedText(path: string, text: string, edits: readonly TemplateEdit[]): string {

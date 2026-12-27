@@ -150,6 +150,7 @@ const newFittedRender = (): FittedRender => ({
     holdsDecals: false,
     holdsReflectionProbes: false,
     heldLights: undefined,
+    holdsAtMostOneSun: undefined,
     drawsDirectionalSoftShadows: false,
     quality: undefined,
     usesLightmap: false,
@@ -184,6 +185,7 @@ function fittedRender(render: SpecialisedRender, dropped: number, into: FittedRe
   fitted.holdsDecals = (dropped & DECALS) === 0 && render.holdsDecals;
   fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes;
   fitted.heldLights = render.heldLights;
+  fitted.holdsAtMostOneSun = render.holdsAtMostOneSun;
   fitted.drawsDirectionalSoftShadows =
     (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows;
   fitted.quality = render.quality;

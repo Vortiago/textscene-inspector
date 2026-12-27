@@ -1,4 +1,5 @@
 import { FogMode } from '../../godot/rendering/environment/depthFog.js';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
 import { DEFAULT_SHADOW_QUALITY, type ShadowQuality } from '../../godot/rendering/lights/softShadowKernel.js';
 import { PackedSpecialisationBit } from '../../godot/rendering/sceneSpecialisation.js';
 import type { Binding } from '../uniforms/bindingTable.js';
@@ -12,6 +13,9 @@ const shadowSampleBits = (positional: ShadowQuality, directional: ShadowQuality)
   (directional.penumbraShadowSamples << 26);
 
 const PACKED_0 = 'pso_sc_packed_0';
+
+export const DIRECTIONAL_LIGHT_LIMIT = 'sc_directional_light_limit';
+export const DRAWS_POSITIONAL_LIGHTS = 'sc_draws_positional_lights';
 
 /** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
 export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
@@ -67,6 +71,7 @@ export interface SpecialisedRender extends Pick<
   SpatialScene,
   | 'fog'
   | 'directionalLights'
+  | 'holdsAtMostOneSun'
   | 'sky'
   | 'screenSpaceEffects'
   | 'volumetricFog'
@@ -130,5 +135,16 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
     uniform: DRAWS_REFLECTION_PROBES,
     godot: 'render_forward_mobile.cpp:2369',
     value: ({ holdsReflectionProbes }) => holdsReflectionProbes,
+  },
+  {
+    uniform: DIRECTIONAL_LIGHT_LIMIT,
+    godot: 'scene_forward_clustered.glsl:2282,2525',
+    value: ({ holdsAtMostOneSun, directionalLights }) =>
+      holdsAtMostOneSun === true && directionalLights.length <= 1 ? 1 : MAX_DIRECTIONAL_LIGHTS,
+  },
+  {
+    uniform: DRAWS_POSITIONAL_LIGHTS,
+    godot: 'scene_forward_clustered.glsl:555-607,2652-2728',
+    value: ({ heldLights }) => heldLights?.omni !== false || heldLights.spot !== false,
   },
 ];

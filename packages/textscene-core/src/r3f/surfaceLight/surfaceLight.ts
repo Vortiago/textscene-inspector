@@ -95,6 +95,7 @@ interface PublishedSun {
 /** Each scene's suns of its last light pass. Written by `publishSceneSuns`, cleared by `releaseSceneSuns`. */
 const publishedSunsOf = perObject((_scene: THREE.Scene) => ({
   lights: [] as readonly PublishedSun[],
+  atMostOne: false,
   /** Built at the first `sceneSuns` of the render, so a scene with no lit translated draw builds none. */
   suns: null as readonly DirectionalLight[] | null,
 }));
@@ -105,14 +106,25 @@ const publishedSunsOf = perObject((_scene: THREE.Scene) => ({
  */
 export function publishSceneSuns(scene: THREE.Scene, lights: readonly SceneLight[]): void {
   const published: PublishedSun[] = [];
+  let held = 0;
   for (let index = 0; index < lights.length; index++) {
     const { light, isVisible } = lights[index]!;
     if (published.length === MAX_DIRECTIONAL_LIGHTS) break;
-    if (!isDirectionalLight(light) || !isVisible || isDropped(light)) continue;
+    if (!isDirectionalLight(light)) continue;
+    held++;
+    if (!isVisible || isDropped(light)) continue;
     const own = declaration.read(light) ?? UNDECLARED;
     if (own.lightsSurfaces) published.push({ light, cullMask: own.cullMask });
   }
-  Object.assign(publishedSunsOf(scene), { lights: published, suns: null });
+  const pass = publishedSunsOf(scene);
+  pass.lights = published;
+  pass.suns = null;
+  pass.atMostOne = held <= 1;
+}
+
+/** @perFrame */
+export function sceneHoldsAtMostOneSun(scene: THREE.Scene): boolean {
+  return publishedSunsOf(scene).atMostOne;
 }
 
 /**
@@ -161,5 +173,8 @@ export function renderedSuns(): readonly DirectionalLight[] {
 
 /** Clears the suns of `scene` when its light pass stops, as they hold the released split suns' shadows. */
 export function releaseSceneSuns(scene: THREE.Scene): void {
-  Object.assign(publishedSunsOf(scene), { lights: [], suns: null });
+  const pass = publishedSunsOf(scene);
+  pass.lights = [];
+  pass.suns = null;
+  pass.atMostOne = false;
 }

@@ -60,6 +60,8 @@ import { castsShadowUserData } from '../pipeline/castsShadow.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
+import { DIRECTIONAL_LIGHT_LIMIT, DRAWS_POSITIONAL_LIGHTS } from './packedSpecialisation.js';
+import { CLUSTER_MASKS } from './sceneElements.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
 import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
@@ -179,6 +181,18 @@ function storedSamplersOf(
   return samplers;
 }
 
+// Depth passes never read the colour loops. Mobile shares the template and keeps the full loops.
+function fixedLightLoops(
+  constants: ReadonlyMap<string, Specialisation>
+): ReadonlyMap<string, Specialisation> {
+  if (!constants.has(CLUSTER_MASKS)) return constants;
+  const fixed = new Map(constants);
+  fixed.delete(CLUSTER_MASKS);
+  fixed.delete(DIRECTIONAL_LIGHT_LIMIT);
+  fixed.delete(DRAWS_POSITIONAL_LIGHTS);
+  return fixed;
+}
+
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `requested`. */
 export function transpileSpatial(source: string, requested: SpatialOptions = {}): TranspiledSpatial {
   const options = { ...requested, storedDepthRead: storedDepthReadFor(requested.storedDepthRead) };
@@ -231,12 +245,13 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     : undefined;
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const { normalRoughnessDefines } = template;
+  const depthConstants = fixedLightLoops(shader.specialisations);
   const program = {
     depthStages: (defines = template.depthDefines) => emitStages(defines, prepassValues),
     paraboloidDefines: template.paraboloidDefines,
     normalRoughnessStages:
       normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
-    shader,
+    shader: { ...shader, specialisations: depthConstants },
     uniforms: resources.uniforms.byName,
     threshold: template.prepassThreshold,
   };
@@ -282,7 +297,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     uniforms: resources.uniforms.byName,
     blocks: resources.uniforms.blocks,
     drawHooks: resources.uniforms.drawHooks,
-    specialisations: resources.uniforms.specialisations,
+    specialisations: renderer === 'mobile' ? depthConstants : shader.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
     uniformBlocks: resources.buffers.uniformBlocksByName,

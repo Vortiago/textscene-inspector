@@ -11,7 +11,7 @@ import {
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
-import { EVERY_SCREEN_SPACE_EFFECT } from './sceneFeatures.testkit.js';
+import { EVERY_SCREEN_SPACE_EFFECT, SUN } from './sceneFeatures.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
@@ -426,18 +426,6 @@ describe('the fog bindings', () => {
 });
 
 const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.6);\n}\n';
-
-/** A sun shining down and towards -Z: its +Z axis points up and back. */
-const SUN: DirectionalLight = {
-  direction: new THREE.Vector3(0, 1, 1).normalize(),
-  energy: -2,
-  color: new THREE.Color(0.5, 0.25, 1),
-  specular: 0.7,
-  size: 0.01,
-  cullMask: 0xfffffffe,
-  bakeMode: 1,
-  volumetricFogEnergy: 3,
-};
 
 describe('the decal and probe folds', () => {
   it('keeps the staged program of a lit material in a scene that holds no decal or probe', () => {

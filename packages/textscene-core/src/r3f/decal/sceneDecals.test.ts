@@ -112,7 +112,7 @@ describe('SceneDecals', () => {
 
     render();
 
-    expect(sceneDecals.holdsDecals()).toBe(true);
+    expect(sceneDecals.heldCount()).toBe(1);
   });
 
   it('holds no decal once its last decal leaves the scene', async () => {
@@ -121,7 +121,7 @@ describe('SceneDecals', () => {
 
     scene.remove(decal);
 
-    expect(sceneDecals.holdsDecals()).toBe(false);
+    expect(sceneDecals.heldCount()).toBe(0);
   });
 
   it('reads the decal where it stands at each render, with no change to its props', async () => {

@@ -10,7 +10,15 @@ import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
-import { buildCluster, ClusterWords, tilesAcross, type Cluster, type ClusterBox } from './cluster/cluster.js';
+import {
+  buildCluster,
+  buildClusterMasks,
+  ClusterWords,
+  tilesAcross,
+  type Cluster,
+  type ClusterBox,
+} from './cluster/cluster.js';
+import { fitsClusterMasks } from './cluster/maskLimits.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
@@ -90,6 +98,8 @@ class ElementFrame {
   private hasBoxes = false;
   readonly decals = new DecalBuffer();
   private readonly storage = new ClusterWords();
+  private readonly tileMasks = new ClusterWords();
+  private allowsMasks = false;
   cluster: Cluster;
   private readonly key: ElementKey = {
     view: new THREE.Matrix4(),
@@ -114,12 +124,14 @@ class ElementFrame {
   }
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
-  update(frame: SpatialScene): void {
-    if (this.holds(frame)) return;
+  update(frame: SpatialScene, allowsMasks: boolean): void {
+    const sameLayout = this.allowsMasks === allowsMasks;
+    if (sameLayout && this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
     const isLightCoverageChanged = this.writeLights(frame);
     const isClusterHeld =
+      sameLayout &&
       isSameView &&
       !isDecalsChanged &&
       !isLightCoverageChanged &&
@@ -127,6 +139,7 @@ class ElementFrame {
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
     if (this.key.lightmapCaptures !== frame.lightmapCaptures)
       this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
+    this.allowsMasks = allowsMasks;
     this.remember(frame);
     if (!isClusterHeld) this.writeClusterElements(frame);
   }
@@ -154,12 +167,24 @@ class ElementFrame {
     const { camera, reflectionProbes } = frame;
     const probes = reflectionProbes?.probes ?? NO_PROBES;
     const boxes = this.clusterBoxes(probes);
-    // A cluster of no box is all zeros for any view of the same tiles.
-    if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
+    // Also check the rows about to be written. A stale bound must never truncate a standalone draw.
+    const masks =
+      this.allowsMasks &&
+      fitsClusterMasks(
+        this.lights.omniLights.length,
+        this.lights.spotLights.length,
+        this.lights.areaLights.length,
+        frame.decals?.sources.length ?? 0,
+        probes.length
+      );
+    const changedLayout = masks !== this.cluster.packed;
+    if (boxes.length > 0 || this.hasBoxes || changedLayout || !this.holdsTiles(frame)) {
       const previous = this.cluster.words.buffer;
-      this.cluster = buildCluster(frame, boxes, undefined, this.storage);
+      this.cluster = masks
+        ? buildClusterMasks(frame, boxes, this.storage, this.tileMasks)
+        : buildCluster(frame, boxes, undefined, this.storage);
       // RowStore keeps the largest region. Empty views within it already read zeros at every offset.
-      if (boxes.length || this.hasBoxes || this.cluster.words.buffer !== previous)
+      if (boxes.length || this.hasBoxes || changedLayout || this.cluster.words.buffer !== previous)
         this.rows.write('cluster_buffer', this.cluster.words);
       this.hasBoxes = boxes.length > 0;
     }
@@ -253,7 +278,10 @@ export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
  * @perFrame
  */
 export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScene): void {
-  writeBindings(CLUSTER_BINDINGS, spatial.uniforms, showSceneElements(spatial.buffers, frame));
+  const masks = spatial.specialisations.get(CLUSTER_MASKS);
+  const cluster = showSceneElements(spatial.buffers, frame, masks !== undefined);
+  if (masks) masks.value = cluster.packed;
+  writeBindings(CLUSTER_BINDINGS, spatial.uniforms, cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
   bindDecalAtlases(spatial.textures, frame);
   bindLightmapTextures(spatial.textures, frame.drawnLightmap);
@@ -263,10 +291,31 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScen
  * Points `buffers` at the rows of the elements `frame` shows, and answers the cluster that indexes them.
  * @perFrame
  */
-export function showSceneElements(buffers: ReadonlyMap<string, RowBlock>, frame: SpatialScene): Cluster {
-  elementFrame.update(frame);
+export function showSceneElements(
+  buffers: ReadonlyMap<string, RowBlock>,
+  frame: SpatialScene,
+  supportsMasks = false
+): Cluster {
+  const cluster = clusterOf(frame, supportsMasks);
   elementFrame.rows.show(buffers);
+  return cluster;
+}
+
+/** @perFrame */
+function clusterOf(frame: SpatialScene, supportsMasks: boolean): Cluster {
+  elementFrame.update(frame, supportsMasks && frame.fitsClusterMasks === true && !frame.areaLightTextures);
   return elementFrame.cluster;
+}
+
+export const CLUSTER_MASKS = 'sc_cluster_masks';
+
+/**
+ * Three can key a draw before it binds the rows. Both steps need the same layout.
+ * @perFrame
+ */
+export function specialiseCluster(spatial: TranspiledSpatial, frame?: SpatialScene): void {
+  const masks = spatial.specialisations.get(CLUSTER_MASKS);
+  if (masks) masks.value = frame !== undefined && clusterOf(frame, true).packed;
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';

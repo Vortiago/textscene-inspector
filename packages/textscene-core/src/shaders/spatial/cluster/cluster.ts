@@ -4,6 +4,7 @@ import {
   CLUSTER_SIZE_SHIFT,
   CLUSTER_Z_SLICES,
 } from '../../../godot/rendering/clusterElement.js';
+import { MASK_BITS } from './maskLimits.js';
 import { OutlineCoverage } from './outlineCoverage.js';
 import { SphereColumns, SphereCoverage } from './sphereCoverage.js';
 import type { ClusterShape } from './tileColumns.js';
@@ -43,6 +44,8 @@ export interface ClusterView {
 /** `cluster_buffer` and the members that read it (`render_forward_clustered.cpp:711-717`). */
 export interface Cluster {
   readonly words: Uint32Array;
+  /** Each depth slice holds its four clipped masks directly. */
+  readonly packed: boolean;
   /** `cluster_shift`. */
   readonly shift: number;
   /** `cluster_width`, in tiles. */
@@ -95,18 +98,19 @@ export class ClusterWords {
  * @perFrame
  */
 export function buildCluster(
-  { camera, width: pixelsAcross, height: pixelsDown }: ClusterView,
+  view: ClusterView,
   boxes: readonly ClusterBox[],
   maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT,
   reuse?: Uint32Array | ClusterWords
 ): Cluster {
   // Tiles count rows from the top, as Godot's `gl_FragCoord` does in any render.
-  const width = tilesAcross(pixelsAcross);
-  const height = tilesAcross(pixelsDown);
+  const width = tilesAcross(view.width);
+  const height = tilesAcross(view.height);
   const maxElementsDiv32 = maxElements / 32;
   const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
   const wordCount = width * height * ELEMENT_TYPES * tileWords;
   const cluster: Cluster = {
+    packed: false,
     words:
       reuse instanceof ClusterWords
         ? reuse.take(wordCount, boxes.length > 0)
@@ -119,8 +123,45 @@ export function buildCluster(
     typeSize: width * height * tileWords,
     maxElementsDiv32,
   };
+  return markBoxes(cluster, view, boxes, maxElements);
+}
+
+/** One RGBA32UI texel holds the omni, spot, decal and probe masks of a tile and slice. */
+const MASK_CHANNELS = 4;
+
+/** Only the clipped masks go to the GPU. @perFrame */
+export function buildClusterMasks(
+  view: ClusterView,
+  boxes: readonly ClusterBox[],
+  storage = new ClusterWords(),
+  tileMasks = new ClusterWords()
+): Cluster {
+  const width = tilesAcross(view.width);
+  const height = tilesAcross(view.height);
+  const count = width * height * MASK_CHANNELS;
+  const cluster = {
+    packed: true,
+    words: storage.take(count * CLUSTER_Z_SLICES, boxes.length > 0),
+    shift: CLUSTER_SIZE_SHIFT,
+    width,
+    height,
+    typeSize: 0,
+    maxElementsDiv32: 0,
+  };
+  return markBoxes(cluster, view, boxes, MASK_BITS, tileMasks.take(count, boxes.length > 0));
+}
+
+/** @perFrame */
+function markBoxes(
+  cluster: Cluster,
+  source: ClusterView,
+  boxes: readonly ClusterBox[],
+  maxElements: number,
+  tileMasks?: Uint32Array
+): Cluster {
   if (!boxes.length) return cluster;
-  const view = { camera: uprightCamera(camera), width: pixelsAcross, height: pixelsDown };
+  const { width, height } = cluster;
+  const view = { camera: uprightCamera(source.camera), width: source.width, height: source.height };
   countByType.fill(0);
   const tiled = {
     camera: view.camera,
@@ -134,6 +175,8 @@ export function buildCluster(
   for (let i = 0; i < boxes.length; i++) {
     const box = boxes[i]!;
     const index = countByType[box.type]!;
+    if (tileMasks && (box.type === ClusterElement.AREA_LIGHT || index === MASK_BITS))
+      return buildCluster(source, boxes);
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
@@ -144,7 +187,7 @@ export function buildCluster(
         : box.shape === 'cone'
           ? outlines.cone(toView, box.halfSize, tiled)
           : outlines.box(corners, tiled);
-    mark(cluster, box.type, index, extent, covers);
+    mark(cluster, box.type, index, extent, covers, tileMasks);
   }
   return cluster;
 }
@@ -253,7 +296,8 @@ function mark(
   type: number,
   index: number,
   extent: BoxExtent,
-  covers: (x: number, y: number) => boolean
+  covers: (x: number, y: number) => boolean,
+  tileMasks?: Uint32Array
 ): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
   const tileWords = maxElementsDiv32 + CLUSTER_Z_SLICES;
@@ -262,9 +306,14 @@ function mark(
   const fromY = tileOf(extent.minY, height);
   const toY = tileOf(extent.maxY, height);
   const bit = (1 << (index & 31)) >>> 0;
+  const channel = type < ClusterElement.AREA_LIGHT ? type : type - 1;
   for (let y = fromY; y <= toY; y++)
     for (let x = fromX; x <= toX; x++) {
       if (!covers(x, y)) continue;
+      if (tileMasks) {
+        markMask(words, tileMasks, x + width * y, channel, bit, extent);
+        continue;
+      }
       const tile = (x + width * y + type * width * height) * tileWords;
       const bitsAt = tile + (index >> 5);
       words[bitsAt] = words[bitsAt]! | bit;
@@ -275,4 +324,25 @@ function mark(
         words[at] = (previous ? previous & 0xffff : index) | ((index + 1) << 16);
       }
     }
+}
+
+/** scene_forward_clustered.glsl:1166-1180 */
+function markMask(
+  words: Uint32Array,
+  tileMasks: Uint32Array,
+  tile: number,
+  channel: number,
+  bit: number,
+  { fromSlice, toSlice }: BoxExtent
+): void {
+  const tileWord = tile * MASK_CHANNELS + channel;
+  const throughIndex = tileMasks[tileWord]! | bit;
+  tileMasks[tileWord] = throughIndex;
+  let at = (tile * CLUSTER_Z_SLICES + fromSlice) * MASK_CHANNELS + channel;
+  for (let slice = fromSlice; slice < toSlice; slice++, at += MASK_CHANNELS) {
+    // Indices arrive in order. Keep all tile bits from this slice's first, even bits from other slices.
+    const previous = words[at]!;
+    const first = previous & -previous;
+    words[at] = first ? throughIndex & -first : bit;
+  }
 }
