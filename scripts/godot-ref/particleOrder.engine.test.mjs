@@ -153,8 +153,11 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
 
   it.each([
     ['constructor', 'extends Node\nfunc _init():\n    set("sub_" + "emitter", NodePath("../Burst"))'],
-    ['direct link', 'extends GPUParticles3D\nvar trail = sub_emitter'],
+    ['direct link', 'extends GPUParticles3D\nvar child: NodePath:\n    set(path): sub_emitter = path'],
+    ['native setter', 'extends GPUParticles3D\nvar child: NodePath:\n    set(path): set_sub_emitter(path)'],
     ['server call', 'extends Node\nvar particles = RenderingServer.particles_create()'],
+    ['script created in memory', 'extends Node\nvar helper = GDScript.new()'],
+    ['callable loader', 'extends Node\nvar loader = ResourceLoader.load'],
     ['parent script', 'extends "res://base_trail.gd"'],
     ['script class', 'extends BaseTrail'],
     ['preloaded helper', 'extends Node\nconst TRAIL = preload("res://base_trail.gd")'],
@@ -178,9 +181,10 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     expect(detect()).toBe(false);
   });
 
-  it('counts an imported script class only when the selected script names it', async () => {
+  it('distinguishes other registered classes from the current script and longer identifiers', async () => {
     await stage('main.tscn', external('res://trail.gd', 'Script'));
     await stage('base_trail.gd', baseTrail);
+    await stage('unicode_trail.gd', baseTrail.replace('BaseTrail', 'कणिका'));
     await stage('player.gd', 'class_name Player\nextends Node');
     await stage('trail.gd', 'class_name TestScene extends Node3D');
     const result = runGodot(['--headless', '--path', work, '--import'], { display: false });
@@ -189,6 +193,8 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     await stage('trail.gd', 'extends Node\nvar animation: AnimationPlayer');
     expect(detect()).toBe(false);
     await stage('trail.gd', 'extends Node\nvar trail = BaseTrail.new()');
+    expect(detect()).toBe(true);
+    await stage('trail.gd', 'extends Node\nvar trail = कणिका.new()');
     expect(detect()).toBe(true);
   });
 

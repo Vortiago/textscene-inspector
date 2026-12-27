@@ -54,19 +54,26 @@ func _can_run_on_load(path: String, mode: String, script_classes: Dictionary) ->
 	var code := FileAccess.get_file_as_string(path)
 	if mode == "editor" and code.contains("@tool"):
 		return true
-	# A constructor, script parent or helper can run before the preview detaches scripts.
-	var references := RegEx.create_from_string(
-		r"(*UCP)\b(?:_init|preload|load|load_threaded_request|load_threaded_get)\s*\(|\bextends\s+(\w*)"
-	)
-	for entry in references.search_all(code):
-		var parent := entry.get_string(1)
-		if parent.is_empty() or not ClassDB.class_exists(parent):
-			return true
-	var identifiers := RegEx.create_from_string(r"(*UCP)\b\w+\b")
-	for entry in identifiers.search_all(code):
+	# char_utils.h:59-65
+	var identifiers := RegEx.create_from_string(r"extends\s+(\p{XID_Continue}*)|\p{XID_Continue}+")
+	var offset := 0
+	while offset < code.length():
+		var entry := identifiers.search(code, offset)
+		if entry == null:
+			break
+		offset = entry.get_end()
+		if entry.get_start(1) >= 0:
+			var parent := entry.get_string(1)
+			if parent.is_empty() or not ClassDB.class_exists(parent):
+				return true
+			continue
 		var identifier := entry.get_string()
-		if identifier == "sub_emitter" or identifier == "RenderingServer":
-			return true
+		# Constructors and helpers can run before the preview detaches scripts.
+		match identifier:
+			"_init", "sub_emitter", "set_sub_emitter", "RenderingServer":
+				return true
+			"load", "preload", "ResourceLoader", "GDScript":
+				return true
 		if script_classes.has(identifier) and script_classes[identifier] != path:
 			return true
 	return false
