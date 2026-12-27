@@ -57,8 +57,8 @@ import {
 } from '../../shaders/shadows/positional/shadowAtlasTarget.js';
 import type {
   EverySpecialisedField,
-  HeldLights,
   PairedLights,
+  ShaderQuality,
 } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
@@ -76,9 +76,7 @@ import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
-import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
-import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneDecalCount, sceneShownDecals } from '../decal/useSceneDecals.js';
 import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
@@ -156,22 +154,12 @@ class DrawnObject implements PairedObject {
   }
 }
 
-/** What one surface's draws share: the render's inputs, and what its colour draw wrote for the program. */
 interface SurfaceDrawState {
   readonly gl: THREE.WebGLRenderer;
   readonly spatial: TranspiledSpatial;
   readonly roughnessLimiter: RoughnessLimiter;
   readonly quality: ShaderQuality;
   readonly projectorFilter: TextureFilterState;
-  /** Written by each colour draw, so a program built between draws keeps the last one's soft shadows. */
-  drawsSoftShadows: boolean;
-  usesLightmap: boolean;
-  screenSpaceEffects: ScreenSpaceEffects | undefined;
-  pairedLights: PairedLights | undefined;
-  drawsAreaLights: boolean;
-  holdsDecals: boolean;
-  holdsReflectionProbes: boolean;
-  addedPassLights: HeldLights | undefined;
   readonly pairedObject: DrawnObject;
 }
 
@@ -204,20 +192,12 @@ export function spatialSurfaceOf(
     roughnessLimiter,
     quality,
     projectorFilter,
-    drawsSoftShadows: false,
-    usesLightmap: false,
-    screenSpaceEffects: undefined,
-    pairedLights: undefined,
-    drawsAreaLights: false,
-    holdsDecals: false,
-    holdsReflectionProbes: false,
-    addedPassLights: undefined,
     pairedObject: new DrawnObject(),
   };
+  // The Compatibility added pass shares the constants its preceding colour draw just wrote.
   spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
   warnOnEachFit(shader, spatial);
   setRepeatMaterial(spatial.material, repeatOf(spatial));
-  if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
     beforeEachDraw(spatial, drawSurface, state);
   } catch (failure) {
@@ -243,24 +223,31 @@ function drawnRowsOf(object: THREE.Object3D): THREE.DataTexture | null {
 }
 
 /** @perFrame */
-function specialiseSurface(state: SurfaceDrawState, scene?: SpatialScene): void {
+function specialiseSurface(
+  state: SurfaceDrawState,
+  drawn?: SpatialDraw,
+  scene?: SpatialScene
+): PairedLights | undefined {
+  const directionalLights = scene?.directionalLights ?? renderedSuns();
+  const pairedLights = drawn && pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
   const render: EverySpecialisedField = {
     fog: renderedEnvironmentFog(),
     volumetricFog: renderedVolumetricFog(),
-    drawsDirectionalSoftShadows: state.drawsSoftShadows,
-    directionalLights: scene?.directionalLights ?? renderedSuns(),
+    drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
+    directionalLights,
     holdsAtMostOneSun: scene?.holdsAtMostOneSun,
     sky: sceneSkyLight(),
     quality: state.quality,
-    usesLightmap: state.usesLightmap,
-    screenSpaceEffects: state.screenSpaceEffects,
-    pairedLights: state.pairedLights,
-    drawsAreaLights: state.drawsAreaLights,
-    holdsDecals: state.holdsDecals,
-    holdsReflectionProbes: state.holdsReflectionProbes,
-    heldLights: scene?.heldLights ?? state.addedPassLights,
+    usesLightmap: scene?.drawsLightmap === true,
+    screenSpaceEffects: scene?.screenSpaceEffects,
+    pairedLights,
+    drawsAreaLights: scene?.areaLightTextures !== undefined,
+    holdsDecals: scene?.holdsDecals === true,
+    holdsReflectionProbes: scene?.holdsReflectionProbes === true,
+    heldLights: scene?.heldLights,
   };
   specialiseSpatial(state.spatial, render);
+  return pairedLights;
 }
 
 // Importing these from the optional recorder splits the surface code across extra first-paint requests.
@@ -284,52 +271,32 @@ export const surfaceAtlasInputs = {
  * @perFrame
  */
 function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
-  const { spatial } = state;
+  const { gl, spatial } = state;
   prepareDrawnSurface(drawn.object);
   const isSurfaceDraw = drawn.material === spatial.material;
   const scene = sceneOf(state, drawn);
   writeSpatialBindings(spatial, scene);
   // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
   if (!isSurfaceDraw) return;
-  specialiseColourDraw(state, drawn, scene);
+  const pairedLights = specialiseSurface(state, drawn, scene);
   if (scene.decals || scene.lightProjectorAtlas || scene.areaLightTextures)
-    jobUploadsOf(state.gl)?.surface(
-      state.gl,
-      drawn,
-      scene,
-      spatial.textures,
-      surfaceAtlasInputs,
-      state.pairedLights
-    );
+    jobUploadsOf(gl)?.surface(gl, drawn, scene, spatial.textures, surfaceAtlasInputs, pairedLights);
   followWithAddedPasses(drawn.object, spatial);
 }
 
-/**
- * Without a draw the renderer needs full light lists until the scene sets an upper bound.
- * @notPerFrame three keys a program only on a program change
- */
+/** @notPerFrame three keys a program only on a program change */
 function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {
-  if (frame?.material !== state.spatial.material || !frame.object) {
+  // A direct key read inspects the current program. Three supplies a frame even for a precompile.
+  if (!frame) return;
+  if (frame.material !== state.spatial.material || !frame.object || !frame.scene || !frame.camera) {
     specialiseCluster(state.spatial);
-    return specialiseSurface(state);
+    specialiseSurface(state);
+    return;
   }
   const drawn = spatialDrawOf(frame);
   const scene = sceneOf(state, drawn);
   specialiseCluster(state.spatial, scene);
-  specialiseColourDraw(state, drawn, scene);
-}
-
-/** @perFrame */
-function specialiseColourDraw(state: SurfaceDrawState, drawn: SpatialDraw, scene: SpatialScene): void {
-  state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
-  state.usesLightmap = scene.drawsLightmap === true;
-  state.screenSpaceEffects = scene.screenSpaceEffects;
-  state.pairedLights = pairedLightsOfObject(sceneLightPairs(drawn.scene), drawn.object);
-  state.drawsAreaLights = scene.areaLightTextures !== undefined;
-  state.holdsDecals = scene.holdsDecals === true;
-  state.holdsReflectionProbes = scene.holdsReflectionProbes === true;
-  if (state.spatial.addedPassMaterial) state.addedPassLights = scene.heldLights;
-  specialiseSurface(state, scene);
+  specialiseSurface(state, drawn, scene);
 }
 
 /**
