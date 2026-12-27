@@ -70,54 +70,45 @@ describe('the Forward+ cluster layout', () => {
     disposeSpatial(spatial);
   });
 
-  it(
-    'keeps the cluster and its texture between fog, program selection and colour on a still view',
-    () => {
+  it.each([true, false])(
+    'shares rows across fog, clear and external volume views with masks allowed = %s',
+    (fitsClusterMasks) => {
       const fog = new VolumetricFogProcess();
       const spatial = transpileSpatial(LIT);
-      const view = { ...small, width: 64, height: 64 };
+      const view = { ...small, width: 64, height: 64, fitsClusterMasks };
       const frame = { ...view, volumetricFog: fog.volume };
-      // Arrive from a volume supplied without a density pass. Its program can use masks.
+      const clear = { ...view, camera: view.camera.clone() };
       const external = { ...view, volumetricFog: VOLUMETRIC_FOG };
       const key = () => spatial.material.customProgramCacheKey();
       const fullKey = key();
-      specialiseCluster(spatial, external);
+      specialiseCluster(spatial, small);
       const packedKey = key();
       expect(packedKey).not.toBe(fullKey);
       const rows = new FrameRowStore();
       const buffers = new Map([['cluster_buffer', new RowBlock([], 'std430', () => undefined, rows)]]);
       const density = () => showSceneElements(buffers, frame);
-      const full = density();
-      expect(full.packed).toBe(false);
-      const words = full.words.slice();
-      expect(words.some(Boolean)).toBe(true);
+      const shared = density();
+      expect(shared.packed).toBe(fitsClusterMasks);
+      expect(shared.words.some(Boolean)).toBe(true);
+      const expected = shared.packed ? packedKey : fullKey;
       const version = rows.node.value.version;
       const readsFogRows = () =>
         sampledTextures(spatial.material, 'fragment', 'texelFetch').some(
           (node) => node.value === rows.node.value
         );
       expect(readsFogRows()).toBe(false);
-      for (let i = 0; i < 2; i++) {
-        specialiseCluster(spatial, frame);
-        expect(key()).toBe(fullKey);
-        const selected = spatial.material.version;
-        bindSceneElements(spatial, frame);
-        expect(key()).toBe(fullKey);
+      specialiseCluster(spatial, frame);
+      const selected = spatial.material.version;
+      for (const draw of [frame, clear, external, frame]) {
+        specialiseCluster(spatial, draw);
+        expect(key()).toBe(expected);
+        bindSceneElements(spatial, draw);
+        expect(key()).toBe(expected);
         expect(spatial.material.version).toBe(selected);
         expect(readsFogRows()).toBe(true);
         expect(rows.node.value.version).toBe(version);
-        expect(density() === full).toBe(true);
+        expect(density() === shared).toBe(true);
       }
-      specialiseCluster(spatial, external);
-      expect(key()).toBe(packedKey);
-      bindSceneElements(spatial, external);
-      expect(key()).toBe(packedKey);
-      expect(rows.node.value.version).toBeGreaterThan(version);
-      const restored = density();
-      expect(restored.packed).toBe(false);
-      expect(restored.words).toEqual(words);
-      specialiseCluster(spatial, frame);
-      expect(key()).toBe(fullKey);
       disposeSpatial(spatial);
       fog.dispose();
     },
@@ -126,17 +117,15 @@ describe('the Forward+ cluster layout', () => {
 
   it('keeps full rows for a reader without masks and switches back in the same view', () => {
     const spatial = transpileSpatial(LIT);
-    const first = showSceneElements(spatial.buffers, small, true);
+    const first = showSceneElements(spatial.buffers, small);
     expect(first.packed).toBe(true);
     const words = first.words.slice();
     expect(words.some(Boolean)).toBe(true);
-    expect(showSceneElements(spatial.buffers, small).packed).toBe(false);
-    const restored = showSceneElements(spatial.buffers, small, true);
+    expect(showSceneElements(spatial.buffers, small, 'lists').packed).toBe(false);
+    const restored = showSceneElements(spatial.buffers, small);
     expect(restored.packed).toBe(true);
     expect(restored.words).toEqual(words);
-    expect(showSceneElements(spatial.buffers, { ...small, fitsClusterMasks: false }, true).packed).toBe(
-      false
-    );
+    expect(showSceneElements(spatial.buffers, { ...small, fitsClusterMasks: false }).packed).toBe(false);
     disposeSpatial(spatial);
   });
 });

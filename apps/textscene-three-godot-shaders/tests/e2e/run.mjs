@@ -68,6 +68,13 @@ async function godotImages() {
   return new Map(runs.flatMap((run) => [...run.images]));
 }
 
+async function drawnPixels(page, draw, spec) {
+  const drawn = await page.evaluate(([value, name]) => globalThis[name](value), [spec, draw]);
+  if (drawn.error) throw new Error(`${spec.name}: ${drawn.error}`);
+  if (drawn.faults) throw new Error(`${spec.name}: ${drawn.faults[0].message}`);
+  return Uint8Array.from(drawn.pixels);
+}
+
 /** The page's image of each showcase and of each sky, mesh and canvas scene, by name. */
 async function transpiledImages() {
   return withConsumerPage(
@@ -75,10 +82,14 @@ async function transpiledImages() {
     async (page) => {
       const images = new Map();
       for (const { spec, draw } of DRAWN_SCENES.filter(({ spec }) => isSelected(spec))) {
-        const drawn = await page.evaluate(([value, name]) => globalThis[name](value), [spec, draw]);
-        if (drawn.error) throw new Error(`${spec.name}: ${drawn.error}`);
-        if (drawn.faults) throw new Error(`${spec.name}: ${drawn.faults[0].message}`);
-        images.set(spec.name, Uint8Array.from(drawn.pixels));
+        const pixels = await drawnPixels(page, draw, spec);
+        // Exercise both layouts in the same density dispatch. Each fog scene holds at most 32 lights.
+        if (VOLUMETRIC_FOG_SCENES.includes(spec)) {
+          const packed = await drawnPixels(page, draw, { ...spec, fitsClusterMasks: true });
+          if (Buffer.compare(pixels, packed) !== 0)
+            throw new Error(`${spec.name}: packed fog differs from full lists`);
+        }
+        images.set(spec.name, pixels);
       }
       return images;
     }

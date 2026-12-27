@@ -81,6 +81,13 @@ const NO_LIGHTS: readonly PositionalLight[] = [];
 const NO_PROBES: readonly ReflectionProbe[] = [];
 const NO_DECALS: ShownDecals['sources'] = [];
 
+type ClusterLayout = 'lists' | 'masks';
+
+/** Fog and colour use the same scene bounds across all views. @perFrame */
+function clusterLayout(frame: SpatialScene): ClusterLayout {
+  return frame.fitsClusterMasks && !frame.areaLightTextures ? 'masks' : 'lists';
+}
+
 function sameWords(a: Uint32Array, b: Uint32Array): boolean {
   if (a.length !== b.length) return false;
   for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
@@ -99,7 +106,7 @@ class ElementFrame {
   readonly decals = new DecalBuffer();
   private readonly storage = new ClusterWords();
   private readonly tileMasks = new ClusterWords();
-  private allowsMasks = false;
+  private layout: ClusterLayout = 'lists';
   cluster: Cluster;
   private readonly key: ElementKey = {
     view: new THREE.Matrix4(),
@@ -124,8 +131,8 @@ class ElementFrame {
   }
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
-  update(frame: SpatialScene, allowsMasks: boolean): void {
-    const sameLayout = this.allowsMasks === allowsMasks;
+  update(frame: SpatialScene, layout: ClusterLayout): void {
+    const sameLayout = this.layout === layout;
     if (sameLayout && this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
@@ -139,7 +146,7 @@ class ElementFrame {
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
     if (this.key.lightmapCaptures !== frame.lightmapCaptures)
       this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
-    this.allowsMasks = allowsMasks;
+    this.layout = layout;
     this.remember(frame);
     if (!isClusterHeld) this.writeClusterElements(frame);
   }
@@ -169,7 +176,7 @@ class ElementFrame {
     const boxes = this.clusterBoxes(probes);
     // Also check the rows about to be written. A stale bound must never truncate a standalone draw.
     const masks =
-      this.allowsMasks &&
+      this.layout === 'masks' &&
       fitsClusterMasks(
         this.lights.omniLights.length,
         this.lights.spotLights.length,
@@ -279,7 +286,7 @@ export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
  */
 export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScene): void {
   const masks = spatial.specialisations.get(CLUSTER_MASKS);
-  const cluster = showSceneElements(spatial.buffers, frame, masks !== undefined);
+  const cluster = showSceneElements(spatial.buffers, frame, masks ? clusterLayout(frame) : 'lists');
   if (masks) masks.value = cluster.packed;
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
@@ -294,22 +301,10 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScen
 export function showSceneElements(
   buffers: ReadonlyMap<string, RowBlock>,
   frame: SpatialScene,
-  supportsMasks = false
+  layout = clusterLayout(frame)
 ): Cluster {
-  const cluster = clusterOf(frame, supportsMasks);
+  elementFrame.update(frame, layout);
   elementFrame.rows.show(buffers);
-  return cluster;
-}
-
-/** @perFrame */
-function clusterOf(frame: SpatialScene, supportsMasks: boolean): Cluster {
-  // Keep the same rows from fog density through colour. An external volume reads no cluster.
-  const masks =
-    supportsMasks &&
-    frame.fitsClusterMasks === true &&
-    !frame.areaLightTextures &&
-    !frame.volumetricFog?.needsFullCluster;
-  elementFrame.update(frame, masks);
   return elementFrame.cluster;
 }
 
@@ -321,7 +316,9 @@ export const CLUSTER_MASKS = 'sc_cluster_masks';
  */
 export function specialiseCluster(spatial: TranspiledSpatial, frame?: SpatialScene): void {
   const masks = spatial.specialisations.get(CLUSTER_MASKS);
-  if (masks) masks.value = frame !== undefined && clusterOf(frame, true).packed;
+  if (!masks) return;
+  if (frame) elementFrame.update(frame, clusterLayout(frame));
+  masks.value = frame !== undefined && elementFrame.cluster.packed;
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';
