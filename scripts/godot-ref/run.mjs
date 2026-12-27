@@ -36,6 +36,7 @@ import {
   parseGpuTime,
 } from './gpuTime.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
+import { needsOrderedEmissions } from './particleOrder.mjs';
 import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
@@ -1758,7 +1759,9 @@ export function godotSpawnPlan(
     autoDisplay = false,
     onHostGpu = false,
     hasDisplay = false,
-  }
+    orderedEmissions = false,
+  },
+  parentEnv = process.env
 ) {
   // Only the root-window arm and the game size the X screen, as a smaller one clips the window they capture.
   const screenArgs = screen ? ['-s', `-screen 0 ${screen.width}x${screen.height}x24`] : [];
@@ -1776,9 +1779,9 @@ export function godotSpawnPlan(
   const argv = groupTimeout
     ? ['timeout', '-k', String(ENGINE_KILL_AFTER_S), String(ENGINE_TIMEOUT_S), ...engine]
     : engine;
-  const env = onHostGpu ? { ...process.env } : { ...process.env, ...LAVAPIPE_LOADER_ENV };
+  const env = onHostGpu ? { ...parentEnv } : { ...parentEnv, ...LAVAPIPE_LOADER_ENV };
   // Workgroups race to claim a sub-emission even with a fixed seed.
-  if (display && !onHostGpu) env.LP_NUM_THREADS = '1';
+  if (display && !onHostGpu && orderedEmissions) env.LP_NUM_THREADS = '1';
   return {
     command: argv[0],
     argv: argv.slice(1),
@@ -1847,13 +1850,14 @@ function stallReason(result) {
 }
 
 /** Run one engine pass with the reference harness's display, driver and timeout handling. */
-export function runGodot(args, { display, screen = null, onHostGpu = false }) {
+export function runGodot(args, { display, screen = null, onHostGpu = false, orderedEmissions = false }) {
   const hasDisplay = hasHostDisplay(process.env, process.platform);
   const plan = godotSpawnPlan(args, {
     display,
     screen,
     groupTimeout: hasGroupTimeout(),
     onHostGpu,
+    orderedEmissions,
     hasDisplay,
     autoDisplay: display && !(onHostGpu && hasDisplay) && xvfbSupportsAutoDisplay(),
   });
@@ -2047,9 +2051,11 @@ async function renderInto(
   const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
+  let orderedEmissions = false;
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
     await cp(root, work, { recursive: true, dereference: true });
+    orderedEmissions = !onHostGpu && (await needsOrderedEmissions(work, { hostCalls, previews, inGame }));
     if (viewCapture) await viewCapture.recordInputs(work);
     await writeFile(
       join(work, 'project.godot'),
@@ -2116,6 +2122,7 @@ async function renderInto(
       runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }), {
         display: true,
         onHostGpu,
+        orderedEmissions,
         screen: rootWindow ? canvas2DSize : inGame ? windowSize : null,
       }),
     hasImage,

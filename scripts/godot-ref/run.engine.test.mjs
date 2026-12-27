@@ -535,11 +535,13 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     });
     const buffer = await readFile(out);
     const png = PNG.sync.read(buffer);
-    const at = (point) => probePixels(buffer, [point])[0].rgb;
-    return { png, at, reported };
+    const sample = (points) => probePixels(buffer, points);
+    const at = (point) => sample([point])[0].rgb;
+    return { png, at, sample, reported };
   }
 
-  it('gives the first sub-emitter slot the only emission across several workgroups', async () => {
+  it('gives the first slot of every sub-emitter its only emission across several workgroups', async () => {
+    const centres = Array.from({ length: 32 }, (_, i) => [16 + (i % 8) * 16, 16 + Math.floor(i / 8) * 16]);
     // The custom payload distinguishes a claimed emission from a particle the child emits on its own.
     const scene = sceneOf({
       root: 'Node2D',
@@ -557,27 +559,33 @@ code = "shader_type particles;
 void process() {
   TRANSFORM[0].x = 8.0;
   TRANSFORM[1].y = 8.0;
-  TRANSFORM[3].xy = vec2(32.0);
+  TRANSFORM[3].xy = vec2(0.0);
   COLOR = INDEX == 0u && CUSTOM.x == 1.0 ? vec4(0.0, 1.0, 0.0, 1.0) : vec4(1.0, 0.0, 0.0, 1.0);
 }"
 
 [sub_resource type="ShaderMaterial" id="Destination"]
 shader = SubResource("Receive")
 `,
-      nodes: `[node name="Parent" type="GPUParticles2D" parent="."]
+      nodes: centres
+        .map(
+          ([x, y], i) => `[node name="Parent${i}" type="GPUParticles2D" parent="."]
 amount = 1
 preprocess = 0.1
-sub_emitter = NodePath("../Child")
+sub_emitter = NodePath("../Child${i}")
 process_material = SubResource("Source")
 
-[node name="Child" type="GPUParticles2D" parent="."]
+[node name="Child${i}" type="GPUParticles2D" parent="."]
+position = Vector2(${x}, ${y})
+local_coords = true
 amount = 256
 preprocess = 0.1
 process_material = SubResource("Destination")
-`,
+`
+        )
+        .join('\n'),
     });
-    const { at } = await renderProject({ 'project.godot': '', 'main.tscn': scene }, { mode: 'auto' });
-    expect(at([32, 32])).toEqual(GREEN);
+    const { sample } = await renderProject({ 'project.godot': '', 'main.tscn': scene }, { mode: 'auto' });
+    for (const { x, y, rgb } of sample(centres)) expect(rgb, `sub-emitter at ${x},${y}`).toEqual(GREEN);
   });
 
   describe('shader TIME', () => {

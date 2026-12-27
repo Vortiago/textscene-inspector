@@ -207,7 +207,7 @@ reprojection. Other scenes keep their runtime time scale.
 
 ## Particle order in software
 
-For displayed Godot references and shader probes, the harness gives lavapipe
+For software references of projects that can link sub-emitters, the harness gives lavapipe
 [one worker](https://docs.mesa3d.org/envvars.html#envvar-LP_NUM_THREADS) with
 `LP_NUM_THREADS=1`. A sub-emitter has 64 particles per workgroup. Each inactive
 slot tries to claim an emission with `atomicAdd` (`particles.glsl:7,342-347`).
@@ -215,10 +215,16 @@ Two groups can claim them in different orders across runs, even with a single
 emission, a fixed seed and a stopped clock. A shader that reads `INDEX` can
 then choose a different velocity. Waiting longer repeats the resulting picture.
 
-The software reference uses a single worker to give the preview's index order
-a reproducible comparison. Hardware can schedule the groups in a different
-order. Imports, browser captures and host GPU timings keep their own worker
-settings.
+The single worker gives the preview's index order a reproducible comparison.
+Hardware can schedule the groups in a different order.
+
+The harness checks the staged project before writing its own bootstrap. It
+includes links in nested scenes, scripts that can create a link, opaque scene
+and script formats, writes to `sub_emitter` and method calls. An unused scene
+in that project can therefore select one worker too. Projects without those
+inputs keep the normal worker count so heavy scenes can finish within the
+engine timeout. Imports, shader probes, browser captures and host GPU timings
+also keep their own settings.
 
 ## The quiet window
 
