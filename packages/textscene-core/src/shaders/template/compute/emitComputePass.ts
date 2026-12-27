@@ -17,8 +17,8 @@ import type { Value } from '../../language/emitValue.js';
 import type { FunctionNode } from '../../language/shaderTree.js';
 import { everyExpressionIn, isCall } from '../../language/treeWalk.js';
 import { readAsStored } from '../../language/readAsStored.js';
-import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
-import { templateVolumesOf, type ProgramSamplers } from '../../uniforms/programKey.js';
+import type { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
+import { templateVolumesOf } from '../../uniforms/programKey.js';
 import type { TranspiledUniform } from '../../uniforms/transpiledUniform.js';
 import type { LinkedProgram } from '../linkedProgram.js';
 import {
@@ -33,7 +33,7 @@ import type { RowBlock } from '../rowBlock.js';
 import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { colorCountOf, type ComputePass, type ComputeTarget } from './computePasses.js';
-import { passMesh } from './passMesh.js';
+import { passMesh, passPoints } from './passMesh.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, COMPUTE_GROUP_ROW, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import { tileImageName, tileSize, type TileTarget } from './groupTiles.js';
@@ -56,7 +56,8 @@ import {
 
 /** A compute pass as one draw: a triangle over its target or a point per invocation, by name its inputs. */
 export interface ComputeDraw {
-  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  readonly mesh:
+    THREE.Mesh<THREE.BufferGeometry, THREE.Material> | THREE.Points<THREE.BufferGeometry, THREE.Material>;
   readonly target: ComputeTarget;
   /** The stage's `local_size_x`, `_y` and `_z`. */
   readonly groupSize: readonly [number, number, number];
@@ -291,7 +292,7 @@ function emitScatterPass(
     pass.target.kind === 'element'
       ? [...(parameters ?? []), templateVolumesOf(resources.textures)]
       : parameters;
-  const mesh = pointsOf(stage.result, value, samplers);
+  const mesh = passPoints(stage.result, value, samplers);
   for (const texture of resources.textures.values()) readAsStored(texture);
   const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
   const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
@@ -352,25 +353,6 @@ function dispatchId(dispatch: UniformNode<THREE.Vector3>): Node {
   return uvec3(across, down, index.div(extent.x.mul(extent.y))) as unknown as Node;
 }
 
-/** Points the dispatch sizes, placed from gl_VertexID alone: no vertex buffer grows with the dispatch. */
-function pointsOf(
-  place: Node,
-  value: Node,
-  parameters?: readonly ProgramSamplers[]
-): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
-  const geometry = new THREE.BufferGeometry();
-  // The stage places each point from its id, so `position` bounds nothing, and three would walk every point.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  const material = new BoundNodeMaterial(undefined, parameters);
-  material.vertexNode = place;
-  material.fragmentNode = value;
-  material.depthTest = false;
-  material.depthWrite = false;
-  const points = new THREE.Points(geometry, material as unknown as THREE.Material);
-  points.frustumCulled = false;
-  return points as unknown as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
-}
-
 /** The rows of a tile fill's target before its batch: the fill draws the batch's tiles only. */
 function batchRowsOf(
   target: ComputeTarget,
@@ -421,7 +403,7 @@ export function disposeDraw({ mesh }: ComputeDraw): void {
 }
 
 /** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
-export function placeByGeometry(mesh: THREE.Mesh): void {
+export function placeByGeometry(mesh: ComputeDraw['mesh']): void {
   const material = mesh.material as unknown as BoundNodeMaterial;
   material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
 }

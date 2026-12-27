@@ -29,8 +29,7 @@ export function drawInChunks(
   region: DrawnRegion,
   spend: DrawSpend | undefined
 ): void {
-  if ((draw.mesh as unknown as THREE.Points).isPoints)
-    return drawPointChunks(gl, draw, sources, region, spend);
+  if ('isPoints' in draw.mesh && draw.mesh.isPoints) return drawPointChunks(gl, draw, sources, region, spend);
   drawRowChunks(gl, draw, sources, region, spend);
 }
 

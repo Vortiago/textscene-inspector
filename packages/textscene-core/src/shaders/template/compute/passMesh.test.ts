@@ -7,7 +7,7 @@ import { treeOf } from '../../language/parsedTree.testkit.js';
 import { isPassMesh } from '../../pipeline/passReplay.js';
 import { GODOT_SAMPLING } from '../../uniforms/samplerState.js';
 import { bindParameters } from '../../uniforms/transpiledUniform.js';
-import { passMesh } from './passMesh.js';
+import { passMesh, passPoints } from './passMesh.js';
 
 describe('passMesh', () => {
   it('draws a replayable triangle from vertex IDs without binding any attributes', () => {
@@ -24,19 +24,44 @@ describe('passMesh', () => {
     expect(mesh.material.depthTest).toBe(false);
     expect(mesh.material.depthWrite).toBe(false);
   });
+});
 
-  it('selects a new program when a bound volume changes from RGBA to a single channel', () => {
+describe('passPoints', () => {
+  it('draws a dispatch without a position buffer or a depth test', () => {
+    const points = passPoints(vec4(1) as unknown as Node, vec4(0) as unknown as Node);
+    expect(points).toBeInstanceOf(THREE.Points);
+    expect(points.geometry.getAttribute('position')).toBeUndefined();
+    expect(points.geometry.boundingSphere?.radius).toBe(Infinity);
+    expect(points.frustumCulled).toBe(false);
+    expect(points.material.depthTest).toBe(false);
+    expect(points.material.depthWrite).toBe(false);
+  });
+
+  it('does not replay a dispatch of three points as a full-screen triangle', () => {
+    const points = passPoints(vec4(1) as unknown as Node, vec4(0) as unknown as Node);
+    points.geometry.setDrawRange(0, 3);
+    expect(isPassMesh(points)).toBe(false);
+  });
+});
+
+it.each(['triangle', 'points'])(
+  'selects a new program for %s when a bound volume changes from RGBA to a single channel',
+  (shape) => {
     const parameters = bindParameters(treeOf('uniform sampler3D volume;'), {
       usesLinearColors: false,
       sampling: GODOT_SAMPLING,
     });
     const volume = parameters.get('volume')!;
     volume.set(new THREE.Data3DTexture());
-    const { material } = passMesh(vec4(1) as unknown as Node, [volume]);
+    const colour = vec4(1) as unknown as Node;
+    const { material } =
+      shape === 'triangle'
+        ? passMesh(colour, [volume])
+        : passPoints(vec4(0) as unknown as Node, colour, [volume]);
     const rgba = material.customProgramCacheKey();
     const red = new THREE.Data3DTexture();
     red.format = THREE.RedFormat;
     volume.set(red);
     expect(material.customProgramCacheKey()).not.toBe(rgba);
-  });
-});
+  }
+);

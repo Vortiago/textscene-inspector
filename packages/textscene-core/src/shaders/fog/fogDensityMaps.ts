@@ -110,7 +110,11 @@ export class FogDensityMaps {
   }
 
   /** Draws `mesh` into `next` over `tiles` alone, as Godot runs a volume's dispatch over its own froxels. */
-  private drawTiles(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh, tiles: readonly AtlasTile[]): void {
+  private drawTiles(
+    renderer: THREE.WebGLRenderer,
+    mesh: TranspiledFog['draw']['mesh'],
+    tiles: readonly AtlasTile[]
+  ): void {
     this.writeTiles(tiles);
     const whole = mesh.geometry;
     mesh.geometry = this.tiles;
