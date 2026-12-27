@@ -339,7 +339,7 @@ const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/textscene-core/src/shaders/canvas/canvasAttributes.ts':
     'the canvas draws of the shader package, which a plain three.js app with no React adds to its scene; the caller owns and disposes them',
   'packages/textscene-core/src/shaders/template/compute/passMesh.ts':
-    'the shader package draws offscreen triangles and points directly through three.js. React never mounts these materials',
+    'the offscreen triangles and points of the shader package, whose materials React never mounts',
   'packages/textscene-core/src/r3f/spatialShader/pointSurface.ts':
     'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
   'packages/textscene-core/src/resources/formats/glb/surfacePrimitives.ts':
