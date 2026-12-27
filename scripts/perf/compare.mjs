@@ -420,6 +420,8 @@ function gpuRun(report, index, reports, { frameOnly }) {
     frames,
     mode,
     displayTicks,
+    // A GPU recording made before playback was enabled held the editor clock.
+    playShaders = false,
     warmupFrames,
     openingSha256: sha256,
     gpuSpread,
@@ -439,6 +441,7 @@ function gpuRun(report, index, reports, { frameOnly }) {
     !/^[\da-f]{64}$/.test(sha256 ?? '')
   )
     throw problem('expected the browser, scene, named GPU, canvas, URL and opening PNG hash');
+  if (typeof playShaders !== 'boolean') throw problem('expected a boolean playShaders setting');
   if (
     !positive(frames) ||
     frames !== capture.gpuTimeFrames ||
@@ -484,7 +487,7 @@ function gpuRun(report, index, reports, { frameOnly }) {
     if (!key.every((value) => typeof value === 'string')) throw problem('invalid draw label');
     add(`Draw ${JSON.stringify(key)}`, { gpuMs: d.gpuMs, callsPerFrame: d.callsPerFrame }, details);
   }
-  const setup = { browser, capture, device: comparableDevice(device), mode, displayTicks };
+  const setup = { browser, capture, device: comparableDevice(device), mode, displayTicks, playShaders };
   if (frameOnly) setup.frameOnly = true;
   const coverage = { gpuSamples, gpuPending, gpuDropped };
   if (recording.host !== undefined) {

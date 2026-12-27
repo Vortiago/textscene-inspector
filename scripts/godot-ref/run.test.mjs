@@ -213,14 +213,15 @@ describe('shader TIME in the reference project', () => {
     expect(bootstrap({ gpuTimeFrames: 1 })).not.toContain(setting);
   });
 
-  it('drops project and feature overrides only for pictures', () => {
+  it('leaves project and feature overrides in animated captures unless a still pins the clock', () => {
     const configured = writesOf(`${setting}=42\n${setting}.desktop=30\n${setting}.mobile.web=20`);
-    const settingsFor = (gpuTimeFrames) =>
-      writesOf(projectConfig(configured, { width: 100, height: 100, gpuTimeFrames })).filter(([name]) =>
+    const settingsFor = (options) =>
+      writesOf(projectConfig(configured, { width: 100, height: 100, ...options })).filter(([name]) =>
         name.startsWith(setting)
       );
-    expect(settingsFor(0)).toEqual([]);
-    expect(settingsFor(1)).toEqual(configured);
+    expect(settingsFor()).toEqual(configured);
+    expect(settingsFor({ pinShaderTime: false })).toEqual(configured);
+    expect(settingsFor({ pinShaderTime: true })).toEqual([]);
   });
 });
 
@@ -937,7 +938,8 @@ describe('physics pause follows the previews flag', () => {
     const skeleton = lines.findIndex((l) => l.trim() === 'if node is Skeleton2D:');
     expect(skeleton).toBeGreaterThan(lines.findIndex((l) => l.startsWith('func _freeze_game_logic')));
     expect(lines[skeleton + 1].trim()).toBe('_keep_stack_running(node as Skeleton2D)');
-    expect(script(true)).toContain('skeleton.process_mode = Node.PROCESS_MODE_ALWAYS');
+    expect(script(true)).toContain('_process_while_paused(skeleton)');
+    expect(script(true)).toContain('node.process_mode = Node.PROCESS_MODE_ALWAYS');
     expect(script(true)).toContain('child.process_mode = Node.PROCESS_MODE_PAUSABLE');
   });
 
@@ -1474,8 +1476,10 @@ describe('--particles advances the emitters by a named number of seconds', () =>
     );
   });
 
-  it('advances every emitter whose pose the previewer draws, by the API all four share', () => {
-    expect(bootstrap({ particles: 0.5 })).toContain('\tif node.has_method("request_particles_process"):');
+  it('identifies emitters by the native API all four share', () => {
+    expect(bootstrap({ particles: 0.5 })).toMatch(
+      /ClassDB\.class_has_method\(\w+\.get_class\(\),\s*"request_particles_process"\)/
+    );
   });
 
   it('steps every 2D frame at a zero delta from before any render arm awaits one', () => {
@@ -1715,14 +1719,14 @@ describe('--gpu-time measures Godot on the host GPU', () => {
   it('records after the 3D capture, with the picture settled', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
     expect(script).toContain('const GPU_TIME_FRAMES := 300');
-    expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\n\tawait _record_gpu_time\(get_viewport\(\)\)/);
+    expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\s+await _record_gpu_time\(get_viewport\(\),/);
   });
 
   it('records after each 2D capture, from the viewport it captured', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
-    expect(script).toMatch(/_save_project_rect\(vp\)\n\tawait _record_gpu_time\(vp\)/);
+    expect(script).toMatch(/_save_project_rect\((\w+)\)\s+await _record_gpu_time\(\1,/);
     expect(script).toMatch(
-      /_save_capture\(get_tree\(\)\.root\)\n\tawait _record_gpu_time\(get_tree\(\)\.root\)/
+      /_save_capture\(get_tree\(\)\.root\)\s+await _record_gpu_time\(get_tree\(\)\.root,/
     );
   });
 

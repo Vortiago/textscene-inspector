@@ -629,7 +629,7 @@ export function projectConfig(
     unstretched = false,
     runScripts = true,
     inGame = false,
-    gpuTimeFrames = 0,
+    pinShaderTime = false,
   }
 ) {
   const pinned = {
@@ -652,7 +652,7 @@ export function projectConfig(
   if (!inGame) dropped.add('rendering/environment/defaults/default_environment');
 
   // A feature override would take precedence over the bootstrap's clock.
-  if (gpuTimeFrames === 0) dropped.add(TIME_ROLLOVER_SETTING);
+  if (pinShaderTime) dropped.add(TIME_ROLLOVER_SETTING);
 
   // The monitor a fullscreen or maximised window fills is unknown here, so only the sizes stay.
   if (inGame) dropped.add(WINDOW_MODE_SETTING);
@@ -860,7 +860,7 @@ export function bootstrapScript({
   const afterSave = viewCapture
     ? `\t_finish_capture(get_viewport(), target, [${viewCapture.nodes.map(gdString).join(', ')}], ${gdString(viewCapture.out)})\n`
     : gpuTimeFrames > 0
-      ? '\tawait _record_gpu_time(get_viewport())\n'
+      ? '\tawait _record_gpu_time(get_viewport(), target)\n'
       : '';
   return `extends Node3D
 
@@ -930,7 +930,7 @@ ${pinShaderTime}	# This is where the settle contract is honoured. SETTLE_SIM_SEC
 	# The game is paused too: time stays 0, so a player that starts on ready shows its first frame.
 	if PREVIEWS or IN_GAME:
 		get_tree().paused = true
-	var target: Node = load(SCENE_PATH).instantiate()
+${gpuTimeFrames > 0 ? '\t\t_hold_time_scale()\n' : ''}	var target: Node = load(SCENE_PATH).instantiate()
 	# Before ANY add_child: entering the tree is what fires _ready.
 	if PREVIEWS or IN_GAME:
 		_strip_runtime_scripts(target)
@@ -1070,7 +1070,7 @@ func _render_2d(target: Node) -> void:
 		_freeze_game_logic(target)
 	await _converge(vp)
 	_save_project_rect(vp)
-${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp)\n' : ''}
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp, target)\n' : ''}
 # THE SECOND 2D ARM. Godot hands several viewport settings to SceneTree's root
 # Window and to nothing else, so nothing composed inside a SubViewport can
 # observe them and _render_2d's picture is the class default's, not the
@@ -1102,7 +1102,7 @@ func _render_2d_root(target: Node) -> void:
 		_freeze_game_logic(target)
 	await _converge(get_tree().root)
 	_save_capture(get_tree().root)
-${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_tree().root)\n' : ''}
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_tree().root, target)\n' : ''}
 # What the nested capture CANNOT answer, reported rather than guessed at.
 #
 # Reads both viewports' LIVE values instead of re-deriving Godot's per-property
@@ -1234,10 +1234,14 @@ func _freeze_game_logic(node: Node) -> void:
 func _keep_stack_running(skeleton: Skeleton2D) -> void:
 	if skeleton.get_modification_stack() == null:
 		return
-	for child in skeleton.get_children():
+	_process_while_paused(skeleton)
+
+# A child that inherits the mode must stay paused.
+func _process_while_paused(node: Node) -> void:
+	for child in node.get_children():
 		if child.process_mode == Node.PROCESS_MODE_INHERIT and not child.can_process():
 			child.process_mode = Node.PROCESS_MODE_PAUSABLE
-	skeleton.process_mode = Node.PROCESS_MODE_ALWAYS
+	node.process_mode = Node.PROCESS_MODE_ALWAYS
 
 # The root's own scene, so the project's clear colour, environment and window apply.
 # One frame passes first: the root rejects an add_child while it adds this node (node.cpp:1709).
@@ -1319,10 +1323,14 @@ func _hide_2d() -> void:
 func _advance_particles(node: Node) -> void:
 	if PARTICLES_PROCESS <= 0.0 and not PARTICLES_SETTLE:
 		return
-	if node.has_method("request_particles_process"):
-		_advance_emitter(node)
+	_for_each_emitter(node, _advance_emitter)
+
+# A tool script can have a method of the same name on a node that must stay paused.
+func _for_each_emitter(node: Node, visit: Callable) -> void:
+	if ClassDB.class_has_method(node.get_class(), "request_particles_process"):
+		visit.call(node)
 	for child in node.get_children():
-		_advance_particles(child)
+		_for_each_emitter(child, visit)
 
 func _advance_emitter(emitter: Node) -> void:
 	if PARTICLES_SETTLE:
@@ -2026,7 +2034,7 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(writes, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
-        gpuTimeFrames,
+        pinShaderTime: gpuTimeFrames === 0,
         ...(priorSizes && {
           ...frameSizeOf(priorSizes[0] ?? { width, height }),
           pinWindowToViewport: true,

@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { PNG } from 'pngjs';
+import { captureOursIn, timedCapture, timeOursIn } from '../godot-ref/capture-ours.mjs';
 import { compareImageData } from '../visual/imageDelta.mjs';
-import { findCanvas, settledFrame, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { settledFrame, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, playbackShots } from './openFixture.mjs';
 import { flipDisplayToggle } from './displayMenu.mjs';
 
 export const PARTICLES_PLAY_FIXTURE = 'in-game/unit-in-game-particles-play.tscn';
@@ -43,6 +45,7 @@ function halfOf(png, left, width) {
 
 /** The pixels each emitter moved in each step: Play shaders off, then on, then In-game. */
 export async function runParticlesPlayScenario(browser, baseUrl) {
+  const capture = await particleCaptures(browser, baseUrl);
   const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: PARTICLES_PLAY_FIXTURE,
     label: 'particles play',
@@ -57,10 +60,26 @@ export async function runParticlesPlayScenario(browser, baseUrl) {
     const reason = await viewStillOpening(page);
     if (reason) throw new Error(`${LABEL}: ${reason}`);
     const game = await movedInBothHalves(page);
-    return { held, playing, game, diagnostics };
+    return { held, playing, game, capture, diagnostics };
   } finally {
     await context.close();
   }
+}
+
+async function particleCaptures(browser, baseUrl) {
+  const fixture = PARTICLES_PLAY_FIXTURE;
+  const game = { fixture, inGameFrame: { width: 320, height: 180 } };
+  const first = await captureOursIn(browser, baseUrl, game);
+  const settled = await captureOursIn(browser, baseUrl, { ...game, hostCalls: [{ settle: true }] });
+  const editor = { fixture, sceneCamera: true, canvas: { width: 480, height: 270 } };
+  const opening = await captureOursIn(browser, baseUrl, timedCapture(editor));
+  const recording = await timeOursIn(browser, baseUrl, editor, 24);
+  return {
+    gameRepeats: first.equals(settled),
+    openingMatches: recording.openingSha256 === createHash('sha256').update(opening).digest('hex'),
+    playing: recording.playShaders,
+    steps: recording.timings.particleStepsPerFrame,
+  };
 }
 
 /** The first shot pair where both emitters moved, or the last pair taken. */
@@ -73,16 +92,16 @@ async function movedInBothHalves(page) {
 }
 
 async function movedBetweenShots(page) {
-  const { canvas, reason } = await findCanvas(page);
-  if (reason) throw new Error(`${LABEL}: ${reason}`);
-  const shooter = targetShooter(canvas);
-  const first = await shooter.shoot();
-  await page.waitForTimeout(SHOT_GAP_MS);
-  return movedPixelsByHalf(first, await shooter.shoot());
+  const [first, later] = await playbackShots(page, LABEL, SHOT_GAP_MS);
+  return movedPixelsByHalf(first, later);
 }
 
 /** Records the scenario's claims on `gate`. */
 export function checkParticlesPlay(gate, result) {
+  const { capture } = result;
+  gate.check(capture.gameRepeats, `${LABEL} In-game particle poses changed across reference captures`);
+  gate.check(capture.openingMatches, `${LABEL} GPU recording did not start at the held editor pose`);
+  gate.check(capture.playing && capture.steps > 0, `${LABEL} GPU recording did not step particles`);
   for (const half of HALVES) {
     gate.check(
       result.held[half] === 0,

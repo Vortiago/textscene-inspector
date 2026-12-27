@@ -541,7 +541,7 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
   }
 
   describe('shader TIME', () => {
-    const clockScene = (unitsPerSecond) =>
+    const clockScene = (unitsPerSecond, { resources = '', nodes = '' } = {}) =>
       sceneOf({
         root: 'ColorRect',
         resources: `[sub_resource type="Shader" id="Clock"]
@@ -552,10 +552,12 @@ void fragment() {
 
 [sub_resource type="ShaderMaterial" id="ReadTime"]
 shader = SubResource("Clock")
+${resources}
 `,
         nodes: `material = SubResource("ReadTime")
 offset_right = 100.0
 offset_bottom = 100.0
+${nodes}
 `,
       });
 
@@ -614,56 +616,111 @@ process_material = SubResource("Move")
       expect(at([32, 32])).toEqual(GREEN);
     });
 
-    it('advances shader TIME through GPU warm-up and recording after the particle and render waits', async () => {
-      const gpuTimeFrames = 16;
-      const capture = bootstrapScript({
-        scenePath: 'res://clock.tscn',
-        previews: true,
-        mode: '2d-root',
-        out: 'res://opening.png',
-        modeOut: 'res://mode.txt',
-        fov: EDITOR_FOV,
-        canvas2DSize: { width: 64, height: 64 },
-        particles: PARTICLES_SETTLE,
-        gpuTimeFrames,
-        gpuTimeOut: 'res://gpu.json',
-      });
-      const probe = `extends Node
+    it.each([
+      { particles: PARTICLES_SETTLE, preprocess: 0 },
+      { particles: 0, preprocess: 0.5 },
+    ])(
+      'advances TIME and particle DELTA only after the GPU opening with particles=$particles',
+      async ({ particles, preprocess }) => {
+        const gpuTimeFrames = 16;
+        const capture = bootstrapScript({
+          scenePath: 'res://clock.tscn',
+          previews: true,
+          mode: '2d-root',
+          out: 'res://opening.png',
+          modeOut: 'res://mode.txt',
+          fov: EDITOR_FOV,
+          canvas2DSize: { width: 64, height: 64 },
+          particles,
+          gpuTimeFrames,
+          gpuTimeOut: 'res://gpu.json',
+        });
+        const scene = clockScene(1000, {
+          resources: `[sub_resource type="Shader" id="ParticleClock"]
+code = "shader_type particles;
+void start() {
+  CUSTOM.x = 0.0;
+}
+void process() {
+  CUSTOM.x += DELTA;
+  TRANSFORM[0].x = 8.0;
+  TRANSFORM[1].y = 8.0;
+  TRANSFORM[3].xy = vec2(16.0, 16.0);
+  COLOR = vec4(0.0, 0.0, 2.0 * CUSTOM.x - 0.5, 1.0);
+}"
 
-func red() -> int:
-    return get_viewport().get_texture().get_image().get_pixel(32, 32).r8
+[sub_resource type="ShaderMaterial" id="ReadParticleClock"]
+shader = SubResource("ParticleClock")
+
+[sub_resource type="GDScript" id="NonEmitter"]
+script/source = "@tool
+extends Node
+var requested := 0.0
+func request_particles_process(seconds: float):
+    requested += seconds
+"`,
+          nodes: `[node name="Emitter" type="GPUParticles2D" parent="."]
+amount = 1
+one_shot = true
+lifetime = 1.0
+preprocess = ${preprocess}
+fixed_fps = 0
+process_material = SubResource("ReadParticleClock")
+
+[node name="Child" type="Node" parent="Emitter"]
+script = SubResource("NonEmitter")
+
+[node name="CPU" type="CPUParticles2D" parent="Emitter"]
+emitting = false`,
+        });
+        const probe = `extends Node
+
+func clocks(image: Image) -> Array:
+    return [image.get_pixel(32, 32).r8, image.get_pixel(16, 16).b8]
 
 func _ready() -> void:
     Engine.time_scale = 0.5
     add_child(preload("res://capture.gd").new())
     while not FileAccess.file_exists("res://opening.png"):
         await RenderingServer.frame_post_draw
-    var opening: int = Image.load_from_file("res://opening.png").get_pixel(32, 32).r8
+    var opening := clocks(Image.load_from_file("res://opening.png"))
     for _i in ${GPU_TIME_WARMUP_FRAMES + 1}:
         await RenderingServer.frame_post_draw
-    var first := red()
+    var first := clocks(get_viewport().get_texture().get_image())
     for _i in 8:
         await RenderingServer.frame_post_draw
-    print("CLOCK ", JSON.stringify([opening, first, red(), Engine.time_scale]))
+    var last := clocks(get_viewport().get_texture().get_image())
+    var emitter := get_tree().root.get_node("Root/Emitter")
+    print("CLOCK ", JSON.stringify([opening, first, last, Engine.time_scale]))
+    var cpu := emitter.get_node("CPU").can_process()
+    var child := emitter.get_node("Child")
+    print("PROCESS ", JSON.stringify([get_tree().paused, cpu, child.can_process(), child.get("requested")]))
 `;
-      const output = await runGodotScript(
-        probe,
-        { 'capture.gd': capture, 'clock.tscn': clockScene(1000) },
-        {
-          arguments: [
-            ...GPU_TIME_ARGV,
-            '--fixed-fps',
-            String(REFERENCE_FIXED_FPS),
-            '--quit-after',
-            String(NEVER_SETTLES_CAPTURE_FRAME + GPU_TIME_WARMUP_FRAMES + gpuTimeFrames + 1),
-          ],
-        }
-      );
-      const [opening, first, last, scale] = JSON.parse(printedField(output, 'CLOCK '));
-      expect(first).toBeGreaterThan(opening);
-      expect(last).toBeGreaterThan(first);
-      expect(scale).toBe(0.5);
-    });
+        const output = await runGodotScript(
+          probe,
+          { 'capture.gd': capture, 'clock.tscn': scene },
+          {
+            arguments: [
+              ...GPU_TIME_ARGV,
+              '--fixed-fps',
+              String(REFERENCE_FIXED_FPS),
+              '--quit-after',
+              String(NEVER_SETTLES_CAPTURE_FRAME + GPU_TIME_WARMUP_FRAMES + gpuTimeFrames + 1),
+            ],
+          }
+        );
+        const [opening, first, last, scale] = JSON.parse(printedField(output, 'CLOCK '));
+        const [time, particle] = opening;
+        expect(time).toBe(0);
+        expect(first[0]).toBeGreaterThan(time);
+        expect(last[0]).toBeGreaterThan(first[0]);
+        expect(particle).toBeGreaterThan(0);
+        expect(first[1]).toBeGreaterThan(particle);
+        expect(last[1]).toBeGreaterThan(first[1]);
+        expect(scale).toBe(0.5);
+        expect(JSON.parse(printedField(output, 'PROCESS '))).toEqual([true, true, false, 0]);
+      }
+    );
   });
 
   /** Each case writes a project of its own, so the project settings are the ones under test. */

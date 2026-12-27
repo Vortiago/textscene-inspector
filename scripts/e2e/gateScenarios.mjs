@@ -445,11 +445,11 @@ export const SCENARIOS = [
   {
     name: 'Particles play',
     title: `Play shaders steps particles: ${PARTICLES_PLAY_FIXTURE}`,
-    seconds: 14,
+    seconds: 32,
     run: runParticlesPlayScenario,
     check: checkParticlesPlay,
-    measure: ({ held, playing, game }) =>
-      `particles play  held=${JSON.stringify(held)} playing=${JSON.stringify(playing)} game=${JSON.stringify(game)}`,
+    measure: ({ held, playing, game, capture }) =>
+      `particles play  held=${JSON.stringify(held)} playing=${JSON.stringify(playing)} game=${JSON.stringify(game)} capture=${JSON.stringify(capture)}`,
   },
   {
     name: 'In-game stretch',

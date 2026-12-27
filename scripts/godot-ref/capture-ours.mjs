@@ -168,6 +168,7 @@ export function captureOursIn(browser, baseUrl, capture) {
 
 /** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
+  if (capture.inGameFrame) throw new Error('--gpu-time cannot take an In-game view');
   return withSettledScene(browser, baseUrl, timedCapture(capture), async (page, opening) => {
     // Start playback after the opening image, when Godot restores its time scale for timing.
     const reason = await showDisplayOverlay(page, 'Play shaders');
@@ -305,6 +306,21 @@ async function withSettledScene(
       sceneCamera,
       recordedCamera,
     });
+    // In-game advances particles on the first draw. Hold the empty view before handing it the scene.
+    let held;
+    if (pinTime && inGameFrame) {
+      const file = new URL(fixtureFileUrl(fixture), baseUrl);
+      await page.route(
+        (url) => url.href === file.href,
+        async (route) => {
+          held ??= pinShaderTimeThroughConsole(page, 0);
+          await held.then(
+            () => route.fallback(),
+            () => route.abort()
+          );
+        }
+      );
+    }
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
@@ -312,8 +328,11 @@ async function withSettledScene(
       renderThread,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
+    if (pinTime) {
+      if (inGameFrame && !held) throw new Error(`Missing scene request for ${fixture}`);
+      await (held ?? pinShaderTimeThroughConsole(page, 0));
+    }
     if (!target) throw new Error(targetReason);
-    if (pinTime) await pinShaderTimeThroughConsole(page, 0);
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);

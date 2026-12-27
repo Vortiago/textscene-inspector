@@ -171,16 +171,24 @@ is positive and every remainder rounds to zero in a shader's float uniform. The 
 omits the project's feature overrides for this setting. The frame delta, particle requests and
 fog jitter frame count keep their values.
 
-`ref:ours` pins the previewer's shader clock before the first host operation, including a
-`--settle`. This covers the In-game view, whose clock normally runs. Effect stages and the
-visual golden tests keep their own clock settings.
+`ref:ours` pins the preview clock through `textscene.pinShaderTime(0)` before a host write
+or `--settle`. The editor already opens with playback off. In-game normally plays from the
+first draw, so the capture holds the scene request until the empty view and its render
+worker have the pin. This keeps a live particle step from changing the opening pose.
+Effect stages, animated captures and visual golden tests keep their own clock settings.
 
 The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it
 from before the first draw so a CPU emitter sees a zero delta. A Godot `--gpu-time` run keeps the
-project's rollover and restores the scale from before the first hold after it saves the picture.
-`ref:ours --gpu-time` switches on Play shaders after the opening image, before it starts
-collecting samples. Both engines then advance shader time during recording, including sky
-radiance updates (`sky.cpp:1031`).
+project's rollover, holds the preview clock before loading the scene, and restores the scale
+from before the first hold after it saves the picture.
+`ref:ours --gpu-time` leaves the clock unpinned and switches on Play shaders after the opening image.
+Both engines then advance shader time and particles during recording, including sky
+radiance updates (`sky.cpp:1031`). Godot lets each emitter process while the scene tree
+stays paused. A child that inherits its parent’s process mode stays paused unless it is
+itself an emitter. Use `--particles settle` on the Godot side to start at the preview pose.
+Godot keeps its fixed 1 ms frame step. The previewer uses its own frame deltas, so a
+recording measures playback work and does not synchronise poses by frame number.
+`perf:compare` checks `recording.playShaders` to keep playing and held runs separate.
 
 The harness always runs the wait in preview mode and in `--mode in-game`. With `--no-previews`,
 it runs the wait only when the active `Environment` enables SSIL or volumetric fog with temporal
