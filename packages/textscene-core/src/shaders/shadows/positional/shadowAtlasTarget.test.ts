@@ -126,6 +126,45 @@ describe('positional atlas colour readers', () => {
     expect(target.positionalColourRead()).toBe(false);
   });
 
+  it('keeps a later reader through one frame, drops a paused view and resumes on its next draw', () => {
+    const early = {};
+    const late = {};
+    function draw(view: object, frame: number, reads: boolean) {
+      target.holdPositionalShadowAtlas(view, 4096);
+      target.setPositionalColourReader(reads, frame);
+      return target.positionalColourRead();
+    }
+    expect(draw(early, 1, false)).toBe(false);
+    expect(draw(late, 1, true)).toBe(true);
+    const shared = target.positionalShadowAtlas();
+    expect(draw(early, 2, false)).toBe(true);
+    expect(draw(early, 2, false)).toBe(true);
+    expect(draw(late, 2, true)).toBe(true);
+    expect(draw(early, 3, false)).toBe(true);
+    expect(draw(early, 4, false)).toBe(false);
+    expect(draw(late, 4, true)).toBe(true);
+    expect(draw(early, 4, false)).toBe(true);
+    expect(target.positionalShadowAtlas()).toBe(shared);
+    target.releasePositionalShadowAtlas(late);
+    expect(target.positionalColourRead()).toBe(false);
+  });
+
+  it('does not revive or double count expired readers after a frame jump and a clock restart', () => {
+    const paused = {};
+    const writer = {};
+    target.holdPositionalShadowAtlas(paused, 4096);
+    target.setPositionalColourReader(true, 7);
+    target.holdPositionalShadowAtlas(writer, 4096);
+    target.setPositionalColourReader(false, 10);
+    expect(target.positionalColourRead()).toBe(false);
+    target.setPositionalColourReader(false, 7);
+    target.releasePositionalShadowAtlas(paused);
+    target.setPositionalColourReader(true, 7);
+    expect(target.positionalColourRead()).toBe(true);
+    target.setPositionalColourReader(false, 8);
+    expect(target.positionalColourRead()).toBe(false);
+  });
+
   it('forgets readers when a new viewport takes the sole released target', () => {
     const first = {};
     target.holdPositionalShadowAtlas(first, 4096);

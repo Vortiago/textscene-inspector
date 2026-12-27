@@ -106,9 +106,9 @@ export interface FrameTimings {
   boundsTestedPerFrame: number;
   /** Frustum hits before visibility ranges and occlusion. */
   boundsInViewPerFrame: number;
-  /** Omni, spot and area maps redrawn per frame. A cube and a pair of paraboloids each count once. */
+  /** Redrawn omni, spot and area maps, including colour rebuilds. A cube or paraboloid pair counts once. */
   positionalShadowUpdatesPerFrame: number;
-  /** Visible light maps already current in their viewport's atlas. */
+  /** Visible light maps used without a redraw in their viewport's atlas. */
   positionalShadowReusesPerFrame: number;
   /** The subset of updates culled to the camera on the first frame after a change. */
   tightShadowUpdatesPerFrame: number;

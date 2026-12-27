@@ -59,7 +59,7 @@ function stage(...lights: PositionalLight[]) {
     fitScenePositionalShadows(sceneLights(scene), camera, atlas, frame * 16, tighter);
     const visible = lights.filter((light) => light.visible && light.castShadow && light.parent);
     const selected = updates.select(visible, scene, camera, frame, read);
-    const copy = updates.colourCopy(updates.clearsWhole);
+    const copy = updates.colourCopy();
     if (copy) copies.push(copy.clone());
     const draws = selected.map((light) => light.id);
     const clearsWhole = updates.clearsWhole;
@@ -81,6 +81,7 @@ function stage(...lights: PositionalLight[]) {
     atlas: first,
     settle,
     copies,
+    updates,
     readColour: (value: boolean) => {
       read = value;
     },
@@ -120,6 +121,60 @@ describe('positional shadow slots', () => {
     readColour(true);
     expect(render().draws).toEqual([]);
     expect(copies).toHaveLength(1);
+  });
+
+  it('counts the first raw read as a redraw and the next as a reuse', () => {
+    const lamp = spot();
+    const { scene, view, settle, updates } = stage(lamp);
+    settle();
+    updates.select([lamp], scene, view, 4, true);
+    expect([updates.redraws, updates.reused]).toEqual([1, 0]);
+    updates.completePass(true);
+    updates.select([lamp], scene, view, 5, true);
+    expect([updates.redraws, updates.reused]).toEqual([0, 1]);
+    updates.completePass(true);
+  });
+
+  it('copies only the cube’s two slots when no light cleared the atlas', () => {
+    const lamp = omni();
+    const { render, settle, atlas, readColour, copies } = stage(lamp);
+    settle();
+    readColour(true);
+    expect(render()).toEqual({ draws: [lamp.id], clearsWhole: false });
+    const { x, y, size } = atlas.slot(lamp)!;
+    expect(copies).toHaveLength(1);
+    expect(copies[0]!.min.toArray()).toEqual([x, y]);
+    expect(copies[0]!.max.toArray()).toEqual([x + 2 * size - 1, y + size - 1]);
+  });
+
+  it('keeps a parked cube out of the spot’s clear and colour refill', () => {
+    const cube = omni();
+    const cone = spot();
+    const { scene, view, atlas, updates, settle, readColour } = stage(cube, cone);
+    readColour(true);
+    settle();
+    cube.shadow.autoUpdate = false;
+    const bias = cube.shadow.bias;
+    cube.shadow.bias += 0.01;
+    cone.shadow.bias += 0.01;
+    const lights = [cube, cone];
+    expect(updates.select(lights, scene, view, 4, false).map((light) => light.id)).toEqual([cone.id]);
+    expect(updates.clearsWhole).toBe(false);
+    updates.completePass(true);
+    cube.shadow.autoUpdate = true;
+    cube.shadow.bias = bias;
+    const draws = updates.select(lights, scene, view, 5, true);
+    const { x, y, size } = atlas.slot(cone)!;
+    expect(atlas.slot(cube)!.paraboloidStep?.[1]).toBe(1);
+    expect(draws.map((light) => light.id)).toEqual([cone.id]);
+    const copy = updates.colourCopy()!;
+    expect(copy.min.toArray()).toEqual([x, y]);
+    expect(copy.max.toArray()).toEqual([x + size - 1, y + size - 1]);
+    updates.completePass(true);
+    cube.shadow.autoUpdate = false;
+    cube.shadow.needsUpdate = true;
+    expect(updates.select(lights, scene, view, 6, true)).toContain(cube);
+    updates.completePass(true);
   });
 
   it.each([spot(), omni(), omni(true)])('limits a partial refill to the changed map, case %#', (moved) => {

@@ -13,12 +13,7 @@ import { readLightSizeDeclaration } from './lightSize.js';
 import { isAtlasLight, type AtlasLight } from './positional/adoptAtlasShadow.js';
 import { AtlasAreaShadow } from './positional/atlasAreaShadow.js';
 import { readPositionalShadowDeclaration } from './positional/declaration.js';
-import {
-  positionalColourRead,
-  positionalShadowAtlas,
-  positionalShadowAtlasBuild,
-  setPositionalColourReader,
-} from './positional/shadowAtlasTarget.js';
+import { positionalShadowAtlas, positionalShadowAtlasBuild } from './positional/shadowAtlasTarget.js';
 import { shadowPassHooks } from './shadowPassHooks.js';
 
 /** Inclusive texel bounds keep adjacent slots disjoint. An omni pair can cross a row boundary. */
@@ -28,6 +23,11 @@ function boundsOf({ x, y, size, paraboloidStep }: PositionalShadowSlot, box: THR
   box.min.set(Math.min(x, nextX), Math.min(y, nextY));
   box.max.set(Math.max(x, nextX) + size - 1, Math.max(y, nextY) + size - 1);
   return box;
+}
+
+/** @perFrame */
+function touchesSquare(area: THREE.Box2, x: number, y: number, side: number): boolean {
+  return area.min.x < x + side && area.max.x >= x && area.min.y < y + side && area.max.y >= y;
 }
 
 class HeldColour {
@@ -62,9 +62,19 @@ export class KeptAtlasColour {
   }
 
   /** @perFrame */
-  touches(placement: PositionalShadowSlot): boolean {
+  touches(placement: PositionalShadowSlot, cube = false): boolean {
     const refill = this.refill;
-    return !!refill && (this.copy.isWholeMissing || refill.intersectsBox(boundsOf(placement, this.slot)));
+    if (!refill) return false;
+    if (this.copy.isWholeMissing) return true;
+    const { x, y, size, paraboloidStep } = placement;
+    // Only cube copies use the exact slot squares. Dual Paraboloid uses dualParaboloidRect's inset stride.
+    if (cube && paraboloidStep?.[1]) {
+      return (
+        touchesSquare(refill, x, y, size) ||
+        touchesSquare(refill, x + size * paraboloidStep[0], y + size * paraboloidStep[1], size)
+      );
+    }
+    return refill.intersectsBox(boundsOf(placement, this.slot));
   }
 
   /** @perFrame */
@@ -142,10 +152,6 @@ export class AtlasColour {
         this.hasPositional = true;
         this.writesPositionalColour = this.positionalRead(light);
       }
-    }
-    if (this.hasPositional) {
-      setPositionalColourReader(this.writesPositionalColour);
-      this.writesPositionalColour ||= positionalColourRead();
     }
     return this.isLit;
   }

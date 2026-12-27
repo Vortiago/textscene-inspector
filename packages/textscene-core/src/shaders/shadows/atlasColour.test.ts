@@ -59,6 +59,25 @@ describe('retained atlas colour', () => {
     expect(colour.refill).toBeNull();
   });
 
+  it('tests each square of a wrapped cube and leaves the intervening slots alone', () => {
+    hold();
+    const colour = new KeptAtlasColour();
+    const cube = { x: 192, y: 0, size: 64, paraboloidStep: [-3, 1] as const };
+    for (const [x, y, touches] of [
+      [192, 0, true],
+      [0, 64, true],
+      [128, 0, false],
+      [64, 64, false],
+    ] as const) {
+      colour.begin(false);
+      colour.record({ ...first, x, y });
+      colour.complete(true, false);
+      colour.begin(true);
+      expect(colour.touches(cube, true)).toBe(touches);
+      colour.complete(true, false);
+    }
+  });
+
   it('drops the old rectangle when a view shrinks its storage', () => {
     const view = hold();
     const colour = new KeptAtlasColour();

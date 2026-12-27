@@ -649,9 +649,12 @@ two volumes also exercises invalidation in `packedBounds.test.ts`. Run
 `pnpm test:godot-ref positionalShadows` for the same scene and move in Godot Forward+.
 
 In `views[].timings`, `positionalShadowUpdatesPerFrame` counts omni, spot and area
-maps drawn per frame. A cube with six faces counts as one update. `tightShadowUpdatesPerFrame`
+maps drawn per frame. A cube with six faces counts as one update. Redrawing a current
+map to restore its raw depth colour counts as an update in the profile and work budgets.
+It spends none of Godot's face budget, since Godot already has the raw depth. A copy
+that reads the depth texture directly adds no map draw. `tightShadowUpdatesPerFrame`
 counts the subset culled to the camera on the first dirty frame. `positionalShadowReusesPerFrame`
-counts visible maps already current in the viewport. The Performance panel shows these
+counts visible maps used without a redraw in the viewport. The Performance panel shows these
 counts alongside the Shadows step, whose draw calls also include the directional sun.
 `pnpm test:perf --scene omni-spot-lights` requires all eight maps reused at rest, even
 when updating budgets. `pnpm perf:compare` compares these counters when both recordings include them.

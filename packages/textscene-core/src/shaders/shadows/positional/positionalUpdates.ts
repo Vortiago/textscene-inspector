@@ -116,12 +116,6 @@ function setPlanes(light: AtlasLight, planes: CasterPlanes | null, mask: number)
   }
 }
 
-/** @perFrame */
-function clearsAtlas(light: THREE.Light): boolean {
-  if (!isAtlasLight(light) || !light.shadow.slot) return false;
-  return !(light.shadow instanceof AtlasOmniShadow) || light.shadow.halfLights !== null;
-}
-
 /** The changes a renderer has seen and the versions stored in its viewport slots. */
 export class PositionalUpdates {
   private readonly changesOf = perObject((_scene: THREE.Scene) => new CasterChanges());
@@ -135,7 +129,7 @@ export class PositionalUpdates {
   private readonly end = new THREE.Vector3();
   private hasView = false;
   private remaining = 0;
-  private owners = 0;
+  clearsWhole = false;
   private readonly colour = new KeptAtlasColour();
   reused = 0;
   tight = 0;
@@ -144,17 +138,12 @@ export class PositionalUpdates {
    * Cube copies draw without a clear. A partial redraw must preserve even hidden neighbours.
    * @perFrame
    */
-  colourCopy(whole: boolean): THREE.Box2 | null {
-    const area = this.colour.refill;
-    return area && whole && this.selected.some(clearsAtlas) ? null : area;
+  colourCopy(): THREE.Box2 | null {
+    return this.clearsWhole ? null : this.colour.refill;
   }
 
   get redraws(): number {
     return this.pending.length;
-  }
-
-  get clearsWhole(): boolean {
-    return this.owners === this.pending.length;
   }
 
   /**
@@ -171,7 +160,7 @@ export class PositionalUpdates {
     this.colour.begin(writesColour);
     this.hasView = false;
     this.remaining = MAX_UPDATE_SHADOWS;
-    this.owners = 0;
+    this.clearsWhole = false;
     this.reused = 0;
     this.tight = 0;
     this.volume.makeEmpty();
@@ -184,17 +173,34 @@ export class PositionalUpdates {
       }
     }
     let changes: CasterChanges | null = null;
+    let owners = 0;
+    let keepsCube = false;
+    let clearsSlot = false;
     for (let index = 0; index < lights.length; index++) {
       const light = lights[index]!;
-      if (isAtlasLight(light) && light.shadow.slot && shadowFitOf(light).fitted) {
-        if (!changes) {
-          changes = this.changesOf(scene);
-          changes.update(scene, this.volume, frame);
+      if (isAtlasLight(light) && light.shadow.slot) {
+        const { shadow } = light;
+        const cube = shadow instanceof AtlasOmniShadow && shadow.halfLights === null;
+        // Three leaves this cube alone (r187 WebGLShadowMap.js:170). Keep its slot, too.
+        if (cube && !shadow.autoUpdate && !shadow.needsUpdate) {
+          keepsCube = true;
+          continue;
         }
-        if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
+        const fit = shadowFitOf(light);
+        if (fit.fitted) {
+          owners = fit.owners;
+          if (!changes) {
+            changes = this.changesOf(scene);
+            changes.update(scene, this.volume, frame);
+          }
+          if (!this.needsDraw(light, light.shadow.slot, scene, camera, changes, frame)) continue;
+        }
+        if (!cube) clearsSlot = true;
       }
       this.selected.push(light);
     }
+    // The clear, the refill and the missing rectangle must agree about which texels are replaced.
+    this.clearsWhole = clearsSlot && !keepsCube && owners === this.pending.length;
     return this.selected;
   }
 
@@ -203,7 +209,7 @@ export class PositionalUpdates {
    * @perFrame
    */
   completePass(drawn: boolean): void {
-    this.colour.complete(drawn, this.redraws > 0 && this.clearsWhole);
+    this.colour.complete(drawn, this.clearsWhole);
     for (let index = 0; index < this.pending.length; index++) {
       const slot = this.pending[index]!;
       const updates = slot.state!.updates;
@@ -227,7 +233,6 @@ export class PositionalUpdates {
     frame: number
   ): boolean {
     const fit = shadowFitOf(light);
-    this.owners = fit.owners;
     const { shadow } = light;
     const state = this.stateOf(shadow);
     const { updates } = state;
@@ -243,13 +248,13 @@ export class PositionalUpdates {
       slot.version === updates.version &&
       slot.generation === generation &&
       slot.layers === camera.layers.mask;
-    if (current && !this.colour.touches(placement)) {
+    if (current && !this.colour.touches(placement, faces === 6)) {
       this.reused++;
       if (state.lastSlot !== slot) restoreLookup(light);
       state.lastSlot = slot;
       return false;
     }
-    // Godot already has raw depth for each current map. Rebuilding its copy consumes no Godot update.
+    // A colour rebuild counts as a redraw in the profile. Only a new map spends Godot's face budget.
     if (!current) {
       if (fit.tighter) {
         this.position.setFromMatrixPosition(light.matrixWorld);

@@ -25,6 +25,7 @@ import { CLASSIC_ATLAS_DEPTHS } from '../../r3f/positionalShadow/atlasDepthMater
 import { AtlasSpotShadow } from './positional/atlasSpotShadow';
 import { SplitSunLight } from './directional/splitSun';
 import { ENGINE_DRAW_FLAG } from '../pipeline/engineDraw';
+import { setAtlasRead } from '../pipeline/unlitMaterials';
 import {
   profiledRendererMembers,
   profiledWindow,
@@ -185,6 +186,35 @@ describe('installShadowPass', () => {
       pass.dispose();
       fog.dispose();
     }
+  });
+
+  it.each([true, false])('keeps the outer view’s raw read at %s during a nested render', async (raw) => {
+    const { renderer } = await testRenderer();
+    installShadowPass(renderer, 'listed');
+    const view = {};
+    holdPositionalShadowAtlas(view, 2048);
+    onTestFinished(() => releasePositionalShadowAtlas(view));
+    const light = spotLight();
+    function listedScene(reads: boolean, depth: number) {
+      const scene = new THREE.Scene();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      setAtlasRead(mesh.material, reads ? 'raw' : 'compare');
+      scene.add(mesh);
+      renderer.renderLists.get(scene, depth).unshift(mesh, mesh.geometry, mesh.material, 0, 0, null);
+      return scene;
+    }
+    const outer = listedScene(raw, 0);
+    const inner = listedScene(!raw, 1);
+    const reads: boolean[] = [];
+    const stop = readShadowMaps(renderer, outer, () => {
+      reads.push(positionalColourRead());
+      runPass(renderer, [light], inner);
+      reads.push(positionalColourRead());
+    });
+    onTestFinished(stop);
+    runPass(renderer, [light], outer);
+    expect(reads).toEqual([raw, raw]);
+    expect(positionalColourRead()).toBe(raw);
   });
 
   it('refills a kept colour slot after three replaces the shadow map on context restore', () => {

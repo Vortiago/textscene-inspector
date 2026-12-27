@@ -33,10 +33,45 @@ const UNHELD_SIZE = 1;
 const SUBVIEWPORT_TEXELS = VIEWPORT_POSITIONAL_SHADOW_ATLAS.size ** 2;
 const MAX_RESIDENT_TEXELS = ROOT_POSITIONAL_SHADOW_ATLAS.size ** 2 + SUBVIEWPORT_TEXELS;
 
+interface AtlasView {
+  side: number;
+  readEpoch: number;
+}
+
+/** Keep late readers for one frame without walking the holders or waiting for a paused view to return. */
+class ColourReaders {
+  private frame = 0;
+  private epoch = 1;
+  private current = 0;
+  private previous = 0;
+
+  get any(): boolean {
+    return this.current + this.previous > 0;
+  }
+
+  /** @perFrame */
+  set(view: AtlasView, reads: boolean, frame = this.frame): void {
+    if (frame !== this.frame) {
+      const consecutive = frame === this.frame + 1;
+      this.previous = consecutive ? this.current : 0;
+      this.current = 0;
+      // A jump or a new canvas must never bring back a holder from an old frame.
+      this.epoch += consecutive ? 1 : 2;
+      this.frame = frame;
+    }
+    if (view.readEpoch === this.epoch) {
+      if (reads) return;
+      this.current--;
+    } else if (view.readEpoch === this.epoch - 1) this.previous--;
+    view.readEpoch = reads ? this.epoch : -1;
+    if (reads) this.current++;
+  }
+}
+
 interface Atlas {
   readonly target: THREE.WebGLRenderTarget;
-  readonly views: Map<object, { side: number; readsColour: boolean }>;
-  colourReaders: number;
+  readonly views: Map<object, AtlasView>;
+  colourReaders: ColourReaders;
   // Removing many views of one size should scan the distinct sizes only once.
   readonly counts: Map<number, number>;
   writer: object | null;
@@ -52,7 +87,7 @@ function newAtlas(side: number): Atlas {
   return {
     target: createAtlas(side),
     views: new Map(),
-    colourReaders: 0,
+    colourReaders: new ColourReaders(),
     counts: new Map(),
     writer: null,
     build: ++builds,
@@ -114,7 +149,7 @@ function takeAtlas(side: number): Atlas {
     if (needed <= 0) {
       // The displaced small views can join the remaining small target on their next fits.
       last.views.clear();
-      last.colourReaders = 0;
+      last.colourReaders = new ColourReaders();
       last.counts.clear();
       return last;
     }
@@ -156,7 +191,7 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
     break;
   }
   const atlas = takeAtlas(side);
-  atlas.views.set(holder, { side, readsColour: false });
+  atlas.views.set(holder, { side, readEpoch: -1 });
   atlas.counts.set(side, (atlas.counts.get(side) ?? 0) + 1);
   if (side > atlas.target.width) resize(atlas, side);
   select(atlas, holder, side);
@@ -164,7 +199,7 @@ export function holdPositionalShadowAtlas(holder: object, size: number): void {
 
 /** @notPerFrame only when a viewport drops its last light, leaves, or takes a different target */
 function detach(atlas: Atlas, index: number, holder: object, side: number): void {
-  if (atlas.views.get(holder)?.readsColour) atlas.colourReaders--;
+  atlas.colourReaders.set(atlas.views.get(holder)!, false);
   atlas.views.delete(holder);
   if (atlas.writer === holder) atlas.writer = null;
   const left = atlas.counts.get(side)! - 1;
@@ -197,17 +232,15 @@ export function releasePositionalShadowAtlas(holder: object): void {
 
 // The active viewport can add or drop a reader without replacing the other viewports on this target.
 /** @perFrame */
-export function setPositionalColourReader(readsColour: boolean): void {
+export function setPositionalColourReader(readsColour: boolean, frame?: number): void {
   const view = active.writer && active.views.get(active.writer);
-  if (!view || view.readsColour === readsColour) return;
-  view.readsColour = readsColour;
-  active.colourReaders += readsColour ? 1 : -1;
+  if (view) active.colourReaders.set(view, readsColour, frame);
 }
 
 // Without a writer the pass has only its own readers, even if other views still hold the target.
 /** @perFrame */
 export function positionalColourRead(): boolean {
-  return active.writer !== null && active.colourReaders > 0;
+  return active.writer !== null && active.colourReaders.any;
 }
 
 /** @perFrame */
