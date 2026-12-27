@@ -933,7 +933,7 @@ ${pinShaderTime}	# This is where the settle contract is honoured. SETTLE_SIM_SEC
 ${gpuTimeFrames > 0 ? '\t\t_hold_time_scale()\n' : ''}	var target: Node = load(SCENE_PATH).instantiate()
 	# Before ANY add_child: entering the tree is what fires _ready.
 	if PREVIEWS or IN_GAME:
-		_strip_runtime_scripts(target)
+		_prepare_preview_tree(target)
 	var kind := _render_kind(target)
 	# Written before the render, so a run that dies mid-frame still says which
 	# path it took — the caller pairs our image with the previewer's on it. Both
@@ -959,9 +959,14 @@ ${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particl
 func _apply_host_calls(target: Node) -> void:
 	for entry in HOST_CALLS:
 		if entry[0] == "settle":
+			var modes := {}
 			if PREVIEWS:
-				_freeze_game_logic(target)
+				_freeze_game_logic(target, modes)
 			await _converge(target.get_viewport())
+			# The next edit can change an ancestor's mode. Restore inheritance before applying it.
+			for changed in modes:
+				if is_instance_valid(changed):
+					changed.process_mode = modes[changed]
 			continue
 		var node := target.get_node_or_null(NodePath(entry[1]))
 		if node == null:
@@ -1207,14 +1212,17 @@ func _disable_2d_cameras(node: Node) -> void:
 # Gated on PREVIEWS with the rest of the editor-vs-runtime axis: --no-previews
 # asks for a running game, and a game runs its scripts.
 # The game view runs no script, so IN_GAME removes a @tool script too.
-func _strip_runtime_scripts(node: Node) -> void:
+func _prepare_preview_tree(node: Node) -> void:
 	var script: Script = node.get_script()
 	if script != null and (IN_GAME or not script.is_tool()):
 		node.set_script(null)
+	# The editor skips the enabler's ENTER_TREE (visible_on_screen_notifier_2d.cpp:211-225, _3d.cpp:168-182).
+	if PREVIEWS and (node is VisibleOnScreenEnabler2D or node is VisibleOnScreenEnabler3D):
+		node.enable_node_path = NodePath()
 	for child in node.get_children():
-		_strip_runtime_scripts(child)
+		_prepare_preview_tree(child)
 
-func _freeze_game_logic(node: Node) -> void:
+func _freeze_game_logic(node: Node, modes: Dictionary = {}) -> void:
 	if node is AnimationPlayer:
 		(node as AnimationPlayer).stop()
 	if node is AnimationTree:
@@ -1223,18 +1231,17 @@ func _freeze_game_logic(node: Node) -> void:
 		# REMOVE first: KEEP_ACTIVE keeps the disabled node in the physics space, where Jolt
 		# rewrites its normals each frame, which the editor never does (soft_body_3d.cpp:459-478).
 		(node as SoftBody3D).disable_mode = SoftBody3D.DISABLE_MODE_REMOVE
-		_override_process_mode(node, Node.PROCESS_MODE_DISABLED)
+		_override_process_mode(node, Node.PROCESS_MODE_DISABLED, modes)
 	if node is Skeleton2D:
-		_keep_stack_running(node as Skeleton2D)
+		_keep_stack_running(node as Skeleton2D, modes)
 	for child in node.get_children():
-		_freeze_game_logic(child)
+		_freeze_game_logic(child, modes)
 
-# The editor runs a modification stack on the bones (skeleton_2d.cpp:630-639 has no editor guard),
-# and the pause would stop it. A child that inherits the mode stays paused.
-func _keep_stack_running(skeleton: Skeleton2D) -> void:
+# The editor runs the stack on the bones (skeleton_2d.cpp:630-639) without changing its children's modes.
+func _keep_stack_running(skeleton: Skeleton2D, modes: Dictionary = {}) -> void:
 	if skeleton.get_modification_stack() == null:
 		return
-	_override_process_mode(skeleton, Node.PROCESS_MODE_ALWAYS)
+	_override_process_mode(skeleton, Node.PROCESS_MODE_ALWAYS, modes)
 
 # An attached node inherits from the nearest process owner. The root cannot inherit (node.cpp:113-121,906-931).
 func _effective_process_mode(node: Node) -> Node.ProcessMode:
@@ -1243,12 +1250,14 @@ func _effective_process_mode(node: Node) -> Node.ProcessMode:
 	return node.process_mode
 
 # Keep the capture override on this node. A soft body's emitters still need the mode they inherited.
-func _override_process_mode(node: Node, mode: Node.ProcessMode) -> void:
-	var original := _effective_process_mode(node)
-	if original == mode:
+func _override_process_mode(node: Node, mode: Node.ProcessMode, modes: Dictionary = {}) -> void:
+	if node.process_mode == mode:
 		return
+	var original := _effective_process_mode(node)
+	modes.get_or_add(node, node.process_mode)
 	for child in node.get_children():
 		if child.process_mode == Node.PROCESS_MODE_INHERIT:
+			modes.get_or_add(child, child.process_mode)
 			child.process_mode = original
 	node.process_mode = mode
 
@@ -1706,8 +1715,8 @@ export function renderArgv(
   const waits = hostCalls.filter((call) => call.settle).length;
   const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
   const argv = [
-    '--path',
-    work,
+    // The script runner supplies the path of its own scratch project.
+    ...(work === null ? [] : ['--path', work]),
     '--fixed-fps',
     String(REFERENCE_FIXED_FPS),
     '--quit-after',

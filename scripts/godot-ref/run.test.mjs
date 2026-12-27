@@ -301,15 +301,15 @@ describe('bootstrapScript — a non-tool script never runs under previews', () =
    */
   it('strips a non-tool script before the scene enters the tree', () => {
     const gd = bootstrap({ previews: true });
-    expect(gd).toMatch(/_strip_runtime_scripts\(target\)/);
+    expect(gd).toMatch(/_prepare_preview_tree\(target\)/);
     // Before add_child, or `_ready` has already fired by the time it runs.
-    expect(gd.indexOf('_strip_runtime_scripts(target)')).toBeLessThan(gd.indexOf('func _render_3d'));
+    expect(gd.indexOf('_prepare_preview_tree(target)')).toBeLessThan(gd.indexOf('func _render_3d'));
     expect(gd).toMatch(/is_tool\(\)/);
   });
 
   it('leaves scripts alone under --no-previews, which asks for runtime semantics', () => {
     const gd = bootstrap({ previews: false });
-    expect(gd).toMatch(/if PREVIEWS or IN_GAME:\n\t\t_strip_runtime_scripts\(target\)/);
+    expect(gd).toMatch(/if PREVIEWS or IN_GAME:\n\t\t_prepare_preview_tree\(target\)/);
     expect(gd).toMatch(/const IN_GAME := false/);
     expect(gd).toMatch(/const PREVIEWS := false/);
   });
@@ -362,6 +362,7 @@ describe('--call', () => {
     const argv = renderArgv('/tmp/test', { resizes: 1, hostCalls });
     expect(Number(argv[argv.indexOf('--quit-after') + 1])).toBeGreaterThan(4 * NEVER_SETTLES_CAPTURE_FRAME);
     expect(argv).toEqual(renderArgv('/tmp/test', { resizes: 3 }));
+    expect(argv).toEqual(['--path', '/tmp/test', ...renderArgv(null, { resizes: 1, hostCalls })]);
   });
 
   it('reads the node path and the method of a call with no arguments', () => {

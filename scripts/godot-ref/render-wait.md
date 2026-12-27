@@ -154,8 +154,14 @@ transform of every Node3D and CanvasItem in the viewport, so such a scene runs t
 the frame it is captured at does not depend on the host.
 
 A Skeleton2D with a modification stack keeps processing through the pause, as the editor runs the
-stack on the bones (`skeleton_2d.cpp:630-639`). Its children stay paused. A stack that never
-settles runs the whole wait too.
+stack on the bones (`skeleton_2d.cpp:630-639`). Children retain the mode they inherited.
+A stack that never settles runs the whole wait too. An intermediate `--settle` restores
+process mode inheritance before the next host edit.
+
+In an editor view, a VisibleOnScreenEnabler2D or VisibleOnScreenEnabler3D leaves its target
+alone (`visible_on_screen_notifier_2d.cpp:211-225`, `visible_on_screen_notifier_3d.cpp:168-182`).
+The scratch scene clears the enabler's target path before the nodes enter the tree.
+In-game and `--no-previews` keep the target path.
 
 **Picture comparison.** The wait compares consecutive pictures unless volumetric fog uses temporal
 reprojection. With that fog history, the wait compares each picture with the one
