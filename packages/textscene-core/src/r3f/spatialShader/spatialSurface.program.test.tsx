@@ -67,14 +67,22 @@ it('inspects the Forward+ key between draws without emitting either stage again'
   const { scene, material, spatial, key, draw } = await surface('forward_plus');
   publish(scene);
   const compact = key();
-  const version = material.version;
+  const { version, vertexNode, fragmentNode } = material;
+  expect(vertexNode).toBeTruthy();
+  expect(fragmentNode).toBeTruthy();
+  const expectSameStages = () => {
+    expect(material.vertexNode === vertexNode).toBe(true);
+    expect(material.fragmentNode === fragmentNode).toBe(true);
+    expect(material.version).toBe(version);
+  };
   draw();
   expect(spatial.specialisations.get(CLUSTER_MASKS)?.value).toBe(true);
   expect(spatial.specialisations.get(DIRECTIONAL_LIGHT_LIMIT.uniform)?.value).toBe(1);
   expect(spatial.specialisations.get(DRAWS_POSITIONAL_LIGHTS.uniform)?.value).toBe(false);
   expect(material.customProgramCacheKey()).toBe(compact);
+  expectSameStages();
   draw();
-  expect(material.version).toBe(version);
+  expectSameStages();
 });
 
 it('precompiles full lists for a mismatched frame and reads the next scene afresh', async () => {

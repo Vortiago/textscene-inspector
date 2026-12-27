@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess.js';
-import { oneBackendBuilds } from '../generatedShader.testkit.js';
+import { oneBackendBuilds, sampledTextures } from '../generatedShader.testkit.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { shadowCasterOf } from '../pipeline/shadowCasters.js';
@@ -70,30 +70,40 @@ describe('the Forward+ cluster layout', () => {
     disposeSpatial(spatial);
   });
 
-  it('keeps the cluster and its texture between fog, program selection and colour on a still view', () => {
-    const fog = new VolumetricFogProcess();
-    const spatial = transpileSpatial(LIT);
-    const frame = { ...small, volumetricFog: fog.volume };
-    const rows = new FrameRowStore();
-    const buffers = new Map([['cluster_buffer', new RowBlock([], 'std430', () => undefined, rows)]]);
-    const density = () => showSceneElements(buffers, frame);
-    const full = density();
-    expect(full.packed).toBe(false);
-    const version = rows.node.value.version;
-    for (let i = 0; i < 2; i++) {
-      specialiseCluster(spatial, frame);
-      bindSceneElements(spatial, frame);
-      expect(rows.node.value.version).toBe(version);
-      expect(density() === full).toBe(true);
-    }
-    // A volume supplied without the density pass does not read the cluster.
-    const external = { ...small, volumetricFog: VOLUMETRIC_FOG };
-    expect(showSceneElements(spatial.buffers, external, true).packed).toBe(true);
-    expect(rows.node.value.version).toBeGreaterThan(version);
-    expect(density().packed).toBe(false);
-    disposeSpatial(spatial);
-    fog.dispose();
-  });
+  it(
+    'keeps the cluster and its texture between fog, program selection and colour on a still view',
+    () => {
+      const fog = new VolumetricFogProcess();
+      const spatial = transpileSpatial(LIT);
+      const frame = { ...small, volumetricFog: fog.volume };
+      const rows = new FrameRowStore();
+      const buffers = new Map([['cluster_buffer', new RowBlock([], 'std430', () => undefined, rows)]]);
+      const density = () => showSceneElements(buffers, frame);
+      const full = density();
+      expect(full.packed).toBe(false);
+      const version = rows.node.value.version;
+      const readsFogRows = () =>
+        sampledTextures(spatial.material, 'fragment', 'texelFetch').some(
+          (node) => node.value === rows.node.value
+        );
+      expect(readsFogRows()).toBe(false);
+      for (let i = 0; i < 2; i++) {
+        specialiseCluster(spatial, frame);
+        bindSceneElements(spatial, frame);
+        expect(readsFogRows()).toBe(true);
+        expect(rows.node.value.version).toBe(version);
+        expect(density() === full).toBe(true);
+      }
+      // A volume supplied without the density pass does not read the cluster.
+      const external = { ...small, volumetricFog: VOLUMETRIC_FOG };
+      expect(showSceneElements(spatial.buffers, external, true).packed).toBe(true);
+      expect(rows.node.value.version).toBeGreaterThan(version);
+      expect(density().packed).toBe(false);
+      disposeSpatial(spatial);
+      fog.dispose();
+    },
+    LIT_BUILDS_TIMEOUT_MS
+  );
 
   it('keeps full rows for a reader without masks and switches back in the same view', () => {
     const spatial = transpileSpatial(LIT);
