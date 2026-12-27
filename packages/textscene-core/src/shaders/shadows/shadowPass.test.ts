@@ -14,6 +14,7 @@ import { AtlasOmniShadow } from './positional/atlasOmniShadow';
 import { OmniShadowCopy } from './positional/omniShadowCopy';
 import { installShadowPass, readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
+import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import {
   holdPositionalShadowAtlas,
   positionalColourRead,
@@ -131,6 +132,15 @@ const SCENE = new THREE.Scene();
 const runPass = (renderer: THREE.WebGLRenderer, lights: THREE.Light[], scene: THREE.Scene = SCENE) =>
   renderer.shadowMap.render(lights, scene, new THREE.PerspectiveCamera());
 
+function listedScene(renderer: THREE.WebGLRenderer, reads: boolean, depth = 0): THREE.Scene {
+  const scene = new THREE.Scene();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  setAtlasRead(mesh.material, reads ? 'raw' : 'compare');
+  scene.add(mesh);
+  renderer.renderLists.get(scene, depth).unshift(mesh, mesh.geometry, mesh.material, 0, 0, null);
+  return scene;
+}
+
 describe('installShadowPass', () => {
   it('skips both atlases for an unlit pass in a standalone app', () => {
     const { cleared } = clearingPass(
@@ -195,16 +205,8 @@ describe('installShadowPass', () => {
     holdPositionalShadowAtlas(view, 2048);
     onTestFinished(() => releasePositionalShadowAtlas(view));
     const light = spotLight();
-    function listedScene(reads: boolean, depth: number) {
-      const scene = new THREE.Scene();
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
-      setAtlasRead(mesh.material, reads ? 'raw' : 'compare');
-      scene.add(mesh);
-      renderer.renderLists.get(scene, depth).unshift(mesh, mesh.geometry, mesh.material, 0, 0, null);
-      return scene;
-    }
-    const outer = listedScene(raw, 0);
-    const inner = listedScene(!raw, 1);
+    const outer = listedScene(renderer, raw);
+    const inner = listedScene(renderer, !raw, 1);
     const reads: boolean[] = [];
     const stop = readShadowMaps(renderer, outer, () => {
       reads.push(positionalColourRead());
@@ -215,6 +217,42 @@ describe('installShadowPass', () => {
     runPass(renderer, [light], outer);
     expect(reads).toEqual([raw, raw]);
     expect(positionalColourRead()).toBe(raw);
+  });
+
+  it('keeps a late shadow reader active when a second renderer draws between canvas frames', async () => {
+    const { renderer: a } = await testRenderer();
+    const { renderer: b } = await testRenderer();
+    installPreviewerShadowPass(a);
+    installPreviewerShadowPass(b);
+    const late = {};
+    const early = {};
+    const other = {};
+    for (const view of [late, early, other]) onTestFinished(() => releasePositionalShadowAtlas(view));
+    const light = spotLight();
+    const clock = canvasShaderTime(a);
+    clock.advance(1, 0, 3600);
+    clock.advance(2, 0, 3600);
+    holdPositionalShadowAtlas(late, 4096);
+    const target = positionalShadowAtlas();
+    runPass(a, [light], listedScene(a, true));
+    expect(positionalColourRead()).toBe(true);
+
+    canvasShaderTime(b).advance(1, 0, 3600);
+    holdPositionalShadowAtlas(other, 4096);
+    expect(positionalShadowAtlas()).toBe(target);
+    runPass(b, [light], listedScene(b, false));
+    expect(positionalColourRead()).toBe(false);
+
+    const scene = listedScene(a, false);
+    clock.advance(3, 0, 3600);
+    holdPositionalShadowAtlas(early, 4096);
+    expect(positionalShadowAtlas()).toBe(target);
+    runPass(a, [light], scene);
+    expect(positionalColourRead()).toBe(true);
+    clock.advance(4, 0, 3600);
+    holdPositionalShadowAtlas(early, 4096);
+    runPass(a, [light], scene);
+    expect(positionalColourRead()).toBe(false);
   });
 
   it('refills a kept colour slot after three replaces the shadow map on context restore', () => {

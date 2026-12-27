@@ -126,6 +126,31 @@ describe('positional atlas colour readers', () => {
     expect(target.positionalColourRead()).toBe(false);
   });
 
+  it('moves the reader when one viewport changes canvas without another fit', () => {
+    const first = {};
+    const second = {};
+    target.holdPositionalShadowAtlas({}, 4096);
+    target.setPositionalColourReader(true, 3, first);
+    target.setPositionalColourReader(true, 9, second);
+    target.holdPositionalShadowAtlas({}, 4096);
+    target.setPositionalColourReader(false, 3, first);
+    expect(target.positionalColourRead()).toBe(false);
+    target.setPositionalColourReader(false, 9, second);
+    expect(target.positionalColourRead()).toBe(true);
+  });
+
+  it('discards readers of an evicted target without a frame clock', () => {
+    const small = new Set<THREE.WebGLRenderTarget>();
+    for (let index = 0; index < 5; index++) {
+      target.holdPositionalShadowAtlas({}, 2048);
+      small.add(target.positionalShadowAtlas());
+      target.setPositionalColourReader(true);
+    }
+    target.holdPositionalShadowAtlas({}, 4096);
+    expect(small.has(target.positionalShadowAtlas())).toBe(true);
+    expect(target.positionalColourRead()).toBe(false);
+  });
+
   it('keeps a later reader through one frame, drops a paused view and resumes on its next draw', () => {
     const early = {};
     const late = {};

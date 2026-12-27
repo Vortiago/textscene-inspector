@@ -160,7 +160,7 @@ describe('positional shadow slots', () => {
     const lights = [cube, cone];
     expect(updates.select(lights, scene, view, 4, false).map((light) => light.id)).toEqual([cone.id]);
     expect(updates.clearsWhole).toBe(false);
-    expect([updates.redraws, updates.reused]).toEqual([1, 1]);
+    expect([updates.redraws, updates.reused]).toEqual([1, 0]);
     updates.completePass(true);
     cube.shadow.autoUpdate = true;
     cube.shadow.bias = bias;
