@@ -88,10 +88,14 @@ async function diffViewsIn(target, args, { checkLive, rebuild, save = keepMismat
       const replay = await replayResize(target, args, pair, deps);
       rows.push(...replay.rows);
       if (replay.history) {
-        const result = await checkedRebuild(checks, pair, replay.history, rebuild(scene, pair.sizes));
-        checks = result.checks;
-        if (result.failed)
-          rows.push({ label: `${target.label} rebuild ${pair.check}`, failed: result.failed });
+        try {
+          const frame = await rebuild(scene, pair.sizes);
+          checks = checks.map((check) =>
+            check.check === pair.check ? checkResizeDraw(check, replay.history, frame, pair.live) : check
+          );
+        } catch (error) {
+          rows.push({ label: `${target.label} rebuild ${pair.check}`, failed: error.message.split('\n')[0] });
+        }
       }
     }
   }
@@ -99,19 +103,6 @@ async function diffViewsIn(target, args, { checkLive, rebuild, save = keepMismat
     ...rows,
     ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
   ];
-}
-
-// A failed rebuild leaves the direct-open difference in the report alongside the failure.
-export async function checkedRebuild(checks, pair, history, drawing) {
-  try {
-    const frame = await drawing;
-    const updated = checks.map((check) =>
-      check.check === pair.check ? checkResizeDraw(check, history, frame, pair.live) : check
-    );
-    return { checks: updated };
-  } catch (error) {
-    return { checks, failed: error.message.split('\n')[0] };
-  }
 }
 
 // Both runs pin the viewport so only the sequence of sizes differs, even with project stretch settings.
