@@ -38,6 +38,7 @@ it('compares the four clipped lists across layouts including holes, a full mask 
     box(DECAL, 8),
     box(DECAL),
     box(REFLECTION_PROBE, -20),
+    box(REFLECTION_PROBE, -8),
   ];
   const full = record(buildCluster(view, boxes));
   const masks = record(buildClusterMasks(view, boxes));

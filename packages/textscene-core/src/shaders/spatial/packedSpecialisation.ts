@@ -14,9 +14,6 @@ const shadowSampleBits = (positional: ShadowQuality, directional: ShadowQuality)
 
 const PACKED_0 = 'pso_sc_packed_0';
 
-export const DIRECTIONAL_LIGHT_LIMIT = 'sc_directional_light_limit';
-export const DRAWS_POSITIONAL_LIGHTS = 'sc_draws_positional_lights';
-
 /** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
 export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
 
@@ -108,7 +105,19 @@ export interface PairedLights {
   readonly hasProjector: boolean;
 }
 
-/** The first packed specialisation constant: one program for each value. */
+export const DIRECTIONAL_LIGHT_LIMIT = {
+  uniform: 'sc_directional_light_limit',
+  godot: 'scene_forward_clustered.glsl:2282,2525',
+  value: ({ holdsAtMostOneSun, directionalLights }) =>
+    holdsAtMostOneSun === true && directionalLights.length <= 1 ? 1 : MAX_DIRECTIONAL_LIGHTS,
+} satisfies Binding<SpecialisedRender>;
+
+export const DRAWS_POSITIONAL_LIGHTS = {
+  uniform: 'sc_draws_positional_lights',
+  godot: 'scene_forward_clustered.glsl:555-607,2652-2728',
+  value: ({ heldLights }) => heldLights?.omni !== false || heldLights.spot !== false,
+} satisfies Binding<SpecialisedRender>;
+
 export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: PACKED_0,
@@ -136,15 +145,6 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
     godot: 'render_forward_mobile.cpp:2369',
     value: ({ holdsReflectionProbes }) => holdsReflectionProbes,
   },
-  {
-    uniform: DIRECTIONAL_LIGHT_LIMIT,
-    godot: 'scene_forward_clustered.glsl:2282,2525',
-    value: ({ holdsAtMostOneSun, directionalLights }) =>
-      holdsAtMostOneSun === true && directionalLights.length <= 1 ? 1 : MAX_DIRECTIONAL_LIGHTS,
-  },
-  {
-    uniform: DRAWS_POSITIONAL_LIGHTS,
-    godot: 'scene_forward_clustered.glsl:555-607,2652-2728',
-    value: ({ heldLights }) => heldLights?.omni !== false || heldLights.spot !== false,
-  },
+  DIRECTIONAL_LIGHT_LIMIT,
+  DRAWS_POSITIONAL_LIGHTS,
 ];

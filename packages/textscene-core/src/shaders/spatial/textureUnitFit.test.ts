@@ -292,6 +292,26 @@ describe(
       expect(samplersNow(spatial)).toBeLessThanOrEqual(MIN_SAMPLERS);
     });
 
+    it('restores reflections when the last omni leaves and the program fits without its atlas', () => {
+      const plain = {
+        ...EVERY_FEATURE,
+        drawsAreaLights: false,
+        pairedLights: undefined,
+        heldLights: { omni: true, spot: false },
+      };
+      const empty = { ...plain, heldLights: { omni: false, spot: false } };
+      expect(litSamplers(plain)).toBeGreaterThan(MIN_SAMPLERS);
+      const fresh = litSamplers(empty);
+      expect(fresh).toBeLessThanOrEqual(MIN_SAMPLERS);
+      const spatial = fitted(plain);
+      expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+      specialiseSpatial(spatial, empty);
+      expect(textureUnitDropOf(spatial)).toBeNull();
+      expect(samplersNow(spatial)).toBe(fresh);
+      specialiseSpatial(spatial, plain);
+      expect(textureUnitDropOf(spatial)?.features).toEqual(['SSR']);
+    });
+
     it('keeps the drops of a draw with no lightmap apart from the drops of a lightmapped draw', () => {
       const spatial = fitted({ ...EVERY_FEATURE, usesLightmap: true }, fitted(EVERY_FEATURE));
 

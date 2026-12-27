@@ -188,8 +188,8 @@ function fixedLightLoops(
   if (!constants.has(CLUSTER_MASKS)) return constants;
   const fixed = new Map(constants);
   fixed.delete(CLUSTER_MASKS);
-  fixed.delete(DIRECTIONAL_LIGHT_LIMIT);
-  fixed.delete(DRAWS_POSITIONAL_LIGHTS);
+  fixed.delete(DIRECTIONAL_LIGHT_LIMIT.uniform);
+  fixed.delete(DRAWS_POSITIONAL_LIGHTS.uniform);
   return fixed;
 }
 

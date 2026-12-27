@@ -69,11 +69,14 @@ describe('the Forward+ cluster layout', () => {
 
   it('keeps full rows for a reader such as fog and switches back in the same view', () => {
     const spatial = transpileSpatial(LIT);
-    const show = (supportsMasks: boolean) => showSceneElements(spatial.buffers, small, supportsMasks);
-    const first = show(true).words.slice();
-    expect(first.some(Boolean)).toBe(true);
-    expect(show(false).packed).toBe(false);
-    expect(show(true).words).toEqual(first);
+    const first = showSceneElements(spatial.buffers, small, true);
+    expect(first.packed).toBe(true);
+    const words = first.words.slice();
+    expect(words.some(Boolean)).toBe(true);
+    expect(showSceneElements(spatial.buffers, small).packed).toBe(false);
+    const restored = showSceneElements(spatial.buffers, small, true);
+    expect(restored.packed).toBe(true);
+    expect(restored.words).toEqual(words);
     expect(showSceneElements(spatial.buffers, { ...small, fitsClusterMasks: false }, true).packed).toBe(
       false
     );

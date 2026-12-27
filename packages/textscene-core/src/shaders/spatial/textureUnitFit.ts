@@ -1,5 +1,10 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { EverySpecialisedField, PairedLights, SpecialisedRender } from './packedSpecialisation.js';
+import {
+  DRAWS_POSITIONAL_LIGHTS,
+  type EverySpecialisedField,
+  type PairedLights,
+  type SpecialisedRender,
+} from './packedSpecialisation.js';
 import type { ScreenSpaceEffects } from './screenSpaceEffects.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -230,6 +235,8 @@ function fittedPairedLights(
 
 /** A lightmap is never dropped, but its two units change what the other features must free. */
 const LIGHTMAP_KEY = 1 << DROP_ORDER.length;
+/** The last omni or spot light can free the shadow atlas sampler. */
+const POSITIONAL_LIGHTS_KEY = LIGHTMAP_KEY << 1;
 
 /** What one spatial's colour programs drop to fit the device's texture units. */
 interface TextureUnitFit {
@@ -252,7 +259,9 @@ const fitOf = perObject((_spatial: TranspiledSpatial): TextureUnitFit => ({
 
 /** @perFrame */
 const renderKeyOf = (render: SpecialisedRender): number =>
-  shownFeatures(render) | (render.usesLightmap === true ? LIGHTMAP_KEY : 0);
+  shownFeatures(render) |
+  (render.usesLightmap === true ? LIGHTMAP_KEY : 0) |
+  (DRAWS_POSITIONAL_LIGHTS.value(render) ? POSITIONAL_LIGHTS_KEY : 0);
 
 /**
  * Keeps `render` as the last render of `spatial`, and answers it without its drops: read it at once.

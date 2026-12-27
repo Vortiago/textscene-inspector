@@ -79,8 +79,10 @@ describe('one cluster texel per tile and depth slice', () => {
   it.each([camera(), new THREE.OrthographicCamera(-8, 8, 8, -8, 0.05, 32)])(
     'matches every clipped channel under a $type',
     (camera) => {
-      const boxes = channels.flatMap((type) =>
-        Array.from({ length: 32 }, (_, i) => box(type, (i % 9) - 4, (i % 5) - 2, -(i % 13) - 2, (i % 4) + 1))
+      const boxes = channels.flatMap((type, channel) =>
+        Array.from({ length: 32 - channel }, (_, i) =>
+          box(type, (i % 9) - 4, (i % 5) - 2, -(i % 13) - 2 - channel, (i % 4) + 1)
+        )
       );
       const view = { camera, width: 97, height: 65 };
       const full = buildCluster(view, boxes);

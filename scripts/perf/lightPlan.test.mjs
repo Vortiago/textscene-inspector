@@ -57,12 +57,12 @@ it('moves and replaces a single lamp and crosses 32 omni lights in both directio
     expect.objectContaining({ name: moved.name, type: 'SpotLight3D' })
   );
   expect(lights.get('delete-spot').map((node) => node.type)).toEqual(['DirectionalLight3D']);
-  const counts = [...lights.keys()].map((label) => omnis(label).length);
-  const crossings = counts.filter((count, i) => count > 1 && count !== counts[i - 1]);
-  expect(crossings).toEqual([31, 32, 33, 32]);
+  const crossings = ['omni-31', 'omni-32', 'omni-33', 'hide-last', 'show-last', 'back-to-32'];
+  const visible = (label) => omnis(label).filter((node) => node.properties.visible !== false).length;
+  expect(crossings.map(visible)).toEqual([31, 32, 33, 32, 33, 32]);
   const hidden = omnis('hide-last');
   expect(hidden).toHaveLength(33);
-  expect(hidden.filter((node) => node.properties.visible !== false)).toHaveLength(32);
+  expect(hidden.at(-1).properties.visible).toBe(false);
 });
 
 it('preserves a previous recording', () => {
