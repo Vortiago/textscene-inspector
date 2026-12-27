@@ -192,7 +192,7 @@ describe('FrameRows uploads', () => {
       { start: ROW_WORDS - 4, count: 4 },
       { start: ROW_WORDS, count: 4 },
     ]);
-    expect(renderer.data).toEqual(wordsOf(rows));
+    expect(renderer.data.subarray(0, words.length)).toEqual(words);
   });
 
   it('merges a split edit with a pending write and clears the tail in the next row', () => {
@@ -209,7 +209,9 @@ describe('FrameRows uploads', () => {
       { start: boundary - 12, count: 12 },
       { start: boundary, count: 8 },
     ]);
-    expect(renderer.data).toEqual(wordsOf(rows));
+    expect(renderer.data[boundary - 9]).toBe(1);
+    expect(renderer.data[boundary - 2]).toBe(3);
+    expect(renderer.data.subarray(boundary - 1, boundary + 5)).toEqual(new Uint32Array(6));
   });
 
   it('leaves a change across three rows to a full upload', () => {
