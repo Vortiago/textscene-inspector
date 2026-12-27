@@ -76,7 +76,24 @@ the locked Playwright version. The first run downloads the image and installs th
 The command packs the current shader sources, including local edits and new files that Git sees.
 It runs `pnpm godot:probes --check` and then `pnpm test:shaders:gpu` against those live answers.
 The temporary container keeps the answers separate from your working tree.
+CI must have published the image for that Dockerfile and Playwright version. The default run
+includes the material sweep. For a GPU-only investigation, `MATERIAL_SWEEP=false pnpm test:shaders:ci`
+keeps the committed material digests and checks all the shader probes.
+
+The local container has an 8 GiB memory limit. On a machine with both engines installed,
+the command tries Podman first. Set `CONTAINER_ENGINE=docker` to select Docker.
+
+Godot probes run at most two processes at a time locally. Use `GODOT_PROBE_WORKERS=1` on a
+shared machine. The setting covers material generation and the shader compilation that
+follows it. CI requests four workers. Each batch also checks available CPUs and memory before
+it starts. A single process still needs space to compile its chunk.
 
 Different lavapipe builds can give different bits for the same shader. Keep the same driver for
 both sides of a comparison. If a host run reports different answers, check the same sources
 in the image before changing any expected value.
+
+To regenerate answers intentionally, run `pnpm godot:probes` in the matching CI environment
+with your checkout mounted. Review the changes to `apps/textscene-three-godot-shaders/tests/godot-answers.json`,
+then run `pnpm test:shaders:ci`. To populate the checkout's live answers without changing the
+committed file, run `pnpm godot:probes --check` there. A failed comparison leaves the candidate
+under `tests/.godot-answers/rejected/` for diagnosis. Live readers reject missing or stale families.

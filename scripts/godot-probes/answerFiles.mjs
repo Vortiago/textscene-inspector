@@ -11,9 +11,23 @@ import {
 const REQUIRED = ['probes', 'random', 'operators', 'corpus', 'expressions', 'heads'];
 const FAMILIES = [...REQUIRED, 'materials'];
 const MATERIAL_TEXTS = 'material-texts';
+const REBUILD_LIVE =
+  'Run `pnpm godot:probes --check` in the CI image with this checkout mounted to rebuild the live answers.';
 
-const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const pathOf = (directory, family) => join(directory, `${family}.json`);
+
+function readJson(path, { checkingFullSweep = false } = {}) {
+  const text = readFileSync(path, 'utf8');
+  try {
+    const value = JSON.parse(text);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+    throw new TypeError(`Expected a JSON object, got ${text.slice(0, 50)}`);
+  } catch (cause) {
+    // A full sweep can report the first stale line without keeping anything from the old file.
+    if (checkingFullSweep) return undefined;
+    throw new Error(`Invalid answers in ${path}. ${cause.message}`, { cause });
+  }
+}
 
 export class AnswerFiles {
   constructor(directory) {
@@ -25,12 +39,15 @@ export class AnswerFiles {
   read({ requireLive, requireMaterials }) {
     const committed = readJson(this.committed);
     const recorded = FAMILIES.filter((family) => existsSync(pathOf(this.live, family)));
-    if (recorded.length === 0 && !requireLive && !requireMaterials) return { committed };
-    const required = requireMaterials ? FAMILIES : REQUIRED;
+    const hasTexts = existsSync(pathOf(this.live, MATERIAL_TEXTS));
+    const needsMaterials = requireMaterials || hasTexts || recorded.includes('materials');
+    if (recorded.length === 0 && !requireLive && !needsMaterials) return { committed };
+    const required = needsMaterials ? FAMILIES : REQUIRED;
     const missing = required.filter((family) => !recorded.includes(family));
+    if (needsMaterials && !hasTexts) missing.push(MATERIAL_TEXTS);
     if (missing.length > 0) {
       throw new Error(
-        `Expected live Godot answers in ${this.live}, missing ${missing.join(', ')}. Run \`pnpm test:shaders:ci\`.`
+        `Expected live Godot answers in ${this.live}, missing ${missing.join(', ')}. ${REBUILD_LIVE}`
       );
     }
     const records = recorded.map((family) => [family, readJson(pathOf(this.live, family))]);
@@ -40,16 +57,15 @@ export class AnswerFiles {
     if (source || stale.length > 0) {
       const mismatch = stale.length ? `Digests differ for ${stale.join(', ')}.` : undefined;
       const reason = [source, mismatch].filter(Boolean).join(' ');
-      throw new Error(
-        `Expected ${this.live} to match ${this.committed}. ${reason} Run \`pnpm test:shaders:ci\`.`
-      );
+      throw new Error(`Expected ${this.live} to match ${this.committed}. ${reason} ${REBUILD_LIVE}`);
     }
     return { committed, answers };
   }
 
   materialTexts() {
     const path = pathOf(this.live, MATERIAL_TEXTS);
-    if (!existsSync(path)) throw new Error(`Expected Godot's material texts in ${path}, found none.`);
+    if (!existsSync(path))
+      throw new Error(`Expected Godot's material texts in ${path}, found none. ${REBUILD_LIVE}`);
     return readJson(path);
   }
 
@@ -82,15 +98,18 @@ function writeRecords(directory, { records, texts }) {
 function acceptRun(file, { records, faults, summary }, check) {
   for (const fault of faults) console.error(`[godot-probes] ${fault}`);
   if (faults.length > 0) process.exitCode = 1;
-  const committed = (check || !records.materials) && existsSync(file) ? readJson(file) : undefined;
+  const committed =
+    (check || !records.materials) && existsSync(file)
+      ? readJson(file, { checkingFullSweep: Boolean(records.materials) })
+      : undefined;
   const text = renderAnswersFile(records, committed);
   const outputs = [[file, text]];
   const options = { tool: 'godot-probes', summary };
   if (check) {
     const source = committed && answerSourceDifference(committed, JSON.parse(text));
-    if (source) console.error(`[godot-probes] ${source}`);
-    const command = source ? 'pnpm test:shaders:ci' : 'pnpm godot:probes';
-    return checkGenerated(outputs, { ...options, command }) && faults.length === 0;
+    if (source)
+      console.error(`[godot-probes] ${source} Regenerate the expected answers only in the CI image.`);
+    return checkGenerated(outputs, { ...options, command: 'pnpm godot:probes' }) && faults.length === 0;
   }
   if (faults.length > 0) return false;
   writeGenerated(outputs, options);

@@ -50,6 +50,25 @@ describe('publishing a Godot probe run', () => {
     expect(files.read(LIVE).answers.probes.probes).toEqual(capture().records.probes.probes);
   });
 
+  it('reports malformed committed JSON as stale after a full sweep and preserves both files', async () => {
+    const files = checkout();
+    const broken = '<<<<<<< branch';
+    writeFileSync(files.committed, broken);
+    await files.record(capture, CHECK);
+    expect(process.exitCode).toBe(1);
+    expect(readFileSync(files.committed, 'utf8')).toBe(broken);
+    expect(readJson(join(files.rejected, 'probes.json'))).toEqual(capture().records.probes);
+  });
+
+  it('names the damaged file when a partial sweep needs its material answers', async () => {
+    const files = checkout();
+    const skipped = capture();
+    delete skipped.records.materials;
+    delete skipped.texts;
+    writeFileSync(files.committed, '<<<<<<< branch');
+    await expect(files.record(() => skipped, CHECK)).rejects.toThrow(files.committed);
+  });
+
   it('publishes the checked families, including the material sweep', async () => {
     const files = checkout();
     await files.record(capture, CHECK);
@@ -127,11 +146,28 @@ describe('publishing a Godot probe run', () => {
 });
 
 describe('reading downloaded answers', () => {
+  it('needs the texts alongside a material sweep and explains how to rebuild them', async () => {
+    const files = checkout();
+    await files.record(capture, CHECK);
+    rmSync(join(files.live, 'material-texts.json'));
+    expect(() => files.read({ ...LIVE, requireMaterials: true })).toThrow(
+      /missing material-texts.*pnpm godot:probes --check.*CI image/
+    );
+    expect(() => files.materialTexts()).toThrow(/material texts.*pnpm godot:probes --check/);
+  });
+
+  it('refuses a null material record even if the text file is present', async () => {
+    const files = checkout();
+    await files.record(capture, CHECK);
+    writeFileSync(join(files.live, 'materials.json'), 'null');
+    expect(() => files.read({ ...LIVE, requireMaterials: true })).toThrow(/materials\.json.*null/);
+  });
+
   it('refuses a partial download even when smoke tests are allowed', async () => {
     const files = checkout();
     await files.record(capture, CHECK);
     rmSync(join(files.live, 'operators.json'));
-    expect(() => files.read({ requireLive: false })).toThrow(/missing operators/);
+    expect(() => files.read({ requireLive: false })).toThrow(/missing operators.*pnpm godot:probes --check/);
   });
 
   it('detects a changed verdict after the records were checked', async () => {
@@ -139,7 +175,7 @@ describe('reading downloaded answers', () => {
     await files.record(capture, CHECK);
     const path = join(files.live, 'heads.json');
     writeFileSync(path, JSON.stringify({ godot, cases: { extra: 'refused' } }));
-    expect(() => files.read(LIVE)).toThrow(/Digests differ for heads/);
+    expect(() => files.read(LIVE)).toThrow(/Digests differ for heads.*pnpm godot:probes --check/);
   });
 
   it('rejects an intact set of matching digests from a different renderer', async () => {
@@ -149,6 +185,6 @@ describe('reading downloaded answers', () => {
       const path = join(files.live, `${family}.json`);
       writeFileSync(path, JSON.stringify({ ...readJson(path), adapter: 'other' }));
     }
-    expect(() => files.read(LIVE)).toThrow(/LLVM 20\.1\.2.*other.*pnpm test:shaders:ci/);
+    expect(() => files.read(LIVE)).toThrow(/LLVM 20\.1\.2.*other.*pnpm godot:probes --check.*CI image/);
   });
 });

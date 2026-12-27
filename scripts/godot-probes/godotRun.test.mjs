@@ -1,31 +1,53 @@
+import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { eachAtOnce, inChunksAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
 
 describe('eachAtOnce', () => {
-  it.each([0, -1, 0.5, NaN])('refuses a limit of %s instead of returning unmeasured items', (limit) => {
-    expect(() => eachAtOnce(['probe'], String, limit)).toThrow(RangeError);
+  it.each([0, -1, 0.5, NaN, 12])('refuses a limit of %s instead of returning unmeasured items', (limit) => {
+    const sweep = () => eachAtOnce(['probe'], String, { limit });
+    expect(sweep).toThrow(RangeError);
+    expect(sweep).toThrow(`got ${limit}`);
   });
 
   it('runs no process for an empty sweep', async () => {
     await expect(eachAtOnce([], String)).resolves.toEqual([]);
   });
 
-  it('keeps a heavy sweep within its process budget and retains every result in order', async () => {
-    let active = 0;
-    let peak = 0;
-    const items = [3, 1, 2, 0];
+  it.each([
+    { available: 4, limit: 2, expected: 2 },
+    { available: 2, limit: 4, expected: 2 },
+    { available: 1, limit: 4, expected: 1 },
+  ])(
+    'bounds concurrent runs with $available cores and a limit of $limit',
+    async ({ available, limit, expected }) => {
+      let active = 0;
+      let peak = 0;
+      await eachAtOnce(
+        [1, 2, 3, 4],
+        async () => {
+          peak = Math.max(peak, ++active);
+          await setImmediate();
+          active--;
+        },
+        { available, limit, bytes: 16 * 1024 ** 3 }
+      );
+      expect(peak).toBe(expected);
+    }
+  );
+
+  it('pairs each probe with its own answer when the first probe finishes last', async () => {
+    const completed = [];
     const results = await eachAtOnce(
-      items,
-      async (item) => {
-        peak = Math.max(peak, ++active);
-        await Promise.resolve();
-        active--;
-        return item * 2;
+      ['slow', 'fast'],
+      async (probe) => {
+        if (probe === 'slow') await setImmediate();
+        completed.push(probe);
+        return `answer to ${probe}`;
       },
-      1
+      { available: 2, limit: 2, bytes: 16 * 1024 ** 3 }
     );
-    expect(peak).toBe(1);
-    expect(results).toEqual([6, 2, 4, 0]);
+    expect(completed).toEqual(['fast', 'slow']);
+    expect(results).toEqual(['answer to slow', 'answer to fast']);
   });
 });
 
@@ -62,6 +84,33 @@ describe('inChunksAtOnce', () => {
 });
 
 describe('inChunksOfAtMost', () => {
+  it.each([
+    { gib: 16, limit: 2, expected: 2 },
+    { gib: 16, limit: 4, expected: 4 },
+    { gib: 8, limit: 4, expected: 2 },
+    { gib: 5, limit: 4, expected: 1 },
+  ])(
+    'bounds the verdict sweep with $gib GiB free and a limit of $limit on a 12-core host',
+    async ({ gib, limit, expected }) => {
+      const shaders = Array.from({ length: 6331 }, (_, index) => index);
+      let active = 0;
+      let peak = 0;
+      const answers = await inChunksOfAtMost(
+        shaders,
+        500,
+        async (chunk) => {
+          peak = Math.max(peak, ++active);
+          await setImmediate();
+          active--;
+          return chunk;
+        },
+        { available: 12, bytes: gib * 1024 ** 3, limit }
+      );
+      expect(peak).toBe(expected);
+      expect(answers.flat()).toEqual(shaders);
+    }
+  );
+
   it('runs no chunk of more than the given size, in order', async () => {
     const items = Array.from({ length: 1000 }, (_, index) => index);
     const chunks = await inChunksOfAtMost(items, 64, async (chunk) => chunk);

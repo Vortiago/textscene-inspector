@@ -6,7 +6,24 @@ import { expect, it } from 'vitest';
 import { withoutHookRepository } from '../hookEnvironment.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { ciImageRef, lockedPlaywrightVersion } from './ciImage.mjs';
-import { archiveSources, probeImage } from './shaderProbes.mjs';
+import { archiveSources, probeImage, probeRunArguments, probeRuntimes } from './shaderProbes.mjs';
+
+it('uses only the selected engine when both are installed', () => {
+  expect(probeRuntimes()).toEqual(['podman', 'docker']);
+  expect(probeRuntimes('docker')).toEqual(['docker']);
+  expect(probeRuntimes('podman')).toEqual(['podman']);
+  expect(() => probeRuntimes('other')).toThrow(/CONTAINER_ENGINE/);
+});
+
+it('caps container memory as well as forwarding the Godot process limit', () => {
+  const args = probeRunArguments('image-id', 'cid-file');
+  const options = args.slice(0, args.indexOf('image-id'));
+  const env = options.filter((_, index) => options[index - 1] === '--env');
+  expect(env).toContain('GODOT_PROBE_WORKERS');
+  expect(env).toContain('MATERIAL_SWEEP');
+  expect(options).toContain('--memory=8g');
+  expect(options[options.indexOf('--cidfile') + 1]).toBe('cid-file');
+});
 
 it('runs on the CI image for the current Dockerfile and Playwright, using the locked package manager', () => {
   const read = (path) => readFileSync(join(REPO_ROOT, path), 'utf8');
