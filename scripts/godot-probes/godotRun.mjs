@@ -179,15 +179,6 @@ function killGroup(child) {
 }
 
 /**
- * No items make one empty chunk, so the caller still reads Godot's version.
- *
- * @canonical Items run in chunks, one Godot run for each chunk at once
- */
-export function inChunksAtOnce(items, run) {
-  return inChunksOfAtMost(items, Infinity, run);
-}
-
-/**
  * No more chunks than Godot runs at once where that keeps the size. No items make one empty chunk.
  *
  * @canonical Items run in chunks of a bounded size, as many at once as Godot runs at once

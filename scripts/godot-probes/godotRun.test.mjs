@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
-import { eachAtOnce, inChunksAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
+import { eachAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
 
 describe('eachAtOnce', () => {
   it.each([0, -1, 0.5, NaN, 12])('refuses a limit of %s instead of returning unmeasured items', (limit) => {
@@ -67,23 +67,15 @@ describe('probeDisplay', () => {
   });
 });
 
-describe('inChunksAtOnce', () => {
-  it.each(Array.from({ length: 40 }, (_, length) => length + 1))(
-    'runs no empty chunk for %i items',
-    async (length) => {
-      const items = Array.from({ length }, (_, index) => index);
-      const chunks = await inChunksAtOnce(items, async (chunk) => chunk);
-      expect(chunks.every((chunk) => chunk.length > 0)).toBe(true);
-      expect(chunks.flat()).toEqual(items);
-    }
-  );
-
-  it('runs one empty chunk for no items, so the caller still reads Godot', async () => {
-    expect(await inChunksAtOnce([], async (chunk) => chunk)).toEqual([[]]);
-  });
-});
-
 describe('inChunksOfAtMost', () => {
+  it.each([1, 3, 4, 5, 9, 16, 17])('runs no empty chunk for %i items on four workers', async (length) => {
+    const items = Array.from({ length }, (_, index) => index);
+    const capacity = { available: 4, limit: 4, bytes: 16 * 1024 ** 3 };
+    const chunks = await inChunksOfAtMost(items, 4, async (chunk) => chunk, capacity);
+    expect(chunks.every((chunk) => chunk.length > 0 && chunk.length <= 4)).toBe(true);
+    expect(chunks.flat()).toEqual(items);
+  });
+
   it.each([
     { gib: 16, limit: 2, expected: 2 },
     { gib: 16, limit: 4, expected: 4 },

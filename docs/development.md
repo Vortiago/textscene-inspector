@@ -80,13 +80,15 @@ CI must have published the image for that Dockerfile and Playwright version. The
 includes the material sweep. For a GPU-only investigation, `MATERIAL_SWEEP=false pnpm test:shaders:ci`
 keeps the committed material digests and checks all the shader probes.
 
-The local container has an 8 GiB memory limit. On a machine with both engines installed,
-the command tries Podman first. Set `CONTAINER_ENGINE=docker` to select Docker.
+The local container has an 8 GiB memory limit and runs one Godot process at a time.
+On a machine with both engines installed, the command tries Podman first.
+Set `CONTAINER_ENGINE=docker` to select Docker.
 
-Godot probes run at most two processes at a time locally. Use `GODOT_PROBE_WORKERS=1` on a
-shared machine. The setting covers material generation and the shader compilation that
-follows it. CI requests four workers. Each batch also checks available CPUs and memory before
-it starts. A single process still needs space to compile its chunk.
+Outside the container, local Godot probes default to at most two processes at a time.
+Use `GODOT_PROBE_WORKERS=1` on a shared machine. The setting covers material generation,
+shader compilation and the shader scene tests. CI requests four workers. Each batch caps
+the requested count by available CPUs and budgets 2 GiB per worker with 4 GiB in reserve.
+There is always at least one worker, so check free memory before starting a run.
 
 Different lavapipe builds can give different bits for the same shader. Keep the same driver for
 both sides of a comparison. If a host run reports different answers, check the same sources
