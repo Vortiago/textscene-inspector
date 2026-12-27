@@ -36,7 +36,7 @@ it('changes the sun count and switches the fill from the MultiMesh to the other 
   const { receivers, lights } = await replay();
   const layers = new Map(receivers.map((node) => [node.type, node.properties.layers]));
   const suns = (label) => lights.get(label).filter((node) => node.type === 'DirectionalLight3D');
-  const counts = [...lights.keys()].map((label) => suns(label).length);
+  const counts = [...lights.keys()].map((label) => visibleCount(suns(label)));
   expect(new Set(counts)).toEqual(new Set([0, 1, 2, 4, 5, 8]));
   expect(suns('hide-sun')[1].properties.visible).toBe(false);
   const pair = layers.get('MultiMeshInstance3D');
@@ -46,7 +46,11 @@ it('changes the sun count and switches the fill from the MultiMesh to the other 
   expect(suns('mask-sun')[1].properties.light_cull_mask).toBe(single);
 });
 
-it('moves and replaces a single lamp and crosses 32 omni lights in both directions', async () => {
+function visibleCount(nodes) {
+  return nodes.filter((node) => node.properties.visible !== false).length;
+}
+
+it('moves and replaces a single lamp', async () => {
   const { lights } = await replay();
   const omnis = (label) => lights.get(label).filter((node) => node.type === 'OmniLight3D');
   expect(omnis('hide-omni')[0].properties.visible).toBe(false);
@@ -57,11 +61,17 @@ it('moves and replaces a single lamp and crosses 32 omni lights in both directio
     expect.objectContaining({ name: moved.name, type: 'SpotLight3D' })
   );
   expect(lights.get('delete-spot').map((node) => node.type)).toEqual(['DirectionalLight3D']);
-  const crossings = ['omni-31', 'omni-32', 'omni-33', 'hide-last', 'show-last', 'back-to-32'];
-  const visible = (label) => omnis(label).filter((node) => node.properties.visible !== false).length;
-  expect(crossings.map(visible)).toEqual([31, 32, 33, 32, 33, 32]);
-  const hidden = omnis('hide-last');
-  expect(hidden).toHaveLength(33);
+  expect(visibleCount(omnis('show-omni'))).toBe(1);
+});
+
+it('crosses the held row limit both ways and hides only the last light between crossings', async () => {
+  const { lights } = await replay();
+  const crossings = [...lights.values()]
+    .map((nodes) => nodes.filter((node) => node.type === 'OmniLight3D'))
+    .filter((lamps) => lamps.length > 1);
+  expect(crossings.map((lamps) => lamps.length)).toEqual([31, 32, 33, 33, 33, 32]);
+  expect(crossings.map(visibleCount)).toEqual([31, 32, 33, 32, 33, 32]);
+  const hidden = crossings.find((lamps) => visibleCount(lamps) !== lamps.length);
   expect(hidden.at(-1).properties.visible).toBe(false);
 });
 
