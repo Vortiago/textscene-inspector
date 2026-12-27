@@ -226,7 +226,11 @@ It does not walk unrelated scenes or the editor's import cache.
 The check includes nested scenes, imported scenes, scripts that can create
 links, loaded native extensions, opaque resources, runtime autoloads and
 host edits that can attach scripts, load resources or call methods. It can
-select one worker even if the scene never emits a particle. Other scenes keep
+select one worker even if the scene never emits a particle. Examples include
+an imported model stored as a packed scene, a binary resource and an inherited
+script. Godot 4.6.3 returns no dependencies from the GDScript parser
+(`gdscript_parser.h:1634–1637`), so the probe treats constructors, loads and
+script parents as possible sources of links. Other scenes keep
 the normal worker count so heavy captures can finish within the engine timeout.
 The report's `renderer.lpNumThreads` holds the setting that Godot received, or
 `null` when the driver selects the count. Imports, shader probes, browser

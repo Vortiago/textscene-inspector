@@ -17,9 +17,7 @@ func _needs_order(scene: String, mode: String) -> bool:
 	# Native node classes need no external resource in the scene.
 	if not GDExtensionManager.get_loaded_extensions().is_empty():
 		return true
-	var markers: Array[String] = ["sub_emitter", "func _init", "RenderingServer"]
-	if mode != "game":
-		markers.append("@tool" if mode == "editor" else "GDScript")
+	var markers: Array[String] = ["sub_emitter", "GDScript"]
 	var seen := {}
 	var pending: Array[String] = [scene]
 	while not pending.is_empty():
@@ -33,8 +31,7 @@ func _needs_order(scene: String, mode: String) -> bool:
 			"scn", "res", "pck", "gdextension", "cs", "gdc":
 				return true
 			"gd":
-				# Constructors and property setters can run before the preview detaches scripts.
-				if mode == "runtime" or _contains(path, markers):
+				if _can_run_on_load(path, mode):
 					return true
 			"tscn", "tres", "escn":
 				if _contains(path, markers):
@@ -44,6 +41,27 @@ func _needs_order(scene: String, mode: String) -> bool:
 			_:
 				if _opaque(path):
 					return true
+	return false
+
+
+# gdscript_parser.h:1634-1637
+func _can_run_on_load(path: String, mode: String) -> bool:
+	if mode == "runtime":
+		return true
+	var code := FileAccess.get_file_as_string(path)
+	if code.contains("sub_emitter") or code.contains("RenderingServer"):
+		return true
+	if mode == "editor" and code.contains("@tool"):
+		return true
+	# A constructor, script parent or helper can run before the preview detaches scripts.
+	var references := RegEx.create_from_string(r"\b(?:_init|preload|load)\s*\(|\bextends\s+(\w*)")
+	for entry in references.search_all(code):
+		var parent := entry.get_string(1)
+		if parent.is_empty() or not ClassDB.class_exists(parent):
+			return true
+	for entry in ProjectSettings.get_global_class_list():
+		if code.contains(entry["class"]):
+			return true
 	return false
 
 
@@ -60,10 +78,10 @@ func _opaque(path: String) -> bool:
 		for base in [&"PackedScene", &"Animation", &"AnimationLibrary", &"Script"]:
 			if ClassDB.is_parent_class(type, base):
 				return true
-		return not ClassDB.class_exists(type)
+		return type == &"Resource" or not ClassDB.class_exists(type)
 	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
-		return true
+		return FileAccess.file_exists(path)
 	return file.get_buffer(4).get_string_from_ascii() in ["RSRC", "RSCC"]
 
 

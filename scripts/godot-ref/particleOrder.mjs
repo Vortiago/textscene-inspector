@@ -40,5 +40,8 @@ export function needsOrderedEmissions(runGodot, work, scene, { hostCalls, previe
       `Godot could not check sub-emitters in ${scene} (${reason})\n${result.stdout}\n${result.stderr}`
     );
   }
-  return value === 'true';
+  // A failed helper can return false. Keep the reference drawable if an unrelated project script failed.
+  return (
+    value === 'true' || result.stdout.includes('SCRIPT ERROR:') || result.stderr.includes('SCRIPT ERROR:')
+  );
 }

@@ -41,6 +41,8 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
   const external = (path, type = 'PackedScene') =>
     scene(`[ext_resource type="${type}" path="${path}" id="1"]`);
   const linked = scene('', 'sub_emitter = NodePath("../Burst")');
+  const baseTrail =
+    'class_name BaseTrail\nextends GPUParticles3D\nfunc _init():\n    sub_emitter = NodePath("../Burst")';
 
   it('leaves a scene with ordinary emitters and light edits on the normal worker count', async () => {
     await stage('main.tscn', scene());
@@ -113,10 +115,8 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
       'attaching a script',
       { path: 'Trail', property: 'script', text: 'Object(GDScript, "script/source": "extends Node")' },
     ],
-    [
-      'loading an external resource',
-      { path: 'Trail', property: 'effect', text: 'Resource("res://fx.tres")' },
-    ],
+    ['loading a relative resource', { path: 'Trail', property: 'effect', text: 'Resource("fx.tres")' }],
+    ['passing a resource address', { path: 'Trail', property: 'effect_path', text: '"res://fx.tres"' }],
     ['calling a method', { path: 'Trail', method: 'connect_burst', args: [] }],
   ])('orders emissions before %s', async (_name, call) => {
     await stage('main.tscn', scene());
@@ -137,7 +137,10 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     await stage('source.custom', '');
     await stage('source.custom.import', '[remap]\ntype="PackedScene"\n');
     expect(detect()).toBe(true);
+    await stage('source.custom.import', '[remap]\ntype="Resource"\n');
+    expect(detect()).toBe(true);
     await stage('main.tscn', external('res://colour.png', 'Texture2D'));
+    expect(detect()).toBe(false);
     await stage('colour.png', '');
     await stage('colour.png.import', '[remap]\ntype="CompressedTexture2D"\n');
     expect(detect()).toBe(false);
@@ -148,11 +151,36 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     expect(detect()).toBe(true);
   });
 
-  it('counts a link from a constructor before the preview removes its script', async () => {
+  it.each([
+    ['constructor', 'extends Node\nfunc _init():\n    set("sub_" + "emitter", NodePath("../Burst"))'],
+    ['server call', 'extends Node\nvar particles = RenderingServer.particles_create()'],
+    ['parent script', 'extends "res://base_trail.gd"'],
+    ['script class', 'extends BaseTrail'],
+    ['preloaded helper', 'extends Node\nconst TRAIL = preload("res://base_trail.gd")'],
+    ['loaded helper', 'extends Node\nvar trail = load("res://base_trail.gd")'],
+  ])('counts a %s before the preview removes its script', async (_name, source) => {
     await stage('main.tscn', external('res://trail.gd', 'Script'));
-    await stage('trail.gd', 'extends GPUParticles3D\nfunc _init():\n    sub_emitter = NodePath("../Burst")');
+    await stage('base_trail.gd', baseTrail);
+    await stage('trail.gd', source);
     expect(detect()).toBe(true);
     expect(detect({ inGame: true })).toBe(true);
+  });
+
+  it('ignores an ordinary method whose name starts like a constructor', async () => {
+    await stage('main.tscn', external('res://panel.gd', 'Script'));
+    await stage('panel.gd', 'extends Node\nfunc _init_ui():\n    pass');
+    expect(detect()).toBe(false);
+  });
+
+  it('counts an imported script class only when the selected script names it', async () => {
+    await stage('main.tscn', external('res://trail.gd', 'Script'));
+    await stage('base_trail.gd', baseTrail);
+    await stage('trail.gd', 'extends Node');
+    const result = runGodot(['--headless', '--path', work, '--import'], { display: false });
+    expect(result.status, result.stderr).toBe(0);
+    expect(detect()).toBe(false);
+    await stage('trail.gd', 'extends Node\nvar trail = BaseTrail.new()');
+    expect(detect()).toBe(true);
   });
 
   it('counts scripts that can create links when the scene enters the tree', async () => {
@@ -165,10 +193,11 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     expect(detect({ inGame: true })).toBe(false);
   });
 
-  it('counts an embedded script in a runtime capture', async () => {
+  it('counts embedded scripts even when the preview removes them after construction', async () => {
     await stage('main.tscn', scene('[sub_resource type="GDScript" id="1"]\nscript/source = "extends Node"'));
-    expect(detect()).toBe(false);
+    expect(detect()).toBe(true);
     expect(detect({ previews: false })).toBe(true);
+    expect(detect({ inGame: true })).toBe(true);
   });
 
   it.each(['cs', 'gdc'])('counts opaque .%s scripts that can link emitters on construction', async (ext) => {
@@ -182,5 +211,10 @@ describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_
     await stage('main.tscn', scene());
     const writes = [['autoload/Effects', '*res://fx.gd', '"*res://fx.gd"']];
     expect(detect({ previews: false, writes })).toBe(true);
+  });
+
+  it('rejects a headless pass that exits without writing an answer', async () => {
+    await stage('__ref_main.tscn', scene());
+    expect(() => detect()).toThrow(/could not check sub-emitters in res:\/\/main.tscn/);
   });
 });
