@@ -11,7 +11,7 @@ import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directional
 import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 import { AREA_LIGHT_EDITS, AREA_LIGHT_FILES } from './areaLightTemplate.js';
-import { CLUSTER_EDITS } from './clusterTemplate.js';
+import { CLUSTER_EDITS, CLUSTER_LAYOUT, ClusterLayout } from './clusterTemplate.js';
 import type { TemplateEdit } from './templateEdit.js';
 
 /** canvas.glsl:507-535 as one loop with the same sums: SwiftShader spills on 18 taps (ADR-0106). */
@@ -132,7 +132,7 @@ const DRAWN_ELEMENT_CONSTANTS: TemplateEdit = {
     'layout(constant_id = 2) const bool sc_emulate_point_size = false; ' +
     'layout(constant_id = 3) const bool sc_draws_decals = false; ' +
     'layout(constant_id = 4) const bool sc_draws_reflection_probes = false; ' +
-    'layout(constant_id = 7) const bool sc_cluster_masks = false;\n',
+    `layout(constant_id = 7) const uint ${CLUSTER_LAYOUT} = ${ClusterLayout.LISTS}u;\n`,
 };
 
 /** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */

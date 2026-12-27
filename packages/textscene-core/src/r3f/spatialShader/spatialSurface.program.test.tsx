@@ -13,7 +13,7 @@ import {
   DRAWS_POSITIONAL_LIGHTS,
   GODOT_SHADER_QUALITY,
 } from '../../shaders/spatial/packedSpecialisation.js';
-import { CLUSTER_MASKS } from '../../shaders/spatial/sceneElements.js';
+import { CLUSTER_LAYOUT, ClusterLayout } from '../../shaders/template/clusterTemplate.js';
 import { fitForward, specialiseSpatial } from '../../shaders/spatial/spatialBindings.js';
 import { textureUnitDropOf } from '../../shaders/spatial/textureUnitFit.js';
 import {
@@ -88,7 +88,7 @@ it('inspects the Forward+ key between draws without emitting either stage again'
     expect(material.version).toBe(version);
   };
   draw();
-  expect(spatial.specialisations.get(CLUSTER_MASKS)?.value).toBe(true);
+  expect(spatial.specialisations.get(CLUSTER_LAYOUT)?.value).toBe(ClusterLayout.MASKS);
   expect(spatial.specialisations.get(DIRECTIONAL_LIGHT_LIMIT.uniform)?.value).toBe(1);
   expect(spatial.specialisations.get(DRAWS_POSITIONAL_LIGHTS.uniform)?.value).toBe(false);
   expect(material.customProgramCacheKey()).toBe(compact);
@@ -105,7 +105,7 @@ it('precompiles full lists for a mismatched frame', async () => {
   frame.material = new THREE.MeshBasicMaterial();
   const full = key();
   expect(full).not.toBe(compact);
-  expect(spatial.specialisations.get(CLUSTER_MASKS)?.value).toBe(false);
+  expect(spatial.specialisations.get(CLUSTER_LAYOUT)?.value).toBe(ClusterLayout.LISTS);
   expect(spatial.specialisations.get(DIRECTIONAL_LIGHT_LIMIT.uniform)?.value).toBe(MAX_DIRECTIONAL_LIGHTS);
   expect(spatial.specialisations.get(DRAWS_POSITIONAL_LIGHTS.uniform)?.value).toBe(true);
   const { version } = material;

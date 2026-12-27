@@ -1,3 +1,4 @@
+import { NodeFrame } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { VolumetricFogProcess } from '../fog/volumetric/volumetricFogProcess.js';
 import { oneBackendBuilds, sampledTextures } from '../generatedShader.testkit.js';
@@ -5,11 +6,12 @@ import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { shadowCasterOf } from '../pipeline/shadowCasters.js';
 import { RowBlock } from '../template/rowBlock.js';
+import { ClusterLayout } from '../template/clusterTemplate.js';
 import { FrameRowStore } from '../template/rowStore.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { bindSceneElements, showSceneElements, specialiseCluster } from './sceneElements.js';
 import { frameOf, SUN, VOLUMETRIC_FOG } from './sceneFeatures.testkit.js';
-import { specialiseSpatial } from './spatialBindings.js';
+import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { BARE, LIT_BUILDS_TIMEOUT_MS } from './textureUnitFit.testkit.js';
 import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 
@@ -24,6 +26,31 @@ function maskWalks(stage: string): number {
 describe('the Forward+ cluster layout', () => {
   const lights = Array.from({ length: 33 }, () => lightAt(0, 0, -5));
   const small = frameOf({ fitsClusterMasks: true, positionalLights: lights.slice(0, 32) });
+
+  it('keeps the program keyed before a standalone draw hook supplies the light rows', () => {
+    const spatial = transpileSpatial(LIT);
+    const frame = new NodeFrame();
+    frame.camera = small.camera;
+    frame.material = spatial.material;
+    let current = small;
+    beforeEachDraw(spatial, () => writeSpatialBindings(spatial, current));
+    const key = () => spatial.material.customProgramCacheKey();
+    const first = key();
+    const version = spatial.material.version;
+    const lists = { ...small, positionalLights: lights };
+    for (const view of [small, lists, small]) {
+      current = view;
+      frame.renderId++;
+      spatial.drawHooks.run(frame);
+      const words = spatial.uniforms.get('implementation_data_block.data.max_cluster_element_count_div_32')!;
+      const count = 'value' in words && words.value;
+      if (view === small) expect(count).toBe(0);
+      else expect(count).toBeGreaterThan(0);
+      expect(key()).toBe(first);
+      expect(spatial.material.version).toBe(version);
+    }
+    disposeSpatial(spatial);
+  });
 
   it.each(['vertex', 'fragment'] as const)(
     'walks both lists without fetching and clipping ranges in the packed %s stage',
@@ -121,7 +148,7 @@ describe('the Forward+ cluster layout', () => {
     expect(first.packed).toBe(true);
     const words = first.words.slice();
     expect(words.some(Boolean)).toBe(true);
-    expect(showSceneElements(spatial.buffers, small, 'lists').packed).toBe(false);
+    expect(showSceneElements(spatial.buffers, small, ClusterLayout.LISTS).packed).toBe(false);
     const restored = showSceneElements(spatial.buffers, small);
     expect(restored.packed).toBe(true);
     expect(restored.words).toEqual(words);

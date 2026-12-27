@@ -75,6 +75,14 @@ async function drawnPixels(page, draw, spec) {
   return Uint8Array.from(drawn.pixels);
 }
 
+/** These Forward+ scenes exercise the cluster in a vertex, fragment or fog density shader. */
+function checksBothLayouts(spec, draw) {
+  if (draw !== 'drawMesh' || (spec.renderingMethod ?? 'forward_plus') !== 'forward_plus') return false;
+  const lights = spec.lights ?? [];
+  const positional = lights.some(({ type }) => type === 'OmniLight3D' || type === 'SpotLight3D');
+  return lights.length <= 32 && (positional || spec.volumetric !== undefined);
+}
+
 /** The page's image of each showcase and of each sky, mesh and canvas scene, by name. */
 async function transpiledImages() {
   return withConsumerPage(
@@ -83,11 +91,10 @@ async function transpiledImages() {
       const images = new Map();
       for (const { spec, draw } of DRAWN_SCENES.filter(({ spec }) => isSelected(spec))) {
         const pixels = await drawnPixels(page, draw, spec);
-        // Exercise both layouts in the same density dispatch. Each fog scene holds at most 32 lights.
-        if (VOLUMETRIC_FOG_SCENES.includes(spec)) {
+        if (checksBothLayouts(spec, draw)) {
           const packed = await drawnPixels(page, draw, { ...spec, fitsClusterMasks: true });
-          if (Buffer.compare(pixels, packed) !== 0)
-            throw new Error(`${spec.name}: packed fog differs from full lists`);
+          const { maxSteps } = compareImages(pixels, packed);
+          if (maxSteps) throw new Error(`${spec.name}: cluster layouts differ by ${maxSteps}/255`);
         }
         images.set(spec.name, pixels);
       }

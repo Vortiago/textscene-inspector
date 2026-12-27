@@ -5,6 +5,7 @@ import { INSTANCES_PER_DRAW } from './instanceData.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
 import { FrameRows } from '../template/frameRows.js';
+import { CLUSTER_LAYOUT, ClusterLayout } from '../template/clusterTemplate.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
@@ -81,11 +82,11 @@ const NO_LIGHTS: readonly PositionalLight[] = [];
 const NO_PROBES: readonly ReflectionProbe[] = [];
 const NO_DECALS: ShownDecals['sources'] = [];
 
-type ClusterLayout = 'lists' | 'masks';
+type FixedLayout = typeof ClusterLayout.LISTS | typeof ClusterLayout.MASKS;
 
 /** Fog and colour use the same scene bounds across all views. @perFrame */
-function clusterLayout(frame: SpatialScene): ClusterLayout {
-  return frame.fitsClusterMasks && !frame.areaLightTextures ? 'masks' : 'lists';
+function clusterLayout(frame: SpatialScene): FixedLayout {
+  return frame.fitsClusterMasks && !frame.areaLightTextures ? ClusterLayout.MASKS : ClusterLayout.LISTS;
 }
 
 function sameWords(a: Uint32Array, b: Uint32Array): boolean {
@@ -106,7 +107,7 @@ class ElementFrame {
   readonly decals = new DecalBuffer();
   private readonly storage = new ClusterWords();
   private readonly tileMasks = new ClusterWords();
-  private layout: ClusterLayout = 'lists';
+  private layout: FixedLayout = ClusterLayout.LISTS;
   cluster: Cluster;
   private readonly key: ElementKey = {
     view: new THREE.Matrix4(),
@@ -131,7 +132,7 @@ class ElementFrame {
   }
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
-  update(frame: SpatialScene, layout: ClusterLayout): void {
+  update(frame: SpatialScene, layout: FixedLayout): void {
     const sameLayout = this.layout === layout;
     if (sameLayout && this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
@@ -176,7 +177,7 @@ class ElementFrame {
     const boxes = this.clusterBoxes(probes);
     // Also check the rows about to be written. A stale bound must never truncate a standalone draw.
     const masks =
-      this.layout === 'masks' &&
+      this.layout === ClusterLayout.MASKS &&
       fitsClusterMasks(
         this.lights.omniLights.length,
         this.lights.spotLights.length,
@@ -285,9 +286,14 @@ export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
  * @perFrame
  */
 export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScene): void {
-  const masks = spatial.specialisations.get(CLUSTER_MASKS);
-  const cluster = showSceneElements(spatial.buffers, frame, masks ? clusterLayout(frame) : 'lists');
-  if (masks) masks.value = cluster.packed;
+  const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
+  const cluster = showSceneElements(
+    spatial.buffers,
+    frame,
+    layout ? clusterLayout(frame) : ClusterLayout.LISTS
+  );
+  if (layout && layout.value !== ClusterLayout.FROM_DRAW)
+    layout.value = cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
   bindDecalAtlases(spatial.textures, frame);
@@ -308,17 +314,15 @@ export function showSceneElements(
   return elementFrame.cluster;
 }
 
-export const CLUSTER_MASKS = 'sc_cluster_masks';
-
 /**
  * Three can key a draw before it binds the rows. Both steps need the same layout.
  * @perFrame
  */
 export function specialiseCluster(spatial: TranspiledSpatial, frame?: SpatialScene): void {
-  const masks = spatial.specialisations.get(CLUSTER_MASKS);
-  if (!masks) return;
+  const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
+  if (!layout || layout.value === ClusterLayout.FROM_DRAW) return;
   if (frame) elementFrame.update(frame, clusterLayout(frame));
-  masks.value = frame !== undefined && elementFrame.cluster.packed;
+  layout.value = frame && elementFrame.cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';

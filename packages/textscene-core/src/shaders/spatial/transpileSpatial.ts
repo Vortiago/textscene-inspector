@@ -61,7 +61,7 @@ import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
 import { DIRECTIONAL_LIGHT_LIMIT, DRAWS_POSITIONAL_LIGHTS } from './packedSpecialisation.js';
-import { CLUSTER_MASKS } from './sceneElements.js';
+import { CLUSTER_LAYOUT } from '../template/clusterTemplate.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
 import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
@@ -183,7 +183,7 @@ function storedSamplersOf(
 
 // Depth passes never read the colour loops. Mobile shares the template and keeps the full loops.
 const FORWARD_COLOUR_ONLY = new Set([
-  CLUSTER_MASKS,
+  CLUSTER_LAYOUT,
   DIRECTIONAL_LIGHT_LIMIT.uniform,
   DRAWS_POSITIONAL_LIGHTS.uniform,
 ]);
