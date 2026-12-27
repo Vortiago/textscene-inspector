@@ -75,12 +75,22 @@ describe('the Forward+ cluster layout', () => {
     () => {
       const fog = new VolumetricFogProcess();
       const spatial = transpileSpatial(LIT);
-      const frame = { ...small, volumetricFog: fog.volume };
+      const view = { ...small, width: 64, height: 64 };
+      const frame = { ...view, volumetricFog: fog.volume };
+      // Arrive from a volume supplied without a density pass. Its program can use masks.
+      const external = { ...view, volumetricFog: VOLUMETRIC_FOG };
+      const key = () => spatial.material.customProgramCacheKey();
+      const fullKey = key();
+      specialiseCluster(spatial, external);
+      const packedKey = key();
+      expect(packedKey).not.toBe(fullKey);
       const rows = new FrameRowStore();
       const buffers = new Map([['cluster_buffer', new RowBlock([], 'std430', () => undefined, rows)]]);
       const density = () => showSceneElements(buffers, frame);
       const full = density();
       expect(full.packed).toBe(false);
+      const words = full.words.slice();
+      expect(words.some(Boolean)).toBe(true);
       const version = rows.node.value.version;
       const readsFogRows = () =>
         sampledTextures(spatial.material, 'fragment', 'texelFetch').some(
@@ -89,16 +99,25 @@ describe('the Forward+ cluster layout', () => {
       expect(readsFogRows()).toBe(false);
       for (let i = 0; i < 2; i++) {
         specialiseCluster(spatial, frame);
+        expect(key()).toBe(fullKey);
+        const selected = spatial.material.version;
         bindSceneElements(spatial, frame);
+        expect(key()).toBe(fullKey);
+        expect(spatial.material.version).toBe(selected);
         expect(readsFogRows()).toBe(true);
         expect(rows.node.value.version).toBe(version);
         expect(density() === full).toBe(true);
       }
-      // A volume supplied without the density pass does not read the cluster.
-      const external = { ...small, volumetricFog: VOLUMETRIC_FOG };
-      expect(showSceneElements(spatial.buffers, external, true).packed).toBe(true);
+      specialiseCluster(spatial, external);
+      expect(key()).toBe(packedKey);
+      bindSceneElements(spatial, external);
+      expect(key()).toBe(packedKey);
       expect(rows.node.value.version).toBeGreaterThan(version);
-      expect(density().packed).toBe(false);
+      const restored = density();
+      expect(restored.packed).toBe(false);
+      expect(restored.words).toEqual(words);
+      specialiseCluster(spatial, frame);
+      expect(key()).toBe(fullKey);
       disposeSpatial(spatial);
       fog.dispose();
     },
