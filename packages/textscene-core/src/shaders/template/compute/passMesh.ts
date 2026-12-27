@@ -14,7 +14,10 @@ function triangleCorner() {
   return vec2(x, y);
 }
 
-// The shadow atlas imports this at startup, so the shader compiler must stay separate.
+/**
+ * The shadow atlas imports this at startup, so the shader compiler must stay separate.
+ * @canonical Build a full-screen triangle for a replayable shader pass
+ */
 export function passMesh(
   colour: Node,
   parameters?: readonly TranspiledUniform[]
