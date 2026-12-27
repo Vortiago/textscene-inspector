@@ -106,10 +106,42 @@ describe('compareReports', () => {
       percent: -100,
     });
     expect(() => compareReports([row(0), row(0, 'stale words during edit')])).toThrow('differs for camera');
+    expect(() =>
+      compareReports([
+        row(0),
+        light({ clusterSha256: 'sequence', finalRowsSha256: 'other', replacedClusterBytes: 0 }),
+      ])
+    ).toThrow('differs for camera');
     expect(() => compareReports([row(0), light({ finalRowsSha256: 'same' })])).toThrow();
     expect(() => compareReports([row(0), row(undefined)])).toThrow(/Mixed profiled/);
     for (const bytes of [NaN, -1, 2.5, '8'])
       expect(() => compareReports([row(0), row(bytes)])).toThrow(/cluster/i);
+  });
+
+  it('compares cluster memory and texture writes only for matching lists in every sample', () => {
+    const row = (change = {}) =>
+      light({
+        clusterMasksSha256: 'a'.repeat(64),
+        activeClusterBytes: 2048,
+        heldFrameRowsBytes: 4096,
+        frameRowWrites: 4,
+        ...change,
+      });
+    const smaller = row({ activeClusterBytes: 1024, heldFrameRowsBytes: 2048, frameRowWrites: 0 });
+    const { results } = compareReports([row(), smaller]);
+    expect(results.find((m) => m.metric === 'activeClusterBytes')?.percent).toBe(-50);
+    expect(results.find((m) => m.metric === 'heldFrameRowsBytes')?.percent).toBe(-50);
+    expect(results.find((m) => m.metric === 'frameRowWrites')?.percent).toBe(-100);
+    expect(() => compareReports([row(), row({ clusterMasksSha256: 'b'.repeat(64) })])).toThrow(
+      'differs for camera'
+    );
+    for (const change of [
+      { activeClusterBytes: 0 },
+      { heldFrameRowsBytes: 1024 },
+      { frameRowWrites: -1 },
+      { clusterMasksSha256: undefined },
+    ])
+      expect(() => compareReports([row(), row(change)])).toThrow(/cluster/i);
   });
 
   it('pairs sampled allocation counts only when both sides measured the case', () => {

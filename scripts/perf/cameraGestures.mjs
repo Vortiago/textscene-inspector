@@ -47,6 +47,14 @@ export function cameraGesture(name) {
   return CAMERA_GESTURES[name];
 }
 
+/** @canonical Start the editor gesture before warmup and record its motion for perf:compare. */
+export async function recordCameraGesture(page, name) {
+  if (name === undefined) return {};
+  const reason = await startCameraGesture(page, name);
+  if (reason) throw new Error(reason);
+  return { gesture: { name, ...cameraGesture(name) } };
+}
+
 /** A step a frame, there and back unless it drifts, keeps windows steady. Null, or why it cannot start. */
 export async function startCameraGesture(page, name) {
   const gesture = cameraGesture(name);

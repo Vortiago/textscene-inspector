@@ -38,11 +38,13 @@ export function recordOptions(argv) {
   const width = jobWidth(values);
   if (values.jobs && !values.uploads) throw new Error('--jobs requires --uploads');
   if (values.cpu && !values.uploads) throw new Error('--cpu needs --uploads');
+  const profile = values.frames !== undefined && !values.allocations && !values.uploads;
   if (values.gesture !== undefined) {
-    if (!values.allocations || values.uploads) throw new Error('--gesture needs --allocations');
+    if (values['in-game']) throw new Error('--gesture needs the editor camera, unavailable with --in-game');
+    if ((!values.allocations && !profile) || values.uploads)
+      throw new Error('--gesture needs --allocations or --frames');
     cameraGesture(values.gesture);
   }
-  const profile = values.frames !== undefined && !values.allocations && !values.uploads;
   const replay = replayOptions(values, fixture);
   if (!profile && Object.keys(replay).length)
     throw new Error('--from, --viewport, --pixel-ratio, --angle and --draws need a --frames profile');

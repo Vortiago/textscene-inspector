@@ -100,9 +100,14 @@ describe('recordOptions', () => {
     expect(recordOptions(['a.tscn', '--allocations'])).toMatchObject({ allocations: true, frames: 120 });
   });
 
-  it('selects an editor gesture only for frame allocations', () => {
+  it('selects an editor gesture for frame allocations and timings', () => {
     const args = ['a.tscn', '--gesture', 'freelook-3d'];
     expect(recordOptions([...args, '--allocations']).gesture).toBe('freelook-3d');
+    expect(recordOptions([...args, '--frames', '60'])).toMatchObject({
+      profile: true,
+      gesture: 'freelook-3d',
+    });
+    expect(() => recordOptions([...args, '--frames', '60', '--in-game'])).toThrow(/--in-game/);
     expect(() => recordOptions(args)).toThrow(/--allocations/);
     expect(() => recordOptions([...args, '--uploads'])).toThrow(/--allocations/);
     for (const name of ['', 'orbit', 'constructor']) {

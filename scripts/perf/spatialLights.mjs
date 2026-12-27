@@ -1,11 +1,12 @@
-import { deepStrictEqual } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { sourceServer } from '../sourceServer.mjs';
 import { batchTimes } from './batchTimes.mjs';
 import { sampleBatches, samplingInterval } from './batchAllocations.mjs';
+import { observeCluster } from './clusterSample.mjs';
 import { parseLightOptions } from './lightOptions.mjs';
+import { lightPairSteps } from './lightPairs.mjs';
 
 const width = 1920;
 const height = 1080;
@@ -63,7 +64,7 @@ function measure(name, step, observe) {
 }
 
 /** Consume each workload before advancing. The next one can change the same lights or camera. */
-function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElements) {
+function* lighting(THREE, pairing, showSceneElements, elements) {
   const lights = Array.from({ length: lightCount }, (_, index) => lightAt(THREE, index));
   const surfaces = Array.from({ length: surfaceCount }, (_, i) =>
     new THREE.Box3().setFromCenterAndSize(
@@ -71,70 +72,56 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
       new THREE.Vector3(1, 1, 1)
     )
   );
-  function pair(prepared) {
-    prepared?.update(lights);
-    let score = 0;
-    for (const box of surfaces) {
-      const flags = prepared ? prepared.forBox(box, 1) : pairedLightsOf(lights, box, 1);
-      score += Number(flags.hasProjector) + 2 * Number(flags.hasSoftShadows);
-    }
-    return score;
-  }
-  yield workload('pair plain lights', () => pair());
-  for (let i = 0; i < lights.length; i += 4) {
-    lights[i].size = 0.2;
-    lights[i + 1].projectorRect = new THREE.Vector4(0, 0, 1, 1);
-  }
-  yield workload('pair mixed lights', () => pair());
-  // A comparison checkout may only have the package entry point.
-  if (RenderLightPairs) {
-    const pairs = new RenderLightPairs();
-    pairs.update(lights);
-    for (const box of surfaces) deepStrictEqual(pairs.forBox(box, 1), pairedLightsOf(lights, box, 1));
-    yield workload('pair mixed lights per render', () => pair(pairs));
-  }
+  yield* lightPairSteps(THREE, pairing, lights, surfaces);
   const camera = new THREE.PerspectiveCamera(60, width / height, 0.05, 100);
-  let texture;
-  let cluster;
+  const frame = {};
   const buffers = new Map([
     [
       'cluster_buffer',
       {
         place() {},
-        readFrom(rows) {
-          texture = rows;
+        readFrom(texture, firstRow) {
+          frame.texture = texture;
+          frame.firstRow = firstRow;
         },
       },
     ],
   ]);
-  function observe() {
-    let last = cluster.words.buffer;
-    let allocatedBytes = 0;
-    const tiles = createHash('sha256');
-    return {
-      sample() {
-        const storage = cluster.words.buffer;
-        if (storage !== last) allocatedBytes += storage.byteLength;
-        last = storage;
-        tiles.update(cluster.words);
-      },
-      summary() {
-        return {
-          replacedClusterBytes: allocatedBytes,
-          clusterSha256: tiles.digest('hex'),
-          finalRowsSha256: createHash('sha256').update(texture.image.data).digest('hex'),
-        };
-      },
-    };
-  }
-  function draw(view = camera, w = width, h = height, active = lights) {
-    cluster = showSceneElements(buffers, {
-      camera: view,
-      width: w,
-      height: h,
-      positionalLights: active.slice(),
-    });
+  const observe = () => observeCluster(frame);
+  const observeMasks = () => observeCluster(frame, elements);
+  function draw(view = camera, w = width, h = height, active = lights, sparse = false) {
+    const cluster = showSceneElements(
+      buffers,
+      { camera: view, width: w, height: h, positionalLights: active.slice(), fitsClusterMasks: sparse },
+      sparse
+    );
+    frame.cluster = cluster;
+    if (sparse) return cluster.width * cluster.height;
     return cluster.words[Math.floor(cluster.height / 2) * (cluster.typeSize / cluster.height)];
+  }
+  function pan(i) {
+    camera.position.x = i / samples;
+    camera.updateMatrixWorld();
+  }
+  // FrameRows retains its largest texture. Measure eligible views before the first full-sized cluster.
+  for (const count of [8, lightCount]) {
+    const start = (lightCount - count) / 2;
+    const active = Array.from({ length: count }, (_, i) => ({
+      ...lightAt(THREE, start + i),
+      isSpot: i % 2 === 1,
+    }));
+    const label = `${count / 2} omni and ${count / 2} spot lights`;
+    const drawMasks = () => draw(camera, width, height, active, true);
+    yield workload('unchanged view with ' + label, drawMasks, observeMasks);
+    yield workload(
+      'pan camera with ' + label,
+      (i) => {
+        pan(i);
+        return drawMasks();
+      },
+      observeMasks
+    );
+    pan(0);
   }
   yield workload('unchanged light values', () => draw(), observe);
   yield workload(
@@ -148,14 +135,12 @@ function* lighting(THREE, { pairedLightsOf, RenderLightPairs }, showSceneElement
   yield workload(
     'pan camera',
     (i) => {
-      camera.position.x = i / samples;
-      camera.updateMatrixWorld();
+      pan(i);
       return draw();
     },
     observe
   );
-  camera.position.x = 0;
-  camera.updateMatrixWorld();
+  pan(0);
   yield workload(
     'move and resize lights',
     (i) => {
@@ -475,6 +460,9 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocatio
     }
     const pairing = await server.ssrLoadModule(spatial + 'positionalLights.ts');
     const { showSceneElements } = await server.ssrLoadModule(spatial + 'sceneElements.ts');
+    const elements = await server.ssrLoadModule(
+      '/packages/textscene-core/src/godot/rendering/clusterElement.ts'
+    );
     const bindings = await server.ssrLoadModule(spatial + 'spatialBindings.ts');
     const spatialFrameOf =
       bindings.spatialFrameOf ?? (await server.ssrLoadModule(spatial + 'spatialFrame.ts')).spatialFrameOf;
@@ -490,7 +478,7 @@ async function runCpu(root, { shadows, godot, eachCaster, shadowDraws, allocatio
     const compiler = await server.ssrLoadModule(spatial + 'transpileSpatial.ts');
     const methods = await server.ssrLoadModule('/packages/textscene-core/src/scene/nodeMethods.ts');
     function* workloads() {
-      yield* lighting(THREE, pairing, showSceneElements);
+      yield* lighting(THREE, pairing, showSceneElements, elements);
       yield* bindSurfaces(THREE, spatialFrameOf, bindings.SCENE_BINDINGS, writeBindings);
       yield* bindProgram(THREE, compiler, bindings, 'gl_compatibility');
       yield packLightRows(THREE, TemplateBlock, false);

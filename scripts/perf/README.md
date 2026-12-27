@@ -56,6 +56,22 @@ A checkout that prepares light pairs once per render gets a separate row.
 That path must agree with the direct call for every surface.
 
 Compare the checksums and final row hashes before comparing the median and p90 times.
+
+The first cluster rows hold 4 omni and 4 spot lights, then 32 of each. Each pair keeps
+the camera still and then pans it. These run before the dense rows because the shared
+frame texture keeps its largest allocation. The timer includes preparing the view, packing
+the light and cluster rows and updating the CPU texture.
+
+Outside the timer, the script hashes the texture's omni, spot, decal and probe masks
+for every tile and depth slice on each draw. It stores the result in `clusterMasksSha256`.
+For a checkout that uses full lists, the script
+clips each tile mask to its slice range so `perf:compare` checks the same ordered indices.
+
+`activeClusterBytes` is the peak active word count in bytes. `heldFrameRowsBytes` is the
+final size of the whole texture including the light rows and padding. `frameRowWrites`
+counts the texture version increments across all regions after warmup. Use the WebGL run
+to measure actual uploads.
+
 The `move and resize lights` row rotates 64 lights and moves some through the camera plane
 while varying their ranges and spot angles. The `zoom and switch projection` row replaces
 eight of those lights with area lights so the cluster sees boxes, cones and spheres together.
@@ -363,6 +379,22 @@ Each host checks its own live frames against fresh renders. Reuse this plan with
 `perf:compare` to compare two builds of the same host. The comparison checks the GPU
 and image hashes too. A correct change to an image still prevents a timing comparison.
 
+### Replay changes to scene lights
+
+The light plan uses the same `light()` shader on a MultiMesh and a mesh on another
+layer. It changes the number of suns from zero to eight, hides a sun and switches
+its layer mask. It adds, hides and moves an omni light, replaces it with a spot
+light and removes the spot light. It then crosses 32 omni lights in both directions
+and hides the 33rd light before it restores the scene.
+
+```sh
+pnpm --filter textscene-inspector build
+run=$(mktemp -d)
+node scripts/perf/lightPlan.mjs "$run/lights"
+pnpm perf:edits "$run/lights/plan.json" --host web --out "$run/web"
+pnpm perf:edits "$run/lights/plan.json" --host vscode --out "$run/vscode"
+```
+
 In either preview console, `await textscene.devices()` returns one device per mounted
 view, including views that render in a worker. It reads the GPU name, drawing buffer
 size and quality settings without turning Performance on. The replay asks for the GPU
@@ -539,6 +571,7 @@ other applications are. Delayed samples can put the ratio above 100%. The share 
 
 ```sh
 pnpm perf:record demos/3d/platformer/game.tscn --from unit-plane-mesh.tscn --frames 120 --viewport 2013x1008 --pixel-ratio 1.9 --angle gl-egl --draws --out /tmp/platformer.json
+pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --gesture pan-3d --out /tmp/platformer-pan.json
 ```
 
 `--from` opens a different fixture first, then switches through the scene picker.
@@ -546,6 +579,13 @@ The target must appear in that picker. Hover over a scene to see the full path t
 The run sets In-game or Play shaders on the opening scene. Scenes that share the canvas can reuse its programs.
 Omit the flag for a direct load.
 `perf:compare` checks that both runs opened the same scene first.
+
+`--gesture` starts an [editor camera gesture](allocations.md) before warmup and
+keeps it active during the recording. For example, `pan-3d` moves the pointer
+one pixel each display frame, alternating left and right. A render worker can
+receive several events between draws. The report records the input, so
+`perf:compare` rejects a different gesture or a stationary run. Record both
+builds with the same command. In-game has no editor camera.
 
 `--viewport` sets the whole browser viewport in CSS pixels. `--pixel-ratio` sets the device
 scale factor. The editor panels take part of the viewport. Before comparing recordings,

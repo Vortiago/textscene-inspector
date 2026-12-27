@@ -29,6 +29,14 @@ function live(...stepsByView) {
 const steps = { steps: true };
 
 describe('live frame steps in perf:compare', () => {
+  it('requires the same editor gesture and motion for each timed run', () => {
+    const pan = { name: 'pan-3d', step: 1, shiftKey: true, moves: true, button: 1, target: 'canvas' };
+    const moving = { ...live([scene]), gesture: pan };
+    expect(compareReports([moving, moving], steps).setup.gesture).toEqual(pan);
+    for (const other of [live([scene]), { ...moving, gesture: { ...pan, step: 2 } }])
+      expect(() => compareReports([moving, other])).toThrow(/different environment or workload.*gesture/);
+  });
+
   it('pairs runs with the same opening scene and rejects a different one or a direct load', () => {
     const switched = { ...live([scene]), from: 'plane.tscn' };
     expect(compareReports([switched, switched], steps).setup.from).toBe('plane.tscn');
@@ -40,6 +48,11 @@ describe('live frame steps in perf:compare', () => {
 
   it.each(['', '  ', 7, 'world.tscn'])('rejects an invalid opening scene %j', (from) => {
     const invalid = { ...live([scene]), from };
+    expect(() => compareReports([invalid, invalid])).toThrow(/Invalid live frame recording/);
+  });
+
+  it.each([null, {}, { name: ' ' }])('rejects a recording without a gesture name %j', (gesture) => {
+    const invalid = { ...live([scene]), gesture };
     expect(() => compareReports([invalid, invalid])).toThrow(/Invalid live frame recording/);
   });
 

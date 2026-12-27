@@ -6,15 +6,32 @@ import { uploadBytes } from './uploadBytes.mjs';
 import { compareJobProfiles, webEditMetrics } from './compareJobs.mjs';
 import { LONG_TASK_LIMIT_MS, longTasksAfterFirstReply } from '../e2e/textureWorkProbe.mjs';
 
-function timings({ ms, collections, allocations, replacedClusterBytes }, samples, label) {
+function timings(measure, samples, label) {
+  const { ms, collections, allocations, replacedClusterBytes } = measure;
   if (!Array.isArray(ms) || ms.length !== samples || ms.some((t) => !Number.isFinite(t) || t < 0))
     throw new Error(`Invalid or missing samples for ${label}`);
   const { medianMs, p90Ms, maxMs, totalMs } = batchTimes(ms);
   const metrics = { medianMs, p90Ms, maxMs, totalMs };
   if (replacedClusterBytes !== undefined) {
-    if (!Number.isSafeInteger(replacedClusterBytes) || replacedClusterBytes < 0)
-      throw new Error(`Invalid cluster allocation count for ${label}`);
+    if (!isCount(replacedClusterBytes)) throw new Error(`Invalid cluster allocation count for ${label}`);
     metrics.replacedClusterBytes = replacedClusterBytes;
+  }
+  const { activeClusterBytes, heldFrameRowsBytes, frameRowWrites, clusterMasksSha256 } = measure;
+  if (
+    [activeClusterBytes, heldFrameRowsBytes, frameRowWrites, clusterMasksSha256].some((n) => n !== undefined)
+  ) {
+    if (
+      !isCount(activeClusterBytes) ||
+      !activeClusterBytes ||
+      !isCount(heldFrameRowsBytes) ||
+      heldFrameRowsBytes < activeClusterBytes ||
+      !isCount(frameRowWrites) ||
+      (clusterMasksSha256 === undefined
+        ? !measure.clusterSha256 || !measure.finalRowsSha256
+        : !/^[\da-f]{64}$/.test(clusterMasksSha256))
+    )
+      throw new Error(`Invalid cluster storage or digest for ${label}`);
+    Object.assign(metrics, { activeClusterBytes, heldFrameRowsBytes, frameRowWrites });
   }
   if (allocations !== undefined) {
     if (!Number.isFinite(allocations?.bytesPerBatch) || allocations.bytesPerBatch < 0)
@@ -53,6 +70,7 @@ function cases({ results, times, programs, samples }) {
       checksum,
       finalRowsSha256,
       clusterSha256,
+      clusterMasksSha256,
       packedSha256,
       cameraSha256,
       casterSha256,
@@ -60,7 +78,15 @@ function cases({ results, times, programs, samples }) {
     if (name && Number.isSafeInteger(checksum))
       return {
         label: name,
-        output: { checksum, finalRowsSha256, clusterSha256, packedSha256, cameraSha256, casterSha256 },
+        output: {
+          checksum,
+          finalRowsSha256,
+          clusterSha256,
+          clusterMasksSha256,
+          packedSha256,
+          cameraSha256,
+          casterSha256,
+        },
         measure,
       };
     if (!phase || !kind || typeof distinct !== 'boolean' || !defaultsSha256)
@@ -345,12 +371,14 @@ function addTimingSteps({ steps, gpuMs }, problem, add) {
 
 // An animation has no fixed image. Match each view's settings and check the pictures in ref:diff.
 function liveFrameRun(report, index, reports, { steps }) {
-  const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views, from } = report ?? {};
+  const { fixture, browser, frames, warmup, inGame, playShaders, renderThread, views, from, gesture } =
+    report ?? {};
   const invalid = (reason = '') =>
     new Error(`Invalid live frame recording ${index + 1}${reason && ': ' + reason}`);
   if (
     !fixture ||
     (from !== undefined && (typeof from !== 'string' || !from.trim() || from === fixture)) ||
+    (gesture !== undefined && (inGame || typeof gesture?.name !== 'string' || !gesture.name.trim())) ||
     !browser ||
     !isCount(frames) ||
     !frames ||
@@ -408,6 +436,7 @@ function liveFrameRun(report, index, reports, { steps }) {
   });
   const setup = { fixture, browser, frames, warmup, inGame, playShaders, renderThread, devices };
   if (from !== undefined) setup.from = from;
+  if (gesture !== undefined) setup.gesture = gesture;
   if (steps) setup.steps = true;
   return { setup, rows };
 }
