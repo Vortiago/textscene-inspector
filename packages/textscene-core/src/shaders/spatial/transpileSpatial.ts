@@ -182,16 +182,11 @@ function storedSamplersOf(
 }
 
 // Depth passes never read the colour loops. Mobile shares the template and keeps the full loops.
-function fixedLightLoops(
-  constants: ReadonlyMap<string, Specialisation>
-): ReadonlyMap<string, Specialisation> {
-  if (!constants.has(CLUSTER_MASKS)) return constants;
-  const fixed = new Map(constants);
-  fixed.delete(CLUSTER_MASKS);
-  fixed.delete(DIRECTIONAL_LIGHT_LIMIT.uniform);
-  fixed.delete(DRAWS_POSITIONAL_LIGHTS.uniform);
-  return fixed;
-}
+const FORWARD_COLOUR_ONLY = new Set([
+  CLUSTER_MASKS,
+  DIRECTIONAL_LIGHT_LIMIT.uniform,
+  DRAWS_POSITIONAL_LIGHTS.uniform,
+]);
 
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `requested`. */
 export function transpileSpatial(source: string, requested: SpatialOptions = {}): TranspiledSpatial {
@@ -218,10 +213,15 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   const emitStages = stageEmitter(linked, resources, pipeline, template, options);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
+  const { specialisations } = resources.uniforms;
+  const depthConstants =
+    renderer === 'gl_compatibility'
+      ? specialisations
+      : resources.uniforms.specialisationsExcept(FORWARD_COLOUR_ONLY);
   const shader = {
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
-    specialisations: resources.uniforms.specialisations,
+    specialisations: renderer === 'mobile' ? depthConstants : specialisations,
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
@@ -245,7 +245,6 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     : undefined;
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const { normalRoughnessDefines } = template;
-  const depthConstants = fixedLightLoops(shader.specialisations);
   const program = {
     depthStages: (defines = template.depthDefines) => emitStages(defines, prepassValues),
     paraboloidDefines: template.paraboloidDefines,
@@ -297,7 +296,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     uniforms: resources.uniforms.byName,
     blocks: resources.uniforms.blocks,
     drawHooks: resources.uniforms.drawHooks,
-    specialisations: renderer === 'mobile' ? depthConstants : shader.specialisations,
+    specialisations: shader.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
     uniformBlocks: resources.buffers.uniformBlocksByName,
