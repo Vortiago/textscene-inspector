@@ -615,8 +615,8 @@ process_material = SubResource("Move")
       expect(at([32, 32])).toEqual(GREEN);
     });
 
-    async function runTimedPreview(scene, probe, mode, options = {}) {
-      const gpuTimeFrames = 16;
+    async function runCaptureScript(scene, probe, mode, options = {}) {
+      const gpuTimeFrames = mode === 'in-game' ? 0 : 16;
       const capture = bootstrapScript({
         scenePath: 'res://clock.tscn',
         previews: true,
@@ -634,12 +634,14 @@ process_material = SubResource("Move")
         { 'capture.gd': capture, 'clock.tscn': scene },
         { arguments: renderArgv(null, { ...options, gpuTimeFrames }) }
       );
-      expect(status, stderr).toBe(0);
-      expect(stderr).not.toContain('ERROR:');
+      // xvfb-run can redirect Godot's errors to standard output.
+      const log = `${stdout}\n${stderr}`;
+      expect(status, log).toBe(0);
+      expect(log).not.toContain('ERROR:');
       return stdout;
     }
 
-    describe('process modes during GPU recording', () => {
+    describe('process modes during capture', () => {
       const scene = sceneOf({
         resources: `[sub_resource type="BoxMesh" id="Mesh"]
 
@@ -723,7 +725,7 @@ func _ready() -> void:
     print("RUNNING ", JSON.stringify(running))
 `;
       it('limits the preview process overrides to the soft body, the skeleton stack and active emitters', async () => {
-        const output = await runTimedPreview(scene, probe, '3d', {
+        const output = await runCaptureScript(scene, probe, '3d', {
           hostCalls: [{ settle: true }, { path: 'Group', property: 'process_mode', text: '0' }],
         });
         expect(JSON.parse(printedField(output, 'RUNNING '))).toEqual({
@@ -745,11 +747,30 @@ func _ready() -> void:
       });
 
       it('leaves both screen enablers active with --no-previews', async () => {
-        const output = await runTimedPreview(scene, probe, '3d', { previews: false });
+        const output = await runCaptureScript(scene, probe, '3d', { previews: false });
         expect(JSON.parse(printedField(output, 'RUNNING '))).toMatchObject({
           'Bones/On': false,
           offscreen_disabled: true,
         });
+      });
+
+      it('keeps the enabler targets when the In-game scene enters the window', async () => {
+        const game = `extends Node
+
+func _ready() -> void:
+    add_child(preload("res://capture.gd").new())
+    var window := get_tree().root
+    while not window.has_node("Root"):
+        await get_tree().process_frame
+    var scene := window.get_node("Root")
+    print("TARGETS ", JSON.stringify([
+        str(scene.get_node("Bones/Enabler").enable_node_path),
+        str(scene.get_node("Offscreen/Enabler").enable_node_path),
+        scene.get_node("Offscreen").process_mode == Node.PROCESS_MODE_DISABLED,
+    ]))
+`;
+        const output = await runCaptureScript(scene, game, 'in-game');
+        expect(JSON.parse(printedField(output, 'TARGETS '))).toEqual(['..', '..', true]);
       });
     });
 
@@ -821,7 +842,7 @@ func _ready() -> void:
     var child := emitter.get_node("Child")
     print("PROCESS ", JSON.stringify([get_tree().paused, cpu, child.can_process(), child.get("requested")]))
 `;
-        const output = await runTimedPreview(scene, probe, '2d-root', { particles });
+        const output = await runCaptureScript(scene, probe, '2d-root', { particles });
         const [opening, first, last, scale] = JSON.parse(printedField(output, 'CLOCK '));
         const [time, particle] = opening;
         expect(time).toBe(0);
