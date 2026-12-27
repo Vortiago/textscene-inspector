@@ -12,8 +12,10 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-async function replay() {
-  const manifest = writeLightPlan(join(root, 'input'));
+async function replay(name) {
+  const input = join(root, 'input');
+  const first = writeLightPlan(input);
+  const manifest = name ? join(input, name) : first;
   return withEditPlan(manifest, join(root, 'output'), ({ scene, changes }) => {
     const parser = new TscnParser();
     const opening = readFileSync(scene);
@@ -28,7 +30,7 @@ async function replay() {
       previous = contents;
     }
     expect(previous).toEqual(opening);
-    return { receivers, lights };
+    return { receivers, lights, saves: changes.map((change) => change.contents) };
   });
 }
 
@@ -113,6 +115,32 @@ describe('omni lights at the cluster limit', () => {
     const hidden = rows.find((lamps) => visibleCount(lamps) !== lamps.length);
     expect(hidden).toHaveLength(33);
   });
+});
+
+it('crosses all three limits in the same order with the same files on each round', async () => {
+  const { lights, saves } = await replay('rounds.json');
+  const cycle = saves.slice(0, 7);
+  expect(saves).toHaveLength(3 * cycle.length);
+  for (const [index, contents] of saves.entries()) {
+    expect(contents.equals(cycle[index % cycle.length])).toBe(true);
+  }
+  const counts = [...lights.values()].slice(0, 7).map((held) => {
+    const count = (type) => held.filter((lamp) => lamp.type === type).length;
+    const suns = count('DirectionalLight3D');
+    const omnis = count('OmniLight3D');
+    expect(visibleCount(held)).toBe(held.length);
+    expect(held).toHaveLength(suns + omnis);
+    return [suns, omnis];
+  });
+  expect(counts).toEqual([
+    [2, 0],
+    [1, 0],
+    [1, 1],
+    [1, 32],
+    [1, 33],
+    [1, 32],
+    [1, 0],
+  ]);
 });
 
 it('preserves a previous recording', () => {

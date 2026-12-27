@@ -113,14 +113,27 @@ export function writeLightPlan(destination) {
     'back-to-32': key + row(32),
     restore: key,
   };
-  const edits = Object.entries(steps).map(([label, lights]) => {
-    const from = label + '.tscn';
-    writeFileSync(join(destination, from), receivers + lights);
-    return { label, file: scene, from };
-  });
-  const manifest = join(destination, 'plan.json');
-  writeFileSync(manifest, JSON.stringify({ project: 'project', scene, edits }, null, 2) + '\n');
-  return manifest;
+  for (const [label, lights] of Object.entries(steps)) {
+    writeFileSync(join(destination, label + '.tscn'), receivers + lights);
+  }
+
+  function write(name, edits) {
+    const manifest = join(destination, name);
+    writeFileSync(manifest, JSON.stringify({ project: 'project', scene, edits }, null, 2) + '\n');
+    return manifest;
+  }
+
+  // The renderer can compile a new program in the first round. All three rounds use the same scenes.
+  const cycle = ['second-sun', 'one-sun', 'add-omni', 'omni-32', 'omni-33', 'back-to-32', 'restore'];
+  const edit = (source, label) => ({ label, file: scene, from: source + '.tscn' });
+  write(
+    'rounds.json',
+    [1, 2, 3].flatMap((round) => cycle.map((name) => edit(name, name + '-' + round)))
+  );
+  return write(
+    'plan.json',
+    Object.keys(steps).map((name) => edit(name, name))
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

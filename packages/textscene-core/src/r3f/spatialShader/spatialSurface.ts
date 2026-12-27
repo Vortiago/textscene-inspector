@@ -305,7 +305,7 @@ function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
 }
 
 /**
- * Folds the values of the colour draw three keys a program for. Any other draw keeps the last colour draw's.
+ * Without a draw the renderer needs full light lists until the scene sets an upper bound.
  * @notPerFrame three keys a program only on a program change
  */
 function specialiseKeyedDraw(frame: NodeFrame | null, state: SurfaceDrawState): void {

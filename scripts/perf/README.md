@@ -395,6 +395,16 @@ pnpm perf:edits "$run/lights/plan.json" --host web --out "$run/web"
 pnpm perf:edits "$run/lights/plan.json" --host vscode --out "$run/vscode"
 ```
 
+The same command that writes `plan.json` writes `rounds.json`. This second plan
+crosses the sun, positional light and cluster limits three times in one preview.
+Each round restores the opening scene. Compare the first round with the next two
+to see which edits take longer the first time.
+
+```sh
+pnpm perf:edits "$run/lights/rounds.json" --host web --out "$run/web-rounds"
+pnpm perf:edits "$run/lights/rounds.json" --host vscode --out "$run/vscode-rounds"
+```
+
 In either preview console, `await textscene.devices()` returns one device per mounted
 view, including views that render in a worker. It reads the GPU name, drawing buffer
 size and quality settings without turning Performance on. The replay asks for the GPU

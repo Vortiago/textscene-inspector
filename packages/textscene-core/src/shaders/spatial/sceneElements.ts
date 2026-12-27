@@ -265,7 +265,7 @@ class ProbeBox implements ClusterBox {
   readonly halfSize = new THREE.Vector3();
 }
 
-/** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
+/** The renderer can replace these shared rows when it keys a program, draws colour or applies fog. */
 const elementFrame = new ElementFrame();
 
 /** The source order of the rows just bound to the Forward+ colour draw. */
