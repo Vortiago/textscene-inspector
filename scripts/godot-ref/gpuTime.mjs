@@ -81,12 +81,20 @@ func _hold_time_scale() -> void:
 		_running_time_scale = Engine.time_scale
 	Engine.time_scale = 0.0
 
+# Only PAUSABLE emitters lose their normal updates to the capture pause (node.cpp:906-931).
+func _run_timed_emitter(emitter: Node) -> void:
+	var mode_owner := emitter
+	while mode_owner.process_mode == Node.PROCESS_MODE_INHERIT:
+		mode_owner = mode_owner.get_parent()
+	if mode_owner.process_mode == Node.PROCESS_MODE_PAUSABLE:
+		_process_while_paused(emitter)
+
 func _record_gpu_time(source: Viewport, target: Node) -> void:
 	if _running_time_scale != null:
 		Engine.time_scale = _running_time_scale
 	if PREVIEWS:
 		# node.cpp:663-711, gpu_particles_2d.cpp:758-765, gpu_particles_3d.cpp:576-583
-		_for_each_emitter(target, _process_while_paused)
+		_for_each_emitter(target, _run_timed_emitter)
 	var viewport := source.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(viewport, true)
 	var device := RenderingServer.get_rendering_device()

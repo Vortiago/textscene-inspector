@@ -618,6 +618,7 @@ process_material = SubResource("Move")
 
     it.each([
       { particles: PARTICLES_SETTLE, preprocess: 0 },
+      { particles: 0.5, preprocess: 0 },
       { particles: 0, preprocess: 0.5 },
     ])(
       'advances TIME and particle DELTA only after the GPU opening with particles=$particles',
@@ -671,6 +672,21 @@ process_material = SubResource("ReadParticleClock")
 script = SubResource("NonEmitter")
 
 [node name="CPU" type="CPUParticles2D" parent="Emitter"]
+emitting = false
+
+[node name="Disabled" type="GPUParticles3D" parent="."]
+process_mode = 4
+emitting = false
+
+[node name="Inherited" type="CPUParticles3D" parent="Disabled"]
+emitting = false
+
+[node name="Pausable" type="CPUParticles3D" parent="Disabled"]
+process_mode = 1
+emitting = false
+
+[node name="WhenPaused" type="CPUParticles2D" parent="."]
+process_mode = 2
 emitting = false`,
         });
         const probe = `extends Node
@@ -695,6 +711,14 @@ func _ready() -> void:
     var cpu := emitter.get_node("CPU").can_process()
     var child := emitter.get_node("Child")
     print("PROCESS ", JSON.stringify([get_tree().paused, cpu, child.can_process(), child.get("requested")]))
+    var disabled := get_tree().root.get_node("Root/Disabled")
+    var paused_only := get_tree().root.get_node("Root/WhenPaused")
+    print("DISABLED ", JSON.stringify([
+        disabled.can_process(),
+        disabled.get_node("Inherited").can_process(),
+        disabled.get_node("Pausable").can_process(),
+        paused_only.process_mode == Node.PROCESS_MODE_WHEN_PAUSED,
+    ]))
 `;
         const output = await runGodotScript(
           probe,
@@ -719,6 +743,7 @@ func _ready() -> void:
         expect(last[1]).toBeGreaterThan(first[1]);
         expect(scale).toBe(0.5);
         expect(JSON.parse(printedField(output, 'PROCESS '))).toEqual([true, true, false, 0]);
+        expect(JSON.parse(printedField(output, 'DISABLED '))).toEqual([false, false, true, true]);
       }
     );
   });

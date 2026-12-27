@@ -163,7 +163,7 @@ reprojection. With that fog history, the wait compares each picture with the one
 
 ## The time scale
 
-Every reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
+An untimed reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
 still gives the renderer a frame step (`main.cpp:4837-4841,4990-4994`). The bootstrap sets
 `rendering/limits/time/time_rollover_secs` to `1e-50` before loading the scene. The renderer
 takes the remainder in double precision (`renderer_compositor_rd.cpp:108-117`). The divisor
@@ -180,12 +180,16 @@ Effect stages, animated captures and visual golden tests keep their own clock se
 The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it
 from before the first draw so a CPU emitter sees a zero delta. A Godot `--gpu-time` run keeps the
 project's rollover, holds the preview clock before loading the scene, and restores the scale
-from before the first hold after it saves the picture.
+from before the first hold after it saves the picture. With `--gpu-time --no-previews`,
+the scene runs through convergence before the render wait. Its opening picture can already
+show elapsed time.
 `ref:ours --gpu-time` leaves the clock unpinned and switches on Play shaders after the opening image.
 Both engines then advance shader time and particles during recording, including sky
-radiance updates (`sky.cpp:1031`). Godot lets each emitter process while the scene tree
-stays paused. A child that inherits its parent’s process mode stays paused unless it is
-itself an emitter. Use `--particles settle` on the Godot side to start at the preview pose.
+radiance updates (`sky.cpp:1031`). For preview timings Godot resumes pausable emitters
+while the tree stays paused. The harness follows inherited process modes, leaves disabled
+emitters off and preserves the mode of emitters that run only while paused. Resuming an
+emitter keeps its pausable children paused unless they are emitters too. Use
+`--particles settle` on the Godot side to start at the preview pose.
 Godot keeps its fixed 1 ms frame step. The previewer uses its own frame deltas, so a
 recording measures playback work and does not synchronise poses by frame number.
 `perf:compare` checks `recording.playShaders` to keep playing and held runs separate.

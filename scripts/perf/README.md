@@ -769,6 +769,11 @@ a pair or disabled for both.
 Use the same command on both builds with a separate `--report` file for each run.
 Alternate the execution order, then list each pair with its baseline first.
 
+`ref:ours --gpu-time` starts Play shaders after the opening capture and records
+`recording.playShaders`. Older reports omit that field and held the shader clock.
+`perf:compare` rejects a pair with different playback settings. Use the same capture
+scripts on both builds and record both again so the renderer does the same work.
+
 On hosts with CPU counters, `ref:ours --gpu-time` takes two readings outside the
 render loop, just before and after profiling the settled page. `recording.host`
 covers the whole interval, including calibration, warm-up and the wait for GPU

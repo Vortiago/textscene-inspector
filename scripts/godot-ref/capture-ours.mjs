@@ -328,11 +328,11 @@ async function withSettledScene(
       renderThread,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
+    if (!target) throw new Error(targetReason);
     if (pinTime) {
       if (inGameFrame && !held) throw new Error(`Missing scene request for ${fixture}`);
       await (held ?? pinShaderTimeThroughConsole(page, 0));
     }
-    if (!target) throw new Error(targetReason);
     await applySceneWrites(page, hostCalls, () => settledFrame(page, target));
     const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
     if (collisionsReason) throw new Error(collisionsReason);
