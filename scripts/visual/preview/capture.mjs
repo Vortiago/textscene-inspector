@@ -213,10 +213,9 @@ export function openingAfterTimeout(elapsedMs, { attached, idleMs }) {
 }
 
 /** Waits for the same opening throughout. An ask for another frame says nothing about its contents. */
-async function statusesStillAttached(page, selectors) {
+function statusesStillAttached(page, selectors) {
   const start = performance.now();
-  let timeout = SCENE_LOAD_WAIT_MS;
-  for (;;) {
+  return waitForOpening(async (timeout) => {
     try {
       await page.waitForFunction(
         (statuses) => statuses.every((selector) => !document.querySelector(selector)),
@@ -229,8 +228,29 @@ async function statusesStillAttached(page, selectors) {
         throw new Error(`waiting for the scene to load: ${error}`, { cause: error });
     }
     const state = await openingState(page, selectors);
-    const elapsed = Math.round(performance.now() - start);
+    return { ...state, elapsed: Math.round(performance.now() - start) };
+  });
+}
+
+/** A wait returns null on success or the current opening report when its interval expired. */
+export async function waitForOpening(wait) {
+  let timeout = SCENE_LOAD_WAIT_MS;
+  for (;;) {
+    const state = await wait(timeout);
+    if (!state) return null;
+    const { elapsed } = state;
     const next = openingAfterTimeout(elapsed, state);
+    if (process.env.TEXTSCENE_LOAD_TIMING === '1') {
+      const { idleMs, programs, finishedWork, attached } = state;
+      console.log('[load-timing] opening', {
+        elapsed,
+        idleMs,
+        programs,
+        finishedWork,
+        attached,
+        nextWaitMs: next.timeout,
+      });
+    }
     if (!next.timeout) return next.reason;
     timeout = next.timeout;
   }
@@ -246,6 +266,8 @@ async function openingState(page, selectors) {
         return {
           attached,
           idleMs: opening ? opening.idleMs(fixture, performance.now()) : null,
+          programs: opening?.programs,
+          finishedWork: opening?.finishedWork,
         };
       },
       { selectors, key: OPENING, screen: byTestId(LOADING_SCREEN_TESTID) },

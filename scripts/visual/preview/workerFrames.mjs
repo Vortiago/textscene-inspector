@@ -12,67 +12,81 @@ const FRAME_WAIT_MS = 3000;
 const POLL_MS = 50;
 
 /**
- * Counts each frame a render worker asks the page for, from the next document on.
- *
- * @canonical A count of the frames a render worker asks the page for
+ * Monitors frame requests and the first scene opening in each document.
+ * @canonical Monitor worker frame requests and loading progress
  */
-export async function installWorkerFrameCount(context) {
+export async function observeWorkerFrames(context) {
   const args = [COUNTER, WORKER_FRAME_ASK, OPENING].map((key) => JSON.stringify(key));
-  await context.addInitScript({ content: `(${countWorkerFrames})(${args.join(',')}, ${WorkerOpening});` });
+  await context.addInitScript({ content: `(${observeWorkers})(${args.join(',')}, ${WorkerOpening});` });
 }
 
-function countWorkerFrames(counter, ask, opening, Opening) {
+function observeWorkers(counter, ask, opening, Opening) {
   window[counter] = 0;
   const fixture = new URLSearchParams(window.location.search).get('fixture');
   window.Worker = class extends window.Worker {
-    #stage;
-    #hasScene = false;
-
     constructor(...args) {
       super(...args);
       this.addEventListener('message', ({ data }) => {
         if (data?.name === ask) window[counter] += 1;
-        if (data?.kind === 'event' && data.name === 'status')
-          this.#stage?.report(data.payload, performance.now());
       });
-    }
-
-    postMessage(message, ...rest) {
-      if (fixture && message?.kind === 'event') {
-        if (message.name === 'mount' && Number.isInteger(message.payload?.view)) {
-          this.#stage = new Opening(fixture, message.payload.view);
-          window[opening] = this.#stage;
-        } else if (message.name === 'scene') {
-          // A scene switch can reuse the stage. A late report must not extend its wait.
-          if (this.#hasScene && window[opening] === this.#stage) window[opening] = null;
-          this.#hasScene = true;
-        } else if (message.name === 'dispose' && window[opening] === this.#stage) {
-          window[opening] = null;
-        }
-      }
-      return super.postMessage(message, ...rest);
+      if (fixture)
+        new Opening(fixture).observe(this, (stage) => {
+          window[opening] = stage;
+        });
     }
   };
 }
 
-/** Only a first load can earn more time, and only for work that has actually finished. */
+/** A worker can receive the empty scene and its null text before the requested file arrives. */
 export class WorkerOpening {
+  view = null;
+  hasSource = false;
+  closed = false;
   programs = 0;
   hadWork = false;
   finishedWork = false;
   lastProgress = null;
 
-  constructor(fixture, view) {
+  constructor(fixture) {
     this.fixture = fixture;
-    this.view = view;
+  }
+
+  observe(port, onMount) {
+    const send = port.postMessage.bind(port);
+    port.postMessage = (message, ...rest) => {
+      if (message?.kind === 'event') this.sent(message, onMount);
+      return send(message, ...rest);
+    };
+    port.addEventListener('message', ({ data }) => {
+      if (data?.kind === 'event' && data.name === 'status') this.report(data.payload, performance.now());
+    });
+  }
+
+  sent({ name, payload }, onMount) {
+    if (this.closed) return;
+    const isSource = name === 'command' && payload?.kind === 'source';
+    if (name === 'dispose' || (this.hasSource && (name === 'scene' || isSource))) {
+      this.closed = true;
+      this.lastProgress = null;
+    } else if (isSource) {
+      this.hasSource = typeof payload.source === 'string';
+    } else if (name === 'mount' && Number.isInteger(payload?.view)) {
+      this.view = payload.view;
+      this.programs = 0;
+      this.hadWork = false;
+      this.finishedWork = false;
+      this.lastProgress = null;
+      onMount(this);
+    }
   }
 
   report({ view, status }, now) {
-    if (view !== this.view) return;
+    if (this.closed || !this.hasSource || view !== this.view) return;
     if (!status.loading) {
       this.lastProgress = null;
       return;
     }
+    // Count only the first drained queue and new program highs. A loop cannot renew the wait.
     const { resources, textures, modules, fonts } = status.pending;
     const pending = resources + textures + modules + fonts;
     if (pending > 0) this.hadWork = true;

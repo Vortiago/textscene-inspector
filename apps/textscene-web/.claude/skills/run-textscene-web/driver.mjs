@@ -19,7 +19,7 @@ import {
   withPreviewBrowser,
   writeCaptureImage,
 } from '../../../../../scripts/visual/previewServer.mjs';
-import { installWorkerFrameCount } from '../../../../../scripts/visual/preview/workerFrames.mjs';
+import { observeWorkerFrames } from '../../../../../scripts/visual/preview/workerFrames.mjs';
 import { inkStats } from '../../../../../scripts/vscode/pixels.mjs';
 import {
   awaitInputShown,
@@ -84,7 +84,7 @@ async function inspectSelections(page, nodePaths, out) {
 
 async function drive(browser, baseUrl, cli) {
   const context = await browser.newContext({ viewport: VIEWPORT });
-  await installWorkerFrameCount(context);
+  await observeWorkerFrames(context);
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
   try {

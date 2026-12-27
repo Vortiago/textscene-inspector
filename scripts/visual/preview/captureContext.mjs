@@ -20,7 +20,7 @@ import {
   windowForCanvas,
 } from './appContract.mjs';
 import { recordLoadTimingWhenOn } from '../../perf/loadTiming/loadTiming.mjs';
-import { installWorkerFrameCount } from './workerFrames.mjs';
+import { observeWorkerFrames } from './workerFrames.mjs';
 
 /**
  * A context that renders only the scene: the source pane closed and the floating chrome painted out.
@@ -100,7 +100,7 @@ export async function createCaptureContext(
     );
   }
   await context.addInitScript(installStyle, paintedOutChromeCss({ canvas2D }) + UNFILTERED_CANVAS_CSS);
-  await installWorkerFrameCount(context);
+  await observeWorkerFrames(context);
   await recordLoadTimingWhenOn(context, process.env);
   return context;
 }

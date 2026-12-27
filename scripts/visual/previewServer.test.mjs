@@ -32,6 +32,7 @@ import {
 import {
   isUniformImage,
   openingAfterTimeout,
+  waitForOpening,
   sceneStillLoading,
   settleCanvas,
   writeCaptureImage,
@@ -248,6 +249,7 @@ describe('openingAfterTimeout', () => {
   it('keeps the opening alive for the remaining wait since real work finished', () => {
     // A single core drew the last new program before the deadline at 130,945 ms.
     expect(stillOpening(180_000, 180_000 - 130_945)).toEqual({ timeout: 130_945, reason: null });
+    expect(stillOpening(220_000, 120_000)).toEqual({ timeout: 60_000, reason: null });
   });
 
   it.each([null, NaN, -1, SCENE_LOAD_WAIT_MS, SCENE_LOAD_WAIT_MS + 1])(
@@ -262,6 +264,26 @@ describe('openingAfterTimeout', () => {
   it('bounds a scene that builds new programs forever', () => {
     expect(stillOpening(359_900, 10).timeout).toBe(100);
     expect(stillOpening(360_000, 0).timeout).toBe(0);
+  });
+
+  it('keeps waiting after genuine progress and reports the stall if the worker then stops', async () => {
+    const reports = [
+      { elapsed: 180_026, idleMs: 65_497, attached: [screen] },
+      { elapsed: 294_529, idleMs: 180_000, attached: [screen] },
+    ];
+    const waits = [];
+    const failure = await waitForOpening((timeout) => {
+      waits.push(timeout);
+      return reports.shift();
+    });
+    expect(waits).toEqual([SCENE_LOAD_WAIT_MS, 114_503]);
+    expect(failure).toContain(screen);
+  });
+
+  it('accepts a finished opening on the next interval', async () => {
+    const reports = [{ elapsed: 180_026, idleMs: 65_497, attached: [screen] }, null];
+    expect(await waitForOpening(() => reports.shift())).toBeNull();
+    expect(reports).toHaveLength(0);
   });
 });
 

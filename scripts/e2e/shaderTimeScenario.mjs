@@ -1,9 +1,9 @@
 import { PNG } from 'pngjs';
-import { findCanvas, settledFrame, targetShooter, viewStillOpening } from '../visual/previewServer.mjs';
+import { settledFrame, viewStillOpening } from '../visual/previewServer.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { rgbaAt } from '../vscode/pixels.mjs';
 import { IN_GAME_BUTTON } from './inGameScenario.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, playbackShots } from './openFixture.mjs';
 import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { flipDisplayToggle } from './displayMenu.mjs';
 
@@ -60,7 +60,7 @@ async function playFog(browser, baseUrl) {
   try {
     await flipDisplayToggle(page, 'Play shaders');
     const stillOpening = await viewStillOpening(page);
-    const [first, later] = await twoShots(page, FOG_LABEL);
+    const [first, later] = await playbackShots(page, FOG_LABEL, SHOT_GAP_MS);
     return { stillOpening, isPlaying: !first.equals(later), diagnostics };
   } finally {
     await context.close();
@@ -74,17 +74,7 @@ async function playFromAnimationTab(page) {
   await page.getByRole('button', { name: 'Play', exact: true }).click();
 }
 
-/** Two shots of the canvas, `SHOT_GAP_MS` apart. */
-async function twoShots(page, label) {
-  const { canvas, reason } = await findCanvas(page);
-  if (reason) throw new Error(`${label}: ${reason}`);
-  const shooter = targetShooter(canvas);
-  const first = await shooter.shoot();
-  await page.waitForTimeout(SHOT_GAP_MS);
-  return [first, await shooter.shoot()];
-}
-
-const twoCentres = async (page) => (await twoShots(page, LABEL)).map(readCentre);
+const twoCentres = async (page) => (await playbackShots(page, LABEL, SHOT_GAP_MS)).map(readCentre);
 
 const isSame = (a, b) => a.every((channel, index) => channel === b[index]);
 
