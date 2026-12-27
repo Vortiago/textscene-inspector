@@ -52,10 +52,10 @@ function visibleCount(nodes) {
 
 describe('lamp identity across saves', () => {
   it.each([
-    ['second-sun', 'hide-sun', 'show-sun'],
-    ['add-omni', 'hide-omni', 'show-omni'],
-    ['omni-33', 'hide-last', 'show-last'],
-  ])('changes only the last light visibility after %s and restores it', async (before, hide, show) => {
+    ['second-sun', 'hide-sun', 'show-sun', 'DirectionalLight3D'],
+    ['add-omni', 'hide-omni', 'show-omni', 'OmniLight3D'],
+    ['omni-33', 'hide-last', 'show-last', 'OmniLight3D'],
+  ])('changes only the last light visibility after %s and restores it', async (before, hide, show, type) => {
     const { lights } = await replay();
     const labels = [...lights.keys()];
     const first = labels.indexOf(before);
@@ -66,6 +66,7 @@ describe('lamp identity across saves', () => {
     expect(visibleCount(original)).toBe(original.length);
     expect(values(show)).toEqual(original);
     const last = original.at(-1);
+    expect(last.type).toBe(type);
     expect(values(hide)).toEqual([
       ...original.slice(0, -1),
       { ...last, properties: { ...last.properties, visible: false } },

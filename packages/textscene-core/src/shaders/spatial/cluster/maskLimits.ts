@@ -1,6 +1,9 @@
 export const MASK_BITS = 32; // Each RGBA32UI channel holds one bit per row of one type.
 
-/** Area lights need a fifth channel. */
+/**
+ * Area lights need a fifth channel.
+ * @canonical Whether four cluster masks hold all scene elements
+ */
 export function fitsClusterMasks(
   omni: number,
   spot: number,
