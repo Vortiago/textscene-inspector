@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { testRenderer } from '../../testing/recordingWebGL';
@@ -34,7 +34,11 @@ import {
   timingsOf,
 } from '../../r3f/frameProfile/frameProfile.testkit';
 
-holdPositionalShadowAtlas({}, 4096);
+beforeEach(() => {
+  const view = {};
+  holdPositionalShadowAtlas(view, 4096);
+  onTestFinished(() => releasePositionalShadowAtlas(view));
+});
 
 /** A stand-in for three's renderer, which happy-dom cannot run: the shadow pass and target the pass reads. */
 function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<typeof vi.fn> } {

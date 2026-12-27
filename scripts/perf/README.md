@@ -656,8 +656,9 @@ that reads the depth texture directly adds no map draw. `tightShadowUpdatesPerFr
 counts the subset culled to the camera on the first dirty frame. `positionalShadowReusesPerFrame`
 counts current visible maps that the scheduler reuses without a redraw. A stale map
 waiting for the face budget counts as neither a redraw nor a reuse. The previewer enables
-every fitted cube. A three.js host that disables a cube's updates after fitting bypasses
-the scheduler and both counts for that cube. The Performance panel shows these
+updates for each cube that holds a slot. If a three.js host turns off `autoUpdate` after
+fitting, the scheduler skips that cube and both counts until the host requests a draw
+with `needsUpdate` or turns automatic updates back on. The Performance panel shows these
 counts alongside the Shadows step, whose draw calls also include the directional sun.
 `pnpm test:perf --scene omni-spot-lights` requires all eight maps reused at rest, even
 when updating budgets. `pnpm perf:compare` compares these counters when both recordings include them.

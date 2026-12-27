@@ -108,7 +108,7 @@ export interface FrameTimings {
   boundsInViewPerFrame: number;
   /** Redrawn omni, spot and area maps, including colour rebuilds. A cube or paraboloid pair counts once. */
   positionalShadowUpdatesPerFrame: number;
-  /** Current visible maps the shadow scheduler reuses. Cubes disabled by the host bypass scheduling. */
+  /** Current visible maps the scheduler reuses. It skips cubes with autoUpdate and needsUpdate both off. */
   positionalShadowReusesPerFrame: number;
   /** The subset of updates culled to the camera on the first frame after a change. */
   tightShadowUpdatesPerFrame: number;
