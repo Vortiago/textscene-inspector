@@ -21,7 +21,6 @@ import { warnOnEachFit } from './textureUnitWarning.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
 import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
-  beforeEachDraw,
   spatialDrawOf,
   specialiseSpatial,
   writeSpatialBindings,
@@ -195,12 +194,12 @@ export function spatialSurfaceOf(
     projectorFilter,
     pairedObject: new DrawnObject(),
   };
-  // The Compatibility added pass shares the constants its preceding colour draw just wrote.
-  spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
   warnOnEachFit(shader, spatial);
   setRepeatMaterial(spatial.material, repeatOf(spatial));
   try {
-    beforeEachDraw(spatial, drawSurface, state);
+    // The previewer knows the cluster layout when three keys the first program.
+    spatial.material.onBeforeProgram = (draw) => specialiseKeyedDraw(draw, state);
+    spatial.drawHooks.add((frame) => drawSurface(spatialDrawOf(frame), state));
   } catch (failure) {
     disposeSpatial(spatial);
     return { refusal: refusalOf(shader, { failure }) };

@@ -27,12 +27,13 @@ describe('the Forward+ cluster layout', () => {
   const lights = Array.from({ length: 33 }, () => lightAt(0, 0, -5));
   const small = frameOf({ fitsClusterMasks: true, positionalLights: lights.slice(0, 32) });
 
-  it('keeps the program keyed before a standalone draw hook supplies the light rows', () => {
+  it.each([false, true])('reads the layout from a late draw with an earlier light hook = %s', (early) => {
     const spatial = transpileSpatial(LIT);
     const frame = new NodeFrame();
     frame.camera = small.camera;
     frame.material = spatial.material;
     let current = small;
+    if (early) spatial.material.onBeforeProgram = () => specialiseSpatial(spatial, BARE);
     beforeEachDraw(spatial, () => writeSpatialBindings(spatial, current));
     const key = () => spatial.material.customProgramCacheKey();
     const first = key();

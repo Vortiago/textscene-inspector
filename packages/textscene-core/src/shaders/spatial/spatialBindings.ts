@@ -488,7 +488,7 @@ export function beforeEachDraw<State>(
 ): void {
   // Three keys the first program before its blocks supply the layout (WebGLNodesHandler.js:315-355).
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
-  if (layout && !spatial.material.onBeforeProgram) layout.value = ClusterLayout.FROM_DRAW;
+  if (layout) layout.value = ClusterLayout.FROM_DRAW;
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
   spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame), state as State));
 }
