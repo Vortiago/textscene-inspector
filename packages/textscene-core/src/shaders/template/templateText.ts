@@ -7,6 +7,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
 import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 import { AREA_LIGHT_EDITS, AREA_LIGHT_FILES } from './areaLightTemplate.js';
@@ -97,10 +98,13 @@ const DIRECTIONAL_LIMIT: TemplateEdit = {
 };
 
 // scene_forward_clustered.glsl:2282-2286,2525-2529
+function directionalLoop(limit: number | string): string {
+  return `for (uint i = 0; i < ${limit}; i++) {\n\t\t\tif (i >= scene_data.directional_light_count)`;
+}
+
 const DIRECTIONAL_LOOPS: TemplateEdit = {
-  godot: 'for (uint i = 0; i < 8; i++) {\n\t\t\tif (i >= scene_data.directional_light_count)',
-  edited:
-    'for (uint i = 0; i < sc_directional_light_limit; i++) {\n\t\t\tif (i >= scene_data.directional_light_count)',
+  godot: directionalLoop(MAX_DIRECTIONAL_LIGHTS),
+  edited: directionalLoop('sc_directional_light_limit'),
 };
 
 // Both stages share this include. Vertex lighting walks these clusters before interpolation.

@@ -175,7 +175,10 @@ export function sceneHeldLights(scene: THREE.Scene): HeldLights | undefined {
   return publishedOf(scene).held;
 }
 
-/** Every held element counts before visibility filtering. An unpublished light list has no bound. */
+/**
+ * Every held element counts before visibility filtering. An unpublished light list has no bound.
+ * @perFrame
+ */
 export function sceneFitsClusterMasks(scene: THREE.Scene, decals: number, probes: number): boolean {
   const { held, omniCount, spotCount, areaCount } = publishedOf(scene);
   return held !== undefined && fitsClusterMasks(omniCount, spotCount, areaCount, decals, probes);
