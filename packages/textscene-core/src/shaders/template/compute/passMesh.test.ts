@@ -37,7 +37,7 @@ describe('passPoints', () => {
     expect(points.material.depthWrite).toBe(false);
   });
 
-  it('only replays the triangle when a point draw has the same three vertices', () => {
+  it('rejects a point draw for replay even with the triangle geometry', () => {
     const colour = vec4(0) as unknown as Node;
     const triangle = passMesh(colour);
     const points = passPoints(vec4(1) as unknown as Node, colour);
