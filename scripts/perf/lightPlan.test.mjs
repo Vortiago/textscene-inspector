@@ -50,21 +50,47 @@ function visibleCount(nodes) {
   return nodes.filter((node) => node.properties.visible !== false).length;
 }
 
-it('hides, shows, moves and replaces the same lamp', async () => {
-  const { lights } = await replay();
-  const sequence = ['add-omni', 'hide-omni', 'show-omni', 'move-omni'].map((label) => {
-    const lamps = lights.get(label).filter((node) => node.type === 'OmniLight3D');
-    expect(lamps, label).toHaveLength(1);
-    return lamps[0];
+describe('lamp identity across saves', () => {
+  it.each([
+    ['second-sun', 'hide-sun', 'show-sun'],
+    ['add-omni', 'hide-omni', 'show-omni'],
+    ['omni-33', 'hide-last', 'show-last'],
+  ])('changes only the last light visibility after %s and restores it', async (before, hide, show) => {
+    const { lights } = await replay();
+    const labels = [...lights.keys()];
+    const first = labels.indexOf(before);
+    expect(labels.slice(first, first + 3)).toEqual([before, hide, show]);
+    const values = (label) =>
+      lights.get(label).map(({ name, type, properties }) => ({ name, type, properties }));
+    const original = values(before);
+    expect(visibleCount(original)).toBe(original.length);
+    expect(values(show)).toEqual(original);
+    const last = original.at(-1);
+    expect(values(hide)).toEqual([
+      ...original.slice(0, -1),
+      { ...last, properties: { ...last.properties, visible: false } },
+    ]);
   });
-  expect(new Set(sequence.map((lamp) => lamp.name)).size).toBe(1);
-  expect(sequence.map((lamp) => lamp.properties.visible !== false)).toEqual([true, false, true, true]);
-  const [, , start, moved] = sequence;
-  expect(moved.properties.transform.origin).not.toEqual(start.properties.transform.origin);
-  const replacement = lights.get('replace-with-spot').filter((lamp) => lamp.type !== 'DirectionalLight3D');
-  expect(replacement).toMatchObject([{ name: moved.name, type: 'SpotLight3D' }]);
-  expect(visibleCount(replacement)).toBe(1);
-  expect(lights.get('delete-spot').map((node) => node.type)).toEqual(['DirectionalLight3D']);
+
+  it('moves and replaces the same lamp', async () => {
+    const { lights } = await replay();
+    const sequence = ['show-omni', 'move-omni', 'replace-with-spot', 'delete-spot'];
+    const labels = [...lights.keys()];
+    const first = labels.indexOf(sequence[0]);
+    expect(labels.slice(first, first + sequence.length)).toEqual(sequence);
+    const [start, moved, replacement] = sequence.slice(0, -1).map((label) => {
+      const lamps = lights.get(label).filter((node) => node.type !== 'DirectionalLight3D');
+      expect(lamps, label).toHaveLength(1);
+      expect(visibleCount(lamps), label).toBe(1);
+      return lamps[0];
+    });
+    expect(start.type).toBe('OmniLight3D');
+    expect(moved).toMatchObject({ name: start.name, type: start.type });
+    expect(moved.properties.transform.origin).not.toEqual(start.properties.transform.origin);
+    expect(replacement).toMatchObject({ name: moved.name, type: 'SpotLight3D' });
+    expect(replacement.properties.transform).toEqual(moved.properties.transform);
+    expect(lights.get('delete-spot').map((node) => node.type)).toEqual(['DirectionalLight3D']);
+  });
 });
 
 async function crossings() {
@@ -80,11 +106,11 @@ describe('omni lights at the cluster limit', () => {
     expect(rows.map((lamps) => lamps.length)).toEqual([31, 32, 33, 33, 33, 32]);
   });
 
-  it('hides only the last light between crossings and shows it again', async () => {
+  it('crosses the visible light limit while all 33 lights remain held', async () => {
     const rows = await crossings();
     expect(rows.map(visibleCount)).toEqual([31, 32, 33, 32, 33, 32]);
     const hidden = rows.find((lamps) => visibleCount(lamps) !== lamps.length);
-    expect(hidden.at(-1).properties.visible).toBe(false);
+    expect(hidden).toHaveLength(33);
   });
 });
 
