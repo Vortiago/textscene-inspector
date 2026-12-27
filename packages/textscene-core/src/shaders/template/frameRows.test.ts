@@ -181,14 +181,46 @@ describe('FrameRows uploads', () => {
     expect(wordsOf(rows)[4 * ROW_WORDS + 4]).toBe(0);
   });
 
-  it('falls back if the first and last changed words straddle a row boundary', () => {
+  it('uploads just two texels when a cluster edit straddles a row boundary', () => {
     const { rows, renderer } = setup();
     const words = new Uint32Array(ROW_WORDS * 4).fill(3);
     words[ROW_WORDS - 1] = 7;
     words[ROW_WORDS] = 8;
     rows.write('cluster', words);
     renderer.draw();
+    expect(renderer.ranges).toEqual([
+      { start: ROW_WORDS - 4, count: 4 },
+      { start: ROW_WORDS, count: 4 },
+    ]);
+    expect(renderer.data).toEqual(wordsOf(rows));
+  });
+
+  it('merges a split edit with a pending write and clears the tail in the next row', () => {
+    const { rows } = setup();
+    const words = new Uint32Array(ROW_WORDS + 5).fill(3);
+    rows.write('lights', words);
+    const renderer = afterUpload(rows);
+    words[ROW_WORDS - 9] = 1;
+    rows.write('lights', words);
+    rows.write('lights', words.subarray(0, ROW_WORDS - 1));
+    renderer.draw();
+    const boundary = 5 * ROW_WORDS;
+    expect(renderer.ranges).toEqual([
+      { start: boundary - 12, count: 12 },
+      { start: boundary, count: 8 },
+    ]);
+    expect(renderer.data).toEqual(wordsOf(rows));
+  });
+
+  it('leaves a change across three rows to a full upload', () => {
+    const { rows, renderer } = setup();
+    const words = new Uint32Array(ROW_WORDS * 4).fill(3);
+    words[ROW_WORDS - 1] = 7;
+    words[2 * ROW_WORDS] = 8;
+    rows.write('cluster', words);
+    renderer.draw();
     expect(renderer.ranges).toEqual([]);
+    expect(renderer.held.__version).not.toBe(rows.texture.version);
   });
 
   it('unites pending writes that touch different texels of the same row in reverse order', () => {

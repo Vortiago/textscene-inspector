@@ -39,7 +39,9 @@ export class FrameRows {
     if (!this.store.write(region, words, this.dirty)) return;
     const { first, end } = this.dirty;
     const changes = this.changes;
-    if (end === 0 || Math.floor(first / ROW_WORDS) !== Math.floor((end - 1) / ROW_WORDS)) {
+    // Split across one boundary. More would turn a camera move into one upload per touched row.
+    const boundary = (Math.floor(first / ROW_WORDS) + 1) * ROW_WORDS;
+    if (end === 0 || end > boundary + ROW_WORDS) {
       changes.count = 0;
       return;
     }
@@ -47,6 +49,15 @@ export class FrameRows {
     const offset = region.firstRow * ROW_WORDS;
     const start = offset + Math.floor(first / TEXEL_WORDS) * TEXEL_WORDS;
     const limit = offset + Math.ceil(end / TEXEL_WORDS) * TEXEL_WORDS;
+    if (end > boundary) {
+      this.mark(start, offset + boundary);
+      this.mark(offset + boundary, limit);
+    } else this.mark(start, limit);
+  }
+
+  /** Combine pending changes in the same row, keeping each WebGL upload within the row. */
+  private mark(start: number, limit: number): void {
+    const changes = this.changes;
     for (let index = 0; index < changes.count; index++) {
       const range = changes.ranges[index]!;
       if (Math.floor(range.start / ROW_WORDS) !== Math.floor(start / ROW_WORDS)) continue;
