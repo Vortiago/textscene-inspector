@@ -207,7 +207,7 @@ reprojection. Other scenes keep their runtime time scale.
 
 ## Particle order in software
 
-For software references of projects that can link sub-emitters, the harness gives lavapipe
+For software references of scenes that can link sub-emitters, the harness gives lavapipe
 [one worker](https://docs.mesa3d.org/envvars.html#envvar-LP_NUM_THREADS) with
 `LP_NUM_THREADS=1`. A sub-emitter has 64 particles per workgroup. Each inactive
 slot tries to claim an emission with `atomicAdd` (`particles.glsl:7,342-347`).
@@ -218,13 +218,15 @@ then choose a different velocity. Waiting longer repeats the resulting picture.
 The single worker gives the preview's index order a reproducible comparison.
 Hardware can schedule the groups in a different order.
 
-After import, one headless Godot pass follows the selected scene's dependencies
+After import, a headless Godot pass can follow the selected scene's dependencies
 with `ResourceLoader.get_dependencies`. It uses the imported UID map, including
-the fallback paths of missing UIDs. The pass starts no scene or autoload.
-Unrelated scenes and the editor's import cache do not affect the worker count.
+the fallback paths of missing UIDs. The pass starts only the harness scene.
+It does not walk unrelated scenes or the editor's import cache.
 
-The check includes links in nested scenes, scripts that can create a link,
-opaque resources, writes to `sub_emitter` and method calls. Other scenes keep
+The check includes nested scenes, imported scenes, scripts that can create
+links, loaded native extensions, opaque resources, runtime autoloads and
+host edits that can attach scripts, load resources or call methods. It can
+select one worker even if the scene never emits a particle. Other scenes keep
 the normal worker count so heavy captures can finish within the engine timeout.
 The report's `renderer.lpNumThreads` holds the setting that Godot received, or
 `null` when the driver selects the count. Imports, shader probes, browser

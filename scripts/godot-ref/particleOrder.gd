@@ -14,6 +14,12 @@ func _ready() -> void:
 
 
 func _needs_order(scene: String, mode: String) -> bool:
+	# Native node classes need no external resource in the scene.
+	if not GDExtensionManager.get_loaded_extensions().is_empty():
+		return true
+	var markers: Array[String] = ["sub_emitter", "func _init", "RenderingServer"]
+	if mode != "game":
+		markers.append("@tool" if mode == "editor" else "GDScript")
 	var seen := {}
 	var pending: Array[String] = [scene]
 	while not pending.is_empty():
@@ -24,23 +30,41 @@ func _needs_order(scene: String, mode: String) -> bool:
 		if not path.begins_with("res://"):
 			return true
 		match path.get_extension().to_lower():
-			"scn", "res", "pck", "gdextension":
+			"scn", "res", "pck", "gdextension", "cs", "gdc":
 				return true
-			"cs", "gdc":
-				if mode != "game":
-					return true
 			"gd":
-				if mode == "runtime" or (mode == "editor" and _contains(path, ["@tool"])):
+				# Constructors and property setters can run before the preview detaches scripts.
+				if mode == "runtime" or _contains(path, markers):
 					return true
 			"tscn", "tres", "escn":
-				var markers: Array[String] = ["sub_emitter"]
-				if mode != "game":
-					markers.append("@tool" if mode == "editor" else "GDScript")
 				if _contains(path, markers):
 					return true
 				for dependency in ResourceLoader.get_dependencies(path):
 					pending.append(_resolve(dependency, path))
+			_:
+				if _opaque(path):
+					return true
 	return false
+
+
+# resource_format_binary.cpp:988-999
+func _opaque(path: String) -> bool:
+	var sidecar := path + ".import"
+	if FileAccess.file_exists(sidecar):
+		var settings := ConfigFile.new()
+		if settings.load(sidecar) != OK:
+			return true
+		if not str(settings.get_value("params", "import_script/path", "")).is_empty():
+			return true
+		var type := StringName(settings.get_value("remap", "type", ""))
+		for base in [&"PackedScene", &"Animation", &"AnimationLibrary", &"Script"]:
+			if ClassDB.is_parent_class(type, base):
+				return true
+		return not ClassDB.class_exists(type)
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return true
+	return file.get_buffer(4).get_string_from_ascii() in ["RSRC", "RSCC"]
 
 
 # resource_format_text.cpp:949-973

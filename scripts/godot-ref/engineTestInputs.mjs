@@ -11,7 +11,7 @@ import { ENGINE_TEST_FILE } from './engineTools.mjs';
 import { resolveProjectRoot } from './projectRoot.mjs';
 
 const HARNESS_DIR = 'scripts/godot-ref';
-/** What no test imports: the engine run's configuration, its global setup and the reader that Vite loads. */
+/** The engine inputs outside the import graph, including the staged probe and the reader that Vite loads. */
 const ENGINE_RUN_ENTRIES = [
   `${HARNESS_DIR}/vitest.config.ts`,
   `${HARNESS_DIR}/engineTestSetup.mjs`,

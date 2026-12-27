@@ -8,9 +8,18 @@ export function stageParticleProbe(work) {
   return copyFile(join(import.meta.dirname, 'particleOrder.gd'), join(work, '__ref_bootstrap.gd'));
 }
 
+function canLink({ method, property, text = '' }) {
+  return (
+    Boolean(method) ||
+    property === 'sub_emitter' ||
+    property === 'script' ||
+    /Resource\s*\(|(?:res|uid|user):\/\//.test(text)
+  );
+}
+
 /** Ask Godot after import so it resolves UIDs without instantiating the scene. */
 export function needsOrderedEmissions(runGodot, work, scene, { hostCalls, previews, inGame, writes }) {
-  if (hostCalls.some(({ method, property }) => method || property === 'sub_emitter')) return true;
+  if (hostCalls.some(canLink)) return true;
   const mode = inGame ? 'game' : previews ? 'editor' : 'runtime';
   // The probe must never start a game's autoloads.
   if (mode === 'runtime' && writes.some(([key]) => /^autoload(?:_prepend)?\//.test(key))) return true;
@@ -20,14 +29,16 @@ export function needsOrderedEmissions(runGodot, work, scene, { hostCalls, previe
     display: false,
   });
   if (result.error) throw result.error;
-  const log = result.stdout + '\n' + result.stderr;
   let value;
   if (existsSync(answer)) {
     value = readFileSync(answer, 'utf8');
     unlinkSync(answer);
   }
-  if (result.status !== 0 || log.includes('SCRIPT ERROR:') || (value !== 'true' && value !== 'false')) {
-    throw new Error(`Godot could not check sub-emitters in ${scene} (exit ${result.status})\n${log}`);
+  if (result.status !== 0 || (value !== 'true' && value !== 'false')) {
+    const reason = result.timedOut ? 'timed out' : result.wasKilled ? 'was killed' : `exit ${result.status}`;
+    throw new Error(
+      `Godot could not check sub-emitters in ${scene} (${reason})\n${result.stdout}\n${result.stderr}`
+    );
   }
   return value === 'true';
 }

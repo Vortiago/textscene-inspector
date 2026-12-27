@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { needsOrderedEmissions, stageParticleProbe } from './particleOrder.mjs';
-import { projectConfig, runGodot } from './run.mjs';
+import { projectConfig, RENDER_BUDGET_MS, runGodot } from './run.mjs';
 
-describe('staged projects that can link sub-emitters', () => {
+describe('staged projects that can link sub-emitters', { timeout: RENDER_BUDGET_MS }, () => {
   let work;
   beforeEach(async () => {
     work = await mkdtemp(join(tmpdir(), 'particle-order-'));
@@ -68,6 +68,8 @@ describe('staged projects that can link sub-emitters', () => {
     );
     await stage('fx/burst.tscn', linked);
     expect(detect()).toBe(true);
+    await stage('fx/burst.tscn', scene());
+    expect(detect()).toBe(false);
   });
 
   it('follows a moved scene by its imported UID before the fallback path', async () => {
@@ -107,9 +109,50 @@ describe('staged projects that can link sub-emitters', () => {
 
   it.each([
     ['setting a link', { path: 'Trail', property: 'sub_emitter', text: 'NodePath("../Burst")' }],
+    [
+      'attaching a script',
+      { path: 'Trail', property: 'script', text: 'Object(GDScript, "script/source": "extends Node")' },
+    ],
+    [
+      'loading an external resource',
+      { path: 'Trail', property: 'effect', text: 'Resource("res://fx.tres")' },
+    ],
     ['calling a method', { path: 'Trail', method: 'connect_burst', args: [] }],
-  ])('orders emissions before %s', (_name, call) => {
+  ])('orders emissions before %s', async (_name, call) => {
+    await stage('main.tscn', scene());
     expect(detect({ hostCalls: [call] })).toBe(true);
+  });
+
+  it.each(['RSRC', 'RSCC'])(
+    'recognises a binary %s resource with a type-specific extension',
+    async (header) => {
+      await stage('main.tscn', external('res://link.anim', 'Animation'));
+      await stage('link.anim', Buffer.from(header));
+      expect(detect()).toBe(true);
+    }
+  );
+
+  it('counts importers that produce scenes but leaves textures alone', async () => {
+    await stage('main.tscn', external('res://source.custom'));
+    await stage('source.custom', '');
+    await stage('source.custom.import', '[remap]\ntype="PackedScene"\n');
+    expect(detect()).toBe(true);
+    await stage('main.tscn', external('res://colour.png', 'Texture2D'));
+    await stage('colour.png', '');
+    await stage('colour.png.import', '[remap]\ntype="CompressedTexture2D"\n');
+    expect(detect()).toBe(false);
+    await stage(
+      'colour.png.import',
+      '[remap]\ntype="CompressedTexture2D"\n[params]\nimport_script/path="res://post.gd"\n'
+    );
+    expect(detect()).toBe(true);
+  });
+
+  it('counts a link from a constructor before the preview removes its script', async () => {
+    await stage('main.tscn', external('res://trail.gd', 'Script'));
+    await stage('trail.gd', 'extends GPUParticles3D\nfunc _init():\n    sub_emitter = NodePath("../Burst")');
+    expect(detect()).toBe(true);
+    expect(detect({ inGame: true })).toBe(true);
   });
 
   it('counts scripts that can create links when the scene enters the tree', async () => {
@@ -128,10 +171,11 @@ describe('staged projects that can link sub-emitters', () => {
     expect(detect({ previews: false })).toBe(true);
   });
 
-  it.each(['cs', 'gdc'])('ignores .%s scripts stripped from the game view', async (ext) => {
+  it.each(['cs', 'gdc'])('counts opaque .%s scripts that can link emitters on construction', async (ext) => {
     await stage('main.tscn', external(`res://Player.${ext}`, 'Script'));
+    await stage(`Player.${ext}`, '');
     expect(detect()).toBe(true);
-    expect(detect({ inGame: true })).toBe(false);
+    expect(detect({ inGame: true })).toBe(true);
   });
 
   it('counts autoloads when runtime scripts can create links', async () => {
