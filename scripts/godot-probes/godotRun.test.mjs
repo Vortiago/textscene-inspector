@@ -2,6 +2,29 @@ import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { eachAtOnce, inChunksOfAtMost, probeDisplay, projectGodot } from './godotRun.mjs';
 
+it('uses the shared machine setting in both probe phases', async ({ onTestFinished }) => {
+  const previous = process.env.TEXTSCENE_PROBE_WORKERS;
+  onTestFinished(() => {
+    if (previous === undefined) delete process.env.TEXTSCENE_PROBE_WORKERS;
+    else process.env.TEXTSCENE_PROBE_WORKERS = previous;
+  });
+  process.env.TEXTSCENE_PROBE_WORKERS = '1';
+  const capacity = { available: 12, bytes: 32 * 1024 ** 3 };
+  const items = [1, 2, 3, 4];
+  let active = 0;
+  let peak = 0;
+  async function record(item) {
+    peak = Math.max(peak, ++active);
+    await setImmediate();
+    active--;
+    return item;
+  }
+
+  expect(await eachAtOnce(items, record, capacity)).toEqual(items);
+  expect(await inChunksOfAtMost(items, 1, record, capacity)).toEqual([[1], [2], [3], [4]]);
+  expect(peak).toBe(1);
+});
+
 describe('eachAtOnce', () => {
   it.each([0, -1, 0.5, NaN, 12])('refuses a limit of %s instead of returning unmeasured items', (limit) => {
     const sweep = () => eachAtOnce(['probe'], String, { limit });

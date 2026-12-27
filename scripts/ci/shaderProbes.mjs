@@ -115,7 +115,7 @@ export function probeRunArguments(image, cidfile) {
     '--env',
     'MATERIAL_SWEEP',
     '--env',
-    'GODOT_PROBE_WORKERS=1',
+    'TEXTSCENE_PROBE_WORKERS=1',
     '--memory=8g',
     '--shm-size=1g',
     image,

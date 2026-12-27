@@ -19,7 +19,7 @@ it('caps container memory and runs one Godot process at a time', () => {
   const args = probeRunArguments('image-id', 'cid-file');
   const options = args.slice(0, args.indexOf('image-id'));
   const env = options.filter((_, index) => options[index - 1] === '--env');
-  expect(env).toContain('GODOT_PROBE_WORKERS=1');
+  expect(env).toContain('TEXTSCENE_PROBE_WORKERS=1');
   expect(env).toContain('MATERIAL_SWEEP');
   expect(options).toContain('--memory=8g');
   expect(options[options.indexOf('--cidfile') + 1]).toBe('cid-file');

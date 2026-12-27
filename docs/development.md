@@ -85,7 +85,7 @@ On a machine with both engines installed, the command tries Podman first.
 Set `CONTAINER_ENGINE=docker` to select Docker.
 
 Outside the container, local Godot probes default to at most two processes at a time.
-Use `GODOT_PROBE_WORKERS=1` on a shared machine. The setting covers material generation,
+Use `TEXTSCENE_PROBE_WORKERS=1` on a shared machine. The setting covers material generation,
 shader compilation and the shader scene tests. CI requests four workers. Each batch caps
 the requested count by available CPUs and budgets 2 GiB per worker with 4 GiB in reserve.
 There is always at least one worker, so check free memory before starting a run.

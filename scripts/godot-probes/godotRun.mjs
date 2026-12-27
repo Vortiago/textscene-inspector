@@ -25,10 +25,10 @@ const GIB = 1024 ** 3;
 function probeWorkerCount({
   available = availableParallelism(),
   bytes = process.availableMemory(),
-  limit = Number(process.env.GODOT_PROBE_WORKERS ?? 2),
+  limit = Number(process.env.TEXTSCENE_PROBE_WORKERS ?? 2),
 } = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 4)
-    throw new RangeError(`Expected GODOT_PROBE_WORKERS from 1 to 4, got ${limit}`);
+    throw new RangeError(`Expected TEXTSCENE_PROBE_WORKERS from 1 to 4, got ${limit}`);
   const byMemory = Math.max(1, Math.floor((bytes / GIB - 4) / 2));
   return Math.min(available, byMemory, limit);
 }
