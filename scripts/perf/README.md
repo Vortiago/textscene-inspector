@@ -617,6 +617,15 @@ Timing each draw adds GPU queries. The windows sample different frames, so their
 can differ. Each window waits up to ten seconds for pending GPU queries after the last
 frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
 
+When the host supplies CPU counters, `perf:record --frames` saves `host` for
+the frame window. The readings exclude the initial warm-up and the separate
+draw window. They include the wait for GPU results.
+
+If any run has host data, `perf:compare` shows host activity in `coverage`.
+Runs without host data have a `null` entry. Check `hostBusyPercent` and, if
+available, `hostPressurePercent` before you attribute a timing change to the
+renderer. Runs with host data must agree on both `processors` and `available`.
+
 ### Check scene reads for translated shaders
 
 `views[].timings.spatialSceneReadsPerFrame` gives the mean scene reads per frame

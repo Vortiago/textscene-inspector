@@ -11,6 +11,7 @@ import {
   viewStillOpening,
 } from '../visual/previewServer.mjs';
 import { recordCameraGesture } from './cameraGestures.mjs';
+import { hostActivity, hostCounters } from './hostActivity.mjs';
 import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
@@ -62,7 +63,9 @@ export async function recordFrameProfile(
     await waitForProfileScene(page, diagnostics, fixture, game);
     const motion = await recordCameraGesture(page, gesture);
     await profiledViews(page, STEADY_FRAMES);
+    const before = hostCounters();
     const views = await profiledViews(page, frames, { waitForGpu: true });
+    const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
     // Timing each draw adds a query to it. Keep that work out of the frame sample.
@@ -87,6 +90,7 @@ export async function recordFrameProfile(
       warmup: STEADY_FRAMES,
       frames,
       views,
+      ...(host && { host }),
       ...(drawViews && { drawViews }),
     };
   } finally {

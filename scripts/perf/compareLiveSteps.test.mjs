@@ -29,6 +29,34 @@ function live(...stepsByView) {
 const steps = { steps: true };
 
 describe('live frame steps in perf:compare', () => {
+  const host = { processors: 8, available: 4, wallMs: 2000, busyPercent: 10 };
+  const measured = (extra) => ({ ...live([scene]), host: { ...host, ...extra } });
+
+  it('reports machine activity for each recording outside the frame metrics', () => {
+    const busy = measured({ busyPercent: 83, pressurePercent: 34, wallMs: 2500 });
+    const { coverage, results } = compareReports([measured(), busy], steps);
+    expect(coverage).toEqual([
+      { processors: 8, available: 4, hostBusyPercent: 10, hostWallMs: 2000 },
+      { processors: 8, available: 4, hostBusyPercent: 83, hostPressurePercent: 34, hostWallMs: 2500 },
+    ]);
+    expect(results).toEqual(compareReports([live([scene]), live([scene])], steps).results);
+  });
+
+  it('keeps old recordings in place and checks the processors of all measured runs', () => {
+    const legacy = live([scene]);
+    expect(compareReports([legacy, measured()]).coverage).toEqual([
+      null,
+      expect.objectContaining({ hostBusyPercent: 10 }),
+    ]);
+    for (const change of [{ processors: 4 }, { available: 2 }])
+      expect(() => compareReports([legacy, measured(), legacy, measured(change)])).toThrow(/environment/);
+  });
+
+  it('rejects an invalid host interval even beside an old recording', () => {
+    for (const value of [null, {}, { ...host, busyPercent: -1 }])
+      expect(() => compareReports([{ ...live([scene]), host: value }, live([scene])])).toThrow(/host CPU/);
+  });
+
   it('requires the same editor gesture and motion for each timed run', () => {
     const pan = { name: 'pan-3d', step: 1, shiftKey: true, moves: true, button: 1, target: 'canvas' };
     const moving = { ...live([scene]), gesture: pan };
