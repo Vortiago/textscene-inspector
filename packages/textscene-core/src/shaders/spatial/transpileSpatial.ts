@@ -47,6 +47,7 @@ import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/
 import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
 import type { Stacked, Vec4 } from '../tslTypes.js';
 import { heldInVariable } from '../language/heldInVariable.js';
+import { linkSpatialBlocks } from './spatialPass.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
@@ -208,6 +209,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
       globals: options.globals,
     }
   );
+  linkSpatialBlocks(resources.uniforms, template.bindings);
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);

@@ -85,9 +85,11 @@ describe('host reads and writes in a spatial pass', () => {
     let edited: Uint32Array | undefined;
     const direction = spatial.uniforms.get('directional_lights.data.direction')!;
     if (!('array' in direction)) throw new Error('Expected the sun directions');
+    const directions = direction.array;
     lights.readEachDraw((frame) => {
       if (frame === outer.frame) {
-        const sun = direction.array[0] as THREE.Vector3;
+        const sun = directions[0] as THREE.Vector3;
+        expect(sun.angleTo(SUN.direction)).toBeCloseTo(0);
         sun.set(0, 0, 1);
         const expected = lights.words().words.slice();
         edited = expected;
@@ -99,6 +101,7 @@ describe('host reads and writes in a spatial pass', () => {
         });
         outer.scene = original;
         expect(lights.words().words).toEqual(expected);
+        expect(directions[0]).toBe(sun);
         expect(sun.toArray()).toEqual([0, 0, 1]);
       }
       return lights.words();
@@ -117,10 +120,12 @@ describe('host reads and writes in a spatial pass', () => {
     const lights = spatial.blocks.get('directional_lights')!;
     const direction = spatial.uniforms.get('directional_lights.data.direction')!;
     if (!('array' in direction)) throw new Error('Expected the sun directions');
+    const directions = direction.array;
     const replacement = new THREE.Vector3(1, 0, 0);
     let edit = true;
     lights.readEachDraw(() => {
-      if (edit) direction.array[0] = replacement;
+      if (edit) directions[0] = replacement;
+      expect(directions[0]).toBe(direction.array[0]);
       return lights.words();
     });
     view.render(() => {
@@ -246,13 +251,19 @@ describe('host reads and writes in a spatial pass', () => {
     const scene = spatial.blocks.get('scene_data_block')!;
     const lights = spatial.blocks.get('OmniLightData')!;
     const override = lights.sameLayout().words();
+    const time = spatial.uniforms.get('scene_data_block.data.time')!;
+    if (!('value' in time)) throw new Error('Expected a time uniform');
     beforeEachDraw(spatial, () => {
-      lights.readEachDraw(() => override);
+      lights.readEachDraw(() => (time.value === 2 ? override : lights.words()));
       scene.readEachDraw(() => scene.words());
     });
     view.render(() => {
+      view.scene.time = 2;
       view.draw(spatial);
       expect(view.bound(spatial, 'OmniLightData')).toBe(override);
+      view.scene = { ...view.scene, time: 3 };
+      view.draw(spatial);
+      expect(view.bound(spatial, 'OmniLightData')).not.toBe(override);
     });
   });
 

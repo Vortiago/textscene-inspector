@@ -44,7 +44,7 @@ export class TemplateBlock {
   private readonly direct = new BlockInputs();
   private snapshot?: BlockInputs;
   private shared?: SharedBlockOf;
-  private hooks?: DrawHooks;
+  private reader?: BlockWordsOf;
   private copies?: WeakMap<SharedBlock, ReaderCopy>;
 
   /**
@@ -54,7 +54,8 @@ export class TemplateBlock {
   constructor(
     readonly prefix: string,
     readonly members: readonly StructMember[],
-    private readonly structOf: (type: string) => StructNode | undefined
+    private readonly structOf: (type: string) => StructNode | undefined,
+    private readonly hooks?: DrawHooks
   ) {
     const layout = blockLayout(members, PACKING, structOf);
     const slots = Math.max(1, layout.size / SLOT_BYTES);
@@ -78,9 +79,8 @@ export class TemplateBlock {
   }
 
   /** Each draw reads the words of its active pass unless the host supplies its own reader. */
-  shareEachDraw(shared: SharedBlockOf, hooks: DrawHooks): void {
+  shareEachDraw(shared: SharedBlockOf): void {
     this.shared = shared;
-    this.hooks = hooks;
   }
 
   /** Keep the inputs before the next view reuses the scratch values of the binding tables. @perFrame */
@@ -92,7 +92,10 @@ export class TemplateBlock {
 
   /** A host can save the previous reader and delegate to it from this one. */
   readEachDraw(reader: BlockWordsOf): void {
-    this.node.wordsOf = (frame) => (this.hooks ? this.hooks.withFrame(frame, reader) : reader(frame));
+    if (reader === this.reader) return;
+    this.reader = reader;
+    const hooks = this.hooks;
+    this.node.wordsOf = hooks ? (frame) => hooks.withFrame(frame, reader) : reader;
   }
 
   /** Prepare a copy when the host first accesses the inputs or calls words(). @perFrame */
@@ -180,14 +183,26 @@ export class TemplateBlock {
     this.leaves.push((words, inputs) => write(words, word, inputs.values[index]));
   }
 
+  /** @notPerFrame one stable view when a host first takes the array, even before a draw */
+  private readonly exposeArray = (field: number): unknown[] => {
+    const direct = this.direct.arrays[field]!;
+    if (!this.shared) return direct;
+    const active = () => this.inputs().arrays[field]!;
+    return new Proxy(direct, {
+      get: (_, key) => Reflect.get(active(), key),
+      set: (_, key, value) => Reflect.set(active(), key, value),
+    });
+  };
+
   private array(name: string, member: StructMember, count: number, word: number, strideWords: number): void {
     if (this.structOf(member.type) || elementOf(member.type).arraySize !== undefined)
       throw new Error(`expected a value-type member in an array of a block, got ${member.type} ${name}`);
     const field = this.direct.arrays.push(new Array<unknown>(count).fill(undefined)) - 1;
-    const inputs = this.inputs;
+    const expose = this.exposeArray;
+    let view: unknown[] | undefined;
     this.writers.set(name, {
       get array() {
-        return inputs().arrays[field]!;
+        return (view ??= expose(field));
       },
     });
     const write = valueWriter(member.type);

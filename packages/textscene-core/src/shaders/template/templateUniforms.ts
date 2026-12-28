@@ -84,6 +84,14 @@ export class TemplateUniforms {
   /** Each block's node runs them at its update, so they run whichever block a draw reads. */
   readonly drawHooks = new DrawHooks();
 
+  private link?: (name: string, block: TemplateBlock) => void;
+
+  /** @notPerFrame link the blocks of a new program and those a later stage declares */
+  linkBlocks(link: (name: string, block: TemplateBlock) => void): void {
+    this.link = link;
+    for (const [name, block] of this.blocks) link(name, block);
+  }
+
   /** `specialisedMembers` names each block member that folds as a specialisation constant (ADR-0088). */
   constructor(private readonly specialisedMembers: ReadonlySet<string> = new Set()) {}
 
@@ -131,7 +139,8 @@ export class TemplateUniforms {
       this.alias(name, prefix, known.members, members);
       return known;
     }
-    const block = new TemplateBlock(prefix, members, structOf);
+    const block = new TemplateBlock(prefix, members, structOf, this.drawHooks);
+    this.link?.(name, block);
     block.node.beforeDraw = (frame) => this.drawHooks.run(frame);
     // A specialised array keeps its writer: an element left unpreset reads the uniform.
     for (const [member, writer] of block.writers)

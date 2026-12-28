@@ -2,6 +2,7 @@ import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scenePass.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
+import type { TemplateUniforms } from '../template/templateUniforms.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -40,7 +41,6 @@ class PassBlocks {
     this.count++;
     const material = materialOf(spatial);
     const first = material.stamp !== stamp || material.size !== spatial.uniforms.size;
-    if (material.size !== spatial.uniforms.size) linkBlocks(spatial);
     let writers = this.written !== stamp ? this.writers : null;
     if (first && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
@@ -108,18 +108,16 @@ const materialOf = perObject((_spatial: TranspiledSpatial) => ({
   size: -1,
 }));
 
-/** @notPerFrame each program links its blocks when it declares them */
-function linkBlocks(spatial: TranspiledSpatial): void {
-  const { bindings, blocks } = spatial;
-  for (const name of bindings.passBlocks) {
+/** @notPerFrame link the blocks before the host can take a reference to their members */
+export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBindings): void {
+  uniforms.linkBlocks((name, block) => {
+    if (!bindings.passBlocks.includes(name)) return;
     // A nested draw can use the same material between the hook and the upload.
-    const block = blocks.get(name);
-    if (!block) continue;
     block.shareEachDraw((frame) => {
       const pass = scenePassesOf(frame).current()?.active;
       return pass ? layoutsOf(pass.slot)(bindings).block(name) : undefined;
-    }, spatial.drawHooks);
-  }
+    });
+  });
 }
 
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
