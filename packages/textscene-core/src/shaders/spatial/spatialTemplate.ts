@@ -37,7 +37,9 @@ export interface SceneBindings {
     scene: SpatialScene,
     writers?: SceneWriters | null,
     first?: boolean,
-    pass?: ScenePass
+    pass?: ScenePass,
+    /** Only the new material uniforms when a stage adds declarations during a draw. */
+    uniforms?: SceneWriters
   ): void;
   /** Left out by a template whose specialisations the scene alone sets. */
   specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;

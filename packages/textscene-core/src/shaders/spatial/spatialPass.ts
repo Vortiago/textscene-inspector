@@ -7,7 +7,7 @@ import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.j
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
-import type { SceneBindings } from './spatialTemplate.js';
+import type { SceneBindings, SceneWriters } from './spatialTemplate.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 /** The list of draws that shares a scene. The program key and the draw hook both ask for it. @perFrame */
@@ -60,12 +60,13 @@ class PassBlocks {
     scene: SpatialScene,
     stamp: object,
     pass: ScenePass,
-    first: boolean
+    first: boolean,
+    uniforms?: SceneWriters
   ): void {
     let writers = this.written !== stamp ? this.writers : null;
     if (first && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
-    spatial.bindings.write(spatial, scene, writers, first, pass);
+    spatial.bindings.write(spatial, scene, writers, first, pass, uniforms);
     if (writers) {
       if (writers === this.addedWriters) this.addedWriters.clear();
       // Tables share scratch. Pack before another view can overwrite it.
@@ -128,6 +129,19 @@ const materialOf = perObject((_hooks: DrawHooks) => ({
   current: null as PassLink | null,
 }));
 
+/**
+ * TemplateUniforms appends names in declaration order. A hook can have edited an earlier uniform.
+ * @notPerFrame only when a program declares new uniforms after the host has supplied its scene
+ */
+function addedUniforms(spatial: TranspiledSpatial, known: number): SceneWriters {
+  const added = new Map<string, BlockMemberWriter>();
+  let index = 0;
+  for (const [name, uniform] of spatial.uniforms) {
+    if (index++ >= known) added.set(name, uniform);
+  }
+  return added;
+}
+
 /** @notPerFrame link the blocks before the host can take a reference to their members */
 export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: TranspiledSpatial): void {
   const { bindings } = spatial;
@@ -141,7 +155,7 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
     if (!scene || link.stamp !== stamp) return;
     const blocks = layoutsOf(pass.slot)(bindings);
     if (link.size !== spatial.uniforms.size) {
-      blocks.writeBindings(spatial, scene, stamp, pass, true);
+      blocks.writeBindings(spatial, scene, stamp, pass, true, addedUniforms(spatial, link.size));
       link.size = spatial.uniforms.size;
     }
     return blocks;

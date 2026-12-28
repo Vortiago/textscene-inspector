@@ -212,7 +212,8 @@ export function writeCompatibilityBindings(
   scene: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
   first = true,
-  pass?: ScenePass
+  pass?: ScenePass,
+  uniforms: SceneWriters = spatial.uniforms
 ): void {
   // These plain uniforms belong to the material. A host can override them in the draw hook.
   const added = spatial.uniforms.has(SECOND_SUN);
@@ -225,15 +226,15 @@ export function writeCompatibilityBindings(
       writeBindings(COMPATIBILITY_FOG_BINDINGS, writers, scene);
       writeBindings(COMPATIBILITY_SKY_BINDINGS, writers, scene);
     }
-    if (added) writeBindings(addedShadowBindingsOf(frame.viewDirections), spatial.uniforms, frame);
+    if (added) writeBindings(addedShadowBindingsOf(frame.viewDirections), uniforms, frame);
   }
-  writeBindings(SHADOW_INDEX, spatial.uniforms, undefined);
+  writeBindings(SHADOW_INDEX, uniforms, undefined);
   if (first) {
     bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
     bindRadianceMap(spatial.textures, scene);
     bindBackBuffers(spatial, scene.backBuffers);
   }
-  bindPositionalLights(spatial, scene);
+  bindPositionalLights(spatial, scene, uniforms);
 }
 
 /**

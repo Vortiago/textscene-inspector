@@ -308,10 +308,12 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       };
       const directionalLights = [...lights, third];
       view.scene = { ...view.scene, directionalLights };
-      const { spatial: reference, value } = written(directionalLights);
-      writeSpatialBindings(reference, view.scene);
+      const { spatial: reference } = written(directionalLights);
       const name = 'directional_pass_2.shadow_matrix1';
-      const expected = (value(name) as THREE.Matrix4).clone();
+      // The camera is at the origin. Godot maps the split's depth to 1 - z.
+      const expected = new THREE.Matrix4().makeScale(2, 3, -4).setPosition(0, 0, 1);
+      const previous = () => spatial.uniforms.get('directional_pass_1.shadow_matrix1') as UniformNode<'mat4'>;
+      const earlierEdit = new THREE.Matrix4().makeTranslation(4, 5, 6);
       const index = 'directional_shadow_index';
       const shadowIndex = () => spatial.uniforms.get(index) as UniformNode<'int'>;
       const edit = new THREE.Matrix4().makeTranslation(1, 2, 3);
@@ -322,22 +324,27 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       beforeEachDraw(spatial, () => {
         if (!first) return;
         first = false;
+        previous().value = earlierEdit;
+        shadowIndex().value = -1;
         copySpecialisations(reference, spatial);
         expect(matrix().value).toEqual(expected);
         if (mode === 'copy') matrix().value.copy(edit);
         else matrix().value = edit;
-        shadowIndex().value = -1;
       });
       view.render(() => {
         reads = 0;
         view.draw(spatial);
         expect(matrix().value).toEqual(edit);
+        expect(previous().value).toEqual(earlierEdit);
         expect(shadowIndex().value).toBe(-1);
         const firstReads = reads;
         expect(firstReads).toBeGreaterThan(0);
         view.draw(spatial);
         expect(matrix().value).toEqual(expected);
-        expect(shadowIndex().value).toBe(value(index));
+        expect(shadowIndex().value).toBe(7);
+        const original = new THREE.Matrix4().makeScale(0.5, 0.25, -0.125).setPosition(0, 0.5, 0.5);
+        expect(previous().value).toEqual(original);
+        expect(earlierEdit).toEqual(new THREE.Matrix4().makeTranslation(4, 5, 6));
         expect(edit).toEqual(new THREE.Matrix4().makeTranslation(1, 2, 3));
         expect(reads).toBe(firstReads);
       });

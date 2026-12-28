@@ -13,7 +13,7 @@ export interface MaterialShader {
   readonly source: ShaderSource;
   /** The specialisation constants its programs fold, one program for each set of values. */
   readonly specialisations?: ReadonlyMap<string, Specialisation>;
-  /** A program can declare uniforms before or between its stages. Read them once the program is complete. */
+  /** A program can declare uniforms before or between its stages. After the last stage, read them. */
   readonly afterStages?: () => void;
 }
 
