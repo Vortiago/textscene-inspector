@@ -1,4 +1,3 @@
-import type { NodeFrame } from 'three/webgpu';
 import {
   isArrayValue,
   isStructValue,
@@ -30,7 +29,9 @@ interface SharedBlock {
   readonly draws: { readonly count: number };
 }
 
-type SharedBlockOf = (frame: NodeFrame) => SharedBlock | undefined;
+export interface SharedBlocks {
+  block(name: string): SharedBlock | undefined;
+}
 
 /** A template uniform block in a buffer of its own, uploaded when its words change, as Godot binds one. */
 export class TemplateBlock {
@@ -43,7 +44,7 @@ export class TemplateBlock {
   private readonly packed: BlockWords;
   private readonly direct = new BlockInputs();
   private snapshot?: BlockInputs;
-  private shared?: SharedBlockOf;
+  private shared?: string;
   private reader?: BlockWordsOf;
   private copies?: WeakMap<SharedBlock, ReaderCopy>;
 
@@ -62,8 +63,11 @@ export class TemplateBlock {
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
     this.node.wordsOf = (frame) => {
-      const shared = this.shared?.(frame);
-      if (!shared || this.hooks?.currentFrame() === frame) return this.words();
+      if (!this.shared || !this.hooks) return this.words();
+      const blocks = this.hooks.blocksOf?.(frame);
+      const shared = blocks?.block(this.shared);
+      if (!shared) return this.pack(this.packed, this.direct);
+      if (this.hooks.currentBlocks() === blocks) return this.words();
       const copy = this.copies?.get(shared);
       if (copy?.draw === shared.draws.count) return this.pack(copy.words, copy.inputs);
       return shared.layout.packed;
@@ -79,8 +83,8 @@ export class TemplateBlock {
   }
 
   /** Each draw reads the words of its active pass unless the host supplies its own reader. */
-  shareEachDraw(shared: SharedBlockOf): void {
-    this.shared = shared;
+  shareEachDraw(name: string): void {
+    this.shared = name;
   }
 
   /** Keep the inputs before the next view reuses the scratch values of the binding tables. @perFrame */
@@ -101,14 +105,13 @@ export class TemplateBlock {
     if (reader === this.reader) return;
     this.reader = reader;
     const hooks = this.hooks;
-    this.node.wordsOf = hooks ? (frame) => hooks.withFrame(frame, reader) : reader;
+    this.node.wordsOf = hooks ? (frame) => hooks.withFrame(frame, reader, hooks.blocksOf?.(frame)) : reader;
   }
 
   /** Prepare a copy when the host first accesses the inputs or calls words(). @perFrame */
   private hostCopy(): ReaderCopy | undefined {
-    const frame = this.hooks?.currentFrame();
-    if (!frame) return;
-    const shared = this.shared?.(frame);
+    if (!this.shared) return;
+    const shared = this.hooks?.currentBlocks()?.block(this.shared);
     const snapshot = shared?.layout.snapshot;
     if (!shared || !snapshot) return;
     const copy = this.copies?.get(shared) ?? this.addCopy(shared, snapshot);

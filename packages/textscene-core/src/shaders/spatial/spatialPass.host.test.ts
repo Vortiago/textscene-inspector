@@ -164,6 +164,44 @@ describe('host reads and writes in a spatial pass', () => {
     expect(energies[0]).toBe(7);
   });
 
+  it.each([false, true])(
+    'restores the outer sun when an inner view first asks for the array (one renderer %s)',
+    (same) => {
+      const view = new PassView();
+      const inner = same ? view : new PassView();
+      const spatial = view.surface();
+      const lights = spatial.blocks.get('directional_lights')!;
+      const member = spatial.uniforms.get('directional_lights.data.energy')!;
+      if (!('array' in member)) throw new Error('Expected the sun energies');
+      const direct = view.surface();
+      writeSpatialBindings(direct, { ...view.scene, directionalLights: [{ ...SUN, energy: 0 }] });
+      const off = direct.blocks.get('directional_lights')!.words().words.slice();
+      const outer = view.scene;
+      const nested = frameOf({ directionalLights: [{ ...SUN, energy: 3 }] });
+      lights.readEachDraw(() => {
+        if (view.scene === nested) {
+          expect(member.array[0]).toBeCloseTo(3 * Math.PI);
+          return lights.words();
+        }
+        view.scene = nested;
+        inner.scene = nested;
+        inner.render(() => {
+          inner.draw(spatial);
+          expect(inner.bound(spatial, 'directional_lights').words).not.toEqual(off);
+        });
+        view.scene = outer;
+        expect(member.array[0]).toBeCloseTo(SUN.energy * Math.PI);
+        member.array[0] = 0;
+        return lights.words();
+      });
+      view.render(() => {
+        view.draw(spatial);
+        expect(view.bound(spatial, 'directional_lights').words).toEqual(off);
+      });
+      expect(member.array[0]).toBeUndefined();
+    }
+  );
+
   it('keeps a sealed array readable and writable across draws', () => {
     const view = new PassView();
     const spatial = view.surface();
@@ -390,6 +428,8 @@ describe('host reads and writes in a spatial pass', () => {
       writeSpatialBindings(direct, {
         ...view.scene,
         time: 7,
+        width: 1280,
+        height: 720,
         directionalLights: [{ ...SUN, direction: new THREE.Vector3(1, 0, 0) }],
       });
       const expected = direct.blocks.get('scene_data_block')!.words().words.slice();

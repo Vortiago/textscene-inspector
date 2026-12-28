@@ -114,16 +114,13 @@ const materialOf = perObject((_hooks: DrawHooks) => ({
 /** @notPerFrame link the blocks before the host can take a reference to their members */
 export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBindings): void {
   const material = materialOf(uniforms.drawHooks);
-  uniforms.linkBlocks((name, block) => {
-    if (!bindings.passBlocks.includes(name)) return;
-    // A nested draw can use the same material between the hook and the upload.
-    block.shareEachDraw((frame) => {
-      const pass = scenePassesOf(frame).current()?.active;
-      if (!pass || !material.stamp) return;
-      const stamp = recordOf(pass).stamp;
-      if (material.stamp !== stamp && material.passes.get(pass.slot) !== stamp) return;
-      return layoutsOf(pass.slot)(bindings).block(name);
-    });
+  // A nested draw can use the same material between the hook and the upload.
+  uniforms.linkBlocks(bindings.passBlocks, (frame) => {
+    const pass = scenePassesOf(frame).current()?.active;
+    if (!pass || !material.stamp) return;
+    const stamp = recordOf(pass).stamp;
+    if (material.stamp !== stamp && material.passes.get(pass.slot) !== stamp) return;
+    return layoutsOf(pass.slot)(bindings);
   });
 }
 
@@ -148,6 +145,7 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
     record.scene = scene;
     record.stamp = {};
   }
-  layoutsOf(pass.slot)(spatial.bindings).write(spatial, scene, record.stamp, pass);
-  spatial.drawHooks.refreshArrays();
+  const blocks = layoutsOf(pass.slot)(spatial.bindings);
+  blocks.write(spatial, scene, record.stamp, pass);
+  spatial.drawHooks.useBlocks(blocks);
 }

@@ -12,7 +12,7 @@ import {
 import type { StructMember, StructOf } from '../language/shaderTree.js';
 import type { ReaderArray } from './readerCopy.js';
 import { initialValue, VECTORS } from './initialValue.js';
-import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
+import { TemplateBlock, type BlockMemberWriter, type SharedBlocks } from './templateBlock.js';
 import { CONSTRUCTORS } from '../language/emitConstant.js';
 import { glslShapeOf } from './glslTypes.js';
 import { Specialisation } from './specialisation.js';
@@ -24,6 +24,8 @@ export type TemplateUniform = UniformNode<unknown> | IntegerVectorUniform | Bloc
 /** Runs before each draw of a program, once the frame names the object drawn. */
 export type DrawHook = (frame: NodeFrame) => void;
 
+type BlocksOf = (frame: NodeFrame) => SharedBlocks | undefined;
+
 /** The hooks a program runs once before each draw, ahead of the upload of the blocks they write. */
 export class DrawHooks {
   private readonly hooks: DrawHook[] = [];
@@ -32,7 +34,8 @@ export class DrawHooks {
   private ranFor = Number.NaN;
 
   private drawing: NodeFrame | null = null;
-  private depth = 0;
+  blocksOf?: BlocksOf;
+  private active?: SharedBlocks;
   private retained?: ReaderArray[];
 
   /** The frame whose hook is running. A host may also write uniforms outside a draw. */
@@ -59,27 +62,31 @@ export class DrawHooks {
   /** @notPerFrame the first time a host asks for a shared array */
   retainArray(array: ReaderArray): void {
     (this.retained ??= []).push(array);
-    array.enter(this.depth);
+    array.refresh();
   }
 
-  /** A hook can supply a new scene before the next hook reads the retained arrays. @perFrame */
-  refreshArrays(): void {
+  currentBlocks(): SharedBlocks | undefined {
+    return this.active;
+  }
+
+  /** @perFrame */
+  useBlocks(blocks: SharedBlocks | undefined): void {
+    this.active = blocks;
     if (!this.retained) return;
-    for (let i = 0; i < this.retained.length; i++) this.retained[i]!.enter(this.depth);
+    for (let i = 0; i < this.retained.length; i++) this.retained[i]!.refresh();
   }
 
-  /** A host reader can run a second render while it holds the uniforms of the first. @perFrame */
-  withFrame<T>(frame: NodeFrame, read: (frame: NodeFrame) => T): T {
+  /** A nested reader can take its first array while both views use the same frame. @perFrame */
+  withFrame<T>(frame: NodeFrame, read: (frame: NodeFrame) => T, blocks?: SharedBlocks): T {
     const outer = this.drawing;
+    const previous = this.active;
     this.drawing = frame;
-    this.depth++;
     try {
-      this.refreshArrays();
+      this.useBlocks(blocks);
       return read(frame);
     } finally {
       this.drawing = outer;
-      this.depth--;
-      if (this.retained) for (let i = 0; i < this.retained.length; i++) this.retained[i]!.leave(this.depth);
+      this.useBlocks(previous);
     }
   }
 }
@@ -103,12 +110,13 @@ export class TemplateUniforms {
   /** Each block's node runs them at its update, so they run whichever block a draw reads. */
   readonly drawHooks = new DrawHooks();
 
-  private link?: (name: string, block: TemplateBlock) => void;
+  private shared?: readonly string[];
 
   /** @notPerFrame link the blocks of a new program and those a later stage declares */
-  linkBlocks(link: (name: string, block: TemplateBlock) => void): void {
-    this.link = link;
-    for (const [name, block] of this.blocks) link(name, block);
+  linkBlocks(names: readonly string[], blocksOf: BlocksOf): void {
+    this.shared = names;
+    this.drawHooks.blocksOf = blocksOf;
+    for (const name of names) this.blocks.get(name)?.shareEachDraw(name);
   }
 
   /** `specialisedMembers` names each block member that folds as a specialisation constant (ADR-0088). */
@@ -159,7 +167,7 @@ export class TemplateUniforms {
       return known;
     }
     const block = new TemplateBlock(prefix, members, structOf, this.drawHooks);
-    this.link?.(name, block);
+    if (this.shared?.includes(name)) block.shareEachDraw(name);
     block.node.beforeDraw = (frame) => this.drawHooks.run(frame);
     // A specialised array keeps its writer: an element left unpreset reads the uniform.
     for (const [member, writer] of block.writers)

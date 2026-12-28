@@ -69,33 +69,20 @@ export class ReaderCopy {
 
 /** A retained array must keep its identity and its own properties, including sealed indices. */
 export class ReaderArray {
-  private readonly outer: BlockInputs[] = [];
   private current: BlockInputs;
 
   /** @notPerFrame only when a host first asks for this array */
   constructor(
-    private readonly direct: BlockInputs,
+    direct: BlockInputs,
     private readonly inputs: () => BlockInputs,
     private readonly field: number
   ) {
     this.current = direct;
   }
 
-  /** @perFrame */
-  enter(depth: number): void {
-    const next = this.inputs();
-    this.outer[depth] = next;
-    this.select(next);
-  }
-
-  /** @perFrame */
-  leave(depth: number): void {
-    truncate(this.outer, depth + 1);
-    this.select(this.outer[depth] ?? this.direct);
-  }
-
   /** Move the values into the retained array for the host and the packer. @perFrame */
-  private select(next: BlockInputs): void {
+  refresh(): void {
+    const next = this.inputs();
     if (this.current === next) return;
     const held = this.current.arrays[this.field]!;
     const incoming = next.arrays[this.field]!;
