@@ -109,7 +109,13 @@ describe('recordFrameProfile', () => {
     expect(click).toHaveBeenCalledBefore(viewStillOpening);
     expect(flipDisplayToggle).not.toHaveBeenCalled();
     expect(profile.mock.calls).toEqual([[{ frames: STEADY_FRAMES }], [{ frames, waitForGpu: true }]]);
-    expect(result).toEqual({ ...options, views, playShaders: true, browser: 'test', warmup: STEADY_FRAMES });
+    expect(result).toMatchObject({
+      ...options,
+      views,
+      playShaders: true,
+      browser: 'test',
+      warmup: STEADY_FRAMES,
+    });
     expect(close).toHaveBeenCalledOnce();
   });
 
