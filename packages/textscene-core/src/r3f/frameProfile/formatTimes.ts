@@ -73,6 +73,7 @@ export function formatSceneWork(
   timings: Pick<
     FrameTimings,
     | 'spatialSceneReadsPerFrame'
+    | 'spatialBlockPacksPerFrame'
     | 'worldTransformsPerFrame'
     | 'boundsUpdatesPerFrame'
     | 'boundsTestedPerFrame'
@@ -81,14 +82,16 @@ export function formatSceneWork(
 ): string | null {
   const {
     spatialSceneReadsPerFrame: reads,
+    spatialBlockPacksPerFrame: packs,
     worldTransformsPerFrame: transforms,
     boundsUpdatesPerFrame: updates,
     boundsTestedPerFrame: tested,
     boundsInViewPerFrame: inside,
   } = timings;
-  if (!transforms && !updates && !tested && !reads) return null;
+  if (!transforms && !updates && !tested && !reads && !packs) return null;
   const shaders = reads ? `, ${workCount(reads)} shader scene reads` : '';
-  return `3D · ${workCount(transforms)} transforms, ${workCount(updates)} bounds updated, ${workCount(inside)}/${workCount(tested)} in frustum${shaders}`;
+  const blocks = packs ? `, ${workCount(packs)} blocks packed` : '';
+  return `3D · ${workCount(transforms)} transforms, ${workCount(updates)} bounds updated, ${workCount(inside)}/${workCount(tested)} in frustum${shaders}${blocks}`;
 }
 
 function workCount(value: number): string {

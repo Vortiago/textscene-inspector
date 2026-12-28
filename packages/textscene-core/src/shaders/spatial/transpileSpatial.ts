@@ -90,7 +90,8 @@ import { skeletonWords } from './skeletonWords.js';
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
   forward_plus: FORWARD_TEMPLATE,
-  mobile: FORWARD_TEMPLATE,
+  // Mobile always stores full light lists. Forward+ can pack masks into the same block.
+  mobile: { ...FORWARD_TEMPLATE, bindings: { ...FORWARD_TEMPLATE.bindings } },
   gl_compatibility: COMPATIBILITY_TEMPLATE,
 };
 

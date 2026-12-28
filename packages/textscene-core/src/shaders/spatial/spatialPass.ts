@@ -1,6 +1,6 @@
 import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
-import { scenePassesOf, type ScenePass } from '../pipeline/scenePass.js';
+import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scenePass.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
@@ -37,17 +37,18 @@ class PassBlocks {
   /** @perFrame */
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     const material = materialOf(spatial);
-    const first = material.stamp !== stamp || material.size !== spatial.uniforms.size;
+    const declared = material.size !== spatial.uniforms.size;
+    if (declared && !material.local) material.link(spatial);
+    if (material.local) return spatial.bindings.write(spatial, scene);
+    const first = material.stamp !== stamp || declared;
     let writers = this.written !== stamp ? this.writers : null;
-    if (first) {
-      if (material.size !== spatial.uniforms.size) linkBlocks(spatial);
-      if (this.blocks.size < spatial.bindings.passBlocks.length) writers = this.addBlocks(spatial, writers);
-    }
+    if (first && this.blocks.size < spatial.bindings.passBlocks.length)
+      writers = this.addBlocks(spatial, writers);
     spatial.bindings.write(spatial, scene, writers, first, pass);
     if (writers) {
       if (writers === this.addedWriters) this.addedWriters.clear();
       // Tables share scratch. Pack before another view can overwrite it.
-      this.blocks.forEach(this.written === stamp ? packAdded : pack);
+      this.blocks.forEach(this.written === stamp ? packAdded : pack, pass.work);
       this.written = stamp;
     }
     material.stamp = stamp;
@@ -88,37 +89,43 @@ class PassBlocks {
 }
 
 /** @perFrame */
-function pack(block: PassBlock): void {
+function pack(this: SceneWork, block: PassBlock): void {
   block.packed = block.layout.words();
+  this.packedBlocks++;
 }
 
 /** @perFrame */
-function packAdded(block: PassBlock): void {
-  if (!block.packed) pack(block);
+function packAdded(this: SceneWork, block: PassBlock): void {
+  if (!block.packed) pack.call(this, block);
 }
 
-const materialOf = perObject((_spatial: TranspiledSpatial) => ({
-  stamp: null as object | null,
-  size: -1,
-}));
-
-// Forward+ and Compatibility both name a scene_data_block, with different layouts.
+// Templates with different layouts or light lists need separate copies of the same named block.
 const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindings) => new PassBlocks()));
 
-/**
- * Read at bind time. A nested draw can use the same material between the hook and the upload.
- * @notPerFrame a program links each declared block once
- */
-function linkBlocks({ bindings, blocks }: TranspiledSpatial): void {
-  for (const name of bindings.passBlocks) {
-    const block = blocks.get(name);
-    if (!block?.readsOwnWords()) continue;
-    block.readEachDraw((frame) => {
-      const pass = scenePassesOf(frame).current()?.active;
-      return (pass && layoutsOf(pass.slot)(bindings).words(name)) ?? block.words();
-    });
+class MaterialBlocks {
+  stamp: object | null = null;
+  size = -1;
+  local = false;
+  private readonly stopSharing = () => {
+    this.local = true;
+  };
+
+  /** @notPerFrame each program links its blocks when it declares them */
+  link({ bindings, blocks }: TranspiledSpatial): void {
+    for (const name of bindings.passBlocks) {
+      const block = blocks.get(name);
+      if (!block) continue;
+      // A nested draw can use the same material between the hook and the upload.
+      block.shareEachDraw((frame) => {
+        if (this.local) return block.words();
+        const pass = scenePassesOf(frame).current()?.active;
+        return (pass && layoutsOf(pass.slot)(bindings).words(name)) ?? block.words();
+      }, this.stopSharing);
+    }
   }
 }
+
+const materialOf = perObject((_spatial: TranspiledSpatial) => new MaterialBlocks());
 
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
@@ -126,7 +133,7 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
   if (!pass) {
     const material = materialOf(spatial);
     material.stamp = null;
-    spatial.bindings.write(spatial, scene, spatial.uniforms, true);
+    spatial.bindings.write(spatial, scene);
     return;
   }
   const record = recordOf(pass);

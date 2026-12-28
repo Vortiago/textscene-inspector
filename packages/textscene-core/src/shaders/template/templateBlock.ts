@@ -32,6 +32,7 @@ export class TemplateBlock {
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
   private readonly readOwn = () => this.words();
+  private stopSharing?: () => void;
 
   /**
    * An empty `prefix` names each member by its own name, as a uniform of the default block.
@@ -57,13 +58,17 @@ export class TemplateBlock {
     return new TemplateBlock(this.prefix, this.members, this.structOf);
   }
 
-  /** A host can give a block its own reader before the first draw. */
-  readsOwnWords(): boolean {
-    return this.node.wordsOf === this.readOwn;
+  /** Keep this block's own words current because a host reader can use them. */
+  shareEachDraw(wordsOf: BlockWordsOf, stopSharing: () => void): void {
+    if (this.stopSharing) return;
+    if (this.node.wordsOf !== this.readOwn) return stopSharing();
+    this.node.wordsOf = wordsOf;
+    this.stopSharing = stopSharing;
   }
 
   /** Binds the words `wordsOf` answers before each draw, in place of the block's own. */
   readEachDraw(wordsOf: BlockWordsOf): void {
+    this.stopSharing?.();
     this.node.wordsOf = wordsOf;
   }
 

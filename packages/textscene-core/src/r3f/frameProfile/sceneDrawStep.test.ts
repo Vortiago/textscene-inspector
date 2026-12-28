@@ -99,6 +99,7 @@ describe('timeSceneDraws', () => {
       ['Other', 0],
     ]);
     stopOther();
+    expect(stepCpuMs(window(() => draw(other)))).toEqual([['Other', 2]]);
     expect(stepCpuMs(window(() => draw(canvasCamera)))).toEqual([['Other', 2]]);
   });
 

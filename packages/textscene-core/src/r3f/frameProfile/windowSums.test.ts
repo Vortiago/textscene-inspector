@@ -71,6 +71,7 @@ describe('statsOf', () => {
       positionalShadowUpdatesPerFrame: 0,
       positionalShadowReusesPerFrame: 0,
       spatialSceneReadsPerFrame: 0,
+      spatialBlockPacksPerFrame: 0,
       worldTransformsPerFrame: 0,
       boundsUpdatesPerFrame: 0,
       boundsTestedPerFrame: 0,

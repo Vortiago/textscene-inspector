@@ -22,6 +22,7 @@ describe('formatShadowPasses', () => {
 describe('formatSceneWork', () => {
   const idle = {
     spatialSceneReadsPerFrame: 0,
+    spatialBlockPacksPerFrame: 0,
     worldTransformsPerFrame: 0,
     boundsUpdatesPerFrame: 0,
     boundsTestedPerFrame: 0,

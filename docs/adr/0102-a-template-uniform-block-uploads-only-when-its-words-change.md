@@ -33,9 +33,11 @@ top down, above the groups that three binds.
 
 Translated spatial surfaces share the scene blocks of a pass. Godot fills one buffer
 per pass index (`render_forward_clustered.cpp:689-712`). In the preview, the first
-draw that needs a block writes and packs it. All programs with that layout read the
-same words through `TemplateBlock.readEachDraw` (`spatial/spatialPass.ts`).
-A later program can add a block, such as the Compatibility shadow rows.
+draw that needs a block writes and packs it. Programs that share the same scene bindings
+read the same words through `TemplateBlock.shareEachDraw` (`spatial/spatialPass.ts`).
+
+Mobile uses full light lists. Forward+ can use masks, so each renderer has its
+own copy. A later program can add a block, such as the Compatibility shadow rows.
 
 The depth, opaque and alpha lists have separate passes. Each shadow viewport starts
 a pass, even when two faces reuse a camera and a rectangle. A nested render has its
@@ -49,7 +51,9 @@ A specialised member stays a constant that the program folds.
 A host calls `writeSpatialBindings` in `beforeEachDraw` with the same scene record
 for each draw of a pass. Supply a new record within the pass if the camera,
 environment or lights change. A call outside the draw hook writes directly to
-the material's own blocks.
+the material's own blocks. A host can supply its own reader with
+`TemplateBlock.readEachDraw`. Its material then writes its own blocks so that
+the reader can use those words.
 
 The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 

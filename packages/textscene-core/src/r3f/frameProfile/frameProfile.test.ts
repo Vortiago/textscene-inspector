@@ -298,6 +298,7 @@ describe('scene work', () => {
     });
     expect(timingsOf(stats)).toMatchObject({
       spatialSceneReadsPerFrame: 2,
+      spatialBlockPacksPerFrame: 0,
       uniformBufferUploadsPerFrame: 0,
     });
   });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import type { NodeFrame } from 'three/webgpu';
 import { onTestFinished } from 'vitest';
+import { scenePassesOf } from '../pipeline/scenePass.js';
 import { NodeFrameScope, type HandlerDraw } from '../pipeline/nodeFrameScope.js';
 import type { Renderer } from '../preprocessor/renderingMethod.js';
 import { sceneOfDraw, type DrawnScene } from './drawnScene.js';
@@ -25,6 +26,10 @@ export class PassView {
   readonly frame: NodeFrame = this.handler.nodeFrame;
   readonly world = new THREE.Scene();
   scene: DrawnScene = frameOf({ directionalLights: [SUN] });
+
+  get packedBlocks(): number {
+    return scenePassesOf(this.frame).work.packedBlocks;
+  }
 
   render<T>(draw: () => T): T {
     this.scope.leaveDraw();

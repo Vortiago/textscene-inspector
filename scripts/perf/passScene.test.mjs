@@ -15,7 +15,9 @@ describe('passScene', () => {
     const shader = internalResources.find((resource) => resource.type === 'Shader');
     const reference = (resource) => `SubResource("${resource.id}")`;
     expect(new Set(materials.map((material) => material.data.shader))).toEqual(new Set([reference(shader)]));
-    expect(new Set(draws.map((node) => node.properties[slot]))).toEqual(new Set(materials.map(reference)));
+    const references = new Set(draws.map((node) => node.properties[slot]));
+    expect(references.size).toBe(100);
+    expect(references).toEqual(new Set(materials.map(reference)));
   });
 
   it('refuses an unknown control', () => {

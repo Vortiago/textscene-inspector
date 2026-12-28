@@ -33,21 +33,26 @@ describe('shadow atlas budgets', () => {
 });
 
 describe('scene reads by translated materials', () => {
-  const view = (reads) => ({ frames: 30, timings: { spatialSceneReadsPerFrame: reads } });
-
-  it('counts one read for each translated pass across all views', () => {
-    expect(spatialPassMismatch([view(4), view(2)], 30, 6)).toBeNull();
+  const expected = { reads: 6, packs: 18 };
+  const view = (reads, packs) => ({
+    frames: 30,
+    timings: { spatialSceneReadsPerFrame: reads, spatialBlockPacksPerFrame: packs },
   });
 
-  it('rejects one extra collection over the window and a missing pass', () => {
-    for (const reads of [6 + 1 / 30, 5]) {
-      expect(spatialPassMismatch([view(reads)], 30, 6)).toMatch(/spatialSceneReadsPerFrame/);
-    }
+  it('counts one read and three blocks per translated pass across all views', () => {
+    expect(spatialPassMismatch([view(4, 12), view(2, 6)], 30, expected)).toBeNull();
+  });
+
+  it('rejects one extra read or pack over the window and a missing pass', () => {
+    for (const reads of [6 + 1 / 30, 5])
+      expect(spatialPassMismatch([view(reads, 18)], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
+    for (const packs of [18 + 1 / 30, 17, undefined])
+      expect(spatialPassMismatch([view(6, packs)], 30, expected)).toMatch(/spatialBlockPacksPerFrame/);
   });
 
   it('rejects a short recording and a missing counter', () => {
-    expect(spatialPassMismatch([view(2)], 60, 2)).toMatch(/incomplete/);
-    expect(spatialPassMismatch([{ frames: 30 }], 30, 2)).toMatch(/spatialSceneReadsPerFrame/);
+    expect(spatialPassMismatch([view(6, 18)], 60, expected)).toMatch(/incomplete/);
+    expect(spatialPassMismatch([{ frames: 30 }], 30, expected)).toMatch(/spatialSceneReadsPerFrame/);
   });
 });
 

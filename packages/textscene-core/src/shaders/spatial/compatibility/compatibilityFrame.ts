@@ -21,21 +21,28 @@ export interface CompatibilityFrame extends Pick<
   | 'sky'
   | 'emissiveExposure'
   | 'directionalShadowAtlas'
+  | 'directionalLights'
 > {
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
-  /** Each slot's sun: the base pass's from the start, the shadowed ones from the end. */
-  readonly sunSlots: readonly (DirectionalLight | undefined)[];
+  /** Slots count from the start for the base pass and from the end for shadowed suns. */
+  readonly sunIndices: Int32Array;
   /** Each slot's sun direction in view space. */
   readonly viewDirections: readonly THREE.Vector3[];
   readonly baseSunCount: number;
   readonly shadowedSunCount: number;
 }
 
+// A slot can outlive the scene. Keep only indices in it so a retired light can release its scene.
+export function sunAt(frame: CompatibilityFrame, slot: number): DirectionalLight | undefined {
+  const index = frame.sunIndices[slot]!;
+  return index < 0 ? undefined : frame.directionalLights[index];
+}
+
 // The base draw and each later light pass read the same directions through a nested render.
 const unscoped = {};
 const sunsOf = perObject((_slot: object) => ({
-  sunSlots: new Array<DirectionalLight | undefined>(MAX_DIRECTIONAL_LIGHTS),
+  sunIndices: new Int32Array(MAX_DIRECTIONAL_LIGHTS),
   viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
 }));
 const viewBasis = new THREE.Matrix3();
@@ -89,8 +96,8 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     scene.camera,
     uprightProjection(scene.camera, upright)
   );
-  const { sunSlots, viewDirections } = sunsOf(owner);
-  sunSlots.fill(undefined);
+  const { sunIndices, viewDirections } = sunsOf(owner);
+  sunIndices.fill(-1);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
   let shadowedCount = 0;
@@ -99,7 +106,7 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
   for (let index = 0; index < count; index++) {
     const sun = suns[index]!;
     const slot = sun.shadow ? sunSlotOf(shadowedCount++) : baseSunCount++;
-    sunSlots[slot] = sun;
+    sunIndices[slot] = index;
     viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
   }
   return {
@@ -114,7 +121,8 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     directionalShadowAtlas: scene.directionalShadowAtlas,
     projection,
     inverseProjection,
-    sunSlots,
+    directionalLights: suns,
+    sunIndices,
     viewDirections,
     baseSunCount,
     shadowedSunCount: shadowedCount,

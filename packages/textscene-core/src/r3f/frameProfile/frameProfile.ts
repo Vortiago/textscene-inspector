@@ -23,6 +23,7 @@ import {
 } from './frameStats.js';
 import { add, statsOf, WindowSums } from './windowSums.js';
 import { recordedDevice, type RecordedDevice } from './recordedDevice.js';
+import { spatialBlockPacks } from '../../shaders/pipeline/scenePass.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { countTextureUploads } from './textureUploads.js';
 import type { JobView } from './jobRecorder.js';
@@ -415,6 +416,7 @@ class Profile implements FrameProfile {
   private readonly gpuFrameDrawNs = new Map<DrawSource, number>();
   /** Written only by `startTimings` and `stopTimings`: `recordFrames` reads it. */
   isTimed = false;
+  private packsAtStart = 0;
   private readonly wasAutoReset: boolean;
   /** Read before a recording, as the read waits for every queued frame. Null while the context is lost. */
   private gpuName: string | null;
@@ -495,7 +497,10 @@ class Profile implements FrameProfile {
     this.renderer.info.reset();
     this.current = 'Other';
     this.segmentStart = this.frameStart;
-    if (this.isTimed) this.startDrawCount();
+    if (this.isTimed) {
+      this.startDrawCount();
+      this.packsAtStart = spatialBlockPacks(this.renderer);
+    }
     this.gpu?.switchTo(STEP_SEGMENTS.get('Other')!);
   }
 
@@ -509,6 +514,7 @@ class Profile implements FrameProfile {
     this.isFrameOpen = false;
     const cpuMs = this.now() - this.frameStart;
     const drawCalls = this.renderer.info.render.calls;
+    const packs = this.isTimed ? Math.max(0, spatialBlockPacks(this.renderer) - this.packsAtStart) : 0;
     for (let i = 0; i <= this.recordings.length; i++) {
       const sums = this.sumsAt(i);
       if (i)
@@ -521,6 +527,7 @@ class Profile implements FrameProfile {
       sums.frames += 1;
       sums.cpuMs += cpuMs;
       sums.drawCalls += drawCalls;
+      sums.spatialBlockPacks += packs;
     }
     if (!this.drawingExtraFrame && this.lastTimestamp! - this.windowStart! >= STATS_WINDOW_MS)
       this.publishWindow();
@@ -630,6 +637,7 @@ class Profile implements FrameProfile {
   startTimings(): void {
     if (this.isTimed) return;
     this.isTimed = true;
+    this.packsAtStart = spatialBlockPacks(this.renderer);
     this.resources = new RenderResources(this.renderer, this.now);
     this.segmentStart = this.now();
     this.startDrawCount();

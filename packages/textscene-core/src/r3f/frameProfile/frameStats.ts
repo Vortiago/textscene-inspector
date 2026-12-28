@@ -100,6 +100,8 @@ export interface FrameTimings {
   uniformBufferBytesPerFrame: number;
   /** Times the renderer collects the camera and environment for spatial shaders. */
   spatialSceneReadsPerFrame: number;
+  /** Shared scene blocks the renderer packs, including those that later programs declare. */
+  spatialBlockPacksPerFrame: number;
   /** World matrices refreshed by the 3D scene update across all views. */
   worldTransformsPerFrame: number;
   /** Rows written or cleared in the packed world bounds, including changes measured before the scan. */

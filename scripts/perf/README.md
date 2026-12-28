@@ -615,8 +615,12 @@ frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped`
 
 `views[].timings.spatialSceneReadsPerFrame` gives the mean scene reads per frame
 for translated 3D shaders. Each read collects the camera and environment. Colour
-passes also collect lights. The Performance panel shows nonzero counts as
-**shader scene reads** in the 3D row.
+passes also collect lights.
+
+`views[].timings.spatialBlockPacksPerFrame` gives the mean number of shared scene
+blocks the renderer packs per frame. A block can keep the same values and need no
+GPU upload. The Performance panel shows both counts in the 3D row when they are
+nonzero.
 
 A pass can draw many materials with one read. Depth, opaque and alpha lists count
 separately. Each shadow view that draws a translated caster also counts. A pass

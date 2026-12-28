@@ -3,7 +3,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
 import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
-import type { CompatibilityFrame } from './compatibilityFrame.js';
+import { sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform, sunSlotOf } from './directionalPasses.js';
 
 const SHADOWS = 'DirectionalShadows.directional_shadows';
@@ -108,7 +108,7 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
     /** @perFrame */
     value: (frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
-        const shadow = frame.sunSlots[slot]?.shadow;
+        const shadow = sunAt(frame, slot)?.shadow;
         slots[slot] = shadow ? read(shadow, slot, frame) : row.empty;
       }
       return slots;
@@ -125,7 +125,7 @@ function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<Compat
     godot: row.godot,
     /** @perFrame */
     value: (frame) => {
-      const shadow = frame.sunSlots[slot]?.shadow;
+      const shadow = sunAt(frame, slot)?.shadow;
       return shadow ? read(shadow, slot, frame) : row.empty;
     },
   };

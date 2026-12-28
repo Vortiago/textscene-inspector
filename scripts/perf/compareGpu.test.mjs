@@ -59,6 +59,7 @@ describe('scene work in GPU reports', () => {
       run.recording.fps = 100;
       Object.assign(run.recording.timings, {
         spatialSceneReadsPerFrame: 2 + updates,
+        spatialBlockPacksPerFrame: 6 + updates,
         worldTransformsPerFrame: updates,
         boundsUpdatesPerFrame: updates,
         boundsTestedPerFrame: 10,
@@ -68,6 +69,7 @@ describe('scene work in GPU reports', () => {
     };
     const work = compareReports([full(1), full(0)]).results;
     expect(work.find((row) => row.metric === 'spatialSceneReadsPerFrame')?.after).toBe(2);
+    expect(work.find((row) => row.metric === 'spatialBlockPacksPerFrame')?.after).toBe(6);
     expect(work.find((row) => row.metric === 'boundsUpdatesPerFrame')?.percent).toBe(-100);
     expect(work.find((row) => row.metric === 'fps')?.after).toBe(100);
     expect(

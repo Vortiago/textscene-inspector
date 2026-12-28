@@ -97,7 +97,7 @@ export function emitTemplateStage(
   resources = programResources()
 ): EmittedStage {
   const structs = new Map<string, StructNode>();
-  const structOf: StructOf = (type) => structs.get(type);
+  const structOf = structLookup(structs);
   const declared = asDeclared(stage);
   const { textures } = resources;
   const globals = new Map<string, Value>();

@@ -4,10 +4,15 @@ import { perObject } from '@textscene/utils/perObject';
 import { nodesHandlerOf } from './nodeObject.js';
 import { StatePerRender } from './statePerRender.js';
 
+export interface SceneWork {
+  packedBlocks: number;
+}
+
 /** render_forward_clustered.cpp:689-712 */
 export interface ScenePass {
   /** The same position in the next render keeps its buffers, even when that pass draws a different view. */
   readonly slot: object;
+  readonly work: SceneWork;
   readonly kind: 'shadow' | 'depth' | 'opaque' | 'alpha' | 'specular';
   readonly camera: THREE.Camera;
   readonly scene: THREE.Scene | null;
@@ -21,12 +26,14 @@ class PassList {
   /** `take` and `next` set the active pass. A block reads the pass that its renderer is binding. */
   active: ScenePass | null = null;
 
+  constructor(private readonly work: SceneWork) {}
+
   /** @perFrame */
   take(kind: ScenePass['kind'], camera: THREE.Camera, scene: THREE.Scene | null): ScenePass {
     const pass = this.active;
     if (pass && pass.kind === kind && pass.camera === camera && pass.scene === scene) return pass;
     const slot = (this.slots[this.count++] ??= {});
-    return (this.active = { slot, kind, camera, scene });
+    return (this.active = { slot, kind, camera, scene, work: this.work });
   }
 
   next(): void {
@@ -41,7 +48,9 @@ class PassList {
 
 /** The handler owns one node frame per renderer. A render or compile inside a draw uses other slots. */
 class ScenePasses {
-  private readonly lists = new StatePerRender(() => new PassList());
+  readonly work: SceneWork = { packedBlocks: 0 };
+  private readonly lists = new StatePerRender(() => new PassList(this.work));
+
   enter(): void {
     this.lists.enter();
     this.lists.now().rendering = true;
@@ -67,6 +76,16 @@ export const scenePassesOf = perObject((_frame: NodeFrame) => new ScenePasses())
  * @perFrame
  */
 export function nextScenePass(renderer: THREE.WebGLRenderer): void {
+  rendererPasses(renderer)?.current()?.next();
+}
+
+/** Total blocks packed for shared draws across all views on this renderer. @perFrame */
+export function spatialBlockPacks(renderer: THREE.WebGLRenderer): number {
+  return rendererPasses(renderer)?.work.packedBlocks ?? 0;
+}
+
+/** @perFrame */
+function rendererPasses(renderer: THREE.WebGLRenderer): ScenePasses | undefined {
   const handler = nodesHandlerOf(renderer) as { nodeFrame?: NodeFrame } | undefined;
-  if (handler?.nodeFrame) scenePassesOf(handler.nodeFrame).current()?.next();
+  if (handler?.nodeFrame) return scenePassesOf(handler.nodeFrame);
 }

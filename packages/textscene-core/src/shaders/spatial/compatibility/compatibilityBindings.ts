@@ -20,7 +20,7 @@ import {
   COMPATIBILITY_SKY_BINDINGS,
   RADIANCE_SPECIALISATION,
 } from './compatibilityRadiance.js';
-import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
+import { compatibilityFrame, shadowedSunsOf, sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
 import { isNonUniformScale } from '../instanceData.js';
 import { bindBackBuffers, type SpatialScene } from '../spatialBindings.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
@@ -161,7 +161,7 @@ function sunMember<T>(
     /** @perFrame */
     value: (frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
-        const light = frame.sunSlots[slot];
+        const light = sunAt(frame, slot);
         slots[slot] = light ? valueOf(light, slot, frame) : empty;
       }
       return slots;
@@ -199,8 +199,8 @@ const SECOND_SUN = addedPassUniform(1, 'direction');
 export function writeCompatibilityBindings(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
-  writers: SceneWriters | null,
-  first: boolean,
+  writers: SceneWriters | null = spatial.uniforms,
+  first = true,
   pass?: ScenePass
 ): void {
   const added = first && spatial.uniforms.has(SECOND_SUN);

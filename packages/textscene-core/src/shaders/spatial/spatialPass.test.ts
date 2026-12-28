@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
+import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { surfaceCasterOf, type ShadowCast } from '../pipeline/shadowCasters.js';
 import { lightAt } from './positionalLights.testkit.js';
-import { frameOf } from './sceneFeatures.testkit.js';
+import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
 
@@ -40,6 +41,7 @@ describe('the scene words of a translated surface', () => {
       return words;
     });
     expect(writes).toBe(7);
+    expect(view.packedBlocks).toBe(7 * 3);
     for (const pass of passes) expect(new Set(pass).size).toBe(1);
     expect(new Set(passes.flat()).size).toBe(7);
   });
@@ -78,11 +80,18 @@ describe('the scene words of a translated surface', () => {
         const sceneWords = before.words.slice();
         const lightWords = light.words.slice();
         view.render(() => {
-          view.scene = frameOf({ width: 77, height: 113 });
+          view.scene = frameOf({
+            camera: new THREE.PerspectiveCamera(40, 77 / 113, 0.5, 250),
+            width: 77,
+            height: 113,
+          });
           view.scene.camera.position.x = 3;
           const inner = view.draw(surface);
           expect(inner).not.toBe(before);
           expect(inner.words).not.toEqual(sceneWords);
+          const reference = view.surface(LIT, renderer);
+          writeSpatialBindings(reference, view.scene);
+          expect(inner.words).toEqual(reference.blocks.get('scene_data_block')!.words().words);
           expect(view.bound(surface, sun).words).not.toEqual(lightWords);
         });
         view.scene = outer;
@@ -145,6 +154,49 @@ describe('the scene words of a translated surface', () => {
     });
   });
 
+  it('releases the lights of a discarded Compatibility view when the new scene skips alpha', async () => {
+    const view = new PassView();
+    const opaque = view.surface(LIT, 'gl_compatibility');
+    const alpha = view.surface(ALPHA, 'gl_compatibility');
+    function previousScene() {
+      const sun = { ...SUN };
+      view.scene = frameOf({ directionalLights: [sun] });
+      view.render(() => {
+        view.draw(opaque);
+        view.draw(alpha);
+      });
+      return new WeakRef(sun);
+    }
+    const previous = previousScene();
+    view.scene = frameOf();
+    view.render(() => view.draw(opaque));
+    await collectGarbage([previous]);
+    expect(previous.deref()).toBeUndefined();
+    view.render(() => view.draw(alpha));
+  });
+
+  it.each(['forward_plus', 'mobile'] as const)(
+    'keeps the right cluster layout when %s draws first in a mixed view',
+    (first) => {
+      const view = new PassView();
+      view.scene.positionalLights = [lightAt(1, 1, 1)];
+      view.scene.fitsClusterMasks = true;
+      const second = first === 'mobile' ? 'forward_plus' : 'mobile';
+      const block = 'implementation_data_block';
+      view.render(() => {
+        for (const method of [first, second, first] as const) {
+          const spatial = view.surface(LIT, method);
+          const reference = view.surface(LIT, method);
+          writeSpatialBindings(reference, view.scene);
+          view.draw(spatial);
+          expect(view.bound(spatial, block).words, method).toEqual(
+            reference.blocks.get(block)!.words().words
+          );
+        }
+      });
+    }
+  );
+
   it('lets each object pair with its own lights in the Compatibility pass', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(1, 1, 0, { cullMask: 1 })];
@@ -178,7 +230,11 @@ describe('the scene words of a translated surface', () => {
   it('packs the cluster for separate specular light as well as for the surface', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(0, 1, 1)];
-    const spatial = view.surface('shader_type spatial; void fragment() { SSS_STRENGTH = 0.5; }');
+    const source = 'shader_type spatial; void fragment() { SSS_STRENGTH = 0.5; }';
+    const spatial = view.surface(source);
+    const reference = view.surface(source);
+    writeSpatialBindings(reference, view.scene);
+    const expected = reference.blocks.get('implementation_data_block')!.words().words;
     const specular = separateSpecularDrawOf(spatial.material)!.material;
     view.render(() => {
       view.draw(spatial);
@@ -186,7 +242,8 @@ describe('the scene words of a translated surface', () => {
       view.draw(spatial, specular);
       const next = view.bound(spatial, 'implementation_data_block');
       expect(next).not.toBe(first);
-      expect(next.words).toEqual(first.words);
+      expect(first.words).toEqual(expected);
+      expect(next.words).toEqual(expected);
     });
   });
 
@@ -221,17 +278,42 @@ describe('the scene words of a translated surface', () => {
     }
   );
 
-  it('preserves a block reader supplied by the host before the first draw', () => {
-    const view = new PassView();
-    const spatial = view.surface();
-    const scene = spatial.blocks.get('scene_data_block')!;
-    const custom = scene.sameLayout().words();
-    scene.readEachDraw(() => custom);
-    view.render(() => {
-      expect(view.draw(spatial)).toBe(custom);
-      expect(view.draw(view.surface())).not.toBe(custom);
-    });
-  });
+  it.each(['before', 'after'])(
+    'honours a host reader set %s the first draw, including its fallback',
+    (when) => {
+      const view = new PassView();
+      const spatial = view.surface();
+      const other = view.surface();
+      const scene = spatial.blocks.get('scene_data_block')!;
+      if (when === 'after') view.render(() => view.draw(spatial));
+      let override: ReturnType<typeof scene.words> | undefined;
+      scene.readEachDraw(() => override ?? scene.words());
+      for (const time of [2, 3]) {
+        view.scene.time = time;
+        view.render(() => {
+          const own = view.draw(spatial);
+          expect(own.words).toEqual(view.draw(other).words);
+          override = scene.sameLayout().words();
+          expect(view.draw(spatial)).toBe(override);
+          expect(view.draw(other)).not.toBe(override);
+          override = undefined;
+        });
+      }
+    }
+  );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'allows a host to write the %s bindings directly with just the surface and scene',
+    (renderer) => {
+      const view = new PassView();
+      const spatial = view.surface(LIT, renderer);
+      const other = view.surface(LIT, renderer);
+      view.scene.time = 2;
+      spatial.bindings.write(spatial, view.scene);
+      const scene = spatial.blocks.get('scene_data_block')!.words();
+      expect(scene.words).toEqual(view.render(() => view.draw(other)).words);
+    }
+  );
 
   it('honours a new record in the same pass and a live edit of that record in the next render', () => {
     const view = new PassView();

@@ -152,31 +152,38 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     const view = new PassView();
     let reads = 0;
     const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+    const scene = { ...view.scene, directionalLights };
     view.scene = {
-      ...view.scene,
-      directionalLights,
+      ...scene,
       get time() {
         return ++reads;
       },
     };
     const unlit = view.surface('shader_type spatial; render_mode unshaded;', 'gl_compatibility');
-    const surfaces = [view.surface(LIT, 'gl_compatibility'), view.surface(LIT, 'gl_compatibility')];
+    const lit = () => {
+      const spatial = view.surface(LIT, 'gl_compatibility');
+      specialiseSpatial(spatial, {
+        directionalLights,
+        holdsReflectionProbes: false,
+        drawsDirectionalSoftShadows: false,
+      });
+      spatial.material.customProgramCacheKey();
+      return spatial;
+    };
+    const direct = lit();
+    writeSpatialBindings(direct, scene);
+    const surfaces = [lit(), lit()];
     view.render(() => {
-      const scene = view.draw(unlit);
+      const first = view.draw(unlit);
       const rows = surfaces.map((spatial) => {
-        specialiseSpatial(spatial, {
-          directionalLights,
-          holdsReflectionProbes: false,
-          drawsDirectionalSoftShadows: false,
-        });
-        spatial.material.customProgramCacheKey();
-        expect(view.draw(spatial)).toBe(scene);
+        expect(view.draw(spatial)).toBe(first);
         return view.bound(spatial, 'DirectionalShadows');
       });
       expect(rows[0]).toBe(rows[1]);
-      expect(rows[0]!.words.some(Boolean)).toBe(true);
+      expect(rows[0]!.words).toEqual(direct.blocks.get('DirectionalShadows')!.words().words);
     });
     expect(reads).toBe(1);
+    expect(view.packedBlocks).toBe(4);
   });
 
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {

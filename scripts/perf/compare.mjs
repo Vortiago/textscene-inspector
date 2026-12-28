@@ -330,6 +330,13 @@ function comparableDevice(device) {
   return { ...device, url: url.href };
 }
 
+// A recording can omit either shader counter. Compare each counter that all recordings include.
+function addShaderCounts(metrics, timings, reports, timingOf) {
+  for (const key of ['spatialSceneReadsPerFrame', 'spatialBlockPacksPerFrame']) {
+    if (reports.every((run) => timingOf(run)?.[key] !== undefined)) metrics[key] = timings[key];
+  }
+}
+
 function sceneWork(timings) {
   const { worldTransformsPerFrame, boundsUpdatesPerFrame, boundsTestedPerFrame, boundsInViewPerFrame } =
     timings;
@@ -427,8 +434,7 @@ function liveFrameRun(report, index, reports, { steps }) {
     }
     if (reports.every((run) => run?.views?.[0]?.timings?.worldTransformsPerFrame !== undefined))
       Object.assign(metrics, sceneWork(timings));
-    if (reports.every((run) => run?.views?.[i]?.timings?.spatialSceneReadsPerFrame !== undefined))
-      metrics.spatialSceneReadsPerFrame = timings.spatialSceneReadsPerFrame;
+    addShaderCounts(metrics, timings, reports, (run) => run?.views?.[i]?.timings);
     if (gpuMs !== null) metrics.gpuMs = gpuMs;
     if (!fps || !frameMs) throw invalid();
     const label = `${fixture} view ${i + 1}`;
@@ -509,8 +515,7 @@ function gpuRun(report, index, reports, { frameOnly }) {
     frame.drawCallsPerFrame = recording.drawCallsPerFrame;
   if (reports.every((run) => run?.recording?.timings?.worldTransformsPerFrame !== undefined))
     Object.assign(frame, sceneWork(timings));
-  if (reports.every((run) => run?.recording?.timings?.spatialSceneReadsPerFrame !== undefined))
-    frame.spatialSceneReadsPerFrame = timings.spatialSceneReadsPerFrame;
+  addShaderCounts(frame, timings, reports, (run) => run?.recording?.timings);
   add('GPU frame', frame);
   if (lowMs > medianMs || medianMs > highMs || !frameMs || gpuBusyShare !== gpuMs / frameMs)
     throw problem('inconsistent frame spread or busy share');

@@ -435,8 +435,8 @@ function bindForwardTextures(spatial: TranspiledSpatial, scene: SpatialScene): v
 export function writeForwardBindings(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
-  writers: SceneWriters | null,
-  first: boolean
+  writers: SceneWriters | null = spatial.uniforms,
+  first = true
 ): void {
   if (writers) writeForwardScene(writers, scene, spatial.material.transparent);
   if (first) bindForwardTextures(spatial, scene);

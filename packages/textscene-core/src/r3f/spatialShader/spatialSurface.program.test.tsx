@@ -1,10 +1,12 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
-import { NodeFrame } from 'three/webgpu';
+import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import { expect, it, onTestFinished } from 'vitest';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser.js';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter.js';
+import type { HandlerDraw } from '../../shaders/pipeline/nodeFrameScope.js';
+import { registerNodesHandler } from '../../shaders/pipeline/nodeObject.js';
 import { scenePassesOf } from '../../shaders/pipeline/scenePass.js';
 import { manualClock, profiledWindow, timingsOf } from '../frameProfile/frameProfile.testkit.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
@@ -64,7 +66,9 @@ async function surface(renderingMethod: string, multiply = false) {
   const { material } = spatial;
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), material);
   const scene = new THREE.Scene().add(mesh);
-  const frame = new NodeFrame();
+  const handler = new WebGLNodesHandler() as WebGLNodesHandler & HandlerDraw;
+  registerNodesHandler(captured.current!, handler);
+  const frame = handler.nodeFrame;
   frame.camera = new THREE.PerspectiveCamera();
   frame.object = mesh;
   frame.scene = scene;
@@ -92,6 +96,7 @@ it('collects one scene for the program key and every draw in the list', async ()
     }
   });
   expect(timingsOf(stats).spatialSceneReadsPerFrame).toBe(1);
+  expect(timingsOf(stats).spatialBlockPacksPerFrame).toBe(3);
 });
 
 it('keeps the clear colours apart when two renderers draw the same scene at the same draw number', async () => {

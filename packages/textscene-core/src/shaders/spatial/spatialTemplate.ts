@@ -31,12 +31,12 @@ export type SceneWriters = ReadonlyMap<string, BlockMemberWriter>;
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
   readonly passBlocks: readonly string[];
-  /** The first draw has scene writers. Each material takes its textures at its first draw. */
+  /** A direct call writes all inputs. A pass supplies writers and textures at first use. */
   write(
     spatial: TranspiledSpatial,
     scene: SpatialScene,
-    writers: SceneWriters | null,
-    first: boolean,
+    writers?: SceneWriters | null,
+    first?: boolean,
     pass?: ScenePass
   ): void;
   /** Left out by a template whose specialisations the scene alone sets. */
