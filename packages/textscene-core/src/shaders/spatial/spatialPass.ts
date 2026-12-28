@@ -37,10 +37,8 @@ class PassBlocks {
   /** @perFrame */
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     const material = materialOf(spatial);
-    const declared = material.size !== spatial.uniforms.size;
-    if (declared && !material.local) material.link();
-    if (material.local) return spatial.bindings.write(spatial, scene);
-    const first = material.stamp !== stamp || declared;
+    const first = material.stamp !== stamp || material.size !== spatial.uniforms.size;
+    if (material.size !== spatial.uniforms.size) linkBlocks(spatial);
     let writers = this.written !== stamp ? this.writers : null;
     if (first && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
@@ -102,41 +100,21 @@ function packAdded(this: SceneWork, block: PassBlock): void {
 // Templates with different layouts or light lists need separate copies of the same named block.
 const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindings) => new PassBlocks()));
 
-class MaterialBlocks {
-  stamp: object | null = null;
-  size = -1;
-  local = false;
+const materialOf = perObject((_spatial: TranspiledSpatial) => ({
+  stamp: null as object | null,
+  size: -1,
+}));
 
-  constructor(private readonly spatial: TranspiledSpatial) {}
-
-  // A second hook can install a reader between the scene write and the first upload.
-  private readonly stopSharing = () => {
-    if (this.local) return;
-    this.local = true;
-    const frame = this.spatial.drawHooks.currentFrame();
-    const pass = frame && scenePassesOf(frame).current()?.active;
-    if (!pass) return;
-    const { scene, stamp } = recordOf(pass);
-    if (scene && this.stamp === stamp) this.spatial.bindings.write(this.spatial, scene);
-  };
-
-  /** @notPerFrame each program links its blocks when it declares them */
-  link(): void {
-    const { bindings, blocks } = this.spatial;
-    for (const name of bindings.passBlocks) {
-      const block = blocks.get(name);
-      if (!block) continue;
-      // A nested draw can use the same material between the hook and the upload.
-      block.shareEachDraw((frame) => {
-        if (this.local) return block.words();
-        const pass = scenePassesOf(frame).current()?.active;
-        return (pass && layoutsOf(pass.slot)(bindings).words(name)) ?? block.words();
-      }, this.stopSharing);
-    }
+/** @notPerFrame each program links its blocks when it declares them */
+function linkBlocks({ bindings, blocks }: TranspiledSpatial): void {
+  for (const name of bindings.passBlocks) {
+    // A nested draw can use the same material between the hook and the upload.
+    blocks.get(name)?.shareEachDraw((frame) => {
+      const pass = scenePassesOf(frame).current()?.active;
+      return (pass && layoutsOf(pass.slot)(bindings).words(name)) ?? null;
+    });
   }
 }
-
-const materialOf = perObject((spatial: TranspiledSpatial) => new MaterialBlocks(spatial));
 
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {

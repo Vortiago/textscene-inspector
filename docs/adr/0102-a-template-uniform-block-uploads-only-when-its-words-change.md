@@ -52,8 +52,8 @@ A host calls `writeSpatialBindings` in `beforeEachDraw` with the same scene reco
 for each draw of a pass. Supply a new record within the pass if the camera,
 environment or lights change. A call outside the draw hook writes directly to
 the material's own blocks. A host can supply its own reader with
-`TemplateBlock.readEachDraw`. Its material then writes its own blocks so that
-the reader can use those words.
+`TemplateBlock.readEachDraw`. That reader can call `words()` to use a private
+copy of the active pass. Other blocks keep their shared words.
 
 The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 

@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import {
   isArrayValue,
   isStructValue,
@@ -22,6 +23,19 @@ export type BlockMemberWriter = { value: unknown } | { readonly array: unknown[]
 /** Writes a member's current value and records the range of each changed field. */
 type Leaf = (words: BlockWords) => void;
 
+// The reader can edit its copy or draw another view before it returns.
+const copiesOf = perObject((_block: TemplateBlock) =>
+  perObject((shared: BlockWords) => new BlockWords(shared.slots))
+);
+
+/** @perFrame */
+function hostCopy(block: TemplateBlock, shared: BlockWords): BlockWords {
+  const copy = copiesOf(block)(shared);
+  for (let i = 0; i < shared.words.length; i++) copy.setWord(i, shared.words[i]!);
+  copy.commitChanges();
+  return copy;
+}
+
 /** A template uniform block in a buffer of its own, uploaded when its words change, as Godot binds one. */
 export class TemplateBlock {
   readonly node: UniformBlockNode;
@@ -31,8 +45,9 @@ export class TemplateBlock {
   readonly writers = new Map<string, BlockMemberWriter>();
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
-  private readonly readOwn = () => this.words();
-  private stopSharing?: () => void;
+  private shared?: BlockWordsOf;
+  private reader?: BlockWordsOf;
+  private fallback: BlockWords | null = null;
 
   /**
    * An empty `prefix` names each member by its own name, as a uniform of the default block.
@@ -47,29 +62,38 @@ export class TemplateBlock {
     const slots = Math.max(1, layout.size / SLOT_BYTES);
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
-    this.node.wordsOf = this.readOwn;
+    this.node.wordsOf = this.read;
     const read = blockValue(members, PACKING, structOf, (index, row) => this.node.slot(index, row));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
   }
+
+  // A custom reader can start a nested draw and then request the outer words.
+  private readonly read: BlockWordsOf = (frame) => {
+    const shared = this.shared?.(frame) ?? null;
+    if (!this.reader) return shared ?? this.words();
+    const outer = this.fallback;
+    this.fallback = shared;
+    try {
+      return this.reader(frame);
+    } finally {
+      this.fallback = outer;
+    }
+  };
 
   /** A block of the same layout, whose words the draws of many blocks can share. */
   sameLayout(): TemplateBlock {
     return new TemplateBlock(this.prefix, this.members, this.structOf);
   }
 
-  /** Keep this block's own words current because a host reader can use them. */
-  shareEachDraw(wordsOf: BlockWordsOf, stopSharing: () => void): void {
-    if (this.stopSharing) return;
-    if (this.node.wordsOf !== this.readOwn) return stopSharing();
-    this.node.wordsOf = wordsOf;
-    this.stopSharing = stopSharing;
+  /** Each draw reads the words of its active pass unless the host supplies its own reader. */
+  shareEachDraw(wordsOf: BlockWordsOf): void {
+    this.shared = wordsOf;
   }
 
-  /** Binds the words `wordsOf` answers before each draw, in place of the block's own. */
+  /** A host can call `words()` for its own copy of the active pass, even during a nested draw. */
   readEachDraw(wordsOf: BlockWordsOf): void {
-    this.stopSharing?.();
-    this.node.wordsOf = wordsOf;
+    this.reader = wordsOf;
   }
 
   /**
@@ -77,6 +101,7 @@ export class TemplateBlock {
    * @perFrame
    */
   words(): BlockWords {
+    if (this.fallback) return hostCopy(this, this.fallback);
     for (let index = 0; index < this.leaves.length; index++) this.leaves[index]!(this.packed);
     this.packed.commitChanges();
     return this.packed;
