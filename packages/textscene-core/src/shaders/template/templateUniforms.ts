@@ -66,6 +66,12 @@ export class DrawHooks {
     array.refresh();
   }
 
+  /** Specialisation can add uniforms after the host has supplied the scene. @perFrame */
+  refreshBlocks(): void {
+    const frame = this.drawing ?? this.ranFrame;
+    if (frame) this.blocksOf?.(frame);
+  }
+
   currentBlocks(): SharedBlocks | undefined {
     return this.active;
   }

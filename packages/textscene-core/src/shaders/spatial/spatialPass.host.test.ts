@@ -6,6 +6,75 @@ import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spati
 import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
 
 describe('host reads and writes in a spatial pass', () => {
+  it('keeps the host brightness of each Compatibility material while the pass supplies exposure', () => {
+    const view = new PassView();
+    const left = view.surface(LIT, 'gl_compatibility');
+    const right = view.surface(LIT, 'gl_compatibility');
+    const reference = view.directSurface(LIT, 'gl_compatibility');
+    function setBrightness(surface: typeof left, brightness: number) {
+      const member = surface.uniforms.get('TonemapData.brightness')!;
+      if (!('value' in member)) throw new Error('Expected a brightness value');
+      member.value = brightness;
+    }
+    function expected(brightness: number) {
+      setBrightness(reference, brightness);
+      writeSpatialBindings(reference, view.scene);
+      return reference.blocks.get('TonemapData')!.words().words.slice();
+    }
+    const dim = expected(0.25);
+    const bright = expected(1.5);
+    expect(dim).not.toEqual(bright);
+    setBrightness(left, 0.25);
+    let first = true;
+    beforeEachDraw(right, () => {
+      if (first) setBrightness(right, 1.5);
+      first = false;
+    });
+    for (let i = 0; i < 2; i++) {
+      view.render(() => {
+        view.draw(left);
+        expect(view.bound(left, 'TonemapData').words).toEqual(dim);
+        view.draw(right);
+        expect(view.bound(right, 'TonemapData').words).toEqual(bright);
+        view.draw(left);
+        expect(view.bound(left, 'TonemapData').words).toEqual(dim);
+      });
+    }
+  });
+
+  it('keeps an unbound eye offset across draws while the pass updates the camera', () => {
+    const view = new PassView();
+    const left = view.surface();
+    const right = view.surface();
+    const reference = view.directSurface();
+    function offsets(spatial: typeof left) {
+      const member = spatial.uniforms.get('scene_data_block.data.eye_offset')!;
+      if (!('array' in member)) throw new Error('Expected an array of eye offsets');
+      return member.array;
+    }
+    const held = offsets(left);
+    const eye = new THREE.Vector4(1, 0, 0, 0);
+    held[0] = eye;
+    function expected(offset?: THREE.Vector4) {
+      offsets(reference)[0] = offset;
+      writeSpatialBindings(reference, view.scene);
+      return reference.blocks.get('scene_data_block')!.words().words.slice();
+    }
+    for (const x of [1, 2]) {
+      eye.x = x;
+      view.scene.camera.position.x = x;
+      const custom = expected(eye);
+      const normal = expected();
+      expect(custom).not.toEqual(normal);
+      view.render(() => {
+        expect(view.draw(left).words).toEqual(custom);
+        expect(view.draw(right).words).toEqual(normal);
+        expect(view.draw(left).words).toEqual(custom);
+      });
+      expect(held[0]).toBe(eye);
+    }
+  });
+
   it.each([false, true])(
     'keeps all blocks current when a later hook installs a reader (nested %s)',
     (nested) => {

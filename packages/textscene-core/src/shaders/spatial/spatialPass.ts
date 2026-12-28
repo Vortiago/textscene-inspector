@@ -16,7 +16,7 @@ export function spatialPassOf(frame: NodeFrame | null, spatial: TranspiledSpatia
   const list = scenePassesOf(frame).current();
   if (!list) return null;
   const camera = casterCameraNow() ?? frame.camera;
-  return list.take(spatialPassKind(spatial, frame.material), camera, frame.scene);
+  return list.take(spatialPassKind(spatial, frame.material), camera, frame);
 }
 
 /** A pass holds the host's record only until its last draw. The buffers keep only the stamp. */
@@ -27,6 +27,11 @@ interface PassBlock {
   readonly layout: TemplateBlock;
   readonly draws: PassBlocks;
   packed: boolean;
+}
+
+interface PassLink {
+  stamp: object | null;
+  size: number;
 }
 
 /** The scene blocks of one template in one pass slot. */
@@ -41,7 +46,22 @@ class PassBlocks {
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     this.count++;
     const material = materialOf(spatial.drawHooks);
-    const first = material.stamp !== stamp || material.size !== spatial.uniforms.size;
+    const link = material.passes(pass.slot);
+    const first = material.current !== link || link.stamp !== stamp || link.size !== spatial.uniforms.size;
+    this.writeBindings(spatial, scene, stamp, pass, first);
+    material.current = link;
+    link.stamp = stamp;
+    link.size = spatial.uniforms.size;
+  }
+
+  /** A later declaration needs the same scene without starting a new draw. @perFrame */
+  writeBindings(
+    spatial: TranspiledSpatial,
+    scene: SpatialScene,
+    stamp: object,
+    pass: ScenePass,
+    first: boolean
+  ): void {
     let writers = this.written !== stamp ? this.writers : null;
     if (first && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
@@ -52,9 +72,6 @@ class PassBlocks {
       this.blocks.forEach(this.written === stamp ? packAdded : pack, pass.work);
       this.written = stamp;
     }
-    if (first) material.passes.set(pass.slot, stamp);
-    material.stamp = stamp;
-    material.size = spatial.uniforms.size;
   }
 
   /** @perFrame */
@@ -107,21 +124,27 @@ const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindin
 
 const materialOf = perObject((_hooks: DrawHooks) => ({
   // Keep the outer draw linked when the same material draws another view.
-  passes: new WeakMap<object, object>(),
-  stamp: null as object | null,
-  size: -1,
+  passes: perObject((_slot: object): PassLink => ({ stamp: null, size: -1 })),
+  current: null as PassLink | null,
 }));
 
 /** @notPerFrame link the blocks before the host can take a reference to their members */
-export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBindings): void {
+export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: TranspiledSpatial): void {
+  const { bindings } = spatial;
   const material = materialOf(uniforms.drawHooks);
   // A nested draw can use the same material between the hook and the upload.
   uniforms.linkBlocks(bindings.passBlocks, (frame) => {
     const pass = scenePassesOf(frame).current()?.active;
-    if (!pass || !material.stamp) return;
-    const stamp = recordOf(pass).stamp;
-    if (material.stamp !== stamp && material.passes.get(pass.slot) !== stamp) return;
-    return layoutsOf(pass.slot)(bindings);
+    if (!pass || !material.current) return;
+    const { scene, stamp } = recordOf(pass);
+    const link = material.current.stamp === stamp ? material.current : material.passes(pass.slot);
+    if (!scene || link.stamp !== stamp) return;
+    const blocks = layoutsOf(pass.slot)(bindings);
+    if (link.size !== spatial.uniforms.size) {
+      blocks.writeBindings(spatial, scene, stamp, pass, true);
+      link.size = spatial.uniforms.size;
+    }
+    return blocks;
   });
 }
 
@@ -130,7 +153,7 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
   const pass = spatialPassOf(spatial.drawHooks.currentFrame(), spatial);
   if (!pass) {
     const material = materialOf(spatial.drawHooks);
-    material.stamp = null;
+    material.current = null;
     spatial.bindings.write(spatial, scene);
     return;
   }

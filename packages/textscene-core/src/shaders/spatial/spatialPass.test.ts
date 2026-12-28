@@ -36,7 +36,7 @@ function timeSurface(view: PassView) {
     blocks: uniforms.blocks,
     uniforms: uniforms.byName,
   };
-  linkSpatialBlocks(uniforms, spatial.bindings);
+  linkSpatialBlocks(uniforms, spatial);
   beforeEachDraw(spatial, () => writeScenePass(spatial, view.scene));
   return spatial;
 }

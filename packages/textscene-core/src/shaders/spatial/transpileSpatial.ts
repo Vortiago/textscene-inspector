@@ -209,7 +209,6 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
       globals: options.globals,
     }
   );
-  linkSpatialBlocks(resources.uniforms, template.bindings);
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
@@ -312,6 +311,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     bindings: template.bindings,
     ...(addedPassMaterial && { addedPassMaterial }),
   };
+  linkSpatialBlocks(resources.uniforms, spatial);
   const { fit } = template.bindings;
   if (fit) material.onOverTextureUnits = (samplers, limit, rebuild) => fit(spatial, samplers, limit, rebuild);
   return spatial;

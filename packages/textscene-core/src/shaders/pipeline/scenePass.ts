@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { nodesHandlerOf } from './nodeObject.js';
@@ -18,22 +18,55 @@ export interface ScenePass {
   readonly scene: THREE.Scene | null;
 }
 
+interface ActivePass extends ScenePass {
+  readonly target: THREE.WebGLRenderTarget | null;
+  readonly width: number;
+  readonly height: number;
+  readonly face: number;
+  readonly level: number;
+}
+
 /** Each render claims its slots in draw order, including one per shadow viewport. */
 class PassList {
   private readonly slots: object[] = [];
+  private readonly viewport = new THREE.Vector4();
+  private readonly currentViewport = new THREE.Vector4();
+  private readonly size = new THREE.Vector2();
   rendering = false;
   private count = 0;
   /** `take` and `next` set the active pass. A block reads the pass that its renderer is binding. */
-  active: ScenePass | null = null;
+  active: ActivePass | null = null;
 
   constructor(private readonly work: SceneWork) {}
 
   /** @perFrame */
-  take(kind: ScenePass['kind'], camera: THREE.Camera, scene: THREE.Scene | null): ScenePass {
+  take(kind: ScenePass['kind'], camera: THREE.Camera, frame: NodeFrame): ScenePass {
+    const { scene } = frame;
+    // WebGLNodesHandler.js:189-215,366-367 gives the frame a proxy for this WebGL renderer.
+    const renderer = frame.renderer as unknown as THREE.WebGLRenderer | null;
+    const target = renderer?.getRenderTarget() ?? null;
+    const { width, height } = target ?? renderer?.getDrawingBufferSize(this.size) ?? this.size;
+    const face = target ? renderer!.getActiveCubeFace() : 0;
+    const level = target ? renderer!.getActiveMipmapLevel() : 0;
+    renderer?.getCurrentViewport(this.currentViewport);
     const pass = this.active;
-    if (pass && pass.kind === kind && pass.camera === camera && pass.scene === scene) return pass;
+    if (
+      pass &&
+      pass.kind === kind &&
+      pass.camera === camera &&
+      pass.scene === scene &&
+      pass.target === target &&
+      pass.width === width &&
+      pass.height === height &&
+      pass.face === face &&
+      pass.level === level &&
+      this.viewport.equals(this.currentViewport)
+    )
+      return pass;
+    this.viewport.copy(this.currentViewport);
     const slot = (this.slots[this.count++] ??= {});
-    return (this.active = { slot, kind, camera, scene, work: this.work });
+    this.active = { slot, kind, camera, scene, work: this.work, target, width, height, face, level };
+    return this.active;
   }
 
   next(): void {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { PassView } from '../../../testing/spatialPass.testkit.js';
-import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
+import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type {
   DirectionalLight,
@@ -185,6 +185,65 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(reads).toBe(1);
     expect(view.packedBlocks).toBe(4);
   });
+
+  it.each(['in the hook', 'before the upload', 'by direct specialisation'] as const)(
+    'fills shadow rows declared %s without reading the scene again',
+    (when) => {
+      const view = new PassView();
+      const spatial = view.surface(LIT, 'gl_compatibility');
+      const reference = view.directSurface(LIT, 'gl_compatibility');
+      const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+      const scene = { ...view.scene, directionalLights };
+      let reads = 0;
+      view.scene = {
+        ...scene,
+        get time() {
+          reads++;
+          return scene.time;
+        },
+      };
+      function select(material: typeof spatial) {
+        specialiseSpatial(material, {
+          directionalLights,
+          holdsReflectionProbes: false,
+          drawsDirectionalSoftShadows: false,
+        });
+        material.material.customProgramCacheKey();
+      }
+      select(reference);
+      writeSpatialBindings(reference, scene);
+      const expected = reference.blocks.get('DirectionalShadows')!.words().words;
+      expect(expected.some(Boolean)).toBe(true);
+      expect(spatial.blocks.has('DirectionalShadows')).toBe(false);
+      if (when === 'in the hook') {
+        beforeEachDraw(spatial, () => {
+          select(spatial);
+          const rows = spatial.blocks.get('DirectionalShadows')!;
+          expect(rows.words().words).toEqual(expected);
+        });
+      }
+      view.render(() => {
+        view.draw(spatial);
+        if (when === 'before the upload') select(spatial);
+        if (when === 'by direct specialisation') {
+          for (const [name, setting] of reference.specialisations)
+            spatial.specialisations.get(name)!.value = setting.value;
+          spatial.material.customProgramCacheKey();
+        }
+        const uploaded = view.bound(spatial, 'DirectionalShadows');
+        expect(uploaded.words).toEqual(expected);
+        for (const name of ['directional_shadow_index', 'directional_pass_1.shadow_matrix1']) {
+          const direct = reference.uniforms.get(name) as UniformNode<unknown>;
+          const active = spatial.uniforms.get(name) as UniformNode<unknown>;
+          expect(active.value).toEqual(direct.value);
+        }
+        view.draw(spatial);
+        expect(view.bound(spatial, 'DirectionalShadows').words).toEqual(expected);
+        expect(view.packedBlocks).toBe(4);
+        expect(reads).toBe(1);
+      });
+    }
+  );
 
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {
     const { array } = written([SHADOWED_SUN, SUN]);

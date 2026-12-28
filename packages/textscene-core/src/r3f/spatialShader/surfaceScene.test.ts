@@ -76,6 +76,40 @@ describe('sceneForPass', () => {
     }
   );
 
+  it('reads the new target size and keeps separate passes for two viewports of one target', async () => {
+    const { view, frame, state, draw } = await setup();
+    const { gl } = state;
+    view.handler.setRenderer(gl);
+    const a = new THREE.WebGLRenderTarget(64, 32);
+    const b = new THREE.WebGLRenderTarget(64, 32);
+    const read = () => sceneForPass(frame, state, draw);
+    try {
+      view.render(() => {
+        gl.setRenderTarget(a);
+        const first = read();
+        expect(first).toMatchObject({ width: 64, height: 32 });
+        expect(read()).toBe(first);
+        gl.setRenderTarget(b);
+        const second = read();
+        expect(second).not.toBe(first);
+        gl.setViewport(0, 0, 32, 32);
+        const left = read();
+        gl.setViewport(32, 0, 32, 32);
+        const right = read();
+        expect(left).not.toBe(second);
+        expect(right).not.toBe(left);
+        expect(read()).toBe(right);
+        a.setSize(128, 16);
+        gl.setRenderTarget(a);
+        expect(read()).toMatchObject({ width: 128, height: 16 });
+      });
+    } finally {
+      gl.setRenderTarget(null);
+      a.dispose();
+      b.dispose();
+    }
+  });
+
   it('reads changed sun visibility in a new pass through the same camera', async () => {
     const { view, frame, state, draw } = await setup();
     const sun = new THREE.DirectionalLight();

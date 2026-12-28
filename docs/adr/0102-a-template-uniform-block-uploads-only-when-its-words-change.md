@@ -37,11 +37,14 @@ draw that needs a block writes and packs it. Programs that share the same scene 
 read the same words through `TemplateBlock.shareEachDraw` (`spatial/spatialPass.ts`).
 
 Mobile uses full light lists. Forward+ can use masks, so each renderer has its
-own copy. A later program can add a block, such as the Compatibility shadow rows.
+own copy. A program can declare a block after the draw hook, such as the
+Compatibility shadow rows. The first upload then fills only the new rows
+from the same scene.
 
 The depth, opaque and alpha lists have separate passes. Each shadow viewport starts
-a pass, even when two faces reuse a camera and a rectangle. A nested render has its
-own slots. On return, each block reads the outer slot again. The next render reuses
+a pass, even when two faces reuse a camera and a rectangle. A change of target,
+dimensions, face, mip level or viewport also starts a pass. A nested render
+has its own slots. On return, each block reads the outer slot again. The next render reuses
 the buffers and reads the scene afresh.
 
 A material takes the textures of the pass on its first draw. Each draw still selects
@@ -54,6 +57,12 @@ environment or lights change. A call outside the draw hook writes directly to
 the material's own blocks. A host can supply its own reader with
 `TemplateBlock.readEachDraw`. That reader can call `words()` to use a private
 copy of the active pass. Other blocks keep their shared words.
+
+The binding tables specify which members the pass supplies. A hook can
+override those values for the current draw. The other members keep the
+material's values across draws. For example, Compatibility supplies
+`TonemapData.exposure` and the host can set `TonemapData.brightness`.
+A block combines those values only for a material that uses its own members.
 
 The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 
