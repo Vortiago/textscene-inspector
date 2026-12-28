@@ -127,20 +127,35 @@ describe('the scene words of a translated surface', () => {
     expect(new Set(passes.flat()).size).toBe(7);
   });
 
-  it('changes only the limiter bit between the opaque and alpha lists', () => {
-    const view = new PassView();
-    const opaque = view.surface();
-    const alpha = view.surface(ALPHA);
-    view.render(() => {
-      const first = view.draw(opaque).words;
-      const second = view.draw(alpha).words;
-      const differences = first.filter((word, index) => word !== second[index]);
-      expect(differences).toHaveLength(1);
-      const index = first.findIndex((word, index) => word !== second[index]);
-      expect(first[index]! ^ second[index]!).toBe(SceneDataFlag.USE_ROUGHNESS_LIMITER);
-      expect(first[index]! & SceneDataFlag.USE_ROUGHNESS_LIMITER).toBeTruthy();
-    });
-  });
+  it.each(['opaque', 'transparent'])(
+    'applies the roughness limiter only to opaque colour (%s first in the prepass)',
+    (order) => {
+      const view = new PassView();
+      const opaque = view.surface();
+      const transparent = view.surface(
+        'shader_type spatial; render_mode depth_prepass_alpha; void fragment() { ALPHA = 1.0; }'
+      );
+      expect(transparent.material.transparent).toBe(true);
+      view.render(() => {
+        const colour = view.draw(opaque).words;
+        const alpha = view.draw(transparent).words;
+        const differences = colour.filter((word, index) => word !== alpha[index]);
+        expect(differences).toHaveLength(1);
+        const flags = colour.findIndex((word, index) => word !== alpha[index]);
+        const limiter = SceneDataFlag.USE_ROUGHNESS_LIMITER;
+        expect(colour[flags]! ^ alpha[flags]!).toBe(limiter);
+        expect(colour[flags]! & limiter).toBe(limiter);
+        const surfaces = order === 'opaque' ? [opaque, transparent] : [transparent, opaque];
+        const depth = surfaces.map((surface) =>
+          view.draw(surface, normalRoughnessDrawOf(surface.material)!.material)
+        );
+        expect(depth[0]).toBe(depth[1]);
+        expect(depth[0]!.words[flags]! & limiter).toBe(0);
+        const shadow = view.draw(opaque, surfaceCasterOf(opaque.material, CAST)!);
+        expect(shadow.words[flags]! & limiter).toBe(0);
+      });
+    }
+  );
 
   it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
     'restores a %s pass after a nested view with its own lens, size and sun',

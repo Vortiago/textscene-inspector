@@ -8383,6 +8383,38 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-roughness-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-roughness-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-normal-roughness-prepass-limiter`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_nearest;
+
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).w);
+}
+```
+
+The scene's other surface draws with this shader.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	float slope = 2.0 * mod(floor(FRAGCOORD.x), 2.0) - 1.0;
+	NORMAL = normalize(vec3(FRAGCOORD.x < VIEWPORT_SIZE.x * 0.5 ? 0.0 : slope, 0.0, 1.0));
+	ROUGHNESS = FRAGCOORD.y < VIEWPORT_SIZE.y * 0.5 ? 0.2 : 0.6;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-prepass-limiter-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-prepass-limiter-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-normal-roughness-texel-fetch`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
