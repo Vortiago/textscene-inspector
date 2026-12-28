@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
-import { buildCluster, type ClusterBox, type Cluster } from './cluster.js';
+import { buildCluster, buildClusterMasks, ClusterWords, type ClusterBox, type Cluster } from './cluster.js';
 
 /** A camera at the origin looking down -Z, as Godot's default camera. */
 function camera(): THREE.PerspectiveCamera {
@@ -34,6 +34,77 @@ function tileOffset(cluster: Cluster, type: number, x: number, y: number): numbe
   const tiles = cluster.width * cluster.height;
   return (x + cluster.width * y + type * tiles) * (cluster.maxElementsDiv32 + 32);
 }
+
+describe('one cluster texel per tile and depth slice', () => {
+  const { OMNI_LIGHT, SPOT_LIGHT, DECAL, REFLECTION_PROBE } = ClusterElement;
+  const channels = [OMNI_LIGHT, SPOT_LIGHT, DECAL, REFLECTION_PROBE];
+  const view = { ...VIEW, width: 32, height: 32 };
+
+  it('falls back for an area light or a 33rd row even when earlier boxes miss the view', () => {
+    const hidden = box(OMNI_LIGHT, 0, 0, 8);
+    const overflow = [...Array.from({ length: 32 }, () => hidden), box(OMNI_LIGHT, 0, 0, -8)];
+    const storage = new ClusterWords();
+    const held = buildCluster(view, [], undefined, storage).words;
+    for (const boxes of [overflow, [box(ClusterElement.AREA_LIGHT, 0, 0, -8)]]) {
+      const result = buildClusterMasks(view, boxes, storage);
+      expect(result.packed).toBe(false);
+      expect(result.words).toBe(held);
+      expect(result.words).toEqual(buildCluster(view, boxes).words);
+    }
+    expect(buildClusterMasks(view, [], storage).words.every((word) => !word)).toBe(true);
+  });
+
+  it('intersects the whole tile mask with the slice range, including holes and bit 31', () => {
+    const boxes = Array.from({ length: 32 }, () => box(OMNI_LIGHT, 0, 0, -8));
+    boxes[0] = box(OMNI_LIGHT, 0, 0, -20);
+    boxes[1] = box(OMNI_LIGHT, 0, 0, 8);
+    boxes[3] = box(OMNI_LIGHT, 0, 0, -20);
+    boxes[4] = box(OMNI_LIGHT, 0, 0, 8);
+    const { words } = buildClusterMasks(view, boxes);
+    // Slice 8 starts at 2. Index 3 touches the tile in a different slice. Index 4 misses the tile.
+    expect(words[8 * 4]).toBe(0xffffffec);
+    expect(words[20 * 4]).toBe(0b1101);
+    expect(words[0]).toBe(0);
+  });
+
+  it('keeps a full word and the high bit alone, then clears the reused storage', () => {
+    const storage = new ClusterWords();
+    const tiles = new ClusterWords();
+    const boxes = Array.from({ length: 32 }, () => box(SPOT_LIGHT, 0, 0, -8));
+    const first = buildClusterMasks(view, boxes, storage, tiles);
+    expect(first.words[8 * 4 + 1]).toBe(0xffffffff);
+    boxes.fill(box(SPOT_LIGHT, 0, 0, 8), 0, 31);
+    const next = buildClusterMasks(view, boxes, storage, tiles);
+    expect(next.words).toBe(first.words);
+    expect(next.words[8 * 4 + 1]).toBe(0x80000000);
+    expect(buildClusterMasks(view, [], storage, tiles).words.every((word) => !word)).toBe(true);
+  });
+
+  it.each([camera(), new THREE.OrthographicCamera(-8, 8, 8, -8, 0.05, 32)])(
+    'matches every clipped channel under a $type',
+    (camera) => {
+      const boxes = channels.flatMap((type, channel) =>
+        Array.from({ length: 32 - channel }, (_, i) =>
+          box(type, (i % 9) - 4, (i % 5) - 2, -(i % 13) - 2 - channel, (i % 4) + 1)
+        )
+      );
+      const view = { camera, width: 97, height: 65 };
+      const full = buildCluster(view, boxes);
+      const expected = [];
+      for (let y = 0; y < full.height; y++)
+        for (let x = 0; x < full.width; x++)
+          for (let z = 0; z < 32; z++)
+            for (const type of channels) {
+              const range = sliceAt(full, type, x, y, z);
+              const bits = bitsAt(full, type, x, y);
+              let mask = 0;
+              for (let i = range & 0xffff; i < range >>> 16; i++) mask |= bits & (1 << i);
+              expected.push(mask >>> 0);
+            }
+      expect(buildClusterMasks(view, boxes).words).toEqual(new Uint32Array(expected));
+    }
+  );
+});
 
 describe('the cluster buffer of a view', () => {
   it("holds tiles of 32 pixels, five element types with 4.7.2's area lights, and 512 elements of each by default", () => {

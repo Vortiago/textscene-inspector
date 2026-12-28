@@ -88,10 +88,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     if (change === 'in-place') {
       if (this.#pendingStage) return;
       this.#pendingStage = true;
-    } else {
-      this.#stage?.(this);
-      this.#pendingStage = false;
-    }
+    } else this.emitStages();
     this.needsUpdate = true;
   };
 
@@ -119,9 +116,18 @@ export class BoundNodeMaterial extends NodeMaterial {
   /** Emits the material's stages with `stage` now, and again at each new specialisation value. */
   stageWith(stage: (target: BoundNodeMaterial) => void): void {
     this.#stage = stage;
-    stage(this);
+    this.emitStages();
+  }
+
+  private emitStages(): void {
+    this.#stage?.(this);
     this.#pendingStage = false;
-    for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
+    // A new define can bring in a declaration the first emit did not read.
+    this.subscribeToConstants();
+  }
+
+  private subscribeToConstants(): void {
+    if (this.#stage) for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
   }
 
   private get specialisations(): Iterable<Specialisation> {
@@ -146,10 +152,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     this.onBeforeProgram?.(frame);
     const resume = frame && !liveMaterials.has(this.#ref);
     if (resume) this.subscribe();
-    if (resume || this.#pendingStage) {
-      this.#stage?.(this);
-      this.#pendingStage = false;
-    }
+    if (resume || this.#pendingStage) this.emitStages();
     const values = [...this.specialisations].map((constant) => constant.value);
     const shared = this.codeKey && programKeyOf(this.codeKey);
     this.sharedCode = shared && !refusedCodes.has(shared) ? shared : null;
@@ -177,7 +180,7 @@ export class BoundNodeMaterial extends NodeMaterial {
   private subscribe(): void {
     liveMaterials.add(this.#ref);
     for (const parameter of this.programParameters) parameter.formatReaders?.add(this.#respecialise);
-    if (this.#stage) for (const constant of this.specialisations) constant.readers.add(this.#respecialise);
+    this.subscribeToConstants();
   }
 
   private unsubscribe(): void {

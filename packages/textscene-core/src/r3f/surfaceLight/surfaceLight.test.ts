@@ -26,6 +26,7 @@ import {
   publishSceneSuns,
   releaseSceneSuns,
   renderedSuns,
+  sceneHoldsAtMostOneSun,
   sceneSuns,
   surfaceLightCullMask,
   surfaceLightEnergy,
@@ -305,6 +306,47 @@ describe('sceneSuns', () => {
 
   it('reads nothing for a scene no light pass has published', () => {
     expect(sceneSuns(new THREE.Scene())).toEqual([]);
+  });
+});
+
+describe('sceneHoldsAtMostOneSun', () => {
+  it('counts a hidden imported light before visibility filtering', () => {
+    const scene = new THREE.Scene();
+    sun(scene, [0, 1, 0]);
+    const nested = new THREE.Group();
+    nested.visible = false;
+    nested.add(sun(scene, [1, 0, 0], null));
+    scene.add(nested);
+    expect(publishedSuns(scene)).toHaveLength(1);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(false);
+    nested.visible = true;
+    expect(publishedSuns(scene)).toHaveLength(2);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(false);
+  });
+
+  it('tracks additions and removals without counting other lights or shadow splits', () => {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.PointLight(), new THREE.SpotLight());
+    publishedSuns(scene);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(true);
+    attachSplitSun(shadowedSun(scene));
+    publishedSuns(scene);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(true);
+    const second = sun(scene, [0, 1, 0]);
+    dropLight(second);
+    publishedSuns(scene);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(false);
+    scene.remove(second);
+    publishedSuns(scene);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(true);
+  });
+
+  it('has no bound before a light pass or after it stops', () => {
+    const scene = new THREE.Scene();
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(false);
+    publishedSuns(scene);
+    releaseSceneSuns(scene);
+    expect(sceneHoldsAtMostOneSun(scene)).toBe(false);
   });
 });
 

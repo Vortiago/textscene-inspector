@@ -60,6 +60,8 @@ import { castsShadowUserData } from '../pipeline/castsShadow.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
+import { DIRECTIONAL_LIGHT_LIMIT, DRAWS_POSITIONAL_LIGHTS } from './packedSpecialisation.js';
+import { CLUSTER_LAYOUT } from '../template/clusterTemplate.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
 import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
@@ -179,6 +181,13 @@ function storedSamplersOf(
   return samplers;
 }
 
+// Depth passes never read the colour loops. Mobile shares the template and keeps the full loops.
+const FORWARD_COLOUR_ONLY = new Set([
+  CLUSTER_LAYOUT,
+  DIRECTIONAL_LIGHT_LIMIT.uniform,
+  DRAWS_POSITIONAL_LIGHTS.uniform,
+]);
+
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `requested`. */
 export function transpileSpatial(source: string, requested: SpatialOptions = {}): TranspiledSpatial {
   const options = { ...requested, storedDepthRead: storedDepthReadFor(requested.storedDepthRead) };
@@ -204,10 +213,15 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
   const emitStages = stageEmitter(linked, resources, pipeline, template, options);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
+  const { specialisations } = resources.uniforms;
+  const depthConstants =
+    renderer === 'gl_compatibility'
+      ? specialisations
+      : resources.uniforms.specialisationsExcept(FORWARD_COLOUR_ONLY);
   const shader = {
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
-    specialisations: resources.uniforms.specialisations,
+    specialisations: renderer === 'mobile' ? depthConstants : specialisations,
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
@@ -236,7 +250,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     paraboloidDefines: template.paraboloidDefines,
     normalRoughnessStages:
       normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
-    shader,
+    shader: { ...shader, specialisations: depthConstants },
     uniforms: resources.uniforms.byName,
     threshold: template.prepassThreshold,
   };
@@ -282,7 +296,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     uniforms: resources.uniforms.byName,
     blocks: resources.uniforms.blocks,
     drawHooks: resources.uniforms.drawHooks,
-    specialisations: resources.uniforms.specialisations,
+    specialisations: shader.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
     uniformBlocks: resources.buffers.uniformBlocksByName,

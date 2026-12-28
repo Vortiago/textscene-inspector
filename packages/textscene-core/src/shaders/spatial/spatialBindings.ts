@@ -44,6 +44,7 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
+import { CLUSTER_LAYOUT, ClusterLayout } from '../template/clusterTemplate.js';
 import { dropNextFeatures, dropsToRestore, fittedRenderOf } from './textureUnitFit.js';
 import type { PositionalLight } from './positionalLights.js';
 import {
@@ -83,6 +84,8 @@ export interface SpatialScene {
   readonly volumetricFog?: SkyVolumetricFog;
   /** The directional lights that light surfaces, the ones Godot's cull draws. */
   readonly directionalLights: readonly DirectionalLight[];
+  /** Include hidden suns. Leave this unset when the scene's light list is incomplete. */
+  readonly holdsAtMostOneSun?: boolean;
   /** The atlas every `splitMatrix` maps to, left out when no light has a shadow. */
   readonly directionalShadowAtlas?: DirectionalShadowAtlasTextures;
   /** The project's screen-space roughness limiter, Godot's defaults when left out. */
@@ -93,8 +96,10 @@ export interface SpatialScene {
   readonly backBuffers?: BackBufferTextures;
   /** The omni, spot and area lights the render shows, a new array for each render, none when left out. */
   readonly positionalLights?: readonly PositionalLight[];
-  /** The omni and spot lights the scene holds, which Compatibility folds. Both types when left out. */
+  /** The omni and spot lights the scene holds, including hidden lights. Both types when left out. */
   readonly heldLights?: HeldLights;
+  /** Every held list, including hidden elements, fits 32 bits and the scene holds no area lights. */
+  readonly fitsClusterMasks?: boolean;
   /** The drawn object, for Compatibility's light pairing. One on layer 1 with no bounds when left out. */
   readonly pairedObject?: PairedObject;
   /** The textures the area lights read, left out when the render shows no area light. */
@@ -481,6 +486,9 @@ export function beforeEachDraw<State>(
   draw: (drawn: SpatialDraw, state: State) => void,
   state?: State
 ): void {
+  // Three keys the first program before its blocks supply the layout (WebGLNodesHandler.js:315-355).
+  const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
+  if (layout) layout.value = ClusterLayout.FROM_DRAW;
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
   spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame), state as State));
 }

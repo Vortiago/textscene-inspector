@@ -12,6 +12,7 @@ import { PAIRED_SOFT_SHADOWS } from '../../shaders/spatial/positionalLights.js';
 import {
   publishScenePositionalLights,
   releaseScenePositionalLights,
+  sceneFitsClusterMasks,
   sceneHeldLights,
   sceneLightPairs,
   sceneLightsBefore,
@@ -124,6 +125,40 @@ describe('scenePositionalLights', () => {
   });
 });
 
+describe('sceneFitsClusterMasks', () => {
+  it('requires a published list, including for an empty scene', () => {
+    const scene = new THREE.Scene();
+    expect(sceneFitsClusterMasks(scene, 0, 0)).toBe(false);
+    publishScenePositionalLights(scene, []);
+    expect(sceneFitsClusterMasks(scene, 0, 0)).toBe(true);
+    releaseScenePositionalLights(scene);
+    expect(sceneFitsClusterMasks(scene, 0, 0)).toBe(false);
+  });
+
+  it.each([THREE.PointLight, THREE.SpotLight, THREE.RectAreaLight])(
+    'counts hidden rows before and after adding one more %s',
+    (ExtraLight) => {
+      const scene = new THREE.Scene();
+      const lights = Array.from({ length: 32 }, () => [new THREE.PointLight(), new THREE.SpotLight()]).flat();
+      const publish = (extra: THREE.Light[] = []) => {
+        publishScenePositionalLights(
+          scene,
+          [...lights, ...extra].map((light) => ({ light, isVisible: false }))
+        );
+      };
+      publish();
+      expect(scenePositionalLights(scene)).toHaveLength(0);
+      expect(sceneFitsClusterMasks(scene, 32, 32)).toBe(true);
+      expect(sceneFitsClusterMasks(scene, 33, 32)).toBe(false);
+      expect(sceneFitsClusterMasks(scene, 32, 33)).toBe(false);
+      publish([new ExtraLight()]);
+      expect(sceneFitsClusterMasks(scene, 0, 0)).toBe(false);
+      publish();
+      expect(sceneFitsClusterMasks(scene, 32, 32)).toBe(true);
+    }
+  );
+});
+
 describe('sceneHeldLights', () => {
   it('names the omni and spot lights of the scene', () => {
     const scene = new THREE.Scene();
@@ -147,8 +182,13 @@ describe('sceneHeldLights', () => {
     expect(sceneHeldLights(scene)).toEqual({ omni: true, spot: false });
   });
 
-  it('names none in a scene whose lights no frame published (edge case)', () => {
-    expect(sceneHeldLights(new THREE.Scene())).toEqual({ omni: false, spot: false });
+  it('only confirms both types are absent after the scene publishes its lights', () => {
+    const scene = new THREE.Scene();
+    expect(sceneHeldLights(scene)).toBeUndefined();
+    publishScenePositionalLights(scene, []);
+    expect(sceneHeldLights(scene)).toEqual({ omni: false, spot: false });
+    releaseScenePositionalLights(scene);
+    expect(sceneHeldLights(scene)).toBeUndefined();
   });
 });
 

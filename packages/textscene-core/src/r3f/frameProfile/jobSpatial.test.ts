@@ -16,7 +16,7 @@ import { FrameBindings, TextureProxyViews } from '../../resources/textures/anima
 import { bindAreaLightTextures } from '../../shaders/spatial/areaLights.js';
 import { bindSceneElements } from '../../shaders/spatial/sceneElements.js';
 import type { SpatialScene } from '../../shaders/spatial/spatialBindings.js';
-import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from '../../shaders/spatial/transpileSpatial.js';
 import { texturePropertiesOf } from '../../shaders/uniforms/textureProperties.js';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import {
@@ -61,20 +61,12 @@ async function setup(object: THREE.Object3D = new THREE.Mesh(new THREE.PlaneGeom
   const decals = new SceneDecals(renderer, scene);
   const lights: THREE.Light[] = [];
   const jobs = new JobRecorder(() => 2).view();
-  const spatial = {
-    buffers: new Map(),
-    uniforms: new Map(),
-    textures: new Map(
-      ['decal_atlas_srgb', 'decal_atlas', 'light_projector_atlas', 'area_light_atlas'].map((name) => [
-        name,
-        { value: null },
-      ])
-    ),
-  } as unknown as TranspiledSpatial;
+  const spatial = transpileSpatial('shader_type spatial;');
   const draw = { object, material, scene, camera, mainCamera: camera, renderId: 0 };
   const profile = startFrameCount(renderer, () => {}, undefined, undefined, jobs);
   onTestFinished(() => {
     profile.stop();
+    disposeSpatial(spatial);
     decals.dispose();
   });
   function source(area = false, held = true) {

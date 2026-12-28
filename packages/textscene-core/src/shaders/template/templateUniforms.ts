@@ -54,6 +54,8 @@ export class TemplateUniforms {
   /** Written only by `specialisation`: the program's specialisation constants, which its materials key on. */
   readonly specialisations = new Map<string, Specialisation>();
 
+  private passes?: { excluded: ReadonlySet<string>; constants: Map<string, Specialisation> }[];
+
   /** Written only by `presetSpecialisation`: the values a first emit folds in place of the declared ones. */
   private readonly presets = new Map<string, number | boolean>();
 
@@ -138,12 +140,23 @@ export class TemplateUniforms {
     });
   }
 
+  // A pass built on its first draw can declare constants the colour variant never sees.
+  specialisationsExcept(excluded: ReadonlySet<string>): ReadonlyMap<string, Specialisation> {
+    const constants = new Map(this.specialisations);
+    for (const name of excluded) constants.delete(name);
+    (this.passes ??= []).push({ excluded, constants });
+    return constants;
+  }
+
   /** The literal of the specialisation constant `name`, at its declared value until a binding writes it. */
   specialisation(name: string, type: string, declared: number | boolean): Node {
     let constant = this.specialisations.get(name);
     if (!constant) {
       constant = new Specialisation(type, this.presets.get(name) ?? declared);
       this.specialisations.set(name, constant);
+      if (this.passes) {
+        for (const pass of this.passes) if (!pass.excluded.has(name)) pass.constants.set(name, constant);
+      }
     }
     return constant.literal();
   }

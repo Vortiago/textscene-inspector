@@ -43,6 +43,11 @@ export function sceneHoldsReflectionProbes(scene: THREE.Scene): boolean {
   return probesOfScenes.of(scene)?.holdsProbes() ?? false;
 }
 
+/** @perFrame */
+export function sceneProbeCount(scene: THREE.Scene): number {
+  return probesOfScenes.of(scene)?.heldCount() ?? 0;
+}
+
 /** Imported by the first probe only: its bake draws Godot's compute stages, which hold three's TSL. */
 const loadProbeBake = memoisedImport(() => import('../../shaders/sky/radiance/skyLayers.js'));
 

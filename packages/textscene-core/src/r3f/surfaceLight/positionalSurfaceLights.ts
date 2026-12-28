@@ -11,6 +11,7 @@ import { AREA_LIGHT_3D_DEFAULTS, LIGHT_3D_DEFAULTS } from '../../godot/scene/lig
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { HeldLights } from '../../shaders/spatial/packedSpecialisation.js';
+import { fitsClusterMasks } from '../../shaders/spatial/cluster/maskLimits.js';
 import type { SceneLight } from '../../shaders/shadows/directional/lightLists.js';
 import { readFogLightDeclaration } from '../fog/fogLightDeclaration.js';
 import { readLightSpecularDeclaration } from '../lightSpecular/lightSpecular.js';
@@ -106,7 +107,10 @@ function areaLightOf(light: THREE.RectAreaLight): SurfaceLightRow {
 /** Publish sets the lights, and each reader below sets its own cache from them. Release clears all. */
 class PublishedLights {
   readonly lights: SurfaceLight[] = [];
-  readonly held: Writable<HeldLights> = { omni: false, spot: false };
+  held: Writable<HeldLights> | undefined;
+  omniCount = 0;
+  spotCount = 0;
+  areaCount = 0;
   /** The rows as the list sort pairs them. The first draw adds each shadow slot and makes them `rows`. */
   unplaced: SurfaceLightRow[] | null = null;
   rows: readonly PositionalLight[] | null = null;
@@ -118,13 +122,22 @@ class PublishedLights {
   /** @perFrame */
   hold(lights: readonly SceneLight[]): void {
     let count = 0;
-    this.held.omni = this.held.spot = false;
+    let omni = 0;
+    let spot = 0;
+    let area = 0;
     for (let index = 0; index < lights.length; index++) {
       const { light, isVisible } = lights[index]!;
-      this.held.omni ||= isPointLight(light);
-      this.held.spot ||= isSpotLight(light);
+      if (isPointLight(light)) omni++;
+      else if (isSpotLight(light)) spot++;
+      else if (isRectAreaLight(light)) area++;
       if (isVisible && isSurfaceLight(light)) this.lights[count++] = light;
     }
+    this.held ??= { omni: false, spot: false };
+    this.held.omni = omni > 0;
+    this.held.spot = spot > 0;
+    this.omniCount = omni;
+    this.spotCount = spot;
+    this.areaCount = area;
     truncate(this.lights, count);
     this.unplaced = this.rows = null;
   }
@@ -158,8 +171,17 @@ export function scenePositionalLights(
 }
 
 /** @perFrame */
-export function sceneHeldLights(scene: THREE.Scene): HeldLights {
+export function sceneHeldLights(scene: THREE.Scene): HeldLights | undefined {
   return publishedOf(scene).held;
+}
+
+/**
+ * Every held element counts before visibility filtering. An unpublished light list has no bound.
+ * @perFrame
+ */
+export function sceneFitsClusterMasks(scene: THREE.Scene, decals: number, probes: number): boolean {
+  const { held, omniCount, spotCount, areaCount } = publishedOf(scene);
+  return held !== undefined && fitsClusterMasks(omniCount, spotCount, areaCount, decals, probes);
 }
 
 /**
@@ -230,6 +252,7 @@ export function sortLightPairs(scene: THREE.Scene): RenderLightPairs {
 export function releaseScenePositionalLights(scene: THREE.Scene): void {
   const published = publishedOf(scene);
   published.hold([]);
+  published.held = undefined;
   published.unplaced = [];
   published.rows = published.unplaced;
   published.pairs.update(published.rows);

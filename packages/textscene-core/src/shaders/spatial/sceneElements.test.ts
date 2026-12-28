@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import type { DecalSource } from './decalOrder.js';
 import type { PositionalLight } from './positionalLights.js';
@@ -7,36 +7,19 @@ import { lightAt } from './positionalLights.testkit.js';
 import type { ReflectionProbes } from './reflectionProbes.js';
 import type { ShownDecals } from './decals.js';
 import type { SpatialScene } from './spatialBindings.js';
-import type { TranspiledSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 
 vi.mock('./cluster/cluster.js', async (importOriginal) => {
   const original = await importOriginal<typeof import('./cluster/cluster.js')>();
   return { ...original, buildCluster: vi.fn(original.buildCluster) };
 });
 
-const SIZE = 640;
+import { frameOf } from './sceneFeatures.testkit.js';
 
-/** A spatial that holds no buffer, uniform or texture, so a bind only moves the frame's elements. */
-const BARE_SPATIAL = {
-  buffers: new Map(),
-  uniforms: new Map(),
-  textures: new Map(),
-} as unknown as TranspiledSpatial;
-
-function frameOf(overrides: Partial<SpatialScene> = {}): SpatialScene {
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
-  camera.updateMatrixWorld();
-  return {
-    camera,
-    width: SIZE,
-    height: SIZE,
-    time: 0,
-    ambientLight: new THREE.Color(),
-    hasEnvironment: false,
-    emissiveExposure: 1,
-    directionalLights: [],
-    ...overrides,
-  };
+function litSurface() {
+  const spatial = transpileSpatial('shader_type spatial;');
+  onTestFinished(() => disposeSpatial(spatial));
+  return spatial;
 }
 
 function decalAt(z: number): DecalSource {
@@ -99,7 +82,8 @@ async function freshElements() {
   vi.resetModules();
   const { buildCluster } = await import('./cluster/cluster.js');
   const { bindSceneElements } = await import('./sceneElements.js');
-  const bind = (frame: SpatialScene) => bindSceneElements(BARE_SPATIAL, frame);
+  const spatial = litSurface();
+  const bind = (frame: SpatialScene) => bindSceneElements(spatial, frame);
   const builds = vi.mocked(buildCluster).mock.calls;
   return { bind, clustersBuilt: () => builds.length, boxes: () => builds.at(-1)![1] };
 }
@@ -331,12 +315,11 @@ describe('bindSceneElements', () => {
 
   it('binds the decal atlas as the projector atlas when no projector view is given', async () => {
     const { bindSceneElements } = await import('./sceneElements.js');
-    const projector = { value: new THREE.Texture() };
-    const spatial = { ...BARE_SPATIAL, textures: new Map([['light_projector_atlas', projector]]) };
+    const spatial = litSurface();
     const decals = decalsAt(-8);
 
-    bindSceneElements(spatial as unknown as TranspiledSpatial, frameOf({ decals }));
+    bindSceneElements(spatial, frameOf({ decals }));
 
-    expect(projector.value).toBe(decals.atlas);
+    expect(spatial.textures.get('light_projector_atlas')?.value).toBe(decals.atlas);
   });
 });

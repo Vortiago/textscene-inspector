@@ -324,6 +324,7 @@ describe('SceneProbes.holdsProbes', () => {
     facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(false);
+    expect(sceneProbes.heldCount()).toBe(0);
   });
 
   it('holds no hidden probe, as Godot pairs none with a surface (edge case)', async () => {
@@ -334,6 +335,7 @@ describe('SceneProbes.holdsProbes', () => {
     facesDrawn();
 
     expect(sceneProbes.holdsProbes()).toBe(false);
+    expect(sceneProbes.heldCount()).toBe(1);
   });
 
   it('holds no probe in a scene that never held one (edge case)', async () => {

@@ -25,11 +25,11 @@ export function sceneShownDecals(scene: THREE.Scene): ShownDecals | undefined {
 }
 
 /**
- * Whether `scene` holds a decal: each render of it walks decals, so one program serves all of them.
+ * Count every decal in the scene so every camera uses the same program.
  * @perFrame
  */
-export function sceneHoldsDecals(scene: THREE.Scene): boolean {
-  return decalsOfScenes.of(scene)?.holdsDecals() ?? false;
+export function sceneDecalCount(scene: THREE.Scene): number {
+  return decalsOfScenes.of(scene)?.heldCount() ?? 0;
 }
 
 export function useSceneDecals(): void {

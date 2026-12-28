@@ -489,6 +489,7 @@ function drawMesh(spec) {
     volumetricFog: volumetricFog?.volume,
     directionalLights: lights,
     positionalLights: omniAndSpot,
+    fitsClusterMasks: spec.fitsClusterMasks,
     backBuffers: backBuffers.textures,
   };
   const fogSky = environment && !sky ? clearColorSky(camera, fog, volumetricFog.volume) : undefined;

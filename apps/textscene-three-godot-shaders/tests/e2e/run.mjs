@@ -68,6 +68,21 @@ async function godotImages() {
   return new Map(runs.flatMap((run) => [...run.images]));
 }
 
+async function drawnPixels(page, draw, spec) {
+  const drawn = await page.evaluate(([value, name]) => globalThis[name](value), [spec, draw]);
+  if (drawn.error) throw new Error(`${spec.name}: ${drawn.error}`);
+  if (drawn.faults) throw new Error(`${spec.name}: ${drawn.faults[0].message}`);
+  return Uint8Array.from(drawn.pixels);
+}
+
+/** These Forward+ scenes exercise the cluster in a vertex, fragment or fog density shader. */
+function checksBothLayouts(spec, draw) {
+  if (draw !== 'drawMesh' || (spec.renderingMethod ?? 'forward_plus') !== 'forward_plus') return false;
+  const lights = spec.lights ?? [];
+  const positional = lights.some(({ type }) => type === 'OmniLight3D' || type === 'SpotLight3D');
+  return lights.length <= 32 && (positional || spec.volumetric !== undefined);
+}
+
 /** The page's image of each showcase and of each sky, mesh and canvas scene, by name. */
 async function transpiledImages() {
   return withConsumerPage(
@@ -75,10 +90,13 @@ async function transpiledImages() {
     async (page) => {
       const images = new Map();
       for (const { spec, draw } of DRAWN_SCENES.filter(({ spec }) => isSelected(spec))) {
-        const drawn = await page.evaluate(([value, name]) => globalThis[name](value), [spec, draw]);
-        if (drawn.error) throw new Error(`${spec.name}: ${drawn.error}`);
-        if (drawn.faults) throw new Error(`${spec.name}: ${drawn.faults[0].message}`);
-        images.set(spec.name, Uint8Array.from(drawn.pixels));
+        const pixels = await drawnPixels(page, draw, spec);
+        if (checksBothLayouts(spec, draw)) {
+          const packed = await drawnPixels(page, draw, { ...spec, fitsClusterMasks: true });
+          const { maxSteps } = compareImages(pixels, packed);
+          if (maxSteps) throw new Error(`${spec.name}: cluster layouts differ by ${maxSteps}/255`);
+        }
+        images.set(spec.name, pixels);
       }
       return images;
     }

@@ -85,10 +85,16 @@ export function disposalsOnRebind(fragment: Node, sampler: TextureNode, replacem
 }
 
 /** Match each actual sample to the node three bound, even when two uniforms share a default texture. */
-export function sampledTextures(material: THREE.Material, stage: 'vertex' | 'fragment'): TextureNode[] {
+export function sampledTextures(
+  material: THREE.Material,
+  stage: 'vertex' | 'fragment',
+  operation: 'texture' | 'texelFetch' = 'texture'
+): TextureNode[] {
   const builder = builtProgram(material);
   const glsl = builder[`${stage}Shader`] ?? '';
-  const reads = new Set([...glsl.matchAll(/\btexture(?:Lod)?\s*\(\s*(\w+)\s*,/g)].map((m) => m[1]));
+  const pattern =
+    operation === 'texelFetch' ? /\btexelFetch\s*\(\s*(\w+)\s*,/g : /\btexture(?:Lod)?\s*\(\s*(\w+)\s*,/g;
+  const reads = new Set([...glsl.matchAll(pattern)].map((m) => m[1]));
   return builder.uniforms[stage].flatMap(({ name, node }) =>
     reads.has(name) && node instanceof TextureNode ? [node.getBase()] : []
   );

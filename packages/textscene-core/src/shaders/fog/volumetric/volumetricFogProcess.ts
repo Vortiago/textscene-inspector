@@ -17,22 +17,16 @@ import {
   type VolumetricFogProjectSettings,
 } from '../../../godot/rendering/environment/volumetricFog.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
-import type { ComputeDraw } from '../../template/compute/emitComputePass.js';
 import {
   COMPUTE_IMAGE_SIZE,
   COMPUTE_LANE_IMAGES,
   COMPUTE_LAYERS_ACROSS,
 } from '../../template/compute/texelNames.js';
-import { writeBindings } from '../../uniforms/bindingTable.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { setAtlasRead } from '../../pipeline/unlitMaterials.js';
 import { createFirstOpaqueSentinel, type OpaqueSentinel } from '../../pipeline/opaqueSentinel.js';
 import type { SkyVolumetricFog } from '../../sky/skyBindings.js';
 import type { SpatialScene } from '../../spatial/spatialBindings.js';
-import { showSceneElements } from '../../spatial/sceneElements.js';
-import { bindRadianceLayers } from '../../spatial/sceneSky.js';
-import { bindDirectionalShadowAtlas, DIRECTIONAL_LIGHT_BINDINGS } from '../../spatial/directionalLights.js';
-import { bindPositionalShadowAtlas } from '../../spatial/positionalShadows.js';
 import type { Cluster } from '../../spatial/cluster/cluster.js';
 import { FogDensityMaps } from '../fogDensityMaps.js';
 import { fogSceneParams } from '../fogSceneParams.js';
@@ -41,7 +35,7 @@ import { emptyFogVolumeDispatch, writeFogVolumeDispatch, type PlacedFogVolume } 
 import { emptyFogVolumeView, fogProjection, writeFogVolumeView } from './fogView.js';
 import { froxelTarget } from './froxelTarget.js';
 import { EMPTY_FOG_VOLUME } from '../../pipeline/fogVolumeTextureNode.js';
-import { FOG_SKY_TEXTURE, fogProcessDispatch, type FogProcessMode } from './fogProcessDispatches.js';
+import { bindDensityScene, fogProcessDispatch, type FogProcessMode } from './fogProcessDispatches.js';
 
 /** The Environment's volumetric fog as `fog.cpp:1042-1131` reads it, its colours linear. */
 export interface VolumetricFogEnvironment {
@@ -227,7 +221,7 @@ export class VolumetricFogProcess {
     const pass = createFirstOpaqueSentinel('VolumetricFog', (renderer) => {
       this.run(renderer, frameOf());
     });
-    // The density pass reads both atlas colours in bindScene, even with no lit surfaces.
+    // The density pass reads both atlas colours in bindDensityScene, even with no lit surfaces.
     setAtlasRead(pass.mesh.material, 'raw');
     return pass;
   }
@@ -241,8 +235,7 @@ export class VolumetricFogProcess {
     const grid = volumetricFogGrid(scene, project);
     this.fitTo(grid);
     scene.camera.updateWorldMatrix(true, false);
-    const density = fogProcessDispatch(renderer, 'density').dispatch.draws;
-    const cluster = this.bindScene(density, scene);
+    const cluster = bindDensityScene(renderer, scene);
     const projection = fogProjection(scene.camera);
     this.writeParams(scene, environment, grid, cluster, projection);
     this.addVolumes(renderer, frame, grid, projection);
@@ -266,23 +259,6 @@ export class VolumetricFogProcess {
     for (const target of [this.lightDensity, this.previousLightDensity, this.fogMap])
       target.setSize(width, height, depth);
     this.previousCamera = null;
-  }
-
-  /**
-   * Points the density pass at the scene's lights, shadow atlases and sky, and answers its cluster.
-   * @perFrame
-   */
-  private bindScene(draws: readonly ComputeDraw[], frame: SpatialScene): Cluster {
-    let cluster!: Cluster;
-    for (let index = 0; index < draws.length; index++) {
-      const draw = draws[index]!;
-      cluster = showSceneElements(draw.buffers, frame);
-      writeBindings(DIRECTIONAL_LIGHT_BINDINGS, draw.uniforms, frame);
-      bindDirectionalShadowAtlas(draw.textures, frame.directionalShadowAtlas);
-      bindPositionalShadowAtlas(draw.textures, frame.positionalShadowAtlas);
-      bindRadianceLayers(draw.textures.get(FOG_SKY_TEXTURE)!, frame.sky);
-    }
-    return cluster;
   }
 
   /** `fog.cpp:1045-1131`. @perFrame */

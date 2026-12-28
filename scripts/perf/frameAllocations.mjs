@@ -1,6 +1,6 @@
 import { recordPreview } from './recordPreview.mjs';
 import { renderThreadParams } from './renderThread.mjs';
-import { cameraGesture, startCameraGesture } from './cameraGestures.mjs';
+import { recordCameraGesture } from './cameraGestures.mjs';
 import { allocationReport } from './heapProfile.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 import { flipDisplayToggle } from '../e2e/displayMenu.mjs';
@@ -81,13 +81,10 @@ export async function recordAllocations(
   return recordPreview(browser, baseUrl, options, async ({ context, page }) => {
     // With Play shaders on, TIME moves, so every shader and particle emitter that reads it steps.
     if (playShaders) await flipDisplayToggle(page, 'Play shaders');
-    if (gesture !== undefined) {
-      const reason = await startCameraGesture(page, gesture);
-      if (reason) throw new Error(reason);
-    }
+    const motion = await recordCameraGesture(page, gesture);
     const { profile, frames, boundaryFrames } = await sample(context, page, requestedFrames);
     return {
-      ...(gesture === undefined ? {} : { gesture: { name: gesture, ...cameraGesture(gesture) } }),
+      ...motion,
       ...(playShaders && { playShaders }),
       ...params,
       warmup: STEADY_FRAMES,

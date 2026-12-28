@@ -1,5 +1,11 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { EverySpecialisedField, PairedLights, SpecialisedRender } from './packedSpecialisation.js';
+import {
+  DIRECTIONAL_LIGHT_LIMIT,
+  DRAWS_POSITIONAL_LIGHTS,
+  type EverySpecialisedField,
+  type PairedLights,
+  type SpecialisedRender,
+} from './packedSpecialisation.js';
 import type { ScreenSpaceEffects } from './screenSpaceEffects.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -150,6 +156,7 @@ const newFittedRender = (): FittedRender => ({
     holdsDecals: false,
     holdsReflectionProbes: false,
     heldLights: undefined,
+    holdsAtMostOneSun: undefined,
     drawsDirectionalSoftShadows: false,
     quality: undefined,
     usesLightmap: false,
@@ -184,6 +191,7 @@ function fittedRender(render: SpecialisedRender, dropped: number, into: FittedRe
   fitted.holdsDecals = (dropped & DECALS) === 0 && render.holdsDecals;
   fitted.holdsReflectionProbes = (dropped & REFLECTION_PROBES) === 0 && render.holdsReflectionProbes;
   fitted.heldLights = render.heldLights;
+  fitted.holdsAtMostOneSun = render.holdsAtMostOneSun;
   fitted.drawsDirectionalSoftShadows =
     (dropped & DIRECTIONAL_SOFT_SHADOWS) === 0 && render.drawsDirectionalSoftShadows;
   fitted.quality = render.quality;
@@ -228,6 +236,8 @@ function fittedPairedLights(
 
 /** A lightmap is never dropped, but its two units change what the other features must free. */
 const LIGHTMAP_KEY = 1 << DROP_ORDER.length;
+/** The last omni or spot light can free the shadow atlas sampler. */
+const POSITIONAL_LIGHTS_KEY = LIGHTMAP_KEY << 1;
 
 /** What one spatial's colour programs drop to fit the device's texture units. */
 interface TextureUnitFit {
@@ -250,7 +260,9 @@ const fitOf = perObject((_spatial: TranspiledSpatial): TextureUnitFit => ({
 
 /** @perFrame */
 const renderKeyOf = (render: SpecialisedRender): number =>
-  shownFeatures(render) | (render.usesLightmap === true ? LIGHTMAP_KEY : 0);
+  shownFeatures(render) |
+  (render.usesLightmap === true ? LIGHTMAP_KEY : 0) |
+  (DRAWS_POSITIONAL_LIGHTS.value(render) ? POSITIONAL_LIGHTS_KEY : 0);
 
 /**
  * Keeps `render` as the last render of `spatial`, and answers it without its drops: read it at once.
@@ -261,6 +273,21 @@ export function fittedRenderOf(spatial: TranspiledSpatial, render: SpecialisedRe
   fit.render = render;
   if (fit.dropped.size === 0) return render;
   return fittedRender(render, fit.dropped.get(renderKeyOf(render)) ?? 0, fit.fitted);
+}
+
+/** @notPerFrame three can precompile before the frame identifies the draw */
+export function precompileRenderOf(spatial: TranspiledSpatial): SpecialisedRender | null {
+  if (!spatial.bindings.fit) return null;
+  // The full lists can need another sampler, so start with the features before any drops.
+  const { render } = fitOf(spatial);
+  if (!render) return null;
+  const { specialisations } = spatial;
+  const heldLights = specialisations.has(DRAWS_POSITIONAL_LIGHTS.uniform) ? undefined : render.heldLights;
+  const holdsAtMostOneSun = specialisations.has(DIRECTIONAL_LIGHT_LIMIT.uniform)
+    ? undefined
+    : render.holdsAtMostOneSun;
+  if (heldLights === render.heldLights && holdsAtMostOneSun === render.holdsAtMostOneSun) return render;
+  return { ...render, heldLights, holdsAtMostOneSun };
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   PERFORMANCE_TESTIDS,
   viewStillOpening,
 } from '../visual/previewServer.mjs';
+import { recordCameraGesture } from './cameraGestures.mjs';
 import { renderThreadParams } from './renderThread.mjs';
 import { STEADY_FRAMES } from './steadyWork.mjs';
 
@@ -39,7 +40,7 @@ async function waitForProfileScene(page, diagnostics, fixture, game) {
 export async function recordFrameProfile(
   browser,
   baseUrl,
-  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws, from }
+  { fixture, frames, inGame, playShaders, renderThread, viewport, deviceScaleFactor, draws, from, gesture }
 ) {
   const params = renderThreadParams(renderThread);
   const { context, page, diagnostics } = await openTimedFixture(browser, baseUrl, {
@@ -59,6 +60,7 @@ export async function recordFrameProfile(
       await switchFixture(page, fixture);
     }
     await waitForProfileScene(page, diagnostics, fixture, game);
+    const motion = await recordCameraGesture(page, gesture);
     await profiledViews(page, STEADY_FRAMES);
     const views = await profiledViews(page, frames, { waitForGpu: true });
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
@@ -77,6 +79,7 @@ export async function recordFrameProfile(
     return {
       fixture,
       ...(from && { from }),
+      ...motion,
       browser: browser.version(),
       ...params,
       inGame,
