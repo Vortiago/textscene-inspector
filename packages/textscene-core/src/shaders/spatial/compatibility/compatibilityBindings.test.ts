@@ -283,6 +283,67 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     });
   });
 
+  it.each(['copy', 'replace'] as const)(
+    'fills the third sun matrix before a hook edit and restores it on the next draw (%s)',
+    (mode) => {
+      const view = new PassView();
+      const spatial = view.surface(LIT, 'gl_compatibility');
+      const lights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+      specialiseSpatial(spatial, {
+        directionalLights: lights,
+        holdsReflectionProbes: false,
+        drawsDirectionalSoftShadows: false,
+      });
+      const split = new THREE.Matrix4().makeScale(2, 3, 4);
+      let reads = 0;
+      const third = {
+        ...ORTHOGONAL_SUN,
+        shadow: {
+          ...ORTHOGONAL_SUN.shadow!,
+          splitMatrix: () => {
+            reads++;
+            return split;
+          },
+        },
+      };
+      const directionalLights = [...lights, third];
+      view.scene = { ...view.scene, directionalLights };
+      const { spatial: reference, value } = written(directionalLights);
+      writeSpatialBindings(reference, view.scene);
+      const name = 'directional_pass_2.shadow_matrix1';
+      const expected = (value(name) as THREE.Matrix4).clone();
+      const index = 'directional_shadow_index';
+      const shadowIndex = () => spatial.uniforms.get(index) as UniformNode<'int'>;
+      const edit = new THREE.Matrix4().makeTranslation(1, 2, 3);
+      const matrix = () => spatial.uniforms.get(name) as UniformNode<'mat4'>;
+      expect(expected).not.toEqual(edit);
+      expect(spatial.uniforms.has(name)).toBe(false);
+      let first = true;
+      beforeEachDraw(spatial, () => {
+        if (!first) return;
+        first = false;
+        copySpecialisations(reference, spatial);
+        expect(matrix().value).toEqual(expected);
+        if (mode === 'copy') matrix().value.copy(edit);
+        else matrix().value = edit;
+        shadowIndex().value = -1;
+      });
+      view.render(() => {
+        reads = 0;
+        view.draw(spatial);
+        expect(matrix().value).toEqual(edit);
+        expect(shadowIndex().value).toBe(-1);
+        const firstReads = reads;
+        expect(firstReads).toBeGreaterThan(0);
+        view.draw(spatial);
+        expect(matrix().value).toEqual(expected);
+        expect(shadowIndex().value).toBe(value(index));
+        expect(edit).toEqual(new THREE.Matrix4().makeTranslation(1, 2, 3));
+        expect(reads).toBe(firstReads);
+      });
+    }
+  );
+
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {
     const { array } = written([SHADOWED_SUN, SUN]);
     const energies = array('DirectionalLights.directional_lights.energy');

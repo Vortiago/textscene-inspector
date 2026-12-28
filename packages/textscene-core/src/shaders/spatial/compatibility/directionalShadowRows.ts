@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
+import { copyUniformValue } from '../../template/readerCopy.js';
 import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
 import { sunAt, type CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform, sunSlotOf } from './directionalPasses.js';
@@ -121,13 +122,22 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
 function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<CompatibilityFrame> {
   const read = row.reader(1);
   const slot = sunSlotOf(pass);
+  const copyFor = perObject((_writer: object) => ({ value: undefined as unknown }));
+  let revision = -1;
+  let value = row.empty;
   return {
     uniform: addedPassUniform(pass, row.member),
     godot: row.godot,
     /** @perFrame */
-    value: (frame) => {
-      const shadow = sunAt(frame, slot)?.shadow;
-      return shadow ? read(shadow, slot, frame) : row.empty;
+    value: (frame, writer) => {
+      if (frame.revision !== revision) {
+        const shadow = sunAt(frame, slot)?.shadow;
+        value = shadow ? read(shadow, slot, frame) : row.empty;
+        revision = frame.revision;
+      }
+      if (!writer) return value;
+      const copy = copyFor(writer);
+      return (copy.value = copyUniformValue(value, copy.value));
     },
   };
 }

@@ -224,6 +224,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
     specialisations: renderer === 'mobile' ? depthConstants : specialisations,
+    afterStages: () => resources.uniforms.drawHooks.refreshBlocks(),
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);

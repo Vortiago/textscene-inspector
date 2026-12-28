@@ -99,14 +99,44 @@ describe('sceneForPass', () => {
         expect(left).not.toBe(second);
         expect(right).not.toBe(left);
         expect(read()).toBe(right);
-        a.setSize(128, 16);
-        gl.setRenderTarget(a);
-        expect(read()).toMatchObject({ width: 128, height: 16 });
+        b.setSize(64, 64);
+        gl.setRenderTarget(b);
+        gl.setViewport(32, 0, 32, 32);
+        expect(read()).toMatchObject({ width: 64, height: 64 });
+        b.setSize(128, 64);
+        gl.setRenderTarget(b);
+        gl.setViewport(32, 0, 32, 32);
+        expect(read()).toMatchObject({ width: 128, height: 64 });
       });
     } finally {
       gl.setRenderTarget(null);
       a.dispose();
       b.dispose();
+    }
+  });
+
+  it('splits passes for faces and mip levels of the same cube with a fixed viewport', async () => {
+    const { view, frame, state, draw } = await setup();
+    const { gl } = state;
+    view.handler.setRenderer(gl);
+    const cube = new THREE.WebGLCubeRenderTarget(64);
+    function read(face: number, level: number) {
+      gl.setRenderTarget(cube, face, level);
+      gl.setViewport(0, 0, 32, 32);
+      return sceneForPass(frame, state, draw);
+    }
+    try {
+      view.render(() => {
+        const first = read(0, 0);
+        const second = read(1, 0);
+        expect(second).not.toBe(first);
+        const mip = read(1, 1);
+        expect(mip).not.toBe(second);
+        expect(read(1, 1)).toBe(mip);
+      });
+    } finally {
+      gl.setRenderTarget(null);
+      cube.dispose();
     }
   });
 

@@ -6,8 +6,12 @@ interface MutableValue {
   copy(value: MutableValue): void;
 }
 
-/** The scene tables lend a draw their scratch vectors, colours and matrices. @perFrame */
-function copyOf(value: unknown, previous: unknown): unknown {
+/**
+ * The scene tables lend a draw their scratch vectors, colours and matrices.
+ * @canonical Copy a uniform value into the reader's own scratch
+ * @perFrame
+ */
+export function copyUniformValue(value: unknown, previous: unknown): unknown {
   if (typeof value !== 'object' || !value) return value;
   const input = value as MutableValue;
   if (typeof input.clone !== 'function' || typeof input.copy !== 'function') return value;
@@ -20,7 +24,7 @@ function copyOf(value: unknown, previous: unknown): unknown {
 function copyMembers(target: unknown[], source: readonly unknown[], scratch: unknown[]): void {
   truncate(target, source.length);
   for (let i = 0; i < source.length; i++) {
-    const value = copyOf(source[i], scratch[i]);
+    const value = copyUniformValue(source[i], scratch[i]);
     target[i] = value;
     if (target !== scratch) scratch[i] = value;
   }

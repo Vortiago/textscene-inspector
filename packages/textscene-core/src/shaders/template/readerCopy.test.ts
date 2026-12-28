@@ -1,6 +1,19 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BlockInputs, ReaderArray, ReaderCopy } from './readerCopy.js';
+import { BlockInputs, copyUniformValue, ReaderArray, ReaderCopy } from './readerCopy.js';
+
+describe('copyUniformValue', () => {
+  it('separates a material matrix from its source and restores the copy after a host edit', () => {
+    const scene = new THREE.Matrix4().makeScale(1, 2, 3);
+    const own = copyUniformValue(scene, undefined) as THREE.Matrix4;
+    expect(own).not.toBe(scene);
+    expect(own).toEqual(scene);
+    own.identity();
+    expect(scene).not.toEqual(own);
+    expect(copyUniformValue(scene, own)).toBe(own);
+    expect(own).toEqual(scene);
+  });
+});
 
 describe('BlockInputs', () => {
   it('keeps separate copies of a shared vector and reuses them on the next fill', () => {

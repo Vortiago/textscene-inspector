@@ -214,7 +214,8 @@ export function writeCompatibilityBindings(
   first = true,
   pass?: ScenePass
 ): void {
-  const added = first && spatial.uniforms.has(SECOND_SUN);
+  // These plain uniforms belong to the material. A host can override them in the draw hook.
+  const added = spatial.uniforms.has(SECOND_SUN);
   if (writers || added) {
     const frame = compatibilityFrame(scene, pass, spatial.uniforms);
     if (writers) {
@@ -226,8 +227,8 @@ export function writeCompatibilityBindings(
     }
     if (added) writeBindings(addedShadowBindingsOf(frame.viewDirections), spatial.uniforms, frame);
   }
+  writeBindings(SHADOW_INDEX, spatial.uniforms, undefined);
   if (first) {
-    writeBindings(SHADOW_INDEX, spatial.uniforms, undefined);
     bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
     bindRadianceMap(spatial.textures, scene);
     bindBackBuffers(spatial, scene.backBuffers);

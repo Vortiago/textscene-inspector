@@ -27,6 +27,8 @@ export interface CompatibilityFrame extends Pick<
   readonly inverseProjection: THREE.Matrix4;
   /** Slots count from the start for the base pass and from the end for shadowed suns. */
   readonly sunIndices: Int32Array;
+  /** The revision of this set of slots. A new scene or view replaces its directions and shadow inputs. */
+  readonly revision: number;
   /** Each slot's sun direction in view space. */
   readonly viewDirections: readonly THREE.Vector3[];
   readonly baseSunCount: number;
@@ -42,6 +44,7 @@ export function sunAt(frame: CompatibilityFrame, slot: number): DirectionalLight
 
 // The base draw and each later light pass read the same directions through a nested render.
 const sunsOf = perObject((_slot: object) => ({
+  revision: 0,
   sunIndices: new Int32Array(MAX_DIRECTIONAL_LIGHTS),
   viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
 }));
@@ -100,7 +103,8 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     scene.camera,
     uprightProjection(scene.camera, upright)
   );
-  const { sunIndices, viewDirections } = sunsOf(owner);
+  const slots = sunsOf(owner);
+  const { sunIndices, viewDirections } = slots;
   sunIndices.fill(-1);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
@@ -127,6 +131,7 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     inverseProjection,
     directionalLights: suns,
     sunIndices,
+    revision: ++slots.revision,
     viewDirections,
     baseSunCount,
     shadowedSunCount: shadowedCount,
