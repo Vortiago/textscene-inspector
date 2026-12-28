@@ -485,6 +485,74 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCR
     }
   );
 
+  it.each([false, true])(
+    'runs the hook once across two blocks and a nested render (same renderer %s)',
+    (same) => {
+      const outer = new PassView();
+      const inner = same ? outer : new PassView();
+      const spatial = outer.surface();
+      let draws = 0;
+      let nested = false;
+      beforeEachDraw(spatial, () => {
+        if (nested || ++draws !== 1) return;
+        nested = true;
+        inner.render(() => inner.draw(spatial));
+        nested = false;
+      });
+      outer.render(() => {
+        outer.draw(spatial);
+        spatial.blocks.get('directional_lights')!.node.beforeDraw(outer.frame);
+        expect(draws).toBe(1);
+        outer.draw(spatial);
+        expect(draws).toBe(2);
+      });
+    }
+  );
+
+  it('keeps a live screen sampler after a nested draw fails while it binds the same hint', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.surface(`shader_type spatial;
+render_mode unshaded;
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
+    const screen = spatial.parameters.get('screen')!.textureNodes![0]!;
+    const first = new THREE.Texture();
+    const second = new THREE.Texture();
+    const empty = { texture: null };
+    const buffers = { color: null, depth: null, normalRoughness: null };
+    const color = { texture: first };
+    outer.scene.backBuffers = { ...buffers, clamped: { color, depth: empty, normalRoughness: empty } };
+    const failure = new Error('Cannot read inner screen');
+    let reads = 0;
+    const broken = {
+      get texture() {
+        if (++reads === 1) throw failure;
+        return second;
+      },
+    };
+    inner.scene.backBuffers = {
+      ...buffers,
+      clamped: { color: broken, depth: empty, normalRoughness: empty },
+    };
+    let nested = false;
+    beforeEachDraw(spatial, (draw) => {
+      if (nested || draw.scene !== outer.world) return;
+      nested = true;
+      const scene = outer.scene;
+      outer.scene = inner.scene;
+      expect(() => inner.render(() => inner.draw(spatial))).toThrow(failure);
+      outer.scene = scene;
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      expect(screen.value).toBe(first);
+      color.texture = new THREE.Texture();
+      outer.draw(spatial);
+      expect(screen.value).toBe(color.texture);
+    });
+  });
+
   it('keeps an independent light reader when a Compatibility scene reader uses its fallback', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(1, 1, 0)];

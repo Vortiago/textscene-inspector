@@ -252,20 +252,29 @@ describe('the scene words of a translated surface', () => {
     const view = new PassView();
     const opaque = view.surface(LIT, 'gl_compatibility');
     const alpha = view.surface(ALPHA, 'gl_compatibility');
+    for (const surface of [opaque, alpha]) {
+      specialiseSpatial(surface, {
+        directionalLights: [SUN],
+        holdsReflectionProbes: false,
+        drawsDirectionalSoftShadows: false,
+        heldLights: { omni: true, spot: false },
+      });
+    }
     function previousScene() {
       const sun = { ...SUN };
-      view.scene = frameOf({ directionalLights: [sun] });
+      const omni = lightAt(1, 0, -3);
+      view.scene = frameOf({ directionalLights: [sun], positionalLights: [omni] });
       view.render(() => {
         view.draw(opaque);
         view.draw(alpha);
       });
-      return new WeakRef(sun);
+      return [new WeakRef(sun), new WeakRef(omni)];
     }
     const previous = previousScene();
     view.scene = frameOf();
     view.render(() => view.draw(opaque));
-    await collectGarbage([previous]);
-    expect(previous.deref()).toBeUndefined();
+    await collectGarbage(previous);
+    for (const light of previous) expect(light.deref()).toBeUndefined();
     view.render(() => view.draw(alpha));
   });
 

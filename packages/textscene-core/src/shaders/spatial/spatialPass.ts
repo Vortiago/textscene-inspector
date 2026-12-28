@@ -53,13 +53,20 @@ class PassBlocks {
   }
 
   /** A nested draw can have replaced the material's plain uniforms and samplers. @perFrame */
-  resume(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
+  resume(
+    spatial: TranspiledSpatial,
+    scene: SpatialScene,
+    stamp: object,
+    pass: ScenePass,
+    interrupted = false
+  ): void {
     const material = materialOf(spatial.drawHooks);
     const link = material.passes(pass.slot);
-    const first = material.current !== link || link.stamp !== stamp || changed(link, spatial);
+    const first = interrupted || material.current !== link || link.stamp !== stamp || changed(link, spatial);
     if (first) material.textures.begin();
     else material.textures.restore();
-    this.writeBindings(spatial, scene, stamp, pass, first ? material.textures : null);
+    const targets = interrupted ? resumedTargets(spatial, link) : undefined;
+    this.writeBindings(spatial, scene, stamp, pass, first ? material.textures : null, targets);
     if (first) material.textures.releaseUnused();
     material.current = link;
     link.stamp = stamp;
@@ -177,21 +184,43 @@ function newTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
   };
 }
 
+// A nested draw saves the original uniforms, including matrices the hook can edit in place.
+const retainedOf = perObject(({ blocks, textures }: TranspiledSpatial): SceneTargets => ({
+  blocks,
+  textures,
+  uniforms: new Map(),
+}));
+
+/** Rebind samplers and new uniforms, even if the nested draw failed. @perFrame */
+function resumedTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
+  if (link.uniforms === spatial.uniforms.size) return retainedOf(spatial);
+  return targetsWithNewUniforms(spatial, link);
+}
+
+/** @notPerFrame the inner draw declared new uniforms */
+function targetsWithNewUniforms(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
+  return {
+    blocks: spatial.blocks,
+    textures: spatial.textures,
+    uniforms: added(spatial.uniforms, link.uniforms),
+  };
+}
+
 /** @notPerFrame link the blocks before the host can take a reference to their members */
 export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: TranspiledSpatial): void {
   const { bindings } = spatial;
   const material = materialOf(uniforms.drawHooks);
   restoreAfterNestedDraw(spatial, material.textures);
   // A nested draw can use the same material between the hook and the upload.
-  uniforms.linkBlocks(bindings.passBlocks, (frame) => {
+  uniforms.linkBlocks(bindings.passBlocks, (frame, interrupted) => {
     const pass = scenePassesOf(frame).current()?.active;
-    if (!pass || !material.current) return;
+    if (!pass || (!interrupted && !material.current)) return;
     const { scene, stamp } = recordOf(pass);
-    const link = material.current.stamp === stamp ? material.current : material.passes(pass.slot);
+    const link = material.current?.stamp === stamp ? material.current : material.passes(pass.slot);
     if (!scene || link.stamp !== stamp) return;
     const blocks = layoutsOf(pass.slot)(bindings);
-    if (link !== material.current) {
-      blocks.resume(spatial, scene, stamp, pass);
+    if (interrupted || link !== material.current) {
+      blocks.resume(spatial, scene, stamp, pass, interrupted);
     } else if (changed(link, spatial)) {
       const targets = newTargets(spatial, link);
       const textures = targets.textures.size ? material.textures : null;

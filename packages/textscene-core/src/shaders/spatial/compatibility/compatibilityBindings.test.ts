@@ -337,6 +337,44 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(x()).toBe(2);
   });
 
+  it('keeps plain light arrays separate when a hook shortens one before a nested draw', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.surface(LIT, 'gl_compatibility');
+    specialiseSpatial(spatial, {
+      directionalLights: [],
+      holdsReflectionProbes: false,
+      drawsDirectionalSoftShadows: false,
+      heldLights: { omni: true, spot: true },
+    });
+    outer.scene.positionalLights = [
+      lightAt(0, 0, -3, { isSpot: true, cullMask: 1 }),
+      lightAt(0, 0, -3, { isSpot: true, cullMask: 2 }),
+    ];
+    outer.scene.pairedObject = {
+      box: new THREE.Box3(new THREE.Vector3(-1, -1, -4), new THREE.Vector3(1, 1, -2)),
+      layers: 1,
+      lightsBefore: 0,
+    };
+    const omni = spatial.uniforms.get('omni_light_indices')!;
+    const spot = spatial.uniforms.get('spot_light_indices')!;
+    if (!('array' in omni && 'array' in spot)) throw new Error('Expected both light index arrays');
+    beforeEachDraw(spatial, (draw) => {
+      if (draw.scene !== outer.world) return;
+      expect(spot.array[0]).toBe(1);
+      omni.array.length = 0;
+      const original = outer.scene;
+      outer.scene = inner.scene;
+      inner.render(() => inner.draw(spatial));
+      outer.scene = original;
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      expect(spot.array[0]).toBe(1);
+      expect(omni.array).toHaveLength(0);
+    });
+  });
+
   it('keeps the selected light and its reader when a nested draw throws', () => {
     const outer = new PassView();
     const inner = new PassView();
@@ -411,7 +449,7 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     });
   });
 
-  it.each(['none', 'before', 'after'])(
+  it.each(['none', 'before', 'copy', 'after'])(
     'keeps the outer shadow matrix across a nested draw (edit %s)',
     (when) => {
       const outer = new PassView();
@@ -429,6 +467,7 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
         if (draw.scene !== outer.world) return;
         expect(matrix().value).toEqual(expected);
         if (when === 'before') matrix().value = custom;
+        if (when === 'copy') matrix().value.copy(custom);
         const original = outer.scene;
         outer.scene = inner.scene;
         inner.render(() => {

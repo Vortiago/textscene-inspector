@@ -29,8 +29,11 @@ export class RenderedLights {
   /** The rows of the last object paired, of which the first `count` hold. */
   readonly indices: number[] = new Array<number>(MAX_LIGHTS_PER_OBJECT).fill(0);
   count = 0;
-  /** Every light in the order of Godot's instances, also off screen, with its box, its row and its place. */
-  private readonly lights: PositionalLight[] = [];
+  /** A slot can outlive a scene. Keep only the numbers that a later object needs for pairing. */
+  private readonly masks: number[] = [];
+  private readonly energies: number[] = [];
+  private readonly ranges: number[] = [];
+  private readonly ranks: number[] = [];
   private readonly boxes: THREE.Box3[] = [];
   private readonly rowOf: number[] = [];
   private readonly sceneIndexOf: number[] = [];
@@ -59,10 +62,13 @@ export class RenderedLights {
       this.rowOf[count] = isShown ? rowCount : NO_ROW;
       this.sceneIndexOf[count] = index;
       this.ranked[count] = count;
-      this.lights[count++] = light;
+      this.masks[count] = light.cullMask;
+      this.energies[count] = light.lightEnergy ?? Math.abs(light.energy);
+      this.ranges[count] = light.range;
+      this.ranks[count] = light.pairingRank ?? count;
+      count++;
       if (isShown) this.write(light, camera.matrixWorldInverse, rowCount++);
     }
-    truncate(this.lights, count);
     truncate(this.ranked, count);
     if (count > MAX_LIGHTS_PER_OBJECT) this.ranked.sort(this.byRank);
     this.words.commitChanges();
@@ -87,17 +93,14 @@ export class RenderedLights {
     }
   }
 
-  private readonly byRank = (a: number, b: number): number =>
-    (this.lights[a]!.pairingRank ?? a) - (this.lights[b]!.pairingRank ?? b);
+  private readonly byRank = (a: number, b: number): number => this.ranks[a]! - this.ranks[b]!;
 
   private offer(index: number, box: THREE.Box3, layers: number): void {
-    const light = this.lights[index]!;
     const lit = this.boxes[index]!;
-    if (this.reaching === MAX_RENDERABLE_LIGHTS || !(light.cullMask & layers) || !boxesOverlap(lit, box))
+    if (this.reaching === MAX_RENDERABLE_LIGHTS || !(this.masks[index]! & layers) || !boxesOverlap(lit, box))
       return;
     this.reaching++;
-    const energy = light.lightEnergy ?? Math.abs(light.energy);
-    this.kept.offer(index, objectLightScore(box, lit, light.range, energy));
+    this.kept.offer(index, objectLightScore(box, lit, this.ranges[index]!, this.energies[index]!));
   }
 
   private write(light: PositionalLight, view: THREE.Matrix4, row: number): void {

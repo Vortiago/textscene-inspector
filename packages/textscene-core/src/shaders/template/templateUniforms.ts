@@ -25,7 +25,7 @@ export type TemplateUniform = UniformNode<unknown> | IntegerVectorUniform | Bloc
 /** Runs before each draw of a program, once the frame names the object drawn. */
 export type DrawHook = (frame: NodeFrame) => void;
 
-type BlocksOf = (frame: NodeFrame) => SharedBlocks | undefined;
+type BlocksOf = (frame: NodeFrame, resumed?: boolean) => SharedBlocks | undefined;
 
 /** The hooks a program runs once before each draw, ahead of the upload of the blocks they write. */
 export class DrawHooks {
@@ -66,6 +66,14 @@ export class DrawHooks {
   retainArray(array: ReaderArray): void {
     (this.retained ??= []).push(array);
     array.refresh();
+  }
+
+  /** The rest of the outer blocks must not run the same hooks again. @perFrame */
+  resume(): void {
+    if (!this.drawing) return;
+    this.ranFrame = this.drawing;
+    this.ranFor = this.drawing.renderId;
+    this.blocksOf?.(this.drawing, true);
   }
 
   /** Specialisation can add uniforms after the host has supplied the scene. @perFrame */

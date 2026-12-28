@@ -16,6 +16,7 @@ class SavedInputs {
   private readonly nodes: Uniform[] = [];
   private readonly values: unknown[] = [];
   private readonly arrays: unknown[][] = [];
+  private readonly lengths: number[] = [];
   private readonly contents: unknown[] = [];
   private readonly blocks: TemplateBlock[] = [];
   private readonly readers: BlockWordsOf[] = [];
@@ -42,7 +43,7 @@ class SavedInputs {
   private readonly saveBlock = (block: TemplateBlock): void => {
     this.blocks.push(block);
     this.readers.push(block.node.wordsOf);
-    // A plain array, such as the light indices, has a block of its own with an empty prefix.
+    // The empty prefix identifies a plain array, such as the light indices.
     if (!block.prefix) block.writers.forEach(this.saveArray);
   };
 
@@ -51,6 +52,7 @@ class SavedInputs {
     if (!('array' in writer)) return;
     const array = writer.array;
     this.arrays.push(array);
+    this.lengths.push(array.length);
     for (let i = 0; i < array.length; i++) this.contents.push(array[i]);
   };
 
@@ -61,11 +63,14 @@ class SavedInputs {
     let at = 0;
     for (let i = 0; i < this.arrays.length; i++) {
       const array = this.arrays[i]!;
-      for (let j = 0; j < array.length; j++) array[j] = this.contents[at++];
+      const length = this.lengths[i]!;
+      truncate(array, length);
+      for (let j = 0; j < length; j++) array[j] = this.contents[at++];
     }
     truncate(this.nodes, 0);
     truncate(this.values, 0);
     truncate(this.arrays, 0);
+    truncate(this.lengths, 0);
     truncate(this.contents, 0);
     truncate(this.blocks, 0);
     truncate(this.readers, 0);
@@ -85,7 +90,7 @@ function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): In
     resume() {
       // Reconnect the pass first, then restore edits the hook made before it drew the other view.
       try {
-        spatial.drawHooks.refreshBlocks();
+        spatial.drawHooks.resume();
       } finally {
         inputs.now().restore();
         inputs.leave();

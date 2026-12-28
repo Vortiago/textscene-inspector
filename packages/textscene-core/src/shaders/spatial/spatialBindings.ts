@@ -444,7 +444,7 @@ export function writeForwardBindings(
   if (writers) writeForwardScene(writers, scene, spatial.material.transparent);
   if (bind) {
     bindForwardTextures(targets, scene, bind);
-    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers, bind);
+    if (targets.textures === spatial.textures) bindBackBuffers(spatial, scene.backBuffers, bind);
   }
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
   if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, bind, targets);

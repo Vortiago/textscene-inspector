@@ -234,7 +234,7 @@ export function writeCompatibilityBindings(
   if (bind) {
     bindDirectionalShadowAtlas(textures, scene.directionalShadowAtlas, bind);
     bindRadianceMap(textures, scene, bind);
-    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers, bind);
+    if (targets.textures === spatial.textures) bindBackBuffers(spatial, scene.backBuffers, bind);
   }
   bindPositionalLights(spatial, scene, targets, pass);
 }
