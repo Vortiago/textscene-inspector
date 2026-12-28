@@ -41,9 +41,14 @@ export class PassView {
   }
 
   surface(source = LIT, renderingMethod: Renderer = 'forward_plus'): TranspiledSpatial {
+    const spatial = this.directSurface(source, renderingMethod);
+    beforeEachDraw(spatial, (draw) => writeSpatialBindings(spatial, sceneOfDraw(spatial, this.scene, draw)));
+    return spatial;
+  }
+
+  directSurface(source = LIT, renderingMethod: Renderer = 'forward_plus'): TranspiledSpatial {
     const spatial = transpileSpatial(source, { renderingMethod });
     onTestFinished(() => disposeSpatial(spatial));
-    beforeEachDraw(spatial, (draw) => writeSpatialBindings(spatial, sceneOfDraw(spatial, this.scene, draw)));
     return spatial;
   }
 

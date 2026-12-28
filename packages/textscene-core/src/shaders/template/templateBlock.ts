@@ -191,6 +191,11 @@ export class TemplateBlock {
     return new Proxy(direct, {
       get: (_, key) => Reflect.get(active(), key),
       set: (_, key, value) => Reflect.set(active(), key, value),
+      has: (_, key) => Reflect.has(active(), key),
+      deleteProperty: (_, key) => Reflect.deleteProperty(active(), key),
+      defineProperty: (_, key, descriptor) => Reflect.defineProperty(active(), key, descriptor),
+      getOwnPropertyDescriptor: (_, key) => Reflect.getOwnPropertyDescriptor(active(), key),
+      ownKeys: () => Reflect.ownKeys(active()),
     });
   };
 

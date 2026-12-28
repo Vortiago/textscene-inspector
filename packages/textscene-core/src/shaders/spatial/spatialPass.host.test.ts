@@ -138,6 +138,32 @@ describe('host reads and writes in a spatial pass', () => {
     });
   });
 
+  it('deletes an array member in the active draw and keeps the direct input', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    const member = spatial.uniforms.get('directional_lights.data.energy')!;
+    if (!('array' in member)) throw new Error('Expected the sun energies');
+    const energies = member.array;
+    energies[0] = 7;
+    const reference = view.surface();
+    writeSpatialBindings(reference, { ...view.scene, directionalLights: [{ ...SUN, energy: 0 }] });
+    const off = reference.blocks.get('directional_lights')!.words().words.slice();
+    lights.readEachDraw(() => {
+      expect(energies[0]).not.toBe(0);
+      delete energies[0];
+      expect(energies[0]).toBeUndefined();
+      expect(0 in energies).toBe(false);
+      expect(Object.keys(energies)).not.toContain('0');
+      return lights.words();
+    });
+    view.render(() => {
+      view.draw(spatial);
+      expect(view.bound(spatial, 'directional_lights').words).toEqual(off);
+    });
+    expect(energies[0]).toBe(7);
+  });
+
   it('keeps a host edit to its fallback out of the other materials of the pass', () => {
     const view = new PassView();
     const spatial = view.surface();
@@ -324,6 +350,21 @@ describe('host reads and writes in a spatial pass', () => {
       expect(scene.words).toEqual(view.render(() => view.draw(other)).words);
     }
   );
+
+  it('uses the direct scene of a program that has no draw hook beside a shared program', () => {
+    const view = new PassView();
+    const shared = view.surface();
+    const direct = view.directSurface();
+    view.scene.time = 2;
+    writeSpatialBindings(direct, { ...view.scene, time: 7 });
+    const expected = direct.blocks.get('scene_data_block')!.words().words.slice();
+    view.render(() => {
+      const active = view.draw(shared);
+      expect(active.words).not.toEqual(expected);
+      expect(view.draw(direct).words).toEqual(expected);
+      expect(view.draw(shared)).toBe(active);
+    });
+  });
 
   it('honours a new record in the same pass and a live edit of that record in the next render', () => {
     const view = new PassView();

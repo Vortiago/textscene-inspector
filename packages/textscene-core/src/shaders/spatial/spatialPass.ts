@@ -2,7 +2,7 @@ import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scenePass.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
-import type { TemplateUniforms } from '../template/templateUniforms.js';
+import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -39,7 +39,7 @@ class PassBlocks {
   /** @perFrame */
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     this.count++;
-    const material = materialOf(spatial);
+    const material = materialOf(spatial.drawHooks);
     const first = material.stamp !== stamp || material.size !== spatial.uniforms.size;
     let writers = this.written !== stamp ? this.writers : null;
     if (first && this.blocks.size < spatial.bindings.passBlocks.length)
@@ -51,6 +51,7 @@ class PassBlocks {
       this.blocks.forEach(this.written === stamp ? packAdded : pack, pass.work);
       this.written = stamp;
     }
+    if (first) material.passes.set(pass.slot, stamp);
     material.stamp = stamp;
     material.size = spatial.uniforms.size;
   }
@@ -103,19 +104,25 @@ function packAdded(this: SceneWork, block: PassBlock): void {
 // Templates with different layouts or light lists need separate copies of the same named block.
 const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindings) => new PassBlocks()));
 
-const materialOf = perObject((_spatial: TranspiledSpatial) => ({
+const materialOf = perObject((_hooks: DrawHooks) => ({
+  // Keep the outer draw linked when the same material draws another view.
+  passes: new WeakMap<object, object>(),
   stamp: null as object | null,
   size: -1,
 }));
 
 /** @notPerFrame link the blocks before the host can take a reference to their members */
 export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBindings): void {
+  const material = materialOf(uniforms.drawHooks);
   uniforms.linkBlocks((name, block) => {
     if (!bindings.passBlocks.includes(name)) return;
     // A nested draw can use the same material between the hook and the upload.
     block.shareEachDraw((frame) => {
       const pass = scenePassesOf(frame).current()?.active;
-      return pass ? layoutsOf(pass.slot)(bindings).block(name) : undefined;
+      if (!pass || !material.stamp) return;
+      const stamp = recordOf(pass).stamp;
+      if (material.stamp !== stamp && material.passes.get(pass.slot) !== stamp) return;
+      return layoutsOf(pass.slot)(bindings).block(name);
     });
   });
 }
@@ -124,7 +131,7 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBin
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
   const pass = spatialPassOf(spatial.drawHooks.currentFrame(), spatial);
   if (!pass) {
-    const material = materialOf(spatial);
+    const material = materialOf(spatial.drawHooks);
     material.stamp = null;
     spatial.bindings.write(spatial, scene);
     return;
