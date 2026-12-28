@@ -13,6 +13,23 @@ describe('copyUniformValue', () => {
     expect(copyUniformValue(scene, own)).toBe(own);
     expect(own).toEqual(scene);
   });
+
+  it('replaces a scratch value of the wrong type without changing it', () => {
+    const previous = new THREE.Vector2(1, 2);
+    const source = new THREE.Vector3(3, 4, 5);
+    const copy = copyUniformValue(source, previous);
+    expect(copy).toEqual(source);
+    expect(copy).not.toBe(source);
+    expect(previous.toArray()).toEqual([1, 2]);
+  });
+
+  it('drops an old vector when the input is missing or zero', () => {
+    const previous = new THREE.Vector2(1, 2);
+    expect(copyUniformValue(null, previous)).toBeNull();
+    expect(copyUniformValue(undefined, previous)).toBeUndefined();
+    expect(copyUniformValue(0, previous)).toBe(0);
+    expect(previous.toArray()).toEqual([1, 2]);
+  });
 });
 
 describe('BlockInputs', () => {

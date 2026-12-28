@@ -5,7 +5,10 @@ import type { LiveTexture } from './backBuffer.js';
 
 export type BindTexture = (node: TextureNode, fallback: Texture, live?: LiveTexture) => void;
 
-/** @perFrame */
+/**
+ * @canonical Bind the current texture or its fallback to a shader sampler
+ * @perFrame
+ */
 export const bindTexture: BindTexture = (node, fallback, live) => {
   node.value = live?.texture ?? fallback;
 };
