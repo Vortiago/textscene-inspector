@@ -6,6 +6,7 @@ import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { PassTextures } from '../uniforms/passTextures.js';
+import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SceneBindings, SceneTargets } from './spatialTemplate.js';
@@ -180,6 +181,7 @@ function newTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
 export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: TranspiledSpatial): void {
   const { bindings } = spatial;
   const material = materialOf(uniforms.drawHooks);
+  restoreAfterNestedDraw(spatial, material.textures);
   // A nested draw can use the same material between the hook and the upload.
   uniforms.linkBlocks(bindings.passBlocks, (frame) => {
     const pass = scenePassesOf(frame).current()?.active;

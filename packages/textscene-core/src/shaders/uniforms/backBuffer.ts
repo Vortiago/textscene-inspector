@@ -1,4 +1,5 @@
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
+import { bindTexture, type BindTexture } from './passTextures.js';
 import { defaultTexture } from './defaultTextures.js';
 import { isRenderTargetStandIn } from './renderTargetStandIns.js';
 import {
@@ -411,15 +412,15 @@ export class BackBufferBinding implements TranspiledUniform {
   }
 
   /** Binds `texture`, or the unbound default for null. */
-  bindTexture(texture: Texture | null): void {
+  bindTexture(texture: Texture | null, bind: BindTexture = bindTexture): void {
     this.live = null;
-    this.node.value = texture ?? this.unbound;
+    bind(this.node, texture ?? this.unbound);
   }
 
   /** Binds the texture `live` holds at each render, or the unbound default while it holds none. */
-  bindEachRender(live: LiveTexture): void {
+  bindEachRender(live: LiveTexture, bind: BindTexture = bindTexture): void {
     this.live = live;
-    this.readLive();
+    bind(this.node, this.unbound, live);
   }
 
   /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */

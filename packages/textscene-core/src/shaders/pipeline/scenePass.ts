@@ -26,8 +26,14 @@ interface ActivePass extends ScenePass {
   readonly level: number;
 }
 
+export interface InterruptedDraw {
+  pause(): void;
+  resume(): void;
+}
+
 /** Each render claims its slots in draw order, including one per shadow viewport. */
 class PassList {
+  private readonly interrupted: InterruptedDraw[] = [];
   private readonly slots: object[] = [];
   private readonly viewport = new THREE.Vector4();
   private readonly currentViewport = new THREE.Vector4();
@@ -69,6 +75,13 @@ class PassList {
     return this.active;
   }
 
+  /** A nested render can draw the same material more than once. @perFrame */
+  interrupt(draw: InterruptedDraw): void {
+    if (this.interrupted.includes(draw)) return;
+    draw.pause();
+    this.interrupted.push(draw);
+  }
+
   next(): void {
     this.active = null;
   }
@@ -76,6 +89,7 @@ class PassList {
   end(): void {
     this.next();
     this.count = 0;
+    while (this.interrupted.length) this.interrupted.pop()!.resume();
   }
 }
 
@@ -91,9 +105,9 @@ class ScenePasses {
 
   leave(): void {
     const list = this.lists.now();
-    list.end();
     list.rendering = false;
     this.lists.leave();
+    list.end();
   }
 
   current(): PassList | null {

@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import {
   isArrayValue,
   isStructValue,
@@ -78,7 +79,7 @@ export class TemplateBlock {
   private shared?: string;
   // The layout records the members its tables supply. A material records access to its own members.
   private directMembers?: boolean[];
-  private reader?: BlockWordsOf;
+  private wrap?: (reader: BlockWordsOf) => BlockWordsOf;
   private copies?: WeakMap<SharedBlock, ReaderCopy>;
 
   /**
@@ -135,10 +136,16 @@ export class TemplateBlock {
 
   /** A host can save the previous reader and delegate to it from this one. */
   readEachDraw(reader: BlockWordsOf): void {
-    if (reader === this.reader) return;
-    this.reader = reader;
     const hooks = this.hooks;
-    this.node.wordsOf = hooks ? (frame) => hooks.withFrame(frame, reader, hooks.blocksOf?.(frame)) : reader;
+    if (!hooks) this.node.wordsOf = reader;
+    else {
+      this.wrap ??= perObject(
+        (read: BlockWordsOf): BlockWordsOf =>
+          (frame) =>
+            hooks.withFrame(frame, read, hooks.blocksOf?.(frame))
+      );
+      this.node.wordsOf = this.wrap(reader);
+    }
   }
 
   /** A host can set a field that the pass does not supply, such as Compatibility brightness. @perFrame */

@@ -36,6 +36,7 @@ export class DrawHooks {
 
   private drawing: NodeFrame | null = null;
   blocksOf?: BlocksOf;
+  beforeNested?: DrawHook;
   private active?: SharedBlocks;
   private retained?: ReaderArray[];
 
@@ -51,6 +52,7 @@ export class DrawHooks {
   /** Runs each hook, once for the draw `frame.renderId` counts. */
   run(frame: NodeFrame): void {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
+    if (this.drawing && this.active) this.beforeNested?.(frame);
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
     this.withFrame(frame, this.callHooks);

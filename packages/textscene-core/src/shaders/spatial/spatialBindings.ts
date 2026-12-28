@@ -163,23 +163,28 @@ const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BufferTextures>> = {
   hint_normal_roughness_texture: 'normalRoughness',
 };
 
+/** @notPerFrame the back buffer hints of one shader */
+const backBufferHintsOf = perObject((parameters: TranspiledSpatial['parameters']) =>
+  Array.from(parameters.values()).filter((parameter) => parameter instanceof BackBufferBinding)
+);
+
 /**
  * Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none.
  * @perFrame
  */
 export function bindBackBuffers(
   spatial: TranspiledSpatial,
-  buffers: BackBufferTextures = NO_BACK_BUFFERS
+  buffers: BackBufferTextures = NO_BACK_BUFFERS,
+  bind: BindTexture = bindTexture
 ): void {
-  spatial.parameters.forEach(bindBackBuffer, buffers);
-}
-
-/** @perFrame */
-function bindBackBuffer(this: BackBufferTextures, parameter: unknown): void {
-  if (!(parameter instanceof BackBufferBinding)) return;
-  const buffer = BACK_BUFFER_OF[parameter.hint];
-  if (parameter.clampsStoredSampler && this.clamped) parameter.bindEachRender(this.clamped[buffer]);
-  else parameter.bindTexture(this[buffer]);
+  const hints = backBufferHintsOf(spatial.parameters);
+  for (let index = 0; index < hints.length; index++) {
+    const parameter = hints[index]!;
+    const buffer = BACK_BUFFER_OF[parameter.hint];
+    if (parameter.clampsStoredSampler && buffers.clamped)
+      parameter.bindEachRender(buffers.clamped[buffer], bind);
+    else parameter.bindTexture(buffers[buffer], bind);
+  }
 }
 
 function roughnessLimiterOf(scene: SpatialFrame): RoughnessLimiter {
@@ -439,7 +444,7 @@ export function writeForwardBindings(
   if (writers) writeForwardScene(writers, scene, spatial.material.transparent);
   if (bind) {
     bindForwardTextures(targets, scene, bind);
-    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers);
+    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers, bind);
   }
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
   if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, bind, targets);

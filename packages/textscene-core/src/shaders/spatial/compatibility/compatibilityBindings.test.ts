@@ -321,34 +321,130 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     });
   });
 
-  it('restores a shadow matrix when another renderer draws the same material inside its hook', () => {
+  it('reads an in-place change to the light transform on the next render', () => {
+    const view = new PassView();
+    const spatial = view.surface(LIT, 'gl_compatibility');
+    selectLights(spatial, []);
+    const light = lightAt(1, 0, -3);
+    view.scene.positionalLights = [light];
+    const x = () =>
+      view.render(() => {
+        view.draw(spatial);
+        return view.bound(spatial, 'OmniLightData').floats[0];
+      });
+    expect(x()).toBe(1);
+    light.transform.setPosition(2, 0, -3);
+    expect(x()).toBe(2);
+  });
+
+  it('keeps the selected light and its reader when a nested draw throws', () => {
     const outer = new PassView();
     const inner = new PassView();
     const spatial = outer.surface(LIT, 'gl_compatibility');
-    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN, SHADOWED_SUN];
-    outer.scene = { ...outer.scene, directionalLights };
-    inner.scene = { ...inner.scene, directionalLights };
-    inner.scene.camera.position.x = 2;
-    selectLights(spatial, directionalLights.slice(0, 2));
-    const matrix = () => spatial.uniforms.get('directional_pass_1.shadow_matrix1') as UniformNode<'mat4'>;
-    const expected = new THREE.Matrix4().makeScale(0.5, 0.25, -0.125).setPosition(0, 0.5, 0.5);
+    selectLights(spatial, []);
+    outer.scene.positionalLights = [
+      lightAt(1, 0, -3, { cullMask: 1 }),
+      lightAt(2, 0, -3, { cullMask: 2 }),
+      lightAt(3, 0, -3, { cullMask: 2 }),
+    ];
+    inner.scene.positionalLights = [lightAt(3, 0, -3)];
+    outer.scene.pairedObject = {
+      box: new THREE.Box3(new THREE.Vector3(-2, -2, -5), new THREE.Vector3(2, 2, -1)),
+      layers: 1,
+      lightsBefore: 0,
+    };
+    const lights = spatial.blocks.get('OmniLightData')!;
+    const selected = spatial.uniforms.get('omni_light_indices')!;
+    if (!('array' in selected)) throw new Error('Expected the indices of the lights');
+    const replacement = lights.sameLayout().words();
+    const failure = new Error('Stop the inner render');
     beforeEachDraw(spatial, (draw) => {
       if (draw.scene !== outer.world) return;
-      expect(matrix().value).toEqual(expected);
+      expect(selected.array[0]).toBe(2);
+      selected.array[0] = 1;
+      lights.readEachDraw(() => replacement);
       const original = outer.scene;
       outer.scene = inner.scene;
-      inner.render(() => {
-        inner.draw(spatial);
-        expect(matrix().value).toEqual(expected.clone().setPosition(1, 0.5, 0.5));
-      });
+      expect(() =>
+        inner.render(() => {
+          inner.draw(spatial);
+          inner.draw(spatial);
+          expect(selected.array[0]).toBe(0);
+          expect(inner.bound(spatial, 'OmniLightData')).not.toBe(replacement);
+          throw failure;
+        })
+      ).toThrow(failure);
       outer.scene = original;
-      selectLights(spatial, directionalLights);
+      expect(selected.array[0]).toBe(1);
     });
     outer.render(() => {
       outer.draw(spatial);
-      expect(matrix().value).toEqual(expected);
+      expect(outer.bound(spatial, 'OmniLightData')).toBe(replacement);
     });
   });
+
+  it.each([false, true])('keeps the outer light rows after a nested draw (same material %s)', (same) => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.surface(LIT, 'gl_compatibility');
+    const other = same ? spatial : inner.surface(LIT, 'gl_compatibility');
+    selectLights(spatial, []);
+    if (!same) selectLights(other, []);
+    outer.scene.positionalLights = [lightAt(1, 0, -3)];
+    inner.scene.positionalLights = [lightAt(2, 0, -3)];
+    const x = (view: PassView, material: typeof spatial) => view.bound(material, 'OmniLightData').floats[0];
+    beforeEachDraw(spatial, (draw) => {
+      if (draw.scene !== outer.world) return;
+      expect(x(outer, spatial)).toBe(1);
+      const original = outer.scene;
+      outer.scene = inner.scene;
+      inner.render(() => {
+        inner.draw(other);
+        expect(x(inner, other)).toBe(2);
+      });
+      outer.scene = original;
+      expect(x(outer, spatial)).toBe(1);
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      expect(x(outer, spatial)).toBe(1);
+    });
+  });
+
+  it.each(['none', 'before', 'after'])(
+    'keeps the outer shadow matrix across a nested draw (edit %s)',
+    (when) => {
+      const outer = new PassView();
+      const inner = new PassView();
+      const spatial = outer.surface(LIT, 'gl_compatibility');
+      const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN, SHADOWED_SUN];
+      outer.scene = { ...outer.scene, directionalLights };
+      inner.scene = { ...inner.scene, directionalLights };
+      inner.scene.camera.position.x = 2;
+      selectLights(spatial, directionalLights.slice(0, 2));
+      const custom = new THREE.Matrix4().makeTranslation(3, 4, 5);
+      const matrix = () => spatial.uniforms.get('directional_pass_1.shadow_matrix1') as UniformNode<'mat4'>;
+      const expected = new THREE.Matrix4().makeScale(0.5, 0.25, -0.125).setPosition(0, 0.5, 0.5);
+      beforeEachDraw(spatial, (draw) => {
+        if (draw.scene !== outer.world) return;
+        expect(matrix().value).toEqual(expected);
+        if (when === 'before') matrix().value = custom;
+        const original = outer.scene;
+        outer.scene = inner.scene;
+        inner.render(() => {
+          inner.draw(spatial);
+          expect(matrix().value).toEqual(expected.clone().setPosition(1, 0.5, 0.5));
+        });
+        outer.scene = original;
+        if (when === 'after') matrix().value = custom;
+        selectLights(spatial, directionalLights);
+      });
+      outer.render(() => {
+        outer.draw(spatial);
+        expect(matrix().value).toEqual(when === 'none' ? expected : custom);
+      });
+    }
+  );
 
   it.each(['copy', 'replace'] as const)(
     'fills the third sun matrix before a hook edit and restores it on the next draw (%s)',

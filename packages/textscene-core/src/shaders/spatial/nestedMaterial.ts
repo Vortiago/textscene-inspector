@@ -1,0 +1,105 @@
+import { truncate } from '@textscene/utils/truncate';
+import { scenePassesOf, type InterruptedDraw } from '../pipeline/scenePass.js';
+import { StatePerRender } from '../pipeline/statePerRender.js';
+import type { TemplateBlock } from '../template/templateBlock.js';
+import type { TemplateUniform } from '../template/templateUniforms.js';
+import type { PassTextures } from '../uniforms/passTextures.js';
+import type { BlockWordsOf } from '../uniforms/uniformBlock.js';
+import type { TranspiledSpatial } from './transpileSpatial.js';
+
+interface Uniform {
+  value: unknown;
+}
+
+/** A pass owns its blocks. The material still owns its plain uniforms, texture nodes and readers. */
+class SavedInputs {
+  private readonly nodes: Uniform[] = [];
+  private readonly values: unknown[] = [];
+  private readonly arrays: unknown[][] = [];
+  private readonly contents: unknown[] = [];
+  private readonly blocks: TemplateBlock[] = [];
+  private readonly readers: BlockWordsOf[] = [];
+
+  /** @perFrame */
+  save(spatial: TranspiledSpatial, textures: PassTextures): void {
+    spatial.uniforms.forEach(this.saveUniform);
+    spatial.blocks.forEach(this.saveBlock);
+    textures.forEach(this.saveNode);
+  }
+
+  /** @perFrame */
+  private readonly saveNode = (node: Uniform): void => {
+    this.nodes.push(node);
+    this.values.push(node.value);
+  };
+
+  /** @perFrame */
+  private readonly saveUniform = (uniform: TemplateUniform): void => {
+    if ('isUniformNode' in uniform && 'value' in uniform) this.saveNode(uniform);
+  };
+
+  /** @perFrame */
+  private readonly saveBlock = (block: TemplateBlock): void => {
+    this.blocks.push(block);
+    this.readers.push(block.node.wordsOf);
+    // A plain array, such as the light indices, has a block of its own with an empty prefix.
+    if (!block.prefix) block.writers.forEach(this.saveArray);
+  };
+
+  /** @perFrame */
+  private readonly saveArray = (writer: TemplateUniform): void => {
+    if (!('array' in writer)) return;
+    const array = writer.array;
+    this.arrays.push(array);
+    for (let i = 0; i < array.length; i++) this.contents.push(array[i]);
+  };
+
+  /** @perFrame */
+  restore(): void {
+    for (let i = 0; i < this.nodes.length; i++) this.nodes[i]!.value = this.values[i];
+    for (let i = 0; i < this.blocks.length; i++) this.blocks[i]!.node.wordsOf = this.readers[i]!;
+    let at = 0;
+    for (let i = 0; i < this.arrays.length; i++) {
+      const array = this.arrays[i]!;
+      for (let j = 0; j < array.length; j++) array[j] = this.contents[at++];
+    }
+    truncate(this.nodes, 0);
+    truncate(this.values, 0);
+    truncate(this.arrays, 0);
+    truncate(this.contents, 0);
+    truncate(this.blocks, 0);
+    truncate(this.readers, 0);
+  }
+}
+
+/** @notPerFrame once for a program that draws another view of itself from a hook or reader */
+function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): InterruptedDraw {
+  const inputs = new StatePerRender(() => new SavedInputs());
+  return {
+    /** @perFrame */
+    pause() {
+      inputs.enter();
+      inputs.now().save(spatial, textures);
+    },
+    /** @perFrame */
+    resume() {
+      // Reconnect the pass first, then restore edits the hook made before it drew the other view.
+      try {
+        spatial.drawHooks.refreshBlocks();
+      } finally {
+        inputs.now().restore();
+        inputs.leave();
+      }
+    },
+  };
+}
+
+/** @notPerFrame once for a material */
+export function restoreAfterNestedDraw(spatial: TranspiledSpatial, textures: PassTextures): void {
+  let draw: InterruptedDraw | undefined;
+  /** @perFrame */
+  spatial.drawHooks.beforeNested = (frame) => {
+    const list = scenePassesOf(frame).current();
+    list?.interrupt((draw ??= interruptedDraw(spatial, textures)));
+  };
+}

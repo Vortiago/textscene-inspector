@@ -438,6 +438,53 @@ describe('host reads and writes in a spatial pass', () => {
     }
   );
 
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'restores the %s screen texture on the next draw and follows a live clamped copy',
+    (renderer) => {
+      const view = new PassView();
+      const spatial = view.surface(
+        `shader_type spatial;
+render_mode unshaded;
+uniform sampler2D screen : hint_screen_texture, filter_nearest;
+uniform sampler2D clamped : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCREEN_UV).rgb; }`,
+        renderer
+      );
+      const ordinary = spatial.parameters.get('screen')!.textureNodes![0]!;
+      const twin = spatial.parameters.get('clamped')!.textureNodes![0]!;
+      const color = new THREE.Texture();
+      const changed = new THREE.Texture();
+      const live = { texture: new THREE.Texture() };
+      const other = { texture: null };
+      view.scene.backBuffers = {
+        color,
+        depth: null,
+        normalRoughness: null,
+        clamped: { color: live, depth: other, normalRoughness: other },
+      };
+      let first = true;
+      beforeEachDraw(spatial, () => {
+        if (!first) return;
+        first = false;
+        expect(ordinary.value).toBe(color);
+        expect(twin.value).toBe(live.texture);
+        ordinary.value = changed;
+        twin.value = changed;
+      });
+      view.render(() => {
+        view.draw(spatial);
+        expect(ordinary.value).toBe(changed);
+        expect(twin.value).toBe(changed);
+        view.draw(spatial);
+        expect(ordinary.value).toBe(color);
+        expect(twin.value).toBe(live.texture);
+        live.texture = new THREE.Texture();
+        view.draw(spatial);
+        expect(twin.value).toBe(live.texture);
+      });
+    }
+  );
+
   it('keeps an independent light reader when a Compatibility scene reader uses its fallback', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(1, 1, 0)];
