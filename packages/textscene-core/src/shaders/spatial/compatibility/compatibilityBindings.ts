@@ -13,6 +13,7 @@ import {
   specialiseDirectionalPasses,
 } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
+import { keepDirectInputs } from '../spatialPass.js';
 import type { SceneWriters } from '../spatialTemplate.js';
 import { addedShadowBindingsOf, SHADOW_BINDINGS, SHADOW_INDEX } from './directionalShadowRows.js';
 import {
@@ -222,6 +223,7 @@ export function writeCompatibilityBindings(
     bindBackBuffers(spatial, scene.backBuffers);
   }
   bindPositionalLights(spatial, scene);
+  if (writers === spatial.uniforms) keepDirectInputs(spatial);
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   type Value,
 } from '../language/emitValue.js';
 import type { StructMember, StructOf } from '../language/shaderTree.js';
+import type { ReaderArray } from './readerCopy.js';
 import { initialValue, VECTORS } from './initialValue.js';
 import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
 import { CONSTRUCTORS } from '../language/emitConstant.js';
@@ -31,6 +32,8 @@ export class DrawHooks {
   private ranFor = Number.NaN;
 
   private drawing: NodeFrame | null = null;
+  private depth = 0;
+  private retained?: ReaderArray[];
 
   /** The frame whose hook is running. A host may also write uniforms outside a draw. */
   currentFrame(): NodeFrame | null {
@@ -53,14 +56,30 @@ export class DrawHooks {
     for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
   };
 
+  /** @notPerFrame the first time a host asks for a shared array */
+  retainArray(array: ReaderArray): void {
+    (this.retained ??= []).push(array);
+    array.enter(this.depth);
+  }
+
+  /** A hook can supply a new scene before the next hook reads the retained arrays. @perFrame */
+  refreshArrays(): void {
+    if (!this.retained) return;
+    for (let i = 0; i < this.retained.length; i++) this.retained[i]!.enter(this.depth);
+  }
+
   /** A host reader can run a second render while it holds the uniforms of the first. @perFrame */
   withFrame<T>(frame: NodeFrame, read: (frame: NodeFrame) => T): T {
     const outer = this.drawing;
     this.drawing = frame;
+    this.depth++;
     try {
+      this.refreshArrays();
       return read(frame);
     } finally {
       this.drawing = outer;
+      this.depth--;
+      if (this.retained) for (let i = 0; i < this.retained.length; i++) this.retained[i]!.leave(this.depth);
     }
   }
 }

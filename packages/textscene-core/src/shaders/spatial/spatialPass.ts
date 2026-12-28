@@ -127,6 +127,13 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBin
   });
 }
 
+// A different program can reuse the scratch vectors before this material draws.
+/** @perFrame */
+export function keepDirectInputs(spatial: TranspiledSpatial): void {
+  const { passBlocks } = spatial.bindings;
+  for (let i = 0; i < passBlocks.length; i++) spatial.blocks.get(passBlocks[i]!)?.keepInputs();
+}
+
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
   const pass = spatialPassOf(spatial.drawHooks.currentFrame(), spatial);
@@ -142,4 +149,5 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
     record.stamp = {};
   }
   layoutsOf(pass.slot)(spatial.bindings).write(spatial, scene, record.stamp, pass);
+  spatial.drawHooks.refreshArrays();
 }

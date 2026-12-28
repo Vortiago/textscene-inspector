@@ -11,7 +11,7 @@ import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { BlockWords, SLOT_BYTES, UniformBlockNode, type BlockWordsOf } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue } from './blockReader.js';
-import { BlockInputs, ReaderCopy } from './readerCopy.js';
+import { BlockInputs, ReaderArray, ReaderCopy } from './readerCopy.js';
 import type { DrawHooks } from './templateUniforms.js';
 import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
@@ -88,6 +88,12 @@ export class TemplateBlock {
     const snapshot = (this.snapshot ??= new BlockInputs(this.direct));
     snapshot.copy(this.direct);
     this.pack(this.packed, snapshot);
+  }
+
+  /** A direct write also needs its own vectors until the material draws. @perFrame */
+  keepInputs(): void {
+    const scratch = (this.snapshot ??= new BlockInputs(this.direct));
+    this.direct.copy(this.direct, scratch);
   }
 
   /** A host can save the previous reader and delegate to it from this one. */
@@ -183,20 +189,11 @@ export class TemplateBlock {
     this.leaves.push((words, inputs) => write(words, word, inputs.values[index]));
   }
 
-  /** @notPerFrame one stable view when a host first takes the array, even before a draw */
+  /** @notPerFrame a host can retain the array before the first draw */
   private readonly exposeArray = (field: number): unknown[] => {
-    const direct = this.direct.arrays[field]!;
-    if (!this.shared) return direct;
-    const active = () => this.inputs().arrays[field]!;
-    return new Proxy(direct, {
-      get: (_, key) => Reflect.get(active(), key),
-      set: (_, key, value) => Reflect.set(active(), key, value),
-      has: (_, key) => Reflect.has(active(), key),
-      deleteProperty: (_, key) => Reflect.deleteProperty(active(), key),
-      defineProperty: (_, key, descriptor) => Reflect.defineProperty(active(), key, descriptor),
-      getOwnPropertyDescriptor: (_, key) => Reflect.getOwnPropertyDescriptor(active(), key),
-      ownKeys: () => Reflect.ownKeys(active()),
-    });
+    const array = this.direct.arrays[field]!;
+    if (this.shared && this.hooks) this.hooks.retainArray(new ReaderArray(this.direct, this.inputs, field));
+    return array;
   };
 
   private array(name: string, member: StructMember, count: number, word: number, strideWords: number): void {

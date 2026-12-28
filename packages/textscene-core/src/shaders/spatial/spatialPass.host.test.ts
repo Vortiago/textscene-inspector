@@ -164,6 +164,34 @@ describe('host reads and writes in a spatial pass', () => {
     expect(energies[0]).toBe(7);
   });
 
+  it('keeps a sealed array readable and writable across draws', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const other = view.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    const member = spatial.uniforms.get('directional_lights.data.energy')!;
+    if (!('array' in member)) throw new Error('Expected the sun energies');
+    const energies = Object.seal(member.array);
+    const keys = Object.keys(energies);
+    let edit = true;
+    lights.readEachDraw(() => {
+      expect(Object.keys(energies)).toEqual(keys);
+      expect(Object.isSealed(energies)).toBe(true);
+      expect(energies[0]).toBeCloseTo(SUN.energy * Math.PI);
+      if (edit) energies[0] = 0;
+      return lights.words();
+    });
+    view.render(() => {
+      view.draw(other);
+      const original = view.bound(other, 'directional_lights').words.slice();
+      view.draw(spatial);
+      expect(view.bound(spatial, 'directional_lights').words).not.toEqual(original);
+      edit = false;
+      view.draw(spatial);
+      expect(view.bound(spatial, 'directional_lights').words).toEqual(original);
+    });
+  });
+
   it('keeps a host edit to its fallback out of the other materials of the pass', () => {
     const view = new PassView();
     const spatial = view.surface();
@@ -351,20 +379,31 @@ describe('host reads and writes in a spatial pass', () => {
     }
   );
 
-  it('uses the direct scene of a program that has no draw hook beside a shared program', () => {
-    const view = new PassView();
-    const shared = view.surface();
-    const direct = view.directSurface();
-    view.scene.time = 2;
-    writeSpatialBindings(direct, { ...view.scene, time: 7 });
-    const expected = direct.blocks.get('scene_data_block')!.words().words.slice();
-    view.render(() => {
-      const active = view.draw(shared);
-      expect(active.words).not.toEqual(expected);
-      expect(view.draw(direct).words).toEqual(expected);
-      expect(view.draw(shared)).toBe(active);
-    });
-  });
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'keeps the direct scene and the shared one apart for %s',
+    (renderer) => {
+      const view = new PassView();
+      const shared = view.surface(LIT, renderer);
+      const direct = view.directSurface(LIT, renderer);
+      const lightBlock = renderer === 'gl_compatibility' ? 'DirectionalLights' : 'directional_lights';
+      view.scene.time = 2;
+      writeSpatialBindings(direct, {
+        ...view.scene,
+        time: 7,
+        directionalLights: [{ ...SUN, direction: new THREE.Vector3(1, 0, 0) }],
+      });
+      const expected = direct.blocks.get('scene_data_block')!.words().words.slice();
+      const sun = direct.blocks.get(lightBlock)!.words().words.slice();
+      view.render(() => {
+        const active = view.draw(shared);
+        expect(active.words).not.toEqual(expected);
+        expect(view.bound(shared, lightBlock).words).not.toEqual(sun);
+        expect(view.draw(direct).words).toEqual(expected);
+        expect(view.bound(direct, lightBlock).words).toEqual(sun);
+        expect(view.draw(shared)).toBe(active);
+      });
+    }
+  );
 
   it('honours a new record in the same pass and a live edit of that record in the next render', () => {
     const view = new PassView();
