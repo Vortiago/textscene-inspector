@@ -8,8 +8,9 @@ import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { surfaceCasterOf, type ShadowCast } from '../pipeline/shadowCasters.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
-import { specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
+import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 
 const ALPHA = 'shader_type spatial; void fragment() { ALPHA = 0.5; }';
 const CAST: ShadowCast = { atlasColour: 'float', paraboloidSide: 0, usesPancake: true };
@@ -154,6 +155,24 @@ describe('the scene words of a translated surface', () => {
     });
   });
 
+  it('can release the first program while later draws still use the shared blocks', async () => {
+    const view = new PassView();
+    const next = view.surface();
+    function firstProgram() {
+      const first = transpileSpatial(LIT);
+      beforeEachDraw(first, () => writeSpatialBindings(first, view.scene));
+      const block = view.render(() => view.draw(first));
+      const material = new WeakRef(first.material);
+      disposeSpatial(first);
+      return { block, material };
+    }
+    const { block, material } = firstProgram();
+    expect(view.render(() => view.draw(next))).toBe(block);
+    await collectGarbage([material]);
+    expect(material.deref()).toBeUndefined();
+    expect(view.render(() => view.draw(next))).toBe(block);
+  });
+
   it('releases the lights of a discarded Compatibility view when the new scene skips alpha', async () => {
     const view = new PassView();
     const opaque = view.surface(LIT, 'gl_compatibility');
@@ -277,6 +296,29 @@ describe('the scene words of a translated surface', () => {
       });
     }
   );
+
+  it('keeps all blocks current when a later hook installs a custom reader', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const direct = view.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    const replacement = lights.sameLayout().words();
+    let custom = false;
+    beforeEachDraw(spatial, () => {
+      lights.readEachDraw(() => (custom ? replacement : lights.words()));
+    });
+    view.scene.time = 2;
+    writeSpatialBindings(direct, view.scene);
+    view.render(() => {
+      const scene = view.draw(spatial);
+      expect(scene.words).toEqual(direct.blocks.get('scene_data_block')!.words().words);
+      expect(view.bound(spatial, 'directional_lights').words).toEqual(
+        direct.blocks.get('directional_lights')!.words().words
+      );
+      custom = true;
+      expect(view.bound(spatial, 'directional_lights')).toBe(replacement);
+    });
+  });
 
   it.each(['before', 'after'])(
     'honours a host reader set %s the first draw, including its fallback',

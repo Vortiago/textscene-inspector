@@ -38,7 +38,7 @@ class PassBlocks {
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     const material = materialOf(spatial);
     const declared = material.size !== spatial.uniforms.size;
-    if (declared && !material.local) material.link(spatial);
+    if (declared && !material.local) material.link();
     if (material.local) return spatial.bindings.write(spatial, scene);
     const first = material.stamp !== stamp || declared;
     let writers = this.written !== stamp ? this.writers : null;
@@ -106,12 +106,23 @@ class MaterialBlocks {
   stamp: object | null = null;
   size = -1;
   local = false;
+
+  constructor(private readonly spatial: TranspiledSpatial) {}
+
+  // A second hook can install a reader between the scene write and the first upload.
   private readonly stopSharing = () => {
+    if (this.local) return;
     this.local = true;
+    const frame = this.spatial.drawHooks.currentFrame();
+    const pass = frame && scenePassesOf(frame).current()?.active;
+    if (!pass) return;
+    const { scene, stamp } = recordOf(pass);
+    if (scene && this.stamp === stamp) this.spatial.bindings.write(this.spatial, scene);
   };
 
   /** @notPerFrame each program links its blocks when it declares them */
-  link({ bindings, blocks }: TranspiledSpatial): void {
+  link(): void {
+    const { bindings, blocks } = this.spatial;
     for (const name of bindings.passBlocks) {
       const block = blocks.get(name);
       if (!block) continue;
@@ -125,7 +136,7 @@ class MaterialBlocks {
   }
 }
 
-const materialOf = perObject((_spatial: TranspiledSpatial) => new MaterialBlocks());
+const materialOf = perObject((spatial: TranspiledSpatial) => new MaterialBlocks(spatial));
 
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
