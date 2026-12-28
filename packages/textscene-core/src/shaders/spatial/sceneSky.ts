@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { int, min, uniformArray } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
@@ -87,15 +88,19 @@ export function bindRadianceLayers(node: TextureNode, sky: SceneSky | undefined)
     energies[layer] = sky ? (sky.layerEnergies[Math.min(layer, sky.layerEnergies.length - 1)] ?? 0) : 0;
 }
 
-/** Scratch for one draw's sky basis, overwritten by the next. */
-const radianceBasis = new THREE.Matrix3();
+const radianceOf = perObject((_writer: object) => new THREE.Matrix3());
 const cameraBasis = new THREE.Matrix3();
 
 /**
  * Zero unless a surface reads the sky, as Godot writes it only then (`render_scene_data_rd.cpp:201-205`).
  * @perFrame
  */
-export function radianceInverseXform({ sky, camera }: Pick<SpatialScene, 'sky' | 'camera'>): THREE.Matrix3 {
+export function radianceInverseXform(
+  scene: Pick<SpatialScene, 'sky' | 'camera'>,
+  writer: object = scene
+): THREE.Matrix3 {
+  const { sky, camera } = scene;
+  const radianceBasis = radianceOf(writer);
   if (!sky || !skyFlagsOf(sky)) return radianceBasis.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
   return radianceBasis.multiplyMatrices(sky.worldToSky, cameraBasis.setFromMatrix4(camera.matrixWorld));
 }

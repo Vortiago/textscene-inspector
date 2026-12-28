@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
@@ -39,11 +40,11 @@ export function bindRadianceMap(textures: ReadonlyMap<string, TextureNode>, { sk
   if (node) node.value = sky?.radianceCube ?? NO_RADIANCE;
 }
 
-/** Scratch of one draw's sky basis, overwritten by the next. */
-const radianceXform = new THREE.Matrix4();
+const radianceOf = perObject((_writer: object) => new THREE.Matrix4());
 
 /** `basis` as the template holds a `mat3x4`: a `mat4` padded with zeros (`squareMatrices.ts`). */
-function zeroPadded(basis: THREE.Matrix3): THREE.Matrix4 {
+function zeroPadded(basis: THREE.Matrix3, writer: object): THREE.Matrix4 {
+  const radianceXform = radianceOf(writer);
   radianceXform.setFromMatrix3(basis).elements[15] = 0;
   return radianceXform;
 }
@@ -60,7 +61,7 @@ export const COMPATIBILITY_SKY_BINDINGS: readonly Binding<SpatialScene>[] = [
     uniform: `${SCENE_DATA}.radiance_inverse_xform`,
     godot: 'rasterizer_scene_gles3.cpp:1591-1593',
     /** @perFrame */
-    value: (scene) => zeroPadded(radianceInverseXform(scene)),
+    value: (scene, writer = scene) => zeroPadded(radianceInverseXform(scene, writer), writer),
   },
   {
     uniform: `${SCENE_DATA}.use_ambient_cubemap`,

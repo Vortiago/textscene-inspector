@@ -2,7 +2,7 @@ import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } f
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
-import { keepDirectInputs, writeScenePass } from './spatialPass.js';
+import { writeScenePass } from './spatialPass.js';
 import type { SceneWriters } from './spatialTemplate.js';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { matrixResult } from '../pipeline/matrixResult.js';
@@ -442,7 +442,6 @@ export function writeForwardBindings(
   if (first) bindForwardTextures(spatial, scene);
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
   if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, first);
-  if (writers === spatial.uniforms) keepDirectInputs(spatial);
 }
 
 /**

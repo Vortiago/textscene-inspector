@@ -100,13 +100,14 @@ const ROW: readonly ShadowMember<unknown>[] = [
 
 /** The member in every slot of the block's array. */
 function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
-  const read = row.reader(MAX_DIRECTIONAL_LIGHTS);
+  const readerOf = perObject((_writer: object) => row.reader(MAX_DIRECTIONAL_LIGHTS));
   const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
   return {
     uniform: `${SHADOWS}.${row.member}`,
     godot: row.godot,
     /** @perFrame */
-    value: (frame) => {
+    value: (frame, writer = frame) => {
+      const read = readerOf(writer);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const shadow = sunAt(frame, slot)?.shadow;
         slots[slot] = shadow ? read(shadow, slot, frame) : row.empty;

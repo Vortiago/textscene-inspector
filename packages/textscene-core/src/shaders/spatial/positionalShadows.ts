@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
@@ -19,8 +20,7 @@ export interface PositionalShadowAtlasTextures {
   readonly colour: THREE.Texture;
 }
 
-/** Written only by the binding below, as each draw starts. Each uniform it writes holds this vector. */
-const pixelSize = new THREE.Vector2();
+const pixelSizeOf = perObject((_writer: object) => new THREE.Vector2());
 
 /** The members of the scene data the omni and spot shadows read. */
 export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
@@ -28,9 +28,10 @@ export const POSITIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] 
     uniform: `${SCENE_DATA}.shadow_atlas_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1381-1385',
     // A texel of this viewport's atlas.
-    value: ({ positionalShadowAtlas }) => {
+    value: (scene, writer = scene) => {
+      const { positionalShadowAtlas } = scene;
       const side = (positionalShadowAtlas?.depth.image as { width?: number } | undefined)?.width ?? 1;
-      return pixelSize.set(1 / side, 1 / side);
+      return pixelSizeOf(writer).set(1 / side, 1 / side);
     },
   },
   {

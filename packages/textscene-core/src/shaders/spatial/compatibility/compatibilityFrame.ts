@@ -40,7 +40,6 @@ export function sunAt(frame: CompatibilityFrame, slot: number): DirectionalLight
 }
 
 // The base draw and each later light pass read the same directions through a nested render.
-const unscoped = {};
 const sunsOf = perObject((_slot: object) => ({
   sunIndices: new Int32Array(MAX_DIRECTIONAL_LIGHTS),
   viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
@@ -74,8 +73,12 @@ const projectionOf = matrixResult((source: THREE.Matrix4) => {
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
-export function compatibilityFrame(scene: SpatialScene, pass?: ScenePass): CompatibilityFrame {
-  if (!pass) return readFrame(scene, unscoped);
+export function compatibilityFrame(
+  scene: SpatialScene,
+  pass?: ScenePass,
+  owner: object = scene
+): CompatibilityFrame {
+  if (!pass) return readFrame(scene, owner);
   const held = frameOf(pass);
   if (held.scene !== scene) {
     held.frame = readFrame(scene, pass.slot);

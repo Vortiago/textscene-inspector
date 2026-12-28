@@ -2,6 +2,7 @@ import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scenePass.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
+import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
@@ -33,7 +34,7 @@ class PassBlocks {
   count = 0;
   private readonly blocks = new Map<string, PassBlock>();
   private readonly addedWriters = new Map<string, BlockMemberWriter>();
-  private readonly writers = new Map<string, BlockMemberWriter>();
+  private readonly writers: Map<string, BlockMemberWriter> = new BindingTargets<BlockMemberWriter>();
   private written: object | null = null;
 
   /** @perFrame */
@@ -122,13 +123,6 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, bindings: SceneBin
     if (material.stamp !== stamp && material.passes.get(pass.slot) !== stamp) return;
     return layoutsOf(pass.slot)(bindings);
   });
-}
-
-// A different program can reuse the scratch vectors before this material draws.
-/** @perFrame */
-export function keepDirectInputs(spatial: TranspiledSpatial): void {
-  const { passBlocks } = spatial.bindings;
-  for (let i = 0; i < passBlocks.length; i++) spatial.blocks.get(passBlocks[i]!)?.keepInputs();
 }
 
 /** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */

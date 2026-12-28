@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
@@ -73,7 +74,7 @@ const NO_COLOR: Readonly<THREE.Color> = new THREE.Color(0, 0, 0);
 function lightMember<T>(
   member: string,
   godot: string,
-  valueOf: (light: DirectionalLight, slot: number, frame: SpatialScene) => T,
+  valueOf: (light: DirectionalLight, slot: number, frame: SpatialScene, writer: object) => T,
   empty: T
 ): Binding<SpatialScene> {
   const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
@@ -81,25 +82,39 @@ function lightMember<T>(
     uniform: `${LIGHTS}.${member}`,
     godot,
     /** @perFrame */
-    value: (frame) => {
+    value: (frame, writer = frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const light = frame.directionalLights[slot];
-        slots[slot] = light ? valueOf(light, slot, frame) : empty;
+        slots[slot] = light ? valueOf(light, slot, frame, writer) : empty;
       }
       return slots;
     },
   };
 }
 
-/** Each slot's view-space direction, overwritten by the next draw. */
-const viewDirections = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3());
+function slotsOf<T>(create: () => T) {
+  return perObject((_writer: object) => Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, create));
+}
+
+const viewDirectionsOf = slotsOf(() => new THREE.Vector3());
+const coloursOf = slotsOf(() => new THREE.Color());
+
+/** A live edit can change a light in place before a second material binds it. @perFrame */
+export function sunColour(light: DirectionalLight, slot: number, owner: object): THREE.Color {
+  return coloursOf(owner)[slot]!.copy(light.color);
+}
 
 /** Scratch for the camera's rotation of one draw. */
 const viewBasis = new THREE.Matrix3();
 
 /** `inverse_transform.basis.xform` (`light_storage.cpp:640`), by the basis of the draw's camera. */
-function viewDirection(light: DirectionalLight, slot: number): THREE.Vector3 {
-  return viewDirections[slot]!.copy(light.direction).applyMatrix3(viewBasis).normalize();
+function viewDirection(
+  light: DirectionalLight,
+  slot: number,
+  _frame: SpatialScene,
+  writer: object
+): THREE.Vector3 {
+  return viewDirectionsOf(writer)[slot]!.copy(light.direction).applyMatrix3(viewBasis).normalize();
 }
 
 /** The direction member, which takes the camera's basis once a draw before it fills the slots. */
@@ -108,9 +123,9 @@ function directionMember(): Binding<SpatialScene> {
   return {
     ...member,
     /** @perFrame */
-    value: (frame) => {
+    value: (frame, writer = frame) => {
       viewBasis.setFromMatrix4(frame.camera.matrixWorldInverse);
-      return member.value(frame);
+      return member.value(frame, writer);
     },
   };
 }
@@ -122,30 +137,31 @@ function directionMember(): Binding<SpatialScene> {
 function shadowMember<T>(
   member: string,
   godot: string,
-  valueOf: (shadow: DirectionalShadow, slot: number, frame: SpatialScene) => T,
+  valueOf: (shadow: DirectionalShadow, slot: number, frame: SpatialScene, writer: object) => T,
   empty: T
 ): Binding<SpatialScene> {
   return lightMember(
     member,
     godot,
-    /** @perFrame */ (light, slot, frame) => (light.shadow ? valueOf(light.shadow, slot, frame) : empty),
+    /** @perFrame */ (light, slot, frame, writer) =>
+      light.shadow ? valueOf(light.shadow, slot, frame, writer) : empty,
     empty
   );
 }
 
 const NO_LANES: Readonly<THREE.Vector4> = new THREE.Vector4();
 
-/** A member of four lanes, one per split, in a vector per slot that the next draw overwrites. */
+/** Four lanes per shadow, one per split. */
 function splitLanesMember(
   member: string,
   godot: string,
   lanesOf: (shadow: DirectionalShadow) => ArrayLike<number>
 ) {
-  const vectors = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector4());
+  const vectorsOf = slotsOf(() => new THREE.Vector4());
   return shadowMember(
     member,
     godot,
-    (shadow, slot) => vectors[slot]!.fromArray(lanesOf(shadow) as number[]),
+    (shadow, slot, _frame, writer) => vectorsOf(writer)[slot]!.fromArray(lanesOf(shadow) as number[]),
     NO_LANES
   );
 }
@@ -190,11 +206,12 @@ export function godotShadowMatrix(
  * @notPerFrame a binding is built once
  */
 function splitMatrixMember(split: number): Binding<SpatialScene> {
-  const matrices = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Matrix4());
+  const matricesOf = slotsOf(() => new THREE.Matrix4());
   return shadowMember(
     `shadow_matrix${split + 1}`,
     'light_storage.cpp:706-728',
-    /** @perFrame */ (shadow, slot, frame) => godotShadowMatrix(shadow, split, frame.camera, matrices[slot]!),
+    /** @perFrame */ (shadow, slot, frame, writer) =>
+      godotShadowMatrix(shadow, split, frame.camera, matricesOf(writer)[slot]!),
     NO_MATRIX
   );
 }
@@ -206,15 +223,15 @@ const matrixRow = new THREE.Vector3();
 
 /** `uv_scale1` to `4`: the atlas UV per world unit across the split box, its matrix's first two rows. */
 function uvScaleMember(split: number): Binding<SpatialScene> {
-  const scales = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector2());
+  const scalesOf = slotsOf(() => new THREE.Vector2());
   const rowLength = ({ elements }: THREE.Matrix4, row: number) =>
     matrixRow.set(elements[row]!, elements[row + 4]!, elements[row + 8]!).length();
   return shadowMember(
     `uv_scale${split + 1}`,
     'light_storage.cpp:731-748',
-    (shadow, slot) => {
+    (shadow, slot, _frame, writer) => {
       const matrix = shadow.splitMatrix(split);
-      return scales[slot]!.set(rowLength(matrix, 0), rowLength(matrix, 1));
+      return scalesOf(writer)[slot]!.set(rowLength(matrix, 0), rowLength(matrix, 1));
     },
     NO_UV_SCALE
   );
@@ -231,7 +248,12 @@ export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialScene>[] = [
   directionMember(),
   // Without physical light units, the energy takes PI (`light_storage.cpp:650-654`).
   lightMember('energy', 'light_storage.cpp:648-654', (light) => light.energy * Math.PI, 0),
-  lightMember('color', 'light_storage.cpp:660-663', (light) => light.color, NO_COLOR),
+  lightMember(
+    'color',
+    'light_storage.cpp:660-663',
+    (light, slot, _frame, writer) => sunColour(light, slot, writer),
+    NO_COLOR
+  ),
   lightMember('specular', 'light_storage.cpp:665', (light) => light.specular, 0),
   lightMember('volumetric_fog_energy', 'light_storage.cpp:666', (light) => light.volumetricFogEnergy, 0),
   lightMember('mask', 'light_storage.cpp:667', (light) => light.cullMask >>> 0, 0),
@@ -266,8 +288,7 @@ export function directionalAtlasSideOf(atlas: DirectionalShadowAtlasTextures | u
   return (atlas?.colour.image as { width?: number } | undefined)?.width ?? DIRECTIONAL_SHADOW_SIZE_DEFAULT;
 }
 
-/** Written only by the binding below, as each draw starts. Each uniform it writes holds this vector. */
-const pixelSize = new THREE.Vector2();
+const pixelSizeOf = perObject((_writer: object) => new THREE.Vector2());
 
 /** The members of the scene data the directional shadows read. */
 export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[] = [
@@ -275,9 +296,10 @@ export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialScene>[]
     uniform: `${SCENE_DATA}.directional_shadow_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1386-1390',
     /** @perFrame */
-    value: ({ directionalShadowAtlas }) => {
+    value: (scene, writer = scene) => {
+      const { directionalShadowAtlas } = scene;
       const side = directionalAtlasSideOf(directionalShadowAtlas);
-      return pixelSize.set(1 / side, 1 / side);
+      return pixelSizeOf(writer).set(1 / side, 1 / side);
     },
   },
   {

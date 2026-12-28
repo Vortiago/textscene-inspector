@@ -11,7 +11,7 @@ import {
   specialiseSpatial,
   writeSpatialBindings,
 } from './spatialBindings.js';
-import { EVERY_SCREEN_SPACE_EFFECT, SUN } from './sceneFeatures.testkit.js';
+import { EVERY_SCREEN_SPACE_EFFECT, SHADOW, SUN } from './sceneFeatures.testkit.js';
 import { textureUnitDropOf } from './textureUnitFit.js';
 import { spatialFrameOf } from './spatialFrame.js';
 import { compatibilityFrame } from './compatibility/compatibilityFrame.js';
@@ -22,7 +22,6 @@ import { rowTextureHolding } from '../template/rowStore.js';
 import {
   hasDirectionalSoftShadowAngle,
   type DirectionalLight,
-  type DirectionalShadow,
   type DirectionalShadowAtlasTextures,
 } from './directionalLights.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
@@ -729,25 +728,6 @@ describe('the instance buffer of a transpiled spatial shader', () => {
   });
 });
 
-/** Split `split`'s world-to-atlas matrix: a scale and an offset that tell the splits apart. */
-const splitMatrix = (split: number) =>
-  new THREE.Matrix4().makeScale(0.5, 0.25, 0.125).setPosition(split * 0.25, 0.5, 0.5);
-
-const SHADOW: DirectionalShadow = {
-  opacity: 0.75,
-  softShadowScale: 3,
-  softShadowAngle: 0.2,
-  blendSplits: true,
-  fade: { from: 80, to: 100 },
-  splitEnds: [10, 25, 60, 100],
-  depthBiases: [0.1, 0.2, 0.3, 0.4],
-  normalBiases: [0.01, 0.02, 0.03, 0.04],
-  transmittanceBiases: [0.5, 0.6, 0.7, 0.8],
-  rangeBegins: [12, 14, 16, 18],
-  zRanges: [30, 40, 50, 60],
-  splitMatrix,
-};
-
 const SHADOWED_SUN: DirectionalLight = { ...SUN, shadow: SHADOW };
 
 describe('the directional shadow bindings', () => {
@@ -791,7 +771,7 @@ describe('the directional shadow bindings', () => {
         .map((lane) => +lane.toFixed(6));
     });
     const expected = [0, 1, 2, 3].map((split) => {
-      const stored = world.clone().applyMatrix4(splitMatrix(split));
+      const stored = world.clone().applyMatrix4(SHADOW.splitMatrix(split));
       stored.z = 1 - stored.z;
       return stored.toArray().map((lane) => +lane.toFixed(6));
     });

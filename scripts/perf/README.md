@@ -32,6 +32,12 @@ inverse view when bound. It also covers viewport size, screen pixel size and amb
 In the alternating case the last draw changes cameras each sample. Both views
 contribute to the digest.
 
+The **bind Compatibility scene per surface** and **bind Forward+ scene per surface**
+rows use one program per rendering method for all surfaces. The benchmark
+calls `writeSpatialBindings` outside a draw hook. To measure how draws
+share a pass, see
+[Check scene reads for translated shaders](#check-scene-reads-for-translated-shaders).
+
 Use `--warmup 160` on both CPU runs to replay two full 80-step cycles before timing. The
 default is 20 steps. Inspect `ms` in order to see whether an early change in runtime speed
 still affects the sample. Allocation sampling uses the same warmup. `perf:compare` requires

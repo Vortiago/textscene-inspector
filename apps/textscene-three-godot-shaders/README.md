@@ -95,9 +95,14 @@ const mesh = new THREE.Mesh(geometry, spatial.material);
 - `textToVariant` reads a value as a `.tscn` file writes it.
 - `withGodotAttributes` gives a geometry the attributes that a Godot shader reads.
 
-Before each draw, a material reads the camera, the lights, the sky and the fog with
-`beforeEachDraw`, `sceneOfDraw` and `writeSpatialBindings`. The
-[example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
+Call `writeSpatialBindings` in `beforeEachDraw`. Use `sceneOfDraw` to set the
+camera and pass of the current draw. Materials in one pass can use the same
+scene object to share the camera, lighting and fog buffers. If you change these
+values during a pass, give the next draw a new scene object. Each new
+render reads the scene again. Outside a draw hook, `writeSpatialBindings`
+writes to the material's own buffers.
+
+The [example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
 draws each scene of the images above, and shows each of these calls.
 
 ### Draw a StandardMaterial3D

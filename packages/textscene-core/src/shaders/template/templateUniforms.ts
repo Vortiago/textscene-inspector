@@ -10,6 +10,7 @@ import {
   type Value,
 } from '../language/emitValue.js';
 import type { StructMember, StructOf } from '../language/shaderTree.js';
+import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { ReaderArray } from './readerCopy.js';
 import { initialValue, VECTORS } from './initialValue.js';
 import { TemplateBlock, type BlockMemberWriter, type SharedBlocks } from './templateBlock.js';
@@ -94,7 +95,7 @@ export class DrawHooks {
 /** The stages of one program share them, so a block both stages declare is one set. */
 export class TemplateUniforms {
   /** Written only by `held` and `uniformOf`, at a member's first declaration. */
-  readonly byName = new Map<string, TemplateUniform>();
+  readonly byName: Map<string, TemplateUniform> = new BindingTargets<TemplateUniform>();
 
   /** Written only by `held`: each block by instance name, which both stages share. */
   readonly blocks = new Map<string, TemplateBlock>();

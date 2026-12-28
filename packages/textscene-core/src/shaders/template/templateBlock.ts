@@ -15,6 +15,35 @@ import type { DrawHooks } from './templateUniforms.js';
 import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
 
+// Give the binding loop the same accessors for all fields, even across different block layouts.
+class ValueMember {
+  constructor(
+    private readonly inputs: () => BlockInputs,
+    private readonly index: number
+  ) {}
+
+  get value(): unknown {
+    return this.inputs().values[this.index];
+  }
+
+  set value(next: unknown) {
+    this.inputs().values[this.index] = next;
+  }
+}
+
+class ArrayMember {
+  private view?: unknown[];
+
+  constructor(
+    private readonly expose: (field: number) => unknown[],
+    private readonly field: number
+  ) {}
+
+  get array(): unknown[] {
+    return (this.view ??= this.expose(this.field));
+  }
+}
+
 /** A uniform block's packing: WebGL 2 reads a uniform block at std140. */
 const PACKING = 'std140';
 
@@ -94,12 +123,6 @@ export class TemplateBlock {
     this.pack(this.packed, snapshot);
   }
 
-  /** A direct write also needs its own vectors until the material draws. @perFrame */
-  keepInputs(): void {
-    const scratch = (this.snapshot ??= new BlockInputs(this.direct));
-    this.direct.copy(this.direct, scratch);
-  }
-
   /** A host can save the previous reader and delegate to it from this one. */
   readEachDraw(reader: BlockWordsOf): void {
     if (reader === this.reader) return;
@@ -128,7 +151,10 @@ export class TemplateBlock {
   }
 
   /** @perFrame */
-  private readonly inputs = (): BlockInputs => this.hostCopy()?.inputs ?? this.direct;
+  private readonly inputs = (): BlockInputs => {
+    if (!this.hooks?.currentBlocks()) return this.direct;
+    return this.hostCopy()?.inputs ?? this.direct;
+  };
 
   /** The words of the members' current values, at a new version when one changed. @perFrame */
   words(): BlockWords {
@@ -179,15 +205,7 @@ export class TemplateBlock {
 
   private one(name: string, type: string, word: number): void {
     const index = this.direct.values.push(initialValue(type)) - 1;
-    const inputs = this.inputs;
-    this.writers.set(name, {
-      get value() {
-        return inputs().values[index];
-      },
-      set value(next) {
-        inputs().values[index] = next;
-      },
-    });
+    this.writers.set(name, new ValueMember(this.inputs, index));
     const write = valueWriter(type);
     this.leaves.push((words, inputs) => write(words, word, inputs.values[index]));
   }
@@ -203,13 +221,7 @@ export class TemplateBlock {
     if (this.structOf(member.type) || elementOf(member.type).arraySize !== undefined)
       throw new Error(`expected a value-type member in an array of a block, got ${member.type} ${name}`);
     const field = this.direct.arrays.push(new Array<unknown>(count).fill(undefined)) - 1;
-    const expose = this.exposeArray;
-    let view: unknown[] | undefined;
-    this.writers.set(name, {
-      get array() {
-        return (view ??= expose(field));
-      },
-    });
+    this.writers.set(name, new ArrayMember(this.exposeArray, field));
     const write = valueWriter(member.type);
     this.leaves.push((words, inputs) => {
       const array = inputs.arrays[field]!;

@@ -1,9 +1,43 @@
+import { perObject } from '@textscene/utils/perObject';
+
 /** One template uniform and how a frame gives its value. */
 export interface Binding<Scene> {
   readonly uniform: string;
   /** Where Godot's C++ writes the value. */
   readonly godot: string;
-  readonly value: (scene: Scene) => unknown;
+  /** A table that returns a scratch value keeps it with the writer until that member changes again. */
+  readonly value: (scene: Scene, writer?: object) => unknown;
+}
+
+type Target = { value: unknown } | { readonly array: unknown[] };
+type UniformNames = readonly Pick<Binding<unknown>, 'uniform'>[];
+
+/** Each layout resolves the names once. The next stage can add or replace uniforms. */
+export class BindingTargets<T extends Target> extends Map<string, T> {
+  private rows?: (table: UniformNames) => readonly (T | undefined)[];
+
+  /** @perFrame */
+  forTable(table: UniformNames): readonly (T | undefined)[] {
+    return (this.rows ??= perObject(this.match))(table);
+  }
+
+  /** @notPerFrame once per table after a change to the declarations */
+  private readonly match = (table: UniformNames) => table.map(({ uniform }) => this.get(uniform));
+
+  override set(name: string, target: T): this {
+    this.rows = undefined;
+    return super.set(name, target);
+  }
+
+  override delete(name: string): boolean {
+    this.rows = undefined;
+    return super.delete(name);
+  }
+
+  override clear(): void {
+    this.rows = undefined;
+    super.clear();
+  }
 }
 
 /**
@@ -13,15 +47,17 @@ export interface Binding<Scene> {
  */
 export function writeBindings<Scene>(
   table: readonly Binding<Scene>[],
-  uniforms: ReadonlyMap<string, { value: unknown } | { readonly array: unknown[] }>,
+  uniforms: ReadonlyMap<string, Target>,
   scene: Scene
 ): void {
+  const targets: readonly (Target | undefined)[] | undefined =
+    uniforms instanceof BindingTargets ? uniforms.forTable(table) : undefined;
   for (let index = 0; index < table.length; index++) {
     const binding = table[index]!;
-    const node = uniforms.get(binding.uniform);
+    const node = targets ? targets[index] : uniforms.get(binding.uniform);
     if (!node) continue;
-    const value = binding.value(scene);
-    if ('array' in node && Array.isArray(value)) copyInto(node.array, value);
+    const value = binding.value(scene, node);
+    if (Array.isArray(value) && 'array' in node) copyInto(node.array, value);
     // A number compared first, -0 written: storing a fraction boxes it. Other getters may build values.
     else if ('value' in node) {
       if (typeof value !== 'number' || node.value !== value || value === 0) node.value = value;
