@@ -100,7 +100,7 @@ camera and pass of the current draw. Materials in one pass can use the same
 scene object to share the camera, lighting and fog buffers. If you change these
 values during a pass, give the next draw a new scene object. Each new
 render reads the scene again. Outside a draw hook, `writeSpatialBindings`
-writes to the material's own buffers.
+writes the camera, environment and sun data to the material's own scene blocks.
 
 The [example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
 draws each scene of the images above, and shows each of these calls.

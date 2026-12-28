@@ -5,8 +5,37 @@ import { specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
 
 describe('direct writes outside a spatial draw', () => {
+  it.each([
+    ['forward_plus', 'directionalShadowAtlas'],
+    ['mobile', 'directionalShadowAtlas'],
+    ['gl_compatibility', 'directionalShadowAtlas'],
+    ['forward_plus', 'positionalShadowAtlas'],
+    ['mobile', 'positionalShadowAtlas'],
+  ] as const)('keeps the %s pixel size when only the %s changes', (renderer, atlas) => {
+    const view = new PassView();
+    const directionalLights = [{ ...SUN, shadow: SHADOW }];
+    const scene = frameOf({ directionalLights });
+    function write(width: number) {
+      const surface = view.directSurface(LIT, renderer);
+      specialiseSpatial(surface, {
+        directionalLights,
+        drawsDirectionalSoftShadows: true,
+        holdsReflectionProbes: false,
+      });
+      const depth = new THREE.DepthTexture(atlas === 'positionalShadowAtlas' ? width : 512, 512);
+      const colour = new THREE.Texture({ width: atlas === 'directionalShadowAtlas' ? width : 512 });
+      writeSpatialBindings(surface, { ...scene, [atlas]: { depth, colour } });
+      const name = renderer === 'gl_compatibility' ? 'DirectionalShadows' : 'scene_data_block';
+      return surface.blocks.get(name)!;
+    }
+    const first = write(256);
+    const before = first.words().words.slice();
+    expect(write(1024).words().words).not.toEqual(before);
+    expect(first.words().words).toEqual(before);
+  });
+
   it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
-    'keeps the sky, atlas and light values of two direct %s materials separate',
+    'keeps the sky and light values of two direct %s materials separate',
     (renderer) => {
       const view = new PassView();
       const first = view.directSurface(LIT, renderer);
@@ -22,15 +51,12 @@ describe('direct writes outside a spatial draw', () => {
         isAmbientSource: true,
         isReflected: true,
       };
-      const atlas = { depth: new THREE.DepthTexture(256, 256), colour: new THREE.Texture() };
       const sun = { ...SUN, color: SUN.color.clone(), direction: SUN.direction.clone() };
       const one = frameOf({
         sky,
         hasEnvironment: true,
         ambientLight: new THREE.Color(1, 0.5, 0),
         directionalLights: [sun],
-        directionalShadowAtlas: atlas,
-        positionalShadowAtlas: atlas,
       });
       writeSpatialBindings(first, one);
       const block = 'scene_data_block';
