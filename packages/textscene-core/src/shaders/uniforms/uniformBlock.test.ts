@@ -4,6 +4,7 @@ import { EventDispatcher } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
 import { generatedProgram } from '../generatedShader.testkit.js';
+import { PassView } from '../spatial/spatialPass.testkit.js';
 import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
@@ -364,6 +365,35 @@ describe('UniformBlockNode', () => {
     draw(node, renderer, material);
 
     expect([gl.createBuffer, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([2, 2]);
+  });
+
+  it('restores one copy of a shared scene for both programs until the last material goes', () => {
+    const view = new PassView();
+    const gl = contextOf();
+    const first = view.surface();
+    const second = view.surface('shader_type spatial; render_mode unshaded;');
+    const drawPass = () =>
+      view.render(() => {
+        for (const spatial of [first, second]) {
+          view.draw(spatial);
+          const program = {} as WebGLProgram;
+          const block = spatial.blocks.get('scene_data_block')!.node;
+          block.namesIn.set(program, ['SceneData']);
+          const renderer = rendererOf(gl, spatial.material, program);
+          bindBlocks(renderer as never, view.frame, [block]);
+        }
+      });
+
+    drawPass();
+    expect(gl.uploads).toHaveLength(1);
+    gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    drawPass();
+    expect(gl.uploads).toHaveLength(2);
+    expect(gl.uploads[1]).toEqual(gl.uploads[0]);
+    first.material.dispose();
+    expect(gl.deleteBuffer).not.toHaveBeenCalled();
+    second.material.dispose();
+    expect(gl.deleteBuffer).toHaveBeenCalledTimes(1);
   });
 
   it('deletes no buffer of a lost context, which the restored context does not own', () => {

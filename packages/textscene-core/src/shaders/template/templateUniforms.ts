@@ -30,6 +30,13 @@ export class DrawHooks {
   private ranFrame: NodeFrame | null = null;
   private ranFor = Number.NaN;
 
+  private drawing: NodeFrame | null = null;
+
+  /** The frame whose hook is running. A host may also write uniforms outside a draw. */
+  currentFrame(): NodeFrame | null {
+    return this.drawing;
+  }
+
   add(hook: DrawHook): void {
     this.hooks.push(hook);
   }
@@ -39,7 +46,13 @@ export class DrawHooks {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
-    for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
+    const outer = this.drawing;
+    this.drawing = frame;
+    try {
+      for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
+    } finally {
+      this.drawing = outer;
+    }
   }
 }
 

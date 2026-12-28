@@ -611,6 +611,50 @@ Timing each draw adds GPU queries. The windows sample different frames, so their
 can differ. Each window waits up to ten seconds for pending GPU queries after the last
 frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
 
+### Check scene reads for translated shaders
+
+`views[].timings.spatialSceneReadsPerFrame` gives the mean scene reads per frame
+for translated 3D shaders. Each read collects the camera and environment. Colour
+passes also collect lights. The Performance panel shows nonzero counts as
+**shader scene reads** in the 3D row.
+
+A pass can draw many materials with one read. Depth, opaque and alpha lists count
+separately. Each shadow view that draws a translated caster also counts. A pass
+with no translated draw needs no read.
+
+Generate the fixtures once on the branch with the generator. The mesh scene has
+100 materials and one spatial shader. The sprite scene checks the canvas path.
+Keep both files out of the commit.
+
+```sh
+node scripts/perf/passScene.mjs meshes > scenes/fixtures/perf-pass-meshes.tscn
+node scripts/perf/passScene.mjs sprites > scenes/fixtures/perf-pass-sprites.tscn
+```
+
+Use the same fixtures, camera, quality settings and GPU for both builds.
+Run these commands on the first build. Repeat on the second build with
+`-after.json` for each output.
+
+```sh
+pnpm lint:fixtures scenes/fixtures/perf-pass-meshes.tscn scenes/fixtures/perf-pass-sprites.tscn
+pnpm --filter @textscene/web-previewer build
+export VISUAL_SKIP_BUILD=1
+pnpm perf:record perf-pass-meshes.tscn --frames 120 --out /tmp/meshes-before.json
+pnpm perf:record perf-pass-sprites.tscn --frames 120 --out /tmp/sprites-before.json
+pnpm perf:record demos/3d/platformer/game.tscn --frames 120 --out /tmp/game-before.json
+pnpm perf:record compatibility-lit/unit-compatibility-lit-sun-shadows.tscn --frames 120 --out /tmp/sun-before.json
+```
+
+Compare **Scene draw**, **Depth prepass** and **Shadows** in the step results.
+Check the draw counts and the uniform uploads separately. If one build lacks
+the counter, the comparison omits it.
+
+```sh
+pnpm perf:compare /tmp/meshes-before.json /tmp/meshes-after.json --steps
+pnpm test:perf --scene sun-soft-shadow-hard-twin
+pnpm test:perf --scene compatibility-sun-shadows
+```
+
 ### Record live GPU particles
 
 ```sh

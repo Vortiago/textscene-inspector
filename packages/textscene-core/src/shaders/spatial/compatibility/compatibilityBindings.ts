@@ -2,16 +2,19 @@ import * as THREE from 'three';
 import type { UniformNode } from 'three/webgpu';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
+import type { ScenePass } from '../../pipeline/scenePass.js';
 import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
 import { bindPositionalLights, HELD_LIGHTS_SPECIALISATIONS } from './compatibilityLights.js';
 import {
+  addedPassUniform,
   DIRECTIONAL_SHADOW_FILTER_SPECIALISATION,
   specialiseDirectionalPasses,
 } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
-import { SHADOW_BINDINGS } from './directionalShadowRows.js';
+import type { SceneWriters } from '../spatialTemplate.js';
+import { addedShadowBindingsOf, SHADOW_BINDINGS, SHADOW_INDEX } from './directionalShadowRows.js';
 import {
   bindRadianceMap,
   COMPATIBILITY_SKY_BINDINGS,
@@ -190,20 +193,34 @@ const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   ),
 ];
 
-/**
- * Writes each uniform of a Compatibility program that the binding tables name, from `scene`.
- * @perFrame
- */
-export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  const frame = compatibilityFrame(scene);
-  writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
-  writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
-  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, scene);
-  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, scene);
-  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  bindRadianceMap(spatial.textures, scene);
-  bindBackBuffers(spatial, scene.backBuffers);
+const SECOND_SUN = addedPassUniform(1, 'direction');
+
+/** @perFrame */
+export function writeCompatibilityBindings(
+  spatial: TranspiledSpatial,
+  scene: SpatialScene,
+  writers: SceneWriters | null,
+  first: boolean,
+  pass?: ScenePass
+): void {
+  const added = first && spatial.uniforms.has(SECOND_SUN);
+  if (writers || added) {
+    const frame = compatibilityFrame(scene, pass);
+    if (writers) {
+      writeBindings(SCENE_BINDINGS, writers, frame);
+      writeBindings(SUN_BINDINGS, writers, frame);
+      writeBindings(SHADOW_BINDINGS, writers, frame);
+      writeBindings(COMPATIBILITY_FOG_BINDINGS, writers, scene);
+      writeBindings(COMPATIBILITY_SKY_BINDINGS, writers, scene);
+    }
+    if (added) writeBindings(addedShadowBindingsOf(frame.viewDirections), spatial.uniforms, frame);
+  }
+  if (first) {
+    writeBindings(SHADOW_INDEX, spatial.uniforms, undefined);
+    bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
+    bindRadianceMap(spatial.textures, scene);
+    bindBackBuffers(spatial, scene.backBuffers);
+  }
   bindPositionalLights(spatial, scene);
 }
 

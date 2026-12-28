@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PassView } from '../spatial/spatialPass.testkit.js';
+import { registerNodesHandler } from './nodeObject.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
 import { scopeToDraw } from './drawScope.js';
 import {
@@ -11,6 +13,7 @@ import {
   drawsInGodotRows,
   setPassCast,
   shadowInputsOf,
+  surfaceCasterOf,
   type ShadowCast,
 } from './shadowCasters.js';
 
@@ -31,11 +34,11 @@ function viewportRenderer(start: readonly number[], onDraw = () => {}) {
   return { renderer, seen, state };
 }
 
-function drawCaster(renderer: THREE.WebGLRenderer): void {
+function drawCaster(renderer: THREE.WebGLRenderer, camera = new THREE.Camera()): void {
   const caster = new THREE.MeshBasicMaterial();
   const geometry = new THREE.BufferGeometry();
   const group = null as unknown as THREE.GeometryGroup;
-  drawShadowCaster(renderer, new THREE.Camera(), geometry, caster, new THREE.Mesh(geometry), group);
+  drawShadowCaster(renderer, camera, geometry, caster, new THREE.Mesh(geometry), group);
 }
 
 describe('shadowInputsOf', () => {
@@ -48,6 +51,38 @@ describe('shadowInputsOf', () => {
 });
 
 describe('casterViewportNow', () => {
+  it.each(['cube', 'dual paraboloid'])(
+    'starts each %s view with fresh words even at the same viewport on the same camera',
+    (projection) => {
+      const view = new PassView();
+      const spatial = view.surface();
+      const camera = new THREE.PerspectiveCamera(90, 1, 0.1, 20);
+      const viewport = new THREE.Vector4(0, 0, 64, 64);
+      const cast: ShadowCast = { atlasColour: 'float', paraboloidSide: 0, usesPancake: false };
+      let caster = surfaceCasterOf(spatial.material, cast)!;
+      const faces: Uint32Array[] = [];
+      const { renderer } = viewportRenderer(viewport.toArray(), () => {
+        faces.push(view.draw(spatial, caster).words);
+      });
+      registerNodesHandler(renderer, view.handler);
+      view.render(() => {
+        for (const side of [1, -1] as const) {
+          if (projection === 'dual paraboloid') {
+            caster = surfaceCasterOf(spatial.material, { ...cast, paraboloidSide: side })!;
+          } else {
+            camera.lookAt(side, 0, 0);
+          }
+          renderer.state.viewport(viewport);
+          drawCaster(renderer, camera);
+          drawCaster(renderer, camera);
+        }
+      });
+      expect(faces[1]).toBe(faces[0]);
+      expect(faces[3]).toBe(faces[2]);
+      expect(faces[2]).not.toEqual(faces[0]);
+    }
+  );
+
   it('is the size of the viewport three set before the caster draw', () => {
     const { renderer, seen } = viewportRenderer([0, 0, 4096, 4096]);
     drawCaster(renderer);

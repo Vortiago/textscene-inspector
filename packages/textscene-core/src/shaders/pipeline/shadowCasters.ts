@@ -5,6 +5,7 @@ import type { DrawScope } from './drawScope.js';
 import { drawsGodotRows } from './godotRows.js';
 import { StatePerRender } from './statePerRender.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import { nextScenePass } from './scenePass.js';
 import { setNodeObject } from './nodeObject.js';
 
 /** What one shadow pass draws a caster for: the atlas colour it keeps, its paraboloid and its pancake. */
@@ -81,16 +82,22 @@ export function passCastNow(): ShadowCast | null {
  * The viewport three last set on a renderer, kept by its wrapped `state.viewport`: three gives no getter.
  * @perFrame
  */
-const viewportOf = perObject((renderer: THREE.WebGLRenderer): THREE.Vector4 => {
-  const gl = renderer.getContext();
-  const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
-  const setViewport = renderer.state.viewport;
-  renderer.state.viewport = (next) => {
-    viewport.copy(next);
-    setViewport(next);
-  };
-  return viewport;
-});
+const viewportOf = perObject((renderer: THREE.WebGLRenderer) =>
+  // A context restore gives the renderer a new state.
+  perObject((state: THREE.WebGLRenderer['state']) => {
+    const gl = renderer.getContext();
+    const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
+    const held = { viewport, changed: true };
+    const setViewport = state.viewport;
+    state.viewport = (next) => {
+      viewport.copy(next);
+      // Even a face with the same rectangle sets the viewport (WebGLShadowMap.js:300-347).
+      held.changed = true;
+      setViewport(next);
+    };
+    return held;
+  })
+);
 
 /**
  * Draws `caster` through `camera`; three's node frame keeps the outer render's camera.
@@ -106,7 +113,12 @@ export function drawShadowCaster(
 ): void {
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   const scene = null as unknown as THREE.Scene;
-  const { z: width, w: height } = viewportOf(renderer);
+  const view = viewportOf(renderer)(renderer.state);
+  if (view.changed) {
+    nextScenePass(renderer);
+    view.changed = false;
+  }
+  const { z: width, w: height } = view.viewport;
   const pass = casterPasses.now();
   pass.viewport.set(width, height);
   const target = renderer.getRenderTarget();

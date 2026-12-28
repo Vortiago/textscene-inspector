@@ -1,11 +1,13 @@
 import type { Node } from 'three/webgpu';
 import type { MultiMeshFormat } from '../../godot/scene/multiMesh.js';
 import type { ProgramResources } from '../template/emitTemplate.js';
+import type { BlockMemberWriter } from '../template/templateBlock.js';
 import type { TemplateBuffers } from '../template/templateBuffers.js';
 import type { ProgramTemplate } from '../template/linkedProgram.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ClipStep } from '../template/vulkanStage.js';
 import type { Vec4 } from '../tslTypes.js';
+import type { ScenePass } from '../pipeline/scenePass.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import type { EmittedStages } from './emittedStages.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -23,9 +25,20 @@ export interface ClipConvention {
   pointCoord(): Node;
 }
 
+/** Writers for the scene blocks in one template layout. */
+export type SceneWriters = ReadonlyMap<string, BlockMemberWriter>;
+
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
-  write(spatial: TranspiledSpatial, scene: SpatialScene): void;
+  readonly passBlocks: readonly string[];
+  /** The first draw has scene writers. Each material takes its textures at its first draw. */
+  write(
+    spatial: TranspiledSpatial,
+    scene: SpatialScene,
+    writers: SceneWriters | null,
+    first: boolean,
+    pass?: ScenePass
+  ): void;
   /** Left out by a template whose specialisations the scene alone sets. */
   specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;
   /** Drops scene features from a program past the device's texture units. Left out with none to drop. */

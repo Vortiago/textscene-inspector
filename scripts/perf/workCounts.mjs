@@ -65,6 +65,11 @@ export function positionalShadowMismatch(views, frames, expected) {
   });
 }
 
+// A second collection or a missing pass in a single frame changes the unrounded mean.
+export function spatialPassMismatch(views, frames, expected) {
+  return countMismatch(views, frames, 'shader scene', { spatialSceneReadsPerFrame: expected });
+}
+
 /** A moving camera still tests every static box. A single rewrite must survive averaging. */
 export function staticSceneMismatch(views, frames, boxes) {
   const mismatch = countMismatch(views, frames, 'scene cull', {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
 import { directionalAtlasSideOf, godotShadowMatrix, type DirectionalShadow } from '../directionalLights.js';
@@ -132,16 +133,21 @@ function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<Compat
 
 const ADDED_PASS_ROW: readonly ShadowMember<unknown>[] = [DIRECTION, NORMAL_BIAS, ...SPLIT_MATRICES];
 
-/** Each shadowed sun's row, and the members each later pass reads in a uniform of its own. */
-export const SHADOW_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+/** Each shadowed sun's row in DirectionalShadows. */
+export const SHADOW_BINDINGS: readonly Binding<CompatibilityFrame>[] = ROW.map(rowBinding);
+
+export const SHADOW_INDEX: readonly Binding<undefined>[] = [
   {
     uniform: 'directional_shadow_index',
     godot: 'rasterizer_scene_gles3.cpp:3586-3587',
     /** @perFrame */
     value: () => sunSlotOf(0),
   },
-  ...ROW.map(rowBinding),
-  ...Array.from({ length: MAX_DIRECTIONAL_LIGHTS - 1 }, (_, index) =>
-    ADDED_PASS_ROW.map((row) => addedPassBinding(row, index + 1))
-  ).flat(),
 ];
+
+/** Each later pass keeps its matrices while a nested view draws into another target. */
+export const addedShadowBindingsOf = perObject((_directions: readonly THREE.Vector3[]) =>
+  Array.from({ length: MAX_DIRECTIONAL_LIGHTS - 1 }, (_, index) =>
+    ADDED_PASS_ROW.map((row) => addedPassBinding(row, index + 1))
+  ).flat()
+);

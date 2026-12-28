@@ -39,6 +39,7 @@ export class WindowSums {
   tightShadowUpdates = 0;
   depthOnlyShadowPasses = 0;
   colourShadowPasses = 0;
+  spatialSceneReads = 0;
   worldTransforms = 0;
   boundsUpdates = 0;
   boundsTested = 0;
@@ -121,6 +122,7 @@ function timingsOf(sums: WindowSums, hasGpuTimer: boolean, frameMs: number): Fra
     tightShadowUpdatesPerFrame: sums.tightShadowUpdates / frames,
     depthOnlyShadowPassesPerFrame: sums.depthOnlyShadowPasses / frames,
     colourShadowPassesPerFrame: sums.colourShadowPasses / frames,
+    spatialSceneReadsPerFrame: sums.spatialSceneReads / frames,
     worldTransformsPerFrame: sums.worldTransforms / frames,
     boundsUpdatesPerFrame: sums.boundsUpdates / frames,
     boundsTestedPerFrame: sums.boundsTested / frames,

@@ -31,6 +31,7 @@ export class TemplateBlock {
   readonly writers = new Map<string, BlockMemberWriter>();
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
+  private readonly readOwn = () => this.words();
 
   /**
    * An empty `prefix` names each member by its own name, as a uniform of the default block.
@@ -45,7 +46,7 @@ export class TemplateBlock {
     const slots = Math.max(1, layout.size / SLOT_BYTES);
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
-    this.node.wordsOf = () => this.words();
+    this.node.wordsOf = this.readOwn;
     const read = blockValue(members, PACKING, structOf, (index, row) => this.node.slot(index, row));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
@@ -54,6 +55,11 @@ export class TemplateBlock {
   /** A block of the same layout, whose words the draws of many blocks can share. */
   sameLayout(): TemplateBlock {
     return new TemplateBlock(this.prefix, this.members, this.structOf);
+  }
+
+  /** A host can give a block its own reader before the first draw. */
+  readsOwnWords(): boolean {
+    return this.node.wordsOf === this.readOwn;
   }
 
   /** Binds the words `wordsOf` answers before each draw, in place of the block's own. */

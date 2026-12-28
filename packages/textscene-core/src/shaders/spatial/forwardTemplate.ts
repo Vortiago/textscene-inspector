@@ -93,6 +93,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   },
   frameColour: ({ stages }) => stages.fragment(),
   bindings: {
+    passBlocks: ['scene_data_block', 'implementation_data_block', 'directional_lights'],
     write: writeForwardBindings,
     specialise: specialiseForward,
     fit: fitForward,

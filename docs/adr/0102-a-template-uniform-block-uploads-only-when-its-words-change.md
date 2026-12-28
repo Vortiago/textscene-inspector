@@ -25,18 +25,31 @@ at std140 (`blockLayout.ts`), with a writer for each leaf member. A binding writ
 its writer, as it wrote a uniform node. The stage reads each member from its slots
 (`blockReader.ts`).
 
-At each draw, the nodes handler first runs every node's update, then binds the draw's blocks
-(`nodesHandler.ts`, `bindBlocks`). A block's node re-encodes its members into its words. When a
-word changed, the words take a new version, and the block's buffer uploads once for that version,
-however many draws read it. Each block binds at a point of its own, from the top point of the
-context down, above the points three binds its groups at.
+The nodes handler updates the nodes before it binds the blocks for a draw
+(`nodesHandler.ts`, `bindBlocks`). During the update, `DrawHooks` runs each **draw hook**
+once for the draw. A change to a packed word advances the version of the block.
+Each context uploads that version once. The context assigns binding points from the
+top down, above the groups that three binds.
 
-A specialised member stays a constant that the program folds, as before. A material's own
-uniforms (`materialBits`) use the same block and version.
+Translated spatial surfaces share the scene blocks of a pass. Godot fills one buffer
+per pass index (`render_forward_clustered.cpp:689-712`). In the preview, the first
+draw that needs a block writes and packs it. All programs with that layout read the
+same words through `TemplateBlock.readEachDraw` (`spatial/spatialPass.ts`).
+A later program can add a block, such as the Compatibility shadow rows.
 
-The per-draw work a draw does before its blocks bind, such as `bindCanvasData`, is a **draw
-hook** (`DrawHooks` in `templateUniforms.ts`): it runs once a draw, in the update of the draw's
-block nodes, so every value is written before the upload.
+The depth, opaque and alpha lists have separate passes. Each shadow viewport starts
+a pass, even when two faces reuse a camera and a rectangle. A nested render has its
+own slots. On return, each block reads the outer slot again. The next render reuses
+the buffers and reads the scene afresh.
+
+A material takes the textures of the pass on its first draw. Each draw still selects
+its program and binds its own instances, material uniforms, lightmap and paired lights.
+A specialised member stays a constant that the program folds.
+
+A host calls `writeSpatialBindings` in `beforeEachDraw` with the same scene record
+for each draw of a pass. Supply a new record within the pass if the camera,
+environment or lights change. A call outside the draw hook writes directly to
+the material's own blocks.
 
 The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 

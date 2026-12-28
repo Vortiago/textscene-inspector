@@ -5,7 +5,7 @@ const DUNGEON_ZOOM_NOTCHES = 12;
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
  *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
  *   particleWork?: 'idle' | 'active', retainedShadows?: number, staticBoxes?: number, buildOnce?: string,
- *   atlases?: { depth: number, colour: number },
+ *   spatialPasses?: number, atlases?: { depth: number, colour: number },
  *   pointSteps?: string[], gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES }>}
  */
 export const BUDGET_SCENES = [
@@ -16,10 +16,12 @@ export const BUDGET_SCENES = [
     name: 'sun-soft-shadow-hard-twin',
     file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-hard-shadow-twin.tscn',
     atlases: { depth: 0, colour: 1 },
+    spatialPasses: 2,
   },
   {
     name: 'compatibility-sun-shadows',
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
+    spatialPasses: 2,
   },
   { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
   { name: 'compatibility-lamps', file: 'compatibility-lit/unit-compatibility-lamp-limit.tscn' },

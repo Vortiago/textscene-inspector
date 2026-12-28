@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
+import { PassView } from '../spatialPass.testkit.js';
 import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type {
@@ -145,6 +146,37 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
 
     expect(value('scene_data_block.data.fog_enabled')).toBe(true);
     expect(value('scene_data_block.data.fog_density')).toBe(0.3);
+  });
+
+  it('adds shadow rows for a later lit program without rewriting the scene', () => {
+    const view = new PassView();
+    let reads = 0;
+    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+    view.scene = {
+      ...view.scene,
+      directionalLights,
+      get time() {
+        return ++reads;
+      },
+    };
+    const unlit = view.surface('shader_type spatial; render_mode unshaded;', 'gl_compatibility');
+    const surfaces = [view.surface(LIT, 'gl_compatibility'), view.surface(LIT, 'gl_compatibility')];
+    view.render(() => {
+      const scene = view.draw(unlit);
+      const rows = surfaces.map((spatial) => {
+        specialiseSpatial(spatial, {
+          directionalLights,
+          holdsReflectionProbes: false,
+          drawsDirectionalSoftShadows: false,
+        });
+        spatial.material.customProgramCacheKey();
+        expect(view.draw(spatial)).toBe(scene);
+        return view.bound(spatial, 'DirectionalShadows');
+      });
+      expect(rows[0]).toBe(rows[1]);
+      expect(rows[0]!.words.some(Boolean)).toBe(true);
+    });
+    expect(reads).toBe(1);
   });
 
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {

@@ -45,6 +45,7 @@ describe('compareReports', () => {
         ...v,
         timings: {
           ...v.timings,
+          spatialSceneReadsPerFrame: 2 + updates,
           worldTransformsPerFrame: updates,
           boundsUpdatesPerFrame: updates,
           boundsTestedPerFrame: 10,
@@ -53,6 +54,7 @@ describe('compareReports', () => {
       })),
     });
     const work = compareReports([withCulling(1 / 60), withCulling(0)]).results;
+    expect(work.find((row) => row.metric === 'spatialSceneReadsPerFrame')?.after).toBe(2);
     expect(work.find((row) => row.metric === 'worldTransformsPerFrame')?.percent).toBe(-100);
     expect(work.filter((row) => row.metric === 'boundsInViewPerFrame').map((row) => row.after)).toEqual([
       4, 4,

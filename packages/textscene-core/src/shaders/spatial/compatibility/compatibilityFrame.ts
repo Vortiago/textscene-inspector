@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import type { ScenePass } from '../../pipeline/scenePass.js';
 import { compatibilityDepthCorrection } from '../../../godot/math/projection.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalLight } from '../directionalLights.js';
@@ -30,9 +32,12 @@ export interface CompatibilityFrame extends Pick<
   readonly shadowedSunCount: number;
 }
 
-/** Written by each `compatibilityFrame`, which the next draw overwrites. */
-const sunSlots = new Array<DirectionalLight | undefined>(MAX_DIRECTIONAL_LIGHTS);
-const viewDirections = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3());
+// The base draw and each later light pass read the same directions through a nested render.
+const unscoped = {};
+const sunsOf = perObject((_slot: object) => ({
+  sunSlots: new Array<DirectionalLight | undefined>(MAX_DIRECTIONAL_LIGHTS),
+  viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
+}));
 const viewBasis = new THREE.Matrix3();
 
 const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
@@ -62,12 +67,29 @@ const projectionOf = matrixResult((source: THREE.Matrix4) => {
  * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
  * @perFrame
  */
-export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
+export function compatibilityFrame(scene: SpatialScene, pass?: ScenePass): CompatibilityFrame {
+  if (!pass) return readFrame(scene, unscoped);
+  const held = frameOf(pass);
+  if (held.scene !== scene) {
+    held.frame = readFrame(scene, pass.slot);
+    held.scene = scene;
+  }
+  return held.frame!;
+}
+
+const frameOf = perObject((_pass: ScenePass) => ({
+  scene: null as SpatialScene | null,
+  frame: null as CompatibilityFrame | null,
+}));
+
+/** @perFrame */
+function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
   const { projection, inverseProjection } = projectionOf(
     scene.camera,
     uprightProjection(scene.camera, upright)
   );
+  const { sunSlots, viewDirections } = sunsOf(owner);
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;

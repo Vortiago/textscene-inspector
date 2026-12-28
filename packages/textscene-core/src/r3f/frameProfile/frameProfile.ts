@@ -118,6 +118,11 @@ export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countEvent('sceneRenders');
 }
 
+/** @perFrame */
+export function countSpatialSceneRead(renderer: THREE.WebGLRenderer): void {
+  profiles.get(renderer)?.countEvent('spatialSceneReads');
+}
+
 type CullEvent = 'worldTransforms' | 'boundsUpdates' | 'boundsTested' | 'boundsInView';
 
 /** @perFrame */
@@ -584,7 +589,10 @@ class Profile implements FrameProfile {
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i).objects += drawCalls;
   }
 
-  countEvent(event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders', count = 1): void {
+  countEvent(
+    event: ParticleEvent | ShadowEvent | CullEvent | 'sceneRenders' | 'spatialSceneReads',
+    count = 1
+  ): void {
     if (!this.isTimed) return;
     for (let i = 0; i <= this.recordings.length; i++) this.sumsAt(i)[event] += count;
   }

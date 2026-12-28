@@ -9,6 +9,9 @@ export interface DrawScope {
   returnToDraw(): void;
 }
 
+type Render = THREE.WebGLRenderer['render'];
+type WrapRender = (render: Render) => Render;
+
 /** A renderer's own render, and what it puts away first. */
 interface ScopedRenderer {
   readonly renderer: THREE.WebGLRenderer;
@@ -21,7 +24,8 @@ const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
   const scopes: DrawScope[] = [];
   const { render, compile } = renderer;
   const scoped: ScopedRenderer = { renderer, render, scopes };
-  renderer.render = (scene, camera) => renderOutsideDraw(scoped, scene, camera);
+  const draw: Render = (scene, camera) => renderOutsideDraw(scoped, scene, camera);
+  renderer.render = draw;
   // A compile updates the nodes of each program it builds, as a draw does.
   renderer.compile = (scene, camera, targetScene) => {
     const left = leaveDrawIn(scopes);
@@ -31,7 +35,7 @@ const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
       returnToDrawIn(scopes, left);
     }
   };
-  return scopes;
+  return { scopes, draw, wrappers: new Set<{ wrap: WrapRender }>() };
 });
 
 /**
@@ -66,11 +70,28 @@ function returnToDrawIn(scopes: readonly DrawScope[], left: number): void {
 }
 
 /**
+ * Keep the permanent draw scopes when a temporary wrapper goes, even if the first scope arrives later.
+ * @canonical Wrap a renderer's render method temporarily
+ */
+export function wrapSceneRender(renderer: THREE.WebGLRenderer, wrap: WrapRender): () => void {
+  const { draw, wrappers } = scopesOf(renderer);
+  renderer.render = wrap(renderer.render);
+  const hook = { wrap };
+  wrappers.add(hook);
+  return () => {
+    if (!wrappers.delete(hook)) return;
+    let render = draw;
+    for (const active of wrappers) render = active.wrap(render);
+    renderer.render = render;
+  };
+}
+
+/**
  * Keeps the state of `scope` from each render and compile inside a draw. A second call changes nothing.
  *
  * @canonical Keep a draw's state from a render inside it
  */
 export function scopeToDraw(renderer: THREE.WebGLRenderer, scope: DrawScope): void {
-  const scopes = scopesOf(renderer);
+  const { scopes } = scopesOf(renderer);
   if (!scopes.includes(scope)) scopes.push(scope);
 }

@@ -5,6 +5,8 @@ import { expect, it, onTestFinished } from 'vitest';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../godot/rendering/lights/directionalShadow.js';
 import { projectLightProjectorFilter, projectRoughnessLimiter } from '../../parser/projectSettingsParser.js';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter.js';
+import { scenePassesOf } from '../../shaders/pipeline/scenePass.js';
+import { manualClock, profiledWindow, timingsOf } from '../frameProfile/frameProfile.testkit.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
 import { lightSizeUserData } from '../../shaders/shadows/lightSize.js';
 import {
@@ -72,8 +74,81 @@ async function surface(renderingMethod: string, multiply = false) {
     frame.renderId++;
     spatial.drawHooks.run(frame);
   };
-  return { frame, scene, spatial, material, key, draw };
+  return { gl: captured.current!, frame, scene, spatial, material, key, draw };
 }
+
+it('collects one scene for the program key and every draw in the list', async () => {
+  const { gl, frame, scene, key, draw } = await surface('forward_plus');
+  publish(scene);
+  const passes = scenePassesOf(frame);
+  const stats = profiledWindow(gl, manualClock().now, () => {
+    passes.enter();
+    try {
+      key();
+      draw();
+      draw();
+    } finally {
+      passes.leave();
+    }
+  });
+  expect(timingsOf(stats).spatialSceneReadsPerFrame).toBe(1);
+});
+
+it('keeps the clear colours apart when two renderers draw the same scene at the same draw number', async () => {
+  const left = await surface('forward_plus');
+  const right = await surface('forward_plus');
+  right.frame.scene = left.scene;
+  publish(left.scene);
+  const drawAt = ({ frame, gl, spatial, draw }: typeof left, colour: number) => {
+    gl.setClearColor(colour);
+    const passes = scenePassesOf(frame);
+    passes.enter();
+    try {
+      draw();
+      return spatial.blocks.get('scene_data_block')!.node.wordsOf(frame)!.words.slice();
+    } finally {
+      passes.leave();
+    }
+  };
+  const red = drawAt(left, 0xff0000);
+  const blue = drawAt(right, 0x0000ff);
+  expect(red).not.toEqual(blue);
+  expect(drawAt(left, 0x0000ff)).toEqual(blue);
+});
+
+it('changes the lightmap texture and program between draws that share the scene', async () => {
+  const { frame, scene, material, spatial, key, draw } = await surface('forward_plus');
+  publish(scene);
+  const lightmap = new LightmapInstance(new THREE.Object3D());
+  lightmap.atlas = new THREE.DataArrayTexture();
+  lightmapsOf(scene).shown = [lightmap];
+  const passes = scenePassesOf(frame);
+  passes.enter();
+  try {
+    const bare = key();
+    draw();
+    const sampler = spatial.textures.get('lightmap_textures[0]')!;
+    const unbound = sampler.value;
+    bindLightmap(material, {
+      lightmap,
+      user: {
+        path: '../Mesh',
+        subInstance: -1,
+        sliceIndex: 0,
+        uvScale: { x: 0, y: 0, width: 1, height: 1 },
+      },
+    });
+    expect(key()).not.toBe(bare);
+    draw();
+    expect(sampler.value).toBe(lightmap.atlas);
+    bindLightmap(material, null);
+    expect(key()).toBe(bare);
+    draw();
+    expect(sampler.value).toBe(unbound);
+  } finally {
+    passes.leave();
+  }
+});
 
 it('inspects the Forward+ key between draws without emitting either stage again', async () => {
   const { scene, material, spatial, key, draw } = await surface('forward_plus');

@@ -6,6 +6,7 @@ import {
   parseWorkCounts,
   particleWorkMismatch,
   positionalShadowMismatch,
+  spatialPassMismatch,
   staticSceneMismatch,
   renderCountsOf,
 } from './workCounts.mjs';
@@ -28,6 +29,25 @@ describe('shadow atlas budgets', () => {
     const expected = { depth: 1, colour: 0 };
     expect(atlasMismatch([view(0, 0)], 30, expected)).toMatch(/depthOnlyShadowPasses/);
     expect(atlasMismatch([view(1, 0)], 60, expected)).toMatch(/incomplete/);
+  });
+});
+
+describe('scene reads by translated materials', () => {
+  const view = (reads) => ({ frames: 30, timings: { spatialSceneReadsPerFrame: reads } });
+
+  it('counts one read for each translated pass across all views', () => {
+    expect(spatialPassMismatch([view(4), view(2)], 30, 6)).toBeNull();
+  });
+
+  it('rejects one extra collection over the window and a missing pass', () => {
+    for (const reads of [6 + 1 / 30, 5]) {
+      expect(spatialPassMismatch([view(reads)], 30, 6)).toMatch(/spatialSceneReadsPerFrame/);
+    }
+  });
+
+  it('rejects a short recording and a missing counter', () => {
+    expect(spatialPassMismatch([view(2)], 60, 2)).toMatch(/incomplete/);
+    expect(spatialPassMismatch([{ frames: 30 }], 30, 2)).toMatch(/spatialSceneReadsPerFrame/);
   });
 });
 

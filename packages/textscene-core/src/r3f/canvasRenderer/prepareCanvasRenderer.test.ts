@@ -82,17 +82,21 @@ describe('prepareCanvasRenderer', () => {
     expect(gl.state.setMaterial).not.toBe(setMaterial);
   });
 
-  it('keeps the range of a draw from a render inside it once a frame timer let go of the renderer', () => {
-    const gl = renderer();
-    const geometry = new THREE.BufferGeometry();
-    let nestedCount = 0;
-    vi.mocked(gl.render).mockImplementation(() => void (nestedCount = geometry.drawRange.count));
-    prepareCanvasRenderer({ gl });
-    const stopTimer = timeSceneDraws(gl, new THREE.Scene(), () => new THREE.Camera(), false);
-    skipDraw(geometry);
-    stopTimer();
-    gl.render(new THREE.Scene(), new THREE.Camera());
-    restoreDrawnRange();
-    expect(nestedCount).toBe(Infinity);
-  });
+  it.each(['before', 'after'])(
+    'keeps draw scopes when the frame timer starts %s canvas setup and then stops',
+    (order) => {
+      const gl = renderer();
+      const geometry = new THREE.BufferGeometry();
+      let nestedCount = 0;
+      vi.mocked(gl.render).mockImplementation(() => void (nestedCount = geometry.drawRange.count));
+      if (order === 'after') prepareCanvasRenderer({ gl });
+      const stopTimer = timeSceneDraws(gl, new THREE.Scene(), () => new THREE.Camera(), false);
+      if (order === 'before') prepareCanvasRenderer({ gl });
+      skipDraw(geometry);
+      stopTimer();
+      gl.render(new THREE.Scene(), new THREE.Camera());
+      restoreDrawnRange();
+      expect(nestedCount).toBe(Infinity);
+    }
+  );
 });

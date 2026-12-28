@@ -24,6 +24,7 @@ import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
 import { PositionalLightWords, positionalLightWords, type PositionalLight } from './positionalLights.js';
+import type { SceneWriters } from './spatialTemplate.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -285,7 +286,12 @@ export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
  * Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows.
  * @perFrame
  */
-export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScene): void {
+export function bindSceneElements(
+  spatial: TranspiledSpatial,
+  frame: SpatialScene,
+  writers: SceneWriters | null = spatial.uniforms,
+  first = true
+): void {
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
   const cluster = showSceneElements(
     spatial.buffers,
@@ -294,9 +300,11 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialScen
   );
   if (layout && layout.value !== ClusterLayout.FROM_DRAW)
     layout.value = cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
-  writeBindings(CLUSTER_BINDINGS, spatial.uniforms, cluster);
-  bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
-  bindDecalAtlases(spatial.textures, frame);
+  if (writers) writeBindings(CLUSTER_BINDINGS, writers, cluster);
+  if (first) {
+    bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
+    bindDecalAtlases(spatial.textures, frame);
+  }
   bindLightmapTextures(spatial.textures, frame.drawnLightmap);
 }
 

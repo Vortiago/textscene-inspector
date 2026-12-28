@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   withFrameStep,
   countSceneRender,
+  countSpatialSceneRead,
   countWorldTransforms,
   countCameraBounds,
   withBoundsScan,
@@ -287,6 +288,20 @@ describe('startFrameProfile', () => {
 });
 
 describe('scene work', () => {
+  it('counts the scene reads of each view separately from GPU uploads', () => {
+    const { renderer, window } = cpuOnly();
+    const other = cpuOnlyRenderer();
+    const stats = window(() => {
+      countSpatialSceneRead(renderer);
+      countSpatialSceneRead(other);
+      countSpatialSceneRead(renderer);
+    });
+    expect(timingsOf(stats)).toMatchObject({
+      spatialSceneReadsPerFrame: 2,
+      uniformBufferUploadsPerFrame: 0,
+    });
+  });
+
   it('combines work from multiple camera passes in a frame', () => {
     const { renderer, window } = cpuOnly();
     const stats = window(() => {

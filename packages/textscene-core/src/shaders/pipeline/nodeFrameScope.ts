@@ -1,6 +1,7 @@
 import type { WebGLInfo } from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import type { DrawScope } from './drawScope.js';
+import { scenePassesOf } from './scenePass.js';
 import { StatePerRender } from './statePerRender.js';
 
 /** The parts of three's nodes handler that hold the draw in progress (r187 `WebGLNodesHandler.js`). */
@@ -43,11 +44,13 @@ export class NodeFrameScope implements DrawScope {
     copyDrawn(renderStack.length > 0 ? nodeFrame : NOTHING_DRAWN, outer);
     outer.renderDepth = renderStack.length;
     this.outerDraws.enter();
+    scenePassesOf(nodeFrame).enter();
   }
 
   /** @perFrame */
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
+    scenePassesOf(nodeFrame).leave();
     this.outerDraws.leave();
     const outer = this.outerDraws.now();
     const { renderDepth } = outer;

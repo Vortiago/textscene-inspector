@@ -20,6 +20,7 @@ export interface SpatialFrame extends Pick<
   | 'shadowScreen'
   | 'shadowViewport'
   | 'roughnessLimiter'
+  | 'drawsColour'
 > {
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
@@ -48,6 +49,7 @@ export function spatialFrameOf(scene: SpatialScene, isAlphaPass: boolean): Spati
     shadowScreen: scene.shadowScreen,
     shadowViewport: scene.shadowViewport,
     roughnessLimiter: scene.roughnessLimiter,
+    drawsColour: scene.drawsColour,
     projection,
     inverseProjection,
     isAlphaPass,
