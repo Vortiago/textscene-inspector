@@ -6,14 +6,94 @@ import { comparedTextureOf } from '../language/comparedTextures.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { separateSpecularDrawOf } from '../pipeline/separateSpecularDraws.js';
 import { surfaceCasterOf, type ShadowCast } from '../pipeline/shadowCasters.js';
+import { TemplateBlock } from '../template/templateBlock.js';
+import { TemplateUniforms } from '../template/templateUniforms.js';
+import { SCENE_DATA } from './sceneDataBlock.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
+import { linkSpatialBlocks, spatialPassOf, writeScenePass } from './spatialPass.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
 import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 
 const ALPHA = 'shader_type spatial; void fragment() { ALPHA = 0.5; }';
 const CAST: ShadowCast = { atlasColour: 'float', paraboloidSide: 0, usesPancake: true };
+
+/** A block with just TIME lets the test read it without assuming an offset in Godot's templates. */
+function timeSurface(view: PassView) {
+  const uniforms = new TemplateUniforms();
+  const block = new TemplateBlock(
+    SCENE_DATA,
+    [{ name: 'time', type: 'float' }],
+    () => undefined,
+    uniforms.drawHooks
+  );
+  uniforms.blocks.set('scene_data_block', block);
+  for (const [key, writer] of block.writers) uniforms.byName.set(key, writer);
+  const spatial = {
+    ...view.directSurface(),
+    drawHooks: uniforms.drawHooks,
+    blocks: uniforms.blocks,
+    uniforms: uniforms.byName,
+  };
+  linkSpatialBlocks(uniforms, spatial.bindings);
+  beforeEachDraw(spatial, () => writeScenePass(spatial, view.scene));
+  return spatial;
+}
+
+describe('linking the scene block of a program', () => {
+  it('shares the same upload between programs in a pass', () => {
+    const view = new PassView();
+    const left = timeSurface(view);
+    const right = timeSurface(view);
+    view.scene.time = 6;
+    view.render(() => {
+      const first = view.draw(left);
+      const pass = spatialPassOf(view.frame, left);
+      expect(pass?.kind).toBe('opaque');
+      expect(first.floats[0]).toBe(6);
+      expect(view.draw(right)).toBe(first);
+      expect(spatialPassOf(view.frame, right)).toBe(pass);
+      expect(view.packedBlocks).toBe(1);
+    });
+  });
+
+  it('keeps the private write until the program draws and returns to it after the render', () => {
+    const view = new PassView();
+    const late = timeSurface(view);
+    const first = timeSurface(view);
+    writeScenePass(late, { ...view.scene, time: 2 });
+    const privateTime = () => view.bound(late, 'scene_data_block').floats[0];
+    view.scene.time = 8;
+    view.render(() => {
+      view.draw(first);
+      expect(privateTime()).toBe(2);
+      expect(view.draw(late).floats[0]).toBe(8);
+    });
+    expect(spatialPassOf(view.frame, late)).toBeNull();
+    expect(privateTime()).toBe(2);
+  });
+
+  it('unlinks earlier programs when the host replaces the record in the same pass', () => {
+    const view = new PassView();
+    const left = timeSurface(view);
+    const right = timeSurface(view);
+    writeScenePass(left, { ...view.scene, time: 1 });
+    view.scene.time = 3;
+    view.render(() => {
+      expect(view.draw(left).floats[0]).toBe(3);
+      const pass = spatialPassOf(view.frame, left);
+      expect(pass).toBeTruthy();
+      view.scene = { ...view.scene, time: 4 };
+      const replacement = view.draw(right);
+      expect(spatialPassOf(view.frame, right)).toBe(pass);
+      expect(replacement.floats[0]).toBe(4);
+      expect(view.bound(left, 'scene_data_block').floats[0]).toBe(1);
+      expect(view.draw(left)).toBe(replacement);
+      expect(view.packedBlocks).toBe(2);
+    });
+  });
+});
 
 describe('the scene words of a translated surface', () => {
   it('writes one copy for ten materials in each shadow split, depth, opaque and alpha pass', () => {

@@ -46,6 +46,17 @@ describe('writeBindings', () => {
     expect(names).toBe(afterFirst);
   });
 
+  it('keeps a missing target in the right row when two tables use opposite orders', () => {
+    const corners = { array: [0, 0] };
+    const targets = new BindingTargets([['corners', corners]]);
+    const rows = targets.forTable(TABLE);
+    expect(rows).toEqual([undefined, corners]);
+
+    writeBindings([...TABLE].reverse(), targets, { size: 1, corners: [2, 3] });
+    expect(corners.array).toEqual([2, 3]);
+    expect(targets.forTable(TABLE)).toBe(rows);
+  });
+
   it('binds the latest declarations when a later stage adds, replaces or drops a member', () => {
     const targets = new BindingTargets<{ value: number } | { array: number[] }>();
     const first = { value: 0 };

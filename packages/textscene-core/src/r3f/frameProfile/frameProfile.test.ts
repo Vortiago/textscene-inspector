@@ -303,6 +303,15 @@ describe('scene work', () => {
     });
   });
 
+  it('averages a single spatial scene read over frames with and without spatial draws', () => {
+    const { renderer, window } = cpuOnly();
+    let frame = 0;
+    const stats = window(() => {
+      if (frame++ === 0) countSpatialSceneRead(renderer);
+    });
+    expect(timingsOf(stats).spatialSceneReadsPerFrame).toBe(1 / FRAMES_PER_WINDOW);
+  });
+
   it('combines work from multiple camera passes in a frame', () => {
     const { renderer, window } = cpuOnly();
     const stats = window(() => {
@@ -614,18 +623,19 @@ describe('startFrameProfile on a context with a GPU timer', () => {
     expect(timingsOf(stats)).toMatchObject({ hasGpuTimer: true, gpuMs: null });
   });
 
-  it('drops the results of a frame the GPU timer marks disjoint (error case)', () => {
+  it('drops disjoint GPU timings but keeps the spatial scene reads on the CPU', () => {
     const gpu = timerContext();
     gpu.state.isDisjoint = true;
     const stats = profiledWindow(
       gpu.renderer,
       () => 0,
       () => {
+        countSpatialSceneRead(gpu.renderer);
         gpuFrame(gpu);
         gpu.resolve();
       }
     );
-    expect(timingsOf(stats).gpuMs).toBeNull();
+    expect(timingsOf(stats)).toMatchObject({ gpuMs: null, spatialSceneReadsPerFrame: 1 });
   });
 
   it('deletes every query it made once stopped', () => {

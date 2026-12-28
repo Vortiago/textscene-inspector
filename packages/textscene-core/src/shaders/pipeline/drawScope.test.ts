@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { scopeToDraw } from './drawScope';
+import { testRenderer } from '../../testing/recordingWebGL.js';
+import { scopeToDraw, wrapSceneRender } from './drawScope';
 
 /** A renderer whose `render` runs `during`, with two scopes that note each call. */
 function scopedRenderer(during: () => void = () => {}) {
@@ -15,6 +16,63 @@ function scopedRenderer(during: () => void = () => {}) {
 }
 
 const ONE_RENDER = ['leave range', 'leave mode', 'return mode', 'return range'];
+
+describe('wrapSceneRender', () => {
+  function record(calls: string[], name: string): Parameters<typeof wrapSceneRender>[1] {
+    return (draw) => (scene, camera) => {
+      calls.push(name);
+      draw(scene, camera);
+    };
+  }
+
+  it('keeps the first permanent scope installed after the wrapper', async () => {
+    const { renderer } = await testRenderer();
+    const calls: string[] = [];
+    const stop = wrapSceneRender(renderer, record(calls, 'wrapper'));
+    scopeToDraw(renderer, {
+      leaveDraw: () => void calls.push('leave'),
+      returnToDraw: () => void calls.push('return'),
+    });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    scene.onBeforeRender = () => void calls.push('draw');
+    renderer.render(scene, camera);
+    stop();
+    renderer.render(scene, camera);
+    expect(calls).toEqual(['wrapper', 'leave', 'draw', 'return', 'leave', 'draw', 'return']);
+  });
+
+  it('restores draw state after a wrapped render throws and runs the next draw unwrapped', () => {
+    let failed = false;
+    const { calls, renderer, render } = scopedRenderer(() => {
+      if (failed) return;
+      failed = true;
+      throw new Error('draw failed');
+    });
+    const stop = wrapSceneRender(renderer, record(calls, 'wrapper'));
+    expect(render).toThrow('draw failed');
+    stop();
+    render();
+    expect(calls).toEqual(['wrapper', ...ONE_RENDER, ...ONE_RENDER]);
+  });
+
+  it('removes only one registration of the same wrapper, even when stopped twice', () => {
+    const { calls, renderer, render } = scopedRenderer();
+    const wrap = record(calls, 'shared');
+    const first = wrapSceneRender(renderer, wrap);
+    const middle = wrapSceneRender(renderer, record(calls, 'middle'));
+    const last = wrapSceneRender(renderer, wrap);
+    first();
+    first();
+    render();
+    expect(calls).toEqual(['shared', 'middle', ...ONE_RENDER]);
+    last();
+    middle();
+    calls.length = 0;
+    render();
+    expect(calls).toEqual(ONE_RENDER);
+  });
+});
 
 describe('scopeToDraw', () => {
   it('puts each state away before a render, and gives it back in the reverse order', () => {

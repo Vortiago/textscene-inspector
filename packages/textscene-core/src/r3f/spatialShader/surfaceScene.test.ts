@@ -1,0 +1,90 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { SHADOW_QUALITIES, ShadowQualityLevel } from '../../godot/rendering/lights/softShadowKernel.js';
+import { GODOT_ROUGHNESS_LIMITER } from '../../godot/rendering/roughnessLimiter.js';
+import { projectLightProjectorFilter } from '../../parser/projectSettingsParser.js';
+import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter.js';
+import { scenePassesOf } from '../../shaders/pipeline/scenePass.js';
+import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
+import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation.js';
+import { spatialDrawOf } from '../../shaders/spatial/spatialBindings.js';
+import { PassView } from '../../shaders/spatial/spatialPass.testkit.js';
+import { testRenderer } from '../../testing/recordingWebGL.js';
+import { publishSceneSuns } from '../surfaceLight/surfaceLight.js';
+import { sceneForPass, type SceneSource } from './surfaceScene.js';
+
+async function setup() {
+  const { renderer } = await testRenderer();
+  const view = new PassView();
+  const state: SceneSource = {
+    gl: renderer,
+    spatial: view.directSurface(),
+    roughnessLimiter: GODOT_ROUGHNESS_LIMITER,
+    quality: GODOT_SHADER_QUALITY,
+    projectorFilter: godotTextureFilterState(projectLightProjectorFilter(null)),
+  };
+  const { frame } = view;
+  frame.camera = view.scene.camera;
+  frame.scene = view.world;
+  frame.material = state.spatial.material;
+  frame.object = new THREE.Mesh(new THREE.BoxGeometry(), frame.material);
+  return { view, frame, state, draw: spatialDrawOf(frame) };
+}
+
+describe('sceneForPass', () => {
+  it('shares equivalent settings and replaces the scene when the roughness amount changes', async () => {
+    const { view, frame, state, draw } = await setup();
+    view.render(() => {
+      const first = sceneForPass(frame, state, draw);
+      const same = { ...state, roughnessLimiter: { ...state.roughnessLimiter } };
+      expect(sceneForPass(frame, same, draw)).toBe(first);
+      const roughnessLimiter = { ...state.roughnessLimiter, amount: 0.75 };
+      expect(sceneForPass(frame, { ...state, roughnessLimiter }, draw).roughnessLimiter).toEqual(
+        roughnessLimiter
+      );
+      expect(first.roughnessLimiter).toEqual(GODOT_ROUGHNESS_LIMITER);
+    });
+  });
+
+  it('uses the shadow kernel of each surface while a project settings edit replaces them', async () => {
+    const { view, frame, state, draw } = await setup();
+    const hard = SHADOW_QUALITIES[ShadowQualityLevel.HARD]!;
+    view.render(() => {
+      const first = sceneForPass(frame, state, draw);
+      for (const key of ['directionalShadows', 'positionalShadows'] as const) {
+        const quality = { ...state.quality, [key]: hard };
+        expect(sceneForPass(frame, { ...state, quality }, draw).quality?.[key]).toBe(hard);
+        expect(sceneForPass(frame, state, draw).quality).toEqual(first.quality);
+      }
+    });
+  });
+
+  it('reads changed sun visibility in a new pass through the same camera', async () => {
+    const { view, frame, state, draw } = await setup();
+    const sun = new THREE.DirectionalLight();
+    draw.scene.add(sun);
+    view.render(() => {
+      publishSceneSuns(draw.scene, sceneLights(draw.scene));
+      expect(sceneForPass(frame, state, draw).directionalLights).toHaveLength(1);
+      sun.visible = false;
+      publishSceneSuns(draw.scene, sceneLights(draw.scene));
+      scenePassesOf(frame).current()!.next();
+      expect(sceneForPass(frame, state, draw).directionalLights).toHaveLength(0);
+    });
+  });
+
+  it('keeps the outer ambient colour when a nested render fails after reading its own', async () => {
+    const { view, frame, state, draw } = await setup();
+    view.render(() => {
+      state.gl.setClearColor(0xff0000);
+      const outer = sceneForPass(frame, state, draw);
+      const nested = () => {
+        state.gl.setClearColor(0x0000ff);
+        expect(sceneForPass(frame, state, draw).ambientLight.getHex()).toBe(0x0000ff);
+        throw new Error('draw failed');
+      };
+      expect(() => view.render(nested)).toThrow('draw failed');
+      expect(outer.ambientLight.getHex()).toBe(0xff0000);
+    });
+  });
+});

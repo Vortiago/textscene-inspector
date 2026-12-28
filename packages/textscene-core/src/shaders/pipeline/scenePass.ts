@@ -69,10 +69,12 @@ class ScenePasses {
   }
 }
 
+/** @canonical Track the scene passes of one renderer through nested renders */
 export const scenePassesOf = perObject((_frame: NodeFrame) => new ScenePasses());
 
 /**
  * Starts a new pass even where the camera, scene and pass kind stay the same.
+ * @canonical Start a separate scene pass on the next draw
  * @perFrame
  */
 export function nextScenePass(renderer: THREE.WebGLRenderer): void {
