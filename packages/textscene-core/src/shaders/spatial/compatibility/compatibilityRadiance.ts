@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../../uniforms/passTextures.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import type { Binding } from '../../uniforms/bindingTable.js';
@@ -35,9 +36,13 @@ export function radianceMapDefines(specialisations: ReadonlyMap<string, Speciali
 }
 
 /** @perFrame */
-export function bindRadianceMap(textures: ReadonlyMap<string, TextureNode>, { sky }: SpatialScene): void {
+export function bindRadianceMap(
+  textures: ReadonlyMap<string, TextureNode>,
+  { sky }: SpatialScene,
+  bind: BindTexture = bindTexture
+): void {
   const node = textures.get(RADIANCE_MAP);
-  if (node) node.value = sky?.radianceCube ?? NO_RADIANCE;
+  if (node) bind(node, sky?.radianceCube ?? NO_RADIANCE);
 }
 
 const radianceOf = perObject((_writer: object) => new THREE.Matrix4());

@@ -1,9 +1,11 @@
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } from './areaLights.js';
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
+import type { ScenePass } from '../pipeline/scenePass.js';
 import { writeScenePass } from './spatialPass.js';
-import type { SceneWriters } from './spatialTemplate.js';
+import type { SceneTargets, SceneWriters } from './spatialTemplate.js';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { matrixResult } from '../pipeline/matrixResult.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -416,14 +418,13 @@ function writeForwardScene(writers: SceneWriters, scene: SpatialScene, alpha: bo
 }
 
 /** @perFrame */
-function bindForwardTextures(spatial: TranspiledSpatial, scene: SpatialScene): void {
-  bindVolumetricFog(spatial.textures, scene.volumetricFog);
-  bindSkyLayers(spatial.textures, scene.sky);
-  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
-  bindAreaLightTextures(spatial.textures, scene.areaLightTextures);
-  bindBackBuffers(spatial, scene.backBuffers);
-  bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
+function bindForwardTextures({ textures }: SceneTargets, scene: SpatialScene, bind: BindTexture): void {
+  bindVolumetricFog(textures, scene.volumetricFog, bind);
+  bindSkyLayers(textures, scene.sky, bind);
+  bindDirectionalShadowAtlas(textures, scene.directionalShadowAtlas, bind);
+  bindPositionalShadowAtlas(textures, scene.positionalShadowAtlas, bind);
+  bindAreaLightTextures(textures, scene.areaLightTextures, bind);
+  bindScreenSpaceBuffers(textures, scene.screenSpaceEffects, bind);
 }
 
 /** @perFrame */
@@ -431,12 +432,17 @@ export function writeForwardBindings(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
-  first = true
+  bind: BindTexture | null = bindTexture,
+  _pass?: ScenePass,
+  targets: SceneTargets = spatial
 ): void {
   if (writers) writeForwardScene(writers, scene, spatial.material.transparent);
-  if (first) bindForwardTextures(spatial, scene);
+  if (bind) {
+    bindForwardTextures(targets, scene, bind);
+    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers);
+  }
   // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
-  if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, first);
+  if (scene.drawsColour !== false) bindSceneElements(spatial, scene, writers, bind, targets);
 }
 
 /**

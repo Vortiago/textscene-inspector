@@ -7,7 +7,7 @@ import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { EVERYWHERE, type PositionalLight } from '../positionalLights.js';
 import type { PairedObject, SpatialScene } from '../spatialBindings.js';
-import type { SceneWriters } from '../spatialTemplate.js';
+import type { SceneTargets } from '../spatialTemplate.js';
 import type { TranspiledSpatial } from '../transpileSpatial.js';
 import { RenderedLights } from './compatibilityPairing.js';
 
@@ -75,7 +75,7 @@ const DRAWN_LIGHT_BINDINGS: readonly Binding<undefined>[] = [
 export function bindPositionalLights(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
-  uniforms: SceneWriters = spatial.uniforms
+  targets: SceneTargets = spatial
 ): void {
   if (scene.drawsColour === false || !readsLight(spatial.material)) return;
   const omniRows = spatial.blocks.get('OmniLightData');
@@ -87,9 +87,9 @@ export function bindPositionalLights(
   showLights(lights, scene.camera);
   if (omniRows) omni.pairWith(box, layers, lightsBefore);
   if (spotRows) spot.pairWith(box, layers, lightsBefore);
-  omniRows?.readEachDraw(omni.wordsOf);
-  spotRows?.readEachDraw(spot.wordsOf);
-  writeBindings(DRAWN_LIGHT_BINDINGS, uniforms, undefined);
+  targets.blocks.get('OmniLightData')?.readEachDraw(omni.wordsOf);
+  targets.blocks.get('SpotLightData')?.readEachDraw(spot.wordsOf);
+  writeBindings(DRAWN_LIGHT_BINDINGS, targets.uniforms, undefined);
 }
 
 /** @perFrame */

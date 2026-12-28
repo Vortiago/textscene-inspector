@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { UniformNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../../uniforms/passTextures.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { ScenePass } from '../../pipeline/scenePass.js';
@@ -14,7 +15,7 @@ import {
   specialiseDirectionalPasses,
 } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
-import type { SceneWriters } from '../spatialTemplate.js';
+import type { SceneTargets, SceneWriters } from '../spatialTemplate.js';
 import { addedShadowBindingsOf, SHADOW_BINDINGS, SHADOW_INDEX } from './directionalShadowRows.js';
 import {
   bindRadianceMap,
@@ -211,11 +212,12 @@ export function writeCompatibilityBindings(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
-  first = true,
+  bind: BindTexture | null = bindTexture,
   pass?: ScenePass,
-  uniforms: SceneWriters = spatial.uniforms
+  targets: SceneTargets = spatial
 ): void {
   // These plain uniforms belong to the material. A host can override them in the draw hook.
+  const { uniforms, textures } = targets;
   const added = spatial.uniforms.has(SECOND_SUN);
   if (writers || added) {
     const frame = compatibilityFrame(scene, pass, spatial.uniforms);
@@ -229,12 +231,12 @@ export function writeCompatibilityBindings(
     if (added) writeBindings(addedShadowBindingsOf(frame.viewDirections), uniforms, frame);
   }
   writeBindings(SHADOW_INDEX, uniforms, undefined);
-  if (first) {
-    bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-    bindRadianceMap(spatial.textures, scene);
-    bindBackBuffers(spatial, scene.backBuffers);
+  if (bind) {
+    bindDirectionalShadowAtlas(textures, scene.directionalShadowAtlas, bind);
+    bindRadianceMap(textures, scene, bind);
+    if (targets === spatial) bindBackBuffers(spatial, scene.backBuffers);
   }
-  bindPositionalLights(spatial, scene, uniforms);
+  bindPositionalLights(spatial, scene, targets);
 }
 
 /**

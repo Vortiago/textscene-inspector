@@ -1,3 +1,4 @@
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { renderedDepthFogRange } from '../../godot/rendering/environment/depthFog.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { fogLightColor } from '../pipeline/environmentFog.js';
@@ -80,8 +81,9 @@ export const VOLUMETRIC_FOG_BINDINGS: readonly Binding<SpatialScene>[] = [
  */
 export function bindVolumetricFog(
   textures: ReadonlyMap<string, TextureNode>,
-  volumetricFog: SkyVolumetricFog | undefined
+  volumetricFog: SkyVolumetricFog | undefined,
+  bind: BindTexture = bindTexture
 ): void {
   const volume = textures.get('volumetric_fog_texture');
-  if (volume && volumetricFog) volume.value = volumetricFog.volume;
+  if (volume && volumetricFog) bind(volume, volumetricFog.volume);
 }

@@ -5,9 +5,10 @@ import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
+import { PassTextures } from '../uniforms/passTextures.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
-import type { SceneBindings, SceneWriters } from './spatialTemplate.js';
+import type { SceneBindings, SceneTargets } from './spatialTemplate.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 /** The list of draws that shares a scene. The program key and the draw hook both ask for it. @perFrame */
@@ -31,7 +32,9 @@ interface PassBlock {
 
 interface PassLink {
   stamp: object | null;
-  size: number;
+  uniforms: number;
+  textures: number;
+  blocks: number;
 }
 
 /** The scene blocks of one template in one pass slot. */
@@ -45,13 +48,21 @@ class PassBlocks {
   /** @perFrame */
   write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     this.count++;
+    this.resume(spatial, scene, stamp, pass);
+  }
+
+  /** A nested draw can have replaced the material's plain uniforms and samplers. @perFrame */
+  resume(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
     const material = materialOf(spatial.drawHooks);
     const link = material.passes(pass.slot);
-    const first = material.current !== link || link.stamp !== stamp || link.size !== spatial.uniforms.size;
-    this.writeBindings(spatial, scene, stamp, pass, first);
+    const first = material.current !== link || link.stamp !== stamp || changed(link, spatial);
+    if (first) material.textures.begin();
+    else material.textures.restore();
+    this.writeBindings(spatial, scene, stamp, pass, first ? material.textures : null);
+    if (first) material.textures.releaseUnused();
     material.current = link;
     link.stamp = stamp;
-    link.size = spatial.uniforms.size;
+    remember(link, spatial);
   }
 
   /** A later declaration needs the same scene without starting a new draw. @perFrame */
@@ -60,13 +71,13 @@ class PassBlocks {
     scene: SpatialScene,
     stamp: object,
     pass: ScenePass,
-    first: boolean,
-    uniforms?: SceneWriters
+    textures: PassTextures | null,
+    targets?: SceneTargets
   ): void {
     let writers = this.written !== stamp ? this.writers : null;
-    if (first && this.blocks.size < spatial.bindings.passBlocks.length)
+    if ((textures || targets) && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
-    spatial.bindings.write(spatial, scene, writers, first, pass, uniforms);
+    spatial.bindings.write(spatial, scene, writers, textures?.bind ?? null, pass, targets);
     if (writers) {
       if (writers === this.addedWriters) this.addedWriters.clear();
       // Tables share scratch. Pack before another view can overwrite it.
@@ -125,21 +136,44 @@ const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindin
 
 const materialOf = perObject((_hooks: DrawHooks) => ({
   // Keep the outer draw linked when the same material draws another view.
-  passes: perObject((_slot: object): PassLink => ({ stamp: null, size: -1 })),
+  passes: perObject((_slot: object): PassLink => ({ stamp: null, uniforms: 0, blocks: 0, textures: 0 })),
   current: null as PassLink | null,
+  textures: new PassTextures(),
 }));
 
-/**
- * TemplateUniforms appends names in declaration order. A hook can have edited an earlier uniform.
- * @notPerFrame only when a program declares new uniforms after the host has supplied its scene
- */
-function addedUniforms(spatial: TranspiledSpatial, known: number): SceneWriters {
-  const added = new Map<string, BlockMemberWriter>();
+/** @perFrame */
+function changed(link: PassLink, spatial: TranspiledSpatial): boolean {
+  return (
+    link.uniforms !== spatial.uniforms.size ||
+    link.blocks !== spatial.blocks.size ||
+    link.textures !== spatial.textures.size
+  );
+}
+
+/** @perFrame */
+function remember(link: PassLink, spatial: TranspiledSpatial): void {
+  link.uniforms = spatial.uniforms.size;
+  link.blocks = spatial.blocks.size;
+  link.textures = spatial.textures.size;
+}
+
+/** @notPerFrame the template appends names in declaration order */
+function added<T>(all: ReadonlyMap<string, T>, known: number): ReadonlyMap<string, T> {
+  const result = new Map<string, T>();
   let index = 0;
-  for (const [name, uniform] of spatial.uniforms) {
-    if (index++ >= known) added.set(name, uniform);
+  for (const [name, target] of all) {
+    if (index++ >= known) result.set(name, target);
   }
-  return added;
+  return result;
+}
+
+/** @notPerFrame a stage has added declarations after the host supplied its scene */
+function newTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
+  return {
+    uniforms: added(spatial.uniforms, link.uniforms),
+    textures: added(spatial.textures, link.textures),
+    blocks: added(spatial.blocks, link.blocks),
+  };
 }
 
 /** @notPerFrame link the blocks before the host can take a reference to their members */
@@ -154,9 +188,14 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
     const link = material.current.stamp === stamp ? material.current : material.passes(pass.slot);
     if (!scene || link.stamp !== stamp) return;
     const blocks = layoutsOf(pass.slot)(bindings);
-    if (link.size !== spatial.uniforms.size) {
-      blocks.writeBindings(spatial, scene, stamp, pass, true, addedUniforms(spatial, link.size));
-      link.size = spatial.uniforms.size;
+    if (link !== material.current) {
+      blocks.resume(spatial, scene, stamp, pass);
+    } else if (changed(link, spatial)) {
+      const targets = newTargets(spatial, link);
+      const textures = targets.textures.size ? material.textures : null;
+      blocks.writeBindings(spatial, scene, stamp, pass, textures, targets);
+      textures?.releaseUnused();
+      remember(link, spatial);
     }
     return blocks;
   });
@@ -168,6 +207,7 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
   if (!pass) {
     const material = materialOf(spatial.drawHooks);
     material.current = null;
+    material.textures.clear();
     spatial.bindings.write(spatial, scene);
     return;
   }

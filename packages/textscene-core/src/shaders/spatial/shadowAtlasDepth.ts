@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as TSL from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { readStoredDepth } from '../language/storedDepthReads.js';
 import type { Float, Vec2 } from '../tslTypes.js';
@@ -122,7 +123,11 @@ export function shadowAtlasNode(read: StoredDepthRead): TextureNode {
  * Binds the colour of `atlas`'s raw reads.
  * @perFrame
  */
-export function bindShadowAtlasColour(atlas: TextureNode, colour: THREE.Texture | undefined): void {
+export function bindShadowAtlasColour(
+  atlas: TextureNode,
+  colour: THREE.Texture | undefined,
+  bind: BindTexture = bindTexture
+): void {
   const read = colourReads.get(atlas);
-  if (read) read.value = colour ?? NO_COLOUR;
+  if (read) bind(read, colour ?? NO_COLOUR);
 }

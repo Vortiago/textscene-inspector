@@ -398,6 +398,46 @@ describe('host reads and writes in a spatial pass', () => {
     }
   );
 
+  it.each(['forward_plus', 'mobile'] as const)(
+    'restores a %s scene texture and keeps a material texture on the next draw',
+    (renderer) => {
+      const view = new PassView();
+      const spatial = view.surface(LIT, renderer);
+      const sky = spatial.textures.get('radiance_octmap')!;
+      const dfg = spatial.textures.get('dfg')!;
+      const custom = new THREE.DataArrayTexture();
+      const table = new THREE.Texture();
+      const original = new THREE.DataArrayTexture();
+      view.scene.sky = {
+        layers: original,
+        layerEnergies: [1],
+        pixelSize: 1 / 64,
+        borderSize: 0,
+        worldToSky: new THREE.Matrix3(),
+        energyMultiplier: 1,
+        ambientContribution: 1,
+        isAmbientSource: true,
+        isReflected: true,
+      };
+      let first = true;
+      beforeEachDraw(spatial, () => {
+        if (!first) return;
+        first = false;
+        expect(sky.value).toBe(original);
+        sky.value = custom;
+        dfg.value = table;
+      });
+      view.render(() => {
+        view.draw(spatial);
+        expect(sky.value).toBe(custom);
+        expect(dfg.value).toBe(table);
+        view.draw(spatial);
+        expect(sky.value).toBe(original);
+        expect(dfg.value).toBe(table);
+      });
+    }
+  );
+
   it('keeps an independent light reader when a Compatibility scene reader uses its fallback', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(1, 1, 0)];

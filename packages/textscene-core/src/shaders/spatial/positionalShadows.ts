@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
@@ -62,10 +63,11 @@ export function readPositionalShadowAtlas(textures: Map<string, TextureNode>, re
  */
 export function bindPositionalShadowAtlas(
   textures: ReadonlyMap<string, TextureNode>,
-  atlas: PositionalShadowAtlasTextures | undefined
+  atlas: PositionalShadowAtlasTextures | undefined,
+  bind: BindTexture = bindTexture
 ): void {
   const node = textures.get(SHADOW_ATLAS);
   if (!node) return;
-  bindComparedDepth(node, atlas?.depth);
-  bindShadowAtlasColour(node, atlas?.colour);
+  bindComparedDepth(node, atlas?.depth, bind);
+  bindShadowAtlasColour(node, atlas?.colour, bind);
 }

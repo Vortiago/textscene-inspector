@@ -214,6 +214,7 @@ describe('the scene words of a translated surface', () => {
     };
     view.render(() => {
       expect(shadow(first)).toBe(outer);
+      comparedTextureOf(first.textures.get('directional_shadow_atlas')!).value = inner;
       expect(shadow(other)).toBe(outer);
       expect(shadow(first)).toBe(outer);
       expect(reads).toBe(2);

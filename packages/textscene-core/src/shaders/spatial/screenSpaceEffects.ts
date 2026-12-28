@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import {
@@ -56,14 +57,15 @@ const BLACK = (): THREE.Texture => placeholderOf('texture2D');
 /** @perFrame */
 export function bindScreenSpaceBuffers(
   textures: ReadonlyMap<string, TextureNode>,
-  effects: ScreenSpaceEffects | undefined
+  effects: ScreenSpaceEffects | undefined,
+  bind: BindTexture = bindTexture
 ): void {
   const occlusion = textures.get('ao_buffer');
-  if (occlusion) occlusion.value = effects?.occlusion ?? BLACK();
+  if (occlusion) bind(occlusion, effects?.occlusion ?? BLACK());
   const indirectLight = textures.get('ssil_buffer');
-  if (indirectLight) indirectLight.value = effects?.indirectLight ?? BLACK();
+  if (indirectLight) bind(indirectLight, effects?.indirectLight ?? BLACK());
   const reflection = textures.get('ssr_buffer');
-  if (reflection) reflection.value = effects?.reflection ?? BLACK();
+  if (reflection) bind(reflection, effects?.reflection ?? BLACK());
   const mipLevel = textures.get('ssr_mip_level_buffer');
-  if (mipLevel) mipLevel.value = effects?.reflectionMipLevel ?? BLACK();
+  if (mipLevel) bind(mipLevel, effects?.reflectionMipLevel ?? BLACK());
 }

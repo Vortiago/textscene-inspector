@@ -7,6 +7,7 @@ import type { ProgramTemplate } from '../template/linkedProgram.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ClipStep } from '../template/vulkanStage.js';
 import type { Vec4 } from '../tslTypes.js';
+import type { BindTexture } from '../uniforms/passTextures.js';
 import type { ScenePass } from '../pipeline/scenePass.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import type { EmittedStages } from './emittedStages.js';
@@ -28,6 +29,9 @@ export interface ClipConvention {
 /** Writers for the scene blocks in one template layout. */
 export type SceneWriters = ReadonlyMap<string, BlockMemberWriter>;
 
+/** A later stage takes only the new inputs, to keep earlier edits in the hook. */
+export type SceneTargets = Pick<TranspiledSpatial, 'uniforms' | 'blocks' | 'textures'>;
+
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
   readonly passBlocks: readonly string[];
@@ -36,10 +40,9 @@ export interface SceneBindings {
     spatial: TranspiledSpatial,
     scene: SpatialScene,
     writers?: SceneWriters | null,
-    first?: boolean,
+    bind?: BindTexture | null,
     pass?: ScenePass,
-    /** Only the new material uniforms when a stage adds declarations during a draw. */
-    uniforms?: SceneWriters
+    targets?: SceneTargets
   ): void;
   /** Left out by a template whose specialisations the scene alone sets. */
   specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;

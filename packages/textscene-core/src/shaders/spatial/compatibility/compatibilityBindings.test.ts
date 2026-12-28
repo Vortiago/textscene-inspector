@@ -81,6 +81,16 @@ function copySpecialisations(from: TranspiledSpatial, to: TranspiledSpatial): vo
   for (const [name, setting] of from.specialisations) to.specialisations.get(name)!.value = setting.value;
 }
 
+function selectLights(spatial: TranspiledSpatial, directionalLights: readonly DirectionalLight[]): void {
+  specialiseSpatial(spatial, {
+    directionalLights,
+    holdsReflectionProbes: false,
+    drawsDirectionalSoftShadows: false,
+    heldLights: { omni: true, spot: false },
+  });
+  spatial.material.customProgramCacheKey();
+}
+
 function written(
   directionalLights: readonly DirectionalLight[],
   hasEnvironment = true,
@@ -283,6 +293,63 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     });
   });
 
+  it('keeps the light reader of the hook when a third sun adds uniforms', () => {
+    const view = new PassView();
+    const spatial = view.surface(LIT, 'gl_compatibility');
+    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN, SHADOWED_SUN];
+    view.scene = { ...view.scene, directionalLights, positionalLights: [OMNI] };
+    selectLights(spatial, directionalLights.slice(0, 2));
+    const lights = spatial.blocks.get('OmniLightData')!;
+    const override = lights.sameLayout().words();
+    const matrix = 'directional_pass_2.shadow_matrix1';
+    expect(spatial.uniforms.has(matrix)).toBe(false);
+    let first = true;
+    beforeEachDraw(spatial, () => {
+      if (!first) return;
+      first = false;
+      lights.readEachDraw(() => override);
+      selectLights(spatial, directionalLights);
+    });
+    view.render(() => {
+      view.draw(spatial);
+      expect(spatial.uniforms.has(matrix)).toBe(true);
+      expect(view.bound(spatial, 'OmniLightData')).toBe(override);
+      view.draw(spatial);
+      const normal = view.bound(spatial, 'OmniLightData');
+      expect(normal).not.toBe(override);
+      expect(normal.words.some(Boolean)).toBe(true);
+    });
+  });
+
+  it('restores a shadow matrix when another renderer draws the same material inside its hook', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.surface(LIT, 'gl_compatibility');
+    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN, SHADOWED_SUN];
+    outer.scene = { ...outer.scene, directionalLights };
+    inner.scene = { ...inner.scene, directionalLights };
+    inner.scene.camera.position.x = 2;
+    selectLights(spatial, directionalLights.slice(0, 2));
+    const matrix = () => spatial.uniforms.get('directional_pass_1.shadow_matrix1') as UniformNode<'mat4'>;
+    const expected = new THREE.Matrix4().makeScale(0.5, 0.25, -0.125).setPosition(0, 0.5, 0.5);
+    beforeEachDraw(spatial, (draw) => {
+      if (draw.scene !== outer.world) return;
+      expect(matrix().value).toEqual(expected);
+      const original = outer.scene;
+      outer.scene = inner.scene;
+      inner.render(() => {
+        inner.draw(spatial);
+        expect(matrix().value).toEqual(expected.clone().setPosition(1, 0.5, 0.5));
+      });
+      outer.scene = original;
+      selectLights(spatial, directionalLights);
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      expect(matrix().value).toEqual(expected);
+    });
+  });
+
   it.each(['copy', 'replace'] as const)(
     'fills the third sun matrix before a hook edit and restores it on the next draw (%s)',
     (mode) => {
@@ -455,6 +522,40 @@ describe("a gl_compatibility program's sky radiance", () => {
     isReflected: true,
     radianceCube,
   };
+
+  it.each([false, true])('limits a sky override to its draw (late declaration %s)', (late) => {
+    const view = new PassView();
+    const spatial = view.surface(LIT, 'gl_compatibility');
+    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN, SHADOWED_SUN];
+    let reads = 0;
+    const sky = {
+      ...SKY,
+      get radianceCube() {
+        reads++;
+        return radianceCube;
+      },
+    };
+    view.scene = { ...view.scene, directionalLights, sky };
+    selectLights(spatial, directionalLights.slice(0, 2));
+    const sampler = spatial.textures.get('radiance_map')!;
+    const custom = new THREE.CubeTexture();
+    let first = true;
+    beforeEachDraw(spatial, () => {
+      if (!first) return;
+      first = false;
+      expect(sampler.value).toBe(radianceCube);
+      sampler.value = custom;
+      if (late) selectLights(spatial, directionalLights);
+    });
+    view.render(() => {
+      view.draw(spatial);
+      expect(spatial.uniforms.has('directional_pass_2.shadow_matrix1')).toBe(late);
+      expect(sampler.value).toBe(custom);
+      view.draw(spatial);
+      expect(sampler.value).toBe(radianceCube);
+      expect(reads).toBe(1);
+    });
+  });
 
   function writtenUnder(sky: SceneSky | undefined) {
     const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });

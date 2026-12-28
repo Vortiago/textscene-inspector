@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { int, min, uniformArray } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { roundedLayer } from '../language/textureLayer.js';
 import { scaleLayerReads } from '../language/layerScaledReads.js';
@@ -72,17 +73,25 @@ export function skyFlagsOf(sky: SceneSky | undefined): number {
  * Binds the layers of `sky` to `textures`, black with no sky.
  * @perFrame
  */
-export function bindSkyLayers(textures: ReadonlyMap<string, TextureNode>, sky: SceneSky | undefined): void {
+export function bindSkyLayers(
+  textures: ReadonlyMap<string, TextureNode>,
+  sky: SceneSky | undefined,
+  bind: BindTexture = bindTexture
+): void {
   const node = textures.get(RADIANCE_OCTMAP);
-  if (node) bindRadianceLayers(node, sky);
+  if (node) bindRadianceLayers(node, sky, bind);
 }
 
 /**
  * Points a node of `radianceOctmapNode` at the sky's layers and their energies, or black for none.
  * @perFrame
  */
-export function bindRadianceLayers(node: TextureNode, sky: SceneSky | undefined): void {
-  node.value = sky?.layers ?? NO_LAYERS;
+export function bindRadianceLayers(
+  node: TextureNode,
+  sky: SceneSky | undefined,
+  bind: BindTexture = bindTexture
+): void {
+  bind(node, sky?.layers ?? NO_LAYERS);
   const energies = energiesOf.get(node)!.array;
   for (let layer = 0; layer < energies.length; layer++)
     energies[layer] = sky ? (sky.layerEnergies[Math.min(layer, sky.layerEnergies.length - 1)] ?? 0) : 0;

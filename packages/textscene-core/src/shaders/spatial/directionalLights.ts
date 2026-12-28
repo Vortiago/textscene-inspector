@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { TextureNode } from 'three/webgpu';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { bindComparedDepth } from '../language/comparedTextures.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -348,10 +349,11 @@ export interface DirectionalShadowAtlasTextures {
  */
 export function bindDirectionalShadowAtlas(
   textures: ReadonlyMap<string, TextureNode>,
-  atlas: DirectionalShadowAtlasTextures | undefined
+  atlas: DirectionalShadowAtlasTextures | undefined,
+  bind: BindTexture = bindTexture
 ): void {
   const node = textures.get(DIRECTIONAL_SHADOW_ATLAS);
   if (!node) return;
-  bindComparedDepth(node, atlas?.depth);
-  bindShadowAtlasColour(node, atlas?.colour);
+  bindComparedDepth(node, atlas?.depth, bind);
+  bindShadowAtlasColour(node, atlas?.colour, bind);
 }

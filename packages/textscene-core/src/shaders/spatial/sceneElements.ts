@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
+import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
 import { INSTANCES_PER_DRAW } from './instanceData.js';
 import type { TextureNode } from 'three/webgpu';
@@ -24,7 +25,7 @@ import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
 import { PositionalLightWords, positionalLightWords, type PositionalLight } from './positionalLights.js';
-import type { SceneWriters } from './spatialTemplate.js';
+import type { SceneTargets, SceneWriters } from './spatialTemplate.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -290,7 +291,8 @@ export function bindSceneElements(
   spatial: TranspiledSpatial,
   frame: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
-  first = true
+  bind: BindTexture | null = bindTexture,
+  targets: SceneTargets = spatial
 ): void {
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
   const cluster = showSceneElements(
@@ -301,11 +303,11 @@ export function bindSceneElements(
   if (layout && layout.value !== ClusterLayout.FROM_DRAW)
     layout.value = cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
   if (writers) writeBindings(CLUSTER_BINDINGS, writers, cluster);
-  if (first) {
-    bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
-    bindDecalAtlases(spatial.textures, frame);
+  if (bind) {
+    bindReflectionAtlas(targets.textures, frame.reflectionProbes, bind);
+    bindDecalAtlases(targets.textures, frame, bind);
   }
-  bindLightmapTextures(spatial.textures, frame.drawnLightmap);
+  bindLightmapTextures(targets.textures, frame.drawnLightmap);
 }
 
 /**
@@ -346,9 +348,13 @@ export function reflectionAtlasNode(): TextureNode {
  * Binds the probes' atlas, or a placeholder for a render with none, which reads no probe.
  * @perFrame
  */
-function bindReflectionAtlas(textures: ReadonlyMap<string, TextureNode>, probes?: ReflectionProbes): void {
+function bindReflectionAtlas(
+  textures: ReadonlyMap<string, TextureNode>,
+  probes: ReflectionProbes | undefined,
+  bind: BindTexture
+): void {
   const node = textures.get(REFLECTION_ATLAS);
-  if (node) node.value = probes?.atlas ?? NO_ATLAS();
+  if (node) bind(node, probes?.atlas ?? NO_ATLAS());
 }
 
 const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
@@ -356,12 +362,13 @@ const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
 /** Binds each view of the decal atlas, or placeholders for a render with no decals or projectors. */
 function bindDecalAtlases(
   textures: ReadonlyMap<string, TextureNode>,
-  { decals, lightProjectorAtlas }: SpatialScene
+  { decals, lightProjectorAtlas }: SpatialScene,
+  bind: BindTexture
 ): void {
   const linear = textures.get('decal_atlas');
-  if (linear) linear.value = decals?.linearAtlas ?? NO_DECAL_ATLAS();
+  if (linear) bind(linear, decals?.linearAtlas ?? NO_DECAL_ATLAS());
   const srgb = textures.get('decal_atlas_srgb');
-  if (srgb) srgb.value = decals?.atlas ?? NO_DECAL_ATLAS();
+  if (srgb) bind(srgb, decals?.atlas ?? NO_DECAL_ATLAS());
   const projector = textures.get('light_projector_atlas');
-  if (projector) projector.value = lightProjectorAtlas ?? decals?.atlas ?? NO_DECAL_ATLAS();
+  if (projector) bind(projector, lightProjectorAtlas ?? decals?.atlas ?? NO_DECAL_ATLAS());
 }
