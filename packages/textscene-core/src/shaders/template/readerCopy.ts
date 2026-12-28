@@ -1,67 +1,66 @@
 import { BlockWords } from '../uniforms/uniformBlock.js';
-import type { BlockMemberWriter } from './templateBlock.js';
-
-/** A host can edit the values it reads and render another view before it returns. */
-export class ReaderCopy {
-  readonly words: BlockWords;
-  private readonly inputs: (Input<number> | Input<'value'>)[] = [];
-
-  /** @notPerFrame one set of inputs for the reader in each pass slot */
-  constructor(slots: number, writers: ReadonlyMap<string, BlockMemberWriter>) {
-    this.words = new BlockWords(slots);
-    for (const writer of writers.values()) {
-      if ('value' in writer) this.inputs.push(new Input(writer, 'value'));
-      else for (let i = 0; i < writer.array.length; i++) this.inputs.push(new Input(writer.array, i));
-    }
-  }
-
-  /** Keep each vector, matrix and colour apart from the scratch values of the next draw. @perFrame */
-  takeValues(): void {
-    for (let i = 0; i < this.inputs.length; i++) this.inputs[i]!.take();
-  }
-
-  /** A nested view borrows the named uniforms of the same material. @perFrame */
-  save(): void {
-    for (let i = 0; i < this.inputs.length; i++) this.inputs[i]!.save();
-  }
-
-  /** @perFrame */
-  restore(): void {
-    for (let i = 0; i < this.inputs.length; i++) this.inputs[i]!.restore();
-  }
-}
 
 interface MutableValue {
   clone(): MutableValue;
   copy(value: MutableValue): void;
 }
 
-class Input<Key extends number | 'value'> {
-  private outer: unknown;
-  private own?: MutableValue;
+/** The scene tables lend a draw their scratch vectors, colours and matrices. @perFrame */
+function copyOf(value: unknown, previous: unknown): unknown {
+  if (typeof value !== 'object' || !value) return value;
+  const input = value as MutableValue;
+  if (typeof input.clone !== 'function' || typeof input.copy !== 'function') return value;
+  if (!previous || previous.constructor !== input.constructor) return input.clone();
+  (previous as MutableValue).copy(input);
+  return previous;
+}
 
-  constructor(
-    private readonly writer: Record<Key, unknown>,
-    private readonly key: Key
-  ) {}
+/** @perFrame */
+function copyMembers(target: unknown[], source: readonly unknown[], scratch: unknown[]): void {
+  for (let i = 0; i < source.length; i++) {
+    const value = copyOf(source[i], scratch[i]);
+    target[i] = value;
+    if (target !== scratch) scratch[i] = value;
+  }
+}
 
-  /** @perFrame */
-  take(): void {
-    const value = this.writer[this.key] as MutableValue | null | undefined;
-    if (!value || typeof value.clone !== 'function' || typeof value.copy !== 'function') return;
-    if (this.own && this.own.constructor === value.constructor) this.own.copy(value);
-    else this.own = value.clone();
-    this.writer[this.key] = this.own;
+/** Named uniforms and the packer use the same indices in every copy of a block. */
+export class BlockInputs {
+  readonly values: unknown[] = [];
+  readonly arrays: unknown[][] = [];
+
+  /** @notPerFrame one array of each size for the life of the copy */
+  constructor(layout?: BlockInputs) {
+    if (layout) for (const array of layout.arrays) this.arrays.push(new Array<unknown>(array.length));
   }
 
   /** @perFrame */
-  save(): void {
-    this.outer = this.writer[this.key];
+  copy(source: BlockInputs, scratch: BlockInputs = this): void {
+    copyMembers(this.values, source.values, scratch.values);
+    for (let i = 0; i < this.arrays.length; i++)
+      copyMembers(this.arrays[i]!, source.arrays[i]!, scratch.arrays[i]!);
+  }
+}
+
+/** A draw that reads or edits a named uniform borrows its own copy of the pass. */
+export class ReaderCopy {
+  readonly words: BlockWords;
+  readonly inputs: BlockInputs;
+  // The host can replace an input with its own vector. Never write the next draw into that vector.
+  private readonly scratch: BlockInputs;
+  draw = -1;
+
+  /** @notPerFrame one copy per material and pass slot that a host edits */
+  constructor(slots: number, layout: BlockInputs) {
+    this.words = new BlockWords(slots);
+    this.inputs = new BlockInputs(layout);
+    this.scratch = new BlockInputs(layout);
   }
 
   /** @perFrame */
-  restore(): void {
-    this.writer[this.key] = this.outer;
-    this.outer = undefined;
+  start(draw: number, snapshot: BlockInputs): void {
+    if (this.draw === draw) return;
+    this.inputs.copy(snapshot, this.scratch);
+    this.draw = draw;
   }
 }

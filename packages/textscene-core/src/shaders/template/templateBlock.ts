@@ -1,5 +1,4 @@
 import type { NodeFrame } from 'three/webgpu';
-import { perObject } from '@textscene/utils/perObject';
 import {
   isArrayValue,
   isStructValue,
@@ -12,7 +11,8 @@ import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { BlockWords, SLOT_BYTES, UniformBlockNode, type BlockWordsOf } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue } from './blockReader.js';
-import { ReaderCopy } from './readerCopy.js';
+import { BlockInputs, ReaderCopy } from './readerCopy.js';
+import type { DrawHooks } from './templateUniforms.js';
 import { elementOf, glslShapeOf, isSixteenBit } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
 
@@ -23,13 +23,14 @@ const PACKING = 'std140';
 export type BlockMemberWriter = { value: unknown } | { readonly array: unknown[] };
 
 /** Writes a member's current value and records the range of each changed field. */
-type Leaf = (words: BlockWords) => void;
+type Leaf = (words: BlockWords, inputs: BlockInputs) => void;
 
-type SharedBlockOf = (frame: NodeFrame) => TemplateBlock | undefined;
+interface SharedBlock {
+  readonly layout: TemplateBlock;
+  readonly draws: { readonly count: number };
+}
 
-const copiesOf = perObject((block: TemplateBlock) =>
-  perObject((shared: BlockWords) => new ReaderCopy(shared.slots, block.writers))
-);
+type SharedBlockOf = (frame: NodeFrame) => SharedBlock | undefined;
 
 /** A template uniform block in a buffer of its own, uploaded when its words change, as Godot binds one. */
 export class TemplateBlock {
@@ -40,9 +41,11 @@ export class TemplateBlock {
   readonly writers = new Map<string, BlockMemberWriter>();
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
+  private readonly direct = new BlockInputs();
+  private snapshot?: BlockInputs;
   private shared?: SharedBlockOf;
-  private prepareReader?: (frame: NodeFrame) => void;
-  private fallback: ReaderCopy | null = null;
+  private hooks?: DrawHooks;
+  private copies?: WeakMap<SharedBlock, ReaderCopy>;
 
   /**
    * An empty `prefix` names each member by its own name, as a uniform of the default block.
@@ -58,8 +61,11 @@ export class TemplateBlock {
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
     this.node.wordsOf = (frame) => {
-      if (this.fallback) return this.words();
-      return this.shared?.(frame)?.packed ?? this.words();
+      const shared = this.shared?.(frame);
+      if (!shared || this.hooks?.currentFrame() === frame) return this.words();
+      const copy = this.copies?.get(shared);
+      if (copy?.draw === shared.draws.count) return this.pack(copy.words, copy.inputs);
+      return shared.layout.packed;
     };
     const read = blockValue(members, PACKING, structOf, (index, row) => this.node.slot(index, row));
     this.value = asUniformView(read) as StructValue;
@@ -72,41 +78,55 @@ export class TemplateBlock {
   }
 
   /** Each draw reads the words of its active pass unless the host supplies its own reader. */
-  shareEachDraw(shared: SharedBlockOf, prepareReader: (frame: NodeFrame) => void): void {
+  shareEachDraw(shared: SharedBlockOf, hooks: DrawHooks): void {
     this.shared = shared;
-    this.prepareReader = prepareReader;
+    this.hooks = hooks;
   }
 
-  /** A host can call `words()` for its own copy of the active pass, even during a nested draw. */
+  /** Keep the inputs before the next view reuses the scratch values of the binding tables. @perFrame */
+  packPass(): void {
+    const snapshot = (this.snapshot ??= new BlockInputs(this.direct));
+    snapshot.copy(this.direct);
+    this.pack(this.packed, snapshot);
+  }
+
+  /** A host can save the previous reader and delegate to it from this one. */
   readEachDraw(reader: BlockWordsOf): void {
-    // A host can save the previous reader and call it from this one.
-    this.node.wordsOf = (frame) => {
-      const shared = this.shared?.(frame);
-      if (!shared) return reader(frame);
-      const copy = copiesOf(this)(shared.packed);
-      const outer = this.fallback;
-      if (copy === outer) return reader(frame);
-      if (outer) copy.save();
-      this.fallback = copy;
-      try {
-        // A later view can reuse the scratch vectors of the binding tables.
-        this.prepareReader?.(frame);
-        copy.takeValues();
-        return reader(frame);
-      } finally {
-        this.fallback = outer;
-        if (outer) copy.restore();
-      }
-    };
+    this.node.wordsOf = (frame) => (this.hooks ? this.hooks.withFrame(frame, reader) : reader(frame));
   }
 
-  /**
-   * The words of the members' current values, at a new version when one changed.
-   * @perFrame
-   */
+  /** Prepare a copy when the host first accesses the inputs or calls words(). @perFrame */
+  private hostCopy(): ReaderCopy | undefined {
+    const frame = this.hooks?.currentFrame();
+    if (!frame) return;
+    const shared = this.shared?.(frame);
+    const snapshot = shared?.layout.snapshot;
+    if (!shared || !snapshot) return;
+    const copy = this.copies?.get(shared) ?? this.addCopy(shared, snapshot);
+    copy.start(shared.draws.count, snapshot);
+    return copy;
+  }
+
+  /** @notPerFrame the first access to a named member in each pass slot */
+  private addCopy(shared: SharedBlock, inputs: BlockInputs): ReaderCopy {
+    const copy = new ReaderCopy(this.packed.slots, inputs);
+    this.copies ??= new WeakMap();
+    this.copies.set(shared, copy);
+    return copy;
+  }
+
+  /** @perFrame */
+  private readonly inputs = (): BlockInputs => this.hostCopy()?.inputs ?? this.direct;
+
+  /** The words of the members' current values, at a new version when one changed. @perFrame */
   words(): BlockWords {
-    const packed = this.fallback?.words ?? this.packed;
-    for (let index = 0; index < this.leaves.length; index++) this.leaves[index]!(packed);
+    const copy = this.hostCopy();
+    return copy ? this.pack(copy.words, copy.inputs) : this.pack(this.packed, this.direct);
+  }
+
+  /** @perFrame */
+  private pack(packed: BlockWords, inputs: BlockInputs): BlockWords {
+    for (let index = 0; index < this.leaves.length; index++) this.leaves[index]!(packed, inputs);
     // A host can shorten a previous upload. The template always writes its full layout.
     if (packed.filledWords !== packed.words.length) packed.refill(packed.words.length);
     else packed.commitChanges();
@@ -146,21 +166,34 @@ export class TemplateBlock {
   }
 
   private one(name: string, type: string, word: number): void {
-    const writer = { value: initialValue(type) };
+    const index = this.direct.values.push(initialValue(type)) - 1;
+    const inputs = this.inputs;
+    this.writers.set(name, {
+      get value() {
+        return inputs().values[index];
+      },
+      set value(next) {
+        inputs().values[index] = next;
+      },
+    });
     const write = valueWriter(type);
-    this.writers.set(name, writer);
-    this.leaves.push((words) => write(words, word, writer.value));
+    this.leaves.push((words, inputs) => write(words, word, inputs.values[index]));
   }
 
   private array(name: string, member: StructMember, count: number, word: number, strideWords: number): void {
     if (this.structOf(member.type) || elementOf(member.type).arraySize !== undefined)
       throw new Error(`expected a value-type member in an array of a block, got ${member.type} ${name}`);
-    const writer = { array: new Array<unknown>(count).fill(undefined) };
+    const field = this.direct.arrays.push(new Array<unknown>(count).fill(undefined)) - 1;
+    const inputs = this.inputs;
+    this.writers.set(name, {
+      get array() {
+        return inputs().arrays[field]!;
+      },
+    });
     const write = valueWriter(member.type);
-    this.writers.set(name, writer);
-    this.leaves.push((words) => {
-      for (let index = 0; index < count; index++)
-        write(words, word + index * strideWords, writer.array[index]);
+    this.leaves.push((words, inputs) => {
+      const array = inputs.arrays[field]!;
+      for (let index = 0; index < count; index++) write(words, word + index * strideWords, array[index]);
     });
   }
 }

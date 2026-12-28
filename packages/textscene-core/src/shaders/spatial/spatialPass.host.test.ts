@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
-import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
+import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
 
 describe('host reads and writes in a spatial pass', () => {
@@ -82,6 +82,7 @@ describe('host reads and writes in a spatial pass', () => {
     const second = same ? spatial : inner.surface();
     const lights = spatial.blocks.get('directional_lights')!;
     inner.scene.directionalLights = [{ ...SUN, direction: new THREE.Vector3(1, 0, 0) }];
+    let edited: Uint32Array | undefined;
     const direction = spatial.uniforms.get('directional_lights.data.direction')!;
     if (!('array' in direction)) throw new Error('Expected the sun directions');
     lights.readEachDraw((frame) => {
@@ -89,6 +90,7 @@ describe('host reads and writes in a spatial pass', () => {
         const sun = direction.array[0] as THREE.Vector3;
         sun.set(0, 0, 1);
         const expected = lights.words().words.slice();
+        edited = expected;
         const original = outer.scene;
         outer.scene = inner.scene;
         inner.render(() => {
@@ -103,7 +105,31 @@ describe('host reads and writes in a spatial pass', () => {
     });
     outer.render(() => {
       outer.draw(spatial);
-      outer.bound(spatial, 'directional_lights');
+      const bound = outer.bound(spatial, 'directional_lights');
+      expect(edited).toBeDefined();
+      expect(bound.words).toEqual(edited);
+    });
+  });
+
+  it('never takes a vector supplied by the host as scratch for the next draw', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    const direction = spatial.uniforms.get('directional_lights.data.direction')!;
+    if (!('array' in direction)) throw new Error('Expected the sun directions');
+    const replacement = new THREE.Vector3(1, 0, 0);
+    let edit = true;
+    lights.readEachDraw(() => {
+      if (edit) direction.array[0] = replacement;
+      return lights.words();
+    });
+    view.render(() => {
+      view.draw(spatial);
+      const edited = view.bound(spatial, 'directional_lights').words.slice();
+      edit = false;
+      view.draw(spatial);
+      expect(view.bound(spatial, 'directional_lights').words).not.toEqual(edited);
+      expect(replacement.toArray()).toEqual([1, 0, 0]);
     });
   });
 
@@ -147,25 +173,86 @@ describe('host reads and writes in a spatial pass', () => {
     });
   });
 
-  it('packs a named uniform edit just for the material whose reader made it', () => {
+  it('reads the time of the pass just once, including the private fallback', () => {
     const view = new PassView();
     const spatial = view.surface();
-    const reference = view.surface();
     const other = view.surface();
     const scene = spatial.blocks.get('scene_data_block')!;
-    const time = spatial.uniforms.get('scene_data_block.data.time')!;
-    if (!('value' in time)) throw new Error('Expected a time uniform');
-    scene.readEachDraw(() => {
-      expect(time.value).toBe(2);
-      time.value = 4;
-      return scene.words();
-    });
-    view.scene.time = 2;
-    writeSpatialBindings(reference, { ...view.scene, time: 4 });
-    const changed = reference.blocks.get('scene_data_block')!.words().words;
+    let reads = 0;
+    view.scene = {
+      ...view.scene,
+      get time() {
+        return ++reads;
+      },
+    };
+    scene.readEachDraw(() => scene.words());
     view.render(() => {
-      expect(view.draw(spatial).words).toEqual(changed);
-      expect(view.draw(other).words).not.toEqual(changed);
+      const words = view.draw(spatial);
+      expect(words.words).toEqual(view.draw(other).words);
+      expect(reads).toBe(1);
+    });
+  });
+
+  it.each(['reader', 'hook', 'hook without reader'])(
+    'applies an edit in a %s to just the material of that draw',
+    (when) => {
+      const view = new PassView();
+      const spatial = view.surface();
+      const reference = view.surface();
+      const other = view.surface();
+      const scene = spatial.blocks.get('scene_data_block')!;
+      const time = spatial.uniforms.get('scene_data_block.data.time')!;
+      if (!('value' in time)) throw new Error('Expected a time uniform');
+      let edit = true;
+      const editTime = () => {
+        expect(time.value).toBe(2);
+        if (edit) time.value = 4;
+      };
+      if (when === 'reader') {
+        scene.readEachDraw(() => {
+          editTime();
+          return scene.words();
+        });
+      } else {
+        beforeEachDraw(spatial, () => {
+          editTime();
+          if (when === 'hook') scene.readEachDraw(() => scene.words());
+        });
+      }
+      view.scene.time = 2;
+      writeSpatialBindings(reference, { ...view.scene, time: 4 });
+      const changed = reference.blocks.get('scene_data_block')!.words().words.slice();
+      view.render(() => {
+        expect(view.draw(spatial).words).toEqual(changed);
+        const unedited = view.draw(other).words;
+        expect(unedited).not.toEqual(changed);
+        edit = false;
+        expect(view.draw(spatial).words).toEqual(unedited);
+      });
+    }
+  );
+
+  it('keeps an independent light reader when a Compatibility scene reader uses its fallback', () => {
+    const view = new PassView();
+    view.scene.positionalLights = [lightAt(1, 1, 0)];
+    const spatial = view.surface(LIT, 'gl_compatibility');
+    specialiseSpatial(spatial, {
+      directionalLights: view.scene.directionalLights,
+      holdsReflectionProbes: false,
+      drawsDirectionalSoftShadows: false,
+      heldLights: { omni: true, spot: false },
+    });
+    spatial.material.customProgramCacheKey();
+    const scene = spatial.blocks.get('scene_data_block')!;
+    const lights = spatial.blocks.get('OmniLightData')!;
+    const override = lights.sameLayout().words();
+    beforeEachDraw(spatial, () => {
+      lights.readEachDraw(() => override);
+      scene.readEachDraw(() => scene.words());
+    });
+    view.render(() => {
+      view.draw(spatial);
+      expect(view.bound(spatial, 'OmniLightData')).toBe(override);
     });
   });
 

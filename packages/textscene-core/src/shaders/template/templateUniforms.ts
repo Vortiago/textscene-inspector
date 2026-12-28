@@ -46,10 +46,19 @@ export class DrawHooks {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
+    this.withFrame(frame, this.callHooks);
+  }
+
+  private readonly callHooks = (frame: NodeFrame): void => {
+    for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
+  };
+
+  /** A host reader can run a second render while it holds the uniforms of the first. @perFrame */
+  withFrame<T>(frame: NodeFrame, read: (frame: NodeFrame) => T): T {
     const outer = this.drawing;
     this.drawing = frame;
     try {
-      for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
+      return read(frame);
     } finally {
       this.drawing = outer;
     }
