@@ -68,18 +68,10 @@ export class DrawHooks {
     array.refresh();
   }
 
-  /** The rest of the outer blocks must not run the same hooks again. @perFrame */
-  resume(): void {
-    if (!this.drawing) return;
-    this.ranFrame = this.drawing;
-    this.ranFor = this.drawing.renderId;
-    this.blocksOf?.(this.drawing, true);
-  }
-
-  /** Specialisation can add uniforms after the host has supplied the scene. @perFrame */
-  refreshBlocks(): void {
+  /** @perFrame */
+  refreshBlocks(resuming = false): void {
     const frame = this.drawing ?? this.ranFrame;
-    if (frame) this.blocksOf?.(frame);
+    if (frame) this.blocksOf?.(frame, resuming);
   }
 
   currentBlocks(): SharedBlocks | undefined {
@@ -95,6 +87,7 @@ export class DrawHooks {
 
   /** A nested reader can take its first array while both views use the same frame. @perFrame */
   withFrame<T>(frame: NodeFrame, read: (frame: NodeFrame) => T, blocks?: SharedBlocks): T {
+    const ran = this.ranFrame === frame && this.ranFor === frame.renderId;
     const outer = this.drawing;
     const previous = this.active;
     this.drawing = frame;
@@ -102,6 +95,11 @@ export class DrawHooks {
       this.useBlocks(blocks);
       return read(frame);
     } finally {
+      // Even an empty render on the same renderer advances the number of the outer draw.
+      if (ran) {
+        this.ranFrame = frame;
+        this.ranFor = frame.renderId;
+      }
       this.drawing = outer;
       this.useBlocks(previous);
     }

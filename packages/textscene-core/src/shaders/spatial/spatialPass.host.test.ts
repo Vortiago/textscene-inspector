@@ -485,29 +485,47 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCR
     }
   );
 
-  it.each([false, true])(
-    'runs the hook once across two blocks and a nested render (same renderer %s)',
-    (same) => {
-      const outer = new PassView();
-      const inner = same ? outer : new PassView();
-      const spatial = outer.surface();
-      let draws = 0;
-      let nested = false;
-      beforeEachDraw(spatial, () => {
-        if (nested || ++draws !== 1) return;
-        nested = true;
-        inner.render(() => inner.draw(spatial));
-        nested = false;
-      });
-      outer.render(() => {
-        outer.draw(spatial);
-        spatial.blocks.get('directional_lights')!.node.beforeDraw(outer.frame);
-        expect(draws).toBe(1);
-        outer.draw(spatial);
-        expect(draws).toBe(2);
-      });
-    }
-  );
+  describe.each(['hook', 'reader'])('nested view in a %s', (place) => {
+    it.each(['empty', 'other material', 'same material', 'other renderer'])(
+      'runs the hook once across two blocks and a nested render (%s)',
+      (caseName) => {
+        const outer = new PassView();
+        const inner = caseName === 'other renderer' ? new PassView() : outer;
+        const spatial = outer.surface();
+        const other = caseName === 'other material' ? inner.surface() : spatial;
+        let draws = 0;
+        let nested = false;
+        function inside() {
+          nested = true;
+          const initial = outer.frame.renderId;
+          inner.render(() => {
+            if (caseName !== 'empty') inner.draw(other);
+          });
+          nested = false;
+          if (inner === outer) expect(outer.frame.renderId).toBeGreaterThan(initial);
+        }
+        beforeEachDraw(spatial, () => {
+          if (nested) return;
+          draws++;
+          if (place === 'hook' && draws === 1) inside();
+        });
+        if (place === 'reader') {
+          const scene = spatial.blocks.get('scene_data_block')!;
+          scene.readEachDraw(() => {
+            if (!nested && draws === 1) inside();
+            return scene.words();
+          });
+        }
+        outer.render(() => {
+          outer.draw(spatial);
+          spatial.blocks.get('directional_lights')!.node.beforeDraw(outer.frame);
+          expect(draws).toBe(1);
+          outer.draw(spatial);
+          expect(draws).toBe(2);
+        });
+      }
+    );
+  });
 
   it('keeps a live screen sampler after a nested draw fails while it binds the same hint', () => {
     const outer = new PassView();

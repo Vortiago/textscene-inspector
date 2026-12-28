@@ -191,7 +191,7 @@ const retainedOf = perObject(({ blocks, textures }: TranspiledSpatial): SceneTar
   uniforms: new Map(),
 }));
 
-/** Rebind samplers and new uniforms, even if the nested draw failed. @perFrame */
+/** Even if the nested draw failed, rebind the samplers and new uniforms. @perFrame */
 function resumedTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
   if (link.uniforms === spatial.uniforms.size) return retainedOf(spatial);
   return targetsWithNewUniforms(spatial, link);

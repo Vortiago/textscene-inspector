@@ -88,9 +88,9 @@ function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): In
     },
     /** @perFrame */
     resume() {
-      // Reconnect the pass first, then restore edits the hook made before it drew the other view.
+      // Reconnect the pass. Restore the edits the hook made before it drew the other view.
       try {
-        spatial.drawHooks.resume();
+        spatial.drawHooks.refreshBlocks(true);
       } finally {
         inputs.now().restore();
         inputs.leave();

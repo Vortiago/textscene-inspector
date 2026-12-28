@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
-import type { NodeFrame } from 'three/webgpu';
+import { WebGPURenderer, type NodeFrame } from 'three/webgpu';
 import { onTestFinished } from 'vitest';
 import { scenePassesOf } from '../shaders/pipeline/scenePass.js';
 import { NodeFrameScope, type HandlerDraw } from '../shaders/pipeline/nodeFrameScope.js';
@@ -25,7 +25,10 @@ void fragment() {
 
 /** Runs the shader package's public hook with three's frame and reads the block the GPU would bind. */
 export class PassView {
-  readonly handler = new WebGLNodesHandler() as WebGLNodesHandler & HandlerDraw;
+  // Three can start the scene and its lighting before the WebGL backend has a context.
+  readonly handler = Object.assign(new WebGLNodesHandler() as WebGLNodesHandler & HandlerDraw, {
+    renderer: new WebGPURenderer({ forceWebGL: true, canvas: document.createElement('canvas') }),
+  });
   private readonly scope = new NodeFrameScope(this.handler, { render: { frame: 0 } });
   readonly frame: NodeFrame = this.handler.nodeFrame;
   readonly world = new THREE.Scene();
@@ -38,7 +41,10 @@ export class PassView {
   render<T>(draw: () => T): T {
     this.scope.leaveDraw();
     try {
-      return draw();
+      this.handler.renderStart(this.world, this.scene.camera);
+      const result = draw();
+      this.handler.renderEnd();
+      return result;
     } finally {
       this.scope.returnToDraw();
     }
