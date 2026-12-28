@@ -12,7 +12,7 @@ import {
   spatialDrawOf,
   writeSpatialBindings,
 } from '../../shaders/spatial/spatialBindings.js';
-import { PassView } from '../../shaders/spatial/spatialPass.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { publishSceneSuns } from '../surfaceLight/surfaceLight.js';
 import { sceneForPass, type SceneSource } from './surfaceScene.js';

@@ -5,7 +5,7 @@ import { surfaceCasterOf } from '../pipeline/shadowCasters.js';
 import { spatialPassKind } from './drawnScene.js';
 import { SHADOW, SUN } from './sceneFeatures.testkit.js';
 import { specialiseSpatial } from './spatialBindings.js';
-import { PassView } from './spatialPass.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 
 describe('the scene pass of a material', () => {
   it('keeps the added light of a transparent Compatibility surface in the alpha pass', () => {

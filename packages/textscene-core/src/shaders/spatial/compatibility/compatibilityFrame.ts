@@ -34,6 +34,7 @@ export interface CompatibilityFrame extends Pick<
 }
 
 // A slot can outlive the scene. Keep only indices in it so a retired light can release its scene.
+/** @perFrame */
 export function sunAt(frame: CompatibilityFrame, slot: number): DirectionalLight | undefined {
   const index = frame.sunIndices[slot]!;
   return index < 0 ? undefined : frame.directionalLights[index];

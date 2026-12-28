@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { frameOf, SHADOW, SUN } from './sceneFeatures.testkit.js';
 import { specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
-import { LIT, PassView } from './spatialPass.testkit.js';
+import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
 
 describe('direct writes outside a spatial draw', () => {
   it.each([

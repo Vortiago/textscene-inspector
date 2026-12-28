@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PassView } from '../spatial/spatialPass.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 import { registerNodesHandler } from './nodeObject.js';
 import { transpileSpatial } from '../spatial/transpileSpatial.js';
 import { scopeToDraw } from './drawScope.js';

@@ -13,7 +13,7 @@ import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { linkSpatialBlocks, spatialPassOf, writeScenePass } from './spatialPass.js';
-import { LIT, PassView } from './spatialPass.testkit.js';
+import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
 import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 
 const ALPHA = 'shader_type spatial; void fragment() { ALPHA = 0.5; }';

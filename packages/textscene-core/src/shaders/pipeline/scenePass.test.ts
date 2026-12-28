@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cpuOnlyRenderer } from '../../r3f/frameProfile/frameProfile.testkit.js';
-import { PassView } from '../spatial/spatialPass.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 import { registerNodesHandler } from './nodeObject.js';
 import { nextScenePass, scenePassesOf, spatialBlockPacks } from './scenePass.js';
 

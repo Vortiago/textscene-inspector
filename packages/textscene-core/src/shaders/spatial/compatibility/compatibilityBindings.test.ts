@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { PassView } from '../spatialPass.testkit.js';
+import { PassView } from '../../../testing/spatialPass.testkit.js';
 import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type {

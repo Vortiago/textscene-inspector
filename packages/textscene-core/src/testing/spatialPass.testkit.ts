@@ -2,13 +2,17 @@ import * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
 import type { NodeFrame } from 'three/webgpu';
 import { onTestFinished } from 'vitest';
-import { scenePassesOf } from '../pipeline/scenePass.js';
-import { NodeFrameScope, type HandlerDraw } from '../pipeline/nodeFrameScope.js';
-import type { Renderer } from '../preprocessor/renderingMethod.js';
-import { sceneOfDraw, type DrawnScene } from './drawnScene.js';
-import { frameOf, SUN } from './sceneFeatures.testkit.js';
-import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
-import { disposeSpatial, transpileSpatial, type TranspiledSpatial } from './transpileSpatial.js';
+import { scenePassesOf } from '../shaders/pipeline/scenePass.js';
+import { NodeFrameScope, type HandlerDraw } from '../shaders/pipeline/nodeFrameScope.js';
+import type { Renderer } from '../shaders/preprocessor/renderingMethod.js';
+import { sceneOfDraw, type DrawnScene } from '../shaders/spatial/drawnScene.js';
+import { frameOf, SUN } from '../shaders/spatial/sceneFeatures.testkit.js';
+import { beforeEachDraw, writeSpatialBindings } from '../shaders/spatial/spatialBindings.js';
+import {
+  disposeSpatial,
+  transpileSpatial,
+  type TranspiledSpatial,
+} from '../shaders/spatial/transpileSpatial.js';
 
 export const LIT = `shader_type spatial;
 void vertex() {

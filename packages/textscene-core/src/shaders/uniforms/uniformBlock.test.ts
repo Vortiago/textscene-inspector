@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
 import { collectGarbage } from '../../utils/collectGarbage.testkit.js';
 import { generatedProgram } from '../generatedShader.testkit.js';
-import { PassView } from '../spatial/spatialPass.testkit.js';
+import { PassView } from '../../testing/spatialPass.testkit.js';
 import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;

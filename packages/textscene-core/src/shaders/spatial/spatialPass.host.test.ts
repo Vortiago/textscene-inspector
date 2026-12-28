@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
-import { LIT, PassView } from './spatialPass.testkit.js';
+import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
 
 describe('host reads and writes in a spatial pass', () => {
   it.each([false, true])(
