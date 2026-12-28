@@ -4,7 +4,6 @@ import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scene
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import type { BlockMemberWriter, TemplateBlock } from '../template/templateBlock.js';
 import { spatialPassKind } from './drawnScene.js';
-import type { BlockWords } from '../uniforms/uniformBlock.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SceneBindings } from './spatialTemplate.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -24,7 +23,7 @@ const recordOf = perObject((_pass: ScenePass) => ({ scene: null as SpatialScene 
 /** One packed copy of the block for a pass slot. */
 interface PassBlock {
   readonly layout: TemplateBlock;
-  packed?: BlockWords;
+  packed: boolean;
 }
 
 /** The scene blocks of one template in one pass slot. */
@@ -54,8 +53,8 @@ class PassBlocks {
   }
 
   /** @perFrame */
-  words(name: string): BlockWords | undefined {
-    return this.blocks.get(name)?.packed;
+  layout(name: string): TemplateBlock | undefined {
+    return this.blocks.get(name)?.layout;
   }
 
   /** A later program can declare another block, such as Compatibility's shadow rows. @perFrame */
@@ -78,7 +77,7 @@ class PassBlocks {
   /** @notPerFrame the first declaration of a block in a pass slot */
   private add(name: string, block: TemplateBlock, writers: Map<string, BlockMemberWriter>): void {
     const shared = block.sameLayout();
-    this.blocks.set(name, { layout: shared });
+    this.blocks.set(name, { layout: shared, packed: false });
     for (const [key, writer] of shared.writers) {
       this.writers.set(key, writer);
       if (writers !== this.writers) writers.set(key, writer);
@@ -88,7 +87,8 @@ class PassBlocks {
 
 /** @perFrame */
 function pack(this: SceneWork, block: PassBlock): void {
-  block.packed = block.layout.words();
+  block.layout.words();
+  block.packed = true;
   this.packedBlocks++;
 }
 
@@ -106,13 +106,24 @@ const materialOf = perObject((_spatial: TranspiledSpatial) => ({
 }));
 
 /** @notPerFrame each program links its blocks when it declares them */
-function linkBlocks({ bindings, blocks }: TranspiledSpatial): void {
+function linkBlocks(spatial: TranspiledSpatial): void {
+  const { bindings, blocks } = spatial;
   for (const name of bindings.passBlocks) {
     // A nested draw can use the same material between the hook and the upload.
-    blocks.get(name)?.shareEachDraw((frame) => {
-      const pass = scenePassesOf(frame).current()?.active;
-      return (pass && layoutsOf(pass.slot)(bindings).words(name)) ?? null;
-    });
+    const block = blocks.get(name);
+    if (!block) continue;
+    block.shareEachDraw(
+      (frame) => {
+        const pass = scenePassesOf(frame).current()?.active;
+        return pass ? layoutsOf(pass.slot)(bindings).layout(name) : undefined;
+      },
+      (frame) => {
+        const pass = scenePassesOf(frame).current()?.active;
+        if (!pass) return;
+        const scene = recordOf(pass).scene;
+        if (scene) bindings.write(spatial, scene, block.writers, false, pass);
+      }
+    );
   }
 }
 

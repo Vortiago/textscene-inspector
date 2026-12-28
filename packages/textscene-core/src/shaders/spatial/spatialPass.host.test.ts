@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { lightAt } from './positionalLights.testkit.js';
-import { frameOf } from './sceneFeatures.testkit.js';
+import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from './spatialPass.testkit.js';
 
@@ -18,19 +18,34 @@ describe('host reads and writes in a spatial pass', () => {
       let custom = false;
       beforeEachDraw(spatial, (drawn) => {
         if (drawn.scene !== view.world) return;
-        if (nested) inner.render(() => inner.draw(spatial));
+        if (nested) {
+          const outer = view.scene;
+          view.scene = inner.scene;
+          inner.render(() => {
+            inner.draw(spatial);
+            for (const [name, words] of expected)
+              expect(inner.bound(spatial, name).words, name).not.toEqual(words);
+          });
+          view.scene = outer;
+        }
         lights.readEachDraw(() => (custom ? replacement : lights.words()));
       });
       view.scene.time = 2;
       view.scene.positionalLights = [lightAt(1, 1, 1)];
-      inner.scene = frameOf({ camera: new THREE.PerspectiveCamera(55, 2, 0.5, 300) });
+      inner.scene = frameOf({
+        camera: new THREE.PerspectiveCamera(55, 2, 0.5, 300),
+        width: 1280,
+        directionalLights: [{ ...SUN, energy: 5, direction: new THREE.Vector3(1, 0, 0) }],
+      });
       writeSpatialBindings(direct, view.scene);
+      const expected = new Map(
+        ['scene_data_block', 'implementation_data_block', 'directional_lights'].map(
+          (name) => [name, direct.blocks.get(name)!.words().words.slice()] as const
+        )
+      );
       view.render(() => {
         view.draw(spatial);
-        for (const name of ['scene_data_block', 'implementation_data_block', 'directional_lights']) {
-          const expected = direct.blocks.get(name)!.words().words;
-          expect(view.bound(spatial, name).words, name).toEqual(expected);
-        }
+        for (const [name, words] of expected) expect(view.bound(spatial, name).words, name).toEqual(words);
         custom = true;
         expect(view.bound(spatial, 'directional_lights')).toBe(replacement);
       });
@@ -60,6 +75,38 @@ describe('host reads and writes in a spatial pass', () => {
     expect(outer.render(() => outer.draw(spatial)).words).toEqual(expected);
   });
 
+  it.each([false, true])('keeps the sun of a reader while a nested view draws (same material %s)', (same) => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.surface();
+    const second = same ? spatial : inner.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    inner.scene.directionalLights = [{ ...SUN, direction: new THREE.Vector3(1, 0, 0) }];
+    const direction = spatial.uniforms.get('directional_lights.data.direction')!;
+    if (!('array' in direction)) throw new Error('Expected the sun directions');
+    lights.readEachDraw((frame) => {
+      if (frame === outer.frame) {
+        const sun = direction.array[0] as THREE.Vector3;
+        sun.set(0, 0, 1);
+        const expected = lights.words().words.slice();
+        const original = outer.scene;
+        outer.scene = inner.scene;
+        inner.render(() => {
+          inner.draw(second);
+          expect(inner.bound(second, 'directional_lights').words).not.toEqual(expected);
+        });
+        outer.scene = original;
+        expect(lights.words().words).toEqual(expected);
+        expect(sun.toArray()).toEqual([0, 0, 1]);
+      }
+      return lights.words();
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      outer.bound(spatial, 'directional_lights');
+    });
+  });
+
   it('keeps a host edit to its fallback out of the other materials of the pass', () => {
     const view = new PassView();
     const spatial = view.surface();
@@ -79,6 +126,68 @@ describe('host reads and writes in a spatial pass', () => {
       expect(edited.words.subarray(1)).toEqual(original.subarray(1));
       expect(view.draw(other).words).toEqual(original);
     });
+  });
+
+  it('allows a reader to delegate to a saved default or custom reader', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const other = view.surface();
+    const scene = spatial.blocks.get('scene_data_block')!;
+    const original = scene.node.wordsOf;
+    const custom = scene.sameLayout().words();
+    let useOriginal = true;
+    scene.readEachDraw((frame) => (useOriginal ? original(frame) : custom));
+    const prior = scene.node.wordsOf;
+    scene.readEachDraw((frame) => prior(frame));
+    view.scene.time = 2;
+    view.render(() => {
+      expect(view.draw(spatial).words).toEqual(view.draw(other).words);
+      useOriginal = false;
+      expect(view.draw(spatial)).toBe(custom);
+    });
+  });
+
+  it('packs a named uniform edit just for the material whose reader made it', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const reference = view.surface();
+    const other = view.surface();
+    const scene = spatial.blocks.get('scene_data_block')!;
+    const time = spatial.uniforms.get('scene_data_block.data.time')!;
+    if (!('value' in time)) throw new Error('Expected a time uniform');
+    scene.readEachDraw(() => {
+      expect(time.value).toBe(2);
+      time.value = 4;
+      return scene.words();
+    });
+    view.scene.time = 2;
+    writeSpatialBindings(reference, { ...view.scene, time: 4 });
+    const changed = reference.blocks.get('scene_data_block')!.words().words;
+    view.render(() => {
+      expect(view.draw(spatial).words).toEqual(changed);
+      expect(view.draw(other).words).not.toEqual(changed);
+    });
+  });
+
+  it('restores the full upload after a host supplies a short block', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const lights = spatial.blocks.get('directional_lights')!;
+    let shorten = true;
+    lights.readEachDraw(() => {
+      const words = lights.words();
+      if (shorten) words.write(new Uint32Array(0));
+      return words;
+    });
+    const draw = () =>
+      view.render(() => {
+        view.draw(spatial);
+        return view.bound(spatial, 'directional_lights');
+      });
+    expect(draw().filledWords).toBe(0);
+    shorten = false;
+    const full = draw();
+    expect(full.filledWords).toBe(full.words.length);
   });
 
   it.each(['before', 'after'])(
