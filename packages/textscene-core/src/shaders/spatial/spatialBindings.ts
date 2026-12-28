@@ -184,14 +184,9 @@ function roughnessLimiterOf(scene: SpatialFrame): RoughnessLimiter {
   return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
 }
 
-/** render_forward_clustered.cpp:1876,2162,2381,2788 */
+/** render_scene_data_rd.cpp:258 */
 function usesRoughnessLimiter(frame: SpatialFrame): boolean {
-  return (
-    frame.drawsColour !== false &&
-    !frame.shadowCast &&
-    !frame.isAlphaPass &&
-    roughnessLimiterOf(frame).isEnabled
-  );
+  return !frame.isAlphaPass && roughnessLimiterOf(frame).isEnabled;
 }
 
 // A projection already has a distinct lifetime for each version of a camera's lens.

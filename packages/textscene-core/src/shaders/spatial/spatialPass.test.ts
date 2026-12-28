@@ -127,7 +127,7 @@ describe('the scene words of a translated surface', () => {
     expect(new Set(passes.flat()).size).toBe(7);
   });
 
-  it('changes only the limiter bit for alpha and leaves it off in depth and shadow passes', () => {
+  it('changes only the limiter bit between the opaque and alpha lists', () => {
     const view = new PassView();
     const opaque = view.surface();
     const alpha = view.surface(ALPHA);
@@ -139,12 +139,6 @@ describe('the scene words of a translated surface', () => {
       const index = first.findIndex((word, index) => word !== second[index]);
       expect(first[index]! ^ second[index]!).toBe(SceneDataFlag.USE_ROUGHNESS_LIMITER);
       expect(first[index]! & SceneDataFlag.USE_ROUGHNESS_LIMITER).toBeTruthy();
-      const depth = normalRoughnessDrawOf(opaque.material)!.material;
-      const caster = surfaceCasterOf(opaque.material, CAST)!;
-      for (const material of [depth, caster]) {
-        const flags = view.draw(opaque, material).words[index]!;
-        expect(flags & SceneDataFlag.USE_ROUGHNESS_LIMITER).toBe(0);
-      }
     });
   });
 
