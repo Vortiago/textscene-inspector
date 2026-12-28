@@ -7,7 +7,11 @@ import { godotTextureFilterState } from '../../resources/textures/godotTextureFi
 import { scenePassesOf } from '../../shaders/pipeline/scenePass.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
 import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation.js';
-import { spatialDrawOf } from '../../shaders/spatial/spatialBindings.js';
+import {
+  beforeEachDraw,
+  spatialDrawOf,
+  writeSpatialBindings,
+} from '../../shaders/spatial/spatialBindings.js';
 import { PassView } from '../../shaders/spatial/spatialPass.testkit.js';
 import { testRenderer } from '../../testing/recordingWebGL.js';
 import { publishSceneSuns } from '../surfaceLight/surfaceLight.js';
@@ -46,18 +50,31 @@ describe('sceneForPass', () => {
     });
   });
 
-  it('uses the shadow kernel of each surface while a project settings edit replaces them', async () => {
-    const { view, frame, state, draw } = await setup();
-    const hard = SHADOW_QUALITIES[ShadowQualityLevel.HARD]!;
-    view.render(() => {
-      const first = sceneForPass(frame, state, draw);
-      for (const key of ['directionalShadows', 'positionalShadows'] as const) {
-        const quality = { ...state.quality, [key]: hard };
-        expect(sceneForPass(frame, { ...state, quality }, draw).quality?.[key]).toBe(hard);
-        expect(sceneForPass(frame, state, draw).quality).toEqual(first.quality);
+  it.each(['directionalShadows', 'positionalShadows'] as const)(
+    'packs the current kernel when surfaces switch %s settings and switch back',
+    async (key) => {
+      const { view, frame, state } = await setup();
+      const reference = view.directSurface();
+      let quality = state.quality;
+      beforeEachDraw(state.spatial, (draw) => {
+        const scene = sceneForPass(frame, { ...state, quality }, draw);
+        writeSpatialBindings(state.spatial, scene);
+        writeSpatialBindings(reference, { ...scene, quality });
+      });
+      function drawWords() {
+        const words = view.draw(state.spatial).words;
+        expect(words).toEqual(reference.blocks.get('scene_data_block')!.words().words);
+        return words.slice();
       }
-    });
-  });
+      view.render(() => {
+        const original = drawWords();
+        quality = { ...state.quality, [key]: SHADOW_QUALITIES[ShadowQualityLevel.HARD]! };
+        expect(drawWords()).not.toEqual(original);
+        quality = state.quality;
+        expect(drawWords()).toEqual(original);
+      });
+    }
+  );
 
   it('reads changed sun visibility in a new pass through the same camera', async () => {
     const { view, frame, state, draw } = await setup();

@@ -19,7 +19,7 @@ import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 const ALPHA = 'shader_type spatial; void fragment() { ALPHA = 0.5; }';
 const CAST: ShadowCast = { atlasColour: 'float', paraboloidSide: 0, usesPancake: true };
 
-/** A block with just TIME lets the test read it without assuming an offset in Godot's templates. */
+/** A block with only TIME lets the test read it without assuming an offset in Godot's templates. */
 function timeSurface(view: PassView) {
   const uniforms = new TemplateUniforms();
   const block = new TemplateBlock(
