@@ -401,9 +401,7 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
   if (typeof render.holdsReflectionProbes !== 'boolean') {
     throw new Error(`expected a render with holdsReflectionProbes, got ${fieldsOf(render)}`);
   }
-  const size = spatial.uniforms.size;
   spatial.bindings.specialise?.(spatial, render);
-  if (spatial.uniforms.size !== size) spatial.drawHooks.refreshBlocks();
 }
 
 /**

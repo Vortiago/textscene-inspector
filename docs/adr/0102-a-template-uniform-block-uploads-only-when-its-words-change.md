@@ -37,9 +37,9 @@ draw that needs a block writes and packs it. Programs that share the same scene 
 read the same words through `TemplateBlock.shareEachDraw` (`spatial/spatialPass.ts`).
 
 Mobile uses full light lists. Forward+ can use masks, so each renderer has its
-own copy. A program can declare a block after the draw hook, such as the
-Compatibility shadow rows. The first upload then fills only the new rows
-from the same scene.
+own copy. A program can declare a block such as `DirectionalShadows` after
+the draw hook. The pass fills the new rows from the same scene before the
+first upload.
 
 The depth, opaque and alpha lists have separate passes. Each shadow viewport starts
 a pass, even when two faces reuse a camera and a rectangle. A change of target,

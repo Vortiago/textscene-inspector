@@ -104,6 +104,7 @@ export function emitTemplateStage(
   const trees = new Map<string, EmittedTree>();
   const plain: GlobalNode[] = [];
   const written: WrittenArrayVarying[] = [];
+  const size = resources.uniforms.byName.size;
   for (const declaration of passedOnce(stage, result).declarations) {
     if (declaration.kind === 'struct') structs.set(declaration.name, declaration);
     else if (declaration.kind === 'function') trees.set(declaration.name, loweredOnce(declaration));
@@ -134,6 +135,7 @@ export function emitTemplateStage(
       if (isPlain(stage.stage, declaration) || isConstantArray(declaration)) plain.push(declaration);
     }
   }
+  if (resources.uniforms.byName.size !== size) resources.uniforms.drawHooks.refreshBlocks();
   for (const [name, value] of [...subgroupVariables(), ...inputs]) globals.set(name, value);
   const body: BodyEmitter = (tree, names) =>
     new StatementEmitter(tree.folding, context).body(

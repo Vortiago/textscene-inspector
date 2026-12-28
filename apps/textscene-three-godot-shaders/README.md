@@ -104,8 +104,8 @@ writes the camera, environment and sun data to the material's own scene blocks.
 
 If you override a scene value in the hook, the change applies to that draw.
 Fields outside the scene bindings keep their values across draws. For example,
-in Compatibility, each material can set its own `TonemapData.brightness`.
-The pass supplies `TonemapData.exposure`.
+each material can set its own `scene_data_block.data.eye_offset`. The pass
+supplies the camera position.
 
 The [example page](https://github.com/Vortiago/textscene-inspector/blob/main/apps/textscene-three-godot-shaders/tests/e2e/page/meshPage.js)
 draws each scene of the images above, and shows each of these calls.
