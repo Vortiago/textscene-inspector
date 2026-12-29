@@ -99,14 +99,44 @@ export interface PositionalLight {
   readonly projectorRect?: THREE.Vector4;
 }
 
+// A host light getter can pack another view before this one has written the next row.
+class LightView {
+  readonly cameraView = new THREE.Matrix4();
+  readonly cameraRotation = new THREE.Quaternion();
+  readonly position = new THREE.Vector3();
+  readonly rotation = new THREE.Quaternion();
+  readonly scale = new THREE.Vector3();
+  readonly offset = new THREE.Matrix4();
+  readonly boxTransform = new THREE.Matrix4();
+  readonly halfSize = new THREE.Vector3();
+  readonly lightView = new THREE.Matrix4();
+  readonly shadowMatrix = new THREE.Matrix4();
+  readonly direction = new THREE.Vector3();
+  private readonly origin = new THREE.Vector3();
+  private readonly centre = new THREE.Vector3();
+
+  /** @perFrame */
+  read(cameraWorld: THREE.Matrix4): void {
+    cameraWorld.decompose(this.origin, this.cameraRotation, this.scale);
+    this.cameraView.copy(cameraWorld).invert();
+  }
+
+  /** @perFrame */
+  readonly compareByDistance = (left: PositionalLight, right: PositionalLight): number => {
+    const distance = this.origin.distanceTo(this.centre.setFromMatrixPosition(left.transform));
+    return distance - this.origin.distanceTo(this.centre.setFromMatrixPosition(right.transform));
+  };
+}
+
 /** The omni, spot and area rows, each nearest the camera first (`light_storage.cpp:818-826`). */
 export class PositionalLightWords {
   readonly omniLights: PositionalLight[] = [];
   readonly spotLights: PositionalLight[] = [];
   readonly areaLights: PositionalLight[] = [];
-  private readonly omniRows = new LightRows();
-  private readonly spotRows = new LightRows();
-  private readonly areaRows = new LightRows();
+  private readonly view = new LightView();
+  private readonly omniRows = new LightRows(this.view);
+  private readonly spotRows = new LightRows(this.view);
+  private readonly areaRows = new LightRows(this.view);
   readonly boxes: LightBox[] = [];
   coverageChanged = false;
 
@@ -124,8 +154,7 @@ export class PositionalLightWords {
 
   /** @perFrame */
   pack(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): void {
-    cameraWorld.decompose(sortOrigin, cameraRotation, scale);
-    cameraView.copy(cameraWorld).invert();
+    this.view.read(cameraWorld);
     const { omniLights, spotLights, areaLights } = this;
     splitByKind(lights, this);
     this.coverageChanged = this.boxes.length !== lights.length;
@@ -135,12 +164,6 @@ export class PositionalLightWords {
     truncate(this.boxes, lights.length);
   }
 }
-
-const cameraView = new THREE.Matrix4();
-const cameraRotation = new THREE.Quaternion();
-const sortOrigin = new THREE.Vector3();
-const leftOrigin = new THREE.Vector3();
-const rightOrigin = new THREE.Vector3();
 
 /**
  * The light buffers of `lights` seen from a camera at `cameraWorld`.
@@ -174,20 +197,9 @@ function splitByKind(
   truncate(areaLights, areaCount);
 }
 
-/** @perFrame */
-function compareByDistance(left: PositionalLight, right: PositionalLight): number {
-  const leftDistance = sortOrigin.distanceTo(leftOrigin.setFromMatrixPosition(left.transform));
-  return leftDistance - sortOrigin.distanceTo(rightOrigin.setFromMatrixPosition(right.transform));
-}
-
-// Only the packed words and the finished cluster boxes outlive one light.
+// Each row copies both vectors before it reads more properties of the light.
 const position = new THREE.Vector3();
 const direction = new THREE.Vector3();
-const rotation = new THREE.Quaternion();
-const scale = new THREE.Vector3();
-const offset = new THREE.Matrix4();
-const lightView = new THREE.Matrix4();
-const shadowMatrix = new THREE.Matrix4();
 const identity = new THREE.Matrix4();
 const NO_WORDS = new Uint32Array(0);
 
@@ -240,6 +252,8 @@ class LightRows {
   words: Uint32Array = NO_WORDS;
   floats: Float32Array = new Float32Array(NO_WORDS.buffer);
 
+  constructor(private readonly view: LightView) {}
+
   /** @perFrame */
   write(
     lights: PositionalLight[],
@@ -253,10 +267,11 @@ class LightRows {
       this.floats = new Float32Array(this.words.buffer);
     } else if (count) this.words.fill(0);
     if (!count) return;
+    const { cameraView, compareByDistance } = this.view;
     lights.sort(compareByDistance);
     for (let index = 0; index < lights.length; index++) {
       const light = lights[index]!;
-      if (writeClusterBox(target.boxes, firstBox + index, light)) target.coverageChanged = true;
+      if (writeClusterBox(target.boxes, firstBox + index, light, this.view)) target.coverageChanged = true;
       this.at = index * LIGHT_DATA_WORDS;
       this.writeLight(light, cameraView);
       if (light.shadow) this.writeShadow(light, light.shadow, cameraWorld);
@@ -276,6 +291,7 @@ class LightRows {
   /** @perFrame 4.7.2 light_storage.cpp:1081-1100,1132-1141 */
   writeArea(light: PositionalLight, area: AreaLightShape, view: THREE.Matrix4): void {
     const { at, floats } = this;
+    const { lightView, direction } = this.view;
     lightView.multiplyMatrices(view, light.transform);
     direction
       .set(1, 0, 0)
@@ -302,6 +318,7 @@ class LightRows {
     floats[at + ROW.shadowNormalBias] = positionalShadowNormalBias(shadow.normalBias, shadow.slotTexels);
     floats[at + ROW.transmittanceBias] = shadow.transmittanceBias;
     atlasRect.toArray(floats, at + ROW.atlasRect);
+    const { lightView, shadowMatrix } = this.view;
     const toLight = lightView.copy(shadow.lightToWorld).invert().multiply(cameraWorld);
     const searches = searchesForBlockers(light.size, shadow.blur);
     const scale = positionalSoftShadowScale(
@@ -348,8 +365,6 @@ function spotPenumbra(light: PositionalLight, slotWidth: number): number {
 }
 
 const UNIT_SCALE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
-const boxTransform = new THREE.Matrix4();
-const halfSize = new THREE.Vector3();
 
 class LightBox implements ClusterBox {
   type: ClusterBox['type'] = ClusterElement.OMNI_LIGHT;
@@ -359,7 +374,8 @@ class LightBox implements ClusterBox {
 }
 
 /** @perFrame 4.7.2 cluster_builder_rd.h:245-367 */
-function writeClusterBox(boxes: LightBox[], index: number, light: PositionalLight): boolean {
+function writeClusterBox(boxes: LightBox[], index: number, light: PositionalLight, view: LightView): boolean {
+  const { position, rotation, scale, cameraRotation, boxTransform, halfSize, offset } = view;
   light.transform.decompose(position, rotation, scale);
   const radius = Math.max(0.001, light.range) * ((scale.x + scale.y + scale.z) / 3);
   const box = boxes[index] ?? (boxes[index] = new LightBox());

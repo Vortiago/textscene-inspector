@@ -124,10 +124,11 @@ function unmergedLayers(): TextureNode {
 /** @perFrame */
 export function bindLightmapTextures(
   textures: ReadonlyMap<string, TextureNode>,
-  drawn?: LightmapTextures
+  lightmap: LightmapTextures['lightmap'] | undefined,
+  shadowmask: LightmapTextures['shadowmask'] | undefined
 ): void {
-  const lightmap = textures.get(`${LIGHTMAP_TEXTURES}[0]`);
-  if (lightmap) lightmap.value = drawn?.lightmap ?? NO_LAYERS();
-  const shadowmask = textures.get(`${LIGHTMAP_TEXTURES}[${MAX_LIGHTMAPS}]`);
-  if (shadowmask) shadowmask.value = drawn?.shadowmask ?? NO_LAYERS();
+  const light = textures.get(`${LIGHTMAP_TEXTURES}[0]`);
+  if (light) light.value = lightmap ?? NO_LAYERS();
+  const mask = textures.get(`${LIGHTMAP_TEXTURES}[${MAX_LIGHTMAPS}]`);
+  if (mask) mask.value = shadowmask ?? NO_LAYERS();
 }

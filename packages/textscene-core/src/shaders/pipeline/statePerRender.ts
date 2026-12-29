@@ -9,9 +9,10 @@ export class StatePerRender<State> {
 
   constructor(private readonly emptyState: () => State) {}
 
-  /** The state of the innermost render or draw that entered. */
-  now(): State {
-    return (this.states[this.depth] ??= this.emptyState());
+  /** Add the number of nested renders to the current draw depth to select the state. */
+  now(nestedRenders = 0): State {
+    const level = this.depth + nestedRenders;
+    return (this.states[level] ??= this.emptyState());
   }
 
   enter(): void {

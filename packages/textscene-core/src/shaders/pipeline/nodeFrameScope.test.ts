@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { scopeToDraw } from './drawScope';
-import { NodeFrameScope } from './nodeFrameScope';
+import { PassView } from '../../testing/spatialPass.testkit.js';
+import { nestedRenderDepth, NodeFrameScope } from './nodeFrameScope';
 
 /** The node frame of a renderer whose render runs `draw`, with what three keeps of the renders under way. */
 function frameAround(draw: () => void) {
@@ -47,6 +48,39 @@ function drawnAfter(outer: ReturnType<typeof drawOf>, inside: () => void) {
 }
 
 describe('NodeFrameScope', () => {
+  it('uses the same level for preparation and the outer render', () => {
+    const view = new PassView();
+    expect(nestedRenderDepth()).toBe(0);
+    view.render(() => expect(nestedRenderDepth()).toBe(0));
+    expect(nestedRenderDepth()).toBe(0);
+  });
+
+  it('counts calls on the same renderer and on another renderer', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    outer.render(() => {
+      outer.render(() => {
+        expect(nestedRenderDepth()).toBe(1);
+        inner.render(() => expect(nestedRenderDepth()).toBe(2));
+        expect(nestedRenderDepth()).toBe(1);
+      });
+      expect(nestedRenderDepth()).toBe(0);
+    });
+  });
+
+  it('restores the level of the outer render after an exception', () => {
+    const view = new PassView();
+    const failure = new Error('The host stopped the render');
+    view.render(() => {
+      expect(() =>
+        view.render(() => {
+          throw failure;
+        })
+      ).toThrow(failure);
+      expect(nestedRenderDepth()).toBe(0);
+    });
+  });
+
   it('gives the draw its object, material, camera and scene back', () => {
     const outer = drawOf();
     expect(drawnAfter(outer, () => {}).after).toMatchObject(outer);

@@ -40,6 +40,59 @@ function rowOf(words: Uint32Array, index: number) {
 const f = Math.fround;
 
 describe('the rows of omni and spot lights', () => {
+  it('uses the outer camera when a colour getter packs an empty view', () => {
+    const other = new THREE.Matrix4().makeTranslation(100, 0, 0);
+    const source = lightAt(1, 0, -10);
+    const light = {
+      ...source,
+      get color() {
+        positionalLightWords([], other);
+        return source.color;
+      },
+    };
+    const { omni } = positionalLightWords([light], AT_ORIGIN);
+    expect(rowOf(omni, 0).floats[0]).toBe(1);
+  });
+
+  it.each(['transform', 'range', 'shadow'])(
+    'keeps the outer rows and cluster boxes during a nested %s read',
+    (when) => {
+      const other = new THREE.Matrix4().makeRotationY(0.4).setPosition(100, 0, 0);
+      const inside = [lightAt(7, 2, -3, { shadow: shadowOf() }), areaLightAt(-6)];
+      const render = () => positionalLightWords(inside, other);
+      const shadow = shadowOf();
+      const near = lightAt(1, 0, -10, { shadow });
+      const far = lightAt(9, 0, -10);
+      const spot = lightAt(0, 1, -8, { isSpot: true });
+      const area = areaLightAt(-4);
+      const expected = positionalLightWords([far, near, spot, area], AT_ORIGIN);
+      const nested = {
+        ...near,
+        get transform() {
+          if (when === 'transform') render();
+          return near.transform;
+        },
+        get range() {
+          if (when === 'range') render();
+          return near.range;
+        },
+        shadow: {
+          ...shadow,
+          get blur() {
+            if (when === 'shadow') render();
+            return shadow.blur;
+          },
+        },
+      };
+      const actual = positionalLightWords([far, nested, spot, area], AT_ORIGIN);
+      expect(actual.boxes).toEqual(expected.boxes);
+      expect(actual.omni).toEqual(expected.omni);
+      expect(actual.spot).toEqual(expected.spot);
+      expect(actual.area).toEqual(expected.area);
+      expect(positionalLightWords([far, nested, spot, area], AT_ORIGIN, actual).coverageChanged).toBe(false);
+    }
+  );
+
   it('reuses storage while clearing optional fields and checking coverage separately from colour', () => {
     const light = lightAt(2, 1, -4);
     const projected = {

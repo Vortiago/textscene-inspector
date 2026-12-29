@@ -97,7 +97,9 @@ const mesh = new THREE.Mesh(geometry, spatial.material);
 
 Call `writeSpatialBindings` in `beforeEachDraw`. Use `sceneOfDraw` to set the
 camera and pass of the current draw. By default, each call reads the scene
-again, so you can edit the same object between draws. Outside a draw hook,
+again, so you can edit the same object between draws. Give each render
+a new `positionalLights` array. If you edit these lights during a Forward+
+render, supply another array before the next draw. Outside a draw hook,
 `writeSpatialBindings` writes to the material's own scene blocks.
 
 To share camera, lighting and fog buffers across materials, set

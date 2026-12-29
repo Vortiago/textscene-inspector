@@ -28,6 +28,18 @@ function copyDrawn(from: Readonly<DrawnFrame>, to: DrawnFrame): void {
   to.scene = from.scene;
 }
 
+// Two renderers have separate node frames but can bind the same material and frame rows.
+let renders = 0;
+
+/**
+ * A render and its preparation, such as fog, share the first set of rows.
+ * @canonical Count the outer renders across all node frames
+ * @perFrame
+ */
+export function nestedRenderDepth(): number {
+  return Math.max(0, renders - 1);
+}
+
 /** Gives a draw its node frame back after a render inside one of its hooks. */
 export class NodeFrameScope implements DrawScope {
   private readonly outerDraws = new StatePerRender((): OuterDraw => ({ ...NOTHING_DRAWN, renderDepth: 0 }));
@@ -45,12 +57,14 @@ export class NodeFrameScope implements DrawScope {
     outer.renderDepth = renderStack.length;
     this.outerDraws.enter();
     scenePassesOf(nodeFrame).enter();
+    renders++;
   }
 
   /** @perFrame */
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
     this.outerDraws.leave();
+    renders--;
     const outer = this.outerDraws.now();
     const { renderDepth } = outer;
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).

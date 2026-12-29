@@ -5,6 +5,8 @@ import { BLEND_SHAPES } from './blendShapeVertex.js';
 import { INSTANCES_PER_DRAW } from './instanceData.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
+import { nestedRenderDepth } from '../pipeline/nodeFrameScope.js';
+import { StatePerRender } from '../pipeline/statePerRender.js';
 import { FrameRows } from '../template/frameRows.js';
 import { CLUSTER_LAYOUT, ClusterLayout } from '../template/clusterTemplate.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
@@ -109,6 +111,8 @@ class ElementFrame {
   readonly decals = new DecalBuffer();
   private readonly storage = new ClusterWords();
   private readonly tileMasks = new ClusterWords();
+  /** A host can stop a write by throwing from a getter. The next view then needs every row. */
+  private complete = true;
   private layout: FixedLayout = ClusterLayout.LISTS;
   cluster: Cluster;
   private readonly key: ElementKey = {
@@ -135,11 +139,13 @@ class ElementFrame {
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
   update(frame: SpatialScene, layout: FixedLayout): void {
-    const sameLayout = this.layout === layout;
+    const { complete } = this;
+    const sameLayout = complete && this.layout === layout;
     if (sameLayout && this.holds(frame)) return;
-    const isSameView = this.holdsView(frame);
+    this.complete = false;
+    const isSameView = complete && this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
-    const isLightCoverageChanged = this.writeLights(frame);
+    const isLightCoverageChanged = this.writeLights(frame, complete);
     const isClusterHeld =
       sameLayout &&
       isSameView &&
@@ -147,11 +153,12 @@ class ElementFrame {
       !isLightCoverageChanged &&
       this.key.reflectionProbes === frame.reflectionProbes;
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
-    if (this.key.lightmapCaptures !== frame.lightmapCaptures)
+    if (!complete || this.key.lightmapCaptures !== frame.lightmapCaptures)
       this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
     this.layout = layout;
     this.remember(frame);
     if (!isClusterHeld) this.writeClusterElements(frame);
+    this.complete = true;
   }
 
   /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
@@ -163,12 +170,12 @@ class ElementFrame {
   }
 
   // Energy, colour and shadow changes update rows without changing the tiles that index them.
-  private writeLights({ positionalLights, camera }: SpatialScene): boolean {
+  private writeLights({ positionalLights, camera }: SpatialScene, complete: boolean): boolean {
     const { omni, spot, area } = this.lights;
     const lights = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld, this.lights);
-    if (omni.length || lights.omni.length) this.rows.write('omni_lights', lights.omni);
-    if (spot.length || lights.spot.length) this.rows.write('spot_lights', lights.spot);
-    if (area.length || lights.area.length) this.rows.write('area_lights', lights.area);
+    if (!complete || omni.length || lights.omni.length) this.rows.write('omni_lights', lights.omni);
+    if (!complete || spot.length || lights.spot.length) this.rows.write('spot_lights', lights.spot);
+    if (!complete || area.length || lights.area.length) this.rows.write('area_lights', lights.area);
     return lights.coverageChanged;
   }
 
@@ -275,12 +282,12 @@ class ProbeBox implements ClusterBox {
   readonly halfSize = new THREE.Vector3();
 }
 
-/** The renderer can replace these shared rows when it keys a program, draws colour or applies fog. */
-const elementFrame = new ElementFrame();
+/** Fog, the program key and colour share one texture until a nested view needs other rows. */
+const elementFrames = new StatePerRender(() => new ElementFrame());
 
 /** The source order of the rows just bound to the Forward+ colour draw. */
 export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
-  return elementFrame;
+  return elementFrames.now(nestedRenderDepth());
 }
 
 /**
@@ -294,6 +301,14 @@ export function bindSceneElements(
   bind: BindTexture | null = bindTexture,
   targets: SceneTargets = spatial
 ): void {
+  // After the last host read, bind the cluster, lightmap and shadow mask.
+  if (bind) {
+    bindReflectionAtlas(targets.textures, frame.reflectionProbes, bind);
+    bindDecalAtlases(targets.textures, frame, bind);
+  }
+  const { drawnLightmap } = frame;
+  const lightmap = drawnLightmap?.lightmap;
+  const shadowmask = drawnLightmap?.shadowmask;
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
   const cluster = showSceneElements(
     spatial.buffers,
@@ -303,11 +318,7 @@ export function bindSceneElements(
   if (layout && layout.value !== ClusterLayout.FROM_DRAW)
     layout.value = cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
   if (writers) writeBindings(CLUSTER_BINDINGS, writers, cluster);
-  if (bind) {
-    bindReflectionAtlas(targets.textures, frame.reflectionProbes, bind);
-    bindDecalAtlases(targets.textures, frame, bind);
-  }
-  bindLightmapTextures(targets.textures, frame.drawnLightmap);
+  bindLightmapTextures(targets.textures, lightmap, shadowmask);
 }
 
 /**
@@ -319,9 +330,24 @@ export function showSceneElements(
   frame: SpatialScene,
   layout = clusterLayout(frame)
 ): Cluster {
-  elementFrame.update(frame, layout);
-  elementFrame.rows.show(buffers);
-  return elementFrame.cluster;
+  return elementsOf(frame, layout, buffers);
+}
+
+/** A getter can write a second view even outside a render. @perFrame */
+function elementsOf(
+  frame: SpatialScene,
+  layout: FixedLayout,
+  buffers?: ReadonlyMap<string, RowBlock>
+): Cluster {
+  const current = elementFrames.now(nestedRenderDepth());
+  elementFrames.enter();
+  try {
+    current.update(frame, layout);
+    if (buffers) current.rows.show(buffers);
+    return current.cluster;
+  } finally {
+    elementFrames.leave();
+  }
 }
 
 /**
@@ -331,8 +357,8 @@ export function showSceneElements(
 export function specialiseCluster(spatial: TranspiledSpatial, frame?: SpatialScene): void {
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
   if (!layout || layout.value === ClusterLayout.FROM_DRAW) return;
-  if (frame) elementFrame.update(frame, clusterLayout(frame));
-  layout.value = frame && elementFrame.cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
+  const cluster = frame && elementsOf(frame, clusterLayout(frame));
+  layout.value = cluster?.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';

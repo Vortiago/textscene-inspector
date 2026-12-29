@@ -81,7 +81,9 @@ function omniScaledBy(scale: number): PositionalLight {
 async function freshElements() {
   vi.resetModules();
   const { buildCluster } = await import('./cluster/cluster.js');
-  const { bindSceneElements } = await import('./sceneElements.js');
+  const { bindSceneElements, boundSceneElements } = await import('./sceneElements.js');
+  // Create the initial empty cluster before counting the builds for each view.
+  boundSceneElements();
   const spatial = litSurface();
   const bind = (frame: SpatialScene) => bindSceneElements(spatial, frame);
   const builds = vi.mocked(buildCluster).mock.calls;
