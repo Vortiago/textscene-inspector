@@ -88,6 +88,28 @@ describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connecti
     expect(resolved[0]!.to).toEqual({ pos: { x: 330, y: 163.5 }, color: BLUE });
   });
 
+  it('stores the zoomed endpoint, so 85 * 1.3 stays under the half pixel (graph_edit.cpp:1652)', () => {
+    const nodeAt = (name: string, x: number, side: Partial<GraphNodeSlot>) =>
+      graphNode(name, { x, y: 0 }, new Map([[0, slot(side)]]), [leaf('Value', 20)]);
+    const source = nodeAt('Source', -200, { rightEnabled: true });
+    const sink = nodeAt('Sink', 85, { leftEnabled: true });
+    const graphEdit = {
+      ...solveNode(),
+      path: 'G',
+      node: controlNode('G', 'GraphEdit', { name: 'G' }),
+      children: [source, sink],
+    };
+    const childRects = new Map([source, sink].map(({ path }) => [path, { x: 0, y: 0, w: 120, h: 80 }]));
+    const props = {
+      zoom: 1.3,
+      connections: [{ fromNode: 'Source', fromPort: 0, toNode: 'Sink', toPort: 0 }],
+    } as GraphEditProperties;
+
+    const [connection] = resolveGraphEditConnections(graphEdit, childRects, props, nativeTheme(1), null);
+    expect(connection!.to.pos.x).toBe(Math.fround(85 * Math.fround(1.3)));
+    expect(connection!.to.pos.x).toBeLessThan(110.5);
+  });
+
   it('drops a connection whose endpoint node does not resolve (get_node_or_null returning null, no keep_alive path draws)', () => {
     const source = graphNode(
       'Source',

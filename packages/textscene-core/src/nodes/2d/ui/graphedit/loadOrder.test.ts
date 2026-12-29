@@ -214,6 +214,14 @@ describe('resolveGraphEditLoadState — outOfTreeSize', () => {
     });
   });
 
+  it('stores a custom_minimum_size as the solver does, so an unresized GraphEdit keeps its size', () => {
+    const { outOfTreeSize } = resolveGraphEditLoadState({
+      custom_minimum_size: 'Vector2(500.4, 280.3)',
+      offset_right: '40.0',
+    });
+    expect(outOfTreeSize).toEqual({ x: Math.fround(500.4), y: Math.fround(280.3) });
+  });
+
   it('applies a custom_minimum_size written before the offsets', () => {
     const state = resolveGraphEditLoadState({
       custom_minimum_size: 'Vector2(600, 300)',

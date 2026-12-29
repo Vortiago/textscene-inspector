@@ -124,11 +124,11 @@ describe('createRuntimeFontMetrics — glyph ink', () => {
       ...input,
       measureInkUnits: () => {
         measures++;
-        return { left: 10, right: 90 };
+        return { left: 10, right: 90, above: 700, below: 200 };
       },
     });
     metrics.getGlyphInkUnits!('A');
-    expect(metrics.getGlyphInkUnits!('A')).toEqual({ left: 10, right: 90 });
+    expect(metrics.getGlyphInkUnits!('A')).toEqual({ left: 10, right: 90, above: 700, below: 200 });
     expect(measures).toBe(1);
   });
 

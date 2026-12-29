@@ -39,12 +39,12 @@ const CANVAS_METRICS = createRuntimeFontMetrics({
   cssFontFamily: 'scene-font-test',
 });
 
-function layoutFor(text: string, lineSpacingPx = 3) {
+function layoutFor(text: string, lineSpacingPx = 3, fontMetrics = CANVAS_METRICS) {
   return shapeText(text, {
     fontSizePx: 16,
     boxWidthPx: 0,
     autowrapMode: AutowrapMode.AUTOWRAP_OFF,
-    fontMetrics: CANVAS_METRICS,
+    fontMetrics,
     lineSpacingPx,
   });
 }
@@ -90,7 +90,7 @@ const INKED = createRuntimeFontMetrics({
   hasGlyph: () => true,
   scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
   measureWidthUnits: (text) => text.length * 500,
-  measureInkUnits: () => ({ left: 0, right: 500 }),
+  measureInkUnits: () => ({ left: 0, right: 500, above: 700, below: 0 }),
   cssFontFamily: 'scene-font-span-test',
 });
 const INKED_LAYOUT = shapeText('AB', {
@@ -243,7 +243,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       hasGlyph: () => true,
       scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
       measureWidthUnits: (text) => text.length * 500,
-      measureInkUnits: () => ({ left: 100, right: 300 }),
+      measureInkUnits: () => ({ left: 100, right: 300, above: 700, below: 0 }),
       cssFontFamily: 'scene-font-ink-test',
     });
     const layout = shapeText('jj', {
@@ -288,7 +288,7 @@ describe('computeCanvasTextCanvasLayout', () => {
       hasGlyph: () => true,
       scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
       measureWidthUnits: (text) => text.length * 500,
-      measureInkUnits: () => ({ left: 900, right: 900 }),
+      measureInkUnits: () => ({ left: 900, right: 900, above: 700, below: 0 }),
       cssFontFamily: 'scene-font-instance-ink-test',
     });
     const { outlines, glyphContours } = instanceOutlinesStub();
@@ -347,8 +347,7 @@ describe('computeCanvasTextCanvasLayout', () => {
     expect(canvasLayout.canvasWidthPx).toBe(Math.ceil(glyph!.advance) + 3);
   });
 
-  // The rows above the baseline run up to the vertical pad, and shear furthest there. A stroke
-  // widens that pad past `CANVAS_TEXT_VERTICAL_PAD_PX`, so its top row shears further.
+  // A stroke widens the vertical pad past `INK_OVERSHOOT_PX`, so the top row shears further.
   it('pads a sheared raster by the shear of its top row', () => {
     const layout = layoutFor('AB');
     const strokeWidthPx = 8;
@@ -1266,6 +1265,20 @@ describe('paintGlyphCells', () => {
     };
     const { rasterLayout } = paintGlyphCells(wide, 16, BLACK, 0, plainCanvasLayout(wide, 0));
     expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+  });
+
+  it('holds the ink a face measures past its ascent and its descent', () => {
+    const tallInk = createRuntimeFontMetrics({
+      hasGlyph: () => true,
+      scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
+      measureWidthUnits: (text) => text.length * 500,
+      measureInkUnits: () => ({ left: 0, right: 500, above: 2000, below: 1000 }),
+      cssFontFamily: 'scene-font-tall-ink-test',
+    });
+    const layout = layoutFor('A', 0, tallInk);
+    const { positions } = paintGlyphCells(layout, 16, BLACK, 0, plainCanvasLayout(layout, 0)).quads;
+    // The baseline is at 13: 32 px of ink above it, 16 px below it and the overshoot of 4 px on each side.
+    expect([-positions[1]!, -positions[7]!]).toEqual([13 - 32 - 4, 13 + 16 + 4]);
   });
 
   it('holds the overshoot of a glyph the browser draws, past the ascent and the descent of its face', () => {

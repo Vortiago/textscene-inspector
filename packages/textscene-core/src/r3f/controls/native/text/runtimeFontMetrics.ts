@@ -28,10 +28,12 @@ export interface RuntimeFontMetricsInput {
   readonly measureInkUnits?: (ch: string) => GlyphInk;
 }
 
-/** How far a glyph's ink reaches left of its pen and right of it, design units (`TextMetrics#actualBoundingBoxLeft`/`Right`). */
+/** How far a glyph's ink reaches from its pen on each side, in design units (`TextMetrics`). */
 export interface GlyphInk {
   readonly left: number;
   readonly right: number;
+  readonly above: number;
+  readonly below: number;
 }
 
 /** `FontMetrics` of a face the canvas painter draws into rasters. `TextRunMesh.tsx` dispatches on `kind`. */

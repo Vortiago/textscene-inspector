@@ -17,7 +17,8 @@ import type { Rect2 } from '../../../../godot/math/rect2.js';
 import type { GraphElementProperties } from '../graphelement/types.js';
 import { graphNodePorts } from './connectionPorts.js';
 import type { GraphEditProperties } from './types.js';
-import type { Vector2 } from '../../../../godot/math/vector.js';
+import { vector2Add, vector2Scaled, type Vector2 } from '../../../../godot/math/vector.js';
+import { storedReal, storedVector2 } from '../../../../godot/math/real.js';
 import type { Rgba } from '../../../../godot/math/math.js';
 
 interface ResolvedConnectionEndpoint {
@@ -38,10 +39,8 @@ function endpoint(
   zoom: number,
   color: Rgba
 ): ResolvedConnectionEndpoint {
-  return {
-    pos: { x: (portLocal.x + positionOffset.x) * zoom, y: (portLocal.y + positionOffset.y) * zoom },
-    color,
-  };
+  const inGraph = storedVector2(vector2Add(portLocal, storedVector2(positionOffset)));
+  return { pos: storedVector2(vector2Scaled(inGraph, zoom)), color };
 }
 
 export function resolveGraphEditConnections(
@@ -51,7 +50,7 @@ export function resolveGraphEditConnections(
   theme: NativeTheme,
   measureText: TextMeasurer | null
 ): ResolvedConnection[] {
-  const zoom = props.zoom ?? 1;
+  const zoom = storedReal(props.zoom ?? 1);
   const byName = new Map(graphEdit.children.map((c) => [c.node.name, c]));
 
   const resolved: ResolvedConnection[] = [];

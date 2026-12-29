@@ -13,6 +13,7 @@
 import { parseOptionalFloat, parseOptionalVector2 } from '../../../../parser/valueParsers';
 // The min branch is tested first, so the inverted range this replay builds returns the MAX.
 import { clamp } from '../../../../godot/math/math';
+import { storedVector2 } from '../../../../godot/math/real';
 import { ZERO_RECT } from '../../../../godot/math/rect2';
 import { vector2Max, type Vector2 } from '../../../../godot/math/vector';
 import { CONTROL_DEFAULT_ANCHORS } from '../../../../godot/scene/control';
@@ -149,7 +150,7 @@ export function resolveGraphEditLoadState(properties: Record<string, string>): G
       }
       case 'custom_minimum_size': {
         const value = parseOptionalVector2(properties.custom_minimum_size);
-        if (value) state.customMinimum = value;
+        if (value) state.customMinimum = storedVector2(value);
         break;
       }
       case 'scroll_offset': {

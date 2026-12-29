@@ -101,8 +101,13 @@ async function loadRuntimeFont(bytes: ArrayBuffer, nodePath: string): Promise<Re
   const glyphs = sfnt ? await faceGlyphsOf(sfnt, bytes) : undefined;
   const hasGlyph = sfnt ? sfntHasGlyph(sfnt) : () => true;
   const measureInkUnits = (ch: string) => {
-    const { actualBoundingBoxLeft, actualBoundingBoxRight } = ctx.measureText(ch);
-    return { left: actualBoundingBoxLeft, right: actualBoundingBoxRight };
+    const ink = ctx.measureText(ch);
+    return {
+      left: ink.actualBoundingBoxLeft,
+      right: ink.actualBoundingBoxRight,
+      above: ink.actualBoundingBoxAscent,
+      below: ink.actualBoundingBoxDescent,
+    };
   };
   return createRuntimeFontMetrics({
     scalars,

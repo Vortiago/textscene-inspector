@@ -81,6 +81,16 @@ describe('graphEditLayout (graph_edit.cpp:435-462)', () => {
     expect(rects.get('c')).toMatchObject({ x: 0.5, y: 0.5 });
   });
 
+  it('scales a stored position by a stored zoom, so 85 * 1.3 stays under the half pixel', () => {
+    const child = graphNodeChild('c', { positionOffset: { x: 85, y: 0.1 } });
+    const n = graphEdit('G', { zoom: 1.3 }, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    expect(rects.get('c')?.x).toBeLessThan(110.5);
+    expect(rects.get('c')?.y).toBe(Math.fround(Math.fround(0.1) * Math.fround(1.3)));
+  });
+
   it('keeps the stored size of a child, so 280.4 - 200.4 stays 80 (control.cpp:1760-1771)', () => {
     const child = controlChild('c', { offsetLeft: 200.4, offsetRight: 280.4, offsetBottom: 50 });
     const n = graphEdit('G', {}, [child]);

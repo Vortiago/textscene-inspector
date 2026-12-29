@@ -608,18 +608,18 @@ describe("solveControlTree: a registered ContainerLayoutFn overrides its childre
   });
 
   it('gives a container the minimum its own rect stores, so a fitting child leaves no gap', () => {
-    const gaps: number[] = [];
-    const measureGap: ContainerLayoutFn = (_n, children, contentRect) => {
-      gaps.push(...children.map(({ minSize }) => contentRect.w - minSize.x));
+    const widths: number[] = [];
+    const measureWidths: ContainerLayoutFn = (_n, children, contentRect) => {
+      widths.push(contentRect.w, ...children.map(({ minSize }) => minSize.x));
       return new Map();
     };
-    controlSolverRegistry.registerContainerLayout(TYPE, measureGap);
+    controlSolverRegistry.registerContainerLayout(TYPE, measureWidths);
 
     const child = node('Cells/Fitting', 'Control', { customMinimumSize: { x: 100.7, y: 20 } });
     const root = node('Cells', TYPE, { customMinimumSize: { x: 100.7, y: 20 } }, [child]);
 
     solveControlTree([root], VIEWPORT, ctx());
-    expect(new Set(gaps)).toEqual(new Set([0]));
+    expect(new Set(widths)).toEqual(new Set([Math.fround(100.7)]));
   });
 
   it('applies the grow direction when re-flooring a container-assigned rect', () => {
