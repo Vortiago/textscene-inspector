@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import { onlySlot } from '../../../../r3f/canvasShader/slotProps.testkit';
 import { CanvasCullMaskProvider } from '../../../../r3f/canvasItemState';
 import { underWhiteCanvasLighting } from '../../../../r3f/lighting2d/testing/whiteCanvasLighting';
+import { PixelSnapProvider } from '../../../../r3f/contexts/PixelSnapContext';
 import { NodeDispatcher } from '../../../../r3f/NodeDispatcher';
 import {
   layerScene,
@@ -49,6 +50,28 @@ describe('the collision shapes of a TileMapLayer', () => {
     const items = await itemsOf({ layer, cells });
     items.sort((a, b) => a.renderOrder - b.renderOrder);
     expect(items.map((item) => -worldPositionOf(item).y)).toEqual(ys);
+  });
+
+  it('sort in a y-sorted layer on the whole pixel a transform snap rounds them to', async () => {
+    const child = `
+[node name="Layer" type="TileMapLayer" parent="Layer"]
+position = Vector2(0, 7.8)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("ts")`;
+    const scene = layerScene({ tilePx: 15, cells: [[0, 0]], layer: `y_sort_enabled = true\n${child}` });
+    const drawnUnder = async (transforms: boolean) => {
+      const items = await shapeItems(
+        scene,
+        <PixelSnapProvider transforms={transforms} vertices={false} viewportSize={{ x: 64, y: 64 }}>
+          <NodeDispatcher nodes={scene.nodes} />
+        </PixelSnapProvider>
+      );
+      items.sort((a, b) => a.renderOrder - b.renderOrder);
+      return items.map((item) => (-worldPositionOf(item).y).toFixed(1));
+    };
+    // The shapes of the layer sort at 7.5 and its child at 7.8. Both round to 8, where the shapes follow.
+    expect(await drawnUnder(false)).toEqual(['57.5', '65.3']);
+    expect(await drawnUnder(true)).toEqual(['65.3', '57.5']);
   });
 
   it('hide with the layer', async () => {

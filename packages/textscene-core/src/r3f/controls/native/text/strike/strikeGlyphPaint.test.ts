@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
-import { canvasGlyphRects, paintSceneFontCanvas } from '../canvasTextPainter';
+import { canvasGlyphRects, paintWholeRun } from '../canvasTextPainter';
 import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { getFontAscentPx, getFontLinePitchPx, getFontRunGlyphAdvancePx, withVariation } from '../fontMetrics';
 import { createRuntimeFontMetrics } from '../runtimeFontMetrics';
@@ -86,7 +86,7 @@ function layoutFor(text: string, face: StrikeFace, fontSizePx: number) {
 function paint(text: string, face: StrikeFace, fontSizePx: number, strokeWidthPx = 0): ImageData {
   const layout = layoutFor(text, face, fontSizePx);
   const canvasLayout = plainCanvasLayout(layout, 0, strokeWidthPx);
-  return paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx })!;
+  return paintWholeRun(layout, fontSizePx, TEAL, 0, canvasLayout, { strokeWidthPx }).raster!;
 }
 
 /** The red, green and blue of every pixel at alpha 255, once each. */
@@ -127,7 +127,7 @@ function offsetLayout(text: string, face: StrikeFace, fontSizePx: number, xOffse
 function label3DInkCentreX(text: string, face: StrikeFace, fontSizePx: number, xOffset: number): number {
   const layout = offsetLayout(text, face, fontSizePx, xOffset);
   const canvasLayout = plainCanvasLayout(layout, 0, 0);
-  const raster = paintSceneFontCanvas(layout, fontSizePx, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
+  const raster = paintWholeRun(layout, fontSizePx, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' }).raster!;
   let weighted = 0;
   let total = 0;
   for (let at = 3; at < raster.data.length; at += 4) {
@@ -176,7 +176,7 @@ describe('a strike glyph in the canvas paint', () => {
     const glyphs = line!.glyphs.map((glyph) => ({ ...glyph, xOffset: 0.4 }));
     const layout = { ...shaped, lines: [{ ...line!, glyphs }] };
     const canvasLayout = plainCanvasLayout(layout, 0, 0);
-    const raster = paintSceneFontCanvas(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' })!;
+    const raster = paintWholeRun(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' }).raster!;
     expect(inkedPixelCount(raster)).toBeGreaterThan(0);
   });
 

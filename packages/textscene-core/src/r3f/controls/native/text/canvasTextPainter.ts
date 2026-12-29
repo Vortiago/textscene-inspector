@@ -174,15 +174,10 @@ export interface CanvasTextQuadArrays {
   indices: Uint32Array;
 }
 
-/**
- * One quad spanning the padded raster, placed so the layout origin is at x = 0, in Godot px, +Y
- * down, negated to three's Y-up. The quad
- * covers the ink of the glyphs (`drawnExtentPx`). It moves back by `originPhasePx`, so its texels
- * land on the item's whole pixels.
- */
-export function buildCanvasTextQuadArrays(
+/** One quad over the padded raster, in Godot px with y up, with the origin of the run at zero. */
+function wholeRasterQuad(
   canvasLayout: CanvasTextCanvasLayout,
-  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO
+  originPhasePx: Readonly<Vector2>
 ): CanvasTextQuadArrays {
   // The whole canvas, not `layout.widthPx + offsetXPx`: the rounding slack sits
   // on this edge, and the quad must span it or the raster samples stretched.
@@ -256,34 +251,15 @@ function canvasFaceOf(layout: TextLayoutResult): CanvasFontMetrics {
   return face;
 }
 
-/**
- * Draws `layout`, shaped against a `'canvas'`-kind `FontMetrics`, glyph by glyph at each
- * `GlyphPlacement.x`, by the one painter its face takes. `skew` shears each glyph's ink about its
- * own baseline. Null where the browser text painter runs and the document has no 2D context.
- */
-// Happy-dom has no 2D context, so a unit test gives the canvas a recording one and reads its calls
-// and the raster it returns.
-export function paintSceneFontCanvas(
-  layout: TextLayoutResult,
-  fontSizePx: number,
-  tint: Rgba,
-  skew: number,
-  canvasLayout: CanvasTextCanvasLayout,
-  options: CanvasTextPaintOptions = {}
-): ImageData | null {
-  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
-  const glyphs = placeGlyphs(layout, frame, options);
-  return painterOf(frame.metrics).paint(glyphs, frame, runColours(tint, options));
-}
-
 /** The raster of a run, and the quads that place it. */
 export interface PaintedRun {
+  /** Null where the browser text painter runs and the document has no 2D context. */
   raster: ImageData | null;
   rasterLayout: CanvasTextCanvasLayout;
   quads: CanvasTextQuadArrays;
 }
 
-/** The run as one quad over its raster. */
+/** Draws a run on a canvas face as one quad. `skew` shears the ink of each glyph about its own baseline. */
 export function paintWholeRun(
   layout: TextLayoutResult,
   fontSizePx: number,
@@ -293,14 +269,16 @@ export function paintWholeRun(
   options: CanvasTextPaintOptions = {}
 ): PaintedRun {
   const { itemOriginPx = VECTOR2_ZERO } = options;
+  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
+  const glyphs = placeGlyphs(layout, frame, options);
   return {
-    raster: paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, options),
+    raster: painterOf(frame.metrics).paint(glyphs, frame, runColours(tint, options)),
     rasterLayout: canvasLayout,
-    quads: buildCanvasTextQuadArrays(canvasLayout, originPhase(itemOriginPx)),
+    quads: wholeRasterQuad(canvasLayout, originPhase(itemOriginPx)),
   };
 }
 
-/** `paintSceneFontCanvas` with each glyph in a cell of its own, for a viewport that moves each quad. */
+/** `paintWholeRun` with each glyph in a cell of its own, for a viewport that moves each quad. */
 export function paintGlyphCells(
   layout: TextLayoutResult,
   fontSizePx: number,
@@ -478,7 +456,7 @@ function drawnGlyphs(
   });
 }
 
-/** A quad for each of `rects`, in the space of `buildCanvasTextQuadArrays`, that samples its cell. */
+/** A quad for each of `rects`, in the space of `wholeRasterQuad`, that samples its cell. */
 export function buildCanvasGlyphQuadArrays(
   rects: readonly Rect2[],
   { canvasWidthPx, canvasHeightPx, offsetXPx, offsetYPx }: CanvasTextCanvasLayout,

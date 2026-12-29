@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ContourPointTag } from '../../../../../godot/text/textServerEnums';
 import { AutowrapMode } from '../../../../../godot/text/textServerEnums';
 import { TRIANGLE_CONTOURS } from '../../testing/triangleOutlines';
-import { canvasGlyphRects, paintSceneFontCanvas } from '../canvasTextPainter';
+import { canvasGlyphRects, paintWholeRun } from '../canvasTextPainter';
 import { plainCanvasLayout } from '../canvasTextPainter.testkit';
 import { withVariation } from '../fontMetrics';
 import type { GlyphContours } from '../glyphContours';
@@ -70,7 +70,7 @@ interface PaintOptions {
 function paint(text: string, options: PaintOptions = {}): ImageData {
   const layout = layoutFor(text);
   const canvasLayout = plainCanvasLayout(layout, 0, options.strokeWidthPx ?? 0);
-  return paintSceneFontCanvas(layout, 16, TEAL, 0, canvasLayout, options)!;
+  return paintWholeRun(layout, 16, TEAL, 0, canvasLayout, options).raster!;
 }
 
 /** The red, green and blue of every pixel at alpha 255, once each. */
