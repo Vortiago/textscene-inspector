@@ -13,6 +13,15 @@ describe('decomposeManyPolygonsInConvex', () => {
     expect(decomposeManyPolygonsInConvex([path('0,32 32,32 32,0 0,0')], [])).toEqual([SQUARE]);
   });
 
+  it.each([
+    ['keeps', '210.734375,502.265625 216.3671875,503.09375 211.375,502.359375', [0, 1, 2]],
+    ['turns', '36.15625,245.7109375 168.5703125,233.6640625 97.640625,240.1171875', [2, 1, 0]],
+    ['turns', '155.8515625,379.0625 231.3671875,409.0703125 190.9453125,393.0078125', [2, 1, 0]],
+  ])('%s a sliver by the sign of its area in float32', (_, corners, order) => {
+    const sliver = path(corners);
+    expect(decomposeManyPolygonsInConvex([sliver], [])).toEqual([order.map((corner) => sliver[corner])]);
+  });
+
   it('cuts a concave outline into convex pieces', () => {
     const ell = path('0,0 64,0 64,32 32,32 32,64 0,64');
     expect(decomposeManyPolygonsInConvex([ell], [])).toEqual([

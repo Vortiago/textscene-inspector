@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { tileSetInScene } from '../../../../../resources/tileset/testing/readTileSet';
 import { tileCollisionQuadrants, type TileCollisionQuadrant } from './tileCollisionBodies';
 import measured from './tileCollisionBodies.godot.json';
@@ -90,6 +90,25 @@ describe('tileCollisionQuadrants', () => {
     const cells = [placedCell([0, 0, 0, 1, 0]), placedCell([1, 0, 0, 0, 0]), placedCell([2, 0, 0, 1, 0])];
     const [{ bodies }] = tileCollisionQuadrants(model, cells, 16) as [TileCollisionQuadrant];
     expect(bodies.map((pieces) => pieces.length)).toEqual([1, 2]);
+  });
+
+  it('reads the polygons of a cell as often for many physics layers as for one', () => {
+    const readsWith = (layerCount: number): number => {
+      const layers = Array.from({ length: layerCount }, (_, layer) => layer);
+      const square = 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)';
+      const model = tileSetOf(
+        Object.fromEntries(layers.map((layer) => [`physics_layer_${layer}/collision_layer`, '1'])),
+        Object.fromEntries(layers.map((layer) => [`0:0/0/physics_layer_${layer}/polygon_0/points`, square]))
+      );
+      const tileData = model.sources.get(0)!.tiles.get('0:0')!.alternatives.get(0)!;
+      const { collisionPolygons } = tileData;
+      const read = vi.fn(() => collisionPolygons);
+      Object.defineProperty(tileData, 'collisionPolygons', { get: read });
+      const [quadrant] = tileCollisionQuadrants(model, [placedCell([0, 0, 0, 0, 0])], 16);
+      expect(quadrant!.bodies).toHaveLength(layerCount);
+      return read.mock.calls.length;
+    };
+    expect(readsWith(40)).toBe(readsWith(1));
   });
 
   it('gives no quadrant for a layer with no cell', () => {

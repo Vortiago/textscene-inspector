@@ -7,6 +7,13 @@ import { vector2Equals } from '../vector.js';
 import { isCollinear, isSpike, segmentIntersection, segmentsCross, type GridPoint } from './gridGeometry.js';
 import type { OutlinePoint } from './outline.js';
 
+/** A ring or a cut loop smaller than this many square grid units is a rounding remnant. */
+const MIN_RING_AREA = 2;
+const MIN_LOOP_AREA = 0.5;
+
+/** Corners closer than this in x and y make a triangle too thin to keep. */
+const NEAR_GRID_UNITS = 2;
+
 /** The rings as paths with no spike and no self-crossing. A loop cut off a ring follows the last ring. */
 // clipper.engine.cpp:3101
 export function cleanPaths(rings: readonly OutlinePoint[]): GridPoint[][] {
@@ -67,7 +74,7 @@ function withoutCrossings(ring: OutlinePoint, cutLoops: OutlinePoint[]): Outline
       at.insertBefore(beyond.point);
     } else {
       const ringArea = areaOf(previous);
-      if (Math.abs(ringArea) < 2) return null;
+      if (Math.abs(ringArea) < MIN_RING_AREA) return null;
       const loop = cutLoopAt(at, ringArea);
       if (loop) cutLoops.push(loop);
       start = at = previous;
@@ -91,7 +98,7 @@ function cutLoopAt(at: OutlinePoint, ringArea: number): OutlinePoint | null {
 
   const doubleLoopArea = doubleTriangleArea(crossing, at.point, next.point);
   const isKept =
-    Math.abs(doubleLoopArea) >= 1 &&
+    Math.abs(doubleLoopArea) >= 2 * MIN_LOOP_AREA &&
     (Math.abs(doubleLoopArea) > Math.abs(ringArea) || doubleLoopArea > 0 === ringArea > 0);
   if (!isKept) return null;
   next.linkTo(at);
@@ -126,7 +133,8 @@ function isTinyTriangle(ring: OutlinePoint): boolean {
   );
 }
 
-const isNear = (a: GridPoint, b: GridPoint): boolean => Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2;
+const isNear = (a: GridPoint, b: GridPoint): boolean =>
+  Math.abs(a.x - b.x) < NEAR_GRID_UNITS && Math.abs(a.y - b.y) < NEAR_GRID_UNITS;
 
 // clipper.engine.cpp:366
 function areaOf(ring: OutlinePoint): number {

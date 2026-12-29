@@ -44,30 +44,31 @@ function bodiesOf(
   convexPiecesOf: (polygon: TileCollisionPolygon) => readonly ConvexPiece[]
 ): ConvexPiece[][] {
   const bodies = new Map<string, ConvexPiece[]>();
-  // self_list.h:45
-  const lastCellFirst = [...cells].reverse();
-  for (const physicsLayer of physicsLayersOf(cells, model.physicsLayerCount)) {
-    for (const cell of lastCellFirst) {
-      const position = localPosition(model, cell.coords);
-      for (const polygon of cell.tileData.collisionPolygons) {
-        if (polygon.physicsLayer !== physicsLayer) continue;
-        const key = bodyKey(polygon, position.y);
-        let body = bodies.get(key);
-        if (!body) bodies.set(key, (body = []));
-        for (const piece of convexPiecesOf(polygon)) {
-          body.push(placedPiece(piece, cell.alternativeId, position, origin));
-        }
-      }
+  for (const { cell, polygon } of polygonsByLayer(cells, model.physicsLayerCount)) {
+    const position = localPosition(model, cell.coords);
+    const key = bodyKey(polygon, position.y);
+    let body = bodies.get(key);
+    if (!body) bodies.set(key, (body = []));
+    for (const piece of convexPiecesOf(polygon)) {
+      body.push(placedPiece(piece, cell.alternativeId, position, origin));
     }
   }
   return [...bodies.values()];
 }
 
-function physicsLayersOf(cells: readonly DrawableCell[], layerCount: number): number[] {
-  const layers = new Set(
-    cells.flatMap(({ tileData }) => tileData.collisionPolygons.map((p) => p.physicsLayer))
-  );
-  return [...layers].filter((layer) => layer < layerCount).sort((a, b) => a - b);
+interface CellPolygon {
+  readonly cell: DrawableCell;
+  readonly polygon: TileCollisionPolygon;
+}
+
+/** By physics layer, then the last cell first. It sorts once: a file can declare thousands of layers. */
+// self_list.h:45
+function polygonsByLayer(cells: readonly DrawableCell[], layerCount: number): CellPolygon[] {
+  return [...cells]
+    .reverse()
+    .flatMap((cell) => cell.tileData.collisionPolygons.map((polygon) => ({ cell, polygon })))
+    .filter(({ polygon }) => polygon.physicsLayer < layerCount)
+    .sort((a, b) => a.polygon.physicsLayer - b.polygon.physicsLayer);
 }
 
 // tile_map_layer.h:275

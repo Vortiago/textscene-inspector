@@ -11,6 +11,12 @@ import { localMinima, type BoundaryVertex } from './localMinima.js';
 import { OutlineDrawing } from './outlineDrawing.js';
 import { boundsFrom, type SweepEdge } from './sweepEdge.js';
 
+/** How far an edge may be from a point to join there, squared, in grid units. Clipper2 differs by side. */
+const MAX_SQUARED_JOIN_DISTANCE = { toPrevious: 0.25, toNext: 0.35 };
+
+/** An edge that ends within this many grid rows of a point joins nothing there: the join would be trivial. */
+const TRIVIAL_JOIN_ROWS = 2;
+
 /** The outlines around every area that the polygons wind round, with holes the other way. */
 export function unionNonZero(polygons: readonly (readonly GridPoint[])[]): GridPoint[][] {
   return new UnionSweep(polygons).run();
@@ -306,7 +312,10 @@ class UnionSweep {
   // clipper.engine.cpp:2811
   private joinNearPrevious(edge: SweepEdge, point: GridPoint): void {
     const { previous } = edge;
-    if (previous && squaredDistanceFromLine(point, previous.bottom, previous.top) <= 0.25) {
+    if (
+      previous &&
+      squaredDistanceFromLine(point, previous.bottom, previous.top) <= MAX_SQUARED_JOIN_DISTANCE.toPrevious
+    ) {
       this.joinIfOverlapping(previous, edge, point);
     }
   }
@@ -314,7 +323,7 @@ class UnionSweep {
   // clipper.engine.cpp:2839
   private joinNearNext(edge: SweepEdge, point: GridPoint): void {
     const { next } = edge;
-    if (next && squaredDistanceFromLine(point, next.bottom, next.top) <= 0.35) {
+    if (next && squaredDistanceFromLine(point, next.bottom, next.top) <= MAX_SQUARED_JOIN_DISTANCE.toNext) {
       this.joinIfOverlapping(edge, next, point);
     }
   }
@@ -322,7 +331,7 @@ class UnionSweep {
   private joinIfOverlapping(left: SweepEdge | null, right: SweepEdge | null, point: GridPoint): void {
     if (!left?.outline || !right?.outline) return;
     if (left.isHorizontal() || right.isHorizontal()) return;
-    const isNearTop = point.y < left.top.y + 2 || point.y < right.top.y + 2;
+    const isNearTop = point.y < Math.max(left.top.y, right.top.y) + TRIVIAL_JOIN_ROWS;
     const isAboveBottom = left.bottom.y > point.y || right.bottom.y > point.y;
     if (isNearTop && isAboveBottom) return;
     if (isCollinear(left.top, point, right.top)) this.drawing.join(left, right, point);
