@@ -13,8 +13,8 @@ export class OutlineDrawing {
   /** Whether two ends met that cannot join. The sweep has no result then. */
   hasFailed = false;
 
-  add(start: OutlinePoint | null, owner: Outline | null): Outline {
-    const outline = new Outline(this.outlines.length, start, owner);
+  add(start: OutlinePoint | null): Outline {
+    const outline = new Outline(this.outlines.length, start);
     this.outlines.push(outline);
     return outline;
   }
@@ -22,7 +22,7 @@ export class OutlineDrawing {
   /** Starts an outline between two neighbours. `isMinimum` says that no drawn area ends here. */
   // clipper.engine.cpp:1332
   open(left: SweepEdge, right: SweepEdge, point: GridPoint, isMinimum: boolean): void {
-    const outline = this.add(null, null);
+    const outline = this.add(null);
     left.outline = outline;
     right.outline = outline;
 
@@ -73,12 +73,11 @@ export class OutlineDrawing {
     outline.backEdge!.outline = null;
     outline.frontEdge = null;
     outline.backEdge = null;
-    if (outline.owner && !outline.owner.frontEdge) outline.owner = outline.owner.holder();
   }
 
   /** Appends the newer of two outlines to the older one. Ends the drawing of both edges. */
   // clipper.engine.cpp:1435
-  connect(a: SweepEdge, b: SweepEdge): void {
+  private connect(a: SweepEdge, b: SweepEdge): void {
     const [kept, taken] = a.outline!.index < b.outline!.index ? [a, b] : [b, a];
     const outline = kept.outline!;
     const takenOutline = taken.outline!;
@@ -90,16 +89,13 @@ export class OutlineDrawing {
 
     if (kept.drawsFront()) {
       outline.start = takenStart;
-      outline.frontEdge = takenOutline.frontEdge;
-      if (outline.frontEdge) outline.frontEdge.outline = outline;
+      outline.frontEdge = takenOutline.frontEdge!;
+      outline.frontEdge.outline = outline;
     } else {
-      outline.backEdge = takenOutline.backEdge;
-      if (outline.backEdge) outline.backEdge.outline = outline;
+      outline.backEdge = takenOutline.backEdge!;
+      outline.backEdge.outline = outline;
     }
-    takenOutline.frontEdge = null;
-    takenOutline.backEdge = null;
-    takenOutline.start = null;
-    takenOutline.joinTo(outline);
+    takenOutline.yieldTo(outline);
     kept.outline = null;
     taken.outline = null;
   }

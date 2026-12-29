@@ -1,13 +1,10 @@
 import { mergeManyPolygons } from '../../../../../godot/math/clipper/mergeManyPolygons.js';
 import { decomposeManyPolygonsInConvex } from '../../../../../godot/math/convexDecomposition.js';
-import { storedReal, storedVector2 } from '../../../../../godot/math/real.js';
-import type { Vector2 } from '../../../../../godot/math/vector.js';
-import {
-  TILE_TRANSFORM_FLIP_H,
-  TILE_TRANSFORM_FLIP_V,
-  TILE_TRANSFORM_TRANSPOSE,
-} from '../../../../../godot/scene/tileSet.js';
+import { storedVector2 } from '../../../../../godot/math/real.js';
+import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { drawableCells, type DrawableCell } from '../../../../../resources/tileset/drawableCell';
+import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
+import { transformedTilePoint } from '../../../../../resources/tileset/transformedTilePoint';
 import { mapToLocalPx } from '../../../../../resources/tileset/tilePlacement';
 import type { TileCollisionPolygon, TileGrid, TileSetModel } from '../../../../../resources/tileset/types';
 import type { PlacedCell } from '../../shared/tileData';
@@ -31,31 +28,12 @@ export function tileCollisionQuadrants(
   quadrantSize: number
 ): TileCollisionQuadrant[] {
   const convexPiecesOf = convexPiecesCache();
-  return quadrantsOf(drawableCells(model, cells), quadrantSize).map(({ coords, cells }) => {
+  const quadrants = groupedByQuadrant(drawableCells(model, cells), ({ coords }) => coords, quadrantSize);
+  return quadrants.map(({ coords, items: quadrantCells }) => {
     const origin = localPosition(model, coords);
-    const bodies = bodiesOf(model, cells, origin, convexPiecesOf).map(mergedPieces);
+    const bodies = bodiesOf(model, quadrantCells, origin, convexPiecesOf).map(mergedPieces);
     return { coords, origin, bodies: bodies.filter((pieces) => pieces.length > 0) };
   });
-}
-
-interface QuadrantCells {
-  coords: Vector2;
-  cells: DrawableCell[];
-}
-
-function quadrantsOf(cells: readonly DrawableCell[], quadrantSize: number): QuadrantCells[] {
-  const quadrants = new Map<string, QuadrantCells>();
-  for (const cell of cells) {
-    const coords = {
-      x: Math.floor(cell.coords.x / quadrantSize),
-      y: Math.floor(cell.coords.y / quadrantSize),
-    };
-    const key = `${coords.x},${coords.y}`;
-    const quadrant = quadrants.get(key);
-    if (quadrant) quadrant.cells.push(cell);
-    else quadrants.set(key, { coords, cells: [cell] });
-  }
-  return [...quadrants.values()];
 }
 
 /** The convex polygons of each body, before the merge. */
@@ -117,20 +95,15 @@ function convexPiecesCache(): (polygon: TileCollisionPolygon) => readonly Convex
 }
 
 /** `piece` under the cell's transform, at the cell's `position`, relative to `origin`. */
-// tile_set.cpp:6672
 function placedPiece(
   piece: ConvexPiece,
   alternativeId: number,
   position: Vector2,
   origin: Vector2
 ): ConvexPiece {
-  const signX = alternativeId & TILE_TRANSFORM_FLIP_H ? -1 : 1;
-  const signY = alternativeId & TILE_TRANSFORM_FLIP_V ? -1 : 1;
-  const isTransposed = (alternativeId & TILE_TRANSFORM_TRANSPOSE) !== 0;
-  return piece.map(({ x, y }) => ({
-    x: storedReal(storedReal((isTransposed ? y : x) * signX + position.x) - origin.x),
-    y: storedReal(storedReal((isTransposed ? x : y) * signY + position.y) - origin.y),
-  }));
+  return piece.map((corner) =>
+    vector2Sub(vector2Add(transformedTilePoint(corner, alternativeId), position), origin)
+  );
 }
 
 const localPosition = (grid: TileGrid, coords: Vector2): Vector2 => storedVector2(mapToLocalPx(grid, coords));

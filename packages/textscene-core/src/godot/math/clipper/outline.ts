@@ -10,29 +10,27 @@ import type { SweepEdge } from './sweepEdge.js';
 export class Outline {
   frontEdge: SweepEdge | null = null;
   backEdge: SweepEdge | null = null;
+  /** The outline that took the points of this one. */
+  private taker: Outline | null = null;
 
   constructor(
     readonly index: number,
     /** The point at the front end. The next one is at the back end. Null once another outline took them. */
-    public start: OutlinePoint | null,
-    /** The outline that took the points of this one. */
-    public owner: Outline | null
+    public start: OutlinePoint | null
   ) {}
 
   /** The outline that has the points of this one now. */
   // clipper.engine.cpp:412
-  holder(): Outline | null {
-    return this.start ? this : (this.owner?.holder() ?? null);
+  holder(): Outline {
+    return this.taker?.holder() ?? this;
   }
 
-  /** Gives this outline an owner. Breaks the circle that this can close. */
-  // clipper.engine.cpp:478
-  joinTo(owner: Outline): void {
-    owner.owner = owner.owner?.holder() ?? null;
-    let ancestor: Outline | null = owner;
-    while (ancestor && ancestor !== this) ancestor = ancestor.owner;
-    if (ancestor) owner.owner = this.owner;
-    this.owner = owner;
+  /** Ends this outline: `taker` has its points now. */
+  yieldTo(taker: Outline): void {
+    this.frontEdge = null;
+    this.backEdge = null;
+    this.start = null;
+    this.taker = taker;
   }
 
   replaceEdge(edge: SweepEdge, replacement: SweepEdge): void {

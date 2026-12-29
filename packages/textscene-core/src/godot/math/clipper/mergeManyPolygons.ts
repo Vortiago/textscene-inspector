@@ -5,6 +5,7 @@
 
 import { round } from '../math.js';
 import { signedPolygonArea } from '../polygonArea.js';
+import { storedVector2 } from '../real.js';
 import type { Vector2 } from '../vector.js';
 import { simplifyPath } from './simplifyPath.js';
 import { unionNonZero } from './unionSweep.js';
@@ -32,7 +33,7 @@ export function mergeManyPolygons(polygons: readonly (readonly Vector2[])[]): {
     const fullPath = gridPath.map(({ x, y }) => ({ x: x / GRID_SCALE, y: y / GRID_SCALE }));
     const path = simplifyPath(fullPath, SIMPLIFY_EPSILON);
     const isOutline = signedPolygonArea(path) >= 0;
-    (isOutline ? outlines : holes).push(path.map(toFloat32));
+    (isOutline ? outlines : holes).push(path.map(storedVector2));
   }
   return { outlines, holes };
 }
@@ -45,5 +46,3 @@ const toGridUnit = (value: number): number => round(Math.fround(value) * GRID_SC
 
 const isOnGrid = ({ x, y }: Vector2): boolean =>
   Math.abs(x) <= LARGEST_GRID_COORDINATE && Math.abs(y) <= LARGEST_GRID_COORDINATE;
-
-const toFloat32 = ({ x, y }: Vector2): Vector2 => ({ x: Math.fround(x), y: Math.fround(y) });

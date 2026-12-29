@@ -13,8 +13,6 @@ import {
 } from './gridGeometry.js';
 import type { OutlinePoint } from './outline.js';
 
-const ORIGIN: GridPoint = { x: 0, y: 0 };
-
 /** The rings as paths with no spike and no self-crossing. A loop cut off a ring follows the last ring. */
 // clipper.engine.cpp:3101
 export function cleanPaths(rings: readonly OutlinePoint[]): GridPoint[][] {
@@ -74,8 +72,9 @@ function withoutCrossings(ring: OutlinePoint, cutLoops: OutlinePoint[]): Outline
     } else if (segmentsCross(previous.point, at.point, beyond.point, beyond.next.point)) {
       at.insertBefore(beyond.point);
     } else {
-      if (Math.abs(areaOf(previous)) < 2) return null;
-      const loop = cutLoopAt(at);
+      const ringArea = areaOf(previous);
+      if (Math.abs(ringArea) < 2) return null;
+      const loop = cutLoopAt(at, ringArea);
       if (loop) cutLoops.push(loop);
       start = at = previous;
       roundEnd = null;
@@ -86,11 +85,10 @@ function withoutCrossings(ring: OutlinePoint, cutLoops: OutlinePoint[]): Outline
 
 /** Cuts `at` and the next point off the ring where their neighbours cross. Null for a loop to drop. */
 // clipper.engine.cpp:1562
-function cutLoopAt(at: OutlinePoint): OutlinePoint | null {
+function cutLoopAt(at: OutlinePoint, ringArea: number): OutlinePoint | null {
   const { previous, next } = at;
   const beyond = next.next;
-  const ringArea = areaOf(previous);
-  const crossing = segmentIntersection(previous.point, at.point, next.point, beyond.point) ?? ORIGIN;
+  const crossing = segmentIntersection(previous.point, at.point, next.point, beyond.point)!;
 
   previous.linkTo(beyond);
   if (!isSamePoint(crossing, previous.point) && !isSamePoint(crossing, beyond.point)) {

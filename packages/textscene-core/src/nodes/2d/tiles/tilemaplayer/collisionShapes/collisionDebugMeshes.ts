@@ -8,10 +8,11 @@ import {
 import { murmur3OneFloat } from '../../../../../godot/math/hashFuncs.js';
 import type { Rgba } from '../../../../../godot/math/math.js';
 import { GodotRandomPCG } from '../../../../../godot/math/randomPcg.js';
-import { storedReal, storedVector2 } from '../../../../../godot/math/real.js';
-import type { Vector2 } from '../../../../../godot/math/vector.js';
+import { storedVector2 } from '../../../../../godot/math/real.js';
+import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { quantizeVertexColor } from '../../../../../godot/rendering/vertexColorQuantize.js';
 import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSurface';
+import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
 import { mapToLocalPx } from '../../../../../resources/tileset/tilePlacement';
 import type { TileGrid } from '../../../../../resources/tileset/types';
 import type { ConvexPiece, TileCollisionQuadrant } from './tileCollisionBodies';
@@ -44,45 +45,25 @@ export function collisionDebugMeshes(
   physicsQuadrantSize: number,
   color: Rgba
 ): CollisionDebugMesh[] {
-  return debugQuadrantsOf(quadrants, physicsQuadrantSize).map(({ coords, physicsQuadrants }) => {
+  const solid = quadrants.filter(({ bodies }) => bodies.length > 0);
+  const firstCellOf = ({ coords }: TileCollisionQuadrant) => ({
+    x: coords.x * physicsQuadrantSize,
+    y: coords.y * physicsQuadrantSize,
+  });
+  return groupedByQuadrant(solid, firstCellOf, DEBUG_QUADRANT_SIZE).map(({ coords, items }) => {
     const firstCell = { x: coords.x * DEBUG_QUADRANT_SIZE, y: coords.y * DEBUG_QUADRANT_SIZE };
     const position = storedVector2(mapToLocalPx(grid, firstCell));
     const random = new GodotRandomPCG(murmur3OneFloat(coords.y, murmur3OneFloat(coords.x)));
-    const surfaces = physicsQuadrants.map(({ origin, bodies }) => {
-      const offset = storedVector2({ x: origin.x - position.x, y: origin.y - position.y });
+    const surfaces = items.sort(byColumnThenRow).map(({ origin, bodies }) => {
+      const offset = vector2Sub(origin, position);
       return bodySurfaces(bodies, offset, () => variationOf(color, random));
     });
     return { position, surfaces };
   });
 }
 
-interface DebugQuadrant {
-  coords: Vector2;
-  physicsQuadrants: TileCollisionQuadrant[];
-}
-
-/** The debug quadrants that draw a body, each with its physics quadrants by column, then by row. */
-function debugQuadrantsOf(
-  quadrants: readonly TileCollisionQuadrant[],
-  physicsQuadrantSize: number
-): DebugQuadrant[] {
-  const debugQuadrants = new Map<string, DebugQuadrant>();
-  for (const quadrant of quadrants) {
-    if (quadrant.bodies.length === 0) continue;
-    const coords = {
-      x: Math.floor((quadrant.coords.x * physicsQuadrantSize) / DEBUG_QUADRANT_SIZE),
-      y: Math.floor((quadrant.coords.y * physicsQuadrantSize) / DEBUG_QUADRANT_SIZE),
-    };
-    const key = `${coords.x},${coords.y}`;
-    const debugQuadrant = debugQuadrants.get(key);
-    if (debugQuadrant) debugQuadrant.physicsQuadrants.push(quadrant);
-    else debugQuadrants.set(key, { coords, physicsQuadrants: [quadrant] });
-  }
-  for (const { physicsQuadrants } of debugQuadrants.values()) {
-    physicsQuadrants.sort((a, b) => a.coords.x - b.coords.x || a.coords.y - b.coords.y);
-  }
-  return [...debugQuadrants.values()];
-}
+const byColumnThenRow = (a: TileCollisionQuadrant, b: TileCollisionQuadrant): number =>
+  a.coords.x - b.coords.x || a.coords.y - b.coords.y;
 
 function variationOf(color: Rgba, random: GodotRandomPCG): Rgba {
   // C++ leaves the order of the two draws open. The official build draws the value first.
@@ -104,7 +85,7 @@ function bodySurfaces(
     const faceColor = quantizeVertexColor(color);
     const lineColor = quantizeVertexColor(lightened(color, EDGE_LIGHTENING));
     for (const piece of pieces) {
-      const outline = piece.map(({ x, y }) => ({ x: storedReal(x + offset.x), y: storedReal(y + offset.y) }));
+      const outline = piece.map((corner) => vector2Add(corner, offset));
       addEdges(lines, outline, lineColor);
       faces.addFan(outline, faceColor);
     }

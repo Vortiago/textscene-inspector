@@ -17,18 +17,18 @@ function xsOf(start: OutlinePoint): number[] {
 
 describe('OutlinePoint', () => {
   it('is a ring of its own', () => {
-    expect(xsOf(ring(new Outline(0, null, null), 1))).toEqual([1]);
+    expect(xsOf(ring(new Outline(0, null), 1))).toEqual([1]);
   });
 
   it('inserts a point on either side of it', () => {
-    const start = ring(new Outline(0, null, null), 1, 3);
+    const start = ring(new Outline(0, null), 1, 3);
     start.insertAfter({ x: 2, y: 0 });
     start.insertBefore({ x: 4, y: 0 });
     expect(xsOf(start)).toEqual([1, 2, 3, 4]);
   });
 
   it('cuts a ring in two where two pairs link across it', () => {
-    const start = ring(new Outline(0, null, null), 1, 2, 3, 4);
+    const start = ring(new Outline(0, null), 1, 2, 3, 4);
     const third = start.next.next;
     const fourth = third.next;
     start.next.linkTo(start);
@@ -39,30 +39,23 @@ describe('OutlinePoint', () => {
 });
 
 describe('Outline', () => {
-  it('follows the owners to the outline that has the points', () => {
-    const holder = new Outline(0, null, null);
-    ring(holder, 1);
-    const middle = new Outline(1, null, holder);
-    expect(new Outline(2, null, middle).holder()).toBe(holder);
-    expect(holder.holder()).toBe(holder);
+  it('is the holder of its points', () => {
+    const outline = new Outline(0, null);
+    expect(outline.holder()).toBe(outline);
   });
 
-  it('has no holder where no owner has points (edge case)', () => {
-    expect(new Outline(1, null, new Outline(0, null, null)).holder()).toBeNull();
-  });
-
-  it('breaks the circle when it joins an outline that it owns', () => {
-    const outline = new Outline(0, null, null);
-    const owned = new Outline(1, null, outline);
-    ring(outline, 1);
-    outline.joinTo(owned);
-    expect(outline.owner).toBe(owned);
-    expect(owned.owner).toBeNull();
+  it('follows each outline that took the points to the one that has them now', () => {
+    const [first, second, third] = [new Outline(0, null), new Outline(1, null), new Outline(2, null)];
+    ring(third!, 1);
+    third!.yieldTo(second!);
+    second!.yieldTo(first!);
+    expect(third!.holder()).toBe(first);
+    expect(third!.start).toBeNull();
   });
 
   it('claims every point of its ring', () => {
-    const start = ring(new Outline(0, null, null), 1, 2, 3);
-    const outline = new Outline(1, start, null);
+    const start = ring(new Outline(0, null), 1, 2, 3);
+    const outline = new Outline(1, start);
     outline.claimPoints();
     expect([start, start.next, start.next.next].map((point) => point.outline)).toEqual([
       outline,

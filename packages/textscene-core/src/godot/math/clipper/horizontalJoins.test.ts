@@ -6,7 +6,7 @@ import { path } from './path.testkit';
 
 function outlineOf(drawing: OutlineDrawing, text: string): OutlinePoint {
   const [first, ...others] = path(text);
-  const outline = drawing.add(null, null);
+  const outline = drawing.add(null);
   const start = new OutlinePoint(first!, outline);
   others.reduce((last, corner) => last.insertAfter(corner), start);
   outline.start = start;

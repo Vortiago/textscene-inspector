@@ -60,18 +60,17 @@ export class HorizontalJoins {
   // clipper.engine.cpp:2278
   apply(drawing: OutlineDrawing): void {
     for (const { from, to } of this.joins) {
-      const outline = from.outline.holder()!;
-      const other = to.outline.holder()!;
+      const outline = from.outline.holder();
+      const other = to.outline.holder();
       const afterFrom = from.next;
       const beforeTo = to.previous;
       from.linkTo(to);
       beforeTo.linkTo(afterFrom);
       if (outline !== other) {
-        other.start = null;
-        other.owner = outline;
+        other.yieldTo(outline);
         continue;
       }
-      const cut = drawing.add(afterFrom, outline);
+      const cut = drawing.add(afterFrom);
       cut.claimPoints();
       if (outline.start!.outline === cut) {
         outline.start = from;
@@ -84,7 +83,7 @@ export class HorizontalJoins {
 /** The whole horizontal segment around the point. Null for one of no length, or one known already. */
 // clipper.engine.cpp:2185
 function segmentThrough(point: OutlinePoint): HorizontalSegment | null {
-  const outline = point.outline.holder()!;
+  const outline = point.outline.holder();
   const { y } = point.point;
   let first = point;
   let last = point;
