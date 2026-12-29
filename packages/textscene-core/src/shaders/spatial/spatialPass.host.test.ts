@@ -19,6 +19,18 @@ function withOmni(view: PassView) {
   return spatial;
 }
 
+function clearRed(spatial: ReturnType<typeof withOmni>, afterEdit?: () => void) {
+  const block = spatial.blocks.get('OmniLightData')!;
+  const previous = block.node.wordsOf;
+  block.readEachDraw((frame) => {
+    const rows = previous(frame)!;
+    expect(rows.setWord(GLES3_LIGHT_DATA_ROW.color, 0)).toBe(true);
+    rows.commitChanges();
+    afterEdit?.();
+    return rows;
+  });
+}
+
 describe('host reads and writes in a spatial pass', () => {
   it('keeps the host brightness of each Compatibility material while the pass supplies exposure', () => {
     const view = new PassView();
@@ -585,6 +597,66 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
     });
   });
 
+  it.each([true, false])('keeps an edited light row through a nested draw (one renderer %s)', (same) => {
+    const outer = new PassView();
+    const inner = same ? outer : new PassView();
+    outer.scene.positionalLights = [lightAt(1, 1, -3)];
+    inner.scene = outer.scene;
+    const spatial = withOmni(outer);
+    const red = GLES3_LIGHT_DATA_ROW.color;
+    outer.render(() => {
+      outer.draw(spatial);
+      const original = outer.bound(spatial, 'OmniLightData').words[red];
+      expect(original).not.toBe(0);
+      clearRed(spatial, () => {
+        inner.render(() => {
+          inner.draw(spatial);
+          expect(inner.bound(spatial, 'OmniLightData').words[red]).toBe(original);
+        });
+      });
+      expect(outer.bound(spatial, 'OmniLightData').words[red]).toBe(0);
+      outer.draw(spatial);
+      expect(outer.bound(spatial, 'OmniLightData').words[red]).toBe(original);
+    });
+  });
+
+  it('fills a spot light block that the inner view declares while the outer view reads an omni light', () => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = withOmni(outer);
+    const omni = lightAt(1, 1, -3);
+    outer.scene.positionalLights = [omni, lightAt(2, 1, -3, { isSpot: true })];
+    inner.scene.positionalLights = [omni, lightAt(3, 1, -3, { isSpot: true })];
+    const red = GLES3_LIGHT_DATA_ROW.color;
+    const spotX = (view: PassView) =>
+      view.bound(spatial, 'SpotLightData').floats[GLES3_LIGHT_DATA_ROW.position];
+    beforeEachDraw(spatial, (draw) => {
+      if (draw.scene !== inner.world) return;
+      specialiseSpatial(spatial, {
+        directionalLights: inner.scene.directionalLights,
+        holdsReflectionProbes: false,
+        drawsDirectionalSoftShadows: false,
+        heldLights: { omni: true, spot: true },
+      });
+      spatial.material.customProgramCacheKey();
+    });
+    outer.render(() => {
+      outer.draw(spatial);
+      expect(spatial.blocks.has('SpotLightData')).toBe(false);
+      clearRed(spatial, () => {
+        const scene = outer.scene;
+        outer.scene = inner.scene;
+        inner.render(() => {
+          inner.draw(spatial);
+          expect(spotX(inner)).toBe(3);
+        });
+        outer.scene = scene;
+      });
+      expect(outer.bound(spatial, 'OmniLightData').words[red]).toBe(0);
+      expect(spotX(outer)).toBe(2);
+    });
+  });
+
   it.each(['direct', 'another material', 'next pass'] as const)(
     'restores an edited light row and its full length on the next write (%s)',
     (when) => {
@@ -592,7 +664,6 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
       view.scene.positionalLights = [lightAt(1, 1, -3)];
       const first = withOmni(view);
       const next = when === 'another material' ? withOmni(view) : first;
-      const block = first.blocks.get('OmniLightData')!;
       const draw = (surface: typeof first) => {
         if (when === 'direct') writeSpatialBindings(surface, view.scene);
         else if (when === 'next pass')
@@ -608,13 +679,7 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
       const check = () => {
         const original = draw(first).words.slice();
         expect(original[red]).not.toBe(0);
-        const previous = block.node.wordsOf;
-        block.readEachDraw((frame) => {
-          const rows = previous(frame)!;
-          rows.setWord(red, 0);
-          rows.commitChanges();
-          return rows;
-        });
+        clearRed(first);
         expect(view.bound(first, 'OmniLightData').words[red]).toBe(0);
         if (when === 'direct') view.scene.camera.position.x += 1;
         const restored = draw(next);

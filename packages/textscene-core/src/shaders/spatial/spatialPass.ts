@@ -218,34 +218,30 @@ function added<T>(all: ReadonlyMap<string, T>, known: number): ReadonlyMap<strin
 }
 
 /** @notPerFrame a stage has added declarations after the host supplied its scene */
-function newTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
+function newTargets(
+  spatial: TranspiledSpatial,
+  link: PassLink,
+  textures = added(spatial.textures, link.textures)
+): SceneTargets {
   return {
     uniforms: added(spatial.uniforms, link.uniforms),
-    textures: added(spatial.textures, link.textures),
+    textures,
     blocks: added(spatial.blocks, link.blocks),
   };
 }
 
-// A nested draw saves the original uniforms, including matrices the hook can edit in place.
-const retainedOf = perObject(({ blocks, textures }: TranspiledSpatial): SceneTargets => ({
-  blocks,
+// The saved readers still point at the outer light rows, including any edits for this draw.
+const retainedOf = perObject(({ textures }: TranspiledSpatial): SceneTargets => ({
+  blocks: new Map(),
   textures,
   uniforms: new Map(),
 }));
 
-/** Even if the nested draw failed, rebind the samplers and new uniforms. @perFrame */
+/** Refresh the samplers and any new declarations from the inner draw. @perFrame */
 function resumedTargets(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
-  if (link.uniforms === spatial.uniforms.size) return retainedOf(spatial);
-  return targetsWithNewUniforms(spatial, link);
-}
-
-/** @notPerFrame the inner draw declared new uniforms */
-function targetsWithNewUniforms(spatial: TranspiledSpatial, link: PassLink): SceneTargets {
-  return {
-    blocks: spatial.blocks,
-    textures: spatial.textures,
-    uniforms: added(spatial.uniforms, link.uniforms),
-  };
+  if (link.uniforms === spatial.uniforms.size && link.blocks === spatial.blocks.size)
+    return retainedOf(spatial);
+  return newTargets(spatial, link, spatial.textures);
 }
 
 /** @notPerFrame link the blocks before the host can take a reference to their members */
