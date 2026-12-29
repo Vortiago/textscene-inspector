@@ -12,11 +12,11 @@ describe('doubledArea', () => {
   });
 
   it('is zero for a polygon with no area', () => {
-    expect(doubledArea(path('0,0 32,0 16,0'))).toBe(0);
+    expect(doubledArea(path('3,5 35,21 19,13'))).toBe(0);
   });
 
-  it('rounds each term to float32, which turns the sign of a sliver', () => {
-    const sliver = path('210.734375,502.265625 216.3671875,503.09375 211.375,502.359375');
-    expect(doubledArea(sliver)).toBe(0.0078125);
+  it('rounds each term to float32 and adds them up in double', () => {
+    const sliver = path('328.640625,261.5546875 75.546875,419.90625 174.1171875,358.234375');
+    expect(doubledArea(sliver)).toBe(-0.00390625);
   });
 });

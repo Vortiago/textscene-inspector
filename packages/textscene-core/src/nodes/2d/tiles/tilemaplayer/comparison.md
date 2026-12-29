@@ -121,6 +121,7 @@ The shapes differ from Godot in these cases:
   before the second child.
 - Tiles thousands of cells from the origin split into other convex pieces.
 - A polygon edge near 1,000,000 px long loses precision in the merge.
+- The colour is the default of `debug/shapes/collision/shape_color`. A project that sets its own keeps the default here.
 
 ## Linting
 

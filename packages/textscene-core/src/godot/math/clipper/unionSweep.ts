@@ -14,7 +14,7 @@ import { boundsFrom, type SweepEdge } from './sweepEdge.js';
 /** How far an edge may be from a point to join there, squared, in grid units. Clipper2 differs by side. */
 const MAX_SQUARED_JOIN_DISTANCE = { toPrevious: 0.25, toNext: 0.35 };
 
-/** Within this many grid rows of an edge's top, a join is trivial where an edge starts below the point. */
+/** Nearer than this many grid rows to an edge's top, a join is trivial if an edge starts below the point. */
 const TRIVIAL_JOIN_ROWS = 2;
 
 /** The outlines around every area that the polygons wind round, with holes the other way. */
