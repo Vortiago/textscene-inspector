@@ -14,6 +14,7 @@ import { degToRad } from '../../packages/textscene-core/src/godot/math/math.ts';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { printedField, runGodotScriptToExit } from '../godot-probes/godotRun.mjs';
 import { CANVAS_2D_CAPTURE } from '../visual/preview/appContract.mjs';
+import { compareImages } from '../visual/imageDelta.mjs';
 import { GPU_TIME_WARMUP_FRAMES } from './gpuTime.mjs';
 import {
   bootstrapScript,
@@ -38,12 +39,17 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
    * PNGs must be the same size.
    */
   const worstChannelDelta = async (pathA, pathB) => {
-    const a = PNG.sync.read(await readFile(pathA)).data;
-    const b = PNG.sync.read(await readFile(pathB)).data;
-    expect(b.length).toBe(a.length);
-    let worst = 0;
-    for (let i = 0; i < a.length; i++) worst = Math.max(worst, Math.abs(a[i] - b[i]));
-    return worst;
+    const result = compareImages(await readFile(pathA), await readFile(pathB));
+    expect(result.sizeMismatch).toBeUndefined();
+    return result.maxChannelDelta;
+  };
+  const expectContent = async (path, isContent) => {
+    const { data } = PNG.sync.read(await readFile(path));
+    let count = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (isContent(data[i], data[i + 1], data[i + 2])) count++;
+    }
+    expect(count).toBeGreaterThan(0);
   };
   /** The rasteriser's 1/255 blend-rounding floor. */
   const ROUNDING_FLOOR = 1;
@@ -56,6 +62,30 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
   afterAll(async () => {
     await Promise.all(scratch.map((dir) => rm(dir, { recursive: true, force: true })));
   });
+
+  async function renderFramedPair(scene, expectedBounds = null) {
+    const dir = await scratchDir();
+    const framed = join(dir, 'framed.png');
+    const boundsOut = join(dir, 'framed.bounds.json');
+    await renderReference({ scene, out: framed, boundsOut, width: 160, height: 120, frame: true });
+
+    const b = expectedBounds ?? JSON.parse(await readFile(boundsOut, 'utf8'));
+    const span = Math.max(...b.size);
+    const fitTangent = Math.tan(degToRad(EDITOR_FOV / 2)) * Math.min(1, 160 / 120);
+    const distance = (span / 2 / fitTangent) * FRAME_MARGIN;
+    const focus = b.position.map((p, i) => p + b.size[i] / 2);
+    const derived = join(dir, 'derived.png');
+    await renderReference({
+      scene,
+      out: derived,
+      width: 160,
+      height: 120,
+      camera: focus.map((f, i) => f + EDITOR_CAMERA_DIRECTION[i] * distance),
+      lookAt: focus,
+    });
+
+    return { framed, delta: await worstChannelDelta(framed, derived) };
+  }
 
   const scene = join(import.meta.dirname, 'scenes', 'preview-lighting.tscn');
   const SKY = [200, 8];
@@ -252,6 +282,124 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     });
 
     expect(await worstChannelDelta(framed, derived)).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames a RemoteTransform3D target after its transform notification', async () => {
+    const dir = await scratchDir();
+    const scene = join(dir, 'relay.tscn');
+    await writeFile(
+      scene,
+      `[gd_scene load_steps=4 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+size = Vector3(1, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_origin"]
+shading_mode = 0
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_moved"]
+shading_mode = 0
+albedo_color = Color(0, 1, 0, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="OriginBox" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("StandardMaterial3D_origin")
+
+[node name="MovedBox" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+surface_material_override/0 = SubResource("StandardMaterial3D_moved")
+
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
+remote_path = NodePath("../MovedBox")
+`
+    );
+
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, (r, g, b) => r < 80 && g > 200 && b < 80);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('preserves Godot’s relay order for siblings', async () => {
+    const dir = await scratchDir();
+    const scene = join(dir, 'siblings.tscn');
+    await writeFile(
+      scene,
+      `[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+size = Vector3(1, 1, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Target" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+
+[node name="RelayA" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+remote_path = NodePath("../Target")
+
+[node name="RelayB" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../Target")
+`
+    );
+
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, (r, g, b) => r > 220 && g > 220 && b > 220);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it.each([
+    [
+      'a relay chain',
+      'unit-remote-transform-3d-chain-order.tscn',
+      (r, g, b) => b > 150 && b > r + 40 && b > g + 20,
+    ],
+    ['a GLB instance target', 'unit-glb-relay-target.tscn', (r, g, b) => r > 220 && g > 220 && b > 220],
+  ])('frames %s after transform notifications', async (_, fixture, isContent) => {
+    const scene = join(REPO_ROOT, 'scenes/fixtures', fixture);
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, isContent);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames a BoneAttachment3D target after transform notifications', async () => {
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-bone-attachment-3d-override-pose.tscn');
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, (r, g, b) => r > 150 && g < 120 && b < 120);
+    await expectContent(framed, (r, g, b) => g > 120 && r < 120 && b < 120);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('keeps the camera on a local relay', async () => {
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-local.tscn');
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, (r, g, b) => b > 150 && b > r + 40 && b > g + 20);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('keeps the Label3D camera on unit-torus-mesh.tscn', async () => {
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-torus-mesh.tscn');
+    const { framed, delta } = await renderFramedPair(scene, {
+      position: [-1.5, -2, -1.5],
+      size: [3, 4, 3],
+    });
+    await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('terminates a framed relay cycle', async () => {
+    const dir = await scratchDir();
+    const out = join(dir, 'cycle.png');
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-cycle.tscn');
+    const { warnings } = await renderReference({ scene, out, width: 160, height: 120, frame: true });
+    expect(existsSync(out)).toBe(true);
+    // The cycle reaches the render backstop; the pre-camera flush itself must still return.
+    expect(warnings).toEqual(['godot-ref: the picture did not settle, so it is captured as it stands']);
   });
 
   /**

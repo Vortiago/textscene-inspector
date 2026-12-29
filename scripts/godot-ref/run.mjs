@@ -1002,7 +1002,7 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
-	_place_camera(target)
+${previews && frame && !camera && !sceneCamera ? '\t_flush_transform_notifications(target)\n' : ''}	_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
@@ -1449,6 +1449,36 @@ func _global_transforms(nodes: Array[Node]) -> Array:
 	for node in nodes:
 		transforms.append(node.global_transform if node is Node3D else (node as CanvasItem).get_global_transform())
 	return transforms
+
+func _collect_node3d(node: Node, nodes: Array[Node]) -> void:
+	if node is Node3D:
+		nodes.append(node)
+	for child in node.get_children():
+		_collect_node3d(child, nodes)
+
+func _flush_transform_passes(watched: Array[Node], notified: Array[Node]) -> void:
+	# One pass per possible relay edge, plus a final unchanged check, bounds relay cycles.
+	var max_passes := watched.size() + 1
+	for _pass in max_passes:
+		var before := _global_transforms(watched)
+		for index in range(notified.size() - 1, -1, -1):
+			(notified[index] as Node3D).force_update_transform()
+		if _global_transforms(watched) == before:
+			return
+
+func _flush_transform_notifications(target: Node) -> void:
+	var nodes: Array[Node] = []
+	_collect_node3d(target, nodes)
+	var drivers: Array[Node] = []
+	for node in nodes:
+		if not node is VisualInstance3D:
+			drivers.append(node)
+	var bounds := _scene_bounds(target)
+	_flush_transform_passes(nodes, drivers)
+	# Visual notifications stay queued unless a non-visual driver changes the framed bounds.
+	if _scene_bounds(target) == bounds:
+		return
+	_flush_transform_passes(nodes, nodes)
 
 # What the renderer has queued or allocated, which changes while work is still pending.
 func _pending_work() -> Array[int]:
