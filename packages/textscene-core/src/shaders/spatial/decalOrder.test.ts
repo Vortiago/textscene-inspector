@@ -49,6 +49,15 @@ function sortedOrder(decals: readonly DecalSource[]): DecalOrder<DecalSource> {
 }
 
 describe('DecalOrder', () => {
+  it('drops a discarded view before sorting the next one', () => {
+    const order = sortedOrder([decalAt(-4), decalAt(-1)]);
+    order.clear();
+    expect(order.order).toEqual([]);
+    const next = decalAt(-8);
+    order.sort([next], new THREE.Matrix4());
+    expect(order.order.map((index) => order.decal(index))).toEqual([next]);
+  });
+
   it('sorts the nearest decal first', () => {
     const [far, near, middle] = [decalAt(-30), decalAt(-5), decalAt(-10)];
     const order = sortedOrder([far!, near!, middle!]);

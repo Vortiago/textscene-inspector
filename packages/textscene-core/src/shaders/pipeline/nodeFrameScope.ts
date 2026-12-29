@@ -31,6 +31,25 @@ function copyDrawn(from: Readonly<DrawnFrame>, to: DrawnFrame): void {
 // Two renderers have separate node frames but can bind the same material and frame rows.
 let renders = 0;
 
+interface RenderSource {
+  releaseSources(): void;
+}
+
+const sources = new StatePerRender(() => new Set<RenderSource>());
+
+/**
+ * @canonical Release a source when its nested render ends
+ * @perFrame
+ */
+export function releaseAfterNestedRender(source: RenderSource): void {
+  if (renders > 1) sources.now().add(source);
+}
+
+/** @perFrame */
+function release(held: RenderSource): void {
+  held.releaseSources();
+}
+
 /**
  * A render and its preparation, such as fog, share the first set of rows.
  * @canonical Count the outer renders across all node frames
@@ -57,14 +76,14 @@ export class NodeFrameScope implements DrawScope {
     outer.renderDepth = renderStack.length;
     this.outerDraws.enter();
     scenePassesOf(nodeFrame).enter();
-    renders++;
+    if (++renders > 1) sources.enter();
   }
 
   /** @perFrame */
   returnToDraw(): void {
     const { nodeFrame, renderStack } = this.handler;
     this.outerDraws.leave();
-    renders--;
+    const held = --renders > 0 ? sources.leave() : undefined;
     const outer = this.outerDraws.now();
     const { renderDepth } = outer;
     // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
@@ -80,6 +99,11 @@ export class NodeFrameScope implements DrawScope {
       this.info.render.frame++;
     }
     // A resumed hook needs the outer frame and its new draw number.
-    scenePassesOf(nodeFrame).leave();
+    try {
+      held?.forEach(release);
+    } finally {
+      held?.clear();
+      scenePassesOf(nodeFrame).leave();
+    }
   }
 }

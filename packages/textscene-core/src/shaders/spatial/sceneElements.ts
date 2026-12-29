@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
 import { INSTANCES_PER_DRAW } from './instanceData.js';
 import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
-import { nestedRenderDepth } from '../pipeline/nodeFrameScope.js';
+import { nestedRenderDepth, releaseAfterNestedRender } from '../pipeline/nodeFrameScope.js';
 import { StatePerRender } from '../pipeline/statePerRender.js';
 import { FrameRows } from '../template/frameRows.js';
 import { CLUSTER_LAYOUT, ClusterLayout } from '../template/clusterTemplate.js';
@@ -27,7 +28,7 @@ import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
 import { PositionalLightWords, positionalLightWords, type PositionalLight } from './positionalLights.js';
-import type { SceneTargets, SceneWriters } from './spatialTemplate.js';
+import type { SceneTargets, SceneWrite, SceneWriters } from './spatialTemplate.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -113,6 +114,7 @@ class ElementFrame {
   private readonly tileMasks = new ClusterWords();
   /** A host can stop a write by throwing from a getter. The next view then needs every row. */
   private complete = true;
+  private hasSources = false;
   private layout: FixedLayout = ClusterLayout.LISTS;
   cluster: Cluster;
   private readonly key: ElementKey = {
@@ -137,12 +139,32 @@ class ElementFrame {
     this.rows.write('cluster_buffer', this.cluster.words);
   }
 
+  /** Keep the typed arrays and GPU texture for the next view at this level. @perFrame */
+  releaseSources(): void {
+    if (!this.hasSources) return;
+    this.hasSources = false;
+    const { key, lights, decals } = this;
+    key.reflectionProbes = undefined;
+    key.decals = undefined;
+    key.lightmaps = undefined;
+    key.lightmapCaptures = undefined;
+    key.positionalLights = undefined;
+    truncate(lights.omniLights, 0);
+    truncate(lights.spotLights, 0);
+    truncate(lights.areaLights, 0);
+    decals.order.clear();
+    truncate(decals.boxes, 0);
+    truncate(this.boxes, 0);
+    this.complete = false;
+  }
+
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
   update(frame: SpatialScene, layout: FixedLayout): void {
     const { complete } = this;
     const sameLayout = complete && this.layout === layout;
     if (sameLayout && this.holds(frame)) return;
     this.complete = false;
+    this.hasSources = true;
     const isSameView = complete && this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
     const isLightCoverageChanged = this.writeLights(frame, complete);
@@ -285,6 +307,16 @@ class ProbeBox implements ClusterBox {
 /** Fog, the program key and colour share one texture until a nested view needs other rows. */
 const elementFrames = new StatePerRender(() => new ElementFrame());
 
+/** A draw that resumes needs the light rows of its own pass. @perFrame */
+function forView(): ElementFrame {
+  const depth = nestedRenderDepth();
+  const view = elementFrames.now(depth);
+  if (depth) releaseAfterNestedRender(view);
+  return view;
+}
+
+const passElements = perObject((_pass: SceneWrite) => forView());
+
 /** The source order of the rows just bound to the Forward+ colour draw. */
 export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
   return elementFrames.now(nestedRenderDepth());
@@ -299,7 +331,8 @@ export function bindSceneElements(
   frame: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
   bind: BindTexture | null = bindTexture,
-  targets: SceneTargets = spatial
+  targets: SceneTargets = spatial,
+  pass?: SceneWrite
 ): void {
   // After the last host read, bind the cluster, lightmap and shadow mask.
   if (bind) {
@@ -310,10 +343,11 @@ export function bindSceneElements(
   const lightmap = drawnLightmap?.lightmap;
   const shadowmask = drawnLightmap?.shadowmask;
   const layout = spatial.specialisations.get(CLUSTER_LAYOUT);
-  const cluster = showSceneElements(
-    spatial.buffers,
+  const cluster = elementsOf(
     frame,
-    layout ? clusterLayout(frame) : ClusterLayout.LISTS
+    layout ? clusterLayout(frame) : ClusterLayout.LISTS,
+    spatial.buffers,
+    pass
   );
   if (layout && layout.value !== ClusterLayout.FROM_DRAW)
     layout.value = cluster.packed ? ClusterLayout.MASKS : ClusterLayout.LISTS;
@@ -337,16 +371,17 @@ export function showSceneElements(
 function elementsOf(
   frame: SpatialScene,
   layout: FixedLayout,
-  buffers?: ReadonlyMap<string, RowBlock>
+  buffers?: ReadonlyMap<string, RowBlock>,
+  pass?: SceneWrite
 ): Cluster {
-  const current = elementFrames.now(nestedRenderDepth());
+  const current = pass ? passElements(pass) : forView();
   elementFrames.enter();
   try {
     current.update(frame, layout);
     if (buffers) current.rows.show(buffers);
     return current.cluster;
   } finally {
-    elementFrames.leave();
+    elementFrames.leave(nestedRenderDepth())?.releaseSources();
   }
 }
 

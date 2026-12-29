@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { basisOfMatrix4 } from '../../godot/math/basis.js';
 import { storedVector3 } from '../../godot/math/real.js';
 import {
@@ -64,10 +65,18 @@ export class DecalOrder<D extends DecalSource> {
   readonly order: number[] = [];
   private readonly byDepth = (a: number, b: number): number => this.depths[a]! - this.depths[b]!;
 
+  /** @perFrame */
+  clear(): void {
+    truncate(this.candidates, 0);
+    truncate(this.distances, 0);
+    truncate(this.depths, 0);
+    truncate(this.order, 0);
+  }
+
   /** Sorts `decals` for a render from `cameraWorld`. Tree order breaks a tie, as the sort is stable. */
   sort(decals: readonly D[], cameraWorld: THREE.Matrix4): void {
     cameraOrigin.setFromMatrixPosition(cameraWorld);
-    this.candidates.length = this.distances.length = this.depths.length = this.order.length = 0;
+    this.clear();
     for (const decal of decals) {
       if (this.candidates.length === MAX_DECALS) break;
       const distance = cameraOrigin.distanceTo(decalOrigin.setFromMatrixPosition(decal.matrixWorld));

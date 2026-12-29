@@ -19,7 +19,10 @@ export class StatePerRender<State> {
     this.depth++;
   }
 
-  leave(): void {
+  /** Return the state for cleanup. A view that never used this slot needs no allocation. */
+  leave(nestedRenders = 0): State | undefined {
+    const level = this.depth + nestedRenders;
     this.depth--;
+    return this.states[level];
   }
 }

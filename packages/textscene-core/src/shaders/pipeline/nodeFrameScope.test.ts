@@ -3,7 +3,7 @@ import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { scopeToDraw } from './drawScope';
 import { PassView } from '../../testing/spatialPass.testkit.js';
-import { nestedRenderDepth, NodeFrameScope } from './nodeFrameScope';
+import { nestedRenderDepth, NodeFrameScope, releaseAfterNestedRender } from './nodeFrameScope';
 
 /** The node frame of a renderer whose render runs `draw`, with what three keeps of the renders under way. */
 function frameAround(draw: () => void) {
@@ -78,6 +78,46 @@ describe('NodeFrameScope', () => {
         })
       ).toThrow(failure);
       expect(nestedRenderDepth()).toBe(0);
+    });
+  });
+
+  it('keeps the sources of an outer view for later draws', () => {
+    const view = new PassView();
+    const retained = new Set(['lights']);
+    view.render(() => releaseAfterNestedRender({ releaseSources: () => retained.clear() }));
+    expect(retained.has('lights')).toBe(true);
+  });
+
+  it('releases each source once when the inner view ends', () => {
+    const view = new PassView();
+    const inner = new PassView();
+    const released: number[] = [];
+    const rows = { releaseSources: () => released.push(nestedRenderDepth()) };
+    view.render(() => {
+      inner.render(() => {
+        releaseAfterNestedRender(rows);
+        releaseAfterNestedRender(rows);
+        inner.render(() => {});
+        expect(released).toEqual([]);
+      });
+      expect(released).toEqual([0]);
+      inner.render(() => {});
+      expect(released).toHaveLength(1);
+    });
+  });
+
+  it('also releases the sources when a nested render fails', () => {
+    const view = new PassView();
+    const held = new Set(['decals']);
+    const failure = new Error('The inner view stopped');
+    view.render(() => {
+      expect(() =>
+        view.render(() => {
+          releaseAfterNestedRender({ releaseSources: () => held.clear() });
+          throw failure;
+        })
+      ).toThrow(failure);
+      expect(held.size).toBe(0);
     });
   });
 

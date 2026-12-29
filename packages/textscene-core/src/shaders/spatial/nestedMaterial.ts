@@ -7,6 +7,7 @@ import type { TemplateUniform } from '../template/templateUniforms.js';
 import { backBufferHintsOf } from '../uniforms/backBuffer.js';
 import type { PassTextures } from '../uniforms/passTextures.js';
 import type { BlockWordsOf } from '../uniforms/uniformBlock.js';
+import { visitLightmapTextures } from './lightmaps.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 interface Uniform {
@@ -28,6 +29,7 @@ class SavedInputs {
     spatial.uniforms.forEach(this.saveUniform);
     spatial.blocks.forEach(this.saveBlock);
     textures.forEach(this.saveNode);
+    visitLightmapTextures(spatial.textures, this.saveNode);
   }
 
   /** @perFrame */
