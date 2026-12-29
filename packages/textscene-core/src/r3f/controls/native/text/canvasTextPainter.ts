@@ -35,6 +35,9 @@ import { WHITE_MODULATE } from '../../../canvasItemModulate';
 /** The least `MAX_TEXTURE_SIZE` of WebGL 2 (OpenGL ES 3.0, table 6.28). */
 export const MAX_RASTER_WIDTH_PX = 2048;
 
+/** 64 MB of texels. A font of a project sets the size of a cell, so nothing else bounds them. */
+const MAX_CELLS_SIDE_PX = 4096;
+
 /** Halves to whole texels to mip level 6. */
 const MIP_BLOCK_PX = 64;
 
@@ -273,11 +276,28 @@ export function paintSceneFontCanvas(
   return painterOf(frame.metrics).paint(glyphs, frame, runColours(tint, options));
 }
 
-/** The raster of a run with a cell for each glyph, and the quads that place the cells as Godot does. */
-export interface GlyphCellRun {
+/** The raster of a run, and the quads that place it. */
+export interface PaintedRun {
   raster: ImageData | null;
   rasterLayout: CanvasTextCanvasLayout;
   quads: CanvasTextQuadArrays;
+}
+
+/** The run as one quad over its raster. */
+export function paintWholeRun(
+  layout: TextLayoutResult,
+  fontSizePx: number,
+  tint: Rgba,
+  skew: number,
+  canvasLayout: CanvasTextCanvasLayout,
+  options: CanvasTextPaintOptions = {}
+): PaintedRun {
+  const { itemOriginPx = VECTOR2_ZERO } = options;
+  return {
+    raster: paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, options),
+    rasterLayout: canvasLayout,
+    quads: buildCanvasTextQuadArrays(canvasLayout, originPhase(itemOriginPx)),
+  };
 }
 
 /** `paintSceneFontCanvas` with each glyph in a cell of its own, for a viewport that moves each quad. */
@@ -288,7 +308,7 @@ export function paintGlyphCells(
   skew: number,
   canvasLayout: CanvasTextCanvasLayout,
   options: CanvasTextPaintOptions = {}
-): GlyphCellRun {
+): PaintedRun {
   const { itemOriginPx = VECTOR2_ZERO } = options;
   const runFrame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
   const painter = painterOf(runFrame.metrics);
@@ -301,6 +321,8 @@ export function paintGlyphCells(
     distinct.map(({ rect }) => rect),
     canvasLayout.canvasWidthPx
   );
+  if (Math.max(widthPx, heightPx) > MAX_CELLS_SIDE_PX)
+    return paintWholeRun(layout, fontSizePx, tint, skew, canvasLayout, options);
   const inCells = distinct.map(({ glyph, rect }, index) => ({
     ...glyph,
     penX: glyph.penX + cells[index]!.x - rect.x,

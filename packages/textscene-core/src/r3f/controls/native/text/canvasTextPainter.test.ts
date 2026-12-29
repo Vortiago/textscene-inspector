@@ -11,6 +11,7 @@ import {
   MAX_RASTER_WIDTH_PX,
   originPhase,
   paintGlyphCells,
+  paintWholeRun,
   paintSceneFontCanvas,
   rasterBlockPx,
   rasterPadsPx,
@@ -1311,6 +1312,37 @@ describe('paintGlyphCells', () => {
     expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
   });
 
+  /** A line of `count` glyphs, each at its own place within the pixel, whose ink reaches `inkUnits`. */
+  function distinctLine(count: number, inkUnits: number) {
+    const face = createRuntimeFontMetrics({
+      hasGlyph: () => true,
+      scalars: { unitsPerEm: 1000, ascent: 800, descent: 200 },
+      measureWidthUnits: (text) => text.length * 500,
+      measureInkUnits: () => ({ left: 0, right: inkUnits, above: inkUnits, below: 0 }),
+      cssFontFamily: 'scene-font-huge-ink-test',
+    });
+    const base = layoutFor('A'.repeat(count), 0, face);
+    const lines = base.lines.map((line) => ({
+      ...line,
+      glyphs: line.glyphs.map((glyph, index) => ({ ...glyph, x: index * 1.25 })),
+    }));
+    return { ...base, lines };
+  }
+
+  it('draws a run whose cells pass 4096 px as one quad, in the raster of its layout', () => {
+    const line = distinctLine(4, 200_000);
+    const canvasLayout = plainCanvasLayout(line, 0);
+    const { rasterLayout, quads } = paintGlyphCells(line, 16, BLACK, 0, canvasLayout);
+    expect(rasterLayout).toEqual(canvasLayout);
+    expect(quads).toEqual(paintWholeRun(line, 16, BLACK, 0, canvasLayout).quads);
+  });
+
+  it('keeps a cell for each glyph under 4096 px', () => {
+    const line = distinctLine(4, 20_000);
+    const { quads } = paintGlyphCells(line, 16, BLACK, 0, plainCanvasLayout(line, 0));
+    expect(quads.positions).toHaveLength(4 * 12);
+  });
+
   it('holds the ink a face measures past its ascent and its descent', () => {
     const tallInk = createRuntimeFontMetrics({
       hasGlyph: () => true,
@@ -1541,5 +1573,28 @@ describe('paintSceneFontCanvas — the glyphs a run shapes into', () => {
     const { calls, canvasLayout } = paintRecording(layout, 0);
 
     expect(calls[0]!.args[1]).toBe(canvasLayout.offsetXPx - 1);
+  });
+});
+
+describe('paintWholeRun', () => {
+  const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+  const run = carrying(layoutFor('AA', 0), 0, TRIANGLE_OUTLINES);
+  const canvasLayout = plainCanvasLayout(run, 0);
+
+  it('draws the run on one quad over the raster of its layout', () => {
+    const { rasterLayout, quads } = paintWholeRun(run, 16, BLACK, 0, canvasLayout);
+    expect(rasterLayout).toBe(canvasLayout);
+    expect(quads.positions).toHaveLength(12);
+  });
+
+  it('paints what `paintSceneFontCanvas` paints', () => {
+    const { raster } = paintWholeRun(run, 16, BLACK, 0, canvasLayout);
+    expect(raster).toEqual(paintSceneFontCanvas(run, 16, BLACK, 0, canvasLayout));
+  });
+
+  it('keeps the phase of its item in the quad', () => {
+    const leftOf = (itemOriginPx: { x: number; y: number }) =>
+      paintWholeRun(run, 16, BLACK, 0, canvasLayout, { itemOriginPx }).quads.positions[0]!;
+    expect(leftOf({ x: 7.25, y: 0 })).toBe(leftOf({ x: 0, y: 0 }) - 0.25);
   });
 });

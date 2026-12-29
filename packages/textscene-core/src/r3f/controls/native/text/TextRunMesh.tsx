@@ -24,10 +24,9 @@ import {
   canvasGlyphRects,
   computeCanvasTextCanvasLayout,
   buildCanvasGlyphQuadArrays,
-  buildCanvasTextQuadArrays,
   type CanvasTextQuadArrays,
   paintGlyphCells,
-  paintSceneFontCanvas,
+  paintWholeRun,
   createCanvasTextMaterial,
   originPhase,
   rasterBlockPx,
@@ -357,13 +356,8 @@ function buildCanvasRun(
   const originPhasePx = originPhase(itemOriginPx);
   const blockPx = rasterBlockPx(sampling.mipmapped);
   const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx, blockPx);
-  const { raster, rasterLayout, quads } = snapsVertices
-    ? paintGlyphCells(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint)
-    : {
-        raster: paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint),
-        rasterLayout: canvasLayout,
-        quads: buildCanvasTextQuadArrays(canvasLayout, originPhasePx),
-      };
+  const paintRun = snapsVertices ? paintGlyphCells : paintWholeRun;
+  const { raster, rasterLayout, quads } = paintRun(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint);
   const geometry = quadGeometry(quads);
   const texture = rasterTexture(raster, rasterLayout);
   // `SRGBColorSpace`, not the 2D-canvas rule's `NoColorSpace`: measured, `NoColorSpace` dips

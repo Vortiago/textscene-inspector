@@ -56,5 +56,4 @@ a nested clip first moves the clip around it, whose world matrix is current by t
 
 Godot intersects the root with the viewport (`p_clip_rect`). That matters only for a clipper
 outside the viewport at a fractional origin. A rotated clipper scissors its AABB in Godot
-(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation. An upright
-clipper under a turned view does the same: it cuts along its own turned edges, not at the AABB.
+(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation.
