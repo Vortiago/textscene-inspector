@@ -11,6 +11,7 @@
  */
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -20,25 +21,33 @@ import {
   type RefObject,
 } from 'react';
 import { CanvasItemGroup } from '../../components/CanvasItemGroup';
-import { rect2Intersection } from '../../../godot/math/rect2';
-import type * as THREE from 'three';
+import { rect2Equals, rect2Intersection } from '../../../godot/math/rect2';
+import * as THREE from 'three';
 import {
+  canvasClipRect,
   localRectClipPlanes,
   quantizeClipRect,
+  targetClipRect,
   withAdditionalClipPlanes,
   worldClipRect,
 } from './controlClipGeometry';
 import type { Rect2 } from '../../../godot/math/rect2';
+import {
+  equalTransform2D,
+  mutableTransform2D,
+  type MutableTransform2D,
+} from '../../../godot/math/transform2d';
+import { screenTransformInto } from '../../canvasShader/sceneScreen';
+import { rootOf } from '../../worldMatrixFrame';
 import { sameData } from '../../../utils/sameData';
 
-/**
- * What a clipping Control publishes to its subtree. `rect` is the rounded clip in
- * absolute Godot canvas pixels (+Y down): Godot rounds there, and the 2D world
- * maps onto it with y negated. It is null for a rotated chain, where `planes` alone clips.
- */
+/** What a clipping Control publishes to its subtree. */
 interface ControlClip {
   readonly planes: readonly THREE.Plane[];
+  /** In pixels of the render target, or null for a rotated chain, where `planes` alone clips. */
   readonly rect: Rect2 | null;
+  /** Moves `planes` and `rect` in place to where the Control stands in the running walk of the scene. */
+  readonly follow?: () => void;
 }
 
 /** No enclosing clipper: nothing is cut and there is no rect to intersect against. */
@@ -59,27 +68,86 @@ export function useControlClipPlanes(): readonly THREE.Plane[] {
   return useInheritedControlClip().planes;
 }
 
-/** 4 planes × (normal.x, normal.y, normal.z, constant), plus a has-rect flag. */
-const CLIP_FLOATS = 17;
-
-function clipSignature(clip: ControlClip, out: Float64Array): void {
-  out.fill(0);
-  clip.planes.forEach((p, i) => {
-    out[i * 4] = p.normal.x;
-    out[i * 4 + 1] = p.normal.y;
-    out[i * 4 + 2] = p.normal.z;
-    out[i * 4 + 3] = p.constant;
-  });
-  out[CLIP_FLOATS - 1] = clip.rect === null ? 0 : 1;
+/** Where a Control stands, as its clip was last measured there. */
+interface ClipPlace {
+  readonly world: THREE.Matrix4;
+  readonly screen: MutableTransform2D;
+  readonly within: Rect2 | null;
 }
 
-/**
- * `localRect` on the canvas, quantized like Godot's scissor and merged onto the
- * inherited clip. Attach `anchorRef` to the group whose frame `localRect` is in,
- * put `clippingPlanes` on each clipped material, and publish `clip` through a
- * `ControlClipProvider` to clip a subtree.
- */
-export function useWorldClipPlanes(localRect: Rect2): {
+/** The place of `anchor` inside `inherited`, in the target its scene draws to. */
+function clipPlaceOf(anchor: THREE.Object3D, inherited: ControlClip): ClipPlace {
+  return {
+    world: anchor.matrixWorld.clone(),
+    screen: screenTransformInto(mutableTransform2D(), rootOf(anchor), null),
+    within: inherited.rect && { ...inherited.rect },
+  };
+}
+
+/** Read by `isStillAt` alone, which writes it first. */
+const screenNow = mutableTransform2D();
+
+/** @perFrame */
+function isStillAt(place: ClipPlace, anchor: THREE.Object3D, inherited: ControlClip): boolean {
+  return (
+    place.world.equals(anchor.matrixWorld) &&
+    isSameClipRect(place.within, inherited.rect) &&
+    equalTransform2D(place.screen, screenTransformInto(screenNow, rootOf(anchor), null))
+  );
+}
+
+/** The clip of `localRect` at `place`, before the planes a rotated ancestor adds. */
+function measuredClip(
+  localRect: Rect2,
+  { world, screen, within }: ClipPlace,
+  inherited: ControlClip
+): ControlClip {
+  // Inherited planes with no rect come from a rotated ancestor: a rect here would drop them.
+  const isQuantizable = within !== null || inherited.planes.length === 0;
+  const onCanvas = isQuantizable ? worldClipRect(localRect, world) : null;
+  const drawn = onCanvas && targetClipRect(onCanvas, screen);
+  if (drawn === null) {
+    return { planes: localRectClipPlanes(localRect).map((plane) => plane.applyMatrix4(world)), rect: null };
+  }
+  const rect = quantizeClipRect(within ? rect2Intersection(within, drawn) : drawn);
+  return { planes: localRectClipPlanes(canvasClipRect(rect, screen)), rect };
+}
+
+/** @perFrame */
+function isSameClipRect(a: Rect2 | null, b: Rect2 | null): boolean {
+  return a === null || b === null ? a === b : rect2Equals(a, b);
+}
+
+/** Writes `from` into `clip`, or answers false where the two differ in shape and React must take `from`. */
+function movedInPlace(clip: ControlClip, from: ControlClip): boolean {
+  if (clip.planes.length !== from.planes.length || (clip.rect === null) !== (from.rect === null))
+    return false;
+  clip.planes.forEach((plane, i) => plane.copy(from.planes[i]!));
+  if (clip.rect) Object.assign(clip.rect, from.rect);
+  return true;
+}
+
+/** Hands the clip of `localRect` to `move` where `anchor` or the enclosing clip moved since the last call. */
+function clipFollower(
+  anchor: THREE.Object3D,
+  localRect: Rect2,
+  inherited: ControlClip,
+  move: (clip: ControlClip) => void
+): () => void {
+  let place = clipPlaceOf(anchor, inherited);
+  return () => {
+    inherited.follow?.();
+    if (isStillAt(place, anchor, inherited)) return;
+    place = clipPlaceOf(anchor, inherited);
+    move(measuredClip(localRect, place, inherited));
+  };
+}
+
+/** The inherited clip narrowed to `localRect` of the group at `anchorRef`, unless `isClipping` is off. */
+export function useWorldClipPlanes(
+  localRect: Rect2,
+  isClipping = true
+): {
   anchorRef: RefObject<THREE.Group | null>;
   clippingPlanes: readonly THREE.Plane[];
   clip: ControlClip;
@@ -87,34 +155,34 @@ export function useWorldClipPlanes(localRect: Rect2): {
   const inherited = useInheritedControlClip();
   const anchorRef = useRef<THREE.Group>(null);
   const [own, setOwn] = useState<ControlClip>(NO_CONTROL_CLIP);
-  const previousFloats = useRef<Float64Array | null>(null);
+  /** Written only by the effect below: `follow` of the anchor and the clips of the last render. */
+  const followAnchor = useRef<(() => void) | null>(null);
 
-  // No dependency array: an ancestor's world transform is no React value, so this
-  // re-samples after every render. The float comparison below stops the loop.
+  // No dependency array: an ancestor's world transform is no React value. The comparison stops the loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
-    if (!anchor) return;
+    if (!anchor || !isClipping) return;
     anchor.updateWorldMatrix(true, false);
-    // Planes inherited without a rect come from a rotated ancestor. A quantized
-    // rect here would claim to be the whole clip and drop them below.
-    const quantizable = inherited.rect !== null || inherited.planes.length === 0;
-    const world = quantizable ? worldClipRect(localRect, anchor.matrixWorld) : null;
-    let next: ControlClip;
-    if (world === null) {
-      const planes = localRectClipPlanes(localRect).map((p) => p.clone().applyMatrix4(anchor.matrixWorld));
-      next = { planes, rect: null };
-    } else {
-      const rect = quantizeClipRect(inherited.rect ? rect2Intersection(inherited.rect, world) : world);
-      next = { planes: localRectClipPlanes(rect), rect };
-    }
-    const floats = new Float64Array(CLIP_FLOATS);
-    clipSignature(next, floats);
-    // An infinite rect gives a NaN plane, which `!==` never finds unchanged.
-    if (sameData(previousFloats.current, floats)) return;
-    previousFloats.current = floats;
-    setOwn(next);
+    const next = measuredClip(localRect, clipPlaceOf(anchor, inherited), inherited);
+    if (!sameData(own, next)) setOwn(next);
+
+    const moveOwn = (moved: ControlClip) => {
+      if (!movedInPlace(own, moved)) setOwn(moved);
+    };
+    const followNow = clipFollower(anchor, localRect, inherited, moveOwn);
+    followAnchor.current = followNow;
+    // A zoom moves a snapped item with no render, so the walk that places the item moves its clip too.
+    anchor.updateMatrixWorld = (force) => {
+      THREE.Group.prototype.updateMatrixWorld.call(anchor, force);
+      followNow();
+    };
+    return () => {
+      followAnchor.current = null;
+      Reflect.deleteProperty(anchor, 'updateMatrixWorld');
+    };
   });
+  const follow = useCallback(() => followAnchor.current?.(), []);
 
   // Memoised: a context value, and `withAdditionalClipPlanes` returns a fresh
   // array once this node adds planes. A fresh identity re-renders every consumer,
@@ -130,10 +198,11 @@ export function useWorldClipPlanes(localRect: Rect2): {
   );
 
   const clip = useMemo<ControlClip>(
-    () => ({ planes: clippingPlanes, rect: own.rect }),
-    [clippingPlanes, own.rect]
+    () => ({ planes: clippingPlanes, rect: own.rect, follow }),
+    [clippingPlanes, own.rect, follow]
   );
 
+  if (!isClipping) return { anchorRef, clippingPlanes: inherited.planes, clip: inherited };
   return { anchorRef, clippingPlanes, clip };
 }
 
@@ -173,12 +242,11 @@ export function ClippedToRect({
   children: ReactNode;
 }) {
   const ownRect = useMemo(() => ({ x, y, w, h }), [x, y, w, h]);
-  const inherited = useInheritedControlClip();
-  const { anchorRef, clip } = useWorldClipPlanes(ownRect);
+  const { anchorRef, clip } = useWorldClipPlanes(ownRect, isClipping);
   // One tree for both, so a toggle of `clip_contents` mounts nothing again.
   return (
     <CanvasItemGroup ref={anchorRef}>
-      <ControlClipProvider value={isClipping ? clip : inherited}>{children}</ControlClipProvider>
+      <ControlClipProvider value={clip}>{children}</ControlClipProvider>
     </CanvasItemGroup>
   );
 }

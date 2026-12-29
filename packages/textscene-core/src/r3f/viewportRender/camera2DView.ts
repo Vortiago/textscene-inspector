@@ -5,6 +5,8 @@
  * FIXED_TOP_LEFT puts the camera at its corner.
  */
 import { isZeroApprox } from '../../godot/math/math.js';
+import { storedReal } from '../../godot/math/real.js';
+import { transform2DAffineInverse } from '../../godot/math/transform2d.js';
 import type { Camera2DProperties } from '../../nodes/2d/camera2d/types';
 import { Camera2DAnchorMode } from '../../godot/scene/camera2d.js';
 
@@ -73,12 +75,27 @@ export function camera2DView(
   const refused = isZeroApprox(props.zoom.x) || isZeroApprox(props.zoom.y);
   const zoom = refused ? 1 : props.zoom.x;
   const zoomY = refused ? 1 : props.zoom.y;
-  const half = { x: viewportSize.x / zoom / 2, y: viewportSize.y / zoomY / 2 };
+  const zoomScale = { x: storedReal(1 / storedReal(zoom)), y: storedReal(1 / storedReal(zoomY)) };
+  // camera_2d.cpp:257-275
+  const canvasTransform = transform2DAffineInverse({
+    a: zoomScale.x,
+    b: 0,
+    c: 0,
+    d: zoomScale.y,
+    tx: 0,
+    ty: 0,
+  });
+  const half = { x: viewportSize.x / canvasTransform.a / 2, y: viewportSize.y / canvasTransform.d / 2 };
   const rotation = props.ignoreRotation === false ? (placement.rotation ?? 0) : 0;
 
   // camera_2d.cpp:212-224: the anchor's offset turns with the view, and the rect starts there.
   const anchor =
-    props.anchor_mode === Camera2DAnchorMode.FIXED_TOP_LEFT ? { x: 0, y: 0 } : turned(half, rotation);
+    props.anchor_mode === Camera2DAnchorMode.FIXED_TOP_LEFT
+      ? { x: 0, y: 0 }
+      : turned(
+          { x: anchorHalf(viewportSize.x, zoomScale.x), y: anchorHalf(viewportSize.y, zoomScale.y) },
+          rotation
+        );
   let left = placement.x - anchor.x;
   let top = placement.y - anchor.y;
 
@@ -91,11 +108,19 @@ export function camera2DView(
   // `camera_screen_center`: the corner, then half the screen turned with the view (camera_2d.cpp:259).
   const toCentre = turned(half, rotation);
   return {
-    center: { x: left + props.offset.x + toCentre.x, y: top + props.offset.y + toCentre.y },
+    center: {
+      x: storedReal(left + props.offset.x) + toCentre.x,
+      y: storedReal(top + props.offset.y) + toCentre.y,
+    },
     size: { x: half.x * 2, y: half.y * 2 },
     zoom,
     rotation,
   };
+}
+
+/** One axis of the anchor of a DRAG_CENTER camera, half the screen in canvas pixels. */
+function anchorHalf(screenLength: number, zoomScale: number): number {
+  return storedReal(storedReal(screenLength * 0.5) * zoomScale);
 }
 
 /** `Vector2::rotated`, in Godot's canvas pixels with +Y down. */

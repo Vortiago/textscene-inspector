@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  rect2Equals,
   rect2HasPoint,
   rect2FromCornersInto,
   rect2Grow,
@@ -49,6 +50,22 @@ describe('rect2HasPoint', () => {
   it('refuses a point on the far edges', () => {
     expect(rect2HasPoint(rect, 10, 2)).toBe(false);
     expect(rect2HasPoint(rect, 5, 5)).toBe(false);
+  });
+});
+
+describe('rect2Equals', () => {
+  const rect = { x: 1, y: 2, w: 3, h: 4 };
+
+  it('holds for two rects of the same numbers', () => {
+    expect(rect2Equals(rect, { ...rect })).toBe(true);
+  });
+
+  it.each(['x', 'y', 'w', 'h'] as const)('fails where only %s differs', (key) => {
+    expect(rect2Equals(rect, { ...rect, [key]: 9 })).toBe(false);
+  });
+
+  it('takes -0 as 0', () => {
+    expect(rect2Equals({ ...rect, x: 0 }, { ...rect, x: -0 })).toBe(true);
   });
 });
 

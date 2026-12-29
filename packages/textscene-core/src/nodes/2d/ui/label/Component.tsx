@@ -8,7 +8,7 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { multiplyModulate } from '../../../../r3f/canvasItemModulate';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { mayDrawStyleBox, StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { useControlClipPlanes, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
+import { useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
 import {
   clampAutowrapMode,
   soloLineLayout,
@@ -80,13 +80,9 @@ function LineLayer({ layer, lineYPx, ...run }: LineLayerProps) {
 export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
   const props = painterView<LabelProperties>(solveNode);
   const style = labelStyleBox(solveNode);
-  const inheritedClippingPlanes = useControlClipPlanes();
-  // `clip_text` scissors this Label's own drawn ink to its rect
-  // (`label.cpp:733-734`'s `canvas_item_set_clip`): always called (hooks run
-  // unconditionally) but only consumed below when `props.clipText` is set.
+  // label.cpp:733-734
   const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const { anchorRef, clippingPlanes: ownClippingPlanes } = useWorldClipPlanes(ownRect);
-  const clippingPlanes = props.clipText ? ownClippingPlanes : inheritedClippingPlanes;
+  const { anchorRef, clippingPlanes } = useWorldClipPlanes(ownRect, props.clipText === true);
   // Read in the render body, not a `useMemo`: `peekSceneFontMetrics` reads a WeakMap cache
   // that a later async load fills in place, so each render must look.
   const { metrics: fontMetrics, isLoading: isFontLoading } = labelFontState(solveNode);

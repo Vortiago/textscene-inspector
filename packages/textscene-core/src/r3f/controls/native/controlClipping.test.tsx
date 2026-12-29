@@ -15,6 +15,11 @@ import {
   useWorldClipPlanes,
 } from './controlClipping';
 import type { Rect2 } from '../../../godot/math/rect2';
+import { CanvasItemPixels } from '../../canvasItemPixels';
+import { frameOnScreen } from '../../canvasShader/sceneScreen';
+import { CANVAS_ITEM_USER_DATA } from '../../snappedCanvasTransform';
+import { applyOrthoFrame, orthoFrameForSize } from '../../viewportRender/viewportFraming';
+import { World2DCamera } from '../../world2D/world2DCamera';
 
 const renderers: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>[] = [];
 
@@ -254,5 +259,85 @@ describe('ClippedContents', () => {
     await mount(at(true));
     await renderers.at(-1)!.update(at(false));
     expect(mounted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a clip in a viewport that snaps 2D transforms to pixels', () => {
+  const RECT = { x: 0, y: 0, w: 30, h: 20 };
+
+  /** An item below one at (1, 0), which draws at target pixel 1 at zoom 1 and at zoom 0.6. */
+  async function zoomable(content: ReactElement) {
+    await mount(
+      <group position={[1, 0, 0]} userData={CANVAS_ITEM_USER_DATA}>
+        <group userData={CANVAS_ITEM_USER_DATA}>
+          <CanvasItemPixels snapsToPixel>{content}</CanvasItemPixels>
+        </group>
+      </group>
+    );
+    const scene = renderers.at(-1)!.scene.instance as unknown as THREE.Scene;
+    return (zoom: number) => {
+      const camera = new World2DCamera();
+      applyOrthoFrame(camera, orthoFrameForSize({ x: 600 / zoom, y: 300 / zoom }));
+      frameOnScreen(scene, camera, { x: 600, y: 300 });
+      scene.updateMatrixWorld();
+    };
+  }
+
+  /** Hands out the planes it stands below, and counts how often React changes them. */
+  function PlanesProbe({ onPlanes }: { onPlanes: (planes: readonly THREE.Plane[]) => void }) {
+    const planes = useControlClipPlanes();
+    useEffect(() => onPlanes(planes), [planes, onPlanes]);
+    return null;
+  }
+
+  /** The edges the last planes cut at, in pixels of a target that shows the canvas at `zoom`. */
+  function targetEdgesOf(onPlanes: { mock: { lastCall?: [readonly THREE.Plane[]] } }, zoom: number) {
+    const [left, right, bottom, top] = onPlanes.mock.lastCall![0].map(({ constant }) => constant * zoom);
+    const rounded = (edge: number) => Number(edge.toFixed(6)) + 0;
+    return { left: rounded(-left!), right: rounded(right!), top: rounded(-top!), bottom: rounded(bottom!) };
+  }
+
+  it('follows its item as the view zooms, with no render', async () => {
+    const onPlanes = vi.fn<(planes: readonly THREE.Plane[]) => void>();
+    const zoomTo = await zoomable(
+      <ClippedToRect rect={RECT}>
+        <PlanesProbe onPlanes={onPlanes} />
+      </ClippedToRect>
+    );
+    zoomTo(1);
+    const calls = onPlanes.mock.calls.length;
+    zoomTo(0.6);
+    expect(targetEdgesOf(onPlanes, 0.6)).toEqual({ left: 1, right: 19, top: 0, bottom: 12 });
+    expect(onPlanes).toHaveBeenCalledTimes(calls);
+  });
+
+  it.each([
+    [1, { left: 1, right: 31, top: 0, bottom: 20 }],
+    [0.6, { left: 1, right: 19, top: 0, bottom: 12 }],
+    [1.5, { left: 2, right: 47, top: 0, bottom: 30 }],
+  ])('cuts at the target pixels its item draws at under zoom %f', async (zoom, edges) => {
+    const onPlanes = vi.fn<(planes: readonly THREE.Plane[]) => void>();
+    const zoomTo = await zoomable(
+      <ClippedToRect rect={RECT}>
+        <PlanesProbe onPlanes={onPlanes} />
+      </ClippedToRect>
+    );
+    zoomTo(4);
+    zoomTo(zoom);
+    expect(targetEdgesOf(onPlanes, zoom)).toEqual(edges);
+  });
+
+  it('cuts a nested clip at the place its enclosing clip has in the same frame', async () => {
+    const onPlanes = vi.fn<(planes: readonly THREE.Plane[]) => void>();
+    const zoomTo = await zoomable(
+      <ClippedToRect rect={RECT}>
+        <ClippedToRect rect={{ x: 4, y: 6, w: 40, h: 40 }}>
+          <PlanesProbe onPlanes={onPlanes} />
+        </ClippedToRect>
+      </ClippedToRect>
+    );
+    zoomTo(1);
+    zoomTo(0.6);
+    expect(targetEdgesOf(onPlanes, 0.6)).toEqual({ left: 3, right: 19, top: 4, bottom: 12 });
   });
 });

@@ -30,6 +30,7 @@ export function frameOnScreen(scene: THREE.Object3D, camera: THREE.Camera, targe
 
 /**
  * The transform from `canvas`, or from the world with none, to the target pixels of `scene`.
+ * @canonical The transform from a canvas to its target pixels
  * @perFrame
  */
 export function screenTransformInto(

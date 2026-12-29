@@ -9,7 +9,8 @@
  */
 import * as THREE from 'three';
 import { round as godotRound } from '../../../godot/math/math';
-import type { Rect2 } from '../../../godot/math/rect2';
+import { storedRect, type Rect2 } from '../../../godot/math/rect2';
+import type { Transform2DColumns } from '../../../godot/math/transform2d';
 
 /**
  * Appends a node's own planes to the inherited ones, which only narrows. With no
@@ -62,6 +63,27 @@ export function worldClipRect(rect: Rect2, matrixWorld: THREE.Matrix4): Rect2 | 
     y: -Math.max(topLeft.y, bottomRight.y),
     w: Math.abs(bottomRight.x - topLeft.x),
     h: Math.abs(topLeft.y - bottomRight.y),
+  };
+}
+
+/** The canvas `rect` in pixels of the target `screen` maps to, or null where `screen` turns the canvas. */
+export function targetClipRect(rect: Rect2, screen: Transform2DColumns): Rect2 | null {
+  if (Math.abs(screen.b) > AXIS_ALIGNMENT_EPSILON || Math.abs(screen.c) > AXIS_ALIGNMENT_EPSILON) return null;
+  return storedRect({
+    x: rect.x * screen.a + screen.tx,
+    y: rect.y * screen.d + screen.ty,
+    w: rect.w * screen.a,
+    h: rect.h * screen.d,
+  });
+}
+
+/** {@link targetClipRect} the other way: the canvas rect that covers `rect` of the target. */
+export function canvasClipRect(rect: Rect2, screen: Transform2DColumns): Rect2 {
+  return {
+    x: (rect.x - screen.tx) / screen.a,
+    y: (rect.y - screen.ty) / screen.d,
+    w: rect.w / screen.a,
+    h: rect.h / screen.d,
   };
 }
 

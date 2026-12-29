@@ -39,8 +39,22 @@ ci->final_clip_rect.size = ci->final_clip_rect.size.round();
 `Control::clip_contents` clips to `Rect2(Point2(), get_size())` and ignores any scrollbar
 (`scene/gui/control.cpp:3948`).
 
+## Rounded in pixels of the target
+
+Godot rounds the rect after the canvas transform, so a zoomed view rounds to pixels of the render
+target. `targetClipRect` takes the canvas rect there and `canvasClipRect` takes the rounded rect
+back, because the planes stand in the canvas.
+
+## A clip follows its Control
+
+A render measures the clip, and so does each walk of the world matrices. Under
+`snap_2d_transforms_to_pixel` a zoom moves the drawn place of an item with no render. The walk
+writes the planes in place, so no material rebuilds. A nested clip first moves the clip around it,
+because three visits a group before its children.
+
 ## Not modelled
 
 Godot intersects the root with the viewport (`p_clip_rect`). That matters only for a clipper
 outside the viewport at a fractional origin. A rotated clipper scissors its AABB in Godot
-(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation.
+(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation. A turned
+view does the same.

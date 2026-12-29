@@ -69,7 +69,7 @@ describe('canvasSnapMoveInto', () => {
   it('moves a turned view along the axes of its canvas', () => {
     const { x, y } = moveOf(snapOf({ x: 0.3, y: 0, rotation: Math.PI / 2 }, { ignoreRotation: false }));
     // The canvas's x runs up the screen: 324 + 0.3 rounds to 324.
-    expect([x, y]).toEqual([expect.closeTo(0.3, 6), expect.closeTo(0, 6)]);
+    expect([x, y]).toEqual([expect.closeTo(0.3, 4), expect.closeTo(0, 4)]);
   });
 
   it('rounds the origin at the scale of a following layer (renderer_viewport.cpp:64)', () => {

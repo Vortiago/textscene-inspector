@@ -5,8 +5,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  canvasClipRect,
   localRectClipPlanes,
   quantizeClipRect,
+  targetClipRect,
   withAdditionalClipPlanes,
   worldClipRect,
 } from './controlClipGeometry';
@@ -115,6 +117,31 @@ describe('worldClipRect', () => {
     expect(resolved!.y).toBeCloseTo(-20);
     expect(resolved!.w).toBeCloseTo(40);
     expect(resolved!.h).toBeCloseTo(20);
+  });
+});
+
+describe('the clip rect between the canvas and its target', () => {
+  const screen = { a: 2, b: 0, c: 0, d: 4, tx: 10, ty: -3 };
+
+  it('scales and moves a canvas rect into target pixels', () => {
+    expect(targetClipRect({ x: 1, y: 2, w: 3, h: 5 }, screen)).toEqual({ x: 12, y: 5, w: 6, h: 20 });
+  });
+
+  it('stores the target rect in 32-bit floats, as Rect2 does', () => {
+    const target = targetClipRect({ x: 0.1, y: 0, w: 1, h: 1 }, { ...screen, tx: 0 });
+    expect(target!.x).toBe(Math.fround(0.2));
+  });
+
+  it('has no target rect under a turned view (edge: the caller keeps rotated planes)', () => {
+    expect(targetClipRect({ x: 1, y: 2, w: 3, h: 5 }, { ...screen, b: 0.5, c: -0.5 })).toBeNull();
+  });
+
+  it.each([
+    { x: 1, y: 2, w: 3, h: 5 },
+    { x: -4, y: -8, w: 1, h: 2 },
+    { x: 0, y: 0, w: 0, h: 0 },
+  ])('returns %o to the canvas unchanged', (rect) => {
+    expect(canvasClipRect(targetClipRect(rect, screen)!, screen)).toEqual(rect);
   });
 });
 

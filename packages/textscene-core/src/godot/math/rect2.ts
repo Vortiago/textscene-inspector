@@ -51,6 +51,16 @@ export function rect2HasPoint(r: Rect2, x: number, y: number): boolean {
   return x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 }
 
+/**
+ * `Rect2::operator==` (`rect2.h:209`).
+ *
+ * @canonical Whether two Rect2 are equal
+ * @perFrame
+ */
+export function rect2Equals(a: Rect2, b: Rect2): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
 /** `Rect2::intersection` (`rect2.h:148-163`): the overlap, or the all-zero `Rect2()` for none. */
 export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
   if (!rect2Intersects(a, b)) return { x: 0, y: 0, w: 0, h: 0 };

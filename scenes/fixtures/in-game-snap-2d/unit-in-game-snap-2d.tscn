@@ -1,8 +1,9 @@
 [gd_scene format=3]
 
-; The variables: a zoomed Camera2D, a Parallax2D, a CanvasLayer and a repeated Parallax2D, under both 2D snap settings.
+; The variables: a zoomed Camera2D, a Parallax2D, a CanvasLayer, a repeated Parallax2D and a ScrollContainer, under both 2D snap settings.
 ; The canvas transform rounds up after half a pixel comes off, since both sides of the window are even.
 ; packages/textscene-core/src/r3f/viewportRender/canvasSnap.test.ts holds the rule for odd and even sides.
+; packages/textscene-core/src/r3f/controls/native/controlClipping.test.tsx holds the rule for the clip of the ScrollContainer.
 ; No other golden: snap-2d-transforms and snap-2d-vertices draw the editor view, which reads no Camera2D.
 
 [ext_resource type="Texture2D" path="res://pixels.png" id="1_pixels"]
@@ -39,6 +40,19 @@ texture = ExtResource("1_pixels")
 position = Vector2(30.4, -20.4)
 rotation = 0.3
 texture = ExtResource("1_pixels")
+
+[node name="Window" type="Node2D" parent="."]
+position = Vector2(163.4, 57.3)
+
+[node name="Frame" type="ScrollContainer" parent="Window"]
+offset_right = 24.6
+offset_bottom = 34.6
+horizontal_scroll_mode = 3
+vertical_scroll_mode = 3
+
+[node name="Picture" type="ColorRect" parent="Window/Frame"]
+custom_minimum_size = Vector2(60, 60)
+color = Color(0.9, 0.5, 0.1, 1)
 
 [node name="Hud" type="CanvasLayer" parent="."]
 offset = Vector2(4.3, 4.6)

@@ -117,6 +117,28 @@ describe('a non-uniform zoom frames per axis, as the engine does', () => {
   });
 });
 
+describe('a zoom that Godot stores in 32-bit floats', () => {
+  const canvasScaleOf = (zoom: number) => {
+    const view = camera2DView(props({ zoom: { x: zoom, y: zoom } }), { x: 0, y: 0 }, VIEWPORT);
+    return VIEWPORT.x / view.size.x;
+  };
+
+  it.each([
+    [1.5, 1.4999998807907104],
+    [2.5, 2.499999761581421],
+    [0.6, 0.6000000238418579],
+    [2, 2],
+  ])('scales the canvas for zoom %f by its float32 inverse', (zoom, scale) => {
+    expect(canvasScaleOf(zoom)).toBeCloseTo(scale, 12);
+  });
+
+  it('starts the view at a float32 corner', () => {
+    const view = camera2DView(props({ zoom: { x: 1.5, y: 1.5 } }), { x: 3.3, y: 0 }, VIEWPORT);
+    const left = view.center.x - view.size.x / 2;
+    expect(left).toBeCloseTo(Math.fround(3.3 - 384), 9);
+  });
+});
+
 describe('a zoom set_zoom refuses leaves the default (1, 1) on BOTH axes', () => {
   // `ERR_FAIL_COND_MSG(Math::is_zero_approx(p_zoom.x) || Math::is_zero_approx(p_zoom.y), …)`
   // (camera_2d.cpp:104) returns before `zoom = p_zoom`, so the whole write is
