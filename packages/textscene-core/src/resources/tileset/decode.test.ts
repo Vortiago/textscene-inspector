@@ -864,12 +864,13 @@ ${change}`);
   function placedTile(writes: string, atlasX = 0, texture?: string) {
     const model = atlas(writes, texture);
     const source = model.sources.get(0)!;
+    const size = { width: 64, height: 64 };
     const cells = drawableCells(model, [
       { coords: { x: 0, y: 0 }, atlasCoords: { x: atlasX, y: 0 }, alternativeId: 0, sourceId: 0 },
     ]);
     return {
-      cells: cellsInAtlasGrid(cells, source, { width: 64, height: 64 }),
-      layout: paddedAtlasLayout(source).tiles.get(`${atlasX}:0`),
+      cells: cellsInAtlasGrid(cells, source, size),
+      layout: paddedAtlasLayout(source, size).tiles.get(`${atlasX}:0`),
       tile: source.tiles.get(`${atlasX}:0`)!,
     };
   }
@@ -995,7 +996,7 @@ margins = Vector2i(0, 0)`,
     ).sources.get(0)!;
     const image = { width: 32, height: 16, data: new Uint8Array(32 * 16 * 4).fill(255) };
     const sheet = atlasAtSize(source, image);
-    const layout = structuredClone(paddedAtlasLayout(sheet));
+    const layout = structuredClone(paddedAtlasLayout(sheet, image));
     expect(layout.tiles.get('0:0')!.animation?.count).toBe(2);
     expect(paddedAtlasPixels(image, layout).data.every((byte) => byte === 255)).toBe(true);
   });

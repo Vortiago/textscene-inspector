@@ -674,11 +674,15 @@ _Avoid_: "valid cell".
 A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instantiates the tile's scene as a child at the cell (`tile_map_layer.cpp:1569-1659`).
 _Avoid_: "scene cell", "instance tile".
 
-**Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
-The texture that a tile samples with the default material or a user's `canvas_item` shader.
-With `use_texture_padding`, Godot copies each frame with a one-texel border (`tile_set.cpp:5622-5671`).
-If the previewer cannot read the pixels, it samples the source texture without padding.
-With padding off, a tile samples the source texture, or the whole sheet for an AtlasTexture.
+**Runtime atlas** (`useRuntimeCanvasTexture` in `r3f/canvasShader/runtimeCanvasTexture.ts`):
+The textures a tile samples with the default material or a user's `canvas_item` shader.
+With `use_texture_padding`, Godot copies each frame with a one-texel border.
+A CanvasTexture uses the diffuse grid for all three maps: diffuse, normal and specular (`tile_set.cpp:5622-5721`).
+The draw waits for all copies, or samples all textures unpadded if the previewer cannot read one image.
+With padding off, an AtlasTexture samples its region from the whole sheet.
+
+During a map edit the draw can keep the last set if the diffuse resource or image stays the same.
+The diffuse size, grid, padding and frame layout must also match.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):

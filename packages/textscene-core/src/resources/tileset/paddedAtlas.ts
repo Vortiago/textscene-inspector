@@ -1,4 +1,5 @@
-import type { Vector2 } from '../../godot/math/vector';
+import { vector2Equals, type Vector2 } from '../../godot/math/vector';
+import type { ImageSize } from '../formats/image/imageSize';
 import { emptyLike, type Pixels } from '../../utils/emptyLike';
 import { frameBounds } from './atlasFrames';
 import {
@@ -9,18 +10,24 @@ import {
   type TileAnimation,
 } from './types';
 
+type AtlasGrid = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>;
+type PaddedAnimation = Pick<TileAnimation, 'columns' | 'separation'> & { count: number };
+
 interface PaddedTile extends Pick<AtlasTileModel, 'sizeInAtlas' | 'frameReservation'> {
-  animation?: Pick<TileAnimation, 'columns' | 'separation'> & { count: number };
+  animation?: PaddedAnimation;
 }
 
 /** The grid and frame reservations that determine the copied pixels. */
-export type PaddedAtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'> & {
+export type PaddedAtlasLayout = AtlasGrid & {
+  /** The size of the diffuse, which gives the grid. A map can have another size. */
+  readonly textureSize: ImageSize;
   readonly tiles: ReadonlyMap<string, PaddedTile>;
 };
 
 /** The cell padding on each side of a tile. */
 const PADDING = 1;
 
+// tile_set.cpp:5333-5345
 /** `get_runtime_tile_texture_region` with padding: the tile's own `region` size, one texel into its cell. */
 export function paddedTileRegion(
   source: Pick<AtlasSourceModel, 'textureRegionSize'>,
@@ -53,10 +60,7 @@ interface Rect {
 }
 
 /** `tile_set.cpp:4729`: integer division truncates, as `Vector2i` does. */
-export function atlasGridSize(
-  source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
-  textureSize: { width: number; height: number }
-): Vector2 {
+export function atlasGridSize(source: AtlasGrid, textureSize: ImageSize): Vector2 {
   const { margins, separation, textureRegionSize: region } = source;
   const empty = { x: 0, y: 0 };
   if (region.x <= 0 || region.y <= 0) return empty;
@@ -69,15 +73,12 @@ export function atlasGridSize(
   };
 }
 
-/** The size of the padded atlas of a texture of `textureSize` (`tile_set.cpp:5636`). */
-export function paddedAtlasSize(
-  source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
-  textureSize: { width: number; height: number }
-): { width: number; height: number } {
+// tile_set.cpp:5637
+export function paddedAtlasSize(source: AtlasGrid, textureSize: ImageSize): ImageSize {
   return paddedGridSize(source, atlasGridSize(source, textureSize));
 }
 
-function paddedGridSize(source: Pick<AtlasSourceModel, 'textureRegionSize'>, grid: Vector2) {
+function paddedGridSize(source: AtlasGrid, grid: Vector2): ImageSize {
   const cell = paddedCellSize(source);
   return { width: grid.x * cell.x, height: grid.y * cell.y };
 }
@@ -87,12 +88,9 @@ function paddedCellSize({ textureRegionSize: region }: Pick<AtlasSourceModel, 't
   return { x: region.x + 2 * PADDING, y: region.y + 2 * PADDING };
 }
 
-/** tile_set.cpp:5622-5670 */
-export function paddedAtlasPixels(
-  pixels: AtlasPixels,
-  source: PaddedAtlasLayout | AtlasSourceModel
-): AtlasPixels {
-  const grid = atlasGridSize(source, pixels);
+// tile_set.cpp:5622-5670
+export function paddedAtlasPixels(pixels: AtlasPixels, source: PaddedAtlasLayout): AtlasPixels {
+  const grid = atlasGridSize(source, source.textureSize);
   const { width, height } = paddedGridSize(source, grid);
   const padded = { width, height, data: emptyLike(pixels.data, width * height * CHANNELS_PER_TEXEL) };
   for (const [key, tile] of source.tiles) {
@@ -108,6 +106,10 @@ export function paddedAtlasPixels(
   return padded;
 }
 
+function frameCount(animation: TileAnimation | PaddedAnimation): number {
+  return 'count' in animation ? animation.count : animation.durations.length;
+}
+
 // Later changes to margins or texture size do not invalidate an accepted reservation.
 export function atlasFrameCount(
   tile: PaddedTile | Omit<AtlasTileModel, 'alternatives'>,
@@ -117,7 +119,7 @@ export function atlasFrameCount(
   const { animation, frameReservation, sizeInAtlas } = tile;
   if (frameReservation === 'refused') return 0;
   if (!animation) return 1;
-  const count = 'count' in animation ? animation.count : animation.durations.length;
+  const count = frameCount(animation);
   if (frameReservation !== 'unchecked') return count;
   const rect = { x: start.x, y: start.y, w: sizeInAtlas.x, h: sizeInAtlas.y };
   const { columns, separation } = animation;
@@ -163,7 +165,7 @@ function blitRect(target: AtlasPixels, source: AtlasPixels, from: Rect, toX: num
 }
 
 /** The layout of `source` alone, which a worker job takes by structured clone. */
-export function paddedAtlasLayout(source: AtlasSourceModel): PaddedAtlasLayout {
+export function paddedAtlasLayout(source: AtlasSourceModel, textureSize: ImageSize): PaddedAtlasLayout {
   const { margins, separation, textureRegionSize } = source;
   const tiles = new Map<string, PaddedTile>();
   for (const [key, { sizeInAtlas, animation, frameReservation }] of source.tiles) {
@@ -175,5 +177,39 @@ export function paddedAtlasLayout(source: AtlasSourceModel): PaddedAtlasLayout {
     }
     tiles.set(key, tile);
   }
-  return { margins, separation, textureRegionSize, tiles };
+  const { width, height } = textureSize;
+  return { margins, separation, textureRegionSize, textureSize: { width, height }, tiles };
+}
+
+function sameGrid(a: AtlasGrid, b: AtlasGrid): boolean {
+  return (
+    vector2Equals(a.margins, b.margins) &&
+    vector2Equals(a.separation, b.separation) &&
+    vector2Equals(a.textureRegionSize, b.textureRegionSize)
+  );
+}
+
+function sameFrames(a: PaddedTile | AtlasTileModel, b: AtlasTileModel): boolean {
+  if (a.frameReservation !== b.frameReservation) return false;
+  const left = a.animation;
+  const right = b.animation;
+  if (!left || !right) return !left && !right;
+  return (
+    frameCount(left) === right.durations.length &&
+    left.columns === right.columns &&
+    vector2Equals(left.separation, right.separation)
+  );
+}
+
+// Both the last draw and the worker copy can survive a timing edit that leaves the frames in place.
+export function sameLayout(a: PaddedAtlasLayout | AtlasSourceModel, b: AtlasSourceModel): boolean {
+  if (!sameGrid(a, b) || a.tiles.size !== b.tiles.size) return false;
+  // Overlapping tiles overwrite earlier texels, so a lookup by coordinate would miss a change.
+  const entries = b.tiles.entries();
+  for (const [key, tile] of a.tiles) {
+    const [otherKey, other] = entries.next().value!;
+    if (otherKey !== key || !vector2Equals(tile.sizeInAtlas, other.sizeInAtlas)) return false;
+    if (!sameFrames(tile, other)) return false;
+  }
+  return true;
 }

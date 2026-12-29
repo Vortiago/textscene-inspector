@@ -44,7 +44,7 @@ const PASSES_CANVAS_TEXTURE = /\bcanvasTexture\s*=\s*\{|\bcanvasTexture\.slot\b/
 const CANVAS_MESH_DRAWERS = ['animatedsprite2d', 'cpuparticles2d', 'line2d', 'polygon2d', 'sprite2d'].map(
   (folder) => `nodes/2d/${folder}/Component.tsx`
 );
-/** The drawers that mount `CanvasSurfaceMaterial` with a draw of their own, as a tile run and a CanvasGroup rect. */
+/** The drawers that draw a rect of their own through a canvas shader. */
 const CANVAS_SURFACE_ADAPTERS = [
   'r3f/canvasShader/TileShaderRun.tsx',
   'r3f/canvasGroup/TemplateGroupRect.tsx',

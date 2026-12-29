@@ -19,6 +19,7 @@ import { resetProceduralTextures, type JobRunner } from './textures/proceduralBu
 import { proceduralTexture2D, proceduralTexture3D } from './textures/resolveProceduralTexture';
 import { texture2DSourceAt } from './textures/texture2d/texture2DSource.testkit';
 import { TEXTURE_3D } from './textures/texture3d/kind';
+import * as lazyModule from './useLazyModule';
 import { useProceduralTexture, useProceduralTexturePins, type ProceduralSlot } from './useProceduralTexture';
 import type { ProceduralTextureLookup } from './textures/proceduralBuilds';
 
@@ -272,6 +273,14 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(result.current[0]).toMatchObject({ claimed: true, building: false });
     expect(result.current[0]?.texture).toBeInstanceOf(THREE.DataTexture);
     expect(runs).toHaveLength(0);
+  });
+
+  it('is building while the job table that builds its first image loads', () => {
+    const loading = vi.spyOn(lazyModule, 'useLazyModuleState').mockReturnValue('loading');
+    const { result } = renderSlots(fakeJobRunner().runner, noiseScene(1));
+    loading.mockRestore();
+
+    expect(result.current[0]).toMatchObject({ texture: null, building: true });
   });
 
   it('builds a first image too large for one frame in the worker, drawing nothing until it lands', async () => {

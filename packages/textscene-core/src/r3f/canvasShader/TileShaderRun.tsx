@@ -24,7 +24,7 @@ import type { AtlasCell } from '../../resources/useTexture2D';
 import { atlasRectRegion, type CanvasShaderCommand } from './canvasCommands';
 import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
-import { useRuntimeAtlasTexture } from './paddedAtlasTexture';
+import { useRuntimeCanvasTexture } from './runtimeCanvasTexture';
 import { tileFrameRegions, tileRectCommands, type TileSetDraw } from './tileCommands';
 
 interface TileShaderRunProps {
@@ -58,8 +58,8 @@ export function TileShaderRun({
     readsImage: source.usesTexturePadding,
   });
   const sheet = drawn.size ? atlasAtSize(source, drawn.size) : source;
-  const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, sheet);
-  const isUnreadable = runtimeAtlas === 'unreadable';
+  const runtime = useRuntimeCanvasTexture(drawn, sheet, sampler);
+  const isUnreadable = runtime?.isUnreadable ?? false;
   // An unpadded AtlasTexture draws its region from its whole atlas (`atlas_texture.cpp:180-191`).
   const atlasCell = source.usesTexturePadding ? undefined : drawn.atlasCell;
   const { x: originX, y: originY } = itemOrigin;
@@ -68,7 +68,7 @@ export function TileShaderRun({
   const clock = canvasShaderTime(useThree((state) => state.gl));
   const drawRef = useRef<CanvasShaderDraw | null>(null);
   // tile_map_layer.cpp:2676-2677
-  const canDraw = !!source.texture && !drawn.missing && !!drawn.texture && runtimeAtlas !== 'building';
+  const canDraw = !!source.texture && !drawn.missing && !!drawn.texture && !!runtime;
   const run = useMemo(() => {
     // tile_set.cpp:4729-4745
     if (!canDraw || !drawn.size) return null;
@@ -99,24 +99,20 @@ export function TileShaderRun({
     return writeTileFrames;
   }, [run, clock]);
   useRecordWriter(write);
-  if (!canDraw || !run) return null;
-  // Pixels it cannot read keep the user's shader over the texture itself: only the padding texels differ.
-  const texture = atlasCell?.sheet ?? (isUnreadable ? drawn.texture : runtimeAtlas);
-  // Only an outer CanvasTexture passes its sampler and maps to the padded copy, tile_set.cpp:5696-5727.
-  const padsCell = source.usesTexturePadding && drawn.placeholderSheetSize && drawn.atlasCell;
+  if (!runtime || !run) return null;
   // Object3Ds keep the layer's canvas key.
   return (
     <object3D position={[itemOrigin.x, -itemOrigin.y, 0]}>
       <CanvasShaderSlot
-        key={drawKey}
+        key={runtime.drawKey}
         shader={shader}
         textureOwner={drawn.textureOwner}
         jobSlot={drawn.jobSlot}
         commands={run.commands}
         drawRef={drawRef}
-        texture={texture}
-        canvasTexture={padsCell ? undefined : drawn.canvasTexture}
-        sampler={padsCell ? sampler : drawn.sampler}
+        texture={atlasCell?.sheet ?? runtime.texture}
+        canvasTexture={runtime.canvasTexture}
+        sampler={runtime.sampler}
         finalModulate={finalModulate}
         firstOrder={renderOrder}
       />
