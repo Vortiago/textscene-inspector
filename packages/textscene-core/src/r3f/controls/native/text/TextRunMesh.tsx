@@ -58,6 +58,7 @@ import { glyphDrawsOf } from './svg/svgGlyphs';
 import { useGlyphDrawWork } from './svg/useGlyphDrawWork';
 import type { FontMetrics } from './fontMetrics';
 import { useSnaps2DVerticesToPixel } from '../../../contexts/PixelSnapContext';
+import { SNAP_UV_NUDGE } from '../../../vertexSnap';
 import { useCanvasColorSpace } from '../../../canvasColorSpace';
 import type { ShadowCastingEffects } from '../../../shadowCasting';
 import type { Rgba } from '../../../../godot/math/math';
@@ -292,6 +293,11 @@ function sheetTexture(
   return texture;
 }
 
+/** Turns the move of v in `vertexSnapInjection` around: v runs down in a sheet. */
+function nudgedDownSheet({ uvs, ...quads }: CanvasTextQuadArrays): CanvasTextQuadArrays {
+  return { ...quads, uvs: uvs.map((uv, i) => (i % 2 === 1 ? uv + 2 * SNAP_UV_NUDGE : uv)) };
+}
+
 /**
  * A BMFont run: one quad for each glyph over a texture of the font's page fills. The tint multiplies
  * the page colour as Godot's modulate does for a font with no FreeType face (`text_server_adv.cpp:4045`),
@@ -306,11 +312,11 @@ function buildBitmapRun(
   sampling: RasterSampling,
   { strokeWidthPx = 0, glyphDrawer = 'canvasItem', itemOriginPx, penSum }: CanvasTextPaintOptions
 ): BuiltTextRun {
-  const { tint, clippingPlanes, side, pixelMaterial, linearTint } = look;
+  const { tint, clippingPlanes, side, pixelMaterial, linearTint, snapsVertices } = look;
   const isOutlinePass = strokeWidthPx > 0;
   const sheet = isOutlinePass ? metrics.bitmap.outlineSheet : metrics.bitmap.sheet;
   const quads = buildBitmapQuads(layout, metrics, fontSizePx, sheet, { glyphDrawer, itemOriginPx, penSum });
-  const geometry = quadGeometry(quads);
+  const geometry = quadGeometry(snapsVertices ? nudgedDownSheet(quads) : quads);
   markTopDownUv(geometry);
   const { multipliesInLinear } = GLYPH_DRAWER_RULES[glyphDrawer];
   const texture = sheetTexture(sheet, sampling, multipliesInLinear);

@@ -41,6 +41,18 @@ describe('resolveGraphEditLoadState — scroll_offset', () => {
     expect(state.scrollOffset).toEqual({ x: -500, y: -400 });
   });
 
+  it('clamps to an upper bound in single precision (graph_edit.cpp:407)', () => {
+    const f = Math.fround;
+    const state = resolveGraphEditLoadState({
+      custom_minimum_size: 'Vector2(100.3, 20)',
+      offset_right: '500.4',
+      zoom: '1.5',
+      offset_left: '500.4',
+      scroll_offset: 'Vector2(450, 0)',
+    });
+    expect(state.scrollOffset!.x).toBe(f(f(500.4) - f(100.3)));
+  });
+
   it('leaves the offset unset when the file never calls the setter', () => {
     expect(resolveGraphEditLoadState(SIZED_400_320).scrollOffset).toBeUndefined();
   });

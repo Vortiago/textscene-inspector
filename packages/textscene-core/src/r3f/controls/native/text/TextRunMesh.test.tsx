@@ -4,6 +4,9 @@ import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../components/CanvasItemGroup';
+import { LitCanvasItemPixels } from '../../../components/LitCanvasItemPixels';
+import { PixelSnapProvider } from '../../../contexts/PixelSnapContext';
+import { SNAP_UV_NUDGE } from '../../../vertexSnap';
 import { createRuntimeFontMetrics } from './runtimeFontMetrics';
 import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { shapeText } from './textLayout';
@@ -178,6 +181,22 @@ describe('<TextRunMesh> over a BMFont', () => {
     const position = meshOf(await ReactThreeTestRenderer.create(at(2.25))).geometry.getAttribute('position');
     // `H` sits 1 px right of its pen and 4 px below the line top (`bitmapTextPainter.test.ts`).
     expect([position.getX(0), position.getY(0)]).toEqual([1 - 0.25, -(4 - 0.75)]);
+  });
+
+  it('moves its sample down the page where the vertices snap (canvas.glsl:293)', async () => {
+    const topOf = async (vertices: boolean) => {
+      const renderer = await ReactThreeTestRenderer.create(
+        <PixelSnapProvider transforms={false} vertices={vertices} viewportSize={{ x: 64, y: 64 }}>
+          <LitCanvasItemPixels material={null} lightMask={1} zFinal={0}>
+            {at(0)}
+          </LitCanvasItemPixels>
+        </PixelSnapProvider>
+      );
+      return meshOf(renderer).geometry.getAttribute('uv').getY(0);
+    };
+    // The program takes `SNAP_UV_NUDGE` off, as v runs up in a raster.
+    const drawn = (await topOf(true)) - SNAP_UV_NUDGE;
+    expect((drawn - (await topOf(false))) / SNAP_UV_NUDGE).toBeCloseTo(1, 1);
   });
 
   it('keeps its page texture when the run moves by a fraction of a pixel', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import type { Rgba } from '../../../../godot/math/math';
 import { painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import { GradientRasterQuad } from './GradientRasterQuad';
 import { COLOR_HUE_COLUMN, COLOR_HUE_ROW, type GradientRaster } from './gradientRaster';
@@ -10,16 +11,13 @@ interface DrawnMaterial extends THREE.Material {
   readonly color: THREE.Color;
 }
 
-async function materialOf(
-  raster: GradientRaster,
-  textureTint?: { r: number; g: number; b: number; a: number }
-) {
+async function materialOf(raster: GradientRaster, textureTint?: Rgba, itemTint?: Rgba) {
   const { scene } = await ReactThreeTestRenderer.create(
     <GradientRasterQuad
       raster={raster}
       width={120}
       height={20}
-      tint={painterTint()}
+      tint={painterTint(itemTint)}
       textureTint={textureTint}
       renderOrder={0}
     />
@@ -35,9 +33,12 @@ describe('GradientRasterQuad', () => {
     expect((await materialOf(raster)).map.image).toMatchObject({ width, height });
   });
 
-  it('multiplies the texture with its tint', async () => {
-    const { color, opacity } = await materialOf(COLOR_HUE_ROW, { r: 1, g: 0, b: 0, a: 0.5 });
-    expect([color.r, color.g, color.b, opacity]).toEqual([1, 0, 0, 0.5]);
+  it('multiplies the texture with its tint and that of the item, in sRGB', async () => {
+    const item = { r: 0.5, g: 1, b: 1, a: 0.5 };
+    const { color, opacity } = await materialOf(COLOR_HUE_ROW, { r: 0.8, g: 0, b: 1, a: 0.5 }, item);
+    const linear = new THREE.Color().setRGB(0.4, 0, 1, THREE.SRGBColorSpace);
+    expect(color.toArray()).toEqual(linear.toArray().map((channel) => expect.closeTo(channel, 6)));
+    expect(opacity).toBe(0.25);
   });
 
   it('draws white over a texture with no tint', async () => {

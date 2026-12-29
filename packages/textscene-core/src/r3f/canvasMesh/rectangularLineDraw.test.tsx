@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { rectangularLines } from '../../shaders/canvas/rectangularLines';
-import { vertexSnapInjection } from '../vertexSnap';
+import { SNAPS_VERTICES_MACRO, vertexSnapInjection } from '../vertexSnap';
 import { composeInjections } from '../materialProgramInputs';
 import { LineQuadsFollow, RECTANGULAR_LINES, writeLineViewport } from './rectangularLineDraw';
 
@@ -41,7 +41,9 @@ describe('RECTANGULAR_LINES in a viewport that snaps vertices', () => {
     const at = (text: string) => shader.vertexShader.indexOf(text);
     expect(at('gl_Position.xy = snappedToGrid( transformed )')).toBeGreaterThan(0);
     expect(at('gl_Position.xy += godotAcross')).toBeGreaterThan(at('gl_Position.xy = snappedToGrid'));
-    expect(at('godotToward.xy = snappedToGrid(')).toBeGreaterThan(0);
+    const farEnd = at(`#ifdef ${SNAPS_VERTICES_MACRO}\ngodotToward.xy = snappedToGrid(`);
+    expect(at(`#define ${SNAPS_VERTICES_MACRO}\n`)).toBeGreaterThan(0);
+    expect(farEnd).toBeGreaterThan(at(`#define ${SNAPS_VERTICES_MACRO}\n`));
   });
 });
 

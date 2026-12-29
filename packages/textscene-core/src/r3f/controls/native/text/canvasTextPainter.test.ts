@@ -1236,6 +1236,24 @@ describe('paintGlyphCells', () => {
     expect(run.quads.positions[12]! - run.quads.positions[0]!).toBe(3);
   });
 
+  it('parts two glyphs that differ in their place within the pixel, where their rects overlap', () => {
+    const run = cellsOf(2, 3.25);
+    const [first, second] = [0, 8].map((at) => run.quads.uvs.slice(at, at + 8));
+    const isPacked = second![0]! > first![6]! || second![1]! < first![7]!;
+    expect(isPacked).toBe(true);
+    expect(inkUnder(run, 0)).toEqual(inkUnder(cellsOf(1, 0), 0));
+    expect(inkUnder(run, 1)).not.toEqual(inkUnder(run, 0));
+  });
+
+  // canvas.glsl:293, text_server_adv.cpp:871
+  it('samples as far off as Godot does in a font texture of 256 px', () => {
+    const { quads, rasterLayout } = cellsOf(1, 0);
+    const shiftPx = (uv: number, sizePx: number) => uv * sizePx - Math.round(uv * sizePx);
+    const { canvasWidthPx: width, canvasHeightPx: height } = rasterLayout;
+    expect(shiftPx(quads.uvs[0]!, width)).toBeCloseTo(1e-5 * (256 - width), 5);
+    expect(shiftPx(1 - quads.uvs[1]!, height)).toBeCloseTo(1e-5 * (256 - height), 5);
+  });
+
   /** A line of `count` equal glyphs, `advancePx` apart. */
   function lineOf(count: number, advancePx: number) {
     const base = carrying(layoutFor('A'.repeat(count), 0), 0, TRIANGLE_OUTLINES);

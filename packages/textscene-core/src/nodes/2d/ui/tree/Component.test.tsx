@@ -58,7 +58,7 @@ describe('<Tree> clip', () => {
     expect(await clipPlanesOf({})).toEqual([RECT_CLIP, RECT_CLIP]);
   });
 
-  it('cuts its header at the content rect, with clip_contents on or off (tree.cpp:5117)', async () => {
+  it('cuts its header at the content rect, with clip_contents on or off (tree.cpp:5125)', async () => {
     const { contentMargin } = requiredThemeItem(solveNode().styleBoxes, 'panel');
     const headerClip = [-contentMargin.left, RECT.w - contentMargin.right, RECT.h, 0];
     expect((await clipPlanesOf({ columnTitlesVisible: true }))[1]).toEqual(headerClip);
