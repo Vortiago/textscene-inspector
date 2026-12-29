@@ -16,6 +16,7 @@ import {
   dictKey,
   dictNumberEntries,
   dictStringField,
+  fileEnumArgument,
   fileFloat32ArrayArgument,
   fileFloatArgument,
   fileInt32Argument,
@@ -84,6 +85,22 @@ describe('fileFloatArgument', () => {
   });
 });
 
+describe('fileEnumArgument', () => {
+  it('casts a float through int64 before keeping its low 32 bits', () => {
+    expect(fileEnumArgument('4294967297.0oops')).toBe(1);
+    expect(fileEnumArgument('nan')).toBe(0);
+  });
+
+  it('returns unsigned bits for a negative value and keeps wide integer precision', () => {
+    expect(fileEnumArgument('-1')).toBe(4294967295);
+    expect(fileEnumArgument('9007199254740993oops')).toBe(1);
+  });
+
+  it('refuses an unreadable Variant', () => {
+    expect(fileEnumArgument('unknown')).toBeUndefined();
+  });
+});
+
 describe('fileInt32Argument', () => {
   it('reads a numeric prefix only when the setter takes the first Variant', () => {
     expect(fileInt32Argument('2oops')).toBeUndefined();
@@ -92,12 +109,8 @@ describe('fileInt32Argument', () => {
     expect(fileInt32Argument('false', 'firstVariant')).toBe(0);
   });
 
-  it('casts an enum through int64 and an int setter directly to int32', () => {
+  it('casts a float with trailing text directly to int32', () => {
     expect(fileInt32Argument('4294967297.0oops', 'firstVariant')).toBe(-(2 ** 31));
-    expect(fileInt32Argument('4294967297.0oops', 'enum')).toBe(1);
-    expect(fileInt32Argument('-1', 'enum')).toBe(4294967295);
-    expect(fileInt32Argument('nan', 'enum')).toBe(0);
-    expect(fileInt32Argument('unknown', 'enum')).toBeUndefined();
   });
 
   // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.

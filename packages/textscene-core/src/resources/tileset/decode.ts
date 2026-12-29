@@ -14,6 +14,7 @@ import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import type { ImageSize } from '../formats/image/imagePixels';
 import {
   fileBoolArgument,
+  fileEnumArgument,
   fileFloatArgument,
   fileInt32Argument,
   fileVector2iArgument,
@@ -147,7 +148,7 @@ interface PendingFrames {
 const pendingFrames = new WeakMap<AtlasSourceModel, PendingFrames>();
 
 // A rejected growth keeps the previous count, which may differ from the number of frames that fit.
-/** @canonical Resolve uncertain tile animation writes at the loaded texture size */
+/** @canonical Resolve uncertain tile reservations at the loaded texture size */
 export function atlasAtSize(source: AtlasSourceModel, { width, height }: ImageSize): AtlasSourceModel {
   const pending = pendingFrames.get(source);
   if (!pending) return source;
@@ -271,8 +272,10 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
       layout.margins.x + columns * layout.textureRegionSize.x + (columns - 1) * layout.separation.x,
       layout.margins.y + rows * layout.textureRegionSize.y + (rows - 1) * layout.separation.y
     );
-    // Keep a new tile available for replay if only an uncertain animation covers its origin.
-    const confirmedOnly = fits === true || (needsReplay && !current);
+    const resolveAtLoad = fits === null && textureRef !== undefined && textureRef === properties.texture;
+    needsReplay ||= resolveAtLoad;
+    // Keep a new tile available for replay if only an uncertain reservation covers its origin.
+    const confirmedOnly = fits === true || (resolveAtLoad && !current);
     return fits === false || occupancy.intersects(frames, confirmedOnly, current) ? false : fits;
   };
 
@@ -332,7 +335,6 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, sizeOf: (
         occupancy.add(next, room === true, tile.frames);
         tile.frames = next;
         tile.needsBoundsCheck = room === null;
-        if (room === null && next.count > 1 && textureRef === properties.texture) needsReplay = true;
         if (tile.durations && tile.durations.length > next.count) tile.durations.length = next.count;
       }
       writeTiming(tile, name, value, frame);
@@ -358,7 +360,7 @@ function atlasSize(value: string, fallback: Vector2, key: string): Vector2 {
 function writeTiming(tile: WrittenTile, key: string, value: string, frame: number): void {
   // tile_set.cpp:4781-4782,5102-5105, variant.h:498-499
   if (key === 'animation_mode') {
-    tile.mode = fileInt32Argument(value, 'enum') ?? tile.mode;
+    tile.mode = fileEnumArgument(value) ?? tile.mode;
     return;
   }
   if (key !== 'animation_speed' && (frame < 0 || frame >= tile.frames.count)) return;

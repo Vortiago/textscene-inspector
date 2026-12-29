@@ -223,7 +223,7 @@ describe('shader TIME in the reference project', () => {
   });
 
   it('rejects seconds that overflow the scene frame step', () => {
-    expect(() => parseArgs(['s.tscn', '--time', '1e308'])).toThrow(/--time/);
+    expect(() => parseArgs(['s.tscn', '--time', '1e308'])).toThrow(/--time.*single-precision/);
   });
 
   it.each([

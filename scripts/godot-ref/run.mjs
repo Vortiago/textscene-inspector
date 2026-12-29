@@ -375,7 +375,9 @@ export function nonNegativeNumber(flag, raw) {
 export function validateShaderTime({ shaderTime, gpuTimeFrames, particles, previews }, hasParticles = false) {
   if (shaderTime === undefined) return;
   if (!canStepShaderTime(shaderTime))
-    throw new Error(`--time needs a finite non-negative step, got ${shaderTime}`);
+    throw new Error(
+      `--time needs a non-negative step that fits a finite single-precision float, got ${shaderTime}`
+    );
   if (previews === false)
     throw new Error('--time cannot take --no-previews: the runtime needs a running clock');
   if (hasParticles || particles)

@@ -1,9 +1,13 @@
+import type { ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { TscnParser } from '../../parser/TscnParser';
+import type { TscnScene } from '../../parser/types';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
+import { drawableCells } from '../../resources/tileset/drawableCell';
+import { tileSetInScene } from '../../resources/tileset/testing/readTileSet';
 import { tileAnimationOffset } from '../../godot/scene/tileAnimation';
 import { variant } from '../../godot/variant/value/variant';
 import { variantHash } from '../../godot/variant/variantHash';
@@ -15,7 +19,9 @@ import { SceneStack } from '../testing/SceneStack';
 import { seedAtlasTexture } from '../testing/seedAtlasTexture';
 import { settleLoads } from '../testing/settleLoads';
 import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
+import { DEFAULT_SHADER } from './defaultShaders';
 import { loadCanvasShaderDraw } from './loadCanvasShaderDraw';
+import { TileShaderRun } from './TileShaderRun';
 import '../nodes/index';
 
 interface SceneOptions {
@@ -52,6 +58,10 @@ y_sort_enabled = ${sort === 'lifted'}
 y_sort_enabled = ${!!sort}
 tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 tile_set = SubResource("tiles")`);
+  return mountDraw(scene, <NodeDispatcher nodes={scene.nodes} />, mask);
+}
+
+async function mountDraw(scene: TscnScene, draw: ReactNode, mask?: boolean) {
   const fake = createFakeResourceLoader();
   seedAtlasTexture(fake);
   fake.textures.seed('res://tiles.png', new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64));
@@ -67,9 +77,7 @@ tile_set = SubResource("tiles")`);
     <SceneStack scene={scene} loader={fake.loader} workspace="2d">
       <CanvasFrameStepsProvider steps={steps}>
         <Clock />
-        <ClipMaskProvider value={clip}>
-          <NodeDispatcher nodes={scene.nodes} />
-        </ClipMaskProvider>
+        <ClipMaskProvider value={clip}>{draw}</ClipMaskProvider>
       </CanvasFrameStepsProvider>
     </SceneStack>
   );
@@ -95,6 +103,45 @@ function sourceOf(geometry: THREE.InstancedBufferGeometry, index = 0) {
 }
 
 describe('TileShaderRun instance records', () => {
+  it('plays the accepted frames when a PNG arrives after the TileSet was decoded', async () => {
+    const scene = new TscnParser().parse(`[gd_scene format=3]
+[ext_resource type="Texture2D" path="res://tiles.png" id="1"]
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("1")
+texture_region_size = Vector2i(16, 16)
+0:0/size_in_atlas = Vector2i(5, 1)
+1:0/animation_frame_1/duration = 2
+1:0/animation_frame_3/duration = 3
+1:0/0 = 0
+[sub_resource type="TileSet" id="tiles"]
+sources/0 = SubResource("atlas")
+[node name="Layer" type="TileMapLayer"]
+tile_set = SubResource("tiles")`);
+    const model = tileSetInScene('SubResource("tiles")', scene.internalResources, scene.externalResources)!;
+    const source = model.sources.get(0)!;
+    expect(source.tiles.get('0:0')!.sizeInAtlas.x).toBe(5);
+    const origin = { x: 0, y: 0 };
+    const cells = drawableCells(model, [
+      { coords: origin, atlasCoords: { x: 1, y: 0 }, sourceId: 0, alternativeId: 0 },
+    ]);
+    const at = await mountDraw(
+      scene,
+      <TileShaderRun
+        shader={DEFAULT_SHADER}
+        source={source}
+        cells={cells}
+        tileSet={model}
+        finalModulate={{ r: 1, g: 1, b: 1, a: 1 }}
+        sampler={{ filter: 0, repeat: 0 }}
+        renderOrder={0}
+        itemOrigin={origin}
+      />
+    );
+    expect(sourceOf(at(0)[0]!)[0]).toBeCloseTo(19 / 72);
+    expect(sourceOf(at(1)[0]!)[0]).toBeCloseTo(37 / 72);
+    expect(sourceOf(at(3)[0]!)[0]).toBeCloseTo(19 / 72);
+  });
+
   it('changes only the source in the same two instances and uploads only at boundaries', async () => {
     const at = await mountTiles();
     const first = at(0);

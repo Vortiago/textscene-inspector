@@ -926,6 +926,41 @@ ${change}`);
     expect(cells).toHaveLength(0);
   });
 
+  it.each([
+    [5, 1],
+    [4, 0],
+  ])('checks a static tile %i regions wide before drawing its neighbour', (width, visible) => {
+    const { cells } = placedTile(
+      `0:0/size_in_atlas = Vector2i(${width}, 1)
+1:0/0 = 0`,
+      1,
+      'SubResource("camera")'
+    );
+    expect(cells).toHaveLength(visible);
+  });
+
+  it('plays an animation across the space a refused static tile leaves free', () => {
+    const source = atlas(
+      `2:0/size_in_atlas = Vector2i(1, 5)
+0:1/animation_columns = 3
+0:1/animation_frame_5/duration = 2`,
+      'SubResource("camera")'
+    ).sources.get(0)!;
+    const loaded = atlasAtSize(source, { width: 64, height: 64 });
+    expect(loaded.tiles.get('0:1')?.animation?.durations).toEqual([1, 1, 1, 1, 1, 2]);
+  });
+
+  it('keeps the original placement check when a later margin change makes room', () => {
+    const { cells } = placedTile(
+      `margins = Vector2i(16, 0)
+3:0/0 = 0
+margins = Vector2i(0, 0)`,
+      3,
+      'SubResource("camera")'
+    );
+    expect(cells).toHaveLength(0);
+  });
+
   it('restores the last valid layout when a later column change needs a taller sheet', () => {
     const { cells } = placedTile(
       `0:0/animation_frames_count = 4

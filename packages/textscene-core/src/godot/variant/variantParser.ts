@@ -255,21 +255,31 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
   }
 }
 
+function integerBits(value: VariantValue): number | undefined {
+  const integer = castVariant(value, VARIANT_TYPE.INT);
+  if (integer.type !== VARIANT_TYPE.INT) return undefined;
+  return wrapInt32(integer.exactInteger ? BigInt(integer.exactInteger) : integer.value);
+}
+
+// variant.h:498-501
+/** @canonical An unsigned 32-bit enum argument cast through the first Variant's int64 value */
+export function fileEnumArgument(raw: string): number | undefined {
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const bits = integerBits(parsed.value);
+  return bits === undefined ? undefined : toUint32(bits);
+}
+
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
 export function fileInt32Argument(
   raw: string,
-  mode: 'strictNumeric' | 'firstVariant' | 'enum' = 'strictNumeric'
+  mode: 'strictNumeric' | 'firstVariant' = 'strictNumeric'
 ): number | undefined {
-  if (mode !== 'strictNumeric') {
+  if (mode === 'firstVariant') {
     const parsed = readVariant(raw, SECTION_READING);
     if ('error' in parsed) return undefined;
     const { value } = parsed;
-    if (mode === 'firstVariant' && value.type === VARIANT_TYPE.FLOAT) return narrowFloatToInt32(value.value);
-    // variant.h:498-501
-    const integer = castVariant(value, VARIANT_TYPE.INT);
-    if (integer.type !== VARIANT_TYPE.INT) return undefined;
-    const bits = wrapInt32(integer.exactInteger ? BigInt(integer.exactInteger) : integer.value);
-    return mode === 'enum' ? toUint32(bits) : bits;
+    return value.type === VARIANT_TYPE.FLOAT ? narrowFloatToInt32(value.value) : integerBits(value);
   }
   const asFloat = scalarSlotValue(raw);
   if (asFloat !== null) return slotInt(raw) ?? narrowFloatToInt32(asFloat);
