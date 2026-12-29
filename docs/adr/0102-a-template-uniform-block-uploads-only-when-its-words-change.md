@@ -68,6 +68,9 @@ material's values across draws. For example, Compatibility supplies
 `TonemapData.exposure` and the host can set `TonemapData.brightness`.
 A block combines those values only for a material that uses its own members.
 
+Reading a scalar keeps the block shared. The host can edit a vector, matrix
+or array in place. For these reads, the draw uses a private copy.
+
 The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 
 ## Considered Options

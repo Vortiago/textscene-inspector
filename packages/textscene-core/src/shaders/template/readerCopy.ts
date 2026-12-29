@@ -48,7 +48,7 @@ export class BlockInputs {
   }
 }
 
-/** A draw that reads or edits a named uniform borrows its own copy of the pass. */
+/** A draw that exposes mutable values or edits a named uniform borrows its own copy of the pass. */
 export class ReaderCopy {
   readonly words: BlockWords;
   readonly inputs: BlockInputs;

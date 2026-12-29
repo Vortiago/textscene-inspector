@@ -19,17 +19,18 @@ import { initialValue } from './initialValue.js';
 // Give the binding loop the same accessors for all fields, even across different block layouts.
 class ValueMember {
   constructor(
-    private readonly inputs: (leaf: number) => BlockInputs,
+    private readonly read: (leaf: number) => BlockInputs,
+    private readonly write: (leaf: number) => BlockInputs,
     private readonly index: number,
     private readonly leaf: number
   ) {}
 
   get value(): unknown {
-    return this.inputs(this.leaf).values[this.index];
+    return this.read(this.leaf).values[this.index];
   }
 
   set value(next: unknown) {
-    this.inputs(this.leaf).values[this.index] = next;
+    this.write(this.leaf).values[this.index] = next;
   }
 }
 
@@ -77,7 +78,7 @@ export class TemplateBlock {
   private readonly direct = new BlockInputs();
   private snapshot?: BlockInputs;
   private shared?: string;
-  // The layout records the members its tables supply. A material records access to its own members.
+  // The layout records the members its tables supply. A material records its own writes and mutable views.
   private directMembers?: boolean[];
   private wrap?: (reader: BlockWordsOf) => BlockWordsOf;
   private copies?: WeakMap<SharedBlock, ReaderCopy>;
@@ -162,7 +163,7 @@ export class TemplateBlock {
     return this.shared ? this.hooks?.currentBlocks()?.block(this.shared) : undefined;
   }
 
-  /** Prepare a copy when the host first accesses the inputs or calls words(). @perFrame */
+  /** The host can edit a matrix or vector through its getter. @perFrame */
   private hostCopy(shared: SharedBlock): ReaderCopy {
     const snapshot = shared.layout.snapshot!;
     const copy = this.copies?.get(shared) ?? this.addCopy(shared, snapshot);
@@ -177,6 +178,14 @@ export class TemplateBlock {
     this.copies.set(shared, copy);
     return copy;
   }
+
+  /** @perFrame */
+  private readonly scalarInputs = (leaf: number): BlockInputs => {
+    const shared = this.activeBlock();
+    if (!shared?.layout.directMembers?.[leaf]) return this.direct;
+    const copy = this.copies?.get(shared);
+    return copy?.draw === shared.draws.count ? copy.inputs : shared.layout.snapshot!;
+  };
 
   /** @perFrame */
   private readonly inputs = (leaf: number): BlockInputs => {
@@ -241,8 +250,10 @@ export class TemplateBlock {
   }
 
   private one(name: string, type: string, word: number): void {
-    const index = this.direct.values.push(initialValue(type)) - 1;
-    this.writers.set(name, new ValueMember(this.inputs, index, this.leaves.length));
+    const initial = initialValue(type);
+    const index = this.direct.values.push(initial) - 1;
+    const read = typeof initial === 'object' ? this.inputs : this.scalarInputs;
+    this.writers.set(name, new ValueMember(read, this.inputs, index, this.leaves.length));
     const write = valueWriter(type);
     this.leaves.push((words, inputs) => write(words, word, inputs.values[index]));
   }

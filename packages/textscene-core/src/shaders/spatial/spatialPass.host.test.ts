@@ -32,6 +32,62 @@ function clearRed(spatial: ReturnType<typeof withOmni>, afterEdit?: () => void) 
 }
 
 describe('host reads and writes in a spatial pass', () => {
+  it('keeps one upload when the host reads brightness once before rendering', () => {
+    const view = new PassView();
+    const watched = view.surface(LIT, 'gl_compatibility');
+    const peer = view.surface(LIT, 'gl_compatibility');
+    const brightness = watched.uniforms.get('TonemapData.brightness')!;
+    if (!('value' in brightness)) throw new Error('Expected a brightness value');
+    expect(brightness.value).toBe(0);
+    for (let i = 0; i < 2; i++) {
+      view.render(() => {
+        view.draw(watched);
+        const upload = view.bound(watched, 'TonemapData');
+        view.draw(peer);
+        expect(view.bound(peer, 'TonemapData')).toBe(upload);
+      });
+    }
+  });
+
+  it('shares one scene buffer across ten materials whose draw hooks read the time', () => {
+    const view = new PassView();
+    const surfaces = Array.from({ length: 10 }, () => view.surface());
+    const readings: unknown[] = [];
+    for (const surface of surfaces) {
+      const time = surface.uniforms.get('scene_data_block.data.time')!;
+      if (!('value' in time)) throw new Error('Expected a time uniform');
+      beforeEachDraw(surface, () => readings.push(time.value));
+    }
+    for (const seconds of [2, 3]) {
+      view.scene.time = seconds;
+      readings.length = 0;
+      const buffers = view.render(() => surfaces.map((surface) => view.draw(surface)));
+      expect(readings).toEqual(surfaces.map(() => seconds));
+      expect(new Set(buffers).size).toBe(1);
+    }
+  });
+
+  it('limits the matrix edits a host makes through a getter to the current draw', () => {
+    const view = new PassView();
+    const watched = view.surface();
+    const peer = view.surface();
+    const projection = watched.uniforms.get('scene_data_block.data.projection_matrix')!;
+    if (!('value' in projection)) throw new Error('Expected a projection matrix');
+    let edit = true;
+    beforeEachDraw(watched, () => {
+      const matrix = projection.value;
+      if (!(matrix instanceof THREE.Matrix4)) throw new Error('Expected a projection matrix');
+      if (edit) matrix.makeScale(2, 3, 4);
+    });
+    view.render(() => {
+      const expected = view.draw(peer).words.slice();
+      expect(view.draw(watched).words).not.toEqual(expected);
+      expect(view.draw(peer).words).toEqual(expected);
+      edit = false;
+      expect(view.draw(watched).words).toEqual(expected);
+    });
+  });
+
   it('keeps the host brightness of each Compatibility material while the pass supplies exposure', () => {
     const view = new PassView();
     const left = view.surface(LIT, 'gl_compatibility');
@@ -398,7 +454,10 @@ describe('host reads and writes in a spatial pass', () => {
       let edit = true;
       const editTime = () => {
         expect(time.value).toBe(2);
-        if (edit) time.value = 4;
+        if (edit) {
+          time.value = 4;
+          expect(time.value).toBe(4);
+        }
       };
       if (when === 'reader') {
         scene.readEachDraw(() => {
