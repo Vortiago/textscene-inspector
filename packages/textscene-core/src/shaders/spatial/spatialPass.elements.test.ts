@@ -8,6 +8,7 @@ import { sampledTextures } from '../generatedShader.testkit.js';
 import { FrameRowStore } from '../template/rowStore.js';
 import { RowBlock } from '../template/rowBlock.js';
 import { LIT_BUILDS_TIMEOUT_MS } from './textureUnitFit.testkit.js';
+import { decalAt } from './decalOrder.testkit.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
@@ -93,13 +94,15 @@ describe('the elements of a nested spatial draw', () => {
       const failure = new Error('The nested render stopped');
       function render() {
         const light = lightAt(3, 0, -4);
-        const decals = { sources: [], atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() };
+        const decal = decalAt(-4);
+        const decals = { sources: [decal], atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() };
         const captures = new Uint32Array(16);
         inner.scene = frameOf({ positionalLights: [light], decals, lightmapCaptures: captures });
         const held = [
           new WeakRef(light),
           new WeakRef(decals),
-          new WeakRef(decals.atlas),
+          new WeakRef(decal),
+          new WeakRef(decal.matrixWorld),
           new WeakRef(captures),
         ];
         if (mode === 'direct write') {
@@ -126,14 +129,18 @@ describe('the elements of a nested spatial draw', () => {
             else draw();
           });
         }
-        return held;
+        return { held, atlas: new WeakRef(decals.atlas) };
       }
-      const held = render();
+      const { held, atlas } = render();
       inner.scene = frameOf();
       outer.scene = frameOf();
-      outer.render(() => outer.draw(surface));
+      // A later colour draw can also clear a nested slot. Check the sources before that draw.
       await collectGarbage(held);
-      expect(held.map((item) => item.deref() === undefined)).toEqual([true, true, true, true]);
+      for (const source of held) expect(source.deref()).toBeUndefined();
+      // The last material keeps the atlas until its next draw.
+      outer.render(() => outer.draw(surface));
+      await collectGarbage([atlas]);
+      expect(atlas.deref()).toBeUndefined();
     }
   );
 

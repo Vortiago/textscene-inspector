@@ -189,6 +189,8 @@ class MaterialDraw {
       this.textures.clear();
       this.textures = textures;
       this.current = current;
+      // A host can catch the error and draw with the rows it bound before the interruption.
+      if (interrupted) record.elements?.rows.show(spatial.buffers);
       throw error;
     }
     textures.clear();

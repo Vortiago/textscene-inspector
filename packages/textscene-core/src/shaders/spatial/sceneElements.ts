@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { bindTexture, type BindTexture } from '../uniforms/passTextures.js';
 import { BLEND_SHAPES } from './blendShapeVertex.js';
@@ -8,6 +7,7 @@ import type { TextureNode } from 'three/webgpu';
 import { writeBindings, type Binding } from '../uniforms/bindingTable.js';
 import { nestedRenderDepth, releaseAfterNestedRender } from '../pipeline/nodeFrameScope.js';
 import { StatePerRender } from '../pipeline/statePerRender.js';
+import { sameWordsAt } from '../template/sameWordsAt.js';
 import { FrameRows } from '../template/frameRows.js';
 import { CLUSTER_LAYOUT, ClusterLayout } from '../template/clusterTemplate.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
@@ -92,12 +92,6 @@ type FixedLayout = typeof ClusterLayout.LISTS | typeof ClusterLayout.MASKS;
 /** Fog and colour use the same scene bounds across all views. @perFrame */
 function clusterLayout(frame: SpatialScene): FixedLayout {
   return frame.fitsClusterMasks && !frame.areaLightTextures ? ClusterLayout.MASKS : ClusterLayout.LISTS;
-}
-
-function sameWords(a: Uint32Array, b: Uint32Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
-  return true;
 }
 
 /** The cluster and the rows of the elements one render shows. */
@@ -186,7 +180,7 @@ class ElementFrame {
   /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
   private writeLightmaps({ lightmaps, camera }: SpatialScene): void {
     const words = lightmaps?.length ? lightmapWords(lightmaps, camera.matrixWorld) : NO_WORDS;
-    if (sameWords(words, this.lightmapWords)) return;
+    if (words.length === this.lightmapWords.length && sameWordsAt(this.lightmapWords, 0, words)) return;
     this.lightmapWords = words;
     this.rows.write('lightmaps', words);
   }
@@ -315,7 +309,8 @@ function forView(): ElementFrame {
   return view;
 }
 
-const passElements = perObject((_pass: SceneWrite) => forView());
+/** A pass keeps its view while another render binds the same material. */
+export type { ElementFrame };
 
 /** The source order of the rows just bound to the Forward+ colour draw. */
 export function boundSceneElements(): Pick<ElementFrame, 'lights' | 'decals'> {
@@ -374,7 +369,7 @@ function elementsOf(
   buffers?: ReadonlyMap<string, RowBlock>,
   pass?: SceneWrite
 ): Cluster {
-  const current = pass ? passElements(pass) : forView();
+  const current = pass ? (pass.elements ??= forView()) : forView();
   elementFrames.enter();
   try {
     current.update(frame, layout);

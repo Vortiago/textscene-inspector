@@ -1,8 +1,15 @@
-import { Texture } from 'three';
+import { PlaneGeometry, Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PassView } from '../../testing/spatialPass.testkit.js';
 import { StatePerRender } from '../pipeline/statePerRender.js';
 import { PassTextures } from '../uniforms/passTextures.js';
+import { sampledTextures } from '../generatedShader.testkit.js';
+import { FrameRowStore } from '../template/rowStore.js';
+import { RowBlock } from '../template/rowBlock.js';
+import { withGodotAttributes } from './meshAttributes.js';
+import { lightAt } from './positionalLights.testkit.js';
+import { showSceneElements } from './sceneElements.js';
+import { LIT_BUILDS_TIMEOUT_MS } from './textureUnitFit.testkit.js';
 import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
 
@@ -88,72 +95,87 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCR
     }
   );
 
-  it('restores both materials even if the first texture reader throws during restoration', () => {
-    const outer = new PassView();
-    const middle = new PassView();
-    const inner = new PassView();
-    const source = `shader_type spatial;
+  it(
+    'restores both materials even if the first texture reader throws during restoration',
+    () => {
+      const outer = new PassView();
+      const middle = new PassView();
+      const inner = new PassView();
+      const source = `shader_type spatial;
 uniform sampler2D screen : hint_screen_texture, filter_nearest;
 void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
-    const a = outer.directSurface(source);
-    const b = middle.directSurface(source);
-    middle.scene.time = 7;
-    const reference = middle.directSurface(source);
-    const screenA = a.parameters.get('screen')!.textureNodes![0]!;
-    const screenB = b.parameters.get('screen')!.textureNodes![0]!;
-    const first = new Texture();
-    const second = new Texture();
-    const last = new Texture();
-    const failure = new Error('The middle screen was released');
-    let released = false;
-    let nextDraw = false;
-    outer.scene.backBuffers = { color: first, depth: null, normalRoughness: null };
-    middle.scene.backBuffers = {
-      get color() {
-        if (released) throw failure;
-        return second;
-      },
-      depth: null,
-      normalRoughness: null,
-    };
-    inner.scene.backBuffers = { color: last, depth: null, normalRoughness: null };
-    writeSpatialBindings(reference, middle.scene);
-    const expected = reference.blocks.get('scene_data_block')!.words().words.slice();
-    beforeEachDraw(a, ({ scene }) => {
-      if (scene === inner.world) return writeSpatialBindings(a, inner.scene);
-      writeSpatialBindings(a, outer.scene);
-      middle.render(() => {
-        const restored = middle.draw(b);
-        expect(restored.words).toEqual(expected);
-        nextDraw = true;
-        screenB.value = last;
-        middle.draw(b);
-        expect(screenB.value).toBe(second);
-      });
-    });
-    beforeEachDraw(b, ({ scene }) => {
-      if (scene === inner.world) return writeSpatialBindings(b, inner.scene);
-      writeSpatialBindings(b, middle.scene);
-      if (nextDraw) return;
-      const render = () =>
-        inner.render(() => {
-          inner.draw(a);
-          inner.draw(b);
-          expect(screenA.value).toBe(last);
-          expect(screenB.value).toBe(last);
-          released = true;
+      const a = outer.directSurface(source);
+      const b = middle.directSurface(source);
+      middle.scene.time = 7;
+      middle.scene.positionalLights = [lightAt(1, 0, -4)];
+      inner.scene.positionalLights = [lightAt(4, 0, -4)];
+      const reference = middle.directSurface(source);
+      const screenA = a.parameters.get('screen')!.textureNodes![0]!;
+      const screenB = b.parameters.get('screen')!.textureNodes![0]!;
+      const first = new Texture();
+      const second = new Texture();
+      const last = new Texture();
+      const failure = new Error('The middle screen was released');
+      let released = false;
+      let nextDraw = false;
+      outer.scene.backBuffers = { color: first, depth: null, normalRoughness: null };
+      middle.scene.backBuffers = {
+        get color() {
+          if (released) throw failure;
+          return second;
+        },
+        depth: null,
+        normalRoughness: null,
+      };
+      inner.scene.backBuffers = { color: last, depth: null, normalRoughness: null };
+      writeSpatialBindings(reference, middle.scene);
+      const expected = reference.blocks.get('scene_data_block')!.words().words.slice();
+      beforeEachDraw(a, ({ scene }) => {
+        if (scene === inner.world) return writeSpatialBindings(a, inner.scene);
+        writeSpatialBindings(a, outer.scene);
+        middle.render(() => {
+          const restored = middle.draw(b);
+          expect(restored.words).toEqual(expected);
+          nextDraw = true;
+          screenB.value = last;
+          middle.draw(b);
+          expect(screenB.value).toBe(second);
         });
-      expect(render).toThrow(failure);
-      released = false;
-      expect(screenB.value).toBe(second);
-      expect(screenA.value).toBe(first);
-    });
-    outer.render(() => outer.draw(a));
-    const next = new Texture();
-    screenA.value = next;
-    inner.render(() => {});
-    expect(screenA.value).toBe(next);
-  });
+      });
+      beforeEachDraw(b, ({ scene }) => {
+        if (scene === inner.world) return writeSpatialBindings(b, inner.scene);
+        writeSpatialBindings(b, middle.scene);
+        if (nextDraw) return;
+        const fog = new FrameRowStore();
+        const cluster = new RowBlock([], 'std430', () => undefined, fog);
+        showSceneElements(new Map([['cluster_buffer', cluster]]), middle.scene);
+        const geometry = withGodotAttributes(new PlaneGeometry());
+        const sampled = sampledTextures(b.material, 'fragment', 'texelFetch', geometry);
+        const rows = sampled.find((node) => node.value === fog.node.value);
+        expect(rows).toBeDefined();
+        const render = () =>
+          inner.render(() => {
+            inner.draw(a);
+            inner.draw(b);
+            expect(rows!.value).not.toBe(fog.node.value);
+            expect(screenA.value).toBe(last);
+            expect(screenB.value).toBe(last);
+            released = true;
+          });
+        expect(render).toThrow(failure);
+        released = false;
+        expect(rows!.value === fog.node.value).toBe(true);
+        expect(screenB.value).toBe(second);
+        expect(screenA.value).toBe(first);
+      });
+      outer.render(() => outer.draw(a));
+      const next = new Texture();
+      screenA.value = next;
+      inner.render(() => {});
+      expect(screenA.value).toBe(next);
+    },
+    LIT_BUILDS_TIMEOUT_MS
+  );
 
   it.each(['one draw', 'two draws', 'a failed draw'])("restores the host's sampler after %s", (mode) => {
     const outer = new PassView();

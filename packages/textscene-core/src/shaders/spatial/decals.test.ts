@@ -44,6 +44,37 @@ function packed(decals: readonly DecalSource[], camera = cameraWorld) {
 const floatsOf = (buffer: DecalBuffer) => new Float32Array(buffer.words.slice().buffer);
 
 describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => {
+  it('keeps the outer decal rows when a map read packs another view', () => {
+    const origin = decal(new THREE.Vector3(1, 0, -4), {}, ['albedo', 'normal']);
+    const other = decal(new THREE.Vector3(-3, 0, -6));
+    const inside = new DecalBuffer();
+    const rotated = new THREE.Matrix4().makeRotationX(0.4).setPosition(100, 0, 0);
+    const expected = packed([origin, other]);
+    const nested = {
+      ...origin,
+      mapRect(map: DecalMap) {
+        if (map === 'orm') inside.pack([other], rotated);
+        return origin.mapRect(map);
+      },
+    };
+    const actual = packed([nested, other]);
+    expect(inside.words.length).toBeGreaterThan(0);
+    expect(actual.words).toEqual(expected.words);
+    expect(actual.pack([nested, other], cameraWorld)).toBe(false);
+  });
+
+  it('reuses the typed array when the row count stays the same and detects a change to the last word', () => {
+    const far = new THREE.Vector3(1, 0, -8);
+    const near = decal(new THREE.Vector3(0, 0, -2));
+    const buffer = packed([near, decal(far)]);
+    const before = buffer.words;
+    expect(buffer.pack([near, decal(far, { normal_fade: 1 })], cameraWorld)).toBe(true);
+    expect(buffer.words).toBe(before);
+    expect(floatsOf(buffer).at(-1)).toBe(1);
+    expect(buffer.pack([], cameraWorld)).toBe(true);
+    expect(buffer.words).toHaveLength(0);
+  });
+
   it('maps a view space point to the box: x and z from 0 to 1, y from -1 to 1 (texture_storage.cpp:3367)', () => {
     const floats = floatsOf(packed([decal(new THREE.Vector3(0, 0, -8))]));
 

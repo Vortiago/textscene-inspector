@@ -10,6 +10,7 @@ import type { Vec4 } from '../tslTypes.js';
 import type { BindTexture } from '../uniforms/passTextures.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import type { EmittedStages } from './emittedStages.js';
+import type { ElementFrame } from './sceneElements.js';
 import type { SpatialScene } from './spatialBindings.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 import type { SpatialOptions, TranspiledSpatial } from './transpileSpatial.js';
@@ -35,6 +36,7 @@ export type SceneTargets = Pick<TranspiledSpatial, 'uniforms' | 'blocks' | 'text
 export interface SceneWrite {
   readonly slot: object;
   readonly scene: SpatialScene;
+  elements?: ElementFrame;
 }
 
 /** What a frame writes into a program of the template, and when. */

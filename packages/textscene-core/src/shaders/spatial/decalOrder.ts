@@ -58,6 +58,8 @@ export function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.
 
 /** Nearest first less each sorting offset (`texture_storage.cpp:3328-3365`). Reused by each `sort`. */
 export class DecalOrder<D extends DecalSource> {
+  private readonly cameraOrigin = new THREE.Vector3();
+  private readonly decalOrigin = new THREE.Vector3();
   private readonly candidates: D[] = [];
   private readonly distances: number[] = [];
   private readonly depths: number[] = [];
@@ -75,6 +77,7 @@ export class DecalOrder<D extends DecalSource> {
 
   /** Sorts `decals` for a render from `cameraWorld`. Tree order breaks a tie, as the sort is stable. */
   sort(decals: readonly D[], cameraWorld: THREE.Matrix4): void {
+    const { cameraOrigin, decalOrigin } = this;
     cameraOrigin.setFromMatrixPosition(cameraWorld);
     this.clear();
     for (const decal of decals) {
@@ -101,9 +104,6 @@ export class DecalOrder<D extends DecalSource> {
       : 1;
   }
 }
-
-const cameraOrigin = new THREE.Vector3();
-const decalOrigin = new THREE.Vector3();
 
 function isPastFade(look: DecalLook, distance: number): boolean {
   return look.distance_fade_enabled && distance > look.distance_fade_begin + look.distance_fade_length;

@@ -5,6 +5,7 @@ import { perObject } from '@textscene/utils/perObject';
 import { BlockWords } from '../uniforms/uniformBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
+import { sameWordsAt } from '../template/sameWordsAt.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import { bestFitNormalsNode } from './bestFitNormals.js';
 import { dfgTextureNode } from './dfgTexture.js';
@@ -155,10 +156,4 @@ function writeRepeated(
   if (words.filledWords === filled) words.commitChanges();
   else words.refill(filled);
   return words;
-}
-
-/** @perFrame */
-function sameWordsAt(held: Uint32Array, at: number, drawn: Uint32Array): boolean {
-  for (let index = 0; index < drawn.length; index++) if (held[at + index] !== drawn[index]) return false;
-  return true;
 }
