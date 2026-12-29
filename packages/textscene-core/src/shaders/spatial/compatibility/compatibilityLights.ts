@@ -1,6 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
 import type { TemplateBlock } from '../../template/templateBlock.js';
-import { materialRowsOf, ViewInputs } from './directLights.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { readsLight } from '../../pipeline/unlitMaterials.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
@@ -12,6 +11,7 @@ import type { PairedObject, SpatialScene } from '../spatialBindings.js';
 import type { SceneTargets, SceneWrite } from '../spatialTemplate.js';
 import type { TranspiledSpatial } from '../transpileSpatial.js';
 import { RenderedLights } from './compatibilityPairing.js';
+import { lightRowsOf, ViewInputs } from './lightRows.js';
 
 const DISABLE_OMNI = 'disable_light_omni';
 const DISABLE_SPOT = 'disable_light_spot';
@@ -122,6 +122,5 @@ export function bindPositionalLights(
  */
 function bindRows(block: TemplateBlock | undefined, rows: RenderedLights, pass?: SceneWrite): void {
   if (!block) return;
-  if (pass) block.readEachDraw(rows.wordsOf);
-  else materialRowsOf(block).supply(block, rows.words);
+  lightRowsOf(pass ? rows.words : block.node).supply(block, rows.words);
 }

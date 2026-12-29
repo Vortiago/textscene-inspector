@@ -1,10 +1,23 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { GLES3_LIGHT_DATA_ROW } from '../../godot/rendering/lightData.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
+
+function withOmni(view: PassView) {
+  const spatial = view.surface(LIT, 'gl_compatibility');
+  specialiseSpatial(spatial, {
+    directionalLights: view.scene.directionalLights,
+    holdsReflectionProbes: false,
+    drawsDirectionalSoftShadows: false,
+    heldLights: { omni: true, spot: false },
+  });
+  spatial.material.customProgramCacheKey();
+  return spatial;
+}
 
 describe('host reads and writes in a spatial pass', () => {
   it('keeps the host brightness of each Compatibility material while the pass supplies exposure', () => {
@@ -572,17 +585,55 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
     });
   });
 
+  it.each(['direct', 'another material', 'next pass'] as const)(
+    'restores an edited light row and its full length on the next write (%s)',
+    (when) => {
+      const view = new PassView();
+      view.scene.positionalLights = [lightAt(1, 1, -3)];
+      const first = withOmni(view);
+      const next = when === 'another material' ? withOmni(view) : first;
+      const block = first.blocks.get('OmniLightData')!;
+      const draw = (surface: typeof first) => {
+        if (when === 'direct') writeSpatialBindings(surface, view.scene);
+        else if (when === 'next pass')
+          return view.render(() => {
+            view.draw(surface);
+            return view.bound(surface, 'OmniLightData');
+          });
+        else view.draw(surface);
+        return view.bound(surface, 'OmniLightData');
+      };
+      const red = GLES3_LIGHT_DATA_ROW.color;
+      const x = GLES3_LIGHT_DATA_ROW.position;
+      const check = () => {
+        const original = draw(first).words.slice();
+        expect(original[red]).not.toBe(0);
+        const previous = block.node.wordsOf;
+        block.readEachDraw((frame) => {
+          const rows = previous(frame)!;
+          rows.setWord(red, 0);
+          rows.commitChanges();
+          return rows;
+        });
+        expect(view.bound(first, 'OmniLightData').words[red]).toBe(0);
+        if (when === 'direct') view.scene.camera.position.x += 1;
+        const restored = draw(next);
+        if (when === 'direct') expect(restored.words[x]).not.toBe(original[x]);
+        expect(restored.words[red]).toBe(original[red]);
+        restored.write(new Uint32Array(0));
+        const full = draw(next);
+        expect(full.filledWords).toBe(original.length);
+        expect(full.words[red]).toBe(original[red]);
+      };
+      if (when === 'another material') view.render(check);
+      else check();
+    }
+  );
+
   it('keeps an independent light reader when a Compatibility scene reader uses its fallback', () => {
     const view = new PassView();
     view.scene.positionalLights = [lightAt(1, 1, 0)];
-    const spatial = view.surface(LIT, 'gl_compatibility');
-    specialiseSpatial(spatial, {
-      directionalLights: view.scene.directionalLights,
-      holdsReflectionProbes: false,
-      drawsDirectionalSoftShadows: false,
-      heldLights: { omni: true, spot: false },
-    });
-    spatial.material.customProgramCacheKey();
+    const spatial = withOmni(view);
     const scene = spatial.blocks.get('scene_data_block')!;
     const lights = spatial.blocks.get('OmniLightData')!;
     const override = lights.sameLayout().words();

@@ -1,6 +1,9 @@
 import { Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PassView } from '../../testing/spatialPass.testkit.js';
+import { StatePerRender } from '../pipeline/statePerRender.js';
+import { PassTextures } from '../uniforms/passTextures.js';
+import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
 
 describe('restoreAfterNestedDraw', () => {
@@ -150,6 +153,42 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
     screenA.value = next;
     inner.render(() => {});
     expect(screenA.value).toBe(next);
+  });
+
+  it.each(['one draw', 'two draws', 'a failed draw'])("restores the host's sampler after %s", (mode) => {
+    const outer = new PassView();
+    const inner = new PassView();
+    const spatial = outer.directSurface(`shader_type spatial;
+uniform sampler2D paint;
+void fragment() { ALBEDO = texture(paint, UV).rgb; }`);
+    const paint = spatial.parameters.get('paint')!.textureNodes![0]!;
+    const inputs = new StatePerRender(() => ({ current: null, textures: new PassTextures() }));
+    restoreAfterNestedDraw(spatial, inputs);
+    const original = new Texture();
+    const inside = new Texture();
+    const error = new Error('The nested draw failed');
+    beforeEachDraw(spatial, ({ scene }) => {
+      const { textures } = inputs.now();
+      if (scene === inner.world) {
+        textures.bind(paint, inside);
+        expect(paint.value).toBe(inside);
+        if (mode === 'a failed draw') throw error;
+        return;
+      }
+      textures.bind(paint, original);
+      const draw = () =>
+        inner.render(() => {
+          inner.draw(spatial);
+          if (mode === 'two draws') inner.draw(spatial);
+        });
+      if (mode === 'a failed draw') expect(draw).toThrow(error);
+      else draw();
+      expect(paint.value).toBe(original);
+      paint.value = inside;
+      textures.restore();
+      expect(paint.value).toBe(original);
+    });
+    outer.render(() => outer.draw(spatial));
   });
 
   it.each(['one draw', 'two draws', 'a failed draw'])(

@@ -39,7 +39,6 @@ const current = new THREE.Box3();
 export class RenderedLights {
   /** `OmniLightData` or `SpotLightData`, which every draw of the render binds. */
   readonly words = new BlockWords((MAX_RENDERABLE_LIGHTS * ROW_WORDS) / SLOT_WORDS);
-  readonly wordsOf = (): BlockWords => this.words;
   /** The rows of the last object paired, of which the first `count` hold. */
   readonly indices: number[] = new Array<number>(MAX_LIGHTS_PER_OBJECT).fill(0);
   count = 0;
