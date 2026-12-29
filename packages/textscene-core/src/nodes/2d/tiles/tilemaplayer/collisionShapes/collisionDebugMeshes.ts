@@ -13,9 +13,9 @@ import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/
 import { MAX_MESH_SURFACES } from '../../../../../godot/rendering/rendering.js';
 import { quantizeVertexColor } from '../../../../../godot/rendering/vertexColorQuantize.js';
 import {
-  COLLISION_SHAPE_EDGE_LIGHTENING,
-  COLLISION_SHAPE_HUE_VARIATION,
-  COLLISION_SHAPE_VALUE_VARIATION,
+  COLLISION_BODY_EDGE_LIGHTENING,
+  COLLISION_BODY_HUE_VARIATION,
+  COLLISION_BODY_VALUE_VARIATION,
   TILE_MAP_DEBUG_QUADRANT_SIZE,
 } from '../../../../../godot/scene/tileMapLayer.js';
 import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSurface';
@@ -96,8 +96,8 @@ const byColumnThenRow = (a: TileCollisionQuadrant, b: TileCollisionQuadrant): nu
 
 function variationOf(color: Rgba, random: GodotRandomPCG): Rgba {
   // C++ leaves the order of the two draws open. The official build draws the value first.
-  const valueStep = random.randomDouble(-1, 1) * COLLISION_SHAPE_VALUE_VARIATION;
-  const hueStep = random.randomDouble(-1, 1) * COLLISION_SHAPE_HUE_VARIATION;
+  const valueStep = random.randomDouble(-1, 1) * COLLISION_BODY_VALUE_VARIATION;
+  const hueStep = random.randomDouble(-1, 1) * COLLISION_BODY_HUE_VARIATION;
   const varied = hsvToRgb(colorHue(color) + hueStep, colorSaturation(color), colorValue(color) + valueStep);
   return { ...varied, a: color.a };
 }
@@ -112,7 +112,7 @@ function bodySurfaces(
   for (const pieces of bodies) {
     const color = nextColor();
     const faceColor = quantizeVertexColor(color);
-    const lineColor = quantizeVertexColor(lightened(color, COLLISION_SHAPE_EDGE_LIGHTENING));
+    const lineColor = quantizeVertexColor(lightened(color, COLLISION_BODY_EDGE_LIGHTENING));
     for (const piece of pieces) {
       const outline = piece.map((corner) => vector2Add(corner, offset));
       addEdges(lines, outline, lineColor);

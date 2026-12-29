@@ -12,8 +12,8 @@ export const TILE_MAP_LAYER_DEFAULT_PHYSICS_QUADRANT_SIZE = 16;
 // tile_map_layer.cpp:61
 export const TILE_MAP_DEBUG_QUADRANT_SIZE = 16;
 
-/** How far a shape's seeded colour moves from the debug colour, and how much lighter its edges are. */
+/** How far a body's seeded colour moves from the debug colour, and how much lighter its edges are. */
 // tile_map_layer.cpp:1167-1171
-export const COLLISION_SHAPE_HUE_VARIATION = 0.05;
-export const COLLISION_SHAPE_VALUE_VARIATION = 0.1;
-export const COLLISION_SHAPE_EDGE_LIGHTENING = 0.2;
+export const COLLISION_BODY_HUE_VARIATION = 0.05;
+export const COLLISION_BODY_VALUE_VARIATION = 0.1;
+export const COLLISION_BODY_EDGE_LIGHTENING = 0.2;
