@@ -31,6 +31,7 @@ export const NOTICE_SOURCES = [
   { section: 'PCG random number generator', copyright: /thirdparty\/misc\/pcg\.cpp/ },
   { section: 'Grisu2', copyright: /Copyright \(c\) 2009 Florian Loitsch/ },
   { section: 'bcdec block decoder', copyright: /Copyright \(c\) 2022 Sergii Kudlai/ },
+  { section: 'Clipper2', copyright: /Copyright \(c\) 2010-2025 Angus Johnson/ },
   { section: 'FastLZ', copyright: /Copyright \(C\) 2005-2020 Ariya Hidayat/ },
   { section: 'FastNoiseLite', copyright: /Copyright\(c\) 2023 Jordan Peck/, isInstalled: true },
   {
