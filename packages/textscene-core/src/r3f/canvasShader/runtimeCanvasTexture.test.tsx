@@ -8,7 +8,9 @@ import { sceneTables } from '../../resources/reading/reading.testkit';
 import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
-import { inThreadJobRunner } from '../../workers/resourceJobs';
+import { inThreadJobRunner, type ResourceJobs } from '../../workers/resourceJobs';
+import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
+import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { viewWrapper } from '../../resources/testing/pendingProbe';
 import { useCanvasItemTextureSampledBy } from '../canvasItemTexture';
 import { useRuntimeCanvasTexture } from './runtimeCanvasTexture';
@@ -86,10 +88,13 @@ function redRow(texture: THREE.Texture | null | undefined): number[] {
 }
 
 /** The jobs of one kind that a test lands one at a time, oldest first. */
-function heldJobs(kind: 'padded-atlas' | 'noise-texture-2d') {
+function heldJobs(
+  kind: 'padded-atlas' | 'noise-texture-2d',
+  runner: Pick<ResourceJobs, 'run'> = inThreadJobRunner
+) {
   const held: (() => Promise<unknown>)[] = [];
-  const run = inThreadJobRunner.run.bind(inThreadJobRunner);
-  vi.spyOn(inThreadJobRunner, 'run').mockImplementation(((...call: Parameters<typeof run>) =>
+  const run = runner.run.bind(runner);
+  vi.spyOn(runner, 'run').mockImplementation(((...call: Parameters<typeof run>) =>
     call[0] === kind
       ? new Promise((resolve) =>
           held.push(() => {
@@ -220,6 +225,27 @@ describe('useRuntimeCanvasTexture', () => {
     rerender(sourceOf(edited(bands('diffuse', 8, 4), NORMAL_MAP)));
     await waitFor(() => expect(held).toHaveLength(1));
     expect(result.current.runtime?.canvasTexture?.paddedMaps).toEqual({ normal: null, specular: null });
+  });
+
+  it('keeps the last set while a CanvasTexture that wraps the same file loads its map', async () => {
+    const { loader, textures } = createFakeResourceLoader();
+    textures.seed('res://tiles.png', new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4));
+    const tables = sceneTables(
+      ['[ext_resource type="Texture2D" path="res://tiles.png" id="file"]', bands('normal', 8, 4)]
+        .concat(canvasTexture(NORMAL_MAP).replace('SubResource("diffuse")', 'ExtResource("file")'))
+        .join('\n')
+    );
+    const source = (texture: string) => ({ ...GAPPED, texture: nodeReference(texture, tables) });
+    const { result, rerender } = mount(source('ExtResource("file")'), ({ children }) => (
+      <ResourceLoaderProvider loader={loader}>{children}</ResourceLoaderProvider>
+    ));
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+    const shown = result.current.runtime!;
+    const held = heldJobs('padded-atlas', loader.jobRunner);
+
+    rerender(source('SubResource("canvas")'));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(result.current.runtime?.texture).toBe(shown.texture);
   });
 
   it.each([

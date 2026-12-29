@@ -56,7 +56,7 @@ export function TileShaderRun({
   }, [cells, source, drawn.size, isUnreadable, atlasCell, tileSet, originX, originY]);
   // A source with no texture, a pending one or a failed one draws nothing (`tile_map_layer.cpp:2676-2677`).
   if (!source.texture || drawn.missing || !drawn.texture) return null;
-  // Nothing while a padded copy builds: the pending load holds the frame a capture waits for.
+  // Nothing while the first copies build: the pending load holds the frame a capture waits for.
   if (!runtime) return null;
   // No size to place the cells by, so no cell draws.
   if (!commands) return null;

@@ -32,7 +32,7 @@ export function useRuntimeCanvasTexture(
   const runtime =
     built ?? (last.current && fitsDraw(last.current, drawn, source) ? last.current.runtime : null);
   useEffect(() => {
-    last.current = runtime && { runtime, source, size: drawn.size, owner: drawn.textureOwner };
+    last.current = runtime && { runtime, source, drawn };
   });
   useHeldTexture(runtime?.texture);
   useHeldTexture(runtime?.canvasTexture?.paddedMaps?.normal);
@@ -41,19 +41,24 @@ export function useRuntimeCanvasTexture(
 }
 
 /** What a run showed last, and the diffuse and source it placed its cells by. */
-interface ShownRuntime extends Pick<CanvasItemTextureResult, 'size'> {
+interface ShownRuntime {
   readonly runtime: RuntimeCanvasTexture;
   readonly source: AtlasSourceModel;
-  readonly owner: CanvasItemTextureResult['textureOwner'];
+  readonly drawn: CanvasItemTextureResult;
 }
 
 function fitsDraw(last: ShownRuntime, drawn: CanvasItemTextureResult, source: AtlasSourceModel): boolean {
   return (
-    last.owner === drawn.textureOwner &&
-    sameData(last.size, drawn.size) &&
+    sameDiffuse(last.drawn, drawn) &&
+    sameData(last.drawn.size, drawn.size) &&
     last.source.usesTexturePadding === source.usesTexturePadding &&
     sameLayout(last.source, source)
   );
+}
+
+/** A CanvasTexture that wraps the same image has another owner, and a rebuilt image is another texture. */
+function sameDiffuse(a: CanvasItemTextureResult, b: CanvasItemTextureResult): boolean {
+  return a.textureOwner === b.textureOwner || a.texture === b.texture;
 }
 
 /** Keeps a replaced copy alive while the run still draws it. */

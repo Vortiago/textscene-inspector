@@ -13,6 +13,7 @@ export type PaddedAtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' 
 /** The cell padding on each side of a tile. */
 const PADDING = 1;
 
+// tile_set.cpp:5333-5345
 /** `get_runtime_tile_texture_region` with padding: the tile's own `region` size, one texel into its cell. */
 export function paddedTileRegion(
   source: Pick<AtlasSourceModel, 'textureRegionSize'>,

@@ -1,12 +1,13 @@
 import { useMemo } from 'react';
 import type * as THREE from 'three';
 import { isLiveTarget, unrenderedTexel } from './liveTargets';
-import { useDisposeOnRelease } from './useDisposeOnRelease';
+import { holdUntilReleased, useDisposeOnRelease } from './useDisposeOnRelease';
 import { perObject } from '@textscene/utils/perObject';
 import type { AtlasSourceModel } from '../resources/tileset/types';
 import type { ImageSize } from '../resources/formats/image/imagePixels';
 import { paddedAtlasSize } from '../resources/tileset/paddedAtlas';
 import { colourDataTexture } from '../resources/textures/colourDataTexture';
+import { HOLD_TEXTURE, type HoldableTexture } from '../resources/textures/textureHold';
 import { texture2DPlaceholder } from '../resources/textures/texture2DPlaceholder';
 import type { Texture2DResult } from '../resources/useTexture2D';
 
@@ -46,7 +47,8 @@ function sharedSnapshot(
   const held = snapshots.get(source);
   // A target resized or made transparent before its first render pads anew, as Godot reads its image then.
   if (held && padsAlike(held, size, unrenderedTexel(target))) return held;
-  const snapshot = unrenderedSnapshot(target, size);
+  const snapshot: HoldableTexture & THREE.DataTexture = unrenderedSnapshot(target, size);
+  snapshot[HOLD_TEXTURE] = () => holdUntilReleased(snapshot);
   snapshot.addEventListener('dispose', () => {
     if (snapshots.get(source) === snapshot) snapshots.delete(source);
   });

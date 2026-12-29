@@ -1,11 +1,12 @@
 import { renderHook } from '@testing-library/react';
 import type * as THREE from 'three';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AtlasSourceModel } from '../resources/tileset/types';
 import { canvasColorSpaceOf } from './canvasColorSpace';
 import { publishLiveTargets } from './liveTargets';
 import { createCanvasTarget } from './offscreen/targets';
 import { usePaddedAtlasStandIn as useStandIn } from './paddedAtlasStandIn';
+import { HOLD_TEXTURE, type HoldableTexture } from '../resources/textures/textureHold';
 import { topDownTexture } from '../resources/textures/topDownTexture';
 import { imageSize } from '../resources/formats/image/imagePixels';
 
@@ -41,6 +42,22 @@ describe('usePaddedAtlasStandIn', () => {
     const second = renderHook(() => usePaddedAtlasStandIn(slot, SOURCE));
 
     expect(second.result.current).toBe(first.result.current);
+  });
+
+  it('keeps a stand-in alive while a draw holds it past its last run', async () => {
+    const slot = unrenderedTarget();
+    const run = renderHook(() => usePaddedAtlasStandIn(slot, SOURCE));
+    const standIn: HoldableTexture = run.result.current!;
+    const disposed = vi.fn();
+    standIn.addEventListener('dispose', disposed);
+    const release = standIn[HOLD_TEXTURE]!();
+
+    run.unmount();
+    await Promise.resolve();
+    expect(disposed).not.toHaveBeenCalled();
+    release();
+    await Promise.resolve();
+    expect(disposed).toHaveBeenCalledTimes(1);
   });
 
   it('pads a target resized before its first render at its new size', () => {
