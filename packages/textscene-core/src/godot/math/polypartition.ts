@@ -30,7 +30,7 @@ export const doubledArea = (polygon: Polygon): number =>
 
 const f = Math.fround;
 
-/** `vector2Cross` of two `vector2Sub`, inline: it runs once per pair of corners. */
+/** Inline, since the ear test calls it for each corner and point, and `vector2Sub` allocates a vector. */
 const turn = (p1: Vector2, p2: Vector2, p3: Vector2): number =>
   f(f(f(p2.x - p1.x) * f(p3.y - p1.y)) - f(f(p2.y - p1.y) * f(p3.x - p1.x)));
 
@@ -292,7 +292,7 @@ function convexPartitionOne(polygon: Polygon): Polygon[] | null {
   return pieces;
 }
 
-/** The merge of piece `a` across its edge `edge` with the first later piece that shares the edge and stays convex. */
+/** Piece `a` merged with the first later piece that shares `edge`. Null for none, or for a concave union. */
 function mergeWithLaterPiece(
   pieces: readonly Polygon[],
   a: number,
