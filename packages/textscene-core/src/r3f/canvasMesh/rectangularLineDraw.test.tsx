@@ -47,6 +47,7 @@ describe('RECTANGULAR_LINES in a viewport that snaps vertices', () => {
     expect(at(`#define ${SNAPS_VERTICES_MACRO}\n`)).toBeGreaterThan(0);
     expect(farEnd).toBeGreaterThan(at(`#define ${SNAPS_VERTICES_MACRO}\n`));
     expect(farEnd).toBeLessThan(at('vec2 godotAlong ='));
+    expect(at('gl_Position.xy = snappedToGrid( transformed )')).toBeLessThan(at('vec2 godotAlong ='));
   });
 });
 

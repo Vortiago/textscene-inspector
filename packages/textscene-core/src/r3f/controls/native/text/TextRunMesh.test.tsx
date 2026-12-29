@@ -186,12 +186,12 @@ describe('<TextRunMesh> over a BMFont', () => {
   });
 
   it.each([1, 4])(
-    'moves its sample down one of %i pages where the vertices snap (canvas.glsl:293)',
-    async (pageCount) => {
-      const page = { width: 64, height: 32, data: new Uint8Array(64 * 32 * 4).fill(255) };
+    'moves its sample down one of %i fills where the vertices snap (canvas.glsl:293)',
+    async (fillCount) => {
+      const fill = { width: 64, height: 32, data: new Uint8Array(64 * 32 * 4).fill(255) };
       const bitmap = {
         ...testBitmapFont(),
-        sheet: stackFills(Array.from({ length: pageCount }, () => page)),
+        sheet: stackFills(Array.from({ length: fillCount }, () => fill)),
       };
       const layout = { ...bitmapLayout, fontMetrics: createBitmapFontMetrics(bitmap) };
       const topOf = async (vertices: boolean) => {
@@ -206,7 +206,7 @@ describe('<TextRunMesh> over a BMFont', () => {
       };
       // The program takes `SNAP_UV_NUDGE` off, as v runs up in a raster.
       const drawn = (await topOf(true)) - SNAP_UV_NUDGE;
-      expect((drawn - (await topOf(false))) / SNAP_UV_NUDGE).toBeCloseTo(1 / pageCount, 1);
+      expect((drawn - (await topOf(false))) / SNAP_UV_NUDGE).toBeCloseTo(1 / fillCount, 1);
     }
   );
 
