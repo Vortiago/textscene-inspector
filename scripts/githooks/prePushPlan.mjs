@@ -108,6 +108,7 @@ export const TREE_SCANS = [
       'scripts/ci/goldensComment.test.mjs',
       'scripts/ci/labelerWorkflow.test.mjs',
       'scripts/ci/vscodeWorkflow.test.mjs',
+      'scripts/e2e/gateScenarios.test.mjs',
       'scripts/pr-state/prState.test.mjs',
       'scripts/review-local/reviewSession.test.mjs',
       'scripts/visual/shards/goldenShards.test.mjs',
