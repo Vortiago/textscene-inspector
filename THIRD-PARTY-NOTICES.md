@@ -1421,12 +1421,12 @@ DEALINGS IN THE SOFTWARE.
 
 <https://github.com/ivanfratric/polypartition>
 
-`packages/textscene-core/src/godot/math/polypartition.ts` ports `RemoveHoles`, `Triangulate_EC`,
-`ConvexPartition_HM` and `Triangulate_OPT` of polypartition, because Godot cuts the merged collision
-polygons of tiles (`core/math/geometry_2d.cpp`) and the glyphs of a `TextMesh`
-(`scene/resources/3d/primitive_meshes.cpp`) with them. Godot vendors it as
-`thirdparty/misc/polypartition.cpp`. It is by Ivan Fratric and contributors and is licensed MIT,
-separately from Godot's own MIT licence above.
+`packages/textscene-core/src/godot/math/polypartition.ts` ports `ConvexPartition_HM` of polypartition, with
+the `RemoveHoles` and `Triangulate_EC` that it runs, because Godot cuts the merged collision polygons of
+tiles (`core/math/geometry_2d.cpp`) and the glyphs of a `TextMesh`
+(`scene/resources/3d/primitive_meshes.cpp`) with it. It also ports `Triangulate_OPT`, which only `TextMesh`
+calls. Godot vendors polypartition as `thirdparty/misc/polypartition.cpp`. It is by Ivan Fratric and
+contributors and is licensed MIT, separately from Godot's own MIT licence above.
 
 ```
 Copyright (c) 2011-2021 Ivan Fratric and contributors.

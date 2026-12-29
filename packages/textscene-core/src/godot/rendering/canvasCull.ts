@@ -3,11 +3,11 @@ export const CANVAS_ITEM_CULL_ALPHA = 0.007;
 
 // canvas_item.h:99 and viewport.h:334.
 export const DEFAULT_VISIBILITY_LAYER = 1;
+export const DEFAULT_CANVAS_CULL_MASK = 0xffffffff;
 
 /** The layers of an item that sets none on the server, as opposed to a `CanvasItem` node. */
 // renderer_canvas_cull.h:60
 export const SERVER_ITEM_VISIBILITY_LAYER = 0xffffffff;
-export const DEFAULT_CANVAS_CULL_MASK = 0xffffffff;
 
 const DEFAULT_LAYERS: readonly number[] = [DEFAULT_VISIBILITY_LAYER];
 

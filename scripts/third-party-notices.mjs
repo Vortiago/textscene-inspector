@@ -11,7 +11,7 @@ import { REPO_ROOT } from './repoRoot.mjs';
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.md';
 const ROOT_NOTICES = resolve(REPO_ROOT, NOTICES_FILE);
 
-/** Each section that a bundle can need, and the line that every file derived from it carries. */
+/** The sections a bundle's notices can carry, and the line that every file derived from each carries. */
 export const NOTICE_SOURCES = [
   {
     section: 'Godot Engine',

@@ -12,7 +12,12 @@ import { storedVector2 } from '../../../../../godot/math/real.js';
 import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { MAX_MESH_SURFACES } from '../../../../../godot/rendering/rendering.js';
 import { quantizeVertexColor } from '../../../../../godot/rendering/vertexColorQuantize.js';
-import { TILE_MAP_DEBUG_QUADRANT_SIZE } from '../../../../../godot/scene/tileMapLayer.js';
+import {
+  COLLISION_SHAPE_EDGE_LIGHTENING,
+  COLLISION_SHAPE_HUE_VARIATION,
+  COLLISION_SHAPE_VALUE_VARIATION,
+  TILE_MAP_DEBUG_QUADRANT_SIZE,
+} from '../../../../../godot/scene/tileMapLayer.js';
 import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSurface';
 import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
 import { mapToLocalPx } from '../../../../../resources/tileset/tilePlacement';
@@ -22,10 +27,6 @@ import type { ConvexPiece, TileCollisionQuadrant } from './tileCollisionBodies';
 
 /** Its faces and its lines. */
 const SURFACES_OF_A_QUADRANT = 2;
-
-const HUE_VARIATION = 0.05;
-const VALUE_VARIATION = 0.1;
-const EDGE_LIGHTENING = 0.2;
 
 /** The faces of a physics quadrant's bodies, and the edges that draw over them. */
 interface CollisionSurfaces {
@@ -95,8 +96,8 @@ const byColumnThenRow = (a: TileCollisionQuadrant, b: TileCollisionQuadrant): nu
 
 function variationOf(color: Rgba, random: GodotRandomPCG): Rgba {
   // C++ leaves the order of the two draws open. The official build draws the value first.
-  const valueStep = random.randomDouble(-1, 1) * VALUE_VARIATION;
-  const hueStep = random.randomDouble(-1, 1) * HUE_VARIATION;
+  const valueStep = random.randomDouble(-1, 1) * COLLISION_SHAPE_VALUE_VARIATION;
+  const hueStep = random.randomDouble(-1, 1) * COLLISION_SHAPE_HUE_VARIATION;
   const varied = hsvToRgb(colorHue(color) + hueStep, colorSaturation(color), colorValue(color) + valueStep);
   return { ...varied, a: color.a };
 }
@@ -111,7 +112,7 @@ function bodySurfaces(
   for (const pieces of bodies) {
     const color = nextColor();
     const faceColor = quantizeVertexColor(color);
-    const lineColor = quantizeVertexColor(lightened(color, EDGE_LIGHTENING));
+    const lineColor = quantizeVertexColor(lightened(color, COLLISION_SHAPE_EDGE_LIGHTENING));
     for (const piece of pieces) {
       const outline = piece.map((corner) => vector2Add(corner, offset));
       addEdges(lines, outline, lineColor);
