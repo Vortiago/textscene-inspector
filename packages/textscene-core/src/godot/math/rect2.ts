@@ -63,10 +63,20 @@ export function rect2Equals(a: Rect2, b: Rect2): boolean {
 
 /** `Rect2::intersection` (`rect2.h:148-163`): the overlap, or the all-zero `Rect2()` for none. */
 export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
-  if (!rect2Intersects(a, b)) return { x: 0, y: 0, w: 0, h: 0 };
+  return rect2IntersectionInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);
+}
+
+/**
+ * {@link rect2Intersection} written into `out`, which may be `a` or `b`.
+ * @perFrame
+ */
+export function rect2IntersectionInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
+  if (!rect2Intersects(a, b)) return rect2SetInto(out, 0, 0, 0, 0);
   const x = Math.max(a.x, b.x);
   const y = Math.max(a.y, b.y);
-  return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return rect2SetInto(out, x, y, right - x, bottom - y);
 }
 
 /**

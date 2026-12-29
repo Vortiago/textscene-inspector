@@ -21,15 +21,16 @@ import {
   type RefObject,
 } from 'react';
 import { CanvasItemGroup } from '../../components/CanvasItemGroup';
-import { rect2Equals, rect2Intersection } from '../../../godot/math/rect2';
+import { rect2Equals, rect2IntersectionInto, rect2SetInto } from '../../../godot/math/rect2';
 import * as THREE from 'three';
 import {
-  canvasClipRect,
+  canvasClipRectInto,
   localRectClipPlanes,
-  quantizeClipRect,
-  targetClipRect,
+  localRectClipPlanesInto,
+  quantizeClipRectInto,
+  targetClipRectInto,
   withAdditionalClipPlanes,
-  worldClipRect,
+  worldClipRectInto,
 } from './controlClipGeometry';
 import type { Rect2 } from '../../../godot/math/rect2';
 import {
@@ -49,6 +50,14 @@ interface ControlClip {
   /** Moves `planes` and `rect` in place to where the Control stands in the running walk of the scene. */
   readonly follow?: () => void;
 }
+
+/** The clip of one Control alone, which the walk of the scene writes in place. */
+interface OwnClip {
+  readonly planes: THREE.Plane[];
+  readonly rect: Rect2 | null;
+}
+
+const NOT_MEASURED: OwnClip = { planes: [], rect: null };
 
 /** No enclosing clipper: nothing is cut and there is no rect to intersect against. */
 const NO_CONTROL_CLIP: ControlClip = { planes: [], rect: null };
@@ -77,11 +86,24 @@ interface ClipPlace {
 
 /** The place of `anchor` inside `inherited`, in the target its scene draws to. */
 function clipPlaceOf(anchor: THREE.Object3D, inherited: ControlClip): ClipPlace {
-  return {
-    world: anchor.matrixWorld.clone(),
-    screen: screenTransformInto(mutableTransform2D(), rootOf(anchor), null),
+  const place = {
+    world: new THREE.Matrix4(),
+    screen: mutableTransform2D(),
     within: inherited.rect && { ...inherited.rect },
   };
+  writeClipPlace(place, anchor, inherited);
+  return place;
+}
+
+/** @perFrame */
+function writeClipPlace(
+  { world, screen, within }: ClipPlace,
+  anchor: THREE.Object3D,
+  { rect }: ControlClip
+): void {
+  world.copy(anchor.matrixWorld);
+  screenTransformInto(screen, rootOf(anchor), null);
+  if (within && rect) rect2SetInto(within, rect.x, rect.y, rect.w, rect.h);
 }
 
 /** Read by `isStillAt` alone, which writes it first. */
@@ -91,56 +113,45 @@ const screenNow = mutableTransform2D();
 function isStillAt(place: ClipPlace, anchor: THREE.Object3D, inherited: ControlClip): boolean {
   return (
     place.world.equals(anchor.matrixWorld) &&
-    isSameClipRect(place.within, inherited.rect) &&
+    (place.within === null || rect2Equals(place.within, inherited.rect!)) &&
     equalTransform2D(place.screen, screenTransformInto(screenNow, rootOf(anchor), null))
   );
 }
 
-/** The clip of `localRect` at `place`, before the planes a rotated ancestor adds. */
-function measuredClip(
-  localRect: Rect2,
-  { world, screen, within }: ClipPlace,
-  inherited: ControlClip
-): ControlClip {
+/** Read by `moveClip` alone, which writes it first. */
+const drawn: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
+
+/**
+ * Cuts `clip` at `localRect` of `place`, or answers false where only one of the two is turned.
+ * @perFrame
+ */
+function moveClip(clip: OwnClip, localRect: Rect2, place: ClipPlace, inherited: ControlClip): boolean {
   // Inherited planes with no rect come from a rotated ancestor: a rect here would drop them.
-  const isQuantizable = within !== null || inherited.planes.length === 0;
-  const onCanvas = isQuantizable ? worldClipRect(localRect, world) : null;
-  const drawn = onCanvas && targetClipRect(onCanvas, screen);
-  if (drawn === null) {
-    return { planes: localRectClipPlanes(localRect).map((plane) => plane.applyMatrix4(world)), rect: null };
+  const isInTurned = place.within === null && inherited.planes.length > 0;
+  const isTurned =
+    isInTurned ||
+    !worldClipRectInto(drawn, localRect, place.world) ||
+    !targetClipRectInto(drawn, drawn, place.screen);
+  if (isTurned !== (clip.rect === null)) return false;
+  if (clip.rect === null) {
+    localRectClipPlanesInto(clip.planes, localRect);
+    for (let i = 0; i < clip.planes.length; i++) clip.planes[i]!.applyMatrix4(place.world);
+    return true;
   }
-  const rect = quantizeClipRect(within ? rect2Intersection(within, drawn) : drawn);
-  return { planes: localRectClipPlanes(canvasClipRect(rect, screen)), rect };
-}
-
-/** @perFrame */
-function isSameClipRect(a: Rect2 | null, b: Rect2 | null): boolean {
-  return a === null || b === null ? a === b : rect2Equals(a, b);
-}
-
-/** Writes `from` into `clip`, or answers false where the two differ in shape and React must take `from`. */
-function movedInPlace(clip: ControlClip, from: ControlClip): boolean {
-  if (clip.planes.length !== from.planes.length || (clip.rect === null) !== (from.rect === null))
-    return false;
-  clip.planes.forEach((plane, i) => plane.copy(from.planes[i]!));
-  if (clip.rect) Object.assign(clip.rect, from.rect);
+  if (place.within) rect2IntersectionInto(drawn, place.within, drawn);
+  quantizeClipRectInto(clip.rect, drawn);
+  localRectClipPlanesInto(clip.planes, canvasClipRectInto(drawn, clip.rect, place.screen));
   return true;
 }
 
-/** Hands the clip of `localRect` to `move` where `anchor` or the enclosing clip moved since the last call. */
-function clipFollower(
-  anchor: THREE.Object3D,
-  localRect: Rect2,
-  inherited: ControlClip,
-  move: (clip: ControlClip) => void
-): () => void {
-  let place = clipPlaceOf(anchor, inherited);
-  return () => {
-    inherited.follow?.();
-    if (isStillAt(place, anchor, inherited)) return;
-    place = clipPlaceOf(anchor, inherited);
-    move(measuredClip(localRect, place, inherited));
-  };
+/** The clip of `localRect` at `place`, before the planes a rotated ancestor adds. */
+function measuredClip(localRect: Rect2, place: ClipPlace, inherited: ControlClip): OwnClip {
+  const planes = localRectClipPlanes(localRect);
+  const upright = { planes, rect: { ...localRect } };
+  if (moveClip(upright, localRect, place, inherited)) return upright;
+  const turned = { planes, rect: null };
+  moveClip(turned, localRect, place, inherited);
+  return turned;
 }
 
 /** The inherited clip narrowed to `localRect` of the group at `anchorRef`, unless `isClipping` is off. */
@@ -154,7 +165,7 @@ export function useWorldClipPlanes(
 } {
   const inherited = useInheritedControlClip();
   const anchorRef = useRef<THREE.Group>(null);
-  const [own, setOwn] = useState<ControlClip>(NO_CONTROL_CLIP);
+  const [own, setOwn] = useState<OwnClip>(NOT_MEASURED);
   /** Written only by the effect below: `follow` of the anchor and the clips of the last render. */
   const followAnchor = useRef<(() => void) | null>(null);
 
@@ -164,13 +175,19 @@ export function useWorldClipPlanes(
     const anchor = anchorRef.current;
     if (!anchor || !isClipping) return;
     anchor.updateWorldMatrix(true, false);
-    const next = measuredClip(localRect, clipPlaceOf(anchor, inherited), inherited);
-    if (!sameData(own, next)) setOwn(next);
+    const place = clipPlaceOf(anchor, inherited);
+    const next = measuredClip(localRect, place, inherited);
+    if (!sameData(own, next)) {
+      setOwn(next);
+      return;
+    }
 
-    const moveOwn = (moved: ControlClip) => {
-      if (!movedInPlace(own, moved)) setOwn(moved);
+    const followNow = () => {
+      inherited.follow?.();
+      if (isStillAt(place, anchor, inherited)) return;
+      writeClipPlace(place, anchor, inherited);
+      if (!moveClip(own, localRect, place, inherited)) setOwn(measuredClip(localRect, place, inherited));
     };
-    const followNow = clipFollower(anchor, localRect, inherited, moveOwn);
     followAnchor.current = followNow;
     // A zoom moves a snapped item with no render, so the walk that places the item moves its clip too.
     anchor.updateMatrixWorld = (force) => {

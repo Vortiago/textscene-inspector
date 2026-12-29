@@ -42,7 +42,7 @@ ci->final_clip_rect.size = ci->final_clip_rect.size.round();
 ## Rounded in pixels of the target
 
 Godot rounds the rect after the canvas transform, so a zoomed view rounds to pixels of the render
-target. `targetClipRect` takes the canvas rect there and `canvasClipRect` takes the rounded rect
+target. `targetClipRectInto` takes the canvas rect there and `canvasClipRectInto` takes the rounded rect
 back, because the planes stand in the canvas.
 
 ## A clip follows its Control
