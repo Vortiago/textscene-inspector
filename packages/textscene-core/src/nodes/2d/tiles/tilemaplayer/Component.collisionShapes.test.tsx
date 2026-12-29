@@ -69,7 +69,7 @@ tile_set = SubResource("ts")`;
       items.sort((a, b) => a.renderOrder - b.renderOrder);
       return items.map((item) => (-worldPositionOf(item).y).toFixed(1));
     };
-    // The shapes of the layer sort at 7.5 and its child at 7.8. Both round to 8, where the shapes follow.
+    // The snap rounds the place of the shapes from 7.5 to 8, past the child at 7.8.
     expect(await drawnUnder(false)).toEqual(['57.5', '65.3']);
     expect(await drawnUnder(true)).toEqual(['65.3', '57.5']);
   });

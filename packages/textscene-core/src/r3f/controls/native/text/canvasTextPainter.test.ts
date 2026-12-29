@@ -7,7 +7,7 @@ import {
   buildCanvasGlyphQuadArrays,
   createCanvasTextMaterial,
   glyphSpanReader,
-  MAX_RASTER_WIDTH_PX,
+  MAX_RASTER_SIDE_PX,
   originPhase,
   paintGlyphCells,
   paintWholeRun,
@@ -115,7 +115,7 @@ describe('glyphSpanReader', () => {
 
   it('spans half a raster of a pen box that is wider, which no ink fills', () => {
     const span = glyphSpanReader(INKED_LAYOUT, 0)({ ...GLYPH, advance: 1e9 });
-    expect(span).toEqual({ startPx: 6, endPx: 8 + MAX_RASTER_WIDTH_PX / 2 + 1 });
+    expect(span).toEqual({ startPx: 6, endPx: 8 + MAX_RASTER_SIDE_PX / 2 + 1 });
   });
 
   it.each([Infinity, NaN])('is null for a glyph at the pen %d', (x) => {
@@ -1041,7 +1041,7 @@ describe('paintWholeRun — quad', () => {
   it('emits exactly one quad (4 verts, 6 indices) regardless of glyph count', () => {
     const layout = layoutFor('Hello World');
     const canvasLayout = plainCanvasLayout(layout, 0);
-    const arrays = quadOver(canvasLayout);
+    const arrays = paintWholeRun(layout, 16, { r: 0, g: 0, b: 0, a: 1 }, 0, canvasLayout).quads;
     expect(arrays.positions.length).toBe(4 * 3);
     expect(arrays.uvs.length).toBe(4 * 2);
     expect(arrays.indices.length).toBe(6);
@@ -1313,7 +1313,7 @@ describe('paintGlyphCells', () => {
       })),
     };
     const { rasterLayout } = paintGlyphCells(wide, 16, BLACK, 0, plainCanvasLayout(wide, 0));
-    expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+    expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 
   /** A line of `count` glyphs, each at its own place within the pixel, whose ink reaches `inkUnits`. */
@@ -1333,16 +1333,16 @@ describe('paintGlyphCells', () => {
     return { ...base, lines };
   }
 
-  it('draws a run whose cells pass 4096 px as one quad, in the raster of its layout', () => {
-    const line = distinctLine(4, 200_000);
+  it('draws a run whose cells pass 2048 px as one quad, in the raster of its layout', () => {
+    const line = distinctLine(4, 100_000);
     const canvasLayout = plainCanvasLayout(line, 0);
     const { rasterLayout, quads } = paintGlyphCells(line, 16, BLACK, 0, canvasLayout);
     expect(rasterLayout).toEqual(canvasLayout);
     expect(quads).toEqual(paintWholeRun(line, 16, BLACK, 0, canvasLayout).quads);
   });
 
-  it('keeps a cell for each glyph up to 4096 px', () => {
-    const line = distinctLine(4, 120_000);
+  it('keeps a cell for each glyph up to 2048 px', () => {
+    const line = distinctLine(4, 60_000);
     const { quads } = paintGlyphCells(line, 16, BLACK, 0, plainCanvasLayout(line, 0));
     expect(quads.positions).toHaveLength(4 * 12);
   });

@@ -19,7 +19,7 @@ In the previewer a node is a three.js group. Its lights, its occluders and its c
 - A y-sorted group rounds its items before it sorts them, and does not round the group again for each item, as Godot's sort does.
 - The view of the canvas rounds in the render, not in the Camera2D. A Parallax2D reads the camera before that rounding.
 - The canvas template reads its own `use_pixel_snap` flag. A three.js material gets the same rounding as one program injection. Both read the transform of the target the frame draws into, and both move the UV by the shader's `1e-5` (`canvas.glsl:293`).
-- A vertex that Godot does not draw must not round. So a StyleBox texture, a nine-patch and a radial fill draw Godot's triangles where the vertices snap, and a text run draws one quad for each glyph. Equal glyphs share one cell of the raster, as in Godot's font texture. A run whose cells pass 4096 px on a side stays one quad.
+- A vertex that Godot does not draw must not round. So a StyleBox texture, a nine-patch and a radial fill draw Godot's triangles where the vertices snap, and a text run draws one quad for each glyph. Equal glyphs share one cell of the raster, as in Godot's font texture. A run whose cells pass 2048 px on a side stays one quad.
 
 ## Consequences
 

@@ -177,11 +177,14 @@ describe('a strike glyph in the canvas paint', () => {
     const layout = { ...shaped, lines: [{ ...line!, glyphs }] };
     const canvasLayout = plainCanvasLayout(layout, 0, 0);
     const raster = paintWholeRun(layout, 20, TEAL, 0, canvasLayout, { glyphDrawer: 'label3D' }).raster!;
-    expect(inkedPixelCount(raster)).toBeGreaterThan(0);
+    expect(opaqueColours(raster)).toEqual(['0,128,128']);
+    expect(inkedPixelCount(raster)).toBe(6);
   });
 
   it('paints a 1-bit bitmap in the font colour', () => {
-    expect(inkedPixelCount(paint('A', strikeFace({ pixelMode: 'mono' }), 20))).toBe(4);
+    const raster = paint('A', strikeFace({ pixelMode: 'mono' }), 20);
+    expect(opaqueColours(raster)).toEqual(['0,128,128']);
+    expect(inkedPixelCount(raster)).toBe(4);
   });
 
   it('paints nothing for a 2-bit or a 4-bit bitmap, which Godot does not copy', () => {
@@ -214,6 +217,7 @@ describe('a strike glyph in the canvas paint', () => {
     const face = strikeFace({ isScalable: true });
     const movedPx = label3DInkCentreX('b', face, 16, 0.25) - label3DInkCentreX('b', face, 16, 0);
     // A quarter pixel moved by its origin, sampled through a filtered quad; a subpixel step would double it.
+    expect(movedPx).toBeGreaterThan(0.1);
     expect(movedPx).toBeLessThan(0.4);
   });
 

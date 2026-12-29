@@ -57,7 +57,7 @@ import { glyphDrawsOf } from './svg/svgGlyphs';
 import { useGlyphDrawWork } from './svg/useGlyphDrawWork';
 import type { FontMetrics } from './fontMetrics';
 import { useSnaps2DVerticesToPixel } from '../../../contexts/PixelSnapContext';
-import { SNAP_UV_NUDGE } from '../../../vertexSnap';
+import { SNAP_UV_NUDGE } from '../../../../godot/rendering/pixelSnap';
 import { useCanvasColorSpace } from '../../../canvasColorSpace';
 import type { ShadowCastingEffects } from '../../../shadowCasting';
 import type { Rgba } from '../../../../godot/math/math';

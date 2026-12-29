@@ -6,7 +6,7 @@ import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import { CanvasItemGroup, CanvasItemProvider } from '../../../components/CanvasItemGroup';
 import { LitCanvasItemPixels } from '../../../components/LitCanvasItemPixels';
 import { PixelSnapProvider } from '../../../contexts/PixelSnapContext';
-import { SNAP_UV_NUDGE } from '../../../vertexSnap';
+import { SNAP_UV_NUDGE } from '../../../../godot/rendering/pixelSnap';
 import { createRuntimeFontMetrics } from './runtimeFontMetrics';
 import { plainCanvasLayout } from './canvasTextPainter.testkit';
 import { shapeText } from './textLayout';

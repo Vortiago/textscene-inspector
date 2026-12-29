@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mutableTransform2D } from '../godot/math/transform2d';
+import { SNAP_UV_NUDGE } from '../godot/rendering/pixelSnap';
 import { canvasDataTransformInto } from './canvasShader/canvasTransforms';
 import type { ProgramInjection } from './materialProgramInputs';
 import { afterInclude, editedProgram } from './programEdit/chunkPatch';
@@ -52,9 +53,6 @@ void main() {`;
 const SNAP_GLSL = `vec2 gridVertex = gridVertexOf( transformed );
 mvPosition.xy += ( floor( gridVertex + 0.5 ) - gridVertex ) / uGridScale;
 gl_Position.xy = snappedToGrid( transformed );`;
-
-/** What the canvas shader adds to a UV with a vertex snap, y down. */
-export const SNAP_UV_NUDGE = 1e-5;
 
 const NUDGE_UV_GLSL = `#ifdef USE_MAP
 	vMapUv += vec2( ${SNAP_UV_NUDGE.toFixed(5)}, -${SNAP_UV_NUDGE.toFixed(5)} );

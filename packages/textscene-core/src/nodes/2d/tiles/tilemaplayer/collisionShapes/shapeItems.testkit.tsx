@@ -22,7 +22,7 @@ const TWO_CELLS = [
   [1, 0],
 ] as const;
 
-/** Cells of a 16 px tile whose collision polygon is the whole cell. A coordinate fits a byte. */
+/** Cells of the tile, whose collision polygon is a square of 16 px. A coordinate fits a byte. */
 const tileMapData = (cells: NonNullable<LayerOptions['cells']>) =>
   `PackedByteArray(${[0, 0, ...cells.flatMap(([x, y]) => [x, 0, y, 0, 0, 0, 0, 0, 0, 0, 0, 0])].join(', ')})`;
 

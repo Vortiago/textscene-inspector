@@ -28,15 +28,13 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import { channelToByte } from '../../../../utils/colorSpace';
 import { glyphOriginsPx, type PenSum } from './glyphPen';
 import { packGlyphCells } from './glyphCells';
-import { SNAP_UV_NUDGE } from '../../../vertexSnap';
+import { fontTextureSidePx } from '../../../../godot/text/textServerAdv';
+import { SNAP_UV_NUDGE } from '../../../../godot/rendering/pixelSnap';
 import type { RunColours } from './colour/colourGlyphRaster';
 import { WHITE_MODULATE } from '../../../canvasItemModulate';
 
 /** The least `MAX_TEXTURE_SIZE` of WebGL 2 (OpenGL ES 3.0, table 6.28). */
-export const MAX_RASTER_WIDTH_PX = 2048;
-
-/** 64 MB of texels. A font of a project sets the size of a cell, so nothing else bounds them. */
-const MAX_CELLS_SIDE_PX = 4096;
+export const MAX_RASTER_SIDE_PX = 2048;
 
 /** Halves to whole texels to mip level 6. */
 const MIP_BLOCK_PX = 64;
@@ -47,7 +45,7 @@ export function rasterBlockPx(mipmapped: boolean): number {
 }
 
 /** A pen box counts up to this width: ink has a reach of its own, and a tab or font spacing holds none. */
-const WIDEST_PEN_BOX_PX = MAX_RASTER_WIDTH_PX / 2;
+const WIDEST_PEN_BOX_PX = MAX_RASTER_SIDE_PX / 2;
 
 function withinWidestPenBox(glyph: GlyphPlacement): GlyphPlacement {
   return glyph.advance > WIDEST_PEN_BOX_PX ? { ...glyph, advance: WIDEST_PEN_BOX_PX } : glyph;
@@ -253,7 +251,7 @@ function canvasFaceOf(layout: TextLayoutResult): CanvasFontMetrics {
 
 /** The raster of a run, and the quads that place it. */
 export interface PaintedRun {
-  /** Null where the browser text painter runs and the document has no 2D context. */
+  /** Null for a run of no glyph, and where the browser draws the text with no 2D context. */
   raster: ImageData | null;
   rasterLayout: CanvasTextCanvasLayout;
   quads: CanvasTextQuadArrays;
@@ -299,7 +297,7 @@ export function paintGlyphCells(
     distinct.map(({ rect }) => rect),
     canvasLayout.canvasWidthPx
   );
-  if (Math.max(widthPx, heightPx) > MAX_CELLS_SIDE_PX)
+  if (Math.max(widthPx, heightPx) > MAX_RASTER_SIDE_PX)
     return paintWholeRun(layout, fontSizePx, tint, skew, canvasLayout, options);
   const inCells = distinct.map(({ glyph, rect }, index) => ({
     ...glyph,
@@ -353,17 +351,12 @@ function pixelsKey({ glyph: { placement, penX, baselineY }, rect }: DrawnGlyph):
   return JSON.stringify([char, cluster, glyphIndex, fontSizePx, emboldenGrowthPx, ...place]);
 }
 
-// text_server_adv.cpp:871-878
-/** The side of the texture Godot packs the glyphs of a font size in. */
-const fontTexturePx = (fontSizePx: number) =>
-  Math.min(THREE.MathUtils.ceilPowerOfTwo(Math.max(fontSizePx * 8, 256)), 1024);
-
 /** How far a snapped vertex moves the sample in Godot's font texture, less what it moves in the raster. */
 function fontTextureNudgePx(
   fontSizePx: number,
   { canvasWidthPx, canvasHeightPx }: CanvasTextCanvasLayout
 ): Vector2 {
-  const texturePx = fontTexturePx(fontSizePx);
+  const texturePx = fontTextureSidePx(fontSizePx);
   return { x: SNAP_UV_NUDGE * (texturePx - canvasWidthPx), y: SNAP_UV_NUDGE * (texturePx - canvasHeightPx) };
 }
 

@@ -8,6 +8,10 @@ import { storedReal as f } from '../math/real';
 import type { Vector2 } from '../math/vector';
 import type { MutableTransform2D, Transform2DColumns } from '../math/transform2d';
 
+// canvas.glsl:293
+/** What the canvas shader adds to a UV with a vertex snap, y down. */
+export const SNAP_UV_NUDGE = 1e-5;
+
 // renderer_canvas_cull.cpp:360-363
 /**
  * One axis of an item's origin, or of the rect a sprite draws.
