@@ -87,10 +87,11 @@ ${itemLightingGlsl(isLinearCanvas)}
 varying vec2 vCanvasPosition;
 varying vec4 vItemAxes;
 
-// canvas.glsl:652-665 and :706-712. The world frame is y up, so Godot's flip of y drops out.
+// canvas.glsl:652-665,706-712
 #ifdef USE_MAP
 vec3 itemNormal() {
   vec3 normal;
+  // The world frame is y up, so Godot's flip of y drops out.
   normal.xy = texture2D(uNormalMap, vMapUv).xy * 2.0 - 1.0;
   normal.z = sqrt(max(0.0, 1.0 - dot(normal.xy, normal.xy)));
   normal.xy = mat2(vItemAxes.xy, vItemAxes.zw) * normal.xy;

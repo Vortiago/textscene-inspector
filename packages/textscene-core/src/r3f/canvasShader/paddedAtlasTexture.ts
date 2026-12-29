@@ -2,11 +2,10 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   paddedAtlasLayout,
-  paddedAtlasSize,
   type AtlasPixels,
   type PaddedAtlasLayout,
 } from '../../resources/tileset/paddedAtlas';
-import { imageSize, type ImageSize } from '../../resources/formats/image/imagePixels';
+import type { ImageSize } from '../../resources/formats/image/imagePixels';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import type { Texture2DResult } from '../../resources/useTexture2D';
 import { applyTexture } from '../../resources/textures/texelOrigin';
@@ -100,6 +99,7 @@ function sameLayout(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   return true;
 }
 
+// tile_set.cpp:5622
 /** The slot's texture, its padded copy or a stand-in. No `gridSize` yet, no copy. */
 export function useRuntimeAtlasTexture(
   slot: AtlasSlot,
@@ -197,13 +197,9 @@ function placesCellsAlike(
   source: AtlasSourceModel,
   gridSize: ImageSize
 ): boolean {
-  if (copy.input.width !== input.width || copy.input.height !== input.height) return false;
   if (!matchesSource(copy, source, gridSize)) return false;
   // The unreadable draw samples the texture itself, at its own size.
-  if (!(copy.built instanceof THREE.Texture)) return copy.input.texture === input.texture;
-  const padded = paddedAtlasSize(source, gridSize);
-  const size = imageSize(copy.built.image);
-  return size?.width === padded.width && size?.height === padded.height;
+  return copy.built instanceof THREE.Texture || copy.input.texture === input.texture;
 }
 
 function joinPaddedCopy(

@@ -47,6 +47,7 @@ diffuse_texture = SubResource("diffuse")
 ${maps}
 `;
 
+const NORMAL_MAP = 'normal_texture = SubResource("normal")';
 const BOTH_MAPS = 'normal_texture = SubResource("normal")\nspecular_texture = SubResource("specular")';
 const MAPPED = [
   bands('diffuse', 8, 4),
@@ -141,11 +142,7 @@ describe('useRuntimeCanvasTexture', () => {
     ['smaller', 4, 2, [0, 0, 255, 255, 0, 0, 0, 0]],
     ['larger', 10, 8, [0, 0, 0, 0, 0, 0, 255, 255]],
   ])('places a %s map on the grid of the diffuse', async (_, width, height, row) => {
-    const text = [
-      bands('diffuse', 8, 4),
-      bands('normal', width, height),
-      canvasTexture('normal_texture = SubResource("normal")'),
-    ].join('');
+    const text = [bands('diffuse', 8, 4), bands('normal', width, height), canvasTexture(NORMAL_MAP)].join('');
     const { texture, canvasTexture: bound } = await settled(sourceOf(text));
 
     const normal = bound?.paddedMaps?.normal;
@@ -158,7 +155,7 @@ describe('useRuntimeCanvasTexture', () => {
       bands('sheet', 6, 4),
       '[sub_resource type="AtlasTexture" id="diffuse"]\natlas = SubResource("sheet")\nregion = Rect2(0, 0, 6, 4)\nmargin = Rect2(0, 0, 3, 0)\n',
       bands('normal', 8, 4),
-      canvasTexture('normal_texture = SubResource("normal")'),
+      canvasTexture(NORMAL_MAP),
     ].join('');
     const { texture, canvasTexture: bound } = await settled(sourceOf(text));
 
@@ -178,13 +175,27 @@ describe('useRuntimeCanvasTexture', () => {
     expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
   });
 
+  it('keeps the last copies while an edit gives a map another size', async () => {
+    const mapped = (width: number) =>
+      sourceOf([bands('diffuse', 8, 4), bands('normal', width, 4), canvasTexture(NORMAL_MAP)].join(''));
+    const { result, rerender } = mount(mapped(8));
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+    const shown = result.current.runtime!;
+    const held = heldJobs('padded-atlas');
+
+    rerender(mapped(10));
+    await waitFor(() => expect(held).not.toHaveLength(0));
+    expect(result.current.runtime?.texture).toBe(shown.texture);
+    expect(result.current.runtime?.canvasTexture?.paddedMaps).toEqual(shown.canvasTexture?.paddedMaps);
+  });
+
   it('gives nothing while the texture of a map builds', async () => {
     const held = heldJobs('noise-texture-2d');
     const text = [
       bands('diffuse', 8, 4),
       '[sub_resource type="FastNoiseLite" id="noise"]\n',
       '[sub_resource type="NoiseTexture2D" id="normal"]\nwidth = 512\nheight = 512\nnoise = SubResource("noise")\n',
-      canvasTexture('normal_texture = SubResource("normal")'),
+      canvasTexture(NORMAL_MAP),
     ].join('');
     const { result } = mount(sourceOf(text));
     await waitFor(() => expect(held).toHaveLength(1));
@@ -221,7 +232,7 @@ describe('useRuntimeCanvasTexture', () => {
       bands('diffuse', 8, 4),
       bands('inner', 8, 4),
       '[sub_resource type="CanvasTexture" id="normal"]\ndiffuse_texture = SubResource("inner")\n',
-      canvasTexture('normal_texture = SubResource("normal")'),
+      canvasTexture(NORMAL_MAP),
     ].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
@@ -233,7 +244,7 @@ describe('useRuntimeCanvasTexture', () => {
     const text = [
       bands('diffuse', 8, 4),
       '[sub_resource type="PlaceholderTexture2D" id="normal"]\nsize = Vector2(8, 4)\n',
-      canvasTexture('normal_texture = SubResource("normal")'),
+      canvasTexture(NORMAL_MAP),
     ].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
@@ -245,7 +256,7 @@ describe('useRuntimeCanvasTexture', () => {
       bands('diffuse', 8, 4),
       bands('sheet', 16, 4),
       '[sub_resource type="AtlasTexture" id="normal"]\natlas = SubResource("sheet")\nregion = Rect2(4, 0, 8, 4)\n',
-      canvasTexture('normal_texture = SubResource("normal")'),
+      canvasTexture(NORMAL_MAP),
     ].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
