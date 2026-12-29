@@ -79,10 +79,14 @@ const ROWS: readonly [string, () => Rect2 | null, Rect2 | null][] = [
   ['Line2D width 2.5', () => line2DEditRect(points(-5, 3, 7, -9, 1, 1), 2.5), rect(-7.5, -11.5, 17, 17)],
   ['Polygon2D with no points', () => polygon2DEditRect(points(), ZERO), null],
   ['Polygon2D', () => polygon2DEditRect(points(0, 0, 30, 10, 10, 20), { x: 5, y: 5 }), rect(5, 5, 30, 20)],
-  ['CollisionPolygon2D with no points', () => collisionPolygon2DEditRect({}), rect(-10, -10, 20, 20)],
+  [
+    'CollisionPolygon2D with no points',
+    () => collisionPolygon2DEditRect(Float32Array.of()),
+    rect(-10, -10, 20, 20),
+  ],
   [
     'CollisionPolygon2D',
-    () => collisionPolygon2DEditRect({ polygon: 'PackedVector2Array(0, 0, 100, 0, 100, 50)' }),
+    () => collisionPolygon2DEditRect(Float32Array.of(0, 0, 100, 0, 100, 50)),
     rect(-30, -15, 160, 80),
   ],
   ['BackBufferCopy default', () => parseBackBufferCopyRect(undefined), rect(-100, -100, 200, 200)],

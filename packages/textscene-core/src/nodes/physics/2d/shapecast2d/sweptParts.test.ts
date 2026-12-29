@@ -56,11 +56,15 @@ describe('sweptParts', () => {
     warn.mockRestore();
   });
 
-  it('draws the arrow alone, and warns, for a cast of too many steps', () => {
+  it.each([
+    ['each shape of a cast of 4096 steps', 4096, 4098],
+    ['the arrow alone, and warns, for one step more', 4097, 1],
+  ])('draws %s', (_case, steps, count) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    const parts = sweptParts({ ...CIRCLE, rect: { x: 0, y: 0, w: 4, h: 0 } }, { x: 0, y: steps }, TEAL);
 
-    expect(kindsOf(sweptParts(CIRCLE, { x: 0, y: 1e9 }, TEAL))).toEqual([['stroke', 'fill']]);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('steps are too many'));
+    expect(parts).toHaveLength(count);
+    expect(warn).toHaveBeenCalledTimes(count === 1 ? 1 : 0);
     warn.mockRestore();
   });
 });

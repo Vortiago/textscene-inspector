@@ -13,7 +13,7 @@ const loadPolygonParts = memoisedImport(() => import('./polygonParts'));
 
 export function CollisionPolygon2D({ node, children }: NodeComponentProps) {
   const { polygon, build_mode, one_way_collision } = node.properties as CollisionPolygon2DProperties;
-  usePublishEditRect(useMemo(() => collisionPolygon2DEditRect(node.rawProperties), [node.rawProperties]));
+  usePublishEditRect(useMemo(() => collisionPolygon2DEditRect(polygon), [polygon]));
   const { collisions: isShown } = useViewShow();
   const lazy = moduleOf(useLazyModuleState(loadPolygonParts, isShown));
   const parts = useMemo(

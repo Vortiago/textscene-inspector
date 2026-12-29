@@ -36,9 +36,9 @@ describe.each([...COLLISION_NODES, ...EDITOR_NODES])('the debug drawing of a $ty
     expect(await debugMeshesOf(node, { collisions: false, gizmos: false })).toHaveLength(0);
   });
 
-  it('keeps its children, whatever it draws', async () => {
+  it.each([true, false])('keeps its children with Collisions at %s', async (collisions) => {
     const child = <group name="child" />;
-    const renderer = await mountDebugNode(node, { collisions: true, gizmos: false }, child);
+    const renderer = await mountDebugNode(node, { collisions, gizmos: false }, child);
 
     expect(renderer.scene.findAllByProps({ name: 'child' })).toHaveLength(1);
   });

@@ -1,3 +1,4 @@
+import { storedReal } from '../../../godot/math/real';
 import { rect2Grow, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import {
   vector2Add,
@@ -30,7 +31,11 @@ export function worldBoundaryLines({ normal, distance }: WorldBoundaryShape2DPro
 }
 
 export function centredRect({ x: w, y: h }: Vector2): Rect2 {
-  return { x: -w / 2, y: -h / 2, w, h };
+  return storedRect({ x: -w / 2, y: -h / 2, w, h });
+}
+
+function storedRect({ x, y, w, h }: Rect2): Rect2 {
+  return { x: storedReal(x), y: storedReal(y), w: storedReal(w), h: storedReal(h) };
 }
 
 export function boundsOf(points: readonly Vector2[]): Rect2 {
@@ -39,11 +44,9 @@ export function boundsOf(points: readonly Vector2[]): Rect2 {
 
 // separation_ray_shape_2d.cpp:73
 export function separationRayRect({ length }: SeparationRayShape2DProperties): Rect2 {
-  return rect2Grow(
-    boundsOf([
-      { x: 0, y: 0 },
-      { x: 0, y: length },
-    ]),
-    SEPARATION_RAY_SHAPE_2D_RECT_GROW
-  );
+  const ray = boundsOf([
+    { x: 0, y: 0 },
+    { x: 0, y: length },
+  ]);
+  return storedRect(rect2Grow(ray, SEPARATION_RAY_SHAPE_2D_RECT_GROW));
 }

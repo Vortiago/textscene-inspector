@@ -1,10 +1,9 @@
 import type { Rect2 } from '../../../../godot/math/rect2.js';
 import { pointBounds } from '../../../../r3f/editRect/pointBounds.js';
-import { decodePolygon } from './decodePolygon.js';
 
 /** The `aabb` that `CollisionPolygon2D::set_polygon` keeps (collision_polygon_2d.cpp:172-189, .h:47). */
-export function collisionPolygon2DEditRect(raw: Readonly<Record<string, string>>): Rect2 {
-  const bounds = pointBounds(decodePolygon(raw));
+export function collisionPolygon2DEditRect(polygon: Float32Array): Rect2 {
+  const bounds = pointBounds(polygon);
   if (!bounds || (bounds.x === 0 && bounds.y === 0 && bounds.w === 0 && bounds.h === 0)) {
     return { x: -10, y: -10, w: 20, h: 20 };
   }

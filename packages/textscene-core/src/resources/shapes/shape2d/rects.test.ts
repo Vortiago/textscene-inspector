@@ -50,6 +50,15 @@ describe('centredRect', () => {
   });
 });
 
+describe('the size of a rect', () => {
+  it.each([
+    ['a centred rect', centredRect({ x: 8.1, y: 10.8 })],
+    ['a separation ray', separationRayRect({ length: 30.1 })],
+  ])('is stored in float32 for %s, as the steps of a cast divide by it', (_case, { w, h }) => {
+    expect([w, h]).toEqual([Math.fround(w), Math.fround(h)]);
+  });
+});
+
 describe('separationRayRect', () => {
   it.each([
     [30, [-2.828, -2.828, 5.657, 35.657]],
@@ -71,13 +80,13 @@ describe('boundsOf', () => {
     expect(boundsOf(points)).toEqual({ x: -5, y: 0, w: 15, h: 8 });
   });
 
-  it('stores its size in float32, as the 12 of Godot from 0.1 to 12.1 (edge case)', () => {
+  it('stores its size in float32, where a double differs (edge case)', () => {
     const ends = [
       { x: 0.1, y: 0 },
-      { x: 12.1, y: 0 },
+      { x: 0.3, y: 0 },
     ];
 
-    expect(boundsOf(ends).w).toBe(12);
+    expect(boundsOf(ends).w).toBe(Math.fround(Math.fround(0.3) - Math.fround(0.1)));
   });
 
   it('is the zero rect for no points (edge case)', () => {
