@@ -7,6 +7,7 @@
 import type { PlacedCell } from '../../nodes/2d/tiles/shared/tileData';
 import { drawableCells, type DrawableCell } from './drawableCell';
 import { compareCells } from './cellOrder';
+import { groupedByQuadrant } from './groupedByQuadrant';
 import { mapToLocalPx } from './tilePlacement';
 import { ySortRows } from './tileYSort';
 import type { TileGrid, TileSetModel } from './types';
@@ -35,31 +36,14 @@ function renderingQuadrants(
   grid: TileGrid,
   quadrantSize: number
 ): readonly RenderingQuadrant[] {
-  const byKey = new Map<string, Quadrant>();
-  for (const cell of cells) {
-    // `_coords_to_quadrant_coords` (`:53-57`) rounds down, not towards zero.
-    const coords = {
-      x: Math.floor(cell.coords.x / quadrantSize),
-      y: Math.floor(cell.coords.y / quadrantSize),
-    };
-    const key = `${coords.x},${coords.y}`;
-    const quadrant = byKey.get(key);
-    if (quadrant) quadrant.cells.push(cell);
-    else byKey.set(key, quadrantAt(grid, coords, quadrantSize, cell));
-  }
-  return [...byKey.values()]
+  return groupedByQuadrant(cells, ({ coords }) => coords, quadrantSize)
+    .map(({ coords, items }) => ({
+      local: mapToLocalPx(grid, coords),
+      canvasItemsPosition: mapToLocalPx(grid, { x: coords.x * quadrantSize, y: coords.y * quadrantSize }),
+      cells: items,
+    }))
     .sort(compareQuadrants)
     .map(({ canvasItemsPosition, cells }) => ({ canvasItemsPosition, cells: cells.sort(compareCells) }));
-}
-
-function quadrantAt(
-  grid: TileGrid,
-  coords: { x: number; y: number },
-  quadrantSize: number,
-  cell: DrawableCell
-): Quadrant {
-  const first = { x: coords.x * quadrantSize, y: coords.y * quadrantSize };
-  return { local: mapToLocalPx(grid, coords), canvasItemsPosition: mapToLocalPx(grid, first), cells: [cell] };
 }
 
 /** How a layer splits into quadrants. */

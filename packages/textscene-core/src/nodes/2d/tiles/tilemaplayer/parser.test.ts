@@ -36,6 +36,30 @@ describe('parseTileMapLayer', () => {
     expect(parseTileMapLayer(heading('TileMapLayer', { name: 'L' }), {}).rendering_quadrant_size).toBe(16);
   });
 
+  it('reads the collision properties', () => {
+    const result = parseTileMapLayer(heading('TileMapLayer', { name: 'L' }), {
+      collision_enabled: 'false',
+      collision_visibility_mode: '1',
+      physics_quadrant_size: '5',
+    });
+    expect(result).toMatchObject({
+      collision_enabled: false,
+      collision_visibility_mode: 1,
+      physics_quadrant_size: 5,
+    });
+  });
+
+  it.each([
+    ['no value', {}],
+    ['a physics_quadrant_size below 1, which the setter refuses', { physics_quadrant_size: '0' }],
+  ])('has the collision defaults of Godot for %s', (_name, properties) => {
+    expect(parseTileMapLayer(heading('TileMapLayer', { name: 'L' }), properties)).toMatchObject({
+      collision_enabled: true,
+      collision_visibility_mode: 0,
+      physics_quadrant_size: 16,
+    });
+  });
+
   it('keeps 16 for a rendering_quadrant_size below 1, which the setter refuses', () => {
     const result = parseTileMapLayer(heading('TileMapLayer', { name: 'L' }), {
       rendering_quadrant_size: '0',

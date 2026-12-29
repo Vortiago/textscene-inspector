@@ -57,3 +57,5 @@ passes through as the raw reference string, so a dangling reference draws no til
 
 - **Resource gap** Animated tiles show their first frame, and legacy formats 0 and 1 draw
   nothing.
+- **Approximated** The collision shapes of the tiles draw as on TileMapLayer, but only with the Collisions
+  toggle: Force Show and Force Hide have no effect.

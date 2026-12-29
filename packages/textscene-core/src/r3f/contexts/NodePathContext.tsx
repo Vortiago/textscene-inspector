@@ -10,7 +10,8 @@ const NodePathContext = createContext<string | null>(null);
 NodePathContext.displayName = 'NodePathContext';
 
 export interface NodePathProviderProps {
-  path: string;
+  /** Null for an item that no TSCN node draws. */
+  path: string | null;
   children: ReactNode;
 }
 
@@ -18,7 +19,7 @@ export function NodePathProvider({ path, children }: NodePathProviderProps) {
   return <NodePathContext.Provider value={path}>{children}</NodePathContext.Provider>;
 }
 
-/** The path of the nearest enclosing TSCN node, or `null` outside the dispatcher. */
+/** The path of the nearest enclosing TSCN node, or `null` where no node draws the item. */
 export function useNodePath(): string | null {
   return useContext(NodePathContext);
 }
