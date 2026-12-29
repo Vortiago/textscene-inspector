@@ -293,9 +293,14 @@ function sheetTexture(
   return texture;
 }
 
-/** Turns the move of v in `vertexSnapInjection` around: v runs down in a sheet. */
-function nudgedDownSheet({ uvs, ...quads }: CanvasTextQuadArrays): CanvasTextQuadArrays {
-  return { ...quads, uvs: uvs.map((uv, i) => (i % 2 === 1 ? uv + 2 * SNAP_UV_NUDGE : uv)) };
+/** Makes the move of v in `vertexSnapInjection` one down a page: v runs down a sheet of all the pages. */
+function nudgedDownPage(
+  { uvs, ...quads }: CanvasTextQuadArrays,
+  { rowOffsets }: FillSheet
+): CanvasTextQuadArrays {
+  const pageCount = rowOffsets.filter((row) => row !== undefined).length;
+  const move = SNAP_UV_NUDGE * (1 + 1 / pageCount);
+  return { ...quads, uvs: uvs.map((uv, i) => (i % 2 === 1 ? uv + move : uv)) };
 }
 
 /**
@@ -316,7 +321,7 @@ function buildBitmapRun(
   const isOutlinePass = strokeWidthPx > 0;
   const sheet = isOutlinePass ? metrics.bitmap.outlineSheet : metrics.bitmap.sheet;
   const quads = buildBitmapQuads(layout, metrics, fontSizePx, sheet, { glyphDrawer, itemOriginPx, penSum });
-  const geometry = quadGeometry(snapsVertices ? nudgedDownSheet(quads) : quads);
+  const geometry = quadGeometry(snapsVertices ? nudgedDownPage(quads, sheet) : quads);
   markTopDownUv(geometry);
   const { multipliesInLinear } = GLYPH_DRAWER_RULES[glyphDrawer];
   const texture = sheetTexture(sheet, sampling, multipliesInLinear);
