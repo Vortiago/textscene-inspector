@@ -86,7 +86,8 @@ export class WorkerOpening {
     if (this.closed || !this.hasSource || view !== this.view || this.hasSettled) return;
     if (!status.loading) {
       // The first settled report can precede the frame that clears the canvas's busy state.
-      this.hasSettled = this.lastProgress !== null && Boolean(status.settled);
+      const sawProgress = this.finishedWork || this.programs > 0;
+      this.hasSettled = sawProgress && Boolean(status.settled);
       this.lastProgress = this.hasSettled ? now : null;
       return;
     }

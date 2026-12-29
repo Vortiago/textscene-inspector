@@ -99,6 +99,23 @@ describe('WorkerOpening', () => {
     expect(opening.hasSettled).toBe(true);
   });
 
+  it.each(['program', 'queue'])(
+    'keeps %s progress across idle reports until the first settled frame',
+    (kind) => {
+      const opening = drawing(1);
+      if (kind === 'queue') opening.report(loading(1, 0, { textures: 1 }), 5);
+      opening.report(loading(1, kind === 'program' ? 2 : 0), 10);
+      opening.report({ view: 1, status: { loading: null, settled: null } }, 20);
+      expect(opening.hasSettled).toBe(false);
+      expect(opening.idleMs(fixture, 25)).toBeNull();
+      opening.report(converging(1), 30);
+      expect(opening.hasSettled).toBe(true);
+      expect(opening.idleMs(fixture, 35)).toBe(5);
+      opening.report(converging(1), 40);
+      expect(opening.idleMs(fixture, 45)).toBe(15);
+    }
+  );
+
   it('keeps the same deadline if the worker reports a pending frame after its first settled frame', () => {
     const opening = drawing(1);
     opening.report(loading(1, 18), 10);
