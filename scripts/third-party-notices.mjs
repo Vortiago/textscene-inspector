@@ -27,6 +27,7 @@ export const NOTICE_SOURCES = [
   { section: 'Grisu2', copyright: /Copyright \(c\) 2009 Florian Loitsch/ },
   { section: 'bcdec block decoder', copyright: /Copyright \(c\) 2022 Sergii Kudlai/ },
   { section: 'Clipper2', copyright: /Copyright \(c\) 2010-2025 Angus Johnson/ },
+  { section: 'ok_color', copyright: /Copyright ?\(c\) 2021 Björn Ottosson/ },
   { section: 'polypartition', copyright: /Copyright \(c\) 2011-2021 Ivan Fratric/ },
   { section: 'FastLZ', copyright: /Copyright \(C\) 2005-2020 Ariya Hidayat/ },
   // No scan of the repository's sources finds the code of an installed package.

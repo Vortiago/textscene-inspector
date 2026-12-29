@@ -72,8 +72,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/reflection/separableFilter.ts` | `servers/rendering/renderer_rd/shaders/effects/screen_space_reflection_filter.glsl` (the Gaussian weights and the roughness radius of the reflection's blur) |
 | `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |
-| `packages/textscene-core/src/godot/math/okHsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`, `get_ok_hsl_h`, `get_ok_hsl_s`, `get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `srgb_to_okhsl`, `okhsl_to_srgb` and their shared helpers) |
-| `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
+| `packages/textscene-core/src/godot/math/okHsl.ts` | `core/math/color.cpp` (`Color::set_ok_hsl`, `get_ok_hsl_h`, `get_ok_hsl_s`, `get_ok_hsl_l`) and `thirdparty/misc/ok_color.h` (`srgb_to_okhsl`, `okhsl_to_srgb` and their shared helpers) |
+| `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (`linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |
 | `packages/textscene-core/src/resources/textures/gradienttexture2d/sample.ts` | `scene/resources/gradient.h` (`Gradient::get_color_at_offset`, `transform_color_space`, `inv_transform_color_space`) and `scene/resources/gradient_texture.cpp` (`GradientTexture2D::_get_gradient_offset_at`) |
 | `packages/textscene-core/src/godot/math/color.ts` | `core/math/color_names.inc` (the X11 named-colour table, transcribed verbatim) and `core/math/color.cpp` (`Color::find_named_color`'s name normalisation, `Color::named`, `Color::inverted`) |
 | `packages/textscene-core/src/resources/materials/standardmaterial3d/emission.ts` | `scene/resources/material.cpp` (`BaseMaterial3D::_update_shader` emission block, `set_emission_energy_multiplier`) |
@@ -332,7 +332,7 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeDrawing.ts` | `scene/gui/color_picker.cpp` (`_copy_normalized_to_hsv_okhsl`) and `scene/gui/color_picker_shape.cpp` (`draw_cursor`, `draw_circle_cursor`, the cursor clamp of the rectangles, the value sliders' line) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFragment.ts` | `scene/gui/color_picker_shape.cpp` (the `canvas_item` shader frame each shape's fill runs in) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFillProgram.ts` | `drivers/gles3/shaders/canvas.glsl` (how `COLOR` replaces the vertex colour and the canvas modulation follows) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts` | `thirdparty/misc/ok_color_shader.h` (MIT, Copyright (c) 2021 Björn Ottosson: `okhsl_to_srgb` and its helpers, as GLSL, copied verbatim) |
+| `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts` | `thirdparty/misc/ok_color_shader.h` (`okhsl_to_srgb` and its helpers, as GLSL, copied verbatim) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvRectangle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeRectangle`: its draw functions, which use no shader) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvWheel.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeWheel`: its shader's fragment body, copied verbatim, and its draw functions) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/vhsCircle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeVHSCircle`: its shader's fragment body, copied verbatim, and its draw functions) |
@@ -1413,6 +1413,41 @@ SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
 FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+---
+
+## ok_color
+
+<https://bottosson.github.io/posts/colorpicker/>
+
+The files below port Björn Ottosson's OKLab and OKHSL colour spaces, because Godot reads an OKHSL colour
+(`core/math/color.cpp`), blends a gradient and draws the shapes of its colour picker with them. Godot
+vendors them as `thirdparty/misc/ok_color.h` and `ok_color_shader.h`. They are licensed MIT, separately
+from Godot's own MIT licence above.
+
+- `packages/textscene-core/src/godot/math/okHsl.ts`
+- `packages/textscene-core/src/godot/math/okLab.ts`
+- `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts`
+
+```
+Copyright(c) 2021 Björn Ottosson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files(the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and /or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions :
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ---

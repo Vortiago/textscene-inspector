@@ -115,9 +115,10 @@ The image keeps the toggle off, so only the Force Show layer shows its shapes.
 The shapes differ from Godot in these cases:
 
 - The layers of a TileMap, a deprecated node, follow the toggle alone and ignore its `collision_visibility_mode`.
-- A TileSet file that writes a source before the physics layers keeps the polygons that Godot drops.
-- The shapes of a y-sorted layer that an animation moves sort by the authored y.
-- The shapes draw after every child of the layer. Godot draws them before the second child.
+- A TileSet that writes a source before the physics layers keeps the polygons that Godot drops.
+- When an animation moves a y-sorted layer, or a y-sorted node above it, the shapes sort by the authored y.
+- The shapes draw after every child on the same z, such as the shapes of a nested layer. Godot draws them
+  before the second child.
 - Tiles thousands of cells from the origin split into other convex pieces.
 - A polygon edge near 1,000,000 px long loses precision in the merge.
 
