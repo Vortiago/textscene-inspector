@@ -98,6 +98,33 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     return scene;
   };
 
+  const writeSiblingScene = async () => {
+    const dir = await scratchDir();
+    const scene = join(dir, 'siblings.tscn');
+    await writeFile(
+      scene,
+      `[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_box"]
+size = Vector3(1, 1, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Target" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_box")
+
+[node name="RelayA" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+remote_path = NodePath("../Target")
+
+[node name="RelayB" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
+remote_path = NodePath("../Target")
+`
+    );
+    return scene;
+  };
+
   const scene = join(import.meta.dirname, 'scenes', 'preview-lighting.tscn');
   const SKY = [200, 8];
   const GROUND = [200, 292];
@@ -335,34 +362,14 @@ remote_path = NodePath("../MovedBox")
   });
 
   it('preserves Godot’s relay order for siblings', async () => {
-    const dir = await scratchDir();
-    const scene = join(dir, 'siblings.tscn');
-    await writeFile(
-      scene,
-      `[gd_scene load_steps=2 format=3]
-
-[sub_resource type="BoxMesh" id="BoxMesh_box"]
-size = Vector3(1, 1, 1)
-
-[node name="Root" type="Node3D"]
-
-[node name="Target" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_box")
-
-[node name="RelayA" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
-remote_path = NodePath("../Target")
-
-[node name="RelayB" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 0)
-remote_path = NodePath("../Target")
-`
-    );
-
+    const scene = await writeSiblingScene();
     const { framed, delta } = await renderFramedPair(scene);
     await expectContent(framed, (r, g, b) => r > 220 && g > 220 && b > 220);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
 
+  it('preserves Godot’s relay order after host writes', async () => {
+    const scene = await writeSiblingScene();
     const hosted = await renderFramedPair(scene, null, [
       { settle: true },
       { path: 'RelayB', property: 'position', text: 'Vector3(5, 0, 0)' },
@@ -395,9 +402,9 @@ remote_path = NodePath("../Target")
     const scene = await writeFixtureVariant(
       'unit-bone-attachment-3d-override-pose.tscn',
       (source) =>
-        `${source}
+        `${source.replace('size = Vector3(0.08, 0.08, 0.08)', 'size = Vector3(0.4, 0.4, 0.4)')}
 [node name="Relay" type="RemoteTransform3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, -0.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, -0.1, 0)
 remote_path = NodePath("../Skeleton3D/Driver")
 `
     );
@@ -419,6 +426,24 @@ remote_path = NodePath("../Skeleton3D/Driver")
     const { framed, delta } = await renderFramedPair(scene, {
       position: [-1.5, -2, -1.5],
       size: [3, 4, 3],
+    });
+    await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('keeps unshaped Label3D bounds with a relay', async () => {
+    const scene = await writeFixtureVariant(
+      'unit-torus-mesh.tscn',
+      (source) =>
+        `${source}
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+remote_path = NodePath("../Torus")
+`
+    );
+    const { framed, delta } = await renderFramedPair(scene, {
+      position: [0, -2, -1.5],
+      size: [5.5, 4, 3],
     });
     await expectContent(framed, (r, g, b) => r > 150 && g > 50 && g < 200 && b < 120);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);

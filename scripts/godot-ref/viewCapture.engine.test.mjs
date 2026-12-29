@@ -79,6 +79,21 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
     }
   );
 
+  it('captures a framed relay with its derived camera', async ({ onTestFinished }) => {
+    const dir = await scratch(onTestFinished);
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d.tscn');
+    const options = { scene, width: 160, height: 120, frame: true };
+    const ordinary = join(dir, 'ordinary.png');
+    await renderReference({ ...options, out: ordinary });
+    const captureDir = join(dir, 'view');
+    const probe = join(dir, 'probe.png');
+    await renderReference({ ...options, out: probe, captureDir, captureNodes: ['TargetCube'] });
+    const { manifest, png } = await readCapture(captureDir);
+    expect(png.equals(await readFile(ordinary))).toBe(true);
+    expect(png.equals(await readFile(probe))).toBe(true);
+    expect(manifest.draw.callbacks).toBe(1);
+  });
+
   it('replays the full basis of an authored camera, including roll and camera offsets', async ({
     onTestFinished,
   }) => {

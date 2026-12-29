@@ -907,9 +907,10 @@ ${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
 var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
-# Written by _render_3d and cleared by _converge at the first deferred pre-draw.
+# _render_3d sets these; _converge spends the deferred frame once.
 var _camera_target: Node = null
 var _label_bounds: Dictionary = {}
+var _deferred_camera_frame := false
 
 func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
@@ -1011,7 +1012,15 @@ ${restoreNodes}	if PREVIEWS:
 		_label_bounds = _snapshot_label_bounds(target)
 	else:
 		_place_camera(target)
-${restoreCamera}${beforeWait}	for size in RESIZES:
+	if _camera_target != null:
+		# Use Godot's real flush before the first capture draw, with pre-shape Label3D bounds.
+		await get_tree().process_frame
+		await RenderingServer.frame_pre_draw
+		_place_camera(_camera_target, _label_bounds)
+		_camera_target = null
+		_label_bounds.clear()
+		_deferred_camera_frame = true
+${viewCapture ? '\tif _deferred_camera_frame:\n\t\tawait RenderingServer.frame_post_draw\n' : ''}${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
 	await _converge(get_viewport())
@@ -1385,15 +1394,12 @@ func _take_preview_seed(emitter: Node) -> void:
 # count is. Our side reaches the same standstill by screenshots until two are
 # byte-identical.
 func _converge(source: Viewport) -> void:
-	for _i in CONVERGENCE_FRAMES:
+	var frames := CONVERGENCE_FRAMES
+	if _deferred_camera_frame:
+		frames -= 1
+		_deferred_camera_frame = false
+	for _i in frames:
 		await get_tree().process_frame
-		if _i == 0 and _camera_target != null:
-			# The first pre-draw follows Godot's real transform flush. Saving Label3D's
-			# AABBs keeps the camera on the box the previewer frames before text shaping.
-			await RenderingServer.frame_pre_draw
-			_place_camera(_camera_target, _label_bounds)
-			_camera_target = null
-			_label_bounds.clear()
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
 ${viewCapture ? '\t_settled = await _await_rendered(source, _capture_frame)\n\tif _settled:' : '\tif await _await_rendered(source, _capture_frame):'}
@@ -1561,21 +1567,11 @@ func _write_mode(kind: String) -> void:
 	file.store_string(kind)
 	file.close()
 
-# The scene's world-space AABB — a true read of the FINAL scene bounds, but
-# NOT necessarily the number that placed --frame's camera: this runs AFTER
-# _converge() (six process frames, then the render wait). The camera runs after
-# add_child(), or at the first pre-draw for notification drivers. For a
-# scene holding a Label3D the two calls can disagree, because a fresh
-# Label3D's shaped-text AABB is not available synchronously on add_child()
-# despite NOTIFICATION_ENTER_TREE requesting an update — measured on
-# unit-torus-mesh.tscn: pre-settle _scene_bounds() returns [3,4,3] (each
-# Label3D contributing only its bare position, no extent); this
-# post-settle call returns [4.938,7.445,4.938] once the labels have actually
-# shaped. Rendering the pre-settle box's derived camera reproduces --frame's
-# own picture pixel-for-pixel; this (later, larger) box's camera does not.
-# nodes/3d/label3d/Component.tsx's own doc has the full citation — do not
-# move this call earlier to "fix" the mismatch, since that would change what
-# --emit-bounds reports for every OTHER scene too.
+# _write_bounds reads live bounds after _converge, not necessarily the camera's bounds.
+# Deferred framing saves Label3D's pre-shape AABBs; this call keeps live shaped values.
+# unit-torus-mesh.tscn measures [3,4,3] before shaping and [4.938,7.445,4.938] after.
+# nodes/3d/label3d/Component.tsx documents the Label3D bounds rule.
+# Do not move this call earlier: it changes --emit-bounds for every other scene.
 func _write_bounds(target: Node) -> void:
 	if BOUNDS_OUT == "":
 		return
