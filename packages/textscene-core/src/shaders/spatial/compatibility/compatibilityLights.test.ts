@@ -70,6 +70,32 @@ describe('bindPositionalLights', () => {
     expect([drawnLights(surface, 'omni'), drawnLights(surface, 'spot')]).toEqual([[-3], [2]]);
   });
 
+  it("keeps the outer material's rows when a light getter binds another with the same camera", () => {
+    const outer = surfaceOf();
+    const inner = surfaceOf();
+    const camera = CAMERA.clone();
+    const nested = sceneOf([lightAt(4, 0, 0)], { camera });
+    const first = lightAt(1, 0, 0);
+    const scene = sceneOf(
+      [
+        {
+          ...first,
+          get color() {
+            bindPositionalLights(inner, nested);
+            return first.color;
+          },
+        },
+        lightAt(2, 0, 0),
+      ],
+      { camera }
+    );
+    for (let draw = 0; draw < 2; draw++) {
+      bindPositionalLights(outer, scene);
+      expect(drawnLights(inner, 'omni')).toEqual([4]);
+      expect(drawnLights(outer, 'omni')).toEqual([2, 1]);
+    }
+  });
+
   it('reuses the camera light rows across direct writes for different materials', () => {
     const camera = CAMERA.clone();
     const light = lightAt(1, 0, 0);

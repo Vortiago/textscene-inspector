@@ -552,20 +552,46 @@ describe('RenderLightPairs', () => {
     expect(reads).toBe(1);
   });
 
-  it('keeps the outer bounds when a light getter checks the lights of another object', () => {
+  it.each(['a new box', 'the same box'])('keeps the outer flags while a nested query uses %s', (reuse) => {
     const near = lightAt(0, 0, 0, { size: 1 });
-    const far = box.clone().translate(new THREE.Vector3(100, 0, 0));
+    const object = box.clone();
+    const inner = reuse === 'the same box' ? object : box.clone();
     const project = {
       ...lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) }),
       get cullMask() {
-        expect(pairedLightsOf([near], far, 1).hasSoftShadows).toBe(false);
+        inner.translate(new THREE.Vector3(100, 0, 0));
+        expect(pairedLightsOf([near], inner, 1).hasSoftShadows).toBe(false);
+        inner.copy(box);
         return 1;
       },
     };
+    const lights = [near, project];
+    expect(pairedLightsOf(lights, object, 1)).toEqual({ hasSoftShadows: true, hasProjector: true });
     const pairs = new RenderLightPairs();
-    pairs.update([near, project]);
-    expect(pairs.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
+    pairs.update(lights);
+    expect(pairs.flagsForBox(object, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
   });
+
+  it.each(['render', 'query'])(
+    'keeps the light bounds through a nested %s in the transform getter',
+    (kind) => {
+      const far = [lightAt(100, 0, 0, { size: 1 })];
+      const inner = new RenderLightPairs();
+      const origin = new THREE.Matrix4();
+      const light = {
+        ...lightAt(0, 0, 0, { size: 1 }),
+        get transform() {
+          if (kind === 'render') inner.update(far);
+          else expect(pairedLightsOf(far, box, 1).hasSoftShadows).toBe(false);
+          return origin;
+        },
+      };
+      expect(pairedLightsOf([light], box, 1).hasSoftShadows).toBe(true);
+      const outer = new RenderLightPairs();
+      outer.update([light]);
+      expect(outer.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS);
+    }
+  );
 
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();

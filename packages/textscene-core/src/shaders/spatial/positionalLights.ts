@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { transformStoredBox } from '../pipeline/transformBox.js';
-import { perObject } from '@textscene/utils/perObject';
+import { StatePerRender } from '../pipeline/statePerRender.js';
 import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad, degToRadf } from '../../godot/math/math.js';
 import { storedReal } from '../../godot/math/real.js';
@@ -213,13 +213,15 @@ export function writeLightRow(
   row: LightRow,
   at: number
 ): void {
-  position.setFromMatrixPosition(light.transform).applyMatrix4(view);
-  direction.set(0, 0, -1).transformDirection(light.transform).transformDirection(view);
-  // `light_storage.cpp:865-885`
+  // A host getter can start another draw. Read the inputs before filling the shared vectors.
+  const { transform, color, range } = light;
+  const { r, g, b } = color;
+  // light_storage.cpp:865-885
   const energy = light.energy * Math.PI;
-  const { r, g, b } = light.color;
+  position.setFromMatrixPosition(transform).applyMatrix4(view);
+  direction.set(0, 0, -1).transformDirection(transform).transformDirection(view);
   position.toArray(floats, at + row.position);
-  floats[at + row.invRadius] = 1 / Math.max(0.001, light.range);
+  floats[at + row.invRadius] = 1 / Math.max(0.001, range);
   direction.toArray(floats, at + row.direction);
   floats[at + row.size] = light.size;
   floats[at + row.color] = r * energy;
@@ -396,8 +398,6 @@ function writeClusterBox(boxes: LightBox[], index: number, light: PositionalLigh
   return true;
 }
 
-// Consumed by the intersection before the next light overwrites it.
-const localBox = new THREE.Box3();
 const localBounds = new LightBounds();
 
 /**
@@ -438,6 +438,7 @@ export class RenderLightPairs {
   hasAreaLight = false;
   private readonly candidates: PositionalLight[] = [];
   private readonly boxes: PairingBounds[] = [];
+  private readonly world = new THREE.Box3();
   private mask = 0;
 
   /** @perFrame */
@@ -456,7 +457,7 @@ export class RenderLightPairs {
       if (!light.cullMask || !(light.size > CMP_EPSILON || light.projectorRect !== undefined)) continue;
       this.mask |= light.cullMask;
       this.candidates[count] = light;
-      (this.boxes[count] ??= new PairingBounds()).set(lightBox(light, localBox));
+      (this.boxes[count] ??= new PairingBounds()).set(lightBox(light, this.world));
       count++;
     }
     truncate(this.candidates, count);
@@ -501,8 +502,12 @@ export function pairedLightsOfFlags(flags: number): PairedLights {
   };
 }
 
-const boundsOf = perObject((_box: THREE.Box3) => new PairingBounds());
-const lightBounds = new PairingBounds();
+// A light getter can start another query with the same box.
+const queries = new StatePerRender(() => ({
+  object: new PairingBounds(),
+  light: new PairingBounds(),
+  world: new THREE.Box3(),
+}));
 
 /** @perFrame renderer_scene_cull.cpp:1786, renderer_scene_cull.h:828 */
 function pairedFlagsIn(
@@ -511,19 +516,26 @@ function pairedFlagsIn(
   layers: number,
   boxes?: readonly PairingBounds[]
 ): number {
-  let flags = 0;
-  let objectBounds: PairingBounds | undefined;
-  for (let index = 0; index < lights.length; index++) {
-    const light = lights[index]!;
-    const adds =
-      (light.size > CMP_EPSILON ? PAIRED_SOFT_SHADOWS : 0) |
-      (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
-    if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
-    objectBounds ??= boundsOf(box).set(box);
-    const world = boxes ? boxes[index]! : lightBounds.set(lightBox(light, localBox));
-    if (!world.overlaps(objectBounds)) continue;
-    flags |= adds;
-    if (flags === PAIRED_ALL) break;
+  if (!lights.length) return 0;
+  queries.enter();
+  try {
+    const query = queries.now();
+    let flags = 0;
+    let objectBounds: PairingBounds | undefined;
+    for (let index = 0; index < lights.length; index++) {
+      const light = lights[index]!;
+      const adds =
+        (light.size > CMP_EPSILON ? PAIRED_SOFT_SHADOWS : 0) |
+        (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
+      if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
+      objectBounds ??= query.object.set(box);
+      const world = boxes ? boxes[index]! : query.light.set(lightBox(light, query.world));
+      if (!world.overlaps(objectBounds)) continue;
+      flags |= adds;
+      if (flags === PAIRED_ALL) break;
+    }
+    return flags;
+  } finally {
+    queries.leave();
   }
-  return flags;
 }

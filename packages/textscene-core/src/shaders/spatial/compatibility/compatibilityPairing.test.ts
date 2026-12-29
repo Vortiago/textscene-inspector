@@ -43,6 +43,41 @@ describe('the rows of the lights a render shows', () => {
     expect(paired(lights)).toEqual([1, 0]);
   });
 
+  it.each(['transform', 'colour', 'size', 'camera'])(
+    'keeps the outer light through a nested %s read',
+    (when) => {
+      const outer = new RenderedLights(() => true);
+      const inner = new RenderedLights(() => true);
+      const camera = CAMERA.clone();
+      if (when === 'camera') {
+        camera.position.x = 100;
+        camera.updateMatrixWorld();
+      }
+      const other = [lightAt(when === 'camera' ? 100 : 4, 0, -10, { range: 1 })];
+      const source = lightAt(1, 0, -10, { range: 2 });
+      const light = {
+        ...source,
+        get transform() {
+          if (when === 'transform' || when === 'camera') inner.show(other, camera);
+          return source.transform;
+        },
+        get color() {
+          if (when === 'colour') inner.show(other, camera);
+          return source.color;
+        },
+        get size() {
+          if (when === 'size') inner.show(other, camera);
+          return source.size;
+        },
+      };
+      outer.show([light], CAMERA);
+      outer.pairWith(OBJECT, 1, 0);
+      expect(outer.count).toBe(1);
+      expect(outer.words.floats[GLES3_LIGHT_DATA_ROW.position]).toBe(1);
+      expect(outer.words.floats[GLES3_LIGHT_DATA_ROW.invRadius]).toBe(0.5);
+    }
+  );
+
   it('leaves out a light past the camera frustum, which keeps its place among the 8 of an object', () => {
     const inView = Array.from({ length: 8 }, () => lightAt(0, 0, -10, { range: 6 }));
     const behind = (lightEnergy: number) => lightAt(0, 0, 3, { range: 2.9, lightEnergy });

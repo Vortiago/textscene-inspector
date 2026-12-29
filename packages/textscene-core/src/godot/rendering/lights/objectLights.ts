@@ -56,7 +56,10 @@ export function objectLightScore(object: Box, light: Box, range: number, energy:
   );
 }
 
-/** Godot compares one box's minimum with the other box's position plus its size. */
+/**
+ * Godot compares one box's minimum with the other box's position plus its size.
+ * @canonical Whether two boxes pair in Godot's scene cull
+ */
 export class PairingBounds {
   private x = 0;
   private y = 0;
@@ -78,7 +81,6 @@ export class PairingBounds {
 
   /**
    * Two boxes that only touch do not overlap.
-   * @canonical Whether two boxes pair in Godot's scene cull
    * @perFrame renderer_scene_cull.h:828, aabb.h:154-177
    */
   overlaps(other: PairingBounds): boolean {

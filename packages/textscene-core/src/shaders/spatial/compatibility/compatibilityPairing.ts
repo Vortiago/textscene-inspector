@@ -18,10 +18,6 @@ import { growBoxes, lightBox, writeLightRow, type PositionalLight } from '../pos
 /** The row of a light the render does not show. */
 const NO_ROW = -1;
 
-/** Scratch of one call, overwritten by the next. */
-const frustum = new THREE.Frustum();
-const packedRow = new BlockWords(ROW_WORDS / SLOT_WORDS);
-
 // A change of camera or energy can change the rows and scores while the same lights still reach the box.
 class Candidates {
   readonly box = new THREE.Box3();
@@ -33,11 +29,11 @@ class Candidates {
   count = 0;
 }
 
-/** Scratch for the box of a light while the render reads its bounds. */
-const current = new THREE.Box3();
-
 /** The omni or the spot lights of one render: the rows its programs read, and the rows of one object. */
 export class RenderedLights {
+  private readonly frustum = new THREE.Frustum();
+  private readonly current = new THREE.Box3();
+  private readonly packedRow = new BlockWords(ROW_WORDS / SLOT_WORDS);
   /** `OmniLightData` or `SpotLightData`, which every draw of the render binds. */
   readonly words = new BlockWords((MAX_RENDERABLE_LIGHTS * ROW_WORDS) / SLOT_WORDS);
   /** The rows of the last object paired, of which the first `count` hold. */
@@ -65,6 +61,7 @@ export class RenderedLights {
    * @perFrame
    */
   show(lights: readonly PositionalLight[], camera: THREE.Camera): void {
+    const { current, frustum } = this;
     cameraFrustum(camera, frustum);
     const previous = this.ranked.length;
     let count = 0;
@@ -171,6 +168,7 @@ export class RenderedLights {
   }
 
   private write(light: PositionalLight, view: THREE.Matrix4, row: number): void {
+    const { packedRow } = this;
     writeLightRow(light, view, packedRow, ROW, 0);
     for (let word = 0; word < ROW_WORDS; word++)
       this.words.setWord(row * ROW_WORDS + word, packedRow.words[word]!);

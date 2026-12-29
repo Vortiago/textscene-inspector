@@ -2,6 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import type { TemplateBlock } from '../../template/templateBlock.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { readsLight } from '../../pipeline/unlitMaterials.js';
+import { StatePerRender } from '../../pipeline/statePerRender.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
@@ -49,18 +50,21 @@ export function heldLightDefines(specialisations: ReadonlyMap<string, Specialisa
 const NO_LIGHTS: readonly PositionalLight[] = [];
 const ANY_OBJECT: PairedObject = { box: EVERYWHERE, layers: GODOT_DEFAULT_VISUAL_LAYERS, lightsBefore: 0 };
 
-/** Each slot keeps its light rows while another view draws. */
-const rowsOf = perObject((_slot: object) => ({
-  inputs: new ViewInputs(),
-  ready: false,
-  omni: new RenderedLights((light) => !light.isSpot && !light.area),
-  spot: new RenderedLights((light) => light.isSpot),
-}));
+function makeRows() {
+  return {
+    shown: new WeakSet<SceneWrite>(),
+    inputs: new ViewInputs(),
+    ready: false,
+    omni: new RenderedLights((light) => !light.isSpot && !light.area),
+    spot: new RenderedLights((light) => light.isSpot),
+  };
+}
 
-const shown = new WeakSet<SceneWrite>();
+// A light getter can bind another material for the same camera while the outer write is in progress.
+const rowsOf = perObject((_slot: object) => new StatePerRender(makeRows));
 
 // rasterizer_scene_gles3.cpp:3608-3617
-const DRAWN_LIGHT_BINDINGS: readonly Binding<ReturnType<typeof rowsOf>>[] = [
+const DRAWN_LIGHT_BINDINGS: readonly Binding<ReturnType<typeof makeRows>>[] = [
   /** @perFrame */
   { uniform: 'omni_light_count', godot: 'rasterizer_scene_gles3.cpp:3610', value: ({ omni }) => omni.count },
   /** @perFrame */
@@ -96,24 +100,30 @@ export function bindPositionalLights(
   const lights = scene.positionalLights ?? NO_LIGHTS;
   // The scene writes the ranks for the sort as it counts `lightsBefore`.
   const { box, layers, lightsBefore } = (lights.length > 0 && scene.pairedObject) || ANY_OBJECT;
-  const rows = rowsOf(pass?.slot ?? scene.camera);
-  const { omni, spot } = rows;
-  if (!pass || !shown.has(pass)) {
-    const ready = rows.ready;
-    // If a host getter throws, the next write must rebuild both sets of rows.
-    rows.ready = false;
-    if (rows.inputs.changed(lights, scene.camera) || !ready) {
-      omni.show(lights, scene.camera);
-      spot.show(lights, scene.camera);
+  const views = rowsOf(pass?.slot ?? scene.camera);
+  views.enter();
+  try {
+    const rows = views.now();
+    const { omni, spot } = rows;
+    if (!pass || !rows.shown.has(pass)) {
+      const ready = rows.ready;
+      // If a host getter throws, the next write must rebuild both sets of rows.
+      rows.ready = false;
+      if (rows.inputs.changed(lights, scene.camera) || !ready) {
+        omni.show(lights, scene.camera);
+        spot.show(lights, scene.camera);
+      }
+      rows.ready = true;
+      if (pass) rows.shown.add(pass);
     }
-    rows.ready = true;
-    if (pass) shown.add(pass);
+    if (omniRows) omni.pairWith(box, layers, lightsBefore);
+    if (spotRows) spot.pairWith(box, layers, lightsBefore);
+    bindRows(targets.blocks.get('OmniLightData'), omni, pass);
+    bindRows(targets.blocks.get('SpotLightData'), spot, pass);
+    writeBindings(DRAWN_LIGHT_BINDINGS, targets.uniforms, rows);
+  } finally {
+    views.leave();
   }
-  if (omniRows) omni.pairWith(box, layers, lightsBefore);
-  if (spotRows) spot.pairWith(box, layers, lightsBefore);
-  bindRows(targets.blocks.get('OmniLightData'), omni, pass);
-  bindRows(targets.blocks.get('SpotLightData'), spot, pass);
-  writeBindings(DRAWN_LIGHT_BINDINGS, targets.uniforms, rows);
 }
 
 /**
