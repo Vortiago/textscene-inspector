@@ -254,6 +254,11 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
   restoreAfterNestedDraw(spatial, draws);
   uniforms.linkBlocks(bindings.passBlocks, read);
 
+  /** @perFrame */
+  function readAfterInterrupt(frame: NodeFrame): PassBlocks | undefined {
+    return read(frame, true);
+  }
+
   // A nested draw can use the same material between the hook and the upload.
   function read(frame: NodeFrame, interrupted = false): PassBlocks | undefined {
     const material = draws.now();
@@ -267,7 +272,7 @@ export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: Transpile
     const resume = interrupted || link !== material.current;
     if (!resume && !changed(link, spatial)) return blocks;
     // An upload can read a texture outside a hook. Keep the draw in scope for its getter.
-    if (!drawHooks.currentFrame()) return drawHooks.withFrame(frame, read);
+    if (!drawHooks.currentFrame()) return drawHooks.withFrame(frame, interrupted ? readAfterInterrupt : read);
     material.reconnect(blocks, spatial, record, link, interrupted);
     return blocks;
   }

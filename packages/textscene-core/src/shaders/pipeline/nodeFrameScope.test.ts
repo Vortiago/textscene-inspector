@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { NodeFrame, type Node } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { scopeToDraw } from './drawScope';
+import { scenePassesOf } from './scenePass.js';
 import { PassView } from '../../testing/spatialPass.testkit.js';
 import { nestedRenderDepth, NodeFrameScope, releaseAfterNestedRender } from './nodeFrameScope';
 
@@ -119,6 +120,28 @@ describe('NodeFrameScope', () => {
       ).toThrow(failure);
       expect(held.size).toBe(0);
     });
+  });
+
+  it('restores the outer view and releases inner rows even if three fails to end the inner render', () => {
+    const view = new PassView();
+    const scene = new THREE.Scene();
+    const inner = new NodeFrameScope(view.handler, { render: { frame: 0 } });
+    const held = new Set(['lights']);
+    view.render(() => {
+      const camera = view.frame.camera;
+      const pass = scenePassesOf(view.frame).current();
+      inner.leaveDraw();
+      view.handler.renderStart(scene, new THREE.Camera());
+      releaseAfterNestedRender({ releaseSources: () => held.clear() });
+      // three r187 Lighting.js:139-143 restores the lights after the handler pops its stack.
+      Object.freeze(view.handler.renderer.lighting.getNode(scene));
+      expect(() => inner.returnToDraw()).toThrow(TypeError);
+      expect(scenePassesOf(view.frame).current()).toBe(pass);
+      expect(view.frame.camera).toBe(camera);
+      expect(view.frame.scene).toBe(view.world);
+      expect(held.size).toBe(0);
+    });
+    expect(scenePassesOf(view.frame).current()).toBeNull();
   });
 
   it('gives the draw its object, material, camera and scene back', () => {

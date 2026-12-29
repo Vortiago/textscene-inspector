@@ -85,25 +85,31 @@ export class NodeFrameScope implements DrawScope {
     this.outerDraws.leave();
     const held = --renders > 0 ? sources.leave() : undefined;
     const outer = this.outerDraws.now();
-    const { renderDepth } = outer;
-    // three ends no render that throws, and would keep its scene and its lights (`WebGLNodesHandler.js:440`).
-    while (renderStack.length > renderDepth) this.handler.renderEnd();
+    try {
+      // three r187 WebGLNodesHandler.js:434-449 leaves a failed render on the stack.
+      while (renderStack.length > outer.renderDepth) this.handler.renderEnd();
+    } finally {
+      try {
+        this.restoreFrame(outer, nodeFrame);
+        held?.forEach(release);
+      } finally {
+        held?.clear();
+        scenePassesOf(nodeFrame).leave();
+      }
+    }
+  }
+
+  /** @perFrame */
+  private restoreFrame(outer: OuterDraw, nodeFrame: NodeFrame): void {
     copyDrawn(outer, nodeFrame);
     // The entry outlives the render, and would keep its scene.
     copyDrawn(NOTHING_DRAWN, outer);
-    if (renderDepth > 0) {
+    if (outer.renderDepth > 0) {
       // A node that updates once per draw or frame needs a new count after the inner draw.
       nodeFrame.renderId++;
       nodeFrame.frameId++;
       // WebGLUniformsGroups.js:39
       this.info.render.frame++;
-    }
-    // A resumed hook needs the outer frame and its new draw number.
-    try {
-      held?.forEach(release);
-    } finally {
-      held?.clear();
-      scenePassesOf(nodeFrame).leave();
     }
   }
 }

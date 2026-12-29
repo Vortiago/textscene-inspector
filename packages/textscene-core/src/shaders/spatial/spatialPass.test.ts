@@ -208,6 +208,21 @@ describe('the scene words of a translated surface', () => {
     });
   });
 
+  it('restores the shadow sampler if a draw resumes outside its hook', () => {
+    const view = new PassView();
+    const spatial = view.surface();
+    const depth = new THREE.DepthTexture(64, 64);
+    view.scene.directionalShadowAtlas = { depth, colour: new THREE.Texture() };
+    view.render(() => {
+      view.draw(spatial);
+      const shadow = comparedTextureOf(spatial.textures.get('directional_shadow_atlas')!);
+      expect(shadow.value).toBe(depth);
+      shadow.value = new THREE.DepthTexture(128, 128);
+      spatial.drawHooks.refreshBlocks(true);
+      expect(shadow.value).toBe(depth);
+    });
+  });
+
   it('takes the shadow texture once per material and refreshes it after a nested view', () => {
     const view = new PassView();
     const first = view.surface();
