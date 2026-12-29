@@ -24,11 +24,11 @@ export interface RuntimeFontMetricsInput {
   readonly hasGlyph: (ch: string) => boolean;
   /** From the font's tables: the glyphs each cluster of a run draws, and where its marks sit. Absent for a font this previewer cannot read. */
   readonly glyphs?: FaceGlyphs;
-  /** The ink box of one character, measured like `measureWidthUnits`. */
+  /** The ink box of one character in design units, measured like `measureWidthUnits`. */
   readonly measureInkUnits?: (ch: string) => GlyphInk;
 }
 
-/** How far a glyph's ink reaches from its pen on each side, in design units (`TextMetrics`). */
+/** How far a glyph's ink reaches from its pen on each side (`TextMetrics#actualBoundingBox*`). */
 export interface GlyphInk {
   readonly left: number;
   readonly right: number;
@@ -47,10 +47,7 @@ interface CanvasFaceMetrics extends FontMetrics {
 export interface RegisteredCanvasFontMetrics extends CanvasFaceMetrics {
   /** The CSS family of the `FontFace`, which the painter sets `ctx.font` to. */
   readonly cssFontFamily: string;
-  /**
-   * The ink box of `ch` as the browser draws it. Absent, or undefined for one character, where the
-   * face measures none: its raster then takes a wider bound.
-   */
+  /** The ink box of `ch` in design units. Absent or undefined, its raster takes a wider bound. */
   readonly getGlyphInkUnits?: (ch: string) => GlyphInk | undefined;
 }
 

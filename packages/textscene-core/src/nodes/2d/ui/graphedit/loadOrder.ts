@@ -154,8 +154,9 @@ export function resolveGraphEditLoadState(properties: Record<string, string>): G
         break;
       }
       case 'scroll_offset': {
-        const value = parseOptionalVector2(properties.scroll_offset);
-        if (!value) break;
+        const parsed = parseOptionalVector2(properties.scroll_offset);
+        if (!parsed) break;
+        const value = storedVector2(parsed);
         // `p_offset.clamp(min_scroll_offset, max_scroll_offset - get_size())` (`:407`),
         // per component (`core/math/vector2.cpp:132-136`).
         const size = state.size;

@@ -283,7 +283,7 @@ describe('<OptionButton>: scene-font (canvas-kind FontMetrics) text path', () =>
   it("the quad's own top edge is the raster's fixed 4px pad, carrying no font-anchor term of its own", async () => {
     const renderer = await renderWithSceneFont();
     const mesh = findCanvasTextMesh(renderer.scene)!;
-    // Vertex order TL, TR, BL, BR; canvasTextPainter.ts's VERTICAL_PAD_PX is 4.
+    // Vertex order TL, TR, BL, BR. `INK_OVERSHOOT_PX` (`glyphPainter.ts`) is 4.
     expect(mesh.geometry.getAttribute('position').getY(0)).toBeCloseTo(4, 6);
   });
 

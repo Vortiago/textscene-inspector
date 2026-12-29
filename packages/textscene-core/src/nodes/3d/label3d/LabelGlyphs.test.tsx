@@ -160,9 +160,7 @@ describe('<LabelGlyphs>', () => {
     // which do not scale.
     const slackPx = 3;
     expect(Math.abs(largeSize.x - slackPx - (smallSize.x - slackPx) * 2)).toBeLessThan(2);
-    // The quad's vertical anti-aliasing pad is fixed, so the content box is what
-    // grows, and only near-proportionally: ascent and descent each ceil to a
-    // whole pixel independently at each size (`text_server_adv.cpp:1515-1516`).
+    // The ink overshoot is fixed, and the ascent and the descent each round up to a whole pixel.
     const contentHeight = (size: THREE.Vector3) => size.y - 2 * INK_OVERSHOOT_PX;
     expect(Math.abs(contentHeight(largeSize) - contentHeight(smallSize) * 2)).toBeLessThan(3);
   });

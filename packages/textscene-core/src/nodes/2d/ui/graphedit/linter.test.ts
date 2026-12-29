@@ -97,6 +97,25 @@ describe('GraphEdit zoom-limit rule', () => {
 const SIZED_400_320 = 'offset_left = 8.0\noffset_top = 8.0\noffset_right = 408.0\noffset_bottom = 328.0\n';
 
 describe('GraphEdit scroll_offset rule', () => {
+  it('keeps silent on an offset at the stored bound of a size single precision rounds', () => {
+    const lines = [
+      'custom_minimum_size = Vector2(500.4, 280.3)',
+      'offset_right = 40.0',
+      'zoom = 1.5',
+      'scroll_offset = Vector2(-500.4, 0)',
+    ];
+    expect(diagnose(`${lines.join('\n')}\n`)).toEqual([]);
+  });
+
+  it('names a stored offset in its shortest spelling', () => {
+    const lines = [
+      'custom_minimum_size = Vector2(500.4, 280.3)',
+      'offset_right = 40.0',
+      'scroll_offset = Vector2(0, 0)',
+    ];
+    expect(diagnose(`${lines.join('\n')}\n`)[0]!.message).toContain('Vector2(-500.4, -280.3)');
+  });
+
   it('reports a positive authored offset, naming what Godot stores instead', () => {
     // `p_offset.clamp(min_scroll_offset, max_scroll_offset - get_size())`
     // (graph_edit.cpp:407) with both bounds still (0, 0), and CLAMP testing its
