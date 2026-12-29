@@ -1,3 +1,4 @@
+import { isFunctionRow } from './instructionFamily.js';
 import { instruction, isBuiltInNameOf, keywordInstruction, overloadInstructions } from './instructions.js';
 import { INSTRUCTION_TABLE } from './instructionTable.generated.js';
 import { StatementParser, type ScopeHolder } from './parseBlock.js';
@@ -442,7 +443,7 @@ class ShaderParser implements ExpressionScope {
       this.struct(rname) ||
       this.globals.has(rname) ||
       this.isBuiltInName(rname) ||
-      overloadInstructions(rname).length > 0
+      overloadInstructions(rname).some(isFunctionRow)
     )
       this.tokens.fail(`Redefinition of '${rname}'.`);
     if (this.tokens.peek().type !== 'TK_PARENTHESIS_OPEN')

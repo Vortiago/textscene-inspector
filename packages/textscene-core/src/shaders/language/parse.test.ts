@@ -120,6 +120,7 @@ describe('parse: built-in names', () => {
     ['canvas_item', 'texture_sdf'],
     ['particles', 'emit_subparticle'],
     ['spatial', 'EYEDIR'],
+    ['spatial', 'OP_ADD'],
   ])('accepts a %s function named %s', (type, name) => {
     const shader = parse(tokenize(`shader_type ${type}; float ${name}() { return 1.0; }`));
 
