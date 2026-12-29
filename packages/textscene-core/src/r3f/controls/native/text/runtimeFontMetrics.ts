@@ -47,7 +47,7 @@ interface CanvasFaceMetrics extends FontMetrics {
 export interface RegisteredCanvasFontMetrics extends CanvasFaceMetrics {
   /** The CSS family of the `FontFace`, which the painter sets `ctx.font` to. */
   readonly cssFontFamily: string;
-  /** The ink box of `ch` in design units. Absent or undefined, its raster takes a wider bound. */
+  /** The ink box of `ch` in design units. Absent or undefined, its raster takes wider sides. */
   readonly getGlyphInkUnits?: (ch: string) => GlyphInk | undefined;
 }
 

@@ -20,6 +20,7 @@ import type { SolveNode } from './solveTree';
 import { nativeTheme } from './nativeTheme';
 import { controlSolverRegistry, type ContainerLayoutFn } from './solverRegistry';
 import { ControlCanvasWalker } from './ControlCanvasWalker';
+import { PixelSnapProvider } from '../../contexts/PixelSnapContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../../canvasPaintOrder';
 import { LayerRanksProvider } from '../../contexts/PaintOrderContext';
@@ -319,6 +320,43 @@ describe('<ControlCanvasWalker>', () => {
       .find((g) => g.name === 'painted:Root')!;
     painted.updateWorldMatrix(true, false);
     expect(painted.matrixWorld.elements[0]).toBe(2);
+  });
+
+  describe('the groups of a skipped chain', () => {
+    const MOVED = { ...TRANSFORM2D_IDENTITY, tx: 10.4 };
+    const chain = [
+      { local: MOVED, ySortEnabled: false },
+      { local: MOVED, ySortEnabled: false },
+    ];
+
+    /** The groups around a Control that promoted past `chain`, and where they place it. */
+    async function groupsAround(snapsTransforms: boolean) {
+      const root = { ...solveNode('Root', 'TestType', {}), skippedItems: chain };
+      const renderer = await ReactThreeTestRenderer.create(
+        <PixelSnapProvider transforms={snapsTransforms} vertices={false} viewportSize={{ x: 64, y: 64 }}>
+          {walked(linkedTree(root))}
+        </PixelSnapProvider>
+      );
+      const scene = renderer.scene.instance as unknown as THREE.Scene;
+      scene.updateMatrixWorld();
+      const groups: THREE.Object3D[] = [];
+      scene.traverse((object) => {
+        if (object.matrix.elements[12] !== 0) groups.push(object);
+      });
+      return { count: groups.length, x: groups.at(-1)!.matrixWorld.elements[12]! };
+    }
+
+    it('are one for the whole chain where the viewport does not snap', async () => {
+      const { count, x } = await groupsAround(false);
+      expect(count).toBe(1);
+      expect(x).toBeCloseTo(20.8, 4);
+    });
+
+    it('are one for each item where the viewport rounds each (renderer_canvas_cull.cpp:360-365)', async () => {
+      const { count, x } = await groupsAround(true);
+      expect(count).toBe(2);
+      expect(x).toBeCloseTo(20.8, 4);
+    });
   });
 
   it('composes a promoted Control’s OWN rotation with its `skippedItems` transform — never double-applying, never disagreeing on direction/origin', async () => {

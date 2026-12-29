@@ -59,6 +59,28 @@ describe('drawnCanvasTransformInto', () => {
     expect(drawnCanvasTransformInto(mutableTransform2D(), of('Pixels'))).toMatchObject({ tx: 10, ty: 21 });
   });
 
+  it('reads the place its item was drawn at, and walks no chain again', async () => {
+    const { root, of } = await litItem(true);
+    root.children[0]!.matrix.setPosition(30, 0, 0);
+
+    expect(drawnCanvasTransformInto(mutableTransform2D(), of('Pixels'))).toMatchObject({ tx: 10, ty: 21 });
+  });
+
+  it('adds the offset of a drawing inside its item', async () => {
+    const { of } = await litItem(true);
+    const offset = new THREE.Object3D();
+    offset.matrix.setPosition(0.25, -0.5, 0);
+    const drawing = new THREE.Object3D();
+    drawing.matrix.makeScale(2, 1, 1);
+    of('Pixels').parent!.add(offset.add(drawing));
+
+    expect(drawnCanvasTransformInto(mutableTransform2D(), drawing)).toMatchObject({
+      a: 2,
+      tx: 10.25,
+      ty: 21.5,
+    });
+  });
+
   it('gives the fraction to a drawing in a viewport that does not snap', async () => {
     const { of } = await litItem(false);
     const { tx, ty } = drawnCanvasTransformInto(mutableTransform2D(), of('Pixels'));

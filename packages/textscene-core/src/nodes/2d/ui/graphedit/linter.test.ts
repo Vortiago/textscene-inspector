@@ -107,6 +107,16 @@ describe('GraphEdit scroll_offset rule', () => {
     expect(diagnose(`${lines.join('\n')}\n`)).toEqual([]);
   });
 
+  it('keeps silent on a fraction inside the bounds', () => {
+    const lines = [
+      'custom_minimum_size = Vector2(500.4, 280.3)',
+      'offset_right = 40.0',
+      'zoom = 1.5',
+      'scroll_offset = Vector2(-100.3, -20.7)',
+    ];
+    expect(diagnose(`${lines.join('\n')}\n`)).toEqual([]);
+  });
+
   it('names a stored offset in its shortest spelling', () => {
     const lines = [
       'custom_minimum_size = Vector2(500.4, 280.3)',

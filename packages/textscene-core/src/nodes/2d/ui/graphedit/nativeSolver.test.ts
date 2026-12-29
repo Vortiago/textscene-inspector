@@ -91,6 +91,17 @@ describe('graphEditLayout (graph_edit.cpp:435-462)', () => {
     expect(rects.get('c')?.y).toBe(Math.fround(Math.fround(0.3) * Math.fround(1.3)));
   });
 
+  it('takes the scroll from the stored product of position and zoom (graph_edit.cpp:446-448)', () => {
+    const f = Math.fround;
+    const child = graphNodeChild('c', { positionOffset: { x: 85, y: 0.3 } });
+    const n = graphEdit('G', { zoom: 1.3, scrollOffset: { x: -3.2, y: -3.2 } }, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    const placed = (offset: number) => f(f(f(offset) * f(1.3)) + f(3.2));
+    expect(rects.get('c')).toMatchObject({ x: placed(85), y: placed(0.3) });
+  });
+
   it('keeps the stored size of a child, so 280.4 - 200.4 stays 80 (control.cpp:1760-1771)', () => {
     const child = controlChild('c', { offsetLeft: 200.4, offsetRight: 280.4, offsetBottom: 50 });
     const n = graphEdit('G', {}, [child]);

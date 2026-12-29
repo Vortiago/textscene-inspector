@@ -151,8 +151,28 @@ export function ClippedContents({
   isClipping?: boolean;
   children: ReactNode;
 }) {
-  const { w, h } = size;
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w, h }), [w, h]);
+  return (
+    <ClippedToRect rect={{ x: 0, y: 0, w: size.w, h: size.h }} isClipping={isClipping}>
+      {children}
+    </ClippedToRect>
+  );
+}
+
+/**
+ * What an item draws and holds, cut at `rect` of its own frame.
+ *
+ * @canonical The clip of a canvas item at a rect of its own
+ */
+export function ClippedToRect({
+  rect: { x, y, w, h },
+  isClipping = true,
+  children,
+}: {
+  rect: Rect2;
+  isClipping?: boolean;
+  children: ReactNode;
+}) {
+  const ownRect = useMemo(() => ({ x, y, w, h }), [x, y, w, h]);
   const inherited = useInheritedControlClip();
   const { anchorRef, clip } = useWorldClipPlanes(ownRect);
   // One tree for both, so a toggle of `clip_contents` mounts nothing again.

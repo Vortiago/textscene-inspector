@@ -28,6 +28,7 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import { channelToByte } from '../../../../utils/colorSpace';
 import { glyphOriginsPx, type PenSum } from './glyphPen';
 import { packGlyphCells } from './glyphCells';
+import { SNAP_UV_NUDGE } from '../../../vertexSnap';
 import type { RunColours } from './colour/colourGlyphRaster';
 import { WHITE_MODULATE } from '../../../canvasItemModulate';
 
@@ -295,9 +296,12 @@ export function paintGlyphCells(
   const drawn = drawnGlyphs(layout, runFrame, options, (glyph) =>
     rectOf({ ...glyph, placement: withinWidestPenBox(glyph.placement) })
   );
-  const rects = drawn.map(({ rect }) => rect);
-  const { cells, widthPx, heightPx } = packGlyphCells(rects, canvasLayout.canvasWidthPx);
-  const inCells = drawn.map(({ glyph, rect }, index) => ({
+  const { distinct, distinctOf } = distinctGlyphs(drawn);
+  const { cells, widthPx, heightPx } = packGlyphCells(
+    distinct.map(({ rect }) => rect),
+    canvasLayout.canvasWidthPx
+  );
+  const inCells = distinct.map(({ glyph, rect }, index) => ({
     ...glyph,
     penX: glyph.penX + cells[index]!.x - rect.x,
     baselineY: glyph.baselineY + cells[index]!.y - rect.y,
@@ -308,11 +312,59 @@ export function paintGlyphCells(
     canvasHeightPx: wholeRasterPx(heightPx, canvasLayout.blockPx),
   };
   const frame = { ...runFrame, canvasLayout: rasterLayout };
+  const nudge = fontTextureNudgePx(fontSizePx, rasterLayout);
+  const sampled = cells.map((cell) => ({ ...cell, x: cell.x + nudge.x, y: cell.y + nudge.y }));
+  const rects = drawn.map(({ rect }) => rect);
+  const cellOfQuad = distinctOf.map((index) => sampled[index]!);
   return {
     raster: drawn.length > 0 ? painter.paint(inCells, frame, runColours(tint, options)) : null,
     rasterLayout,
-    quads: buildCanvasGlyphQuadArrays(rects, rasterLayout, originPhase(itemOriginPx), cells),
+    quads: buildCanvasGlyphQuadArrays(rects, rasterLayout, originPhase(itemOriginPx), cellOfQuad),
   };
+}
+
+interface DrawnGlyph {
+  readonly glyph: PlacedGlyph;
+  readonly rect: Rect2;
+}
+
+/** The glyphs of `drawn` that differ in their pixels, and the index of the one each glyph draws like. */
+function distinctGlyphs(drawn: readonly DrawnGlyph[]): { distinct: DrawnGlyph[]; distinctOf: number[] } {
+  const distinct: DrawnGlyph[] = [];
+  const indexOf = new Map<string, number>();
+  const faces = new Map<FontMetrics, number>();
+  const distinctOf = drawn.map((entry) => {
+    const { fontMetrics } = entry.glyph.placement;
+    if (!faces.has(fontMetrics)) faces.set(fontMetrics, faces.size);
+    const key = `${faces.get(fontMetrics)} ${pixelsKey(entry)}`;
+    const known = indexOf.get(key);
+    if (known !== undefined) return known;
+    indexOf.set(key, distinct.length);
+    return distinct.push(entry) - 1;
+  });
+  return { distinct, distinctOf };
+}
+
+/** Equal for two glyphs of one face that rasterise alike, each at its place within its pixel. */
+function pixelsKey({ glyph: { placement, penX, baselineY }, rect }: DrawnGlyph): string {
+  const { char, cluster, glyphIndex, fontSizePx, emboldenGrowthPx } = placement;
+  const { x, y } = originPhase({ x: penX, y: baselineY });
+  const place = [x, y, rect.x - penX, rect.y - baselineY, rect.w, rect.h];
+  return JSON.stringify([char, cluster, glyphIndex, fontSizePx, emboldenGrowthPx, ...place]);
+}
+
+// text_server_adv.cpp:871-878
+/** The side of the texture Godot packs the glyphs of a font size in. */
+const fontTexturePx = (fontSizePx: number) =>
+  Math.min(THREE.MathUtils.ceilPowerOfTwo(Math.max(fontSizePx * 8, 256)), 1024);
+
+/** How far a snapped vertex moves the sample in Godot's font texture, less what it moves in the raster. */
+function fontTextureNudgePx(
+  fontSizePx: number,
+  { canvasWidthPx, canvasHeightPx }: CanvasTextCanvasLayout
+): Vector2 {
+  const texturePx = fontTexturePx(fontSizePx);
+  return { x: SNAP_UV_NUDGE * (texturePx - canvasWidthPx), y: SNAP_UV_NUDGE * (texturePx - canvasHeightPx) };
 }
 
 function runColours(tint: Rgba, { colourGlyphTint = WHITE_MODULATE }: CanvasTextPaintOptions): RunColours {
@@ -396,7 +448,7 @@ function drawnGlyphs(
   frame: RasterFrame,
   options: CanvasTextPaintOptions,
   rectOf: (glyph: PlacedGlyph) => Rect2 | null
-): { glyph: PlacedGlyph; rect: Rect2 }[] {
+): DrawnGlyph[] {
   const { glyphDrawer = 'canvasItem' } = options;
   return placeGlyphs(layout, frame, options).flatMap((glyph) => {
     const rect = rectOf(glyph);

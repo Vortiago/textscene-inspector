@@ -18,12 +18,12 @@ In the previewer a node is a three.js group. Its lights, its occluders and its c
 - `CanvasItemPixels` walks from the target of its canvas down to the item and rounds as the cull does. It does so only where the viewport snaps. It hands three.js a finished world matrix, so a clip rect that hangs below it follows.
 - A y-sorted group rounds its items before it sorts them, and does not round the group again for each item, as Godot's sort does.
 - The view of the canvas rounds in the render, not in the Camera2D. A Parallax2D reads the camera before that rounding.
-- The canvas template reads its own `use_pixel_snap` flag. A three.js material gets the same rounding as one program injection. Both read the transform of the target the frame draws into.
-- A vertex that Godot does not draw must not round. So a StyleBox texture, a nine-patch and a radial fill draw Godot's triangles where the vertices snap, and a text run draws one quad for each glyph.
+- The canvas template reads its own `use_pixel_snap` flag. A three.js material gets the same rounding as one program injection. Both read the transform of the target the frame draws into, and both move the UV by the shader's `1e-5` (`canvas.glsl:293`).
+- A vertex that Godot does not draw must not round. So a StyleBox texture, a nine-patch and a radial fill draw Godot's triangles where the vertices snap, and a text run draws one quad for each glyph. Equal glyphs share one cell of the raster, as in Godot's font texture.
 
 ## Consequences
 
-- With both flags off, no matrix is walked and no program changes.
+- With both flags off, no matrix is walked, no program changes, and a Control and the Controls it skips share one group.
 - A drawing outside `CanvasItemPixels` does not snap. A new canvas painter goes inside it.
 - A group that places an item says so in its `userData`. The type of `<Node2DGroup>` requires it.
 - The gizmos and the selection outlines follow the node, so they sit off the drawn item, by up to half a pixel for each item of its chain.

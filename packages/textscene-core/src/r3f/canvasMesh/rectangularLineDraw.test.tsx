@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { rectangularLines } from '../../shaders/canvas/rectangularLines';
-import { LineQuadsFollow, writeLineViewport } from './rectangularLineDraw';
+import { vertexSnapInjection } from '../vertexSnap';
+import { composeInjections } from '../materialProgramInputs';
+import { LineQuadsFollow, RECTANGULAR_LINES, writeLineViewport } from './rectangularLineDraw';
 
 /** One segment, (0,0)-(4,0). */
 function oneSegment(): THREE.BufferGeometry {
@@ -19,6 +21,27 @@ describe('writeLineViewport', () => {
     const renderer = { getCurrentViewport: vi.fn() } as unknown as THREE.WebGLRenderer;
     writeLineViewport(renderer);
     expect(renderer.getCurrentViewport).toHaveBeenCalledOnce();
+  });
+});
+
+describe('RECTANGULAR_LINES in a viewport that snaps vertices', () => {
+  const SNAP = vertexSnapInjection(true)!;
+
+  it.each([
+    ['before', [SNAP, RECTANGULAR_LINES]],
+    ['after', [RECTANGULAR_LINES, SNAP]],
+  ])('widens a line from its snapped ends, with the snap edited in %s it', (_, injections) => {
+    const shader = {
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+      uniforms: {},
+    };
+    const both = composeInjections(injections)!;
+    both.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
+    const at = (text: string) => shader.vertexShader.indexOf(text);
+    expect(at('gl_Position.xy = snappedToGrid( transformed )')).toBeGreaterThan(0);
+    expect(at('gl_Position.xy += godotAcross')).toBeGreaterThan(at('gl_Position.xy = snappedToGrid'));
+    expect(at('godotToward.xy = snappedToGrid(')).toBeGreaterThan(0);
   });
 });
 

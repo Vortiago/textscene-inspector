@@ -4,7 +4,7 @@ import type { TscnScene } from '../../parser/types';
 import { liveTreeOf } from '../liveSceneTree';
 import { contextOver, runPass } from '../liveSceneTree.testkit';
 import { canvasItemPass } from './canvasItemPass';
-import { placedItemsBetween } from './placedItemsBetween';
+import { placedItemsBetween, placementOfItems } from './placedItemsBetween';
 import { composedPlacement as composed } from '../controls/native/testing/composedPlacement';
 import '../nodes/index';
 
@@ -89,5 +89,21 @@ position = Vector2(50, 60)
   it('gives the identity for a parent that is `above`', () => {
     const scene = chainUnderRoot('position = Vector2(5, 5)', '');
     expect(between(scene, 'Root/Outer', 'Root/Outer')).toEqual(IDENTITY);
+  });
+});
+
+describe('placementOfItems', () => {
+  const moved = (tx: number, a = 1) => ({ local: { ...IDENTITY, tx, a }, ySortEnabled: false });
+
+  it('moves the origin of an inner item through the basis of the outer', () => {
+    expect(placementOfItems([moved(10, 2), moved(5)])).toEqual({ ...IDENTITY, a: 2, tx: 20 });
+  });
+
+  it('keeps the transform of a lone item', () => {
+    expect(placementOfItems([moved(7)])).toEqual({ ...IDENTITY, tx: 7 });
+  });
+
+  it('is the identity for no item', () => {
+    expect(placementOfItems([])).toEqual(IDENTITY);
   });
 });

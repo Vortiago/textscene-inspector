@@ -56,6 +56,18 @@ instance_count = 3
 mesh = SubResource("Quad")
 buffer = PackedFloat32Array(1, 0, 0, 0.3, 0, 1, 0, 0.3, 1, 0, 0, 30.5, 0, 1, 0, 0.5, 1, 0, 0, 60.7, 0, 1, 0, 10.7)
 
+[sub_resource type="ArrayMesh" id="Outline"]
+_surfaces = [{
+"aabb": AABB(-30, -20, 0, 60, 40, 1e-05),
+"format": 34359742465,
+"index_count": 8,
+"index_data": PackedByteArray(0, 0, 1, 0, 1, 0, 2, 0, 2, 0, 3, 0, 3, 0, 0, 0),
+"primitive": 1,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 4,
+"vertex_data": PackedByteArray(0, 0, 240, 193, 0, 0, 160, 193, 0, 0, 0, 0, 0, 0, 240, 65, 0, 0, 160, 193, 0, 0, 0, 0, 0, 0, 240, 65, 0, 0, 160, 65, 0, 0, 0, 0, 0, 0, 240, 193, 0, 0, 160, 65, 0, 0, 0, 0)
+}]
+
 [node name="Root" type="Node2D"]
 
 [node name="Backdrop" type="ColorRect" parent="."]
@@ -263,6 +275,17 @@ tile_set = SubResource("Tiles")
 position = Vector2(960.4, 200.4)
 texture = ExtResource("1_pixels")
 multimesh = SubResource("Quads")
+
+[node name="Outline0" type="MeshInstance2D" parent="."]
+modulate = Color(1, 0.9, 0.2, 1)
+position = Vector2(900.3, 340.3)
+mesh = SubResource("Outline")
+
+[node name="Outline1" type="MeshInstance2D" parent="."]
+modulate = Color(1, 0.9, 0.2, 1)
+position = Vector2(1000.7, 340.7)
+rotation = 0.3
+mesh = SubResource("Outline")
 
 [node name="List" type="ItemList" parent="."]
 offset_left = 30.4

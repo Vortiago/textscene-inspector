@@ -384,10 +384,10 @@ position = Vector2(0, 19.6)
     expect(orderOf(true)).toEqual(['Root', 'Root/Lower', 'Root/Upper']);
   });
 
-  it('sorts a piece of an item on its rounded y too (renderer_canvas_cull.cpp:126-130)', () => {
-    const bar = { id: 'bar', origin: { x: 0, y: 19.5 }, size: 1, followsChildren: true };
-    const runs = sortedRuns(FRACTIONS, NO_ORIGINS, new Map([['Root', [bar]]]), true);
+  it('sorts a piece on the y it is given, which holds the fraction of a scaled chain', () => {
+    const row = { id: 'row', origin: { x: 0, y: 20.4 }, size: 1, followsChildren: true };
+    const runs = sortedRuns(FRACTIONS, NO_ORIGINS, new Map([['Root', [row]]]), true);
     const order = [...runs].sort((a, b) => a[1].base - b[1].base).map(([id]) => id);
-    expect(order).toEqual(['Root', 'Root/Lower', 'Root/Upper', 'bar']);
+    expect(order).toEqual(['Root', 'Root/Lower', 'Root/Upper', 'row']);
   });
 });

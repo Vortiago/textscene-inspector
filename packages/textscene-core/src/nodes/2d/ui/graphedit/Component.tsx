@@ -44,6 +44,7 @@ import { BuiltControlItem } from '../shared/BuiltControlItem';
 import { ScrollBarChrome } from '../shared/ScrollChrome';
 import type { GraphEditProperties } from './types';
 import type { Rgba } from '../../../../godot/math/math';
+import { storedVector2 } from '../../../../godot/math/real';
 import { themeItemsOfType, requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { useStableVector2 } from '../../../../r3f/hooks/useStableVector2';
 import { shaderLineWidth } from './connectionStroke';
@@ -129,7 +130,7 @@ export function GraphEdit({
   const scrollOffsetY = props.scrollOffset?.y ?? 0;
   const snappingDistance = props.snappingDistance ?? 20;
   const scrollOffset = useMemo(
-    () => ({ x: scrollOffsetX, y: scrollOffsetY }),
+    () => storedVector2({ x: scrollOffsetX, y: scrollOffsetY }),
     [scrollOffsetX, scrollOffsetY]
   );
 

@@ -92,7 +92,7 @@ describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connecti
     const nodeAt = (name: string, position: { x: number; y: number }, side: Partial<GraphNodeSlot>) =>
       graphNode(name, position, new Map([[0, slot(side)]]), [leaf('Value', 20)]);
     const source = nodeAt('Source', { x: -200, y: 0 }, { rightEnabled: true });
-    const sink = nodeAt('Sink', { x: 85, y: 4.01 }, { leftEnabled: true });
+    const sink = nodeAt('Sink', { x: 85, y: 4.26 }, { leftEnabled: true });
     const graphEdit = {
       ...solveNode(),
       path: 'G',
@@ -108,7 +108,7 @@ describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connecti
     const [connection] = resolveGraphEditConnections(graphEdit, childRects, props, nativeTheme(1), null);
     expect(connection!.to.pos.x).toBe(Math.fround(85 * Math.fround(1.3)));
     expect(connection!.to.pos.x).toBeLessThan(110.5);
-    expect(connection!.to.pos.y).toBe(Math.fround(Math.fround(53 + Math.fround(4.01)) * Math.fround(1.3)));
+    expect(connection!.to.pos.y).toBe(Math.fround(Math.fround(53 + Math.fround(4.26)) * Math.fround(1.3)));
   });
 
   it('drops a connection whose endpoint node does not resolve (get_node_or_null returning null, no keep_alive path draws)', () => {

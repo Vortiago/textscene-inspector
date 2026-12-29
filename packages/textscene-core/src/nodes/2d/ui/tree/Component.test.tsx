@@ -10,6 +10,7 @@ import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
+import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { Tree } from './Component';
 import type { TreeProperties } from './types';
 import { drawnStyleBox } from '../../../../r3f/controls/native/testing/drawnStyleBox';
@@ -55,6 +56,13 @@ describe('<Tree> clip', () => {
 
   it('cuts its own box and its children at its rect (tree.cpp:7010)', async () => {
     expect(await clipPlanesOf({})).toEqual([RECT_CLIP, RECT_CLIP]);
+  });
+
+  it('cuts its header at the content rect, with clip_contents on or off (tree.cpp:5117)', async () => {
+    const { contentMargin } = requiredThemeItem(solveNode().styleBoxes, 'panel');
+    const headerClip = [-contentMargin.left, RECT.w - contentMargin.right, RECT.h, 0];
+    expect((await clipPlanesOf({ columnTitlesVisible: true }))[1]).toEqual(headerClip);
+    expect((await clipPlanesOf({ columnTitlesVisible: true, clipContents: false }))[1]).toEqual(headerClip);
   });
 
   it('cuts nothing with clip_contents off', async () => {

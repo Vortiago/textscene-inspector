@@ -28,6 +28,7 @@ import {
 } from '../../../../../r3f/canvasItemModulate';
 import type { Rgba } from '../../../../../godot/math/math';
 import { TintedGradient } from '../GradientMesh';
+import { GradientRasterQuad } from '../GradientRasterQuad';
 import { svSquareBaseLayer, svSquareHueLayer, verticalStripGeometry } from '../svGradient';
 import { ShapeShaderQuad } from './ShapeShaderQuad';
 import type { PickerShapeColor, ShapeCursor, ShapeDraw, ShapeSlider, SvSquare } from './shapeDrawing';
@@ -156,12 +157,21 @@ function Slider({
   renderOrder: number;
 }) {
   const { w, h } = slider.rect;
-  const strip = useMemo(() => verticalStripGeometry(w, h, slider.stops), [w, h, slider.stops]);
   const line = useMemo(() => multiplyModulate(tint.own, slider.lineColor), [tint.own, slider.lineColor]);
   const lineColor = useItemLinearColor(line);
   return (
     <CanvasItemGroup position={[slider.rect.x, -slider.rect.y, 0]}>
-      <TintedGradient layer={strip} tint={tint} renderOrder={renderOrder} />
+      {'texture' in slider.strip ? (
+        <GradientRasterQuad
+          raster={slider.strip}
+          width={w}
+          height={h}
+          tint={tint}
+          renderOrder={renderOrder}
+        />
+      ) : (
+        <PolygonStrip stops={slider.strip} width={w} height={h} tint={tint} renderOrder={renderOrder} />
+      )}
       <HairlineQuad
         axis="horizontal"
         atPx={slider.lineY}
@@ -172,4 +182,22 @@ function Slider({
       />
     </CanvasItemGroup>
   );
+}
+
+/** `draw_polygon` of `stops` evenly spaced from top to bottom. */
+function PolygonStrip({
+  stops,
+  width,
+  height,
+  tint,
+  renderOrder,
+}: {
+  stops: readonly Rgba[];
+  width: number;
+  height: number;
+  tint: OwnPixelTint;
+  renderOrder: number;
+}) {
+  const strip = useMemo(() => verticalStripGeometry(width, height, stops), [width, height, stops]);
+  return <TintedGradient layer={strip} tint={tint} renderOrder={renderOrder} />;
 }

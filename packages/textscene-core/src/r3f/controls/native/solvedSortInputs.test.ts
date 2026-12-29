@@ -8,7 +8,7 @@ import { controlNode, linkedTree, solveNode, withThemeItems } from './testing/so
 const V_SCROLL = backPieceId('Root/Scroll', '_v_scroll');
 
 /** The back pieces of a ScrollContainer 300.4 px wide whose content is too tall for it. */
-function piecesOf(snapToPixels: boolean, isSorting = true) {
+function piecesOf(controls: boolean, { isSorting = true, transforms2D = false } = {}) {
   const content = withThemeItems({
     ...solveNode(),
     path: 'Scroll/Content',
@@ -24,7 +24,7 @@ function piecesOf(snapToPixels: boolean, isSorting = true) {
   const tree = [linkedTree(scroll)];
   const viewport = { x: 0, y: 0, w: 1152, h: 648 };
   const solved = solveControlTree(tree, viewport, createSolveContext(nativeTheme(1), null));
-  return backPiecesOf(tree, solved, snapToPixels, 'Root').get('Root/Scroll');
+  return backPiecesOf(tree, solved, { controls, transforms2D }, 'Root').get('Root/Scroll');
 }
 
 describe('backPiecesOf', () => {
@@ -38,7 +38,11 @@ describe('backPiecesOf', () => {
     expect(piecesOf(false)?.[0]?.origin.x).toBeCloseTo(292.4, 4);
   });
 
+  it('sorts it on a whole pixel where the viewport snaps 2D transforms (renderer_canvas_cull.cpp:126-130)', () => {
+    expect(piecesOf(false, { transforms2D: true })?.[0]?.origin.x).toBe(292);
+  });
+
   it('gives no piece of a container that does not sort', () => {
-    expect(piecesOf(true, false)).toBeUndefined();
+    expect(piecesOf(true, { isSorting: false })).toBeUndefined();
   });
 });

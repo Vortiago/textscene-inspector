@@ -5,7 +5,8 @@ import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
 import { Node2DGroup } from '../../node2dGroup';
 import { canvasItemUserData, placedItemUserData } from '../../snappedCanvasTransform';
-import type { PlacedItem } from '../../canvasItemPass/placedItemsBetween';
+import { placementOfItems, type PlacedItem } from '../../canvasItemPass/placedItemsBetween';
+import { useSnaps2DTransformsToPixel } from '../../contexts/PixelSnapContext';
 import type { NativeTheme } from './nativeTheme';
 import { childRectsOf, createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
 import { controlComponentRegistry, NO_PIECE_SLOTS } from '../ControlComponentRegistry';
@@ -114,9 +115,11 @@ export function ControlCanvasWalker({
   useLayoutEffect(() => () => publishTransforms?.(owner, null), [publishTransforms, owner]);
   const publishToSort = usePublishSortExtras();
   const publishPieces = isSortedByCanvas ? publishToSort : null;
+  const snapsTransforms = useSnaps2DTransformsToPixel();
   useLayoutEffect(() => {
-    publishPieces?.(owner, backPiecesOf(tree, solved, snapEnabled, livePath));
-  }, [publishPieces, owner, tree, solved, snapEnabled, livePath]);
+    const snap = { controls: snapEnabled, transforms2D: snapsTransforms };
+    publishPieces?.(owner, backPiecesOf(tree, solved, snap, livePath));
+  }, [publishPieces, owner, tree, solved, snapEnabled, snapsTransforms, livePath]);
   useLayoutEffect(() => () => publishPieces?.(owner, null), [publishPieces, owner]);
   // Read by the live scene passes, which compose through a Control. Every walk publishes them, sorted or not.
   const publishLocalTransforms = usePublishControlLocalTransforms();
@@ -238,9 +241,18 @@ function usePieceSlots(
 const NO_ITEMS: readonly PlacedItem[] = [];
 const NO_USER_DATA = Object.freeze({});
 
-/** One Control, under a group for each item of the Node2D chain it promoted past. */
+/** `items`, as one where the viewport rounds none of them. */
+function useDrawnItems(items: readonly PlacedItem[]): readonly PlacedItem[] {
+  const snapsToPixel = useSnaps2DTransformsToPixel();
+  return useMemo(() => {
+    if (snapsToPixel || items.length < 2) return items;
+    return [{ local: placementOfItems(items), ySortEnabled: false }];
+  }, [snapsToPixel, items]);
+}
+
+/** One Control, under the Node2D chain it promoted past. */
 function ControlNodeGroup(props: ControlNodeGroupProps) {
-  const items = props.solveNode.skippedItems ?? NO_ITEMS;
+  const items = useDrawnItems(props.solveNode.skippedItems ?? NO_ITEMS);
   return items.reduceRight<ReactNode>(
     (inner, { local, ySortEnabled }) => (
       // paint-order-safe: outside the keyed item group, never between it and a mesh.

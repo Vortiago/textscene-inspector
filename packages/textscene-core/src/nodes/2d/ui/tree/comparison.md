@@ -14,7 +14,8 @@ runtime. A `.tscn` Tree carries no `TreeItem`. The items and every column's titl
 exist only when a script creates them. So the previewer draws only the `panel` StyleBox
 and, when `column_titles_visible` is set, one blank-titled header cell per column. That
 empty panel is the whole truth of such a scene, not a limitation. The Tree clips its panel, its header
-and its children to its rect, unless the scene sets `clip_contents = false` (`tree.cpp:7010`). A
+and its children to its rect, unless the scene sets `clip_contents = false` (`tree.cpp:7010`). It always
+clips its header to the width of its content (`tree.cpp:5117`). A
 right-to-left Tree mirrors each header cell inside its own width (`tree.cpp:5158-5160`).
 `self_modulate` tints the whole Tree: `Tree::set_self_modulate` passes it to the header and content items (`tree.cpp:5236-5243`).
 

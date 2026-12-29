@@ -13,7 +13,7 @@
 import { parseOptionalFloat, parseOptionalVector2 } from '../../../../parser/valueParsers';
 // The min branch is tested first, so the inverted range this replay builds returns the MAX.
 import { clamp } from '../../../../godot/math/math';
-import { storedVector2 } from '../../../../godot/math/real';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
 import { ZERO_RECT } from '../../../../godot/math/rect2';
 import { vector2Max, type Vector2 } from '../../../../godot/math/vector';
 import { CONTROL_DEFAULT_ANCHORS } from '../../../../godot/scene/control';
@@ -161,8 +161,8 @@ export function resolveGraphEditLoadState(properties: Record<string, string>): G
         // per component (`core/math/vector2.cpp:132-136`).
         const size = state.size;
         state.scrollOffset = {
-          x: clamp(value.x, state.scrollMin.x, state.scrollMax.x - size.x),
-          y: clamp(value.y, state.scrollMin.y, state.scrollMax.y - size.y),
+          x: clamp(value.x, state.scrollMin.x, storedReal(state.scrollMax.x - size.x)),
+          y: clamp(value.y, state.scrollMin.y, storedReal(state.scrollMax.y - size.y)),
         };
         // `set_scroll_offset` queues `_update_scroll_offset` (`:409`). Its rerun of
         // `_update_scrollbars` after the clamp (`:414`) writes bounds that no later key reads.

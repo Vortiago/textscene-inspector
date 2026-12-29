@@ -33,17 +33,32 @@ export function writeVertexGrid(gl: THREE.WebGLRenderer, camera: THREE.Camera): 
   grid.uWorldToGrid.value.set(t.a, 0 - t.c, t.tx, t.b, 0 - t.d, t.ty, 0, 0, 1);
 }
 
-const UNIFORMS_GLSL = `uniform mat3 uWorldToGrid;
-uniform vec2 uGridScale;
-uniform vec2 uGridSize;
-void main() {`;
+/** The macro that tells another edit of the program that `snappedToGrid` is there. */
+export const SNAPS_VERTICES_MACRO = 'SNAPS_VERTICES';
 
 // Not from `mvPosition`: the origin of the view is far off, and a near tie would round away there.
-const SNAP_GLSL = `vec4 canvasVertex = modelMatrix * vec4( transformed, 1.0 );
-vec2 gridVertex = ( uWorldToGrid * vec3( canvasVertex.xy, 1.0 ) ).xy;
-vec2 snappedVertex = floor( gridVertex + 0.5 );
-mvPosition.xy += ( snappedVertex - gridVertex ) / uGridScale;
-gl_Position.xy = snappedVertex / uGridSize * 2.0 - 1.0;`;
+const DECLARATIONS_GLSL = `#define ${SNAPS_VERTICES_MACRO}
+uniform mat3 uWorldToGrid;
+uniform vec2 uGridScale;
+uniform vec2 uGridSize;
+vec2 gridVertexOf( vec3 local ) {
+	return ( uWorldToGrid * vec3( ( modelMatrix * vec4( local, 1.0 ) ).xy, 1.0 ) ).xy;
+}
+vec2 snappedToGrid( vec3 local ) {
+	return floor( gridVertexOf( local ) + 0.5 ) / uGridSize * 2.0 - 1.0;
+}
+void main() {`;
+
+const SNAP_GLSL = `vec2 gridVertex = gridVertexOf( transformed );
+mvPosition.xy += ( floor( gridVertex + 0.5 ) - gridVertex ) / uGridScale;
+gl_Position.xy = snappedToGrid( transformed );`;
+
+/** What the canvas shader adds to a UV with a vertex snap, y down. */
+export const SNAP_UV_NUDGE = 1e-5;
+
+const NUDGE_UV_GLSL = `#ifdef USE_MAP
+	vMapUv += vec2( ${SNAP_UV_NUDGE.toFixed(5)}, -${SNAP_UV_NUDGE.toFixed(5)} );
+#endif`;
 
 // canvas.glsl:281-292
 /** `use_pixel_snap` of the canvas template, for a material of three's. */
@@ -55,7 +70,8 @@ const VERTEX_SNAP: ProgramInjection = {
       shader,
       {
         vertex: [
-          { three: 'void main() {', godot: UNIFORMS_GLSL },
+          { three: 'void main() {', godot: DECLARATIONS_GLSL },
+          afterInclude('#include <uv_vertex>', NUDGE_UV_GLSL),
           afterInclude('#include <project_vertex>', SNAP_GLSL),
         ],
       },

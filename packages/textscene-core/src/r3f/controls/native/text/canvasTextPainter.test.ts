@@ -1236,6 +1236,32 @@ describe('paintGlyphCells', () => {
     expect(run.quads.positions[12]! - run.quads.positions[0]!).toBe(3);
   });
 
+  /** A line of `count` equal glyphs, `advancePx` apart. */
+  function lineOf(count: number, advancePx: number) {
+    const base = carrying(layoutFor('A'.repeat(count), 0), 0, TRIANGLE_OUTLINES);
+    const lines = base.lines.map((line) => ({
+      ...line,
+      glyphs: line.glyphs.map((glyph, index) => ({ ...glyph, x: index * advancePx })),
+    }));
+    return { ...base, lines };
+  }
+  const cellsOf = (count: number, advancePx: number) => {
+    const line = lineOf(count, advancePx);
+    return paintGlyphCells(line, 16, BLACK, 0, plainCanvasLayout(lineOf(1, 0), 0));
+  };
+
+  it('draws a glyph that repeats from one cell, as a font texture holds it once', () => {
+    const { rasterLayout, quads } = cellsOf(1000, 3);
+    expect(rasterLayout).toEqual(cellsOf(1, 0).rasterLayout);
+    expect(quads.uvs.slice(8, 16)).toEqual(quads.uvs.slice(0, 8));
+    expect(quads.positions).toHaveLength(1000 * 12);
+  });
+
+  it('keeps a cell for each place of a glyph within its pixel', () => {
+    const { quads } = cellsOf(2, 3.25);
+    expect(quads.uvs.slice(8, 16)).not.toEqual(quads.uvs.slice(0, 8));
+  });
+
   it('gives a layout of no glyph no quad and no raster', () => {
     const empty = carrying(layoutFor('', 0), 0, TRIANGLE_OUTLINES);
     const { raster, quads } = paintGlyphCells(empty, 16, BLACK, 0, plainCanvasLayout(empty, 0));

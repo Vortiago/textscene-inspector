@@ -11,7 +11,7 @@ import {
   TRANSFORM2D_IDENTITY,
   type Transform2DColumns,
 } from '../../godot/math/transform2d';
-import { snappedItemOrigin, withSnappedOrigin } from '../../godot/rendering/pixelSnap';
+import { withSnappedOrigin } from '../../godot/rendering/pixelSnap';
 import { parentPathOf } from '../../utils/nodePath';
 import { packPaintRanges, type PaintRange } from '../canvasPaintOrder';
 import { inSortOrder } from '../ySortOrder';
@@ -24,7 +24,7 @@ export type SortOrigins = ReadonlyMap<string, Transform2DColumns>;
 /** A piece a node draws that the tree does not list, such as a tile row or a ScrollContainer's bar. */
 export interface ExtraSortItem {
   readonly id: string;
-  /** The point it sorts on, in the space of the node that draws it. */
+  /** The point it sorts on, in the space of the node that draws it, rounded where its own item rounds. */
   readonly origin: Vector2;
   readonly size: number;
   /**
@@ -210,14 +210,9 @@ class SortTree {
     entries: SortEntry[]
   ): void {
     for (const extra of extras) {
-      const sortY = this.sortYOf(extra.id, transform2DXform(toRoot, this.originOf(extra)).y);
+      const sortY = this.sortYOf(extra.id, transform2DXform(toRoot, extra.origin).y);
       entries.push({ id: extra.id, sortY, size: extra.size });
     }
-  }
-
-  private originOf({ origin }: ExtraSortItem): Vector2 {
-    if (!this.inputs.snapsToPixel) return origin;
-    return { x: snappedItemOrigin(origin.x), y: snappedItemOrigin(origin.y) };
   }
 
   private collectChildren(path: string, toRoot: Transform2DColumns, entries: SortEntry[]): void {

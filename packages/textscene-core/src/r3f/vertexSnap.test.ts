@@ -33,20 +33,26 @@ describe('vertexSnapInjection', () => {
   it('rounds the vertex once it is projected (canvas.glsl:289)', () => {
     const { vertexShader } = snappingShader();
     expect(vertexShader).toMatch(
-      /#include <project_vertex>[^}]*snappedVertex = floor\( gridVertex \+ 0\.5 \)/
+      /#include <project_vertex>[^}]*gl_Position\.xy = snappedToGrid\( transformed \)/
     );
+    expect(vertexShader).toContain('floor( gridVertexOf( local ) + 0.5 )');
   });
 
   it('measures the vertex from the canvas origin, not in the view, whose origin is far off', () => {
     const { vertexShader } = snappingShader();
-    const gridVertex = /vec2 gridVertex = [^;]*canvasVertex\.xy/;
-    expect(vertexShader).toMatch(gridVertex);
-    expect(vertexShader).toContain('vec4 canvasVertex = modelMatrix * vec4( transformed, 1.0 );');
+    expect(vertexShader).toContain('uWorldToGrid * vec3( ( modelMatrix * vec4( local, 1.0 ) ).xy, 1.0 )');
+  });
+
+  it('moves the UV down and right by 1e-5, as v runs up here (canvas.glsl:293)', () => {
+    const { vertexShader } = snappingShader();
+    expect(vertexShader).toMatch(
+      /#include <uv_vertex>\s*#ifdef USE_MAP\s*vMapUv \+= vec2\( 0\.00001, -0\.00001 \)/
+    );
   });
 
   it('cuts at a clip plane from the snapped vertex, as a scissor cuts the pixels', () => {
     const { vertexShader } = snappingShader();
-    const moved = vertexShader.indexOf('mvPosition.xy += ( snappedVertex');
+    const moved = vertexShader.indexOf('mvPosition.xy += ( floor(');
     expect(moved).toBeGreaterThan(0);
     expect(vertexShader.indexOf('#include <clipping_planes_vertex>')).toBeGreaterThan(moved);
   });

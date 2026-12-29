@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
+import { SNAPS_VERTICES_MACRO } from '../vertexSnap';
 import { afterInclude, editedProgram } from '../programEdit/chunkPatch';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { LIGHT_POINT } from '../lighting2d/canvasItemLighting';
@@ -32,6 +33,9 @@ const FRAGMENT_LIGHT_POINT = `varying vec2 ${LINE_POINT_VARYING};
 
 // After every other varying: the fragment reads the attributes of the point on the line, as Vulkan's do.
 const EXTRUSION = `vec4 godotToward = projectionMatrix * (modelViewMatrix * vec4(${TOWARD_POSITION}, 1.0));
+#ifdef ${SNAPS_VERTICES_MACRO}
+godotToward.xy = snappedToGrid(${TOWARD_POSITION});
+#endif
 ${LINE_POINT_VARYING} = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * ${VIEWPORT_UNIFORM}.zw + ${VIEWPORT_UNIFORM}.xy;
 vec2 godotPixels = ${VIEWPORT_UNIFORM}.zw;
 vec2 godotAlong = (godotToward.xy / godotToward.w - gl_Position.xy / gl_Position.w) * godotPixels;
@@ -48,7 +52,8 @@ export const RECTANGULAR_LINES: ProgramInjection = {
       {
         vertex: [
           afterInclude('#include <common>', DECLARATIONS),
-          afterInclude('#include <project_vertex>', EXTRUSION),
+          // Not after `project_vertex`: a vertex snap writes `gl_Position` there, whichever edit runs first.
+          afterInclude('#include <logdepthbuf_vertex>', EXTRUSION),
         ],
       },
       'rectangular line draw'

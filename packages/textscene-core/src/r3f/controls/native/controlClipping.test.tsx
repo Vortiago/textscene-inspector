@@ -9,6 +9,7 @@ import { useEffect, type ReactElement, type ReactNode } from 'react';
 import * as THREE from 'three';
 import {
   ClippedContents,
+  ClippedToRect,
   ControlClipProvider,
   useControlClipPlanes,
   useWorldClipPlanes,
@@ -179,24 +180,64 @@ describe('useWorldClipPlanes', () => {
   });
 });
 
+/** Reports the constants of the clip planes it stands below: left, right, bottom and top. */
+function ClipProbe({ onClip }: { onClip: (constants: number[]) => void }) {
+  const planes = useControlClipPlanes();
+  useEffect(() => onClip(planes.map(({ constant }) => constant + 0)), [planes, onClip]);
+  return null;
+}
+
+describe('ClippedToRect', () => {
+  const RECT = { x: 4, y: 6, w: 40, h: 20 };
+
+  it('cuts what it holds at a rect away from its own origin', async () => {
+    const onClip = vi.fn();
+    await mount(
+      <ClippedToRect rect={RECT}>
+        <ClipProbe onClip={onClip} />
+      </ClippedToRect>
+    );
+    expect(onClip).toHaveBeenLastCalledWith([-4, 44, 26, -6]);
+  });
+
+  it('cuts at the part of its rect inside an enclosing one', async () => {
+    const onClip = vi.fn();
+    await mount(
+      <ClippedToRect rect={{ x: 0, y: 0, w: 30, h: 10 }}>
+        <ClippedToRect rect={RECT}>
+          <ClipProbe onClip={onClip} />
+        </ClippedToRect>
+      </ClippedToRect>
+    );
+    expect(onClip).toHaveBeenLastCalledWith([-4, 30, 10, -6]);
+  });
+
+  it('leaves the enclosing cut alone where it clips nothing', async () => {
+    const onClip = vi.fn();
+    await mount(
+      <ClippedToRect rect={RECT}>
+        <ClippedToRect rect={{ x: 8, y: 8, w: 2, h: 2 }} isClipping={false}>
+          <ClipProbe onClip={onClip} />
+        </ClippedToRect>
+      </ClippedToRect>
+    );
+    expect(onClip).toHaveBeenLastCalledWith([-4, 44, 26, -6]);
+  });
+});
+
 describe('ClippedContents', () => {
   it.each([
     ['cuts what it holds at its rect', { size: { w: 40, h: 20 } }, [0, 40, 20, 0]],
     ['takes another size', { size: { w: 8, h: 6 } }, [0, 8, 6, 0]],
     ['cuts nothing with clip_contents off', { size: { w: 40, h: 20 }, isClipping: false }, []],
   ])('%s', async (_case, props, constants) => {
-    let captured: readonly THREE.Plane[] = [];
-    function Held() {
-      const planes = useControlClipPlanes();
-      useEffect(() => void (captured = planes), [planes]);
-      return null;
-    }
+    const onClip = vi.fn();
     await mount(
       <ClippedContents {...props}>
-        <Held />
+        <ClipProbe onClip={onClip} />
       </ClippedContents>
     );
-    expect(captured.map((plane) => plane.constant + 0)).toEqual(constants);
+    expect(onClip).toHaveBeenLastCalledWith(constants);
   });
 
   it('keeps what it holds mounted as clip_contents toggles', async () => {
