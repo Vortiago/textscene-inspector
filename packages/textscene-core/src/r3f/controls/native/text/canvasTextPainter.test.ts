@@ -1337,8 +1337,8 @@ describe('paintGlyphCells', () => {
     expect(quads).toEqual(paintWholeRun(line, 16, BLACK, 0, canvasLayout).quads);
   });
 
-  it('keeps a cell for each glyph under 4096 px', () => {
-    const line = distinctLine(4, 20_000);
+  it('keeps a cell for each glyph up to 4096 px', () => {
+    const line = distinctLine(4, 120_000);
     const { quads } = paintGlyphCells(line, 16, BLACK, 0, plainCanvasLayout(line, 0));
     expect(quads.positions).toHaveLength(4 * 12);
   });
@@ -1588,8 +1588,10 @@ describe('paintWholeRun', () => {
   });
 
   it('paints what `paintSceneFontCanvas` paints', () => {
-    const { raster } = paintWholeRun(run, 16, BLACK, 0, canvasLayout);
-    expect(raster).toEqual(paintSceneFontCanvas(run, 16, BLACK, 0, canvasLayout));
+    const options = { itemOriginPx: { x: 0.5, y: 0 } };
+    const { raster } = paintWholeRun(run, 16, BLACK, 0, canvasLayout, options);
+    expect(raster).toEqual(paintSceneFontCanvas(run, 16, BLACK, 0, canvasLayout, options));
+    expect(raster).not.toEqual(paintSceneFontCanvas(run, 16, BLACK, 0, canvasLayout));
   });
 
   it('keeps the phase of its item in the quad', () => {

@@ -6,7 +6,7 @@
 
 import { transform2DFromParts } from '../../../godot/math/transform2d';
 import type { Vector2 } from '../../../godot/math/vector';
-import { snappedItemOrigin } from '../../../godot/rendering/pixelSnap';
+import { snappedItemPoint } from '../../../godot/rendering/pixelSnap';
 import { joinPath } from '../../../utils/nodePath';
 import { ysortsChildren } from '../../canvasPaintOrder';
 import type { ControlTransforms } from '../../contexts/YSortContext';
@@ -87,7 +87,7 @@ export function backPiecesOf(
 // control.cpp:731-734, renderer_canvas_cull.cpp:126-130
 function backPieceOrigin(position: Vector2, { controls, transforms2D }: BackPieceSnap): Vector2 {
   const origin = builtControlOrigin(position, controls);
-  return transforms2D ? { x: snappedItemOrigin(origin.x), y: snappedItemOrigin(origin.y) } : origin;
+  return transforms2D ? snappedItemPoint(origin) : origin;
 }
 
 /** The id the sort gives the back piece `name` of the Control at live path `livePath`. */

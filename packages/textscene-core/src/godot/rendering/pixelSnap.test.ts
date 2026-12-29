@@ -5,6 +5,7 @@ import {
   snappedCanvasOrigin,
   snappedItemOrigin,
   snappedScreenOffset,
+  snappedItemPoint,
   withSnappedOrigin,
 } from './pixelSnap';
 
@@ -51,6 +52,20 @@ describe('snappedScreenOffset', () => {
     [-0.3, 1151, -1],
   ])('takes %s in a viewport %s px long to %s', (value, viewportLength, snapped) => {
     expect(snappedScreenOffset(value, viewportLength)).toBe(snapped);
+  });
+});
+
+describe('snappedItemPoint', () => {
+  it('rounds both axes, a half up', () => {
+    expect(snappedItemPoint({ x: 10.5, y: -20.5 })).toEqual({ x: 11, y: -20 });
+  });
+
+  it('leaves a whole point where it is', () => {
+    expect(snappedItemPoint({ x: 7, y: -7 })).toEqual({ x: 7, y: -7 });
+  });
+
+  it('rounds a half that only 32-bit floats reach', () => {
+    expect(snappedItemPoint({ x: 0.49999999, y: 0.4 })).toEqual({ x: 1, y: 0 });
   });
 });
 

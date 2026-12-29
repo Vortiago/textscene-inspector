@@ -5,6 +5,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { storedReal as f } from '../math/real';
+import type { Vector2 } from '../math/vector';
 import type { MutableTransform2D, Transform2DColumns } from '../math/transform2d';
 
 // renderer_canvas_cull.cpp:360-363
@@ -15,6 +16,11 @@ import type { MutableTransform2D, Transform2DColumns } from '../math/transform2d
  */
 export function snappedItemOrigin(value: number): number {
   return Math.floor(f(f(value) + 0.5));
+}
+
+/** @canonical Round the point of a canvas item to a pixel */
+export function snappedItemPoint({ x, y }: Vector2): Vector2 {
+  return { x: snappedItemOrigin(x), y: snappedItemOrigin(y) };
 }
 
 /**
