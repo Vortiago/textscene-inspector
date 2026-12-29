@@ -28,8 +28,11 @@ type Triangle = readonly [Vector2, Vector2, Vector2];
 export const doubledArea = (polygon: Polygon): number =>
   polygon.reduce((sum, point, i) => sum + vector2Cross(point, polygon[(i + 1) % polygon.length]!), 0);
 
+const f = Math.fround;
+
+/** `vector2Cross` of two `vector2Sub`, inline: it runs once per pair of corners. */
 const turn = (p1: Vector2, p2: Vector2, p3: Vector2): number =>
-  vector2Cross(vector2Sub(p2, p1), vector2Sub(p3, p1));
+  f(f(f(p2.x - p1.x) * f(p3.y - p1.y)) - f(f(p2.y - p1.y) * f(p3.x - p1.x)));
 
 const isConvex = (p1: Vector2, p2: Vector2, p3: Vector2): boolean => turn(p1, p2, p3) > 0;
 
@@ -187,8 +190,10 @@ function isTriangleEmpty(
   after: Vector2
 ): boolean {
   for (const { point } of vertices) {
+    // The corners are inside too. Few points are, so the test for a corner comes last.
+    if (!isInside(before, corner, after, point)) continue;
     if (vector2Equals(point, corner) || vector2Equals(point, before) || vector2Equals(point, after)) continue;
-    if (isInside(before, corner, after, point)) return false;
+    return false;
   }
   return true;
 }
@@ -294,8 +299,10 @@ function mergeWithLaterPiece(
   edge: number
 ): { polygon: Vector2[]; otherIndex: number } | null {
   const polygon = pieces[a]!;
+  const start = polygon[edge]!;
+  const end = wrapped(polygon, edge + 1);
   for (let b = a + 1; b < pieces.length; b++) {
-    const second = sharedEdgeEnd(polygon, edge, pieces[b]!);
+    const second = edgeIndex(pieces[b]!, end, start);
     if (second === null) continue;
     // The first later piece that has the edge decides, whether or not the merge keeps convexity.
     const polygonMerged = mergeAcrossEdge(polygon, pieces[b]!, edge, second);
@@ -304,14 +311,10 @@ function mergeWithLaterPiece(
   return null;
 }
 
-/** The corner of `other` where the edge of `polygon` from corner `first` starts, run the other way, or null. */
-function sharedEdgeEnd(polygon: Polygon, first: number, other: Polygon): number | null {
-  const start = polygon[first]!;
-  const end = wrapped(polygon, first + 1);
-  for (let second = 0; second < other.length; second++) {
-    if (vector2Equals(end, other[second]!) && vector2Equals(start, wrapped(other, second + 1))) {
-      return second;
-    }
+/** The index of the corner where the edge from `start` to `end` starts, or null for no such edge. */
+function edgeIndex(polygon: Polygon, start: Vector2, end: Vector2): number | null {
+  for (let i = 0; i < polygon.length; i++) {
+    if (vector2Equals(start, polygon[i]!) && vector2Equals(end, wrapped(polygon, i + 1))) return i;
   }
   return null;
 }

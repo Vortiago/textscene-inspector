@@ -1,3 +1,9 @@
+/**
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ */
+
 import { convexPartition, doubledArea, type PartitionPolygon } from './polypartition.js';
 import type { Vector2 } from './vector.js';
 

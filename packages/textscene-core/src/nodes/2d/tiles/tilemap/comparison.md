@@ -57,3 +57,4 @@ passes through as the raw reference string, so a dangling reference draws no til
 
 - **Resource gap** Animated tiles show their first frame, and legacy formats 0 and 1 draw
   nothing.
+- The collision shapes of the tiles follow the Collisions toggle, whatever the `collision_visibility_mode`.

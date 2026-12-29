@@ -95,7 +95,7 @@ the eight cell transforms.
 
 ## Tile collision shapes
 
-<!-- compare: image=unit-tile-map-layer-collision-shapes status=done fixture=unit-tile-map-layer-collision-shapes.tscn -->
+<!-- compare: image=unit-tile-map-layer-collision-shapes status=limitation fixture=unit-tile-map-layer-collision-shapes.tscn -->
 
 The collision polygons of the tiles draw as Godot's physics bodies hold them. Each square of
 `physics_quadrant_size` cells merges the polygons that share a physics layer, a constant velocity and a
