@@ -21,7 +21,8 @@ import { loadWorkerJobs } from '../../workers/loadWorkerJobs';
 import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
-import { useRuntimeAtlasTexture as useAtlasDraw, type RuntimeAtlas } from './paddedAtlasTexture';
+import type { RuntimeAtlas } from './paddedAtlasTexture';
+import { useAtlasDrawOfImage, useAtlasOfImage } from './paddedAtlasTexture.testkit';
 import { JobRecorder, type JobView } from '../frameProfile/jobRecorder';
 import { jobScene, noiseSheet } from '../frameProfile/jobRecorder.testkit';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
@@ -41,13 +42,9 @@ function textureOf(): THREE.DataTexture {
 
 const slotOf = (texture: THREE.Texture) => ({ texture });
 
-function useRuntimeAtlasTexture(...args: Parameters<typeof useAtlasDraw>): RuntimeAtlas {
-  return useAtlasDraw(...args).texture;
-}
-
 function mountRecorded(jobs: JobView, texture: THREE.Texture) {
   const value = { sceneGraph: null, panelId: 'atlas', jobs };
-  return renderHook((source: THREE.Texture) => useRuntimeAtlasTexture(slotOf(source), SOURCE), {
+  return renderHook((source: THREE.Texture) => useAtlasOfImage(slotOf(source), SOURCE), {
     initialProps: texture,
     wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
   });
@@ -63,7 +60,7 @@ function submit(jobs: JobView, texture: THREE.Texture) {
 const flushMicrotasks = () => Promise.resolve();
 
 async function builtCopy(texture: THREE.Texture, source = SOURCE) {
-  const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), source));
+  const hook = renderHook(() => useAtlasOfImage(slotOf(texture), source));
   await waitFor(() => expect(hook.result.current).not.toBe('building'));
   return hook;
 }
@@ -141,7 +138,7 @@ describe('a procedural tile atlas during live edits', () => {
       const source = noiseAtlas(159, scene.rootScenePath, 'tiles', 384, 384);
       source.textureRegionSize = { x: 192, y: 192 };
       const value = { sceneGraph: null, panelId: 'tiles', jobs, scene };
-      return renderHook(() => useRuntimeAtlasTexture(useTexture2D(source.texture), source), {
+      return renderHook(() => useAtlasOfImage(useTexture2D(source.texture), source), {
         wrapper: ({ children }) => (
           <ResourceLoaderProvider loader={loader}>
             <HierarchyProvider value={value}>{children}</HierarchyProvider>
@@ -204,7 +201,7 @@ describe('a procedural tile atlas during live edits', () => {
     const recorder = new JobRecorder(() => revision);
     const value = { sceneGraph: null, panelId: 'tiles', jobs: recorder.view() };
     const { Probe, work } = createPendingProbe();
-    const hook = renderHook((source) => useRuntimeAtlasTexture(useTexture2D(source.texture), source), {
+    const hook = renderHook((source) => useAtlasOfImage(useTexture2D(source.texture), source), {
       initialProps,
       wrapper: ({ children }) => (
         <ResourceLoaderProvider loader={loader}>
@@ -675,7 +672,7 @@ describe('useRuntimeAtlasTexture', () => {
     const jobs = recorder.view();
     const value = { sceneGraph: null, panelId: 'atlas', jobs };
     const mount = () =>
-      renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+      renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE), {
         wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
       });
     const first = mount();
@@ -704,7 +701,7 @@ describe('useRuntimeAtlasTexture', () => {
     const value = { sceneGraph: null, panelId: 'atlas', jobs };
     const source = (name: string) => region(wrapped(noiseAtlas(1), name));
     const mount = (name: string) =>
-      renderHook((atlas) => useAtlasDraw(useTexture2D(atlas.texture), atlas), {
+      renderHook((atlas) => useAtlasDrawOfImage(useTexture2D(atlas.texture), atlas), {
         initialProps: source(name),
         wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
       });
@@ -739,7 +736,7 @@ describe('useRuntimeAtlasTexture', () => {
     const texture = textureOf();
     const first = new JobRecorder(() => 1);
     let value = { sceneGraph: null, panelId: 'atlas', jobs: first.view() };
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+    const hook = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE), {
       wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
     });
     await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
@@ -764,7 +761,7 @@ describe('useRuntimeAtlasTexture', () => {
     const recorder = new JobRecorder(() => revision, { now: () => tick, timeOrigin: performance.timeOrigin });
     const mount = () => {
       const value = { sceneGraph: null, panelId: 'atlas', jobs: recorder.view() };
-      return renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), {
+      return renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE), {
         wrapper: ({ children }) => <HierarchyProvider value={value}>{children}</HierarchyProvider>,
       });
     };
@@ -793,14 +790,14 @@ describe('useRuntimeAtlasTexture', () => {
   it('reads no pixels in the render that asks for the padded copy', () => {
     const read = vi.spyOn(imagePixels, 'readImagePixels');
 
-    const { result } = renderHook(() => useRuntimeAtlasTexture(slotOf(textureOf()), SOURCE));
+    const { result } = renderHook(() => useAtlasOfImage(slotOf(textureOf()), SOURCE));
 
     expect([result.current, read.mock.calls.length]).toEqual(['building', 0]);
   });
 
   it('reads no pixels for a copy released before its build starts', async () => {
     const read = vi.spyOn(imagePixels, 'readImagePixels');
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(textureOf()), SOURCE));
+    const hook = renderHook(() => useAtlasOfImage(slotOf(textureOf()), SOURCE));
 
     hook.unmount();
     await new Promise((settle) => setTimeout(settle));
@@ -843,16 +840,14 @@ describe('useRuntimeAtlasTexture', () => {
     const texture = textureOf();
 
     const { result } = renderHook(() =>
-      useRuntimeAtlasTexture(slotOf(texture), { ...SOURCE, usesTexturePadding: false })
+      useAtlasOfImage(slotOf(texture), { ...SOURCE, usesTexturePadding: false })
     );
 
     expect(result.current).toBe(texture);
   });
 
   it('gives the placeholder for a texture with no image, as Godot pads an empty one', () => {
-    const { result } = renderHook(() =>
-      useRuntimeAtlasTexture({ texture: textureOf(), hasNoImage: true }, SOURCE)
-    );
+    const { result } = renderHook(() => useAtlasOfImage({ texture: textureOf(), hasNoImage: true }, SOURCE));
 
     expect(result.current).toBe(texture2DPlaceholder());
   });
@@ -894,7 +889,7 @@ describe('useRuntimeAtlasTexture', () => {
     const layers = Array.from({ length: 16 }, (_, index) => {
       const source = structuredClone(SOURCE);
       source.tiles.get('0:0')!.alternatives.set(0, { ...defaultTileData(), zIndex: index });
-      return renderHook(() => useRuntimeAtlasTexture(slotOf(texture), source));
+      return renderHook(() => useAtlasOfImage(slotOf(texture), source));
     });
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     layers.shift()!.unmount();
@@ -919,7 +914,7 @@ describe('useRuntimeAtlasTexture', () => {
   it('compares the replacement model once and keeps the finished texture across unrelated edits', async () => {
     const texture = textureOf();
     const run = vi.spyOn(inThreadJobRunner, 'run');
-    const hook = renderHook((source) => useRuntimeAtlasTexture(slotOf(texture), source), {
+    const hook = renderHook((source) => useAtlasOfImage(slotOf(texture), source), {
       initialProps: SOURCE,
     });
     await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
@@ -945,7 +940,7 @@ describe('useRuntimeAtlasTexture', () => {
   it('reads only the latest image if the input changes between commit and readback', async () => {
     const texture = textureOf();
     const run = vi.spyOn(inThreadJobRunner, 'run');
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE));
+    const hook = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE));
     texture.image = { data: new Uint8Array(32).fill(57), width: 4, height: 2 };
     await waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
     const padded = textureIn(hook.result) as THREE.DataTexture;
@@ -1068,7 +1063,7 @@ describe('useRuntimeAtlasTexture', () => {
     const run = vi
       .spyOn(inThreadJobRunner, 'run')
       .mockImplementationOnce(() => new Promise((_resolve, reject) => (abortReleased = reject)));
-    const released = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE));
+    const released = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE));
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     released.unmount();
     await flushMicrotasks();
@@ -1092,7 +1087,7 @@ describe('useRuntimeAtlasTexture', () => {
       </ErrorBoundary>
     );
     const texture = textureOf();
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), { wrapper });
+    const hook = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE), { wrapper });
 
     await vi.waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
     expect(faults).toEqual([]);
@@ -1117,7 +1112,7 @@ describe('useRuntimeAtlasTexture', () => {
       .spyOn(inThreadJobRunner, 'run')
       .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
     const disposed = vi.spyOn(THREE.DataTexture.prototype, 'dispose');
-    const released = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE));
+    const released = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE));
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     released.unmount();
     await flushMicrotasks();
@@ -1184,7 +1179,7 @@ describe('useRuntimeAtlasTexture', () => {
       </ResourceLoaderProvider>
     );
     const texture = textureOf();
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), { wrapper });
+    const hook = renderHook(() => useAtlasOfImage(slotOf(texture), SOURCE), { wrapper });
     const textures = () => work().textures.pending();
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
     const whileBuilding = textures();

@@ -23,7 +23,7 @@ export interface ProceduralSlot {
   texture: THREE.Texture | null;
   /** The reference names a procedural texture, so no path resolver should look for it. */
   claimed: boolean;
-  /** A build for the current reference is running. False once it lands or fails. */
+  /** A build for the current reference runs, or waits for the job table. False once it lands or fails. */
   building: boolean;
 }
 
@@ -128,7 +128,7 @@ export function useProceduralTexture(
   return {
     texture: shown?.texture ?? null,
     claimed: lookup !== null,
-    building: build !== null,
+    building: build !== null || jobsState === 'loading',
     textureOwner,
     jobSlot: view && lastShown,
   };

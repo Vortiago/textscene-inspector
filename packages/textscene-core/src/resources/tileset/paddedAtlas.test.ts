@@ -10,6 +10,7 @@ import {
   paddedAtlasPixels,
   paddedAtlasSize,
   paddedTileRegion,
+  sameLayout,
   type AtlasPixels,
 } from './paddedAtlas';
 import type { AtlasSourceModel } from './types';
@@ -104,11 +105,16 @@ function atlasOf(tiles: Array<[string, { x: number; y: number }]>, regionSize: n
   };
 }
 
+/** The padded copy of an image that gives the grid its own size, as a diffuse does. */
+function paddedCopy(image: AtlasPixels, source: AtlasSourceModel): AtlasPixels {
+  return paddedAtlasPixels(image, paddedAtlasLayout(source, image));
+}
+
 describe('paddedAtlasPixels', () => {
   const twoByOne = redImage(4, [1, 2, 5, 6, 3, 4, 7, 8]);
 
   it('repeats a tile edge texels on each side and corner', () => {
-    const padded = paddedAtlasPixels(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
+    const padded = paddedCopy(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
     expect(redRows(padded).map((row) => row.slice(0, 4))).toEqual([
       [1, 1, 2, 2],
       [1, 1, 2, 2],
@@ -118,12 +124,12 @@ describe('paddedAtlasPixels', () => {
   });
 
   it('sizes the image to the grid of padded cells', () => {
-    const padded = paddedAtlasPixels(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
+    const padded = paddedCopy(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
     expect([padded.width, padded.height]).toEqual([8, 4]);
   });
 
   it('places the second tile in its own cell', () => {
-    const padded = paddedAtlasPixels(twoByOne, atlasOf([['1:0', { x: 1, y: 1 }]], 2));
+    const padded = paddedCopy(twoByOne, atlasOf([['1:0', { x: 1, y: 1 }]], 2));
     expect(redRows(padded).map((row) => row.slice(4))).toEqual([
       [5, 5, 6, 6],
       [5, 5, 6, 6],
@@ -133,7 +139,7 @@ describe('paddedAtlasPixels', () => {
   });
 
   it('leaves the cell of a missing tile zero', () => {
-    const padded = paddedAtlasPixels(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
+    const padded = paddedCopy(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
     expect(redRows(padded).map((row) => row.slice(4))).toEqual([
       [0, 0, 0, 0],
       [0, 0, 0, 0],
@@ -143,7 +149,7 @@ describe('paddedAtlasPixels', () => {
   });
 
   it('starts every texel zero', () => {
-    const padded = paddedAtlasPixels(twoByOne, atlasOf([], 2));
+    const padded = paddedCopy(twoByOne, atlasOf([], 2));
     expect(padded.data.every((byte) => byte === 0)).toBe(true);
   });
 
@@ -160,7 +166,7 @@ describe('paddedAtlasPixels', () => {
       ],
       1
     );
-    const padded = paddedAtlasPixels(halfFloats, tiles);
+    const padded = paddedCopy(halfFloats, tiles);
     expect([padded.data instanceof Uint16Array, redRows(padded)[1]]).toEqual([
       true,
       [0x4000, 0x4000, 0x4000, 0x4200, 0x4200, 0x4200],
@@ -169,7 +175,7 @@ describe('paddedAtlasPixels', () => {
 
   it('clips a region that runs past the source image as blit_rect does', () => {
     const narrow = redImage(3, [1, 2, 3, 4, 5, 6]);
-    const padded = paddedAtlasPixels(narrow, atlasOf([['0:0', { x: 2, y: 1 }]], 2));
+    const padded = paddedCopy(narrow, atlasOf([['0:0', { x: 2, y: 1 }]], 2));
     expect(redRows(padded)).toEqual([
       [1, 1, 2, 3],
       [1, 1, 2, 3],
@@ -179,21 +185,93 @@ describe('paddedAtlasPixels', () => {
   });
 });
 
+// tile_set.cpp:5637
+describe('paddedAtlasPixels of a map with another size than the diffuse', () => {
+  const source = atlasOf(
+    [
+      ['0:0', { x: 1, y: 1 }],
+      ['1:0', { x: 1, y: 1 }],
+    ],
+    2
+  );
+  const layout = paddedAtlasLayout(source, { width: 4, height: 2 });
+
+  it('keeps the grid of the diffuse for a smaller map, whose missing texels stay zero', () => {
+    const padded = paddedAtlasPixels(redImage(2, [1, 2]), layout);
+
+    expect(redRows(padded)).toEqual([
+      [1, 1, 2, 2, 0, 0, 0, 0],
+      [1, 1, 2, 2, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, 0, 0, 0, 0, 0],
+    ]);
+  });
+
+  it('keeps the grid of the diffuse for a larger map, whose further texels no tile reads', () => {
+    const row = [1, 2, 3, 4, 5, 6];
+    const padded = paddedAtlasPixels(redImage(6, [...row, ...row, ...row]), layout);
+
+    expect(redRows(padded)).toEqual(Array(4).fill([1, 1, 2, 2, 3, 3, 4, 4]));
+  });
+});
+
 describe('paddedAtlasLayout', () => {
-  it("keeps the grid and each tile's size in the atlas", () => {
-    const layout = paddedAtlasLayout(atlasOf([['1:0', { x: 2, y: 1 }]], 8));
+  it("keeps the grid, the texture's size and each tile's size in the atlas", () => {
+    const layout = paddedAtlasLayout(atlasOf([['1:0', { x: 2, y: 1 }]], 8), { width: 32, height: 16 });
 
     expect(layout).toEqual({
       margins: { x: 0, y: 0 },
       separation: { x: 0, y: 0 },
       textureRegionSize: { x: 8, y: 8 },
+      textureSize: { width: 32, height: 16 },
       tiles: new Map([['1:0', { sizeInAtlas: { x: 2, y: 1 } }]]),
     });
   });
 
   it("leaves out the tiles' alternatives, which the worker job does not read", () => {
-    const layout = paddedAtlasLayout(atlasOf([['0:0', { x: 1, y: 1 }]], 8));
+    const layout = paddedAtlasLayout(atlasOf([['0:0', { x: 1, y: 1 }]], 8), { width: 8, height: 8 });
 
     expect(layout.tiles.get('0:0')).not.toHaveProperty('alternatives');
+  });
+});
+
+describe('sameLayout', () => {
+  const ONE = { x: 1, y: 1 };
+  const atlas = atlasOf([['0:0', ONE]], 8);
+
+  it('matches a source read again with the same grid and tiles', () => {
+    expect(sameLayout(atlas, structuredClone(atlas))).toBe(true);
+  });
+
+  it.each([
+    ['margins', { ...atlas, margins: ONE }],
+    ['separation', { ...atlas, separation: ONE }],
+    ['region size', atlasOf([['0:0', ONE]], 16)],
+    ['size of a tile', atlasOf([['0:0', { x: 2, y: 1 }]], 8)],
+    ['number of tiles', atlasOf([], 8)],
+  ])('refuses another %s', (_, other) => {
+    expect(sameLayout(atlas, other)).toBe(false);
+  });
+
+  it('refuses the same tiles in another order, as overlapping tiles overwrite texels', () => {
+    const swapped = atlasOf(
+      [
+        ['1:0', ONE],
+        ['0:0', ONE],
+      ],
+      8
+    );
+    expect(
+      sameLayout(
+        atlasOf(
+          [
+            ['0:0', ONE],
+            ['1:0', ONE],
+          ],
+          8
+        ),
+        swapped
+      )
+    ).toBe(false);
   });
 });

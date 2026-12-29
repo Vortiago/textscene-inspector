@@ -1,9 +1,3 @@
-/**
- * AtlasTexture decode: which sheet, which window, the rectangle it samples and
- * the size it reports. The atlas ref stays raw, so this is a leaf module that the
- * Texture2D resolvers import with no cycle. A malformed Rect2 component leaves
- * Godot's zero default, not NaN. No THREE.
- */
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { storedReal } from '../../../godot/math/real.js';
 import { parseOptionalRect2 } from '../../../parser/valueParsers';
@@ -50,7 +44,7 @@ export function atlasTextureSize(
   return width === undefined || height === undefined ? null : { width, height };
 }
 
-/** A map of another size is cut by the diffuse cell's fraction (`canvas.glsl:654,679`). */
+// canvas.glsl:653,677
 export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: ImageSize): AtlasTextureData {
   if (from.width === to.width && from.height === to.height) return tex;
   const sx = to.width / from.width;

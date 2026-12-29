@@ -28,6 +28,7 @@ const sampled = vi.hoisted(() => ({
 vi.mock('../canvasItemTexture', () => ({
   useCanvasItemTextureSampledBy: () => ({
     texture: sampled.texture,
+    textureOwner: sampled.texture ?? undefined,
     size: sampled.declaredSize ?? imagePixels.imageSize(sampled.texture?.image),
     hasNoImage: sampled.declaredSize && true,
     missing: sampled.missing,
