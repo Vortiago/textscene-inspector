@@ -82,12 +82,12 @@ function redRow(texture: THREE.Texture | null | undefined): number[] {
   return Array.from({ length: width }, (_, x) => data![(width + x) * 4]!);
 }
 
-/** The padded-atlas jobs a test lands one at a time, oldest first. */
-function heldPadding() {
+/** The jobs of one kind that a test lands one at a time, oldest first. */
+function heldJobs(kind: 'padded-atlas' | 'noise-texture-2d') {
   const held: (() => Promise<unknown>)[] = [];
   const run = inThreadJobRunner.run.bind(inThreadJobRunner);
   vi.spyOn(inThreadJobRunner, 'run').mockImplementation(((...call: Parameters<typeof run>) =>
-    call[0] === 'padded-atlas'
+    call[0] === kind
       ? new Promise((resolve) =>
           held.push(() => {
             const built = run(...call);
@@ -118,7 +118,7 @@ describe('useRuntimeCanvasTexture', () => {
     ['normal', [0, 2, 1]],
     ['specular', [0, 1, 2]],
   ])('gives nothing until the copy of the %s, the last one, is built', async (_, order) => {
-    const held = heldPadding();
+    const held = heldJobs('padded-atlas');
     const { result } = mount(sourceOf(MAPPED));
     await waitFor(() => expect(held).toHaveLength(3));
     for (const copy of order) {
@@ -149,11 +149,36 @@ describe('useRuntimeCanvasTexture', () => {
     expect(redRow(normal)).toEqual(row);
   });
 
-  it('gives no map for a slot the CanvasTexture leaves empty or names an unknown resource in', async () => {
-    const text = [bands('diffuse', 8, 4), canvasTexture('normal_texture = SubResource("gone")')].join('');
+  it.each([
+    ['unset', ''],
+    ['null', 'normal_texture = null'],
+    ['an unknown resource', 'normal_texture = SubResource("gone")'],
+    ['a ViewportTexture of no viewport', 'normal_texture = SubResource("viewport")'],
+  ])('gives no map for a slot that is %s', async (_, normal) => {
+    const viewport =
+      '[sub_resource type="ViewportTexture" id="viewport"]\nviewport_path = NodePath("Gone")\n';
+    // Godot sets a ViewportTexture up only when its holders are local to the scene.
+    const maps = `resource_local_to_scene = true\n${normal}`;
+    const text = [bands('diffuse', 8, 4), viewport, canvasTexture(maps)].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
     expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
+  });
+
+  it('gives nothing while the texture of a map builds', async () => {
+    const held = heldJobs('noise-texture-2d');
+    const text = [
+      bands('diffuse', 8, 4),
+      '[sub_resource type="FastNoiseLite" id="noise"]\n',
+      '[sub_resource type="NoiseTexture2D" id="normal"]\nwidth = 512\nheight = 512\nnoise = SubResource("noise")\n',
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { result } = mount(sourceOf(text));
+    await waitFor(() => expect(held).toHaveLength(1));
+    // The diffuse copy lands in this time.
+    await act(async () => new Promise((resume) => setTimeout(resume, 50)));
+
+    expect(result.current.runtime).toBeNull();
   });
 
   it('gives no map for a map that is a CanvasTexture, and pads no copy of it (canvas_item.cpp:1802)', async () => {
@@ -170,16 +195,13 @@ describe('useRuntimeCanvasTexture', () => {
     expect(jobs.mock.calls.filter(([kind]) => kind === 'padded-atlas')).toHaveLength(1);
   });
 
-  it.each([
-    ['PlaceholderTexture2D', 'size = Vector2(8, 4)'],
-    ['ViewportTexture', 'viewport_path = NodePath("Gone")'],
-  ])('gives the placeholder for a %s map with no image (tile_set.cpp:5626)', async (type, property) => {
-    // Godot sets a ViewportTexture up only when its holders are local to the scene.
-    const maps = 'resource_local_to_scene = true\nnormal_texture = SubResource("normal")';
-    const map = `[sub_resource type="${type}" id="normal"]\n${property}\n`;
-    const { canvasTexture: bound } = await settled(
-      sourceOf([bands('diffuse', 8, 4), map, canvasTexture(maps)].join(''))
-    );
+  it('gives the placeholder for a map with no image (tile_set.cpp:5626)', async () => {
+    const text = [
+      bands('diffuse', 8, 4),
+      '[sub_resource type="PlaceholderTexture2D" id="normal"]\nsize = Vector2(8, 4)\n',
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { canvasTexture: bound } = await settled(sourceOf(text));
 
     expect(bound?.paddedMaps?.normal).toBe(texture2DPlaceholder());
   });
