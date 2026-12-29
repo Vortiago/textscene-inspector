@@ -17,6 +17,7 @@ import {
   stringToInt,
 } from '../string/string.js';
 import { stringToDouble } from '../string/strtod.js';
+import { int64ToFloat32 } from './cInteger.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
@@ -203,8 +204,12 @@ export function fileFloatArgument(
   const parsed = readVariant(text, SECTION_READING);
   if ('error' in parsed) return undefined;
   const { value } = parsed;
-  // `parse_tag_assign_eof` reads the first Variant before the setter casts it to float.
-  if (firstVariant) return Math.fround(toFloat(value));
+  if (firstVariant) {
+    // variant.h:386-389
+    if (value.type === VARIANT_TYPE.INT && value.exactInteger)
+      return int64ToFloat32(BigInt(value.exactInteger));
+    return Math.fround(toFloat(value));
+  }
   if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
     if (!TSCN_FLOAT_RE.test(text)) return undefined;
     // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).

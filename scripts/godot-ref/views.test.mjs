@@ -37,15 +37,15 @@ async function diffStubbed({
       TARGET,
       { frame: false, keep: false, hostCalls, collisions, ...forms },
       {
-        render: async ({ out, width, height, camera, priorSizes }) => {
+        render: async ({ out, width, height, camera, priorSizes, shaderTime }) => {
           if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
           const resized = priorSizes && (priorSizes.length ? resizeFrames?.resized : resizeFrames?.direct);
           await writeFile(out, resized ?? blankPng({ width, height }));
-          asked.push({ side: 'godot', width, height, camera, priorSizes });
+          asked.push({ side: 'godot', width, height, camera, priorSizes, shaderTime });
           return { out, mode };
         },
-        capture: async ({ canvas, camera }) => {
-          asked.push({ side: 'ours', ...canvas, camera });
+        capture: async ({ canvas, camera, shaderTime }) => {
+          asked.push({ side: 'ours', ...canvas, camera, shaderTime });
           return blankPng(canvas);
         },
         checkLive,
@@ -62,6 +62,19 @@ async function diffStubbed({
 }
 
 describe('diffViews', () => {
+  it('keeps the same instant across both renderers and the fresh and live views', async () => {
+    let live;
+    const { asked } = await diffStubbed({
+      forms: { shaderTime: 3.2 },
+      checkLive: async (scene) => {
+        live = scene;
+        return [];
+      },
+    });
+    expect(new Set(asked.map((view) => view.shaderTime))).toEqual(new Set([3.2]));
+    expect(live.shaderTime).toBe(3.2);
+  });
+
   it('asks both sides for the same size and camera in each view', async () => {
     const { asked } = await diffStubbed();
     const viewsOf = (side) =>

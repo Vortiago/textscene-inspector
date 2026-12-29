@@ -1,9 +1,11 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DrawableCell } from '../../resources/tileset/drawableCell';
 import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
 import { defaultTileData, type AtlasSourceModel, type TileGrid } from '../../resources/tileset/types';
+import * as tileTypes from '../../resources/tileset/types';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { AtlasCell } from '../../resources/useTexture2D';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
@@ -12,10 +14,13 @@ import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { inThreadJobRunner } from '../../workers/resourceJobs';
 import { TileShaderRun } from './TileShaderRun';
 import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
+import * as tileAnimation from '../../godot/scene/tileAnimation';
 import type { AtlasPixels } from '../../resources/tileset/paddedAtlas';
 import { canvasColorSpaceOf } from '../canvasColorSpace';
 import { publishLiveTargets } from '../liveTargets';
 import { createCanvasTarget } from '../offscreen/targets';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
+import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 
 /** What the mocked texture hook returns, set by each test and reset after it. */
 const sampled = vi.hoisted(() => ({
@@ -41,24 +46,28 @@ vi.mock('../canvasItemTexture', () => ({
 const slotCommands = vi.hoisted(() => ({
   last: null as readonly CanvasShaderCommand[] | null,
   texture: null as THREE.Texture | null,
+  setCommands: vi.fn(),
 }));
 
 vi.mock('./CanvasShaderSlot', () => ({
   CanvasShaderSlot: ({
     commands,
     texture,
+    drawRef,
   }: {
     commands: readonly CanvasShaderCommand[];
     texture: THREE.Texture;
+    drawRef?: { current: { setCommands: typeof slotCommands.setCommands } | null };
   }) => {
     slotCommands.last = commands;
     slotCommands.texture = texture;
+    if (drawRef) drawRef.current = { setCommands: slotCommands.setCommands };
     return <group name="slot" />;
   },
 }));
 
 const GRID: TileGrid = { shape: 0, layout: 0, offsetAxis: 0, tileSize: { x: 16, y: 16 } };
-const TILE = { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() };
+const TILE = { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() };
 const SHADER: ShaderText = {
   code: 'shader_type canvas_item;\n',
   file: 'res://a.gdshader',
@@ -114,6 +123,255 @@ afterEach(() => {
   sampled.atlasCell = undefined;
   slotCommands.last = null;
   slotCommands.texture = null;
+  slotCommands.setCommands.mockClear();
+});
+
+async function mountTimedRun(cells: DrawableCell[]) {
+  const steps = createCanvasFrameSteps();
+  let clock: ReturnType<typeof canvasShaderTime>;
+  function Clock() {
+    clock = canvasShaderTime(useThree((state) => state.gl));
+    return null;
+  }
+  const renderer = await ReactThreeTestRenderer.create(
+    <CanvasFrameStepsProvider steps={steps}>
+      <Clock />
+      <TileShaderRun
+        shader={SHADER}
+        source={cells[0]!.source}
+        cells={cells}
+        tileSet={{ ...GRID, usesUvClipping: true }}
+        finalModulate={WHITE}
+        sampler={{ filter: 0, repeat: 0 }}
+        renderOrder={0}
+        itemOrigin={{ x: 16, y: 0 }}
+      />
+    </CanvasFrameStepsProvider>
+  );
+  const at = (time: number) => {
+    clock.set(clock.frame + 1, time, 3600);
+    for (const write of steps.recordWriters) write();
+    return slotCommands.last!;
+  };
+  return { at, steps, renderer };
+}
+
+async function timedRun(cells: DrawableCell[]) {
+  const run = await mountTimedRun(cells);
+  await vi.waitFor(() => expect(slotCommands.last).not.toBeNull());
+  return run;
+}
+
+function animatedCell(x: number, speed = 1): DrawableCell {
+  const animation = { columns: 2, separation: { x: 0, y: 0 }, speed, mode: 0, durations: [1, 2, 0.5] };
+  return { ...cellAt(x, 0), tile: { ...TILE, animation } };
+}
+
+describe('TileShaderRun at shader TIME', () => {
+  it('registers no animation writer for a static run', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const { steps, renderer } = await timedRun([cellAt(0, 0)]);
+    expect(steps.recordWriters.size).toBe(0);
+    await renderer.unmount();
+  });
+
+  it('selects the frame only once while the clock holds its value', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const { at, renderer } = await timedRun([animatedCell(0)]);
+    const select = vi.spyOn(tileAnimation, 'tileFrameAt');
+    at(2);
+    at(2);
+    expect(select).toHaveBeenCalledTimes(1);
+    at(0);
+    expect(select).toHaveBeenCalledTimes(2);
+    await renderer.unmount();
+  });
+
+  it('selects once per shared animation and reuses the source across placed cells', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const cell = animatedCell(0);
+    const cells = Array.from({ length: 64 }, (_, x) => ({ ...cell, coords: { x, y: 0 } }));
+    const coords = vi.spyOn(tileTypes, 'atlasFrameCoords');
+    const { at, renderer } = await timedRun(cells);
+    expect(coords.mock.calls.length).toBeLessThanOrEqual(3);
+    const select = vi.spyOn(tileAnimation, 'tileFrameAt');
+    const [left, right] = at(1);
+    if (left?.kind !== 'rect' || right?.kind !== 'rect') throw new Error('expected two rect commands');
+    expect(left.region.source).toBe(right.region.source);
+    expect(right.region.rect.x - left.region.rect.x).toBeCloseTo(16);
+    expect(select).toHaveBeenCalledTimes(1);
+    at(2);
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(slotCommands.setCommands).toHaveBeenCalledTimes(1);
+    await renderer.unmount();
+  });
+
+  it('keeps individual random offsets when cells share their frame regions', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const first = animatedCell(0);
+    first.tile.animation!.mode = 1;
+    const { at, renderer } = await timedRun([first, { ...first, coords: { x: 1, y: 0 } }]);
+    const select = vi.spyOn(tileAnimation, 'tileFrameAt');
+    at(0);
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(select.mock.calls[0]![1]).not.toBe(select.mock.calls[1]![1]);
+    await renderer.unmount();
+  });
+
+  it('waits for the first padded copy before preparing frames or registering a writer', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const cell = animatedCell(0);
+    cell.source = { ...SOURCE, usesTexturePadding: true, tiles: new Map([['0:0', cell.tile]]) };
+    const jobs = heldJobs();
+    const coords = vi.spyOn(tileTypes, 'atlasFrameCoords');
+    const { at, steps, renderer } = await mountTimedRun([cell]);
+    await settle();
+    expect(steps.recordWriters.size).toBe(0);
+    expect(coords).not.toHaveBeenCalled();
+    at(2);
+    jobs.land();
+    await settle();
+    expect(steps.recordWriters.size).toBe(1);
+    expect(at(2)[0]).toMatchObject({ region: { source: { x: 19, y: 1 } } });
+    await renderer.unmount();
+  });
+
+  it('does not register a writer for an absent texture with a declared size', async () => {
+    sampled.declaredSize = { width: 32, height: 32 };
+    const { steps, renderer } = await mountTimedRun([animatedCell(0)]);
+    expect(steps.recordWriters.size).toBe(0);
+    await renderer.unmount();
+  });
+
+  it('swaps only changed commands and writes the same list once per change', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const { at, steps, renderer } = await timedRun([animatedCell(0), cellAt(1, 1), animatedCell(2, 2)]);
+    const commands = at(0);
+    const [first, fixed, last] = commands;
+    expect(steps.recordWriters.size).toBe(1);
+    expect(at(0.4)).toBe(commands);
+    expect(slotCommands.setCommands).not.toHaveBeenCalled();
+    at(0.5);
+    expect(commands[0]).toBe(first);
+    expect(commands[1]).toBe(fixed);
+    expect(commands[2]).not.toBe(last);
+    expect(slotCommands.setCommands.mock.calls[0]![0]).toBe(commands);
+    at(0.5);
+    at(0.75);
+    expect(slotCommands.setCommands).toHaveBeenCalledTimes(1);
+    at(3.2);
+    expect(slotCommands.setCommands).toHaveBeenCalledTimes(2);
+    expect(commands[0]).toMatchObject({ region: { source: { x: 0, y: 16 }, clipUv: true } });
+    expect(commands[1]).toBe(fixed);
+    at(3600);
+    expect(commands[0]).toBe(first);
+    expect(commands[2]).toBe(last);
+    await renderer.unmount();
+    expect(steps.recordWriters.size).toBe(0);
+  });
+
+  it('keeps the alternative, transform bits, origin and tint on each padded frame', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const cell = animatedCell(1);
+    cell.source = { ...SOURCE, usesTexturePadding: true, tiles: new Map([['0:0', cell.tile]]) };
+    cell.alternativeId = 0x4001;
+    cell.tileData.flipH = true;
+    cell.tileData.textureOrigin = { x: 3, y: 4 };
+    cell.tileData.modulate = { r: 0.5, g: 1, b: 0.75, a: 0.25 };
+    const { at, renderer } = await timedRun([cell]);
+    const first = at(0)[0]!;
+    if (first.kind !== 'rect') throw new Error(`expected a rect, got ${first.kind}`);
+    expect(first.region.transpose).toBe(true);
+    expect(first.region.rect.h).toBeLessThan(0);
+    expect(first.region.rect.x).toBeCloseTo(-4);
+    expect(first.region.rect.y).toBeCloseTo(-3);
+    expect(at(1)[0]).toMatchObject({
+      modulate: cell.tileData.modulate,
+      region: { ...first.region, source: { x: 19, y: 1, w: 16, h: 16 } },
+    });
+    expect(at(3)[0]).toMatchObject({
+      modulate: cell.tileData.modulate,
+      region: { ...first.region, source: { x: 1, y: 19, w: 16, h: 16 } },
+    });
+    await renderer.unmount();
+  });
+
+  it('keeps the instance of an AtlasTexture frame outside its crop and restores it on a jump', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    sampled.atlasCell = {
+      sheet: new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64),
+      sheetSize: { width: 64, height: 64 },
+      cell: { x: 8, y: 4, w: 32, h: 32 },
+      region: { x: 16, y: 0, w: 12, h: 16 },
+      filterClip: true,
+    };
+    const { at, renderer } = await timedRun([animatedCell(1)]);
+    const commands = at(0);
+    expect(commands).toHaveLength(1);
+    const hidden = commands[0];
+    expect(hidden).toMatchObject({ region: { rect: { w: 0, h: 0 }, source: { w: 0, h: 0 } } });
+    expect(at(2)[0]).toMatchObject({ region: { source: { x: 24, y: 4, w: 12, h: 16 }, clipUv: true } });
+    expect(at(3)[0]).toBe(hidden);
+    expect(at(3.5)[0]).toBe(hidden);
+    expect(slotCommands.setCommands).toHaveBeenCalledTimes(2);
+    expect(at(1)).toBe(commands);
+    expect(commands[0]).toMatchObject({ region: { source: { x: 24, y: 4, w: 12, h: 16 } } });
+    await renderer.unmount();
+  });
+
+  it('keeps the destination and tint of each cell when a shared frame is partly cropped', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    sampled.atlasCell = {
+      sheet: new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64),
+      sheetSize: { width: 64, height: 64 },
+      cell: { x: 8, y: 4, w: 32, h: 32 },
+      region: { x: 16, y: 0, w: 12, h: 16 },
+      filterClip: true,
+    };
+    const base = animatedCell(1);
+    const flipped = { ...cellAt(2, 0), tile: base.tile, alternativeId: 0x1000 };
+    flipped.tileData.modulate.r = 0.25;
+    const { at, renderer } = await timedRun([base, flipped]);
+    const [left, right] = at(1);
+    if (left?.kind !== 'rect' || right?.kind !== 'rect') throw new Error('expected two rect commands');
+    expect(left.region.rect.x).toBeCloseTo(0);
+    expect(right.region.rect.x).toBeCloseTo(20);
+    expect(left.region.rect.w).toBeCloseTo(12);
+    expect(right.region.rect.w).toBeCloseTo(-12);
+    expect(right.modulate.r).toBe(0.25);
+    expect(left.modulate.r).toBe(1);
+    expect(at(3)[1]).toMatchObject({ region: { rect: { w: 0, h: 0 } } });
+    expect(at(2)[1]).toMatchObject({ region: { rect: { x: expect.closeTo(20) } } });
+    await renderer.unmount();
+  });
+
+  it('omits a clipped static cell without shifting the animated cell into its neighbour', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    sampled.atlasCell = {
+      sheet: new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64),
+      sheetSize: { width: 64, height: 64 },
+      cell: { x: 8, y: 4, w: 32, h: 32 },
+      region: { x: 16, y: 0, w: 16, h: 16 },
+      filterClip: true,
+    };
+    const { at, renderer } = await timedRun([cellAt(0, 0), animatedCell(1), cellAt(2, 1)]);
+    const commands = at(0);
+    expect(commands).toHaveLength(2);
+    expect(commands[0]).toMatchObject({ region: { rect: { w: 0, h: 0 } } });
+    const fixed = commands[1];
+    expect(at(1)[0]).toMatchObject({ region: { source: { x: 24, y: 4, w: 16, h: 16 } } });
+    expect(commands[1]).toBe(fixed);
+    await renderer.unmount();
+  });
+
+  it.each([Infinity, NaN])('keeps an invisible instance for %s speed', async (speed) => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 32 * 4), 32, 32);
+    const { at, renderer } = await timedRun([animatedCell(0, speed)]);
+    const hidden = at(0)[0];
+    expect(hidden).toMatchObject({ region: { rect: { w: 0, h: 0 }, source: { w: 0, h: 0 } } });
+    expect(at(2)[0]).toBe(hidden);
+    await renderer.unmount();
+  });
 });
 
 describe('TileShaderRun', () => {

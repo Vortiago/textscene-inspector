@@ -31,7 +31,9 @@ function model(): TileSetModel {
           separation: { x: 0, y: 0 },
           textureRegionSize: { x: 10, y: 10 },
           usesTexturePadding: false,
-          tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map([[0, tileData]]) }]]),
+          tiles: new Map([
+            ['0:0', { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map([[0, tileData]]) }],
+          ]),
         },
       ],
     ]),

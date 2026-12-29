@@ -73,8 +73,20 @@ export interface AtlasSourceModel {
 
 export interface AtlasTileModel {
   sizeInAtlas: Vector2;
+  animation: TileAnimation | null;
+  /** Absent when the setter confirmed that the frames fit. */
+  frameReservation?: 'unchecked' | 'refused';
   /** Alternative tiles keyed by alternative id; 0 = the base tile. */
   alternatives: Map<number, AlternativeTileModel>;
+}
+
+export interface TileAnimation {
+  columns: number;
+  separation: Vector2;
+  speed: number;
+  mode: number;
+  /** Long animations store durations sparsely. An unwritten frame lasts one second. */
+  durations: readonly number[];
 }
 
 interface TileOrientation {
@@ -111,7 +123,23 @@ export function alternativeNoTransform(alternativeId: number): number {
   return alternativeId & ~TILE_TRANSFORM_MASK;
 }
 
-/** A tile's pixel rect in the atlas image, frame 0 (`get_tile_texture_region`, `tile_set.cpp:5283-5296`). */
+// tile_set.cpp:5283-5296,5333-5345
+/** @canonical Atlas coordinates of one tile animation frame */
+export function atlasFrameCoords(
+  start: Vector2,
+  tile: { sizeInAtlas: Vector2; animation?: Pick<TileAnimation, 'columns' | 'separation'> | null },
+  frame: number
+): Vector2 {
+  const { sizeInAtlas, animation } = tile;
+  if (!animation || frame === 0) return start;
+  const { columns, separation } = animation;
+  return {
+    x: start.x + (sizeInAtlas.x + separation.x) * (columns ? frame % columns : frame),
+    y: start.y + (sizeInAtlas.y + separation.y) * (columns ? Math.floor(frame / columns) : 0),
+  };
+}
+
+/** tile_set.cpp:5283-5296 */
 export function atlasTileRegion(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
   atlasCoords: Vector2,

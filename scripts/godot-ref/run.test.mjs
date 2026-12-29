@@ -198,6 +198,64 @@ describe('projectConfig — an autoload is a script too', () => {
 describe('shader TIME in the reference project', () => {
   const setting = 'rendering/limits/time/time_rollover_secs';
 
+  it('distinguishes a requested instant, including zero, from the default capture', () => {
+    expect(parseArgs(['s.tscn']).shaderTime).toBeUndefined();
+    expect(parseArgs(['s.tscn', '--time', '0']).shaderTime).toBe(0);
+    expect(parseArgs(['s.tscn', '--mode', 'in-game', '--time', '3.2']).shaderTime).toBe(3.2);
+  });
+
+  it.each(['-1', 'NaN', 'Infinity', '', undefined])('rejects invalid seconds: %s', (time) => {
+    expect(() => parseArgs(['s.tscn', '--time', time])).toThrow(/--time needs/);
+  });
+
+  it.each(['0', '1', 'settle'])('rejects a separate particle step of %s', (particles) => {
+    expect(() => parseArgs(['--particles', particles, '--time', '0', 's.tscn'])).toThrow(
+      /--time.*--particles/
+    );
+  });
+
+  it('rejects a pinned instant while measuring frames with the clock running', () => {
+    expect(() => parseArgs(['s.tscn', '--time', '2', '--gpu-time'])).toThrow(/--time.*--gpu-time/);
+  });
+
+  it('rejects seconds that overflow the fixed step', () => {
+    expect(() => parseArgs(['s.tscn', '--time', '1e308'])).toThrow(/--time/);
+  });
+
+  it.each([
+    { particles: 1 },
+    { particles: 'settle' },
+    { gpuTimeFrames: 5 },
+    { shaderTime: -1 },
+    { shaderTime: 1e308 },
+  ])('refuses an invalid reference time before staging the project: %j', async (options) => {
+    await expect(renderReference({ scene: 'unused.tscn', shaderTime: 0, ...options })).rejects.toThrow(
+      /--time/
+    );
+  });
+
+  it('holds the clock without jitter from the start and keeps the project rollover for an explicit time', () => {
+    const gd = bootstrap({ shaderTime: 3.2 });
+    expect(gd).not.toContain(setting);
+    expect(gd).toContain(
+      'func _ready() -> void:\n\tEngine.time_scale = 0.0\n\tEngine.physics_jitter_fix = 0.0'
+    );
+    expect(gd).toMatch(
+      /Engine\.time_scale = PackedByteArray\(.*\)\.decode_double\(0\)\n\tawait get_tree\(\).process_frame\n\tEngine.time_scale = 0\.0/
+    );
+    expect(bootstrap({ shaderTime: 0 })).not.toContain(setting);
+  });
+
+  it.each([0.014, 10000000000000042, 10000000000000044])(
+    'recovers the exact time %s after one fixed step',
+    (shaderTime) => {
+      const argv = renderArgv(null, { shaderTime });
+      const fps = Number(argv[argv.indexOf('--fixed-fps') + 1]);
+      const scale = /Engine\.time_scale = PackedByteArray\((\[.*\])\)/.exec(bootstrap({ shaderTime }));
+      expect(Buffer.from(JSON.parse(scale[1])).readDoubleLE() * (1 / fps)).toBe(shaderTime);
+    }
+  );
+
   it('uses a positive rollover whose remainder is zero at shader precision before loading the scene', () => {
     const script = bootstrap();
     const write = /ProjectSettings\.set_setting\(\s*"([^"]+)"\s*,\s*([\de.-]+)\s*\)/gi;

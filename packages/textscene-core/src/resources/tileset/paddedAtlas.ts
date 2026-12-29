@@ -1,16 +1,21 @@
-/**
- * Godot's padded atlas layout. Godot copies each tile, frame 0, to its atlas coordinates on a grid
- * of cells one texel wider on each side than the texture region, and draws it from there
- * (`tile_set.cpp:5333-5345`, `:5638`).
- */
-
 import type { Vector2 } from '../../godot/math/vector';
 import { emptyLike, type Pixels } from '../../utils/emptyLike';
-import { atlasTileRegion, type AtlasSourceModel, type AtlasTileModel } from './types';
+import { frameBounds } from './atlasFrames';
+import {
+  atlasFrameCoords,
+  atlasTileRegion,
+  type AtlasSourceModel,
+  type AtlasTileModel,
+  type TileAnimation,
+} from './types';
+
+interface PaddedTile extends Pick<AtlasTileModel, 'sizeInAtlas' | 'frameReservation'> {
+  animation?: Pick<TileAnimation, 'columns' | 'separation'> & { count: number };
+}
 
 /** What the padded copy reads of a source: its grid, and each tile's size, without the tiles' data. */
 export type PaddedAtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'> & {
-  readonly tiles: ReadonlyMap<string, Pick<AtlasTileModel, 'sizeInAtlas'>>;
+  readonly tiles: ReadonlyMap<string, PaddedTile>;
 };
 
 /** The cell padding on each side of a tile. */
@@ -69,7 +74,10 @@ export function paddedAtlasSize(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
   textureSize: { width: number; height: number }
 ): { width: number; height: number } {
-  const grid = atlasGridSize(source, textureSize);
+  return paddedGridSize(source, atlasGridSize(source, textureSize));
+}
+
+function paddedGridSize(source: Pick<AtlasSourceModel, 'textureRegionSize'>, grid: Vector2) {
   const cell = paddedCellSize(source);
   return { width: grid.x * cell.x, height: grid.y * cell.y };
 }
@@ -79,18 +87,42 @@ function paddedCellSize({ textureRegionSize: region }: Pick<AtlasSourceModel, 't
   return { x: region.x + 2 * PADDING, y: region.y + 2 * PADDING };
 }
 
-/** `tile_set.cpp:5622`, frame 0 only: the model holds no animation frames. */
-export function paddedAtlasPixels(pixels: AtlasPixels, source: PaddedAtlasLayout): AtlasPixels {
-  const cell = paddedCellSize(source);
-  const { width, height } = paddedAtlasSize(source, pixels);
+/** tile_set.cpp:5622-5670 */
+export function paddedAtlasPixels(
+  pixels: AtlasPixels,
+  source: PaddedAtlasLayout | AtlasSourceModel
+): AtlasPixels {
+  const grid = atlasGridSize(source, pixels);
+  const { width, height } = paddedGridSize(source, grid);
   const padded = { width, height, data: emptyLike(pixels.data, width * height * CHANNELS_PER_TEXEL) };
   for (const [key, tile] of source.tiles) {
     const [atlasX, atlasY] = key.split(':').map(Number) as [number, number];
-    const region = atlasTileRegion(source, { x: atlasX, y: atlasY }, tile.sizeInAtlas);
-    const base = { x: atlasX * cell.x + PADDING, y: atlasY * cell.y + PADDING };
-    copyTileWithEdges(padded, pixels, region, base);
+    const start = { x: atlasX, y: atlasY };
+    const count = atlasFrameCount(tile, start, grid);
+    for (let frame = 0; frame < count; frame++) {
+      const coords = atlasFrameCoords(start, tile, frame);
+      const region = atlasTileRegion(source, coords, tile.sizeInAtlas);
+      copyTileWithEdges(padded, pixels, region, paddedTileRegion(source, coords, region));
+    }
   }
   return padded;
+}
+
+// Later changes to margins or texture size do not invalidate an accepted reservation.
+export function atlasFrameCount(
+  tile: PaddedTile | Omit<AtlasTileModel, 'alternatives'>,
+  start: Vector2,
+  grid: Vector2
+): number {
+  const { animation, frameReservation, sizeInAtlas } = tile;
+  if (frameReservation === 'refused') return 0;
+  if (!animation) return 1;
+  const count = 'count' in animation ? animation.count : animation.durations.length;
+  if (frameReservation !== 'unchecked') return count;
+  const rect = { x: start.x, y: start.y, w: sizeInAtlas.x, h: sizeInAtlas.y };
+  const { columns, separation } = animation;
+  const bounds = frameBounds({ rect, count, columns, separation });
+  return bounds.x + bounds.w <= grid.x && bounds.y + bounds.h <= grid.y ? count : 1;
 }
 
 /** The tile, then its four sides and four corners, in Godot's order (`tile_set.cpp:5640`). */
@@ -133,6 +165,15 @@ function blitRect(target: AtlasPixels, source: AtlasPixels, from: Rect, toX: num
 /** The layout of `source` alone, which a worker job takes by structured clone. */
 export function paddedAtlasLayout(source: AtlasSourceModel): PaddedAtlasLayout {
   const { margins, separation, textureRegionSize } = source;
-  const tiles = new Map([...source.tiles].map(([key, { sizeInAtlas }]) => [key, { sizeInAtlas }]));
+  const tiles = new Map<string, PaddedTile>();
+  for (const [key, { sizeInAtlas, animation, frameReservation }] of source.tiles) {
+    const tile: PaddedTile = { sizeInAtlas };
+    if (frameReservation) tile.frameReservation = frameReservation;
+    if (animation) {
+      const { columns, separation, durations } = animation;
+      tile.animation = { columns, separation, count: durations.length };
+    }
+    tiles.set(key, tile);
+  }
   return { margins, separation, textureRegionSize, tiles };
 }

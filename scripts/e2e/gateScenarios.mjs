@@ -54,6 +54,11 @@ import {
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
 import { checkShaderTime, runShaderTimeScenario, SHADER_TIME_FIXTURE } from './shaderTimeScenario.mjs';
+import {
+  checkTileAnimation,
+  runTileAnimationScenario,
+  TILE_ANIMATION_FIXTURE,
+} from './tileAnimationScenario.mjs';
 import { checkShadowAtlas, runShadowAtlasScenario } from './shadowAtlasScenario.mjs';
 import {
   checkParticlesPlay,
@@ -441,6 +446,15 @@ export const SCENARIOS = [
     check: checkShaderTime,
     measure: ({ animationPlaying, shadersPlaying, shadersHeld, game }) =>
       `shader time  animation=${JSON.stringify(animationPlaying)} playing=${JSON.stringify(shadersPlaying)} held=${JSON.stringify(shadersHeld)} game=${JSON.stringify(game)}`,
+  },
+  {
+    name: 'Tile animation',
+    title: `Play shaders advances both tile layers: ${TILE_ANIMATION_FIXTURE}`,
+    seconds: 12,
+    run: runTileAnimationScenario,
+    check: checkTileAnimation,
+    measure: ({ initial, playing, held, game }) =>
+      `tile animation  ${JSON.stringify({ initial, playing, held, game })}`,
   },
   {
     name: 'Particles play',

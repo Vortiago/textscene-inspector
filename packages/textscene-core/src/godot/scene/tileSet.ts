@@ -35,6 +35,12 @@ export const TileOffsetAxis = {
 
 export const TILE_OFFSET_AXIS_NAMES = enumNamesByValue(TileOffsetAxis);
 
+/** tile_set.h:622-626 */
+export const TileAnimationMode = {
+  TILE_ANIMATION_MODE_DEFAULT: 0,
+  TILE_ANIMATION_MODE_RANDOM_START_TIMES: 1,
+} as const;
+
 /**
  * `TileSetAtlasSource::TransformBits` (`scene/resources/2d/tile_set.h:628-632`): a cell painted
  * with a flip or a rotation carries these bits in its alternative tile id.

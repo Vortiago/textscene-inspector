@@ -177,7 +177,23 @@ host display keeps the host driver. Headless imports already use Dummy.
 
 ## The time scale
 
-An untimed reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
+`pnpm ref:godot`, `pnpm ref:ours` and `pnpm ref:diff` accept `--time <seconds>` for a non-negative shader `TIME`.
+The project rollover applies. For example, with the default rollover, `--time 3601` captures the frame at 1 second.
+
+```bash
+pnpm ref:diff unit-tile-map-layer-animation.tscn --time 3.2
+```
+
+Godot starts with `Engine.time_scale` and `Engine.physics_jitter_fix` at zero.
+Before the first draw, it advances one process frame at a scale of `seconds * TIMED_CAPTURE_FPS`.
+The rate of 1,024 frames per second keeps the scale and its inverse exact in binary.
+Captures without `--time` keep the usual rate of 1,000 frames per second.
+It restores the scale to zero for all later draws, including `--settle` and resizes.
+The previewer pins the same instant for the view and its SubViewports.
+Use `--particles` separately because Godot's time step also advances GPU particles.
+Use `--gpu-time` separately because the measurement needs a running clock.
+
+Without `--time` or `--gpu-time`, a reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
 still gives the renderer a frame step (`main.cpp:4837-4841,4990-4994`). The bootstrap sets
 `rendering/limits/time/time_rollover_secs` to `1e-50` before loading the scene. The renderer
 takes the remainder in double precision (`renderer_compositor_rd.cpp:108-117`). The divisor
@@ -185,10 +201,9 @@ is positive and every remainder rounds to zero in a shader's float uniform. The 
 omits the project's feature overrides for this setting. The frame delta, particle requests and
 fog jitter frame count keep their values.
 
-`ref:ours` pins the preview clock through `textscene.pinShaderTime(0)` before a host write
-or `--settle`. The editor already opens with playback off. In-game normally plays from the
-first draw, so the capture holds the scene request until the empty view and its render
-worker have the pin. This keeps a live particle step from changing the opening pose.
+`ref:ours` holds the scene request until `textscene.pinShaderTime(seconds)` has set the clock in the view and its render worker.
+This gives a SubViewport with `UPDATE_ONCE` the requested time on its only draw.
+It also keeps a live particle step from changing the opening pose In-game.
 Effect stages, animated captures and visual golden tests keep their own clock settings.
 
 The render wait sets `Engine.time_scale` to zero to hold movers. A 2D particle request holds it

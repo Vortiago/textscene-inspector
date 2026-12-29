@@ -1491,6 +1491,30 @@
     },
     "reactCommits": 0
   },
+  "tile-map-layer-animation": {
+    "drawCalls": 4,
+    "sceneRenders": 0,
+    "programs": 4,
+    "steps": {
+      "SubViewports": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Canvas records": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 1,
+        "runs": 1
+      }
+    },
+    "reactCommits": 0
+  },
   "in-game-particles": {
     "drawCalls": 8,
     "sceneRenders": 0,

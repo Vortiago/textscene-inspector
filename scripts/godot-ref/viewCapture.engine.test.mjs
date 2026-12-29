@@ -92,6 +92,7 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       height: 271,
       captureDir,
       captureNodes: ['BlueBox'],
+      shaderTime: 2.5,
       sceneCamera: true,
       sceneCameraPath: 'MainCamera',
       hostCalls: [
@@ -100,6 +101,7 @@ describe('Forward+ view capture (real Godot)', { timeout }, () => {
       ],
     });
     const saved = await readCapture(captureDir);
+    expect(saved.manifest.settings.shaderTime).toBe(2.5);
     expect(saved.manifest.camera.path).toBe('MainCamera');
     expect(saved.manifest.camera.global).not.toBe(saved.manifest.camera.adjusted);
     const result = await restoreReference(saved);

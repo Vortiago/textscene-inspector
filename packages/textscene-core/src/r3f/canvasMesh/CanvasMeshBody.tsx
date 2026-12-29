@@ -2,7 +2,6 @@
  * The body a Node2D mesh drawer draws through: the CanvasItem ritual of `CanvasItem2D`, the
  * texture's load state, the cycle placeholder, the lighting hand-back and one material for each surface.
  * A drawer states its texture (`useCanvasMeshTexture`) and its surfaces, and nothing else.
- * The tile run (`TileSourceMesh`) and the CanvasGroup rect mount `CanvasSurfaceMaterial` alone.
  */
 
 import { useCallback, useMemo, type ReactNode, type RefObject } from 'react';

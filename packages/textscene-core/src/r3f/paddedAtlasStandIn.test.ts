@@ -15,7 +15,7 @@ const SOURCE: AtlasSourceModel = {
   separation: { x: 0, y: 0 },
   textureRegionSize: { x: 16, y: 16 },
   usesTexturePadding: true,
-  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() }]]),
+  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() }]]),
 };
 
 /** Written by `unrenderedTarget`, each run after its test. */

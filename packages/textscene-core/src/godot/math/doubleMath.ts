@@ -7,6 +7,7 @@ export const acosh = (x: number): number => (x < 1 ? 0 : Math.acosh(x));
 export const atanh = (x: number): number => (x <= -1 ? -Infinity : x >= 1 ? Infinity : Math.atanh(x));
 
 // `value += 0.0` turns a negative zero positive.
+/** @perFrame */
 export function fposmod(x: number, y: number): number {
   const value = x % y;
   return ((value < 0 && y > 0) || (value > 0 && y < 0) ? value + y : value) + 0;

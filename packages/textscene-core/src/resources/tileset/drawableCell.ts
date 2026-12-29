@@ -2,7 +2,7 @@
 
 import type { PlacedCell } from '../../nodes/2d/tiles/shared/tileData';
 import type { ImageSize } from '../formats/image/imagePixels';
-import { atlasGridSize } from './paddedAtlas';
+import { atlasFrameCount, atlasGridSize } from './paddedAtlas';
 import {
   alternativeNoTransform,
   type AlternativeTileModel,
@@ -44,5 +44,20 @@ export function cellsInAtlasGrid(
   textureSize: ImageSize
 ): readonly DrawableCell[] {
   const grid = atlasGridSize(source, textureSize);
-  return cells.filter(({ atlasCoords: { x, y } }) => x < grid.x && y < grid.y);
+  const placed: DrawableCell[] = [];
+  for (const cell of cells) {
+    const {
+      atlasCoords: { x, y },
+      tile,
+    } = cell;
+    if (x >= grid.x || y >= grid.y) continue;
+    const count = atlasFrameCount(tile, cell.atlasCoords, grid);
+    if (count === 0) continue;
+    if (tile.animation && count === 1) {
+      placed.push({ ...cell, tile: { ...tile, animation: null } });
+    } else {
+      placed.push(cell);
+    }
+  }
+  return placed;
 }

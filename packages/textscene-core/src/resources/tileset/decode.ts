@@ -6,13 +6,15 @@
 
 import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
-import { toInt32 } from '../../godot/variant/intWidth.js';
+import { storedLow32Bits } from '../../godot/variant/intReader.js';
+import { toInt32, toUint32 } from '../../godot/variant/intWidth.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import type { VariantReading } from '../../godot/variant/strToVar.js';
 import { NO_AREA } from '../texture2DSize';
-import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import { boolSlotValue, scalarSlotValue } from '../../godot/variant/variantBool.js';
 import {
   fileBoolArgument,
+  fileFloatArgument,
   fileInt32Argument,
   fileVector2iArgument,
 } from '../../godot/variant/variantParser.js';
@@ -26,8 +28,15 @@ import { optionalReference, type Follow, type Read } from '../reading';
 import { sizeFits, type SizeAtLoad } from '../textures/texture2d/textureSizeChoices';
 import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
 import { defaultTileData } from './types';
-import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
-import type { AlternativeTileModel, AtlasSourceModel, AtlasTileModel, TileGrid, TileMaterial } from './types';
+import { TileAnimationMode, TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
+import type {
+  AlternativeTileModel,
+  AtlasSourceModel,
+  AtlasTileModel,
+  TileAnimation,
+  TileGrid,
+  TileMaterial,
+} from './types';
 import type { Rgba } from '../../godot/math/math.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
 import { frameBounds, framesIntersect, type AtlasFrames } from './atlasFrames.js';
@@ -134,6 +143,7 @@ const LAYOUT_KEYS = new Map<string, keyof AtlasLayout>([
 // tile_set.cpp:4752-4756 requires two signed integer coordinates.
 const TILE_KEY_RE = indexedKeyRegex('^(#):(#)/(.+)$', 'is_valid_int');
 const ALT_KEY_RE = indexedKeyRegex('^(#)(?:/(.+))?$', 'is_valid_int');
+// tile_set.cpp:4749,4787-4794
 const FRAME_DURATION_RE = indexedKeyRegex('^animation_frame_(#)/duration$', 'is_valid_int');
 
 /** One property as written: its full key, which a warning names, and its value. */
@@ -145,6 +155,10 @@ interface WrittenProperty {
 /** A tile's keys, gathered before the decode. */
 interface WrittenTile {
   frames: AtlasFrames;
+  needsBoundsCheck?: boolean;
+  speed: number;
+  mode: number;
+  durations?: number[];
   /** Each alternative's `TileData` keys by leaf name. A bare `x:y/<altId>` key adds no leaf. */
   alternatives: Map<number, Map<string, WrittenProperty>>;
 }
@@ -162,12 +176,32 @@ function resolveTiles(
     for (const [altId, data] of written.alternatives) {
       alternatives.set(altId, decodeTileData(data, altId, resolve, follow.variantReading));
     }
-    tiles.set(coords, {
+    const tile: AtlasTileModel = {
       sizeInAtlas: { x: written.frames.rect.w, y: written.frames.rect.h },
+      animation: tileAnimation(written),
       alternatives,
-    });
+    };
+    if (!written.frames.count) tile.frameReservation = 'refused';
+    else if (tile.animation && written.needsBoundsCheck) tile.frameReservation = 'unchecked';
+    tiles.set(coords, tile);
   }
   return tiles;
+}
+
+// Unknown texture bounds can admit billions of frames. Keep long runs of defaults sparse.
+const DENSE_DURATION_LIMIT = 4096;
+
+function tileAnimation(tile: WrittenTile): TileAnimation | null {
+  const { count, columns, separation } = tile.frames;
+  if (count <= 1) return null;
+  const durations = tile.durations ?? [];
+  // tile_set.cpp:5131-5134
+  if (count <= DENSE_DURATION_LIMIT) {
+    for (let frame = 0; frame < count; frame++) durations[frame] ??= 1;
+  } else {
+    durations[count - 1] ??= 1;
+  }
+  return { columns, separation, speed: tile.speed, mode: tile.mode, durations };
 }
 
 function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: Follow) {
@@ -216,7 +250,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const alternatives = new Map<number, Map<string, WrittenProperty>>();
     if (occupiesSpace) alternatives.set(0, new Map());
     if (!occupiesSpace) frames.count = 0;
-    const tile = { frames, alternatives };
+    // tile_set.h:642-646
+    const tile = { frames, alternatives, speed: 1, mode: TileAnimationMode.TILE_ANIMATION_MODE_DEFAULT };
     tiles.set(coords, tile);
     if (occupiesSpace) occupancy.add(frames, room === true);
     return tile;
@@ -246,14 +281,21 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const tile = tileAt(x, y, altId !== undefined && altId >= 0);
     if (!tile) continue;
     if (!alt) {
-      const next = writtenFrames(tile.frames, rest, value);
+      // tile_set.cpp:4766-4794
+      const name = rest.split('/', 1)[0]!;
+      const duration = FRAME_DURATION_RE.exec(rest);
+      const frame = duration ? stringToInt(duration[1]!) : -1;
+      const next = writtenFrames(tile.frames, name, value, frame);
       if (next) {
         const room = roomFor(next, tile.frames);
         if (room === false) continue;
         if (tile.frames.count) occupancy.remove(tile.frames);
         occupancy.add(next, room === true, tile.frames);
         tile.frames = next;
+        tile.needsBoundsCheck = room === null;
+        if (tile.durations && tile.durations.length > next.count) tile.durations.length = next.count;
       }
+      writeTiming(tile, name, value, frame);
       continue;
     }
 
@@ -273,9 +315,32 @@ function atlasSize(value: string, fallback: Vector2, key: string): Vector2 {
   return fileVector2iArgument(value) ?? tileSetVec2i(value, fallback, key);
 }
 
-function writtenFrames(frames: AtlasFrames, key: string, value: string): AtlasFrames | undefined {
-  // tile_set.cpp:4766-4794 takes the setter name from the second path component.
-  switch (key.split('/', 1)[0]) {
+function writeTiming(tile: WrittenTile, key: string, value: string, frame: number): void {
+  // tile_set.cpp:4781-4782,5102-5105, variant.h:498-499
+  if (key === 'animation_mode') {
+    const scalar = scalarSlotValue(value);
+    // On x86-64 an invalid float converts to INT64_MIN, whose low 32 bits are zero.
+    tile.mode =
+      scalar === null
+        ? toUint32(fileInt32Argument(value) ?? tile.mode)
+        : (storedLow32Bits(scalar, value) ?? 0);
+    return;
+  }
+  if (key !== 'animation_speed' && (frame < 0 || frame >= tile.frames.count)) return;
+  const seconds = fileFloatArgument(value, 'firstVariantFloat32');
+  // tile_set.cpp:5090,5152
+  if (seconds === undefined || seconds <= 0) return;
+  if (key === 'animation_speed') tile.speed = seconds;
+  else (tile.durations ??= [])[frame] = seconds;
+}
+
+function writtenFrames(
+  frames: AtlasFrames,
+  key: string,
+  value: string,
+  frame: number
+): AtlasFrames | undefined {
+  switch (key) {
     case 'size_in_atlas': {
       const { w, h } = frames.rect;
       const size = atlasSize(value, { x: w, y: h }, key);
@@ -284,27 +349,27 @@ function writtenFrames(frames: AtlasFrames, key: string, value: string): AtlasFr
       break;
     }
     case 'animation_columns': {
+      // tile_set.cpp:5044
       const columns = fileInt32Argument(value);
       if (frames.count && columns !== undefined && columns >= 0 && columns !== frames.columns)
         return { ...frames, columns };
       break;
     }
     case 'animation_separation': {
+      // tile_set.cpp:5067
       const separation = atlasSize(value, frames.separation, key);
       if (frames.count && separation.x >= 0 && separation.y >= 0) return { ...frames, separation };
       break;
     }
     case 'animation_frames_count': {
+      // tile_set.cpp:5118
       const count = fileInt32Argument(value);
       if (count !== undefined && count > 0 && count !== frames.count) return { ...frames, count };
       break;
     }
     default: {
-      const duration = FRAME_DURATION_RE.exec(key);
-      if (duration) {
-        const count = toInt32(stringToInt(duration[1]!) + 1);
-        if (count > frames.count) return { ...frames, count };
-      }
+      const count = toInt32(frame + 1);
+      if (count > frames.count) return { ...frames, count };
     }
   }
 }

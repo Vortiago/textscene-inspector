@@ -21,6 +21,7 @@ import { materialShaderOf } from './canvasShader/materialShader';
 
 interface TileLayerItem {
   model: TileSetModel;
+  layerPath?: string;
   /**
    * The layer's own-pixel modulate in sRGB, before the canvas tint: each item's material decides
    * whether the canvas tint reaches it.
@@ -94,6 +95,7 @@ function TileItem({ item, layer }: { item: DrawnItem; layer: TileLayerItem }) {
                 source={source}
                 cells={cells}
                 tileSet={layer.model}
+                layerPath={layer.layerPath}
                 finalModulate={selfTint}
                 itemOrigin={item.canvasItemsPosition}
                 sampler={layer.sampler}

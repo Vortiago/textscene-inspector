@@ -175,12 +175,13 @@ export function CanvasShaderSlot(props: CanvasShaderSlotProps) {
   );
   useDisposeOnRelease(draw);
   useLayoutEffect(() => {
-    if (!drawRef || !draw) return;
+    // While the old sheet is visible, a writer for the new one must leave its records alone.
+    if (!drawRef || !draw || !isUploaded) return;
     drawRef.current = draw;
     return () => {
       drawRef.current = null;
     };
-  }, [drawRef, draw]);
+  }, [drawRef, draw, isUploaded]);
   // After the commit that detaches the fallback's meshes, so a receiver ends on the draw's.
   useLayoutEffect(() => draw?.handOver(), [draw]);
   useLayoutEffect(() => {

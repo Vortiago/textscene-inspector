@@ -608,7 +608,7 @@ One of the instances a MultiMesh draws: the first `visible_instance_count`, or a
 _Avoid_: "visible instance" for the record, which names only the count.
 
 **Canvas mesh body** (`CanvasMeshBody`, `r3f/canvasMesh/`):
-The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material. The tile run and the CanvasGroup rect mount its material, `CanvasSurfaceMaterial`, without the body.
+The module a Node2D mesh drawer draws through: Sprite2D, AnimatedSprite2D, Polygon2D, Line2D, MeshInstance2D, MultiMeshInstance2D and CPUParticles2D. A drawer states its texture with `useCanvasMeshTexture` and hands over its **canvas surfaces**. The body holds the texture's load state, the placeholder for a ViewportTexture in a pass cycle, the CanvasTexture hand-back to the lighting, the light read, the material colour, the defines and the one material.
 _Avoid_: "canvas mesh item", "sprite material".
 
 **Canvas surface** (`CanvasSurface`, `r3f/canvasMesh/canvasSurface.ts`):
@@ -668,7 +668,9 @@ A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instant
 _Avoid_: "scene cell", "instance tile".
 
 **Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
-The texture a tile draw of an atlas source samples: with `use_texture_padding`, the padded copy Godot builds once from the source texture's image, each tile with a one-texel border (`tile_set.cpp:5622-5671`); without it, the source texture itself. A tile run under a user's canvas_item shader samples it. The default tile mesh still samples the source texture, so two tile paths exist until it moves onto the runtime atlas.
+The texture that every tile draw samples, with the default material or a user's `canvas_item` shader.
+With `use_texture_padding`, Godot copies each frame into the runtime atlas with a one-texel border (`tile_set.cpp:5622-5671`).
+Without padding, the source texture is the runtime atlas.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):

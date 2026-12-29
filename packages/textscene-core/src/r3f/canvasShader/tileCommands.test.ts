@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { TILE_TRANSFORM_FLIP_H, TILE_TRANSFORM_TRANSPOSE } from '../../godot/scene/tileSet';
 import type { DrawableCell } from '../../resources/tileset/drawableCell';
 import { defaultTileData, type AtlasSourceModel, type TileGrid } from '../../resources/tileset/types';
-import { tileRectCommands } from './tileCommands';
+import { tileFrameRegions, tileRectCommands } from './tileCommands';
 
 const GRID: TileGrid = { shape: 0, layout: 0, offsetAxis: 0, tileSize: { x: 16, y: 16 } };
-const TILE = { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() };
+const TILE = { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() };
 
 function sourceOf(usesTexturePadding = false): AtlasSourceModel {
   return {
@@ -78,5 +78,46 @@ describe('tileRectCommands', () => {
 
   it("clips the UV to the region with the TileSet's uv_clipping", () => {
     expect(drawn(cellAt(1), true).region.clipUv).toBe(true);
+  });
+});
+
+describe('tileFrameRegions', () => {
+  function animated(usesTexturePadding = false) {
+    const cell = cellAt(1, 0, sourceOf(usesTexturePadding));
+    const animation = { columns: 2, separation: { x: 1, y: 0 }, speed: 1, mode: 0, durations: [1, 1, 1] };
+    cell.tile = { ...cell.tile, animation };
+    return cell;
+  }
+
+  it('shares unplaced regions with the same sources that a static cell samples', () => {
+    const cell = animated();
+    const regions = tileFrameRegions(cell, drawn(cell).region);
+    expect(regions.map((frame) => frame?.source)).toEqual([
+      { x: 16, y: 0, w: 16, h: 16 },
+      { x: 48, y: 0, w: 16, h: 16 },
+      { x: 16, y: 16, w: 16, h: 16 },
+    ]);
+    expect(regions[2]!.rect).toEqual({ x: 0, y: 0, w: CENTRED.w, h: CENTRED.h });
+  });
+
+  it('steps between padded cells with animation separation', () => {
+    const cell = animated(true);
+    const regions = tileFrameRegions(cell, drawn(cell).region);
+    expect(regions[1]!.source).toEqual({ x: 55, y: 1, w: 16, h: 16 });
+    expect(regions[2]!.source).toEqual({ x: 19, y: 19, w: 16, h: 16 });
+  });
+
+  it('keeps the offset of a partial crop even when the opening frame is outside it', () => {
+    const cell = animated();
+    const regions = tileFrameRegions(cell, drawn(cell).region, {
+      cell: { x: 4, y: 4, w: 64, h: 32 },
+      sheetSize: { width: 128, height: 128 },
+      region: { x: 52, y: 0, w: 12, h: 16 },
+      filterClip: true,
+    });
+    expect(regions[0]).toBeNull();
+    expect(regions[1]!.source).toEqual({ x: 56, y: 4, w: 12, h: 16 });
+    expect(regions[1]!.rect.x).toBeCloseTo(4);
+    expect(regions[2]).toBeNull();
   });
 });

@@ -12,6 +12,7 @@ import { compareImageData } from '../visual/imageDelta.mjs';
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import {
   IN_GAME_MODE,
+  nonNegativeNumber,
   oneOf,
   particlesArg,
   PARTICLES_PROCESS_DEFAULT,
@@ -20,6 +21,7 @@ import {
   renderReference,
   reportPath,
   ROOT_WINDOW_MODE,
+  validateShaderTime,
 } from './run.mjs';
 import { captureOurs, captureOursIn, withParitySession } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
@@ -39,7 +41,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--report <file.json>] [--views]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--time <seconds> | --particles <seconds>|settle] [--mode in-game] [--set path:property=text] [--stored-depth-read sampled|float|fetched] [--table <file.md>] [--report <file.json>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -48,6 +50,7 @@ function usage() {
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
       '  --keep           keep both PNGs, including fresh and live frames for failed --views checks\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
+      '  --time <s>       hold shader TIME on both sides at this instant (default 0)\n' +
       '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0).\n' +
       "                   settle: each emitter at the previewer's settled pose\n" +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
@@ -101,6 +104,8 @@ export function parseArgs(argv) {
       args.hostCalls.push(parseSet(argv[++i]));
     } else if (arg === '--call') {
       args.hostCalls.push(parseCall(argv[++i]));
+    } else if (arg === '--time') {
+      args.shaderTime = nonNegativeNumber('--time', argv[++i]);
     } else if (arg === '--particles') {
       args.particles = particlesArg(argv[++i]);
     } else if (arg === '--mode') {
@@ -112,6 +117,7 @@ export function parseArgs(argv) {
     else if (arg.startsWith('--')) throw new Error(`unknown flag: ${arg}`);
     else args.fixtures.push(arg);
   }
+  validateShaderTime(args, argv.includes('--particles'));
   if (args.report && args.table && resolve(args.report) === resolve(args.table)) {
     throw new Error('--report and --table need different paths');
   }
@@ -212,6 +218,7 @@ export async function diffOne(
     report,
     collisions = false,
     particles = PARTICLES_PROCESS_DEFAULT,
+    shaderTime,
     mode: pickedMode = null,
     hostCalls = [],
     storedDepthRead = null,
@@ -234,6 +241,7 @@ export async function diffOne(
       mode: renderMode,
       debugCollisions: collisions,
       particles,
+      shaderTime,
       hostCalls,
     })),
   });
@@ -266,6 +274,7 @@ export async function diffOne(
     stageFitsFrame: rootWindow,
     inGameFrame: pickedMode === IN_GAME_MODE ? referenceFrame : null,
     showCollisions: collisions,
+    shaderTime,
     storedDepthRead,
     hostCalls,
   });

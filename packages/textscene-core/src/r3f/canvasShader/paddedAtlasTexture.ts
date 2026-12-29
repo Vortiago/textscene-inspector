@@ -75,7 +75,7 @@ function matchesSource(copy: PaddedCopy, source: AtlasSourceModel): boolean {
   return matches;
 }
 
-function sameGrid(a: PaddedAtlasLayout, b: PaddedAtlasLayout): boolean {
+function sameGrid(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   return (
     vector2Equals(a.margins, b.margins) &&
     vector2Equals(a.separation, b.separation) &&
@@ -83,13 +83,20 @@ function sameGrid(a: PaddedAtlasLayout, b: PaddedAtlasLayout): boolean {
   );
 }
 
-function sameLayout(a: PaddedAtlasLayout, b: PaddedAtlasLayout): boolean {
+function sameLayout(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   if (!sameGrid(a, b) || a.tiles.size !== b.tiles.size) return false;
   // Overlapping tiles overwrite earlier texels, so a lookup by coordinate would miss a change.
   const entries = b.tiles.entries();
   for (const [key, tile] of a.tiles) {
     const other = entries.next().value!;
     if (other[0] !== key || !vector2Equals(tile.sizeInAtlas, other[1].sizeInAtlas)) return false;
+    if (tile.frameReservation !== other[1].frameReservation) return false;
+    const animation = other[1].animation;
+    if (tile.animation?.count !== animation?.durations.length) return false;
+    if (tile.animation && animation) {
+      if (tile.animation.columns !== animation.columns) return false;
+      if (!vector2Equals(tile.animation.separation, animation.separation)) return false;
+    }
   }
   return true;
 }

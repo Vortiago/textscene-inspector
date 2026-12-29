@@ -43,22 +43,23 @@ export interface InstanceRecord {
  * @perFrame
  */
 export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
-  const record = emptyRecord();
-  setItem(record, item);
+  const record = new WritableRecord();
+  record.setItem(item);
   return record;
 }
 
-function emptyRecord(): InstanceRecord {
-  const bytes = new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES);
-  const floats = new Float32Array(bytes);
-  const words = new Uint32Array(bytes);
-  return { bytes, floats, words };
-}
+// A prototype method keeps the web build from creating a function on each batch write.
+class WritableRecord implements InstanceRecord {
+  readonly bytes = new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES);
+  readonly floats = new Float32Array(this.bytes);
+  readonly words = new Uint32Array(this.bytes);
 
-/** @perFrame */
-function setItem(record: InstanceRecord, item: CanvasItemDraw): void {
-  writeWorld(record.floats, WORLD, item.transform);
-  record.words[INSTANCE_UNIFORMS_OFS] = instanceUniformsWord(item);
+  /** @perFrame */
+  setItem(item: CanvasItemDraw): void {
+    writeWorld(this.floats, WORLD, item.transform);
+    // The Uint32Array converts -1 without boxing the unsigned result of a function call.
+    this.words[INSTANCE_UNIFORMS_OFS] = item.instanceUniformsLocation ?? -1;
+  }
 }
 
 /**
@@ -115,7 +116,7 @@ function holdsWorld(lanes: Float32Array, offset: number, { a, b, c, d, tx, ty }:
 }
 
 /** A command borrows its geometry's staging record only for the synchronous batch write. */
-const stagingRecord = perObject((_geometry: THREE.BufferGeometry) => emptyRecord());
+const stagingRecord = perObject((_geometry: THREE.BufferGeometry) => new WritableRecord());
 
 /**
  * Writes a batch's first `count` records through one record of `item` that `write` fills, then uploads.
@@ -133,7 +134,7 @@ export function writeBatchRecords<A>(
   const wordLanes = RECORD_LANES - floatLanes;
   const record = stagingRecord(geometry);
   record.words.fill(0);
-  setItem(record, item);
+  record.setItem(item);
   const floatArray = floats.array as Float32Array;
   const wordArray = words.array as Uint32Array;
   // Lane by lane, not through `subarray` views: this runs for each changed item each frame.

@@ -239,6 +239,9 @@ describe('a saved Forward+ view', () => {
       ['draw.targetSize', [3, 4]],
       ['draw.internalSize', null],
       ['settings.hostCalls', [{}]],
+      ['settings.shaderTime', -1],
+      ['settings.shaderTime', 1e308],
+      ['settings.shaderTime', '2'],
       ['settings.view', null],
       ['image.file', '../../reference.png'],
     ]) {

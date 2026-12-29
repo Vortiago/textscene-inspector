@@ -36,7 +36,7 @@ export function drawableCellOf(
     source: cell.source ?? defaultSource(),
     atlasCoords: cell.atlasCoords ?? { x: 0, y: 0 },
     alternativeId: cell.alternativeId ?? 0,
-    tile: { sizeInAtlas: cell.sizeInAtlas ?? { x: 1, y: 1 }, alternatives: new Map() },
+    tile: { sizeInAtlas: cell.sizeInAtlas ?? { x: 1, y: 1 }, animation: null, alternatives: new Map() },
     tileData: { ...defaultTileData(), ...tileData },
   };
 }

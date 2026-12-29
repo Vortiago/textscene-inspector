@@ -62,6 +62,14 @@ describe('fileFloatArgument', () => {
     expect(fileFloatArgument('0.123456789', 'firstVariantFloat32')).toBe(Math.fround(0.123456789));
   });
 
+  it('rounds an integer directly to float32 while a FLOAT token passes through a double', () => {
+    const aboveHalf = 2n ** 60n + 2n ** 36n + 1n;
+    expect(fileFloatArgument(String(aboveHalf), 'firstVariantFloat32')).toBe(2 ** 60 + 2 ** 37);
+    expect(fileFloatArgument(`-${aboveHalf}`, 'firstVariantFloat32')).toBe(-(2 ** 60 + 2 ** 37));
+    expect(fileFloatArgument(`${aboveHalf}.0`, 'firstVariantFloat32')).toBe(2 ** 60);
+    expect(fileFloatArgument(String(aboveHalf))).toBe(Number(aboveHalf));
+  });
+
   it('refuses an invalid first Variant', () => {
     expect(fileFloatArgument('unknown', 'firstVariantFloat32')).toBeUndefined();
   });

@@ -159,10 +159,13 @@ export function writeRectRun(
   box.getBoundingSphere(geometry.boundingSphere!);
 }
 
-/** Godot stores a flip at its position and a transpose with swapped size (renderer_canvas_cull.cpp:1638). */
-function growByRect(box: THREE.Box3, { x, y, w, h }: Rect2): void {
-  box.expandByPoint(corner.set(x, -y, 0));
-  box.expandByPoint(corner.set(x + w, -(y + h), 0));
+/** renderer_canvas_cull.cpp:1638 */
+function growByRect({ min, max }: THREE.Box3, { x, y, w, h }: Rect2): void {
+  // Expanding two Vector3 corners can make V8 box a fractional coordinate per rect.
+  const right = x + w;
+  const bottom = -(y + h);
+  min.set(Math.min(min.x, x, right), Math.min(min.y, -y, bottom), 0);
+  max.set(Math.max(max.x, x, right), Math.max(max.y, -y, bottom), 0);
 }
 
 /** The view follows writes to this slice of the instance buffer, including writes made in place. */

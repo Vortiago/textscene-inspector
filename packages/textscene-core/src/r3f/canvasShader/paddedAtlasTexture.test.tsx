@@ -7,7 +7,7 @@ import { imageSize } from '../../resources/formats/image/imagePixels';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import { decodeAtlasTexture } from '../../resources/textures/atlastexture/decode';
 import { resolveAtlasTexture } from '../../resources/textures/atlastexture/resolveAtlasTexture';
-import { defaultTileData, type AtlasSourceModel } from '../../resources/tileset/types';
+import { defaultTileData, type AtlasSourceModel, type AtlasTileModel } from '../../resources/tileset/types';
 import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { tileTextureAt } from '../../resources/tileset/testing/tileTexture';
 import { referenceIn } from '../../resources/reading/scopedReference.testkit';
@@ -32,7 +32,7 @@ const SOURCE: AtlasSourceModel = {
   separation: { x: 0, y: 0 },
   textureRegionSize: { x: 2, y: 2 },
   usesTexturePadding: true,
-  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() }]]),
+  tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 }, animation: null, alternatives: new Map() }]]),
 };
 
 function textureOf(): THREE.DataTexture {
@@ -953,6 +953,35 @@ describe('useRuntimeAtlasTexture', () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it('shares pixels across timing changes and rebuilds for each change of frame layout', async () => {
+    const texture = new THREE.DataTexture(new Uint8Array(8 * 8 * 4).fill(255), 8, 8);
+    const animation = { columns: 2, separation: { x: 0, y: 0 }, speed: 1, mode: 0, durations: [1, 2, 1] };
+    const copy = async (changes: Partial<typeof animation>) => {
+      const source = structuredClone(SOURCE);
+      source.tiles.get('0:0')!.animation = { ...animation, ...changes };
+      return textureIn((await builtCopy(texture, source)).result);
+    };
+    const original = await copy({});
+    expect(await copy({ speed: 2, mode: 1, durations: [3, 2, 1] })).toBe(original);
+    expect(await copy({ columns: 3 })).not.toBe(original);
+    expect(await copy({ separation: { x: 1, y: 0 } })).not.toBe(original);
+    expect(await copy({ separation: { x: 0, y: 1 } })).not.toBe(original);
+    expect(await copy({ durations: [1, 2] })).not.toBe(original);
+    const unchecked = structuredClone(SOURCE);
+    unchecked.tiles.get('0:0')!.animation = animation;
+    unchecked.tiles.get('0:0')!.frameReservation = 'unchecked';
+    expect(textureIn((await builtCopy(texture, unchecked)).result)).not.toBe(original);
+    expect(textureIn((await builtCopy(texture, SOURCE)).result)).not.toBe(original);
+  });
+
+  it('drops the previous pixels if placement is refused but the alternative remains', async () => {
+    const texture = textureOf();
+    const original = await builtCopy(texture, SOURCE);
+    const refused = structuredClone(SOURCE);
+    refused.tiles.get('0:0')!.frameReservation = 'refused';
+    expect(textureIn((await builtCopy(texture, refused)).result)).not.toBe(textureIn(original.result));
+  });
+
   it('distinguishes every grid and ordered tile input on the same texture', async () => {
     const texture = new THREE.DataTexture(
       Uint8Array.from({ length: 64 }, (_, i) => i),
@@ -960,7 +989,7 @@ describe('useRuntimeAtlasTexture', () => {
       4
     );
     const source = structuredClone(SOURCE);
-    const wide = { sizeInAtlas: { x: 2, y: 1 }, alternatives: new Map() };
+    const wide: AtlasTileModel = { sizeInAtlas: { x: 2, y: 1 }, animation: null, alternatives: new Map() };
     source.tiles.set('1:0', source.tiles.get('0:0')!);
     source.tiles.set('0:0', wide);
     const original = await builtCopy(texture, source);

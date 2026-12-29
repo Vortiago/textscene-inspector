@@ -23,6 +23,13 @@ A rendering quadrant is a `rendering_quadrant_size` square of cells, or one tile
 y-sorted layer. Each quadrant takes its own lights, so a large layer is not held to 15
 positional lights in total.
 
+Animated tiles follow shader `TIME` (`tile_map_layer.cpp:2704-2722`, `renderer_canvas_render_rd.cpp:2879-2886`).
+**Display > Play shaders** starts playback in the editor. Switching it off holds the current frame.
+The In-game view always plays the frames. Each alternative shares the tile's durations and speed.
+The padded atlas repeats the edges of every frame.
+Random starts use the layer path, so a reload keeps the pattern.
+The offset also selects the frame at `TIME` zero.
+
 ## Y-sorted layer with a transform
 
 <!-- compare: image=unit-tile-map-layer-y-sort-transform status=done fixture=unit-tile-map-layer-y-sort-transform.tscn -->
@@ -129,4 +136,5 @@ the raw reference string, so a dangling reference draws no tiles. Malformed
 
 ## Known limitations
 
-- **Resource gap** Animated tiles show their first frame.
+- **Approximated** Random starts can differ from Godot because Godot seeds each cell
+  with the layer's ObjectID, which depends on creation order.

@@ -116,6 +116,7 @@ describe('ViewportToolbar', () => {
       renderToolbar(mode);
       openDisplayMenu();
       const checkbox = screen.getByRole('checkbox', { name: 'Play shaders' }) as HTMLInputElement;
+      expect(checkbox.closest('label')?.title).toContain('animated tiles');
       expect(checkbox.checked).toBe(false);
       fireEvent.click(checkbox);
       expect(checkbox.checked).toBe(true);

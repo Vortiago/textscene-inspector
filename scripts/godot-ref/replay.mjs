@@ -65,6 +65,7 @@ export async function restoreReference({ manifest, scenePath, png }) {
       height,
       mode: '3d',
       particles,
+      shaderTime: manifest.settings.shaderTime,
       debugCollisions,
       renderingDriver,
       sceneCamera: manifest.camera.path !== null,
@@ -93,6 +94,7 @@ async function replay(dir) {
     fixture,
     canvas: { width, height },
     recordedCamera: manifest.camera,
+    shaderTime: manifest.settings.shaderTime,
     hostCalls: recordedWrites(manifest),
     showCollisions: debugCollisions,
   });

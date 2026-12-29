@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ImagePixels } from '../formats/image/imagePixels';
 import {
+  atlasFrameCount,
   atlasGridSize,
   paddedAtlasLayout,
   paddedAtlasPixels,
@@ -17,6 +18,35 @@ import type { AtlasSourceModel } from './types';
 const source = {
   textureRegionSize: { x: 16, y: 16 },
 };
+
+describe('atlasFrameCount', () => {
+  const grid = { x: 3, y: 2 };
+  const start = { x: 0, y: 0 };
+  const tile = { sizeInAtlas: { x: 1, y: 1 } };
+  const layout = { columns: 3, separation: { x: 0, y: 0 } };
+
+  it('counts one frame for a static tile', () => {
+    expect(atlasFrameCount(tile, start, grid)).toBe(1);
+  });
+
+  it('accepts an animation that fills the grid', () => {
+    const animation = { ...layout, speed: 1, mode: 0, durations: [1, 2, 3, 4, 5, 6] };
+    expect(atlasFrameCount({ ...tile, animation, frameReservation: 'unchecked' }, start, grid)).toBe(6);
+  });
+
+  it('keeps the frames that fit when the setter ran', () => {
+    expect(atlasFrameCount({ ...tile, animation: { ...layout, count: 7 } }, start, grid)).toBe(7);
+  });
+
+  it('checks the bounds of an uncertain reservation including its separation', () => {
+    const animation = { ...layout, count: 3, separation: { x: 1, y: 0 } };
+    expect(atlasFrameCount({ ...tile, animation, frameReservation: 'unchecked' }, start, grid)).toBe(1);
+  });
+
+  it('counts no frame when Godot refused the placement', () => {
+    expect(atlasFrameCount({ ...tile, frameReservation: 'refused' }, start, grid)).toBe(0);
+  });
+});
 
 describe('paddedTileRegion', () => {
   it('places a tile one texel inside its padded cell', () => {
@@ -100,12 +130,101 @@ function atlasOf(tiles: Array<[string, { x: number; y: number }]>, regionSize: n
     separation: { x: 0, y: 0 },
     textureRegionSize: { x: regionSize, y: regionSize },
     usesTexturePadding: true,
-    tiles: new Map(tiles.map(([key, sizeInAtlas]) => [key, { sizeInAtlas, alternatives: new Map() }])),
+    tiles: new Map(
+      tiles.map(([key, sizeInAtlas]) => [key, { sizeInAtlas, animation: null, alternatives: new Map() }])
+    ),
   };
 }
 
 describe('paddedAtlasPixels', () => {
   const twoByOne = redImage(4, [1, 2, 5, 6, 3, 4, 7, 8]);
+
+  it('copies every frame with all four sides and corners, leaving the separation empty', () => {
+    const atlas = atlasOf([['0:0', { x: 1, y: 1 }]], 2);
+    atlas.tiles.get('0:0')!.animation = {
+      columns: 2,
+      separation: { x: 1, y: 1 },
+      speed: 1,
+      mode: 0,
+      durations: [1, 2, 3, 4],
+    };
+    const pixels = redImage(
+      6,
+      Array.from({ length: 36 }, (_, i) => i + 1)
+    );
+    const layout = structuredClone(paddedAtlasLayout(atlas));
+    const rows = redRows(paddedAtlasPixels(pixels, layout));
+    const top = [1, 1, 2, 2, 0, 0, 0, 0, 5, 5, 6, 6];
+    const bottom = [7, 7, 8, 8, 0, 0, 0, 0, 11, 11, 12, 12];
+    const empty = Array(12).fill(0);
+    const nextTop = [25, 25, 26, 26, 0, 0, 0, 0, 29, 29, 30, 30];
+    const nextBottom = [31, 31, 32, 32, 0, 0, 0, 0, 35, 35, 36, 36];
+    expect(rows).toEqual([
+      top,
+      top,
+      bottom,
+      bottom,
+      empty,
+      empty,
+      empty,
+      empty,
+      nextTop,
+      nextTop,
+      nextBottom,
+      nextBottom,
+    ]);
+  });
+
+  it('steps over a multi-cell tile and includes the source separation inside each frame', () => {
+    const atlas = atlasOf([['0:0', { x: 2, y: 1 }]], 1);
+    atlas.separation = { x: 1, y: 0 };
+    atlas.tiles.get('0:0')!.animation = {
+      columns: 0,
+      separation: { x: 0, y: 0 },
+      speed: 1,
+      mode: 0,
+      durations: [1, 1],
+    };
+    const padded = paddedAtlasPixels(redImage(7, [1, 2, 3, 4, 5, 6, 7]), atlas);
+    expect(redRows(padded)[1]).toEqual([1, 1, 2, 3, 3, 0, 5, 5, 6, 7, 7, 0]);
+  });
+
+  it('bounds a reservation made before the texture size was known', () => {
+    const atlas = atlasOf([['0:0', { x: 1, y: 1 }]], 2);
+    const durations: number[] = [];
+    durations[999_999_999] = 1;
+    atlas.tiles.get('0:0')!.frameReservation = 'unchecked';
+    atlas.tiles.get('0:0')!.animation = {
+      columns: 0,
+      separation: { x: 0, y: 0 },
+      speed: 1,
+      mode: 0,
+      durations,
+    };
+    expect(redRows(paddedAtlasPixels(twoByOne, paddedAtlasLayout(atlas)))[1]).toEqual([
+      1, 1, 2, 2, 0, 0, 0, 0,
+    ]);
+  });
+
+  it('copies no pixels for a refused tile even if its alternatives remain', () => {
+    const atlas = atlasOf([['0:0', { x: 1, y: 1 }]], 2);
+    atlas.tiles.get('0:0')!.frameReservation = 'refused';
+    expect(paddedAtlasPixels(twoByOne, paddedAtlasLayout(atlas)).data.every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('copies the frames that remain after a margin clips the last one', () => {
+    const atlas = atlasOf([['0:0', { x: 1, y: 1 }]], 1);
+    atlas.margins.x = 1;
+    atlas.tiles.get('0:0')!.animation = {
+      columns: 0,
+      separation: { x: 0, y: 0 },
+      speed: 1,
+      mode: 0,
+      durations: [1, 1, 1],
+    };
+    const padded = paddedAtlasPixels(redImage(3, [1, 2, 3]), paddedAtlasLayout(atlas));
+    expect(redRows(padded)[1]).toEqual([2, 2, 2, 3, 3, 3]);
+  });
 
   it('repeats a tile edge texels on each side and corner', () => {
     const padded = paddedAtlasPixels(twoByOne, atlasOf([['0:0', { x: 1, y: 1 }]], 2));
@@ -180,6 +299,22 @@ describe('paddedAtlasPixels', () => {
 });
 
 describe('paddedAtlasLayout', () => {
+  it('sends the frame arrangement to the worker without the playback settings', () => {
+    const atlas = atlasOf([['1:0', { x: 1, y: 1 }]], 8);
+    atlas.tiles.get('1:0')!.animation = {
+      columns: 2,
+      separation: { x: 2, y: 0 },
+      speed: 3.5,
+      mode: 1,
+      durations: [1, 2, 0.5],
+    };
+    expect(paddedAtlasLayout(atlas).tiles.get('1:0')!.animation).toEqual({
+      columns: 2,
+      separation: { x: 2, y: 0 },
+      count: 3,
+    });
+  });
+
   it("keeps the grid and each tile's size in the atlas", () => {
     const layout = paddedAtlasLayout(atlasOf([['1:0', { x: 2, y: 1 }]], 8));
 

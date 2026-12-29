@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { withGodotAttributes } from '../../shaders/spatial/meshAttributes';
 import { canvasInstances, type CanvasInstances } from '../../shaders/canvas/canvasMultiMesh';
 import { mutableCanvasRect } from '../../shaders/canvas/canvasRect';
@@ -393,6 +393,39 @@ describe('writeRectRun', () => {
     expect(target.boundingBox!.max.toArray()).toEqual([18, -2, 0]);
     expect(target.boundingSphere!.center.toArray()).toEqual([15, -6, 0]);
     expect(target.boundingSphere!.radius).toBe(5);
+  });
+
+  it('bounds a run of fractional tiles without expanding a point for each corner', () => {
+    const target = geometry();
+    const box = target.boundingBox!;
+    const expand = vi.spyOn(box, 'expandByPoint');
+    const commands = [
+      rectCommand({ x: 2.25, y: 4.5, w: -3, h: 1.5 }, true),
+      rectCommand({ x: -3.25, y: -2.5, w: 2.5, h: -4 }),
+      rectCommand({ x: 1.5, y: 0, w: 0, h: 0 }),
+    ];
+
+    writeRectRun(target, commands.map(mutableCanvasRect), commands, 0);
+
+    expect(target.boundingBox).toBe(box);
+    expect(box.min.toArray()).toEqual([-3.25, -7.5, 0]);
+    expect(box.max.toArray()).toEqual([3.75, 2.5, 0]);
+    expect(target.boundingSphere!.center.toArray()).toEqual([0.25, -2.5, 0]);
+    expect(expand).not.toHaveBeenCalled();
+  });
+
+  it('preserves the signs of coincident corners and clears both bounds for an empty run', () => {
+    const target = geometry();
+    const point = rectCommand({ x: -0, y: -0, w: 0, h: 0 });
+    writeRectRun(target, [mutableCanvasRect()], [point], 0);
+
+    expect(target.boundingBox!.min.toArray()).toEqual([-0, -0, 0]);
+    expect(target.boundingBox!.max.toArray()).toEqual([0, 0, 0]);
+    expect(target.boundingSphere!.radius).toBe(0);
+
+    writeRectRun(target, [], [], 0);
+    expect(target.boundingBox!.isEmpty()).toBe(true);
+    expect(target.boundingSphere!.isEmpty()).toBe(true);
   });
 
   it('names the absolute command index and the kind that replaced the rect (error case)', () => {

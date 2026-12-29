@@ -38,6 +38,7 @@ import {
 import { resolveProjectRoot } from './projectRoot.mjs';
 import { needsOrderedEmissions, stageParticleProbe } from './particleOrder.mjs';
 import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
+import { canStepShaderTime, TIMED_CAPTURE_FPS } from './shaderTime.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -365,10 +366,19 @@ export function particlesArg(raw) {
 /** Like `positiveNumber`, but 0 is a meaningful value rather than a mistake. */
 export function nonNegativeNumber(flag, raw) {
   const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0) {
+  if (!Number.isFinite(value) || value < 0 || String(raw).trim() === '') {
     throw new Error(`${flag} needs a non-negative number, got "${raw}"`);
   }
   return value;
+}
+
+export function validateShaderTime({ shaderTime, gpuTimeFrames, particles }, hasParticles = false) {
+  if (shaderTime === undefined) return;
+  if (!canStepShaderTime(shaderTime))
+    throw new Error(`--time needs a finite non-negative step, got ${shaderTime}`);
+  if (hasParticles || particles)
+    throw new Error('--time cannot take --particles: the time step advances GPU particles');
+  if (gpuTimeFrames) throw new Error('--time cannot take --gpu-time: GPU timing needs a running clock');
 }
 
 function vec2(flag, raw) {
@@ -512,6 +522,9 @@ export function parseArgs(argv) {
       case '--patch':
         args.patch = positiveNumber('--patch', argv[++i]);
         break;
+      case '--time':
+        args.shaderTime = nonNegativeNumber('--time', argv[++i]);
+        break;
       case '--particles':
         // The editor animates particles, so a paused reference draws a pose the editor never
         // shows. Godot runs the named seconds through `_advance_particles`, on top of an authored
@@ -547,6 +560,7 @@ export function parseArgs(argv) {
         args.scene = arg;
     }
   }
+  validateShaderTime(args, given.has('--particles'));
   if (args.mode === IN_GAME_MODE) refuseIgnoredByInGame(given);
   validateCaptureOptions(args);
   if (args.gpuTimeFrames > 0) refuseUntimed(args);
@@ -799,6 +813,13 @@ function hostCallRow(call) {
   return `["call", ${gdString(call.path)}, ${gdString(call.method)}, [${call.args.map(gdString).join(', ')}]]`;
 }
 
+// GDScript rounds some decimal literals to an adjacent double, which can cross a frame boundary.
+function timeScaleExpression(seconds) {
+  const bytes = Buffer.alloc(8);
+  bytes.writeDoubleLE(seconds * TIMED_CAPTURE_FPS);
+  return `PackedByteArray([${bytes.join(', ')}]).decode_double(0)`;
+}
+
 /**
  * The bootstrap scene's script: it instantiates the target scene, picks its 2D or 3D path and
  * writes one settled frame. `simSeconds` (`SETTLE_SIM_SECONDS`) is a parameter only so a test can
@@ -825,6 +846,7 @@ export function bootstrapScript({
   canvas2DSize,
   layout2DSize = canvas2DSize,
   particles = PARTICLES_PROCESS_DEFAULT,
+  shaderTime,
   hostCalls = [],
   gpuTimeFrames = 0,
   gpuTimeOut = '',
@@ -847,9 +869,22 @@ export function bootstrapScript({
   }
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
+  const startClock =
+    shaderTime === undefined ? '' : '\tEngine.time_scale = 0.0\n\tEngine.physics_jitter_fix = 0.0\n';
+  // node.cpp:1709
+  const waitForRoot = rootWindow || inGame ? '\tawait get_tree().process_frame\n' : '';
+  const beforeFirstDraw =
+    shaderTime === undefined
+      ? waitForRoot
+      : `\tEngine.time_scale = ${timeScaleExpression(shaderTime)}
+	await get_tree().process_frame
+	Engine.time_scale = 0.0
+`;
   // A positive double divisor whose remainder rounds to exactly zero in a float shader uniform.
   const pinShaderTime =
-    gpuTimeFrames === 0 ? `\tProjectSettings.set_setting(${gdString(TIME_ROLLOVER_SETTING)}, 1e-50)\n` : '';
+    gpuTimeFrames === 0 && shaderTime === undefined
+      ? `\tProjectSettings.set_setting(${gdString(TIME_ROLLOVER_SETTING)}, 1e-50)\n`
+      : '';
   const holdTimeScale = gpuTimeFrames > 0 ? '_hold_time_scale()' : 'Engine.time_scale = 0.0';
   const checkKind = viewCapture
     ? '\tif kind != "3d":\n\t\t_capture_error("expected a 3D scene")\n\t\tget_tree().quit(1)\n\t\treturn\n'
@@ -908,7 +943,7 @@ var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
 
 func _ready() -> void:
-	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
+${startClock}	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
 	# Math::rand() (gpu_particles_3d.cpp:438-439), and Godot seeds that from the clock.
 	seed(0)
 ${pinShaderTime}	# This is where the settle contract is honoured. SETTLE_SIM_SECONDS is 0, and
@@ -944,7 +979,7 @@ ${gpuTimeFrames > 0 ? '\t\t_hold_time_scale()\n' : ''}	var target: Node = load(S
 ${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
 	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
 		${holdTimeScale}
-	match kind:
+${beforeFirstDraw}	match kind:
 		"in-game":
 			await _render_in_game(target)
 		"2d":
@@ -1095,12 +1130,6 @@ ${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp, target)\n' : ''}
 func _render_2d_root(target: Node) -> void:
 	if not SCENE_CAMERA:
 		_disable_2d_cameras(target)
-	# One frame first: _ready runs while the root window is still adding THIS
-	# node, and a second add_child on a parent in that state is rejected outright
-	# (scene/main/node.cpp:1709) — which renders an empty window rather than
-	# failing. Yielding, rather than deferring the call, is what keeps the
-	# particle request below adjacent to the subtree entering the tree.
-	await get_tree().process_frame
 	get_tree().root.add_child(target)
 	_advance_particles(target)
 	await _apply_host_calls(target)
@@ -1263,9 +1292,7 @@ func _override_process_mode(node: Node, mode: Node.ProcessMode, modes: Dictionar
 	node.process_mode = mode
 
 # The root's own scene, so the project's clear colour, environment and window apply.
-# One frame passes first: the root rejects an add_child while it adds this node (node.cpp:1709).
 func _render_in_game(target: Node) -> void:
-	await get_tree().process_frame
 	_advance_particles(target)
 	get_tree().root.add_child(target)
 	await _apply_host_calls(target)
@@ -1712,7 +1739,14 @@ script = ExtResource("1")
  */
 export function renderArgv(
   work,
-  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0, resizes = 0, hostCalls = [] } = {}
+  {
+    renderingDriver = null,
+    debugCollisions = false,
+    gpuTimeFrames = 0,
+    resizes = 0,
+    hostCalls = [],
+    shaderTime,
+  } = {}
 ) {
   const waits = hostCalls.filter((call) => call.settle).length;
   const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
@@ -1720,7 +1754,8 @@ export function renderArgv(
     // The script runner supplies the path of its own scratch project.
     ...(work === null ? [] : ['--path', work]),
     '--fixed-fps',
-    String(REFERENCE_FIXED_FPS),
+    // A power of two preserves every bit of the requested time across the scale and its inverse.
+    String(shaderTime === undefined ? REFERENCE_FIXED_FPS : TIMED_CAPTURE_FPS),
     '--quit-after',
     String(RENDER_QUIT_AFTER_FRAMES * (1 + resizes + waits) + timedFrames),
   ];
@@ -1901,6 +1936,7 @@ export async function renderReference({
   fov = EDITOR_FOV,
   fovExplicit = false,
   particles = PARTICLES_PROCESS_DEFAULT,
+  shaderTime,
   renderingDriver = null,
   debugCollisions = false,
   hostCalls = [],
@@ -1910,6 +1946,7 @@ export async function renderReference({
   captureNodes = [],
   restore = null,
 }) {
+  validateShaderTime({ shaderTime, particles, gpuTimeFrames });
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
   if (!RENDER_MODES.includes(mode)) {
@@ -1971,7 +2008,7 @@ export async function renderReference({
         captureDir,
         captureNodes,
         restore,
-        settings: { width, height, view, hostCalls, particles, debugCollisions, renderingDriver },
+        settings: { width, height, view, hostCalls, particles, shaderTime, debugCollisions, renderingDriver },
       }));
     return await renderInto(work, {
       root,
@@ -1993,6 +2030,7 @@ export async function renderReference({
       fov,
       fovExplicit,
       particles,
+      shaderTime,
       renderingDriver,
       debugCollisions,
       hostCalls,
@@ -2026,6 +2064,7 @@ async function renderInto(
     fov,
     fovExplicit,
     particles,
+    shaderTime,
     renderingDriver,
     debugCollisions,
     hostCalls,
@@ -2076,6 +2115,7 @@ async function renderInto(
         rendererOut,
         fov,
         particles,
+        shaderTime,
         canvas2DSize,
         layout2DSize,
         hostCalls,
@@ -2092,7 +2132,7 @@ async function renderInto(
       join(work, 'project.godot'),
       projectConfig(writes, {
         ...projectSize({ rootWindow, inGame, onHostGpu, width, height, canvas2DSize }),
-        pinShaderTime: gpuTimeFrames === 0,
+        pinShaderTime: gpuTimeFrames === 0 && shaderTime === undefined,
         ...(priorSizes && {
           ...frameSizeOf(priorSizes[0] ?? { width, height }),
           pinWindowToViewport: true,
@@ -2124,9 +2164,17 @@ async function renderInto(
   if (!onHostGpu) await writeDrawingScript();
   const resizes = priorSizes?.length ?? 0;
   const hasImage = () => existsSync(resolve(out));
+  const args = renderArgv(work, {
+    renderingDriver,
+    debugCollisions,
+    gpuTimeFrames,
+    resizes,
+    hostCalls,
+    shaderTime,
+  });
   const render = renderPass({
     run: () =>
-      runGodot(renderArgv(work, { renderingDriver, debugCollisions, gpuTimeFrames, resizes, hostCalls }), {
+      runGodot(args, {
         display: true,
         onHostGpu,
         orderedEmissions,
@@ -2289,6 +2337,9 @@ async function main() {
         '--emit-bounds, --width, --height)'
     );
     console.error('       [--settle]  (wait for a rendered scene here, before the next edit)');
+    console.error(
+      '       [--time seconds]  (hold shader TIME at this instant, without --particles or --gpu-time)'
+    );
     console.error(
       '       [--set path:property=text]  (before the capture, get_node(path).set(property, ' +
         'str_to_var(text)) from the scene root; repeatable)'
