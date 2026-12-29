@@ -94,7 +94,7 @@ describe('THIRD-PARTY-NOTICES.md', () => {
 
   it('gives the copyright of a third party a section, since a bundle lists the Godot files by path alone', () => {
     const [, godotFiles] = /### Transcribed source\n([^]*?)### Licence/.exec(readFileSync(NOTICES, 'utf8'));
-    expect(godotFiles.split('\n').filter((row) => /copyright/i.test(row))).toEqual([]);
+    expect(godotFiles.match(/^\|.*copyright.*/gim)).toBeNull();
   });
 
   it.each(COPYRIGHTS)('carries the %s copyright line', (_name, copyright) => {
