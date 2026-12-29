@@ -73,8 +73,8 @@ function mappedSource(id: string, colors: string, withNormal = true): TscnIntern
 
 /** The normal map each run's CanvasTexture names, or null for none, in the order the runs draw. */
 const normalMapsInDrawOrder = () =>
-  mountedSlots()
-    .toSorted((a, b) => a.firstOrder - b.firstOrder)
+  [...mountedSlots()]
+    .sort((a, b) => a.firstOrder - b.firstOrder)
     .map(({ canvasTexture }) => canvasTexture && (canvasTexture.slot.normalTexture?.ref ?? null));
 
 const rendered: Awaited<ReturnType<typeof renderOnLitCanvas>>['renderer'][] = [];
