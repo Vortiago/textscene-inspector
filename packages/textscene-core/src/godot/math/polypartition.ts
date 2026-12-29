@@ -401,7 +401,7 @@ function diagonalStates(polygon: Polygon): DiagonalStates {
     bestVertex: new Int32Array(count * count).fill(-1),
   };
   for (let i = 0; i < count - 1; i++) {
-    // eslint-disable-next-line work/nested-loop-spends-work -- a convex piece of a TextMesh glyph
+    // eslint-disable-next-line work/nested-loop-spends-work -- no budget: only TextMesh calls it, on a convex piece of a glyph
     for (let j = i + 2; j < count; j++) {
       states.isVisible[j * count + i] = isDiagonal(polygon, i, j) ? 1 : 0;
     }
@@ -416,7 +416,7 @@ function cornerDistances(polygon: Polygon): Float64Array {
   const count = polygon.length;
   const distances = new Float64Array(count * count);
   for (let i = 0; i < count - 1; i++) {
-    // eslint-disable-next-line work/nested-loop-spends-work -- a convex piece of a TextMesh glyph
+    // eslint-disable-next-line work/nested-loop-spends-work -- no budget: only TextMesh calls it, on a convex piece of a glyph
     for (let j = i + 1; j < count; j++) {
       distances[j * count + i] = distance(polygon[i]!, polygon[j]!);
     }

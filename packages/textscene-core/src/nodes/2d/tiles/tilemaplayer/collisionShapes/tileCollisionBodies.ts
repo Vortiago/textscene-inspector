@@ -22,9 +22,10 @@ const WORK_LIMITS: GeometryWorkLimits = {
   oneRun: 2 ** 27,
   /** 2.6 times a layer of 512 by 512 cells with a quarter of them empty at random (203 million). */
   allRuns: 2 ** 29,
-  /** 1.7 times a square of 16 by 16 tiles with a polygon of 12 corners each (308,000). */
-  cheapRun: 2 ** 19,
 };
+
+/** What each cell adds to the layer's limit. A cell of a noisy square of 32 by 32 costs about 4,400. */
+const CELL_STEPS = 2 ** 13;
 
 /** The steps a polygon of a cell costs before the merge: a sort and a key of text. */
 const POLYGON_STEPS = 32;
@@ -72,6 +73,7 @@ class BodyCutter {
 
   /** The pieces of each body of the cells, relative to `origin`. Null for a body that takes too much work. */
   bodiesOf(cells: readonly DrawableCell[], origin: Vector2): (ConvexPiece[] | null)[] {
+    this.work.reserve(cells.length * CELL_STEPS);
     const bodies = this.work.tryRun(() => polygonsByBody(this.model, cells));
     return bodies?.map((body) => this.piecesOf(body, origin)) ?? [null];
   }

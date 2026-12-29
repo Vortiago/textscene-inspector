@@ -122,8 +122,8 @@ The shapes differ from Godot in these cases:
 - Tiles thousands of cells from the origin split into other convex pieces.
 - A polygon edge near 1,000,000 px long loses precision in the merge.
 - A body draws no shape where its polygons take too much work to merge, and a warning names its layer. The limit
-  is twice the work of 16 by 16 tiles that each have an eight-sided hole. A layer has a limit too: past it, only
-  its cheap bodies draw.
+  is twice the work of 16 by 16 tiles that each have an eight-sided hole. A layer has a limit too, which
+  grows with its cells.
 - The colour is the default of `debug/shapes/collision/shape_color`. A project that sets its own keeps the default here.
 
 ## Linting

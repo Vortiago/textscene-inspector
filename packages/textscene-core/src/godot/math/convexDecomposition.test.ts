@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { path } from './clipper/path.testkit';
 import { decomposeManyPolygonsInConvex } from './convexDecomposition';
-import { doubledArea } from './polypartition';
 
 const SQUARE = path('0,0 32,0 32,32 0,32');
 
@@ -45,10 +44,21 @@ describe('decomposeManyPolygonsInConvex', () => {
     expect(decomposeManyPolygonsInConvex([outline], [hole])[0]).toEqual(path('10,-10 10,10 4,0'));
   });
 
-  it('joins a hole past the holes between it and the outline', () => {
-    const holes = [8, 24, 40].map((x) => path(`${x},8 ${x + 8},8 ${x + 8},16 ${x},16`));
-    const pieces = decomposeManyPolygonsInConvex([path('0,0 56,0 56,24 0,24')], holes);
-    expect(pieces.reduce((area, piece) => area + doubledArea(piece), 0)).toBe(2 * (56 * 24 - 3 * 64));
+  it('joins the rightmost hole first, and the next one to a corner of it in sight', () => {
+    const holes = [path('8,10 16,12 8,14'), path('32,4 40,12 32,20')];
+    expect(decomposeManyPolygonsInConvex([path('0,0 48,0 48,24 0,24')], holes)).toEqual(
+      [
+        '48,0 48,24 40,12',
+        '16,12 32,4 32,20 0,24',
+        '48,0 40,12 32,4',
+        '0,0 48,0 32,4',
+        '0,0 32,4 16,12 8,10',
+        '0,24 0,0 8,10 8,14',
+        '32,20 40,12 48,24',
+        '32,20 48,24 0,24',
+        '0,24 8,14 16,12',
+      ].map(path)
+    );
   });
 
   it('gives no piece where a hole sees no outline', () => {
