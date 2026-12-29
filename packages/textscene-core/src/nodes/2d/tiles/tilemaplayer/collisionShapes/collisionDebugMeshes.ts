@@ -16,6 +16,7 @@ import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSu
 import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
 import { mapToLocalPx } from '../../../../../resources/tileset/tilePlacement';
 import type { TileGrid } from '../../../../../resources/tileset/types';
+import type { PlacedCell } from '../../shared/tileData';
 import type { ConvexPiece, TileCollisionQuadrant } from './tileCollisionBodies';
 
 /** Cells along an axis of a debug quadrant, whatever the size of the physics quadrants. */
@@ -45,16 +46,26 @@ export interface CollisionDebugMesh {
 // tile_map_layer.cpp:1081
 export function collisionDebugMeshes(
   grid: TileGrid,
+  cells: readonly PlacedCell[],
   quadrants: readonly TileCollisionQuadrant[],
   physicsQuadrantSize: number,
   color: Rgba
 ): CollisionDebugMesh[] {
   const solid = quadrants.filter(({ bodies }) => bodies.length > 0);
+  if (solid.length === 0) return [];
   const firstCellOf = ({ coords }: TileCollisionQuadrant) => ({
     x: coords.x * physicsQuadrantSize,
     y: coords.y * physicsQuadrantSize,
   });
-  return groupedByQuadrant(solid, firstCellOf, DEBUG_QUADRANT_SIZE).map(({ coords, items }) => {
+  const solidQuadrants = new Map(
+    groupedByQuadrant(solid, firstCellOf, DEBUG_QUADRANT_SIZE).map(({ coords, items }) => [
+      quadrantKey(coords),
+      items,
+    ])
+  );
+  return debugQuadrants(cells, physicsQuadrantSize).flatMap((coords) => {
+    const items = solidQuadrants.get(quadrantKey(coords));
+    if (!items) return [];
     const firstCell = { x: coords.x * DEBUG_QUADRANT_SIZE, y: coords.y * DEBUG_QUADRANT_SIZE };
     const position = storedVector2(mapToLocalPx(grid, firstCell));
     const random = new GodotRandomPCG(murmur3OneFloat(coords.y, murmur3OneFloat(coords.x)));
@@ -63,8 +74,18 @@ export function collisionDebugMeshes(
       const offset = vector2Sub(origin, position);
       return bodySurfaces(bodies, offset, () => variationOf(color, random));
     });
-    return { position, surfaces };
+    return [{ position, surfaces }];
   });
+}
+
+const quadrantKey = ({ x, y }: Vector2): string => `${x},${y}`;
+
+/** In the order the layer makes them, which its cells give whether they are solid or not. */
+// tile_map_layer.cpp:97
+function debugQuadrants(cells: readonly PlacedCell[], physicsQuadrantSize: number): Vector2[] {
+  const firstCell = (cell: number) => Math.floor(cell / physicsQuadrantSize) * physicsQuadrantSize;
+  const places = cells.flatMap(({ coords }) => [coords, { x: firstCell(coords.x), y: firstCell(coords.y) }]);
+  return groupedByQuadrant(places, (place) => place, DEBUG_QUADRANT_SIZE).map(({ coords }) => coords);
 }
 
 const byColumnThenRow = (a: TileCollisionQuadrant, b: TileCollisionQuadrant): number =>

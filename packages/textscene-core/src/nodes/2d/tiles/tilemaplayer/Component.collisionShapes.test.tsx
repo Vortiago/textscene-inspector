@@ -38,6 +38,19 @@ describe('the collision shapes of a TileMapLayer', () => {
     expect(items.map(worldPositionOf)).toEqual([{ x: 108, y: -58 }]);
   });
 
+  it.each([
+    ['in the order of the cells', '', [314, 58]],
+    ['by y in a y-sorted layer', 'y_sort_enabled = true', [58, 314]],
+  ])('draw their squares of 16 by 16 cells %s', async (_name, layer, ys) => {
+    const cells = [
+      [0, 16],
+      [0, 0],
+    ] as const;
+    const items = await itemsOf({ layer, cells });
+    items.sort((a, b) => a.renderOrder - b.renderOrder);
+    expect(items.map((item) => -worldPositionOf(item).y)).toEqual(ys);
+  });
+
   it('hide with the layer', async () => {
     const items = await itemsOf({ layer: 'visible = false' });
     expect(items.some(isDrawn)).toBe(false);
@@ -75,12 +88,12 @@ describe('the collision shapes of a TileMapLayer', () => {
 
   it('draw where the cull mask leaves the layer', async () => {
     const scene = layerScene({ root: 'visibility_layer = 2', layer: 'visibility_layer = 2' });
-    const [item] = await shapeItems(
+    await shapeItems(
       scene,
       <CanvasCullMaskProvider value={2}>
         <NodeDispatcher nodes={scene.nodes} />
       </CanvasCullMaskProvider>
     );
-    expect(isDrawn(item!)).toBe(true);
+    expect(onlySlot().commands.length).toBeGreaterThan(0);
   });
 });

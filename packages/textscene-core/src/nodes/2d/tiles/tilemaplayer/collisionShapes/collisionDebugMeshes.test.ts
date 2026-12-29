@@ -21,8 +21,19 @@ const quadrantAt = (x: number, y: number, ...bodies: ConvexPiece[][]): TileColli
   bodies,
 });
 
-const meshesOf = (quadrants: TileCollisionQuadrant[], quadrantSize = 16) =>
-  collisionDebugMeshes(GRID, quadrants, quadrantSize, DEFAULT_COLLISION_DEBUG_COLOR);
+const cellAt = (x: number, y: number) => ({
+  coords: { x, y },
+  sourceId: 0,
+  atlasCoords: { x: 0, y: 0 },
+  alternativeId: 0,
+});
+
+/** The cells are the first one of each quadrant, unless a case gives them. */
+const meshesOf = (
+  quadrants: TileCollisionQuadrant[],
+  quadrantSize = 16,
+  cells = quadrants.map(({ coords }) => cellAt(coords.x * quadrantSize, coords.y * quadrantSize))
+) => collisionDebugMeshes(GRID, cells, quadrants, quadrantSize, DEFAULT_COLLISION_DEBUG_COLOR);
 const bytes = (colors: Float32Array, vertex: number) =>
   [...colors.subarray(vertex * 4, vertex * 4 + 4)].map((channel) => Math.round(channel * 255));
 const pairs = (positions: Float32Array): Vector2[] =>
@@ -83,7 +94,22 @@ describe('collisionDebugMeshes', () => {
 
   it('draws the first 128 physics quadrants, the most that one mesh holds', () => {
     const quadrants = Array.from({ length: 256 }, (_, i) => quadrantAt(Math.floor(i / 16), i % 16, [SQUARE]));
-    expect(only(meshesOf(quadrants, 1)).surfaces).toHaveLength(128);
+    const { surfaces } = only(meshesOf(quadrants.reverse(), 1));
+    const corners = surfaces.map(({ faces }) => pairs(faces.positions)[0]!);
+    expect(corners).toHaveLength(128);
+    expect([corners[0], corners.at(-1)]).toEqual(path('0,0 224,480'));
+  });
+
+  it('orders the debug quadrants by the first cell in each, solid or not', () => {
+    const quadrants = [quadrantAt(15, 0, [SQUARE]), quadrantAt(16, 0, [SQUARE])];
+    const cells = [cellAt(20, 0), cellAt(15, 0), cellAt(16, 0)];
+    expect(meshesOf(quadrants, 1, cells).map(({ position }) => position.x)).toEqual([528, 16]);
+  });
+
+  it('counts the debug quadrant where the physics quadrant of a cell starts', () => {
+    // Cell 16 lies in debug quadrant 1, and its physics quadrant starts at cell 15, in debug quadrant 0.
+    const quadrants = [quadrantAt(3, 0, [SQUARE])];
+    expect(only(meshesOf(quadrants, 5, [cellAt(16, 0)])).position.x).toBe(16);
   });
 
   it('lightens the edges', () => {

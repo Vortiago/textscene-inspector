@@ -83,7 +83,7 @@ function moveBefore(edge: SweepEdge, target: SweepEdge): void {
   target.previousSorted = edge;
 }
 
-/** Where two edges cross, moved to a point between the scanlines. */
+/** Where two edges cross. A point past the scanlines moves to one, or to the shallow edge. */
 // clipper.engine.cpp:2355
 function crossingPoint(a: SweepEdge, b: SweepEdge, bottomY: number, topY: number): GridPoint {
   const point = segmentIntersection(a.bottom, a.top, b.bottom, b.top) ?? {

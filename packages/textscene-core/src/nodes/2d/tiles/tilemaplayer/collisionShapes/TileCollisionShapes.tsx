@@ -7,8 +7,16 @@ import {
   useCanvasMeshTexture,
   type CanvasMeshTextureSlot,
 } from '../../../../../r3f/canvasMesh/useCanvasMeshTexture';
-import { extraFrame, PaintFrameProvider, useNodePaint } from '../../../../../r3f/canvasItemPass/nodePaint';
+import {
+  extraFrame,
+  PaintFrameProvider,
+  useNodePaint,
+  type PaintFrame,
+} from '../../../../../r3f/canvasItemPass/nodePaint';
+import type { ExtraSortItem } from '../../../../../r3f/canvasItemPass/ySort';
+import { ysortsChildren } from '../../../../../r3f/canvasPaintOrder';
 import { NodePathProvider, useNodePath } from '../../../../../r3f/contexts/NodePathContext';
+import { usePublishOwnSortExtras, useSortedRunsAndPaints } from '../../../../../r3f/contexts/YSortContext';
 import { useDisposeOnRelease } from '../../../../../r3f/useDisposeOnRelease';
 import type { TileSetStatus } from '../../../../../r3f/useTileSetModel';
 import { useViewShow } from '../../../../../r3f/viewShow/ViewShowContext';
@@ -70,18 +78,40 @@ function LayerShapes({ node, model, cells, physicsQuadrantSize }: LayerShapesPro
     [lazy, model, cells, physicsQuadrantSize]
   );
   useDisposeOnRelease(shapes);
-  const { tail } = useNodePaint(node, useNodePath());
-  const frame = useMemo(() => extraFrame(tail), [tail]);
+  const frames = useDrawingFrames(node, shapes?.drawings ?? NO_DRAWINGS);
   return (
-    <PaintFrameProvider value={frame}>
-      {/* The items have no node, so no animated value of the layer drives them a second time. */}
-      <NodePathProvider path={null}>
-        {shapes?.drawings.map((drawing, index) => (
-          <ShapesItem key={index} name={`${node.name}_collision_shapes`} drawing={drawing} />
-        ))}
-      </NodePathProvider>
-    </PaintFrameProvider>
+    // The items have no node, so no animated value of the layer drives them a second time.
+    <NodePathProvider path={null}>
+      {shapes?.drawings.map((drawing, index) => (
+        <PaintFrameProvider key={index} value={frames[index]!}>
+          <ShapesItem name={`${node.name}_collision_shapes`} drawing={drawing} />
+        </PaintFrameProvider>
+      ))}
+    </NodePathProvider>
   );
+}
+
+const NO_DRAWINGS: readonly CollisionDrawing[] = [];
+
+/** Where each drawing paints: after the layer's children, or where the y-sort of the layer puts it. */
+// renderer_canvas_cull.cpp:110
+function useDrawingFrames(node: TscnNode, drawings: readonly CollisionDrawing[]): PaintFrame[] {
+  const path = useNodePath();
+  const { tail } = useNodePaint(node, path);
+  const isSorted = path !== null && ysortsChildren(node);
+  const pieces = useMemo(
+    () =>
+      drawings.map(({ position }, index): ExtraSortItem => ({
+        id: `${path}#collision_shapes_${index}`,
+        origin: position,
+        size: 1,
+        followsChildren: true,
+      })),
+    [drawings, path]
+  );
+  usePublishOwnSortExtras(isSorted ? path : null, pieces);
+  const { runs } = useSortedRunsAndPaints();
+  return useMemo(() => pieces.map(({ id }) => extraFrame(runs.get(id) ?? tail)), [pieces, runs, tail]);
 }
 
 const NO_TEXTURE: CanvasMeshTextureSlot = { reference: null };

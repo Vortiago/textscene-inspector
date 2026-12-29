@@ -1,6 +1,10 @@
 /*
  * Ported from Clipper2 (thirdparty/clipper2 in Godot 4.6.3), Copyright (c) 2010-2025 Angus Johnson,
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
+ *
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  */
 
 import { round } from '../math.js';

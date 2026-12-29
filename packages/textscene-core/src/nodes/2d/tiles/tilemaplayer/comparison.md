@@ -101,42 +101,45 @@ The collision polygons of the tiles draw as Godot's physics bodies hold them. Ea
 `physics_quadrant_size` cells merges the polygons that share a physics layer, a constant velocity and a
 one-way margin. One-way polygons merge along a row only. The merge cuts into convex pieces
 (`tile_map_layer.cpp:751-960`), and each piece draws a face and lighter edges. Every body takes a small
-seeded change of the debug colour (`tile_map_layer.cpp:1081-1171`). The shapes draw 4095
-above the layer's own z. They take the layer's transform, `modulate` and visibility, and not its
-`self_modulate`, material or light mask. The Collisions toggle shows them, as Visible Collision Shapes does. A layer with
-`collision_visibility_mode` at Force Show draws them without it, and one at Force Hide never draws them.
+seeded change of the debug colour (`tile_map_layer.cpp:1081-1171`). 
+The shapes draw 4095 above the layer's own z. They take the layer's transform, `modulate` and visibility,
+and not its `self_modulate`, material or light mask. In a y-sorted layer, each square of 16 by 16 cells sorts
+on its own y (`renderer_canvas_cull.cpp:110`).
+
+The Collisions toggle shows the shapes, as Visible Collision Shapes does. A layer with
+`collision_visibility_mode` at Force Show draws them without it, and one at Force Hide never draws them. The
+layers of a TileMap follow the toggle alone.
+
 The image keeps the toggle off, so only the Force Show layer shows its shapes.
 
 ## Linting
 
 <!-- lint:begin TileMapLayer -->
-
 Strict parsing format-checks these `TileMapLayer` properties, plus 12 inherited from Node2D, 16 inherited from CanvasItem, 10 inherited from Node. A malformed value is always an **error**; a value that is merely outside a bound is an error only where Godot's setter refuses it, and a **warning** where only the property's inspector hint states the bound (ADR-0032).
 
-| Property                     | Accepts                                                                          | Out of range |
-| ---------------------------- | -------------------------------------------------------------------------------- | ------------ |
-| `collision_enabled`          | true or false                                                                    |              |
-| `collision_visibility_mode`  | enum 0-2 (DEFAULT/FORCE_SHOW/FORCE_HIDE)                                         | warning      |
-| `enabled`                    | true or false                                                                    |              |
-| `navigation_enabled`         | true or false                                                                    |              |
-| `navigation_visibility_mode` | enum 0-2 (DEFAULT/FORCE_SHOW/FORCE_HIDE)                                         | warning      |
-| `occlusion_enabled`          | true or false                                                                    |              |
-| `physics_quadrant_size`      | integer >= 1                                                                     | error below  |
-| `rendering_quadrant_size`    | integer >= 1                                                                     | error below  |
-| `tile_map_data`              | PackedByteArray(…), its base64 body PackedByteArray("…"), Array[int]([…]) or […] |              |
-| `tile_set`                   | null, SubResource("id"), ExtResource("id") or Resource("path")                   |              |
-| `use_kinematic_bodies`       | true or false                                                                    |              |
-| `x_draw_order_reversed`      | true or false                                                                    |              |
-| `y_sort_origin`              | integer                                                                          |              |
+| Property | Accepts | Out of range |
+| --- | --- | --- |
+| `collision_enabled` | true or false |  |
+| `collision_visibility_mode` | enum 0-2 (DEFAULT/FORCE_SHOW/FORCE_HIDE) | warning |
+| `enabled` | true or false |  |
+| `navigation_enabled` | true or false |  |
+| `navigation_visibility_mode` | enum 0-2 (DEFAULT/FORCE_SHOW/FORCE_HIDE) | warning |
+| `occlusion_enabled` | true or false |  |
+| `physics_quadrant_size` | integer >= 1 | error below |
+| `rendering_quadrant_size` | integer >= 1 | error below |
+| `tile_map_data` | PackedByteArray(…), its base64 body PackedByteArray("…"), Array[int]([…]) or […] |  |
+| `tile_set` | null, SubResource("id"), ExtResource("id") or Resource("path") |  |
+| `use_kinematic_bodies` | true or false |  |
+| `x_draw_order_reversed` | true or false |  |
+| `y_sort_origin` | integer |  |
 
-| Rule                                                 | Reports                              | Severity |
-| ---------------------------------------------------- | ------------------------------------ | -------- |
-| `binary-resource-reference` (all nodes)              | `binary-resource-reference`          | info     |
-| `valid-canvasitem-clip-ancestry` (type-family match) | `canvasitem-ancestor-clips-children` | warning  |
-|                                                      | `canvasitem-ancestor-is-canvasgroup` | warning  |
-| `valid-tilemaplayer`                                 | `tilemaplayer-requires-tileset`      | info     |
-|                                                      | `tilemaplayer-invalid-tile-data`     | error    |
-
+| Rule | Reports | Severity |
+| --- | --- | --- |
+| `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
+| `valid-canvasitem-clip-ancestry` (type-family match) | `canvasitem-ancestor-clips-children` | warning |
+|  | `canvasitem-ancestor-is-canvasgroup` | warning |
+| `valid-tilemaplayer` | `tilemaplayer-requires-tileset` | info |
+|  | `tilemaplayer-invalid-tile-data` | error |
 <!-- lint:end -->
 
 `enabled` and `collision_enabled` fall back to `true` when absent or unparseable,

@@ -31,7 +31,7 @@ export function collisionDrawings(
   color: Rgba
 ): CollisionDrawings {
   const quadrants = tileCollisionQuadrants(model, cells, physicsQuadrantSize);
-  const meshes = collisionDebugMeshes(model, quadrants, physicsQuadrantSize, color);
+  const meshes = collisionDebugMeshes(model, cells, quadrants, physicsQuadrantSize, color);
   const drawings = meshes.map(({ position, surfaces }) => ({
     position,
     surfaces: surfaces.flatMap(({ faces, lines }) => [

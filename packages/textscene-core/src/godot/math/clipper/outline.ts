@@ -22,7 +22,10 @@ export class Outline {
   /** The outline that has the points of this one now. */
   // clipper.engine.cpp:412
   holder(): Outline {
-    return this.taker?.holder() ?? this;
+    if (!this.taker) return this;
+    let holder = this.taker;
+    while (holder.taker) holder = holder.taker;
+    return holder;
   }
 
   /** Ends this outline: `taker` has its points now. */

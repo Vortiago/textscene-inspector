@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tileSetInScene } from '../../../../../resources/tileset/testing/readTileSet';
-import { tileCollisionQuadrants } from './tileCollisionBodies';
+import { tileCollisionQuadrants, type TileCollisionQuadrant } from './tileCollisionBodies';
 import measured from './tileCollisionBodies.godot.json';
 
 type Cell = [x: number, y: number, atlasX: number, atlasY: number, alternativeId: number];
@@ -69,9 +69,24 @@ describe('tileCollisionQuadrants', () => {
   });
 
   it('keeps tiles apart that move along y at different speeds', () => {
-    const model = tileSetOf({}, { '1:0/0/physics_layer_0/linear_velocity': 'Vector2(0, 20)' });
-    const cells = [placedCell([0, 0, 0, 0, 0]), placedCell([1, 0, 1, 0, 0])];
+    const model = tileSetOf({}, { '0:1/0/physics_layer_0/linear_velocity': 'Vector2(0, 20)' });
+    const cells = [placedCell([0, 0, 0, 0, 0]), placedCell([1, 0, 0, 1, 0])];
     expect(tileCollisionQuadrants(model, cells, 16)[0]!.bodies).toHaveLength(2);
+  });
+
+  it('leaves out a body with no piece', () => {
+    const model = tileSetOf({}, { '0:0/0/physics_layer_1/polygons_count': '1' });
+    expect(tileCollisionQuadrants(model, [placedCell([0, 0, 0, 0, 0])], 16)[0]!.bodies).toHaveLength(1);
+  });
+
+  it('makes the bodies in the order of the physics layers, whichever tile comes first', () => {
+    const square = 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)';
+    const model = tileSetOf({}, { '2:1/0/physics_layer_1/polygon_0/points': square });
+    // The last cell makes its bodies first.
+    const cells = [placedCell([0, 0, 0, 0, 0]), placedCell([1, 0, 2, 1, 0])];
+    const [{ bodies }] = tileCollisionQuadrants(model, cells, 16) as [TileCollisionQuadrant];
+    const xs = bodies.map((pieces) => Math.min(...pieces.flat().map(({ x }) => x)));
+    expect(xs[0]).toBeLessThan(xs.at(-1)!);
   });
 
   it('gives no quadrant for a layer with no cell', () => {

@@ -4,7 +4,15 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Vector2 } from './vector.js';
+import {
+  normalizedVector2,
+  vector2Cross,
+  vector2Dot,
+  vector2Equals,
+  vector2Orthogonal,
+  vector2Sub,
+  type Vector2,
+} from './vector.js';
 
 /** A polygon, and whether it bounds a hole in the polygon that holds it. */
 export interface PartitionPolygon {
@@ -16,7 +24,7 @@ type Polygon = readonly Vector2[];
 type Triangle = readonly [Vector2, Vector2, Vector2];
 
 const turn = (p1: Vector2, p2: Vector2, p3: Vector2): number =>
-  (p3.y - p1.y) * (p2.x - p1.x) - (p3.x - p1.x) * (p2.y - p1.y);
+  vector2Cross(vector2Sub(p2, p1), vector2Sub(p3, p1));
 
 const isConvex = (p1: Vector2, p2: Vector2, p3: Vector2): boolean => turn(p1, p2, p3) > 0;
 
@@ -31,33 +39,32 @@ function inCone(p1: Vector2, p2: Vector2, p3: Vector2, p: Vector2): boolean {
   return isConvex(p1, p2, p) || isConvex(p2, p3, p);
 }
 
-/** In double, as polypartition's `tppl_float` is, so it is not `normalizedVector2`, which rounds each step to single. */
-function normalize({ x, y }: Vector2): Vector2 {
-  const length = Math.sqrt(x * x + y * y);
-  return length === 0 ? { x: 0, y: 0 } : { x: x / length, y: y / length };
+/** Not `vector2DistanceTo`: it squares and adds in `tppl_float`, a double. */
+// polypartition.cpp:134
+function distance(p1: Vector2, p2: Vector2): number {
+  const { x, y } = vector2Sub(p2, p1);
+  return Math.sqrt(x * x + y * y);
 }
-
-const distance = (p1: Vector2, p2: Vector2): number => Math.sqrt((p2.x - p1.x) ** 2 + (p2.y - p1.y) ** 2);
-
-const isSamePoint = (a: Vector2, b: Vector2): boolean => a.x === b.x && a.y === b.y;
 
 const wrapped = (polygon: Polygon, index: number): Vector2 =>
   polygon[(index + polygon.length) % polygon.length]!;
 
 /** Whether the segments cross. Segments that share an end point do not. */
 function intersects(p11: Vector2, p12: Vector2, p21: Vector2, p22: Vector2): boolean {
-  if (isSamePoint(p11, p21) || isSamePoint(p11, p22) || isSamePoint(p12, p21) || isSamePoint(p12, p22)) {
+  if (
+    vector2Equals(p11, p21) ||
+    vector2Equals(p11, p22) ||
+    vector2Equals(p12, p21) ||
+    vector2Equals(p12, p22)
+  ) {
     return false;
   }
-  const v1x = p12.y - p11.y;
-  const v1y = p11.x - p12.x;
-  const v2x = p22.y - p21.y;
-  const v2y = p21.x - p22.x;
-
-  const dot21 = (p21.x - p11.x) * v1x + (p21.y - p11.y) * v1y;
-  const dot22 = (p22.x - p11.x) * v1x + (p22.y - p11.y) * v1y;
-  const dot11 = (p11.x - p21.x) * v2x + (p11.y - p21.y) * v2y;
-  const dot12 = (p12.x - p21.x) * v2x + (p12.y - p21.y) * v2y;
+  const normal1 = vector2Orthogonal(vector2Sub(p12, p11));
+  const normal2 = vector2Orthogonal(vector2Sub(p22, p21));
+  const dot21 = vector2Dot(vector2Sub(p21, p11), normal1);
+  const dot22 = vector2Dot(vector2Sub(p22, p11), normal1);
+  const dot11 = vector2Dot(vector2Sub(p11, p21), normal2);
+  const dot12 = vector2Dot(vector2Sub(p12, p21), normal2);
   return !(dot11 * dot12 > 0) && !(dot21 * dot22 > 0);
 }
 
@@ -110,7 +117,7 @@ function visiblePolygonPoint(polygons: readonly PartitionPolygon[], holePoint: V
       const point = points[i]!;
       if (point.x <= holePoint.x) continue;
       if (!inCone(wrapped(points, i - 1), point, wrapped(points, i + 1), holePoint)) continue;
-      const directionX = normalize({ x: point.x - holePoint.x, y: point.y - holePoint.y }).x;
+      const directionX = normalizedVector2(vector2Sub(point, holePoint)).x;
       if (best && bestDirectionX > directionX) continue;
       if (isVisibleFrom(holePoint, point, polygons)) {
         best = { polygon, index: i };
@@ -162,15 +169,9 @@ interface EarVertex {
   angle: number;
 }
 
-/** The dot product of the unit directions from `from` to `a` and to `b`; a zero length gives a zero direction. */
+/** The dot product of the unit directions from `from` to `a` and to `b`. */
 function directionDot(from: Vector2, a: Vector2, b: Vector2): number {
-  const aLength = Math.sqrt((a.x - from.x) ** 2 + (a.y - from.y) ** 2);
-  const bLength = Math.sqrt((b.x - from.x) ** 2 + (b.y - from.y) ** 2);
-  const ax = aLength === 0 ? 0 : (a.x - from.x) / aLength;
-  const ay = aLength === 0 ? 0 : (a.y - from.y) / aLength;
-  const bx = bLength === 0 ? 0 : (b.x - from.x) / bLength;
-  const by = bLength === 0 ? 0 : (b.y - from.y) / bLength;
-  return ax * bx + ay * by;
+  return vector2Dot(normalizedVector2(vector2Sub(a, from)), normalizedVector2(vector2Sub(b, from)));
 }
 
 /** Whether no point of `vertices` but the corners of the triangle lies inside it, removed corners included. */
@@ -181,7 +182,7 @@ function isTriangleEmpty(
   after: Vector2
 ): boolean {
   for (const { point } of vertices) {
-    if (isSamePoint(point, corner) || isSamePoint(point, before) || isSamePoint(point, after)) continue;
+    if (vector2Equals(point, corner) || vector2Equals(point, before) || vector2Equals(point, after)) continue;
     if (isInside(before, corner, after, point)) return false;
   }
   return true;
@@ -303,7 +304,7 @@ function sharedEdgeEnd(polygon: Polygon, first: number, other: Polygon): number 
   const start = polygon[first]!;
   const end = wrapped(polygon, first + 1);
   for (let second = 0; second < other.length; second++) {
-    if (isSamePoint(end, other[second]!) && isSamePoint(start, wrapped(other, second + 1))) {
+    if (vector2Equals(end, other[second]!) && vector2Equals(start, wrapped(other, second + 1))) {
       return second;
     }
   }

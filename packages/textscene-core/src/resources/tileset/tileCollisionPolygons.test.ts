@@ -22,7 +22,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const decode = (leaves: Record<string, string>) =>
   decodeTileCollisionPolygons(
-    Object.entries(leaves).map(([leaf, value]) => [leaf, { value }]),
+    Object.entries(leaves).map(([leaf, value]) => [leaf, { key: `0:0/0/${leaf}`, value }]),
     SECTION_READING
   );
 
@@ -103,6 +103,14 @@ describe('decodeTileCollisionPolygons', () => {
       { ...DEFAULTS, points: [] },
       { ...DEFAULTS, points: TRIANGLE_POINTS },
     ]);
+  });
+
+  it('clears the points for an empty array', () => {
+    const [polygon] = decode({
+      'physics_layer_0/polygon_0/points': TRIANGLE,
+      'physics_layer_00/polygon_0/points': 'PackedVector2Array()',
+    });
+    expect(polygon!.points).toEqual([]);
   });
 
   it('keeps the points before a refused write', () => {

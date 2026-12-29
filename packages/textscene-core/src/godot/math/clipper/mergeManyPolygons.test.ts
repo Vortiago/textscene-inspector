@@ -165,6 +165,62 @@ const CASES_ON_GRID = {
     polygons: ['21,17 19,17 12,23 15,16'],
     outlines: ['19,17 12,23 15,16'],
   },
+  'a horizontal spike that turns back': {
+    polygons: ['19,0 6,1 3,0 8,0'],
+    outlines: ['8,0 19,0'],
+  },
+  'an edge that starts on the line of a shorter one': {
+    polygons: ['32,32 8,24 0,0 24,24 16,0 8,8'],
+    outlines: ['32,32 8,24 0,0', '24,24 8,8 16,0'],
+  },
+  'an edge that starts on the line of a shorter one of another polygon': {
+    polygons: ['80,0 120,40 120,120', '120,80 120,0 80,40'],
+    outlines: ['120,80 120,120 100,60', '120,40 100,20 120,0', '100,60 80,40 90,30', '100,20 90,30 80,0'],
+  },
+  'an edge that starts on the line of a longer one': {
+    polygons: ['120,120 0,0 80,40 120,120 80,80 0,80'],
+    outlines: ['80,80 120,120 0,80', '80,40 120,120 0,0'],
+  },
+  'an edge that leaves the line of a longer one': {
+    polygons: ['0,3 0,4 2,2 3,17 0,2'],
+    outlines: ['0,3 0,4', '2,2 3,17 0,3'],
+  },
+  'two edges of one line that start at the same corner': {
+    polygons: ['40,40 120,80 40,40 0,120 80,0 120,80'],
+    outlines: ['120,80 50,45 0,120 40,40 50,45 80,0'],
+  },
+  'two edges of one line whose polygons turn away': {
+    polygons: ['24,0 0,24 32,16 0,24 8,0 32,24'],
+    outlines: ['16,8 0,24 8,0', '32,24 16,8 24,0'],
+  },
+  'two edges of one line whose polygons turn in': {
+    polygons: ['32,16 32,32 16,16 32,32 8,8 8,24'],
+    outlines: ['32,32 20,20 32,16', '20,20 8,24 8,8'],
+  },
+  'an edge that starts between two joined ones': {
+    polygons: ['8,0 24,32 16,16 24,24 24,32 16,16', '24,32 24,0 16,16'],
+    outlines: ['24,24 16,16 24,0'],
+  },
+  'an edge just too far from the one on its left to join': {
+    polygons: ['6,17 3,9 3,14 2,9'],
+    outlines: ['6,17 3,11 3,9', '3,11 3,14 2,9'],
+  },
+  'an edge just near enough to the one on its left to join': {
+    polygons: ['17,1 6,9 12,1 1,19'],
+    outlines: ['1,19 8,7 17,1'],
+  },
+  'a sliver whose edges join': {
+    polygons: ['7,14 6,19 6,16'],
+    outlines: [],
+  },
+  'a sliver whose edges stay apart': {
+    polygons: ['2,1 9,5 6,4'],
+    outlines: ['9,5 6,4 2,1'],
+  },
+  'a horizontal edge that goes left': {
+    polygons: ['8,16 16,32 24,32 16,0 32,32'],
+    outlines: ['22,25 24,32 16,32 8,16', '32,32 22,25 16,0'],
+  },
   'a polygon that names its first corner twice': {
     polygons: ['19,3 12,6 9,22 19,3'],
     outlines: ['9,22 12,6 19,3'],
@@ -183,6 +239,11 @@ describe('mergeManyPolygons', () => {
       outlines: outlines.map(gridPath),
       holes: [],
     });
+  });
+
+  it('rounds half a grid step away from zero, also below it', () => {
+    const { outlines } = mergeManyPolygons([path('-0.01171875,0 32,0 32,32')]);
+    expect(outlines[0]).toContainEqual({ x: -0.015625, y: 0 });
   });
 
   it.each([

@@ -18,10 +18,11 @@ describe('boundsFrom', () => {
     expect([left.windDirection, right.windDirection]).toEqual([-1, 1]);
   });
 
-  it('puts a horizontal edge on the side it goes to (edge case)', () => {
-    const [left, right] = boundsOf('0,8 0,0 8,0 8,8');
-    expect(left.isHorizontal()).toBe(false);
-    expect(right.isHorizontal()).toBe(true);
+  it.each([
+    ['right', '0,8 0,0 8,0 8,8', [false, true]],
+    ['left', '8,8 8,0 0,0 0,8', [true, false]],
+  ])('puts a horizontal edge that goes %s on that side (edge case)', (_side, polygon, isHorizontal) => {
+    expect(boundsOf(polygon).map((edge) => edge.isHorizontal())).toEqual(isHorizontal);
   });
 });
 
@@ -70,6 +71,8 @@ describe('SweepEdge', () => {
     const edge = edgeUp('0,8 5,-2 9,-2');
     expect(edge.drawsFront()).toBe(false);
     edge.outline = new Outline(0, null);
+    edge.outline.backEdge = edge;
+    expect(edge.drawsFront()).toBe(false);
     edge.outline.frontEdge = edge;
     expect(edge.drawsFront()).toBe(true);
   });

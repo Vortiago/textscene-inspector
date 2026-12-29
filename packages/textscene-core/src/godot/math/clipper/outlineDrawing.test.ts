@@ -61,6 +61,14 @@ describe('OutlineDrawing', () => {
     expect(cornersFromStart()).toEqual(path('4,8 14,8'));
   });
 
+  it('gives the points of the newer outline to the older one on its right', () => {
+    const [otherLeft, otherRight] = boundsFrom(localMinima([path('14,8 10,4 14,0 18,4')])[0]!);
+    drawing.open(otherLeft, otherRight, { x: 14, y: 8 }, true);
+    drawing.open(left, right, BOTTOM, true);
+    drawing.join(right, otherLeft, BOTTOM);
+    expect(drawing.outlines.map((outline) => outline.holder().index)).toEqual([0, 0]);
+  });
+
   it('draws two joined edges apart again from a point', () => {
     drawing.open(left, right, BOTTOM, true);
     drawing.join(left, right, TOP);
@@ -69,11 +77,13 @@ describe('OutlineDrawing', () => {
     drawing.unjoin(right, { x: 4, y: -4 });
     expect([left.joinedTo, right.joinedTo]).toEqual([null, null]);
     expect(left.outline).toBe(drawing.outlines[1]);
+    expect(left.outline!.start!.point).toEqual({ x: 4, y: -4 });
   });
 
   it('swaps the ends that two edges draw', () => {
     drawing.open(left, right, BOTTOM, true);
     drawing.swap(left, right);
     expect(right.drawsFront()).toBe(true);
+    expect(drawing.outlines[0]!.backEdge).toBe(left);
   });
 });

@@ -44,10 +44,10 @@ function tileMapRenderingQuadrantSize(properties: Record<string, string>): numbe
   const keys = Object.keys(properties);
   const isDeprecatedFirst = keys.indexOf('cell_quadrant_size') < keys.indexOf('rendering_quadrant_size');
   const writes = isDeprecatedFirst
-    ? [properties.cell_quadrant_size, properties.rendering_quadrant_size]
-    : [properties.rendering_quadrant_size, properties.cell_quadrant_size];
+    ? ['cell_quadrant_size', 'rendering_quadrant_size']
+    : ['rendering_quadrant_size', 'cell_quadrant_size'];
   return writes.reduce(
-    (size: number, value) => quadrantSizeOr(value, size, 'TileMap.rendering_quadrant_size'),
+    (size, key) => quadrantSizeOr(properties[key], size, `TileMap.${key}`),
     TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }

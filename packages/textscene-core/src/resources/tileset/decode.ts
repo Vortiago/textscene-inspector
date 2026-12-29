@@ -470,6 +470,7 @@ function tileOccluders(
     const match = OCCLUDER_LEAF_RE.exec(leaf);
     if (!match) continue;
     const layer = stringToInt(match[1]!);
+    if (layer < 0) continue;
     if (match[2] === 'polygons_count') {
       const count = intVariant(value);
       // `set_occluder_polygons_count` refuses a layer no polygon made, and a negative count (`:6280-6281`).
@@ -477,7 +478,7 @@ function tileOccluders(
       continue;
     }
     const index = match[2] === 'polygon' ? 0 : stringToInt(match[3]!);
-    if (layer < 0 || index < 0) continue;
+    if (index < 0) continue;
     while (layers.length <= layer) layers.push([]);
     const polygons = layers[layer]!;
     while (polygons.length <= index) polygons.push(null);

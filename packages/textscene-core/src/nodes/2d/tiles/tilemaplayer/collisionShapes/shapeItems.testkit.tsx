@@ -4,6 +4,10 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../../../parser/TscnParser';
 import type { TscnScene, TscnNode } from '../../../../../parser/types';
 import { CanvasWorkspaceProvider } from '../../../../../r3f/contexts/CanvasWorkspaceContext';
+import { HierarchyProvider } from '../../../../../r3f/contexts/HierarchyContext';
+import { YSortProvider } from '../../../../../r3f/contexts/YSortContext';
+import '../../../../../r3f/sceneLiveTree';
+import { createSceneGraphFromTscnScene } from '../../../../../core/SceneGraph.testkit';
 import { SelectionProvider } from '../../../../../r3f/contexts/SelectionContext';
 import { SceneResourcesProvider } from '../../../../../r3f/SceneResourcesContext';
 import { settleLoads } from '../../../../../r3f/testing/settleLoads';
@@ -13,8 +17,14 @@ import { createFakeResourceLoader } from '../../../../../resources/testing/creat
 import '../index';
 import '../index.r3f';
 
-/** Cells (0, 0) and (1, 0) of a 16 px tile whose collision polygon is the whole cell. */
-const CELLS = 'PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)';
+const TWO_CELLS = [
+  [0, 0],
+  [1, 0],
+] as const;
+
+/** Cells of a 16 px tile whose collision polygon is the whole cell. A coordinate fits a byte. */
+const tileMapData = (cells: NonNullable<LayerOptions['cells']>) =>
+  `PackedByteArray(${[0, 0, ...cells.flatMap(([x, y]) => [x, 0, y, 0, 0, 0, 0, 0, 0, 0, 0, 0])].join(', ')})`;
 
 const GLOW = 'res://glow.png';
 
@@ -23,12 +33,19 @@ export interface LayerOptions {
   root?: string;
   /** Lines of the layer. */
   layer?: string;
+  /** The cells of the layer, which has (0, 0) and (1, 0) without them. */
+  cells?: readonly (readonly [x: number, y: number])[];
   /** Lines of a PointLight2D that covers the layer up to the largest z. The scene has none without them. */
   light?: string;
 }
 
 /** A scene with one TileMapLayer, `Layer`, at (100, 50) in a Node2D. */
-export function layerScene({ root = '', layer = '', light }: LayerOptions = {}): TscnScene {
+export function layerScene({
+  root = '',
+  layer = '',
+  cells = TWO_CELLS,
+  light,
+}: LayerOptions = {}): TscnScene {
   return new TscnParser().parse(`[gd_scene format=3]
 
 [ext_resource type="Texture2D" path="${GLOW}" id="glow"]
@@ -49,7 +66,7 @@ ${root}
 
 [node name="Layer" type="TileMapLayer" parent="."]
 position = Vector2(100, 50)
-tile_map_data = ${CELLS}
+tile_map_data = ${tileMapData(cells)}
 tile_set = SubResource("ts")
 ${layer}
 ${light === undefined ? '' : pointLight(light)}
@@ -69,6 +86,7 @@ export const layerOf = (scene: TscnScene): TscnNode => scene.nodes[0]!.children[
 /** The canvas items of the collision shapes that `content` mounts in the 2D view of `scene`. */
 export async function shapeItems(scene: TscnScene, content: ReactNode, { collisions = true } = {}) {
   const fake = createFakeResourceLoader();
+  const sceneGraph = createSceneGraphFromTscnScene(scene);
   fake.textures.seed(GLOW, Object.assign(new THREE.Texture(), { image: { width: 64, height: 64 } }));
   const renderer = await ReactThreeTestRenderer.create(
     <ViewShowProvider show={{ collisions }}>
@@ -78,7 +96,11 @@ export async function shapeItems(scene: TscnScene, content: ReactNode, { collisi
             internalResources={scene.internalResources}
             externalResources={scene.externalResources}
           >
-            <SelectionProvider>{content}</SelectionProvider>
+            <HierarchyProvider value={{ sceneGraph, panelId: 'shapes' }}>
+              <YSortProvider>
+                <SelectionProvider>{content}</SelectionProvider>
+              </YSortProvider>
+            </HierarchyProvider>
           </SceneResourcesProvider>
         </CanvasWorkspaceProvider>
       </ResourceLoaderProvider>

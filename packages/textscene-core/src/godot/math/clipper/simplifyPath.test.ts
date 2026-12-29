@@ -16,10 +16,11 @@ describe('simplifyPath', () => {
     expect(simplifyPath(path('0,0 2,0 4,0 8,0 8,8 4,8 0,8 0,4'), 0.01)).toEqual(path('0,0 8,0 8,8 0,8'));
   });
 
-  it('measures a corner again when its neighbour drops', () => {
-    expect(simplifyPath(path('0,0 5,0.009 10,0.012 20,0 20,20'), 0.01)).toEqual(
-      path('0,0 10,0.012 20,0 20,20')
-    );
+  it.each([
+    ['before', '0,0 5,0.009 10,0.012 20,0 20,20', '0,0 10,0.012 20,0 20,20'],
+    ['after', '20,20 20,0 10,0.012 5,0.009 0,0', '20,20 20,0 10,0.012 0,0'],
+  ])('measures a corner again when the one %s it drops', (_side, polygon, simplified) => {
+    expect(simplifyPath(path(polygon), 0.01)).toEqual(path(simplified));
   });
 
   it('keeps a triangle of no area (edge case)', () => {

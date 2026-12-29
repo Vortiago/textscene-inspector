@@ -31,5 +31,14 @@ describe('decomposeManyPolygonsInConvex', () => {
 
   it('gives no piece where a hole sees no outline', () => {
     expect(decomposeManyPolygonsInConvex([], [SQUARE])).toEqual([]);
+    expect(decomposeManyPolygonsInConvex([SQUARE], [path('40,0 60,0 60,20 40,20')])).toEqual([]);
+  });
+
+  it('picks between ears of almost equal angles in float32', () => {
+    expect(decomposeManyPolygonsInConvex([path('0,0 48,0 48,32 32,64 16,16 0,32')], [])).toEqual([
+      path('16,16 0,32 0,0'),
+      path('16,16 0,0 48,0 48,32'),
+      path('48,32 32,64 16,16'),
+    ]);
   });
 });

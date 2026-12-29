@@ -67,6 +67,12 @@ describe('Outline', () => {
     expect([outline.frontEdge, outline.backEdge]).toEqual([front, other]);
   });
 
+  it('finds the holder of a chain longer than the call stack', () => {
+    const outlines = Array.from({ length: 50_000 }, (_, index) => new Outline(index, null));
+    outlines.forEach((outline, index) => index > 0 && outline.yieldTo(outlines[index - 1]!));
+    expect(outlines.at(-1)!.holder()).toBe(outlines[0]);
+  });
+
   it('claims every point of its ring', () => {
     const start = ring(new Outline(0, null), 1, 2, 3);
     const outline = new Outline(1, start);

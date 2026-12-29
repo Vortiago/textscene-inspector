@@ -650,6 +650,9 @@ view.update({ show: { grid: true, collisions: true } });
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
 | `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
 
+A TileMapLayer's `collision_visibility_mode` wins over `collisions`: Force Show always draws the shapes of its
+tiles, and Force Hide never does.
+
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
 holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
 React, where a key left out has its default.
