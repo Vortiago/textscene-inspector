@@ -52,6 +52,8 @@ const FREES_WHAT_IT_HOLDS: Record<string, string> = {
     "a target's views and each view's copy target, held by useDisposeOnRelease and holdUntilReleased",
   'packages/textscene-core/src/r3f/viewportRender/useBackdropTarget.ts':
     'the BG_CANVAS holder, held by useDisposeOnRelease, which also frees its target while no pass wants it',
+  'packages/textscene-core/src/nodes/2d/tiles/tilemaplayer/collisionShapes/collisionDrawings.ts':
+    "a layer's collision shape geometries, held by useDisposeOnRelease",
 };
 
 const sources = walkSources(CANVAS_PATHS, isProductionSource);

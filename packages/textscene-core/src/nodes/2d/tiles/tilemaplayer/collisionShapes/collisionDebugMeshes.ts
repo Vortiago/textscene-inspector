@@ -12,16 +12,13 @@ import { storedVector2 } from '../../../../../godot/math/real.js';
 import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { MAX_MESH_SURFACES } from '../../../../../godot/rendering/rendering.js';
 import { quantizeVertexColor } from '../../../../../godot/rendering/vertexColorQuantize.js';
+import { TILE_MAP_DEBUG_QUADRANT_SIZE } from '../../../../../godot/scene/tileMapLayer.js';
 import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSurface';
 import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
 import { mapToLocalPx } from '../../../../../resources/tileset/tilePlacement';
 import type { TileGrid } from '../../../../../resources/tileset/types';
 import type { PlacedCell } from '../../shared/tileData';
 import type { ConvexPiece, TileCollisionQuadrant } from './tileCollisionBodies';
-
-/** Cells along an axis of a debug quadrant, whatever the size of the physics quadrants. */
-// tile_map_layer.cpp:61
-const DEBUG_QUADRANT_SIZE = 16;
 
 /** Its faces and its lines. */
 const SURFACES_OF_A_QUADRANT = 2;
@@ -58,7 +55,7 @@ export function collisionDebugMeshes(
     y: coords.y * physicsQuadrantSize,
   });
   const solidQuadrants = new Map(
-    groupedByQuadrant(solid, firstCellOf, DEBUG_QUADRANT_SIZE).map(({ coords, items }) => [
+    groupedByQuadrant(solid, firstCellOf, TILE_MAP_DEBUG_QUADRANT_SIZE).map(({ coords, items }) => [
       quadrantKey(coords),
       items,
     ])
@@ -66,7 +63,10 @@ export function collisionDebugMeshes(
   return debugQuadrants(cells, physicsQuadrantSize).flatMap((coords) => {
     const items = solidQuadrants.get(quadrantKey(coords));
     if (!items) return [];
-    const firstCell = { x: coords.x * DEBUG_QUADRANT_SIZE, y: coords.y * DEBUG_QUADRANT_SIZE };
+    const firstCell = {
+      x: coords.x * TILE_MAP_DEBUG_QUADRANT_SIZE,
+      y: coords.y * TILE_MAP_DEBUG_QUADRANT_SIZE,
+    };
     const position = storedVector2(mapToLocalPx(grid, firstCell));
     const random = new GodotRandomPCG(murmur3OneFloat(coords.y, murmur3OneFloat(coords.x)));
     const drawn = items.sort(byColumnThenRow).slice(0, MAX_MESH_SURFACES / SURFACES_OF_A_QUADRANT);
@@ -85,7 +85,9 @@ const quadrantKey = ({ x, y }: Vector2): string => `${x},${y}`;
 function debugQuadrants(cells: readonly PlacedCell[], physicsQuadrantSize: number): Vector2[] {
   const firstCell = (cell: number) => Math.floor(cell / physicsQuadrantSize) * physicsQuadrantSize;
   const places = cells.flatMap(({ coords }) => [coords, { x: firstCell(coords.x), y: firstCell(coords.y) }]);
-  return groupedByQuadrant(places, (place) => place, DEBUG_QUADRANT_SIZE).map(({ coords }) => coords);
+  return groupedByQuadrant(places, (place) => place, TILE_MAP_DEBUG_QUADRANT_SIZE).map(
+    ({ coords }) => coords
+  );
 }
 
 const byColumnThenRow = (a: TileCollisionQuadrant, b: TileCollisionQuadrant): number =>

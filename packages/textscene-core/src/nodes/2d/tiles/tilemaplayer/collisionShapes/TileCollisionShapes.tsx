@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { SERVER_ITEM_VISIBILITY_LAYER } from '../../../../../godot/rendering/canvasCull';
 import { CANVAS_ITEM_Z_MAX } from '../../../../../godot/rendering/rendering';
 import { TileMapVisibilityMode } from '../../../../../godot/scene/tileMap';
 import type { TscnNode } from '../../../../../parser/types';
@@ -124,9 +125,6 @@ function ShapesItem({ name, drawing: { position, surfaces } }: { name: string; d
   );
 }
 
-// renderer_canvas_cull.h:60
-const EVERY_VISIBILITY_LAYER = 0xffffffff;
-
 /** A canvas item at the server's defaults: it takes neither the layer's material nor its light mask. */
 // tile_map_layer.cpp:167
 function shapesNode(name: string, position: CollisionDrawing['position']): TscnNode {
@@ -138,7 +136,7 @@ function shapesNode(name: string, position: CollisionDrawing['position']): TscnN
       ...properties,
       position,
       z_index: CANVAS_ITEM_Z_MAX - 1,
-      visibility_layer: EVERY_VISIBILITY_LAYER,
+      visibility_layer: SERVER_ITEM_VISIBILITY_LAYER,
     },
     rawProperties: {},
     children: [],
