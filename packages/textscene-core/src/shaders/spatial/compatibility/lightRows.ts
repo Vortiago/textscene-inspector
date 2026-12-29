@@ -5,6 +5,14 @@ import type { TemplateBlock } from '../../template/templateBlock.js';
 import { BlockWords } from '../../uniforms/uniformBlock.js';
 import type { PositionalLight } from '../positionalLights.js';
 
+// Light boxes, positions and directions read the three rows of a Transform3D, including the signs of zero.
+function sameLightTransform(a: THREE.Matrix4['elements'], b: Float64Array): boolean {
+  for (let i = 0; i < 16; i += 4)
+    if (!Object.is(a[i], b[i]) || !Object.is(a[i + 1], b[i + 1]) || !Object.is(a[i + 2], b[i + 2]))
+      return false;
+  return true;
+}
+
 /** The inputs of lightBox, writeLightRow and the sort in RenderedLights.show. */
 class LightInputs {
   private readonly pose = new Float64Array(16);
@@ -45,7 +53,7 @@ class LightInputs {
       Object.is(this.colour.r, color.r) &&
       Object.is(this.colour.g, color.g) &&
       Object.is(this.colour.b, color.b) &&
-      sameMatrixElements(transform.elements, this.pose)
+      sameLightTransform(transform.elements, this.pose)
     )
       return false;
     this.spot = light.isSpot;

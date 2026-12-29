@@ -34,6 +34,23 @@ describe('ViewInputs', () => {
     expect(inputs.changed(lights, camera)).toBe(false);
   });
 
+  it('detects in-place edits to each component of the basis vectors and origin', () => {
+    const inputs = new ViewInputs();
+    const camera = new PerspectiveCamera();
+    const light = lightAt(0, 0, 0);
+    const lights = [light];
+    inputs.changed(lights, camera);
+    for (const column of [0, 4, 8, 12]) {
+      for (const row of [0, 1, 2]) {
+        const index = column + row;
+        const pose = light.transform.elements;
+        pose[index] = pose[index] === 0 ? -0 : 2;
+        expect(inputs.changed(lights, camera), `component ${index}`).toBe(true);
+        expect(inputs.changed(lights, camera)).toBe(false);
+      }
+    }
+  });
+
   it('detects a change of shape and a return from an empty scene', () => {
     const inputs = new ViewInputs();
     const camera = new PerspectiveCamera();

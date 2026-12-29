@@ -7,7 +7,7 @@ import {
 } from '../../../godot/rendering/lightData.js';
 import { MAX_LIGHTS_PER_OBJECT, MAX_RENDERABLE_LIGHTS } from '../../../godot/rendering/forwardLimits.js';
 import {
-  boxesOverlap,
+  PairingBounds,
   objectLightScore,
   ObjectLights,
 } from '../../../godot/rendering/lights/objectLights.js';
@@ -25,6 +25,7 @@ const packedRow = new BlockWords(ROW_WORDS / SLOT_WORDS);
 // A change of camera or energy can change the rows and scores while the same lights still reach the box.
 class Candidates {
   readonly box = new THREE.Box3();
+  readonly bounds = new PairingBounds();
   readonly lights = new Int32Array(MAX_RENDERABLE_LIGHTS);
   layers = 0;
   lightsBefore = 0;
@@ -48,6 +49,7 @@ export class RenderedLights {
   private readonly ranges: number[] = [];
   private readonly ranks: number[] = [];
   private readonly boxes: THREE.Box3[] = [];
+  private readonly bounds: PairingBounds[] = [];
   private readonly rowOf: number[] = [];
   private readonly sceneIndexOf: number[] = [];
   /** The lights in the order an object before them all pairs with them. */
@@ -82,6 +84,7 @@ export class RenderedLights {
       )
         this.reachRevision++;
       box.copy(current);
+      (this.bounds[count] ??= new PairingBounds()).set(box);
       const isShown = rowCount < MAX_RENDERABLE_LIGHTS && !isFadedOut(light) && frustum.intersectsBox(box);
       this.rowOf[count] = isShown ? rowCount : NO_ROW;
       this.sceneIndexOf[count] = index;
@@ -134,6 +137,7 @@ export class RenderedLights {
   private gather(candidates: Candidates, box: THREE.Box3, layers: number, lightsBefore: number): void {
     const { ranked, sceneIndexOf } = this;
     candidates.box.copy(box);
+    candidates.bounds.set(box);
     candidates.layers = layers;
     candidates.lightsBefore = lightsBefore;
     candidates.count = 0;
@@ -161,7 +165,7 @@ export class RenderedLights {
     if (
       target.count < MAX_RENDERABLE_LIGHTS &&
       this.masks[index]! & target.layers &&
-      boxesOverlap(this.boxes[index]!, target.box)
+      this.bounds[index]!.overlaps(target.bounds)
     )
       target.lights[target.count++] = index;
   }

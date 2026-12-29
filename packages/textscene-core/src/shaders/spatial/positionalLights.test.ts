@@ -531,6 +531,42 @@ describe('RenderLightPairs', () => {
     expect(pairs.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
   });
 
+  it('reads the object bounds once for many lights and again after a move', () => {
+    const pairs = new RenderLightPairs();
+    const lights = Array.from({ length: 32 }, (_, index) => lightAt(index + 10, 0, 0, { size: 1, range: 1 }));
+    pairs.update(lights);
+    const moving = box.clone();
+    const min = moving.min;
+    let reads = 0;
+    Object.defineProperty(moving, 'min', {
+      get() {
+        reads++;
+        return min;
+      },
+    });
+    expect(pairs.flagsForBox(moving, 2)).toBe(0);
+    expect(reads).toBe(1);
+    moving.translate(new THREE.Vector3(10, 0, 0));
+    reads = 0;
+    expect(pairs.flagsForBox(moving, 2)).toBe(PAIRED_SOFT_SHADOWS);
+    expect(reads).toBe(1);
+  });
+
+  it('keeps the outer bounds when a light getter checks the lights of another object', () => {
+    const near = lightAt(0, 0, 0, { size: 1 });
+    const far = box.clone().translate(new THREE.Vector3(100, 0, 0));
+    const project = {
+      ...lightAt(0, 0, 0, { projectorRect: new THREE.Vector4(0, 0, 1, 1) }),
+      get cullMask() {
+        expect(pairedLightsOf([near], far, 1).hasSoftShadows).toBe(false);
+        return 1;
+      },
+    };
+    const pairs = new RenderLightPairs();
+    pairs.update([near, project]);
+    expect(pairs.flagsForBox(box, 1)).toBe(PAIRED_SOFT_SHADOWS | PAIRED_PROJECTOR);
+  });
+
   it('measures a qualifying light once across draws and skips irrelevant layers', () => {
     const pairs = new RenderLightPairs();
     const light = lightAt(0, 0, 0, { size: 1, cullMask: 4 });

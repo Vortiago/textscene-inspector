@@ -56,20 +56,41 @@ export function objectLightScore(object: Box, light: Box, range: number, energy:
   );
 }
 
-/**
- * Whether an object pairs with a light. Two boxes that only touch do not overlap.
- * @canonical Whether two boxes pair in Godot's scene cull
- * @perFrame renderer_scene_cull.h:828, aabb.h:160-177
- */
-export function boxesOverlap({ min, max }: Box, other: Box): boolean {
-  return (
-    fround(min.x) < endOf(other.min.x, other.max.x) &&
-    fround(other.min.x) < endOf(min.x, max.x) &&
-    fround(min.y) < endOf(other.min.y, other.max.y) &&
-    fround(other.min.y) < endOf(min.y, max.y) &&
-    fround(min.z) < endOf(other.min.z, other.max.z) &&
-    fround(other.min.z) < endOf(min.z, max.z)
-  );
+/** Godot compares one box's minimum with the other box's position plus its size. */
+export class PairingBounds {
+  private x = 0;
+  private y = 0;
+  private z = 0;
+  private endX = 0;
+  private endY = 0;
+  private endZ = 0;
+
+  /** @perFrame aabb.h:127-129 */
+  set({ min, max }: Box): this {
+    this.x = fround(min.x);
+    this.y = fround(min.y);
+    this.z = fround(min.z);
+    this.endX = endOf(min.x, max.x);
+    this.endY = endOf(min.y, max.y);
+    this.endZ = endOf(min.z, max.z);
+    return this;
+  }
+
+  /**
+   * Two boxes that only touch do not overlap.
+   * @canonical Whether two boxes pair in Godot's scene cull
+   * @perFrame renderer_scene_cull.h:828, aabb.h:154-177
+   */
+  overlaps(other: PairingBounds): boolean {
+    return (
+      this.x < other.endX &&
+      other.x < this.endX &&
+      this.y < other.endY &&
+      other.y < this.endY &&
+      this.z < other.endZ &&
+      other.z < this.endZ
+    );
+  }
 }
 
 /** Rounded to 32 bits at each step: without that, lights set out evenly tie where Godot's do not. */

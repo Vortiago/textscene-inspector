@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { transformStoredBox } from '../pipeline/transformBox.js';
+import { perObject } from '@textscene/utils/perObject';
 import { truncate } from '@textscene/utils/truncate';
 import { CMP_EPSILON, degToRad, degToRadf } from '../../godot/math/math.js';
 import { storedReal } from '../../godot/math/real.js';
@@ -13,7 +14,7 @@ import {
   type GLES3_LIGHT_DATA_ROW,
 } from '../../godot/rendering/lightData.js';
 import { areaLightBounds } from '../../godot/rendering/lights/areaLightShadow.js';
-import { boxesOverlap } from '../../godot/rendering/lights/objectLights.js';
+import { PairingBounds } from '../../godot/rendering/lights/objectLights.js';
 import { LightBounds } from '../../godot/rendering/lights/lightBounds.js';
 import {
   positionalLightBounds,
@@ -436,7 +437,7 @@ export class RenderLightPairs {
   hasProjector = false;
   hasAreaLight = false;
   private readonly candidates: PositionalLight[] = [];
-  private readonly boxes: THREE.Box3[] = [];
+  private readonly boxes: PairingBounds[] = [];
   private mask = 0;
 
   /** @perFrame */
@@ -455,7 +456,7 @@ export class RenderLightPairs {
       if (!light.cullMask || !(light.size > CMP_EPSILON || light.projectorRect !== undefined)) continue;
       this.mask |= light.cullMask;
       this.candidates[count] = light;
-      lightBox(light, this.boxes[count] ?? growBoxes(this.boxes));
+      (this.boxes[count] ??= new PairingBounds()).set(lightBox(light, localBox));
       count++;
     }
     truncate(this.candidates, count);
@@ -500,22 +501,27 @@ export function pairedLightsOfFlags(flags: number): PairedLights {
   };
 }
 
+const boundsOf = perObject((_box: THREE.Box3) => new PairingBounds());
+const lightBounds = new PairingBounds();
+
 /** @perFrame renderer_scene_cull.cpp:1786, renderer_scene_cull.h:828 */
 function pairedFlagsIn(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
   layers: number,
-  boxes?: readonly THREE.Box3[]
+  boxes?: readonly PairingBounds[]
 ): number {
   let flags = 0;
+  let objectBounds: PairingBounds | undefined;
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
     const adds =
       (light.size > CMP_EPSILON ? PAIRED_SOFT_SHADOWS : 0) |
       (light.projectorRect !== undefined ? PAIRED_PROJECTOR : 0);
     if (!(adds & ~flags) || !(light.cullMask & layers)) continue;
-    const world = boxes ? boxes[index]! : lightBox(light, localBox);
-    if (!boxesOverlap(world, box)) continue;
+    objectBounds ??= boundsOf(box).set(box);
+    const world = boxes ? boxes[index]! : lightBounds.set(lightBox(light, localBox));
+    if (!world.overlaps(objectBounds)) continue;
     flags |= adds;
     if (flags === PAIRED_ALL) break;
   }
