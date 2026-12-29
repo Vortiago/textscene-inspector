@@ -251,7 +251,7 @@ function canvasFaceOf(layout: TextLayoutResult): CanvasFontMetrics {
 
 /** The raster of a run, and the quads that place it. */
 export interface PaintedRun {
-  /** Null where nothing painted: no cell, or browser text in a document with no 2D context. */
+  /** Null for browser text in a document with no 2D context, and for `paintGlyphCells` of no glyph. */
   raster: ImageData | null;
   rasterLayout: CanvasTextCanvasLayout;
   quads: CanvasTextQuadArrays;

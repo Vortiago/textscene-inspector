@@ -227,10 +227,7 @@ function sampleRaster(texture: THREE.Texture, { textureFilter, mipmapped }: Rast
   applyTextureFilterState(texture, textureFilter);
 }
 
-/**
- * The texture of a painted raster, its first row at the top as a canvas's is. A blank one the
- * raster's size where the document has no 2D context.
- */
+/** The texture of a painted raster, its first row at the top as a canvas's is. Blank for no raster. */
 function rasterTexture(
   raster: ImageData | null,
   { canvasWidthPx, canvasHeightPx }: CanvasTextCanvasLayout

@@ -24,8 +24,8 @@ The scene-font canvas texture is `SRGBColorSpace`, not the 2D-canvas rule's `NoC
 `paintWholeRun` and `paintGlyphCells` draw each glyph that has an outline as FreeType draws it for Godot
 (`glyphCoverage.ts`). `ftStroker.ts` strokes the outline ring and `ftGrays.ts` covers each pixel,
 so a glyph matches Godot's bitmap to the level (`hintingTarget.test.ts`, `ftStroker.test.ts`). The
-painter blends the bitmaps into a raster of its own. Only a face with no outline draws its text on a
-canvas and reads that back.
+painter blends the bitmaps into a raster of its own. Only a face with a `FontFace` alone draws its
+text on a canvas and reads that back.
 
 - A canvas fill of the same outline is off by up to 25 levels, and a canvas stroke by up to 27 on
   a curve, because Chromium's rasteriser does not cover by FreeType's integer cell sums.
@@ -33,7 +33,7 @@ canvas and reads that back.
   and 0.8 ms. The painter keeps each bitmap for its contour, subpixel shift and radius, so a
   repaint at a new tint draws none again.
 - The canvas asks for `willReadFrequently`, which keeps it in CPU memory for `getImageData`. A
-  face with no outline draws its text there, on Chromium's CPU rasteriser, which covers by exact
+  face with a `FontFace` alone draws its text there, on Chromium's CPU rasteriser, which covers by exact
   area where the GPU raster samples coverage.
 
 ## Each canvas run owns its raster
