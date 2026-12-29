@@ -61,6 +61,39 @@ describe('PassTextures', () => {
     expect(node.value).toBe(fallback);
   });
 
+  it('keeps live and fallback sources when another sampler arrives during the draw', () => {
+    const first = new PassTextures();
+    const screen = new TextureNode(new Texture());
+    const depth = new TextureNode(new Texture());
+    const fallback = new Texture();
+    const atlas = new Texture();
+    let live: Texture | null = new Texture();
+    let reads = 0;
+    first.bind(screen, fallback, {
+      get texture() {
+        reads++;
+        return live;
+      },
+    });
+    const next = new PassTextures();
+    const edit = new Texture();
+    screen.value = edit;
+    next.continueFrom(first);
+    next.bind(depth, atlas);
+    first.clear();
+    expect(screen.value).toBe(edit);
+    expect(reads).toBe(1);
+
+    live = new Texture();
+    depth.value = edit;
+    next.restore();
+    expect(screen.value).toBe(live);
+    expect(depth.value).toBe(atlas);
+    live = null;
+    next.restore();
+    expect(screen.value).toBe(fallback);
+  });
+
   it('stops restoring samplers that the next pass drops', () => {
     const pass = new PassTextures();
     const kept = new TextureNode(new Texture());

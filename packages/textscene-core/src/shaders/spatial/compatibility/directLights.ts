@@ -109,7 +109,7 @@ class MaterialRows {
   private readonly words: BlockWords;
   private readonly read = () => this.words;
   private source?: BlockWords;
-  private version = -1;
+  private version = 0;
 
   constructor(slots: number) {
     this.words = new BlockWords(slots);
@@ -118,7 +118,14 @@ class MaterialRows {
   /** @perFrame */
   supply(block: TemplateBlock, source: BlockWords): void {
     if (this.source !== source || this.version !== source.version) {
-      this.words.write(source.words);
+      // Two cameras can supply identical rows. A new block contains only zeroes until its first edit.
+      if (this.version || source.version) {
+        const { changes, words } = source;
+        const partial = this.source === source && this.version === changes.fromVersion;
+        const end = partial ? changes.end : words.length;
+        for (let i = partial ? changes.first : 0; i < end; i++) this.words.setWord(i, words[i]!);
+        this.words.commitChanges();
+      }
       this.source = source;
       this.version = source.version;
     }

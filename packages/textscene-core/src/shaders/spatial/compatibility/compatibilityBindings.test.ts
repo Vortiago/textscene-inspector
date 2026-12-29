@@ -162,45 +162,58 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
     expect(value('scene_data_block.data.fog_density')).toBe(0.3);
   });
 
-  it('adds shadow rows for a later lit program without rewriting the scene', () => {
-    const view = new PassView();
-    let reads = 0;
-    const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
-    const scene = { ...view.scene, directionalLights };
-    view.scene = {
-      ...scene,
-      get time() {
-        return ++reads;
-      },
-    };
-    const unlit = view.surface('shader_type spatial; render_mode unshaded;', 'gl_compatibility');
-    const lit = () => {
-      const spatial = view.surface(LIT, 'gl_compatibility');
-      specialiseSpatial(spatial, {
-        directionalLights,
-        holdsReflectionProbes: false,
-        drawsDirectionalSoftShadows: false,
+  it.each([false, true])(
+    'adds shadow rows for a later lit program without rewriting the scene (retry %s)',
+    (retry) => {
+      const view = new PassView();
+      let reads = 0;
+      const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
+      let fail = false;
+      const scene = { ...view.scene, directionalLights };
+      view.scene = {
+        ...scene,
+        get directionalShadowAtlas() {
+          if (fail) throw new Error('The atlas is unavailable');
+          return scene.directionalShadowAtlas;
+        },
+        get time() {
+          return ++reads;
+        },
+      };
+      const unlit = view.surface('shader_type spatial; render_mode unshaded;', 'gl_compatibility');
+      const lit = () => {
+        const spatial = view.surface(LIT, 'gl_compatibility');
+        specialiseSpatial(spatial, {
+          directionalLights,
+          holdsReflectionProbes: false,
+          drawsDirectionalSoftShadows: false,
+        });
+        spatial.material.customProgramCacheKey();
+        return spatial;
+      };
+      const direct = lit();
+      writeSpatialBindings(direct, scene);
+      const surfaces = [lit(), lit()];
+      view.render(() => {
+        const first = view.draw(unlit);
+        if (retry) {
+          fail = true;
+          expect(() => view.draw(surfaces[0]!)).toThrow('The atlas is unavailable');
+          fail = false;
+        }
+        const rows = surfaces.map((spatial) => {
+          expect(view.draw(spatial)).toBe(first);
+          return view.bound(spatial, 'DirectionalShadows');
+        });
+        expect(rows[0]).toBe(rows[1]);
+        expect(rows[0]!.words).toEqual(direct.blocks.get('DirectionalShadows')!.words().words);
       });
-      spatial.material.customProgramCacheKey();
-      return spatial;
-    };
-    const direct = lit();
-    writeSpatialBindings(direct, scene);
-    const surfaces = [lit(), lit()];
-    view.render(() => {
-      const first = view.draw(unlit);
-      const rows = surfaces.map((spatial) => {
-        expect(view.draw(spatial)).toBe(first);
-        return view.bound(spatial, 'DirectionalShadows');
-      });
-      expect(rows[0]).toBe(rows[1]);
-      expect(rows[0]!.words).toEqual(direct.blocks.get('DirectionalShadows')!.words().words);
-    });
-    expect(reads).toBe(1);
-    expect(view.packedBlocks).toBe(4);
-  });
+      expect(reads).toBe(1);
+      expect(view.packedBlocks).toBe(4);
+    }
+  );
 
-  it.each(['in the hook', 'before the upload', 'by direct specialisation'] as const)(
+  it.each(['in the hook', 'before the upload', 'by direct specialisation', 'after a failed read'] as const)(
     'fills shadow rows declared %s without reading the scene again',
     (when) => {
       const view = new PassView();
@@ -209,8 +222,13 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       const directionalLights = [SHADOWED_SUN, ORTHOGONAL_SUN];
       const scene = { ...view.scene, directionalLights };
       let reads = 0;
+      let fail = false;
       view.scene = {
         ...scene,
+        get positionalLights() {
+          if (fail) throw new Error('The light list is unavailable');
+          return scene.positionalLights;
+        },
         get time() {
           reads++;
           return scene.time;
@@ -239,6 +257,11 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       view.render(() => {
         view.draw(spatial);
         if (when === 'before the upload') select(spatial);
+        if (when === 'after a failed read') {
+          fail = true;
+          expect(() => select(spatial)).toThrow('The light list is unavailable');
+          fail = false;
+        }
         if (when === 'by direct specialisation') {
           copySpecialisations(reference, spatial);
           spatial.material.customProgramCacheKey();

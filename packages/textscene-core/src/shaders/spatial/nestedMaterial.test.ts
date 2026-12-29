@@ -94,6 +94,8 @@ uniform sampler2D screen : hint_screen_texture, filter_nearest;
 void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
     const a = outer.directSurface(source);
     const b = middle.directSurface(source);
+    middle.scene.time = 7;
+    const reference = middle.directSurface(source);
     const screenA = a.parameters.get('screen')!.textureNodes![0]!;
     const screenB = b.parameters.get('screen')!.textureNodes![0]!;
     const first = new Texture();
@@ -101,6 +103,7 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
     const last = new Texture();
     const failure = new Error('The middle screen was released');
     let released = false;
+    let nextDraw = false;
     outer.scene.backBuffers = { color: first, depth: null, normalRoughness: null };
     middle.scene.backBuffers = {
       get color() {
@@ -111,14 +114,24 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
       normalRoughness: null,
     };
     inner.scene.backBuffers = { color: last, depth: null, normalRoughness: null };
+    writeSpatialBindings(reference, middle.scene);
+    const expected = reference.blocks.get('scene_data_block')!.words().words.slice();
     beforeEachDraw(a, ({ scene }) => {
       if (scene === inner.world) return writeSpatialBindings(a, inner.scene);
       writeSpatialBindings(a, outer.scene);
-      middle.render(() => middle.draw(b));
+      middle.render(() => {
+        const restored = middle.draw(b);
+        expect(restored.words).toEqual(expected);
+        nextDraw = true;
+        screenB.value = last;
+        middle.draw(b);
+        expect(screenB.value).toBe(second);
+      });
     });
     beforeEachDraw(b, ({ scene }) => {
       if (scene === inner.world) return writeSpatialBindings(b, inner.scene);
       writeSpatialBindings(b, middle.scene);
+      if (nextDraw) return;
       const render = () =>
         inner.render(() => {
           inner.draw(a);

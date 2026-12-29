@@ -98,6 +98,26 @@ describe('bindPositionalLights', () => {
     expect(drawnLights(second, 'omni')).toEqual([1]);
   });
 
+  it('keeps an uploaded light block when another camera supplies identical words', () => {
+    const surface = surfaceOf();
+    const scene = sceneOf([lightAt(2, 0, 0)], { camera: CAMERA.clone() });
+    const other = { ...scene, camera: scene.camera.clone() };
+    const read = () => surface.blocks.get('OmniLightData')!.node.wordsOf({} as NodeFrame)!;
+    bindPositionalLights(surface, scene);
+    const uploaded = read();
+    const { version } = uploaded;
+    bindPositionalLights(surface, other);
+    expect(read()).toBe(uploaded);
+    expect(read().version).toBe(version);
+    other.camera.position.x = 1;
+    other.camera.updateMatrixWorld();
+    bindPositionalLights(surface, other);
+    expect(read().version).toBeGreaterThan(version);
+    expect(drawnLights(surface, 'omni')).toEqual([1]);
+    bindPositionalLights(surface, scene);
+    expect(drawnLights(surface, 'omni')).toEqual([2]);
+  });
+
   it('keeps the last direct write of each material while a host edits lights in place', () => {
     const first = surfaceOf();
     const second = surfaceOf();
@@ -143,6 +163,9 @@ describe('bindPositionalLights', () => {
     bindPositionalLights(second, scene);
     expect(words(second)).not.toEqual(initial);
     expect(words(first)).toEqual(initial);
+    // Only the second material has the new colour. The next changed range covers only the new position.
+    light.transform.setPosition(2, 0, 0);
+    bindPositionalLights(second, scene);
     bindPositionalLights(first, scene);
     expect(words(first)).toEqual(words(second));
   });

@@ -33,6 +33,16 @@ export class PassTextures {
     this.count = 0;
   }
 
+  /** A new declaration must keep the earlier samplers without reading their live sources again. @perFrame */
+  continueFrom(previous: PassTextures): void {
+    this.count = previous.count;
+    for (let i = 0; i < this.count; i++) {
+      this.nodes[i] = previous.nodes[i]!;
+      this.fallbacks[i] = previous.fallbacks[i]!;
+      this.live[i] = previous.live[i];
+    }
+  }
+
   /** @perFrame */
   releaseUnused(): void {
     truncate(this.nodes, this.count);
