@@ -63,11 +63,11 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
     await Promise.all(scratch.map((dir) => rm(dir, { recursive: true, force: true })));
   });
 
-  async function renderFramedPair(scene, expectedBounds = null) {
+  async function renderFramedPair(scene, expectedBounds = null, hostCalls = []) {
     const dir = await scratchDir();
     const framed = join(dir, 'framed.png');
     const boundsOut = join(dir, 'framed.bounds.json');
-    await renderReference({ scene, out: framed, boundsOut, width: 160, height: 120, frame: true });
+    await renderReference({ scene, out: framed, boundsOut, width: 160, height: 120, frame: true, hostCalls });
 
     const b = expectedBounds ?? JSON.parse(await readFile(boundsOut, 'utf8'));
     const span = Math.max(...b.size);
@@ -82,10 +82,21 @@ describe('renderReference (real Godot)', { timeout: ENGINE_TEST_TIMEOUT_MS }, ()
       height: 120,
       camera: focus.map((f, i) => f + EDITOR_CAMERA_DIRECTION[i] * distance),
       lookAt: focus,
+      hostCalls,
     });
 
-    return { framed, delta: await worstChannelDelta(framed, derived) };
+    return { framed, delta: await worstChannelDelta(framed, derived), bounds: b };
   }
+
+  const writeFixtureVariant = async (fixture, update) => {
+    const dir = await scratchDir();
+    const scene = join(dir, fixture);
+    const source = await readFile(join(REPO_ROOT, 'scenes/fixtures', fixture), 'utf8');
+    const updated = update(source);
+    expect(updated).not.toBe(source);
+    await writeFile(scene, updated);
+    return scene;
+  };
 
   const scene = join(import.meta.dirname, 'scenes', 'preview-lighting.tscn');
   const SKY = [200, 8];
@@ -351,32 +362,40 @@ remote_path = NodePath("../Target")
     const { framed, delta } = await renderFramedPair(scene);
     await expectContent(framed, (r, g, b) => r > 220 && g > 220 && b > 220);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+
+    const hosted = await renderFramedPair(scene, null, [
+      { settle: true },
+      { path: 'RelayB', property: 'position', text: 'Vector3(5, 0, 0)' },
+      { path: 'RelayA', property: 'position', text: 'Vector3(3, 0, 0)' },
+    ]);
+    expect(hosted.bounds.position[0]).toBeCloseTo(4.5, 5);
+    expect(hosted.delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
-  it.each([
-    [
-      'a relay chain',
-      'unit-remote-transform-3d-chain-order.tscn',
-      (r, g, b) => b > 150 && b > r + 40 && b > g + 20,
-    ],
-    ['a GLB instance target', 'unit-glb-relay-target.tscn', (r, g, b) => r > 220 && g > 220 && b > 220],
-  ])('frames %s after transform notifications', async (_, fixture, isContent) => {
-    const scene = join(REPO_ROOT, 'scenes/fixtures', fixture);
+  it('frames a relay chain after transform notifications', async () => {
+    const scene = await writeFixtureVariant('unit-remote-transform-3d-chain-order.tscn', (source) =>
+      source.replace(
+        'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)',
+        'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, -1)'
+      )
+    );
     const { framed, delta } = await renderFramedPair(scene);
-    await expectContent(framed, isContent);
+    await expectContent(framed, (r, g, b) => b > 150 && b > r + 40 && b > g + 20);
+    expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
+  });
+
+  it('frames a GLB instance target after transform notifications', async () => {
+    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-glb-relay-target.tscn');
+    const { framed, delta } = await renderFramedPair(scene);
+    await expectContent(framed, (r, g, b) => r > 220 && g > 220 && b > 220);
     expect(delta).toBeLessThanOrEqual(ROUNDING_FLOOR);
   });
 
   it('frames a BoneAttachment3D target after transform notifications', async () => {
-    const dir = await scratchDir();
-    const scene = join(dir, 'bone-attachment.tscn');
-    const fixture = await readFile(
-      join(REPO_ROOT, 'scenes/fixtures/unit-bone-attachment-3d-override-pose.tscn'),
-      'utf8'
-    );
-    await writeFile(
-      scene,
-      `${fixture}
+    const scene = await writeFixtureVariant(
+      'unit-bone-attachment-3d-override-pose.tscn',
+      (source) =>
+        `${source}
 [node name="Relay" type="RemoteTransform3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, -0.1, 0)
 remote_path = NodePath("../Skeleton3D/Driver")
@@ -407,12 +426,38 @@ remote_path = NodePath("../Skeleton3D/Driver")
 
   it('terminates a framed relay cycle', async () => {
     const dir = await scratchDir();
-    const out = join(dir, 'cycle.png');
-    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-remote-transform-3d-cycle.tscn');
-    const { warnings } = await renderReference({ scene, out, width: 160, height: 120, frame: true });
-    expect(existsSync(out)).toBe(true);
-    // The cycle reaches the render backstop; the pre-camera flush itself must still return.
-    expect(warnings).toEqual(['godot-ref: the picture did not settle, so it is captured as it stands']);
+    const scene = await writeFixtureVariant('unit-remote-transform-3d-cycle.tscn', (source) =>
+      source.replace(
+        `[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3, 0)
+mesh = SubResource("PlaneMesh_ground")
+
+`,
+        ''
+      )
+    );
+    const framedOut = join(dir, 'framed.png');
+    const framedBoundsOut = join(dir, 'framed.bounds.json');
+    const plainOut = join(dir, 'plain.png');
+    const plainBoundsOut = join(dir, 'plain.bounds.json');
+    const framed = await renderReference({
+      scene,
+      out: framedOut,
+      boundsOut: framedBoundsOut,
+      width: 160,
+      height: 120,
+      frame: true,
+    });
+    await renderReference({ scene, out: plainOut, boundsOut: plainBoundsOut, width: 160, height: 120 });
+    expect(existsSync(framedOut)).toBe(true);
+    expect(existsSync(plainOut)).toBe(true);
+    // The cycle reaches the render backstop at the harness capture frame.
+    expect(framed.warnings).toEqual([
+      'godot-ref: the picture did not settle, so it is captured as it stands',
+    ]);
+    const framedBounds = JSON.parse(await readFile(framedBoundsOut, 'utf8'));
+    const plainBounds = JSON.parse(await readFile(plainBoundsOut, 'utf8'));
+    expect(framedBounds).toEqual(plainBounds);
   });
 
   /**

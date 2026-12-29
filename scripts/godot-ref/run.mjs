@@ -882,6 +882,7 @@ ${ROOT_ONLY_VIEWPORT_PROPERTIES.map(({ property }) => `\t"${property}",`).join('
 ]
 const MODE := "${mode}"
 const SCENE_CAMERA := ${sceneCamera ? 'true' : 'false'}
+const DEFER_FRAME_CAMERA := ${previews && frame && !camera && !sceneCamera ? 'true' : 'false'}
 const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles === PARTICLES_SETTLE ? 0 : particles}
@@ -906,6 +907,9 @@ ${gpuTimeScript({ frames: gpuTimeFrames, out: gpuTimeOut })}${viewCapture ? VIEW
 # exit code. A mid-walk quit() would be reset to 0 by that same call.
 var _refused := false
 var _capture_frame := NEVER_SETTLES_CAPTURE_FRAME
+# Written by _render_3d and cleared by _converge at the first deferred pre-draw.
+var _camera_target: Node = null
+var _label_bounds: Dictionary = {}
 
 func _ready() -> void:
 	# A fixed seed, because a GPUParticles3D without use_fixed_seed takes its seed from
@@ -1002,7 +1006,11 @@ ${restoreNodes}	if PREVIEWS:
 	# A refusal must not reach _place_camera: rendering nothing is the whole point.
 	if not _build_csg(target):
 		return
-${previews && frame && !camera && !sceneCamera ? '\t_flush_transform_notifications(target)\n' : ''}	_place_camera(target)
+	if DEFER_FRAME_CAMERA and _has_transform_drivers(target):
+		_camera_target = target
+		_label_bounds = _snapshot_label_bounds(target)
+	else:
+		_place_camera(target)
 ${restoreCamera}${beforeWait}	for size in RESIZES:
 		await _converge(get_viewport())
 		get_window().size = size
@@ -1379,6 +1387,13 @@ func _take_preview_seed(emitter: Node) -> void:
 func _converge(source: Viewport) -> void:
 	for _i in CONVERGENCE_FRAMES:
 		await get_tree().process_frame
+		if _i == 0 and _camera_target != null:
+			# The first pre-draw follows Godot's real transform flush. Saving Label3D's
+			# AABBs keeps the camera on the box the previewer frames before text shaping.
+			await RenderingServer.frame_pre_draw
+			_place_camera(_camera_target, _label_bounds)
+			_camera_target = null
+			_label_bounds.clear()
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
 ${viewCapture ? '\t_settled = await _await_rendered(source, _capture_frame)\n\tif _settled:' : '\tif await _await_rendered(source, _capture_frame):'}
@@ -1450,35 +1465,20 @@ func _global_transforms(nodes: Array[Node]) -> Array:
 		transforms.append(node.global_transform if node is Node3D else (node as CanvasItem).get_global_transform())
 	return transforms
 
-func _collect_node3d(node: Node, nodes: Array[Node]) -> void:
-	if node is Node3D:
-		nodes.append(node)
+func _has_transform_drivers(node: Node) -> bool:
+	if node is Node3D and not node is VisualInstance3D and node.is_transform_notification_enabled():
+		return true
 	for child in node.get_children():
-		_collect_node3d(child, nodes)
+		if _has_transform_drivers(child):
+			return true
+	return false
 
-func _flush_transform_passes(watched: Array[Node], notified: Array[Node]) -> void:
-	# One pass per possible relay edge, plus a final unchanged check, bounds relay cycles.
-	var max_passes := watched.size() + 1
-	for _pass in max_passes:
-		var before := _global_transforms(watched)
-		for index in range(notified.size() - 1, -1, -1):
-			(notified[index] as Node3D).force_update_transform()
-		if _global_transforms(watched) == before:
-			return
-
-func _flush_transform_notifications(target: Node) -> void:
-	var nodes: Array[Node] = []
-	_collect_node3d(target, nodes)
-	var drivers: Array[Node] = []
-	for node in nodes:
-		if not node is VisualInstance3D:
-			drivers.append(node)
-	var bounds := _scene_bounds(target)
-	_flush_transform_passes(nodes, drivers)
-	# Visual notifications stay queued unless a non-visual driver changes the framed bounds.
-	if _scene_bounds(target) == bounds:
-		return
-	_flush_transform_passes(nodes, nodes)
+func _snapshot_label_bounds(target: Node) -> Dictionary:
+	var bounds := {}
+	for visual in _visuals(target, false):
+		if visual is Label3D:
+			bounds[visual.get_instance_id()] = visual.get_aabb()
+	return bounds
 
 # What the renderer has queued or allocated, which changes while work is still pending.
 func _pending_work() -> Array[int]:
@@ -1563,8 +1563,8 @@ func _write_mode(kind: String) -> void:
 
 # The scene's world-space AABB — a true read of the FINAL scene bounds, but
 # NOT necessarily the number that placed --frame's camera: this runs AFTER
-# _converge() (six process frames, then the render wait), while _place_camera runs
-# synchronously right after add_child(), before any frame has settled. For a
+# _converge() (six process frames, then the render wait). The camera runs after
+# add_child(), or at the first pre-draw for notification drivers. For a
 # scene holding a Label3D the two calls can disagree, because a fresh
 # Label3D's shaped-text AABB is not available synchronously on add_child()
 # despite NOTIFICATION_ENTER_TREE requesting an update — measured on
@@ -1612,7 +1612,7 @@ func _build_csg(node: Node) -> bool:
 
 ${PREVIEW_LIGHTING_GD}
 
-func _place_camera(target: Node) -> void:
+func _place_camera(target: Node, label_bounds: Dictionary = {}) -> void:
 ${
   camera
     ? `	var cam := Camera3D.new()
@@ -1649,7 +1649,7 @@ ${
 	var distance := float(${EDITOR_CAMERA_DISTANCE})
 ${
   frame
-    ? `	var bounds := _scene_bounds(target)
+    ? `	var bounds := _scene_bounds(target, label_bounds)
 	var span: float = maxf(maxf(bounds.size.x, bounds.size.y), bounds.size.z)
 	# A point (an empty particle AABB, a Label3D before its text shapes) has no span to fit, and a
 	# distance of 0 puts the camera inside it. frameSceneBounds.ts keeps the camera's own distance,
@@ -1695,20 +1695,23 @@ func _find_camera(node: Node) -> Camera3D:
 # VisualInstance3D too, so unioning every visual pulls the centre towards a
 # light the previewer never framed on. A sun 5 units up moved the derived
 # look-at by 3 units.
-func _scene_bounds(node: Node) -> AABB:
-	var geometry: Variant = _union(_visuals(node, true))
+func _scene_bounds(node: Node, label_bounds: Dictionary = {}) -> AABB:
+	var geometry: Variant = _union(_visuals(node, true), label_bounds)
 	if geometry != null:
 		return geometry
-	var any: Variant = _union(_visuals(node, false))
+	var any: Variant = _union(_visuals(node, false), label_bounds)
 	if any != null:
 		return any
 	return AABB(Vector3(-1, -1, -1), Vector3(2, 2, 2))
 
-func _union(visuals: Array) -> Variant:
+func _union(visuals: Array, label_bounds: Dictionary = {}) -> Variant:
 	var bounds := AABB()
 	var seeded := false
 	for visual: VisualInstance3D in visuals:
-		var world: AABB = visual.global_transform * visual.get_aabb()
+		var local: AABB = visual.get_aabb()
+		if visual is Label3D and label_bounds.has(visual.get_instance_id()):
+			local = label_bounds[visual.get_instance_id()]
+		var world: AABB = visual.global_transform * local
 		if seeded:
 			bounds = bounds.merge(world)
 		else:
