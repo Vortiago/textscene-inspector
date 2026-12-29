@@ -71,7 +71,7 @@ function mappedSource(id: string, colors: string, withNormal = true): TscnIntern
   ];
 }
 
-/** The normal map each run's CanvasTexture names, or null for none, in the order the runs draw. */
+/** Each run's normal map, in draw order: null for none, undefined with no CanvasTexture. */
 const normalMapsInDrawOrder = () =>
   [...mountedSlots()]
     .sort((a, b) => a.firstOrder - b.firstOrder)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   paddedAtlasLayout,
@@ -10,6 +10,7 @@ import { imageSize, type ImageSize } from '../../resources/formats/image/imagePi
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import type { Texture2DResult } from '../../resources/useTexture2D';
 import { applyTexture } from '../../resources/textures/texelOrigin';
+import { sameData } from '../../utils/sameData';
 import { usePendingWhile } from '../../resources/usePendingWhile';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { vector2Equals } from '../../godot/math/vector';
@@ -64,14 +65,14 @@ const paddedCopiesOf = perObject((_input: OwnFormatInput) => new Set<PaddedCopy>
 function matchingCopy(
   input: OwnFormatInput,
   source: AtlasSourceModel,
-  textureSize: ImageSize
+  gridSize: ImageSize
 ): PaddedCopy | undefined {
-  for (const copy of paddedCopiesOf(input)) if (matchesSource(copy, source, textureSize)) return copy;
+  for (const copy of paddedCopiesOf(input)) if (matchesSource(copy, source, gridSize)) return copy;
   return undefined;
 }
 
-function matchesSource(copy: PaddedCopy, source: AtlasSourceModel, textureSize: ImageSize): boolean {
-  if (!sameSize(copy.layout.textureSize, textureSize)) return false;
+function matchesSource(copy: PaddedCopy, source: AtlasSourceModel, gridSize: ImageSize): boolean {
+  if (!sameData(copy.layout.textureSize, gridSize)) return false;
   const known = copy.sources.get(source);
   if (known !== undefined) return known;
   // A fresh source gets another chance to read an image that hadn't loaded yet.
@@ -79,8 +80,6 @@ function matchesSource(copy: PaddedCopy, source: AtlasSourceModel, textureSize: 
   copy.sources.set(source, matches);
   return matches;
 }
-
-const sameSize = (a: ImageSize, b: ImageSize) => a.width === b.width && a.height === b.height;
 
 function sameGrid(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   return (
@@ -101,15 +100,15 @@ function sameLayout(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   return true;
 }
 
-/** The slot's texture, its padded copy or a stand-in. A map's slot passes the size of the diffuse. */
+/** The slot's texture, its padded copy or a stand-in. No `gridSize` yet, no copy. */
 export function useRuntimeAtlasTexture(
   slot: AtlasSlot,
   source: AtlasSourceModel,
-  diffuseSize?: ImageSize
+  gridSize: ImageSize | undefined
 ): AtlasDraw {
-  const standIn = usePaddedAtlasStandIn(slot, source, diffuseSize);
+  const standIn = usePaddedAtlasStandIn(slot, source, gridSize);
   const pads = source.usesTexturePadding;
-  const copied = usePaddedCopy(pads && !standIn ? slot : null, source, diffuseSize);
+  const copied = usePaddedCopy(pads && !standIn ? slot : null, source, gridSize);
   if (!pads) return { texture: slot.texture ?? 'building', drawKey: 0 };
   return standIn ? { texture: standIn, drawKey: 0 } : copied;
 }
@@ -118,7 +117,7 @@ export function useRuntimeAtlasTexture(
 function usePaddedCopy(
   slot: AtlasSlot | null,
   source: AtlasSourceModel,
-  diffuseSize: ImageSize | undefined
+  gridSize: ImageSize | undefined
 ): AtlasDraw {
   const view = useOptionalHierarchy()?.jobs;
   const runner = useResourceLoader()?.jobRunner ?? inThreadJobRunner;
@@ -130,15 +129,13 @@ function usePaddedCopy(
   const pixels = slot?.texture && ownFormatInput(slot.texture);
   // A procedural slot shows its old texture during a rebuild. Never start a job for those pixels.
   const input = slot?.isArriving ? null : pixels;
-  const { width = 0, height = 0 } = diffuseSize ?? pixels ?? {};
-  const textureSize = useMemo(() => ({ width, height }), [width, height]);
   const lastShown = useRef<{ copy: PaddedCopy; owner: typeof owner; drawKey: number } | undefined>(undefined);
   const jobSlot = slot?.jobSlot ?? lastShown;
   if (failure && failure.input === input && failure.source === source) throw failure.error;
   useEffect(() => {
-    if (!input) return undefined;
+    if (!input || !gridSize) return undefined;
     let current = true;
-    const { copy, release } = joinPaddedCopy(input, source, textureSize, runner);
+    const { copy, release } = joinPaddedCopy(input, source, gridSize, runner);
     const interest = copy.built ? undefined : view?.interest();
     if (interest) {
       if (copy.trace) interest.start(copy.trace);
@@ -164,16 +161,17 @@ function usePaddedCopy(
       }
       release();
     };
-  }, [input, source, textureSize, runner, rejoins, view, jobSlot]);
-  const wanted = input ? matchingCopy(input, source, textureSize) : undefined;
+  }, [input, source, gridSize, runner, rejoins, view, jobSlot]);
+  const wanted = input && gridSize ? matchingCopy(input, source, gridSize) : undefined;
   const isBuilt = wanted?.built !== undefined;
   const previous = lastShown.current;
   // Even a cached replacement may still be uploading. The draw can keep only a compatible sheet.
   const compatible =
     previous &&
     pixels &&
+    gridSize &&
     previous.owner === owner &&
-    (previous.copy === wanted || placesCellsAlike(previous.copy, pixels, source, textureSize));
+    (previous.copy === wanted || placesCellsAlike(previous.copy, pixels, source, gridSize));
   const shown = isBuilt ? wanted : compatible ? previous.copy : undefined;
   const drawKey = compatible ? previous.drawKey : (previous?.drawKey ?? 0) + 1;
   useEffect(() => {
@@ -197,13 +195,13 @@ function placesCellsAlike(
   copy: PaddedCopy,
   input: OwnFormatInput,
   source: AtlasSourceModel,
-  textureSize: ImageSize
+  gridSize: ImageSize
 ): boolean {
   if (copy.input.width !== input.width || copy.input.height !== input.height) return false;
-  if (!matchesSource(copy, source, textureSize)) return false;
+  if (!matchesSource(copy, source, gridSize)) return false;
   // The unreadable draw samples the texture itself, at its own size.
   if (!(copy.built instanceof THREE.Texture)) return copy.input.texture === input.texture;
-  const padded = paddedAtlasSize(source, textureSize);
+  const padded = paddedAtlasSize(source, gridSize);
   const size = imageSize(copy.built.image);
   return size?.width === padded.width && size?.height === padded.height;
 }
@@ -211,14 +209,14 @@ function placesCellsAlike(
 function joinPaddedCopy(
   input: OwnFormatInput,
   source: AtlasSourceModel,
-  textureSize: ImageSize,
+  gridSize: ImageSize,
   runner: JobRunner
 ): { copy: PaddedCopy; release: () => void } {
-  const held = matchingCopy(input, source, textureSize);
+  const held = matchingCopy(input, source, gridSize);
   if (held) return { copy: held, release: holdUntilReleased(held) };
   const copies = paddedCopiesOf(input);
   const controller = new AbortController();
-  const layout = paddedAtlasLayout(source, textureSize);
+  const layout = paddedAtlasLayout(source, gridSize);
   const copy: PaddedCopy = {
     input,
     layout,

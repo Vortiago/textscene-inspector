@@ -5,7 +5,7 @@ import type { AtlasSourceModel } from '../resources/tileset/types';
 import { canvasColorSpaceOf } from './canvasColorSpace';
 import { publishLiveTargets } from './liveTargets';
 import { createCanvasTarget } from './offscreen/targets';
-import { usePaddedAtlasStandIn } from './paddedAtlasStandIn';
+import { usePaddedAtlasStandIn as useStandIn } from './paddedAtlasStandIn';
 import { topDownTexture } from '../resources/textures/topDownTexture';
 import { imageSize } from '../resources/formats/image/imagePixels';
 
@@ -29,6 +29,9 @@ function unrenderedTarget() {
   withdrawals.push(publishLiveTargets([target.texture], null, false));
   return { texture: target.texture as THREE.Texture };
 }
+
+const usePaddedAtlasStandIn = (slot: { texture: THREE.Texture }, source: AtlasSourceModel) =>
+  useStandIn(slot, source, imageSize(slot.texture.image));
 
 describe('usePaddedAtlasStandIn', () => {
   it('gives every run of a source over an unrendered target one stand-in', () => {

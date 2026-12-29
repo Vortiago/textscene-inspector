@@ -30,7 +30,7 @@ export function useRuntimeCanvasTexture(
   const isImageOnly = pads && drawn.canvasTexture?.slot.atlas !== undefined;
   const canvasTexture = isImageOnly ? undefined : drawn.canvasTexture;
   const maps = pads ? canvasTexture?.slot : undefined;
-  const { texture: diffuse, drawKey } = useRuntimeAtlasTexture(drawn, source);
+  const { texture: diffuse, drawKey } = useRuntimeAtlasTexture(drawn, source, drawn.size);
   const normal = usePaddedMap(maps?.normalTexture ?? null, source, drawn.size);
   const specular = usePaddedMap(maps?.specularTexture ?? null, source, drawn.size);
   const paddedTexture = useMemo(
@@ -51,21 +51,17 @@ export function useRuntimeCanvasTexture(
   return { texture: diffuse, canvasTexture: paddedTexture, sampler, isUnreadable, drawKey };
 }
 
-/** A map to build no copy of: Godot refuses it, or its diffuse has no size yet and so no grid. */
-const NO_COPY = { texture: null };
-
 const isBuilt = (copy: RuntimeAtlas | null): copy is THREE.Texture | null => typeof copy !== 'string';
 
 /** The padded copy of a CanvasTexture's map, or null where Godot holds none and binds its default. */
 function usePaddedMap(
   map: ScopedReference | null,
   source: AtlasSourceModel,
-  diffuseSize: ImageSize | undefined
+  gridSize: ImageSize | undefined
 ): RuntimeAtlas | null {
   const slot = useTexture2D(map, 'plain', undefined, { drawBase: false, samplePlaceholderSheet: true });
   // canvas_item.cpp:1802,1816
   const isRefused = !!slot.canvasTexture && !slot.canvasTexture.atlas;
-  const copied = diffuseSize && !isRefused ? slot : NO_COPY;
-  const { texture } = useRuntimeAtlasTexture(copied, source, diffuseSize);
+  const { texture } = useRuntimeAtlasTexture(slot, source, isRefused ? undefined : gridSize);
   return !isRefused && (slot.texture || slot.isArriving) ? texture : null;
 }

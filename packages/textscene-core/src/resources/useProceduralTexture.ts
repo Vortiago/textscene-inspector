@@ -128,7 +128,7 @@ export function useProceduralTexture(
   return {
     texture: shown?.texture ?? null,
     claimed: lookup !== null,
-    building: build !== null,
+    building: build !== null || jobsState === 'loading',
     textureOwner,
     jobSlot: view && lastShown,
   };

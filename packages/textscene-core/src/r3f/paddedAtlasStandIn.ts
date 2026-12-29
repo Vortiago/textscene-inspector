@@ -4,13 +4,11 @@ import { isLiveTarget, unrenderedTexel } from './liveTargets';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
 import { perObject } from '@textscene/utils/perObject';
 import type { AtlasSourceModel } from '../resources/tileset/types';
-import { imageSize, type ImageSize } from '../resources/formats/image/imagePixels';
+import type { ImageSize } from '../resources/formats/image/imagePixels';
 import { paddedAtlasSize } from '../resources/tileset/paddedAtlas';
 import { colourDataTexture } from '../resources/textures/colourDataTexture';
 import { texture2DPlaceholder } from '../resources/textures/texture2DPlaceholder';
 import type { Texture2DResult } from '../resources/useTexture2D';
-
-const NO_SIZE: ImageSize = { width: 0, height: 0 };
 
 /**
  * The stand-in `source` samples at its padded regions in place of `slot`'s texture, or null for a
@@ -19,26 +17,15 @@ const NO_SIZE: ImageSize = { width: 0, height: 0 };
 export function usePaddedAtlasStandIn(
   slot: Pick<Texture2DResult, 'texture' | 'hasNoImage' | 'animated' | 'getImage'>,
   source: AtlasSourceModel,
-  diffuseSize?: ImageSize
+  gridSize: ImageSize | undefined
 ): THREE.Texture | null {
   const { texture, animated, getImage } = slot;
   const isPadded = source.usesTexturePadding && texture !== null;
   const isUnrenderedTarget = isPadded && isLiveTarget(texture);
-  const targetSize = isUnrenderedTarget ? (diffuseSize ?? imageSize(texture.image)) : undefined;
   const snapshot = useMemo(() => {
     if (isPadded && animated) return animated.snapshot(source, getImage ?? (() => animated.getImage()));
-    return isUnrenderedTarget && texture ? sharedSnapshot(texture, source, targetSize ?? NO_SIZE) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the two extents stand for a size that is a new object each render
-  }, [
-    isPadded,
-    animated,
-    getImage,
-    source,
-    isUnrenderedTarget,
-    texture,
-    targetSize?.width,
-    targetSize?.height,
-  ]);
+    return isUnrenderedTarget && gridSize ? sharedSnapshot(texture, source, gridSize) : null;
+  }, [isPadded, animated, getImage, source, isUnrenderedTarget, texture, gridSize]);
   useDisposeOnRelease(snapshot);
   // Godot pads no image, so the draw samples the empty texture's placeholder (`tile_set.cpp:5626-5629`).
   if (isPadded && (slot.hasNoImage || (animated && !snapshot))) return texture2DPlaceholder();
@@ -52,10 +39,10 @@ const snapshotsOf = perObject((_target: THREE.Texture) => new Map<AtlasSourceMod
 function sharedSnapshot(
   target: THREE.Texture,
   source: AtlasSourceModel,
-  textureSize: ImageSize
+  gridSize: ImageSize
 ): THREE.DataTexture {
   const snapshots = snapshotsOf(target);
-  const size = standInSize(source, textureSize);
+  const size = standInSize(source, gridSize);
   const held = snapshots.get(source);
   // A target resized or made transparent before its first render pads anew, as Godot reads its image then.
   if (held && padsAlike(held, size, unrenderedTexel(target))) return held;
@@ -79,8 +66,8 @@ function padsAlike(
 }
 
 /** One texel at least, as GL holds no empty texture. */
-function standInSize(source: AtlasSourceModel, textureSize: ImageSize): ImageSize {
-  const padded = paddedAtlasSize(source, textureSize);
+function standInSize(source: AtlasSourceModel, gridSize: ImageSize): ImageSize {
+  const padded = paddedAtlasSize(source, gridSize);
   return { width: Math.max(padded.width, 1), height: Math.max(padded.height, 1) };
 }
 

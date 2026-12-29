@@ -151,6 +151,19 @@ describe('useRuntimeCanvasTexture', () => {
     expect(redRow(normal)).toEqual(row);
   });
 
+  it('pads a map on the reported size of a diffuse whose AtlasTexture has a margin', async () => {
+    const text = [
+      bands('sheet', 6, 4),
+      '[sub_resource type="AtlasTexture" id="diffuse"]\natlas = SubResource("sheet")\nmargin = Rect2(0, 0, 2, 0)\n',
+      bands('normal', 8, 4),
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { texture, canvasTexture: bound } = await settled(sourceOf(text));
+
+    expect(imagePixels.imageSize(texture.image)).toEqual({ width: 8, height: 4 });
+    expect(imagePixels.imageSize(bound?.paddedMaps?.normal?.image)).toEqual({ width: 8, height: 4 });
+  });
+
   it.each([
     ['unset', ''],
     ['null', 'normal_texture = null'],
