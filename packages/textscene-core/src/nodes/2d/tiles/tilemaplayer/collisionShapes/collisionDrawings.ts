@@ -37,8 +37,8 @@ export function collisionDrawings(
   color: Rgba
 ): CollisionDrawings {
   const quadrants = tileCollisionQuadrants(model, cells, physicsQuadrantSize);
-  const refusedBodies = quadrants.reduce((count, quadrant) => count + quadrant.refusedBodies, 0);
-  if (refusedBodies > 0) warnOnce(cells, 'refused bodies', refusalOf(name, refusedBodies));
+  if (quadrants.some(({ hasRefusedBody }) => hasRefusedBody))
+    warnOnce(cells, 'refused body', refusalOf(name));
   const meshes = collisionDebugMeshes(model, cells, quadrants, physicsQuadrantSize, color);
   const drawings = meshes.map(({ position, surfaces }) => ({
     position,
@@ -53,8 +53,8 @@ export function collisionDrawings(
   };
 }
 
-const refusalOf = (layer: string, bodies: number): string =>
-  `Tile layer "${layer}" draws no collision shapes for ${bodies} of its physics bodies: their polygons take too many steps to merge.`;
+const refusalOf = (layer: string): string =>
+  `Tile layer "${layer}": some collision shapes do not draw, because their polygons take too much work to merge.`;
 
 function surfaceOf(arrays: CanvasSurfaceArrays, primitive: SurfacePrimitive): CanvasSurface {
   const geometry = canvasSurfaceGeometry(arrays);

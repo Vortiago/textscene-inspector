@@ -18,6 +18,9 @@ const MAX_SQUARED_JOIN_DISTANCE = { toPrevious: 0.25, toNext: 0.35 };
 /** Nearer than this many grid rows to an edge's top, a join is trivial if an edge starts below the point. */
 const TRIVIAL_JOIN_ROWS = 2;
 
+/** An insertion moves the later scanlines in memory at once, so a step moves many. */
+const ENTRIES_MOVED_PER_STEP = 64;
+
 /** The outlines around every area that the polygons wind round, with holes the other way. */
 export function unionNonZero(polygons: readonly (readonly GridPoint[])[]): GridPoint[][] {
   return new UnionSweep(polygons).run();
@@ -68,7 +71,7 @@ class UnionSweep {
       else high = middle;
     }
     if (this.scanlines[low] === y) return;
-    spendGeometryWork(this.scanlines.length);
+    spendGeometryWork(1 + this.scanlines.length / ENTRIES_MOVED_PER_STEP);
     this.scanlines.splice(low, 0, y);
   }
 

@@ -10,7 +10,6 @@ import {
   vector2Cross,
   vector2Dot,
   vector2Equals,
-  vector2Orthogonal,
   vector2Sub,
   type Vector2,
 } from './vector.js';
@@ -68,23 +67,31 @@ function intersects(p11: Vector2, p12: Vector2, p21: Vector2, p22: Vector2): boo
   ) {
     return false;
   }
-  const normal1 = vector2Orthogonal(vector2Sub(p12, p11));
-  const normal2 = vector2Orthogonal(vector2Sub(p22, p21));
-  const dot21 = vector2Dot(vector2Sub(p21, p11), normal1);
-  const dot22 = vector2Dot(vector2Sub(p22, p11), normal1);
-  const dot11 = vector2Dot(vector2Sub(p11, p21), normal2);
-  const dot12 = vector2Dot(vector2Sub(p12, p21), normal2);
-  return !(dot11 * dot12 > 0) && !(dot21 * dot22 > 0);
+  return !areSameSide(p11, p12, p21, p22) && !areSameSide(p21, p22, p11, p12);
 }
 
-/** Whether the segment crosses an edge of `polygon`. */
-function crossesEdge(from: Vector2, to: Vector2, polygon: Polygon): boolean {
-  spendGeometryWork(polygon.length);
-  for (let k = 0; k < polygon.length; k++) {
-    if (intersects(from, to, polygon[k]!, polygon[k + 1 === polygon.length ? 0 : k + 1]!)) return true;
+/** Whether both points lie on one side of the line. A point on the line lies on neither. */
+const areSameSide = (lineStart: Vector2, lineEnd: Vector2, a: Vector2, b: Vector2): boolean =>
+  turn(lineStart, a, lineEnd) * turn(lineStart, b, lineEnd) > 0;
+
+type Edge = readonly [from: Vector2, to: Vector2];
+
+/** The first edge of `polygon` that the segment crosses, or null for none. */
+function crossedEdge(from: Vector2, to: Vector2, polygon: Polygon): Edge | null {
+  let start = polygon[polygon.length - 1]!;
+  let startSide = turn(from, start, to);
+  for (const end of polygon) {
+    spendGeometryWork(1);
+    const endSide = turn(from, end, to);
+    if (!(startSide * endSide > 0) && intersects(from, to, start, end)) return [start, end];
+    start = end;
+    startSide = endSide;
   }
-  return false;
+  return null;
 }
+
+/** The steps an entry costs in a sort. */
+const SORT_STEPS = 16;
 
 /** The corner `index` of `polygon`. */
 interface PolygonPoint {
@@ -111,36 +118,55 @@ function rightmostHolePoint(polygons: readonly PartitionPolygon[]): PolygonPoint
   return best;
 }
 
-function isVisibleFrom(holePoint: Vector2, point: Vector2, polygons: readonly PartitionPolygon[]): boolean {
-  spendGeometryWork(polygons.length);
-  return polygons.every((other) => other.isHole || !crossesEdge(holePoint, point, other.points));
+interface BridgeEnd extends PolygonPoint {
+  point: Vector2;
+  /** The x of the normalised direction from the hole's point. */
+  directionX: number;
 }
 
-/**
- * The point right of `holePoint` that it sees, with the largest x in its normalised direction from
- * `holePoint`, the first of equals. Null where it sees none.
- */
-function visiblePolygonPoint(polygons: readonly PartitionPolygon[], holePoint: Vector2): PolygonPoint | null {
-  let best: PolygonPoint | null = null;
-  let bestDirectionX = 0;
-  for (const polygon of polygons) {
-    spendGeometryWork(1);
-    if (polygon.isHole) continue;
+/** The points right of `holePoint` whose corner opens towards it. */
+function bridgeEnds(outlines: readonly PartitionPolygon[], holePoint: Vector2): BridgeEnd[] {
+  const ends: BridgeEnd[] = [];
+  for (const polygon of outlines) {
     const { points } = polygon;
-    spendGeometryWork(points.length);
-    for (let i = 0; i < points.length; i++) {
-      const point = points[i]!;
+    for (let index = 0; index < points.length; index++) {
+      spendGeometryWork(1);
+      const point = points[index]!;
       if (point.x <= holePoint.x) continue;
-      if (!inCone(wrapped(points, i - 1), point, wrapped(points, i + 1), holePoint)) continue;
+      if (!inCone(wrapped(points, index - 1), point, wrapped(points, index + 1), holePoint)) continue;
       const directionX = normalizedVector2(vector2Sub(point, holePoint)).x;
-      if (best && bestDirectionX > directionX) continue;
-      if (isVisibleFrom(holePoint, point, polygons)) {
-        best = { polygon, index: i };
-        bestDirectionX = directionX;
-      }
+      ends.push({ polygon, index, point, directionX });
     }
   }
-  return best;
+  return ends;
+}
+
+/** The point `holePoint` sees with the largest x in its direction, the last of equals, or null for none. */
+function visiblePolygonPoint(polygons: readonly PartitionPolygon[], holePoint: Vector2): PolygonPoint | null {
+  const outlines = polygons.filter((polygon) => !polygon.isHole);
+  // Godot tests the points in list order. The best first ends the search at the first one in sight.
+  const ends = bridgeEnds(outlines, holePoint).reverse();
+  spendGeometryWork(ends.length * SORT_STEPS);
+  ends.sort((a, b) => b.directionX - a.directionX);
+
+  let blocker: Edge | null = null;
+  for (const end of ends) {
+    spendGeometryWork(1);
+    // One edge often hides many points that follow each other in this order.
+    if (blocker && intersects(holePoint, end.point, ...blocker)) continue;
+    blocker = firstBlocker(holePoint, end.point, outlines);
+    if (!blocker) return end;
+  }
+  return null;
+}
+
+function firstBlocker(from: Vector2, to: Vector2, outlines: readonly PartitionPolygon[]): Edge | null {
+  for (const { points } of outlines) {
+    spendGeometryWork(1);
+    const edge = crossedEdge(from, to, points);
+    if (edge) return edge;
+  }
+  return null;
 }
 
 /** The polygon with `hole` stitched in along the bridge from `bridge` to the hole's point `holeIndex`. */
@@ -362,7 +388,7 @@ function isDiagonal(polygon: Polygon, i: number, j: number): boolean {
   return (
     inCone(wrapped(polygon, i - 1), from, wrapped(polygon, i + 1), to) &&
     inCone(wrapped(polygon, j - 1), to, wrapped(polygon, j + 1), from) &&
-    !crossesEdge(from, to, polygon)
+    !crossedEdge(from, to, polygon)
   );
 }
 
@@ -375,8 +401,8 @@ function diagonalStates(polygon: Polygon): DiagonalStates {
     bestVertex: new Int32Array(count * count).fill(-1),
   };
   for (let i = 0; i < count - 1; i++) {
+    // eslint-disable-next-line work/nested-loop-spends-work -- a convex piece of a TextMesh glyph
     for (let j = i + 2; j < count; j++) {
-      spendGeometryWork(1);
       states.isVisible[j * count + i] = isDiagonal(polygon, i, j) ? 1 : 0;
     }
   }
@@ -390,8 +416,8 @@ function cornerDistances(polygon: Polygon): Float64Array {
   const count = polygon.length;
   const distances = new Float64Array(count * count);
   for (let i = 0; i < count - 1; i++) {
+    // eslint-disable-next-line work/nested-loop-spends-work -- a convex piece of a TextMesh glyph
     for (let j = i + 1; j < count; j++) {
-      spendGeometryWork(1);
       distances[j * count + i] = distance(polygon[i]!, polygon[j]!);
     }
   }

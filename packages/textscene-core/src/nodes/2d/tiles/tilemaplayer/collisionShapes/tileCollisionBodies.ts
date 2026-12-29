@@ -1,6 +1,10 @@
 import { mergeManyPolygons } from '../../../../../godot/math/clipper/mergeManyPolygons.js';
 import { decomposeManyPolygonsInConvex } from '../../../../../godot/math/convexDecomposition.js';
-import { GeometryWork, spendGeometryWork } from '../../../../../godot/math/geometryWork.js';
+import {
+  GeometryWork,
+  spendGeometryWork,
+  type GeometryWorkLimits,
+} from '../../../../../godot/math/geometryWork.js';
 import { storedVector2 } from '../../../../../godot/math/real.js';
 import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { drawableCells, type DrawableCell } from '../../../../../resources/tileset/drawableCell';
@@ -12,11 +16,18 @@ import type { PlacedCell } from '../../shared/tileData';
 
 export type ConvexPiece = readonly Vector2[];
 
-/** 55 times a 16 by 16 square of solid tiles with a gap at every second cell of every second row. */
-const BODY_STEPS_AT_MOST = 2 ** 26;
+/** The steps that the bodies of a layer may take. A second of work is about 2 ** 27 steps. */
+const WORK_LIMITS: GeometryWorkLimits = {
+  /** Twice a full square of 16 by 16 tiles that each have an eight-sided hole (63 million). */
+  oneRun: 2 ** 27,
+  /** 2.6 times a layer of 512 by 512 cells with a quarter of them empty at random (203 million). */
+  allRuns: 2 ** 29,
+  /** 1.7 times a square of 16 by 16 tiles with a polygon of 12 corners each (308,000). */
+  cheapRun: 2 ** 19,
+};
 
-/** 2.5 times a layer of 512 by 512 cells with a quarter of them empty at random. */
-const LAYER_STEPS_AT_MOST = 2 ** 29;
+/** The steps a polygon of a cell costs before the merge: a sort and a key of text. */
+const POLYGON_STEPS = 32;
 
 /** The physics bodies of one square of `physics_quadrant_size` cells. */
 export interface TileCollisionQuadrant {
@@ -25,8 +36,8 @@ export interface TileCollisionQuadrant {
   readonly origin: Vector2;
   /** The convex pieces of each body that has one, in the order Godot makes the bodies. */
   readonly bodies: readonly (readonly ConvexPiece[])[];
-  /** How many bodies are not in `bodies` because they take too much work. */
-  readonly refusedBodies: number;
+  /** Whether `bodies` leaves out a body that takes too much work. */
+  readonly hasRefusedBody: boolean;
 }
 
 /** The physics bodies of the layer's cells, one entry for each quadrant that holds a tile. */
@@ -40,34 +51,39 @@ export function tileCollisionQuadrants(
   const quadrants = groupedByQuadrant(drawableCells(model, cells), ({ coords }) => coords, quadrantSize);
   return quadrants.map(({ coords, items: quadrantCells }) => {
     const origin = localPosition(model, coords);
-    const cut = polygonsByBody(model, quadrantCells).map((body) => cutter.piecesOf(body, origin));
+    const cut = cutter.bodiesOf(quadrantCells, origin);
     const bodies = cut.filter((pieces) => pieces !== null);
     return {
       coords,
       origin,
       bodies: bodies.filter((pieces) => pieces.length > 0),
-      refusedBodies: cut.length - bodies.length,
+      hasRefusedBody: bodies.length < cut.length,
     };
   });
 }
 
 /** Cuts the bodies of one layer into convex pieces, against one budget of work. */
 class BodyCutter {
-  private readonly work = new GeometryWork(LAYER_STEPS_AT_MOST);
+  private readonly work = new GeometryWork(WORK_LIMITS);
   /** Null for a polygon that takes too much work. */
   private readonly piecesByPolygon = new Map<TileCollisionPolygon, readonly ConvexPiece[] | null>();
 
-  constructor(private readonly grid: TileGrid) {}
+  constructor(private readonly model: TileSetModel) {}
 
-  /** The pieces of the merged polygons, relative to `origin`, or null where they take too much work. */
-  piecesOf(body: readonly CellPolygon[], origin: Vector2): ConvexPiece[] | null {
+  /** The pieces of each body of the cells, relative to `origin`. Null for a body that takes too much work. */
+  bodiesOf(cells: readonly DrawableCell[], origin: Vector2): (ConvexPiece[] | null)[] {
+    const bodies = this.work.tryRun(() => polygonsByBody(this.model, cells));
+    return bodies?.map((body) => this.piecesOf(body, origin)) ?? [null];
+  }
+
+  private piecesOf(body: readonly CellPolygon[], origin: Vector2): ConvexPiece[] | null {
     if (body.some(({ polygon }) => this.convexPiecesOf(polygon) === null)) return null;
-    return this.work.tryRun(BODY_STEPS_AT_MOST, () => mergedPieces(this.placedPieces(body, origin)));
+    return this.work.tryRun(() => mergedPieces(this.placedPieces(body, origin)));
   }
 
   private placedPieces(body: readonly CellPolygon[], origin: Vector2): ConvexPiece[] {
     return body.flatMap(({ cell, polygon }) => {
-      const position = localPosition(this.grid, cell.coords);
+      const position = localPosition(this.model, cell.coords);
       return this.convexPiecesOf(polygon)!.map((piece) =>
         placedPiece(piece, cell.alternativeId, position, origin)
       );
@@ -79,7 +95,7 @@ class BodyCutter {
     if (pieces === undefined) {
       const { points } = polygon;
       const cut = () => (points.length > 0 ? decomposeManyPolygonsInConvex([points], []) : []);
-      pieces = this.work.tryRun(BODY_STEPS_AT_MOST, cut);
+      pieces = this.work.tryRun(cut);
       this.piecesByPolygon.set(polygon, pieces);
     }
     return pieces;
@@ -109,7 +125,11 @@ interface CellPolygon {
 function polygonsByLayer(cells: readonly DrawableCell[], layerCount: number): CellPolygon[] {
   return [...cells]
     .reverse()
-    .flatMap((cell) => cell.tileData.collisionPolygons.map((polygon) => ({ cell, polygon })))
+    .flatMap((cell) => {
+      const { collisionPolygons } = cell.tileData;
+      spendGeometryWork(collisionPolygons.length * POLYGON_STEPS);
+      return collisionPolygons.map((polygon) => ({ cell, polygon }));
+    })
     .filter(({ polygon }) => polygon.physicsLayer < layerCount)
     .sort((a, b) => a.polygon.physicsLayer - b.polygon.physicsLayer);
 }

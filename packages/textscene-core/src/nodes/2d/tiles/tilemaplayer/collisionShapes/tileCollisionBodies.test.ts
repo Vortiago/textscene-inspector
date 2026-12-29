@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { tileSetInScene } from '../../../../../resources/tileset/testing/readTileSet';
-import { comb, crossingBars, solidCell, tileSetOfPolygons } from './costlyPolygons.testkit';
+import {
+  crossingBars,
+  filledComb,
+  octagonalHole,
+  SOLID_TILE,
+  solidCell,
+  tileOfCostlyPolygons,
+  tileSetOfPolygons,
+} from './costlyPolygons.testkit';
 import { tileCollisionQuadrants, type TileCollisionQuadrant } from './tileCollisionBodies';
 import measured from './tileCollisionBodies.godot.json';
 
@@ -122,9 +130,9 @@ describe('tileCollisionQuadrants', () => {
   });
 
   it.each([
-    ['whose merged polygons', crossingBars(40)],
-    ['with a polygon that', [comb(5000)]],
-  ])('refuses a body %s take too much work, and keeps the other bodies', (_name, polygons) => {
+    ['whose merge', crossingBars(40)],
+    ['with a polygon whose cut', filledComb(3500)],
+  ])('refuses a body %s takes too much work, and keeps the other bodies', (_name, polygons) => {
     const square = 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)';
     const model = tileSetOf(
       {},
@@ -136,21 +144,35 @@ describe('tileCollisionQuadrants', () => {
       }
     );
     const [quadrant] = tileCollisionQuadrants(model, [placedCell([0, 0, 0, 0, 0])], 16);
-    expect(quadrant).toMatchObject({ refusedBodies: 1, bodies: [[expect.any(Array)]] });
+    expect(quadrant).toMatchObject({ hasRefusedBody: true, bodies: [[expect.any(Array)]] });
   });
 
-  it.each([
-    [16, 256],
-    [32, 128],
-  ])('refuses no body of a large layer with quadrants of %d cells', (quadrantSize, side) => {
-    const model = tileSetOfPolygons(['PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)']);
+  it('refuses no body of a large layer', () => {
+    const side = 256;
     const cells = Array.from({ length: side * side }, (_, i) => ({ x: i % side, y: Math.floor(i / side) }))
       .filter(({ x, y }) => (7 * x + 11 * y + x * y) % 4 !== 0)
       .map(({ x, y }) => solidCell(x, y));
-    const quadrants = tileCollisionQuadrants(model, cells, quadrantSize);
-    expect(quadrants).toHaveLength((side / quadrantSize) ** 2);
-    expect(quadrants.every(({ bodies, refusedBodies }) => bodies.length === 1 && refusedBodies === 0)).toBe(
-      true
-    );
+    const quadrants = tileCollisionQuadrants(tileSetOfPolygons([SOLID_TILE]), cells, 16);
+    expect(quadrants).toHaveLength((side / 16) ** 2);
+    expect(quadrants.every(({ bodies }) => bodies.length === 1)).toBe(true);
+  });
+
+  it('refuses no body of a square of tiles that each have a hole', () => {
+    const cells = Array.from({ length: 256 }, (_, i) => solidCell(i % 16, Math.floor(i / 16)));
+    const [quadrant] = tileCollisionQuadrants(tileSetOfPolygons(octagonalHole()), cells, 16);
+    expect(quadrant).toMatchObject({ hasRefusedBody: false, bodies: [expect.any(Array)] });
+  });
+
+  it('keeps the cheap bodies that follow costly ones', () => {
+    const model = tileSetOfPolygons([SOLID_TILE]);
+    const { tiles } = model.sources.get(0)!;
+    tiles.set('1:0', tileOfCostlyPolygons());
+    const isCostly = Array.from({ length: 12 }, (_, i) => i < 6);
+    const cells = isCostly.map((costly, i) => ({
+      ...solidCell(i * 16, 0),
+      atlasCoords: { x: costly ? 1 : 0, y: 0 },
+    }));
+    const quadrants = tileCollisionQuadrants(model, cells, 16);
+    expect(quadrants.map(({ hasRefusedBody }) => hasRefusedBody)).toEqual(isCostly);
   });
 });

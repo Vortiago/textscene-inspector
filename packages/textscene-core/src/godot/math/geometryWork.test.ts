@@ -6,30 +6,39 @@ const spending = (steps: number) => () => {
   return 'done';
 };
 
+const LIMITS = { oneRun: 10, allRuns: 20, cheapRun: 2 };
+
+/** What each run gives, where the runs spend these steps from one budget. */
+const resultsOf = (...steps: number[]) => {
+  const work = new GeometryWork(LIMITS);
+  return steps.map((count) => work.tryRun(spending(count)));
+};
+
 describe('GeometryWork', () => {
   it.each([
-    ['all the steps of the run', 10, 'done'],
+    ['all the steps of one run', 10, 'done'],
     ['a step more', 11, null],
-  ])('gives the result of a run that takes %s', (_name, steps, result) => {
-    expect(new GeometryWork(100).tryRun(10, spending(steps))).toBe(result);
+  ])('decides a run that takes %s', (_name, steps, result) => {
+    expect(resultsOf(steps)).toEqual([result]);
   });
 
   it('refuses a run that takes more steps than the runs before it left', () => {
-    const work = new GeometryWork(15);
-    expect([8, 8, 7].map((steps) => work.tryRun(10, spending(steps)))).toEqual(['done', null, null]);
+    expect(resultsOf(8, 8, 5)).toEqual(['done', 'done', null]);
   });
 
-  it('takes no more than the limit of the run from the rest for a refused run', () => {
-    const work = new GeometryWork(20);
-    work.tryRun(10, spending(1000));
-    expect(work.tryRun(10, spending(10))).toBe('done');
+  it('counts a refused run as one that takes the steps of one run', () => {
+    expect(resultsOf(1000, 10)).toEqual([null, 'done']);
+  });
+
+  it('still allows a cheap run once the steps of all runs are spent', () => {
+    expect(resultsOf(10, 10, 3, 2)).toEqual(['done', 'done', null, 'done']);
   });
 
   it('passes on an error of the run itself', () => {
     const fail = () => {
       throw new Error('expected a point');
     };
-    expect(() => new GeometryWork(10).tryRun(10, fail)).toThrow('expected a point');
+    expect(() => new GeometryWork(LIMITS).tryRun(fail)).toThrow('expected a point');
   });
 });
 
@@ -39,12 +48,12 @@ describe('spendGeometryWork', () => {
   });
 
   it('counts nothing once a run has ended', () => {
-    new GeometryWork(1).tryRun(1, spending(1));
+    new GeometryWork(LIMITS).tryRun(spending(1));
     expect(spending(1e12)).not.toThrow();
   });
 
   it('counts nothing once a run is refused', () => {
-    new GeometryWork(1).tryRun(1, spending(2));
+    new GeometryWork(LIMITS).tryRun(spending(11));
     expect(spending(1e12)).not.toThrow();
   });
 });

@@ -3,16 +3,28 @@ let stepsLeft: number | null = null;
 
 class OutOfSteps extends Error {}
 
+export interface GeometryWorkLimits {
+  /** The steps one run may take. */
+  readonly oneRun: number;
+  /** The steps all runs may take together. */
+  readonly allRuns: number;
+  /** The steps a run may take after the others have used up `allRuns`. */
+  readonly cheapRun: number;
+}
+
 /**
  * A budget of steps that the runs of one caller share. A run does not start another.
  * @canonical Bound the work of polygon operations on user input
  */
 export class GeometryWork {
-  constructor(private stepsOfAllRuns: number) {}
+  private spent = 0;
 
-  /** What `run` gives, or null where it takes more than `stepsAtMost` steps or than the budget holds. */
-  tryRun<T>(stepsAtMost: number, run: () => T): T | null {
-    const allowed = Math.min(stepsAtMost, this.stepsOfAllRuns);
+  constructor(private readonly limits: GeometryWorkLimits) {}
+
+  /** What `run` gives, or null where it takes more steps than the limits allow. */
+  tryRun<T>(run: () => T): T | null {
+    const { oneRun, allRuns, cheapRun } = this.limits;
+    const allowed = Math.min(oneRun, Math.max(allRuns - this.spent, cheapRun));
     stepsLeft = allowed;
     try {
       return run();
@@ -20,7 +32,7 @@ export class GeometryWork {
       if (error instanceof OutOfSteps) return null;
       throw error;
     } finally {
-      this.stepsOfAllRuns -= allowed - Math.max(stepsLeft, 0);
+      this.spent += allowed - Math.max(stepsLeft, 0);
       stepsLeft = null;
     }
   }

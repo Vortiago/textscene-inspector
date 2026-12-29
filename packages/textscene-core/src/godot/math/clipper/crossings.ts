@@ -10,6 +10,9 @@ import type { SweepEdge } from './sweepEdge.js';
 /** A slope from which a step of one in y moves x too far to correct a point along y. */
 const SHALLOW_SLOPE = 100;
 
+/** The steps a crossing costs: it builds two objects and takes a place in a sort. */
+const CROSSING_STEPS = 64;
+
 /** Two edges that change places at a point. */
 export interface Crossing {
   left: SweepEdge;
@@ -66,7 +69,7 @@ function mergeRuns(
       continue;
     }
     for (let passed = right.previousSorted!; ; passed = passed.previousSorted!) {
-      spendGeometryWork(1);
+      spendGeometryWork(CROSSING_STEPS);
       onSwap(passed, right);
       if (passed === left) break;
     }

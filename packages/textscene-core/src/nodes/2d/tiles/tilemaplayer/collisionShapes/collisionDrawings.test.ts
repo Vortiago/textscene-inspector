@@ -5,7 +5,7 @@ import { tileSetInScene } from '../../../../../resources/tileset/testing/readTil
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../../../physics/shared/debugColor';
 import type { TileMapLayerProperties } from '../types';
 import { collisionDrawings } from './collisionDrawings';
-import { crossingBars, solidCell, tileSetOfPolygons } from './costlyPolygons.testkit';
+import { solidCell, tileOfCostlyPolygons, tileSetOfPolygons } from './costlyPolygons.testkit';
 import { layerOf, layerScene } from './shapeItems.testkit';
 
 function drawingsOf(cellCount: number) {
@@ -27,21 +27,18 @@ describe('collisionDrawings', () => {
     expect(drawingsOf(0).drawings).toEqual([]);
   });
 
-  it('warns once, with the name of the layer, of the bodies it leaves out', () => {
+  it('warns once, with the name of the layer, of the shapes it leaves out', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     onTestFinished(() => warn.mockRestore());
     const cells = [solidCell(0, 0), solidCell(16, 0)];
-    const layer = {
-      name: 'Walls',
-      model: tileSetOfPolygons(crossingBars(40)),
-      cells,
-      physicsQuadrantSize: 16,
-    };
+    const model = tileSetOfPolygons([]);
+    model.sources.get(0)!.tiles.set('0:0', tileOfCostlyPolygons());
+    const layer = { name: 'Walls', model, cells, physicsQuadrantSize: 16 };
     for (const build of [1, 2]) {
       expect(collisionDrawings(layer, DEFAULT_COLLISION_DEBUG_COLOR).drawings, `build ${build}`).toEqual([]);
     }
     expect(warn.mock.calls).toEqual([
-      [expect.stringMatching(/^Tile layer "Walls" draws no collision shapes for 2 of its physics bodies/)],
+      [expect.stringMatching(/^Tile layer "Walls": some collision shapes do not draw/)],
     ]);
   });
 
