@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ZERO_RECT } from '../../../../godot/math/rect2';
+import { anchoredRect } from '../../../../r3f/controls/controlAnchors';
 import { resolveGraphEditLoadState } from './loadOrder';
 
 /** The rect `offset_left = 8 … offset_bottom = 328` gives, as `Control::_size_changed` computes it out of tree. */
@@ -239,5 +241,10 @@ describe('resolveGraphEditLoadState — outOfTreeSize', () => {
     });
     expect(smaller.outOfTreeSize).toEqual({ x: 500, y: 280 });
     expect(larger.outOfTreeSize).toEqual({ x: 500, y: 280 });
+  });
+
+  it('equals the size the layout solves for the same offsets, so nothing resizes at the load', () => {
+    const { outOfTreeSize } = resolveGraphEditLoadState({ offset_top: '320.4', offset_bottom: '560.4' });
+    expect(outOfTreeSize.y).toBe(anchoredRect([0, 0, 0, 0], [0, 320.4, 0, 560.4], ZERO_RECT).h);
   });
 });

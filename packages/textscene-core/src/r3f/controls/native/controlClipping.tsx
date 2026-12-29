@@ -9,7 +9,17 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { CanvasItemGroup } from '../../components/CanvasItemGroup';
 import { rect2Intersection } from '../../../godot/math/rect2';
 import type * as THREE from 'three';
 import {
@@ -125,4 +135,28 @@ export function useWorldClipPlanes(localRect: Rect2): {
   );
 
   return { anchorRef, clippingPlanes, clip };
+}
+
+/**
+ * What a Control of `size` draws and holds, cut at its rect where its `clip_contents` is on.
+ *
+ * @canonical The clip_contents of a Control
+ */
+export function ClippedContents({
+  size,
+  isClipping = true,
+  children,
+}: {
+  size: { readonly w: number; readonly h: number };
+  isClipping?: boolean;
+  children: ReactNode;
+}) {
+  const { w, h } = size;
+  const ownRect = useMemo(() => ({ x: 0, y: 0, w, h }), [w, h]);
+  const { anchorRef, clip } = useWorldClipPlanes(ownRect);
+  return (
+    <CanvasItemGroup ref={anchorRef}>
+      {isClipping ? <ControlClipProvider value={clip}>{children}</ControlClipProvider> : children}
+    </CanvasItemGroup>
+  );
 }

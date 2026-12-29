@@ -1,4 +1,5 @@
 /** The internal Controls module: what a class registers, built once for each parent and theme. */
+import { skippedPast } from './testing/composedPlacement';
 import { describe, expect, it } from 'vitest';
 import { nativeTheme } from './nativeTheme';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d';
@@ -91,7 +92,7 @@ describe('internalControlsOf', () => {
       ...solveNode(),
       path: 'Root/Host/Promoted',
       node: controlNode('Promoted', 'Control'),
-      skippedTransform: TRANSFORM2D_IDENTITY,
+      skippedItems: skippedPast(TRANSFORM2D_IDENTITY),
     };
     const parent = { ...host('HostWithInternals'), children: [promoted] };
     expect(sortableView(parent)).not.toBe(parent);
@@ -169,12 +170,15 @@ describe('the theme icons of a Control the class builds', () => {
 });
 
 describe('the internal Controls of a Control promoted past a Node2D', () => {
-  const owner = { ...host('HostWithInternals'), skippedTransform: { ...TRANSFORM2D_IDENTITY, tx: 40 } };
+  const owner = {
+    ...host('HostWithInternals'),
+    skippedItems: skippedPast({ ...TRANSFORM2D_IDENTITY, tx: 40 }),
+  };
   const builtTree = (node: SolveNode): SolveNode[] => [node, ...node.children.flatMap(builtTree)];
 
   it('skip no transform at any level, as no Node2D stands between them and their owner (canvas_item.cpp:565-571)', () => {
     const built = internalControlsOf(owner, THEME).flatMap(({ node }) => builtTree(node));
-    expect(built.map((node) => node.skippedTransform)).toEqual([null, null, null]);
+    expect(built.map((node) => node.skippedItems)).toEqual([null, null, null]);
   });
 });
 

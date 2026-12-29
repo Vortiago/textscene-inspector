@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { rootViewportDescription } from '../../../r3f/viewportRender/viewportDescription';
+import { applyOrthoFrame, orthoFrameForSize } from '../../../r3f/viewportRender/viewportFraming';
+import { snappedView, type CanvasSnap } from '../../../r3f/viewportRender/canvasSnap';
 import { drawWorld } from '../../../r3f/viewportRender/worldRender';
 import { currentCameraFraming } from './currentCameraFraming';
 
@@ -15,8 +17,12 @@ function sceneWithCamera2D(): THREE.Scene {
   return scene;
 }
 
-function framingDuringCanvasDraw(camera: THREE.Camera): ReturnType<typeof currentCameraFraming> {
+function framingDuringCanvasDraw(
+  camera: THREE.Camera,
+  canvasSnap?: CanvasSnap
+): ReturnType<typeof currentCameraFraming> {
   const render = {
+    canvasSnap,
     viewport: rootViewportDescription(null),
     shadowAtlas: null,
     canvasView: { x: 1152, y: 648 },
@@ -35,5 +41,17 @@ describe('currentCameraFraming', () => {
 
   it('frames nothing for a perspective camera (edge case)', () => {
     expect(framingDuringCanvasDraw(new THREE.PerspectiveCamera())).toBeNull();
+  });
+
+  it('frames the view before the viewport snaps its canvas (camera_2d.cpp:61-66)', () => {
+    const size = { x: 1152, y: 648 };
+    const frame = orthoFrameForSize(size);
+    const view = { ...frame, position: [576.3, -324.7, frame.position[2]] as typeof frame.position };
+    const snap = { view, canvasSize: size, viewportSize: size };
+    const camera = new THREE.OrthographicCamera();
+    applyOrthoFrame(camera, snappedView(snap));
+
+    const { x, y } = framingDuringCanvasDraw(camera, snap)!.topLeft;
+    expect([x, y]).toEqual([expect.closeTo(0.3), expect.closeTo(0.7)]);
   });
 });

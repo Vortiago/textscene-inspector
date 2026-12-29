@@ -13,8 +13,11 @@
 import { parseOptionalFloat, parseOptionalVector2 } from '../../../../parser/valueParsers';
 // The min branch is tested first, so the inverted range this replay builds returns the MAX.
 import { clamp } from '../../../../godot/math/math';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { ZERO_RECT } from '../../../../godot/math/rect2';
+import { vector2Max, type Vector2 } from '../../../../godot/math/vector';
+import { CONTROL_DEFAULT_ANCHORS } from '../../../../godot/scene/control';
 import { GRAPH_EDIT_DEFAULT_ZOOM } from '../../../../godot/scene/graphEdit';
+import { anchoredRect } from '../../../../r3f/controls/controlAnchors';
 
 /**
  * `zoom_step`'s own member default (`graph_edit.h:227`), the only input to the
@@ -70,10 +73,8 @@ interface ReplayState {
  * `custom_minimum_size` key leaves `size` as it was (`:1676-1679`).
  */
 function applySizeChanged(state: ReplayState): void {
-  state.size = {
-    x: Math.max(state.offsets[2] - state.offsets[0], state.customMinimum.x),
-    y: Math.max(state.offsets[3] - state.offsets[1], state.customMinimum.y),
-  };
+  const { w, h } = anchoredRect(CONTROL_DEFAULT_ANCHORS, state.offsets, ZERO_RECT);
+  state.size = vector2Max({ x: w, y: h }, state.customMinimum);
 }
 
 /**

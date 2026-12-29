@@ -6,7 +6,11 @@
 import { describe, expect, it } from 'vitest';
 import { parseParallax2D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
-import { parallax2DCameraScreenOffset, parallax2DPosition } from './parallax2dScroll';
+import {
+  parallax2DCameraScreenOffset,
+  parallax2DPosition,
+  snappedParallax2DScreenOffset,
+} from './parallax2dScroll';
 import type { ParallaxViewFraming } from '../parallaxbackground/parallaxScroll';
 
 const VIEWPORT = { x: 1152, y: 648 };
@@ -91,5 +95,21 @@ describe('parallax2DCameraScreenOffset', () => {
   it('does not divide the half viewport by the zoom', () => {
     // camera_2d.cpp:63: adj_screen_pos = camera_screen_center - screen_size * 0.5
     expect(parallax2DCameraScreenOffset(view(2))).toEqual({ x: 200, y: 0 });
+  });
+});
+
+describe('snappedParallax2DScreenOffset', () => {
+  const offset = { x: 200.7, y: -0.5 };
+
+  it('rounds to the nearest pixel in a viewport of even sides (parallax_2d.cpp:84-93)', () => {
+    expect(snappedParallax2DScreenOffset(offset, VIEWPORT)).toEqual({ x: 201, y: 0 });
+  });
+
+  it('rounds down in a viewport of odd sides', () => {
+    expect(snappedParallax2DScreenOffset(offset, { x: 1151, y: 647 })).toEqual({ x: 200, y: -1 });
+  });
+
+  it('reads the parity of each side alone', () => {
+    expect(snappedParallax2DScreenOffset(offset, { x: 1151, y: 648 })).toEqual({ x: 200, y: 0 });
   });
 });

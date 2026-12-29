@@ -14,5 +14,7 @@ export function parseTree(heading: ParsedHeading, properties: Record<string, str
     ...parseControl(heading, properties),
     columns: parseOptionalInt(properties.columns),
     columnTitlesVisible: parseOptionalBool(properties.column_titles_visible),
+    // tree.cpp:7010
+    clipContents: parseOptionalBool(properties.clip_contents) ?? true,
   };
 }

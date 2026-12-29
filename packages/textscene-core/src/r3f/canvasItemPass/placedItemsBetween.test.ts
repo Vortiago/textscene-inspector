@@ -1,14 +1,11 @@
-/**
- * The transform of a skipped chain of the canvas item pass. The rest of what the chain hands down
- * comes from the pass itself.
- */
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../../parser/TscnParser';
 import type { TscnScene } from '../../parser/types';
 import { liveTreeOf } from '../liveSceneTree';
 import { contextOver, runPass } from '../liveSceneTree.testkit';
 import { canvasItemPass } from './canvasItemPass';
-import { canvasTransformBetween } from './canvasTransformBetween';
+import { placedItemsBetween } from './placedItemsBetween';
+import { composedPlacement as composed } from '../controls/native/testing/composedPlacement';
 import '../nodes/index';
 
 function sceneOf(body: string): TscnScene {
@@ -17,7 +14,7 @@ function sceneOf(body: string): TscnScene {
 
 function between(scene: TscnScene, above: string | null, itemParent: string) {
   const results = runPass(canvasItemPass, liveTreeOf(scene.nodes, contextOver(scene, {})));
-  return canvasTransformBetween(results, above, itemParent);
+  return composed(placedItemsBetween(results, above, itemParent));
 }
 
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -35,7 +32,7 @@ ${inner}
 `);
 }
 
-describe('canvasTransformBetween', () => {
+describe('placedItemsBetween', () => {
   it('composes the transforms outermost first, and stops below `above`', () => {
     const scene = chainUnderRoot(
       `position = Vector2(100, 0)\nrotation = ${Math.PI / 2}`,

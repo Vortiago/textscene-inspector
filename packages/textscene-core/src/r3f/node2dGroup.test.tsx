@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { Node2DGroup } from './node2dGroup';
+import { CANVAS_ITEM_USER_DATA } from './snappedCanvasTransform';
 import { node2dGroupProps, threeMatrixFromTransform2D, type Node2DGroupProps } from './node2dTransform';
 import { transform2DFromParts } from '../godot/math/transform2d.js';
 
@@ -9,7 +10,9 @@ import { transform2DFromParts } from '../godot/math/transform2d.js';
 const GODOT_Y_AXIS_AT_2_6 = { x: Math.fround(-0.51550144), y: Math.fround(-0.8568887) };
 
 async function mounted(props: Node2DGroupProps): Promise<THREE.Group> {
-  const renderer = await ReactThreeTestRenderer.create(<Node2DGroup {...props} />);
+  const renderer = await ReactThreeTestRenderer.create(
+    <Node2DGroup {...props} userData={CANVAS_ITEM_USER_DATA} />
+  );
   const group = renderer.scene.children[0]!.instance as THREE.Group;
   group.updateMatrix();
   return group;

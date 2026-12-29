@@ -1,0 +1,55 @@
+[gd_scene format=3]
+
+; The variables: a zoomed Camera2D, a Parallax2D, a CanvasLayer and a repeated Parallax2D, under both 2D snap settings.
+; The canvas transform rounds up after half a pixel comes off, since both sides of the window are even.
+; packages/textscene-core/src/r3f/viewportRender/canvasSnap.test.ts holds the rule for odd and even sides.
+; No other golden: snap-2d-transforms and snap-2d-vertices draw the editor view, which reads no Camera2D.
+
+[ext_resource type="Texture2D" path="res://pixels.png" id="1_pixels"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(100.3, 60.7)
+zoom = Vector2(1.7, 1.7)
+
+[node name="Far" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.33, 0.71)
+
+[node name="Hill" type="Sprite2D" parent="Far"]
+modulate = Color(0.6, 0.8, 1, 1)
+position = Vector2(60, 40)
+texture = ExtResource("1_pixels")
+
+[node name="Fence" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.5, 0.5)
+repeat_size = Vector2(51.3, 0)
+repeat_times = 5
+
+[node name="Post" type="Sprite2D" parent="Fence"]
+modulate = Color(1, 0.8, 0.6, 1)
+position = Vector2(60, 90)
+texture = ExtResource("1_pixels")
+
+[node name="Hero" type="Sprite2D" parent="."]
+position = Vector2(100.4, 60.6)
+texture = ExtResource("1_pixels")
+
+[node name="Hat" type="Sprite2D" parent="Hero"]
+position = Vector2(30.4, -20.4)
+rotation = 0.3
+texture = ExtResource("1_pixels")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+offset = Vector2(4.3, 4.6)
+
+[node name="Score" type="Label" parent="Hud"]
+offset_left = 0.4
+offset_top = 0.4
+offset_right = 80.4
+offset_bottom = 26.4
+text = "Score 12"
+
+[node name="Badge" type="Sprite2D" parent="Hud"]
+position = Vector2(280.4, 30.4)
+texture = ExtResource("1_pixels")

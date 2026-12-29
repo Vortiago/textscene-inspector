@@ -68,9 +68,11 @@ import type { Vector2 } from '../../godot/math/vector';
 import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
 import { renderScene3D } from '../sceneCull/renderScene3D';
+import { frameOnScreen } from '../canvasShader/sceneScreen';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import { hideEditorHelpers, showObjects } from '../editorHelpers';
+import { snappedView } from './canvasSnap';
 import { viewAnchorMatrix } from '../viewportLayerAnchor';
 import { drawCanvasKeys } from '../canvasKeyWindow';
 import { BackgroundMode } from '../../godot/scene/environment';
@@ -126,7 +128,7 @@ export function OffscreenViewportPass({
   children,
 }: OffscreenViewportPassProps) {
   const properties = node.properties as SubViewportProperties;
-  const { own_world_3d: ownWorld3D } = properties;
+  const { own_world_3d: ownWorld3D, snap_2d_transforms_to_pixel: snapsTransforms } = properties;
   const transparentBg = viewport.transparentBackground;
   const { x: width, y: height } = size;
 
@@ -286,10 +288,15 @@ export function OffscreenViewportPass({
         camera2d && tag
           ? orthoFrameForCamera2D(tag, godotCanvasPlacement(camera2d), layoutSize)
           : orthoFrameForSize(layoutSize);
-      applyOrthoFrame(orthoCamera, frameOverView(framed, layoutSize, viewSize));
+      canvasRender.canvasSnap = snapsTransforms
+        ? { view: framed, canvasSize: layoutSize, viewportSize: size }
+        : undefined;
+      const drawn = canvasRender.canvasSnap ? snappedView(canvasRender.canvasSnap) : framed;
+      applyOrthoFrame(orthoCamera, frameOverView(drawn, layoutSize, viewSize));
+      frameOnScreen(canvas, orthoCamera, size);
       anchorBackdrop();
     },
-    [orthoCamera, layoutSize, viewSize, anchorBackdrop, camera2DPath]
+    [orthoCamera, layoutSize, viewSize, size, anchorBackdrop, camera2DPath, canvasRender, snapsTransforms]
   );
 
   const drawPass = useCallback(() => {

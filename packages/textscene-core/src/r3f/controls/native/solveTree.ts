@@ -16,7 +16,7 @@ import type { FontResource } from '../../../resources/fonts/font/types';
 import type { ThemeResource } from '../../../resources/styles/theme/types';
 import type { LabelSettingsResource } from '../../../resources/styles/labelsettings/types';
 import type { CanvasItemPaint } from '../../canvasItemPass/canvasItemPaint';
-import type { Transform2DColumns } from '../../../godot/math/transform2d';
+import type { PlacedItem } from '../../canvasItemPass/placedItemsBetween';
 import type { CanvasInheritance } from '../../canvasItemPass/inheritedCanvasState';
 import type { StyleBoxFlatData } from './styleBoxFlat';
 import type { Rgba } from '../../../godot/math/math.js';
@@ -61,16 +61,9 @@ export interface SolveNode {
    * after it. The walker draws it at the run the y-sort of its canvas gives.
    */
   paint: CanvasItemPaint;
-  /**
-   * The composed `Transform2D` of the non-Control `CanvasItem` ancestors this node promoted past,
-   * outermost first (`transform_2d.cpp:198-218`), or `null` for none. Never decomposed: composed
-   * ancestors can shear. Non-null tells the solver that `data.parent_canvas_item` is not a Control
-   * (`isPromotedControl`). The rest of what they hand down is in `inheritance`.
-   */
-  // The chain follows `CanvasItem::get_parent_item()`, which casts only the direct parent and
-  // returns nullptr for `top_level` (`scene/main/canvas_item.cpp:565-571`). A plain `Node`,
-  // `Node3D` or `CanvasLayer` breaks it: `null`, and the node is hoisted to a canvas root.
-  skippedTransform: Transform2DColumns | null;
+  // canvas_item.cpp:565-571
+  /** The non-Control items this node promoted past, outermost first. Each origin can round alone. */
+  skippedItems: readonly PlacedItem[] | null;
   /**
    * `CanvasItem::parent_visible_in_tree`, the other half of `is_visible_in_tree()`
    * (`canvas_item.cpp:62-64`). It follows the scene tree with no `top_level` test
@@ -191,7 +184,7 @@ export function isVisibleInTree(n: SolveNode): boolean {
  * sorts it (`container.cpp:143-155`, `box_container.cpp:58`).
  */
 export function isPromotedControl(n: SolveNode): boolean {
-  return n.skippedTransform !== null;
+  return n.skippedItems !== null;
 }
 
 /**

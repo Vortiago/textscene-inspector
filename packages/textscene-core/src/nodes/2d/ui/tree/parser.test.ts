@@ -16,6 +16,11 @@ describe('parseTree', () => {
     expect(parseTree(heading, { columns: 'many' }).columns).toBeUndefined();
   });
 
+  it('clips its contents unless the scene says otherwise (tree.cpp:7010)', () => {
+    expect(parseTree(heading, {}).clipContents).toBe(true);
+    expect(parseTree(heading, { clip_contents: 'false' }).clipContents).toBe(false);
+  });
+
   it('handles a bare node with no properties at all (edge case)', () => {
     const result = parseTree({ type: 'node', attributes: {} }, {});
     expect(result.name).toBe('');

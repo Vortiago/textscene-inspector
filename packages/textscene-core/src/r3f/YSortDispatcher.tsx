@@ -47,6 +47,8 @@ import { TRANSFORM2D_IDENTITY, transform2DXform } from '../godot/math/transform2
 // edge resolves through `nodeComponentRegistry` at runtime, so there is no cycle.
 import { DispatchedNode } from './NodeDispatcher.js';
 import { NodePathProvider, useNodePath } from './contexts/NodePathContext.js';
+import { snappedItemOrigin } from '../godot/rendering/pixelSnap.js';
+import { useSnaps2DTransformsToPixel } from './contexts/PixelSnapContext.js';
 import { useLiveDrawnPatchesBelow } from './liveNodePatches.js';
 import { useWithExtraChildren } from './ySortExtraChildren.js';
 import {
@@ -61,6 +63,7 @@ export function YSortDispatcher({ node: authored }: { node: TscnNode }) {
   const path = useNodePath() ?? authored.name;
   const node = useWithExtraChildren(authored, path);
   const patches = useLiveDrawnPatchesBelow(path);
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   // A sort reads the Controls below it only, so a Control moving under another sort leaves its memo alone.
   const controlTransforms = useControlTransformsUnder(hasControl(node) ? path : null);
   // Collect raw items (y_sort TileMapLayer → one tileGroup placeholder per layer). A layer that
@@ -71,9 +74,10 @@ export function YSortDispatcher({ node: authored }: { node: TscnNode }) {
       path,
       patches,
       controlTransforms,
+      snapsToPixel,
     });
     return ownRows ? [ownRows, ...children] : children;
-  }, [node, path, patches, controlTransforms]);
+  }, [node, path, patches, controlTransforms, snapsToPixel]);
   // Each y-sorted layer expands against its own grid, so every distinct
   // `tile_set` in the list is resolved, not just the first one's.
   const refs = useMemo(() => tileSetRefsOf(rawItems), [rawItems]);
@@ -99,6 +103,7 @@ const SortedChildren = memo(function SortedChildren({
   // in the tree, so their selection paths have to be rebuilt from this node's
   // own path (the dispatcher provided it when it rendered this node).
   const basePath = useNodePath() ?? node.name;
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const paint = useNodePaint(node, basePath);
   // A top_level child is no `child_item` of this node, so the sort skipped it
   // (`ySortItems.ts`) and it draws here, by the same predicate, at the run the
@@ -112,8 +117,8 @@ const SortedChildren = memo(function SortedChildren({
 
   // Each y-sorted layer becomes one item per row, in its place in the collection order.
   const items = useMemo(
-    () => rawItems.flatMap((item) => rowItemsOf(item, models) ?? [item]),
-    [rawItems, models]
+    () => rawItems.flatMap((item) => rowItemsOf(item, models, snapsToPixel) ?? [item]),
+    [rawItems, models, snapsToPixel]
   );
   // Items sort on the poses drawn now, so a child a mixer moves re-sorts among the rows.
   const liveItems = useLiveYSort(items, basePath);
@@ -152,6 +157,7 @@ const SortedChildren = memo(function SortedChildren({
  * extra id for a piece the pass does not list, such as a tile row.
  */
 function useSortPieces(items: readonly YSortItem[], basePath: string): ReadonlyMap<YSortItem, SortPiece> {
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const paths = useMemo(() => items.map((item) => itemPath(item, basePath)), [items, basePath]);
   const select = useMemo(
     () => (paints: ReadonlyMap<string, CanvasItemPaint>) => paths.map((path) => paints.has(path)),
@@ -167,14 +173,14 @@ function useSortPieces(items: readonly YSortItem[], basePath: string): ReadonlyM
         const id = `${basePath}#${ySortItemId(item)}`;
         // A row of a layer the pass holds joins that layer's list, in the layer's space.
         if (isLayerRow(item) && held?.[i] && item.tileData?.rowOrigin) {
-          const origin = { x: 0, y: item.tileData.rowOrigin.ty };
+          const origin = { x: 0, y: sortedRowY(item.tileData.rowOrigin.ty, snapsToPixel) };
           return [item, { kind: 'extra', id, owner: paths[i]!, origin, followsChildren: false }];
         }
         const origin = { x: 0, y: item.sortY };
         return [item, { kind: 'extra', id, owner: basePath, origin, followsChildren: i > lastNode }];
       })
     );
-  }, [items, paths, held, basePath]);
+  }, [items, paths, held, basePath, snapsToPixel]);
 }
 
 /**
@@ -270,7 +276,11 @@ type SortPiece =
  * (`tile_map_layer.cpp:352-353`), so its sort y is that point in the sort root's space. Null for
  * any other item, and for a layer whose TileSet has not arrived, which draws whole.
  */
-function rowItemsOf(item: YSortItem, models: ReadonlyMap<string, TileSetModel>): YSortItem[] | null {
+function rowItemsOf(
+  item: YSortItem,
+  models: ReadonlyMap<string, TileSetModel>,
+  snapsToPixel: boolean
+): YSortItem[] | null {
   const model = item.tileData ? models.get(item.tileData.tileSetRef) : undefined;
   const group = item.node ? nodeComponentRegistry.getYSortGroup(item.node.type) : undefined;
   if (item.kind !== 'tileGroup' || !item.node || !model || !group) return null;
@@ -279,11 +289,14 @@ function rowItemsOf(item: YSortItem, models: ReadonlyMap<string, TileSetModel>):
   const toSortRoot = item.tileData!.toSortRoot;
   return ySortRows(drawableCells(model, layer.cells), model, layer.ySortOrigin).map((row, groupIndex) => ({
     ...item,
-    sortY: transform2DXform(toSortRoot, { x: 0, y: row.y }).y,
+    sortY: transform2DXform(toSortRoot, { x: 0, y: sortedRowY(row.y, snapsToPixel) }).y,
     groupIndex,
     tileData: { ...item.tileData!, cells: row.cells, rowOrigin: { ...TRANSFORM2D_IDENTITY, ty: row.y } },
   }));
 }
+
+// renderer_canvas_cull.cpp:125-127
+const sortedRowY = (y: number, snapsToPixel: boolean) => (snapsToPixel ? snappedItemOrigin(y) : y);
 
 interface FramedItem {
   item: YSortItem;

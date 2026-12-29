@@ -32,6 +32,8 @@ import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { channelToByte } from '../../../../utils/colorSpace';
 import { glyphOriginsPx, type PenSum } from './glyphPen';
+import { packGlyphCells } from './glyphCells';
+import type { RunColours } from './colour/colourGlyphRaster';
 import { WHITE_MODULATE } from '../../../canvasItemModulate';
 
 /** Fixed vertical pad, CSS px, on every raster edge: anti-aliased ink can overshoot a glyph's ascent/descent box. The quad is this much taller than `layout.heightPx` on both edges. */
@@ -265,21 +267,52 @@ export function paintSceneFontCanvas(
   tint: Rgba,
   skew: number,
   canvasLayout: CanvasTextCanvasLayout,
-  {
-    strokeWidthPx = 0,
-    glyphDrawer = 'canvasItem',
-    itemOriginPx = VECTOR2_ZERO,
-    penSum = 'alongLine',
-    colourGlyphTint = WHITE_MODULATE,
-  }: CanvasTextPaintOptions = {}
+  options: CanvasTextPaintOptions = {}
 ): ImageData | null {
-  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, glyphDrawer, strokeWidthPx);
-  const glyphs = placeGlyphs(layout, frame, glyphDrawer, { itemOriginPx, penSum });
-  const colours = {
-    text: opaqueByteColour(tint),
-    colourGlyphs: [colourGlyphTint.r, colourGlyphTint.g, colourGlyphTint.b] as const,
+  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
+  const glyphs = placeGlyphs(layout, frame, options);
+  return painterOf(frame.metrics).paint(glyphs, frame, runColours(tint, options));
+}
+
+/** The raster of a run with a cell for each glyph, and the quads that place the cells as Godot does. */
+export interface GlyphCellRun {
+  raster: ImageData | null;
+  rasterLayout: CanvasTextCanvasLayout;
+  quads: CanvasTextQuadArrays;
+}
+
+/** `paintSceneFontCanvas` with each glyph in a cell of its own, for a viewport that moves each quad. */
+export function paintGlyphCells(
+  layout: TextLayoutResult,
+  fontSizePx: number,
+  tint: Rgba,
+  skew: number,
+  canvasLayout: CanvasTextCanvasLayout,
+  options: CanvasTextPaintOptions = {}
+): GlyphCellRun {
+  const { itemOriginPx = VECTOR2_ZERO } = options;
+  const drawn = drawnGlyphs(layout, fontSizePx, skew, canvasLayout, options);
+  const rects = drawn.map(({ rect }) => rect);
+  const { cells, widthPx, heightPx } = packGlyphCells(rects, canvasLayout.canvasWidthPx);
+  const inCells = drawn.map(({ glyph, rect }, index) => ({
+    ...glyph,
+    penX: glyph.penX + cells[index]!.x - rect.x,
+    baselineY: glyph.baselineY + cells[index]!.y - rect.y,
+  }));
+  const rasterLayout = { ...canvasLayout, canvasWidthPx: widthPx, canvasHeightPx: heightPx };
+  const frame = rasterFrame(layout, fontSizePx, skew, rasterLayout, options);
+  return {
+    raster: painterOf(frame.metrics).paint(inCells, frame, runColours(tint, options)),
+    rasterLayout,
+    quads: buildCanvasGlyphQuadArrays(rects, rasterLayout, originPhase(itemOriginPx), cells),
   };
-  return painterOf(frame.metrics).paint(glyphs, frame, colours);
+}
+
+function runColours(tint: Rgba, { colourGlyphTint = WHITE_MODULATE }: CanvasTextPaintOptions): RunColours {
+  return {
+    text: opaqueByteColour(tint),
+    colourGlyphs: [colourGlyphTint.r, colourGlyphTint.g, colourGlyphTint.b],
+  };
 }
 
 /** The frame of the raster `canvasLayout` sizes for `layout`, which a canvas face shaped. */
@@ -288,8 +321,7 @@ function rasterFrame(
   fontSizePx: number,
   skew: number,
   canvasLayout: CanvasTextCanvasLayout,
-  glyphDrawer: GlyphDrawer,
-  strokeWidthPx: number
+  { glyphDrawer = 'canvasItem', strokeWidthPx = 0 }: CanvasTextPaintOptions
 ): RasterFrame {
   const metrics = canvasFaceOf(layout);
   return {
@@ -303,14 +335,11 @@ function rasterFrame(
   };
 }
 
-type ItemPen = Required<Pick<CanvasTextPaintOptions, 'itemOriginPx' | 'penSum'>>;
-
 /** Each glyph of `layout` that draws, at its pen and baseline in the raster. */
 function placeGlyphs(
   layout: TextLayoutResult,
   { metrics, fontSizePx, canvasLayout, snapsGlyphs }: RasterFrame,
-  glyphDrawer: GlyphDrawer,
-  { itemOriginPx, penSum }: ItemPen
+  { glyphDrawer = 'canvasItem', itemOriginPx = VECTOR2_ZERO, penSum = 'alongLine' }: CanvasTextPaintOptions
 ): PlacedGlyph[] {
   const unsnappedPenShiftPx = scaledPenShiftPx(glyphDrawer, fontSizePx, metrics);
   // The raster starts at the whole item pixel at or before the run origin, where its quad sits.
@@ -347,30 +376,34 @@ export function canvasGlyphRects(
   fontSizePx: number,
   skew: number,
   canvasLayout: CanvasTextCanvasLayout,
-  {
-    strokeWidthPx = 0,
-    glyphDrawer = 'canvasItem',
-    itemOriginPx = VECTOR2_ZERO,
-    penSum = 'alongLine',
-  }: CanvasTextPaintOptions = {}
+  options: CanvasTextPaintOptions = {}
 ): Rect2[] {
-  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, glyphDrawer, strokeWidthPx);
+  return drawnGlyphs(layout, fontSizePx, skew, canvasLayout, options).map(({ rect }) => rect);
+}
+
+/** Each glyph of `layout` that `glyphDrawer` draws, with the rectangle of its quad. */
+function drawnGlyphs(
+  layout: TextLayoutResult,
+  fontSizePx: number,
+  skew: number,
+  canvasLayout: CanvasTextCanvasLayout,
+  options: CanvasTextPaintOptions
+): { glyph: PlacedGlyph; rect: Rect2 }[] {
+  const { glyphDrawer = 'canvasItem' } = options;
+  const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
   const rectOf = painterOf(frame.metrics).rectReader(frame);
-  return placeGlyphs(layout, frame, glyphDrawer, { itemOriginPx, penSum }).flatMap((glyph) => {
+  return placeGlyphs(layout, frame, options).flatMap((glyph) => {
     const rect = rectOf(glyph);
-    return rect && drawsGlyphRect(glyphDrawer, rect.w, rect.h) ? [rect] : [];
+    return rect && drawsGlyphRect(glyphDrawer, rect.w, rect.h) ? [{ glyph, rect }] : [];
   });
 }
 
-/**
- * One quad for each of `rects`, in run space as `buildCanvasTextQuadArrays` places the raster quad:
- * Godot px, +Y down, negated to three's Y-up. Each quad holds the place of its rectangle in the
- * raster as its UVs.
- */
+/** A quad for each of `rects`, in the space of `buildCanvasTextQuadArrays`, that samples its cell. */
 export function buildCanvasGlyphQuadArrays(
   rects: readonly Rect2[],
   { canvasWidthPx, canvasHeightPx, offsetXPx, offsetYPx }: CanvasTextCanvasLayout,
-  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO
+  originPhasePx: Readonly<Vector2> = VECTOR2_ZERO,
+  cells: readonly Rect2[] = rects
 ): CanvasTextQuadArrays {
   const positions = new Float32Array(rects.length * 4 * 3);
   const uvs = new Float32Array(rects.length * 4 * 2);
@@ -383,11 +416,12 @@ export function buildCanvasGlyphQuadArrays(
     const vertex = quad * 4;
     // Vertex order TL, TR, BL, BR, as the raster quad.
     positions.set([left, -top, 0, right, -top, 0, left, -bottom, 0, right, -bottom, 0], vertex * 3);
-    const u0 = x / canvasWidthPx;
-    const u1 = (x + w) / canvasWidthPx;
+    const cell = cells[quad]!;
+    const u0 = cell.x / canvasWidthPx;
+    const u1 = (cell.x + w) / canvasWidthPx;
     // flipY=true: v=1 at the raster's top row.
-    const vTop = 1 - y / canvasHeightPx;
-    const vBottom = 1 - (y + h) / canvasHeightPx;
+    const vTop = 1 - cell.y / canvasHeightPx;
+    const vBottom = 1 - (cell.y + h) / canvasHeightPx;
     uvs.set([u0, vTop, u1, vTop, u0, vBottom, u1, vBottom], vertex * 2);
     indices.set([vertex + 2, vertex + 3, vertex, vertex + 3, vertex + 1, vertex], quad * 6);
   });

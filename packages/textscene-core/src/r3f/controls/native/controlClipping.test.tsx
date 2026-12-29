@@ -7,7 +7,12 @@ import { renderHook } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useEffect, type ReactElement, type ReactNode } from 'react';
 import * as THREE from 'three';
-import { ControlClipProvider, useControlClipPlanes, useWorldClipPlanes } from './controlClipping';
+import {
+  ClippedContents,
+  ControlClipProvider,
+  useControlClipPlanes,
+  useWorldClipPlanes,
+} from './controlClipping';
 import type { Rect2 } from '../../../godot/math/rect2';
 
 const renderers: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>[] = [];
@@ -171,5 +176,26 @@ describe('useWorldClipPlanes', () => {
       </ControlClipProvider>
     );
     expect(captured).toBe(inherited);
+  });
+});
+
+describe('ClippedContents', () => {
+  it.each([
+    ['cuts what it holds at its rect', { size: { w: 40, h: 20 } }, [0, 40, 20, 0]],
+    ['takes another size', { size: { w: 8, h: 6 } }, [0, 8, 6, 0]],
+    ['cuts nothing with clip_contents off', { size: { w: 40, h: 20 }, isClipping: false }, []],
+  ])('%s', async (_case, props, constants) => {
+    let captured: readonly THREE.Plane[] = [];
+    function Held() {
+      const planes = useControlClipPlanes();
+      useEffect(() => void (captured = planes), [planes]);
+      return null;
+    }
+    await mount(
+      <ClippedContents {...props}>
+        <Held />
+      </ClippedContents>
+    );
+    expect(captured.map((plane) => plane.constant + 0)).toEqual(constants);
   });
 });

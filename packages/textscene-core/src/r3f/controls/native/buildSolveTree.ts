@@ -88,9 +88,8 @@ import {
   type CanvasInheritance,
   type CanvasItemLink,
 } from '../../canvasItemPass/inheritedCanvasState';
-import { canvasTransformBetween } from '../../canvasItemPass/canvasTransformBetween';
+import { placedItemsBetween, type PlacedItem } from '../../canvasItemPass/placedItemsBetween';
 import { parentPathOf } from '../../../utils/nodePath';
-import type { Transform2DColumns } from '../../../godot/math/transform2d';
 import {
   LABEL_SETTINGS_FONT_LOADING,
   type LabelSettingsFont,
@@ -319,11 +318,8 @@ function buildForest(
   // Asked once for the walk, not for each Control: each ask re-checks every read the pass made.
   const canvasItems = liveScenePassResults(canvasItemPass, tree, snapshot);
 
-  /**
-   * Written only by `skippedTransformOf`, for this walk only: the tree does not change within one.
-   * Keyed by the chain's parent alone, since the walk sets one `above` for each parent.
-   */
-  const foldedChains = new Map<string, Transform2DColumns>();
+  /** Written only by `skippedItemsOf`. The parent alone is the key: one walk sets one `above` for it. */
+  const skippedChains = new Map<string, readonly PlacedItem[]>();
 
   /**
    * What the canvas item pass binds at `path`. Undefined for a CanvasLayer or a window root, which
@@ -353,15 +349,15 @@ function buildForest(
     return { links: innermostFirst.reverse(), startsChain: !hangsBelowWalk };
   }
 
-  /** The transform the skipped canvas items of `chain` put back, one fold for the sibling Controls below it. */
-  function skippedTransformOf({ above, parent }: SkippedChain): Transform2DColumns | null {
+  /** The skipped canvas items of `chain`, one list for the sibling Controls below it. */
+  function skippedItemsOf({ above, parent }: SkippedChain): readonly PlacedItem[] | null {
     if (parent === null) return null;
-    let folded = foldedChains.get(parent);
-    if (!folded) {
-      folded = canvasTransformBetween(canvasItems, above, parent);
-      foldedChains.set(parent, folded);
+    let items = skippedChains.get(parent);
+    if (!items) {
+      items = placedItemsBetween(canvasItems, above, parent);
+      skippedChains.set(parent, items);
     }
-    return folded;
+    return items;
   }
   const themeCache = loader ? recordingReads(loader.themes, recordRead('theme')) : NOTHING_CACHED;
 
@@ -630,7 +626,7 @@ function buildForest(
       node: withListedFolders(window),
       children: [],
       paint: WINDOW_CANVAS_PAINT,
-      skippedTransform: null,
+      skippedItems: null,
       parentVisibleInTree: true,
       // A Window is no CanvasItem, so its content starts a chain.
       inheritance: CHAIN_START_INHERITANCE,
@@ -763,10 +759,8 @@ function buildForest(
       // top_level Control's item parents at the canvas (`canvas_item.cpp:565-571`),
       // so no skipped ancestor composes onto either. A merely hoisted Control's
       // item still hangs under the CanvasItem above it.
-      skippedTransform: isBoundary || topLevel ? null : skippedTransformOf(skippedChain),
-      // Unconditional, unlike `skippedTransform` beside it: `top_level` and
-      // a broken chain both reset the canvas facets and neither resets
-      // this one (`SolveNode.parentVisibleInTree`).
+      skippedItems: isBoundary || topLevel ? null : skippedItemsOf(skippedChain),
+      // `top_level` and a broken chain reset the canvas facets, but not this one.
       parentVisibleInTree: canvasItem?.parentVisibleInTree ?? true,
       inheritance: inheritanceOf(path, canvasItem),
       rtl: rtl ?? layoutDirectionEnv.rootRtl,

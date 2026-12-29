@@ -509,6 +509,12 @@ describe('<ItemList> — clip_contents', () => {
     for (const run of bundledRuns(renderer.scene)) expect(run.clippingPlanes).toHaveLength(4);
   });
 
+  it('clips its own panel box, which feathers half a pixel past the list rect', async () => {
+    const renderer = await renderList({ items: [] }, RECT);
+    const panel = renderer.scene.findAllByType('Mesh')[0]!.instance as THREE.Mesh;
+    expect((panel.material as THREE.Material).clippingPlanes).toHaveLength(4);
+  });
+
   it('clips every icon to the list rect', async () => {
     const renderer = await renderWithIconLoaded({ items: [{ text: 'Sword', icon: 'ExtResource("1")' }] });
     expect((findIconMeshes(renderer.scene)[0]!.material as THREE.Material).clippingPlanes).toHaveLength(4);

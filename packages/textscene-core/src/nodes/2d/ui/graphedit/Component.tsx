@@ -11,12 +11,11 @@
  */
 import { useMemo } from 'react';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
-import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
+import { ClippedContents } from '../../../../r3f/controls/native/controlClipping';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { hairlineQuadStartPx } from '../../../../r3f/controls/native/hairline';
-import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../../godot/rendering/canvasPolyline';
+import { HairlineQuad } from '../../../../r3f/controls/native/HairlineQuad';
 import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { multiplyModulate, useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import { computeGridDots, computeGridLines, type GridDot, type GridLine } from './grid';
@@ -71,14 +70,15 @@ function GridLineQuad({
   renderOrder: number;
 }) {
   const { color, opacity } = line.major ? majorColor : minorColor;
-  const width = line.axis === 'vertical' ? CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX : rect.w;
-  const height = line.axis === 'vertical' ? rect.h : CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX;
-  const x = line.axis === 'vertical' ? hairlineQuadStartPx(line.at) : 0;
-  const y = line.axis === 'vertical' ? 0 : hairlineQuadStartPx(line.at);
   return (
-    <CanvasItemGroup position={[x, -y, 0]}>
-      <ControlQuad width={width} height={height} color={color} opacity={opacity} renderOrder={renderOrder} />
-    </CanvasItemGroup>
+    <HairlineQuad
+      axis={line.axis}
+      atPx={line.at}
+      lengthPx={line.axis === 'vertical' ? rect.h : rect.w}
+      color={color}
+      opacity={opacity}
+      renderOrder={renderOrder}
+    />
   );
 }
 
@@ -193,96 +193,88 @@ export function GraphEdit({
   const minimapPanelRect = solveNode.rtl ? mirrorRectRtl(ltrMinimapRect, graphEditSize.x) : ltrMinimapRect;
   const minimapXform = minimapTransform({ x: minimapPanelRect.w, y: minimapPanelRect.h }, bounds);
 
-  // The constructor calls `set_clip_contents(true)` (`graph_edit.cpp:3342`), so every GraphEdit
-  // clips its chrome and children. The load-time clamp of `set_scroll_offset` (`loadOrder.ts`)
-  // often parks the whole graph outside the rect.
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  // The walker hands the children over (`wrapsChildren`): the clip reaches them only inside the provider.
-  const { anchorRef, clip } = useWorldClipPlanes(ownRect);
-
   return (
-    <CanvasItemGroup ref={anchorRef}>
+    // graph_edit.cpp:3342
+    <ClippedContents size={rect}>
       {/* The panel and the grid are the item's own pixels. The connections, the bars and the minimap are child Controls, and the toolbar an internal Control (`graph_edit.cpp:3183-3329`): no `self_modulate`. */}
-      <ControlClipProvider value={clip}>
-        <StyleBoxQuad
-          styleBox={panelStyle}
-          color={tint.own}
-          rect={{ x: 0, y: 0, w: rect.w, h: rect.h }}
+      <StyleBoxQuad
+        styleBox={panelStyle}
+        color={tint.own}
+        rect={{ x: 0, y: 0, w: rect.w, h: rect.h }}
+        renderOrder={renderOrder}
+      />
+
+      {lines.map((line, i) => (
+        <GridLineQuad
+          key={i}
+          line={line}
+          rect={rect}
+          majorColor={majorColor}
+          minorColor={minorColor}
           renderOrder={renderOrder}
         />
+      ))}
 
-        {lines.map((line, i) => (
-          <GridLineQuad
-            key={i}
-            line={line}
-            rect={rect}
-            majorColor={majorColor}
-            minorColor={minorColor}
-            renderOrder={renderOrder}
-          />
+      {minorDotColor.opacity !== 0 &&
+        dots.minor.map((dot, i) => (
+          <GridDotQuad key={`m${i}`} dot={dot} colorQuad={minorDotColor} renderOrder={renderOrder} />
+        ))}
+      {majorColor.opacity !== 0 &&
+        dots.major.map((dot, i) => (
+          <GridDotQuad key={`M${i}`} dot={dot} colorQuad={majorColor} renderOrder={renderOrder} />
         ))}
 
-        {minorDotColor.opacity !== 0 &&
-          dots.minor.map((dot, i) => (
-            <GridDotQuad key={`m${i}`} dot={dot} colorQuad={minorDotColor} renderOrder={renderOrder} />
-          ))}
-        {majorColor.opacity !== 0 &&
-          dots.major.map((dot, i) => (
-            <GridDotQuad key={`M${i}`} dot={dot} colorQuad={majorColor} renderOrder={renderOrder} />
-          ))}
-
-        <CanvasItemGroup renderOrder={layerSlot.key}>
-          {connections.map((connection, i) => (
-            <ConnectionLine
-              key={i}
-              connection={connection}
-              curvature={curvature}
-              lineWidth={lineWidth}
-              rimColor={rimColor}
-              tintOwn={childTint.own}
-              renderOrder={layerSlot.key}
-            />
-          ))}
-        </CanvasItemGroup>
-
-        {children}
-
-        <ScrollBarChrome
-          bar={scrollBars.horizontal}
-          boxes={scrollBarBoxes.horizontal}
-          color={childTint.own}
-          chromeSlot={topLayer.scrollBars}
-          snapToPixels={snapToPixels}
-        />
-        <ScrollBarChrome
-          bar={scrollBars.vertical}
-          boxes={scrollBarBoxes.vertical}
-          color={childTint.own}
-          chromeSlot={topLayer.scrollBars}
-          snapToPixels={snapToPixels}
-        />
-
-        {minimapEnabled && (
-          <GraphEditMinimapChrome
-            rect={minimapPanelRect}
-            transform={minimapXform}
-            bounds={bounds}
-            elements={minimapElements}
-            zoom={zoom}
-            scrollOffset={scrollOffset}
-            graphEditSize={graphEditSize}
-            opacity={minimapOpacity(props)}
-            connections={minimapConnectionsOf(connections, props, hasPositionedChild)}
+      <CanvasItemGroup renderOrder={layerSlot.key}>
+        {connections.map((connection, i) => (
+          <ConnectionLine
+            key={i}
+            connection={connection}
             curvature={curvature}
-            connectionLinesAntialiased={props.connectionLinesAntialiased !== false}
-            icons={solveNode.icons}
-            items={themeItemsOfType(solveNode, 'GraphEditMinimap')}
-            theme={theme}
-            tint={childTint}
-            slot={topLayer.minimap}
+            lineWidth={lineWidth}
+            rimColor={rimColor}
+            tintOwn={childTint.own}
+            renderOrder={layerSlot.key}
           />
-        )}
-      </ControlClipProvider>
-    </CanvasItemGroup>
+        ))}
+      </CanvasItemGroup>
+
+      {children}
+
+      <ScrollBarChrome
+        bar={scrollBars.horizontal}
+        boxes={scrollBarBoxes.horizontal}
+        color={childTint.own}
+        chromeSlot={topLayer.scrollBars}
+        snapToPixels={snapToPixels}
+      />
+      <ScrollBarChrome
+        bar={scrollBars.vertical}
+        boxes={scrollBarBoxes.vertical}
+        color={childTint.own}
+        chromeSlot={topLayer.scrollBars}
+        snapToPixels={snapToPixels}
+      />
+
+      {minimapEnabled && (
+        <GraphEditMinimapChrome
+          rect={minimapPanelRect}
+          transform={minimapXform}
+          bounds={bounds}
+          elements={minimapElements}
+          zoom={zoom}
+          scrollOffset={scrollOffset}
+          graphEditSize={graphEditSize}
+          opacity={minimapOpacity(props)}
+          connections={minimapConnectionsOf(connections, props, hasPositionedChild)}
+          curvature={curvature}
+          connectionLinesAntialiased={props.connectionLinesAntialiased !== false}
+          icons={solveNode.icons}
+          items={themeItemsOfType(solveNode, 'GraphEditMinimap')}
+          theme={theme}
+          tint={childTint}
+          slot={topLayer.minimap}
+        />
+      )}
+    </ClippedContents>
   );
 }

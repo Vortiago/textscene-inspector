@@ -12,6 +12,7 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useParentPath2DCurve } from '../../../r3f/contexts/Path2DCurveContext';
 import { node2dGroupProps } from '../../../r3f/node2dTransform';
+import { canvasItemUserData } from '../../../r3f/snappedCanvasTransform';
 import { Node2DGroup } from '../../../r3f/node2dGroup';
 import { node2dZStep, useCanvasKeyOfNode } from '../../../r3f/canvasItemState';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../../../r3f/canvasItemPass/inheritedCanvasState';
@@ -63,6 +64,7 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
       {...followTransform}
       visible={props.visible !== false}
       renderOrder={renderOrder}
+      userData={canvasItemUserData(node)}
     >
       {dot}
       <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>

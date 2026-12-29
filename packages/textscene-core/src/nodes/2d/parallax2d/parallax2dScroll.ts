@@ -5,6 +5,7 @@
 
 import { clamp, fposmodp } from '../../../godot/math/math';
 import type { Vector2 } from '../../../godot/math/vector';
+import { snappedScreenOffset } from '../../../godot/rendering/pixelSnap';
 import type { ParallaxViewFraming } from '../parallaxbackground/parallaxScroll';
 import type { Parallax2DProperties } from './types';
 
@@ -63,5 +64,13 @@ export function parallax2DCameraScreenOffset(view: ParallaxViewFraming): Vector2
   return {
     x: view.topLeft.x + view.size.x / (2 * view.zoom) - view.size.x / 2,
     y: view.topLeft.y + view.size.y / (2 * view.zoom) - view.size.y / 2,
+  };
+}
+
+// parallax_2d.cpp:84-93
+export function snappedParallax2DScreenOffset(offset: Vector2, viewportSize: Vector2): Vector2 {
+  return {
+    x: snappedScreenOffset(offset.x, viewportSize.x),
+    y: snappedScreenOffset(offset.y, viewportSize.y),
   };
 }

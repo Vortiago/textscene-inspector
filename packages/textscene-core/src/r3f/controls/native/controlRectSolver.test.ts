@@ -3,6 +3,7 @@
  * mock. Each expected number cites Godot source or is hand-worked from it, never
  * re-derived the way the code does.
  */
+import { skippedPast } from './testing/composedPlacement';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TscnNode } from '../../../parser/types';
 import type { ParsedHeading } from '../../../parser/utils';
@@ -412,7 +413,7 @@ describe('solveControlTree: a promoted Control anchors against its DIRECT parent
   const NODE2D_PARENT = TRANSFORM2D_IDENTITY;
 
   function promoted(path: string, properties: Props, children: SolveNode[] = []): SolveNode {
-    return { ...node(path, 'Control', properties, children), skippedTransform: NODE2D_PARENT };
+    return { ...node(path, 'Control', properties, children), skippedItems: skippedPast(NODE2D_PARENT) };
   }
 
   it('anchors against a ZERO rect rather than the Control it was promoted to', () => {

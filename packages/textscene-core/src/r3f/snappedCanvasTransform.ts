@@ -1,0 +1,98 @@
+import type * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
+import {
+  affineInverseTransform2DInto,
+  copyTransform2DInto,
+  multiplyTransform2DInto,
+  mutableTransform2D,
+  transform2DBasisXformInto,
+  TRANSFORM2D_IDENTITY,
+  type MutableTransform2D,
+} from '../godot/math/transform2d';
+import { snapOrigin } from '../godot/rendering/pixelSnap';
+import type { TscnNode } from '../parser/types';
+import { ysortsChildren } from './canvasPaintOrder';
+import { screenTransformInto } from './canvasShader/sceneScreen';
+import { multiplyByLocal, pushCanvasChain } from './node2dTransform';
+import { rootOf } from './worldMatrixFrame';
+
+/** What an object of the drawn tree is to Godot's cull. An object with no step only moves the next item. */
+type CanvasStep = 'item' | 'ySortingItem' | 'repeatCopy';
+
+/** `userData` of an object whose matrix ends the transform of one canvas item. */
+export type CanvasStepUserData = Readonly<Record<string, unknown>> & { readonly canvasStep: CanvasStep };
+
+const stepUserData = (canvasStep: CanvasStep): CanvasStepUserData => Object.freeze({ canvasStep });
+
+/** `userData` of an object that places an item without `y_sort_enabled`. */
+export const CANVAS_ITEM_USER_DATA = stepUserData('item');
+const Y_SORTING_ITEM_USER_DATA = stepUserData('ySortingItem');
+/** `userData` of a group that moves one copy of a repeat source's children. */
+export const REPEAT_COPY_USER_DATA = stepUserData('repeatCopy');
+
+/**
+ * The `userData` of the object that places the canvas item of `node`.
+ *
+ * @canonical The userData of the object that places a canvas item
+ */
+export function canvasItemUserData(node: TscnNode): CanvasStepUserData {
+  return placedItemUserData(ysortsChildren(node));
+}
+
+/** {@link canvasItemUserData} of an item whose node is not at hand. */
+export function placedItemUserData(ySortEnabled: boolean): CanvasStepUserData {
+  return ySortEnabled ? Y_SORTING_ITEM_USER_DATA : CANVAS_ITEM_USER_DATA;
+}
+
+/** @perFrame */
+const canvasStepOf = (object: THREE.Object3D) => object.userData.canvasStep as CanvasStep | undefined;
+
+// Written only by `snappedCanvasTransformInto`, and read back before it returns.
+const chain: THREE.Object3D[] = [];
+const screen = mutableTransform2D();
+const local = mutableTransform2D();
+const repeatOffset = { x: 0, y: 0 };
+
+// renderer_canvas_cull.cpp:347-366
+/**
+ * `canvasTransformInto` in a viewport that snaps 2D transforms to pixels.
+ * @perFrame
+ */
+export function snappedCanvasTransformInto(
+  out: MutableTransform2D,
+  object: THREE.Object3D
+): MutableTransform2D {
+  const canvas = pushCanvasChain(chain, object);
+  // renderer_canvas_cull.cpp:82
+  screenTransformInto(screen, rootOf(object), canvas);
+  copyTransform2DInto(out, screen);
+  copyTransform2DInto(local, TRANSFORM2D_IDENTITY);
+  repeatOffset.x = 0;
+  repeatOffset.y = 0;
+  let isParentSorting = false;
+  for (let index = chain.length - 1; index >= 0; index--) {
+    const link = chain[index]!;
+    const step = canvasStepOf(link);
+    if (step === 'repeatCopy') {
+      // renderer_canvas_render_rd.cpp:2260-2262
+      repeatOffset.x = link.position.x;
+      repeatOffset.y = 0 - link.position.y;
+      transform2DBasisXformInto(repeatOffset, out, repeatOffset);
+      continue;
+    }
+    multiplyByLocal(local, link);
+    if (!step) continue;
+    // renderer_canvas_cull.cpp:126-130
+    if (!isParentSorting) snapOrigin(out);
+    snapOrigin(local);
+    multiplyTransform2DInto(out, out, local);
+    copyTransform2DInto(local, TRANSFORM2D_IDENTITY);
+    isParentSorting = step === 'ySortingItem';
+  }
+  truncate(chain, 0);
+  out.tx += repeatOffset.x;
+  out.ty += repeatOffset.y;
+  multiplyTransform2DInto(out, out, local);
+  // renderer_canvas_render_rd.cpp:2234
+  return multiplyTransform2DInto(out, affineInverseTransform2DInto(screen, screen), out);
+}

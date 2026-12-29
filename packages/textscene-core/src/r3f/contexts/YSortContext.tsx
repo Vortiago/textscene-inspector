@@ -8,6 +8,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, 
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { equalTransform2D, type Transform2DColumns } from '../../godot/math/transform2d.js';
+import { useSnaps2DTransformsToPixel } from './PixelSnapContext.js';
 import type { PaintRange } from '../canvasPaintOrder.js';
 import { canvasItemPass } from '../canvasItemPass/canvasItemPass.js';
 import { canvasPaintPass, type CanvasItemPaint } from '../canvasItemPass/canvasItemPaint.js';
@@ -125,7 +126,13 @@ export function YSortProvider({ children }: { children: ReactNode }) {
  * The sort of the shared live tree over `inputs`. A component of its own below the local transforms,
  * so it reads the tree every drawn node reads, which composes through those transforms.
  */
-function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { children: ReactNode }) {
+function SortedRuns({
+  origins,
+  extras,
+  liveYs,
+  children,
+}: Omit<SortInputs, 'snapsToPixel'> & { children: ReactNode }) {
+  const snapsToPixel = useSnaps2DTransformsToPixel();
   const results = useLiveScenePassSelection(canvasItemPass, wholeResults, Object.is);
   const paints = useLiveScenePassSelection(canvasPaintPass, wholeResults, Object.is);
   const merged = useMemo(() => (results ? mergedSorters(results) : NO_PATHS), [results]);
@@ -133,7 +140,7 @@ function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { childr
   const held = useRef<SortedRunsValue>({ runs: NO_RUNS, paints: NO_PAINTS, mergedSorters: NO_PATHS });
   const sorted = useMemo(() => {
     if (!results || !paints) return held.current;
-    const runs = ySortedPaint(results, paints, { origins, extras, liveYs });
+    const runs = ySortedPaint(results, paints, { origins, extras, liveYs, snapsToPixel });
     // An unchanged sort keeps its identity, so a pose that moves no entry past another re-renders no item.
     const isUnchanged =
       held.current.paints === paints &&
@@ -142,7 +149,7 @@ function SortedRuns({ origins, extras, liveYs, children }: SortInputs & { childr
     if (isUnchanged) return held.current;
     held.current = { runs, paints, mergedSorters: merged };
     return held.current;
-  }, [results, paints, merged, origins, extras, liveYs]);
+  }, [results, paints, merged, origins, extras, liveYs, snapsToPixel]);
   const [store] = useState(() => createExternalStore(sorted));
   useLayoutEffect(() => store.set(sorted), [store, sorted]);
   return <SortedRunsContext.Provider value={store}>{children}</SortedRunsContext.Provider>;

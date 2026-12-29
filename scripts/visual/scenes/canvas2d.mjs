@@ -814,4 +814,10 @@ export const CANVAS_2D_SCENES = [
     file: 'touch-screen-button/unit-touch-screen-button-lit-shape.tscn',
     collisions: true,
   },
+  // The variables: the kinds of canvas item under snap_2d_transforms_to_pixel, and the fraction of a pixel each holds.
+  { name: 'snap-2d-transforms', file: 'snap-2d-transforms/unit-snap-2d-transforms.tscn', mode: '2d' },
+  // The variables: the kinds of canvas item under snap_2d_vertices_to_pixel, each with corners between pixels.
+  { name: 'snap-2d-vertices', file: 'snap-2d-vertices/unit-snap-2d-vertices.tscn', mode: '2d' },
+  // The variables: the two 2D snap flags of each SubViewport.
+  { name: 'subviewport-snap-2d', file: 'unit-subviewport-snap-2d.tscn', mode: '2d' },
 ];

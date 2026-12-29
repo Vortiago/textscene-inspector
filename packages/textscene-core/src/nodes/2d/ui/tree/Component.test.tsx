@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
+import { ControlQuad } from '../../../../r3f/controls/native/controlQuad';
 import { Tree } from './Component';
 import type { TreeProperties } from './types';
 import { drawnStyleBox } from '../../../../r3f/controls/native/testing/drawnStyleBox';
@@ -36,6 +37,26 @@ function findFillColor(mesh: THREE.Mesh): { r: number; g: number; b: number; a: 
   }
   throw new Error('no fill vertex found');
 }
+
+describe('<Tree> clip', () => {
+  const clipPlanesOf = async (properties: Partial<TreeProperties>) => {
+    const { scene } = await ReactThreeTestRenderer.create(
+      <Tree {...painterEnv()} solveNode={solveNode(properties)} rect={RECT} renderOrder={0}>
+        <ControlQuad width={9} height={9} color={new THREE.Color()} opacity={1} renderOrder={0} />
+      </Tree>
+    );
+    const meshes = scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh);
+    return meshes.map((mesh) => (mesh.material as THREE.Material).clippingPlanes?.length ?? 0);
+  };
+
+  it('cuts its own box and its children at its rect (tree.cpp:7010)', async () => {
+    expect(await clipPlanesOf({})).toEqual([4, 4]);
+  });
+
+  it('cuts nothing with clip_contents off', async () => {
+    expect(await clipPlanesOf({ clipContents: false })).toEqual([0, 0]);
+  });
+});
 
 describe('<Tree> — panel', () => {
   it('draws exactly one chrome mesh for a Tree with column_titles_visible unset', async () => {

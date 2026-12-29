@@ -4,6 +4,7 @@
  * `_collect_ysort_children` does. Pure data: no React, no THREE.
  */
 
+import { withSnappedOrigin } from '../godot/rendering/pixelSnap.js';
 import type { TscnNode } from '../parser/types.js';
 import type { LiveNode } from '../resources/liveNode.js';
 import { isTopLevelItem, ysortsChildren } from './canvasPaintOrder.js';
@@ -14,7 +15,7 @@ import {
   TRANSFORM2D_IDENTITY,
   type Transform2DColumns,
 } from '../godot/math/transform2d.js';
-import { canvasItemFieldsOf, type CanvasItemNodeFields } from './canvasItemPass/canvasItemFields.js';
+import { canvasItemFieldsOf } from './canvasItemPass/canvasItemFields.js';
 import { NO_PATCHES, patchedNode, type NodePatches } from './nodePatch.js';
 import { joinPath } from '../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
@@ -86,19 +87,15 @@ function ownBodyOf(node: TscnNode): TscnNode {
   return { ...node, children: [] };
 }
 
-/**
- * A child's transform in the sort root's space, `ysort_xform` (`renderer_canvas_cull.cpp:131`).
- * A node that is no CanvasItem, such as a Node3D, has no 2D transform and sits at its parent's. A
- * Control's canvas item sits at `controlTransform`, which the Control walk publishes after its
- * solve, and at the parent's origin until then.
- */
+// renderer_canvas_cull.cpp:131
+/** `local` is undefined for a node that is no CanvasItem, and for a Control not solved yet. */
 function toSortRootOf(
-  fields: CanvasItemNodeFields | null,
+  local: Transform2DColumns | undefined,
   parent: YSortParent,
-  controlTransform: Transform2DColumns | undefined
+  snapsToPixel: boolean
 ): Transform2DColumns {
-  const local = fields ? (fields.local ?? controlTransform) : undefined;
-  return local ? multiplyTransform2D(parent.toSortRoot, local) : parent.toSortRoot;
+  if (!local) return parent.toSortRoot;
+  return multiplyTransform2D(parent.toSortRoot, snapsToPixel ? withSnappedOrigin(local) : local);
 }
 
 /** The y-sort group of a y_sort_enabled canvas item that draws per tile row, or undefined. */
@@ -136,9 +133,11 @@ export interface YSortLivePoses {
   patches: NodePatches;
   /** Where the Control walk put each Control's canvas item in its parent, by path, which a Control child sorts on. */
   controlTransforms?: ControlTransforms;
+  // renderer_canvas_cull.cpp:125-127
+  snapsToPixel: boolean;
 }
 
-const AUTHORED_POSES: YSortLivePoses = { path: '', patches: NO_PATCHES };
+const AUTHORED_POSES: YSortLivePoses = { path: '', patches: NO_PATCHES, snapsToPixel: false };
 
 /**
  * Collect y-sorted items from a node's children: a y_sort_enabled TileMapLayer is a
@@ -168,14 +167,11 @@ export function collectYSortedItems(
     // RemoteTransform2D pushes.
     // A child sorts on the y of its origin in the sort root's space (`renderer_canvas_cull.h:115-123`).
     // A TileMapLayer's `y_sort_origin` moves only its rows (`tile_map_layer.cpp:547`), never this origin.
-    const placedPose = (child as LiveNode).placedPose;
-    const toSortRoot = placedPose
-      ? multiplyTransform2D(parent.toSortRoot, placedPose)
-      : toSortRootOf(
-          canvasItemFieldsOf(patchedNode(child, live.patches.get(childPoses.path))),
-          parent,
-          live.controlTransforms?.get(childPoses.path)
-        );
+    const fields = canvasItemFieldsOf(patchedNode(child, live.patches.get(childPoses.path)));
+    const local =
+      (child as LiveNode).placedPose ??
+      (fields ? (fields.local ?? live.controlTransforms?.get(childPoses.path)) : undefined);
+    const toSortRoot = toSortRootOf(local, parent, live.snapsToPixel);
     // A y-sorted child, a Control included, merges its own children into this sort.
     const isYSort = ysortsChildren(child);
 

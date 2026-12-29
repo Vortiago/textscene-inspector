@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderReference } from '../godot-ref/run.mjs';
 import { renderReferenceImage } from './referenceImage.mjs';
 
-vi.mock('../godot-ref/run.mjs', () => ({ renderReference: vi.fn() }));
+vi.mock('../godot-ref/run.mjs', async (importOriginal) => ({
+  ...(await importOriginal()),
+  renderReference: vi.fn(),
+}));
 
 const greyPng = (value, options) => {
   const png = new PNG({ width: 4, height: 2 });
@@ -52,6 +55,16 @@ describe('renderReferenceImage', () => {
     godotDraws(greyPng(76));
     await renderReferenceImage({ scene: 'a.tscn', out });
     expect(readFileSync(out).equals(greyPng(76))).toBe(true);
+  });
+
+  it('draws as the root window a scene whose project setting the nested view cannot reach', async () => {
+    renderReference.mockImplementation(async ({ mode, out: drawn }) => {
+      if (mode !== '2d-root') throw Object.assign(new Error('cannot reach it'), { rootOnlyDrift: true });
+      writeFileSync(drawn, greyPng(77));
+      return { mode: '2d' };
+    });
+    await renderReferenceImage({ scene: 'a.tscn', out });
+    expect(readFileSync(out).equals(greyPng(77))).toBe(true);
   });
 
   it('keeps the file and removes its scratch folder when the render fails', async () => {

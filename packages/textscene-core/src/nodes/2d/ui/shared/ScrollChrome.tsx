@@ -9,6 +9,7 @@ import {
   snappedControlOrigin,
   type ControlDrawTransform,
 } from '../../../../r3f/controls/native/controlPixelSnap';
+import { CANVAS_ITEM_USER_DATA } from '../../../../r3f/snappedCanvasTransform';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { useTiledNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
@@ -113,7 +114,12 @@ export function ScrollBarChrome({ bar, boxes, color, chromeSlot, snapToPixels, n
   // The grabber is no node (`scene/gui/scroll_bar.cpp:326-344`): it draws
   // unrounded inside the bar's canvas item and inherits the bar's snap.
   return (
-    <CanvasItemGroup name={name} position={[origin.x, -origin.y, 0]} renderOrder={trackKey}>
+    <CanvasItemGroup
+      name={name}
+      position={[origin.x, -origin.y, 0]}
+      renderOrder={trackKey}
+      userData={CANVAS_ITEM_USER_DATA}
+    >
       <BuiltControlPixels>
         <StyleBoxQuad styleBox={boxes.scroll} color={color} rect={bar.rect} renderOrder={trackKey} />
         <CanvasItemGroup position={[bar.grabberRect.x, -bar.grabberRect.y, 0]} renderOrder={grabberKey}>

@@ -8,6 +8,7 @@
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { painterView } from '../../../../r3f/controls/native/solveTree';
+import { ClippedContents } from '../../../../r3f/controls/native/controlClipping';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import {
@@ -20,7 +21,7 @@ import type { TreeProperties } from './types';
 
 const TREE_COLUMNS_DEFAULT = 1;
 
-export function Tree({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
+export function Tree({ solveNode, tint, rect, renderOrder, children }: NativeControlComponentProps) {
   const props = painterView<TreeProperties>(solveNode);
   const panelBox = requiredThemeItem(solveNode.styleBoxes, 'panel');
   const titleButtonBox = requiredThemeItem(solveNode.styleBoxes, 'title_button_normal');
@@ -31,7 +32,7 @@ export function Tree({ solveNode, tint, rect, renderOrder }: NativeControlCompon
   const columnWidthPx = treeColumnWidthPx(contentRect.w, columns, props.columnTitlesVisible, titleButtonBox);
 
   return (
-    <CanvasItemGroup>
+    <ClippedContents size={rect} isClipping={props.clipContents !== false}>
       <StyleBoxQuad styleBox={panelBox} color={tint.own} rect={rect} renderOrder={renderOrder} />
       {props.columnTitlesVisible &&
         Array.from({ length: columns }, (_, i) => (
@@ -51,6 +52,7 @@ export function Tree({ solveNode, tint, rect, renderOrder }: NativeControlCompon
             />
           </CanvasItemGroup>
         ))}
-    </CanvasItemGroup>
+      {children}
+    </ClippedContents>
   );
 }

@@ -1,0 +1,235 @@
+[gd_scene format=3]
+
+; The variables: the kinds of canvas item under snap_2d_transforms_to_pixel, and the fraction of a pixel each holds.
+; An origin rounds to the nearest pixel at each level below its parent, and a half rounds up. A light and
+; its occluder keep their fraction.
+; packages/textscene-core/src/r3f/snappedCanvasTransform.test.ts and
+; packages/textscene-core/src/r3f/canvasItemPixels.test.tsx hold the rules.
+; No other golden: the project of every other golden leaves the setting off.
+
+[ext_resource type="Texture2D" path="res://pixels.png" id="1_pixels"]
+
+[sub_resource type="StyleBoxFlat" id="Round"]
+bg_color = Color(0.2, 0.6, 0.3, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.9, 0.2, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[sub_resource type="TileSetAtlasSource" id="Source"]
+texture = ExtResource("1_pixels")
+texture_region_size = Vector2i(23, 23)
+0:0/0 = 0
+1:0/0 = 0
+0:1/0 = 0
+
+[sub_resource type="TileSet" id="Tiles"]
+tile_size = Vector2i(23, 23)
+sources/0 = SubResource("Source")
+
+[sub_resource type="Gradient" id="Fade"]
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="Cookie"]
+gradient = SubResource("Fade")
+width = 160
+height = 160
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="OccluderPolygon2D" id="Square"]
+polygon = PackedVector2Array(-10, -10, 10, -10, 10, 10, -10, 10)
+
+[node name="Root" type="Node2D"]
+
+[node name="Backdrop" type="ColorRect" parent="."]
+offset_right = 1152.0
+offset_bottom = 648.0
+color = Color(0.3, 0.33, 0.4, 1)
+
+[node name="Sprite0" type="Sprite2D" parent="."]
+position = Vector2(60.3, 60.3)
+texture = ExtResource("1_pixels")
+
+[node name="Corner0" type="Sprite2D" parent="."]
+position = Vector2(30.3, 100.3)
+texture = ExtResource("1_pixels")
+centered = false
+
+[node name="Turned0" type="Sprite2D" parent="."]
+position = Vector2(300.3, 70.3)
+rotation = 0.4
+texture = ExtResource("1_pixels")
+
+[node name="Box0" type="Panel" parent="."]
+offset_left = 580.3
+offset_top = 40.3
+offset_right = 650.3
+offset_bottom = 90.3
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Text0" type="Label" parent="."]
+offset_left = 580.3
+offset_top = 100.3
+offset_right = 660.3
+offset_bottom = 126.3
+text = "Pixel"
+
+[node name="Line0" type="Line2D" parent="."]
+position = Vector2(870.3, 40.3)
+points = PackedVector2Array(0, 0, 40, 10, 50, 40)
+width = 5.0
+
+[node name="Shape0" type="Polygon2D" parent="."]
+position = Vector2(870.3, 100.3)
+color = Color(0.9, 0.3, 0.3, 1)
+polygon = PackedVector2Array(0, 0, 50, 10, 40, 40, -10, 30)
+
+[node name="Sprite1" type="Sprite2D" parent="."]
+position = Vector2(130.5, 60.5)
+texture = ExtResource("1_pixels")
+
+[node name="Corner1" type="Sprite2D" parent="."]
+position = Vector2(100.5, 100.5)
+texture = ExtResource("1_pixels")
+centered = false
+
+[node name="Turned1" type="Sprite2D" parent="."]
+position = Vector2(390.5, 70.5)
+rotation = 0.4
+texture = ExtResource("1_pixels")
+
+[node name="Box1" type="Panel" parent="."]
+offset_left = 670.5
+offset_top = 40.5
+offset_right = 740.5
+offset_bottom = 90.5
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Text1" type="Label" parent="."]
+offset_left = 670.5
+offset_top = 100.5
+offset_right = 750.5
+offset_bottom = 126.5
+text = "Pixel"
+
+[node name="Line1" type="Line2D" parent="."]
+position = Vector2(950.5, 40.5)
+points = PackedVector2Array(0, 0, 40, 10, 50, 40)
+width = 5.0
+
+[node name="Shape1" type="Polygon2D" parent="."]
+position = Vector2(950.5, 100.5)
+color = Color(0.9, 0.3, 0.3, 1)
+polygon = PackedVector2Array(0, 0, 50, 10, 40, 40, -10, 30)
+
+[node name="Sprite2" type="Sprite2D" parent="."]
+position = Vector2(200.7, 60.7)
+texture = ExtResource("1_pixels")
+
+[node name="Corner2" type="Sprite2D" parent="."]
+position = Vector2(170.7, 100.7)
+texture = ExtResource("1_pixels")
+centered = false
+
+[node name="Turned2" type="Sprite2D" parent="."]
+position = Vector2(480.7, 70.7)
+rotation = 0.4
+texture = ExtResource("1_pixels")
+
+[node name="Box2" type="Panel" parent="."]
+offset_left = 760.7
+offset_top = 40.7
+offset_right = 830.7
+offset_bottom = 90.7
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Text2" type="Label" parent="."]
+offset_left = 760.7
+offset_top = 100.7
+offset_right = 840.7
+offset_bottom = 126.7
+text = "Pixel"
+
+[node name="Line2" type="Line2D" parent="."]
+position = Vector2(1030.7, 40.7)
+points = PackedVector2Array(0, 0, 40, 10, 50, 40)
+width = 5.0
+
+[node name="Shape2" type="Polygon2D" parent="."]
+position = Vector2(1030.7, 100.7)
+color = Color(0.9, 0.3, 0.3, 1)
+polygon = PackedVector2Array(0, 0, 50, 10, 40, 40, -10, 30)
+
+[node name="Parent" type="Node2D" parent="."]
+position = Vector2(60.4, 220.4)
+scale = Vector2(1.37, 1.37)
+
+[node name="Child" type="Sprite2D" parent="Parent"]
+position = Vector2(20.4, 0.4)
+texture = ExtResource("1_pixels")
+
+[node name="Grandchild" type="Sprite2D" parent="Parent/Child"]
+position = Vector2(50.4, 10.4)
+texture = ExtResource("1_pixels")
+
+[node name="TurnedParent" type="Node2D" parent="."]
+position = Vector2(320.4, 200.6)
+rotation = 0.5
+
+[node name="Child" type="Sprite2D" parent="TurnedParent"]
+position = Vector2(20.3, 0.3)
+texture = ExtResource("1_pixels")
+
+[node name="Grandchild" type="Sprite2D" parent="TurnedParent/Child"]
+position = Vector2(60.4, 0.6)
+texture = ExtResource("1_pixels")
+
+[node name="Tiles" type="TileMapLayer" parent="."]
+position = Vector2(580.5, 180.5)
+scale = Vector2(1.5, 1.5)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0)
+tile_set = SubResource("Tiles")
+
+[node name="Sorted" type="Node2D" parent="."]
+position = Vector2(760.4, 200.4)
+y_sort_enabled = true
+
+[node name="Under" type="Sprite2D" parent="Sorted"]
+modulate = Color(1, 0.6, 0.6, 1)
+position = Vector2(30.4, 20.4)
+texture = ExtResource("1_pixels")
+
+[node name="Over" type="Sprite2D" parent="Sorted"]
+modulate = Color(0.6, 1, 0.6, 1)
+position = Vector2(10.4, 20.6)
+texture = ExtResource("1_pixels")
+
+[node name="Layer" type="CanvasLayer" parent="."]
+offset = Vector2(900.3, 180.6)
+
+[node name="OnLayer" type="Sprite2D" parent="Layer"]
+position = Vector2(30.4, 30.4)
+texture = ExtResource("1_pixels")
+
+[node name="Lit" type="Node2D" parent="."]
+position = Vector2(200.4, 460.4)
+
+[node name="Lamp" type="PointLight2D" parent="Lit"]
+position = Vector2(10.4, 10.4)
+shadow_enabled = true
+texture = SubResource("Cookie")
+
+[node name="Occluder" type="LightOccluder2D" parent="Lit"]
+position = Vector2(40.4, 30.4)
+occluder = SubResource("Square")
+
+[node name="LitSprite" type="Sprite2D" parent="Lit"]
+position = Vector2(-40.4, 0.4)
+texture = ExtResource("1_pixels")

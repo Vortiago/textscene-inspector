@@ -138,14 +138,6 @@ describe('TileShaderRun', () => {
     expect(renderer.scene.children).toHaveLength(0);
   });
 
-  it('places the item at its origin', async () => {
-    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
-    const renderer = await run({ x: 24, y: 40 });
-
-    const item = renderer.scene.children[0]!.instance as THREE.Object3D;
-    expect(item.position.toArray()).toEqual([24, -40, 0]);
-  });
-
   it('gives the slot no rect for a cell past the texture grid', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
     await run(undefined, [cellAt(0, 0), cellAt(1, 3)]);

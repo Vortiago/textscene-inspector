@@ -10,7 +10,6 @@
 import { themedIconSize } from '../../../../../r3f/controls/native/scaledSvgIcon';
 import { useMemo } from 'react';
 import { CanvasItemGroup } from '../../../../../r3f/components/CanvasItemGroup';
-import { ControlQuad } from '../../../../../r3f/controls/native/controlQuad';
 import { useNodeIcon } from '../../../../../r3f/controls/native/useIconTexture';
 import { PositionedIcon } from '../../../../../r3f/controls/native/PositionedIcon';
 import { painterView, type SolveNode } from '../../../../../r3f/controls/native/solveTree';
@@ -21,8 +20,7 @@ import {
   COLOR_PICKER_CURSOR_ICON,
   COLOR_PICKER_CURSOR_SIZE,
 } from '../../../../../r3f/controls/native/themeIcons';
-import { hairlineQuadStartPx } from '../../../../../r3f/controls/native/hairline';
-import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../../../godot/rendering/canvasPolyline';
+import { HairlineQuad } from '../../../../../r3f/controls/native/HairlineQuad';
 import {
   multiplyModulate,
   useItemLinearColor,
@@ -164,15 +162,14 @@ function Slider({
   return (
     <CanvasItemGroup position={[slider.rect.x, -slider.rect.y, 0]}>
       <TintedGradient layer={strip} tint={tint} renderOrder={renderOrder} />
-      <CanvasItemGroup position={[0, -hairlineQuadStartPx(slider.lineY), 0]}>
-        <ControlQuad
-          width={w}
-          height={CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX}
-          color={lineColor}
-          opacity={line.a}
-          renderOrder={renderOrder}
-        />
-      </CanvasItemGroup>
+      <HairlineQuad
+        axis="horizontal"
+        atPx={slider.lineY}
+        lengthPx={w}
+        color={lineColor}
+        opacity={line.a}
+        renderOrder={renderOrder}
+      />
     </CanvasItemGroup>
   );
 }

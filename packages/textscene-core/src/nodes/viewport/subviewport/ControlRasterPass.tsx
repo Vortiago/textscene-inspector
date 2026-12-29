@@ -21,6 +21,7 @@ import { createCanvasTarget } from '../../../r3f/offscreen/targets.js';
 import { renderToOffscreenTarget } from '../../../r3f/offscreen/draw.js';
 import { viewportCanvasColorSpace } from '../../../r3f/viewportRender/viewportTargetOptions.js';
 import { useSubViewportDescription } from '../../../r3f/viewportRender/useSubViewportDescription.js';
+import { frameOnScreen } from '../../../r3f/canvasShader/sceneScreen.js';
 import { drawWorld, type WorldRender } from '../../../r3f/viewportRender/worldRender.js';
 import { useMultisampledTarget } from '../../../r3f/offscreen/multisampledTarget.js';
 import { useCanvasPass } from '../../../r3f/viewportRender/useCanvasPass.js';
@@ -74,7 +75,8 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
     [description, viewSize]
   );
   const transparentBg = canvasRender.viewport.transparentBackground;
-  const { x: width, y: height } = sizes.target;
+  const targetSize = useStableVector2(sizes.target);
+  const { x: width, y: height } = targetSize;
 
   const gl = useThree((state) => state.gl);
   const clearColor = useProjectClearColor();
@@ -104,6 +106,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
   const renderState = useViewportRenderState(path, gate.updateMode);
   const renderPass = useCallback(() => {
     const clear = renderState.beginRender(clearMode, clearColor);
+    frameOnScreen(portalScene, camera, targetSize);
     drawWorld(canvasRender, () =>
       renderToOffscreenTarget(gl, {
         target,
@@ -124,6 +127,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
     transparentBg,
     portalScene,
     camera,
+    targetSize,
     canvasRender,
   ]);
 
@@ -142,7 +146,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
   return createPortal(
     <SceneResourcesProvider internalResources={internalResources} externalResources={externalResources}>
       <World2DLightingBoundary canvasModulate={canvasModulate} space={canvasSpace}>
-        <SubViewportCanvasScope properties={properties}>
+        <SubViewportCanvasScope properties={properties} size={targetSize}>
           {/* The viewport's canvas sorts its own y-sorted Controls, as a 2D viewport's does. */}
           <YSortProvider>
             <ViewportControls

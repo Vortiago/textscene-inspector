@@ -1,0 +1,181 @@
+[gd_scene format=3]
+
+; The variables: snap_2d_transforms_to_pixel and snap_2d_vertices_to_pixel of each SubViewport: none, the first, the second, both.
+; packages/textscene-core/src/r3f/contexts/PixelSnapContext.test.tsx holds which viewport reads which flag.
+; No other golden: no other scene sets either flag of a SubViewport.
+
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="1_pixels"]
+
+[sub_resource type="AtlasTexture" id="Odd"]
+atlas = ExtResource("1_pixels")
+region = Rect2(40, 40, 47, 47)
+
+[sub_resource type="StyleBoxFlat" id="Round"]
+bg_color = Color(0.2, 0.6, 0.3, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(1, 0.9, 0.2, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="Root" type="Node2D"]
+
+[node name="View0" type="SubViewportContainer" parent="."]
+offset_left = 20
+offset_top = 20
+offset_right = 240
+offset_bottom = 220
+
+[node name="Viewport" type="SubViewport" parent="View0"]
+size = Vector2i(220, 200)
+
+[node name="Sprite" type="Sprite2D" parent="View0/Viewport"]
+position = Vector2(40.4, 40.6)
+texture = SubResource("Odd")
+
+[node name="Turned" type="Sprite2D" parent="View0/Viewport"]
+position = Vector2(110.5, 40.5)
+rotation = 0.3
+texture = SubResource("Odd")
+
+[node name="Parent" type="Node2D" parent="View0/Viewport"]
+position = Vector2(20.4, 110.6)
+scale = Vector2(1.37, 1.37)
+
+[node name="Child" type="Sprite2D" parent="View0/Viewport/Parent"]
+position = Vector2(20.3, 10.3)
+texture = SubResource("Odd")
+
+[node name="Box" type="Panel" parent="View0/Viewport"]
+offset_left = 110.5
+offset_top = 90.5
+offset_right = 190.5
+offset_bottom = 130.5
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Line" type="Line2D" parent="View0/Viewport"]
+position = Vector2(110.4, 150.4)
+points = PackedVector2Array(0, 0, 40, 10, 80, 0)
+width = 5.0
+
+[node name="View1" type="SubViewportContainer" parent="."]
+offset_left = 260
+offset_top = 20
+offset_right = 480
+offset_bottom = 220
+
+[node name="Viewport" type="SubViewport" parent="View1"]
+size = Vector2i(220, 200)
+snap_2d_transforms_to_pixel = true
+
+[node name="Sprite" type="Sprite2D" parent="View1/Viewport"]
+position = Vector2(40.4, 40.6)
+texture = SubResource("Odd")
+
+[node name="Turned" type="Sprite2D" parent="View1/Viewport"]
+position = Vector2(110.5, 40.5)
+rotation = 0.3
+texture = SubResource("Odd")
+
+[node name="Parent" type="Node2D" parent="View1/Viewport"]
+position = Vector2(20.4, 110.6)
+scale = Vector2(1.37, 1.37)
+
+[node name="Child" type="Sprite2D" parent="View1/Viewport/Parent"]
+position = Vector2(20.3, 10.3)
+texture = SubResource("Odd")
+
+[node name="Box" type="Panel" parent="View1/Viewport"]
+offset_left = 110.5
+offset_top = 90.5
+offset_right = 190.5
+offset_bottom = 130.5
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Line" type="Line2D" parent="View1/Viewport"]
+position = Vector2(110.4, 150.4)
+points = PackedVector2Array(0, 0, 40, 10, 80, 0)
+width = 5.0
+
+[node name="View2" type="SubViewportContainer" parent="."]
+offset_left = 500
+offset_top = 20
+offset_right = 720
+offset_bottom = 220
+
+[node name="Viewport" type="SubViewport" parent="View2"]
+size = Vector2i(220, 200)
+snap_2d_vertices_to_pixel = true
+
+[node name="Sprite" type="Sprite2D" parent="View2/Viewport"]
+position = Vector2(40.4, 40.6)
+texture = SubResource("Odd")
+
+[node name="Turned" type="Sprite2D" parent="View2/Viewport"]
+position = Vector2(110.5, 40.5)
+rotation = 0.3
+texture = SubResource("Odd")
+
+[node name="Parent" type="Node2D" parent="View2/Viewport"]
+position = Vector2(20.4, 110.6)
+scale = Vector2(1.37, 1.37)
+
+[node name="Child" type="Sprite2D" parent="View2/Viewport/Parent"]
+position = Vector2(20.3, 10.3)
+texture = SubResource("Odd")
+
+[node name="Box" type="Panel" parent="View2/Viewport"]
+offset_left = 110.5
+offset_top = 90.5
+offset_right = 190.5
+offset_bottom = 130.5
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Line" type="Line2D" parent="View2/Viewport"]
+position = Vector2(110.4, 150.4)
+points = PackedVector2Array(0, 0, 40, 10, 80, 0)
+width = 5.0
+
+[node name="View3" type="SubViewportContainer" parent="."]
+offset_left = 740
+offset_top = 20
+offset_right = 960
+offset_bottom = 220
+
+[node name="Viewport" type="SubViewport" parent="View3"]
+size = Vector2i(220, 200)
+snap_2d_transforms_to_pixel = true
+snap_2d_vertices_to_pixel = true
+
+[node name="Sprite" type="Sprite2D" parent="View3/Viewport"]
+position = Vector2(40.4, 40.6)
+texture = SubResource("Odd")
+
+[node name="Turned" type="Sprite2D" parent="View3/Viewport"]
+position = Vector2(110.5, 40.5)
+rotation = 0.3
+texture = SubResource("Odd")
+
+[node name="Parent" type="Node2D" parent="View3/Viewport"]
+position = Vector2(20.4, 110.6)
+scale = Vector2(1.37, 1.37)
+
+[node name="Child" type="Sprite2D" parent="View3/Viewport/Parent"]
+position = Vector2(20.3, 10.3)
+texture = SubResource("Odd")
+
+[node name="Box" type="Panel" parent="View3/Viewport"]
+offset_left = 110.5
+offset_top = 90.5
+offset_right = 190.5
+offset_bottom = 130.5
+theme_override_styles/panel = SubResource("Round")
+
+[node name="Line" type="Line2D" parent="View3/Viewport"]
+position = Vector2(110.4, 150.4)
+points = PackedVector2Array(0, 0, 40, 10, 80, 0)
+width = 5.0

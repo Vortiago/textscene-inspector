@@ -1,7 +1,8 @@
 import { perObject } from '@textscene/utils/perObject';
 import type { Vector2 } from '../../../godot/math/vector';
-import { GrowDirection, LAYOUT_MODE_POSITION } from '../../../godot/scene/control';
-import { appliedPreset } from '../controlAnchors';
+import { ZERO_RECT } from '../../../godot/math/rect2';
+import { CONTROL_DEFAULT_ANCHORS, GrowDirection, LAYOUT_MODE_POSITION } from '../../../godot/scene/control';
+import { anchoredRect, appliedPreset } from '../controlAnchors';
 import { withSharesOf } from './solveHandoff';
 import { controlProps, type SolveNode } from './solveTree';
 import { themeItemsOfType } from './themeItems';
@@ -9,7 +10,9 @@ import { themeItemsOfType } from './themeItems';
 /** The size the offsets of `n` give without a parent. */
 export function offsetExtent(n: SolveNode): Vector2 {
   const { offsetLeft = 0, offsetTop = 0, offsetRight = 0, offsetBottom = 0 } = controlProps(n);
-  return { x: offsetRight - offsetLeft, y: offsetBottom - offsetTop };
+  const offsets: [number, number, number, number] = [offsetLeft, offsetTop, offsetRight, offsetBottom];
+  const { w, h } = anchoredRect(CONTROL_DEFAULT_ANCHORS, offsets, ZERO_RECT);
+  return { x: w, y: h };
 }
 
 /** Whether a layout property of `n` runs `_size_changed` out of the tree, which caches its minimum size. */

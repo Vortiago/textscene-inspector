@@ -7,6 +7,7 @@
 
 import { createContext, useContext, type ReactNode } from 'react';
 import type { Vector2 } from '../../../godot/math/vector';
+import { REPEAT_COPY_USER_DATA } from '../../../r3f/snappedCanvasTransform';
 
 /** False inside a copy shifted away from the repeat source's own position. Written only by `RepeatCopies`. */
 const RepeatBaseCopyContext = createContext(true);
@@ -25,7 +26,7 @@ export function RepeatCopies({ offsets, children }: { offsets: readonly Vector2[
   return offsets.map((offset, index) => (
     // paint-order-safe: wraps dispatched children, each of which
     // brings its own canvas-item wrapper nearer than this one.
-    <group key={`repeat-${index}`} position={[offset.x, 0 - offset.y, 0]}>
+    <group key={`repeat-${index}`} position={[offset.x, 0 - offset.y, 0]} userData={REPEAT_COPY_USER_DATA}>
       <RepeatBaseCopyContext.Provider value={offset.x === 0 && offset.y === 0}>
         {children}
       </RepeatBaseCopyContext.Provider>

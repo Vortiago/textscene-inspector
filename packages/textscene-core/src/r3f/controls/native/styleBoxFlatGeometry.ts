@@ -11,6 +11,7 @@
  */
 
 import type { StyleBoxFlatData } from './styleBoxFlat';
+import { storedReal as f } from '../../../godot/math/real';
 import type { Rect2 } from '../../../godot/math/rect2';
 import { Side } from '../../../godot/math/side';
 import type { Rgba } from '../../../godot/math/math';
@@ -278,32 +279,45 @@ function drawRoundedRectangle(
   const innerScale = cornerScale(styleRect, innerRect, innerRadius);
   const innerPoints = cornerCentres(innerRect, innerRadius, innerScale);
 
-  const quarterArc = Math.PI / 2;
+  // Every step rounds to a float, as a corner on a half pixel must tie where the viewport snaps vertices.
+  const quarterArc = f(Math.PI / 2);
 
   // `style_rect_center` (`style_box_flat.cpp:352`): every vertex shears about the
   // style rect's centre, not its own ring's, so all rings of one box lean together.
   const centreX = styleRect.x + styleRect.w / 2;
   const centreY = styleRect.y + styleRect.h / 2;
   const shear = (x: number, y: number): [number, number] => [
-    x + -skew.x * (y - centreY),
-    y + -skew.y * (x - centreX),
+    f(x + f(f(-skew.x) * f(y - centreY))),
+    f(y + f(f(-skew.y) * f(x - centreX))),
   ];
+  const onArc = (radius: number, along: number, scale: number, centre: number) =>
+    f(f(f(f(radius) * along) * f(scale)) + f(centre));
 
   for (let cornerIdx = 0; cornerIdx < 4; cornerIdx++) {
     for (let detail = 0; detail <= adaptedCornerDetail; detail++) {
-      const angle = (cornerIdx + detail / adaptedCornerDetail) * quarterArc + Math.PI;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
+      const angle = f((cornerIdx + detail / adaptedCornerDetail) * quarterArc + Math.PI);
+      const cos = f(Math.cos(angle));
+      const sin = f(Math.sin(angle));
 
-      const ix = innerRadius[cornerIdx]! * cos * innerScale[cornerIdx]!.x + innerPoints[cornerIdx]!.x;
-      const iy = innerRadius[cornerIdx]! * sin * innerScale[cornerIdx]!.y + innerPoints[cornerIdx]!.y;
+      const ix = onArc(innerRadius[cornerIdx]!, cos, innerScale[cornerIdx]!.x, innerPoints[cornerIdx]!.x);
+      const iy = onArc(innerRadius[cornerIdx]!, sin, innerScale[cornerIdx]!.y, innerPoints[cornerIdx]!.y);
       const [six, siy] = shear(ix, iy);
       buffers.positions.push(six, siy, 0);
       pushColor(buffers.colors, innerColor);
 
       if (drawBorder) {
-        const ox = ringCornerRadius[cornerIdx]! * cos * ringScale[cornerIdx]!.x + outerPoints[cornerIdx]!.x;
-        const oy = ringCornerRadius[cornerIdx]! * sin * ringScale[cornerIdx]!.y + outerPoints[cornerIdx]!.y;
+        const ox = onArc(
+          ringCornerRadius[cornerIdx]!,
+          cos,
+          ringScale[cornerIdx]!.x,
+          outerPoints[cornerIdx]!.x
+        );
+        const oy = onArc(
+          ringCornerRadius[cornerIdx]!,
+          sin,
+          ringScale[cornerIdx]!.y,
+          outerPoints[cornerIdx]!.y
+        );
         const [sox, soy] = shear(ox, oy);
         buffers.positions.push(sox, soy, 0);
         pushColor(buffers.colors, outerColor);

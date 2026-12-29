@@ -62,7 +62,11 @@ describe('collectYSortedItems', () => {
   it('sorts on the live pose a pass pushes, and keeps the authored node for the renderer', () => {
     const pushed = node('Pushed', 'Node2D', { position: { x: 0, y: 5 } });
     const patches = new Map([['Root/Pushed', { position: { x: 0, y: 90 } }]]);
-    const [item] = collectYSortedItems(root([pushed]), Y_SORT_ROOT, 0, [], { path: 'Root', patches });
+    const [item] = collectYSortedItems(root([pushed]), Y_SORT_ROOT, 0, [], {
+      path: 'Root',
+      patches,
+      snapsToPixel: false,
+    });
     expect(item!.sortY).toBe(90);
     expect(item!.node).toBe(pushed);
   });

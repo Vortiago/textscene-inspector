@@ -21,7 +21,7 @@ interface TileShaderRunProps {
   finalModulate: Rgba;
   sampler: CanvasItemTextureSampler;
   renderOrder: number;
-  /** `canvas_items_position` of the run's quadrant, where its canvas item sits in the layer. */
+  /** `canvas_items_position` of the run's quadrant, which the caller moves the item to. */
   itemOrigin: Vector2;
 }
 
@@ -64,22 +64,19 @@ export function TileShaderRun({
   const texture = atlasCell?.sheet ?? (isUnreadable ? drawn.texture : runtimeAtlas);
   // Only an outer CanvasTexture passes its sampler and maps to the padded copy, tile_set.cpp:5696-5727.
   const padsCell = source.usesTexturePadding && drawn.placeholderSheetSize && drawn.atlasCell;
-  // Object3Ds keep the layer's canvas key.
   return (
-    <object3D position={[itemOrigin.x, -itemOrigin.y, 0]}>
-      <CanvasShaderSlot
-        key={drawKey}
-        shader={shader}
-        textureOwner={drawn.textureOwner}
-        jobSlot={drawn.jobSlot}
-        commands={commands}
-        texture={texture}
-        canvasTexture={padsCell ? undefined : drawn.canvasTexture}
-        sampler={padsCell ? sampler : drawn.sampler}
-        finalModulate={finalModulate}
-        firstOrder={renderOrder}
-      />
-    </object3D>
+    <CanvasShaderSlot
+      key={drawKey}
+      shader={shader}
+      textureOwner={drawn.textureOwner}
+      jobSlot={drawn.jobSlot}
+      commands={commands}
+      texture={texture}
+      canvasTexture={padsCell ? undefined : drawn.canvasTexture}
+      sampler={padsCell ? sampler : drawn.sampler}
+      finalModulate={finalModulate}
+      firstOrder={renderOrder}
+    />
   );
 }
 

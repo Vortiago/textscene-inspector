@@ -141,7 +141,7 @@ export function viewportAspect(size: Vector2): number {
 }
 
 /** An orthographic frustum and camera position framing exactly `size` pixels. */
-interface OrthoFrame {
+export interface OrthoFrame {
   left: number;
   right: number;
   top: number;

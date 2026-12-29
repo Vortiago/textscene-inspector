@@ -4,11 +4,10 @@
  * scroll hints. `scene/gui/scroll_bar.cpp` has no autohide gate on a grabber.
  */
 import { useMemo } from 'react';
-import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import type { NativeControlComponentProps } from '../../../../r3f/controls/ControlComponentRegistry';
 import { createSolveContext } from '../../../../r3f/controls/native/controlRectSolver';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import { ControlClipProvider, useWorldClipPlanes } from '../../../../r3f/controls/native/controlClipping';
+import { ClippedContents } from '../../../../r3f/controls/native/controlClipping';
 import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import type { CanvasSlot } from '../../../../r3f/canvasItemState';
 import { painterView, type SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -80,53 +79,44 @@ export function ScrollContainer({
     [cachedLayout, solveNode, solveCtx, rect]
   );
 
-  // `Control::clip_contents` clips to `Rect2(Point2(), get_size())`, never reduced
-  // by a scrollbar (`scroll_container.cpp`'s constructor: child and focus border
-  // share one clip). The origin is whole-pixel snapped and the size is not,
-  // which is the pair the scissor reads.
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
-  const { anchorRef, clip } = useWorldClipPlanes(ownRect);
-
   // `scroll_container.cpp:909-924`
   const scrollBarBoxes = internalScrollBarBoxes(solveNode);
 
   return (
-    <CanvasItemGroup ref={anchorRef}>
-      <ControlClipProvider value={clip}>
-        <ScrollHint
-          hint={layout.hints.topLeft}
-          solveNode={solveNode}
-          tint={childTint.own}
-          snapToPixels={snapToPixels}
-          chromeSlot={pieceSlots.get(SCROLL_HINT_TOP_LEFT) ?? chromeSlot}
-        />
-        <ScrollHint
-          hint={layout.hints.bottomRight}
-          solveNode={solveNode}
-          tint={childTint.own}
-          snapToPixels={snapToPixels}
-          chromeSlot={pieceSlots.get(SCROLL_HINT_BOTTOM_RIGHT) ?? chromeSlot}
-        />
-        {/* `INTERNAL_MODE_BACK` children (`scroll_container.cpp:919,924`): the bars paint after every
-            descendant, or each at its own place in a y-sort that collects them. */}
-        <ScrollBarChrome
-          name={SCROLL_CONTAINER_H_SCROLL_NAME}
-          bar={layout.horizontal}
-          boxes={scrollBarBoxes.horizontal}
-          color={childTint.own}
-          chromeSlot={pieceSlots.get(SCROLL_CONTAINER_H_SCROLL_NAME) ?? chromeSlot}
-          snapToPixels={snapToPixels}
-        />
-        <ScrollBarChrome
-          name={SCROLL_CONTAINER_V_SCROLL_NAME}
-          bar={layout.vertical}
-          boxes={scrollBarBoxes.vertical}
-          color={childTint.own}
-          chromeSlot={pieceSlots.get(SCROLL_CONTAINER_V_SCROLL_NAME) ?? chromeSlot}
-          snapToPixels={snapToPixels}
-        />
-        {children}
-      </ControlClipProvider>
-    </CanvasItemGroup>
+    // scroll_container.cpp:940
+    <ClippedContents size={rect}>
+      <ScrollHint
+        hint={layout.hints.topLeft}
+        solveNode={solveNode}
+        tint={childTint.own}
+        snapToPixels={snapToPixels}
+        chromeSlot={pieceSlots.get(SCROLL_HINT_TOP_LEFT) ?? chromeSlot}
+      />
+      <ScrollHint
+        hint={layout.hints.bottomRight}
+        solveNode={solveNode}
+        tint={childTint.own}
+        snapToPixels={snapToPixels}
+        chromeSlot={pieceSlots.get(SCROLL_HINT_BOTTOM_RIGHT) ?? chromeSlot}
+      />
+      {/* scroll_container.cpp:919,924 */}
+      <ScrollBarChrome
+        name={SCROLL_CONTAINER_H_SCROLL_NAME}
+        bar={layout.horizontal}
+        boxes={scrollBarBoxes.horizontal}
+        color={childTint.own}
+        chromeSlot={pieceSlots.get(SCROLL_CONTAINER_H_SCROLL_NAME) ?? chromeSlot}
+        snapToPixels={snapToPixels}
+      />
+      <ScrollBarChrome
+        name={SCROLL_CONTAINER_V_SCROLL_NAME}
+        bar={layout.vertical}
+        boxes={scrollBarBoxes.vertical}
+        color={childTint.own}
+        chromeSlot={pieceSlots.get(SCROLL_CONTAINER_V_SCROLL_NAME) ?? chromeSlot}
+        snapToPixels={snapToPixels}
+      />
+      {children}
+    </ClippedContents>
   );
 }

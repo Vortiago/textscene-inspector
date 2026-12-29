@@ -4,6 +4,8 @@ import {
   frameRectPx,
   frameSizePx,
   frameUvWindow,
+  pixelSnappedPlacement,
+  spriteDestRect,
   spriteWrapMode,
   type SpriteFrameProps,
 } from './spriteFrame';
@@ -251,5 +253,25 @@ describe('frameRectPx', () => {
       })
     );
     expect(rect).toEqual({ x: 30, y: 40, w: 10, h: 20 });
+  });
+});
+
+describe('pixelSnappedPlacement', () => {
+  const rectOf = (placement: Parameters<typeof pixelSnappedPlacement>[0]) =>
+    spriteDestRect(47, 48, pixelSnappedPlacement(placement, 47, 48));
+
+  it('draws an odd centred frame from a whole pixel, halves up (sprite_2d.cpp:113-120)', () => {
+    const placement = { centered: true, offset: { x: 0, y: 0.3 }, flip_h: false, flip_v: false };
+    expect(rectOf(placement)).toEqual({ x: -23, y: -24, w: 47, h: 48 });
+  });
+
+  it('keeps the flips, which mirror the snapped rect in place', () => {
+    const placement = { centered: false, offset: { x: 0.5, y: -0.5 }, flip_h: true, flip_v: true };
+    expect(rectOf(placement)).toEqual({ x: 1, y: 0, w: -47, h: -48 });
+  });
+
+  it('keeps a frame that already starts on a whole pixel', () => {
+    const placement = { centered: true, offset: { x: 0.5, y: 0 }, flip_h: false, flip_v: false };
+    expect(rectOf(placement)).toEqual({ x: -23, y: -24, w: 47, h: 48 });
   });
 });

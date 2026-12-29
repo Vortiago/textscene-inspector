@@ -10,6 +10,7 @@ import {
   glyphSpanReader,
   MAX_RASTER_WIDTH_PX,
   originPhase,
+  paintGlyphCells,
   paintSceneFontCanvas,
   rasterBlockPx,
   rasterPadsPx,
@@ -1199,6 +1200,57 @@ describe('canvasGlyphRects', () => {
     expect(
       canvasGlyphRects(layout, 16, 0, canvasLayout, { strokeWidthPx: 4, glyphDrawer: 'label3D' })
     ).toEqual([{ x: canvasLayout.offsetXPx - 2, y: canvasLayout.offsetYPx - 2, w: 12, h: 21 }]);
+  });
+});
+
+describe('paintGlyphCells', () => {
+  /** The alpha of `raster` under quad `quad`, whose UVs start at the top left and end at the bottom right. */
+  function inkUnder({ raster, quads }: ReturnType<typeof paintGlyphCells>, quad: number): number[] {
+    const { data, width, height } = raster!;
+    const [left, top] = quads.uvs.slice(quad * 8, quad * 8 + 2);
+    const [right, bottom] = quads.uvs.slice(quad * 8 + 6, quad * 8 + 8);
+    const ink: number[] = [];
+    for (let y = Math.round((1 - top!) * height); y < Math.round((1 - bottom!) * height); y++)
+      for (let x = Math.round(left! * width); x < Math.round(right! * width); x++)
+        ink.push(data[(y * width + x) * 4 + 3]!);
+    return ink;
+  }
+
+  const BLACK = { r: 0, g: 0, b: 0, a: 1 };
+
+  it('draws each glyph alone in its cell, where the rects of the run overlap', () => {
+    const base = carrying(layoutFor('AA', 0), 0, TRIANGLE_OUTLINES);
+    const overlapping = {
+      ...base,
+      lines: base.lines.map((line) => ({
+        ...line,
+        glyphs: line.glyphs.map((glyph, index) => ({ ...glyph, x: index * 3 })),
+      })),
+    };
+    const run = paintGlyphCells(overlapping, 16, BLACK, 0, plainCanvasLayout(overlapping, 0));
+    const alone = carrying(layoutFor('A', 0), 0, TRIANGLE_OUTLINES);
+    const ink = inkUnder(paintGlyphCells(alone, 16, BLACK, 0, plainCanvasLayout(alone, 0)), 0);
+
+    expect(ink.some((alpha) => alpha > 0)).toBe(true);
+    expect(inkUnder(run, 0)).toEqual(ink);
+    expect(inkUnder(run, 1)).toEqual(ink);
+    expect(run.quads.positions[12]! - run.quads.positions[0]!).toBe(3);
+  });
+
+  it('gives a layout of no glyph no quad and no raster', () => {
+    const empty = carrying(layoutFor('', 0), 0, TRIANGLE_OUTLINES);
+    const { raster, quads } = paintGlyphCells(empty, 16, BLACK, 0, plainCanvasLayout(empty, 0));
+    expect(quads.positions).toHaveLength(0);
+    expect(raster?.data.some((byte) => byte > 0) ?? false).toBe(false);
+  });
+
+  it('starts a new row of cells for the glyphs that pass the width of the run', () => {
+    const run = carrying(layoutFor('AAAA', 0), 0, TRIANGLE_OUTLINES);
+    const wide = plainCanvasLayout(run, 0);
+    const narrow = { ...wide, canvasWidthPx: wide.canvasWidthPx / 2 };
+    const heightOf = (layout: typeof wide) =>
+      paintGlyphCells(run, 16, BLACK, 0, layout).rasterLayout.canvasHeightPx;
+    expect(heightOf(narrow)).toBeGreaterThan(heightOf(wide));
   });
 });
 

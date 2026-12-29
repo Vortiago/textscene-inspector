@@ -1,3 +1,4 @@
+import { skippedPast } from '../../../../r3f/controls/native/testing/composedPlacement';
 import { defaultThemeAt } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import { defaultStyleBoxesOf } from '../../../../r3f/controls/native/defaultThemeRecords';
 import { describe, expect, it } from 'vitest';
@@ -104,7 +105,7 @@ describe('deriveTabContainerTabs', () => {
     const promoted: SolveNode = {
       ...page('Promoted'),
       path: 'Holder/Promoted',
-      skippedTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
+      skippedItems: skippedPast({ a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }),
     };
     const tabs = deriveTabContainerTabs(
       { children: [page('General'), promoted, page('Advanced')] },

@@ -12,6 +12,7 @@ import { withFrameStep } from '../frameProfile/frameProfile';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasColorSpace } from '../canvasColorSpace';
+import { writeVertexGrid } from '../vertexSnap';
 import { drawCanvasGroups } from '../canvasGroup/canvasGroupPass';
 
 /**
@@ -52,6 +53,7 @@ function copyFrame({ gl, frame, target, transfer }: FrameCopy): void {
 
 /** @perFrame */
 function renderScene(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
+  writeVertexGrid(gl, camera);
   gl.render(scene, camera);
 }
 

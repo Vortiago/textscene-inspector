@@ -26,6 +26,7 @@ import {
   buildCanvasGlyphQuadArrays,
   buildCanvasTextQuadArrays,
   type CanvasTextQuadArrays,
+  paintGlyphCells,
   paintSceneFontCanvas,
   createCanvasTextMaterial,
   originPhase,
@@ -56,6 +57,7 @@ import { useSvgGlyphLandings } from './svg/useSvgGlyphLandings';
 import { glyphDrawsOf } from './svg/svgGlyphs';
 import { useGlyphDrawWork } from './svg/useGlyphDrawWork';
 import type { FontMetrics } from './fontMetrics';
+import { useSnaps2DVerticesToPixel } from '../../../contexts/PixelSnapContext';
 import { useCanvasColorSpace } from '../../../canvasColorSpace';
 import type { ShadowCastingEffects } from '../../../shadowCasting';
 import type { Rgba } from '../../../../godot/math/math';
@@ -205,6 +207,8 @@ interface TextRunLook {
   pixelMaterial: CanvasItemPixelMaterial | undefined;
   /** `tint` as the item draws it, in linear (`useItemLinearColor`), for the BMFont painter. */
   linearTint: THREE.Color;
+  /** Whether the viewport snaps each vertex of the run, which moves each glyph's quad apart. */
+  snapsVertices: boolean;
 }
 
 /** How a run samples the raster it owns: its filter row, and whether a mip chain is built for it. */
@@ -328,10 +332,7 @@ function buildBitmapRun(
   };
 }
 
-/**
- * A canvas run: one quad over the raster of its glyphs, tinted in the raster. The face sets the
- * shear (`FontMetrics.skew`).
- */
+/** One quad over the raster of the run, or a quad for each glyph where the vertices snap. */
 function buildCanvasRun(
   layout: TextLayoutResult,
   fontSizePx: number,
@@ -339,16 +340,21 @@ function buildCanvasRun(
   canvasPaint: CanvasTextPaintOptions,
   sampling: RasterSampling
 ): BuiltTextRun {
-  const { tint, clippingPlanes, side, pixelMaterial } = look;
+  const { tint, clippingPlanes, side, pixelMaterial, snapsVertices } = look;
   const skew = layout.fontMetrics.skew ?? 0;
   const { strokeWidthPx = 0, itemOriginPx = VECTOR2_ZERO } = canvasPaint;
   const originPhasePx = originPhase(itemOriginPx);
   const blockPx = rasterBlockPx(sampling.mipmapped);
   const canvasLayout = computeCanvasTextCanvasLayout(layout, skew, strokeWidthPx, originPhasePx, blockPx);
-  const geometry = quadGeometry(buildCanvasTextQuadArrays(canvasLayout, originPhasePx));
-
-  const raster = paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint);
-  const texture = rasterTexture(raster, canvasLayout);
+  const { raster, rasterLayout, quads } = snapsVertices
+    ? paintGlyphCells(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint)
+    : {
+        raster: paintSceneFontCanvas(layout, fontSizePx, tint, skew, canvasLayout, canvasPaint),
+        rasterLayout: canvasLayout,
+        quads: buildCanvasTextQuadArrays(canvasLayout, originPhasePx),
+      };
+  const geometry = quadGeometry(quads);
+  const texture = rasterTexture(raster, rasterLayout);
   // `SRGBColorSpace`, not the 2D-canvas rule's `NoColorSpace`: measured, `NoColorSpace` dips
   // 5/255 below the backdrop at a glyph edge, where Godot draws a monotonic ramp. `textRun.md`
   // gives the engine lines.
@@ -445,6 +451,7 @@ export function TextRunMesh({
   glyphScale = 1,
 }: TextRunProps) {
   const pixelMaterial = useCanvasItemPixelMaterial();
+  const snapsVertices = useSnaps2DVerticesToPixel() && pixelMaterial !== undefined;
   // A snapped pen sums from the item x, so an x move rebuilds the run. The baseline reads only y's phase.
   const itemOrigin = useCanvasItemOrigin();
   const { fontMetrics } = layout;
@@ -475,7 +482,7 @@ export function TextRunMesh({
         buildTextRun(
           layout,
           fontSizePx,
-          { tint: builtTint, clippingPlanes, side, pixelMaterial, linearTint },
+          { tint: builtTint, clippingPlanes, side, pixelMaterial, linearTint, snapsVertices },
           { strokeWidthPx, glyphDrawer, itemOriginPx: { x: originX, y: phaseY }, penSum, colourGlyphTint },
           { textureFilter, mipmapped }
         )
@@ -497,6 +504,7 @@ export function TextRunMesh({
       clippingPlanes,
       side,
       pixelMaterial,
+      snapsVertices,
       strokeWidthPx,
       glyphDrawer,
       penSum,

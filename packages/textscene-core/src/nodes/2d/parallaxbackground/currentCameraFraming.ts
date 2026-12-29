@@ -16,12 +16,15 @@ export function currentCameraFraming(
   camera: THREE.Camera,
   cameraPath: string | null
 ): ParallaxViewFraming | null {
-  if (!renderUnderWay()?.canvasView || !(camera instanceof THREE.OrthographicCamera)) return null;
-  const { left, right, top, bottom, position, zoom } = camera;
+  const render = renderUnderWay();
+  if (!render?.canvasView || !(camera instanceof THREE.OrthographicCamera)) return null;
+  const { left, right, top, bottom, zoom } = camera;
+  // camera_2d.cpp:61-66
+  const [x, y] = render.canvasSnap?.view.position ?? [camera.position.x, camera.position.y];
   const tag = camera2DAtPath(scene, cameraPath)?.userData.camera2d as Camera2DTag | undefined;
   if (!tag) return null;
   return parallaxViewFraming(
-    { left, right, top, bottom, x: position.x, y: position.y, zoom },
+    { left, right, top, bottom, x, y, zoom },
     tag.zoom.x || 1,
     tag.anchor_mode !== Camera2DAnchorMode.FIXED_TOP_LEFT
   );

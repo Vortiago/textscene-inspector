@@ -4,8 +4,17 @@
  * stale while a clip plays. This reads the poses on the groups instead.
  */
 
-import { Matrix4, Vector3, type Object3D } from 'three';
-import type { Transform2DColumns } from '../godot/math/transform2d.js';
+import type { Object3D } from 'three';
+import {
+  copyTransform2DInto,
+  multiplyTransform2DInto,
+  mutableTransform2D,
+  TRANSFORM2D_IDENTITY,
+  type MutableTransform2D,
+  type Transform2DColumns,
+} from '../godot/math/transform2d.js';
+import { snapOrigin } from '../godot/rendering/pixelSnap.js';
+import { transform2DFromThreeMatrixInto } from './node2dTransform.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { isControlType } from './canvasItemClass.js';
 import { pathsAlong } from './liveNodePatches.js';
@@ -15,9 +24,9 @@ import type { YSortItem } from './ySortItems.js';
 /** The group that draws the node at a scene path, or null while it is not mounted. */
 export type GroupAt = (path: string) => Object3D | null;
 
-/** Written only by {@link sortYOfChain}, which reads each back before it returns. */
-const toSortRoot = new Matrix4();
-const rootOrigin = new Vector3();
+// Written only by `sortYOfChain`, which reads them back before it returns.
+const toSortRoot = mutableTransform2D();
+const local = mutableTransform2D();
 
 /**
  * The live group of each node between the sort root and `item`, outermost first. A tile row ends
@@ -48,13 +57,21 @@ export function liveRootPose(item: YSortItem): Transform2DColumns | undefined {
 }
 
 /** The y of the origin that `chain` places in the sort root's space. `rootPose` is a tile row's origin in its layer. */
-export function sortYOfChain(chain: readonly Object3D[], rootPose?: Transform2DColumns): number {
-  toSortRoot.identity();
+export function sortYOfChain(
+  chain: readonly Object3D[],
+  { rootPose, snapsToPixel }: { rootPose?: Transform2DColumns; snapsToPixel: boolean }
+): number {
+  copyTransform2DInto(toSortRoot, TRANSFORM2D_IDENTITY);
   for (const group of chain) {
     if (group.matrixAutoUpdate) group.updateMatrix();
-    toSortRoot.multiply(group.matrix);
+    appendLocal(transform2DFromThreeMatrixInto(local, group.matrix), snapsToPixel);
   }
-  // THREE's y runs up where Godot's runs down (`threeMatrixFromTransform2D`).
-  if (!rootPose) return -toSortRoot.elements[13]!;
-  return -rootOrigin.set(rootPose.tx, -rootPose.ty, 0).applyMatrix4(toSortRoot).y;
+  if (rootPose) appendLocal(copyTransform2DInto(local, rootPose), snapsToPixel);
+  return toSortRoot.ty;
+}
+
+// renderer_canvas_cull.cpp:125-131
+function appendLocal(item: MutableTransform2D, snapsToPixel: boolean): void {
+  if (snapsToPixel) snapOrigin(item);
+  multiplyTransform2DInto(toSortRoot, toSortRoot, item);
 }

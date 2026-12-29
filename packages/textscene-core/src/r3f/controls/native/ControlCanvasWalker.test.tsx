@@ -2,6 +2,7 @@
  * A seam test of the walker: it feeds `SolveNode` literals, not `buildSolveTree`,
  * and reads only scene-graph names, positions, visibility and rotation, never pixels.
  */
+import { skippedPast } from './testing/composedPlacement';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -101,7 +102,10 @@ function skippedNode2D(path: string, own: Partial<CanvasItemNodeFields> = {}): C
 
 /** `subject` promoted past the skipped Node2D items `links`, outermost first. */
 function promotedPastLinks(subject: SolveNode, links: CanvasItemLink[]): SolveNode {
-  return linkedTree({ ...subject, skippedTransform: TRANSFORM2D_IDENTITY }, { links, startsChain: false });
+  return linkedTree(
+    { ...subject, skippedItems: skippedPast(TRANSFORM2D_IDENTITY) },
+    { links, startsChain: false }
+  );
 }
 
 /** A Control class a probe registers under, so the canvas item pass reads its node as a Control. */
@@ -306,7 +310,7 @@ describe('<ControlCanvasWalker>', () => {
     controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
     const root = {
       ...solveNode('Root', PROBE_TYPE, {}),
-      skippedTransform: { ...TRANSFORM2D_IDENTITY, a: 2, d: 2 },
+      skippedItems: skippedPast({ ...TRANSFORM2D_IDENTITY, a: 2, d: 2 }),
     };
     const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
     const painted = renderer.scene
@@ -317,7 +321,7 @@ describe('<ControlCanvasWalker>', () => {
     expect(painted.matrixWorld.elements[0]).toBe(2);
   });
 
-  it('composes a promoted Control’s OWN rotation with its `skippedTransform` transform — never double-applying, never disagreeing on direction/origin', async () => {
+  it('composes a promoted Control’s OWN rotation with its `skippedItems` transform — never double-applying, never disagreeing on direction/origin', async () => {
     // Node2D ancestor: rotation=PI/2 at (100,0). core/math/transform_2d.h:
     // 249-254 (rot=PI/2, scale=(1,1), skew=0): a=0,b=1,c=-1,d=0.
     const ancestorTransform = {
@@ -343,7 +347,7 @@ describe('<ControlCanvasWalker>', () => {
         offsetBottom: 20,
         rotation: Math.PI / 2,
       }),
-      skippedTransform: ancestorTransform,
+      skippedItems: skippedPast(ancestorTransform),
     };
 
     const renderer = await ReactThreeTestRenderer.create(

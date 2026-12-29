@@ -33,7 +33,7 @@ import type { SealedHandoff } from './solveHandoff';
 import { askedMinimums } from './askedMinimums';
 import { atFirstMeasure, outOfTree, withProjectTheme } from './outOfTree';
 import { internalControlsOf, placeInternalControls } from './internalControls';
-import { resolveControlLayout, type ControlLayoutOrder } from '../controlAnchors.js';
+import { anchoredRect, resolveControlLayout, type ControlLayoutOrder } from '../controlAnchors.js';
 import { type Vector2, VECTOR2_ZERO, vector2Max } from '../../../godot/math/vector.js';
 import { perObject } from '@textscene/utils/perObject';
 import { GrowDirection } from '../../../godot/scene/control.js';
@@ -66,28 +66,6 @@ export function childRectsOf(
 }
 
 // --- Anchors ---------------------------------------------------------------
-
-/**
- * `Control::_size_changed`'s anchor arm (`control.cpp:1760-1771`):
- * `edge_pos[i] = offset[i] + anchor[i] * area`. Only `parentRect`'s size enters,
- * since `get_anchorable_rect` (`:1563-1566`) is `Rect2(Point2(), size)`, so every
- * rect is parent-relative. {@link mirrorRectRtl} is the RTL arm, after the floor.
- */
-function computeAnchoredRect(
-  anchors: [number, number, number, number],
-  offsets: [number, number, number, number],
-  parentRect: Rect2
-): Rect2 {
-  const [al, at, ar, ab] = anchors;
-  const [offsetLeft, offsetTop, offsetRight, offsetBottom] = offsets;
-
-  const left = offsetLeft + al * parentRect.w;
-  const top = offsetTop + at * parentRect.h;
-  const right = offsetRight + ar * parentRect.w;
-  const bottom = offsetBottom + ab * parentRect.h;
-
-  return { x: left, y: top, w: right - left, h: bottom - top };
-}
 
 /**
  * Resolves `n`'s anchors, offsets and grow direction once (`resolveControlLayout`,
@@ -166,7 +144,7 @@ function canvasBoundaryRect(originX: number, originY: number, viewport: Rect2): 
 function parentAnchorableRect(n: SolveNode, parentRect: Rect2): Rect2 {
   // `Control::get_anchorable_rect` is `Rect2(Point2(), get_size())`
   // (`control.cpp:1563-1566`); the position never enters the anchor formula.
-  return n.skippedTransform ? ZERO_RECT : parentRect;
+  return n.skippedItems ? ZERO_RECT : parentRect;
 }
 
 // --- Phase 1: combined minimum size ------------------------------------------
@@ -288,7 +266,7 @@ function solveFree(
     const layout = resolveNodeLayout(n, ctx, controlLayoutOrder(n));
     const anchorable = parentAnchorableRect(n, parentRect);
     rect = floorAtMinimumSize(
-      computeAnchoredRect(layout.anchors, layout.offsets, anchorable),
+      anchoredRect(layout.anchors, layout.offsets, anchorable),
       minSize,
       layout.growHorizontal,
       layout.growVertical
@@ -493,7 +471,7 @@ function anchoredExtent(n: SolveNode, parentRect: () => Rect2, viewport: Rect2, 
   const [left, top, right, bottom] = anchors;
   const isStretched = left !== right || top !== bottom;
   const anchorable = isStretched ? parentAnchorableRect(n, parentRect()) : ZERO_RECT;
-  const { w, h } = computeAnchoredRect(anchors, offsets, anchorable);
+  const { w, h } = anchoredRect(anchors, offsets, anchorable);
   return { x: w, y: h };
 }
 

@@ -18,18 +18,29 @@ function parsed(body: string): TscnScene {
   return new TscnParser().parse(`[gd_scene format=3]\n\n${body}`);
 }
 
-const NO_SORT_INPUTS: SortInputs = { origins: new Map(), extras: new Map(), liveYs: new Map() };
+const NO_SORT_INPUTS: SortInputs = {
+  origins: new Map(),
+  extras: new Map(),
+  liveYs: new Map(),
+  snapsToPixel: false,
+};
 const NO_ORIGINS: SortOrigins = NO_SORT_INPUTS.origins;
 const NO_EXTRAS: ExtraSortItems = NO_SORT_INPUTS.extras;
 
 /** Each sorted entry's run, by path or extra id. */
-function sortedRuns(body: string, origins = NO_ORIGINS, extras = NO_EXTRAS): ReadonlyMap<string, PaintRange> {
+function sortedRuns(
+  body: string,
+  origins = NO_ORIGINS,
+  extras = NO_EXTRAS,
+  snapsToPixel = false
+): ReadonlyMap<string, PaintRange> {
   const scene = parsed(body);
   const tree = liveTreeOf(scene.nodes, contextOver(scene, {}));
   return ySortedPaint(runPass(canvasItemPass, tree), runPass(canvasPaintPass, tree), {
     origins,
     extras,
     liveYs: NO_SORT_INPUTS.liveYs,
+    snapsToPixel,
   });
 }
 
@@ -346,8 +357,30 @@ position = Vector2(0, 100)
       origins: NO_ORIGINS,
       extras,
       liveYs: new Map([['tile', { y: 10, space: 'Root/Map' }]]),
+      snapsToPixel: false,
     });
     const order = [...runs].sort((a, b) => a[1].base - b[1].base).map(([id]) => id);
     expect(order).toEqual(['Root', 'Root/Ball', 'Root/Map', 'tile']);
+  });
+});
+
+describe('ySortedPaint in a viewport that snaps 2D transforms to pixels', () => {
+  const FRACTIONS = `[node name="Root" type="Node2D"]
+y_sort_enabled = true
+
+[node name="Lower" type="Polygon2D" parent="."]
+position = Vector2(0, 20.4)
+
+[node name="Upper" type="Polygon2D" parent="."]
+position = Vector2(0, 19.6)
+`;
+  const orderOf = (snapsToPixel: boolean) =>
+    [...sortedRuns(FRACTIONS, NO_ORIGINS, NO_EXTRAS, snapsToPixel)]
+      .sort((a, b) => a[1].base - b[1].base)
+      .map(([id]) => id);
+
+  it('sorts on the rounded y, so two items on one row keep their tree order', () => {
+    expect(orderOf(false)).toEqual(['Root', 'Root/Upper', 'Root/Lower']);
+    expect(orderOf(true)).toEqual(['Root', 'Root/Lower', 'Root/Upper']);
   });
 });
