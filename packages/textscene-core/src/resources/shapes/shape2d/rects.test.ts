@@ -106,7 +106,7 @@ describe('boundsOf', () => {
       { x: -1, y: 40 },
     ];
 
-    expect(boundsOf(ends)).toEqual(boundsOf(ends.toReversed()));
+    expect(boundsOf(ends)).toEqual(boundsOf([...ends].reverse()));
   });
 
   it('is the zero rect for no points (edge case)', () => {
