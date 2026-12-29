@@ -1,8 +1,8 @@
 import { CollisionPolygon2DBuildMode } from '../../../../godot/scene/collisionPolygon2d';
 import type { ParsedHeading } from '../../../../parser/utils';
-import { boolOr, enumOr, packedOr } from '../../../../parser/valueParsers';
-import { NO_FLOATS, parsePackedVector2Array } from '../../../../resources/shapes/packedArray';
+import { boolOr, enumOr } from '../../../../parser/valueParsers';
 import { parseNode2D } from '../../../base/node2d/parser';
+import { decodePolygon } from './decodePolygon';
 import type { CollisionPolygon2DProperties } from './types';
 
 const BUILD_MODES = Object.values(CollisionPolygon2DBuildMode);
@@ -13,7 +13,7 @@ export function parseCollisionPolygon2D(
 ): CollisionPolygon2DProperties {
   return {
     ...parseNode2D(heading, properties),
-    polygon: packedOr(properties.polygon, parsePackedVector2Array, NO_FLOATS, 'CollisionPolygon2D polygon'),
+    polygon: decodePolygon(properties),
     build_mode: enumOr(
       properties.build_mode,
       CollisionPolygon2DBuildMode.BUILD_SOLIDS,

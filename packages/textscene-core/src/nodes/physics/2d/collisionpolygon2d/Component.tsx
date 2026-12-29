@@ -3,7 +3,7 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { memoisedImport } from '../../../../resources/memoisedImport';
 import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModule';
-import { ShapePartsNode } from '../shared/ShapePartsNode';
+import { ShapePartsNode } from '../../../../r3f/shapeDrawing/ShapePartsNode';
 import type { CollisionPolygon2DProperties } from './types';
 
 // Lazy: the convex partition stays off the first paint until a polygon shows.

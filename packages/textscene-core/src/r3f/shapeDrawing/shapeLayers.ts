@@ -1,15 +1,15 @@
 import * as THREE from 'three';
-import { triangulatePolygon } from '../../../../godot/math/triangulate';
-import type { Rgba } from '../../../../godot/math/math';
-import type { Vector2 } from '../../../../godot/math/vector';
-import { godotPolylineToSegments } from '../../../../r3f/gizmo/godotPolylineToSegments';
-import { polylineStrokeGeometry, type GeometryBuffers } from '../../../../godot/rendering/canvasPolyline.js';
+import { triangulatePolygon } from '../../godot/math/triangulate';
+import type { Rgba } from '../../godot/math/math';
+import type { Vector2 } from '../../godot/math/vector';
+import { godotPolylineToSegments } from '../gizmo/godotPolylineToSegments';
+import { polylineStrokeGeometry, type GeometryBuffers } from '../../godot/rendering/canvasPolyline.js';
 import {
   roleColour,
   type ColourRole,
   type ShapeCommand,
   type ShapeDrawing,
-} from '../../../../resources/shapes/shape2d/drawing';
+} from '../../resources/shapes/shape2d/drawing';
 
 export type ShapeLayer =
   | { kind: 'mesh'; geometry: THREE.BufferGeometry }

@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { circleDrawing, segmentDrawing } from '../../../../resources/shapes/shape2d/drawings';
-import { sweptParts, type SweptShape } from './sweptParts';
+import { sweptParts } from './sweptParts';
+import type { SweptShape } from './sweptShape';
 
 const TEAL = { r: 0, g: 0.6, b: 0.7, a: 0.42 };
 const CIRCLE: SweptShape = {

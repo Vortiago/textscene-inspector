@@ -1,16 +1,16 @@
 import { useMemo } from 'react';
 import type { CollisionShape2DProperties } from './types';
+import { COLLISION_SHAPE_2D_ONE_WAY_LINE_WIDTH } from '../../../../godot/scene/oneWayArrow';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_2D } from '../../../../resources/shapes/shape2d';
 import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { oneWayArrow } from '../shared/oneWayArrow';
-import { ShapePartsNode } from '../shared/ShapePartsNode';
+import { ShapePartsNode } from '../../../../r3f/shapeDrawing/ShapePartsNode';
 import { drawColour, oneWayArrowColour } from './debugDraw';
 
-const ONE_WAY_LINE_WIDTH = 2;
-const ONE_WAY_ARROW = oneWayArrow(ONE_WAY_LINE_WIDTH);
+const ONE_WAY_ARROW = oneWayArrow(COLLISION_SHAPE_2D_ONE_WAY_LINE_WIDTH);
 
 export function CollisionShape2D({ node, children }: NodeComponentProps) {
   const properties = node.properties as CollisionShape2DProperties;

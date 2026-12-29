@@ -9,17 +9,16 @@ import {
   COLLISION_POLYGON_2D_PIECE_ALPHA,
   CollisionPolygon2DBuildMode,
 } from '../../../../godot/scene/collisionPolygon2d';
+import { COLLISION_POLYGON_2D_ONE_WAY_LINE_WIDTH } from '../../../../godot/scene/oneWayArrow';
 import { warnOnce } from '../../../../utils/warnOnce';
 import { vector2Elements } from '../../../../resources/shapes/packedArray';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { oneWayArrow } from '../shared/oneWayArrow';
-import type { ShapePart } from '../shared/shapeLayers';
+import type { ShapePart } from '../../../../r3f/shapeDrawing/shapeLayers';
 import type { CollisionPolygon2DProperties } from './types';
 
 /** About a second of work. A polygon that takes more draws its outline alone. */
 const STEPS_AT_MOST = 2 ** 27;
-
-const ONE_WAY_LINE_WIDTH = 3;
 
 type DrawnProperties = Pick<CollisionPolygon2DProperties, 'polygon' | 'build_mode' | 'one_way_collision'>;
 
@@ -34,7 +33,7 @@ export function polygonParts({ polygon, build_mode, one_way_collision }: DrawnPr
 }
 
 const ONE_WAY_PART: ShapePart = {
-  drawing: oneWayArrow(ONE_WAY_LINE_WIDTH),
+  drawing: oneWayArrow(COLLISION_POLYGON_2D_ONE_WAY_LINE_WIDTH),
   colour: { ...DEFAULT_COLLISION_DEBUG_COLOR, a: 1 },
 };
 

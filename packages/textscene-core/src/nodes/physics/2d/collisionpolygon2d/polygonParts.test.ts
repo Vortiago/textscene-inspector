@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { CollisionPolygon2DBuildMode } from '../../../../godot/scene/collisionPolygon2d';
+import { vector2Elements } from '../../../../resources/shapes/packedArray';
 import { polygonParts } from './polygonParts';
 
 const { BUILD_SOLIDS, BUILD_SEGMENTS } = CollisionPolygon2DBuildMode;
@@ -28,7 +29,10 @@ describe('polygonParts', () => {
         colour: rgba(0.4848, 0.1, 0.9, 0.5),
         drawing: [{ kind: 'fill', points: vectors(-30, 25, -30, -20, 0, 0, 0, 25) }],
       },
-      { colour: TEAL, drawing: [{ kind: 'hairline', points: [...vectorsOf(L_SHAPE), { x: -30, y: -20 }] }] },
+      {
+        colour: TEAL,
+        drawing: [{ kind: 'hairline', points: [...vector2Elements(L_SHAPE), { x: -30, y: -20 }] }],
+      },
     ]);
   });
 
@@ -90,15 +94,8 @@ function comb(teeth: number) {
   return points(...edge, teeth * 2, 20, 0, 20);
 }
 
-function vectorsOf(components: ArrayLike<number>) {
-  return Array.from({ length: components.length / 2 }, (_, i) => ({
-    x: components[i * 2]!,
-    y: components[i * 2 + 1]!,
-  }));
-}
-
 function vectors(...components: number[]) {
-  return vectorsOf(components);
+  return vector2Elements(points(...components));
 }
 
 function rgba(...channels: [number, number, number, number]) {

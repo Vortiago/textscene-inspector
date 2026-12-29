@@ -17,7 +17,8 @@ export interface DebugNode {
   resources?: TscnInternalResource[];
 }
 
-const drawnMeshes = () =>
+/** The meshes that the mounted slots draw, in draw order. */
+export const drawnMeshes = () =>
   mountedSlots()
     .flatMap((slot) => slot.commands)
     .filter((command) => command.kind === 'mesh');

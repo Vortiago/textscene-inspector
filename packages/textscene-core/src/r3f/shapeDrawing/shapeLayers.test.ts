@@ -4,7 +4,7 @@ import {
   rectangleDrawing,
   segmentDrawing,
   worldBoundaryDrawing,
-} from '../../../../resources/shapes/shape2d/drawings';
+} from '../../resources/shapes/shape2d/drawings';
 import { shapeLayers } from './shapeLayers';
 
 const TEAL = { r: 0, g: 0.6, b: 0.7, a: 0.42 };

@@ -1,14 +1,14 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { describe, expect, it, vi } from 'vitest';
-import { parsedNode } from '../../../../parser/testing/parserKit';
-import { mountedSlots, settleSlots } from '../../../../r3f/canvasShader/slotProps.testkit';
-import '../../../base/node2d';
-import { oneWayArrow } from './oneWayArrow';
+import { parsedNode } from '../../parser/testing/parserKit';
+import { mountedSlots, settleSlots } from '../canvasShader/slotProps.testkit';
+import '../../nodes/base/node2d';
+import { oneWayArrow } from '../../nodes/physics/2d/shared/oneWayArrow';
 import type { ShapePart } from './shapeLayers';
 import { ShapePartsNode } from './ShapePartsNode';
 
-vi.mock('../../../../r3f/canvasShader/CanvasShaderSlot', async () =>
-  (await import('../../../../r3f/canvasShader/slotProps.testkit')).recordingSlotModule()
+vi.mock('../canvasShader/CanvasShaderSlot', async () =>
+  (await import('../canvasShader/slotProps.testkit')).recordingSlotModule()
 );
 
 const NODE = parsedNode({ name: 'X', type: 'Node2D' });

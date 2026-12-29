@@ -3,7 +3,7 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { arrowDrawing } from '../../../../resources/shapes/shape2d/drawings';
 import { castColour } from '../shared/castColour';
 import type { Cast2DProperties } from '../shared/parseCast2D';
-import { ShapePartsNode } from '../shared/ShapePartsNode';
+import { ShapePartsNode } from '../../../../r3f/shapeDrawing/ShapePartsNode';
 import { useShowsEditorDrawing } from '../shared/useShowsEditorDrawing';
 
 export function RayCast2D({ node, children }: NodeComponentProps) {

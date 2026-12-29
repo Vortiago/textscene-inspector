@@ -1,12 +1,9 @@
 import { useMemo, type ReactNode } from 'react';
-import type { TscnNode } from '../../../../parser/types';
-import { CanvasMeshBody } from '../../../../r3f/canvasMesh/CanvasMeshBody';
-import {
-  useCanvasMeshTexture,
-  type CanvasMeshTextureSlot,
-} from '../../../../r3f/canvasMesh/useCanvasMeshTexture';
-import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
-import type { Node2DProperties } from '../../../base/node2d/types';
+import type { TscnNode } from '../../parser/types';
+import { CanvasMeshBody } from '../canvasMesh/CanvasMeshBody';
+import { useCanvasMeshTexture, type CanvasMeshTextureSlot } from '../canvasMesh/useCanvasMeshTexture';
+import { useDisposeOnRelease } from '../useDisposeOnRelease';
+import type { Node2DProperties } from '../../nodes/base/node2d/types';
 import type { ShapePart } from './shapeLayers';
 import { shapeSurfaces } from './shapeSurfaces';
 

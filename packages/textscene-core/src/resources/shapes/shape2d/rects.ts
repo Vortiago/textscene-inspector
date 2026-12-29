@@ -12,6 +12,7 @@ import {
   WORLD_BOUNDARY_SHAPE_2D_HALF_LENGTH,
   WORLD_BOUNDARY_SHAPE_2D_NORMAL_LENGTH,
 } from '../../../godot/scene/worldBoundaryShape';
+import { pointBounds } from '../../../r3f/editRect/pointBounds';
 import type { ResourceKind } from '../../reading';
 import { decodeCapsuleShape2D } from '../capsuleshape2d/decode';
 import { decodeCircleShape2D } from '../circleshape2d/decode';
@@ -45,16 +46,7 @@ export function centredRect({ x: w, y: h }: Vector2): Rect2 {
 }
 
 function boundsOf(points: readonly Vector2[]): Rect2 {
-  if (points.length === 0) return ZERO_RECT;
-  const min = { ...points[0]! };
-  const max = { ...points[0]! };
-  for (const { x, y } of points) {
-    min.x = Math.min(min.x, x);
-    min.y = Math.min(min.y, y);
-    max.x = Math.max(max.x, x);
-    max.y = Math.max(max.y, y);
-  }
-  return { ...min, w: max.x - min.x, h: max.y - min.y };
+  return pointBounds(points.flatMap(({ x, y }) => [x, y])) ?? ZERO_RECT;
 }
 
 // separation_ray_shape_2d.cpp:73

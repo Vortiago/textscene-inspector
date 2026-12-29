@@ -1,4 +1,3 @@
-import type { Vector2 } from '../../../../godot/math/vector';
 import {
   GROOVE_JOINT_2D_OFFSET_COLOR,
   GROOVE_JOINT_2D_OFFSET_LINE_WIDTH,
@@ -7,15 +6,13 @@ import {
   JOINT_2D_LINE_WIDTH,
 } from '../../../../godot/scene/joint2d';
 import { lineCommand } from '../../../../resources/shapes/shape2d/drawing';
-import type { ShapePart } from './shapeLayers';
-
-const ORIGIN: Vector2 = { x: 0, y: 0 };
+import type { ShapePart } from '../../../../r3f/shapeDrawing/shapeLayers';
 
 const barAt = (y: number, width: number) =>
   lineCommand({ x: -JOINT_2D_BAR_HALF_LENGTH, y }, { x: JOINT_2D_BAR_HALF_LENGTH, y }, width);
 
 const upright = (from: number, to: number) =>
-  lineCommand({ ...ORIGIN, y: from }, { ...ORIGIN, y: to }, JOINT_2D_LINE_WIDTH);
+  lineCommand({ x: 0, y: from }, { x: 0, y: to }, JOINT_2D_LINE_WIDTH);
 
 // pin_joint_2d.cpp:46
 export const PIN_PARTS: ShapePart[] = [

@@ -3,19 +3,12 @@ import type { Rgba } from '../../../../godot/math/math';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { vector2Add, vector2Length, vector2Scaled, type Vector2 } from '../../../../godot/math/vector';
 import type { ShapeDrawing } from '../../../../resources/shapes/shape2d/drawing';
+import type { SweptShape } from './sweptShape';
 import { arrowDrawing } from '../../../../resources/shapes/shape2d/drawings';
+import { SHAPE_CAST_2D_LEAST_STEPS, SHAPE_CAST_2D_STEPS_PER_DIAGONAL } from '../../../../godot/scene/cast2d';
 import { warnOnce } from '../../../../utils/warnOnce';
-import type { ShapePart } from '../shared/shapeLayers';
+import type { ShapePart } from '../../../../r3f/shapeDrawing/shapeLayers';
 
-export interface SweptShape {
-  drawing: ShapeDrawing;
-  /** Its `get_rect`, whose diagonal spaces the steps. */
-  rect: Rect2;
-}
-
-const LEAST_STEPS = 2;
-/** The steps in one diagonal of the shape. */
-const STEPS_PER_DIAGONAL = 4;
 /** About a second of circles. A cast of more steps draws its arrow alone. */
 const MOST_STEPS = 2 ** 14;
 
@@ -42,7 +35,9 @@ function sweptDrawings({ drawing, rect }: SweptShape, target: Vector2): ShapeDra
 
 function stepsAlong(target: Vector2, { w, h }: Rect2): number {
   const diagonals = storedReal(vector2Length(target) / vector2Length({ x: w, y: h }));
-  return Math.trunc(Math.max(LEAST_STEPS, storedReal(diagonals * STEPS_PER_DIAGONAL)));
+  return Math.trunc(
+    Math.max(SHAPE_CAST_2D_LEAST_STEPS, storedReal(diagonals * SHAPE_CAST_2D_STEPS_PER_DIAGONAL))
+  );
 }
 
 function movedDrawing(drawing: ShapeDrawing, offset: Vector2): ShapeDrawing {

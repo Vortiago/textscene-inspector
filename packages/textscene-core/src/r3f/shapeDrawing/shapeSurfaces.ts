@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { CanvasSurface } from '../../../../r3f/canvasMesh/canvasSurface';
-import { markDrawnPrimitive } from '../../../../resources/meshes/godotSurface';
+import type { CanvasSurface } from '../canvasMesh/canvasSurface';
+import { markDrawnPrimitive } from '../../resources/meshes/godotSurface';
 import { shapeLayers, type ShapeLayer, type ShapePart } from './shapeLayers';
 
 const FLOATS_PER_COLOUR = 4;

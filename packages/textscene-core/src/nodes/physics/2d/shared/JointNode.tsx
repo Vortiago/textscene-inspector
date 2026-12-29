@@ -1,8 +1,8 @@
 import { useMemo, type ReactNode } from 'react';
 import type { TscnNode } from '../../../../parser/types';
 import type { Node2DProperties } from '../../../base/node2d/types';
-import type { ShapePart } from './shapeLayers';
-import { ShapePartsNode } from './ShapePartsNode';
+import type { ShapePart } from '../../../../r3f/shapeDrawing/shapeLayers';
+import { ShapePartsNode } from '../../../../r3f/shapeDrawing/ShapePartsNode';
 import { useShowsEditorDrawing } from './useShowsEditorDrawing';
 
 export function JointNode<Properties extends Node2DProperties>({
