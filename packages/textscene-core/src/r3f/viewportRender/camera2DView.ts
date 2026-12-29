@@ -7,6 +7,7 @@
 import { isZeroApprox } from '../../godot/math/math.js';
 import { storedReal } from '../../godot/math/real.js';
 import { transform2DAffineInverse } from '../../godot/math/transform2d.js';
+import type { Vector2 } from '../../godot/math/vector.js';
 import type { Camera2DProperties } from '../../nodes/2d/camera2d/types';
 import { Camera2DAnchorMode } from '../../godot/scene/camera2d.js';
 
@@ -63,29 +64,34 @@ export interface Camera2DTag extends Camera2DFraming {
   enabled: boolean;
 }
 
+// camera_2d.cpp:102-107, camera_2d.cpp:257-275
+/** The scales of a Camera2D whose `zoom` property is `authored`, in 32-bit floats. */
+export function camera2DScales(authored: Vector2): {
+  /** `zoom_scale`: the canvas units a screen pixel covers. */
+  perPixel: Vector2;
+  /** The scale of the canvas transform, which is not `authored`: zoom 1.5 draws at 1.49999988. */
+  canvas: Vector2;
+} {
+  const isRefused = isZeroApprox(authored.x) || isZeroApprox(authored.y);
+  const zoom = isRefused ? { x: 1, y: 1 } : authored;
+  const perPixel = { x: storedReal(1 / storedReal(zoom.x)), y: storedReal(1 / storedReal(zoom.y)) };
+  const { a, d } = transform2DAffineInverse({ a: perPixel.x, b: 0, c: 0, d: perPixel.y, tx: 0, ty: 0 });
+  return { perPixel, canvas: { x: a, y: d } };
+}
+
+// camera_2d.cpp:212
+/** Half a side of the screen in canvas units. */
+export function halfScreenOnCanvas(screenLength: number, perPixel: number): number {
+  return storedReal(storedReal(screenLength * 0.5) * perPixel);
+}
+
 export function camera2DView(
   props: Camera2DFraming,
   placement: Camera2DPlacement,
   viewportSize: { x: number; y: number }
 ): Camera2DView {
-  // `set_zoom` refuses the whole write when either component is zero-approx
-  // (camera_2d.cpp:104), so (1, 1) stays on both axes: `Vector2(0, 2)` frames at
-  // (1, 1), as the validator reads it. The rect is `screen_size * zoom_scale`, per
-  // axis (camera_2d.cpp:107, :163).
-  const refused = isZeroApprox(props.zoom.x) || isZeroApprox(props.zoom.y);
-  const zoom = refused ? 1 : props.zoom.x;
-  const zoomY = refused ? 1 : props.zoom.y;
-  const zoomScale = { x: storedReal(1 / storedReal(zoom)), y: storedReal(1 / storedReal(zoomY)) };
-  // camera_2d.cpp:257-275
-  const canvasTransform = transform2DAffineInverse({
-    a: zoomScale.x,
-    b: 0,
-    c: 0,
-    d: zoomScale.y,
-    tx: 0,
-    ty: 0,
-  });
-  const half = { x: viewportSize.x / canvasTransform.a / 2, y: viewportSize.y / canvasTransform.d / 2 };
+  const { perPixel, canvas } = camera2DScales(props.zoom);
+  const half = { x: viewportSize.x / canvas.x / 2, y: viewportSize.y / canvas.y / 2 };
   const rotation = props.ignoreRotation === false ? (placement.rotation ?? 0) : 0;
 
   // camera_2d.cpp:212-224: the anchor's offset turns with the view, and the rect starts there.
@@ -93,7 +99,10 @@ export function camera2DView(
     props.anchor_mode === Camera2DAnchorMode.FIXED_TOP_LEFT
       ? { x: 0, y: 0 }
       : turned(
-          { x: anchorHalf(viewportSize.x, zoomScale.x), y: anchorHalf(viewportSize.y, zoomScale.y) },
+          {
+            x: halfScreenOnCanvas(viewportSize.x, perPixel.x),
+            y: halfScreenOnCanvas(viewportSize.y, perPixel.y),
+          },
           rotation
         );
   let left = placement.x - anchor.x;
@@ -113,14 +122,9 @@ export function camera2DView(
       y: storedReal(top + props.offset.y) + toCentre.y,
     },
     size: { x: half.x * 2, y: half.y * 2 },
-    zoom,
+    zoom: canvas.x,
     rotation,
   };
-}
-
-/** One axis of the anchor of a DRAG_CENTER camera, half the screen in canvas pixels. */
-function anchorHalf(screenLength: number, zoomScale: number): number {
-  return storedReal(storedReal(screenLength * 0.5) * zoomScale);
 }
 
 /** `Vector2::rotated`, in Godot's canvas pixels with +Y down. */

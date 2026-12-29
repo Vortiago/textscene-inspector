@@ -1,13 +1,13 @@
 import type * as THREE from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import {
-  affineInverseTransform2DInto,
   copyTransform2DInto,
   multiplyTransform2DInto,
   mutableTransform2D,
   transform2DBasisXformInto,
   TRANSFORM2D_IDENTITY,
   type MutableTransform2D,
+  type Transform2DColumns,
 } from '../godot/math/transform2d';
 import { snapOrigin } from '../godot/rendering/pixelSnap';
 import type { TscnNode } from '../parser/types';
@@ -93,6 +93,25 @@ export function snappedCanvasTransformInto(
   out.tx += repeatOffset.x;
   out.ty += repeatOffset.y;
   multiplyTransform2DInto(out, out, local);
-  // renderer_canvas_render_rd.cpp:2234
-  return multiplyTransform2DInto(out, affineInverseTransform2DInto(screen, screen), out);
+  return takenFromTarget(out, screen);
+}
+
+// renderer_canvas_render_rd.cpp:2234
+/**
+ * `drawn` in the canvas `screen` maps to the target. In doubles: a float moves a half pixel off its tie.
+ * @perFrame
+ */
+function takenFromTarget(drawn: MutableTransform2D, screen: Transform2DColumns): MutableTransform2D {
+  const det = screen.a * screen.d - screen.b * screen.c;
+  if (det === 0 || !Number.isFinite(det)) return drawn;
+  const { a, b, c, d } = drawn;
+  const x = drawn.tx - screen.tx;
+  const y = drawn.ty - screen.ty;
+  drawn.a = (screen.d * a - screen.c * b) / det;
+  drawn.b = (screen.a * b - screen.b * a) / det;
+  drawn.c = (screen.d * c - screen.c * d) / det;
+  drawn.d = (screen.a * d - screen.b * c) / det;
+  drawn.tx = (screen.d * x - screen.c * y) / det;
+  drawn.ty = (screen.a * y - screen.b * x) / det;
+  return drawn;
 }

@@ -167,6 +167,13 @@ describe('the clip rect between the canvas and its target', () => {
     ).toBeNull();
   });
 
+  it('keeps a positive size under a mirrored view', () => {
+    const mirrored = { ...screen, a: -2 };
+    const target = targetClipRectInto(blankRect(), { x: 1, y: 2, w: 3, h: 5 }, mirrored)!;
+    expect(target).toEqual({ x: 2, y: 5, w: 6, h: 20 });
+    expect(canvasClipRectInto(blankRect(), target, mirrored)).toEqual({ x: 1, y: 2, w: 3, h: 5 });
+  });
+
   it.each([
     { x: 1, y: 2, w: 3, h: 5 },
     { x: -4, y: -8, w: 1, h: 2 },

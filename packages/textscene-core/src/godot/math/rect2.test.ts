@@ -129,9 +129,10 @@ describe('rect2IntersectionInto', () => {
     expect(out).toEqual({ x: 0, y: 0, w: 0, h: 0 });
   });
 
-  it('writes over the rect it reads (edge: out is b)', () => {
-    const into = { x: 4, y: 6, w: 20, h: 2 };
-    rect2IntersectionInto(into, { x: 0, y: 0, w: 10, h: 10 }, into);
+  it.each(['a', 'b'])('writes over the rect it reads (edge: out is %s)', (name) => {
+    const into = { x: 0, y: 0, w: 10, h: 10 };
+    const other = { x: 4, y: 6, w: 20, h: 2 };
+    rect2IntersectionInto(into, name === 'a' ? into : other, name === 'a' ? other : into);
     expect(into).toEqual({ x: 4, y: 6, w: 6, h: 2 });
   });
 });

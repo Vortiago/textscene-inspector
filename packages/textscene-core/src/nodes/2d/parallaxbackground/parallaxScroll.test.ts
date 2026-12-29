@@ -15,6 +15,8 @@ import {
   type ParallaxScrollProperties,
   type ParallaxViewFraming,
 } from './parallaxScroll';
+import type { Camera2DTag } from '../../../r3f/viewportRender/camera2DView';
+import { orthoFrameForCamera2D } from '../../../r3f/viewportRender/viewportFraming';
 
 const DEFAULTS: ParallaxScrollProperties = {
   scroll_base_offset: { x: 0, y: 0 },
@@ -26,6 +28,7 @@ const DEFAULTS: ParallaxScrollProperties = {
 
 /** The measured probe scene: 1152x648 viewport, camera at (600, 400), zoom 1. */
 const PROBE_VIEW: ParallaxViewFraming = {
+  centre: { x: 600, y: 400 },
   topLeft: { x: 24, y: 76 },
   size: { x: 1152, y: 648 },
   zoom: 1,
@@ -60,6 +63,22 @@ describe('parallaxViewFraming', () => {
     expect(framing.topLeft).toEqual({ x: 312, y: 238 });
     expect(framing.size).toEqual({ x: 1152, y: 648 });
     expect(framing.zoom).toBe(2);
+  });
+
+  it.each([0.6, 1.5, 2.5, 3])('keeps the centre of the view on a half pixel at zoom %f', (zoom) => {
+    const tag = {
+      enabled: true,
+      zoom: { x: zoom, y: zoom },
+      offset: { x: 0, y: 0 },
+      anchor_mode: 1,
+    } as Camera2DTag;
+    const view = orthoFrameForCamera2D(
+      { ...tag, limitEnabled: false },
+      { x: 100.5, y: 40.5 },
+      PROBE_VIEW.size
+    );
+    const [x, y] = view.position;
+    expect(parallaxViewFraming({ ...view, x, y }, zoom, true).centre).toEqual({ x: 100.5, y: 40.5 });
   });
 
   it('treats a zero camera zoom as 1 rather than dividing by it', () => {

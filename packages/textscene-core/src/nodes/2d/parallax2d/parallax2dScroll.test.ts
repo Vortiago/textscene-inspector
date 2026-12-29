@@ -83,6 +83,7 @@ describe('parallax2DCameraScreenOffset', () => {
   const view = (zoom: number): ParallaxViewFraming => ({
     // Camera2D at (776, 324) in a 1152x648 viewport: top-left = centre - size / (2 * zoom)
     topLeft: { x: 776 - 576 / zoom, y: 324 - 324 / zoom },
+    centre: { x: 776, y: 324 },
     size: VIEWPORT,
     zoom,
     centered: true,

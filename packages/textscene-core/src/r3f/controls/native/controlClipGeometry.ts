@@ -53,7 +53,7 @@ export function localRectClipPlanesInto(planes: THREE.Plane[], rect: Rect2): THR
 const AXIS_ALIGNMENT_EPSILON = 1e-6;
 
 /**
- * A node-local `rect` on the canvas, or null where `matrixWorld` turns it. A mirrored rect gets its extent.
+ * A node-local `rect` on the canvas, or null where `matrixWorld` turns it.
  * @perFrame
  */
 export function worldClipRectInto(out: Rect2, rect: Rect2, matrixWorld: THREE.Matrix4): Rect2 | null {
@@ -61,8 +61,14 @@ export function worldClipRectInto(out: Rect2, rect: Rect2, matrixWorld: THREE.Ma
   if (isTurned(e[1]!, e[4]!)) return null;
   const x = e[0]! * rect.x + e[12]!;
   const y = e[5]! * rect.y - e[13]!;
-  const w = e[0]! * rect.w;
-  const h = e[5]! * rect.h;
+  return extentInto(out, x, y, e[0]! * rect.w, e[5]! * rect.h);
+}
+
+/**
+ * The rect of positive size with a corner at (`x`, `y`): a mirrored axis gives a negative size.
+ * @perFrame
+ */
+function extentInto(out: Rect2, x: number, y: number, w: number, h: number): Rect2 {
   return rect2SetInto(out, Math.min(x, x + w), Math.min(y, y + h), Math.abs(w), Math.abs(h));
 }
 
@@ -72,13 +78,10 @@ export function worldClipRectInto(out: Rect2, rect: Rect2, matrixWorld: THREE.Ma
  */
 export function targetClipRectInto(out: Rect2, rect: Rect2, screen: Transform2DColumns): Rect2 | null {
   if (isTurned(screen.b, screen.c)) return null;
-  return rect2SetInto(
-    out,
-    storedReal(rect.x * screen.a + screen.tx),
-    storedReal(rect.y * screen.d + screen.ty),
-    storedReal(rect.w * screen.a),
-    storedReal(rect.h * screen.d)
-  );
+  const x = rect.x * screen.a + screen.tx;
+  const y = rect.y * screen.d + screen.ty;
+  const { x: left, y: top, w, h } = extentInto(out, x, y, rect.w * screen.a, rect.h * screen.d);
+  return rect2SetInto(out, storedReal(left), storedReal(top), storedReal(w), storedReal(h));
 }
 
 /**
@@ -86,13 +89,9 @@ export function targetClipRectInto(out: Rect2, rect: Rect2, screen: Transform2DC
  * @perFrame
  */
 export function canvasClipRectInto(out: Rect2, rect: Rect2, screen: Transform2DColumns): Rect2 {
-  return rect2SetInto(
-    out,
-    (rect.x - screen.tx) / screen.a,
-    (rect.y - screen.ty) / screen.d,
-    rect.w / screen.a,
-    rect.h / screen.d
-  );
+  const x = (rect.x - screen.tx) / screen.a;
+  const y = (rect.y - screen.ty) / screen.d;
+  return extentInto(out, x, y, rect.w / screen.a, rect.h / screen.d);
 }
 
 // renderer_canvas_cull.cpp:422-423

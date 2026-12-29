@@ -5,7 +5,9 @@
  * keep their authored pose, and every scroll and motion key is inert.
  */
 
+import { storedReal } from '../../../godot/math/real';
 import type { Vector2 } from '../../../godot/math/vector';
+import { camera2DScales, halfScreenOnCanvas } from '../../../r3f/viewportRender/camera2DView';
 
 /** The one empty result for a node that does not repeat, so an identity check holds across renders. */
 const NO_REPEATS: readonly Vector2[] = [];
@@ -16,7 +18,9 @@ export interface ParallaxViewFraming {
   topLeft: Vector2;
   /** The viewport's own size in pixels (`_get_camera_screen_size()`). */
   size: Vector2;
-  /** The current Camera2D's magnification (Godot `zoom`; higher = closer). */
+  /** `camera_screen_center`: the middle of the view, in 32-bit floats. */
+  centre: Vector2;
+  /** The scale of the canvas transform the current Camera2D gives. */
   zoom: number;
   /** True for `ANCHOR_MODE_DRAG_CENTER`, Godot's default. */
   centered: boolean;
@@ -72,10 +76,17 @@ export function parallaxViewFraming(
   const z = rect.zoom || 1;
   const width = (rect.right - rect.left) / z;
   const height = (rect.top - rect.bottom) / z;
-  const zoom = cameraZoom || 1;
+  const { perPixel, canvas } = camera2DScales({ x: cameraZoom, y: cameraZoom });
+  const zoom = canvas.x;
+  const topLeft = { x: rect.x + rect.left / z, y: 0 - (rect.y + rect.top / z) };
+  const size = { x: width * zoom, y: height * zoom };
   return {
-    topLeft: { x: rect.x + rect.left / z, y: 0 - (rect.y + rect.top / z) },
-    size: { x: width * zoom, y: height * zoom },
+    topLeft,
+    size,
+    centre: {
+      x: storedReal(topLeft.x + halfScreenOnCanvas(size.x, perPixel.x)),
+      y: storedReal(topLeft.y + halfScreenOnCanvas(size.y, perPixel.x)),
+    },
     zoom,
     centered,
   };

@@ -58,12 +58,14 @@ describe('useWorldClipPlanes', () => {
     rect,
     world,
     scale = 1,
+    turn = 0,
     inner = [0, 0],
     onPlanes,
   }: {
     rect: Rect2;
     world: [number, number];
     scale?: number;
+    turn?: number;
     inner?: [number, number];
     onPlanes: (planes: readonly THREE.Plane[]) => void;
   }) {
@@ -72,7 +74,7 @@ describe('useWorldClipPlanes', () => {
       onPlanes(clippingPlanes);
     }, [clippingPlanes, onPlanes]);
     return (
-      <group position={[world[0], world[1], 0]} scale={[scale, scale, 1]}>
+      <group position={[world[0], world[1], 0]} rotation={[0, 0, turn]} scale={[scale, scale, 1]}>
         <group position={[inner[0], inner[1], 0]}>
           <group ref={anchorRef} />
         </group>
@@ -98,13 +100,19 @@ describe('useWorldClipPlanes', () => {
 
   it('settles on a Control as wide as an infinite minimum size, whose clip holds a NaN', async () => {
     let publications = 0;
+    let captured: readonly THREE.Plane[] = [];
     await mount(
       <Harness
         rect={{ x: 0, y: 0, w: Infinity, h: 20 }}
         world={[0, 0]}
-        onPlanes={() => (publications += 1)}
+        turn={0.3}
+        onPlanes={(planes) => {
+          captured = planes;
+          publications += 1;
+        }}
       />
     );
+    expect(constants(captured).some(Number.isNaN)).toBe(true);
     // The empty clip of the first render, then the measured one.
     expect(publications).toBe(2);
   });
@@ -275,9 +283,9 @@ describe('a clip in a viewport that snaps 2D transforms to pixels', () => {
       </group>
     );
     const scene = renderers.at(-1)!.scene.instance as unknown as THREE.Scene;
-    return (zoom: number) => {
+    return (zoom: number, rotation = 0) => {
       const camera = new World2DCamera();
-      applyOrthoFrame(camera, orthoFrameForSize({ x: 600 / zoom, y: 300 / zoom }));
+      applyOrthoFrame(camera, { ...orthoFrameForSize({ x: 600 / zoom, y: 300 / zoom }), rotation });
       frameOnScreen(scene, camera, { x: 600, y: 300 });
       scene.updateMatrixWorld();
     };
@@ -325,6 +333,20 @@ describe('a clip in a viewport that snaps 2D transforms to pixels', () => {
     zoomTo(4);
     zoomTo(zoom);
     expect(targetEdgesOf(onPlanes, zoom)).toEqual(edges);
+  });
+
+  it('keeps a nested clip under a view that stands on its head', async () => {
+    const onPlanes = vi.fn<(planes: readonly THREE.Plane[]) => void>();
+    const zoomTo = await zoomable(
+      <ClippedToRect rect={RECT}>
+        <ClippedToRect rect={{ x: 4, y: 6, w: 40, h: 40 }}>
+          <PlanesProbe onPlanes={onPlanes} />
+        </ClippedToRect>
+      </ClippedToRect>
+    );
+    zoomTo(1, Math.PI);
+    const { left, right, top, bottom } = targetEdgesOf(onPlanes, 1);
+    expect([right - left, bottom - top]).toEqual([26, 14]);
   });
 
   it('cuts a nested clip at the place its enclosing clip has in the same frame', async () => {

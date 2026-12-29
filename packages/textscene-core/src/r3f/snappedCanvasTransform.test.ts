@@ -85,19 +85,22 @@ describe('snappedCanvasTransformInto', () => {
     expect(tx).toBeCloseTo(snap(100 + 1.37 * 10) + 1.37 * 71.3, 4);
   });
 
-  it('rounds in pixels of the target under a zoomed camera (renderer_canvas_cull.cpp:82)', () => {
-    const zoom = 1.7;
+  /** The snapped transform of a child at x `childX` of an item at x 101, under a camera at `zoom`. */
+  function drawnAtZoom(zoom: number, childX: number): Transform2DColumns {
     const scene = new THREE.Scene();
-    const item = link({ position: { x: 101.4, y: 0 } });
-    const child = link({ position: { x: 10.4, y: 0 } });
-    scene.add(item.add(child));
+    scene.add(link({ position: { x: 101, y: 0 } }));
     const camera = new World2DCamera();
     applyOrthoFrame(camera, orthoFrameForSize({ x: 640 / zoom, y: 360 / zoom }));
     frameOnScreen(scene, camera, { x: 640, y: 360 });
+    return drawn(scene.children[0]!, link({ position: { x: childX, y: 0 } }));
+  }
 
-    const { tx } = snappedCanvasTransformInto(mutableTransform2D(), child);
+  it('rounds in pixels of the target under a zoomed camera (renderer_canvas_cull.cpp:82)', () => {
+    expect(drawnAtZoom(1.7, 10.4).tx * 1.7).toBeCloseTo(snap(101 * 1.7) + 10 * 1.7, 3);
+  });
 
-    expect(tx * zoom).toBeCloseTo(snap(101 * zoom) + 10 * zoom, 3);
+  it('keeps an item on the half pixel of the target it stands on, where the next rounding ties', () => {
+    expect(drawnAtZoom(1.5, 1).tx * 1.5).toBeCloseTo(153.5, 9);
   });
 });
 
