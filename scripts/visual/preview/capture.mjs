@@ -203,9 +203,12 @@ function remainingOpenMs(elapsedMs, idleMs) {
 }
 
 /** The last status can disappear between Playwright's timeout and the snapshot. */
-export function openingAfterTimeout(elapsedMs, { attached, idleMs }) {
+export function openingAfterTimeout(elapsedMs, { attached, idleMs, hasSettled }) {
   if (attached?.length === 0) return { timeout: 0, reason: null };
-  const timeout = remainingOpenMs(elapsedMs, idleMs);
+  const isOpening = hasSettled
+    ? attached?.length === 1 && attached[0] === WORKER_DRAWING_SELECTOR
+    : attached?.includes(byTestId(LOADING_SCREEN_TESTID));
+  const timeout = isOpening ? remainingOpenMs(elapsedMs, idleMs) : 0;
   const reason = timeout
     ? null
     : `scene still loading after ${elapsedMs}ms: ${attached?.join(', ') ?? 'unknown'}`;
@@ -241,12 +244,13 @@ export async function waitForOpening(wait) {
     const { elapsed } = state;
     const next = openingAfterTimeout(elapsed, state);
     if (process.env.TEXTSCENE_LOAD_TIMING === '1') {
-      const { idleMs, programs, finishedWork, attached } = state;
+      const { idleMs, programs, finishedWork, hasSettled, attached } = state;
       console.log('[load-timing] opening', {
         elapsed,
         idleMs,
         programs,
         finishedWork,
+        hasSettled,
         attached,
         nextWaitMs: next.timeout,
       });
@@ -262,12 +266,14 @@ async function openingState(page, selectors) {
       ({ selectors, key, screen }) => {
         const attached = selectors.filter((selector) => document.querySelector(selector));
         const fixture = new URLSearchParams(document.location.search).get('fixture');
-        const opening = attached.includes(screen) && document.defaultView[key];
+        // A wait for a later camera move checks only the canvas.
+        const opening = selectors.includes(screen) && document.defaultView[key];
         return {
           attached,
           idleMs: opening ? opening.idleMs(fixture, performance.now()) : null,
           programs: opening?.programs,
           finishedWork: opening?.finishedWork,
+          hasSettled: opening?.hasSettled,
         };
       },
       { selectors, key: OPENING, screen: byTestId(LOADING_SCREEN_TESTID) },

@@ -19,6 +19,7 @@ function loading(view, programs, pending = {}) {
   };
 }
 
+const converging = (view) => ({ view, isConverging: true, status: { loading: null, settled: {} } });
 const source = (text) => ({ name: 'command', payload: { kind: 'source', source: text } });
 const mount = (view) => ({ name: 'mount', payload: { view } });
 
@@ -86,6 +87,52 @@ describe('WorkerOpening', () => {
     opening.report(loading(1, 30, { resources: 1 }), 150_000);
     opening.report(loading(1, 32), 179_000);
     expect(opening.idleMs(fixture, 180_000)).toBe(49_000);
+  });
+
+  it.each([true, false])('counts the first settled frame once with isConverging %s', (isConverging) => {
+    const opening = drawing(1);
+    opening.report(loading(1, 18), 40_000);
+    opening.report({ ...converging(1), isConverging }, 165_000);
+    opening.report({ ...converging(1), isConverging: false }, 170_000);
+    opening.report(converging(1), 179_000);
+    expect(opening.idleMs(fixture, 180_000)).toBe(15_000);
+    expect(opening.hasSettled).toBe(true);
+  });
+
+  it('keeps the same deadline if the worker reports a pending frame after its first settled frame', () => {
+    const opening = drawing(1);
+    opening.report(loading(1, 18), 10);
+    opening.report(converging(1), 20);
+    opening.report({ view: 1, isConverging: false, status: { loading: null, settled: null } }, 30);
+    opening.report(loading(1, 24), 40);
+    opening.report(converging(1), 50);
+    expect(opening.idleMs(fixture, 60)).toBe(40);
+  });
+
+  it('ignores a settled frame before the source has made progress', () => {
+    const opening = drawing(1);
+    opening.report(converging(1), 5);
+    expect(opening.idleMs(fixture, 10)).toBeNull();
+    opening.report(loading(1, 7), 15);
+    expect(opening.idleMs(fixture, 20)).toBe(5);
+  });
+
+  it('clears the first frame wait on a source change or another mount', () => {
+    const opening = drawing(1);
+    const frame = converging(1);
+    opening.report(loading(1, 18), 20);
+    opening.report(frame, 30);
+    expect(opening.idleMs(fixture, 36)).toBe(6);
+    opening.sent(mount(2), () => {});
+    opening.report(frame, 40);
+    expect(opening.idleMs(fixture, 50)).toBeNull();
+    opening.report(loading(2, 12), 60);
+    expect(opening.hasSettled).toBe(false);
+    expect(opening.idleMs(fixture, 65)).toBe(5);
+    opening.report(converging(2), 70);
+    expect(opening.idleMs(fixture, 75)).toBe(5);
+    opening.sent(source('[gd_scene format=3]'), () => {});
+    expect(opening.idleMs(fixture, 80)).toBeNull();
   });
 
   it('ignores another view, a different URL and reports after opening', () => {

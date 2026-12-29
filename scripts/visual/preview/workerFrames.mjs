@@ -45,6 +45,7 @@ export class WorkerOpening {
   programs = 0;
   hadWork = false;
   finishedWork = false;
+  hasSettled = false;
   lastProgress = null;
 
   constructor(fixture) {
@@ -75,15 +76,18 @@ export class WorkerOpening {
       this.programs = 0;
       this.hadWork = false;
       this.finishedWork = false;
+      this.hasSettled = false;
       this.lastProgress = null;
       onMount(this);
     }
   }
 
   report({ view, status }, now) {
-    if (this.closed || !this.hasSource || view !== this.view) return;
+    if (this.closed || !this.hasSource || view !== this.view || this.hasSettled) return;
     if (!status.loading) {
-      this.lastProgress = null;
+      // The first settled report can precede the frame that clears the canvas's busy state.
+      this.hasSettled = this.lastProgress !== null && Boolean(status.settled);
+      this.lastProgress = this.hasSettled ? now : null;
       return;
     }
     // Count only the first drained queue and new program highs. A loop cannot renew the wait.

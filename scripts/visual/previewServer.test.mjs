@@ -261,6 +261,30 @@ describe('openingAfterTimeout', () => {
     }
   );
 
+  it('extends the wait after the first settled frame only while the worker alone remains busy', () => {
+    const drawing = [WORKER_DRAWING_SELECTOR];
+    const capture = (attached, hasSettled) =>
+      openingAfterTimeout(SCENE_LOAD_WAIT_MS, { attached, hasSettled, idleMs: 15_000 });
+    expect(capture(drawing, true)).toEqual({ timeout: SCENE_LOAD_WAIT_MS - 15_000, reason: null });
+    expect(capture(drawing, false).timeout).toBe(0);
+    expect(
+      openingAfterTimeout(SCENE_LOAD_WAIT_MS, {
+        attached: drawing,
+        idleMs: SCENE_LOAD_WAIT_MS,
+        hasSettled: true,
+      }).timeout
+    ).toBe(0);
+    expect(capture([screen], true).timeout).toBe(0);
+    expect(capture([...drawing, byTestId(TEXTURE_WORK_STATUS_TESTID)], true).timeout).toBe(0);
+    const stalled = openingAfterTimeout(2 * SCENE_LOAD_WAIT_MS, {
+      attached: drawing,
+      idleMs: 1,
+      hasSettled: true,
+    });
+    expect(stalled.timeout).toBe(0);
+    expect(stalled.reason).toContain(WORKER_DRAWING_SELECTOR);
+  });
+
   it('bounds a scene that builds new programs forever', () => {
     expect(stillOpening(359_900, 10).timeout).toBe(100);
     expect(stillOpening(360_000, 0).timeout).toBe(0);

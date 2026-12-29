@@ -541,6 +541,12 @@ frame that started the worker. Compare the end of a draw with the canvas insert 
 the main thread's long tasks. The summary counts page and worker programs together.
 Shader lengths help identify the expensive programs without logging their source.
 
+If a visual check reaches its first wait limit, the opening report names the
+remaining statuses. `hasSettled` marks the first settled worker frame after
+loading progress. While only the worker canvas remains busy, `idleMs`
+measures the time since that first frame. Later frames do not restart the
+wait. The check allows 180 seconds without progress and 360 seconds in total.
+
 The recorder reads back one pixel to wait for the GPU on each program's first draw.
 That wait can include queued work. Leave the switch off when measuring FPS or save times.
 
