@@ -2,7 +2,7 @@
  * Pins the clip seam: empty by default, inherited through the provider, and the hook that
  * composes the steps `controlClipGeometry.test.ts` pins: world rect, intersection, rounding, planes.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useEffect, type ReactElement, type ReactNode } from 'react';
@@ -197,5 +197,21 @@ describe('ClippedContents', () => {
       </ClippedContents>
     );
     expect(captured.map((plane) => plane.constant + 0)).toEqual(constants);
+  });
+
+  it('keeps what it holds mounted as clip_contents toggles', async () => {
+    const mounted = vi.fn();
+    function Held() {
+      useEffect(() => mounted(), []);
+      return null;
+    }
+    const at = (isClipping: boolean) => (
+      <ClippedContents size={{ w: 40, h: 20 }} isClipping={isClipping}>
+        <Held />
+      </ClippedContents>
+    );
+    await mount(at(true));
+    await renderers.at(-1)!.update(at(false));
+    expect(mounted).toHaveBeenCalledTimes(1);
   });
 });

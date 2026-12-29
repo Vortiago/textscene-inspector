@@ -39,6 +39,8 @@ function findFillColor(mesh: THREE.Mesh): { r: number; g: number; b: number; a: 
 }
 
 describe('<Tree> clip', () => {
+  /** The left, right, bottom and top of `RECT`, as `localRectClipPlanes` orders them. */
+  const RECT_CLIP = [0, RECT.w, RECT.h, 0];
   const clipPlanesOf = async (properties: Partial<TreeProperties>) => {
     const { scene } = await ReactThreeTestRenderer.create(
       <Tree {...painterEnv()} solveNode={solveNode(properties)} rect={RECT} renderOrder={0}>
@@ -46,15 +48,17 @@ describe('<Tree> clip', () => {
       </Tree>
     );
     const meshes = scene.findAllByType('Mesh').map((m) => m.instance as THREE.Mesh);
-    return meshes.map((mesh) => (mesh.material as THREE.Material).clippingPlanes?.length ?? 0);
+    return meshes.map((mesh) =>
+      (mesh.material as THREE.Material).clippingPlanes?.map(({ constant }) => constant + 0)
+    );
   };
 
   it('cuts its own box and its children at its rect (tree.cpp:7010)', async () => {
-    expect(await clipPlanesOf({})).toEqual([4, 4]);
+    expect(await clipPlanesOf({})).toEqual([RECT_CLIP, RECT_CLIP]);
   });
 
   it('cuts nothing with clip_contents off', async () => {
-    expect(await clipPlanesOf({ clipContents: false })).toEqual([0, 0]);
+    expect(await clipPlanesOf({ clipContents: false })).toEqual([[], []]);
   });
 });
 

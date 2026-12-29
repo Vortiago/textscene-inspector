@@ -72,6 +72,15 @@ describe('graphEditLayout (graph_edit.cpp:435-462)', () => {
     expect(rects.get('n')).toEqual({ x: 30, y: 55, w: 100, h: 50 });
   });
 
+  it('keeps the stored size of a child, so 280.4 - 200.4 stays 80 (control.cpp:1760-1771)', () => {
+    const child = controlChild('c', { offsetLeft: 200.4, offsetRight: 280.4, offsetBottom: 50 });
+    const n = graphEdit('G', {}, [child]);
+    const rects = asMap(
+      graphEditLayout(n, [{ node: child, minSize: { x: 0, y: 0 } }], { x: 0, y: 0, w: 800, h: 600 }, ctx())
+    );
+    expect(rects.get('c')?.w).toBeGreaterThanOrEqual(80);
+  });
+
   it('scales the position_offset contribution by zoom, but never the drawn size', () => {
     const child = graphNodeChild('n', {
       positionOffset: { x: 40, y: 60 },

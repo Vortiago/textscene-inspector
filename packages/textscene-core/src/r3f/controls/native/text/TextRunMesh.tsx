@@ -1,7 +1,7 @@
 /**
  * The mesh of one `shapeText` layout: every visible glyph on every line as one
  * `THREE.BufferGeometry` and material. `TextRun.tsx` routes each run here, and
- * `layout.fontMetrics.kind` picks the painter: `canvasTextPainter.ts`'s single raster quad for
+ * `layout.fontMetrics.kind` picks the painter: `canvasTextPainter.ts`'s one raster for
  * `'canvas'`, and `bitmapTextPainter.ts`'s quad for each glyph of a BMFont for `'bitmap'`. Both
  * place a line by its box-top Y alone, and its baseline its own ascent below that, as
  * Godot's `ofs.y += asc` does (`scene/gui/label.cpp:616,823`).
@@ -192,7 +192,7 @@ interface BuiltTextRun {
   geometry: THREE.BufferGeometry;
   /** A quad for each glyph with `tint` as its vertex colour, which the caller disposes. */
   buildGlyphGeometry: (tint: Rgba) => THREE.BufferGeometry;
-  /** The run's own draw tinted, which the caller disposes: one raster quad, so overlaps blend once. */
+  /** The run's own draw tinted, which the caller disposes. */
   buildTintedGeometry: (tint: Rgba) => THREE.BufferGeometry;
   paint: () => TextRunMaterial;
   heldTexture: THREE.Texture;

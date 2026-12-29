@@ -1,4 +1,3 @@
-/** Tree parser contract: the Control base plus columns/column_titles_visible. */
 import { describe, it, expect } from 'vitest';
 import { parseTree } from './parser';
 

@@ -10,7 +10,7 @@ import { ysortsChildren } from '../../canvasPaintOrder';
 import type { ControlTransforms } from '../../contexts/YSortContext';
 import type { ExtraSortItem, ExtraSortItems } from '../../canvasItemPass/ySort';
 import type { SolvedControl } from './controlRectSolver';
-import { controlDrawTransformOf, controlItemOrigin } from './controlPixelSnap';
+import { builtControlOrigin, controlDrawTransformOf, controlItemOrigin } from './controlPixelSnap';
 import { controlProps, type SolveNode } from './solveTree';
 import { controlSolverRegistry } from './solverRegistry';
 
@@ -56,6 +56,7 @@ export function controlTransformsOf(
 export function backPiecesOf(
   tree: readonly SolveNode[],
   solved: ReadonlyMap<string, SolvedControl>,
+  snapToPixels: boolean,
   livePath: string
 ): ExtraSortItems {
   const pieces = new Map<string, ExtraSortItem[]>();
@@ -66,7 +67,7 @@ export function backPiecesOf(
     const live = joinPath(livePath, node.path);
     const items = piecesOf(entry).map(({ name, origin }) => ({
       id: backPieceId(live, name),
-      origin,
+      origin: builtControlOrigin(origin, snapToPixels),
       size: 1,
       followsChildren: true,
     }));

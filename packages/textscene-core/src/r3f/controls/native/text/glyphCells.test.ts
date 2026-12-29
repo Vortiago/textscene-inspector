@@ -33,6 +33,13 @@ describe('packGlyphCells', () => {
     expect(cells).toEqual([{ x: 1.25, y: 1.5, w: 10, h: 12 }]);
   });
 
+  it('widens the rows of a narrow run, so that its raster is no tower', () => {
+    const rects = Array.from({ length: 400 }, () => ({ x: 0, y: 0, w: 18, h: 18 }));
+    const { widthPx, heightPx } = packGlyphCells(rects, 40);
+    expect(widthPx).toBe(400);
+    expect(heightPx).toBeLessThan(450);
+  });
+
   it('widens the raster for a glyph wider than a row', () => {
     expect(packGlyphCells([{ x: 0, y: 0, w: 60, h: 12 }], 40).widthPx).toBe(62);
   });

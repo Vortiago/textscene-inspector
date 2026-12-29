@@ -115,8 +115,8 @@ export function ControlCanvasWalker({
   const publishToSort = usePublishSortExtras();
   const publishPieces = isSortedByCanvas ? publishToSort : null;
   useLayoutEffect(() => {
-    publishPieces?.(owner, backPiecesOf(tree, solved, livePath));
-  }, [publishPieces, owner, tree, solved, livePath]);
+    publishPieces?.(owner, backPiecesOf(tree, solved, snapEnabled, livePath));
+  }, [publishPieces, owner, tree, solved, snapEnabled, livePath]);
   useLayoutEffect(() => () => publishPieces?.(owner, null), [publishPieces, owner]);
   // Read by the live scene passes, which compose through a Control. Every walk publishes them, sorted or not.
   const publishLocalTransforms = usePublishControlLocalTransforms();

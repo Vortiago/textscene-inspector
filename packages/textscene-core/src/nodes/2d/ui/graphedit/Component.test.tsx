@@ -117,6 +117,18 @@ function quadMeshes(scene: Rendered['scene']) {
 }
 
 describe('<GraphEdit> (isolated painter contract)', () => {
+  it('rounds the layer of its connections and its minimap as Controls of their own (control.cpp:731-734)', async () => {
+    const n = graphEdit({ showGrid: false, minimapEnabled: true, scrollOffset: { x: 32.4, y: 16.6 } });
+    const renderer = await ReactThreeTestRenderer.create(
+      <GraphEdit {...painterEnv()} solveNode={n} rect={{ ...RECT, w: 400.4, h: 320.4 }} renderOrder={0} />
+    );
+    const items = renderer.scene.findAll(({ instance }) => 'canvasStep' in instance.userData);
+    const [layer, , , minimap] = items.map(({ instance }) => instance.position.toArray());
+    expect(layer).toEqual([-32, 17, 0]);
+    // 400.4 - 240 - 12, and 320.4 - 160 - 12.
+    expect(minimap).toEqual([148, -148, 0]);
+  });
+
   it('draws the minimap resizer at its reported size from the top left', async () => {
     const n = {
       ...graphEdit({ showGrid: false, minimapEnabled: true }),

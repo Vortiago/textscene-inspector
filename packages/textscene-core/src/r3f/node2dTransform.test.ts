@@ -382,13 +382,20 @@ describe('the canvas chain of an object', () => {
 });
 
 describe('multiplyByLocal', () => {
-  const at = (x: number, y: number, turn = 0) => {
+  const at = (x: number, y: number) => {
     const object = new THREE.Object3D();
     object.position.set(x, y, 0);
-    object.rotation.z = turn;
     object.updateMatrix();
     return object;
   };
+
+  it('appends the turn of the object, y down', () => {
+    const object = new THREE.Object3D();
+    object.rotation.z = -Math.PI / 2;
+    object.updateMatrix();
+    const { a, b, c, d } = multiplyByLocal({ ...mutableTransform2D(), ...TRANSFORM2D_IDENTITY }, object);
+    expect([a, b, c, d]).toEqual([0, 1, -1, 0].map((part) => expect.closeTo(part)));
+  });
 
   it('appends the local transform of the object, y down', () => {
     const out = { ...mutableTransform2D(), ...TRANSFORM2D_IDENTITY, tx: 5, ty: 5 };

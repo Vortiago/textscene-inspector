@@ -14,8 +14,7 @@ import type { MutableTransform2D, Transform2DColumns } from '../math/transform2d
  * @perFrame
  */
 export function snappedItemOrigin(value: number): number {
-  // `+ 0` turns -0 into 0.
-  return Math.floor(f(f(value) + 0.5)) + 0;
+  return Math.floor(f(f(value) + 0.5));
 }
 
 /**
@@ -44,6 +43,7 @@ export function snapOrigin(transform: MutableTransform2D): void {
  * @perFrame
  */
 export function snappedCanvasOrigin(value: number, viewportLength: number): number {
+  // `+ 0` turns -0 into 0.
   return Math.ceil(f(f(value) - halfPixelOf(viewportLength))) + 0;
 }
 
@@ -53,7 +53,7 @@ export function snappedCanvasOrigin(value: number, viewportLength: number): numb
  * @perFrame
  */
 export function snappedScreenOffset(value: number, viewportLength: number): number {
-  return Math.floor(f(f(value) + halfPixelOf(viewportLength))) + 0;
+  return Math.floor(f(f(value) + halfPixelOf(viewportLength)));
 }
 
 /** An odd viewport's centre already sits half a pixel off. */

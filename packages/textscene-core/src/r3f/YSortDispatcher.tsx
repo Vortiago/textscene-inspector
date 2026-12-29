@@ -15,6 +15,7 @@ import {
   collectSortRootRows,
   collectYSortedItems,
   hasControl,
+  sortedRowY,
   ySortItemId,
   Y_SORT_ROOT,
   type YSortItem,
@@ -47,7 +48,6 @@ import { TRANSFORM2D_IDENTITY, transform2DXform } from '../godot/math/transform2
 // edge resolves through `nodeComponentRegistry` at runtime, so there is no cycle.
 import { DispatchedNode } from './NodeDispatcher.js';
 import { NodePathProvider, useNodePath } from './contexts/NodePathContext.js';
-import { snappedItemOrigin } from '../godot/rendering/pixelSnap.js';
 import { useSnaps2DTransformsToPixel } from './contexts/PixelSnapContext.js';
 import { useLiveDrawnPatchesBelow } from './liveNodePatches.js';
 import { useWithExtraChildren } from './ySortExtraChildren.js';
@@ -294,9 +294,6 @@ function rowItemsOf(
     tileData: { ...item.tileData!, cells: row.cells, rowOrigin: { ...TRANSFORM2D_IDENTITY, ty: row.y } },
   }));
 }
-
-// renderer_canvas_cull.cpp:125-127
-const sortedRowY = (y: number, snapsToPixel: boolean) => (snapsToPixel ? snappedItemOrigin(y) : y);
 
 interface FramedItem {
   item: YSortItem;

@@ -4,7 +4,7 @@
  * `_collect_ysort_children` does. Pure data: no React, no THREE.
  */
 
-import { withSnappedOrigin } from '../godot/rendering/pixelSnap.js';
+import { snappedItemOrigin, withSnappedOrigin } from '../godot/rendering/pixelSnap.js';
 import type { TscnNode } from '../parser/types.js';
 import type { LiveNode } from '../resources/liveNode.js';
 import { isTopLevelItem, ysortsChildren } from './canvasPaintOrder.js';
@@ -85,6 +85,12 @@ export function ySortItemId(item: Pick<YSortItem, 'treeOrder' | 'groupIndex'>): 
  */
 function ownBodyOf(node: TscnNode): TscnNode {
   return { ...node, children: [] };
+}
+
+// renderer_canvas_cull.cpp:125-127
+/** The y a tile row at `y` of its layer sorts on. */
+export function sortedRowY(y: number, snapsToPixel: boolean): number {
+  return snapsToPixel ? snappedItemOrigin(y) : y;
 }
 
 // renderer_canvas_cull.cpp:131

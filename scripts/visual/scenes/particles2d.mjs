@@ -47,6 +47,6 @@ export const PARTICLES_2D_SCENES = [
   { name: 'gpuparticles2d-trails', file: 'unit-gpuparticles2d-trails.tscn' },
   // The one variable: the sub-emitter of a GPUParticles2D, at a constant frequency and at the end.
   { name: 'gpuparticles2d-sub-emitter', file: 'unit-gpuparticles2d-sub-emitter.tscn' },
-  // The one variable: the texture of 2D particles is an AtlasTexture, so each particle draws the region alone.
+  // The one variable: 2D particles with an AtlasTexture, whose region alone each draws.
   { name: 'particles-2d-atlas-texture', file: 'unit-particles-2d-atlas-texture.tscn', mode: '2d' },
 ];

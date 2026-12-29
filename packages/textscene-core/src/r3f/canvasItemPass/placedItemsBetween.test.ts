@@ -12,9 +12,15 @@ function sceneOf(body: string): TscnScene {
   return new TscnParser().parse(`[gd_scene format=3]\n\n${body}`);
 }
 
+const itemsBetween = (scene: TscnScene, above: string | null, itemParent: string) =>
+  placedItemsBetween(
+    runPass(canvasItemPass, liveTreeOf(scene.nodes, contextOver(scene, {}))),
+    above,
+    itemParent
+  );
+
 function between(scene: TscnScene, above: string | null, itemParent: string) {
-  const results = runPass(canvasItemPass, liveTreeOf(scene.nodes, contextOver(scene, {})));
-  return composed(placedItemsBetween(results, above, itemParent));
+  return composed(itemsBetween(scene, above, itemParent));
 }
 
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -43,6 +49,18 @@ describe('placedItemsBetween', () => {
     expect(transform.tx).toBeCloseTo(100, 5);
     expect(transform.ty).toBeCloseTo(10, 5);
     expect(transform.c).toBeCloseTo(-1, 5);
+  });
+
+  it('lists each item apart, with its own sort, so that each origin can round (renderer_canvas_cull.cpp:360-365)', () => {
+    const scene = chainUnderRoot(
+      'position = Vector2(0.4, 0)\ny_sort_enabled = true',
+      'position = Vector2(0.4, 0)'
+    );
+    const items = itemsBetween(scene, 'Root', 'Root/Outer/Inner');
+    expect(items.map(({ local, ySortEnabled }) => [local.tx, ySortEnabled])).toEqual([
+      [expect.closeTo(0.4), true],
+      [expect.closeTo(0.4), false],
+    ]);
   });
 
   it('adds no transform for a Control link, whose solved rect the caller composes', () => {

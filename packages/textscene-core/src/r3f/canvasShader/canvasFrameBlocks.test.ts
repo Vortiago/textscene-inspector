@@ -57,9 +57,9 @@ describe('canvasDataOf', () => {
         { frameId: 1, object: new THREE.Object3D(), camera, canvas: null },
         { ...SETTINGS, snapsVerticesToPixel }
       ).block;
-    expect(blockThatSnaps(false).usesPixelSnap).toBe(false);
+    const [free, snapping] = [blockThatSnaps(false), blockThatSnaps(true)];
 
-    expect(blockThatSnaps(true).usesPixelSnap).toBe(true);
+    expect([free.usesPixelSnap, snapping.usesPixelSnap]).toEqual([false, true]);
   });
 
   it('packs its words once a render, however many draws bind them', () => {

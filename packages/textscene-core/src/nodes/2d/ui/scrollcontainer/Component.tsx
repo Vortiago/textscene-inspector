@@ -8,18 +8,14 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { createSolveContext } from '../../../../r3f/controls/native/controlRectSolver';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import { ClippedContents } from '../../../../r3f/controls/native/controlClipping';
-import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import type { CanvasSlot } from '../../../../r3f/canvasItemState';
 import { painterView, type SolveNode } from '../../../../r3f/controls/native/solveTree';
-import {
-  controlDrawTransformOf,
-  snappedControlOrigin,
-} from '../../../../r3f/controls/native/controlPixelSnap';
 import type { ScrollContainerProperties } from './types';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { tintColor } from '../../../../r3f/controls/native/buttonBase';
 import type { Rgba } from '../../../../godot/math/math';
 import type { ScrollHintPlacement } from '../shared/scrollBarSolver';
+import { BuiltControlItem } from '../shared/BuiltControlItem';
 import { ScrollBarChrome, ScrollHintChrome } from '../shared/ScrollChrome';
 import { scrollContainerScrollBars, scrollContainerLayoutChannel } from './nativeSolver';
 import { internalScrollBarBoxes } from '../shared/scrollBarBoxes';
@@ -43,17 +39,16 @@ function ScrollHint({ hint, solveNode, tint, chromeSlot, snapToPixels }: ScrollH
   if (!hint) return null;
   const { icons, colors } = solveNode;
   const iconName = hint.vertical ? 'scroll_hint_vertical' : 'scroll_hint_horizontal';
-  const origin = snappedControlOrigin(hint.rect, controlDrawTransformOf({}, hint.rect), snapToPixels);
   return (
-    <BuiltControlPixels>
+    <BuiltControlItem position={hint.rect} renderOrder={chromeSlot.key} snapToPixels={snapToPixels}>
       <ScrollHintChrome
-        hint={{ ...hint, rect: { ...hint.rect, ...origin } }}
+        hint={{ ...hint, rect: { ...hint.rect, x: 0, y: 0 } }}
         icon={icons[iconName]}
         isTiled={painterView<ScrollContainerProperties>(solveNode).tileScrollHint === true}
         color={tintColor(requiredThemeItem(colors, `${iconName}_color`), tint)}
         chromeSlot={chromeSlot}
       />
-    </BuiltControlPixels>
+    </BuiltControlItem>
   );
 }
 

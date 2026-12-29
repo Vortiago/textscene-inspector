@@ -40,6 +40,7 @@ import {
   mirroredScrollBars,
 } from './scrollBars';
 import { mirrorRectRtl } from '../../../../r3f/controls/native/controlRectSolver';
+import { BuiltControlItem } from '../shared/BuiltControlItem';
 import { ScrollBarChrome } from '../shared/ScrollChrome';
 import type { GraphEditProperties } from './types';
 import type { Rgba } from '../../../../godot/math/math';
@@ -224,7 +225,12 @@ export function GraphEdit({
           <GridDotQuad key={`M${i}`} dot={dot} colorQuad={majorColor} renderOrder={renderOrder} />
         ))}
 
-      <CanvasItemGroup renderOrder={layerSlot.key}>
+      {/* graph_edit.cpp:454 */}
+      <BuiltControlItem
+        position={{ x: 0 - scrollOffset.x, y: 0 - scrollOffset.y }}
+        renderOrder={layerSlot.key}
+        snapToPixels={snapToPixels}
+      >
         {connections.map((connection, i) => (
           <ConnectionLine
             key={i}
@@ -236,7 +242,7 @@ export function GraphEdit({
             renderOrder={layerSlot.key}
           />
         ))}
-      </CanvasItemGroup>
+      </BuiltControlItem>
 
       {children}
 
@@ -273,6 +279,7 @@ export function GraphEdit({
           theme={theme}
           tint={childTint}
           slot={topLayer.minimap}
+          snapToPixels={snapToPixels}
         />
       )}
     </ClippedContents>

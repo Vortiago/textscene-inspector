@@ -31,7 +31,7 @@ drawn item reads it from the pass, through `useInheritedCanvasState(path)`.
   re-renders no item.
 
 The context per facet, `CanvasItemChildScope` and `SkippedCanvasItemsScope` are gone.
-`SolveNode.skippedTransform` holds the transform, which the walk composes as a whole matrix.
+`SolveNode.skippedItems` holds the transform of each skipped item, and the walk draws one group for each.
 
 ## Draw sequence
 

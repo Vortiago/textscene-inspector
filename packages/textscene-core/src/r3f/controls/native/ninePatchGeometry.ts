@@ -33,7 +33,8 @@ export interface NinePatchInput {
   axisH: EnumValue<typeof AxisStretchMode>;
   axisV: EnumValue<typeof AxisStretchMode>;
   drawCenter: boolean;
-  /** `snap_2d_vertices_to_pixel` of the viewport the draw is in. */
+  // canvas.glsl:289
+  /** `snap_2d_vertices_to_pixel` of the viewport the draw is in, and no parameter of the call. */
   snapsVertices: boolean;
 }
 

@@ -1241,16 +1241,28 @@ describe('paintGlyphCells', () => {
     const empty = carrying(layoutFor('', 0), 0, TRIANGLE_OUTLINES);
     const { raster, quads } = paintGlyphCells(empty, 16, BLACK, 0, plainCanvasLayout(empty, 0));
     expect(quads.positions).toHaveLength(0);
-    expect(raster?.data.some((byte) => byte > 0) ?? false).toBe(false);
+    expect(raster).toBeNull();
   });
 
-  it('starts a new row of cells for the glyphs that pass the width of the run', () => {
+  it('keeps the raster whole mip blocks', () => {
     const run = carrying(layoutFor('AAAA', 0), 0, TRIANGLE_OUTLINES);
-    const wide = plainCanvasLayout(run, 0);
-    const narrow = { ...wide, canvasWidthPx: wide.canvasWidthPx / 2 };
-    const heightOf = (layout: typeof wide) =>
-      paintGlyphCells(run, 16, BLACK, 0, layout).rasterLayout.canvasHeightPx;
-    expect(heightOf(narrow)).toBeGreaterThan(heightOf(wide));
+    const { rasterLayout } = paintGlyphCells(run, 16, BLACK, 0, plainCanvasLayout(run, 0));
+    expect(rasterLayout).toMatchObject({ canvasWidthPx: 64, canvasHeightPx: 64 });
+  });
+
+  it('holds the lean and the outline of a glyph the browser draws, past its pen box', () => {
+    const layout = layoutFor('A', 0);
+    const quadOf = (skew: number, strokeWidthPx: number) => {
+      const canvasLayout = plainCanvasLayout(layout, skew, strokeWidthPx);
+      const { quads } = paintGlyphCells(layout, 16, BLACK, skew, canvasLayout, { strokeWidthPx });
+      return { left: quads.positions[0]!, right: quads.positions[3]!, bottom: quads.positions[7]! };
+    };
+    const [upright, leaning, stroked] = [quadOf(0, 0), quadOf(0.5, 0), quadOf(0, 8)];
+    // Half of the ascent of 13 to the right, and half of the descent of 4 to the left.
+    expect(leaning.right).toBeGreaterThanOrEqual(upright.right + 6);
+    expect(leaning.left).toBeLessThanOrEqual(upright.left - 2);
+    expect([stroked.left, stroked.right]).toEqual([upright.left - 4, upright.right + 4]);
+    expect(Object.values(leaning).every(Number.isInteger)).toBe(true);
   });
 });
 

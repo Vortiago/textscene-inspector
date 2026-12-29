@@ -289,14 +289,24 @@ export function OffscreenViewportPass({
           ? orthoFrameForCamera2D(tag, godotCanvasPlacement(camera2d), layoutSize)
           : orthoFrameForSize(layoutSize);
       canvasRender.canvasSnap = snapsTransforms
-        ? { view: framed, canvasSize: layoutSize, viewportSize: size }
+        ? { view: framed, canvasSize: layoutSize, viewportSize: renderSize }
         : undefined;
       const drawn = canvasRender.canvasSnap ? snappedView(canvasRender.canvasSnap) : framed;
       applyOrthoFrame(orthoCamera, frameOverView(drawn, layoutSize, viewSize));
       frameOnScreen(canvas, orthoCamera, size);
       anchorBackdrop();
     },
-    [orthoCamera, layoutSize, viewSize, size, anchorBackdrop, camera2DPath, canvasRender, snapsTransforms]
+    [
+      orthoCamera,
+      layoutSize,
+      viewSize,
+      size,
+      renderSize,
+      anchorBackdrop,
+      camera2DPath,
+      canvasRender,
+      snapsTransforms,
+    ]
   );
 
   const drawPass = useCallback(() => {

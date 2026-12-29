@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { orthoFrameForCamera2D } from './viewportFraming';
+import { orthoFrameForCamera2D, orthoFrameForSize } from './viewportFraming';
 import type { Camera2DTag } from './camera2DView';
 import { canvasSnapMoveInto, snappedView, type CanvasSnap } from './canvasSnap';
 import { Camera2DAnchorMode } from '../../godot/scene/camera2d';
@@ -48,20 +48,30 @@ describe('snappedView', () => {
   });
 
   it('leaves the view of no camera in place', () => {
-    const snap = snapOf({ x: 576, y: 324 });
-    expect(snappedView(snap).position).toEqual(snap.view.position);
+    const view = orthoFrameForSize(SIZE);
+    expect(snappedView({ view, canvasSize: SIZE, viewportSize: SIZE }).position).toEqual(view.position);
   });
 
-  it('moves a turned view along its own axes', () => {
-    const angle = Math.PI / 2;
-    const snap = snapOf({ x: 0.3, y: 0, rotation: angle }, { ignoreRotation: false });
-    // The canvas's x runs up the screen: 324 + 0.3 rounds to 324.
-    expect(moveOf(snap).x).toBeCloseTo(0.3, 6);
-    expect(moveOf(snap).y).toBeCloseTo(0, 6);
+  it('keeps the view of a canvas with an empty axis finite', () => {
+    const canvasSize = { x: 100, y: 0 };
+    const view = orthoFrameForSize(canvasSize);
+    expect(snappedView({ view, canvasSize, viewportSize: SIZE }).position.every(Number.isFinite)).toBe(true);
+  });
+
+  it('keeps the turn of the view', () => {
+    const snap = snapOf({ x: 0.3, y: 0, rotation: Math.PI / 2 }, { ignoreRotation: false });
+    expect(snap.view.rotation).not.toBe(0);
+    expect(snappedView(snap).rotation).toBe(snap.view.rotation);
   });
 });
 
 describe('canvasSnapMoveInto', () => {
+  it('moves a turned view along the axes of its canvas', () => {
+    const { x, y } = moveOf(snapOf({ x: 0.3, y: 0, rotation: Math.PI / 2 }, { ignoreRotation: false }));
+    // The canvas's x runs up the screen: 324 + 0.3 rounds to 324.
+    expect([x, y]).toEqual([expect.closeTo(0.3, 6), expect.closeTo(0, 6)]);
+  });
+
   it('rounds the origin at the scale of a following layer (renderer_viewport.cpp:64)', () => {
     const snap = snapOf({ x: 576 - 0.3, y: 324 });
     // 0.3 * 2 - 0.5 goes up to 1, which is half a canvas pixel.

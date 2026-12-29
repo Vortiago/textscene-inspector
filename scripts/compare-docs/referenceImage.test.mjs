@@ -41,6 +41,12 @@ describe('renderReferenceImage', () => {
     expect(readFileSync(out).equals(committed)).toBe(true);
   });
 
+  it('draws in the mode its caller asks for', async () => {
+    godotDraws(greyPng(76));
+    await renderReferenceImage({ scene: 'a.tscn', out, mode: '3d' });
+    expect(renderReference).toHaveBeenLastCalledWith(expect.objectContaining({ mode: '3d' }));
+  });
+
   it('replaces the file when a pixel moved', async () => {
     godotDraws(greyPng(77));
     await renderReferenceImage({ scene: 'a.tscn', out });

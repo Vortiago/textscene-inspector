@@ -1,4 +1,4 @@
-; A res:// root of its own, because 2D pixel snapping is a PROJECT setting, which no .tscn can carry.
+; A res:// root of its own, because the 2D pixel snap of the root viewport is a PROJECT setting, which no .tscn can carry.
 
 config_version=5
 

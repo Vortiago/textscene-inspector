@@ -11,7 +11,7 @@ import {
   TRANSFORM2D_IDENTITY,
   type Transform2DColumns,
 } from '../../godot/math/transform2d';
-import { withSnappedOrigin } from '../../godot/rendering/pixelSnap';
+import { snappedItemOrigin, withSnappedOrigin } from '../../godot/rendering/pixelSnap';
 import { parentPathOf } from '../../utils/nodePath';
 import { packPaintRanges, type PaintRange } from '../canvasPaintOrder';
 import { inSortOrder } from '../ySortOrder';
@@ -210,9 +210,14 @@ class SortTree {
     entries: SortEntry[]
   ): void {
     for (const extra of extras) {
-      const sortY = this.sortYOf(extra.id, transform2DXform(toRoot, extra.origin).y);
+      const sortY = this.sortYOf(extra.id, transform2DXform(toRoot, this.originOf(extra)).y);
       entries.push({ id: extra.id, sortY, size: extra.size });
     }
+  }
+
+  private originOf({ origin }: ExtraSortItem): Vector2 {
+    if (!this.inputs.snapsToPixel) return origin;
+    return { x: snappedItemOrigin(origin.x), y: snappedItemOrigin(origin.y) };
   }
 
   private collectChildren(path: string, toRoot: Transform2DColumns, entries: SortEntry[]): void {

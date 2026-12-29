@@ -138,6 +138,18 @@ describe('TileShaderRun', () => {
     expect(renderer.scene.children).toHaveLength(0);
   });
 
+  it('places its cells from the origin of the item that draws them', async () => {
+    sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
+    const destOf = async (itemOrigin?: { x: number; y: number }) => {
+      await run(itemOrigin);
+      const command = slotCommands.last![0]!;
+      if (command.kind !== 'rect') throw new Error(`expected a rect, got a ${command.kind}`);
+      return command.region.rect;
+    };
+    const atLayer = await destOf();
+    expect(await destOf({ x: 0, y: 24 })).toMatchObject({ x: atLayer.x, y: atLayer.y - 24 });
+  });
+
   it('gives the slot no rect for a cell past the texture grid', async () => {
     sampled.texture = new THREE.DataTexture(new Uint8Array(32 * 16 * 4), 32, 16);
     await run(undefined, [cellAt(0, 0), cellAt(1, 3)]);

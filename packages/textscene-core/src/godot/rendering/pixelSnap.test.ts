@@ -23,7 +23,7 @@ describe('snappedItemOrigin', () => {
   });
 
   it('adds the half in float, as a real_t origin does', () => {
-    expect(snappedItemOrigin(0.49999999)).toBe(1);
+    expect(snappedItemOrigin(0.49999997)).toBe(1);
   });
 });
 
@@ -32,6 +32,7 @@ describe('snappedCanvasOrigin', () => {
     [300.6, 648, 301],
     [10.3, 1152, 10],
     [10.5, 1152, 10],
+    [-0.3, 1152, 0],
     [-10.5, 1152, -11],
     [10.3, 1151, 11],
     [10, 1151, 10],

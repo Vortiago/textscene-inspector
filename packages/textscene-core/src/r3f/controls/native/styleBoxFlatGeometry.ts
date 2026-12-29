@@ -31,11 +31,18 @@ function corners(v: StyleBoxFlatData['cornerRadius']): [number, number, number, 
   return [v.topLeft, v.topRight, v.bottomRight, v.bottomLeft];
 }
 
+// Every step rounds to a float: a corner on a half pixel must tie where the viewport snaps vertices.
+
 // --- Rect2 helpers (core/math/rect2.h) ---------------------------------------
 
 /** `Rect2::grow_individual` (`core/math/rect2.h:238-246`). */
 function growIndividual(r: Rect2, left: number, top: number, right: number, bottom: number): Rect2 {
-  return { x: r.x - left, y: r.y - top, w: r.w + left + right, h: r.h + top + bottom };
+  return {
+    x: f(f(r.x) - f(left)),
+    y: f(f(r.y) - f(top)),
+    w: f(f(r.w) + f(f(left) + f(right))),
+    h: f(f(r.h) + f(f(top) + f(bottom))),
+  };
 }
 
 /** `Rect2::grow` (`core/math/rect2.h:230-236`): the same amount on all four sides. */
@@ -45,7 +52,7 @@ function grow(r: Rect2, by: number): Rect2 {
 
 /** `Rect2::position += offset`: moves a rect without resizing it. */
 function translate(r: Rect2, offset: Vector2): Rect2 {
-  return { x: r.x + offset.x, y: r.y + offset.y, w: r.w, h: r.h };
+  return { ...r, x: f(r.x + f(offset.x)), y: f(r.y + f(offset.y)) };
 }
 
 // --- `adapt_values` (style_box_flat.cpp:436-442) -----------------------------
@@ -66,9 +73,9 @@ function adaptValues(
 ): void {
   const a = values[indexA]!;
   const b = values[indexB]!;
-  const factor = Math.min(1, width / (a + b));
-  adapted[indexA] = Math.min(Math.min(a * factor, maxA), adapted[indexA]!);
-  adapted[indexB] = Math.min(Math.min(b * factor, maxB), adapted[indexB]!);
+  const factor = f(Math.min(1, f(width / f(a + b))));
+  adapted[indexA] = Math.min(f(a * factor), f(maxA), adapted[indexA]!);
+  adapted[indexB] = Math.min(f(b * factor), f(maxB), adapted[indexB]!);
 }
 
 /** `style_box_flat.cpp:479-491`, the non-shadow, non-AA adaptation `draw()` always runs. */
@@ -130,27 +137,31 @@ interface Point {
   y: number;
 }
 
+// style_box_flat.cpp:229-232
+/** The width of the ring between `styleRect` and `targetRect` on each side. */
+function borderBetween(styleRect: Rect2, targetRect: Rect2): [number, number, number, number] {
+  const left = f(targetRect.x - styleRect.x);
+  const top = f(targetRect.y - styleRect.y);
+  const right = f(f(styleRect.w - targetRect.w) - left);
+  const bottom = f(f(styleRect.h - targetRect.h) - top);
+  return [left, top, right, bottom];
+}
+
 /** `style_box_flat.cpp:228-238`: shrink each corner radius by the border thickness on its two adjacent sides. */
 function innerCornerRadius(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly number[]): number[] {
-  const borderLeft = targetRect.x - styleRect.x;
-  const borderTop = targetRect.y - styleRect.y;
-  const borderRight = styleRect.w - targetRect.w - borderLeft;
-  const borderBottom = styleRect.h - targetRect.h - borderTop;
+  const [borderLeft, borderTop, borderRight, borderBottom] = borderBetween(styleRect, targetRect);
 
   return [
-    Math.max(cornerRadius[Corner.TOP_LEFT]! - Math.min(borderTop, borderLeft), 0),
-    Math.max(cornerRadius[Corner.TOP_RIGHT]! - Math.min(borderTop, borderRight), 0),
-    Math.max(cornerRadius[Corner.BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight), 0),
-    Math.max(cornerRadius[Corner.BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft), 0),
+    Math.max(f(cornerRadius[Corner.TOP_LEFT]! - Math.min(borderTop, borderLeft)), 0),
+    Math.max(f(cornerRadius[Corner.TOP_RIGHT]! - Math.min(borderTop, borderRight)), 0),
+    Math.max(f(cornerRadius[Corner.BOTTOM_RIGHT]! - Math.min(borderBottom, borderRight)), 0),
+    Math.max(f(cornerRadius[Corner.BOTTOM_LEFT]! - Math.min(borderBottom, borderLeft)), 0),
   ];
 }
 
 /** `style_box_flat.cpp:240-311`: the per-corner scale that keeps adjacent radii from overlapping along a shared edge. */
 function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly number[]): Point[] {
-  const borderLeft = targetRect.x - styleRect.x;
-  const borderTop = targetRect.y - styleRect.y;
-  const borderRight = styleRect.w - targetRect.w - borderLeft;
-  const borderBottom = styleRect.h - targetRect.h - borderTop;
+  const [borderLeft, borderTop, borderRight, borderBottom] = borderBetween(styleRect, targetRect);
 
   const tl = cornerRadius[Corner.TOP_LEFT]!;
   const tr = cornerRadius[Corner.TOP_RIGHT]!;
@@ -158,31 +169,37 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
   const bl = cornerRadius[Corner.BOTTOM_LEFT]!;
 
   const edgeOverflow = [
-    -Math.min(0, targetRect.h - tl - bl), // Side.LEFT
-    -Math.min(0, targetRect.w - tl - tr), // Side.TOP
-    -Math.min(0, targetRect.h - tr - br), // Side.RIGHT
-    -Math.min(0, targetRect.w - bl - br), // Side.BOTTOM
+    -Math.min(0, f(f(targetRect.h - tl) - bl)), // Side.LEFT
+    -Math.min(0, f(f(targetRect.w - tl) - tr)), // Side.TOP
+    -Math.min(0, f(f(targetRect.h - tr) - br)), // Side.RIGHT
+    -Math.min(0, f(f(targetRect.w - bl) - br)), // Side.BOTTOM
   ];
 
-  const hbSum = borderLeft + borderRight;
-  const vbSum = borderTop + borderBottom;
+  const hbSum = f(borderLeft + borderRight);
+  const vbSum = f(borderTop + borderBottom);
   const ratios = [
-    hbSum > 0 ? borderLeft / hbSum : 0, // Side.LEFT
-    vbSum > 0 ? borderTop / vbSum : 0, // Side.TOP
-    hbSum > 0 ? borderRight / hbSum : 0, // Side.RIGHT
-    vbSum > 0 ? borderBottom / vbSum : 0, // Side.BOTTOM
+    hbSum > 0 ? f(borderLeft / hbSum) : 0, // Side.LEFT
+    vbSum > 0 ? f(borderTop / vbSum) : 0, // Side.TOP
+    hbSum > 0 ? f(borderRight / hbSum) : 0, // Side.RIGHT
+    vbSum > 0 ? f(borderBottom / vbSum) : 0, // Side.BOTTOM
   ];
 
   const reduction: Point[] = [
-    { x: edgeOverflow[Side.TOP]! * ratios[Side.LEFT]!, y: edgeOverflow[Side.LEFT]! * ratios[Side.TOP]! },
-    { x: edgeOverflow[Side.TOP]! * ratios[Side.RIGHT]!, y: edgeOverflow[Side.RIGHT]! * ratios[Side.TOP]! },
     {
-      x: edgeOverflow[Side.BOTTOM]! * ratios[Side.RIGHT]!,
-      y: edgeOverflow[Side.RIGHT]! * ratios[Side.BOTTOM]!,
+      x: f(edgeOverflow[Side.TOP]! * ratios[Side.LEFT]!),
+      y: f(edgeOverflow[Side.LEFT]! * ratios[Side.TOP]!),
     },
     {
-      x: edgeOverflow[Side.BOTTOM]! * ratios[Side.LEFT]!,
-      y: edgeOverflow[Side.LEFT]! * ratios[Side.BOTTOM]!,
+      x: f(edgeOverflow[Side.TOP]! * ratios[Side.RIGHT]!),
+      y: f(edgeOverflow[Side.RIGHT]! * ratios[Side.TOP]!),
+    },
+    {
+      x: f(edgeOverflow[Side.BOTTOM]! * ratios[Side.RIGHT]!),
+      y: f(edgeOverflow[Side.RIGHT]! * ratios[Side.BOTTOM]!),
+    },
+    {
+      x: f(edgeOverflow[Side.BOTTOM]! * ratios[Side.LEFT]!),
+      y: f(edgeOverflow[Side.LEFT]! * ratios[Side.BOTTOM]!),
     },
   ];
 
@@ -194,16 +211,16 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
   ];
 
   const leftover: Point[] = pcr.map((p, i) => ({
-    x: -Math.min(p.x - reduction[i]!.x, 0),
-    y: -Math.min(p.y - reduction[i]!.y, 0),
+    x: -Math.min(f(p.x - reduction[i]!.x), 0),
+    y: -Math.min(f(p.y - reduction[i]!.y), 0),
   }));
 
   const distributed: Point[] = pcr.map((p, i) => {
     const prev = leftover[(i + 3) % 4]!;
     const next = leftover[(i + 1) % 4]!;
     return {
-      x: Math.max(p.x - reduction[i]!.x - prev.x - next.x, 0),
-      y: Math.max(p.y - reduction[i]!.y - prev.y - next.y, 0),
+      x: Math.max(f(f(f(p.x - reduction[i]!.x) - prev.x) - next.x), 0),
+      y: Math.max(f(f(f(p.y - reduction[i]!.y) - prev.y) - next.y), 0),
     };
   });
 
@@ -211,11 +228,11 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
   return pcr.map((p, i) => {
     const next = leftover[(i + 1) % 4]!;
     const prev = leftover[(i + 3) % 4]!;
-    const unshrinkableX = Math.max(next.x + prev.x - distributed[i]!.x, 0);
-    const unshrinkableY = Math.max(next.y + prev.y - distributed[i]!.y, 0);
+    const unshrinkableX = Math.max(f(f(next.x + prev.x) - distributed[i]!.x), 0);
+    const unshrinkableY = Math.max(f(f(next.y + prev.y) - distributed[i]!.y), 0);
     return {
-      x: distributed[i]!.x / Math.max(p.x - unshrinkableX, FLT_EPSILON),
-      y: distributed[i]!.y / Math.max(p.y - unshrinkableY, FLT_EPSILON),
+      x: f(distributed[i]!.x / Math.max(f(p.x - unshrinkableX), FLT_EPSILON)),
+      y: f(distributed[i]!.y / Math.max(f(p.y - unshrinkableY), FLT_EPSILON)),
     };
   });
 }
@@ -224,23 +241,15 @@ function cornerScale(styleRect: Rect2, targetRect: Rect2, cornerRadius: readonly
 
 /** Corner-arc centre points (`outer_points`/`inner_points`, style_box_flat.cpp:326-345). */
 function cornerCentres(rect: Rect2, radius: readonly number[], scale: readonly Point[]): Point[] {
+  const right = f(rect.x + rect.w);
+  const bottom = f(rect.y + rect.h);
+  const reach = radius.map((r, i) => ({ x: f(r * scale[i]!.x), y: f(r * scale[i]!.y) }));
+  const [tl, tr, br, bl] = reach as [Point, Point, Point, Point];
   return [
-    {
-      x: rect.x + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.x,
-      y: rect.y + radius[Corner.TOP_LEFT]! * scale[Corner.TOP_LEFT]!.y,
-    },
-    {
-      x: rect.x + rect.w - radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.x,
-      y: rect.y + radius[Corner.TOP_RIGHT]! * scale[Corner.TOP_RIGHT]!.y,
-    },
-    {
-      x: rect.x + rect.w - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.x,
-      y: rect.y + rect.h - radius[Corner.BOTTOM_RIGHT]! * scale[Corner.BOTTOM_RIGHT]!.y,
-    },
-    {
-      x: rect.x + radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.x,
-      y: rect.y + rect.h - radius[Corner.BOTTOM_LEFT]! * scale[Corner.BOTTOM_LEFT]!.y,
-    },
+    { x: f(rect.x + tl.x), y: f(rect.y + tl.y) },
+    { x: f(right - tr.x), y: f(rect.y + tr.y) },
+    { x: f(right - br.x), y: f(bottom - br.y) },
+    { x: f(rect.x + bl.x), y: f(bottom - bl.y) },
   ];
 }
 
@@ -279,19 +288,18 @@ function drawRoundedRectangle(
   const innerScale = cornerScale(styleRect, innerRect, innerRadius);
   const innerPoints = cornerCentres(innerRect, innerRadius, innerScale);
 
-  // Every step rounds to a float, as a corner on a half pixel must tie where the viewport snaps vertices.
   const quarterArc = f(Math.PI / 2);
 
   // `style_rect_center` (`style_box_flat.cpp:352`): every vertex shears about the
   // style rect's centre, not its own ring's, so all rings of one box lean together.
-  const centreX = styleRect.x + styleRect.w / 2;
-  const centreY = styleRect.y + styleRect.h / 2;
+  const centreX = f(styleRect.x + f(styleRect.w / 2));
+  const centreY = f(styleRect.y + f(styleRect.h / 2));
   const shear = (x: number, y: number): [number, number] => [
     f(x + f(f(-skew.x) * f(y - centreY))),
     f(y + f(f(-skew.y) * f(x - centreX))),
   ];
   const onArc = (radius: number, along: number, scale: number, centre: number) =>
-    f(f(f(f(radius) * along) * f(scale)) + f(centre));
+    f(f(f(radius * along) * scale) + centre);
 
   for (let cornerIdx = 0; cornerIdx < 4; cornerIdx++) {
     for (let detail = 0; detail <= adaptedCornerDetail; detail++) {

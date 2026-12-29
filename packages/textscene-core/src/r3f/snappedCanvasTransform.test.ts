@@ -88,7 +88,7 @@ describe('snappedCanvasTransformInto', () => {
   it('rounds in pixels of the target under a zoomed camera (renderer_canvas_cull.cpp:82)', () => {
     const zoom = 1.7;
     const scene = new THREE.Scene();
-    const item = link({ position: { x: 100.4, y: 0 } });
+    const item = link({ position: { x: 101.4, y: 0 } });
     const child = link({ position: { x: 10.4, y: 0 } });
     scene.add(item.add(child));
     const camera = new World2DCamera();
@@ -97,7 +97,7 @@ describe('snappedCanvasTransformInto', () => {
 
     const { tx } = snappedCanvasTransformInto(mutableTransform2D(), child);
 
-    expect(tx * zoom).toBeCloseTo(snap(100 * zoom) + 10 * zoom, 3);
+    expect(tx * zoom).toBeCloseTo(snap(101 * zoom) + 10 * zoom, 3);
   });
 });
 
@@ -107,7 +107,7 @@ describe('placedItemUserData', () => {
   });
 
   it('marks an item that sorts its children', () => {
-    expect(placedItemUserData(true)).toBe(Y_SORTING);
+    expect(placedItemUserData(true)).toEqual({ canvasStep: 'ySortingItem' });
   });
 
   it('hands every item one frozen object, so a render never replaces it', () => {

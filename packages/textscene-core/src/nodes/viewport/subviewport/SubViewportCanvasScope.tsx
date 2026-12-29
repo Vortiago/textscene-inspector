@@ -1,8 +1,3 @@
-/**
- * The viewport defaults a SubViewport gives its canvas items: the filter and repeat that a
- * PARENT_NODE item with no ancestor to defer to resolves to. The root viewport takes the project's
- * (`editor_node.cpp:451-460`), and a SubViewport its own properties (`viewport.cpp:3974-4017`).
- */
 import { useMemo, type ReactNode } from 'react';
 import { ViewportSamplerProvider } from '../../../r3f/canvasItemTextureSampler';
 import type { Vector2 } from '../../../godot/math/vector';

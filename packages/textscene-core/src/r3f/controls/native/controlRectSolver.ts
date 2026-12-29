@@ -10,6 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { storedReal } from '../../../godot/math/real';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import type { LiveNode } from '../../../resources/liveNode';
 import {
@@ -99,20 +100,18 @@ function floorAtMinimumSize(
   growHorizontal: number,
   growVertical: number
 ): Rect2 {
-  let { x, y, w, h } = rect;
-
-  if (minSize.x > w) {
-    if (growHorizontal === GrowDirection.GROW_DIRECTION_BEGIN) x += w - minSize.x;
-    else if (growHorizontal === GrowDirection.GROW_DIRECTION_BOTH) x += 0.5 * (w - minSize.x);
-    w = minSize.x;
-  }
-  if (minSize.y > h) {
-    if (growVertical === GrowDirection.GROW_DIRECTION_BEGIN) y += h - minSize.y;
-    else if (growVertical === GrowDirection.GROW_DIRECTION_BOTH) y += 0.5 * (h - minSize.y);
-    h = minSize.y;
-  }
-
+  const [x, w] = floorSpanAtMinimum(rect.x, rect.w, storedReal(minSize.x), growHorizontal);
+  const [y, h] = floorSpanAtMinimum(rect.y, rect.h, storedReal(minSize.y), growVertical);
   return { x, y, w, h };
+}
+
+/** One axis of `floorAtMinimumSize`, as the start and the length of the span. */
+function floorSpanAtMinimum(start: number, length: number, minimum: number, grow: number): [number, number] {
+  if (minimum <= length) return [start, length];
+  const shortfall = storedReal(length - minimum);
+  if (grow === GrowDirection.GROW_DIRECTION_BEGIN) return [storedReal(start + shortfall), minimum];
+  if (grow === GrowDirection.GROW_DIRECTION_BOTH) return [storedReal(start + 0.5 * shortfall), minimum];
+  return [start, minimum];
 }
 
 /**
@@ -127,7 +126,7 @@ export function mirrorRectRtl(rect: Rect2, parentWidth: number): Rect2 {
 
 /** The left edge of a span of `width` at `x`, mirrored inside a parent `parentWidth` wide. */
 export function mirrorX(x: number, width: number, parentWidth: number): number {
-  return parentWidth - x - width;
+  return storedReal(storedReal(parentWidth - x) - width);
 }
 
 /**

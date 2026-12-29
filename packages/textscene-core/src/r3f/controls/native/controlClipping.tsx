@@ -153,10 +153,12 @@ export function ClippedContents({
 }) {
   const { w, h } = size;
   const ownRect = useMemo(() => ({ x: 0, y: 0, w, h }), [w, h]);
+  const inherited = useInheritedControlClip();
   const { anchorRef, clip } = useWorldClipPlanes(ownRect);
+  // One tree for both, so a toggle of `clip_contents` mounts nothing again.
   return (
     <CanvasItemGroup ref={anchorRef}>
-      {isClipping ? <ControlClipProvider value={clip}>{children}</ControlClipProvider> : children}
+      <ControlClipProvider value={isClipping ? clip : inherited}>{children}</ControlClipProvider>
     </CanvasItemGroup>
   );
 }

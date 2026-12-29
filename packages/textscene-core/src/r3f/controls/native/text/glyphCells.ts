@@ -11,7 +11,10 @@ export interface GlyphCells {
 }
 
 /** Rows of cells, each whole pixels from its rect, so that the glyph rasterises alike in both. */
-export function packGlyphCells(rects: readonly Rect2[], rowWidthPx: number): GlyphCells {
+export function packGlyphCells(rects: readonly Rect2[], leastRowWidthPx: number): GlyphCells {
+  // At least a square: a tall raster passes `MAX_TEXTURE_SIZE`.
+  const areaPx = rects.reduce((sum, { w, h }) => sum + (w + 2 * CELL_GAP_PX) * (h + 2 * CELL_GAP_PX), 0);
+  const rowWidthPx = Math.max(leastRowWidthPx, Math.ceil(Math.sqrt(areaPx)));
   let widthPx = rowWidthPx;
   let left = CELL_GAP_PX;
   let top = CELL_GAP_PX;

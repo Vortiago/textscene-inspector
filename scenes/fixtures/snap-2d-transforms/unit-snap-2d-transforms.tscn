@@ -5,7 +5,7 @@
 ; its occluder keep their fraction.
 ; packages/textscene-core/src/r3f/snappedCanvasTransform.test.ts and
 ; packages/textscene-core/src/r3f/canvasItemPixels.test.tsx hold the rules.
-; No other golden: the project of every other golden leaves the setting off.
+; No other golden: in-game-snap-2d snaps through a Camera2D, and the other projects leave the setting off.
 
 [ext_resource type="Texture2D" path="res://pixels.png" id="1_pixels"]
 
@@ -212,7 +212,7 @@ position = Vector2(10.4, 20.6)
 texture = ExtResource("1_pixels")
 
 [node name="Layer" type="CanvasLayer" parent="."]
-offset = Vector2(900.3, 180.6)
+offset = Vector2(900.5, 180.5)
 
 [node name="OnLayer" type="Sprite2D" parent="Layer"]
 position = Vector2(30.4, 30.4)

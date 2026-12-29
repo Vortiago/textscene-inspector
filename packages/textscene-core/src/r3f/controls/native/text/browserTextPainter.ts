@@ -32,6 +32,7 @@ export function browserTextPainter(face: RegisteredCanvasFontMetrics): GlyphPain
       return image;
     },
     rectReader: (frame) => textGlyphBoxReader(face, frame),
+    inkRectReader: (frame) => textInkRectReader(face, frame),
   };
 }
 
@@ -73,6 +74,31 @@ function textGlyphBoxReader(
     w: placement.advance + 2 * outlineRadiusPx,
     h: heightPx + 2 * outlineRadiusPx,
   });
+}
+
+/** The pixels past its box that the antialiasing of a glyph reaches. */
+const ANTIALIAS_PX = 1;
+
+/** Reads the box of all the ink of a glyph in whole pixels, so that a snap of its quad stretches none. */
+function textInkRectReader(
+  face: RegisteredCanvasFontMetrics,
+  { fontSizePx, skew, strokeWidthPx }: RasterFrame
+): (glyph: PlacedGlyph) => Rect2 {
+  const ascentPx = getFontAscentPx(face, fontSizePx);
+  const descentPx = getFontLinePitchPx(face, fontSizePx, 0) - ascentPx;
+  const marginPx = strokeWidthPx / 2 + ANTIALIAS_PX;
+  return ({ penX, baselineY, placement }) => {
+    const growthPx = placement.emboldenGrowthPx ?? 0;
+    const { leftPx, rightPx } = textReachPx(placement, ascentPx);
+    const abovePx = ascentPx + growthPx + marginPx;
+    const belowPx = descentPx + marginPx;
+    const leanAbovePx = skew * abovePx;
+    const leanBelowPx = -skew * belowPx;
+    const x = Math.floor(penX - leftPx - marginPx + Math.min(leanAbovePx, leanBelowPx));
+    const y = Math.floor(baselineY - abovePx);
+    const right = Math.ceil(penX + rightPx + growthPx + marginPx + Math.max(leanAbovePx, leanBelowPx));
+    return { x, y, w: right - x, h: Math.ceil(baselineY + belowPx) - y };
+  };
 }
 
 /**

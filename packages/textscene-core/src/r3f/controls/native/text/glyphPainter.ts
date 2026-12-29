@@ -47,6 +47,8 @@ export interface GlyphPainter {
   paint(glyphs: readonly PlacedGlyph[], frame: RasterFrame, colours: RunColours): ImageData | null;
   /** Reads the rectangle of the quad Godot draws for a glyph, in raster px, or null for a glyph that draws none. */
   rectReader(frame: RasterFrame): (glyph: PlacedGlyph) => Rect2 | null;
+  /** Reads the rectangle that holds all the ink of a glyph, where `rectReader`'s can cut some off. */
+  inkRectReader?(frame: RasterFrame): (glyph: PlacedGlyph) => Rect2;
 }
 
 /**

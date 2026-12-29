@@ -4,8 +4,10 @@
 ; that puts its corners between pixels. Each corner goes to the nearest pixel, and a half goes up. The light and
 ; its occluder keep their corners.
 ; packages/textscene-core/src/r3f/vertexSnap.test.ts and
-; packages/textscene-core/src/r3f/canvasShader/canvasFrameBlocks.test.ts hold the rule.
-; No other golden: the project of every other golden leaves the setting off.
+; packages/textscene-core/src/r3f/canvasShader/canvasFrameBlocks.test.ts hold the rule,
+; ninePatchGeometry.test.ts, ninePatchMesh.test.ts and text/canvasTextPainter.test.ts in
+; packages/textscene-core/src/r3f/controls/native/ the triangles that round.
+; No other golden: in-game-snap-2d snaps through a Camera2D, and the other projects leave the setting off.
 
 [ext_resource type="Texture2D" path="res://pixels.png" id="1_pixels"]
 

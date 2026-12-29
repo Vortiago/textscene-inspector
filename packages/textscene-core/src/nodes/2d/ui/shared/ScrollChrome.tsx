@@ -3,13 +3,7 @@
  * `scroll_hint_*` fade, drawn from a placement a native solver computed.
  */
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
-import { BuiltControlPixels } from '../../../../r3f/components/LitCanvasItemPixels';
 import { canvasSubOrder, canvasSubOrders, type CanvasSlot } from '../../../../r3f/canvasItemState';
-import {
-  snappedControlOrigin,
-  type ControlDrawTransform,
-} from '../../../../r3f/controls/native/controlPixelSnap';
-import { CANVAS_ITEM_USER_DATA } from '../../../../r3f/snappedCanvasTransform';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
 import { PositionedIcon } from '../../../../r3f/controls/native/PositionedIcon';
 import { useTiledNodeIcon } from '../../../../r3f/controls/native/useIconTexture';
@@ -18,6 +12,7 @@ import { useItemLinearColor } from '../../../../r3f/canvasItemModulate';
 import { SCROLL_HINT_ICON_SIZES, SCROLL_HINT_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { Rgba } from '../../../../godot/math/math';
+import { BuiltControlItem } from './BuiltControlItem';
 import type { ScrollBarBoxes, ScrollBarPlacement, ScrollHintPlacement } from './scrollBarSolver';
 
 /**
@@ -64,17 +59,6 @@ export function ScrollHintChrome({ hint, icon, isTiled, color, chromeSlot }: Scr
   );
 }
 
-/**
- * A ScrollBar's `ControlDrawTransform`. `_update_scrollbar_position` places the
- * bars through `set_anchor_and_offset` alone, so they carry no rotation, scale
- * or pivot.
- */
-const SCROLL_BAR_DRAW_TRANSFORM: ControlDrawTransform = {
-  rotation: 0,
-  scale: { x: 1, y: 1 },
-  pivot: { x: 0, y: 0 },
-};
-
 interface ScrollBarChromeProps {
   bar: ScrollBarPlacement;
   boxes: ScrollBarBoxes;
@@ -88,9 +72,7 @@ interface ScrollBarChromeProps {
    * its regular children.
    */
   chromeSlot: CanvasSlot;
-  /** The walker's `gui/common/snap_controls_to_pixels`, the only value correct inside a SubViewport. */
   snapToPixels: boolean;
-  /** The bar's node name, such as ScrollContainer's `_h_scroll` (`scroll_container.cpp:917`). */
   name?: string;
 }
 
@@ -100,37 +82,22 @@ function scrollBarRenderOrders(chromeSlot: CanvasSlot): { track: number; grabber
   return { track: bars.key, grabber: canvasSubOrder(bars).key };
 }
 
-/**
- * One scrollbar's track and grabber. Each bar is its own CanvasItem
- * (`scene/gui/scroll_container.cpp:919,924`), so it snaps through
- * `snappedControlOrigin` apart from the container, while `bar.rect` stays at
- * full precision for the reservation arithmetic.
- */
+// scroll_bar.cpp:326-344
+/** One scrollbar's track and grabber. The grabber is no item, so it draws unrounded inside the bar's. */
 export function ScrollBarChrome({ bar, boxes, color, chromeSlot, snapToPixels, name }: ScrollBarChromeProps) {
   if (!bar.visible) return null;
   const { track: trackKey, grabber: grabberKey } = scrollBarRenderOrders(chromeSlot);
-  const origin = snappedControlOrigin(bar.rect, SCROLL_BAR_DRAW_TRANSFORM, snapToPixels);
-  // A group carries the position. `StyleBoxQuad` takes only the size and flips y.
-  // The grabber is no node (`scene/gui/scroll_bar.cpp:326-344`): it draws
-  // unrounded inside the bar's canvas item and inherits the bar's snap.
   return (
-    <CanvasItemGroup
-      name={name}
-      position={[origin.x, -origin.y, 0]}
-      renderOrder={trackKey}
-      userData={CANVAS_ITEM_USER_DATA}
-    >
-      <BuiltControlPixels>
-        <StyleBoxQuad styleBox={boxes.scroll} color={color} rect={bar.rect} renderOrder={trackKey} />
-        <CanvasItemGroup position={[bar.grabberRect.x, -bar.grabberRect.y, 0]} renderOrder={grabberKey}>
-          <StyleBoxQuad
-            styleBox={boxes.grabber}
-            color={color}
-            rect={bar.grabberRect}
-            renderOrder={grabberKey}
-          />
-        </CanvasItemGroup>
-      </BuiltControlPixels>
-    </CanvasItemGroup>
+    <BuiltControlItem name={name} position={bar.rect} renderOrder={trackKey} snapToPixels={snapToPixels}>
+      <StyleBoxQuad styleBox={boxes.scroll} color={color} rect={bar.rect} renderOrder={trackKey} />
+      <CanvasItemGroup position={[bar.grabberRect.x, -bar.grabberRect.y, 0]} renderOrder={grabberKey}>
+        <StyleBoxQuad
+          styleBox={boxes.grabber}
+          color={color}
+          rect={bar.grabberRect}
+          renderOrder={grabberKey}
+        />
+      </CanvasItemGroup>
+    </BuiltControlItem>
   );
 }

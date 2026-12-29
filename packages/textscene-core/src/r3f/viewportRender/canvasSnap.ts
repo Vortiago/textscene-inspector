@@ -1,6 +1,6 @@
 import type { Vector2 } from '../../godot/math/vector';
 import { snappedCanvasOrigin } from '../../godot/rendering/pixelSnap';
-import type { OrthoFrame } from './viewportFraming';
+import { framedExtent, type OrthoFrame } from './viewportFraming';
 
 /** What the snap of a viewport's canvas transform to pixels reads. */
 export interface CanvasSnap {
@@ -22,15 +22,17 @@ export function canvasSnapMoveInto(
   { view, canvasSize, viewportSize }: CanvasSnap,
   scale = 1
 ): Vector2 {
-  const zoomX = canvasSize.x / (view.right - view.left);
-  const zoomY = canvasSize.y / (view.top - view.bottom);
+  const width = framedExtent(canvasSize.x);
+  const height = framedExtent(canvasSize.y);
+  const zoomX = width / (view.right - view.left);
+  const zoomY = height / (view.top - view.bottom);
   const centreX = view.position[0];
   const threeY = view.position[1];
   const cos = Math.cos(view.rotation);
   const sin = Math.sin(view.rotation);
   // camera_2d.cpp:263-275
-  const originX = canvasSize.x / 2 - zoomX * (cos * centreX + sin * threeY);
-  const originY = canvasSize.y / 2 - zoomY * (sin * centreX - cos * threeY);
+  const originX = width / 2 - zoomX * (cos * centreX + sin * threeY);
+  const originY = height / 2 - zoomY * (sin * centreX - cos * threeY);
   const moveX = (snappedCanvasOrigin(originX * scale, viewportSize.x) / scale - originX) / zoomX;
   const moveY = (snappedCanvasOrigin(originY * scale, viewportSize.y) / scale - originY) / zoomY;
   out.x = cos * moveX + sin * moveY;

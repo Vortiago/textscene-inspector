@@ -1,9 +1,3 @@
-/**
- * The canvas glyph painter: one raster and one quad for a run of a scene font file or of the
- * bundled font. It runs for `TextLayoutResult.fontMetrics.kind === 'canvas'`, and chooses one
- * painter for the run (`glyphPainter.ts`): the contours of a face with outlines, else browser
- * text, else nothing.
- */
 import * as THREE from 'three';
 import { maxBaselineShiftPx, maxEmboldenGrowthPx } from './canvasVariation';
 import type { ByteColour } from './glyphCoverage';
@@ -291,7 +285,10 @@ export function paintGlyphCells(
   options: CanvasTextPaintOptions = {}
 ): GlyphCellRun {
   const { itemOriginPx = VECTOR2_ZERO } = options;
-  const drawn = drawnGlyphs(layout, fontSizePx, skew, canvasLayout, options);
+  const runFrame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
+  const painter = painterOf(runFrame.metrics);
+  const rectOf = (painter.inkRectReader ?? painter.rectReader)(runFrame);
+  const drawn = drawnGlyphs(layout, runFrame, options, rectOf);
   const rects = drawn.map(({ rect }) => rect);
   const { cells, widthPx, heightPx } = packGlyphCells(rects, canvasLayout.canvasWidthPx);
   const inCells = drawn.map(({ glyph, rect }, index) => ({
@@ -299,10 +296,14 @@ export function paintGlyphCells(
     penX: glyph.penX + cells[index]!.x - rect.x,
     baselineY: glyph.baselineY + cells[index]!.y - rect.y,
   }));
-  const rasterLayout = { ...canvasLayout, canvasWidthPx: widthPx, canvasHeightPx: heightPx };
-  const frame = rasterFrame(layout, fontSizePx, skew, rasterLayout, options);
+  const rasterLayout = {
+    ...canvasLayout,
+    canvasWidthPx: wholeRasterPx(widthPx, MIP_BLOCK_PX),
+    canvasHeightPx: wholeRasterPx(heightPx, MIP_BLOCK_PX),
+  };
+  const frame = { ...runFrame, canvasLayout: rasterLayout };
   return {
-    raster: painterOf(frame.metrics).paint(inCells, frame, runColours(tint, options)),
+    raster: drawn.length > 0 ? painter.paint(inCells, frame, runColours(tint, options)) : null,
     rasterLayout,
     quads: buildCanvasGlyphQuadArrays(rects, rasterLayout, originPhase(itemOriginPx), cells),
   };
@@ -378,20 +379,19 @@ export function canvasGlyphRects(
   canvasLayout: CanvasTextCanvasLayout,
   options: CanvasTextPaintOptions = {}
 ): Rect2[] {
-  return drawnGlyphs(layout, fontSizePx, skew, canvasLayout, options).map(({ rect }) => rect);
-}
-
-/** Each glyph of `layout` that `glyphDrawer` draws, with the rectangle of its quad. */
-function drawnGlyphs(
-  layout: TextLayoutResult,
-  fontSizePx: number,
-  skew: number,
-  canvasLayout: CanvasTextCanvasLayout,
-  options: CanvasTextPaintOptions
-): { glyph: PlacedGlyph; rect: Rect2 }[] {
-  const { glyphDrawer = 'canvasItem' } = options;
   const frame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
   const rectOf = painterOf(frame.metrics).rectReader(frame);
+  return drawnGlyphs(layout, frame, options, rectOf).map(({ rect }) => rect);
+}
+
+/** Each glyph of `layout` that `glyphDrawer` draws, with its rectangle. */
+function drawnGlyphs(
+  layout: TextLayoutResult,
+  frame: RasterFrame,
+  options: CanvasTextPaintOptions,
+  rectOf: (glyph: PlacedGlyph) => Rect2 | null
+): { glyph: PlacedGlyph; rect: Rect2 }[] {
+  const { glyphDrawer = 'canvasItem' } = options;
   return placeGlyphs(layout, frame, options).flatMap((glyph) => {
     const rect = rectOf(glyph);
     return rect && drawsGlyphRect(glyphDrawer, rect.w, rect.h) ? [{ glyph, rect }] : [];

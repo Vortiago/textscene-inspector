@@ -160,6 +160,19 @@ describe('solveControlTree: size floored at custom_minimum_size', () => {
     const solved = solveControlTree([root], VIEWPORT, ctx());
     expect(solved.get('Root')?.rect).toEqual({ x: 501, y: 312, w: 80, h: 24 });
   });
+
+  it('shifts by the shortfall of the stored sizes, so a half pixel stays one (control.cpp:1773-1782)', () => {
+    const root = node('Root', 'Control', {
+      anchorLeft: 1,
+      anchorRight: 1,
+      offsetLeft: -400.5,
+      offsetRight: -390.4,
+      customMinimumSize: { x: 10.1, y: 0 },
+      growHorizontal: 0,
+    });
+    const solved = solveControlTree([root], { x: 0, y: 0, w: 1000, h: 600 }, ctx());
+    expect(solved.get('Root')?.rect.x).toBe(599.5);
+  });
 });
 
 describe('solveControlTree: grow direction derived from anchors_preset', () => {

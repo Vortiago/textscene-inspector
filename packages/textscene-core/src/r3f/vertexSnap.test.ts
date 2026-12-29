@@ -37,6 +37,13 @@ describe('vertexSnapInjection', () => {
     );
   });
 
+  it('measures the vertex from the canvas origin, not in the view, whose origin is far off', () => {
+    const { vertexShader } = snappingShader();
+    const gridVertex = /vec2 gridVertex = [^;]*canvasVertex\.xy/;
+    expect(vertexShader).toMatch(gridVertex);
+    expect(vertexShader).toContain('vec4 canvasVertex = modelMatrix * vec4( transformed, 1.0 );');
+  });
+
   it('cuts at a clip plane from the snapped vertex, as a scissor cuts the pixels', () => {
     const { vertexShader } = snappingShader();
     const moved = vertexShader.indexOf('mvPosition.xy += ( snappedVertex');
