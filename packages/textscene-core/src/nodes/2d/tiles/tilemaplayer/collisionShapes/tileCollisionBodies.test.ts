@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { tileSetInScene } from '../../../../../resources/tileset/testing/readTileSet';
+import { comb, crossingBars, solidCell, tileSetOfPolygons } from './costlyPolygons.testkit';
 import { tileCollisionQuadrants, type TileCollisionQuadrant } from './tileCollisionBodies';
 import measured from './tileCollisionBodies.godot.json';
 
@@ -118,5 +119,38 @@ describe('tileCollisionQuadrants', () => {
   it('gives no body for a cell whose tile is not in the TileSet', () => {
     const [quadrant] = tileCollisionQuadrants(tileSetOf({}), [placedCell([0, 0, 9, 9, 0])], 16);
     expect(quadrant).toBeUndefined();
+  });
+
+  it.each([
+    ['whose merged polygons', crossingBars(40)],
+    ['with a polygon that', [comb(5000)]],
+  ])('refuses a body %s take too much work, and keeps the other bodies', (_name, polygons) => {
+    const square = 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)';
+    const model = tileSetOf(
+      {},
+      {
+        ...Object.fromEntries(
+          polygons.map((points, i) => [`0:0/0/physics_layer_0/polygon_${i}/points`, points])
+        ),
+        '0:0/0/physics_layer_1/polygon_0/points': square,
+      }
+    );
+    const [quadrant] = tileCollisionQuadrants(model, [placedCell([0, 0, 0, 0, 0])], 16);
+    expect(quadrant).toMatchObject({ refusedBodies: 1, bodies: [[expect.any(Array)]] });
+  });
+
+  it.each([
+    [16, 256],
+    [32, 128],
+  ])('refuses no body of a large layer with quadrants of %d cells', (quadrantSize, side) => {
+    const model = tileSetOfPolygons(['PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)']);
+    const cells = Array.from({ length: side * side }, (_, i) => ({ x: i % side, y: Math.floor(i / side) }))
+      .filter(({ x, y }) => (7 * x + 11 * y + x * y) % 4 !== 0)
+      .map(({ x, y }) => solidCell(x, y));
+    const quadrants = tileCollisionQuadrants(model, cells, quadrantSize);
+    expect(quadrants).toHaveLength((side / quadrantSize) ** 2);
+    expect(quadrants.every(({ bodies, refusedBodies }) => bodies.length === 1 && refusedBodies === 0)).toBe(
+      true
+    );
   });
 });

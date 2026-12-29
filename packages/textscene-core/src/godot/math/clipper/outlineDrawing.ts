@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { vector2Equals } from '../vector.js';
 import type { GridPoint } from './gridGeometry.js';
 import { Outline, OutlinePoint } from './outline.js';
@@ -28,7 +29,10 @@ export class OutlineDrawing {
     right.outline = outline;
 
     let before = left.previous;
-    while (before && !before.outline) before = before.previous;
+    while (before && !before.outline) {
+      spendGeometryWork(1);
+      before = before.previous;
+    }
     const isBeforeFront = before !== null && before.drawsFront();
     const isLeftFront = isBeforeFront !== isMinimum;
     outline.frontEdge = isLeftFront ? left : right;

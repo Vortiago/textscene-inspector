@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import type { GridPoint } from './gridGeometry.js';
 import type { SweepEdge } from './sweepEdge.js';
 
@@ -24,7 +25,10 @@ export class Outline {
   holder(): Outline {
     if (!this.taker) return this;
     let holder = this.taker;
-    while (holder.taker) holder = holder.taker;
+    while (holder.taker) {
+      spendGeometryWork(1);
+      holder = holder.taker;
+    }
     return holder;
   }
 
@@ -48,6 +52,7 @@ export class Outline {
   claimPoints(): void {
     let at = this.start!;
     do {
+      spendGeometryWork(1);
       at.outline = this;
       at = at.next;
     } while (at !== this.start);

@@ -19,6 +19,7 @@ const quadrantAt = (x: number, y: number, ...bodies: ConvexPiece[][]): TileColli
   coords: { x, y },
   origin: { x: 32 * x + 16, y: 32 * y + 16 },
   bodies,
+  refusedBodies: 0,
 });
 
 const cellAt = (x: number, y: number) => ({

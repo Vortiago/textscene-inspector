@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { vector2Equals } from '../vector.js';
 import { isCollinear, isSpike, segmentIntersection, segmentsCross, type GridPoint } from './gridGeometry.js';
 import type { OutlinePoint } from './outline.js';
@@ -36,6 +37,7 @@ function withoutSpikes(ring: OutlinePoint): OutlinePoint | null {
   let at = ring;
   let roundStart: OutlinePoint | null = null;
   while (at !== roundStart) {
+    spendGeometryWork(1);
     if (!isRedundant(at)) {
       roundStart ??= at;
       at = at.next;
@@ -65,6 +67,7 @@ function withoutCrossings(ring: OutlinePoint, cutLoops: OutlinePoint[]): Outline
   let at = ring;
   let roundEnd: OutlinePoint | null = null;
   while (at !== roundEnd && !isTriangle(start)) {
+    spendGeometryWork(1);
     const { previous, next } = at;
     const beyond = next.next;
     roundEnd = start;
@@ -141,6 +144,7 @@ function areaOf(ring: OutlinePoint): number {
   let doubleArea = 0;
   let at = ring;
   do {
+    spendGeometryWork(1);
     const { point, previous } = at;
     doubleArea += (previous.point.y + point.y) * (previous.point.x - point.x);
     at = at.next;

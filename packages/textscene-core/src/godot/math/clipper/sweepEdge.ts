@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { isCollinear, roundHalfToEven, turnSign, type GridPoint } from './gridGeometry.js';
 import type { BoundaryVertex } from './localMinima.js';
 import type { Outline } from './outline.js';
@@ -84,7 +85,10 @@ export class SweepEdge {
   maximumOfRun(): BoundaryVertex | null {
     const step = this.windDirection > 0 ? 'next' : 'previous';
     let vertex = this.topVertex;
-    while (vertex[step].point.y === vertex.point.y) vertex = vertex[step];
+    while (vertex[step].point.y === vertex.point.y) {
+      spendGeometryWork(1);
+      vertex = vertex[step];
+    }
     return vertex.isLocalMaximum ? vertex : null;
   }
 

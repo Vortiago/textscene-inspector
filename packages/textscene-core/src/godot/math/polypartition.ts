@@ -4,6 +4,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from './geometryWork.js';
 import {
   normalizedVector2,
   vector2Cross,
@@ -78,6 +79,7 @@ function intersects(p11: Vector2, p12: Vector2, p21: Vector2, p22: Vector2): boo
 
 /** Whether the segment crosses an edge of `polygon`. */
 function crossesEdge(from: Vector2, to: Vector2, polygon: Polygon): boolean {
+  spendGeometryWork(polygon.length);
   for (let k = 0; k < polygon.length; k++) {
     if (intersects(from, to, polygon[k]!, polygon[k + 1 === polygon.length ? 0 : k + 1]!)) return true;
   }
@@ -95,7 +97,9 @@ function rightmostHolePoint(polygons: readonly PartitionPolygon[]): PolygonPoint
   let best: PolygonPoint | null = null;
   let bestX = -Infinity;
   for (const polygon of polygons) {
+    spendGeometryWork(1);
     if (!polygon.isHole) continue;
+    spendGeometryWork(polygon.points.length);
     for (let index = 0; index < polygon.points.length; index++) {
       const { x } = polygon.points[index]!;
       if (best === null || x > bestX) {
@@ -108,6 +112,7 @@ function rightmostHolePoint(polygons: readonly PartitionPolygon[]): PolygonPoint
 }
 
 function isVisibleFrom(holePoint: Vector2, point: Vector2, polygons: readonly PartitionPolygon[]): boolean {
+  spendGeometryWork(polygons.length);
   return polygons.every((other) => other.isHole || !crossesEdge(holePoint, point, other.points));
 }
 
@@ -119,8 +124,10 @@ function visiblePolygonPoint(polygons: readonly PartitionPolygon[], holePoint: V
   let best: PolygonPoint | null = null;
   let bestDirectionX = 0;
   for (const polygon of polygons) {
+    spendGeometryWork(1);
     if (polygon.isHole) continue;
     const { points } = polygon;
+    spendGeometryWork(points.length);
     for (let i = 0; i < points.length; i++) {
       const point = points[i]!;
       if (point.x <= holePoint.x) continue;
@@ -143,6 +150,7 @@ function stitchHole(
 ): PartitionPolygon {
   const outer = bridge.polygon.points;
   const holePoints = hole.points;
+  spendGeometryWork(outer.length + holePoints.length);
   return {
     isHole: false,
     points: [
@@ -189,6 +197,7 @@ function isTriangleEmpty(
   corner: Vector2,
   after: Vector2
 ): boolean {
+  spendGeometryWork(vertices.length);
   for (const { point } of vertices) {
     // The corners are inside too. Few points are, so the test for a corner comes last.
     if (!isInside(before, corner, after, point)) continue;
@@ -225,6 +234,7 @@ function earVerticesOf(polygon: Polygon): EarVertex[] {
 /** The active ear with the largest angle value, the first of equals, or -1 for none. */
 function mostExtrudedEar(vertices: readonly EarVertex[]): number {
   let best = -1;
+  spendGeometryWork(vertices.length);
   vertices.forEach((vertex, i) => {
     if (vertex.isActive && vertex.isEar && (best < 0 || vertex.angle > vertices[best]!.angle)) best = i;
   });
@@ -263,6 +273,7 @@ function mergeAcrossEdge(polygon: Polygon, other: Polygon, first: number, second
   if (!isConvex(wrapped(other, second - 1), polygon[firstNext]!, wrapped(polygon, firstNext + 1)))
     return null;
 
+  spendGeometryWork(polygon.length + other.length);
   const merged: Vector2[] = [];
   for (let j = firstNext; j !== first; j = (j + 1) % polygon.length) merged.push(polygon[j]!);
   for (let j = secondNext; j !== second; j = (j + 1) % other.length) merged.push(other[j]!);
@@ -301,6 +312,7 @@ function mergeWithLaterPiece(
   const polygon = pieces[a]!;
   const start = polygon[edge]!;
   const end = wrapped(polygon, edge + 1);
+  spendGeometryWork(pieces.length - a);
   for (let b = a + 1; b < pieces.length; b++) {
     const second = edgeIndex(pieces[b]!, end, start);
     if (second === null) continue;
@@ -364,6 +376,7 @@ function diagonalStates(polygon: Polygon): DiagonalStates {
   };
   for (let i = 0; i < count - 1; i++) {
     for (let j = i + 2; j < count; j++) {
+      spendGeometryWork(1);
       states.isVisible[j * count + i] = isDiagonal(polygon, i, j) ? 1 : 0;
     }
   }
@@ -377,7 +390,10 @@ function cornerDistances(polygon: Polygon): Float64Array {
   const count = polygon.length;
   const distances = new Float64Array(count * count);
   for (let i = 0; i < count - 1; i++) {
-    for (let j = i + 1; j < count; j++) distances[j * count + i] = distance(polygon[i]!, polygon[j]!);
+    for (let j = i + 1; j < count; j++) {
+      spendGeometryWork(1);
+      distances[j * count + i] = distance(polygon[i]!, polygon[j]!);
+    }
   }
   return distances;
 }

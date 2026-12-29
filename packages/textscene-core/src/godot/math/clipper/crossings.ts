@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { closestPointOnSegment, segmentIntersection, type GridPoint } from './gridGeometry.js';
 import type { SweepEdge } from './sweepEdge.js';
 
@@ -20,6 +21,7 @@ export interface Crossing {
 // clipper.engine.cpp:2389
 export function crossingsBetween(leftmost: SweepEdge | null, bottomY: number, topY: number): Crossing[] {
   for (let edge = leftmost; edge; edge = edge.next) {
+    spendGeometryWork(1);
     edge.previousSorted = edge.previous;
     edge.nextSorted = edge.next;
     edge.nextRun = edge.next;
@@ -58,11 +60,13 @@ function mergeRuns(
   let left: SweepEdge | null = leftRun;
   let right: SweepEdge | null = rightRun;
   while (left !== right && right && right !== end) {
+    spendGeometryWork(1);
     if (right.currentX >= left!.currentX) {
       left = left!.nextSorted;
       continue;
     }
     for (let passed = right.previousSorted!; ; passed = passed.previousSorted!) {
+      spendGeometryWork(1);
       onSwap(passed, right);
       if (passed === left) break;
     }

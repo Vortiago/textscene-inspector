@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import type { OutlinePoint } from './outline.js';
 import type { OutlineDrawing } from './outlineDrawing.js';
 
@@ -32,6 +33,7 @@ export class HorizontalJoins {
     this.touched = [];
     for (let i = 0; i < segments.length; i++) {
       for (let k = i + 1; k < segments.length; k++) {
+        spendGeometryWork(1);
         if (areOpposite(segments[i]!, segments[k]!)) this.pair(segments[i]!, segments[k]!);
       }
     }
@@ -90,11 +92,11 @@ function segmentThrough(point: OutlinePoint): HorizontalSegment | null {
   if (outline.frontEdge) {
     const front = outline.start!;
     const back = front.next;
-    while (first !== back && first.previous.point.y === y) first = first.previous;
-    while (last !== front && last.next.point.y === y) last = last.next;
+    while (first !== back && first.previous.point.y === y) first = before(first);
+    while (last !== front && last.next.point.y === y) last = after(last);
   } else {
-    while (first.previous !== last && first.previous.point.y === y) first = first.previous;
-    while (last.next !== first && last.next.point.y === y) last = last.next;
+    while (first.previous !== last && first.previous.point.y === y) first = before(first);
+    while (last.next !== first && last.next.point.y === y) last = after(last);
   }
   if (first.point.x === last.point.x) return null;
   const isLeftToRight = first.point.x < last.point.x;
@@ -104,6 +106,16 @@ function segmentThrough(point: OutlinePoint): HorizontalSegment | null {
   return { left, right, isLeftToRight };
 }
 
+function before(point: OutlinePoint): OutlinePoint {
+  spendGeometryWork(1);
+  return point.previous;
+}
+
+function after(point: OutlinePoint): OutlinePoint {
+  spendGeometryWork(1);
+  return point.next;
+}
+
 const areOpposite = (a: HorizontalSegment, b: HorizontalSegment): boolean =>
   a.isLeftToRight !== b.isLeftToRight && b.left.point.x < a.right.point.x && b.right.point.x > a.left.point.x;
 
@@ -111,6 +123,9 @@ const areOpposite = (a: HorizontalSegment, b: HorizontalSegment): boolean =>
 function lastUpTo(x: number, start: OutlinePoint, step: 'next' | 'previous'): OutlinePoint {
   const { y } = start.point;
   let at = start;
-  while (at[step].point.y === y && at[step].point.x <= x) at = at[step];
+  while (at[step].point.y === y && at[step].point.x <= x) {
+    spendGeometryWork(1);
+    at = at[step];
+  }
   return at;
 }

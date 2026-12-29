@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import type { Vector2 } from '../vector.js';
 import { squaredDistanceFromLine } from './gridGeometry.js';
 
@@ -66,8 +67,10 @@ class KeptCorners {
 
   private step(index: number, by: number): number {
     let at = index;
-    do at = (at + by) % this.path.length;
-    while (this.isDropped[at]);
+    do {
+      spendGeometryWork(1);
+      at = (at + by) % this.path.length;
+    } while (this.isDropped[at]);
     return at;
   }
 }

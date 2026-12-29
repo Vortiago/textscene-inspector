@@ -75,8 +75,12 @@ interface LayerShapesProps {
 function LayerShapes({ node, model, cells, physicsQuadrantSize }: LayerShapesProps) {
   const lazy = useLazyModule(loadCollisionDrawings);
   const shapes = useMemo(
-    () => lazy?.collisionDrawings(model, cells, physicsQuadrantSize, DEFAULT_COLLISION_DEBUG_COLOR) ?? null,
-    [lazy, model, cells, physicsQuadrantSize]
+    () =>
+      lazy?.collisionDrawings(
+        { name: node.name, model, cells, physicsQuadrantSize },
+        DEFAULT_COLLISION_DEBUG_COLOR
+      ) ?? null,
+    [lazy, node.name, model, cells, physicsQuadrantSize]
   );
   useDisposeOnRelease(shapes);
   const frames = useDrawingFrames(node, shapes?.drawings ?? NO_DRAWINGS);

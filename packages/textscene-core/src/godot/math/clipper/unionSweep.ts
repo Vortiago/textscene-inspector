@@ -3,6 +3,7 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { cleanPaths } from './cleanPaths.js';
 import { crossingsBetween, type Crossing } from './crossings.js';
 import { isCollinear, squaredDistanceFromLine, type GridPoint } from './gridGeometry.js';
@@ -66,7 +67,9 @@ class UnionSweep {
       if (this.scanlines[middle]! < y) low = middle + 1;
       else high = middle;
     }
-    if (this.scanlines[low] !== y) this.scanlines.splice(low, 0, y);
+    if (this.scanlines[low] === y) return;
+    spendGeometryWork(this.scanlines.length);
+    this.scanlines.splice(low, 0, y);
   }
 
   // clipper.engine.cpp:1198
@@ -105,7 +108,10 @@ class UnionSweep {
       return;
     }
     let before = this.leftmost;
-    while (before.next && edge.isRightOf(before.next)) before = before.next;
+    while (before.next && edge.isRightOf(before.next)) {
+      spendGeometryWork(1);
+      before = before.next;
+    }
     if (before.joinedTo === 'next') before = before.next!;
     insertAfter(before, edge);
   }
@@ -122,7 +128,10 @@ class UnionSweep {
     const crossings = crossingsBetween(this.leftmost, bottomY, topY);
     for (let i = 0; i < crossings.length; i++) {
       let adjacent = i;
-      while (!areNeighbours(crossings[adjacent]!)) adjacent++;
+      while (!areNeighbours(crossings[adjacent]!)) {
+        spendGeometryWork(1);
+        adjacent++;
+      }
       const { left, right, point } = crossings[adjacent]!;
       crossings[adjacent] = crossings[i]!;
 
@@ -137,6 +146,7 @@ class UnionSweep {
   /** Swaps two neighbours, and draws the point where they cross. */
   // clipper.engine.cpp:1783
   private cross(left: SweepEdge, right: SweepEdge, point: GridPoint): void {
+    spendGeometryWork(1);
     this.drawing.unjoin(left, point);
     this.drawing.unjoin(right, point);
     left.windCount = windCountPast(left.windCount, right.windDirection);
@@ -182,6 +192,7 @@ class UnionSweep {
   private finishTopsAt(y: number): void {
     let edge = this.leftmost;
     while (edge) {
+      spendGeometryWork(1);
       if (edge.top.y !== y) {
         edge.currentX = edge.xAt(y);
         edge = edge.next;
@@ -204,7 +215,10 @@ class UnionSweep {
   private finishMaximum(edge: SweepEdge): SweepEdge | null {
     const { previous } = edge;
     let pair = edge.next;
-    while (pair && pair.topVertex !== edge.topVertex) pair = pair.next;
+    while (pair && pair.topVertex !== edge.topVertex) {
+      spendGeometryWork(1);
+      pair = pair.next;
+    }
     // The pair is horizontal, and ends both edges when the sweep follows it.
     if (!pair) return edge.next;
 
@@ -287,7 +301,10 @@ class UnionSweep {
   private goesRight(edge: SweepEdge, maximum: BoundaryVertex | null): boolean {
     if (edge.bottom.x !== edge.top.x) return edge.currentX < edge.top.x;
     let pair = edge.next;
-    while (pair && pair.topVertex !== maximum) pair = pair.next;
+    while (pair && pair.topVertex !== maximum) {
+      spendGeometryWork(1);
+      pair = pair.next;
+    }
     return pair !== null;
   }
 

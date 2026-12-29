@@ -7,6 +7,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  */
 
+import { spendGeometryWork } from '../geometryWork.js';
 import { round } from '../math.js';
 import { signedPolygonArea } from '../polygonArea.js';
 import { storedVector2 } from '../real.js';
@@ -22,6 +23,9 @@ const GRID_SCALE = 128;
 const LARGEST_GRID_COORDINATE = 2 ** 61;
 
 const SIMPLIFY_EPSILON = 0.01;
+
+/** The steps a corner costs: the union builds a grid point, a vertex and an edge for each. */
+const CORNER_STEPS = 32;
 
 /** The union of the polygons: its outlines, and the holes in them. Nothing for a coordinate off the grid. */
 // core/math/geometry_2d.cpp:42
@@ -42,8 +46,10 @@ export function mergeManyPolygons(polygons: readonly (readonly Vector2[])[]): {
   return { outlines, holes };
 }
 
-const toGrid = (polygon: readonly Vector2[]): Vector2[] =>
-  polygon.map(({ x, y }) => ({ x: toGridUnit(x), y: toGridUnit(y) }));
+const toGrid = (polygon: readonly Vector2[]): Vector2[] => {
+  spendGeometryWork(polygon.length * CORNER_STEPS);
+  return polygon.map(({ x, y }) => ({ x: toGridUnit(x), y: toGridUnit(y) }));
+};
 
 // The sum turns -0 into 0.
 const toGridUnit = (value: number): number => round(Math.fround(value) * GRID_SCALE) + 0;
