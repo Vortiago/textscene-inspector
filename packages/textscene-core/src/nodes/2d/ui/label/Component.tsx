@@ -77,11 +77,12 @@ function LineLayer({ layer, lineYPx, ...run }: LineLayerProps) {
   );
 }
 
-// label.cpp:733-734
 export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeControlComponentProps) {
   const props = painterView<LabelProperties>(solveNode);
   const style = labelStyleBox(solveNode);
-  const ownRect = useMemo(() => ({ x: 0, y: 0, w: rect.w, h: rect.h }), [rect.w, rect.h]);
+  // label.cpp:733-734
+  const isClipping = props.clipText === true;
+
   // Read in the render body, not a `useMemo`: `peekSceneFontMetrics` reads a WeakMap cache
   // that a later async load fills in place, so each render must look.
   const { metrics: fontMetrics, isLoading: isFontLoading } = labelFontState(solveNode);
@@ -89,13 +90,13 @@ export function Label({ solveNode, tint, rect, renderOrder, theme }: NativeContr
   // `Label::_notification` draws the box before any text, so a loading font leaves it drawn.
   // The default `normal` box is empty: mounting no quad for it spares every Label its hooks.
   const box = mayDrawStyleBox(style) ? (
-    <StyleBoxQuad styleBox={style} color={tint.own} rect={ownRect} renderOrder={renderOrder} />
+    <StyleBoxQuad styleBox={style} color={tint.own} rect={rect} renderOrder={renderOrder} />
   ) : null;
 
   // A settings font that is still loading draws nothing, never the theme font (ADR-0059).
   // The text is its own component, so a loading font runs none of its layout.
   return (
-    <ClippedContents size={rect} isClipping={props.clipText === true}>
+    <ClippedContents size={rect} isClipping={isClipping}>
       {box}
       {!isFontLoading && (
         <LabelText

@@ -193,7 +193,7 @@ describe('<Label> (isolated painter contract)', () => {
     expect(onlyBundledRun(renderer.scene).clippingPlanes).toHaveLength(4);
   });
 
-  it('clip_text cuts the normal box too, as one clip of the whole item', async () => {
+  it('clip_text cuts the normal box too', async () => {
     const themed = {
       ...solveNode('L', { text: 'A', clipText: true }),
       styleBoxes: { normal: drawnStyleBox() },
