@@ -1,12 +1,14 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { ImageSize } from '../../resources/formats/image/imageSize';
 import type { ScopedReference } from '../../resources/reading';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
+import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 import { useTexture2D } from '../../resources/useTexture2D';
+import { sameData } from '../../utils/sameData';
 import type { CanvasItemTexture, CanvasItemTextureResult } from '../canvasItemTexture';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
-import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
+import { sameLayout, useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
 
 /** What a tile run of an atlas source binds, and which regions its cells sample. */
 export interface RuntimeCanvasTexture {
@@ -19,8 +21,48 @@ export interface RuntimeCanvasTexture {
   readonly drawKey: number;
 }
 
-/** `TileSetAtlasSource::get_runtime_texture`, or null while a texture it needs is not here. */
+/** `TileSetAtlasSource::get_runtime_texture`, the last one while a map builds, or null with none to show. */
 export function useRuntimeCanvasTexture(
+  drawn: CanvasItemTextureResult,
+  source: AtlasSourceModel,
+  layerSampler: CanvasItemTextureSampler
+): RuntimeCanvasTexture | null {
+  const built = useBuiltCanvasTexture(drawn, source, layerSampler);
+  const last = useRef<ShownRuntime | null>(null);
+  const runtime =
+    built ?? (last.current && fitsDraw(last.current, drawn, source) ? last.current.runtime : null);
+  useEffect(() => {
+    last.current = runtime && { runtime, source, size: drawn.size, owner: drawn.textureOwner };
+  });
+  useHeldTexture(runtime?.texture);
+  useHeldTexture(runtime?.canvasTexture?.paddedMaps?.normal);
+  useHeldTexture(runtime?.canvasTexture?.paddedMaps?.specular);
+  return runtime;
+}
+
+/** What a run showed last, and the diffuse and source it placed its cells by. */
+interface ShownRuntime extends Pick<CanvasItemTextureResult, 'size'> {
+  readonly runtime: RuntimeCanvasTexture;
+  readonly source: AtlasSourceModel;
+  readonly owner: CanvasItemTextureResult['textureOwner'];
+}
+
+function fitsDraw(last: ShownRuntime, drawn: CanvasItemTextureResult, source: AtlasSourceModel): boolean {
+  return (
+    last.owner === drawn.textureOwner &&
+    sameData(last.size, drawn.size) &&
+    last.source.usesTexturePadding === source.usesTexturePadding &&
+    sameLayout(last.source, source)
+  );
+}
+
+/** Keeps a replaced copy alive while the run still draws it. */
+function useHeldTexture(texture: HoldableTexture | null | undefined): void {
+  useEffect(() => texture?.[HOLD_TEXTURE]?.(), [texture]);
+}
+
+/** The runtime texture, or null while a texture it needs is not here. */
+function useBuiltCanvasTexture(
   drawn: CanvasItemTextureResult,
   source: AtlasSourceModel,
   layerSampler: CanvasItemTextureSampler

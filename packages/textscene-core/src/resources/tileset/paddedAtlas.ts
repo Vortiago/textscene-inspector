@@ -1,9 +1,3 @@
-/**
- * Godot's padded atlas layout. Godot copies each tile, frame 0, to its atlas coordinates on a grid
- * of cells one texel wider on each side than the texture region, and draws it from there
- * (`tile_set.cpp:5333-5345`, `:5638`).
- */
-
 import type { Vector2 } from '../../godot/math/vector';
 import type { ImageSize } from '../formats/image/imageSize';
 import { emptyLike, type Pixels } from '../../utils/emptyLike';

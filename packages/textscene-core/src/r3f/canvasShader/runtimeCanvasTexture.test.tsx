@@ -175,18 +175,101 @@ describe('useRuntimeCanvasTexture', () => {
     expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
   });
 
-  it('keeps the last copies while an edit gives a map another size', async () => {
-    const mapped = (width: number) =>
-      sourceOf([bands('diffuse', 8, 4), bands('normal', width, 4), canvasTexture(NORMAL_MAP)].join(''));
-    const { result, rerender } = mount(mapped(8));
+  /** `MAPPED` before an edit, with the copies that the edit asks for held back. */
+  async function shownBeforeEdit() {
+    const { result, rerender } = mount(sourceOf(MAPPED));
     await waitFor(() => expect(result.current.runtime).not.toBeNull());
     const shown = result.current.runtime!;
-    const held = heldJobs('padded-atlas');
+    return { result, shown, edit: rerender, held: heldJobs('padded-atlas') };
+  }
 
-    rerender(mapped(10));
-    await waitFor(() => expect(held).not.toHaveLength(0));
+  const edited = (diffuse: string, maps: string) =>
+    [
+      diffuse,
+      bands('normal', 8, 4),
+      bands('specular', 10, 4),
+      bands('other', 8, 4),
+      canvasTexture(maps),
+    ].join('');
+  const OTHER_NORMAL = 'normal_texture = SubResource("other")';
+
+  it.each([
+    ['another size', MAPPED.replace('width = 10', 'width = 12')],
+    ['another resource', edited(bands('diffuse', 8, 4), OTHER_NORMAL)],
+  ])('keeps the last set until the copy of a map with %s is built', async (_, text) => {
+    const { result, shown, edit, held } = await shownBeforeEdit();
+
+    edit(sourceOf(text));
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(nextTask);
     expect(result.current.runtime?.texture).toBe(shown.texture);
     expect(result.current.runtime?.canvasTexture?.paddedMaps).toEqual(shown.canvasTexture?.paddedMaps);
+
+    await act(async () => {
+      await held[0]!();
+      await nextTask();
+    });
+    expect(result.current.runtime?.canvasTexture?.paddedMaps).not.toEqual(shown.canvasTexture?.paddedMaps);
+  });
+
+  it('keeps the last set while a slot gains its first map', async () => {
+    const { result, rerender } = mount(sourceOf(edited(bands('diffuse', 8, 4), '')));
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+    const held = heldJobs('padded-atlas');
+
+    rerender(sourceOf(edited(bands('diffuse', 8, 4), NORMAL_MAP)));
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(result.current.runtime?.canvasTexture?.paddedMaps).toEqual({ normal: null, specular: null });
+  });
+
+  it.each([
+    ['diffuse', edited(bands('diffuse', 8, 4).replace('0, 0.5', '0, 0.7'), OTHER_NORMAL)],
+    ['normal', edited(bands('diffuse', 8, 4), OTHER_NORMAL)],
+    ['specular', edited(bands('diffuse', 8, 4), `${NORMAL_MAP}\nspecular_texture = SubResource("other")`)],
+  ] as const)('disposes a replaced %s copy only once the next set is shown', async (slot, text) => {
+    const { shown, edit, held } = await shownBeforeEdit();
+    const replaced = { diffuse: shown.texture, ...shown.canvasTexture!.paddedMaps! }[slot]!;
+    const disposed = vi.fn();
+    replaced.addEventListener('dispose', disposed);
+    const landing = async (copies: typeof held) =>
+      act(async () => {
+        await Promise.all(copies.map((land) => land()));
+        await nextTask();
+      });
+
+    edit(sourceOf(text));
+    await waitFor(() => expect(held).toHaveLength(slot === 'diffuse' ? 2 : 1));
+    await landing(held.slice(0, -1));
+    expect(disposed).not.toHaveBeenCalled();
+
+    await landing(held.slice(-1));
+    await waitFor(() => expect(disposed).toHaveBeenCalledTimes(1));
+  });
+
+  it('drops the last set when the source starts to pad', async () => {
+    const { result, rerender } = mount(sourceOf(MAPPED, { usesTexturePadding: false }));
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+    const held = heldJobs('padded-atlas');
+
+    rerender(sourceOf(MAPPED));
+    await waitFor(() => expect(held).toHaveLength(3));
+    expect(result.current.runtime).toBeNull();
+  });
+
+  it.each([
+    ['size', edited(bands('diffuse', 12, 4), OTHER_NORMAL), {}],
+    [
+      'resource',
+      edited(bands('diffuse', 8, 4), OTHER_NORMAL).replace('SubResource("diffuse")', 'SubResource("normal")'),
+      {},
+    ],
+    ['grid', edited(bands('diffuse', 8, 4), OTHER_NORMAL), { margins: { x: 0, y: 1 } }],
+  ])('drops the last set when the diffuse has another %s', async (_, text, overrides) => {
+    const { result, edit, held } = await shownBeforeEdit();
+
+    edit(sourceOf(text, overrides));
+    await waitFor(() => expect(held).not.toHaveLength(0));
+    expect(result.current.runtime).toBeNull();
   });
 
   it('gives nothing while the texture of a map builds', async () => {

@@ -1,10 +1,3 @@
-/**
- * How a normal-mapped canvas item takes the light, per `canvas.glsl:652-760`. Each light reaches the
- * item at an angle, so it shades each light kept apart (`lightPassContext.ts`) by its own normal
- * term before it blends, in Godot's order. The arithmetic is Godot's, in sRGB space with its [0, 1]
- * clamp, or on the linear albedo with no clamp in a linear canvas, as `canvasItemLighting.ts` does
- * for an item with no normal map.
- */
 /*
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.

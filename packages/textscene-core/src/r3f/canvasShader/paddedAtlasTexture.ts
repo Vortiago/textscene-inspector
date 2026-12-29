@@ -80,7 +80,7 @@ function matchesSource(copy: PaddedCopy, source: AtlasSourceModel, gridSize: Ima
   return matches;
 }
 
-function sameGrid(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
+function sameGrid(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel): boolean {
   return (
     vector2Equals(a.margins, b.margins) &&
     vector2Equals(a.separation, b.separation) &&
@@ -88,7 +88,8 @@ function sameGrid(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
   );
 }
 
-function sameLayout(a: PaddedAtlasLayout, b: AtlasSourceModel): boolean {
+/** Whether both place each tile in the same cell of the padded copy, for one size of the diffuse. */
+export function sameLayout(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel): boolean {
   if (!sameGrid(a, b) || a.tiles.size !== b.tiles.size) return false;
   // Overlapping tiles overwrite earlier texels, so a lookup by coordinate would miss a change.
   const entries = b.tiles.entries();
