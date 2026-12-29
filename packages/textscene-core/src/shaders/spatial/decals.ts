@@ -19,16 +19,17 @@ import { MAX_DECALS } from '../../godot/rendering/decalAtlas.js';
 const RECT_WORD: Readonly<Record<DecalMap, number>> = { albedo: 20, normal: 24, orm: 28, emission: 32 };
 const DECAL_MAPS = Object.keys(RECT_WORD) as readonly DecalMap[];
 
-/** A mapless decal keeps its place and adds no box, as in Godot (`texture_storage.cpp:3316-3486`). */
+const TRANSFORM_WORDS = 16;
+const NORMAL_WORD = 56;
+
 export class DecalBuffer {
   readonly order = new DecalOrder<DecalSource>();
-  /** Every place's words, which a skipped place keeps from an earlier pack. */
   private readonly places = new Uint32Array(MAX_DECALS * DECAL_DATA_WORDS);
   /** 1 for each place whose decal added a box in the last pack. Written only by `pack`. */
   private readonly isDrawnAt = new Uint8Array(MAX_DECALS);
   /** The sorted rows share a view of `places` until the row count changes. */
   words = this.places.subarray(0, 0);
-  /** The boxes of the decals with words, in order. */
+  /** A decal without albedo or emission has a row and no box. */
   readonly boxes: ClusterBox[] = [];
 
   private readonly slotWords = new Uint32Array(DECAL_DATA_WORDS);
@@ -54,14 +55,16 @@ export class DecalBuffer {
       const index = this.order.order[place]!;
       const decal = this.order.decal(index);
       const isDrawn = hasDrawnMap(decal) ? 1 : 0;
-      // A place that stops drawing keeps its words, so only the box it drops tells the cluster.
+      // Removing the last albedo or emission map can drop the box without changing its row.
       if (this.isDrawnAt[place] !== isDrawn) isChanged = true;
       this.isDrawnAt[place] = isDrawn;
-      if (!isDrawn) continue;
-      this.writeDecal(decal, this.order.fade(index));
       const at = place * DECAL_DATA_WORDS;
+      this.writeProjection(decal);
+      if (isDrawn) this.writeSurface(decal, this.order.fade(index));
+      else this.keepSurface(at);
       if (!isChanged) isChanged = !sameWordsAt(this.places, at, slotWords);
       this.places.set(slotWords, at);
+      if (!isDrawn) continue;
       this.boxes.push({
         type: ClusterElement.DECAL,
         transform: decal.matrixWorld,
@@ -72,11 +75,26 @@ export class DecalBuffer {
     return isChanged;
   }
 
-  private writeDecal(decal: DecalSource, fade: number): void {
-    const { slotWords, slotFloats, camera, toDecal, column, viewBasis } = this;
-    const { look, matrixWorld } = decal;
-    slotWords.fill(0);
+  // texture_storage.cpp:3388-3420
+  private writeProjection(decal: DecalSource): void {
+    const { slotFloats, camera, toDecal, column, viewBasis } = this;
     slotFloats.set(viewToDecalBox(decal, camera, toDecal).elements, 0);
+    column
+      .setFromMatrixColumn(decal.matrixWorld, 1)
+      .normalize()
+      .applyMatrix3(viewBasis)
+      .toArray(slotFloats, NORMAL_WORD);
+    slotFloats[59] = decal.look.normal_fade;
+  }
+
+  private keepSurface(at: number): void {
+    for (let i = TRANSFORM_WORDS; i < NORMAL_WORD; i++) this.slotWords[i] = this.places[at + i]!;
+  }
+
+  private writeSurface(decal: DecalSource, fade: number): void {
+    const { slotWords, slotFloats } = this;
+    const { look, matrixWorld } = decal;
+    slotWords.fill(0, TRANSFORM_WORDS, NORMAL_WORD);
     slotFloats[19] = look.albedo_mix;
     for (const map of DECAL_MAPS) this.writeRect(RECT_WORD[map], decal.mapRect(map));
     const { r, g, b, a } = look.modulate;
@@ -89,8 +107,6 @@ export class DecalBuffer {
     slotFloats[42] = look.upper_fade;
     slotFloats[43] = look.lower_fade;
     if (decal.mapRect('normal')) this.writeNormalBasis(matrixWorld);
-    column.setFromMatrixColumn(matrixWorld, 1).normalize().applyMatrix3(viewBasis).toArray(slotFloats, 56);
-    slotFloats[59] = look.normal_fade;
   }
 
   private writeRect(at: number, rect: DecalRect | null): void {

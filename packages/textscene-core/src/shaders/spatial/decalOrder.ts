@@ -114,7 +114,7 @@ function isFlat({ matrixWorld }: DecalSource): boolean {
   return matrixWorld.determinant() === 0;
 }
 
-/** Without an albedo or emission texture Godot writes no row (`:3394-3399`). */
+// texture_storage.cpp:3410-3420
 export function hasDrawnMap(decal: DecalSource): boolean {
   return decal.mapRect('albedo') !== null || decal.mapRect('emission') !== null;
 }
