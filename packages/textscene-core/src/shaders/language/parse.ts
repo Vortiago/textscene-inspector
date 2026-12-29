@@ -1,4 +1,4 @@
-import { instruction, isBuiltInNameOf, keywordInstruction } from './instructions.js';
+import { instruction, isBuiltInNameOf, keywordInstruction, overloadInstructions } from './instructions.js';
 import { INSTRUCTION_TABLE } from './instructionTable.generated.js';
 import { StatementParser, type ScopeHolder } from './parseBlock.js';
 import { ExpressionParser, type ExpressionScope } from './parseExpression.js';
@@ -99,7 +99,10 @@ class ShaderParser implements ExpressionScope {
       tokens,
       this.expressions,
       this.holder,
-      (name) => this.struct(name) !== undefined,
+      {
+        isStruct: (name) => this.struct(name) !== undefined,
+        isTaken: (name) => this.builtIn(name) !== undefined,
+      },
       () => this.current!,
       this.stageRules
     );
@@ -435,7 +438,12 @@ class ShaderParser implements ExpressionScope {
     const nameToken = this.tokens.next();
     if (nameToken.type !== 'TK_IDENTIFIER') this.tokens.fail('Expected a function name after type.');
     const rname = nameToken.text!;
-    if (this.struct(rname) || this.globals.has(rname) || this.isBuiltInName(rname))
+    if (
+      this.struct(rname) ||
+      this.globals.has(rname) ||
+      this.isBuiltInName(rname) ||
+      overloadInstructions(rname).length > 0
+    )
       this.tokens.fail(`Redefinition of '${rname}'.`);
     if (this.tokens.peek().type !== 'TK_PARENTHESIS_OPEN')
       this.refuseGlobalVariable(returnType, returnArraySize);

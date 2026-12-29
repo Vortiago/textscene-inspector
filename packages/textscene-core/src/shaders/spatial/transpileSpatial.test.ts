@@ -45,6 +45,14 @@ function program(source = DEFAULT_UNSHADED, options: SpatialOptions = {}) {
 }
 
 describe('transpileSpatial', () => {
+  it('builds a shader whose helper writes a local named VERTEX', () => {
+    const source = `shader_type spatial;
+float one() { float VERTEX = 0.5; VERTEX += 0.5; return VERTEX; }
+void fragment() { ALBEDO = vec3(one()); }`;
+
+    expect(program(source).fragment).toBe(program(source.replaceAll('VERTEX', 'value')).fragment);
+  });
+
   it('casts no shadow from a surface that draws only in the alpha pass', () => {
     const alpha = 'shader_type spatial;\nrender_mode unshaded;\nvoid fragment() {\n\tALPHA = 0.5;\n}\n';
 
