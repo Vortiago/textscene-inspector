@@ -22,8 +22,7 @@ export const TILE_AND_TARGET_SCENES = [
     mode: '2d',
     collisions: true,
   },
-  // The variables: the flips, polygons, physics layers, velocities, grids, quadrant sizes and layer properties
-  // that the collision shapes of tiles take.
+  // The variables: what a tile, its TileSet and its layer each give the collision shapes.
   {
     name: 'tile-map-layer-collision-shapes-tiles',
     file: 'unit-tile-map-layer-collision-shapes-tiles.tscn',
