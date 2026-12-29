@@ -332,7 +332,6 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeDrawing.ts` | `scene/gui/color_picker.cpp` (`_copy_normalized_to_hsv_okhsl`) and `scene/gui/color_picker_shape.cpp` (`draw_cursor`, `draw_circle_cursor`, the cursor clamp of the rectangles, the value sliders' line) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFragment.ts` | `scene/gui/color_picker_shape.cpp` (the `canvas_item` shader frame each shape's fill runs in) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/shapeFillProgram.ts` | `drivers/gles3/shaders/canvas.glsl` (how `COLOR` replaces the vertex colour and the canvas modulation follows) |
-| `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts` | `thirdparty/misc/ok_color_shader.h` (`okhsl_to_srgb` and its helpers, as GLSL, copied verbatim) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvRectangle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeRectangle`: its draw functions, which use no shader) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/hsvWheel.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeWheel`: its shader's fragment body, copied verbatim, and its draw functions) |
 | `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/vhsCircle.ts` | `scene/gui/color_picker_shape.cpp` (`ColorPickerShapeVHSCircle`: its shader's fragment body, copied verbatim, and its draw functions) |
@@ -1428,7 +1427,7 @@ from Godot's own MIT licence above.
 
 - `packages/textscene-core/src/godot/math/okHsl.ts`
 - `packages/textscene-core/src/godot/math/okLab.ts`
-- `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts`
+- `packages/textscene-core/src/nodes/2d/ui/colorpicker/shapes/okColorGlsl.ts`, copied verbatim
 
 ```
 Copyright(c) 2021 Björn Ottosson
