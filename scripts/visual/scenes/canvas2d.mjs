@@ -567,6 +567,8 @@ export const CANVAS_2D_SCENES = [
     file: 'unit-tilemaplayer-normal-map-padded-viewport.tscn',
     mode: '2d',
   },
+  // The variables: a normal and a specular map of a padded atlas with gaps. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'tilemaplayer-padded-maps', file: 'unit-tilemaplayer-padded-maps.tscn', mode: '2d' },
   // A Line2D whose CanvasTexture carries a normal map; only the item's rotation turns the normal. Godot
   // 4.6.3 `--mode 2d`: Vertical rgb(226) at (100,324), rgb(160) at (200,224) and rgb(161) at (200,424).
   // Turned rgb(161) at (852,324), rgb(226) at (952,224) and rgb(128) at (952,424).
