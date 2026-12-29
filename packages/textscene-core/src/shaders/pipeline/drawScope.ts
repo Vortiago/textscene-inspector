@@ -12,64 +12,44 @@ export interface DrawScope {
 type Render = THREE.WebGLRenderer['render'];
 type WrapRender = (render: Render) => Render;
 
-/** A renderer's own render, and what it puts away first. */
-interface ScopedRenderer {
-  readonly renderer: THREE.WebGLRenderer;
-  readonly render: THREE.WebGLRenderer['render'];
-  readonly scopes: readonly DrawScope[];
+type SceneOperation<T> = (scene: THREE.Object3D, camera: THREE.Camera, target?: THREE.Scene | null) => T;
+
+/** A render or compile can install more scopes. Restore only the scopes that saved their state. */
+function outsideDraw<T>(scopes: readonly DrawScope[], run: SceneOperation<T>): SceneOperation<T> {
+  /** @perFrame */
+  return (scene, camera, target) => {
+    let left = 0;
+    let completed = false;
+    try {
+      for (; left < scopes.length; left++) scopes[left]!.leaveDraw();
+      const result = run(scene, camera, target);
+      completed = true;
+      return result;
+    } finally {
+      returnToDrawIn(scopes, left, completed);
+    }
+  };
 }
 
 /** The scopes of each renderer. An entry goes with its renderer. */
 const scopesOf = perObject((renderer: THREE.WebGLRenderer) => {
   const scopes: DrawScope[] = [];
   const { render, compile } = renderer;
-  const scoped: ScopedRenderer = { renderer, render, scopes };
-  const draw: Render = (scene, camera) => renderOutsideDraw(scoped, scene, camera);
+  const draw = outsideDraw(scopes, (scene, camera) => render.call(renderer, scene, camera));
   renderer.render = draw;
   // A compile updates the nodes of each program it builds, as a draw does.
-  renderer.compile = (scene, camera, targetScene) => {
-    const left = leaveDrawIn(scopes);
-    try {
-      return compile.call(renderer, scene, camera, targetScene);
-    } finally {
-      returnToDrawIn(scopes, left);
-    }
-  };
+  renderer.compile = outsideDraw(scopes, (scene, camera, target) =>
+    compile.call(renderer, scene, camera, target)
+  );
   return { scopes, draw, wrappers: new Set<{ wrap: WrapRender }>() };
 });
-
-/**
- * Renders with the state of the draw in progress put away.
- * @perFrame
- */
-function renderOutsideDraw(
-  { renderer, render, scopes }: ScopedRenderer,
-  scene: THREE.Object3D,
-  camera: THREE.Camera
-): void {
-  const left = leaveDrawIn(scopes);
-  try {
-    render.call(renderer, scene, camera);
-  } finally {
-    returnToDrawIn(scopes, left);
-  }
-}
-
-/**
- * The count of scopes left: a render can install one more, which gets no return for a leave it never had.
- * @perFrame
- */
-function leaveDrawIn(scopes: readonly DrawScope[]): number {
-  for (let index = 0; index < scopes.length; index++) scopes[index]!.leaveDraw();
-  return scopes.length;
-}
 
 /**
  * A host may throw while it reads a texture for one of the interrupted draws.
  * @canonical Restore the saved draw scopes in reverse order
  * @perFrame
  */
-export function returnToDrawIn(scopes: readonly DrawScope[], left = scopes.length): void {
+export function returnToDrawIn(scopes: readonly DrawScope[], left = scopes.length, completed = true): void {
   let failed = false;
   let first: unknown;
   for (let index = left - 1; index >= 0; index--) {
@@ -80,7 +60,8 @@ export function returnToDrawIn(scopes: readonly DrawScope[], left = scopes.lengt
       failed = true;
     }
   }
-  if (failed) throw first;
+  // A failed render already has an error for the host.
+  if (completed && failed) throw first;
 }
 
 /**

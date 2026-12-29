@@ -151,6 +151,60 @@ describe('scopeToDraw', () => {
     expect(calls).toEqual(['leave', given, 'return']);
   });
 
+  it.each(['render', 'compile'] as const)(
+    'reports the original %s error when a return fails too',
+    async (operation) => {
+      const { renderer } = await testRenderer();
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera();
+      const material = new THREE.MeshBasicMaterial();
+      const geometry = new THREE.BoxGeometry();
+      scene.add(new THREE.Mesh(geometry, material));
+      const first = new Error('Cannot draw this material');
+      const fail = () => {
+        throw first;
+      };
+      scene.onBeforeRender = fail;
+      material.onBeforeCompile = fail;
+      const returned: string[] = [];
+      for (const name of ['scene', 'material']) {
+        scopeToDraw(renderer, {
+          leaveDraw() {},
+          returnToDraw() {
+            returned.push(name);
+            if (name === 'material') throw new Error('The sampler failed');
+          },
+        });
+      }
+      try {
+        expect(() => renderer[operation](scene, camera)).toThrow(first);
+        expect(returned).toEqual(['material', 'scene']);
+      } finally {
+        geometry.dispose();
+        material.dispose();
+      }
+    }
+  );
+
+  it('restores the saved scopes if another scope fails to save its state', async () => {
+    const { renderer } = await testRenderer();
+    const failure = new Error('Cannot save the material');
+    const changes: string[] = [];
+    for (const name of ['scene', 'camera', 'material']) {
+      scopeToDraw(renderer, {
+        leaveDraw() {
+          if (name === 'material') throw failure;
+          changes.push('save ' + name);
+        },
+        returnToDraw() {
+          changes.push('restore ' + name);
+        },
+      });
+    }
+    expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow(failure);
+    expect(changes).toEqual(['save scene', 'save camera', 'restore camera', 'restore scene']);
+  });
+
   it('restores the lower scopes when two returns fail and reports the first failure', async () => {
     const { renderer } = await testRenderer();
     const active = new Set<string>();
