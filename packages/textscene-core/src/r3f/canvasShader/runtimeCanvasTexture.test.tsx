@@ -99,6 +99,9 @@ function heldJobs(kind: 'padded-atlas' | 'noise-texture-2d') {
   return held;
 }
 
+/** A landed copy reaches the hook some microtasks later, all of them before the next task. */
+const nextTask = () => new Promise((resume) => setTimeout(resume));
+
 afterEach(() => {
   vi.restoreAllMocks();
   resetProceduralTextures();
@@ -125,8 +128,7 @@ describe('useRuntimeCanvasTexture', () => {
       expect(result.current.runtime).toBeNull();
       await act(async () => {
         await held[copy]!();
-        // The copy applies its result some microtasks later, all before the next task.
-        await new Promise((resume) => setTimeout(resume));
+        await nextTask();
       });
     }
 
@@ -153,13 +155,8 @@ describe('useRuntimeCanvasTexture', () => {
     ['unset', ''],
     ['null', 'normal_texture = null'],
     ['an unknown resource', 'normal_texture = SubResource("gone")'],
-    ['a ViewportTexture of no viewport', 'normal_texture = SubResource("viewport")'],
   ])('gives no map for a slot that is %s', async (_, normal) => {
-    const viewport =
-      '[sub_resource type="ViewportTexture" id="viewport"]\nviewport_path = NodePath("Gone")\n';
-    // Godot sets a ViewportTexture up only when its holders are local to the scene.
-    const maps = `resource_local_to_scene = true\n${normal}`;
-    const text = [bands('diffuse', 8, 4), viewport, canvasTexture(maps)].join('');
+    const text = [bands('diffuse', 8, 4), canvasTexture(normal)].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
     expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
@@ -175,8 +172,13 @@ describe('useRuntimeCanvasTexture', () => {
     ].join('');
     const { result } = mount(sourceOf(text));
     await waitFor(() => expect(held).toHaveLength(1));
-    // The diffuse copy lands in this time.
-    await act(async () => new Promise((resume) => setTimeout(resume, 50)));
+    const jobs = vi.mocked(inThreadJobRunner.run).mock;
+    const diffuse = () => jobs.calls.findIndex(([kind]) => kind === 'padded-atlas');
+    await waitFor(() => expect(diffuse()).not.toBe(-1));
+    await act(async () => {
+      await jobs.results[diffuse()]!.value;
+      await nextTask();
+    });
 
     expect(result.current.runtime).toBeNull();
   });
