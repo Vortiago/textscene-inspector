@@ -144,7 +144,7 @@ function sameGrid(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel
   );
 }
 
-/** Whether both place each tile in the same cell of the padded copy, for one size of the diffuse. */
+/** Whether both hold the same tiles, in the same order and sizes, on the same grid. */
 export function sameLayout(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel): boolean {
   if (!sameGrid(a, b) || a.tiles.size !== b.tiles.size) return false;
   // Overlapping tiles overwrite earlier texels, so a lookup by coordinate would miss a change.
