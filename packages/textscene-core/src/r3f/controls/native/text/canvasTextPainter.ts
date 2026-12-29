@@ -330,10 +330,11 @@ interface DrawnGlyph {
 function distinctGlyphs(drawn: readonly DrawnGlyph[]): { distinct: DrawnGlyph[]; distinctOf: number[] } {
   const distinct: DrawnGlyph[] = [];
   const indexOf = new Map<string, number>();
-  const idOf = numbering();
+  const faces = new Map<FontMetrics, number>();
   const distinctOf = drawn.map((entry) => {
-    const { fontMetrics, cluster } = entry.glyph.placement;
-    const key = `${idOf(fontMetrics)} ${idOf(cluster)} ${pixelsKey(entry)}`;
+    const { fontMetrics } = entry.glyph.placement;
+    if (!faces.has(fontMetrics)) faces.set(fontMetrics, faces.size);
+    const key = `${faces.get(fontMetrics)} ${pixelsKey(entry)}`;
     const known = indexOf.get(key);
     if (known !== undefined) return known;
     indexOf.set(key, distinct.length);
@@ -342,17 +343,7 @@ function distinctGlyphs(drawn: readonly DrawnGlyph[]): { distinct: DrawnGlyph[];
   return { distinct, distinctOf };
 }
 
-/** One number for equal values. The marks of a cluster share its text, which can be long. */
-function numbering(): (value: unknown) => number {
-  const ids = new Map<unknown, number>();
-  return (value) => {
-    const id = ids.get(value) ?? ids.size;
-    ids.set(value, id);
-    return id;
-  };
-}
-
-/** Equal for two glyphs of one face and cluster that rasterise alike, each at its place in its pixel. */
+/** Equal for two glyphs of one face that rasterise alike, each at its place in its pixel. */
 function pixelsKey({ glyph: { placement, penX, baselineY }, rect }: DrawnGlyph): string {
   const { char, glyphIndex, fontSizePx, emboldenGrowthPx } = placement;
   const { x, y } = originPhase({ x: penX, y: baselineY });

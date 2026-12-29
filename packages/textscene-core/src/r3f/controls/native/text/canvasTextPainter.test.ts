@@ -1285,17 +1285,26 @@ describe('paintGlyphCells', () => {
     expect(quads.uvs.slice(8, 16)).not.toEqual(quads.uvs.slice(0, 8));
   });
 
-  it.each([
-    ['cluster', { cluster: 'A\u0301' }],
-    ['face', { fontMetrics: withVariation(CANVAS_METRICS, { outlines: outlinesStub().outlines }) }],
-  ])('keeps a cell for each %s of a glyph', (_, second) => {
+  /** The UVs of two equal glyphs, where the second takes `change`. */
+  function uvsOfChanged(change: object) {
     const base = lineOf(2, 3);
     const lines = base.lines.map((line) => ({
       ...line,
-      glyphs: line.glyphs.map((glyph, index) => (index === 0 ? glyph : { ...glyph, ...second })),
+      glyphs: line.glyphs.map((glyph, index) => (index === 0 ? glyph : { ...glyph, ...change })),
     }));
-    const { quads } = paintGlyphCells({ ...base, lines }, 16, BLACK, 0, plainCanvasLayout(base, 0));
-    expect(quads.uvs.slice(8, 16)).not.toEqual(quads.uvs.slice(0, 8));
+    const { uvs } = paintGlyphCells({ ...base, lines }, 16, BLACK, 0, plainCanvasLayout(base, 0)).quads;
+    return { first: uvs.slice(0, 8), second: uvs.slice(8, 16) };
+  }
+
+  it('keeps a cell for each face of a glyph', () => {
+    const fontMetrics = withVariation(CANVAS_METRICS, { outlines: outlinesStub().outlines });
+    const { first, second } = uvsOfChanged({ fontMetrics });
+    expect(second).not.toEqual(first);
+  });
+
+  it('shares a cell between two clusters that draw one glyph', () => {
+    const { first, second } = uvsOfChanged({ cluster: 'A\u0301' });
+    expect(second).toEqual(first);
   });
 
   it('gives a layout of no glyph no quad and no raster', () => {

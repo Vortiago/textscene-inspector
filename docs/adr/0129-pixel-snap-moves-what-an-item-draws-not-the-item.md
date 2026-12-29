@@ -23,7 +23,8 @@ In the previewer a node is a three.js group. Its lights, its occluders and its c
 
 ## Consequences
 
-- With both flags off, no matrix is walked, no program changes, and a Control and the Controls it skips share one group.
+- With both flags off, no matrix is walked and no program changes.
+- A Control below skipped Node2Ds has one group for the whole chain. Its `userData` lists the items, and the walk rounds each.
 - A drawing outside `CanvasItemPixels` does not snap. A new canvas painter goes inside it.
 - A group that places an item says so in its `userData`. The type of `<Node2DGroup>` requires it.
 - The gizmos and the selection outlines follow the node, so they sit off the drawn item, by up to half a pixel for each item of its chain.

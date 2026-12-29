@@ -1,11 +1,11 @@
-import { useId, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useMemo } from 'react';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import { controlProps, isVisibleInTree, type SolveNode } from './solveTree';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
 import { Node2DGroup } from '../../node2dGroup';
-import { canvasItemUserData, placedItemUserData } from '../../snappedCanvasTransform';
-import { placementOfItems, type PlacedItem } from '../../canvasItemPass/placedItemsBetween';
+import { canvasItemUserData, skippedItemsUserData } from '../../snappedCanvasTransform';
+import { placementOfItems } from '../../canvasItemPass/placedItemsBetween';
 import { useSnaps2DTransformsToPixel } from '../../contexts/PixelSnapContext';
 import type { NativeTheme } from './nativeTheme';
 import { childRectsOf, createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
@@ -238,32 +238,25 @@ function usePieceSlots(
   }, [piecesOf, solved, runs, live, keyAt]);
 }
 
-const NO_ITEMS: readonly PlacedItem[] = [];
 const NO_USER_DATA = Object.freeze({});
 
-/** `items`, as one where the viewport rounds none of them. */
-function useDrawnItems(items: readonly PlacedItem[]): readonly PlacedItem[] {
-  const snapsToPixel = useSnaps2DTransformsToPixel();
-  return useMemo(() => {
-    if (snapsToPixel || items.length < 2) return items;
-    return [{ local: placementOfItems(items), ySortEnabled: false }];
-  }, [snapsToPixel, items]);
-}
-
-/** One Control, under the Node2D chain it promoted past. */
+/** One Control, under one group for the Node2D chain it promoted past. */
 function ControlNodeGroup(props: ControlNodeGroupProps) {
-  const items = useDrawnItems(props.solveNode.skippedItems ?? NO_ITEMS);
-  return items.reduceRight<ReactNode>(
-    (inner, { local, ySortEnabled }) => (
-      // paint-order-safe: outside the keyed item group, never between it and a mesh.
-      <FixedMatrixGroup
-        matrix={threeMatrixFromTransform2D(local)}
-        userData={placedItemUserData(ySortEnabled)}
-      >
-        {inner}
-      </FixedMatrixGroup>
-    ),
-    <ControlItemGroup {...props} />
+  const { skippedItems } = props.solveNode;
+  const chain = useMemo(
+    () =>
+      skippedItems && {
+        matrix: threeMatrixFromTransform2D(placementOfItems(skippedItems)),
+        userData: skippedItemsUserData(skippedItems),
+      },
+    [skippedItems]
+  );
+  if (!chain) return <ControlItemGroup {...props} />;
+  return (
+    // paint-order-safe: outside the keyed item group, never between it and a mesh.
+    <FixedMatrixGroup {...chain}>
+      <ControlItemGroup {...props} />
+    </FixedMatrixGroup>
   );
 }
 

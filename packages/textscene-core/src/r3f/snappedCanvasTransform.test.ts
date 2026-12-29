@@ -5,23 +5,21 @@ import { snappedItemOrigin as snap } from '../godot/rendering/pixelSnap';
 import type { TscnNode } from '../parser/types';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types';
 import { frameOnScreen } from './canvasShader/sceneScreen';
-import { node2dGroupMatrix, node2dGroupPropsOf } from './node2dTransform';
+import { node2dGroupMatrix, node2dGroupPropsOf, node2DLocalTransform } from './node2dTransform';
 import {
   CANVAS_ITEM_USER_DATA,
   canvasItemUserData,
-  placedItemUserData,
   REPEAT_COPY_USER_DATA,
+  skippedItemsUserData,
   snappedCanvasTransformInto,
 } from './snappedCanvasTransform';
 import { applyOrthoFrame, orthoFrameForSize } from './viewportRender/viewportFraming';
 import { World2DCamera } from './world2D/world2DCamera';
 
-const Y_SORTING = canvasItemUserData({
-  name: 'Sorts',
-  type: 'Node2D',
-  properties: { y_sort_enabled: true },
-  children: [],
-} as unknown as TscnNode);
+const nodeWith = (properties: object) =>
+  ({ name: 'Item', type: 'Node2D', properties, children: [] }) as unknown as TscnNode;
+
+const Y_SORTING = canvasItemUserData(nodeWith({ y_sort_enabled: true }));
 
 function link(parts: Partial<Node2DLocalTransform>, userData: object = CANVAS_ITEM_USER_DATA) {
   const object = new THREE.Object3D();
@@ -104,17 +102,53 @@ describe('snappedCanvasTransformInto', () => {
   });
 });
 
-describe('placedItemUserData', () => {
+describe('canvasItemUserData', () => {
   it('ends an item without a sort as any item', () => {
-    expect(placedItemUserData(false)).toBe(CANVAS_ITEM_USER_DATA);
+    expect(canvasItemUserData(nodeWith({}))).toBe(CANVAS_ITEM_USER_DATA);
   });
 
   it('marks an item that sorts its children', () => {
-    expect(placedItemUserData(true)).toEqual({ canvasStep: 'ySortingItem' });
+    expect(Y_SORTING).toEqual({ canvasStep: 'ySortingItem' });
   });
 
   it('hands every item one frozen object, so a render never replaces it', () => {
-    expect(Object.isFrozen(placedItemUserData(true))).toBe(true);
-    expect(placedItemUserData(true)).toBe(placedItemUserData(true));
+    expect(Object.isFrozen(Y_SORTING)).toBe(true);
+    expect(canvasItemUserData(nodeWith({ y_sort_enabled: true }))).toBe(Y_SORTING);
+  });
+});
+
+describe('skippedItemsUserData', () => {
+  const OUTER = SCALED;
+  const INNER = { position: { x: 80.3, y: 0.3 } };
+  const child = () => link({ position: { x: 50.4, y: 10.6 } });
+
+  /** Where `child` draws below one object that stands for `items`, below an offset that is no item. */
+  function drawnBelow(...items: { parts: Partial<Node2DLocalTransform>; ySortEnabled?: boolean }[]) {
+    const placed = items.map(({ parts, ySortEnabled = false }) => ({
+      local: node2DLocalTransform(parts),
+      ySortEnabled,
+    }));
+    return drawn(offset(), link({}, skippedItemsUserData(placed)), child());
+  }
+  const offset = () => link({ position: { x: 0.3, y: 0 } }, {});
+
+  function expectSamePlace(found: Transform2DColumns, expected: Transform2DColumns) {
+    expect(found.tx).toBeCloseTo(expected.tx, 4);
+    expect(found.ty).toBeCloseTo(expected.ty, 4);
+    expect(found.a).toBeCloseTo(expected.a, 6);
+  }
+
+  it('rounds each of its items as an object of its own', () => {
+    const expected = drawn(offset(), link(OUTER), link(INNER), child());
+    expectSamePlace(drawnBelow({ parts: OUTER }, { parts: INNER }), expected);
+  });
+
+  it('keeps the rule of an item that sorts its children', () => {
+    const expected = drawn(offset(), link(OUTER), link(INNER, Y_SORTING), child());
+    expectSamePlace(drawnBelow({ parts: OUTER }, { parts: INNER, ySortEnabled: true }), expected);
+  });
+
+  it('places nothing for a chain of no item', () => {
+    expectSamePlace(drawnBelow(), drawn(offset(), child()));
   });
 });

@@ -11,13 +11,14 @@ import {
 } from '../godot/math/transform2d';
 import { snapOrigin } from '../godot/rendering/pixelSnap';
 import type { TscnNode } from '../parser/types';
+import type { PlacedItem } from './canvasItemPass/placedItemsBetween';
 import { ysortsChildren } from './canvasPaintOrder';
 import { screenTransformInto } from './canvasShader/sceneScreen';
 import { multiplyByLocal, pushCanvasChain } from './node2dTransform';
 import { rootOf } from './worldMatrixFrame';
 
 /** What an object of the drawn tree is to Godot's cull. An object with no step only moves the next item. */
-type CanvasStep = 'item' | 'ySortingItem' | 'repeatCopy';
+type CanvasStep = 'item' | 'ySortingItem' | 'repeatCopy' | 'skippedItems';
 
 /** `userData` of an object whose matrix ends the transform of one canvas item. */
 export type CanvasStepUserData = Readonly<Record<string, unknown>> & { readonly canvasStep: CanvasStep };
@@ -36,18 +37,20 @@ export const REPEAT_COPY_USER_DATA = stepUserData('repeatCopy');
  * @canonical The userData of the object that places a canvas item
  */
 export function canvasItemUserData(node: TscnNode): CanvasStepUserData {
-  return placedItemUserData(ysortsChildren(node));
+  return ysortsChildren(node) ? Y_SORTING_ITEM_USER_DATA : CANVAS_ITEM_USER_DATA;
 }
 
-/** {@link canvasItemUserData} of an item whose node is not at hand. */
-export function placedItemUserData(ySortEnabled: boolean): CanvasStepUserData {
-  return ySortEnabled ? Y_SORTING_ITEM_USER_DATA : CANVAS_ITEM_USER_DATA;
+type SkippedItemsUserData = CanvasStepUserData & { readonly items: readonly PlacedItem[] };
+
+/** `userData` of one object that stands for `items`, outermost first, and has their product as its matrix. */
+export function skippedItemsUserData(items: readonly PlacedItem[]): SkippedItemsUserData {
+  return { canvasStep: 'skippedItems', items };
 }
 
 /** @perFrame */
 const canvasStepOf = (object: THREE.Object3D) => object.userData.canvasStep as CanvasStep | undefined;
 
-// Written only by `snappedCanvasTransformInto`, and read back before it returns.
+// Written only by `snappedCanvasTransformInto` and `placeItemInto`, and read back before it returns.
 const chain: THREE.Object3D[] = [];
 const screen = mutableTransform2D();
 const local = mutableTransform2D();
@@ -80,13 +83,18 @@ export function snappedCanvasTransformInto(
       transform2DBasisXformInto(repeatOffset, out, repeatOffset);
       continue;
     }
+    if (step === 'skippedItems') {
+      const { items } = link.userData as SkippedItemsUserData;
+      for (let at = 0; at < items.length; at++) {
+        multiplyTransform2DInto(local, local, items[at]!.local);
+        placeItemInto(out, isParentSorting);
+        isParentSorting = items[at]!.ySortEnabled;
+      }
+      continue;
+    }
     multiplyByLocal(local, link);
     if (!step) continue;
-    // renderer_canvas_cull.cpp:126-130
-    if (!isParentSorting) snapOrigin(out);
-    snapOrigin(local);
-    multiplyTransform2DInto(out, out, local);
-    copyTransform2DInto(local, TRANSFORM2D_IDENTITY);
+    placeItemInto(out, isParentSorting);
     isParentSorting = step === 'ySortingItem';
   }
   truncate(chain, 0);
@@ -94,6 +102,18 @@ export function snappedCanvasTransformInto(
   out.ty += repeatOffset.y;
   multiplyTransform2DInto(out, out, local);
   return takenFromTarget(out, screen);
+}
+
+// renderer_canvas_cull.cpp:126-130
+/**
+ * Moves `out` from an item to its child at `local`, and starts `local` again.
+ * @perFrame
+ */
+function placeItemInto(out: MutableTransform2D, isParentSorting: boolean): void {
+  if (!isParentSorting) snapOrigin(out);
+  snapOrigin(local);
+  multiplyTransform2DInto(out, out, local);
+  copyTransform2DInto(local, TRANSFORM2D_IDENTITY);
 }
 
 // renderer_canvas_render_rd.cpp:2234
