@@ -51,7 +51,7 @@ const placedCell = ([x, y, atlasX, atlasY, alternativeId]: Cell) => ({
   alternativeId,
 });
 
-/** `side` by `side` cells from column `left` on, with a gap for about each fourth. */
+/** `side` by `side` cells from column `left` on, with a gap for one in eight. */
 const noisySquare = (left: number, side: number) =>
   Array.from({ length: side * side }, (_, i) => ({ x: i % side, y: Math.floor(i / side) }))
     .filter(({ x, y }) => (7 * x + 11 * y + x * y) % 4 !== 0)
@@ -166,14 +166,17 @@ describe('tileCollisionQuadrants', () => {
     expect(quadrant).toMatchObject({ hasRefusedBody: false, bodies: [expect.any(Array)] });
   });
 
-  it('keeps the bodies of ordinary squares that follow costly ones', () => {
+  it.each([
+    ['draws an ordinary square after 8 costly ones, on the steps its own cells add', 8, 1],
+    ['draws nothing past the limit of the layer', 9, 0],
+  ])('%s', (_name, costlyCount, bodyCount) => {
     const model = tileSetOfPolygons([SOLID_TILE]);
     model.sources.get(0)!.tiles.set('1:0', tileOfCostlyPolygons());
-    const costly = Array.from({ length: 6 }, (_, i) => ({
+    const costly = Array.from({ length: costlyCount }, (_, i) => ({
       ...solidCell(i * 32, 0),
       atlasCoords: { x: 1, y: 0 },
     }));
-    const quadrants = tileCollisionQuadrants(model, [...costly, ...noisySquare(6 * 32, 32)], 32);
-    expect(quadrants.map(({ bodies }) => bodies.length)).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    const cells = [...costly, ...noisySquare(costlyCount * 32, 32)];
+    expect(tileCollisionQuadrants(model, cells, 32).at(-1)!.bodies).toHaveLength(bodyCount);
   });
 });

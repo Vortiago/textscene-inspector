@@ -1,10 +1,6 @@
 import { mergeManyPolygons } from '../../../../../godot/math/clipper/mergeManyPolygons.js';
 import { decomposeManyPolygonsInConvex } from '../../../../../godot/math/convexDecomposition.js';
-import {
-  GeometryWork,
-  spendGeometryWork,
-  type GeometryWorkLimits,
-} from '../../../../../godot/math/geometryWork.js';
+import { GeometryWork, spendGeometryWork } from '../../../../../godot/math/geometryWork.js';
 import { storedVector2 } from '../../../../../godot/math/real.js';
 import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
 import { drawableCells, type DrawableCell } from '../../../../../resources/tileset/drawableCell';
@@ -16,16 +12,14 @@ import type { PlacedCell } from '../../shared/tileData';
 
 export type ConvexPiece = readonly Vector2[];
 
-/** The steps that the bodies of a layer may take. A second of work is about 2 ** 27 steps. */
-const WORK_LIMITS: GeometryWorkLimits = {
-  /** Twice a full square of 16 by 16 tiles that each have an eight-sided hole (63 million). */
-  oneRun: 2 ** 27,
-  /** 2.6 times a layer of 512 by 512 cells with a quarter of them empty at random (203 million). */
-  allRuns: 2 ** 29,
-};
+/** Twice a square of 16 by 16 tiles that each have an eight-sided hole. A second is about 2 ** 27 steps. */
+const BODY_STEPS_AT_MOST = 2 ** 27;
 
-/** What each cell adds to the layer's limit. A cell of a noisy square of 32 by 32 costs about 4,400. */
-const CELL_STEPS = 2 ** 13;
+/** 16 such squares of tiles with holes, or 21 times a layer of 256 by 256 cells with random gaps. */
+const LAYER_STEPS_AT_MOST = 2 ** 30;
+
+/** What each cell adds to the limit of its layer, so that a large layer of ordinary tiles stays under it. */
+const CELL_STEPS = 2 ** 14;
 
 /** The steps a polygon of a cell costs before the merge: a sort and a key of text. */
 const POLYGON_STEPS = 32;
@@ -48,7 +42,7 @@ export function tileCollisionQuadrants(
   cells: readonly PlacedCell[],
   quadrantSize: number
 ): TileCollisionQuadrant[] {
-  const cutter = new BodyCutter(model);
+  const cutter = new BodyCutter(model, cells.length);
   const quadrants = groupedByQuadrant(drawableCells(model, cells), ({ coords }) => coords, quadrantSize);
   return quadrants.map(({ coords, items: quadrantCells }) => {
     const origin = localPosition(model, coords);
@@ -65,15 +59,20 @@ export function tileCollisionQuadrants(
 
 /** Cuts the bodies of one layer into convex pieces, against one budget of work. */
 class BodyCutter {
-  private readonly work = new GeometryWork(WORK_LIMITS);
+  private readonly work: GeometryWork;
   /** Null for a polygon that takes too much work. */
   private readonly piecesByPolygon = new Map<TileCollisionPolygon, readonly ConvexPiece[] | null>();
 
-  constructor(private readonly model: TileSetModel) {}
+  constructor(
+    private readonly model: TileSetModel,
+    cellCount: number
+  ) {
+    const allRuns = LAYER_STEPS_AT_MOST + cellCount * CELL_STEPS;
+    this.work = new GeometryWork({ oneRun: BODY_STEPS_AT_MOST, allRuns });
+  }
 
   /** The pieces of each body of the cells, relative to `origin`. Null for a body that takes too much work. */
   bodiesOf(cells: readonly DrawableCell[], origin: Vector2): (ConvexPiece[] | null)[] {
-    this.work.reserve(cells.length * CELL_STEPS);
     const bodies = this.work.tryRun(() => polygonsByBody(this.model, cells));
     return bodies?.map((body) => this.piecesOf(body, origin)) ?? [null];
   }
