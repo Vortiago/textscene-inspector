@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { describeKindFromEveryOrigin } from '../../reading/everyOrigin.testkit';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { centredRect, separationRayRect, SHAPE_2D_RECT, worldBoundaryLines } from './rects';
+import { MEASURED_SHAPE_2D, type MeasuredShape2D } from './decode';
+import { boundsOf, centredRect, separationRayRect, worldBoundaryLines } from './rects';
 
 const close = ({ x, y, w, h }: Rect2) => [x, y, w, h].map((side) => Number(side.toFixed(3)));
 
 const row = (className: string, body: string, expected: number[]) => ({
-  kind: SHAPE_2D_RECT,
+  kind: MEASURED_SHAPE_2D,
   className,
   body,
-  summarise: close,
+  summarise: ({ rect }: MeasuredShape2D) => close(rect),
   expected,
 });
 
@@ -56,5 +57,30 @@ describe('separationRayRect', () => {
     [-30, [-2.828, -32.828, 5.657, 35.657]],
   ])('grows the ray of length %d by the half width of its arrow', (length, expected) => {
     expect(close(separationRayRect({ length }))).toEqual(expected);
+  });
+});
+
+describe('boundsOf', () => {
+  it('holds each point', () => {
+    const points = [
+      { x: 5, y: 5 },
+      { x: 10, y: 0 },
+      { x: -5, y: 8 },
+    ];
+
+    expect(boundsOf(points)).toEqual({ x: -5, y: 0, w: 15, h: 8 });
+  });
+
+  it('stores its size in float32, as the 12 of Godot from 0.1 to 12.1 (edge case)', () => {
+    const ends = [
+      { x: 0.1, y: 0 },
+      { x: 12.1, y: 0 },
+    ];
+
+    expect(boundsOf(ends).w).toBe(12);
+  });
+
+  it('is the zero rect for no points (edge case)', () => {
+    expect(boundsOf([])).toEqual({ x: 0, y: 0, w: 0, h: 0 });
   });
 });

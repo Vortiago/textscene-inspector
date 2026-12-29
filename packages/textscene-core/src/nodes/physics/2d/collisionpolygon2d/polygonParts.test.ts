@@ -51,8 +51,10 @@ describe('polygonParts', () => {
   });
 
   it('fills the two pieces that Godot finds in a polygon that crosses itself', () => {
-    const [first, second] = solid(points(0, 0, 40, 40, 40, 0, 0, 40));
+    const parts = solid(points(0, 0, 40, 40, 40, 0, 0, 40));
+    const [first, second] = parts;
 
+    expect(kindsOf(parts)).toEqual([['fill'], ['fill'], ['hairline']]);
     expect(first!.drawing[0]!.points).toEqual(vectors(0, 40, 0, 0, 40, 40));
     expect(second!.drawing[0]!.points).toEqual(vectors(0, 40, 40, 40, 40, 0));
   });

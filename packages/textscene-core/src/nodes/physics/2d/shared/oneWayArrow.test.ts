@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { oneWayArrow } from './oneWayArrow';
 
 describe('oneWayArrow', () => {
-  // collision_shape_2d.cpp:118, collision_polygon_2d.cpp:156
+  // collision_shape_2d.cpp:118, collision_polygon_2d.cpp:155
   it.each([2, 3])('is a %d px line down to y 20, and a head of 8 px below it', (width) => {
     const [line, head] = oneWayArrow(width);
 

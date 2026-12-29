@@ -1,4 +1,8 @@
+import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { describe, expect, it, vi } from 'vitest';
+import { parsedNode } from '../../../../parser/testing/parserKit';
+import { NodePathProvider } from '../../../../r3f/contexts/NodePathContext';
+import { createEditRects, EditRectsProvider } from '../../../../r3f/editRect/editRects';
 import { debugMeshesOf } from '../shared/debugDrawing.testkit';
 import { CollisionPolygon2D } from './Component';
 import '.';
@@ -28,5 +32,20 @@ describe('<CollisionPolygon2D>', () => {
 
   it('draws nothing without a polygon (edge case)', async () => {
     expect(await primitivesOf({})).toEqual([]);
+  });
+
+  it('publishes the edit rect of its polygon, which the selection box draws', async () => {
+    const rects = createEditRects();
+    await ReactThreeTestRenderer.create(
+      <EditRectsProvider rects={rects}>
+        <NodePathProvider path="Root/X">
+          <CollisionPolygon2D
+            node={parsedNode({ type: 'CollisionPolygon2D', name: 'X' }, { polygon: TRIANGLE })}
+          />
+        </NodePathProvider>
+      </EditRectsProvider>
+    );
+
+    expect(rects.get('Root/X')).toEqual({ x: -6, y: -6, w: 32, h: 32 });
   });
 });

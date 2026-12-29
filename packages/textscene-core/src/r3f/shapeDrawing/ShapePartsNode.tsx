@@ -32,7 +32,7 @@ export function ShapePartsNode({ node, parts, children }: ShapePartsNodeProps) {
       props={properties}
       texture={texture}
       withoutTexture="white"
-      surfaces={drawn?.surfaces ?? null}
+      surfaces={drawn?.surfaces.length ? drawn.surfaces : null}
     >
       {children}
     </CanvasMeshBody>

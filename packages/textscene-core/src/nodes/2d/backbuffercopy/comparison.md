@@ -23,18 +23,20 @@ The `back-buffer-copy-rect` golden pins this.
 ## Linting
 
 <!-- lint:begin BackBufferCopy -->
+
 Strict parsing format-checks these `BackBufferCopy` properties, plus 12 inherited from Node2D, 16 inherited from CanvasItem, 10 inherited from Node. A malformed value is always an **error**; a value that is merely outside a bound is an error only where Godot's setter refuses it, and a **warning** where only the property's inspector hint states the bound (ADR-0032).
 
-| Property | Accepts | Out of range |
-| --- | --- | --- |
-| `copy_mode` | enum 0-2 (Disabled/Rect/Viewport) | warning |
-| `rect` | Rect2(x, y, w, h), or the Rect2i spelling Godot converts |  |
+| Property    | Accepts                                                  | Out of range |
+| ----------- | -------------------------------------------------------- | ------------ |
+| `copy_mode` | enum 0-2 (Disabled/Rect/Viewport)                        | warning      |
+| `rect`      | Rect2(x, y, w, h), or the Rect2i spelling Godot converts |              |
 
-| Rule | Reports | Severity |
-| --- | --- | --- |
-| `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
-| `valid-canvasitem-clip-ancestry` (type-family match) | `canvasitem-ancestor-clips-children` | warning |
-|  | `canvasitem-ancestor-is-canvasgroup` | warning |
+| Rule                                                 | Reports                              | Severity |
+| ---------------------------------------------------- | ------------------------------------ | -------- |
+| `binary-resource-reference` (all nodes)              | `binary-resource-reference`          | info     |
+| `valid-canvasitem-clip-ancestry` (type-family match) | `canvasitem-ancestor-clips-children` | warning  |
+|                                                      | `canvasitem-ancestor-is-canvasgroup` | warning  |
+
 <!-- lint:end -->
 
 The lenient parser reads `copy_mode` and `rect` at Godot's defaults, Rect and

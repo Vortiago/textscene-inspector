@@ -12,6 +12,8 @@ renders_as: a toggle-gated chain of shapes with an arrow
 
 Sweeps a `Shape2D` from its origin to `target_position` to detect collisions. Godot draws the swept shape in the editor and under "Visible Collision Shapes", and the previewer draws the same chain as the node's own pixels.
 
+The shape draws at each step from the origin to `target_position`, four steps for each diagonal of its `get_rect` and at least two. An arrow to the target follows, as RayCast2D draws it (`shape_cast_2d.cpp:237-271`). With `enabled` off, the colour is the grey of its value. A cast with no `shape` draws nothing. The scene `unit-collision-casts-joints-2d.tscn` draws casts of several shapes and targets.
+
 ## Linting
 
 <!-- lint:begin ShapeCast2D -->
@@ -40,14 +42,9 @@ Strict parsing format-checks these `ShapeCast2D` properties, plus 12 inherited f
 |  | `shapecast2d-missing-shape` | warning |
 <!-- lint:end -->
 
-The lenient parser reads `shape`, `target_position` and `enabled`, and a malformed value falls back to the default with a warning. The other properties steer only the physics query.
-
-## Drawing
-
-The shape draws at each step from the origin to `target_position`, four steps for each diagonal of its `get_rect` and at least two. An arrow to the target follows, as RayCast2D draws it (`shape_cast_2d.cpp:237-271`). With `enabled` off, the colour is the grey of its value. A cast with no `shape` draws nothing. The scene `unit-collision-casts-joints-2d.tscn` draws casts of several shapes and targets.
+The lenient parser reads `shape`, `target_position` and `enabled`. A malformed `target_position` or `enabled` falls back to the default with a warning. A malformed `shape` reads as no shape. The other properties steer only the physics query.
 
 ## Known limitations
 
 - **Editor only** The cast draws only while the Gizmos or the collision-shape toggle is on.
 - **Needs runtime** Only a running game finds a hit, which turns the cast red.
-- **Approximated** A cast of more than 16384 steps draws its arrow alone, with a warning.

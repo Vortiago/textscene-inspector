@@ -12,6 +12,8 @@ renders_as: a toggle-gated arrow
 
 Casts a ray each physics frame toward `target_position` and reports the first hit. Godot draws the ray in the editor and under "Visible Collision Shapes", and the previewer draws the same arrow as the node's own pixels.
 
+A line 1.4 px wide runs from the origin to an arrow head at `target_position`, in `Color(0, 0.6, 0.7, 0.42)`. The head is two thirds of the length, from 1.4 to 6 px. A target shorter than 1.4 px draws the head alone (`ray_cast_2d.cpp:236-259`). With `enabled` off, the colour is the grey of its value. The scene `unit-collision-casts-joints-2d.tscn` draws rays of several targets.
+
 ## Linting
 
 <!-- lint:begin RayCast2D -->
@@ -37,10 +39,6 @@ Strict parsing format-checks these `RayCast2D` properties, plus 12 inherited fro
 <!-- lint:end -->
 
 The lenient parser reads `target_position` and `enabled`, and a malformed value falls back to the default with a warning. The other properties steer only the physics query.
-
-## Drawing
-
-A line 1.4 px wide runs from the origin to an arrow head at `target_position`, in `Color(0, 0.6, 0.7, 0.42)`. The head is two thirds of the length, from 1.4 to 6 px. A target shorter than 1.4 px draws the head alone (`ray_cast_2d.cpp:236-259`). With `enabled` off, the colour is the grey of its value. The scene `unit-collision-casts-joints-2d.tscn` draws rays of several targets.
 
 ## Known limitations
 

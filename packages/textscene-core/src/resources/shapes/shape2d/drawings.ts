@@ -1,8 +1,3 @@
-/**
- * The `draw()` of each Shape2D class (`scene/resources/2d/*_shape_2d.cpp`), as a drawing. Each
- * builder takes the decoded properties of its class and gives the commands in Godot's draw order.
- */
-
 import {
   normalizedVector2,
   vector2Length,

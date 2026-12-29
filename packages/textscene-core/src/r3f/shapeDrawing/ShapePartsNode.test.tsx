@@ -1,4 +1,5 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { parsedNode } from '../../parser/testing/parserKit';
 import { mountedSlots, settleSlots } from '../canvasShader/slotProps.testkit';
@@ -26,6 +27,9 @@ async function mounted(parts: ShapePart[] | null) {
   return renderer;
 }
 
+const litItemCount = (renderer: Awaited<ReturnType<typeof mounted>>) =>
+  renderer.scene.findAll((instance) => instance.instance.userData.litItem === true).length;
+
 const commandCount = () => mountedSlots().flatMap((slot) => slot.commands).length;
 
 describe('<ShapePartsNode>', () => {
@@ -50,5 +54,29 @@ describe('<ShapePartsNode>', () => {
     await settleSlots();
 
     expect(commandCount()).toBe(0);
+  });
+
+  it.each([
+    ['no parts', null],
+    ['parts of no commands', [{ drawing: [], colour: ARROW[0]!.colour }]],
+  ])('mounts no lit pixels for %s', async (_case, parts) => {
+    const renderer = await mounted(parts);
+
+    expect(litItemCount(renderer)).toBe(0);
+    await renderer.update(nodeWith(ARROW));
+    expect(litItemCount(renderer)).toBe(1);
+  });
+
+  it('releases its geometries once its parts go', async () => {
+    const renderer = await mounted(ARROW);
+    const onDispose = vi.fn();
+    (renderer.scene.findByType('Mesh').instance as THREE.Mesh).geometry.addEventListener(
+      'dispose',
+      onDispose
+    );
+
+    await renderer.update(nodeWith(null));
+
+    expect(onDispose).toHaveBeenCalledTimes(1);
   });
 });

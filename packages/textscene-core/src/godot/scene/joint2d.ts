@@ -1,7 +1,7 @@
 import type { Rgba } from '../math/math.js';
 
-/** Half the bar every 2D joint draws across its axis. */
 // pin_joint_2d.cpp:46
+/** Half the bar every 2D joint draws across its axis. */
 export const JOINT_2D_BAR_HALF_LENGTH = 10;
 
 // pin_joint_2d.cpp:45, groove_joint_2d.cpp:46, damped_spring_joint_2d.cpp:46

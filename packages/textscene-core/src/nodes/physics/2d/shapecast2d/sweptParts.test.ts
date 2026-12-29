@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import { circleDrawing, segmentDrawing } from '../../../../resources/shapes/shape2d/drawings';
 import { sweptParts } from './sweptParts';
-import type { SweptShape } from './sweptShape';
+import type { MeasuredShape2D } from '../../../../resources/shapes/shape2d';
 
 const TEAL = { r: 0, g: 0.6, b: 0.7, a: 0.42 };
-const CIRCLE: SweptShape = {
+const CIRCLE: MeasuredShape2D = {
   drawing: circleDrawing({ radius: 16 }),
   rect: { x: -16, y: -16, w: 32, h: 32 },
 };
@@ -43,13 +43,17 @@ describe('sweptParts', () => {
     const parts = sweptParts(CIRCLE, { x: 0, y: 0 }, TEAL);
 
     expect(kindsOf(parts)).toEqual(Array(3).fill(['fill', 'hairline']));
+    expect(new Set(parts.map(({ drawing }) => JSON.stringify(drawing))).size).toBe(1);
   });
 
   // The cast of an infinite count to `int` gives a negative one on x86, so the loop does not run.
   it('draws the arrow alone for a shape whose rect has no size', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const parts = sweptParts({ ...CIRCLE, rect: { x: 0, y: 0, w: 0, h: 0 } }, { x: 0, y: 50 }, TEAL);
 
     expect(kindsOf(parts)).toEqual([['stroke', 'fill']]);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('draws the arrow alone, and warns, for a cast of too many steps', () => {

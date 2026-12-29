@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { subResource } from '../../../testing/subResource';
-import { debugMeshesOf, type DebugNode } from './shared/debugDrawing.testkit';
+import { debugMeshesOf, mountDebugNode, type DebugNode } from './shared/debugDrawing.testkit';
 import '../../../parser/TscnParser';
 import '../../../r3f/nodes';
 
@@ -23,6 +23,10 @@ const EDITOR_NODES: DebugNode[] = [
   { type: 'DampedSpringJoint2D' },
 ];
 
+/** Strokes merge into one mesh, so a second drawing shows in the points alone. */
+const pointCount = (meshes: Awaited<ReturnType<typeof debugMeshesOf>>) =>
+  meshes.reduce((count, { arrays }) => count + arrays.points.length, 0);
+
 describe.each([...COLLISION_NODES, ...EDITOR_NODES])('the debug drawing of a $type', (node) => {
   it('draws with Collisions on and Gizmos off', async () => {
     expect(await debugMeshesOf(node, { collisions: true, gizmos: false })).not.toHaveLength(0);
@@ -32,11 +36,18 @@ describe.each([...COLLISION_NODES, ...EDITOR_NODES])('the debug drawing of a $ty
     expect(await debugMeshesOf(node, { collisions: false, gizmos: false })).toHaveLength(0);
   });
 
+  it('keeps its children, whatever it draws', async () => {
+    const child = <group name="child" />;
+    const renderer = await mountDebugNode(node, { collisions: true, gizmos: false }, child);
+
+    expect(renderer.scene.findAllByProps({ name: 'child' })).toHaveLength(1);
+  });
+
   it('draws once with both on', async () => {
     const withCollisions = await debugMeshesOf(node, { collisions: true, gizmos: false });
     const withBoth = await debugMeshesOf(node, { collisions: true, gizmos: true });
 
-    expect(withBoth).toHaveLength(withCollisions.length);
+    expect(pointCount(withBoth)).toBe(pointCount(withCollisions));
   });
 });
 

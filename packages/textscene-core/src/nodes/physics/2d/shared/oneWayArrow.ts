@@ -3,7 +3,7 @@ import { lineCommand, type ShapeDrawing } from '../../../../resources/shapes/sha
 
 const HEAD_HALF_WIDTH = Math.SQRT1_2 * ONE_WAY_ARROW_HEAD_SIZE;
 
-// collision_shape_2d.cpp:117, collision_polygon_2d.cpp:153
+// collision_shape_2d.cpp:117, collision_polygon_2d.cpp:151
 /** @canonical The one-way arrow of a collision shape or polygon */
 export function oneWayArrow(lineWidth: number): ShapeDrawing {
   return [

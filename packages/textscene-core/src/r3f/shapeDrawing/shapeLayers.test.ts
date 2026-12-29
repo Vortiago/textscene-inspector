@@ -29,9 +29,12 @@ describe('shapeLayers', () => {
   });
 
   it('gives the fill the alpha of the debug colour and the outline an alpha of 1', () => {
-    const [fill] = shapeLayers([{ drawing: rectangleDrawing({ size: { x: 40, y: 30 } }), colour: TEAL }]);
+    const [fill, outline] = shapeLayers([
+      { drawing: rectangleDrawing({ size: { x: 40, y: 30 } }), colour: TEAL },
+    ]);
 
     for (const alpha of alphas(fill!)) expect(alpha).toBeCloseTo(0.42, 6);
+    expect(outline).toMatchObject({ kind: 'hairline', colour: { a: 1 } });
   });
 
   it('flips Y into three space, so a point below the origin sits below it on screen', () => {
@@ -43,6 +46,18 @@ describe('shapeLayers', () => {
 
     expect(Math.min(...ys)).toBe(-10);
     expect(Math.max(...ys)).toBeCloseTo(0, 9);
+  });
+
+  it('flips the Y of a fill too', () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 },
+    ];
+    const [fill] = shapeLayers([{ drawing: [{ kind: 'fill', points, role: 'shape' }], colour: TEAL }]);
+    const positions = fill!.kind === 'mesh' ? fill!.geometry.getAttribute('position') : null;
+
+    expect(Array.from({ length: 3 }, (_, i) => positions!.getY(i) + 0)).toEqual([0, 0, -10]);
   });
 
   it('fades the world boundary line out at both ends with a clear vertex colour', () => {
@@ -78,6 +93,8 @@ describe('shapeLayers', () => {
     expect(alphas(layers[0]!)).toEqual(
       [0.42, 0.42, 0.42, 0.42, 0.5, 0.5, 0.5, 0.5].map((a) => expect.closeTo(a, 5))
     );
+    const indices = layers[0]!.kind === 'mesh' ? [...layers[0]!.geometry.getIndex()!.array] : [];
+    expect(Math.min(...indices.slice(indices.length / 2))).toBe(4);
   });
 
   it('keeps an outline between the fills it draws between', () => {

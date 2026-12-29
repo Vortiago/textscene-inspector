@@ -901,7 +901,7 @@ An optional wireframe of a CollisionShape3D's collision-shape resource in the 3D
 _Avoid_: "debug shape".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class, a cast or a 2D joint puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D and CollisionPolygon2D draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on (ADR-0056).
+The commands that a Shape2D class, a CollisionPolygon2D, a cast or a 2D joint puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the node gives, so the drawing holds no colour. The node draws it as its own lit pixels. CollisionShape2D, CollisionPolygon2D and TouchScreenButton draw while `show.collisions` is on. RayCast2D, ShapeCast2D and the 2D joints also draw while `show.gizmos` is on (ADR-0056).
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):

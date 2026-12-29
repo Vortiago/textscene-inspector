@@ -5,7 +5,7 @@ import { pointLight2DEditRect } from '../../nodes/2d/pointlight2d/editRect';
 import { line2DEditRect } from '../../nodes/2d/line2d/editRect';
 import { polygon2DEditRect } from '../../nodes/2d/polygon2d/editRect';
 import { path2DEditRect } from '../../nodes/2d/path2d/editRect';
-import { backBufferCopyEditRect } from '../../nodes/2d/backbuffercopy/editRect';
+import { parseBackBufferCopyRect } from '../../nodes/2d/backbuffercopy/editRect';
 import { visibleOnScreenNotifier2DEditRect } from '../../nodes/2d/visibleonscreennotifier2d/editRect';
 import { collisionPolygon2DEditRect } from '../../nodes/physics/2d/collisionpolygon2d/editRect';
 
@@ -85,8 +85,8 @@ const ROWS: readonly [string, () => Rect2 | null, Rect2 | null][] = [
     () => collisionPolygon2DEditRect({ polygon: 'PackedVector2Array(0, 0, 100, 0, 100, 50)' }),
     rect(-30, -15, 160, 80),
   ],
-  ['BackBufferCopy default', () => backBufferCopyEditRect({}), rect(-100, -100, 200, 200)],
-  ['BackBufferCopy', () => backBufferCopyEditRect({ rect: 'Rect2(1, 2, 3, 4)' }), rect(1, 2, 3, 4)],
+  ['BackBufferCopy default', () => parseBackBufferCopyRect(undefined), rect(-100, -100, 200, 200)],
+  ['BackBufferCopy', () => parseBackBufferCopyRect('Rect2(1, 2, 3, 4)'), rect(1, 2, 3, 4)],
   ['VisibleOnScreenNotifier2D', () => visibleOnScreenNotifier2DEditRect({}), rect(-10, -10, 20, 20)],
   [
     'VisibleOnScreenNotifier2D with show_rect off',

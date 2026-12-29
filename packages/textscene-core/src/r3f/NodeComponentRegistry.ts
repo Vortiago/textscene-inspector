@@ -81,7 +81,7 @@ export interface NodeComponentRegistration {
    * its pose. The type also registers a `live` scene pass, because the edit reads other nodes.
    */
   poseModifier?: PoseModifierReader;
-  /** `_edit_get_rect` of a 2D type that draws nothing, off its properties. Null is `_edit_use_rect` false. */
+  /** `_edit_get_rect` of a type whose component is Node2D's. Null is `_edit_use_rect` false. */
   editRect?: (raw: Readonly<Record<string, string>>) => Rect2 | null;
   selectsOnClick?: SelectsOnClick;
 }
