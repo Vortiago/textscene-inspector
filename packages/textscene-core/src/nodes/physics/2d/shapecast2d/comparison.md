@@ -1,16 +1,16 @@
 ---
 type: ShapeCast2D
 category: 2D
-status: linter-only
+status: limitation
 fixture: unit-shape-cast-2d.tscn
 # image: unit-shape-cast-2d
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a toggle-gated chain of shapes with an arrow
 ---
 
 # ShapeCast2D
 
-Sweeps a `Shape2D` from its origin to `target_position` to detect collisions. Godot draws the swept shape only as a debug gizmo, so the previewer renders it as a transform-only group (ADR-0008).
+Sweeps a `Shape2D` from its origin to `target_position` to detect collisions. Godot draws the swept shape in the editor and under "Visible Collision Shapes", and the previewer draws the same chain as the node's own pixels.
 
 ## Linting
 
@@ -40,4 +40,14 @@ Strict parsing format-checks these `ShapeCast2D` properties, plus 12 inherited f
 |  | `shapecast2d-missing-shape` | warning |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode2D`, which reads only Node2D's own keys, so a malformed `margin` is ignored rather than substituted. The raw text survives on `node.rawProperties`, but nothing reads it back.
+The lenient parser reads `shape`, `target_position` and `enabled`, and a malformed value falls back to the default with a warning. The other properties steer only the physics query.
+
+## Drawing
+
+The shape draws at each step from the origin to `target_position`, four steps for each diagonal of its `get_rect` and at least two. An arrow to the target follows, as RayCast2D draws it (`shape_cast_2d.cpp:237-271`). With `enabled` off, the colour is the grey of its value. A cast with no `shape` draws nothing. The scene `unit-collision-casts-joints-2d.tscn` draws casts of several shapes and targets.
+
+## Known limitations
+
+- **Editor only** The cast draws only while the Gizmos or the collision-shape toggle is on.
+- **Needs runtime** Only a running game finds a hit, which turns the cast red.
+- **Approximated** A cast of more than 16384 steps draws its arrow alone, with a warning.

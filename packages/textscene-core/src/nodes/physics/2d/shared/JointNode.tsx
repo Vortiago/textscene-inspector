@@ -1,26 +1,26 @@
-/** A 2D joint node: a Node2D group that draws its editor marker for every node. */
-
 import { useMemo, type ReactNode } from 'react';
 import type { TscnNode } from '../../../../parser/types';
-import { Node2D } from '../../../base/node2d/Component';
-import { JointMarker } from './JointMarker';
-import type { JointStrokes } from './jointStrokes';
+import type { Node2DProperties } from '../../../base/node2d/types';
+import type { ShapePart } from './shapeLayers';
+import { ShapePartsNode } from './ShapePartsNode';
+import { useShowsEditorDrawing } from './useShowsEditorDrawing';
 
-export function JointNode<Properties>({
+export function JointNode<Properties extends Node2DProperties>({
   node,
-  strokesOf,
+  partsOf,
   children,
 }: {
   node: TscnNode;
-  /** A stable function: it keys the memo of the marker's geometry. */
-  strokesOf: (properties: Properties) => JointStrokes;
+  /** A stable function: it keys the memo of the parts. */
+  partsOf: (properties: Properties) => ShapePart[];
   children?: ReactNode;
 }) {
-  const strokes = useMemo(() => strokesOf(node.properties as Properties), [strokesOf, node.properties]);
+  const properties = node.properties as Properties;
+  const isShown = useShowsEditorDrawing();
+  const parts = useMemo(() => (isShown ? partsOf(properties) : null), [isShown, partsOf, properties]);
   return (
-    <Node2D node={node}>
-      <JointMarker strokes={strokes} />
+    <ShapePartsNode node={node} parts={parts}>
       {children}
-    </Node2D>
+    </ShapePartsNode>
   );
 }

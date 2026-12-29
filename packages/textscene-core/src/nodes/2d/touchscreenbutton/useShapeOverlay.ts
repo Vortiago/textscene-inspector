@@ -5,7 +5,7 @@ import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
 import { useNodeResource } from '../../../resources/reading';
 import { SHAPE_2D } from '../../../resources/shapes/shape2d';
-import { shapeSurfaces } from '../../physics/2d/collisionshape2d/shapeSurfaces';
+import { shapeSurfaces } from '../../physics/2d/shared/shapeSurfaces';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../physics/shared/debugColor';
 import type { TouchScreenButtonProperties } from './types';
 

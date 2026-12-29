@@ -1,16 +1,16 @@
 ---
 type: RayCast2D
 category: 2D
-status: linter-only
+status: limitation
 fixture: unit-ray-cast-2d.tscn
 # image: unit-ray-cast-2d
 visual: false
-renders_as: nothing (a transform-only group)
+renders_as: a toggle-gated arrow
 ---
 
 # RayCast2D
 
-Casts a ray each physics frame toward `target_position` and reports the first hit. Godot draws the ray only as a debug line, so the previewer renders it as a transform-only group (ADR-0008).
+Casts a ray each physics frame toward `target_position` and reports the first hit. Godot draws the ray in the editor and under "Visible Collision Shapes", and the previewer draws the same arrow as the node's own pixels.
 
 ## Linting
 
@@ -36,4 +36,13 @@ Strict parsing format-checks these `RayCast2D` properties, plus 12 inherited fro
 |  | `raycast2d-zero-mask` | info |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode2D`, which reads only Node2D's transform keys, so a malformed `collision_mask` or a non-boolean `hit_from_inside` is ignored rather than substituted.
+The lenient parser reads `target_position` and `enabled`, and a malformed value falls back to the default with a warning. The other properties steer only the physics query.
+
+## Drawing
+
+A line 1.4 px wide runs from the origin to an arrow head at `target_position`, in `Color(0, 0.6, 0.7, 0.42)`. The head is two thirds of the length, from 1.4 to 6 px. A target shorter than 1.4 px draws the head alone (`ray_cast_2d.cpp:236-259`). With `enabled` off, the colour is the grey of its value. The scene `unit-collision-casts-joints-2d.tscn` draws rays of several targets.
+
+## Known limitations
+
+- **Editor only** The ray draws only while the Gizmos or the collision-shape toggle is on.
+- **Needs runtime** Only a running game finds a hit, which turns the ray red.

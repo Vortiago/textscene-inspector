@@ -97,11 +97,12 @@ particle emitters keep the intent and the status their effect has.
 way: each registers a component of its own that wraps `Node3D` and adds the gated gizmo, and each sheet
 is `limitation` with an **Editor only** line and a **Needs runtime** line for the joint simulation.
 
-`PinJoint2D`, `GrooveJoint2D` and `DampedSpringJoint2D` draw their editor marker in their own `NOTIFICATION_DRAW`
-(`pin_joint_2d.cpp:42`, `groove_joint_2d.cpp:42`, `damped_spring_joint_2d.cpp:42`), in full colour for every node.
-Each registers a component of its own that wraps `Node2D` and adds the gated marker, and each sheet is
-`limitation` with an **Editor only** line and a **Needs runtime** line for the joint simulation. No Godot joint
-draws nothing, so no joint keeps `linter-only`.
+`PinJoint2D`, `GrooveJoint2D`, `DampedSpringJoint2D`, `RayCast2D`, `ShapeCast2D` and `CollisionPolygon2D` draw a
+shape drawing in their own `NOTIFICATION_DRAW` (`pin_joint_2d.cpp:42`, `ray_cast_2d.cpp:166`,
+`collision_polygon_2d.cpp:126`). Each registers a component of its own that draws it as the node's pixels, and
+each sheet has an **Editor only** line. The sheets of the joints and the casts are `limitation`, with a
+**Needs runtime** line for what only the simulation decides. No Godot joint draws nothing, so no joint keeps
+`linter-only`.
 
 ## Amendment: BackBufferCopy drives the screen readers after it
 

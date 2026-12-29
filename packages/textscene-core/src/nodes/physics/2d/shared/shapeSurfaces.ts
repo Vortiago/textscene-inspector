@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import type { CanvasSurface } from '../../../../r3f/canvasMesh/canvasSurface';
 import { markDrawnPrimitive } from '../../../../resources/meshes/godotSurface';
-import type { Rgba } from '../../../../godot/math/math';
-import type { ShapeDrawing } from '../../../../resources/shapes/shape2d/drawing';
-import { shapeLayers, type ShapeLayer } from './shapeLayers';
+import { shapeLayers, type ShapeLayer, type ShapePart } from './shapeLayers';
 
 const FLOATS_PER_COLOUR = 4;
 
@@ -13,15 +11,13 @@ export interface ShapeSurfaces {
   dispose(): void;
 }
 
-/** One drawing and the sRGB colour the node draws it in. */
-export interface ShapePart {
-  drawing: ShapeDrawing;
-  colour: Rgba;
-}
-
-/** The parts draw in order, each over the one before, as the draw calls of a canvas item do. */
+/**
+ * The parts draw in order, each over the one before, as the draw calls of a canvas item do.
+ *
+ * @canonical The canvas surfaces of shape drawings
+ */
 export function shapeSurfaces(parts: readonly ShapePart[]): ShapeSurfaces {
-  const geometries = parts.flatMap(({ drawing, colour }) => shapeLayers(drawing, colour)).map(layerGeometry);
+  const geometries = shapeLayers(parts).map(layerGeometry);
   return {
     surfaces: geometries.map((geometry) => ({ geometry, isUntextured: true })),
     dispose: () => geometries.forEach((geometry) => geometry.dispose()),
