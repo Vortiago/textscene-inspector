@@ -13,7 +13,7 @@ interface PaddedTile extends Pick<AtlasTileModel, 'sizeInAtlas' | 'frameReservat
   animation?: Pick<TileAnimation, 'columns' | 'separation'> & { count: number };
 }
 
-/** What the padded copy reads of a source: its grid, and each tile's size, without the tiles' data. */
+/** The grid and frame reservations that determine the copied pixels. */
 export type PaddedAtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'> & {
   readonly tiles: ReadonlyMap<string, PaddedTile>;
 };

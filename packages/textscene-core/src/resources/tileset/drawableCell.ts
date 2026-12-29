@@ -2,6 +2,7 @@
 
 import type { PlacedCell } from '../../nodes/2d/tiles/shared/tileData';
 import type { ImageSize } from '../formats/image/imagePixels';
+import { atlasAtSize } from './decode';
 import { atlasFrameCount, atlasGridSize } from './paddedAtlas';
 import {
   alternativeNoTransform,
@@ -43,14 +44,15 @@ export function cellsInAtlasGrid(
   source: AtlasSourceModel,
   textureSize: ImageSize
 ): readonly DrawableCell[] {
+  const resolved = atlasAtSize(source, textureSize);
   const grid = atlasGridSize(source, textureSize);
   const placed: DrawableCell[] = [];
-  for (const cell of cells) {
-    const {
-      atlasCoords: { x, y },
-      tile,
-    } = cell;
+  for (const original of cells) {
+    const { x, y } = original.atlasCoords;
     if (x >= grid.x || y >= grid.y) continue;
+    const tile = resolved === source ? original.tile : resolved.tiles.get(`${x}:${y}`);
+    if (!tile) continue;
+    const cell = resolved === source ? original : { ...original, source: resolved, tile };
     const count = atlasFrameCount(tile, cell.atlasCoords, grid);
     if (count === 0) continue;
     if (tile.animation && count === 1) {

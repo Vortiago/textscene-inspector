@@ -85,6 +85,21 @@ describe('fileFloatArgument', () => {
 });
 
 describe('fileInt32Argument', () => {
+  it('reads a numeric prefix only when the setter takes the first Variant', () => {
+    expect(fileInt32Argument('2oops')).toBeUndefined();
+    expect(fileInt32Argument('2oops', 'firstVariant')).toBe(2);
+    expect(fileInt32Argument('9007199254740993oops', 'firstVariant')).toBe(1);
+    expect(fileInt32Argument('false', 'firstVariant')).toBe(0);
+  });
+
+  it('casts an enum through int64 and an int setter directly to int32', () => {
+    expect(fileInt32Argument('4294967297.0oops', 'firstVariant')).toBe(-(2 ** 31));
+    expect(fileInt32Argument('4294967297.0oops', 'enum')).toBe(1);
+    expect(fileInt32Argument('-1', 'enum')).toBe(4294967295);
+    expect(fileInt32Argument('nan', 'enum')).toBe(0);
+    expect(fileInt32Argument('unknown', 'enum')).toBeUndefined();
+  });
+
   // Godot 4.6.3 stores each of these in the int property `settings/0/root_bone` of a CCDIK3D.
   it.each([
     ['1', 1],

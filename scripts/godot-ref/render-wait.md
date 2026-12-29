@@ -184,14 +184,16 @@ The project rollover applies. For example, with the default rollover, `--time 36
 pnpm ref:diff unit-tile-map-layer-animation.tscn --time 3.2
 ```
 
-Godot starts with `Engine.time_scale` and `Engine.physics_jitter_fix` at zero.
-Before the first draw, it advances one process frame at a scale of `seconds * TIMED_CAPTURE_FPS`.
-The rate of 1,024 frames per second keeps the scale and its inverse exact in binary.
-Captures without `--time` keep the usual rate of 1,000 frames per second.
-It restores the scale to zero for all later draws, including `--settle` and resizes.
+The bootstrap sets `Engine.time_scale` to zero and calls `RenderingServer.force_draw(false, seconds)` before it loads the scene.
+This advances the renderer's clock without giving the step to the scene's particles (`rendering_server_default.cpp:69-102`).
+The script reads the seconds from their double-precision bytes to keep the exact instant at frame boundaries.
+The frame step must also fit the renderer's single-precision field (`render_scene_data_rd.h:88`).
+The process rate stays at 1,000 frames per second, so a transform relay cycle reaches the same harness frame.
+The empty draw counts towards the fog jitter sequence. It does not increment `Engine.get_frames_drawn()`.
+The time scale stays at zero across `--settle` and resizes.
 The previewer pins the same instant for the view and its SubViewports.
-Use `--particles` separately because Godot's time step also advances GPU particles.
-Use `--gpu-time` separately because the measurement needs a running clock.
+Use `--particles` separately to advance emitters.
+`--gpu-time` and `--no-previews` need a running clock, so neither accepts `--time`.
 
 Without `--time` or `--gpu-time`, a reference picture holds shader `TIME` at zero from the first draw. A paused tree alone
 still gives the renderer a frame step (`main.cpp:4837-4841,4990-4994`). The bootstrap sets

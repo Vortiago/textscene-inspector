@@ -648,7 +648,7 @@ view.update({ show: { grid: true, collisions: true } });
 | `previewEnvironment` | `true`  | The editor preview sky, while the scene has no WorldEnvironment               | The preview environment button    |
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
-| `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
+| `playShaders`        | `true`  | Advances shader `TIME`, animated tiles and particles. The previewer starts with this off. | none, Godot's editor always plays them |
 
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
 holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in

@@ -218,13 +218,18 @@ describe('shader TIME in the reference project', () => {
     expect(() => parseArgs(['s.tscn', '--time', '2', '--gpu-time'])).toThrow(/--time.*--gpu-time/);
   });
 
-  it('rejects seconds that overflow the fixed step', () => {
+  it('rejects a pinned instant in an unpaused runtime', () => {
+    expect(() => parseArgs(['s.tscn', '--no-previews', '--time', '2'])).toThrow(/--time.*--no-previews/);
+  });
+
+  it('rejects seconds that overflow the scene frame step', () => {
     expect(() => parseArgs(['s.tscn', '--time', '1e308'])).toThrow(/--time/);
   });
 
   it.each([
     { particles: 1 },
     { particles: 'settle' },
+    { previews: false },
     { gpuTimeFrames: 5 },
     { shaderTime: -1 },
     { shaderTime: 1e308 },
@@ -234,25 +239,26 @@ describe('shader TIME in the reference project', () => {
     );
   });
 
-  it('holds the clock without jitter from the start and keeps the project rollover for an explicit time', () => {
+  it('steps the empty renderer before loading the scene and keeps the project rollover', () => {
     const gd = bootstrap({ shaderTime: 3.2 });
     expect(gd).not.toContain(setting);
     expect(gd).toContain(
-      'func _ready() -> void:\n\tEngine.time_scale = 0.0\n\tEngine.physics_jitter_fix = 0.0'
+      'func _ready() -> void:\n\tEngine.time_scale = 0.0\n\tRenderingServer.force_draw(false, '
     );
-    expect(gd).toMatch(
-      /Engine\.time_scale = PackedByteArray\(.*\)\.decode_double\(0\)\n\tawait get_tree\(\).process_frame\n\tEngine.time_scale = 0\.0/
-    );
+    expect(gd.match(/RenderingServer\.force_draw\(/g)).toHaveLength(1);
+    expect(gd.indexOf('RenderingServer.force_draw')).toBeLessThan(gd.indexOf('load(SCENE_PATH)'));
+    expect(gd).toContain('const FOG_FRAME_NUMBER_LEAD := 3');
+    expect(bootstrap()).toContain('const FOG_FRAME_NUMBER_LEAD := 2');
     expect(bootstrap({ shaderTime: 0 })).not.toContain(setting);
   });
 
   it.each([0.014, 10000000000000042, 10000000000000044])(
-    'recovers the exact time %s after one fixed step',
+    'passes the exact time %s to the renderer in one step',
     (shaderTime) => {
-      const argv = renderArgv(null, { shaderTime });
-      const fps = Number(argv[argv.indexOf('--fixed-fps') + 1]);
-      const scale = /Engine\.time_scale = PackedByteArray\((\[.*\])\)/.exec(bootstrap({ shaderTime }));
-      expect(Buffer.from(JSON.parse(scale[1])).readDoubleLE() * (1 / fps)).toBe(shaderTime);
+      const seconds = /force_draw\(false, PackedByteArray\((\[.*\])\)\.decode_double\(0\)\)/.exec(
+        bootstrap({ shaderTime })
+      );
+      expect(Buffer.from(JSON.parse(seconds[1])).readDoubleLE()).toBe(shaderTime);
     }
   );
 

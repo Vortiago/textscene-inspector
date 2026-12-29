@@ -1,5 +1,4 @@
-export const TIMED_CAPTURE_FPS = 1024;
-
 export function canStepShaderTime(seconds) {
-  return Number.isFinite(seconds) && seconds >= 0 && Number.isFinite(seconds * TIMED_CAPTURE_FPS);
+  // render_scene_data_rd.h:88
+  return Number.isFinite(seconds) && seconds >= 0 && Number.isFinite(Math.fround(seconds));
 }

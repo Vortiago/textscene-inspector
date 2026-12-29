@@ -130,7 +130,8 @@ and prints exact pixels. It is a tool, not a gate.
 
 Reference pictures hold shader `TIME` at zero by default on both sides, including In-game and across `--settle`.
 Use `--time <seconds>` to compare shaders and animated tiles at a specific instant.
-Run `--particles` separately because a time step also advances GPU particles.
+`--time` steps the empty renderer before the scene loads. Use `--particles` separately to advance emitters.
+`--no-previews` needs a running clock, so it cannot take `--time`.
 Use `--gpu-time` to measure frames with shader time advancing on both sides.
 See [the render wait](scripts/godot-ref/render-wait.md) for how this differs from stepping particles.
 

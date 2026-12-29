@@ -24,7 +24,8 @@ y-sorted layer. Each quadrant takes its own lights, so a large layer is not held
 positional lights in total.
 
 Animated tiles follow shader `TIME` (`tile_map_layer.cpp:2704-2722`, `renderer_canvas_render_rd.cpp:2879-2886`).
-**Display > Play shaders** starts playback in the editor. Switching it off holds the current frame.
+Godot's editor always plays the frames. The previewer starts with **Display > Play shaders** off.
+Switching it on starts playback. Switching it off holds the current frame.
 The In-game view always plays the frames. Each alternative shares the tile's durations and speed.
 The padded atlas repeats the edges of every frame.
 Random starts use the layer path, so a reload keeps the pattern.

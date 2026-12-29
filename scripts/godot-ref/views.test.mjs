@@ -62,7 +62,7 @@ async function diffStubbed({
 }
 
 describe('diffViews', () => {
-  it('keeps the same instant across both renderers and the fresh and live views', async () => {
+  it('passes the same instant to both renderers and the live view check', async () => {
     let live;
     const { asked } = await diffStubbed({
       forms: { shaderTime: 3.2 },

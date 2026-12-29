@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
+import { describe, expect, it, vi } from 'vitest';
+import * as capture from '../visual/preview/capture.mjs';
+import * as fixture from './openFixture.mjs';
 import { CLEAN_LOAD, fakeGate } from './gate.testkit.mjs';
-import { checkTileAnimation } from './tileAnimationScenario.mjs';
+import { checkTileAnimation, runTileAnimationScenario } from './tileAnimationScenario.mjs';
 
 const RED = ['red', 'red'];
 const GREEN = ['green', 'green'];
@@ -18,6 +21,43 @@ function failures(overrides = {}) {
   checkTileAnimation(gate, { ...PASSING, ...overrides });
   return gate.failures;
 }
+
+describe('runTileAnimationScenario', () => {
+  function solid(red, green, blue) {
+    const png = new PNG({ width: 1, height: 1 });
+    png.data.set([red, green, blue, 255]);
+    return PNG.sync.write(png);
+  }
+
+  it.for(['green', 'red'])(
+    'retries a red pause once and checks the second pause on %s',
+    async (colour, { onTestFinished }) => {
+      const red = solid(204, 51, 51);
+      const green = solid(51, 178, 76);
+      const paused = colour === 'red' ? red : green;
+      const button = () => ({ click: vi.fn() });
+      const page = { getByTestId: button, getByRole: button };
+      onTestFinished(() => vi.restoreAllMocks());
+      vi.spyOn(fixture, 'openFixture').mockResolvedValue({
+        page,
+        context: { close: vi.fn() },
+        diagnostics: CLEAN_LOAD,
+      });
+      vi.spyOn(capture, 'settledFrame').mockResolvedValue(red);
+      vi.spyOn(capture, 'viewStillOpening').mockResolvedValue(null);
+      const shots = vi.spyOn(fixture, 'playbackShots');
+      for (const held of [red, paused]) {
+        shots.mockResolvedValueOnce([red, green]);
+        shots.mockResolvedValueOnce([held, held]).mockResolvedValueOnce([held, held]);
+      }
+      shots.mockResolvedValueOnce([green, red]);
+      const result = await runTileAnimationScenario(null, '');
+      expect(shots).toHaveBeenCalledTimes(7);
+      expect(result.held).toEqual(Array(4).fill([colour, colour]));
+      expect(failures(result)).toHaveLength(colour === 'red' ? 1 : 0);
+    }
+  );
+});
 
 describe('checkTileAnimation', () => {
   it('accepts tiles that advance together and hold after disabling Play shaders', () => {
@@ -46,12 +86,16 @@ describe('checkTileAnimation', () => {
     expect(result).toContainEqual(expect.stringContaining('SubViewport'));
   });
 
-  it('fails if either square disappears', () => {
-    expect(failures({ game: [GREEN, [null, null]] })).toContainEqual(expect.stringContaining('visible'));
+  it.each([
+    [null, 'red'],
+    ['red', null],
+    [null, null],
+  ])('fails when a square disappears: %s and %s', (main, view) => {
+    expect(failures({ game: [GREEN, [main, view]] })).toContainEqual(expect.stringContaining('visible'));
   });
 
   it('fails if the tiles keep moving after disabling Play shaders', () => {
-    expect(failures({ held: PASSING.playing })).toContainEqual(expect.stringContaining('hold'));
+    expect(failures({ held: [GREEN, GREEN, GREEN, RED] })).toContainEqual(expect.stringContaining('hold'));
   });
 
   it('fails if disabling Play shaders resets the tiles to their opening frame', () => {

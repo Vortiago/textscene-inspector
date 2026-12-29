@@ -724,7 +724,31 @@ texture = SubResource("View")`,
       }
     );
 
-    it('steps TIME once before the first 3D draw, including a settle and a resize', async () => {
+    it.each([
+      ['pose of a relay cycle', 'unit-remote-transform-3d-cycle.tscn'],
+      ['jitter of volumetric fog', 'unit-volumetric-fog-reprojection-amount.tscn'],
+    ])('keeps the %s when pinning shader time', async (_effect, file) => {
+      const scene = join(REPO_ROOT, 'scenes/fixtures', file);
+      const dir = await scratchDir();
+      const ordinary = join(dir, 'ordinary.png');
+      const timed = join(dir, 'timed.png');
+      const view = { scene, width: 160, height: 120 };
+      await renderReference({ ...view, out: ordinary });
+      await renderReference({ ...view, out: timed, shaderTime: 2 });
+      expect(await worstChannelDelta(ordinary, timed)).toBe(0);
+    });
+
+    it('keeps a preprocessed emitter still when pinning shader time', async () => {
+      const scene = join(REPO_ROOT, 'scenes/fixtures/unit-cpuparticles2d.tscn');
+      const dir = await scratchDir();
+      const opening = join(dir, 'opening.png');
+      const timed = join(dir, 'timed.png');
+      await renderReference({ scene, out: opening, shaderTime: 0 });
+      await renderReference({ scene, out: timed, shaderTime: 2 });
+      expect(await worstChannelDelta(opening, timed)).toBe(0);
+    });
+
+    it('holds TIME from a one-shot 3D draw through a settle and resize', async () => {
       const scene = sceneOf({
         resources: `[sub_resource type="Shader" id="Clock"]
 code = "shader_type spatial;
@@ -735,10 +759,37 @@ void fragment() { ALBEDO = TIME == 3.2 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.
 [sub_resource type="ShaderMaterial" id="ReadTime"]
 shader = SubResource("Clock")
 
+[sub_resource type="ViewportTexture" id="FirstDraw"]
+viewport_path = NodePath("Once")
+
+[sub_resource type="Shader" id="Compare"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform sampler2D first_draw;
+void vertex() { POSITION = vec4(VERTEX.xy, 1.0, 1.0); }
+void fragment() { ALBEDO = TIME == 3.2 ? texture(first_draw, vec2(0.5)).rgb : vec3(1.0, 0.0, 0.0); }"
+
+[sub_resource type="ShaderMaterial" id="CheckTime"]
+resource_local_to_scene = true
+shader = SubResource("Compare")
+shader_parameter/first_draw = SubResource("FirstDraw")
+
 [sub_resource type="QuadMesh" id="Face"]
-material = SubResource("ReadTime")
 size = Vector2(2, 2)`,
-        nodes: `[node name="Clock" type="MeshInstance3D" parent="."]
+        nodes: `[node name="Once" type="SubViewport" parent="."]
+size = Vector2i(32, 32)
+own_world_3d = true
+render_target_update_mode = 1
+
+[node name="Camera" type="Camera3D" parent="Once"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 2)
+
+[node name="Clock" type="MeshInstance3D" parent="Once"]
+material_override = SubResource("ReadTime")
+mesh = SubResource("Face")
+
+[node name="Check" type="MeshInstance3D" parent="."]
+material_override = SubResource("CheckTime")
 mesh = SubResource("Face")`,
       });
       const { at } = await renderProject(

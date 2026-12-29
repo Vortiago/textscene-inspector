@@ -105,8 +105,8 @@ A WorldEnvironment whose Sky has a ShaderMaterial draws the shader as Godot does
 - A sky that reads `TIME` or `POSITION` bakes its radiance again when `TIME` moves forward or the camera moves, as Godot does. After `TIME` wraps, the radiance waits until `TIME` passes its last value again, as in Godot. The reflections and the ambient light then follow the background. The sky's process mode sets how: Real-Time and Quality bake every layer at once, and Incremental bakes one layer in each frame.
 - A sky that reads the suns bakes its radiance again when a sun moves or changes, as Godot does. This holds for a ProceduralSkyMaterial and a PhysicalSkyMaterial too. The process mode sets how, as for `TIME`. Under Incremental, rough reflections follow a moving sun a few frames late, as in Godot.
 
-In the 3D and 2D views, **Display → Play shaders** advances `TIME` for shaders and animated tiles.
-The switch starts off. Turn it off during playback to hold the current shader time and tile frame.
+In the 3D and 2D views, **Display → Play shaders** advances shader `TIME`, animated tiles and particles.
+The switch starts off. Turn it off during playback to hold the current frame.
 The **Timeline** does not move `TIME`. An animation can still change a shader with a key on one of its uniforms.
 The **In-game** view advances `TIME` every frame.
 

@@ -83,7 +83,7 @@ export async function restoreReference({ manifest, scenePath, png }) {
   }
 }
 
-async function replay(dir) {
+export async function replay(dir) {
   const saved = await readCapture(dir);
   const fixture = catalogName(saved.scenePath);
   const result = await restoreReference(saved);

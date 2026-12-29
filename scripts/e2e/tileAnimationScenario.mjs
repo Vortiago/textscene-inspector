@@ -39,6 +39,18 @@ async function sampleTiles(page, pairs, done) {
   return shots;
 }
 
+async function playToPause(page, playing) {
+  await flipDisplayToggle(page, 'Play shaders');
+  const shots = await sampleTiles(
+    page,
+    MAX_PLAY_PAIRS,
+    (samples) => advanced(samples) && samples.at(-1)[0] === 'green'
+  );
+  playing.push(...shots);
+  await flipDisplayToggle(page, 'Play shaders');
+  return sampleTiles(page, HOLD_PAIRS);
+}
+
 export async function runTileAnimationScenario(browser, baseUrl) {
   const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: TILE_ANIMATION_FIXTURE,
@@ -47,14 +59,11 @@ export async function runTileAnimationScenario(browser, baseUrl) {
   });
   try {
     const initial = readTiles(await settledFrame(page, canvas));
-    await flipDisplayToggle(page, 'Play shaders');
-    const playing = await sampleTiles(
-      page,
-      MAX_PLAY_PAIRS,
-      (shots) => advanced(shots) && shots.at(-1)[0] === 'green'
-    );
-    await flipDisplayToggle(page, 'Play shaders');
-    const held = await sampleTiles(page, HOLD_PAIRS);
+    const playing = [];
+    let held = await playToPause(page, playing);
+    // A slow menu click can miss green and blue. A reset to red on every pause must still fail.
+    if (advanced(playing) && held.every(([main, view]) => main === 'red' && view === 'red'))
+      held = await playToPause(page, playing);
     await page.getByRole('button', { name: IN_GAME_BUTTON }).click();
     const reason = await viewStillOpening(page);
     if (reason) throw new Error(`${LABEL}: ${reason}`);

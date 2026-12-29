@@ -97,7 +97,13 @@ interface CanvasMeshCommand {
 
 /** An item's command that a canvas_item shader draws through Godot's canvas template. */
 export type CanvasShaderCommand =
-  | { readonly kind: 'rect'; readonly region: CanvasRectRegion; readonly modulate: Rgba }
+  | {
+      readonly kind: 'rect';
+      readonly region: CanvasRectRegion;
+      readonly modulate: Rgba;
+      /** The union of all animation slices, or null if the atlas clips every slice. */
+      readonly sliceBounds?: Rect2 | null;
+    }
   | ({ readonly kind: 'mesh' } & CanvasMeshCommand)
   | ({ readonly kind: 'multimesh'; readonly instances: CanvasInstances } & CanvasMeshCommand);
 
@@ -154,7 +160,7 @@ export function writeRectRun(
       );
     const { region, modulate } = command;
     const written = textureRectRegionInto(regions[i]!, region.rect, region.source, modulate, region);
-    growByRect(box, written.rect);
+    if (command.sliceBounds !== null) growByRect(box, command.sliceBounds ?? written.rect);
   }
   box.getBoundingSphere(geometry.boundingSphere!);
 }
@@ -180,6 +186,10 @@ const instanceFloats = perObject(
  */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
+    if (command.sliceBounds !== undefined) {
+      if (command.sliceBounds) growByRect(box, command.sliceBounds);
+      return;
+    }
     const { rect, source } = command.region;
     growByRect(box, textureRectRegion(rect, source, command.modulate, command.region).rect);
     return;

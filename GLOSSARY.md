@@ -668,9 +668,10 @@ A cell that names a tile of a `TileSetScenesCollectionSource`. Its layer instant
 _Avoid_: "scene cell", "instance tile".
 
 **Runtime atlas** (`useRuntimeAtlasTexture` in `r3f/canvasShader/paddedAtlasTexture.ts`):
-The texture that every tile draw samples, with the default material or a user's `canvas_item` shader.
-With `use_texture_padding`, Godot copies each frame into the runtime atlas with a one-texel border (`tile_set.cpp:5622-5671`).
-Without padding, the source texture is the runtime atlas.
+The texture that a tile samples with the default material or a user's `canvas_item` shader.
+With `use_texture_padding`, Godot copies each frame with a one-texel border (`tile_set.cpp:5622-5671`).
+If the previewer cannot read the pixels, it samples the source texture without padding.
+With padding off, a tile samples the source texture, or the whole sheet for an AtlasTexture.
 _Avoid_: "padded texture" for the hook's result, which can be the unpadded texture or the placeholder.
 
 **Unowned node** (`LiveNode.isUnowned`):

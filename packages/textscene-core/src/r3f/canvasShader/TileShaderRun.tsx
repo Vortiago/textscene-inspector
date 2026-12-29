@@ -2,16 +2,19 @@ import { useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import { perObject } from '@textscene/utils/perObject';
 import type { Rgba } from '../../godot/math/math';
-import { rect2SetInto, ZERO_RECT } from '../../godot/math/rect2';
+import { rect2MergeInto, rect2SetInto, ZERO_RECT, type Rect2 } from '../../godot/math/rect2';
 import type { Vector2 } from '../../godot/math/vector';
 import { tileAnimationEnds, tileAnimationOffset, tileFrameAt } from '../../godot/scene/tileAnimation';
 import { TileAnimationMode } from '../../godot/scene/tileSet';
 import { variant } from '../../godot/variant/value/variant';
 import { variantHash } from '../../godot/variant/variantHash';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { atlasAtSize } from '../../resources/tileset/decode';
 import { cellsInAtlasGrid, type DrawableCell } from '../../resources/tileset/drawableCell';
 import { mapToLocalPx } from '../../resources/tileset/tilePlacement';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
+import { WHITE } from '../../shaders/canvas/canvasInstance';
+import { mutableCanvasRect, textureRectRegionInto } from '../../shaders/canvas/canvasRect';
 import { useCanvasItemTextureSampledBy } from '../canvasItemTexture';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useNodePath } from '../contexts/NodePathContext';
@@ -54,7 +57,8 @@ export function TileShaderRun({
     // tile_set.cpp:5625,5702
     readsImage: source.usesTexturePadding,
   });
-  const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, source);
+  const sheet = drawn.size ? atlasAtSize(source, drawn.size) : source;
+  const { texture: runtimeAtlas, drawKey } = useRuntimeAtlasTexture(drawn, sheet);
   const isUnreadable = runtimeAtlas === 'unreadable';
   // An unpadded AtlasTexture draws its region from its whole atlas (`atlas_texture.cpp:180-191`).
   const atlasCell = source.usesTexturePadding ? undefined : drawn.atlasCell;
@@ -190,19 +194,34 @@ function tileRun(
   return { commands, animated, lastTime: NaN };
 }
 
+// renderer_canvas_render.cpp:55-127
+const boundsOf = perObject((frames: AnimatedCell['frames']) => {
+  let bounds: Rect2 | null = null;
+  const record = mutableCanvasRect();
+  for (const frame of frames) {
+    if (!frame) continue;
+    const { rect } = textureRectRegionInto(record, frame.rect, frame.source, WHITE, frame);
+    if (bounds) rect2MergeInto(bounds, bounds, rect);
+    else bounds = { ...rect };
+  }
+  return bounds;
+});
+
 function animatedCell(index: number, cell: DrawableCell, command: TileRect, atlas?: AtlasCell): AnimatedCell {
   const { region } = command;
   const { x, y } = region.rect;
-  const hidden = { ...command, region: { ...region, rect: { x, y, w: 0, h: 0 }, source: ZERO_RECT } };
   const frames = tileFrameRegions(cell, region, atlas);
+  const bounds = boundsOf(frames);
+  const sliceBounds = bounds && { ...bounds, x: x + bounds.x, y: y + bounds.y };
+  const placed = { ...command, sliceBounds };
   return {
     index,
     x,
     y,
     frames,
-    first: placedRect(command, atlas),
-    second: placedRect(command, atlas),
-    hidden,
+    first: placedRect(placed, atlas),
+    second: placedRect(placed, atlas),
+    hidden: { ...placed, region: { ...region, rect: { x, y, w: 0, h: 0 }, source: ZERO_RECT } },
   };
 }
 

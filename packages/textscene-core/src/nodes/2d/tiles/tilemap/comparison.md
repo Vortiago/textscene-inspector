@@ -16,7 +16,8 @@ quadrants in Godot's cell order, as on TileMapLayer (`tile_map_layer.cpp:306-311
 tile material or `z_index`. Each canvas item takes its own lights at its layer's
 `z_index` plus the tile's own. A tile samples its atlas as on TileMapLayer, with
 `use_texture_padding` honoured, and lights through its CanvasTexture's normal map as there.
-Animated tiles follow shader `TIME`. **Display > Play shaders** starts playback in the editor.
+Animated tiles follow shader `TIME`. Godot's editor always plays the frames.
+The previewer starts with **Display > Play shaders** off. Switching it on starts playback.
 Switching it off holds the current frame. The In-game view always plays the frames.
 Random starts use the layer path, so a reload keeps the pattern.
 The offset also selects the frame at `TIME` zero.

@@ -17,7 +17,7 @@ export interface ViewShow {
   fog: boolean;
   /** The frame time panel over the view, as View Frame Time (`node_3d_editor_plugin.cpp:6259`). */
   performance: boolean;
-  /** Advances shader `TIME`. Godot's editor always does (`renderer_canvas_render_rd.cpp:913`), ADR-0083. */
+  /** Advances shader `TIME`, animated tiles and particles (ADR-0083). */
   playShaders: boolean;
 }
 

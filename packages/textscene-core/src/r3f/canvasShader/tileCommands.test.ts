@@ -92,6 +92,8 @@ describe('tileFrameRegions', () => {
   it('shares unplaced regions with the same sources that a static cell samples', () => {
     const cell = animated();
     const regions = tileFrameRegions(cell, drawn(cell).region);
+    const other = { ...cell, coords: { x: 7, y: 3 } };
+    expect(tileFrameRegions(other, drawn(other).region)).toBe(regions);
     expect(regions.map((frame) => frame?.source)).toEqual([
       { x: 16, y: 0, w: 16, h: 16 },
       { x: 48, y: 0, w: 16, h: 16 },

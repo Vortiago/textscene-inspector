@@ -1,12 +1,23 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 import { SCENARIOS, scenariosOf } from './gateScenarios.mjs';
 
 const namesOf = (scenarios) => scenarios.map(({ name }) => name);
-const SHARDS = [1, 2, 3, 4, 5, 6, 7, 8];
-const shardOfCi = (index) => scenariosOf({ index, count: SHARDS.length });
+const workflow = parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+const job = workflow.jobs['e2e-web'];
+const SHARDS = job.strategy.matrix.shard;
+const command = job.steps.find(({ run }) => run?.startsWith('pnpm test:e2e:web '))?.run;
+const count = Number(/--shard \$\{\{ matrix\.shard \}\}\/(\d+)$/.exec(command)?.[1]);
+const shardOfCi = (index) => scenariosOf({ index, count });
 const secondsOf = (scenarios) => scenarios.reduce((sum, { seconds }) => sum + seconds, 0);
 
 describe('scenariosOf', () => {
+  it('runs every shard named by the web command in the CI matrix', () => {
+    expect(count).toBeGreaterThan(0);
+    expect(SHARDS).toEqual(Array.from({ length: count }, (_, i) => i + 1));
+  });
+
   it('runs every scenario without a shard', () => {
     expect(scenariosOf(null)).toBe(SCENARIOS);
   });

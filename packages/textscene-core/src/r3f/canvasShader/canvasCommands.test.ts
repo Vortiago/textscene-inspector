@@ -381,6 +381,19 @@ describe('writeRectRun', () => {
 
   const first = rectCommand({ x: 0, y: 0, w: 8, h: 4 });
 
+  it('excludes a fully clipped animation from both initial and rewritten bounds', () => {
+    const object = new THREE.Mesh(new THREE.BufferGeometry());
+    const clipped = { ...rectCommand({ x: 99, y: 90, w: 0, h: 0 }), sliceBounds: null };
+    const visible = { ...first, sliceBounds: { x: 2, y: 3, w: 12, h: 8 } };
+    const commands = [visible, clipped];
+    boundByItem(object, commands);
+    const box = object.geometry.boundingBox!.clone();
+    expect(box.min.toArray()).toEqual([2, -11, 0]);
+    expect(box.max.toArray()).toEqual([14, -3, 0]);
+    writeRectRun(object.geometry, commands.map(mutableCanvasRect), commands, 0);
+    expect(object.geometry.boundingBox).toEqual(box);
+  });
+
   it('updates a run starting after another batch and drops its previous bounds', () => {
     const target = geometry();
     const regions = [mutableCanvasRect()];

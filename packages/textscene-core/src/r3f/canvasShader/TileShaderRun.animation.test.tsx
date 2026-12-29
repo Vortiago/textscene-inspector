@@ -134,6 +134,15 @@ describe('TileShaderRun instance records', () => {
     expect([source.getZ(0), source.getW(0)]).toEqual([0, 0]);
   });
 
+  it('includes visible slices in the bounds that lights read before a hidden slice changes', async () => {
+    const at = await mountTiles({ crop: true });
+    const opening = at(0)[0]!.boundingBox!.clone();
+    expect(opening.max.x - opening.min.x).toBeCloseTo(16);
+    expect(opening.max.y - opening.min.y).toBeCloseTo(32);
+    expect(at(2)[0]!.boundingBox).toEqual(opening);
+    expect(at(3.2)[0]!.boundingBox).toEqual(opening);
+  });
+
   it('updates the padded source of both the owner and its clip mask', async () => {
     const at = await mountTiles({ mask: true, padded: true });
     const batches = at(0);

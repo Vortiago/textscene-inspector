@@ -74,7 +74,7 @@ export interface AtlasSourceModel {
 export interface AtlasTileModel {
   sizeInAtlas: Vector2;
   animation: TileAnimation | null;
-  /** Absent when the setter confirmed that the frames fit. */
+  /** Only animations of unknown fit need a bounds check. A refused tile can still hold alternatives. */
   frameReservation?: 'unchecked' | 'refused';
   /** Alternative tiles keyed by alternative id; 0 = the base tile. */
   alternatives: Map<number, AlternativeTileModel>;

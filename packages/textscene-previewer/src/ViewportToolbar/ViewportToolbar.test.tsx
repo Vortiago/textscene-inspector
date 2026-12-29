@@ -110,13 +110,19 @@ describe('ViewportToolbar', () => {
     expect(screen.queryByRole('checkbox', { name: 'Fog' })).toBeNull();
   });
 
+  it('names the effects of Play shaders in the tooltip', () => {
+    renderToolbar('2D');
+    openDisplayMenu();
+    const checkbox = screen.getByRole('checkbox', { name: 'Play shaders' });
+    expect(checkbox.closest('label')?.title).toBe('Play shaders, animated tiles and particles');
+  });
+
   it.each(['3D', '2D'] as const)(
     'play shaders checkbox is unchecked by default in %s and persists a click',
     (mode) => {
       renderToolbar(mode);
       openDisplayMenu();
       const checkbox = screen.getByRole('checkbox', { name: 'Play shaders' }) as HTMLInputElement;
-      expect(checkbox.closest('label')?.title).toContain('animated tiles');
       expect(checkbox.checked).toBe(false);
       fireEvent.click(checkbox);
       expect(checkbox.checked).toBe(true);

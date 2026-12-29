@@ -17,7 +17,8 @@ import {
   stringToInt,
 } from '../string/string.js';
 import { stringToDouble } from '../string/strtod.js';
-import { int64ToFloat32 } from './cInteger.js';
+import { int64ToFloat32, wrapInt32 } from './cInteger.js';
+import { toUint32 } from './intWidth.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
@@ -255,7 +256,21 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
 }
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
-export function fileInt32Argument(raw: string): number | undefined {
+export function fileInt32Argument(
+  raw: string,
+  mode: 'strictNumeric' | 'firstVariant' | 'enum' = 'strictNumeric'
+): number | undefined {
+  if (mode !== 'strictNumeric') {
+    const parsed = readVariant(raw, SECTION_READING);
+    if ('error' in parsed) return undefined;
+    const { value } = parsed;
+    if (mode === 'firstVariant' && value.type === VARIANT_TYPE.FLOAT) return narrowFloatToInt32(value.value);
+    // variant.h:498-501
+    const integer = castVariant(value, VARIANT_TYPE.INT);
+    if (integer.type !== VARIANT_TYPE.INT) return undefined;
+    const bits = wrapInt32(integer.exactInteger ? BigInt(integer.exactInteger) : integer.value);
+    return mode === 'enum' ? toUint32(bits) : bits;
+  }
   const asFloat = scalarSlotValue(raw);
   if (asFloat !== null) return slotInt(raw) ?? narrowFloatToInt32(asFloat);
   const parsed = readVariant(raw, SECTION_READING);

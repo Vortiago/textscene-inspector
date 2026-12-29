@@ -38,7 +38,7 @@ import {
 import { resolveProjectRoot } from './projectRoot.mjs';
 import { needsOrderedEmissions, stageParticleProbe } from './particleOrder.mjs';
 import { frameSettings, gameWrites, projectWrites, withoutSettings } from './projectSettings.mjs';
-import { canStepShaderTime, TIMED_CAPTURE_FPS } from './shaderTime.mjs';
+import { canStepShaderTime } from './shaderTime.mjs';
 import { prepareCapture, validateCaptureOptions } from './viewCapture.mjs';
 import { VIEW_PROBE } from './viewProbe.mjs';
 import { restoreScript } from './viewRestore.mjs';
@@ -372,12 +372,14 @@ export function nonNegativeNumber(flag, raw) {
   return value;
 }
 
-export function validateShaderTime({ shaderTime, gpuTimeFrames, particles }, hasParticles = false) {
+export function validateShaderTime({ shaderTime, gpuTimeFrames, particles, previews }, hasParticles = false) {
   if (shaderTime === undefined) return;
   if (!canStepShaderTime(shaderTime))
     throw new Error(`--time needs a finite non-negative step, got ${shaderTime}`);
+  if (previews === false)
+    throw new Error('--time cannot take --no-previews: the runtime needs a running clock');
   if (hasParticles || particles)
-    throw new Error('--time cannot take --particles: the time step advances GPU particles');
+    throw new Error('--time cannot take --particles: capture each pose separately');
   if (gpuTimeFrames) throw new Error('--time cannot take --gpu-time: GPU timing needs a running clock');
 }
 
@@ -814,9 +816,9 @@ function hostCallRow(call) {
 }
 
 // GDScript rounds some decimal literals to an adjacent double, which can cross a frame boundary.
-function timeScaleExpression(seconds) {
+function shaderTimeExpression(seconds) {
   const bytes = Buffer.alloc(8);
-  bytes.writeDoubleLE(seconds * TIMED_CAPTURE_FPS);
+  bytes.writeDoubleLE(seconds);
   return `PackedByteArray([${bytes.join(', ')}]).decode_double(0)`;
 }
 
@@ -869,17 +871,15 @@ export function bootstrapScript({
   }
   const rootWindow = mode === ROOT_WINDOW_MODE;
   const inGame = mode === IN_GAME_MODE;
+  // Step the empty renderer. A process step would also move the scene's particles and transform relays.
   const startClock =
-    shaderTime === undefined ? '' : '\tEngine.time_scale = 0.0\n\tEngine.physics_jitter_fix = 0.0\n';
+    shaderTime === undefined
+      ? ''
+      : `\tEngine.time_scale = 0.0
+	RenderingServer.force_draw(false, ${shaderTimeExpression(shaderTime)})
+`;
   // node.cpp:1709
   const waitForRoot = rootWindow || inGame ? '\tawait get_tree().process_frame\n' : '';
-  const beforeFirstDraw =
-    shaderTime === undefined
-      ? waitForRoot
-      : `\tEngine.time_scale = ${timeScaleExpression(shaderTime)}
-	await get_tree().process_frame
-	Engine.time_scale = 0.0
-`;
   // A positive double divisor whose remainder rounds to exactly zero in a float shader uniform.
   const pinShaderTime =
     gpuTimeFrames === 0 && shaderTime === undefined
@@ -925,7 +925,8 @@ const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
 const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
 const RESIZES: Array[Vector2i] = [${resizeTo.map(({ width, height }) => `Vector2i(${width}, ${height})`).join(', ')}]
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
-const FOG_FRAME_NUMBER_LEAD := 2
+# A forced draw advances the rasteriser without incrementing Engine.get_frames_drawn().
+const FOG_FRAME_NUMBER_LEAD := ${shaderTime === undefined ? 2 : 3}
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
 const RENDER_QUIET_FRAMES := ${RENDER_QUIET_FRAMES}
 const RENDER_QUIET_MSEC := ${RENDER_QUIET_MSEC}
@@ -979,7 +980,7 @@ ${gpuTimeFrames > 0 ? '\t\t_hold_time_scale()\n' : ''}	var target: Node = load(S
 ${checkKind}	# A 2D emitter's first draw steps by the frame's delta (cpu_particles_2d.cpp:742-761), its frozen pose by zero.
 	if kind == "2d" and (PARTICLES_PROCESS > 0.0 or PARTICLES_SETTLE):
 		${holdTimeScale}
-${beforeFirstDraw}	match kind:
+${waitForRoot}	match kind:
 		"in-game":
 			await _render_in_game(target)
 		"2d":
@@ -1739,14 +1740,7 @@ script = ExtResource("1")
  */
 export function renderArgv(
   work,
-  {
-    renderingDriver = null,
-    debugCollisions = false,
-    gpuTimeFrames = 0,
-    resizes = 0,
-    hostCalls = [],
-    shaderTime,
-  } = {}
+  { renderingDriver = null, debugCollisions = false, gpuTimeFrames = 0, resizes = 0, hostCalls = [] } = {}
 ) {
   const waits = hostCalls.filter((call) => call.settle).length;
   const timedFrames = gpuTimeFrames > 0 ? GPU_TIME_WARMUP_FRAMES + gpuTimeFrames : 0;
@@ -1754,8 +1748,7 @@ export function renderArgv(
     // The script runner supplies the path of its own scratch project.
     ...(work === null ? [] : ['--path', work]),
     '--fixed-fps',
-    // A power of two preserves every bit of the requested time across the scale and its inverse.
-    String(shaderTime === undefined ? REFERENCE_FIXED_FPS : TIMED_CAPTURE_FPS),
+    String(REFERENCE_FIXED_FPS),
     '--quit-after',
     String(RENDER_QUIT_AFTER_FRAMES * (1 + resizes + waits) + timedFrames),
   ];
@@ -1946,7 +1939,7 @@ export async function renderReference({
   captureNodes = [],
   restore = null,
 }) {
-  validateShaderTime({ shaderTime, particles, gpuTimeFrames });
+  validateShaderTime({ shaderTime, particles, gpuTimeFrames, previews });
   const scenePath = resolve(scene);
   if (!existsSync(scenePath)) throw new Error(`No such scene: ${scenePath}`);
   if (!RENDER_MODES.includes(mode)) {
@@ -2170,7 +2163,6 @@ async function renderInto(
     gpuTimeFrames,
     resizes,
     hostCalls,
-    shaderTime,
   });
   const render = renderPass({
     run: () =>
@@ -2338,7 +2330,7 @@ async function main() {
     );
     console.error('       [--settle]  (wait for a rendered scene here, before the next edit)');
     console.error(
-      '       [--time seconds]  (hold shader TIME at this instant, without --particles or --gpu-time)'
+      '       [--time seconds]  (hold shader TIME without --particles, --no-previews or --gpu-time)'
     );
     console.error(
       '       [--set path:property=text]  (before the capture, get_node(path).set(property, ' +

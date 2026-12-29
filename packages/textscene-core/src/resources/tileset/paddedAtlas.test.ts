@@ -13,7 +13,7 @@ import {
   paddedTileRegion,
   type AtlasPixels,
 } from './paddedAtlas';
-import type { AtlasSourceModel } from './types';
+import { defaultTileData, type AtlasSourceModel } from './types';
 
 const source = {
   textureRegionSize: { x: 16, y: 16 },
@@ -209,6 +209,8 @@ describe('paddedAtlasPixels', () => {
   it('copies no pixels for a refused tile even if its alternatives remain', () => {
     const atlas = atlasOf([['0:0', { x: 1, y: 1 }]], 2);
     atlas.tiles.get('0:0')!.frameReservation = 'refused';
+    atlas.tiles.get('0:0')!.alternatives.set(0, defaultTileData());
+    expect(paddedAtlasPixels(twoByOne, atlas).data.every((byte) => byte === 0)).toBe(true);
     expect(paddedAtlasPixels(twoByOne, paddedAtlasLayout(atlas)).data.every((byte) => byte === 0)).toBe(true);
   });
 
