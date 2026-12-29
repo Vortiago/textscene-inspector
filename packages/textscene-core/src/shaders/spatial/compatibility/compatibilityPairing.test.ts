@@ -86,6 +86,49 @@ describe('the rows of the lights a render shows', () => {
 });
 
 describe('the lights of one object', () => {
+  it('pairs again for a moving object, a layer edit and a light that moves in place', () => {
+    const render = new RenderedLights(() => true);
+    const box = boxAt(0, 0, -10);
+    const lights = [lightAt(0, 0, -10, { range: 1 }), lightAt(3, 0, -10, { range: 1, cullMask: 2 })];
+    const indices = (layers: number) => {
+      render.pairWith(box, layers, 0);
+      return render.indices.slice(0, render.count);
+    };
+    render.show(lights, CAMERA);
+    expect(indices(1)).toEqual([1]);
+    box.translate(new THREE.Vector3(3, 0, 0));
+    expect(indices(1)).toEqual([]);
+    expect(indices(2)).toEqual([0]);
+    expect(indices(3)).toEqual([0]);
+    lights[0]!.transform.setPosition(3, 0, -10);
+    render.show(lights, CAMERA);
+    expect(indices(3)).toEqual([0, 1]);
+    lights.pop();
+    render.show(lights, CAMERA);
+    expect(indices(3)).toEqual([0]);
+  });
+
+  it('reads the current light scores, visibility and scene order for the same object', () => {
+    const render = new RenderedLights(() => true);
+    const near = Array.from({ length: 8 }, (_, index) => lightAt(1, 0, -10, { pairingRank: index + 1 }));
+    const far = { ...lightAt(2, 0, -10, { pairingRank: 0 }), lightEnergy: 1, energy: 1 };
+    const lights = [far, ...near];
+    const selected = (lightsBefore = 0) => {
+      render.pairWith(OBJECT, 1, lightsBefore);
+      return render.indices.slice(0, render.count);
+    };
+    render.show(lights, CAMERA);
+    expect(selected()).not.toContain(8);
+    far.lightEnergy = 2;
+    render.show(lights, CAMERA);
+    expect(selected()).toContain(8);
+    expect(selected(lights.length)).not.toContain(8);
+    expect(selected()).toContain(8);
+    far.energy = 0;
+    render.show(lights, CAMERA);
+    expect(selected()).toHaveLength(7);
+  });
+
   it('pairs only a light whose cull mask holds a layer of the object', () => {
     const lights = [lightAt(0, 0, -10, { cullMask: 2 }), lightAt(0, 0, -10, { cullMask: 5 })];
     expect(paired(lights)).toEqual([1]);

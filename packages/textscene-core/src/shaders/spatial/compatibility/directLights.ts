@@ -1,0 +1,129 @@
+import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import { sameMatrixElements } from '../../pipeline/matrixResult.js';
+import type { TemplateBlock } from '../../template/templateBlock.js';
+import { BlockWords } from '../../uniforms/uniformBlock.js';
+import type { PositionalLight } from '../positionalLights.js';
+
+/** The inputs of lightBox, writeLightRow and the sort in RenderedLights.show. */
+class LightInputs {
+  private readonly pose = new Float64Array(16);
+  private readonly colour = { r: 0, g: 0, b: 0 };
+  private spot = false;
+  private width?: number;
+  private height?: number;
+  private energy = 0;
+  private lightEnergy?: number;
+  private rank?: number;
+  private range = 0;
+  private attenuation = 0;
+  private angle = 0;
+  private cone = 0;
+  private size = 0;
+  private specular = 0;
+  private mask = 0;
+  private bake = 0;
+
+  /** A caller may edit the same light, matrix and colour between two writes. @perFrame */
+  changed(light: PositionalLight): boolean {
+    const { transform, color, area } = light;
+    if (
+      this.spot === light.isSpot &&
+      Object.is(this.energy, light.energy) &&
+      this.lightEnergy === light.lightEnergy &&
+      this.rank === light.pairingRank &&
+      this.mask === light.cullMask &&
+      this.range === light.range &&
+      Object.is(this.attenuation, light.attenuation) &&
+      this.angle === light.spotAngle &&
+      Object.is(this.cone, light.spotAttenuation) &&
+      Object.is(this.size, light.size) &&
+      Object.is(this.specular, light.specular) &&
+      this.bake === light.bakeMode &&
+      this.width === area?.size.x &&
+      this.height === area?.size.y &&
+      Object.is(this.colour.r, color.r) &&
+      Object.is(this.colour.g, color.g) &&
+      Object.is(this.colour.b, color.b) &&
+      sameMatrixElements(transform.elements, this.pose)
+    )
+      return false;
+    this.spot = light.isSpot;
+    this.energy = light.energy;
+    this.lightEnergy = light.lightEnergy;
+    this.rank = light.pairingRank;
+    this.mask = light.cullMask;
+    this.range = light.range;
+    this.attenuation = light.attenuation;
+    this.angle = light.spotAngle;
+    this.cone = light.spotAttenuation;
+    this.size = light.size;
+    this.specular = light.specular;
+    this.bake = light.bakeMode;
+    this.width = area?.size.x;
+    this.height = area?.size.y;
+    this.colour.r = color.r;
+    this.colour.g = color.g;
+    this.colour.b = color.b;
+    this.pose.set(transform.elements);
+    return true;
+  }
+}
+
+/** Without a shared scene, a write needs to check the view and each light before it can reuse the rows. */
+export class ViewInputs {
+  private readonly view = new Float64Array(16);
+  private readonly projection = new Float64Array(16);
+  private coordinates?: THREE.CoordinateSystem;
+  private reversed = false;
+  private readonly held: LightInputs[] = [];
+  private count = -1;
+
+  /** @perFrame */
+  changed(lights: readonly PositionalLight[], camera: THREE.Camera): boolean {
+    let changed = this.count !== lights.length;
+    if (!changed && !lights.length) return false;
+    for (let i = 0; i < lights.length; i++) {
+      const held = (this.held[i] ??= new LightInputs());
+      if (held.changed(lights[i]!)) changed = true;
+    }
+    if (
+      !changed &&
+      this.coordinates === camera.coordinateSystem &&
+      this.reversed === camera.reversedDepth &&
+      sameMatrixElements(camera.matrixWorldInverse.elements, this.view) &&
+      sameMatrixElements(camera.projectionMatrix.elements, this.projection)
+    )
+      return false;
+    this.count = lights.length;
+    this.coordinates = camera.coordinateSystem;
+    this.reversed = camera.reversedDepth;
+    this.view.set(camera.matrixWorldInverse.elements);
+    this.projection.set(camera.projectionMatrix.elements);
+    return true;
+  }
+}
+
+/** A host may still read this material after another one has changed the light rows. */
+class MaterialRows {
+  private readonly words: BlockWords;
+  private readonly read = () => this.words;
+  private source?: BlockWords;
+  private version = -1;
+
+  constructor(slots: number) {
+    this.words = new BlockWords(slots);
+  }
+
+  /** @perFrame */
+  supply(block: TemplateBlock, source: BlockWords): void {
+    if (this.source !== source || this.version !== source.version) {
+      this.words.write(source.words);
+      this.source = source;
+      this.version = source.version;
+    }
+    block.readEachDraw(this.read);
+  }
+}
+
+export const materialRowsOf = perObject((block: TemplateBlock) => new MaterialRows(block.node.slots));

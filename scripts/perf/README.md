@@ -38,6 +38,19 @@ calls `writeSpatialBindings` outside a draw hook. To measure how draws
 share a pass, see
 [Check scene reads for translated shaders](#check-scene-reads-for-translated-shaders).
 
+Three rows call `writeSpatialBindings` directly for 256 surfaces across eight lit materials.
+The camera sees 32 omni and 32 spot lights.
+
+- **bind unchanged Compatibility lights** reuses the light list and the box of each object.
+- **bind moving objects to Compatibility lights** passes one box to every draw.
+  It changes the bounds in place as the preview does. The first two rows should have the same `packedSha256` value.
+- **bind edited Compatibility lights** changes the energy of one omni light and one spot
+  light per batch. It supplies a new list so versions that compare list identities detect the edits.
+
+The checksum covers both light counts for each draw.
+Outside the timer, `packedSha256` covers both light blocks and the counts and active indices
+of each material's last draw. The draw order rotates so all 256 surfaces contribute in 32 batches.
+
 Use `--warmup 160` on both CPU runs to replay two full 80-step cycles before timing. The
 default is 20 steps. Inspect `ms` in order to see whether an early change in runtime speed
 still affects the sample. Allocation sampling uses the same warmup. `perf:compare` requires
