@@ -48,11 +48,12 @@ describe('in-flight pixel storage', () => {
         margins: { x: 1, y: 0 },
         separation: { x: 0, y: 0 },
         textureRegionSize: { x: 3, y: 3 },
+        textureSize: { width: 7, height: 3 },
         tiles: new Map(),
       };
       expect(jobCost['padded-atlas']({ pixels, layout })).toEqual({
-        texels: 25,
-        bytes: 2 * full.byteLength + 25 * 4 * full.BYTES_PER_ELEMENT,
+        texels: 50,
+        bytes: 2 * full.byteLength + 50 * 4 * full.BYTES_PER_ELEMENT,
       });
     }
   );

@@ -1,0 +1,78 @@
+; The variables: a normal map and a specular map of a CanvasTexture atlas with margins and separation
+; (runtimeCanvasTexture.test.tsx, paddedAtlas.test.ts). The left tile tilts to +x with a red highlight, the
+; right one to -x with a green highlight. The gaps between the tiles hold a flat normal and no highlight.
+; No other golden: every other lit tile atlas has no gaps, or a map of one colour.
+
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_grey"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.4, 0.4, 0.4, 1, 0.4, 0.4, 0.4, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_grey"]
+gradient = SubResource("Gradient_grey")
+width = 224
+height = 64
+
+[sub_resource type="Gradient" id="Gradient_normal"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.142857, 0.428571, 0.571429, 0.857143)
+colors = PackedColorArray(0.5, 0.5, 1, 1, 0.7, 0.5, 1, 1, 0.5, 0.5, 1, 1, 0.3, 0.5, 1, 1, 0.5, 0.5, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_normal"]
+gradient = SubResource("Gradient_normal")
+width = 224
+height = 64
+
+[sub_resource type="Gradient" id="Gradient_specular"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.142857, 0.428571, 0.571429, 0.857143)
+colors = PackedColorArray(0, 0, 0, 1, 1, 0.1, 0.1, 1, 0, 0, 0, 1, 0.1, 1, 0.1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_specular"]
+gradient = SubResource("Gradient_specular")
+width = 224
+height = 64
+
+[sub_resource type="CanvasTexture" id="CanvasTexture_mapped"]
+diffuse_texture = SubResource("GradientTexture2D_grey")
+normal_texture = SubResource("GradientTexture2D_normal")
+specular_texture = SubResource("GradientTexture2D_specular")
+specular_shininess = 0.2
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_gapped"]
+texture = SubResource("CanvasTexture_mapped")
+margins = Vector2i(32, 0)
+separation = Vector2i(32, 0)
+texture_region_size = Vector2i(64, 64)
+0:0/0 = 0
+1:0/0 = 0
+
+[sub_resource type="TileSet" id="TileSet_gapped"]
+tile_size = Vector2i(64, 64)
+sources/0 = SubResource("TileSetAtlasSource_gapped")
+
+[sub_resource type="Gradient" id="Gradient_cookie"]
+colors = PackedColorArray(1, 1, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_cookie"]
+gradient = SubResource("Gradient_cookie")
+width = 512
+height = 512
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="Root" type="Node2D"]
+
+[node name="Tiles" type="TileMapLayer" parent="."]
+position = Vector2(64, 68)
+scale = Vector2(8, 8)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0)
+tile_set = SubResource("TileSet_gapped")
+
+[node name="Light" type="PointLight2D" parent="."]
+position = Vector2(576, 324)
+texture = SubResource("GradientTexture2D_cookie")
+texture_scale = 2.5
+height = 120.0
