@@ -385,11 +385,15 @@ const RAW_GL_BUFFER_COPY = {
     'Upload the words again with bufferSubData, or add a buffer beside the full one (BlockArena): an Adreno driver loses a copy from a buffer that a draw of the frame reads.',
 };
 
+const RENDERER_NAME = '/^(gl|webgl|renderer)$/';
+
 // Restoring a renderer captured before canvas setup can drop every draw scope in a worker.
 const RENDER_SCOPE = {
   selector:
     'AssignmentExpression[left.type="MemberExpression"]' +
-    ':matches([left.object.name=/^(gl|webgl|renderer)$/], [left.object.property.name=/^(gl|webgl|renderer)$/])' +
+    `:matches([left.object.name=${RENDERER_NAME}], ` +
+    `[left.object.computed=false][left.object.property.name=${RENDERER_NAME}], ` +
+    `[left.object.computed=true][left.object.property.value=${RENDERER_NAME}])` +
     ':matches([left.computed=false][left.property.name="render"], [left.computed=true][left.property.value="render"])',
   message:
     'Use wrapSceneRender (shaders/pipeline/drawScope) so the pass buffers and nested draw state survive cleanup.',

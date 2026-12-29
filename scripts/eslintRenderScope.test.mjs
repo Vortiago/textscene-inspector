@@ -13,6 +13,18 @@ describe('render scopes', () => {
     }
   );
 
+  it.each(['state["gl"].render', 'state["webgl"]["render"]', 'view["renderer"].render'])(
+    'rejects a direct assignment to %s',
+    async (target) => {
+      expect(await reportedOn(`${target} = previous;`, timer)).toEqual(['no-restricted-syntax']);
+    }
+  );
+
+  it('allows a variable that selects the shadow map', async () => {
+    const code = 'const gl = "shadowMap" as const; state[gl].render = draw;';
+    expect(await reportedOn(code, timer)).toEqual([]);
+  });
+
   it('allows the scope owner to install the renderer hook', async () => {
     const owner = `${core}/shaders/pipeline/drawScope.ts`;
     expect(await reportedOn('renderer.render = next;', owner)).toEqual([]);
