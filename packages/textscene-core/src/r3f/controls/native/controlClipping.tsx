@@ -11,7 +11,6 @@
  */
 import {
   createContext,
-  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -47,8 +46,6 @@ interface ControlClip {
   readonly planes: readonly THREE.Plane[];
   /** In pixels of the render target, or null for a rotated chain, where `planes` alone clips. */
   readonly rect: Rect2 | null;
-  /** Moves `planes` and `rect` in place to where the Control stands in the running walk of the scene. */
-  readonly follow?: () => void;
 }
 
 /** The clip of one Control alone, which the walk of the scene writes in place. */
@@ -166,8 +163,6 @@ export function useWorldClipPlanes(
   const inherited = useInheritedControlClip();
   const anchorRef = useRef<THREE.Group>(null);
   const [own, setOwn] = useState<OwnClip>(NOT_MEASURED);
-  /** Written only by the effect below: `follow` of the anchor and the clips of the last render. */
-  const followAnchor = useRef<(() => void) | null>(null);
 
   // No dependency array: an ancestor's world transform is no React value. The comparison stops the loop.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -182,24 +177,22 @@ export function useWorldClipPlanes(
       return;
     }
 
-    const followNow = () => {
-      inherited.follow?.();
+    const follow = () => {
       if (isStillAt(place, anchor, inherited)) return;
       writeClipPlace(place, anchor, inherited);
       if (!moveClip(own, localRect, place, inherited)) setOwn(measuredClip(localRect, place, inherited));
     };
-    followAnchor.current = followNow;
     // A zoom moves a snapped item with no render, so the walk that places the item moves its clip too.
     anchor.updateMatrixWorld = (force) => {
+      // Before the children, as a clip inside intersects this one.
+      anchor.updateWorldMatrix(false, false, force);
+      follow();
       THREE.Group.prototype.updateMatrixWorld.call(anchor, force);
-      followNow();
     };
     return () => {
-      followAnchor.current = null;
       Reflect.deleteProperty(anchor, 'updateMatrixWorld');
     };
   });
-  const follow = useCallback(() => followAnchor.current?.(), []);
 
   // Memoised: a context value, and `withAdditionalClipPlanes` returns a fresh
   // array once this node adds planes. A fresh identity re-renders every consumer,
@@ -215,8 +208,8 @@ export function useWorldClipPlanes(
   );
 
   const clip = useMemo<ControlClip>(
-    () => ({ planes: clippingPlanes, rect: own.rect, follow }),
-    [clippingPlanes, own.rect, follow]
+    () => ({ planes: clippingPlanes, rect: own.rect }),
+    [clippingPlanes, own.rect]
   );
 
   if (!isClipping) return { anchorRef, clippingPlanes: inherited.planes, clip: inherited };

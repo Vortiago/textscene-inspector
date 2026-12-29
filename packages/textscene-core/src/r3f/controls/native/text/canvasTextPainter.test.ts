@@ -1285,6 +1285,19 @@ describe('paintGlyphCells', () => {
     expect(quads.uvs.slice(8, 16)).not.toEqual(quads.uvs.slice(0, 8));
   });
 
+  it.each([
+    ['cluster', { cluster: 'A\u0301' }],
+    ['face', { fontMetrics: withVariation(CANVAS_METRICS, { outlines: outlinesStub().outlines }) }],
+  ])('keeps a cell for each %s of a glyph', (_, second) => {
+    const base = lineOf(2, 3);
+    const lines = base.lines.map((line) => ({
+      ...line,
+      glyphs: line.glyphs.map((glyph, index) => (index === 0 ? glyph : { ...glyph, ...second })),
+    }));
+    const { quads } = paintGlyphCells({ ...base, lines }, 16, BLACK, 0, plainCanvasLayout(base, 0));
+    expect(quads.uvs.slice(8, 16)).not.toEqual(quads.uvs.slice(0, 8));
+  });
+
   it('gives a layout of no glyph no quad and no raster', () => {
     const empty = carrying(layoutFor('', 0), 0, TRIANGLE_OUTLINES);
     const { raster, quads } = paintGlyphCells(empty, 16, BLACK, 0, plainCanvasLayout(empty, 0));

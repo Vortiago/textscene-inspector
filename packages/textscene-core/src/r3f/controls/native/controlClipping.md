@@ -49,8 +49,8 @@ back, because the planes stand in the canvas.
 
 A render measures the clip, and so does each walk of the world matrices. Under
 `snap_2d_transforms_to_pixel` a zoom moves the drawn place of an item with no render. The walk
-writes the planes in place, so no material rebuilds. A clip moves after the walk of its children, so
-a nested clip first moves the clip around it, whose world matrix is current by then.
+writes the planes in place, so no material rebuilds. A clip moves before the walk reaches its
+children, so a nested clip intersects the place its enclosing clip has in the same walk.
 
 ## Not modelled
 

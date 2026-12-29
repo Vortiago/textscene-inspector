@@ -330,11 +330,10 @@ interface DrawnGlyph {
 function distinctGlyphs(drawn: readonly DrawnGlyph[]): { distinct: DrawnGlyph[]; distinctOf: number[] } {
   const distinct: DrawnGlyph[] = [];
   const indexOf = new Map<string, number>();
-  const faces = new Map<FontMetrics, number>();
+  const idOf = numbering();
   const distinctOf = drawn.map((entry) => {
-    const { fontMetrics } = entry.glyph.placement;
-    if (!faces.has(fontMetrics)) faces.set(fontMetrics, faces.size);
-    const key = `${faces.get(fontMetrics)} ${pixelsKey(entry)}`;
+    const { fontMetrics, cluster } = entry.glyph.placement;
+    const key = `${idOf(fontMetrics)} ${idOf(cluster)} ${pixelsKey(entry)}`;
     const known = indexOf.get(key);
     if (known !== undefined) return known;
     indexOf.set(key, distinct.length);
@@ -343,12 +342,22 @@ function distinctGlyphs(drawn: readonly DrawnGlyph[]): { distinct: DrawnGlyph[];
   return { distinct, distinctOf };
 }
 
-/** Equal for two glyphs of one face that rasterise alike, each at its place within its pixel. */
+/** One number for equal values. The marks of a cluster share its text, which can be long. */
+function numbering(): (value: unknown) => number {
+  const ids = new Map<unknown, number>();
+  return (value) => {
+    const id = ids.get(value) ?? ids.size;
+    ids.set(value, id);
+    return id;
+  };
+}
+
+/** Equal for two glyphs of one face and cluster that rasterise alike, each at its place in its pixel. */
 function pixelsKey({ glyph: { placement, penX, baselineY }, rect }: DrawnGlyph): string {
-  const { char, cluster, glyphIndex, fontSizePx, emboldenGrowthPx } = placement;
+  const { char, glyphIndex, fontSizePx, emboldenGrowthPx } = placement;
   const { x, y } = originPhase({ x: penX, y: baselineY });
   const place = [x, y, rect.x - penX, rect.y - baselineY, rect.w, rect.h];
-  return JSON.stringify([char, cluster, glyphIndex, fontSizePx, emboldenGrowthPx, ...place]);
+  return JSON.stringify([char, glyphIndex, fontSizePx, emboldenGrowthPx, ...place]);
 }
 
 /** How far a snapped vertex moves the sample in Godot's font texture, less what it moves in the raster. */
