@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as THREE from 'three';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { nodeReference } from '../../resources/reading/scopedReference';
@@ -8,6 +9,7 @@ import { resetProceduralTextures } from '../../resources/textures/proceduralBuil
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import { inThreadJobRunner } from '../../workers/resourceJobs';
+import { viewWrapper } from '../../resources/testing/pendingProbe';
 import { useCanvasItemTextureSampledBy } from '../canvasItemTexture';
 import { useRuntimeCanvasTexture } from './runtimeCanvasTexture';
 
@@ -58,7 +60,7 @@ function sourceOf(text: string, overrides: Partial<AtlasSourceModel> = {}, id = 
   return { ...GAPPED, texture, ...overrides };
 }
 
-function mount(source: AtlasSourceModel) {
+function mount(source: AtlasSourceModel, wrapper?: (props: { children: ReactNode }) => ReactNode) {
   return renderHook(
     (props: AtlasSourceModel) => {
       const drawn = useCanvasItemTextureSampledBy(LAYER_SAMPLER, props.texture, {
@@ -66,7 +68,7 @@ function mount(source: AtlasSourceModel) {
       });
       return { drawn, runtime: useRuntimeCanvasTexture(drawn, props, LAYER_SAMPLER) };
     },
-    { initialProps: source }
+    { initialProps: source, wrapper }
   );
 }
 
@@ -154,14 +156,15 @@ describe('useRuntimeCanvasTexture', () => {
   it('pads a map on the reported size of a diffuse whose AtlasTexture has a margin', async () => {
     const text = [
       bands('sheet', 6, 4),
-      '[sub_resource type="AtlasTexture" id="diffuse"]\natlas = SubResource("sheet")\nmargin = Rect2(0, 0, 2, 0)\n',
+      '[sub_resource type="AtlasTexture" id="diffuse"]\natlas = SubResource("sheet")\nregion = Rect2(0, 0, 6, 4)\nmargin = Rect2(0, 0, 3, 0)\n',
       bands('normal', 8, 4),
       canvasTexture('normal_texture = SubResource("normal")'),
     ].join('');
     const { texture, canvasTexture: bound } = await settled(sourceOf(text));
 
-    expect(imagePixels.imageSize(texture.image)).toEqual({ width: 8, height: 4 });
-    expect(imagePixels.imageSize(bound?.paddedMaps?.normal?.image)).toEqual({ width: 8, height: 4 });
+    // The reported 9 px hold three columns, where the sheet and the map hold two.
+    expect(imagePixels.imageSize(texture.image)).toEqual({ width: 12, height: 4 });
+    expect(imagePixels.imageSize(bound?.paddedMaps?.normal?.image)).toEqual({ width: 12, height: 4 });
   });
 
   it.each([
@@ -194,6 +197,22 @@ describe('useRuntimeCanvasTexture', () => {
     });
 
     expect(result.current.runtime).toBeNull();
+  });
+
+  it.each([
+    ['a map that is a CanvasTexture', 'diffuse', 'inner'],
+    ['a map beside a diffuse that is gone', 'gone', 'diffuse'],
+  ])('leaves no work pending for %s', async (_, diffuse, normal) => {
+    const { wrapper, work } = viewWrapper();
+    const text = [
+      bands('diffuse', 8, 4),
+      '[sub_resource type="CanvasTexture" id="inner"]\ndiffuse_texture = SubResource("diffuse")\n',
+      `[sub_resource type="CanvasTexture" id="canvas"]\ndiffuse_texture = SubResource("${diffuse}")\n`,
+      `normal_texture = SubResource("${normal}")\n`,
+    ].join('');
+    mount(sourceOf(text), wrapper);
+
+    await waitFor(() => expect([work().resources.pending(), work().textures.pending()]).toEqual([0, 0]));
   });
 
   it('gives no map for a map that is a CanvasTexture, and pads no copy of it (canvas_item.cpp:1802)', async () => {

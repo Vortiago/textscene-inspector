@@ -128,7 +128,7 @@ function usePaddedCopy(
   const owner = slot?.textureOwner ?? slot?.texture;
   const pixels = slot?.texture && ownFormatInput(slot.texture);
   // A procedural slot shows its old texture during a rebuild. Never start a job for those pixels.
-  const input = slot?.isArriving ? null : pixels;
+  const input = slot?.isArriving || !gridSize ? null : pixels;
   const lastShown = useRef<{ copy: PaddedCopy; owner: typeof owner; drawKey: number } | undefined>(undefined);
   const jobSlot = slot?.jobSlot ?? lastShown;
   if (failure && failure.input === input && failure.source === source) throw failure.error;
