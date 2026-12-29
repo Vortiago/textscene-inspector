@@ -69,7 +69,7 @@ tile_set = SubResource("ts")`;
       items.sort((a, b) => a.renderOrder - b.renderOrder);
       return items.map((item) => (-worldPositionOf(item).y).toFixed(1));
     };
-    // The snap rounds the place of the shapes from 7.5 to 8, past the child at 7.8.
+    // The shapes sit at 7.5 and the child at 7.8. The snap moves the shapes to 8, so they draw last.
     expect(await drawnUnder(false)).toEqual(['57.5', '65.3']);
     expect(await drawnUnder(true)).toEqual(['65.3', '57.5']);
   });

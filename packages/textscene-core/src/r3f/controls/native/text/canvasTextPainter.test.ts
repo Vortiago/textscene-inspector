@@ -1312,7 +1312,9 @@ describe('paintGlyphCells', () => {
         glyphs: line.glyphs.map((glyph) => ({ ...glyph, advance: 1e6 })),
       })),
     };
-    const { rasterLayout } = paintGlyphCells(wide, 16, BLACK, 0, plainCanvasLayout(wide, 0));
+    const canvasLayout = plainCanvasLayout(wide, 0);
+    const { rasterLayout } = paintGlyphCells(wide, 16, BLACK, 0, canvasLayout);
+    expect(rasterLayout).not.toBe(canvasLayout);
     expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_SIDE_PX);
   });
 

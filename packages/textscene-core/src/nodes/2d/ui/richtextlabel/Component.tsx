@@ -457,7 +457,6 @@ function RichTextBody({
   );
 }
 
-// rich_text_label.cpp:8225
 export function RichTextLabel(props: NativeControlComponentProps) {
   const { clipContents } = painterView<RichTextLabelProperties>(props.solveNode);
   return (
