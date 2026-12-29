@@ -40,6 +40,12 @@ describe('packGlyphCells', () => {
     expect(heightPx).toBeLessThan(450);
   });
 
+  it('grows on both sides past 2048 px, as rows of 2048 px would stack 5100 px high', () => {
+    const cells = Array.from({ length: 100 }, () => ({ x: 0, y: 0, w: 298, h: 298 }));
+    const { widthPx, heightPx } = packGlyphCells(cells, 2048);
+    expect(Math.max(widthPx, heightPx)).toBeLessThan(3400);
+  });
+
   it('widens the raster for a glyph wider than a row', () => {
     expect(packGlyphCells([{ x: 0, y: 0, w: 60, h: 12 }], 40).widthPx).toBe(62);
   });

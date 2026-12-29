@@ -166,6 +166,8 @@ export const CONTROL_WIDGET_SCENES = [
     name: 'control-in-parallax-background',
     file: 'unit-control-in-parallax-background.tscn',
   },
+  // The one variable: the scale of a Control, which leaves a line without a width one pixel wide.
+  { name: 'control-scaled-one-pixel-lines', file: 'unit-control-scaled-one-pixel-lines.tscn' },
   // GraphEdit's constructor builds its toolbar, minimap and scrollbars, so each
   // scene draws all three and moves one property. A widget that stops laying out
   // shows in each scene that does not hide it. Godot 4.6.3 `--mode 2d`: 0.413 and

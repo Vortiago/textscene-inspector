@@ -40,7 +40,7 @@ describe('RECTANGULAR_LINES in a viewport that snaps vertices', () => {
     both.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
     const at = (text: string) => shader.vertexShader.indexOf(text);
     expect(at('gl_Position.xy = snappedToGrid( transformed )')).toBeGreaterThan(0);
-    expect(at('gl_Position.xy += godotAcross')).toBeGreaterThan(at('gl_Position.xy = snappedToGrid'));
+    expect(at('gl_Position.xy += godotOffset')).toBeGreaterThan(at('gl_Position.xy = snappedToGrid'));
     const farEnd = at(
       `#ifdef ${SNAPS_VERTICES_MACRO}\ngodotToward.xy = snappedToGrid(${towardAttribute('position')});`
     );
@@ -48,6 +48,20 @@ describe('RECTANGULAR_LINES in a viewport that snaps vertices', () => {
     expect(farEnd).toBeGreaterThan(at(`#define ${SNAPS_VERTICES_MACRO}\n`));
     expect(farEnd).toBeLessThan(at('vec2 godotAlong ='));
     expect(at('gl_Position.xy = snappedToGrid( transformed )')).toBeLessThan(at('vec2 godotAlong ='));
+  });
+});
+
+describe('RECTANGULAR_LINES under a clip', () => {
+  it('moves the point that the clip planes read with the corner', () => {
+    const shader = {
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+      uniforms: {},
+    };
+    RECTANGULAR_LINES.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
+    const moved = shader.vertexShader.indexOf('mvPosition.xy += godotOffset');
+    expect(moved).toBeGreaterThan(0);
+    expect(moved).toBeLessThan(shader.vertexShader.indexOf('#include <clipping_planes_vertex>'));
   });
 });
 

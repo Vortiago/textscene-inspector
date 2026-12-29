@@ -31,7 +31,7 @@ const FRAGMENT_LIGHT_POINT = `varying vec2 ${LINE_POINT_VARYING};
 #define ${LIGHT_POINT} ${LINE_POINT_VARYING}
 `;
 
-// After every other varying: the fragment reads the attributes of the point on the line, as Vulkan's do.
+// The fragment reads the varyings of the point on the line, and the clip planes read the moved `mvPosition`.
 const EXTRUSION = `vec4 godotToward = projectionMatrix * (modelViewMatrix * vec4(${TOWARD_POSITION}, 1.0));
 #ifdef ${SNAPS_VERTICES_MACRO}
 godotToward.xy = snappedToGrid(${TOWARD_POSITION});
@@ -40,7 +40,9 @@ ${LINE_POINT_VARYING} = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * ${VIEWPOR
 vec2 godotPixels = ${VIEWPORT_UNIFORM}.zw;
 vec2 godotAlong = (godotToward.xy / godotToward.w - gl_Position.xy / gl_Position.w) * godotPixels;
 vec2 godotAcross = vec2(-godotAlong.y, godotAlong.x) / max(length(godotAlong), 1e-6);
-gl_Position.xy += godotAcross * ${LINE_SIDE_ATTRIBUTE} / godotPixels * gl_Position.w;`;
+vec2 godotOffset = godotAcross * ${LINE_SIDE_ATTRIBUTE} / godotPixels * gl_Position.w;
+gl_Position.xy += godotOffset;
+mvPosition.xy += godotOffset / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);`;
 
 /** Moves each corner of a `rectangularLines` quad half a target pixel across its line. */
 export const RECTANGULAR_LINES: ProgramInjection = {

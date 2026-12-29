@@ -157,7 +157,7 @@ describe('<GraphEdit> (isolated painter contract)', () => {
     expect(quadMeshes(renderer.scene)).toHaveLength(12);
   });
 
-  it('centres each grid line on its coordinate, as the pixel under a Vulkan line is (graph_edit.cpp:1912, :1927)', async () => {
+  it('runs each grid line along its coordinate (graph_edit.cpp:1912, :1927)', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <GraphEdit {...painterEnv()} solveNode={graphEdit()} rect={RECT} renderOrder={0} />
     );
@@ -169,8 +169,8 @@ describe('<GraphEdit> (isolated painter contract)', () => {
     const firstVertical = boxes.find((box) => box.max.y - box.min.y === RECT.h)!;
     const firstHorizontal = boxes.find((box) => box.max.x - box.min.x === RECT.w)!;
 
-    expect(firstVertical.min.x).toBe(-0.5);
-    expect(firstHorizontal.max.y).toBe(0.5);
+    expect(firstVertical.min.x).toBeCloseTo(0);
+    expect(firstHorizontal.max.y).toBeCloseTo(0);
   });
 
   it('draws no grid quads when show_grid is false', async () => {

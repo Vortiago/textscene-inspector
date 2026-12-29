@@ -551,15 +551,18 @@ describe('<ItemList> — scrollbars', () => {
   const chromeMeshCount = async (properties: Partial<ItemListRuntimeProperties>) =>
     findChromeMeshes((await renderList(properties, RECT)).scene).length;
 
-  /** A guide line is the only 1 px tall `<ControlQuad>` of a list without icons. */
+  /** A guide line is the only mesh with no height. */
   const guideLineWidths = async (properties: Partial<ItemListRuntimeProperties>) => {
     const renderer = await ReactThreeTestRenderer.create(
       <ItemList {...painterEnv()} solveNode={solveNode(properties)} rect={RECT} renderOrder={0} />
     );
-    return findIconMeshes(renderer.scene)
-      .map((m) => (m.geometry as unknown as { parameters: { width: number; height: number } }).parameters)
-      .filter((p) => p.height === 1)
-      .map((p) => p.width);
+    return renderer.scene
+      .findAllByType('Mesh')
+      .map(({ instance }) =>
+        new THREE.Box3().setFromObject(instance as THREE.Mesh).getSize(new THREE.Vector3())
+      )
+      .filter((size) => size.y === 0 && size.x > 0)
+      .map((size) => size.x);
   };
 
   it('draws the vertical bar for rows past the list height', async () => {

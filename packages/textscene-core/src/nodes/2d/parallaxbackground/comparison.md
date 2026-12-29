@@ -47,5 +47,5 @@ sub-viewport that frames through one. The camera sets `scroll_offset` before eac
 `scroll_ignore_camera_zoom` divides the camera zoom out of the scroll and draws each layer
 at scale 1. The `parallax-ignore-camera-zoom` golden puts a layer under a zoom-2 camera.
 Godot 4.6.3 draws its bar at its authored 80 by 30 pixels, and the previewer matches it.
-Where the zoom differs between X and Y, each axis scrolls by its own zoom. The scale of a layer
-is then the mean of both (`parallax_background.cpp:51-52`).
+With the flag off, each axis scrolls by its own zoom. The scale of a layer is the mean of both
+(`parallax_background.cpp:51-52`).
