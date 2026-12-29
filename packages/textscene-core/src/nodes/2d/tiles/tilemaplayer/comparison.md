@@ -75,7 +75,7 @@ flips compose as they do for the drawn cell (`canvas.glsl:655-661`). The layer's
 <!-- compare: image=unit-tilemaplayer-padded-maps status=done fixture=unit-tilemaplayer-padded-maps.tscn -->
 
 The atlas of this CanvasTexture has margins and separation. The left tile tilts to +x with a red highlight,
-and the right one tilts to -x with a green highlight. Padding copies the normal map and the specular map
+and the right one tilts to -x with a green highlight. Padding copies both maps
 onto the grid of the diffuse (`tile_set.cpp:5693-5716`), so each tile reads its own texels of all three.
 A map with another size than the diffuse keeps that grid. An AtlasTexture over a CanvasTexture pads its
 image alone, so its tiles have no maps.
