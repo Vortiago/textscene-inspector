@@ -92,6 +92,14 @@ describe('THIRD-PARTY-NOTICES.md', () => {
     expect(text).toContain('THE SOFTWARE IS PROVIDED "AS IS"');
   });
 
+  it('gives the copyright of a third party a section, since a bundle lists the Godot files by path alone', () => {
+    const [, godotFiles] = /### Transcribed source\n([^]*?)### Licence/.exec(readFileSync(NOTICES, 'utf8'));
+    const holders = [...godotFiles.matchAll(/^\|.*Copyright \(c\) [\d-]+ ([^:)]+)/gm)].map(
+      ([, name]) => name
+    );
+    expect([...new Set(holders)]).toEqual(['Björn Ottosson']);
+  });
+
   it.each(COPYRIGHTS)('carries the %s copyright line', (_name, copyright) => {
     expect(readFileSync(NOTICES, 'utf8')).toMatch(copyright);
   });
