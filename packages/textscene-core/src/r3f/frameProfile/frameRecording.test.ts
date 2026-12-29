@@ -1641,6 +1641,7 @@ describe('draw timing coverage', () => {
     expect(draws!.draws).toMatchObject([{ object: 'Box', callsPerFrame: 1, gpuMs: 3 }]);
     expect(view!.timings).toMatchObject({ gpuSamples: 2, gpuMs: 11 });
     expect(view!.timings.steps.find((step) => step.step === 'Scene draw')!.gpuMs).toBe(11);
+    expect(store.status().frame!.timings!.gpuSamples).toBeGreaterThan(view!.timings.gpuSamples);
     expect(store.status().frame!.timings!.gpuMs).toBe(11);
   });
 });
