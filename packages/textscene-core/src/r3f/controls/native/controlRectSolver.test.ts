@@ -595,6 +595,33 @@ describe("solveControlTree: a registered ContainerLayoutFn overrides its childre
     expect(solved.get('Cells/Fractional')?.rect).toEqual({ x: 0, y: 0, w: 100.5, h: 20.5 });
   });
 
+  it('keeps an assigned rect as wide as the stored minimum of its child (control.cpp:1773-1782)', () => {
+    const exactCell: ContainerLayoutFn = (_n, children) =>
+      new Map(children.map((c) => [c.node.path, { x: 0.5, y: 0, w: 10.1, h: 30 }]));
+    controlSolverRegistry.registerContainerLayout(TYPE, exactCell);
+
+    const child = node('Cells/Exact', 'Control', { customMinimumSize: { x: 10.1, y: 0 }, growHorizontal: 0 });
+    const root = node('Cells', TYPE, { anchorsPreset: 15 }, [child]);
+
+    const solved = solveControlTree([root], VIEWPORT, ctx());
+    expect(solved.get('Cells/Exact')?.rect.x).toBe(0.5);
+  });
+
+  it('gives a container the minimum its own rect stores, so a fitting child leaves no gap', () => {
+    const gaps: number[] = [];
+    const measureGap: ContainerLayoutFn = (_n, children, contentRect) => {
+      gaps.push(...children.map(({ minSize }) => contentRect.w - minSize.x));
+      return new Map();
+    };
+    controlSolverRegistry.registerContainerLayout(TYPE, measureGap);
+
+    const child = node('Cells/Fitting', 'Control', { customMinimumSize: { x: 100.7, y: 20 } });
+    const root = node('Cells', TYPE, { customMinimumSize: { x: 100.7, y: 20 } }, [child]);
+
+    solveControlTree([root], VIEWPORT, ctx());
+    expect(new Set(gaps)).toEqual(new Set([0]));
+  });
+
   it('applies the grow direction when re-flooring a container-assigned rect', () => {
     // Same re-floor, but GROW_DIRECTION_BEGIN (0) shifts the position back by
     // the whole shortfall rather than growing away from the origin.

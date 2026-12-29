@@ -7,7 +7,13 @@ import type { Rect2 } from '../../../../godot/math/rect2';
 import { getFontAscentPx, getFontLinePitchPx } from './fontMetrics';
 import { colourRaster } from './glyphCoverage';
 import { blankGlyphPainter } from './blankGlyphPainter';
-import type { GlyphPainter, GlyphReach, PlacedGlyph, RasterFrame } from './glyphPainter';
+import {
+  INK_OVERSHOOT_PX,
+  type GlyphPainter,
+  type GlyphReach,
+  type PlacedGlyph,
+  type RasterFrame,
+} from './glyphPainter';
 import { isCanvasFontMetrics, type RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import type { CanvasTextCanvasLayout } from './canvasTextPainter';
 import type { GlyphPlacement } from './textLayout';
@@ -86,12 +92,13 @@ function textInkRectReader(
 ): (glyph: PlacedGlyph) => Rect2 {
   const ascentPx = getFontAscentPx(face, fontSizePx);
   const descentPx = getFontLinePitchPx(face, fontSizePx, 0) - ascentPx;
-  const marginPx = strokeWidthPx / 2 + ANTIALIAS_PX;
+  const outlineRadiusPx = strokeWidthPx / 2;
+  const marginPx = outlineRadiusPx + ANTIALIAS_PX;
   return ({ penX, baselineY, placement }) => {
     const growthPx = placement.emboldenGrowthPx ?? 0;
     const { leftPx, rightPx } = textReachPx(placement, ascentPx);
-    const abovePx = ascentPx + growthPx + marginPx;
-    const belowPx = descentPx + marginPx;
+    const abovePx = ascentPx + growthPx + outlineRadiusPx + INK_OVERSHOOT_PX;
+    const belowPx = descentPx + outlineRadiusPx + INK_OVERSHOOT_PX;
     const leanAbovePx = skew * abovePx;
     const leanBelowPx = -skew * belowPx;
     const x = Math.floor(penX - leftPx - marginPx + Math.min(leanAbovePx, leanBelowPx));

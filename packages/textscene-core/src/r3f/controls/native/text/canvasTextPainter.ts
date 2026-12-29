@@ -6,6 +6,7 @@ import type { GlyphPlacement, TextLayoutResult } from './textLayout';
 import { lineBaselinesPx, tallestAscentPx } from './lineExtent';
 import { isCanvasFontMetrics, type CanvasFontMetrics } from './runtimeFontMetrics';
 import {
+  INK_OVERSHOOT_PX,
   hasFinitePen,
   hasOwnGlyph,
   type GlyphPainter,
@@ -30,9 +31,6 @@ import { packGlyphCells } from './glyphCells';
 import type { RunColours } from './colour/colourGlyphRaster';
 import { WHITE_MODULATE } from '../../../canvasItemModulate';
 
-/** Fixed vertical pad, CSS px, on every raster edge: anti-aliased ink can overshoot a glyph's ascent/descent box. The quad is this much taller than `layout.heightPx` on both edges. */
-const CANVAS_TEXT_VERTICAL_PAD_PX = 4;
-
 /** The least `MAX_TEXTURE_SIZE` of WebGL 2 (OpenGL ES 3.0, table 6.28). */
 export const MAX_RASTER_WIDTH_PX = 2048;
 
@@ -47,6 +45,10 @@ export function rasterBlockPx(mipmapped: boolean): number {
 /** A pen box counts up to this width: ink has a reach of its own, and a tab or font spacing holds none. */
 const WIDEST_PEN_BOX_PX = MAX_RASTER_WIDTH_PX / 2;
 
+function withinWidestPenBox(glyph: GlyphPlacement): GlyphPlacement {
+  return glyph.advance > WIDEST_PEN_BOX_PX ? { ...glyph, advance: WIDEST_PEN_BOX_PX } : glyph;
+}
+
 /** label_3d.cpp:345-350 */
 function wholeRasterPx(cssPx: number, blockPx: number): number {
   return Math.max(1, Math.ceil(cssPx / blockPx)) * blockPx;
@@ -59,8 +61,10 @@ export interface CanvasTextCanvasLayout {
   canvasHeightPx: number;
   /** Where x=0 of `layout` sits in the raster, CSS px: negative for ink that starts past the first block. */
   offsetXPx: number;
-  /** Top padding, CSS px: `CANVAS_TEXT_VERTICAL_PAD_PX` plus any outline-stroke reach. */
+  /** Top padding, CSS px: `INK_OVERSHOOT_PX` plus any outline-stroke reach. */
   offsetYPx: number;
+  /** The block of `rasterBlockPx` that both sizes hold a whole number of. */
+  blockPx: number;
 }
 
 /** Sizes the raster of `layout` at an italic `skew` (0 is upright) and a `strokeWidthPx` (0 fills). */
@@ -80,6 +84,7 @@ export function computeCanvasTextCanvasLayout(
     canvasHeightPx: wholeRasterPx(layout.heightPx + 2 * offsetYPx, blockPx),
     offsetXPx: -rasterLeftPx,
     offsetYPx,
+    blockPx,
   };
 }
 
@@ -91,8 +96,7 @@ export function rasterPadsPx(layout: TextLayoutResult, skew: number, strokeWidth
   // An embolden reaches its full growth right and up.
   const emboldenPadPx = maxEmboldenGrowthPx(layout);
   // A glyph's ink reaches its own descent below its shifted baseline, past the line's box.
-  const offsetYPx =
-    CANVAS_TEXT_VERTICAL_PAD_PX + Math.ceil(strokePadPx + emboldenPadPx + maxBaselineShiftPx(layout));
+  const offsetYPx = INK_OVERSHOOT_PX + Math.ceil(strokePadPx + emboldenPadPx + maxBaselineShiftPx(layout));
   // The worst-case shear offset over a line's rows, `dx(y) = -skew * (y - baselinePx)`: every row
   // of the raster above the baseline. A font's
   // descent is shorter than its ascent, so the rows below shear less.
@@ -149,7 +153,7 @@ export function glyphSpanReader(
   const penBoxOf = blankGlyphPainter.reachReader(skew, lineAscentPx);
   return (glyph) => {
     if (!hasFinitePen(glyph)) return null;
-    const boxed = glyph.advance > WIDEST_PEN_BOX_PX ? { ...glyph, advance: WIDEST_PEN_BOX_PX } : glyph;
+    const boxed = withinWidestPenBox(glyph);
     const { leftPx, rightPx } = hasOwnGlyph(glyph) ? reachOf(boxed) : penBoxOf(boxed);
     const originX = glyph.x + (glyph.xOffset ?? 0);
     return {
@@ -288,7 +292,9 @@ export function paintGlyphCells(
   const runFrame = rasterFrame(layout, fontSizePx, skew, canvasLayout, options);
   const painter = painterOf(runFrame.metrics);
   const rectOf = (painter.inkRectReader ?? painter.rectReader)(runFrame);
-  const drawn = drawnGlyphs(layout, runFrame, options, rectOf);
+  const drawn = drawnGlyphs(layout, runFrame, options, (glyph) =>
+    rectOf({ ...glyph, placement: withinWidestPenBox(glyph.placement) })
+  );
   const rects = drawn.map(({ rect }) => rect);
   const { cells, widthPx, heightPx } = packGlyphCells(rects, canvasLayout.canvasWidthPx);
   const inCells = drawn.map(({ glyph, rect }, index) => ({
@@ -298,8 +304,8 @@ export function paintGlyphCells(
   }));
   const rasterLayout = {
     ...canvasLayout,
-    canvasWidthPx: wholeRasterPx(widthPx, MIP_BLOCK_PX),
-    canvasHeightPx: wholeRasterPx(heightPx, MIP_BLOCK_PX),
+    canvasWidthPx: wholeRasterPx(widthPx, canvasLayout.blockPx),
+    canvasHeightPx: wholeRasterPx(heightPx, canvasLayout.blockPx),
   };
   const frame = { ...runFrame, canvasLayout: rasterLayout };
   return {

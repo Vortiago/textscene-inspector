@@ -257,13 +257,13 @@ function quadGeometry({ positions, uvs, indices }: CanvasTextQuadArrays): THREE.
   return geometry;
 }
 
+const ORIGIN: Readonly<THREE.Vector3Like> = { x: 0, y: 0, z: 0 };
+
 /**
  * Written only by `sheetTexture`: one texture for each sheet, sampling and colour space, which every
  * run of the sheet shares, as Godot shares a font's page texture. Each run holds it through
  * `useDisposeOnRelease`: the last run to let go disposes it, and three uploads it again for a later run.
  */
-const ORIGIN: Readonly<THREE.Vector3Like> = { x: 0, y: 0, z: 0 };
-
 const sheetTextures = perObject((_sheet: FillSheet) => new Map<string, THREE.DataTexture>());
 
 /** The shared texture of `sheet`, decoded from sRGB when its material multiplies in linear. */

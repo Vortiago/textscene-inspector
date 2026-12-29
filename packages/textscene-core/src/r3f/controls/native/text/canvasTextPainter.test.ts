@@ -1244,10 +1244,35 @@ describe('paintGlyphCells', () => {
     expect(raster).toBeNull();
   });
 
-  it('keeps the raster whole mip blocks', () => {
+  it('keeps the raster whole blocks of its layout', () => {
     const run = carrying(layoutFor('AAAA', 0), 0, TRIANGLE_OUTLINES);
-    const { rasterLayout } = paintGlyphCells(run, 16, BLACK, 0, plainCanvasLayout(run, 0));
-    expect(rasterLayout).toMatchObject({ canvasWidthPx: 64, canvasHeightPx: 64 });
+    const sizeIn = (canvasLayout: ReturnType<typeof plainCanvasLayout>) => {
+      const { canvasWidthPx, canvasHeightPx } = paintGlyphCells(run, 16, BLACK, 0, canvasLayout).rasterLayout;
+      return [canvasWidthPx, canvasHeightPx];
+    };
+    const mipmapped = computeCanvasTextCanvasLayout(run, 0, 0, VECTOR2_ZERO, rasterBlockPx(true));
+    expect(sizeIn(mipmapped).map((px) => px % 64)).toEqual([0, 0]);
+    expect(Math.max(...sizeIn(plainCanvasLayout(run, 0)))).toBeLessThan(64);
+  });
+
+  it('holds the raster of a glyph with a wide advance under the widest raster', () => {
+    const base = layoutFor('A', 0);
+    const wide = {
+      ...base,
+      lines: base.lines.map((line) => ({
+        ...line,
+        glyphs: line.glyphs.map((glyph) => ({ ...glyph, advance: 1e6 })),
+      })),
+    };
+    const { rasterLayout } = paintGlyphCells(wide, 16, BLACK, 0, plainCanvasLayout(wide, 0));
+    expect(rasterLayout.canvasWidthPx).toBeLessThanOrEqual(MAX_RASTER_WIDTH_PX);
+  });
+
+  it('holds the overshoot of a glyph the browser draws, past the ascent and the descent of its face', () => {
+    const layout = layoutFor('A', 0);
+    const { positions } = paintGlyphCells(layout, 16, BLACK, 0, plainCanvasLayout(layout, 0)).quads;
+    // The line box is 0 to 17.
+    expect([-positions[1]!, -positions[7]!]).toEqual([-4, 21]);
   });
 
   it('holds the lean and the outline of a glyph the browser draws, past its pen box', () => {
@@ -1267,7 +1292,7 @@ describe('paintGlyphCells', () => {
 });
 
 describe('buildCanvasGlyphQuadArrays', () => {
-  const canvasLayout = { canvasWidthPx: 40, canvasHeightPx: 20, offsetXPx: 4, offsetYPx: 5 };
+  const canvasLayout = { canvasWidthPx: 40, canvasHeightPx: 20, offsetXPx: 4, offsetYPx: 5, blockPx: 1 };
   const rects = [
     { x: 4, y: 5, w: 6, h: 8 },
     { x: 20, y: 5, w: 6, h: 8 },

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ControlProperties } from '../control/types';
 import type { GridContainerProperties } from './types';
-import { storedReal } from '../../../../godot/math/real';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext, ContainerLayoutResult } from '../../../../r3f/controls/native/solverRegistry';
@@ -55,7 +55,8 @@ function ctx(): SolveContext {
   return {
     theme: nativeTheme(1),
     measureText: null,
-    combinedMinimumSize: (n) => (n.node.properties as ControlProperties).customMinimumSize ?? { x: 0, y: 0 },
+    combinedMinimumSize: (n) =>
+      storedVector2((n.node.properties as ControlProperties).customMinimumSize ?? { x: 0, y: 0 }),
   };
 }
 

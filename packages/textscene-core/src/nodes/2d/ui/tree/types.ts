@@ -1,5 +1,3 @@
-/** Tree properties: the subset a static preview draws. Rows are never serialised (`parser.ts`). */
-
 import type { ControlProperties } from '../control/types';
 
 export interface TreeProperties extends ControlProperties {

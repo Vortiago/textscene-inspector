@@ -12,7 +12,7 @@ import { useViewportSize } from './ViewportSizeContext.js';
 interface PixelSnaps {
   readonly transforms: boolean;
   readonly vertices: boolean;
-  /** `Viewport.size`, in pixels of its target. */
+  /** `Viewport.size`, before the cap of its target. */
   readonly viewportSize: Vector2;
 }
 

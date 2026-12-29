@@ -12,9 +12,9 @@
 
 import type { ControlProperties } from '../control/types';
 import type { GraphElementProperties } from '../graphelement/types';
-import { storedReal } from '../../../../godot/math/real';
+import { storedReal, storedVector2 } from '../../../../godot/math/real';
 import type { Rect2 } from '../../../../godot/math/rect2';
-import type { Vector2 } from '../../../../godot/math/vector';
+import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import {
   controlSolverRegistry,
   type ContainerLayoutFn,
@@ -32,8 +32,8 @@ const GRAPH_ELEMENT_TYPES = new Set(['GraphElement', 'GraphNode', 'GraphFrame'])
  */
 const graphEditLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
   const props = n.node.properties as GraphEditProperties;
-  const zoom = props.zoom ?? 1;
-  const scrollOffset = props.scrollOffset ?? { x: 0, y: 0 };
+  const zoom = storedReal(props.zoom ?? 1);
+  const scrollOffset = storedVector2(props.scrollOffset ?? VECTOR2_ZERO);
 
   const rects = new Map<string, Rect2>();
   const childScales = new Map<string, Vector2>();
@@ -50,13 +50,11 @@ const graphEditLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
     const natural = anchoredRect(layout.anchors, layout.offsets, contentRect);
 
     if (GRAPH_ELEMENT_TYPES.has(child.node.type)) {
-      const positionOffset = (child.node.properties as GraphElementProperties).positionOffset ?? {
-        x: 0,
-        y: 0,
-      };
+      const { positionOffset = VECTOR2_ZERO } = child.node.properties as GraphElementProperties;
+      const { x, y } = storedVector2(positionOffset);
       rects.set(child.path, {
-        x: storedReal(storedReal(positionOffset.x * zoom) - scrollOffset.x),
-        y: storedReal(storedReal(positionOffset.y * zoom) - scrollOffset.y),
+        x: storedReal(storedReal(x * zoom) - scrollOffset.x),
+        y: storedReal(storedReal(y * zoom) - scrollOffset.y),
         w: natural.w,
         h: natural.h,
       });

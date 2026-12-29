@@ -9,9 +9,31 @@ import {
   rect2Merge,
   rect2MergeInto,
   rect2Touches,
+  storedRect,
 } from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
+
+describe('storedRect', () => {
+  it('keeps a rect that single precision holds', () => {
+    expect(storedRect({ x: 0.5, y: -3, w: 10, h: 0.25 })).toEqual({ x: 0.5, y: -3, w: 10, h: 0.25 });
+  });
+
+  it('rounds each component to single precision', () => {
+    const tenth = Math.fround(0.1);
+    expect(storedRect({ x: 0.1, y: 0.1, w: 0.1, h: 0.1 })).toEqual({
+      x: tenth,
+      y: tenth,
+      w: tenth,
+      h: tenth,
+    });
+  });
+
+  it('keeps the infinities of an empty bounding box', () => {
+    const inverted = { x: Infinity, y: Infinity, w: -Infinity, h: -Infinity };
+    expect(storedRect(inverted)).toEqual(inverted);
+  });
+});
 
 describe('rect2HasPoint', () => {
   const rect = { x: 0, y: 0, w: 10, h: 5 };

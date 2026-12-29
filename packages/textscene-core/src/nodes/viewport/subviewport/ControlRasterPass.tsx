@@ -76,6 +76,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
   );
   const transparentBg = canvasRender.viewport.transparentBackground;
   const targetSize = useStableVector2(sizes.target);
+  const renderSize = useStableVector2(sizes.render);
   const { x: width, y: height } = targetSize;
 
   const gl = useThree((state) => state.gl);
@@ -146,7 +147,7 @@ function ControlRasterPass({ viewport }: { viewport: ControlRasterViewport }) {
   return createPortal(
     <SceneResourcesProvider internalResources={internalResources} externalResources={externalResources}>
       <World2DLightingBoundary canvasModulate={canvasModulate} space={canvasSpace}>
-        <SubViewportCanvasScope properties={properties} size={targetSize}>
+        <SubViewportCanvasScope properties={properties} size={renderSize}>
           {/* The viewport's canvas sorts its own y-sorted Controls, as a 2D viewport's does. */}
           <YSortProvider>
             <ViewportControls

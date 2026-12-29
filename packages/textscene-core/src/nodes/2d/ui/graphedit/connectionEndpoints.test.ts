@@ -48,7 +48,7 @@ function graphNode(
 }
 
 describe('resolveGraphEditConnections (graph_edit.cpp:1614-1660 _update_connections)', () => {
-  it('endpoint = (portLocal + position_offset) * zoom - scroll_offset, for a known slot/position_offset/zoom/scroll_offset', () => {
+  it('puts an endpoint at (portLocal + position_offset) * zoom, before the scroll', () => {
     const source = graphNode(
       'Source',
       { x: 40, y: 56 },

@@ -137,7 +137,7 @@ export function ViewportMount({
     <ViewportSizeProvider size={layoutSize}>
       <LayerRanksProvider value={canvasLayers}>
         <ViewportCanvasScope>
-          <SubViewportCanvasScope properties={properties} size={size}>
+          <SubViewportCanvasScope properties={properties} size={renderSize}>
             {inner}
           </SubViewportCanvasScope>
         </ViewportCanvasScope>

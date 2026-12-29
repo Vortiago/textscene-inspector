@@ -18,6 +18,15 @@ export interface Rect2 {
 export const ZERO_RECT: Rect2 = Object.freeze({ x: 0, y: 0, w: 0, h: 0 });
 
 /**
+ * The rect a `Rect2` field holds after `value` is assigned to it.
+ *
+ * @canonical A stored Rect2
+ */
+export function storedRect(value: Rect2): Rect2 {
+  return { x: storedReal(value.x), y: storedReal(value.y), w: storedReal(value.w), h: storedReal(value.h) };
+}
+
+/**
  * `Rect2::intersects` without borders (`rect2.h:54-89`): rects that only touch miss.
  * @perFrame
  */

@@ -10,8 +10,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { storedReal } from '../../../godot/math/real';
-import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
+import { storedReal, storedVector2 } from '../../../godot/math/real';
+import { storedRect, ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import type { LiveNode } from '../../../resources/liveNode';
 import {
   controlLayoutOrder,
@@ -100,8 +100,8 @@ function floorAtMinimumSize(
   growHorizontal: number,
   growVertical: number
 ): Rect2 {
-  const [x, w] = floorSpanAtMinimum(rect.x, rect.w, storedReal(minSize.x), growHorizontal);
-  const [y, h] = floorSpanAtMinimum(rect.y, rect.h, storedReal(minSize.y), growVertical);
+  const [x, w] = floorSpanAtMinimum(rect.x, rect.w, minSize.x, growHorizontal);
+  const [y, h] = floorSpanAtMinimum(rect.y, rect.h, minSize.y, growVertical);
   return { x, y, w, h };
 }
 
@@ -179,7 +179,7 @@ export function combinedMinimumSize(n: SolveNode, ctx: SolveContext): Vector2 {
   const typeFn = controlSolverRegistry.minimumSize(n.node.type);
   const typeMin = typeFn ? typeFn(sortableView(n), ctx) : { x: 0, y: 0 };
   const custom = controlProps(n).customMinimumSize ?? { x: 0, y: 0 };
-  return vector2Max(typeMin, custom);
+  return storedVector2(vector2Max(typeMin, custom));
 }
 
 /** `get_minimum_size()` at the `anchors_preset`: the load sets the properties before it parents the node. */
@@ -378,7 +378,8 @@ function setRect(
   ctx: SolveContext
 ): Rect2 {
   const layout = resolveNodeLayout(child, ctx, controlLayoutOrder(child));
-  const unmirrored = child.rtl ? mirrorRectRtl(assigned, parentWidth) : assigned;
+  const stored = storedRect(assigned);
+  const unmirrored = child.rtl ? mirrorRectRtl(stored, parentWidth) : stored;
   const floored = floorAtMinimumSize(unmirrored, minSize, layout.growHorizontal, layout.growVertical);
   return child.rtl ? mirrorRectRtl(floored, parentWidth) : floored;
 }

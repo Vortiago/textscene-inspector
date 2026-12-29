@@ -16,7 +16,7 @@ interface SubViewportCanvasScopeProps {
     | 'snap_2d_transforms_to_pixel'
     | 'snap_2d_vertices_to_pixel'
   >;
-  /** `Viewport.size`, in pixels of its target. */
+  /** `Viewport.size`, before the cap of its target. */
   size: Vector2;
   children: ReactNode;
 }

@@ -36,6 +36,9 @@ export interface PlacedGlyph {
   readonly baselineY: number;
 }
 
+/** How far past the ascent and the descent of its face the ink of a glyph can reach, px. */
+export const INK_OVERSHOOT_PX = 4;
+
 export interface GlyphPainter {
   /**
    * Reads how far the ink of each glyph reaches at `skew`, from what the paint draws for it, on a
