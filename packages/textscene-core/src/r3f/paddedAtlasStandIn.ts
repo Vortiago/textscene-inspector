@@ -24,12 +24,18 @@ export function usePaddedAtlasStandIn(
   const isPadded = source.usesTexturePadding && texture !== null;
   const isUnrenderedTarget = isPadded && isLiveTarget(texture);
   const snapshot = useMemo(() => {
-    if (isPadded && animated) return animated.snapshot(source, getImage ?? (() => animated.getImage()));
+    if (isPadded && animated)
+      return holdable(animated.snapshot(source, getImage ?? (() => animated.getImage())));
     return isUnrenderedTarget && gridSize ? sharedSnapshot(texture, source, gridSize) : null;
   }, [isPadded, animated, getImage, source, isUnrenderedTarget, texture, gridSize]);
   useDisposeOnRelease(snapshot);
   // Godot pads no image, so the draw samples the empty texture's placeholder (`tile_set.cpp:5626-5629`).
   if (isPadded && (slot.hasNoImage || (animated && !snapshot))) return texture2DPlaceholder();
+  return snapshot;
+}
+
+function holdable<T extends HoldableTexture | null>(snapshot: T): T {
+  if (snapshot) snapshot[HOLD_TEXTURE] ??= () => holdUntilReleased(snapshot);
   return snapshot;
 }
 
@@ -47,8 +53,7 @@ function sharedSnapshot(
   const held = snapshots.get(source);
   // A target resized or made transparent before its first render pads anew, as Godot reads its image then.
   if (held && padsAlike(held, size, unrenderedTexel(target))) return held;
-  const snapshot: HoldableTexture & THREE.DataTexture = unrenderedSnapshot(target, size);
-  snapshot[HOLD_TEXTURE] = () => holdUntilReleased(snapshot);
+  const snapshot = holdable(unrenderedSnapshot(target, size));
   snapshot.addEventListener('dispose', () => {
     if (snapshots.get(source) === snapshot) snapshots.delete(source);
   });

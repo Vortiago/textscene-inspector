@@ -245,7 +245,7 @@ describe('useRuntimeCanvasTexture', () => {
 
     rerender(source('SubResource("canvas")'));
     await waitFor(() => expect(held).toHaveLength(1));
-    expect(result.current.runtime?.texture).toBe(shown.texture);
+    expect(result.current.runtime).toBe(shown);
   });
 
   it.each([
