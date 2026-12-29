@@ -148,7 +148,7 @@ describe('TileShaderRun', () => {
       return command.region.rect;
     };
     const atLayer = await destOf();
-    expect(await destOf({ x: 0, y: 24 })).toMatchObject({ x: atLayer.x, y: atLayer.y - 24 });
+    expect(await destOf({ x: 40, y: 24 })).toMatchObject({ x: atLayer.x - 40, y: atLayer.y - 24 });
   });
 
   it('gives the slot no rect for a cell past the texture grid', async () => {
