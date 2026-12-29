@@ -5,11 +5,14 @@ import { GODOT_ROUGHNESS_LIMITER } from '../../godot/rendering/roughnessLimiter.
 import { projectLightProjectorFilter } from '../../parser/projectSettingsParser.js';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { scenePassesOf } from '../../shaders/pipeline/scenePass.js';
+import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws.js';
+import { shadowCasterOf } from '../../shaders/pipeline/shadowCasters.js';
 import { sceneLights } from '../../shaders/shadows/directional/lightLists.js';
 import { GODOT_SHADER_QUALITY } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   beforeEachDraw,
   spatialDrawOf,
+  type SpatialScene,
   writeSpatialBindings,
 } from '../../shaders/spatial/spatialBindings.js';
 import { PassView } from '../../testing/spatialPass.testkit.js';
@@ -36,6 +39,22 @@ async function setup() {
 }
 
 describe('sceneForPass', () => {
+  it.each(['depth', 'shadow'])('leaves colour lights out of a %s draw outside a render', async (kind) => {
+    const { frame, state, draw } = await setup();
+    const { material } = state.spatial;
+    draw.scene.add(new THREE.DirectionalLight());
+    publishSceneSuns(draw.scene, sceneLights(draw.scene));
+    frame.material =
+      kind === 'shadow'
+        ? shadowCasterOf(material, { atlasColour: 'bytes', paraboloidSide: 0, usesPancake: true })!
+        : normalRoughnessDrawOf(material)!.material;
+    const depth = sceneForPass(frame, state, spatialDrawOf(frame));
+    expect(depth.drawsColour).toBe(false);
+    expect(depth.directionalLights).toHaveLength(0);
+    frame.material = material;
+    expect(sceneForPass(frame, state, spatialDrawOf(frame)).directionalLights).toHaveLength(1);
+  });
+
   it('shares equivalent settings and replaces the scene when the roughness amount changes', async () => {
     const { view, frame, state, draw } = await setup();
     view.render(() => {
@@ -54,27 +73,81 @@ describe('sceneForPass', () => {
     'packs the current kernel when surfaces switch %s settings and switch back',
     async (key) => {
       const { view, frame, state } = await setup();
-      const reference = view.directSurface();
+      // Each independent buffer keeps its own unused kernel lanes.
+      const defaults = view.directSurface();
+      const alternate = view.directSurface();
+      let reference = defaults;
       let quality = state.quality;
+      const scenes = new Set<SpatialScene>();
       beforeEachDraw(state.spatial, (draw) => {
         const scene = sceneForPass(frame, { ...state, quality }, draw);
+        scenes.add(scene);
         writeSpatialBindings(state.spatial, scene);
         writeSpatialBindings(reference, { ...scene, quality });
       });
-      function drawWords() {
+      function drawWords(input: typeof defaults, settings: typeof quality) {
+        reference = input;
+        quality = settings;
         const words = view.draw(state.spatial).words;
         expect(words).toEqual(reference.blocks.get('scene_data_block')!.words().words);
         return words.slice();
       }
+      const hard = { ...state.quality, [key]: SHADOW_QUALITIES[ShadowQualityLevel.HARD]! };
       view.render(() => {
-        const original = drawWords();
-        quality = { ...state.quality, [key]: SHADOW_QUALITIES[ShadowQualityLevel.HARD]! };
-        expect(drawWords()).not.toEqual(original);
-        quality = state.quality;
-        expect(drawWords()).toEqual(original);
+        const original = drawWords(defaults, state.quality);
+        const changed = drawWords(alternate, hard);
+        expect(changed).not.toEqual(original);
+        const packs = view.packedBlocks;
+        expect(packs).toBeGreaterThan(0);
+        expect(drawWords(defaults, state.quality)).toEqual(original);
+        expect(drawWords(alternate, hard)).toEqual(changed);
+        expect(view.packedBlocks).toBe(packs);
+        expect(scenes.size).toBe(2);
       });
+      // A new frame can overwrite a longer kernel. Its unused lanes retain their earlier taps.
+      view.render(() => drawWords(defaults, hard));
+      view.render(() => drawWords(defaults, state.quality));
     }
   );
+
+  it('keeps the settings of each material only until the next pass', async () => {
+    const { view, frame, state } = await setup();
+    const states = [
+      state,
+      {
+        ...state,
+        spatial: view.directSurface(),
+        roughnessLimiter: { ...state.roughnessLimiter, amount: 0.65 },
+      },
+      {
+        ...state,
+        spatial: view.directSurface(),
+        roughnessLimiter: { ...state.roughnessLimiter, limit: 0.4 },
+      },
+    ];
+    const seen = new Set<SpatialScene>();
+    for (const source of states) {
+      beforeEachDraw(source.spatial, (draw) => {
+        const scene = sceneForPass(frame, source, draw);
+        expect(scene.roughnessLimiter).toEqual(source.roughnessLimiter);
+        seen.add(scene);
+        writeSpatialBindings(source.spatial, scene);
+      });
+    }
+    view.render(() => {
+      const first = states.map(({ spatial }) => view.draw(spatial).words.slice());
+      const count = view.packedBlocks;
+      expect(count).toBeGreaterThan(0);
+      const draw = (i: number) => view.draw(states[i]!.spatial).words;
+      for (const i of [0, 2, 1, 2, 0, 1]) expect(draw(i)).toEqual(first[i]);
+      expect(seen.size).toBe(states.length);
+      expect(view.packedBlocks).toBe(count);
+      scenePassesOf(frame).current()!.next();
+      for (const i of [1, 0, 2]) expect(draw(i)).toEqual(first[i]);
+      expect(seen.size).toBe(states.length * 2);
+      expect(view.packedBlocks).toBe(count * 2);
+    });
+  });
 
   it('reads the new target size and keeps separate passes for two viewports of one target', async () => {
     const { view, frame, state, draw } = await setup();

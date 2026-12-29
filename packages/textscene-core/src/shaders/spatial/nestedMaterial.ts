@@ -1,5 +1,6 @@
 import { truncate } from '@textscene/utils/truncate';
-import { scenePassesOf, type InterruptedDraw } from '../pipeline/scenePass.js';
+import type { DrawScope } from '../pipeline/drawScope.js';
+import { scenePassesOf } from '../pipeline/scenePass.js';
 import { StatePerRender } from '../pipeline/statePerRender.js';
 import type { TemplateBlock } from '../template/templateBlock.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
@@ -78,16 +79,16 @@ class SavedInputs {
 }
 
 /** @notPerFrame once for a program that draws another view of itself from a hook or reader */
-function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): InterruptedDraw {
+function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): DrawScope {
   const inputs = new StatePerRender(() => new SavedInputs());
   return {
     /** @perFrame */
-    pause() {
+    leaveDraw() {
       inputs.enter();
       inputs.now().save(spatial, textures);
     },
     /** @perFrame */
-    resume() {
+    returnToDraw() {
       // Reconnect the pass. Restore the edits the hook made before it drew the other view.
       try {
         spatial.drawHooks.refreshBlocks(true);
@@ -101,7 +102,7 @@ function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): In
 
 /** @notPerFrame once for a material */
 export function restoreAfterNestedDraw(spatial: TranspiledSpatial, textures: PassTextures): void {
-  let draw: InterruptedDraw | undefined;
+  let draw: DrawScope | undefined;
   /** @perFrame */
   spatial.drawHooks.beforeNested = (frame) => {
     const list = scenePassesOf(frame).current();

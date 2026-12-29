@@ -1,5 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { ScenePass } from '../../shaders/pipeline/scenePass.js';
+import { scenePassesOf, type ScenePass } from '../../shaders/pipeline/scenePass.js';
 import { spatialPassOf } from '../../shaders/spatial/spatialPass.js';
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
@@ -86,17 +86,23 @@ function sameSettings(view: PassView, state: SceneSource): boolean {
 
 /** The program key and the draw share the same camera, environment and lights. @perFrame */
 export function sceneForPass(frame: NodeFrame, state: SceneSource, draw: SpatialDraw): DrawnScene {
-  const pass = spatialPassOf(frame, state.spatial);
-  const view = pass && viewOf(pass);
-  let scene = view?.scene;
-  if (!scene || !view || !sameSettings(view, state)) {
-    scene = collectScene(state, draw, pass);
-    if (view) {
-      view.scene = scene;
-      view.projectorFilter = state.projectorFilter;
-    }
+  let pass = spatialPassOf(frame, state.spatial);
+  if (!pass) return collectScene(state, draw, null);
+  let view = viewOf(pass);
+  if (view.scene && !sameSettings(view, state)) {
+    pass = scenePassesOf(frame).current()!.alternate(state, matchesSettings);
+    view = viewOf(pass);
   }
-  return scene;
+  if (!view.scene) {
+    view.scene = collectScene(state, draw, pass);
+    view.projectorFilter = state.projectorFilter;
+  }
+  return view.scene;
+}
+
+/** @perFrame */
+function matchesSettings(pass: ScenePass, state: SceneSource): boolean {
+  return sameSettings(viewOf(pass), state);
 }
 
 /** The inputs of a camera pass, shared by its translated materials. @perFrame */
@@ -125,7 +131,7 @@ function collectScene(state: SceneSource, draw: SpatialDraw, pass: ScenePass | n
   };
   sceneOfDraw(spatial, drawn, draw);
   // A caster must not place the colour view's positional lights before the atlas has all its slots.
-  if (pass?.kind !== 'shadow' && pass?.kind !== 'depth') collectColour(drawn, state, scene);
+  if (drawn.drawsColour) collectColour(drawn, state, scene);
   return drawn;
 }
 

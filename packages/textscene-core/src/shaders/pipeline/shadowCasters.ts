@@ -91,7 +91,7 @@ const viewportOf = perObject((renderer: THREE.WebGLRenderer) =>
     const setViewport = state.viewport;
     state.viewport = (next) => {
       viewport.copy(next);
-      // Even a face with the same rectangle sets the viewport (WebGLShadowMap.js:300-347).
+      // three r187 WebGLShadowMap.js:300-347 sets the viewport even on a face with the same rectangle.
       held.changed = true;
       setViewport(next);
     };

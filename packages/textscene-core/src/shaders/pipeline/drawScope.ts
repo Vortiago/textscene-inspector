@@ -64,9 +64,23 @@ function leaveDrawIn(scopes: readonly DrawScope[]): number {
   return scopes.length;
 }
 
-/** @perFrame */
-function returnToDrawIn(scopes: readonly DrawScope[], left: number): void {
-  for (let index = left - 1; index >= 0; index--) scopes[index]!.returnToDraw();
+/**
+ * A host may throw while it reads a texture for one of the interrupted draws.
+ * @canonical Restore the saved draw scopes in reverse order
+ * @perFrame
+ */
+export function returnToDrawIn(scopes: readonly DrawScope[], left = scopes.length): void {
+  let failed = false;
+  let first: unknown;
+  for (let index = left - 1; index >= 0; index--) {
+    try {
+      scopes[index]!.returnToDraw();
+    } catch (error) {
+      if (!failed) first = error;
+      failed = true;
+    }
+  }
+  if (failed) throw first;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { testRenderer } from '../../testing/recordingWebGL.js';
-import { scopeToDraw, wrapSceneRender } from './drawScope';
+import { returnToDrawIn, scopeToDraw, wrapSceneRender, type DrawScope } from './drawScope';
 
 /** A renderer whose `render` runs `during`, with two scopes that note each call. */
 function scopedRenderer(during: () => void = () => {}) {
@@ -74,6 +74,51 @@ describe('wrapSceneRender', () => {
   });
 });
 
+describe('returnToDrawIn', () => {
+  function layer(camera: THREE.Camera, index: number, error?: Error): DrawScope {
+    let mask: number;
+    return {
+      leaveDraw() {
+        mask = camera.layers.mask;
+        camera.layers.set(index);
+      },
+      returnToDraw() {
+        camera.layers.mask = mask;
+        if (error) throw error;
+      },
+    };
+  }
+
+  it('restores the original camera layers after two overrides', () => {
+    const camera = new THREE.Camera();
+    camera.layers.enable(3);
+    const original = camera.layers.mask;
+    const scopes = [layer(camera, 1), layer(camera, 2)];
+    for (const scope of scopes) scope.leaveDraw();
+    expect(camera.layers.isEnabled(2)).toBe(true);
+    returnToDrawIn(scopes);
+    expect(camera.layers.mask).toBe(original);
+  });
+
+  it('skips a scope that the host adds during the render', () => {
+    const camera = new THREE.Camera();
+    const existing = layer(camera, 1);
+    existing.leaveDraw();
+    const added = layer(camera, 2, new Error('The new scope has no saved layers'));
+    returnToDrawIn([existing, added], 1);
+    expect(camera.layers.isEnabled(0)).toBe(true);
+  });
+
+  it('restores the camera even when a later scope fails', () => {
+    const camera = new THREE.Camera();
+    const failure = new Error('Failed to restore the inner layer');
+    const scopes = [layer(camera, 1), layer(camera, 2, failure)];
+    for (const scope of scopes) scope.leaveDraw();
+    expect(() => returnToDrawIn(scopes)).toThrow(failure);
+    expect(camera.layers.isEnabled(0)).toBe(true);
+  });
+});
+
 describe('scopeToDraw', () => {
   it('puts each state away before a render, and gives it back in the reverse order', () => {
     const { calls, render } = scopedRenderer();
@@ -104,6 +149,26 @@ describe('scopeToDraw', () => {
     const given = [new THREE.Scene(), new THREE.Camera(), new THREE.Scene()] as const;
     expect(renderer.compile(...given)).toBe(materials);
     expect(calls).toEqual(['leave', given, 'return']);
+  });
+
+  it('restores the lower scopes when two returns fail and reports the first failure', async () => {
+    const { renderer } = await testRenderer();
+    const active = new Set<string>();
+    const first = new Error('Cannot restore material');
+    for (const name of ['viewport', 'scene', 'material']) {
+      scopeToDraw(renderer, {
+        leaveDraw() {
+          active.add(name);
+        },
+        returnToDraw() {
+          active.delete(name);
+          if (name === 'material') throw first;
+          if (name === 'scene') throw new Error('Cannot restore scene');
+        },
+      });
+    }
+    expect(() => renderer.render(new THREE.Scene(), new THREE.Camera())).toThrow(first);
+    expect(active.size).toBe(0);
   });
 
   it('puts a state away once when its scope is given twice', () => {
