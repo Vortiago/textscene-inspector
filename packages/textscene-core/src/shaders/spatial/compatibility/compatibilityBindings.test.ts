@@ -125,7 +125,7 @@ function written(
   const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
   const array = (name: string) => (spatial.uniforms.get(name) as { array: unknown[] }).array;
   const specialisation = (name: string) => spatial.specialisations.get(name)!.value;
-  return { spatial, camera, value, array, specialisation };
+  return { spatial, scene, camera, value, array, specialisation };
 }
 
 describe('writeSpatialBindings in a gl_compatibility project', () => {
@@ -552,6 +552,34 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
       });
     }
   );
+
+  it('clears and restores retained light and shadow rows as a host removes suns', () => {
+    const { spatial, scene, array } = written([SUN, SHADOWED_SUN]);
+    const energy = array('DirectionalLights.directional_lights.energy');
+    const fade = array('DirectionalShadows.directional_shadows.fade_from');
+    const lit = [...energy];
+    const shadow = [...fade];
+    expect(lit).toContain(SHADOWED_SUN.energy * Math.PI);
+    expect(shadow).toContain(-SHADOW.fade.from);
+
+    writeSpatialBindings(spatial, { ...scene, directionalLights: [SUN] });
+    expect(energy).toContain(SUN.energy * Math.PI);
+    expect(energy).not.toContain(SHADOWED_SUN.energy * Math.PI);
+    expect(fade).toEqual(shadow.map(() => 0));
+
+    const dark = { ...scene, directionalLights: [] };
+    writeSpatialBindings(spatial, dark);
+    expect(energy).toEqual(lit.map(() => 0));
+    energy.fill(7);
+    fade.fill(-10);
+    writeSpatialBindings(spatial, dark);
+    expect(energy).toEqual(lit.map(() => 0));
+    expect(fade).toEqual(shadow.map(() => 0));
+
+    writeSpatialBindings(spatial, scene);
+    expect(energy).toEqual(lit);
+    expect(fade).toEqual(shadow);
+  });
 
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {
     const { array } = written([SHADOWED_SUN, SUN]);

@@ -167,6 +167,7 @@ function sunMember<T>(
     godot,
     /** @perFrame */
     value: (frame) => {
+      if (frame.directionalLights.length === 0) return slots.fill(empty);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const light = sunAt(frame, slot);
         slots[slot] = light ? valueOf(light, slot, frame) : empty;

@@ -5,7 +5,7 @@ import type { Binding } from '../../uniforms/bindingTable.js';
 import { frameOf, SHADOW, SUN } from '../sceneFeatures.testkit.js';
 import { compatibilityFrame, type CompatibilityFrame } from './compatibilityFrame.js';
 import { addedPassUniform } from './directionalPasses.js';
-import { addedShadowBindingsOf } from './directionalShadowRows.js';
+import { addedShadowBindingsOf, SHADOW_BINDINGS } from './directionalShadowRows.js';
 
 const first = { ...SUN, shadow: SHADOW };
 const second = {
@@ -18,6 +18,24 @@ function readPass(rows: readonly Binding<CompatibilityFrame>[], frame: Compatibi
   const values = new Map(rows.map(({ uniform, value }) => [uniform, value(frame)]));
   return (member: string) => values.get(addedPassUniform(pass, member));
 }
+
+describe('SHADOW_BINDINGS', () => {
+  it('does not query each shadow field again after the frame finds no shadowed suns', () => {
+    let reads = 0;
+    const daylight = {
+      ...SUN,
+      get shadow() {
+        reads++;
+        return undefined;
+      },
+    };
+    const frame = compatibilityFrame(frameOf({ directionalLights: [daylight] }));
+    expect(frame.shadowedSunCount).toBe(0);
+    const initialReads = reads;
+    for (const binding of SHADOW_BINDINGS) binding.value(frame);
+    expect(reads).toBe(initialReads);
+  });
+});
 
 describe('addedShadowBindingsOf', () => {
   it('takes the direction and split biases of the second shadowed sun for the first added pass', () => {
