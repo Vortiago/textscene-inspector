@@ -97,7 +97,6 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/resources/meshes/textmesh/build.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_create_mesh_array`) |
 | `packages/textscene-core/src/resources/meshes/textmesh/glyphMesh.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_generate_glyph_mesh_data`) |
 | `packages/textscene-core/src/godot/math/clipper/mergeManyPolygons.ts` | `core/math/geometry_2d.cpp` (`Geometry2D::merge_many_polygons`). The Clipper2 section covers this file too. |
-| `packages/textscene-core/src/godot/math/polypartition.ts` | `thirdparty/misc/polypartition.cpp` (MIT, Copyright (c) 2011-2021 Ivan Fratric and contributors — `RemoveHoles`, `Triangulate_EC`, `ConvexPartition_HM` and `Triangulate_OPT`. `TextMesh::_generate_glyph_mesh_data` and `Geometry2D` call `ConvexPartition_HM`, which runs the first two. Only `TextMesh` calls `Triangulate_OPT`) |
 | `packages/textscene-core/src/resources/meshes/textmesh/textMeshLines.ts` | `scene/resources/3d/primitive_meshes.cpp` (`TextMesh::_generate_glyph_mesh_data`'s line breaking and `HORIZONTAL_ALIGNMENT_FILL` justification) |
 | `packages/textscene-core/src/r3f/controls/native/text/sfntOutlines.ts` | `modules/text_server_adv/text_server_adv.cpp` (`TextServerAdvanced::_font_get_glyph_contours`) |
 | `packages/textscene-core/src/r3f/controls/native/text/sfntGlyf.ts` | `modules/text_server_adv/text_server_adv.cpp` (`TextServerAdvanced::_font_get_glyph_contours`) and FreeType's TrueType glyph loader |
@@ -1414,6 +1413,42 @@ SHALL THE COPYRIGHT HOLDERS OR ANYONE DISTRIBUTING THE SOFTWARE BE LIABLE
 FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+```
+
+---
+
+## polypartition
+
+<https://github.com/ivanfratric/polypartition>
+
+`packages/textscene-core/src/godot/math/polypartition.ts` ports `RemoveHoles`, `Triangulate_EC`,
+`ConvexPartition_HM` and `Triangulate_OPT` of polypartition, because Godot cuts the merged collision
+polygons of tiles (`core/math/geometry_2d.cpp`) and the glyphs of a `TextMesh`
+(`scene/resources/3d/primitive_meshes.cpp`) with them. Godot vendors it as
+`thirdparty/misc/polypartition.cpp`. It is by Ivan Fratric and contributors and is licensed MIT,
+separately from Godot's own MIT licence above.
+
+```
+Copyright (c) 2011-2021 Ivan Fratric and contributors.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ---
