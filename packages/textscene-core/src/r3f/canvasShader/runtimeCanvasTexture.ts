@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { ImageSize } from '../../resources/formats/image/imageSize';
 import type { ScopedReference } from '../../resources/reading';
+import { sameLayout } from '../../resources/tileset/paddedAtlas';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import { HOLD_TEXTURE, type HoldableTexture } from '../../resources/textures/textureHold';
 import { useTexture2D } from '../../resources/useTexture2D';
 import { sameData } from '../../utils/sameData';
 import type { CanvasItemTexture, CanvasItemTextureResult } from '../canvasItemTexture';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
-import { sameLayout, useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
+import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
 
 /** What a tile run of an atlas source binds, and which regions its cells sample. */
 export interface RuntimeCanvasTexture {

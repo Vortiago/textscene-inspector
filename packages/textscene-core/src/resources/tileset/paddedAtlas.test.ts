@@ -10,6 +10,7 @@ import {
   paddedAtlasPixels,
   paddedAtlasSize,
   paddedTileRegion,
+  sameLayout,
   type AtlasPixels,
 } from './paddedAtlas';
 import type { AtlasSourceModel } from './types';
@@ -231,5 +232,46 @@ describe('paddedAtlasLayout', () => {
     const layout = paddedAtlasLayout(atlasOf([['0:0', { x: 1, y: 1 }]], 8), { width: 8, height: 8 });
 
     expect(layout.tiles.get('0:0')).not.toHaveProperty('alternatives');
+  });
+});
+
+describe('sameLayout', () => {
+  const ONE = { x: 1, y: 1 };
+  const atlas = atlasOf([['0:0', ONE]], 8);
+
+  it('matches a source read again with the same grid and tiles', () => {
+    expect(sameLayout(atlas, structuredClone(atlas))).toBe(true);
+  });
+
+  it.each([
+    ['margins', { ...atlas, margins: ONE }],
+    ['separation', { ...atlas, separation: ONE }],
+    ['region size', atlasOf([['0:0', ONE]], 16)],
+    ['size of a tile', atlasOf([['0:0', { x: 2, y: 1 }]], 8)],
+    ['number of tiles', atlasOf([], 8)],
+  ])('refuses another %s', (_, other) => {
+    expect(sameLayout(atlas, other)).toBe(false);
+  });
+
+  it('refuses the same tiles in another order, as overlapping tiles overwrite texels', () => {
+    const swapped = atlasOf(
+      [
+        ['1:0', ONE],
+        ['0:0', ONE],
+      ],
+      8
+    );
+    expect(
+      sameLayout(
+        atlasOf(
+          [
+            ['0:0', ONE],
+            ['1:0', ONE],
+          ],
+          8
+        ),
+        swapped
+      )
+    ).toBe(false);
   });
 });

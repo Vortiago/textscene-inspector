@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
   paddedAtlasLayout,
+  sameLayout,
   type AtlasPixels,
   type PaddedAtlasLayout,
 } from '../../resources/tileset/paddedAtlas';
@@ -12,7 +13,6 @@ import { applyTexture } from '../../resources/textures/texelOrigin';
 import { sameData } from '../../utils/sameData';
 import { usePendingWhile } from '../../resources/usePendingWhile';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext';
-import { vector2Equals } from '../../godot/math/vector';
 import { perObject } from '@textscene/utils/perObject';
 import { inThreadJobRunner, type ResourceJobs } from '../../workers/resourceJobs';
 import { isAbortError } from '../../workers/localJob';
@@ -78,26 +78,6 @@ function matchesSource(copy: PaddedCopy, source: AtlasSourceModel, gridSize: Ima
   const matches = copy.built !== UNREADABLE && sameLayout(copy.layout, source);
   copy.sources.set(source, matches);
   return matches;
-}
-
-function sameGrid(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel): boolean {
-  return (
-    vector2Equals(a.margins, b.margins) &&
-    vector2Equals(a.separation, b.separation) &&
-    vector2Equals(a.textureRegionSize, b.textureRegionSize)
-  );
-}
-
-/** Whether both place each tile in the same cell of the padded copy, for one size of the diffuse. */
-export function sameLayout(a: Omit<PaddedAtlasLayout, 'textureSize'>, b: AtlasSourceModel): boolean {
-  if (!sameGrid(a, b) || a.tiles.size !== b.tiles.size) return false;
-  // Overlapping tiles overwrite earlier texels, so a lookup by coordinate would miss a change.
-  const entries = b.tiles.entries();
-  for (const [key, tile] of a.tiles) {
-    const other = entries.next().value!;
-    if (other[0] !== key || !vector2Equals(tile.sizeInAtlas, other[1].sizeInAtlas)) return false;
-  }
-  return true;
 }
 
 // tile_set.cpp:5622
