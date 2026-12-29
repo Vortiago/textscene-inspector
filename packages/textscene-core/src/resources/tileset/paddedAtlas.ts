@@ -5,11 +5,14 @@
  */
 
 import type { Vector2 } from '../../godot/math/vector';
+import type { ImageSize } from '../formats/image/imageSize';
 import { emptyLike, type Pixels } from '../../utils/emptyLike';
 import { atlasTileRegion, type AtlasSourceModel, type AtlasTileModel } from './types';
 
 /** What the padded copy reads of a source: its grid, and each tile's size, without the tiles' data. */
 export type PaddedAtlasLayout = Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'> & {
+  /** The size of the diffuse, which gives the grid. A map can have another size. */
+  readonly textureSize: ImageSize;
   readonly tiles: ReadonlyMap<string, Pick<AtlasTileModel, 'sizeInAtlas'>>;
 };
 
@@ -50,7 +53,7 @@ interface Rect {
 /** `tile_set.cpp:4729`: integer division truncates, as `Vector2i` does. */
 export function atlasGridSize(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
-  textureSize: { width: number; height: number }
+  textureSize: ImageSize
 ): Vector2 {
   const { margins, separation, textureRegionSize: region } = source;
   const empty = { x: 0, y: 0 };
@@ -67,8 +70,8 @@ export function atlasGridSize(
 /** The size of the padded atlas of a texture of `textureSize` (`tile_set.cpp:5636`). */
 export function paddedAtlasSize(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
-  textureSize: { width: number; height: number }
-): { width: number; height: number } {
+  textureSize: ImageSize
+): ImageSize {
   const grid = atlasGridSize(source, textureSize);
   const cell = paddedCellSize(source);
   return { width: grid.x * cell.x, height: grid.y * cell.y };
@@ -82,7 +85,7 @@ function paddedCellSize({ textureRegionSize: region }: Pick<AtlasSourceModel, 't
 /** `tile_set.cpp:5622`, frame 0 only: the model holds no animation frames. */
 export function paddedAtlasPixels(pixels: AtlasPixels, source: PaddedAtlasLayout): AtlasPixels {
   const cell = paddedCellSize(source);
-  const { width, height } = paddedAtlasSize(source, pixels);
+  const { width, height } = paddedAtlasSize(source, source.textureSize);
   const padded = { width, height, data: emptyLike(pixels.data, width * height * CHANNELS_PER_TEXEL) };
   for (const [key, tile] of source.tiles) {
     const [atlasX, atlasY] = key.split(':').map(Number) as [number, number];
@@ -131,8 +134,9 @@ function blitRect(target: AtlasPixels, source: AtlasPixels, from: Rect, toX: num
 }
 
 /** The layout of `source` alone, which a worker job takes by structured clone. */
-export function paddedAtlasLayout(source: AtlasSourceModel): PaddedAtlasLayout {
+export function paddedAtlasLayout(source: AtlasSourceModel, textureSize: ImageSize): PaddedAtlasLayout {
   const { margins, separation, textureRegionSize } = source;
   const tiles = new Map([...source.tiles].map(([key, { sizeInAtlas }]) => [key, { sizeInAtlas }]));
-  return { margins, separation, textureRegionSize, tiles };
+  const { width, height } = textureSize;
+  return { margins, separation, textureRegionSize, textureSize: { width, height }, tiles };
 }

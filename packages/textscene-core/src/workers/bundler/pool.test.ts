@@ -25,6 +25,7 @@ const atlas = {
     margins: origin,
     separation: origin,
     textureRegionSize: { x: 3, y: 3 },
+    textureSize: { width: 3, height: 3 },
     tiles: new Map([['0:0', { sizeInAtlas: { x: 1, y: 1 } }]]),
   },
 };

@@ -67,9 +67,18 @@ An atlas source whose texture is a CanvasTexture lights its tiles through the `n
 `specular_texture` under PointLight2D and DirectionalLight2D. Each run of cells from one source
 binds the maps of that source. A source with no normal map keeps the plain accumulation. A cell's
 flips negate the matching normal component, and its transpose swaps the two and negates both first. The tile's own
-flips compose as they do for the drawn cell (`canvas.glsl:655-661`). A padded source samples its maps
-where it samples its diffuse. The layer's rotation and scale turn the normal after that
+flips compose as they do for the drawn cell (`canvas.glsl:655-661`). The layer's rotation and scale turn the normal after that
 (`canvas.glsl:708-710`). A TileMap lights its layers the same way.
+
+## Normal and specular maps of a padded atlas
+
+<!-- compare: image=unit-tilemaplayer-padded-maps status=done fixture=unit-tilemaplayer-padded-maps.tscn -->
+
+The atlas of this CanvasTexture has margins and separation. The left tile tilts to +x with a red highlight,
+and the right one tilts to -x with a green highlight. Padding copies the normal map and the specular map
+onto the grid of the diffuse (`tile_set.cpp:5693-5716`), so each tile reads its own texels of all three.
+A map with another size than the diffuse keeps that grid. An AtlasTexture over a CanvasTexture pads its
+image alone, so its tiles have no maps.
 
 ## A user's canvas_item shader
 
@@ -80,7 +89,7 @@ Godot's canvas template with the user's shader. A tile whose TileData has its ow
 that material instead. Flips, transpose, tile `modulate`, `uv_clipping` and the padded atlas of
 `use_texture_padding` follow `draw_tile` (`tile_set.cpp`). A ViewportTexture source pads as Godot pads its image
 at load. A viewport never set up gives the placeholder, and a set-up one gives its target before the first render.
-A 2D light does not shade a shaded tile yet.
+A 2D light shades such a tile as it shades any other.
 
 ## Tile occluders
 

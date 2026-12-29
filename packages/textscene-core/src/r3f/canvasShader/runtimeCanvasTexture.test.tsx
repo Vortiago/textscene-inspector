@@ -1,0 +1,208 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as imagePixels from '../../resources/formats/image/imagePixels';
+import { nodeReference } from '../../resources/reading/scopedReference';
+import { sceneTables } from '../../resources/reading/reading.testkit';
+import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
+import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
+import type { AtlasSourceModel } from '../../resources/tileset/types';
+import { inThreadJobRunner } from '../../workers/resourceJobs';
+import { useCanvasItemTextureSampledBy } from '../canvasItemTexture';
+import { useRuntimeCanvasTexture } from './runtimeCanvasTexture';
+
+const LAYER_SAMPLER = { filter: 0, repeat: 0 };
+const TILE = { sizeInAtlas: { x: 1, y: 1 }, alternatives: new Map() };
+/** Two 2 px tiles at x 1 and x 4 of an 8 x 4 image, which pad to an 8 x 4 atlas. */
+const GAPPED: Omit<AtlasSourceModel, 'texture'> = {
+  margins: { x: 1, y: 1 },
+  separation: { x: 1, y: 1 },
+  textureRegionSize: { x: 2, y: 2 },
+  usesTexturePadding: true,
+  tiles: new Map([
+    ['0:0', TILE],
+    ['1:0', TILE],
+  ]),
+};
+
+/** Black left of the middle column, red from it on. */
+const bands = (id: string, width: number, height: number) => `
+[sub_resource type="Gradient" id="G_${id}"]
+interpolation_mode = 1
+offsets = PackedFloat32Array(0, 0.5)
+colors = PackedColorArray(0, 0, 0, 1, 1, 0, 0, 1)
+
+[sub_resource type="GradientTexture2D" id="${id}"]
+gradient = SubResource("G_${id}")
+width = ${width}
+height = ${height}
+`;
+
+const canvasTexture = (maps: string) => `
+[sub_resource type="CanvasTexture" id="canvas"]
+texture_filter = 1
+diffuse_texture = SubResource("diffuse")
+${maps}
+`;
+
+const BOTH_MAPS = 'normal_texture = SubResource("normal")\nspecular_texture = SubResource("specular")';
+const MAPPED = [
+  bands('diffuse', 8, 4),
+  bands('normal', 8, 4),
+  bands('specular', 10, 4),
+  canvasTexture(BOTH_MAPS),
+].join('');
+
+function sourceOf(text: string, overrides: Partial<AtlasSourceModel> = {}, id = 'canvas'): AtlasSourceModel {
+  const texture = nodeReference(`SubResource("${id}")`, sceneTables(text));
+  return { ...GAPPED, texture, ...overrides };
+}
+
+function mount(source: AtlasSourceModel) {
+  return renderHook(
+    (props: AtlasSourceModel) => {
+      const drawn = useCanvasItemTextureSampledBy(LAYER_SAMPLER, props.texture, {
+        readsImage: props.usesTexturePadding,
+      });
+      return { drawn, runtime: useRuntimeCanvasTexture(drawn, props, LAYER_SAMPLER) };
+    },
+    { initialProps: source }
+  );
+}
+
+async function settled(source: AtlasSourceModel) {
+  const { result } = mount(source);
+  await waitFor(() => expect(result.current.runtime).not.toBeNull());
+  return { drawn: result.current.drawn, ...result.current.runtime! };
+}
+
+/** The red channel of the texture's middle row, the padding texels included. */
+function redRow(texture: THREE.Texture | null | undefined): number[] {
+  const { data, width } = (texture as THREE.DataTexture).image;
+  return Array.from({ length: width }, (_, x) => data![(width + x) * 4]!);
+}
+
+/** The padded-atlas jobs a test lands one at a time, oldest first. */
+function heldPadding() {
+  const held: (() => void)[] = [];
+  const run = inThreadJobRunner.run.bind(inThreadJobRunner);
+  vi.spyOn(inThreadJobRunner, 'run').mockImplementation(((...call: Parameters<typeof run>) =>
+    call[0] === 'padded-atlas'
+      ? new Promise((resolve) => held.push(() => resolve(run(...call))))
+      : run(...call)) as never);
+  return held;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  resetProceduralTextures();
+});
+
+describe('useRuntimeCanvasTexture', () => {
+  it('pads the normal and the specular map as it pads the diffuse (tile_set.cpp:5693-5716)', async () => {
+    const { texture, canvasTexture } = await settled(sourceOf(MAPPED));
+
+    expect(redRow(texture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
+    expect(redRow(canvasTexture?.paddedMaps?.normal)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
+    expect(redRow(canvasTexture?.paddedMaps?.specular)).toEqual([0, 0, 0, 0, 0, 0, 255, 255]);
+  });
+
+  it('gives nothing until the copy of each map is built', async () => {
+    const held = heldPadding();
+    const { result } = mount(sourceOf(MAPPED));
+    for (let landed = 0; landed < 3; landed++) {
+      await waitFor(() => expect(held).toHaveLength(3));
+      expect(result.current.runtime).toBeNull();
+      await act(async () => held[landed]!());
+    }
+
+    await waitFor(() => expect(result.current.runtime).not.toBeNull());
+  });
+
+  it.each([
+    ['smaller', 4, 2, [0, 0, 255, 255, 0, 0, 0, 0]],
+    ['larger', 10, 8, [0, 0, 0, 0, 0, 0, 255, 255]],
+  ])('places a %s map on the grid of the diffuse', async (_, width, height, row) => {
+    const text = [
+      bands('diffuse', 8, 4),
+      bands('normal', width, height),
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { texture, canvasTexture: bound } = await settled(sourceOf(text));
+
+    const normal = bound?.paddedMaps?.normal;
+    expect(imagePixels.imageSize(normal?.image)).toEqual(imagePixels.imageSize(texture.image));
+    expect(redRow(normal)).toEqual(row);
+  });
+
+  it('gives no map for a slot the CanvasTexture leaves empty or whose file is missing', async () => {
+    const text = [bands('diffuse', 8, 4), canvasTexture('normal_texture = SubResource("gone")')].join('');
+    const { canvasTexture: bound } = await settled(sourceOf(text));
+
+    expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
+  });
+
+  it('gives the placeholder for a map with no image (tile_set.cpp:5626)', async () => {
+    const text = [
+      bands('diffuse', 8, 4),
+      '[sub_resource type="PlaceholderTexture2D" id="normal"]\nsize = Vector2(8, 4)\n',
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { canvasTexture: bound } = await settled(sourceOf(text));
+
+    expect(bound?.paddedMaps?.normal).toBe(texture2DPlaceholder());
+  });
+
+  it('pads the cell of a map that an AtlasTexture cuts, not its sheet', async () => {
+    const text = [
+      bands('diffuse', 8, 4),
+      bands('sheet', 16, 4),
+      '[sub_resource type="AtlasTexture" id="normal"]\natlas = SubResource("sheet")\nregion = Rect2(4, 0, 8, 4)\n',
+      canvasTexture('normal_texture = SubResource("normal")'),
+    ].join('');
+    const { canvasTexture: bound } = await settled(sourceOf(text));
+
+    expect(redRow(bound?.paddedMaps?.normal)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
+  });
+
+  it('draws every texture unpadded when it cannot read one map', async () => {
+    const read = imagePixels.readImagePixels;
+    vi.spyOn(imagePixels, 'readImagePixels').mockImplementation((image) =>
+      imagePixels.imageSize(image)?.width === 12 ? undefined : read(image)
+    );
+    const text = [
+      bands('diffuse', 8, 4),
+      bands('normal', 8, 4),
+      bands('specular', 12, 4),
+      canvasTexture(BOTH_MAPS),
+    ].join('');
+    const { drawn, texture, canvasTexture: bound, isUnreadable } = await settled(sourceOf(text));
+
+    expect(isUnreadable).toBe(true);
+    expect(texture).toBe(drawn.texture);
+    expect(bound).toBe(drawn.canvasTexture);
+  });
+
+  it('pads the diffuse alone for an AtlasTexture over a CanvasTexture (tile_set.cpp:5726)', async () => {
+    const outer = '[sub_resource type="AtlasTexture" id="outer"]\natlas = SubResource("canvas")\n';
+    const text = `${MAPPED}${outer}region = Rect2(0, 0, 8, 4)\n`;
+    const { drawn, canvasTexture: bound, sampler, texture } = await settled(sourceOf(text, {}, 'outer'));
+
+    expect(drawn.canvasTexture).toBeDefined();
+    expect(texture).not.toBe(drawn.texture);
+    expect(bound).toBeUndefined();
+    expect(sampler).toBe(LAYER_SAMPLER);
+  });
+
+  it('gives the CanvasTexture itself for a source with no padding', async () => {
+    const jobs = vi.spyOn(inThreadJobRunner, 'run');
+    const source = sourceOf(MAPPED, { usesTexturePadding: false });
+    const { drawn, texture, canvasTexture: bound, sampler, isUnreadable } = await settled(source);
+
+    expect(isUnreadable).toBe(false);
+    expect(texture).toBe(drawn.texture);
+    expect(bound).toBe(drawn.canvasTexture);
+    expect(sampler).toBe(drawn.sampler);
+    expect(jobs).not.toHaveBeenCalled();
+  });
+});
