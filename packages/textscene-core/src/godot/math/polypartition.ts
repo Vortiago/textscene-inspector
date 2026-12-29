@@ -23,6 +23,11 @@ export interface PartitionPolygon {
 type Polygon = readonly Vector2[];
 type Triangle = readonly [Vector2, Vector2, Vector2];
 
+/** Twice the signed area. Each term is float32, which decides the sign of a sliver. */
+// polypartition.cpp:88
+export const doubledArea = (polygon: Polygon): number =>
+  polygon.reduce((sum, point, i) => sum + vector2Cross(point, polygon[(i + 1) % polygon.length]!), 0);
+
 const turn = (p1: Vector2, p2: Vector2, p3: Vector2): number =>
   vector2Cross(vector2Sub(p2, p1), vector2Sub(p3, p1));
 

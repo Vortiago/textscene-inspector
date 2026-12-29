@@ -7,7 +7,7 @@ import { vector2Equals } from '../vector.js';
 import { isCollinear, isSpike, segmentIntersection, segmentsCross, type GridPoint } from './gridGeometry.js';
 import type { OutlinePoint } from './outline.js';
 
-/** A ring or a cut loop smaller than this many square grid units is a rounding remnant. */
+/** In square grid units. A ring that crosses itself, and a loop cut off it, drop out below these. */
 const MIN_RING_AREA = 2;
 const MIN_LOOP_AREA = 0.5;
 
