@@ -1,8 +1,18 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import type { DirectionalLight } from './directionalLights.js';
+import type { TranspiledSpatial } from './transpileSpatial.js';
 import { frameOf, SHADOW, SUN } from './sceneFeatures.testkit.js';
 import { specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
 import { LIT, PassView } from '../../testing/spatialPass.testkit.js';
+
+function enableShadows(spatial: TranspiledSpatial, directionalLights: readonly DirectionalLight[]): void {
+  specialiseSpatial(spatial, {
+    directionalLights,
+    drawsDirectionalSoftShadows: true,
+    holdsReflectionProbes: false,
+  });
+}
 
 describe('direct writes outside a spatial draw', () => {
   it.each([
@@ -17,11 +27,7 @@ describe('direct writes outside a spatial draw', () => {
     const scene = frameOf({ directionalLights });
     function write(width: number) {
       const surface = view.directSurface(LIT, renderer);
-      specialiseSpatial(surface, {
-        directionalLights,
-        drawsDirectionalSoftShadows: true,
-        holdsReflectionProbes: false,
-      });
+      enableShadows(surface, directionalLights);
       const depth = new THREE.DepthTexture(atlas === 'positionalShadowAtlas' ? width : 512, 512);
       const colour = new THREE.Texture({ width: atlas === 'directionalShadowAtlas' ? width : 512 });
       writeSpatialBindings(surface, { ...scene, [atlas]: { depth, colour } });
@@ -75,6 +81,89 @@ describe('direct writes outside a spatial draw', () => {
     }
   );
 
+  it.each(['forward_plus', 'mobile'] as const)(
+    'clears and restores the %s directional light rows when the last sun leaves and returns',
+    (renderer) => {
+      const surface = new PassView().directSurface(LIT, renderer);
+      const lights = [{ ...SUN, shadow: SHADOW }];
+      enableShadows(surface, lights);
+      const words = (directionalLights: readonly DirectionalLight[]) => {
+        writeSpatialBindings(surface, frameOf({ directionalLights }));
+        return surface.blocks.get('directional_lights')!.words().words.slice();
+      };
+      const unlit = words([]);
+      const lit = words(lights);
+      expect(lit).not.toEqual(unlit);
+      expect(words([])).toEqual(unlit);
+      expect(words(lights)).toEqual(lit);
+    }
+  );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'keeps both %s suns when a getter on the second sun writes another view',
+    (renderer) => {
+      const view = new PassView();
+      const outer = view.directSurface(LIT, renderer);
+      const inner = view.directSurface(LIT, renderer);
+      const nested = frameOf({ directionalLights: [{ ...SUN, color: new THREE.Color(0, 1, 0) }] });
+      nested.camera.rotateY(Math.PI / 2);
+      const block = renderer === 'gl_compatibility' ? 'DirectionalLights' : 'directional_lights';
+      const unwritten = inner.blocks.get(block)!.words().words.slice();
+      const first = { ...SUN, direction: new THREE.Vector3(1, 0, 0), color: new THREE.Color(1, 0, 0) };
+      const words = (second: typeof SUN) => {
+        writeSpatialBindings(outer, frameOf({ directionalLights: [first, second] }));
+        return outer.blocks.get(block)!.words().words.slice();
+      };
+      const before = words(SUN);
+      const after = words({
+        ...SUN,
+        get direction() {
+          writeSpatialBindings(inner, nested);
+          return SUN.direction;
+        },
+        get color() {
+          writeSpatialBindings(inner, nested);
+          return SUN.color;
+        },
+      });
+      expect(inner.blocks.get(block)!.words().words).not.toEqual(unwritten);
+      expect(after).toEqual(before);
+    }
+  );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'keeps both %s shadow rows when splitMatrix writes another view',
+    (renderer) => {
+      const view = new PassView();
+      const outer = view.directSurface(LIT, renderer);
+      const inner = view.directSurface(LIT, renderer);
+      const nested = frameOf({ directionalLights: [{ ...SUN, shadow: SHADOW }] });
+      nested.camera.position.x = 10;
+      enableShadows(inner, nested.directionalLights);
+      const block = renderer === 'gl_compatibility' ? 'DirectionalShadows' : 'directional_lights';
+      const unwritten = inner.blocks.get(block)!.words().words.slice();
+      const words = (shadow: typeof SHADOW) => {
+        const directionalLights = [
+          { ...SUN, shadow },
+          { ...SUN, shadow },
+        ];
+        enableShadows(outer, directionalLights);
+        writeSpatialBindings(outer, frameOf({ directionalLights }));
+        return outer.blocks.get(block)!.words().words.slice();
+      };
+      const before = words(SHADOW);
+      const after = words({
+        ...SHADOW,
+        splitMatrix(split) {
+          writeSpatialBindings(inner, nested);
+          return SHADOW.splitMatrix(split);
+        },
+      });
+      expect(inner.blocks.get(block)!.words().words).not.toEqual(unwritten);
+      expect(after).toEqual(before);
+    }
+  );
+
   it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
     'keeps the split matrices and biases of each %s material until it draws',
     (renderer) => {
@@ -82,11 +171,7 @@ describe('direct writes outside a spatial draw', () => {
       function write(shadow: typeof SHADOW) {
         const surface = view.directSurface(LIT, renderer);
         const directionalLights = [{ ...SUN, shadow }];
-        specialiseSpatial(surface, {
-          directionalLights,
-          drawsDirectionalSoftShadows: true,
-          holdsReflectionProbes: false,
-        });
+        enableShadows(surface, directionalLights);
         writeSpatialBindings(surface, frameOf({ directionalLights }));
         const block = renderer === 'gl_compatibility' ? 'DirectionalShadows' : 'directional_lights';
         return surface.blocks.get(block)!;

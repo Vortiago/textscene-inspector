@@ -78,14 +78,18 @@ function lightMember<T>(
   valueOf: (light: DirectionalLight, slot: number, frame: SpatialScene, writer: object) => T,
   empty: T
 ): Binding<SpatialScene> {
-  const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
+  const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(empty);
+  const valuesOf = slotsOf(() => empty);
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
     /** @perFrame */
     value: (frame, writer = frame) => {
+      const lights = frame.directionalLights;
+      if (lights.length === 0) return blank;
+      const slots = valuesOf(writer);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
-        const light = frame.directionalLights[slot];
+        const light = lights[slot];
         slots[slot] = light ? valueOf(light, slot, frame, writer) : empty;
       }
       return slots;
@@ -105,30 +109,15 @@ export function sunColour(light: DirectionalLight, slot: number, owner: object):
   return coloursOf(owner)[slot]!.copy(light.color);
 }
 
-/** Scratch for the camera's rotation of one draw. */
-const viewBasis = new THREE.Matrix3();
-
-/** `inverse_transform.basis.xform` (`light_storage.cpp:640`), by the basis of the draw's camera. */
+// light_storage.cpp:640
 function viewDirection(
   light: DirectionalLight,
   slot: number,
-  _frame: SpatialScene,
+  frame: SpatialScene,
   writer: object
 ): THREE.Vector3 {
-  return viewDirectionsOf(writer)[slot]!.copy(light.direction).applyMatrix3(viewBasis).normalize();
-}
-
-/** The direction member, which takes the camera's basis once a draw before it fills the slots. */
-function directionMember(): Binding<SpatialScene> {
-  const member = lightMember('direction', 'light_storage.cpp:640-644', viewDirection, NO_DIRECTION);
-  return {
-    ...member,
-    /** @perFrame */
-    value: (frame, writer = frame) => {
-      viewBasis.setFromMatrix4(frame.camera.matrixWorldInverse);
-      return member.value(frame, writer);
-    },
-  };
+  const direction = viewDirectionsOf(writer)[slot]!;
+  return direction.copy(light.direction).transformDirection(frame.camera.matrixWorldInverse);
 }
 
 /**
@@ -246,7 +235,7 @@ export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialScene>[] = [
     /** @perFrame */
     value: (frame) => Math.min(frame.directionalLights.length, MAX_DIRECTIONAL_LIGHTS),
   },
-  directionMember(),
+  lightMember('direction', 'light_storage.cpp:640-644', viewDirection, NO_DIRECTION),
   // Without physical light units, the energy takes PI (`light_storage.cpp:650-654`).
   lightMember('energy', 'light_storage.cpp:648-654', (light) => light.energy * Math.PI, 0),
   lightMember(

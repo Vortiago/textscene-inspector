@@ -48,7 +48,6 @@ const sunsOf = perObject((_slot: object) => ({
   sunIndices: new Int32Array(MAX_DIRECTIONAL_LIGHTS),
   viewDirections: Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3()),
 }));
-const viewBasis = new THREE.Matrix3();
 
 const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
   compatibilityDepthCorrection(true)
@@ -97,7 +96,6 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
   const slots = sunsOf(owner);
   const { sunIndices, viewDirections } = slots;
   sunIndices.fill(-1);
-  viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
   let shadowedCount = 0;
   const suns = scene.directionalLights;
@@ -106,7 +104,7 @@ function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {
     const sun = suns[index]!;
     const slot = sun.shadow ? sunSlotOf(shadowedCount++) : baseSunCount++;
     sunIndices[slot] = index;
-    viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
+    viewDirections[slot]!.copy(sun.direction).transformDirection(scene.camera.matrixWorldInverse);
   }
   return {
     camera: scene.camera,

@@ -160,13 +160,15 @@ function sunMember<T>(
   valueOf: (light: DirectionalLight, slot: number, frame: CompatibilityFrame) => T,
   empty: T
 ): Binding<CompatibilityFrame> {
-  const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
+  const blank = new Array<T>(MAX_DIRECTIONAL_LIGHTS).fill(empty);
+  const slotsOf = perObject((_writer: object) => new Array<T>(MAX_DIRECTIONAL_LIGHTS));
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
     /** @perFrame */
-    value: (frame) => {
-      if (frame.directionalLights.length === 0) return slots.fill(empty);
+    value: (frame, writer = frame) => {
+      if (frame.directionalLights.length === 0) return blank;
+      const slots = slotsOf(writer);
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const light = sunAt(frame, slot);
         slots[slot] = light ? valueOf(light, slot, frame) : empty;
