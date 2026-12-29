@@ -368,7 +368,20 @@ remote_path = NodePath("../Target")
   });
 
   it('frames a BoneAttachment3D target after transform notifications', async () => {
-    const scene = join(REPO_ROOT, 'scenes/fixtures/unit-bone-attachment-3d-override-pose.tscn');
+    const dir = await scratchDir();
+    const scene = join(dir, 'bone-attachment.tscn');
+    const fixture = await readFile(
+      join(REPO_ROOT, 'scenes/fixtures/unit-bone-attachment-3d-override-pose.tscn'),
+      'utf8'
+    );
+    await writeFile(
+      scene,
+      `${fixture}
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, -0.1, 0)
+remote_path = NodePath("../Skeleton3D/Driver")
+`
+    );
     const { framed, delta } = await renderFramedPair(scene);
     await expectContent(framed, (r, g, b) => r > 150 && g < 120 && b < 120);
     await expectContent(framed, (r, g, b) => g > 120 && r < 120 && b < 120);
