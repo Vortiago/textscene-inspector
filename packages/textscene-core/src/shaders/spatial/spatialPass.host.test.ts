@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GLES3_LIGHT_DATA_ROW } from '../../godot/rendering/lightData.js';
+import type { BlockWords } from '../uniforms/uniformBlock.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
@@ -31,6 +32,15 @@ function clearRed(spatial: ReturnType<typeof withOmni>, afterEdit?: () => void) 
   });
 }
 
+function uploadKey(buffer: BlockWords) {
+  return { buffer, version: buffer.version };
+}
+
+function expectOneUpload(keys: ReturnType<typeof uploadKey>[]) {
+  expect(new Set(keys.map((key) => key.buffer)).size).toBe(1);
+  expect(new Set(keys.map((key) => key.version)).size).toBe(1);
+}
+
 describe('host reads and writes in a spatial pass', () => {
   it('keeps one upload when the host reads brightness once before rendering', () => {
     const view = new PassView();
@@ -39,14 +49,14 @@ describe('host reads and writes in a spatial pass', () => {
     const brightness = watched.uniforms.get('TonemapData.brightness')!;
     if (!('value' in brightness)) throw new Error('Expected a brightness value');
     expect(brightness.value).toBe(0);
-    for (let i = 0; i < 2; i++) {
-      view.render(() => {
-        view.draw(watched);
-        const upload = view.bound(watched, 'TonemapData');
-        view.draw(peer);
-        expect(view.bound(peer, 'TonemapData')).toBe(upload);
-      });
-    }
+    const draw = () =>
+      view.render(() =>
+        [watched, peer].map((surface) => {
+          view.draw(surface);
+          return uploadKey(view.bound(surface, 'TonemapData'));
+        })
+      );
+    expectOneUpload([...draw(), ...draw()]);
   });
 
   it('shares one scene buffer across ten materials whose draw hooks read the time', () => {
@@ -61,9 +71,9 @@ describe('host reads and writes in a spatial pass', () => {
     for (const seconds of [2, 3]) {
       view.scene.time = seconds;
       readings.length = 0;
-      const buffers = view.render(() => surfaces.map((surface) => view.draw(surface)));
+      const keys = view.render(() => surfaces.map((surface) => uploadKey(view.draw(surface))));
       expect(readings).toEqual(surfaces.map(() => seconds));
-      expect(new Set(buffers).size).toBe(1);
+      expectOneUpload(keys);
     }
   });
 
