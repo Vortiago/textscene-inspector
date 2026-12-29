@@ -237,8 +237,11 @@ export function usePublishSortExtras(): Publish<ExtraSortItems> | null {
   return useContext(PublishersContext)?.publishExtras ?? null;
 }
 
-/** Adds `pieces` to the list that the node at `path` sorts, while the caller is mounted. */
-export function usePublishOwnSortExtras(path: string | null, pieces: readonly ExtraSortItem[]): void {
+/** The run of each of `pieces`, which join the sort of the node at `path` while the caller is mounted. */
+export function useOwnSortRuns(
+  path: string | null,
+  pieces: readonly ExtraSortItem[]
+): readonly (PaintRange | undefined)[] {
   const publish = usePublishSortExtras();
   const owner = useId();
   useLayoutEffect(() => {
@@ -246,6 +249,15 @@ export function usePublishOwnSortExtras(path: string | null, pieces: readonly Ex
     publish?.(owner, new Map([[path, pieces]]));
     return () => publish?.(owner, null);
   }, [publish, owner, path, pieces]);
+  const select = useMemo(() => {
+    let previous: readonly (PaintRange | undefined)[] = [];
+    return ({ runs }: SortedRunsValue) => {
+      const next = pieces.map(({ id }) => runs.get(id));
+      if (!sameData(previous, next)) previous = next;
+      return previous;
+    };
+  }, [pieces]);
+  return useExternalStoreSelection(useContext(SortedRunsContext), select);
 }
 
 /** The publisher of the ys mixer poses give, or null where there is no provider. */

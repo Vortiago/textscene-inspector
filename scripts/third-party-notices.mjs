@@ -11,17 +11,12 @@ import { REPO_ROOT } from './repoRoot.mjs';
 const NOTICES_FILE = 'THIRD-PARTY-NOTICES.md';
 const ROOT_NOTICES = resolve(REPO_ROOT, NOTICES_FILE);
 
-/**
- * Each third party: its `## ` section in THIRD-PARTY-NOTICES.md, and the line that every file
- * derived from it carries. The bundler strips the inline notice, so this line finds the files in a
- * source tree and in a bundle's inputs. `listFiles` swaps the section's file list for the bundled
- * files; only Godot's section lists files. `isInstalled` marks code that lives in an installed
- * package, which no scan of the repository's sources finds.
- */
+/** Each `## ` section of THIRD-PARTY-NOTICES.md, and the line that every file derived from it carries. */
 export const NOTICE_SOURCES = [
   {
     section: 'Godot Engine',
     copyright: /Copyright \(c\) 2007-2014 Juan Linietsky, Ariel Manzur/,
+    // Swaps the file list for the bundled files. A bundle holds all files of another section, or none.
     listFiles: listBundledGodotFiles,
   },
   { section: 'Open Sans font', copyright: /OFL-1\.1/ },
@@ -33,6 +28,7 @@ export const NOTICE_SOURCES = [
   { section: 'bcdec block decoder', copyright: /Copyright \(c\) 2022 Sergii Kudlai/ },
   { section: 'Clipper2', copyright: /Copyright \(c\) 2010-2025 Angus Johnson/ },
   { section: 'FastLZ', copyright: /Copyright \(C\) 2005-2020 Ariya Hidayat/ },
+  // No scan of the repository's sources finds the code of an installed package.
   { section: 'FastNoiseLite', copyright: /Copyright\(c\) 2023 Jordan Peck/, isInstalled: true },
   {
     section: 'Brotli decoder',

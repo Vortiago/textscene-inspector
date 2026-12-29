@@ -79,14 +79,17 @@ describe('tileCollisionQuadrants', () => {
     expect(tileCollisionQuadrants(model, [placedCell([0, 0, 0, 0, 0])], 16)[0]!.bodies).toHaveLength(1);
   });
 
-  it('makes the bodies in the order of the physics layers, whichever tile comes first', () => {
-    const square = 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)';
-    const model = tileSetOf({}, { '2:1/0/physics_layer_1/polygon_0/points': square });
-    // The last cell makes its bodies first.
-    const cells = [placedCell([0, 0, 0, 0, 0]), placedCell([1, 0, 2, 1, 0])];
+  it('makes the bodies in the order of the physics layers, whichever tile comes first or last', () => {
+    const model = tileSetOf(
+      {},
+      {
+        '0:1/0/physics_layer_0/polygons_count': '0',
+        '0:1/0/physics_layer_1/polygon_0/points': 'PackedVector2Array(0, 0, 8, 0, 8, 8, 0, 8)',
+      }
+    );
+    const cells = [placedCell([0, 0, 0, 1, 0]), placedCell([1, 0, 0, 0, 0]), placedCell([2, 0, 0, 1, 0])];
     const [{ bodies }] = tileCollisionQuadrants(model, cells, 16) as [TileCollisionQuadrant];
-    const xs = bodies.map((pieces) => Math.min(...pieces.flat().map(({ x }) => x)));
-    expect(xs[0]).toBeLessThan(xs.at(-1)!);
+    expect(bodies.map((pieces) => pieces.length)).toEqual([1, 2]);
   });
 
   it('gives no quadrant for a layer with no cell', () => {

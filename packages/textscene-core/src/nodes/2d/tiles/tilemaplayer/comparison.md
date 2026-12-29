@@ -101,14 +101,14 @@ The collision polygons of the tiles draw as Godot's physics bodies hold them. Ea
 `physics_quadrant_size` cells merges the polygons that share a physics layer, a constant velocity and a
 one-way margin. One-way polygons merge along a row only. The merge cuts into convex pieces
 (`tile_map_layer.cpp:751-960`), and each piece draws a face and lighter edges. Every body takes a small
-seeded change of the debug colour (`tile_map_layer.cpp:1081-1171`). 
+seeded change of the debug colour (`tile_map_layer.cpp:1081-1171`).
+
 The shapes draw 4095 above the layer's own z. They take the layer's transform, `modulate` and visibility,
 and not its `self_modulate`, material or light mask. In a y-sorted layer, each square of 16 by 16 cells sorts
 on its own y (`renderer_canvas_cull.cpp:110`).
 
 The Collisions toggle shows the shapes, as Visible Collision Shapes does. A layer with
-`collision_visibility_mode` at Force Show draws them without it, and one at Force Hide never draws them. The
-layers of a TileMap follow the toggle alone.
+`collision_visibility_mode` at Force Show draws them without it, and one at Force Hide never draws them.
 
 The image keeps the toggle off, so only the Force Show layer shows its shapes.
 

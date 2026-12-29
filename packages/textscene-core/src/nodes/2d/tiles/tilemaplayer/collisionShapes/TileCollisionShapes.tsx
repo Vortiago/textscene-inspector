@@ -16,7 +16,7 @@ import {
 import type { ExtraSortItem } from '../../../../../r3f/canvasItemPass/ySort';
 import { ysortsChildren } from '../../../../../r3f/canvasPaintOrder';
 import { NodePathProvider, useNodePath } from '../../../../../r3f/contexts/NodePathContext';
-import { usePublishOwnSortExtras, useSortedRunsAndPaints } from '../../../../../r3f/contexts/YSortContext';
+import { useOwnSortRuns } from '../../../../../r3f/contexts/YSortContext';
 import { useDisposeOnRelease } from '../../../../../r3f/useDisposeOnRelease';
 import type { TileSetStatus } from '../../../../../r3f/useTileSetModel';
 import { useViewShow } from '../../../../../r3f/viewShow/ViewShowContext';
@@ -109,9 +109,8 @@ function useDrawingFrames(node: TscnNode, drawings: readonly CollisionDrawing[])
       })),
     [drawings, path]
   );
-  usePublishOwnSortExtras(isSorted ? path : null, pieces);
-  const { runs } = useSortedRunsAndPaints();
-  return useMemo(() => pieces.map(({ id }) => extraFrame(runs.get(id) ?? tail)), [pieces, runs, tail]);
+  const runs = useOwnSortRuns(isSorted ? path : null, pieces);
+  return useMemo(() => pieces.map((_piece, index) => extraFrame(runs[index] ?? tail)), [pieces, runs, tail]);
 }
 
 const NO_TEXTURE: CanvasMeshTextureSlot = { reference: null };

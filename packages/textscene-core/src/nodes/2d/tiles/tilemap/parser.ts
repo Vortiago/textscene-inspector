@@ -43,11 +43,11 @@ export function parseTileMap(heading: ParsedHeading, properties: Record<string, 
 function tileMapRenderingQuadrantSize(properties: Record<string, string>): number {
   const keys = Object.keys(properties);
   const isDeprecatedFirst = keys.indexOf('cell_quadrant_size') < keys.indexOf('rendering_quadrant_size');
-  const writes = isDeprecatedFirst
-    ? ['cell_quadrant_size', 'rendering_quadrant_size']
-    : ['rendering_quadrant_size', 'cell_quadrant_size'];
+  const deprecated = ['cell_quadrant_size', properties.cell_quadrant_size] as const;
+  const current = ['rendering_quadrant_size', properties.rendering_quadrant_size] as const;
+  const writes = isDeprecatedFirst ? [deprecated, current] : [current, deprecated];
   return writes.reduce(
-    (size, key) => quadrantSizeOr(properties[key], size, `TileMap.${key}`),
+    (size, [key, value]) => quadrantSizeOr(value, size, `TileMap.${key}`),
     TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }

@@ -165,9 +165,13 @@ const CASES_ON_GRID = {
     polygons: ['21,17 19,17 12,23 15,16'],
     outlines: ['19,17 12,23 15,16'],
   },
-  'a horizontal spike that turns back': {
+  'a horizontal edge that goes on past a corner': {
     polygons: ['19,0 6,1 3,0 8,0'],
     outlines: ['8,0 19,0'],
+  },
+  'a horizontal edge that turns back': {
+    polygons: ['32,8 0,8 24,8 8,0 16,8'],
+    outlines: ['24,8 16,8 8,0'],
   },
   'an edge that starts on the line of a shorter one': {
     polygons: ['32,32 8,24 0,0 24,24 16,0 8,8'],

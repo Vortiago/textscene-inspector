@@ -13,7 +13,7 @@ import {
   YSortProvider,
   useControlTransformsUnder,
   usePublishControlTransforms,
-  usePublishOwnSortExtras,
+  useOwnSortRuns,
   useSortedRunsAndPaints,
 } from './YSortContext';
 
@@ -71,30 +71,44 @@ function mountSorted(initialProps: Lists) {
   );
   return renderHook(
     ({ path, rows = [] }: Lists) => {
-      usePublishOwnSortExtras(path, SHAPES);
-      usePublishOwnSortExtras(path, rows);
+      const shapeRuns = useOwnSortRuns(path, SHAPES);
+      useOwnSortRuns(path, rows);
       const { runs } = useSortedRunsAndPaints();
-      return [...runs].sort(([, a], [, b]) => a.base - b.base).map(([id]) => id);
+      const drawOrder = [...runs].sort(([, a], [, b]) => a.base - b.base).map(([id]) => id);
+      return {
+        drawOrder,
+        shapeRuns,
+        isEachRunOwn: SHAPES.every(({ id }, i) => runs.get(id) === shapeRuns[i]),
+      };
     },
     { wrapper, initialProps }
   );
 }
 
-describe('usePublishOwnSortExtras', () => {
+describe('useOwnSortRuns', () => {
   it('sorts the pieces of a node by y among the items of the whole sort', () => {
     const { result } = mountSorted({ path: 'Root/Layer' });
-    expect(result.current).toEqual(['Root', 'Root/Layer', 'shape 10', 'Root/Middle', 'shape 90']);
+    expect(result.current.drawOrder).toEqual(['Root', 'Root/Layer', 'shape 10', 'Root/Middle', 'shape 90']);
+    expect(result.current.isEachRunOwn).toBe(true);
   });
 
   it('keeps the pieces that another owner gives the same node', () => {
     const { result } = mountSorted({ path: 'Root/Layer', rows: ROWS });
-    expect(result.current).toEqual(['Root', 'Root/Layer', 'shape 10', 'row 20', 'Root/Middle', 'shape 90']);
+    expect(result.current.drawOrder).toEqual([
+      'Root',
+      'Root/Layer',
+      'shape 10',
+      'row 20',
+      'Root/Middle',
+      'shape 90',
+    ]);
   });
 
   it('adds nothing for a null path, and takes its pieces back when the path goes', () => {
     const { result, rerender } = mountSorted({ path: 'Root/Layer' });
     rerender({ path: null });
-    expect(result.current).toEqual(['Root', 'Root/Layer', 'Root/Middle']);
+    expect(result.current.drawOrder).toEqual(['Root', 'Root/Layer', 'Root/Middle']);
+    expect(result.current.shapeRuns).toEqual([undefined, undefined]);
   });
 });
 
