@@ -21,6 +21,7 @@ import { nativeTheme } from './nativeTheme';
 import { controlSolverRegistry, type ContainerLayoutFn } from './solverRegistry';
 import { ControlCanvasWalker } from './ControlCanvasWalker';
 import { CanvasItemPixels } from '../../canvasItemPixels';
+import { PixelSnapProvider } from '../../contexts/PixelSnapContext';
 import { useNodePath } from '../../contexts/NodePathContext';
 import { canvasRenderOrder, layerRankOf, layerRanks } from '../../canvasPaintOrder';
 import { LayerRanksProvider } from '../../contexts/PaintOrderContext';
@@ -332,7 +333,11 @@ describe('<ControlCanvasWalker>', () => {
     controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
     const moved = { local: { ...TRANSFORM2D_IDENTITY, tx: 10.4 }, ySortEnabled: false };
     const root = { ...solveNode('Root', PROBE_TYPE, {}), skippedItems: [moved, moved] };
-    const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
+    const renderer = await ReactThreeTestRenderer.create(
+      <PixelSnapProvider transforms={snapsTransforms} vertices={false} viewportSize={{ x: 64, y: 64 }}>
+        {walked(linkedTree(root))}
+      </PixelSnapProvider>
+    );
     const scene = renderer.scene.instance as unknown as THREE.Scene;
     scene.updateMatrixWorld();
     const groups: THREE.Object3D[] = [];

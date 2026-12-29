@@ -276,7 +276,7 @@ export function paintWholeRun(
   };
 }
 
-/** `paintWholeRun` with each glyph in a cell of its own, for a viewport that moves each quad. */
+/** `paintWholeRun` with a quad for each glyph, for a viewport that moves each. Equal glyphs share a cell. */
 export function paintGlyphCells(
   layout: TextLayoutResult,
   fontSizePx: number,

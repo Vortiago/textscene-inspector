@@ -20,7 +20,7 @@ import { rootOf } from './worldMatrixFrame';
 /** What an object of the drawn tree is to Godot's cull. An object with no step only moves the next item. */
 type CanvasStep = 'item' | 'ySortingItem' | 'repeatCopy' | 'skippedItems';
 
-/** `userData` of an object whose matrix ends the transform of one canvas item. */
+/** `userData` that tells the snapped walk what its object is. */
 export type CanvasStepUserData = Readonly<Record<string, unknown>> & { readonly canvasStep: CanvasStep };
 
 const stepUserData = (canvasStep: CanvasStep): CanvasStepUserData => Object.freeze({ canvasStep });
@@ -42,7 +42,7 @@ export function canvasItemUserData(node: TscnNode): CanvasStepUserData {
 
 type SkippedItemsUserData = CanvasStepUserData & { readonly items: readonly PlacedItem[] };
 
-/** `userData` of one object that stands for `items`, outermost first, and has their product as its matrix. */
+/** `userData` of one object that stands for `items`, outermost first. Its matrix is their product. */
 export function skippedItemsUserData(items: readonly PlacedItem[]): SkippedItemsUserData {
   return { canvasStep: 'skippedItems', items };
 }

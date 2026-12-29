@@ -119,7 +119,7 @@ describe('canvasItemUserData', () => {
 
 describe('skippedItemsUserData', () => {
   const OUTER = SCALED;
-  const INNER = { position: { x: 80.3, y: 0.3 } };
+  const INNER = { position: { x: 80.7, y: 0.3 } };
   const child = () => link({ position: { x: 50.4, y: 10.6 } });
 
   /** Where `child` draws below one object that stands for `items`, below an offset that is no item. */
