@@ -71,9 +71,11 @@ function mappedSource(id: string, colors: string, withNormal = true): TscnIntern
   ];
 }
 
-/** The reference of the normal map a slot's CanvasTexture names, or null for a slot without one. */
-const normalMapOf = ({ canvasTexture }: ReturnType<typeof mountedSlots>[number]) =>
-  canvasTexture?.slot.normalTexture?.ref ?? null;
+/** The normal map each run's CanvasTexture names, or null for none, in the order the runs draw. */
+const normalMapsInDrawOrder = () =>
+  mountedSlots()
+    .toSorted((a, b) => a.firstOrder - b.firstOrder)
+    .map(({ canvasTexture }) => canvasTexture && (canvasTexture.slot.normalTexture?.ref ?? null));
 
 const rendered: Awaited<ReturnType<typeof renderOnLitCanvas>>['renderer'][] = [];
 
@@ -110,7 +112,7 @@ describe('TileMapLayer with two sources', () => {
 
   it('binds each run of one tile item to the normal map of its own source', async () => {
     await renderTwoSources([...mappedSource('a', RED), ...mappedSource('b', GREEN)]);
-    expect(mountedSlots().map(normalMapOf)).toEqual([
+    expect(normalMapsInDrawOrder()).toEqual([
       'SubResource("GradientTexture2D_a")',
       'SubResource("GradientTexture2D_b")',
     ]);
@@ -118,10 +120,7 @@ describe('TileMapLayer with two sources', () => {
 
   it('hands a run whose source has no normal map a CanvasTexture with none', async () => {
     await renderTwoSources([...mappedSource('a', RED), ...mappedSource('b', GREEN, false)]);
-    // A run with no map to pad mounts first.
-    expect(new Set(mountedSlots().map(normalMapOf))).toEqual(
-      new Set(['SubResource("GradientTexture2D_a")', null])
-    );
+    expect(normalMapsInDrawOrder()).toEqual(['SubResource("GradientTexture2D_a")', null]);
   });
 });
 
