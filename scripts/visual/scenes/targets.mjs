@@ -15,6 +15,21 @@ export const TILE_AND_TARGET_SCENES = [
   { name: 'tile-map-layer-flips', file: 'unit-tile-map-layer-flips.tscn', mode: '2d' },
   // The variables: a tile's closed and open occluder in the canvas SDF, at each of the eight cell transforms.
   { name: 'tile-map-layer-occluders', file: 'unit-tile-map-layer-occluders.tscn', mode: '2d' },
+  // The variables: the union of the tiles' polygons, the debug quadrants and collision_visibility_mode.
+  {
+    name: 'tile-map-layer-collision-shapes',
+    file: 'unit-tile-map-layer-collision-shapes.tscn',
+    mode: '2d',
+    collisions: true,
+  },
+  // The variables: the flips, polygons, physics layers, velocities, grids, quadrant sizes and layer properties
+  // that the collision shapes of tiles take.
+  {
+    name: 'tile-map-layer-collision-shapes-tiles',
+    file: 'unit-tile-map-layer-collision-shapes-tiles.tscn',
+    mode: '2d',
+    collisions: true,
+  },
   { name: 'tile-map-layer-isometric', file: 'unit-tile-map-layer-isometric.tscn', mode: '2d' },
   // Y-sort: sibling y-sort subtrees (Floor, Walls, Decorations under a
   // non-y-sorted root) layer in disjoint tree-ordered z-bands, and each layer's

@@ -3,7 +3,7 @@ import { TileMapLayer } from './Component';
 import { tileMapLayerSelectsOnClick } from './selectsOnClick';
 import {
   TileGroupRenderer,
-  YSortedLayerOccluders,
+  YSortedLayerParts,
   asRootRowsNode,
   describeYSortLayer,
 } from './TileGroupRenderer';
@@ -18,6 +18,6 @@ nodeComponentRegistry.register({
     describe: describeYSortLayer,
     asRootRows: asRootRowsNode,
     Renderer: TileGroupRenderer,
-    LayerParts: YSortedLayerOccluders,
+    LayerParts: YSortedLayerParts,
   },
 });

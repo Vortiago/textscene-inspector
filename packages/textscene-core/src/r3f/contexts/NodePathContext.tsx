@@ -10,7 +10,8 @@ const NodePathContext = createContext<string | null>(null);
 NodePathContext.displayName = 'NodePathContext';
 
 export interface NodePathProviderProps {
-  path: string;
+  /** Null for an item that no TSCN node draws. */
+  path: string | null;
   children: ReactNode;
 }
 

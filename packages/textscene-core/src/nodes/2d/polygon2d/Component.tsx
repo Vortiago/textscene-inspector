@@ -16,7 +16,7 @@ import type { Polygon2DProperties } from './types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { polygon2DEditRect } from './editRect';
 import { polygonRings, type PolygonRings } from './polygonShapes';
-import { quantizeVertexColor } from './vertexColorQuantize';
+import { quantizeVertexColor } from '../../../godot/rendering/vertexColorQuantize';
 import type { Vector2 } from '../../../godot/math/vector';
 import { triangulatePolygon } from '../../../godot/math/triangulate';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';

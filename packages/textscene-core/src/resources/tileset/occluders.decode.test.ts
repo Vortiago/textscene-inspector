@@ -82,6 +82,14 @@ describe('a tile’s occluder polygons', () => {
     expect(occluders[0]).toEqual([null]);
   });
 
+  it('ignores a polygons_count that is no int (tile_set.cpp:6730)', () => {
+    const occluders = occludersOf({
+      '0:0/0/occlusion_layer_0/polygon_1/polygon': 'SubResource("open")',
+      '0:0/0/occlusion_layer_0/polygons_count': '1.0',
+    });
+    expect(occluders[0]).toHaveLength(2);
+  });
+
   it('gives no polygon for a reference that names nothing', () => {
     expect(occludersOf({ '0:0/0/occlusion_layer_0/polygon_0/polygon': 'SubResource("gone")' })[0]).toEqual([
       null,

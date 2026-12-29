@@ -1,18 +1,10 @@
 /**
- * The part of Godot's polypartition that `TextMesh` runs on a glyph: hole removal, Hertel-Mehlhorn
- * convex partition over an ear-clipping triangulation, and minimum-weight triangulation of each
- * convex piece. Each function returns null where polypartition returns 0, because the glyph that
- * fails there draws no face in Godot (`primitive_meshes.cpp:3185-3194`).
- *
- * Ported from `thirdparty/misc/polypartition.cpp` in Godot 4.6.3. It keeps the order of the
- * original's loops and the strictness of its comparisons, since both decide which glyph fails.
- *
  * Portions ported from Godot Engine (MIT), which ships polypartition.
  * Copyright (c) 2011-2021 Ivan Fratric and contributors.
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Vector2 } from '../../../godot/math/vector';
+import type { Vector2 } from './vector.js';
 
 /** A polygon, and whether it bounds a hole in the polygon that holds it. */
 export interface PartitionPolygon {

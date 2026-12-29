@@ -11,7 +11,7 @@ import { tileMapLayerVector } from '../shared/layerVector';
 import { parseColor } from '../../../../utils/colorParser';
 import { decodeLegacyTileData } from '../shared/tileData';
 import { parseZIndex } from '../../../canvasitem/shared/canvasItemSetters';
-import { renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
+import { quadrantSizeOr } from '../shared/quadrantSize';
 import type { TileMapLayerData, TileMapProperties } from './types';
 import { tileMapLayerNames } from './layerNames';
 import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMapLayer.js';
@@ -47,7 +47,7 @@ function tileMapRenderingQuadrantSize(properties: Record<string, string>): numbe
     ? [properties.cell_quadrant_size, properties.rendering_quadrant_size]
     : [properties.rendering_quadrant_size, properties.cell_quadrant_size];
   return writes.reduce(
-    (size: number, value) => renderingQuadrantSizeOr(value, size),
+    (size: number, value) => quadrantSizeOr(value, size),
     TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }

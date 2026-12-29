@@ -1,0 +1,186 @@
+[gd_scene format=3]
+
+; The variables: what a tile, a TileSet and a layer give the shapes: flips, a second polygon, a second
+; physics layer, the constant velocities, the grid's shape, physics_quadrant_size, and the layer's
+; transform, modulate, self_modulate, material, light_mask, z_index and y-sort.
+; tileCollisionPolygons.test.ts checks the polygons, tileCollisionBodies.test.ts the flips, layers, velocities,
+; grids and quadrants, and TileCollisionShapes.test.tsx what the canvas item takes from the layer.
+; No other golden: tile-map-layer-collision-shapes draws only unflipped square tiles of one physics layer.
+; Disabled and CollisionOff draw no shape. The shapes of Behind draw over the red Cover.
+
+[ext_resource type="Texture2D" path="res://textures/decal-flat-grey.png" id="Tex"]
+
+[sub_resource type="TileSetAtlasSource" id="Atlas"]
+texture = ExtResource("Tex")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+1:0/0 = 0
+1:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 0, -16, 0, 0, 16, 0, 16, 16, -16, 16)
+0:1/0 = 0
+0:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, 16, 16, -16, 16, 16)
+1:1/0 = 0
+1:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, 0, 16, 0, 16, 16, -16, 16)
+1:1/0/physics_layer_0/polygon_1/points = PackedVector2Array(-16, -16, 0, -16, 0, -4, -16, -4)
+
+[sub_resource type="TileSetAtlasSource" id="LayersAtlas"]
+texture = ExtResource("Tex")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+1:0/0 = 0
+1:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+1:0/0/physics_layer_0/linear_velocity = Vector2(20, 0)
+1:0/0/physics_layer_1/polygon_0/points = PackedVector2Array(-16, 0, 16, 0, 16, 16, -16, 16)
+0:1/0 = 0
+0:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+0:1/0/physics_layer_0/angular_velocity = 0.5
+1:1/0 = 0
+1:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(-16, 0, 16, 0, 16, 16, -16, 16)
+1:1/0/physics_layer_0/polygon_0/one_way = true
+1:1/0/physics_layer_0/polygon_0/one_way_margin = 4.0
+
+[sub_resource type="TileSetAtlasSource" id="HexagonAtlas"]
+texture = ExtResource("Tex")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -16, 16, -8, 16, 8, 0, 16, -16, 8, -16, -8)
+1:0/0 = 0
+0:1/0 = 0
+1:1/0 = 0
+
+[sub_resource type="TileSetAtlasSource" id="IsometricAtlas"]
+texture = ExtResource("Tex")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -8, 16, 0, 0, 8, -16, 0)
+1:0/0 = 0
+0:1/0 = 0
+1:1/0 = 0
+
+[sub_resource type="CanvasItemMaterial" id="Unshaded"]
+light_mode = 1
+blend_mode = 1
+
+[sub_resource type="TileSet" id="Tiles"]
+tile_size = Vector2i(32, 32)
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("Atlas")
+
+[sub_resource type="TileSet" id="Layers"]
+tile_size = Vector2i(32, 32)
+physics_layer_0/collision_layer = 1
+physics_layer_1/collision_layer = 1
+sources/0 = SubResource("LayersAtlas")
+
+[sub_resource type="TileSet" id="Hexagon"]
+tile_size = Vector2i(32, 32)
+tile_shape = 3
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("HexagonAtlas")
+
+[sub_resource type="TileSet" id="Isometric"]
+tile_size = Vector2i(32, 16)
+tile_shape = 1
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("IsometricAtlas")
+
+[node name="Root" type="Node2D"]
+
+[node name="Flips" type="TileMapLayer" parent="."]
+position = Vector2(32, 32)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 16, 4, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 32, 6, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 48, 8, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 64, 10, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 80, 12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 96, 14, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 112, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 16, 4, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 32, 6, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 48, 8, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 64, 10, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 80, 12, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 96, 14, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 112)
+tile_set = SubResource("Tiles")
+
+[node name="TwoPolygons" type="TileMapLayer" parent="."]
+position = Vector2(576, 32)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0)
+tile_set = SubResource("Tiles")
+
+[node name="TwoLayers" type="TileMapLayer" parent="."]
+position = Vector2(672, 32)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 0, 1, 0, 1, 0, 0, 0)
+tile_set = SubResource("Layers")
+
+[node name="Hexagon" type="TileMapLayer" parent="."]
+position = Vector2(32, 160)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Hexagon")
+
+[node name="Isometric" type="TileMapLayer" parent="."]
+position = Vector2(160, 160)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Isometric")
+
+[node name="Quadrant1" type="TileMapLayer" parent="."]
+position = Vector2(288, 160)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+physics_quadrant_size = 1
+
+[node name="Quadrant5" type="TileMapLayer" parent="."]
+position = Vector2(384, 160)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+physics_quadrant_size = 5
+
+[node name="Turned" type="TileMapLayer" parent="."]
+position = Vector2(64, 288)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+rotation = 0.4
+scale = Vector2(1.5, 0.75)
+
+[node name="Tinted" type="TileMapLayer" parent="."]
+position = Vector2(160, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+modulate = Color(1, 0.5, 0.25, 0.8)
+
+[node name="SelfTinted" type="TileMapLayer" parent="."]
+position = Vector2(256, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+self_modulate = Color(1, 0, 0, 0.5)
+
+[node name="Material" type="TileMapLayer" parent="."]
+position = Vector2(352, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+material = SubResource("Unshaded")
+
+[node name="Unlit" type="TileMapLayer" parent="."]
+position = Vector2(448, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+light_mask = 2
+
+[node name="Behind" type="TileMapLayer" parent="."]
+position = Vector2(544, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+z_index = -5
+
+[node name="YSorted" type="TileMapLayer" parent="."]
+position = Vector2(640, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+y_sort_enabled = true
+
+[node name="Disabled" type="TileMapLayer" parent="."]
+position = Vector2(736, 256)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+enabled = false
+
+[node name="CollisionOff" type="TileMapLayer" parent="."]
+position = Vector2(736, 352)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("Tiles")
+collision_enabled = false
+
+[node name="Cover" type="Polygon2D" parent="."]
+z_index = 10
+position = Vector2(544, 288)
+color = Color(0.8, 0.3, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 160, 0, 160, 16, 0, 16)

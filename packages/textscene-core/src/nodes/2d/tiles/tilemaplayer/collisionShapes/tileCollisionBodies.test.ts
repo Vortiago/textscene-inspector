@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { tileSetInScene } from '../../../../../resources/tileset/testing/readTileSet';
+import { tileCollisionQuadrants } from './tileCollisionBodies';
+import measured from './tileCollisionBodies.godot.json';
+
+type Cell = [x: number, y: number, atlasX: number, atlasY: number, alternativeId: number];
+
+const tileSetOf = (tileSet: Record<string, string>) =>
+  tileSetInScene(
+    'SubResource("ts")',
+    [
+      {
+        id: 'atlas',
+        type: 'TileSetAtlasSource',
+        data: {
+          texture: 'ExtResource("2")',
+          texture_region_size: 'Vector2i(32, 32)',
+          ...Object.fromEntries(
+            ['0:0', '1:0', '2:0', '3:0', '0:1', '1:1', '2:1', '3:1'].map((at) => [`${at}/0`, '0'])
+          ),
+          ...measured.atlas,
+        },
+      },
+      {
+        id: 'ts',
+        type: 'TileSet',
+        data: {
+          'physics_layer_1/collision_layer': '1',
+          'sources/0': 'SubResource("atlas")',
+          ...tileSet,
+        },
+      },
+    ],
+    [{ id: '2', type: 'Texture2D', path: 'res://tiles.png' }]
+  )!;
+
+const placedCell = ([x, y, atlasX, atlasY, alternativeId]: Cell) => ({
+  coords: { x, y },
+  sourceId: 0,
+  atlasCoords: { x: atlasX, y: atlasY },
+  alternativeId,
+});
+
+describe('tileCollisionQuadrants', () => {
+  it.each(measured.cases)('gives the shapes Godot holds for $name', (measuredCase) => {
+    const { tileSet, cells, quadrantSize, quadrants } = measuredCase;
+    const ours = tileCollisionQuadrants(
+      tileSetOf(tileSet as Record<string, string>),
+      (cells as Cell[]).map(placedCell),
+      quadrantSize
+    );
+    const shapes = ours
+      .map(({ origin, bodies }) => ({
+        origin: [origin.x, origin.y],
+        bodies: bodies.map((pieces) => pieces.map((piece) => piece.map(({ x, y }) => [x, y]))),
+      }))
+      .sort((a, b) => a.origin[0]! - b.origin[0]! || a.origin[1]! - b.origin[1]!);
+    expect(shapes).toEqual(quadrants);
+  });
+
+  it('gives no quadrant for a layer with no cell', () => {
+    expect(tileCollisionQuadrants(tileSetOf({}), [], 16)).toEqual([]);
+  });
+
+  it('gives no body for a cell whose tile is not in the TileSet', () => {
+    const [quadrant] = tileCollisionQuadrants(tileSetOf({}), [placedCell([0, 0, 9, 9, 0])], 16);
+    expect(quadrant).toBeUndefined();
+  });
+});
