@@ -17,6 +17,29 @@ function timedGpu() {
 }
 
 describe('GpuTimer', () => {
+  it('delivers a paused frame with the gap left out and counts the next whole frame', () => {
+    const { gpu, timer, collect, segments, frames } = timedGpu();
+    timer.switchTo('draw');
+    gpu.advanceGpu(2);
+    timer.pause();
+    gpu.advanceGpu(11);
+    timer.switchTo('clear');
+    gpu.advanceGpu(1);
+    timer.endFrame(1);
+    timer.switchTo('all');
+    gpu.advanceGpu(4);
+    timer.endFrame(2);
+    gpu.resolve();
+    expect(collect()).toBe(1);
+    expect(frames).toEqual([1, 2]);
+    expect(segments).toEqual([
+      ['draw', 2_000_000, 1],
+      ['clear', 1_000_000, 1],
+      ['all', 4_000_000, 2],
+    ]);
+    expect(gpu.state.overlaps).toBe(0);
+  });
+
   it('lets a driver take three display ticks to resolve a four-frame burst', () => {
     const { gpu, timer, frames, collect } = timedGpu();
     for (let frame = 0; frame < 12; frame++) {

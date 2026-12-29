@@ -613,9 +613,19 @@ Check `views[].device.gpu` for the driver that Chromium selected.
 
 `--draws` records a second window of the same length. Use `views` for frame times and
 `drawViews[].draws` to find the objects, clears and copies that take the most GPU time.
-Timing each draw adds GPU queries. The windows sample different frames, so their totals
-can differ. Each window waits up to ten seconds for pending GPU queries after the last
-frame. Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
+The second window times only draws and clears on the GPU. In each `drawViews` entry,
+`drawsOnly` is true. The GPU time of the frame and each step is null. This leaves more
+room for late draw results in the queue of 16,384 queries.
+
+Each window waits up to ten seconds for pending GPU queries after the last frame.
+Check `timings.gpuSamples`, `timings.gpuPending` and `timings.gpuDropped` in each view.
+A sample covers one frame of the requested GPU work, even when the frame has no draws.
+The mean draw time counts all sampled frames. The percentiles use only the frames that
+drew that source. A source with no GPU result has no time.
+
+In the console, use `await textscene.profile({ draws: 'only', waitForGpu: true })` for
+the second window. Use `draws: true` to time frames, steps and draws together. That
+request also times the work between draws, so it can fill the queue sooner.
 
 When the host supplies CPU counters, `perf:record --frames` saves `host` for
 the frame window. The readings exclude the initial warm-up and the separate

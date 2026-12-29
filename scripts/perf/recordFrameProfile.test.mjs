@@ -67,7 +67,7 @@ describe('recordFrameProfile', () => {
       })
     );
     expect(profile).toHaveBeenNthCalledWith(2, { frames, waitForGpu: true });
-    expect(profile).toHaveBeenLastCalledWith({ frames, draws: true, waitForGpu: true });
+    expect(profile).toHaveBeenLastCalledWith({ frames, draws: 'only', waitForGpu: true });
     expect(result).toMatchObject({ views, drawViews });
   });
 

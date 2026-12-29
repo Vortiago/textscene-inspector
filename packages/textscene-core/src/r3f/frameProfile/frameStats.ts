@@ -82,11 +82,11 @@ export interface FrameStats {
 }
 
 export interface FrameTimings {
-  /** The mean GPU time of the frame's commands, or null while no GPU result has arrived. */
+  /** The mean GPU time of the frame's commands, or null without a whole frame result. */
   gpuMs: number | null;
   /** Mean GPU time divided by the mean frame interval. Late results can give a ratio above one. */
   gpuBusyShare: number | null;
-  /** Number of complete GPU frames behind the time and share. Queries can arrive after the recording ends. */
+  /** Frames with all GPU results. In a `drawsOnly` recording, these cover only draws and clears. */
   gpuSamples: number;
   /** False when the context offers no timer query, so every GPU time stays null. */
   hasGpuTimer: boolean;
@@ -186,10 +186,12 @@ export interface FrameRecording extends FrameStats {
     /** Frames without usable queries on a context with timer support. */
     gpuDropped: number;
   };
-  /** The whole frame's GPU time, or null while no GPU result has arrived. */
+  /** The spread of whole frame GPU times, or null without a whole frame result. */
   gpuSpread: GpuSpread | null;
   /** Optional performance.now() starts and durations for matching CPU samples to measured frames. */
   cpuFrames?: { startMs: readonly number[]; durationMs: readonly number[] };
+  /** This recording omits the GPU time between draws. Frame and step GPU times are null. */
+  drawsOnly?: true;
   /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
   draws?: readonly DrawStats[];
   /** The `performance.now()` of the last recorded frame, on the clock of the thread that drew it. */

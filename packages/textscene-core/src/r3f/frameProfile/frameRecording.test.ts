@@ -1428,6 +1428,36 @@ describe('recordFramesThenDraws', () => {
     });
   });
 
+  it('keeps every draw sample when a busy GPU returns a large batch together', async () => {
+    const { gpu, renderer } = drawingRenderer(1);
+    const profile = timed(renderer);
+    const frames = 32;
+    const calls = 294;
+    const run = recordFramesThenDraws(frames, overFrames().start);
+    runFrames(profile, 0, frames, () => gpu.resolve());
+    await nextTask();
+    const box = named(new THREE.Mesh(), 'Box');
+    const camera = new THREE.Camera();
+    const scene = new THREE.Scene();
+    const material = new THREE.MeshBasicMaterial();
+    runFrames(profile, frames, frames, () =>
+      withFrameStep(renderer, 'Scene draw', () => {
+        for (let i = 0; i < calls; i++) {
+          renderer.renderBufferDirect(camera, scene, box.geometry, material, box, WHOLE_GEOMETRY);
+          gpu.advanceGpu(3);
+        }
+      })
+    );
+    gpu.resolve();
+    runFrames(profile, 2 * frames, 1);
+    const [view] = (await run).views;
+    expect(view!.drawCoverage).toMatchObject({ gpuSamples: frames, gpuPending: 0, gpuDropped: 0 });
+    expect(view!.draws).toMatchObject([
+      { object: 'Box', step: 'Scene draw', callsPerFrame: calls, gpuMs: calls, gpuSpread: steady(calls) },
+    ]);
+    expect(gpu.state.overlaps).toBe(0);
+  });
+
   it('times no draws after a view stopped drawing, and keeps the frames it recorded', async () => {
     vi.useFakeTimers();
     try {
@@ -1508,6 +1538,113 @@ describe('recordFramesThenDraws', () => {
   });
 });
 
+describe('draw timing coverage', () => {
+  it.each([true, 'only'] as const)(
+    'includes empty frames in the mean with draws set to %s',
+    async (draws) => {
+      const { gpu, renderer } = drawingRenderer(3);
+      const profile = timed(renderer);
+      const result = recordFrames({ frames: 2, draws, waitForGpu: true });
+      runFrames(profile, 0, 1);
+      runFrames(profile, 1, 1, () =>
+        draw(renderer, named(new THREE.Mesh(), 'Box'), new THREE.MeshBasicMaterial())
+      );
+      gpu.resolve();
+      runFrames(profile, 2, 1);
+      const [view] = await result;
+      expect(view).toMatchObject({
+        timings: { gpuSamples: 2, gpuDropped: 0, gpuPending: 0 },
+        draws: [{ object: 'Box', callsPerFrame: 0.5, gpuMs: 1.5, gpuSpread: steady(3) }],
+      });
+    }
+  );
+
+  it('leaves an unresolved draw untimed when an empty frame has arrived', async () => {
+    const { gpu, renderer } = drawingRenderer(2);
+    const profile = timed(renderer);
+    const result = recordFrames({ frames: 2, draws: 'only' });
+    runFrames(profile, 0, 1);
+    gpu.resolve();
+    runFrames(profile, 1, 1, () =>
+      draw(renderer, named(new THREE.Mesh(), 'Box'), new THREE.MeshBasicMaterial())
+    );
+    const [view] = await result;
+    expect(view).toMatchObject({
+      drawsOnly: true,
+      timings: { gpuSamples: 1, gpuPending: 1, gpuDropped: 0 },
+      draws: [{ object: 'Box', callsPerFrame: 0.5, gpuMs: null, gpuSpread: null }],
+    });
+  });
+
+  it('leaves gaps out of draws and reports no partial time for the frame, steps or overlay', async () => {
+    const { gpu, renderer } = drawingRenderer(2);
+    const totals: (number | null)[] = [];
+    const profile = startFrameProfile(renderer, (stats) => totals.push(stats.timings!.gpuMs));
+    started.push(profile);
+    const box = named(new THREE.Mesh(), 'Box');
+    const material = new THREE.MeshBasicMaterial();
+    const frames = FRAMES_PER_WINDOW;
+    const result = recordFrames({ frames, draws: 'only', waitForGpu: true });
+    runFrames(profile, 0, frames, () => {
+      gpu.advanceGpu(5);
+      withFrameStep(renderer, 'Scene draw', () => {
+        draw(renderer, box, material);
+        gpu.advanceGpu(11);
+        draw(renderer, box, material);
+      });
+      gpu.resolve();
+    });
+    gpu.resolve();
+    runFrames(profile, frames, 1);
+    const [view] = await result;
+    expect(view!.draws).toMatchObject([{ object: 'Box', callsPerFrame: 2, gpuMs: 4, gpuSpread: steady(4) }]);
+    expect(view!.timings).toMatchObject({
+      gpuSamples: frames,
+      gpuDropped: 0,
+      gpuPending: 0,
+      gpuBusyShare: null,
+      gpuMs: null,
+    });
+    expect(view!.gpuSpread).toBeNull();
+    expect(view!.timings.steps.find((step) => step.step === 'Scene draw')).toMatchObject({
+      gpuMs: null,
+      gpuSpread: null,
+      runsPerFrame: 1,
+    });
+    expect(totals).toEqual([null]);
+  });
+
+  it('keeps a concurrent whole frame complete and returns to the overlay when the draw run ends', async () => {
+    const { gpu, renderer } = drawingRenderer(3);
+    const store = createViewStatusStore();
+    const profile = startFrameProfile(renderer, store.frameMeasured);
+    started.push(profile);
+    const box = named(new THREE.Mesh(), 'Box');
+    const material = new THREE.MeshBasicMaterial();
+    const details = recordFrames({ frames: 4, draws: 'only', waitForGpu: true });
+    const drawScene = () =>
+      withFrameStep(renderer, 'Scene draw', () => {
+        draw(renderer, box, material);
+        gpu.advanceGpu(8);
+      });
+    runFrames(profile, 0, 1, drawScene);
+    const whole = recordFrames({ frames: 2, waitForGpu: true });
+    runFrames(profile, 1, 3, drawScene);
+    gpu.resolve();
+    runFrames(profile, 4, FRAMES_PER_WINDOW - 4, () => {
+      gpu.resolve();
+      drawScene();
+    });
+    const [draws] = await details;
+    const [view] = await whole;
+    expect(draws!.timings).toMatchObject({ gpuSamples: 4, gpuMs: null });
+    expect(draws!.draws).toMatchObject([{ object: 'Box', callsPerFrame: 1, gpuMs: 3 }]);
+    expect(view!.timings).toMatchObject({ gpuSamples: 2, gpuMs: 11 });
+    expect(view!.timings.steps.find((step) => step.step === 'Scene draw')!.gpuMs).toBe(11);
+    expect(store.status().frame!.timings!.gpuMs).toBe(11);
+  });
+});
+
 describe('recordFrames with draws', () => {
   /** Two frames: each draws the floor twice and a wall once in Scene draw, and the wall in Shadows. */
   async function recordedDraws(): Promise<FrameRecording> {
@@ -1522,6 +1659,7 @@ describe('recordFrames with draws', () => {
     runFrames(profile, 0, 3, () => {
       withFrameStep(renderer, 'Scene draw', () => {
         draw(renderer, floor, lit);
+        gpu.advanceGpu(5);
         draw(renderer, floor, lit);
         draw(renderer, wall, lit);
         withFrameStep(renderer, 'Shadows', () => draw(renderer, wall, depth));
@@ -1632,9 +1770,9 @@ describe('recordFrames with draws', () => {
 
   it('keeps the steps summing to the frame GPU time while it times each draw', async () => {
     const { timings } = await recordedDraws();
-    expect(timings.gpuMs).toBe(8);
+    expect(timings.gpuMs).toBe(13);
     expect(timings.steps.map((s) => [s.step, s.gpuMs])).toEqual([
-      ['Scene draw', 6],
+      ['Scene draw', 11],
       ['Shadows', 2],
       ['Other', 0],
     ]);

@@ -23,6 +23,7 @@ class GpuFrame<K> {
   number = 0;
   tick = 0;
   captured = false;
+  whole = true;
   readonly keys: K[] = [];
   readonly queries: WebGLQuery[] = [];
 }
@@ -62,6 +63,12 @@ export class GpuTimer<K> {
     this.frame.queries.push(query);
   }
 
+  /** Exclude the gap before the next segment from the queries. The frame has no total GPU time. */
+  pause(): void {
+    this.endSegment();
+    this.frame.whole = false;
+  }
+
   endFrame(number: number, displayTick = true, captured = false): void {
     this.endSegment();
     if (displayTick) this.tick++;
@@ -72,7 +79,7 @@ export class GpuTimer<K> {
       this.pendingQueries += this.frame.queries.length;
       this.pending.push(this.frame);
       this.frame = this.spare.pop() ?? new GpuFrame<K>();
-    }
+    } else this.frame.whole = true;
     while (this.pending.length) {
       const oldest = this.pending[0]!;
       if (oldest.captured) {
@@ -97,8 +104,11 @@ export class GpuTimer<K> {
     return count;
   }
 
-  /** Hands each arrived frame's segments to `onSegment`, oldest first, then `onFrame`. Answers the count. */
-  collect(onSegment: (key: K, ns: number, frame: number) => void, onFrame: (frame: number) => void): number {
+  /** Delivers all segments and frames in order. Counts only frames with no gaps between segments. */
+  collect(
+    onSegment: (key: K, ns: number, frame: number, whole: boolean) => void,
+    onFrame: (frame: number) => void
+  ): number {
     // A lost context voids every query it made, so the pool empties and a restored context gets new ones.
     if (this.gl.isContextLost()) {
       this.pending.length = 0;
@@ -118,11 +128,11 @@ export class GpuTimer<K> {
       const frame = this.takeOldest();
       for (let i = 0; i < frame.queries.length; i++) {
         const ns = this.gl.getQueryParameter(frame.queries[i]!, this.gl.QUERY_RESULT) as number;
-        onSegment(frame.keys[i]!, ns, frame.number);
+        onSegment(frame.keys[i]!, ns, frame.number, frame.whole);
       }
       onFrame(frame.number);
+      if (frame.whole) frames += 1;
       this.recycle(frame);
-      frames += 1;
     }
     return frames;
   }
@@ -161,6 +171,7 @@ export class GpuTimer<K> {
   }
 
   private release(frame: GpuFrame<K>): void {
+    frame.whole = true;
     frame.keys.length = 0;
     frame.queries.length = 0;
     this.spare.push(frame);

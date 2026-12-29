@@ -68,8 +68,8 @@ export async function recordFrameProfile(
     const host = hostActivity(before, hostCounters());
     if (!views.length || views.some((view) => view.stall || view.frames !== frames))
       throw new Error(`[${fixture}] incomplete frame recording`);
-    // Timing each draw adds a query to it. Keep that work out of the frame sample.
-    const drawViews = draws && (await profiledViews(page, frames, { draws: true, waitForGpu: true }));
+    // Keep the extra queries out of the frame sample. The second window can skip the gaps between draws.
+    const drawViews = draws && (await profiledViews(page, frames, { draws: 'only', waitForGpu: true }));
     if (
       drawViews &&
       (drawViews.length !== views.length ||
