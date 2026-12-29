@@ -793,6 +793,13 @@ export default [
     plugins: { work: workPlugin },
     rules: { 'work/nested-loop-spends-work': 'error' },
   },
+  // A tile layer sets the polygons that these files merge and cut, against its geometry work budget.
+  {
+    files: ['packages/textscene-core/src/godot/math/{clipper/*,polypartition}.ts'],
+    ignores: ['**/*.test.ts', '**/*.testkit.ts'],
+    plugins: { work: workPlugin },
+    rules: { 'work/nested-loop-spends-work': 'error' },
+  },
   {
     files: ['packages/textscene-core/src/{resources,r3f/canvasShader,r3f/textureAtlas}/**/*.{ts,tsx}'],
     ignores: [

@@ -21,6 +21,7 @@ function model(): TileSetModel {
     tileSize: { x: 10, y: 10 },
     usesUvClipping: false,
     occlusionLayers: [{ lightMask: 1, sdfCollision: true }],
+    physicsLayerCount: 0,
     sceneSources: new Map(),
     sources: new Map([
       [

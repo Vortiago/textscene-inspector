@@ -7,8 +7,12 @@ scene or shader sets the length of each list they read.
   of a list from outside a loop, inside a loop or a per-element callback over user input. It reads
   all of `packages/textscene-core/src`.
 - `work/nested-loop-spends-work` fails a loop over a list from outside, inside a loop over user
-  input, that does not call `spendCompileWork` or `spendLinesOf` in the part that runs each pass. It
-  reads the shader compile code.
+  input, that does not call `spendCompileWork`, `spendLinesOf` or `spendGeometryWork` in the part that
+  runs each pass. It reads the shader compile code, and the polygon union and partition in
+  `godot/math`.
+
+A budget ends a pass whose cost no file size bounds. `withCompileWork` ends a shader's compile.
+`GeometryWork.tryRun` ends the merge of one physics body of a tile layer, and the layer warns.
 
 `nestedScan.test.mjs` and `nestedLoop.test.mjs` hold one table of the syntax forms each rule decides:
 the loop, the key of a lookup, the list and the start of a scan.

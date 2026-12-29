@@ -19,6 +19,7 @@ const families: IndexedFamily[] = Object.values(handRolled);
 /** A file and prefix whose keys belong to another class's family of the same prefix. */
 const OTHER_OWNERS: Readonly<Record<string, string>> = {
   'resources/tileset/decode.ts occlusion_layer_': "TileData's own polygons (tile_set.cpp:6709)",
+  'resources/tileset/tileCollisionPolygons.ts physics_layer_': "TileData's own polygons (tile_set.cpp:6761)",
 };
 
 const identity = (family: IndexedFamily) => `${family.owner} ${family.prefix}`;

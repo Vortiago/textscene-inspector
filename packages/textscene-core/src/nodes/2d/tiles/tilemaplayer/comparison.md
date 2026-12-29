@@ -101,6 +101,39 @@ polygon with no cull mode, as Godot does (`tile_set.cpp:6325-6340`). A hidden or
 `occlusion_enabled` off, casts nothing. The image shows the SDF of one closed and one open polygon at each of
 the eight cell transforms.
 
+## Tile collision shapes
+
+<!-- compare: image=unit-tile-map-layer-collision-shapes status=limitation fixture=unit-tile-map-layer-collision-shapes.tscn -->
+
+The collision polygons of the tiles draw as Godot's physics bodies hold them. Each square of
+`physics_quadrant_size` cells merges the polygons that share a physics layer, a constant velocity and a
+one-way margin. One-way polygons merge along a row only. The merge cuts into convex pieces
+(`tile_map_layer.cpp:751-960`), and each piece draws a face and lighter edges. Every body takes a small
+seeded change of the debug colour (`tile_map_layer.cpp:1081-1171`).
+
+The shapes draw 4095 above the layer's own z. They take the layer's transform, `modulate` and visibility,
+and not its `self_modulate`, material or light mask. In a y-sorted layer, each square of 16 by 16 cells sorts
+on its own y (`renderer_canvas_cull.cpp:110`).
+
+The Collisions toggle shows the shapes, as Visible Collision Shapes does. A layer with
+`collision_visibility_mode` at Force Show draws them without it, and one at Force Hide never draws them.
+
+The image keeps the toggle off, so only the Force Show layer shows its shapes.
+
+The shapes differ from Godot in these cases:
+
+- The layers of a TileMap, a deprecated node, follow the toggle alone and ignore its `collision_visibility_mode`.
+- A TileSet that writes a source before the physics layers keeps the polygons that Godot drops.
+- When an animation moves a y-sorted layer, or a y-sorted node above it, the shapes sort by the authored y.
+- The shapes draw after every child on the same z, such as the shapes of a nested layer. Godot draws them
+  before the second child.
+- Tiles thousands of cells from the origin split into other convex pieces.
+- A polygon edge near 1,000,000 px long loses precision in the merge.
+- A body draws no shape where its polygons take too much work to merge, and a warning names its layer. The limit
+  is twice the work of 16 by 16 tiles that each have an eight-sided hole. The bodies of a layer share a second
+  limit, which grows with its cells. The bodies past it draw no shape. The colours of the rest can change.
+- The colour is the default of `debug/shapes/collision/shape_color`. A project that sets its own keeps the default here.
+
 ## Linting
 
 <!-- lint:begin TileMapLayer -->
@@ -131,7 +164,8 @@ Strict parsing format-checks these `TileMapLayer` properties, plus 12 inherited 
 |  | `tilemaplayer-invalid-tile-data` | error |
 <!-- lint:end -->
 
-`enabled` falls back to `true` when absent or unparseable. `tile_set` passes through as
+`enabled` and `collision_enabled` fall back to `true` when absent or unparseable,
+`collision_visibility_mode` to 0 and `physics_quadrant_size` to 16. `tile_set` passes through as
 the raw reference string, so a dangling reference draws no tiles. Malformed
 `tile_map_data` warns and drops every cell, leaving an empty layer.
 

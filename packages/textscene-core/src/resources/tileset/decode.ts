@@ -28,6 +28,8 @@ import { OCCLUDER_POLYGON_2D, type OccluderPolygon2DData } from '../shapes/occlu
 import { optionalReference, type Follow, type Read } from '../reading';
 import { sizeFits, type SizeAtLoad } from '../textures/texture2d/textureSizeChoices';
 import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
+import { decodeTileCollisionPolygons } from './tileCollisionPolygons';
+import { intVariant } from './typedVariant';
 import { defaultTileData } from './types';
 import { TileAnimationMode, TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
 import type {
@@ -550,6 +552,7 @@ function decodeTileData(
       ({ key, value }) => fileInt32Argument(value) ?? intOr(value, defaults.ySortOrigin, `[TileSet] ${key}`)
     ),
     occluders: tileOccluders(data, resolve.occluder),
+    collisionPolygons: decodeTileCollisionPolygons(data, reading),
   };
 }
 
@@ -569,14 +572,15 @@ function tileOccluders(
     const match = OCCLUDER_LEAF_RE.exec(leaf);
     if (!match) continue;
     const layer = stringToInt(match[1]!);
+    if (layer < 0) continue;
     if (match[2] === 'polygons_count') {
-      const count = fileInt32Argument(value);
+      const count = intVariant(value);
       // `set_occluder_polygons_count` refuses a layer no polygon made, and a negative count (`:6280-6281`).
       if (count !== undefined && count >= 0 && layer < layers.length) layers[layer]!.length = count;
       continue;
     }
     const index = match[2] === 'polygon' ? 0 : stringToInt(match[3]!);
-    if (layer < 0 || index < 0) continue;
+    if (index < 0) continue;
     while (layers.length <= layer) layers.push([]);
     const polygons = layers[layer]!;
     while (polygons.length <= index) polygons.push(null);

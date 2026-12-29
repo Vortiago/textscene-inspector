@@ -9,8 +9,8 @@ import {
   walkedListOf,
 } from './repeats.mjs';
 
-/** The calls that charge the compile work budget. `spendSteps` charges a run's budget, not this one. */
-const COMPILE_SPENDS = new Set(['spendCompileWork', 'spendLinesOf']);
+/** The calls that charge a work budget. `spendSteps` charges a compute dispatch, not one of these. */
+const WORK_SPENDS = new Set(['spendCompileWork', 'spendLinesOf', 'spendGeometryWork']);
 
 const calleeNameOf = (call) => (call.callee.type === 'Identifier' ? call.callee.name : methodNameOf(call));
 
@@ -56,7 +56,7 @@ const runsPerElement = (fn) =>
 
 function spendsWork(node, visitorKeys) {
   if (!node) return false;
-  if (node.type === 'CallExpression' && COMPILE_SPENDS.has(calleeNameOf(node))) return true;
+  if (node.type === 'CallExpression' && WORK_SPENDS.has(calleeNameOf(node))) return true;
   if (isFunction(node) && !runsPerElement(node)) return false;
   for (const key of visitorKeys[node.type] ?? []) {
     const child = node[key];
@@ -74,12 +74,14 @@ export const nestedLoopRule = {
   meta: {
     type: 'problem',
     docs: {
-      description: 'Require a loop over an outer list, inside a loop over user input, to spend compile work',
+      description:
+        'Require a loop over an outer list, inside a loop over user input, to spend from a work budget',
     },
     messages: {
       nestedLoop:
         'This loop runs once per pass of the loop around it over a list from outside, so the cost is the ' +
-        'product of two lengths a shader sets. Call `spendCompileWork` in its body, index the list once ' +
+        'product of two lengths a user file sets. Spend it in its body (`spendCompileWork` in a shader, ' +
+        '`spendGeometryWork` in a polygon operation), index the list once ' +
         'before the outer loop, or add `// eslint-disable-next-line work/nested-loop-spends-work -- <the bound>`.',
     },
     schema: [],

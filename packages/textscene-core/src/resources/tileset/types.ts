@@ -39,6 +39,9 @@ export interface TileSetModel extends TileGrid {
   sceneSources: Map<number, SceneCollectionSourceModel>;
   /** `occlusion_layer_N`, by index. A tile's occluders past the last cast nothing (`tile_set.cpp:5955`). */
   occlusionLayers: readonly TileOcclusionLayer[];
+  /** A tile's collision polygons on a layer past this count make no body. */
+  // tile_set.cpp:5957
+  physicsLayerCount: number;
 }
 
 /** A TileSet occlusion layer (`tile_set.h:321-324`). */
@@ -114,6 +117,20 @@ export interface AlternativeTileModel extends TileOrientation {
   ySortOrigin: number;
   /** Each occlusion layer's polygons, by index. A null polygon casts nothing (`tile_map_layer.cpp:669`). */
   occluders: readonly (readonly (OccluderPolygon2DData | null)[])[];
+  /** By physics layer, then by polygon. */
+  collisionPolygons: readonly TileCollisionPolygon[];
+}
+
+/** A collision polygon of a tile, with what its physics layer sets on the tile. */
+export interface TileCollisionPolygon {
+  physicsLayer: number;
+  linearVelocity: Vector2;
+  /** Radians each second. */
+  angularVelocity: number;
+  /** Relative to the cell's centre, in Godot pixels, or empty for a polygon with no shape. */
+  points: readonly Vector2[];
+  isOneWay: boolean;
+  oneWayMargin: number;
 }
 
 const TILE_TRANSFORM_MASK = TILE_TRANSFORM_FLIP_H | TILE_TRANSFORM_FLIP_V | TILE_TRANSFORM_TRANSPOSE;
@@ -205,5 +222,6 @@ export function defaultTileData(): AlternativeTileModel {
     zIndex: 0,
     ySortOrigin: 0,
     occluders: [],
+    collisionPolygons: [],
   };
 }

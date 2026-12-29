@@ -294,6 +294,11 @@ const FORMS = [
     ALLOWED,
   ],
   [
+    'spend: geometry work in the body',
+    'for (const c of calls) for (const f of fns) { spendGeometryWork(1); n += f.length; }',
+    ALLOWED,
+  ],
+  [
     'loop: an Array.from callback over an outer list',
     'for (const c of calls) Array.from(fns, (f) => { n += f.length; });',
     REPORTED,

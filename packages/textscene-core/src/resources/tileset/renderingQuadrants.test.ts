@@ -8,6 +8,7 @@ import { tileTextureAt } from './testing/tileTexture';
 const SQUARE: TileSetModel = {
   usesUvClipping: false,
   occlusionLayers: [],
+  physicsLayerCount: 0,
   shape: 0,
   layout: 0,
   offsetAxis: 0,

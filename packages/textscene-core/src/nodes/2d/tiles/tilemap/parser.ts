@@ -11,7 +11,7 @@ import { tileMapLayerVector } from '../shared/layerVector';
 import { parseColor } from '../../../../utils/colorParser';
 import { decodeLegacyTileData } from '../shared/tileData';
 import { parseZIndex } from '../../../canvasitem/shared/canvasItemSetters';
-import { renderingQuadrantSizeOr } from '../shared/renderingQuadrantSize';
+import { quadrantSizeOr } from '../shared/quadrantSize';
 import type { TileMapLayerData, TileMapProperties } from './types';
 import { tileMapLayerNames } from './layerNames';
 import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMapLayer.js';
@@ -43,11 +43,11 @@ export function parseTileMap(heading: ParsedHeading, properties: Record<string, 
 function tileMapRenderingQuadrantSize(properties: Record<string, string>): number {
   const keys = Object.keys(properties);
   const isDeprecatedFirst = keys.indexOf('cell_quadrant_size') < keys.indexOf('rendering_quadrant_size');
-  const writes = isDeprecatedFirst
-    ? [properties.cell_quadrant_size, properties.rendering_quadrant_size]
-    : [properties.rendering_quadrant_size, properties.cell_quadrant_size];
+  const deprecated = ['cell_quadrant_size', properties.cell_quadrant_size] as const;
+  const current = ['rendering_quadrant_size', properties.rendering_quadrant_size] as const;
+  const writes = isDeprecatedFirst ? [deprecated, current] : [current, deprecated];
   return writes.reduce(
-    (size: number, value) => renderingQuadrantSizeOr(value, size),
+    (size, [key, value]) => quadrantSizeOr(value, size, `TileMap.${key}`),
     TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }
