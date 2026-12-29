@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import type { ImageSize } from '../../resources/formats/image/imageSize';
 import type { ScopedReference } from '../../resources/reading';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
+import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import { useTexture2D } from '../../resources/useTexture2D';
 import type { CanvasItemTexture, CanvasItemTextureResult } from '../canvasItemTexture';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
@@ -51,8 +52,8 @@ export function useRuntimeCanvasTexture(
   return { texture: diffuse, canvasTexture: paddedTexture, sampler, isUnreadable, drawKey };
 }
 
-/** A map whose diffuse has no size yet, so no grid to pad it on. */
-const ARRIVING = { texture: null };
+/** A map to build no copy of: Godot refuses it, or its diffuse has no size yet and so no grid. */
+const NO_COPY = { texture: null };
 
 const isBuilt = (copy: RuntimeAtlas | null): copy is THREE.Texture | null => typeof copy !== 'string';
 
@@ -63,9 +64,11 @@ function usePaddedMap(
   diffuseSize: ImageSize | undefined
 ): RuntimeAtlas | null {
   const slot = useTexture2D(map, 'plain', undefined, { drawBase: false, samplePlaceholderSheet: true });
-  const { texture } = useRuntimeAtlasTexture(diffuseSize ? slot : ARRIVING, source, diffuseSize);
-  const isAbsent = slot.missing || (!slot.texture && !slot.isArriving);
   // canvas_item.cpp:1802,1816
   const isRefused = !!slot.canvasTexture && !slot.canvasTexture.atlas;
-  return !map || isAbsent || isRefused ? null : texture;
+  const copied = diffuseSize && !isRefused ? slot : NO_COPY;
+  const { texture } = useRuntimeAtlasTexture(copied, source, diffuseSize);
+  if (!map || slot.missing || isRefused) return null;
+  // tile_set.cpp:5626-5629, image_texture.cpp:130-136
+  return slot.texture || slot.isArriving ? texture : texture2DPlaceholder();
 }
