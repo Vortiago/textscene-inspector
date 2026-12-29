@@ -56,15 +56,20 @@ describe('sweptParts', () => {
     warn.mockRestore();
   });
 
-  it.each([
-    ['each shape of a cast of 4096 steps', 4096, 4098],
-    ['the arrow alone, and warns, for one step more', 4097, 1],
-  ])('draws %s', (_case, steps, count) => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    const parts = sweptParts({ ...CIRCLE, rect: { x: 0, y: 0, w: 4, h: 0 } }, { x: 0, y: steps }, TEAL);
+  describe('at the most steps', () => {
+    const castOf = (steps: number) =>
+      sweptParts({ ...CIRCLE, rect: { x: 0, y: 0, w: 4, h: 0 } }, { x: 0, y: steps }, TEAL);
 
-    expect(parts).toHaveLength(count);
-    expect(warn).toHaveBeenCalledTimes(count === 1 ? 1 : 0);
-    warn.mockRestore();
+    it('draws each shape of a cast of 4096 steps', () => {
+      expect(castOf(4096)).toHaveLength(4098);
+    });
+
+    it('draws the arrow alone, and warns, for one step more', () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+
+      expect(kindsOf(castOf(4097))).toEqual([['stroke', 'fill']]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('4097 steps are too many'));
+      warn.mockRestore();
+    });
   });
 });

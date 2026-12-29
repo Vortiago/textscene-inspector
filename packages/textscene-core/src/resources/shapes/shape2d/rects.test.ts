@@ -50,12 +50,32 @@ describe('centredRect', () => {
   });
 });
 
-describe('the size of a rect', () => {
+// The bit-exact sizes that Godot 4.6.3 printed. A cast takes its step count from them.
+describe('the float32 size of a rect', () => {
   it.each([
-    ['a centred rect', centredRect({ x: 8.1, y: 10.8 })],
-    ['a separation ray', separationRayRect({ length: 30.1 })],
-  ])('is stored in float32 for %s, as the steps of a cast divide by it', (_case, { w, h }) => {
-    expect([w, h]).toEqual([Math.fround(w), Math.fround(h)]);
+    ['a centred rect', centredRect({ x: 8.1, y: 10.8 }), [8.100000381469727, 10.800000190734863]],
+    ['a separation ray', separationRayRect({ length: 10.3 }), [5.656854152679443, 15.956853866577148]],
+    [
+      'a tilted world boundary',
+      boundsOf(worldBoundaryLines({ normal: { x: 0.6, y: -0.8 }, distance: 5.4 }).flat()),
+      [160, 120.00001525878906],
+    ],
+    [
+      'points that grow it several times',
+      boundsOf([
+        { x: -15, y: 39.9 },
+        { x: 40.1, y: -75.8 },
+        { x: -53, y: 22.7 },
+        { x: -97.2, y: 67.6 },
+        { x: 19.4, y: -19.9 },
+        { x: 59.3, y: -52.4 },
+        { x: 49.6, y: 73.4 },
+        { x: 81.2, y: -88.5 },
+      ]),
+      [178.39999389648438, 161.90000915527344],
+    ],
+  ])('is the one of Godot for %s', (_case, { w, h }, expected) => {
+    expect([w, h]).toEqual(expected);
   });
 });
 
@@ -80,13 +100,13 @@ describe('boundsOf', () => {
     expect(boundsOf(points)).toEqual({ x: -5, y: 0, w: 15, h: 8 });
   });
 
-  it('stores its size in float32, where a double differs (edge case)', () => {
+  it('takes the size of two points in either order', () => {
     const ends = [
-      { x: 0.1, y: 0 },
-      { x: 0.3, y: 0 },
+      { x: 30, y: 2 },
+      { x: -1, y: 40 },
     ];
 
-    expect(boundsOf(ends).w).toBe(Math.fround(Math.fround(0.3) - Math.fround(0.1)));
+    expect(boundsOf(ends)).toEqual(boundsOf(ends.toReversed()));
   });
 
   it('is the zero rect for no points (edge case)', () => {

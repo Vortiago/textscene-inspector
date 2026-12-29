@@ -34,7 +34,9 @@ function sweptDrawings({ drawing, rect }: MeasuredShape2D, target: Vector2): Sha
 }
 
 function stepsAlong(target: Vector2, { w, h }: Rect2): number {
-  const diagonals = storedReal(vector2Length(target) / vector2Length({ x: w, y: h }));
+  const diagonals = storedReal(
+    vector2Length({ x: storedReal(target.x), y: storedReal(target.y) }) / vector2Length({ x: w, y: h })
+  );
   return Math.trunc(
     Math.max(SHAPE_CAST_2D_LEAST_STEPS, storedReal(diagonals * SHAPE_CAST_2D_STEPS_PER_DIAGONAL))
   );

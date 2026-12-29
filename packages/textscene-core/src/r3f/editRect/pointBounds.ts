@@ -1,4 +1,4 @@
-import { rect2FromCornersInto, type Rect2 } from '../../godot/math/rect2.js';
+import type { Rect2 } from '../../godot/math/rect2.js';
 import type { Vector2 } from '../../godot/math/vector.js';
 
 /** The bounds of packed x, y pairs moved by `offset`, or null for none. */
@@ -16,7 +16,7 @@ export function pointBounds(points: ArrayLike<number>, offset: Vector2 = { x: 0,
     maxX = Math.max(maxX, x);
     maxY = Math.max(maxY, y);
   }
-  return rect2FromCornersInto({ x: 0, y: 0, w: 0, h: 0 }, minX, minY, maxX, maxY);
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
 /** A zero size draws as 1x1 (sprite_2d.cpp:456-458, animated_sprite_2d.cpp:108-110). */
