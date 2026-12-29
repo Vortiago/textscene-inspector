@@ -10,8 +10,15 @@ export interface TileMapLayerProperties extends Node2DProperties {
   enabled: boolean;
   /** Whether the layer's tiles cast their occluders (`tile_map_layer.cpp:460`). */
   occlusion_enabled: boolean;
+  /** Whether the layer's tiles make physics bodies. */
+  // tile_map_layer.cpp:755
+  collision_enabled: boolean;
+  /** A `TileMapVisibilityMode`, or any integer a scene stores, which shows no shapes. */
+  collision_visibility_mode: number;
   /** The cells each rendering quadrant holds along an axis (`rendering_quadrant_size`, default 16). */
   rendering_quadrant_size: number;
+  /** The cells along an axis whose collision polygons Godot merges into bodies. */
+  physics_quadrant_size: number;
   /**
    * Whether the layer instantiates its scene tiles. False on the layer a TileMap stands in for: the
    * TileMap holds the instances of all its layers (`tile_map_layer.cpp:1645-1652`). Not a Godot property.

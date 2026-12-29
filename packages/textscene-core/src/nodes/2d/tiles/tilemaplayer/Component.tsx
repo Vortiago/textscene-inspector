@@ -21,6 +21,7 @@ import { useSceneTiles } from '../shared/useSceneTiles';
 import type { SceneTiles } from '../../../../r3f/liveSceneTiles';
 import type { TileMapLayerProperties } from './types';
 import { LayerOccluders } from './TileOccluders';
+import { TileCollisionShapes } from './collisionShapes/TileCollisionShapes';
 
 export function TileMapLayer({ node, children }: NodeComponentProps) {
   const props = node.properties as TileMapLayerProperties;
@@ -53,6 +54,7 @@ export function TileMapLayer({ node, children }: NodeComponentProps) {
       <YSortExtraChildrenProvider path={path} trailing={sceneTiles.children}>
         {children}
       </YSortExtraChildrenProvider>
+      <TileCollisionShapes node={node} model={model} status={status} />
     </CanvasItem2D>
   );
 }
@@ -110,6 +112,7 @@ function QuadrantLayer({ node, model, status, sceneTiles, children }: QuadrantLa
     >
       {children}
       <TailChildren node={node} internals={sceneTiles.children} />
+      <TileCollisionShapes node={node} model={model} status={status} />
     </CanvasItem2D>
   );
 }

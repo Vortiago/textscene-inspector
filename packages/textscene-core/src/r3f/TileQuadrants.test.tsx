@@ -84,6 +84,7 @@ const FAILED_SOURCE = 2;
 const MODEL: TileSetModel = {
   usesUvClipping: false,
   occlusionLayers: [],
+  physicsLayerCount: 0,
   shape: 0,
   layout: 0,
   offsetAxis: 0,
