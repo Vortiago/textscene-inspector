@@ -11,6 +11,8 @@ import type { TileMapLayerProperties } from '../nodes/2d/tiles/tilemaplayer/type
 import { childCanvasItemProperties } from '../nodes/2d/tiles/shared/childCanvasItem.js';
 import { perObject } from '@textscene/utils/perObject';
 import { TRANSFORM2D_IDENTITY } from '../godot/math/transform2d.js';
+import { TileMapVisibilityMode } from '../godot/scene/tileMap.js';
+import { TILE_MAP_LAYER_DEFAULT_PHYSICS_QUADRANT_SIZE } from '../godot/scene/tileMapLayer.js';
 
 const NO_LAYERS: readonly LiveNode[] = [];
 
@@ -35,7 +37,10 @@ const layerNodesOf = perObject((map: TscnNode): readonly LiveNode[] => {
       tile_set: props.tile_set,
       enabled: layer.enabled,
       occlusion_enabled: true,
+      collision_enabled: true,
+      collision_visibility_mode: TileMapVisibilityMode.DEFAULT,
       rendering_quadrant_size: props.rendering_quadrant_size,
+      physics_quadrant_size: TILE_MAP_LAYER_DEFAULT_PHYSICS_QUADRANT_SIZE,
       cells: layer.cells,
       drawsSceneTiles: false,
       y_sort_enabled: layer.ySortEnabled,

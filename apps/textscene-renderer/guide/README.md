@@ -641,7 +641,7 @@ view.update({ show: { grid: true, collisions: true } });
 | -------------------- | ------- | ----------------------------------------------------------------------------- | --------------------------------- |
 | `grid`               | `false` | A ground-plane grid in 3D                                                     | View Grid, on by default in Godot |
 | `gizmos`             | `true`  | The editor gizmos and node icons. Collision shapes follow `collisions` alone. | View Gizmos                       |
-| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D and TouchScreenButton shapes           | Debug > Visible Collision Shapes  |
+| `collisions`         | `false` | The CollisionShape3D, CollisionShape2D, TouchScreenButton and tile shapes     | Debug > Visible Collision Shapes  |
 | `labels`             | `true`  | The Label3D text                                                              | none, Godot always draws it       |
 | `navigation`         | `true`  | The NavigationRegion3D and NavigationRegion2D meshes                          | Debug > Visible Navigation        |
 | `previewSun`         | `true`  | The editor preview sun, while the scene has no DirectionalLight3D             | The preview sunlight button       |
@@ -649,6 +649,9 @@ view.update({ show: { grid: true, collisions: true } });
 | `fog`                | `true`  | The Environment's depth and volumetric fog                                    | none, Godot always draws it       |
 | `performance`        | `false` | A panel over the view with the frame numbers and the time of each render step | View Frame Time                   |
 | `playShaders`        | `true`  | Shader `TIME` moves, so a shader that reads it animates. The previewer holds it. | none, Godot's editor always moves it |
+
+A TileMapLayer's `collision_visibility_mode` wins over `collisions`: Force Show always draws the shapes of its
+tiles, and Force Hide never does.
 
 At default quality, In-game draws every Label3D and the scene fog without editor helpers, whatever `show`
 holds, and shader `TIME` always moves. Only `performance` works there too. `<TscnCanvas show={{ grid: true }} />` does the same in
