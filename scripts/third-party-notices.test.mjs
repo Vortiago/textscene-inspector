@@ -92,6 +92,11 @@ describe('THIRD-PARTY-NOTICES.md', () => {
     expect(text).toContain('THE SOFTWARE IS PROVIDED "AS IS"');
   });
 
+  it('holds no copyright in the table of Godot files, since a bundle keeps only their paths', () => {
+    const [, godotFiles] = /### Transcribed source\n([^]*?)### Licence/.exec(readFileSync(NOTICES, 'utf8'));
+    expect(godotFiles.match(/^\|.*copyright.*/gim)).toBeNull();
+  });
+
   it.each(COPYRIGHTS)('carries the %s copyright line', (_name, copyright) => {
     expect(readFileSync(NOTICES, 'utf8')).toMatch(copyright);
   });

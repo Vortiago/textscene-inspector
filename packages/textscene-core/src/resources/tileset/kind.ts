@@ -7,7 +7,10 @@
 
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { familyKeyRegex } from '../../godot/classdb/indexedFamily.js';
-import { TILE_SET_OCCLUSION_LAYERS } from '../../godot/classdb/handRolledFamilies.js';
+import {
+  TILE_SET_OCCLUSION_LAYERS,
+  TILE_SET_PHYSICS_LAYERS,
+} from '../../godot/classdb/handRolledFamilies.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { warn } from '@textscene/utils/logger';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
@@ -16,10 +19,8 @@ import { decodeAtlasSource, decodeTileGrid } from './decode';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import { decodeSceneCollectionSource } from './sceneCollection';
 import type { AtlasSourceModel, SceneCollectionSourceModel, TileOcclusionLayer, TileSetModel } from './types';
-import { readVariant } from '../../godot/variant/strToVar.js';
-import { SECTION_READING } from '../../godot/variant/tagReader.js';
 import { VARIANT_TYPE } from '../../godot/variant/variantType.js';
-import { slotInt } from '../../godot/variant/intSlots.js';
+import { boolVariant, intVariant, isVariantOf } from './typedVariant';
 
 /** A TileSet source, by its class. */
 type TileSetSource =
@@ -54,6 +55,7 @@ export const TILE_SET: ResourceKind<TileSetModel> = {
     usesUvClipping: boolSlotValue(properties.uv_clipping) === true,
     ...decodeSources(properties, follow),
     occlusionLayers: decodeOcclusionLayers(properties),
+    physicsLayerCount: decodePhysicsLayerCount(properties),
   }),
 };
 
@@ -76,6 +78,28 @@ function decodeOcclusionLayers(properties: Readonly<Record<string, string>>): Ti
     if (sdfCollision !== undefined) layer.sdfCollision = sdfCollision;
   }
   return layers;
+}
+
+const PHYSICS_LAYER_KEY_RE = familyKeyRegex(
+  TILE_SET_PHYSICS_LAYERS,
+  '/(collision_layer|collision_mask|collision_priority|physics_material)$'
+);
+const PHYSICS_LAYER_LEAF_TYPES: Readonly<Record<string, number>> = {
+  collision_layer: VARIANT_TYPE.INT,
+  collision_mask: VARIANT_TYPE.INT,
+  collision_priority: VARIANT_TYPE.FLOAT,
+};
+
+// tile_set.cpp:3859-3890
+function decodePhysicsLayerCount(properties: Readonly<Record<string, string>>): number {
+  let count = 0;
+  for (const [key, value] of propertyWrites(properties)) {
+    const match = PHYSICS_LAYER_KEY_RE.exec(key);
+    if (!match) continue;
+    const type = PHYSICS_LAYER_LEAF_TYPES[match[2]!];
+    if (type === undefined || isVariantOf(value, type)) count = Math.max(count, stringToInt(match[1]!) + 1);
+  }
+  return count;
 }
 
 /**
@@ -135,18 +159,4 @@ function finalSourceWrites(properties: Readonly<Record<string, string>>): Map<nu
     sources.set(id, { key, ref });
   }
   return sources;
-}
-
-/** The value a file's BOOL Variant holds, or nothing for a Variant of another type. */
-function boolVariant(raw: string): boolean | undefined {
-  const parsed = readVariant(raw, SECTION_READING);
-  if ('error' in parsed || parsed.value.type !== VARIANT_TYPE.BOOL) return undefined;
-  return parsed.value.value;
-}
-
-/** The int32 a file's INT Variant holds, or nothing for a Variant of another type. */
-function intVariant(raw: string): number | undefined {
-  const parsed = readVariant(raw, SECTION_READING);
-  if ('error' in parsed || parsed.value.type !== VARIANT_TYPE.INT) return undefined;
-  return slotInt(raw) ?? undefined;
 }

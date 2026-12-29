@@ -6,7 +6,7 @@
 
 import { signedPolygonArea } from '../../../godot/math/polygonArea';
 import type { Vector2 } from '../../../godot/math/vector';
-import { convexPartition, triangulateMinimumWeight } from './polypartition';
+import { convexPartition, triangulateMinimumWeight } from '../../../godot/math/polypartition';
 
 /**
  * The triangles that fill the contours, three points to a triangle, counter-clockwise on a y-up page

@@ -655,6 +655,13 @@ _Avoid_: "bounds proxy".
 The cells of a tile layer that Godot draws together: a `rendering_quadrant_size` square of cells, or one tile row on a y-sorted layer (`tile_map_layer.cpp:546-554`).
 _Avoid_: "chunk", "tile batch".
 
+**Physics quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/tileCollisionBodies.ts`):
+A `physics_quadrant_size` square of cells whose tiles share physics bodies (`tile_map_layer.cpp:751`). Each body merges the collision polygons of one physics layer, constant velocity and one-way setting, then splits the union into convex pieces. One-way polygons merge along a row only.
+_Avoid_: "collision chunk".
+
+**Debug quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/collisionDebugMeshes.ts`):
+The canvas item that draws the collision shapes of the **physics quadrants** which start in one 16 by 16 square of cells (`tile_map_layer.cpp:61`). Its coordinates seed the colours.
+
 **Joined batch** (`JoinedBatch`, `r3f/canvasShader/batching/joinedBatch.ts`):
 A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105), and where the light list changes (ADR-0111).
 _Avoid_: "merged mesh", "draw group".
