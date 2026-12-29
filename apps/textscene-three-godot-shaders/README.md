@@ -96,11 +96,15 @@ const mesh = new THREE.Mesh(geometry, spatial.material);
 - `withGodotAttributes` gives a geometry the attributes that a Godot shader reads.
 
 Call `writeSpatialBindings` in `beforeEachDraw`. Use `sceneOfDraw` to set the
-camera and pass of the current draw. Materials in one pass can use the same
-scene object to share the camera, lighting and fog buffers. If you change these
-values during a pass, give the next draw a new scene object. Each new
-render reads the scene again. Outside a draw hook, `writeSpatialBindings`
-writes the camera, environment and sun data to the material's own scene blocks.
+camera and pass of the current draw. By default, each call reads the scene
+again, so you can edit the same object between draws. Outside a draw hook,
+`writeSpatialBindings` writes to the material's own scene blocks.
+
+To share camera, lighting and fog buffers across materials, set
+`shareWithinPass: true` on the scene object. Reuse that object for each
+draw in the pass. If a shared value changes during the pass, supply a new
+scene object. Examples include `time` and light direction. Each new pass
+reads the scene again. Each draw still selects its own lightmap and paired lights.
 
 If you override a scene value in the hook, the change applies to that draw.
 Fields outside the scene bindings keep their values across draws. For example,

@@ -3,9 +3,8 @@ import { bindAreaLightTextures, specialiseAreaLights, type AreaLightTextures } f
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { NodeFrame } from 'three/webgpu';
-import type { ScenePass } from '../pipeline/scenePass.js';
 import { writeScenePass } from './spatialPass.js';
-import type { SceneTargets, SceneWriters } from './spatialTemplate.js';
+import type { SceneTargets, SceneWriters, SceneWrite } from './spatialTemplate.js';
 import { spatialFrameOf, type SpatialFrame } from './spatialFrame.js';
 import { matrixResult } from '../pipeline/matrixResult.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -42,7 +41,7 @@ import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rend
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
-import { BackBufferBinding, type LiveTexture } from '../uniforms/backBuffer.js';
+import { backBufferHintsOf, type LiveTexture } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
@@ -68,6 +67,8 @@ export interface PairedObject {
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
+  /** Reuse camera, lighting and fog in a pass. By default each draw reads them again. */
+  readonly shareWithinPass?: boolean;
   readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
   /** The size of the viewport in pixels. */
   readonly width: number;
@@ -162,11 +163,6 @@ const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BufferTextures>> = {
   hint_depth_texture: 'depth',
   hint_normal_roughness_texture: 'normalRoughness',
 };
-
-/** @notPerFrame the back buffer hints of one shader */
-const backBufferHintsOf = perObject((parameters: TranspiledSpatial['parameters']) =>
-  Array.from(parameters.values()).filter((parameter) => parameter instanceof BackBufferBinding)
-);
 
 /**
  * Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none.
@@ -378,7 +374,8 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
 
 /**
  * Call on every draw. Outside a draw hook this writes the material's own blocks.
- * @param scene Reuse one record per pass. Replace it for scene changes except paired lights and the drawn lightmap.
+ * @param scene If shareWithinPass is true and a shared value changes, supply a new scene record.
+ * The drawn lightmap and paired lights can change with each object.
  * @perFrame
  */
 export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
@@ -443,7 +440,7 @@ export function writeForwardBindings(
   scene: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
   bind: BindTexture | null = bindTexture,
-  _pass?: ScenePass,
+  _pass?: SceneWrite,
   targets: SceneTargets = spatial
 ): void {
   if (writers) writeForwardScene(writers, scene, spatial.material.transparent);

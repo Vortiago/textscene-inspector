@@ -52,7 +52,7 @@ export class DrawHooks {
   /** Runs each hook, once for the draw `frame.renderId` counts. */
   run(frame: NodeFrame): void {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
-    if (this.drawing && this.active) this.beforeNested?.(frame);
+    if (this.drawing) this.beforeNested?.(frame);
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
     this.withFrame(frame, this.callHooks);

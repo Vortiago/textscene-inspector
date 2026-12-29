@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import type { ScenePass } from '../../pipeline/scenePass.js';
+import type { SceneWrite } from '../spatialTemplate.js';
 import { compatibilityDepthCorrection } from '../../../godot/math/projection.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalLight } from '../directionalLights.js';
@@ -79,22 +79,13 @@ const projectionOf = matrixResult((source: THREE.Matrix4) => {
  */
 export function compatibilityFrame(
   scene: SpatialScene,
-  pass?: ScenePass,
+  pass?: SceneWrite,
   owner: object = scene
 ): CompatibilityFrame {
-  if (!pass) return readFrame(scene, owner);
-  const held = frameOf(pass);
-  if (held.scene !== scene) {
-    held.frame = readFrame(scene, pass.slot);
-    held.scene = scene;
-  }
-  return held.frame!;
+  return pass ? frameOf(pass) : readFrame(scene, owner);
 }
 
-const frameOf = perObject((_pass: ScenePass) => ({
-  scene: null as SpatialScene | null,
-  frame: null as CompatibilityFrame | null,
-}));
+const frameOf = perObject(({ scene, slot }: SceneWrite) => readFrame(scene, slot));
 
 /** @perFrame */
 function readFrame(scene: SpatialScene, owner: object): CompatibilityFrame {

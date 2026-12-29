@@ -4,7 +4,6 @@ import type { UniformNode } from 'three/webgpu';
 import { bindTexture, type BindTexture } from '../../uniforms/passTextures.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
-import type { ScenePass } from '../../pipeline/scenePass.js';
 import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { bindDirectionalShadowAtlas, sunColour, type DirectionalLight } from '../directionalLights.js';
@@ -15,7 +14,7 @@ import {
   specialiseDirectionalPasses,
 } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
-import type { SceneTargets, SceneWriters } from '../spatialTemplate.js';
+import type { SceneTargets, SceneWriters, SceneWrite } from '../spatialTemplate.js';
 import { addedShadowBindingsOf, SHADOW_BINDINGS, SHADOW_INDEX } from './directionalShadowRows.js';
 import {
   bindRadianceMap,
@@ -214,7 +213,7 @@ export function writeCompatibilityBindings(
   scene: SpatialScene,
   writers: SceneWriters | null = spatial.uniforms,
   bind: BindTexture | null = bindTexture,
-  pass?: ScenePass,
+  pass?: SceneWrite,
   targets: SceneTargets = spatial
 ): void {
   // These plain uniforms belong to the material. A host can override them in the draw hook.

@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
 import { bindTexture, type BindTexture } from './passTextures.js';
 import { defaultTexture } from './defaultTextures.js';
@@ -357,8 +358,9 @@ export class BackBufferBinding implements TranspiledUniform {
   private readonly unboundNode: ScreenTextureNode;
 
   private readonly unbound: Texture;
-  /** Written only by the two binds: what each render reads, none for a texture bound once. */
+  /** What each render reads, or null for a texture bound once. */
   private live: LiveTexture | null = null;
+  private interrupted?: (LiveTexture | null)[];
 
   /** The binding owns the buffer's unbound texture. */
   constructor(
@@ -423,6 +425,15 @@ export class BackBufferBinding implements TranspiledUniform {
     bind(this.node, this.unbound, live);
   }
 
+  /** Save the live source for the outer draw. `SavedInputs` saves the texture on the node. */
+  leaveDraw(): void {
+    (this.interrupted ??= []).push(this.live);
+  }
+
+  returnToDraw(): void {
+    this.live = this.interrupted!.pop()!;
+  }
+
   /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
   private readsEachRender(): void {
     // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
@@ -438,6 +449,11 @@ export class BackBufferBinding implements TranspiledUniform {
     this.unbound.dispose();
   }
 }
+
+/** @notPerFrame the back buffer hints of one shader */
+export const backBufferHintsOf = perObject((parameters: ReadonlyMap<string, TranspiledUniform>) =>
+  Array.from(parameters.values()).filter((parameter) => parameter instanceof BackBufferBinding)
+);
 
 /** Places each back buffer in the whole target: the screen copy in Godot's rows, depth in the frame's. */
 export function placeInWholeTarget(parameters: ReadonlyMap<string, TranspiledUniform>): void {

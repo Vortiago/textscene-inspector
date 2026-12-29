@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { comparedTextureOf } from '../language/comparedTextures.js';
 import { lightAt } from './positionalLights.testkit.js';
 import { frameOf, SUN } from './sceneFeatures.testkit.js';
 import { beforeEachDraw, specialiseSpatial, writeSpatialBindings } from './spatialBindings.js';
@@ -686,6 +687,66 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`);
       });
     }
   );
+
+  it.each(['forward_plus', 'mobile', 'gl_compatibility'] as const)(
+    'reads edits to the same %s scene between draws by default',
+    (renderer) => {
+      const view = new PassView();
+      const surface = view.directSurface(LIT, renderer);
+      const reference = view.directSurface(LIT, renderer);
+      const direction = SUN.direction.clone();
+      view.scene = frameOf({ directionalLights: [{ ...SUN, direction }] });
+      const lightBlock = renderer === 'gl_compatibility' ? 'DirectionalLights' : 'directional_lights';
+      beforeEachDraw(surface, () => writeSpatialBindings(surface, view.scene));
+      view.render(() => {
+        for (const x of [0, 1]) {
+          view.scene.time = x + 2;
+          view.scene.camera.position.x = x;
+          direction.set(x, 1, 0).normalize();
+          view.draw(surface);
+          writeSpatialBindings(reference, view.scene);
+          for (const name of ['scene_data_block', lightBlock])
+            expect(view.bound(surface, name).words, name).toEqual(reference.blocks.get(name)!.words().words);
+        }
+      });
+    }
+  );
+
+  it('reads a changed Compatibility light transform between draws by default', () => {
+    const view = new PassView();
+    const surface = view.surface(LIT, 'gl_compatibility');
+    const light = lightAt(1, 0, -3);
+    view.scene = frameOf({ positionalLights: [light] });
+    specialiseSpatial(surface, {
+      directionalLights: [],
+      holdsReflectionProbes: false,
+      drawsDirectionalSoftShadows: false,
+      heldLights: { omni: true, spot: false },
+    });
+    surface.material.customProgramCacheKey();
+    view.render(() => {
+      view.draw(surface);
+      expect(view.bound(surface, 'OmniLightData').floats[0]).toBe(1);
+      light.transform.setPosition(2, 0, -3);
+      view.draw(surface);
+      expect(view.bound(surface, 'OmniLightData').floats[0]).toBe(2);
+    });
+  });
+
+  it('binds a replacement depth texture on the same scene between draws by default', () => {
+    const view = new PassView();
+    const surface = view.surface();
+    const atlas = { depth: new THREE.DepthTexture(64, 64), colour: new THREE.Texture() };
+    view.scene = frameOf({ directionalShadowAtlas: atlas });
+    const shadow = comparedTextureOf(surface.textures.get('directional_shadow_atlas')!);
+    view.render(() => {
+      view.draw(surface);
+      expect(shadow.value).toBe(atlas.depth);
+      atlas.depth = new THREE.DepthTexture(64, 64);
+      view.draw(surface);
+      expect(shadow.value).toBe(atlas.depth);
+    });
+  });
 
   it('honours a new record in the same pass and a live edit of that record in the next render', () => {
     const view = new PassView();

@@ -114,6 +114,7 @@ function collectScene(state: SceneSource, draw: SpatialDraw, pass: ScenePass | n
   const sky = sceneSkyLight();
   const ambient = sceneAmbientLight(scene, gl.getClearColor(ambientOf(pass?.slot ?? camera)));
   const drawn: DrawnScene = {
+    shareWithinPass: true,
     camera: camera as SpatialScene['camera'],
     width,
     height,

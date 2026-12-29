@@ -32,7 +32,7 @@ export class PassView {
   private readonly scope = new NodeFrameScope(this.handler, { render: { frame: 0 } });
   readonly frame: NodeFrame = this.handler.nodeFrame;
   readonly world = new THREE.Scene();
-  scene: DrawnScene = frameOf({ directionalLights: [SUN] });
+  scene: DrawnScene = frameOf({ shareWithinPass: true, directionalLights: [SUN] });
 
   get packedBlocks(): number {
     return scenePassesOf(this.frame).work.packedBlocks;

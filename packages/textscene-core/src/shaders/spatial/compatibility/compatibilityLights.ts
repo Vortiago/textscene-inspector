@@ -1,5 +1,4 @@
 import { perObject } from '@textscene/utils/perObject';
-import type { ScenePass } from '../../pipeline/scenePass.js';
 import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../../godot/scene/visualLayers.js';
 import { readsLight } from '../../pipeline/unlitMaterials.js';
 import { defineWhile, type Specialisation } from '../../template/specialisation.js';
@@ -8,7 +7,7 @@ import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { EVERYWHERE, type PositionalLight } from '../positionalLights.js';
 import type { PairedObject, SpatialScene } from '../spatialBindings.js';
-import type { SceneTargets } from '../spatialTemplate.js';
+import type { SceneTargets, SceneWrite } from '../spatialTemplate.js';
 import type { TranspiledSpatial } from '../transpileSpatial.js';
 import { RenderedLights } from './compatibilityPairing.js';
 
@@ -54,7 +53,7 @@ const rowsOf = perObject((_slot: object) => ({
   spot: new RenderedLights((light) => light.isSpot),
 }));
 
-const shownOf = perObject((_pass: ScenePass) => ({ scene: null as SpatialScene | null }));
+const shown = new WeakSet<SceneWrite>();
 
 // rasterizer_scene_gles3.cpp:3608-3617
 const DRAWN_LIGHT_BINDINGS: readonly Binding<ReturnType<typeof rowsOf>>[] = [
@@ -84,7 +83,7 @@ export function bindPositionalLights(
   spatial: TranspiledSpatial,
   scene: SpatialScene,
   targets: SceneTargets = spatial,
-  pass?: ScenePass
+  pass?: SceneWrite
 ): void {
   if (scene.drawsColour === false || !readsLight(spatial.material)) return;
   const omniRows = spatial.blocks.get('OmniLightData');
@@ -95,11 +94,10 @@ export function bindPositionalLights(
   const { box, layers, lightsBefore } = (lights.length > 0 && scene.pairedObject) || ANY_OBJECT;
   const rows = rowsOf(pass?.slot ?? spatial.uniforms);
   const { omni, spot } = rows;
-  const shown = pass && shownOf(pass);
-  if (shown?.scene !== scene) {
+  if (!pass || !shown.has(pass)) {
     omni.show(lights, scene.camera);
     spot.show(lights, scene.camera);
-    if (shown) shown.scene = scene;
+    if (pass) shown.add(pass);
   }
   if (omniRows) omni.pairWith(box, layers, lightsBefore);
   if (spotRows) spot.pairWith(box, layers, lightsBefore);

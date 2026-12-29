@@ -1,11 +1,90 @@
 import { Texture } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PassView } from '../../testing/spatialPass.testkit.js';
-import { PassTextures } from '../uniforms/passTextures.js';
-import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { beforeEachDraw, writeSpatialBindings } from './spatialBindings.js';
 
 describe('restoreAfterNestedDraw', () => {
+  it.each(['first bind', 'live update', 'block upload'])(
+    'keeps the outer samplers when a live screen read renders the same shader during a %s',
+    (when) => {
+      const outer = new PassView();
+      const inner = when === 'live update' ? outer : new PassView();
+      const spatial = outer.directSurface(`shader_type spatial;
+render_mode unshaded;
+uniform sampler2D screen : hint_screen_texture, filter_nearest;
+uniform sampler2D clamped : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb + texture(clamped, SCREEN_UV).rgb; }`);
+      const screen = spatial.parameters.get('screen')!.textureNodes![0]!;
+      const twin = spatial.parameters.get('clamped')!.textureNodes![0]!;
+      const original = new Texture();
+      const inside = new Texture();
+      const empty = { texture: null };
+      let live = new Texture();
+      let reads = 0;
+      let interrupt = false;
+      let draws = 0;
+      let nested = 0;
+      let drawingInner = false;
+      const other = {
+        ...inner.scene,
+        backBuffers: { color: inside, depth: null, normalRoughness: null },
+      };
+      beforeEachDraw(spatial, () => {
+        if (drawingInner) return writeSpatialBindings(spatial, other);
+        draws++;
+        writeSpatialBindings(spatial, outer.scene);
+      });
+      function drawInner() {
+        drawingInner = true;
+        inner.render(() => {
+          inner.draw(spatial);
+          expect(screen.value).toBe(inside);
+          expect(twin.value).toBe(inside);
+        });
+        drawingInner = false;
+      }
+      const color = {
+        get texture() {
+          reads++;
+          if (interrupt) {
+            interrupt = false;
+            nested++;
+            drawInner();
+            expect(screen.value).toBe(original);
+          }
+          return live;
+        },
+      };
+      outer.scene.backBuffers = {
+        color: original,
+        depth: null,
+        normalRoughness: null,
+        clamped: { color, depth: empty, normalRoughness: empty },
+      };
+      outer.render(() => {
+        if (when !== 'first bind') outer.draw(spatial);
+        if (when === 'block upload') drawInner();
+        interrupt = true;
+        if (when === 'block upload') outer.bound(spatial, 'scene_data_block');
+        else outer.draw(spatial);
+        expect(nested).toBe(1);
+        expect(reads).toBe(when === 'first bind' ? 1 : 2);
+        expect(screen.value).toBe(original);
+        expect(twin.value).toBe(live);
+
+        live = new Texture();
+        twin.update(outer.frame);
+        expect(twin.value).toBe(live);
+        screen.value = new Texture();
+        live = new Texture();
+        outer.draw(spatial);
+        expect(screen.value).toBe(original);
+        expect(twin.value).toBe(live);
+        expect(draws).toBe(when === 'live update' ? 3 : 2);
+      });
+    }
+  );
+
   it('restores both materials even if the first texture reader throws during restoration', () => {
     const outer = new PassView();
     const middle = new PassView();
@@ -66,12 +145,9 @@ void fragment() { ALBEDO = texture(screen, SCREEN_UV).rgb; }`;
       const outer = new PassView();
       const inner = new PassView();
       const material = outer.surface(`shader_type spatial;
-uniform sampler2D paint;
-void fragment() { ALBEDO = texture(paint, UV).rgb; }`);
+uniform sampler2D paint : hint_screen_texture, filter_nearest;
+void fragment() { ALBEDO = texture(paint, SCREEN_UV).rgb; }`);
       const paint = material.parameters.get('paint')!.textureNodes![0]!;
-      const textures = new PassTextures();
-      textures.bind(paint, new Texture());
-      restoreAfterNestedDraw(material, textures);
       const brush = new Texture();
       const first = new Texture();
       const second = new Texture();

@@ -4,6 +4,7 @@ import { scenePassesOf } from '../pipeline/scenePass.js';
 import { StatePerRender } from '../pipeline/statePerRender.js';
 import type { TemplateBlock } from '../template/templateBlock.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
+import { backBufferHintsOf } from '../uniforms/backBuffer.js';
 import type { PassTextures } from '../uniforms/passTextures.js';
 import type { BlockWordsOf } from '../uniforms/uniformBlock.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -78,21 +79,34 @@ class SavedInputs {
   }
 }
 
+interface DrawInputs {
+  readonly textures: PassTextures;
+  current: object | null;
+}
+
 /** @notPerFrame once for a program that draws another view of itself from a hook or reader */
-function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): DrawScope {
+function interruptedDraw(spatial: TranspiledSpatial, draws: StatePerRender<DrawInputs>): DrawScope {
   const inputs = new StatePerRender(() => new SavedInputs());
+  const buffers = backBufferHintsOf(spatial.parameters);
   return {
     /** @perFrame */
     leaveDraw() {
       inputs.enter();
-      inputs.now().save(spatial, textures);
+      inputs.now().save(spatial, draws.now().textures);
+      for (let i = 0; i < buffers.length; i++) buffers[i]!.leaveDraw();
+      draws.enter();
     },
     /** @perFrame */
     returnToDraw() {
-      // Reconnect the pass. Restore the edits the hook made before it drew the other view.
+      const inner = draws.now();
+      inner.textures.clear();
+      inner.current = null;
+      draws.leave();
       try {
-        spatial.drawHooks.refreshBlocks(true);
+        // An unfinished bind continues at its next sampler. Do not enter its live getter again.
+        if (draws.now().current) spatial.drawHooks.refreshBlocks(true);
       } finally {
+        for (let i = 0; i < buffers.length; i++) buffers[i]!.returnToDraw();
         inputs.now().restore();
         inputs.leave();
       }
@@ -101,11 +115,11 @@ function interruptedDraw(spatial: TranspiledSpatial, textures: PassTextures): Dr
 }
 
 /** @notPerFrame once for a material */
-export function restoreAfterNestedDraw(spatial: TranspiledSpatial, textures: PassTextures): void {
+export function restoreAfterNestedDraw(spatial: TranspiledSpatial, draws: StatePerRender<DrawInputs>): void {
   let draw: DrawScope | undefined;
   /** @perFrame */
   spatial.drawHooks.beforeNested = (frame) => {
     const list = scenePassesOf(frame).current();
-    list?.interrupt((draw ??= interruptedDraw(spatial, textures)));
+    list?.interrupt((draw ??= interruptedDraw(spatial, draws)));
   };
 }

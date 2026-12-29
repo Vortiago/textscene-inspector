@@ -1,6 +1,7 @@
 import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 import { scenePassesOf, type ScenePass, type SceneWork } from '../pipeline/scenePass.js';
+import { StatePerRender } from '../pipeline/statePerRender.js';
 import { casterCameraNow } from '../pipeline/shadowCasters.js';
 import { BindingTargets } from '../uniforms/bindingTable.js';
 import type { DrawHooks, TemplateUniforms } from '../template/templateUniforms.js';
@@ -9,7 +10,7 @@ import { PassTextures } from '../uniforms/passTextures.js';
 import { restoreAfterNestedDraw } from './nestedMaterial.js';
 import { spatialPassKind } from './drawnScene.js';
 import type { SpatialScene } from './spatialBindings.js';
-import type { SceneBindings, SceneTargets } from './spatialTemplate.js';
+import type { SceneBindings, SceneTargets, SceneWrite } from './spatialTemplate.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
 /** The list of draws that shares a scene. The program key and the draw hook both ask for it. @perFrame */
@@ -21,8 +22,14 @@ export function spatialPassOf(frame: NodeFrame | null, spatial: TranspiledSpatia
   return list.take(spatialPassKind(spatial, frame.material), camera, frame);
 }
 
-/** A pass holds the host's record only until its last draw. The buffers keep only the stamp. */
-const recordOf = perObject((_pass: ScenePass) => ({ scene: null as SpatialScene | null, stamp: {} }));
+/** Only a pass holds the scene. Materials and their blocks keep only its stamp. */
+interface WrittenScene extends SceneWrite {
+  readonly work: SceneWork;
+  readonly stamp: object;
+  readonly shared: boolean;
+}
+
+const recordOf = perObject((_pass: ScenePass) => ({ current: null as WrittenScene | null }));
 
 /** One packed copy of the block for a pass slot. */
 interface PassBlock {
@@ -47,41 +54,37 @@ class PassBlocks {
   private written: object | null = null;
 
   /** @perFrame */
-  write(spatial: TranspiledSpatial, scene: SpatialScene, stamp: object, pass: ScenePass): void {
+  write(spatial: TranspiledSpatial, pass: WrittenScene): void {
     this.count++;
-    this.resume(spatial, scene, stamp, pass);
+    this.resume(spatial, pass);
   }
 
   /** A nested draw can have replaced the material's plain uniforms and samplers. @perFrame */
-  resume(
-    spatial: TranspiledSpatial,
-    scene: SpatialScene,
-    stamp: object,
-    pass: ScenePass,
-    interrupted = false
-  ): void {
-    const material = materialOf(spatial.drawHooks);
+  resume(spatial: TranspiledSpatial, pass: WrittenScene, interrupted = false): void {
+    const { stamp } = pass;
+    const material = drawsOf(spatial.drawHooks).now();
     const link = material.passes(pass.slot);
     const first = interrupted || material.current !== link || link.stamp !== stamp || changed(link, spatial);
+    // A live texture can draw the same material before this binding is complete.
+    material.current = null;
     if (first) material.textures.begin();
     else material.textures.restore();
     const targets = interrupted ? resumedTargets(spatial, link) : undefined;
-    this.writeBindings(spatial, scene, stamp, pass, first ? material.textures : null, targets);
+    remember(link, spatial);
+    this.writeBindings(spatial, pass, first ? material.textures : null, targets);
     if (first) material.textures.releaseUnused();
     material.current = link;
     link.stamp = stamp;
-    remember(link, spatial);
   }
 
   /** A later declaration needs the same scene without starting a new draw. @perFrame */
   writeBindings(
     spatial: TranspiledSpatial,
-    scene: SpatialScene,
-    stamp: object,
-    pass: ScenePass,
+    pass: WrittenScene,
     textures: PassTextures | null,
     targets?: SceneTargets
   ): void {
+    const { stamp, scene } = pass;
     let writers = this.written !== stamp ? this.writers : null;
     if ((textures || targets) && this.blocks.size < spatial.bindings.passBlocks.length)
       writers = this.addBlocks(spatial, writers);
@@ -142,12 +145,15 @@ function packAdded(this: SceneWork, block: PassBlock): void {
 // Templates with different layouts or light lists need separate copies of the same named block.
 const layoutsOf = perObject((_slot: object) => perObject((_template: SceneBindings) => new PassBlocks()));
 
-const materialOf = perObject((_hooks: DrawHooks) => ({
-  // Keep the outer draw linked when the same material draws another view.
-  passes: perObject((_slot: object): PassLink => ({ stamp: null, uniforms: 0, blocks: 0, textures: 0 })),
-  current: null as PassLink | null,
-  textures: new PassTextures(),
-}));
+const drawsOf = perObject(
+  (_hooks: DrawHooks) =>
+    new StatePerRender(() => ({
+      // Keep the outer draw linked when the same material draws another view.
+      passes: perObject((_slot: object): PassLink => ({ stamp: null, uniforms: 0, blocks: 0, textures: 0 })),
+      current: null as PassLink | null,
+      textures: new PassTextures(),
+    }))
+);
 
 /** @perFrame */
 function changed(link: PassLink, spatial: TranspiledSpatial): boolean {
@@ -209,45 +215,54 @@ function targetsWithNewUniforms(spatial: TranspiledSpatial, link: PassLink): Sce
 /** @notPerFrame link the blocks before the host can take a reference to their members */
 export function linkSpatialBlocks(uniforms: TemplateUniforms, spatial: TranspiledSpatial): void {
   const { bindings } = spatial;
-  const material = materialOf(uniforms.drawHooks);
-  restoreAfterNestedDraw(spatial, material.textures);
+  const { drawHooks } = uniforms;
+  const draws = drawsOf(drawHooks);
+  restoreAfterNestedDraw(spatial, draws);
+  uniforms.linkBlocks(bindings.passBlocks, read);
+
   // A nested draw can use the same material between the hook and the upload.
-  uniforms.linkBlocks(bindings.passBlocks, (frame, interrupted) => {
+  function read(frame: NodeFrame, interrupted = false): PassBlocks | undefined {
+    const material = draws.now();
     const pass = scenePassesOf(frame).current()?.active;
     if (!pass || (!interrupted && !material.current)) return;
-    const { scene, stamp } = recordOf(pass);
-    const link = material.current?.stamp === stamp ? material.current : material.passes(pass.slot);
-    if (!scene || link.stamp !== stamp) return;
+    const record = recordOf(pass).current;
+    if (!record) return;
+    const link = material.current?.stamp === record.stamp ? material.current : material.passes(pass.slot);
+    if (link.stamp !== record.stamp) return;
     const blocks = layoutsOf(pass.slot)(bindings);
-    if (interrupted || link !== material.current) {
-      blocks.resume(spatial, scene, stamp, pass, interrupted);
-    } else if (changed(link, spatial)) {
+    const resume = interrupted || link !== material.current;
+    if (!resume && !changed(link, spatial)) return blocks;
+    // An upload can read a texture outside a hook. Keep the draw in scope for its getter.
+    if (!drawHooks.currentFrame()) return drawHooks.withFrame(frame, read);
+    if (resume) blocks.resume(spatial, record, interrupted);
+    else {
       const targets = newTargets(spatial, link);
       const textures = targets.textures.size ? material.textures : null;
-      blocks.writeBindings(spatial, scene, stamp, pass, textures, targets);
-      textures?.releaseUnused();
+      material.current = null;
       remember(link, spatial);
+      blocks.writeBindings(spatial, record, textures, targets);
+      textures?.releaseUnused();
+      material.current = link;
     }
     return blocks;
-  });
+  }
 }
 
-/** Draws in a pass reuse the scene blocks until the host supplies a different record. @perFrame */
+/** The host can share scene inputs until the pass ends or it supplies a new record. @perFrame */
 export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene): void {
   const pass = spatialPassOf(spatial.drawHooks.currentFrame(), spatial);
   if (!pass) {
-    const material = materialOf(spatial.drawHooks);
+    const material = drawsOf(spatial.drawHooks).now();
     material.current = null;
     material.textures.clear();
     spatial.bindings.write(spatial, scene);
     return;
   }
   const record = recordOf(pass);
-  if (record.scene !== scene) {
-    record.scene = scene;
-    record.stamp = {};
-  }
+  const shared = scene.shareWithinPass === true;
+  if (!shared || !record.current?.shared || record.current.scene !== scene)
+    record.current = { slot: pass.slot, work: pass.work, scene, stamp: {}, shared };
   const blocks = layoutsOf(pass.slot)(spatial.bindings);
-  blocks.write(spatial, scene, record.stamp, pass);
+  blocks.write(spatial, record.current);
   spatial.drawHooks.useBlocks(blocks);
 }

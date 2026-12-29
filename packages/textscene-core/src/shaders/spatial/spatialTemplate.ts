@@ -8,7 +8,6 @@ import type { Specialisation } from '../template/specialisation.js';
 import type { ClipStep } from '../template/vulkanStage.js';
 import type { Vec4 } from '../tslTypes.js';
 import type { BindTexture } from '../uniforms/passTextures.js';
-import type { ScenePass } from '../pipeline/scenePass.js';
 import type { SpecialisedRender } from './packedSpecialisation.js';
 import type { EmittedStages } from './emittedStages.js';
 import type { SpatialScene } from './spatialBindings.js';
@@ -32,6 +31,12 @@ export type SceneWriters = ReadonlyMap<string, BlockMemberWriter>;
 /** A later stage takes only the new inputs, to keep earlier edits in the hook. */
 export type SceneTargets = Pick<TranspiledSpatial, 'uniforms' | 'blocks' | 'textures'>;
 
+/** One set of scene inputs in a pass slot. A new write of a mutable record replaces it. */
+export interface SceneWrite {
+  readonly slot: object;
+  readonly scene: SpatialScene;
+}
+
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
   readonly passBlocks: readonly string[];
@@ -41,7 +46,7 @@ export interface SceneBindings {
     scene: SpatialScene,
     writers?: SceneWriters | null,
     bind?: BindTexture | null,
-    pass?: ScenePass,
+    pass?: SceneWrite,
     targets?: SceneTargets
   ): void;
   /** Left out by a template whose specialisations the scene alone sets. */

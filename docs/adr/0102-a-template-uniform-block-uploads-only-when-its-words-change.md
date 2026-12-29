@@ -51,12 +51,16 @@ A material takes the textures of the pass on its first draw. Each draw still sel
 its program and binds its own instances, material uniforms, lightmap and paired lights.
 A specialised member stays a constant that the program folds.
 
-A host calls `writeSpatialBindings` in `beforeEachDraw` with the same scene record
-for each draw of a pass. Supply a new record within the pass if the camera,
-environment or lights change. A call outside the draw hook writes directly to
-the material's own blocks. A host can supply its own reader with
-`TemplateBlock.readEachDraw`. That reader can call `words()` to use a private
-copy of the active pass. Other blocks keep their shared words.
+A host calls `writeSpatialBindings` in `beforeEachDraw`. By default, each call
+reads the scene record again so a host can edit it between draws. The preview
+sets `shareWithinPass: true` on its scene record. A host can do the same to
+share the packed words until the pass ends or the host supplies a new record.
+If a shared value changes within a pass, the host supplies a new record.
+
+A call outside the draw hook writes directly to the material's own blocks.
+A host can supply its own reader with `TemplateBlock.readEachDraw`. That reader
+can call `words()` to use a private copy of the active pass. Other blocks keep
+their shared words.
 
 The binding tables specify which members the pass supplies. A hook can
 override those values for the current draw. The other members keep the
