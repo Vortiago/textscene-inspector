@@ -64,5 +64,8 @@ function usePaddedMap(
 ): RuntimeAtlas | null {
   const slot = useTexture2D(map, 'plain', undefined, { drawBase: false, samplePlaceholderSheet: true });
   const { texture } = useRuntimeAtlasTexture(diffuseSize ? slot : ARRIVING, source, diffuseSize);
-  return map && !slot.missing ? texture : null;
+  const isAbsent = slot.missing || (!slot.texture && !slot.isArriving);
+  // canvas_item.cpp:1802,1816
+  const isRefused = !!slot.canvasTexture && !slot.canvasTexture.atlas;
+  return !map || isAbsent || isRefused ? null : texture;
 }

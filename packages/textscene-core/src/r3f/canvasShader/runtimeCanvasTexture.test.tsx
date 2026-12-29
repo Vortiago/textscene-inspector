@@ -76,7 +76,7 @@ async function settled(source: AtlasSourceModel) {
   return { drawn: result.current.drawn, ...result.current.runtime! };
 }
 
-/** The red channel of the texture's middle row, the padding texels included. */
+/** The red channel of the first tile row, the padding texels included. */
 function redRow(texture: THREE.Texture | null | undefined): number[] {
   const { data, width } = (texture as THREE.DataTexture).image;
   return Array.from({ length: width }, (_, x) => data![(width + x) * 4]!);
@@ -107,13 +107,21 @@ describe('useRuntimeCanvasTexture', () => {
     expect(redRow(canvasTexture?.paddedMaps?.specular)).toEqual([0, 0, 0, 0, 0, 0, 255, 255]);
   });
 
-  it('gives nothing until the copy of each map is built', async () => {
+  it.each([
+    ['diffuse', [1, 2, 0]],
+    ['normal', [0, 2, 1]],
+    ['specular', [0, 1, 2]],
+  ])('gives nothing until the copy of the %s, the last one, is built', async (_, order) => {
     const held = heldPadding();
     const { result } = mount(sourceOf(MAPPED));
-    for (let landed = 0; landed < 3; landed++) {
-      await waitFor(() => expect(held).toHaveLength(3));
+    await waitFor(() => expect(held).toHaveLength(3));
+    for (const copy of order) {
       expect(result.current.runtime).toBeNull();
-      await act(async () => held[landed]!());
+      // A landed copy reaches the hook some microtasks later, so a task follows it.
+      await act(async () => {
+        held[copy]!();
+        await new Promise((resume) => setTimeout(resume));
+      });
     }
 
     await waitFor(() => expect(result.current.runtime).not.toBeNull());
@@ -135,11 +143,30 @@ describe('useRuntimeCanvasTexture', () => {
     expect(redRow(normal)).toEqual(row);
   });
 
-  it('gives no map for a slot the CanvasTexture leaves empty or whose file is missing', async () => {
+  it('gives no map for a slot the CanvasTexture leaves empty or names an unknown resource in', async () => {
     const text = [bands('diffuse', 8, 4), canvasTexture('normal_texture = SubResource("gone")')].join('');
     const { canvasTexture: bound } = await settled(sourceOf(text));
 
     expect(bound?.paddedMaps).toEqual({ normal: null, specular: null });
+  });
+
+  it.each([
+    [
+      'a ViewportTexture of no viewport',
+      '[sub_resource type="ViewportTexture" id="normal"]\nviewport_path = NodePath("Gone")\n',
+    ],
+    [
+      'a CanvasTexture (canvas_item.cpp:1802)',
+      `${bands('inner', 8, 4)}[sub_resource type="CanvasTexture" id="normal"]\ndiffuse_texture = SubResource("inner")\n`,
+    ],
+  ])('draws the tile with no normal map for a map that is %s', async (_, map) => {
+    // Godot sets a ViewportTexture up only when its holders are local to the scene.
+    const maps = 'resource_local_to_scene = true\nnormal_texture = SubResource("normal")';
+    const text = [bands('diffuse', 8, 4), map, canvasTexture(maps)].join('');
+    const { texture, canvasTexture: bound } = await settled(sourceOf(text));
+
+    expect(redRow(texture)).toEqual([0, 0, 0, 0, 255, 255, 255, 255]);
+    expect(bound?.paddedMaps?.normal).toBeNull();
   });
 
   it('gives the placeholder for a map with no image (tile_set.cpp:5626)', async () => {
@@ -183,7 +210,7 @@ describe('useRuntimeCanvasTexture', () => {
     expect(bound).toBe(drawn.canvasTexture);
   });
 
-  it('pads the diffuse alone for an AtlasTexture over a CanvasTexture (tile_set.cpp:5726)', async () => {
+  it('pads the diffuse alone for an AtlasTexture over a CanvasTexture (tile_set.cpp:5722-5725)', async () => {
     const outer = '[sub_resource type="AtlasTexture" id="outer"]\natlas = SubResource("canvas")\n';
     const text = `${MAPPED}${outer}region = Rect2(0, 0, 8, 4)\n`;
     const { drawn, canvasTexture: bound, sampler, texture } = await settled(sourceOf(text, {}, 'outer'));

@@ -1,9 +1,3 @@
-/**
- * The normal and specular maps a CanvasTexture gives a textured canvas item. Godot samples them raw
- * with the item's sampler, at the diffuse texture's uv (`canvas.glsl:654,679`), so each takes the
- * same sampler and no window of its own: the item reads them through the diffuse map's uv.
- */
-
 import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { useTexture2DRid } from '../resources/useTexture2D';

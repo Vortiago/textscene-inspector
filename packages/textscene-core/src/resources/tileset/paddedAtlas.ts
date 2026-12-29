@@ -67,7 +67,7 @@ export function atlasGridSize(
   };
 }
 
-/** The size of the padded atlas of a texture of `textureSize` (`tile_set.cpp:5636`). */
+// tile_set.cpp:5637
 export function paddedAtlasSize(
   source: Pick<AtlasSourceModel, 'margins' | 'separation' | 'textureRegionSize'>,
   textureSize: ImageSize

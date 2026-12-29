@@ -50,7 +50,7 @@ export function atlasTextureSize(
   return width === undefined || height === undefined ? null : { width, height };
 }
 
-/** A map of another size is cut by the diffuse cell's fraction (`canvas.glsl:654,679`). */
+// canvas.glsl:653,677
 export function atlasTextureOnSheet(tex: AtlasTextureData, from: ImageSize, to: ImageSize): AtlasTextureData {
   if (from.width === to.width && from.height === to.height) return tex;
   const sx = to.width / from.width;

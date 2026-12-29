@@ -1,11 +1,3 @@
-/**
- * The texture a Node2D canvas item draws, as one hook: `useTexture2D` for the slot, and the
- * sampler its CanvasTexture draws with. A node passes `canvasTexture` on to `CanvasItem2D`, which
- * lights the item through the maps. A tile run, which lights its own mesh, mounts a
- * `CanvasItemSurfaceSource` for it. `canvasItemTexture.conformance.test.ts` fails a canvas item
- * that loads its texture any other way, so a new one cannot forget the maps.
- */
-
 import { useMemo } from 'react';
 import type { Node2DProperties } from '../nodes/base/node2d/types';
 import type { ScopedReference } from '../resources/reading';

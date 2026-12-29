@@ -28,7 +28,7 @@ export function usePaddedAtlasStandIn(
   const snapshot = useMemo(() => {
     if (isPadded && animated) return animated.snapshot(source, getImage ?? (() => animated.getImage()));
     return isUnrenderedTarget && texture ? sharedSnapshot(texture, source, targetSize ?? NO_SIZE) : null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the size is read off `texture`, which keeps its identity
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the two extents stand for a size that is a new object each render
   }, [
     isPadded,
     animated,

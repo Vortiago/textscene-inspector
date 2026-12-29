@@ -184,7 +184,7 @@ describe('paddedAtlasPixels', () => {
   });
 });
 
-// tile_set.cpp:5636
+// tile_set.cpp:5637
 describe('paddedAtlasPixels of a map with another size than the diffuse', () => {
   const source = atlasOf(
     [

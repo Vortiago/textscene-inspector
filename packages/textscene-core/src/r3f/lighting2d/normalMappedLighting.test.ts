@@ -114,7 +114,7 @@ describe('normalMappedLightingProps', () => {
     expect(shader.vertexShader).toContain('normalize(modelMatrix[0].xy)');
   });
 
-  it("samples the maps at the diffuse's uv (canvas.glsl:654,679)", () => {
+  it("samples the maps at the diffuse's uv (canvas.glsl:653,677)", () => {
     const { fragmentShader } = compile(1).shader;
     expect(fragmentShader).toContain('texture2D(uNormalMap, vMapUv)');
     expect(fragmentShader).toContain('texture2D(uSpecularMap, vMapUv)');
