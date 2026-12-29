@@ -108,7 +108,7 @@ function chromeMeshes(scene: Rendered['scene']) {
     .filter((m) => (m.geometry as THREE.BufferGeometry).attributes.color !== undefined);
 }
 
-/** Every mesh a `<ControlQuad>` line or dot draws: it has no `color` attribute, unlike a `StyleBoxQuad`. */
+/** The meshes of the grid lines or dots, which hold no `color` attribute, unlike a `StyleBoxQuad`. */
 function quadMeshes(scene: Rendered['scene']) {
   return scene
     .findAllByType('Mesh')
@@ -166,11 +166,11 @@ describe('<GraphEdit> (isolated painter contract)', () => {
       mesh.updateWorldMatrix(true, false);
       return new THREE.Box3().setFromObject(mesh);
     });
-    const firstVertical = boxes.find((box) => box.max.y - box.min.y === RECT.h)!;
-    const firstHorizontal = boxes.find((box) => box.max.x - box.min.x === RECT.w)!;
+    const verticals = boxes.filter((box) => box.max.y - box.min.y === RECT.h).map((box) => box.min.x);
+    const horizontals = boxes.filter((box) => box.max.x - box.min.x === RECT.w).map((box) => 0 - box.max.y);
 
-    expect(firstVertical.min.x).toBeCloseTo(0);
-    expect(firstHorizontal.max.y).toBeCloseTo(0);
+    expect(verticals.sort((a, b) => a - b)).toEqual([0, 20, 40, 60, 80, 100]);
+    expect(horizontals.sort((a, b) => a - b)).toEqual([0, 20, 40, 60, 80, 100]);
   });
 
   it('draws no grid quads when show_grid is false', async () => {

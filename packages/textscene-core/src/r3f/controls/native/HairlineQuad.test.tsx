@@ -1,7 +1,7 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { RECTANGULAR_LINES } from '../../canvasMesh/rectangularLineDraw';
+import { RECTANGULAR_LINES, writeLineViewport } from '../../canvasMesh/rectangularLineDraw';
 import { ClippedToRect } from './controlClipping';
 import { HairlineQuad } from './HairlineQuad';
 
@@ -40,8 +40,9 @@ describe('<HairlineQuad>', () => {
   });
 
   it('takes its width in the vertex stage, one pixel of the target at any zoom', async () => {
-    const { material } = await meshOf({ axis: 'horizontal', atPx: 10, lengthPx: 20 });
+    const { material, onBeforeRender } = await meshOf({ axis: 'horizontal', atPx: 10, lengthPx: 20 });
     expect(material.customProgramCacheKey()).toContain(RECTANGULAR_LINES.cacheKey);
+    expect(onBeforeRender).toBe(writeLineViewport);
   });
 
   it('takes the clip of the Control around it', async () => {

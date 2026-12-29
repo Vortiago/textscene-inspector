@@ -59,7 +59,9 @@ describe('RECTANGULAR_LINES under a clip', () => {
       uniforms: {},
     };
     RECTANGULAR_LINES.onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
-    const moved = shader.vertexShader.indexOf('mvPosition.xy += godotOffset');
+    const moved = shader.vertexShader.indexOf(
+      'mvPosition.xy += godotOffset / vec2(projectionMatrix[0][0], projectionMatrix[1][1]);'
+    );
     expect(moved).toBeGreaterThan(0);
     expect(moved).toBeLessThan(shader.vertexShader.indexOf('#include <clipping_planes_vertex>'));
   });
