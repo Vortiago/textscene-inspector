@@ -52,7 +52,7 @@ describe('OutlineDrawing', () => {
     const [otherLeft, otherRight] = boundsFrom(localMinima([path('14,8 10,4 14,0 18,4')])[0]!);
     drawing.open(left, right, BOTTOM, true);
     drawing.open(otherLeft, otherRight, { x: 14, y: 8 }, true);
-    drawing.connect(right, otherLeft);
+    drawing.join(right, otherLeft, BOTTOM);
 
     const [older, newer] = drawing.outlines;
     expect(newer!.start).toBeNull();

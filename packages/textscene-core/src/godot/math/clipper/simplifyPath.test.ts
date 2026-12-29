@@ -12,8 +12,14 @@ describe('simplifyPath', () => {
     expect(simplifyPath(corners, 0.01)).toEqual(corners);
   });
 
-  it('drops every corner that ends up on a line', () => {
+  it('drops every corner on a line', () => {
     expect(simplifyPath(path('0,0 2,0 4,0 8,0 8,8 4,8 0,8 0,4'), 0.01)).toEqual(path('0,0 8,0 8,8 0,8'));
+  });
+
+  it('measures a corner again when its neighbour drops', () => {
+    expect(simplifyPath(path('0,0 5,0.009 10,0.012 20,0 20,20'), 0.01)).toEqual(
+      path('0,0 10,0.012 20,0 20,20')
+    );
   });
 
   it('keeps a triangle of no area (edge case)', () => {

@@ -1,10 +1,11 @@
 [gd_scene format=3]
 
 ; The variables: what a tile, a TileSet and a layer give the shapes: flips, a second polygon, a second
-; physics layer, the constant velocities, the grid's shape, physics_quadrant_size, and the layer's
-; transform, modulate, self_modulate, material, light_mask, z_index and y-sort.
+; physics layer, the constant velocities, one_way, one_way_margin, the grid's shape, physics_quadrant_size,
+; and the layer's transform, modulate, self_modulate, material, z_index, y-sort, enabled and collision_enabled.
 ; tileCollisionPolygons.test.ts checks the polygons, tileCollisionBodies.test.ts the flips, layers, velocities,
-; grids and quadrants, and TileCollisionShapes.test.tsx what the canvas item takes from the layer.
+; one-way settings, grids and quadrants, TileCollisionShapes.test.tsx the two layers that draw none, and
+; Component.collisionShapes.test.tsx what the canvas item takes from the layer.
 ; No other golden: tile-map-layer-collision-shapes draws only unflipped square tiles of one physics layer.
 ; Disabled and CollisionOff draw no shape. The shapes of Behind draw over the red Cover.
 
@@ -148,12 +149,6 @@ position = Vector2(352, 256)
 tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 tile_set = SubResource("Tiles")
 material = SubResource("Unshaded")
-
-[node name="Unlit" type="TileMapLayer" parent="."]
-position = Vector2(448, 256)
-tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0)
-tile_set = SubResource("Tiles")
-light_mask = 2
 
 [node name="Behind" type="TileMapLayer" parent="."]
 position = Vector2(544, 256)

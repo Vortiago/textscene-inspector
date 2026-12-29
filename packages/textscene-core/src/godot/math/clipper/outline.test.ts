@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Outline, OutlinePoint } from './outline';
+import type { SweepEdge } from './sweepEdge';
 
 function ring(outline: Outline, ...xs: number[]): OutlinePoint {
   const [first, ...others] = xs;
@@ -51,6 +52,19 @@ describe('Outline', () => {
     second!.yieldTo(first!);
     expect(third!.holder()).toBe(first);
     expect(third!.start).toBeNull();
+  });
+
+  it('replaces the edge at either end', () => {
+    const [front, back, other] = ['front', 'back', 'other'].map((name) => ({ name }) as unknown as SweepEdge);
+    const outline = new Outline(0, null);
+    outline.frontEdge = front!;
+    outline.backEdge = back!;
+    outline.replaceEdge(front!, other!);
+    expect([outline.frontEdge, outline.backEdge]).toEqual([other, back]);
+    outline.replaceEdge(back!, front!);
+    expect([outline.frontEdge, outline.backEdge]).toEqual([other, front]);
+    outline.swapEnds();
+    expect([outline.frontEdge, outline.backEdge]).toEqual([front, other]);
   });
 
   it('claims every point of its ring', () => {

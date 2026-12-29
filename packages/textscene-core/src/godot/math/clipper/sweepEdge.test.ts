@@ -41,6 +41,13 @@ describe('SweepEdge', () => {
     expect(edge.isAtMaximum()).toBe(true);
   });
 
+  it('advances against the order of the corners when it winds down', () => {
+    const edge = edgeUp('0,8 9,0 1,4', -1);
+    expect(edge.pointAfterTop()).toEqual({ x: 9, y: 0 });
+    edge.advance();
+    expect([edge.bottom, edge.top]).toEqual(path('1,4 9,0'));
+  });
+
   it('takes in a horizontal edge that goes back', () => {
     const edge = edgeUp('0,8 0,4 8,4 4,4 4,0');
     edge.advance();
@@ -53,7 +60,7 @@ describe('SweepEdge', () => {
     expect(edgeUp('0,8 0,4 8,4 8,0').maximumOfRun()).toBeNull();
   });
 
-  it('is right of an edge that starts at the same corner and leans less', () => {
+  it('is right of an edge that starts at the same corner and leans left', () => {
     const [left, right] = boundsOf('4,8 0,0 8,0');
     expect(right.isRightOf(left)).toBe(true);
     expect(left.isRightOf(right)).toBe(false);
@@ -62,7 +69,7 @@ describe('SweepEdge', () => {
   it('draws the front of the outline that names it', () => {
     const edge = edgeUp('0,8 5,-2 9,-2');
     expect(edge.drawsFront()).toBe(false);
-    edge.outline = new Outline(0, null, null);
+    edge.outline = new Outline(0, null);
     edge.outline.frontEdge = edge;
     expect(edge.drawsFront()).toBe(true);
   });

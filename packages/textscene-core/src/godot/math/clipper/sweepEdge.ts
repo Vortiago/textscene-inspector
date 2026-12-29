@@ -80,7 +80,7 @@ export class SweepEdge {
   }
 
   /** The maximum at the end of the horizontal run, or null where the run goes on up. */
-  // clipper.engine.cpp:242
+  // clipper.engine.cpp:243
   maximumOfRun(): BoundaryVertex | null {
     const step = this.windDirection > 0 ? 'next' : 'previous';
     let vertex = this.topVertex;

@@ -23,7 +23,11 @@ function tileSet(tileSetData: Record<string, string>, atlas: Record<string, stri
 describe('the physics layer count of a TileSet', () => {
   it.each([
     ['no layer', {}, 0],
-    ['the highest index written', { 'physics_layer_2/collision_layer': '1' }, 3],
+    [
+      'the highest index written',
+      { 'physics_layer_2/collision_layer': '1', 'physics_layer_0/collision_layer': '1' },
+      3,
+    ],
     ['a mask above int32', { 'physics_layer_0/collision_mask': '4294967295' }, 1],
     ['a collision_priority', { 'physics_layer_0/collision_priority': '2.0' }, 1],
     ['a physics_material', { 'physics_layer_0/physics_material': 'null' }, 1],

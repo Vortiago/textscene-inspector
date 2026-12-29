@@ -7,7 +7,7 @@ import type { Vector2 } from '../vector.js';
 import { squaredDistanceFromLine } from './gridGeometry.js';
 
 /** `path` without the corners closer than `epsilon` to the line through their neighbours. */
-// clipper.h:643
+// clipper.h:638
 export function simplifyPath(path: readonly Vector2[], epsilon: number): readonly Vector2[] {
   if (path.length < 4) return path;
   const kept = new KeptCorners(path);

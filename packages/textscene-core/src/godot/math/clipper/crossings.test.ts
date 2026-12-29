@@ -23,8 +23,8 @@ function edgesUp(text: string): SweepEdge {
 
 describe('crossingsBetween', () => {
   it('finds the crossings from the lowest on the screen up', () => {
-    const crossings = crossingsBetween(edgesUp('0,16 4,8 12,4'), 8, 0);
-    expect(crossings.map(({ point }) => point)).toEqual(path('5,5 8,4 6,2'));
+    const crossings = crossingsBetween(edgesUp('0,5 4,4 20,30 24,20'), 8, 0);
+    expect(crossings.map(({ point }) => point)).toEqual(path('22,5 4,1'));
   });
 
   it('finds none where the edges keep their order', () => {

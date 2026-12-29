@@ -1370,22 +1370,11 @@ Legal Terms
 
 <https://github.com/AngusJohnson/Clipper2>
 
-The files below port the part of Clipper2 1.5.4 that unites closed polygons, because Godot merges the
+The folder `packages/textscene-core/src/godot/math/clipper/` ports the part of Clipper2 1.5.4 that
+unites closed polygons, because Godot merges the
 collision polygons of neighbouring tiles with it (`Geometry2D::merge_many_polygons`,
 `core/math/geometry_2d.cpp`). Godot vendors it as `thirdparty/clipper2/`. It is by Angus Johnson and is
 licensed under the Boost Software License 1.0, separately from Godot's own MIT licence above.
-
-- `packages/textscene-core/src/godot/math/clipper/cleanPaths.ts`
-- `packages/textscene-core/src/godot/math/clipper/crossings.ts`
-- `packages/textscene-core/src/godot/math/clipper/gridGeometry.ts`
-- `packages/textscene-core/src/godot/math/clipper/horizontalJoins.ts`
-- `packages/textscene-core/src/godot/math/clipper/localMinima.ts`
-- `packages/textscene-core/src/godot/math/clipper/mergeManyPolygons.ts`
-- `packages/textscene-core/src/godot/math/clipper/outline.ts`
-- `packages/textscene-core/src/godot/math/clipper/outlineDrawing.ts`
-- `packages/textscene-core/src/godot/math/clipper/simplifyPath.ts`
-- `packages/textscene-core/src/godot/math/clipper/sweepEdge.ts`
-- `packages/textscene-core/src/godot/math/clipper/unionSweep.ts`
 
 ```
 Copyright (c) 2010-2025 Angus Johnson

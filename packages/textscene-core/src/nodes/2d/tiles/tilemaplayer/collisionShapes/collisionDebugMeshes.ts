@@ -10,6 +10,7 @@ import type { Rgba } from '../../../../../godot/math/math.js';
 import { GodotRandomPCG } from '../../../../../godot/math/randomPcg.js';
 import { storedVector2 } from '../../../../../godot/math/real.js';
 import { vector2Add, vector2Sub, type Vector2 } from '../../../../../godot/math/vector.js';
+import { MAX_MESH_SURFACES } from '../../../../../godot/rendering/rendering.js';
 import { quantizeVertexColor } from '../../../../../godot/rendering/vertexColorQuantize.js';
 import type { CanvasSurfaceArrays } from '../../../../../r3f/canvasMesh/canvasSurface';
 import { groupedByQuadrant } from '../../../../../resources/tileset/groupedByQuadrant';
@@ -20,6 +21,9 @@ import type { ConvexPiece, TileCollisionQuadrant } from './tileCollisionBodies';
 /** Cells along an axis of a debug quadrant, whatever the size of the physics quadrants. */
 // tile_map_layer.cpp:61
 const DEBUG_QUADRANT_SIZE = 16;
+
+/** Its faces and its lines. */
+const SURFACES_OF_A_QUADRANT = 2;
 
 const HUE_VARIATION = 0.05;
 const VALUE_VARIATION = 0.1;
@@ -54,7 +58,8 @@ export function collisionDebugMeshes(
     const firstCell = { x: coords.x * DEBUG_QUADRANT_SIZE, y: coords.y * DEBUG_QUADRANT_SIZE };
     const position = storedVector2(mapToLocalPx(grid, firstCell));
     const random = new GodotRandomPCG(murmur3OneFloat(coords.y, murmur3OneFloat(coords.x)));
-    const surfaces = items.sort(byColumnThenRow).map(({ origin, bodies }) => {
+    const drawn = items.sort(byColumnThenRow).slice(0, MAX_MESH_SURFACES / SURFACES_OF_A_QUADRANT);
+    const surfaces = drawn.map(({ origin, bodies }) => {
       const offset = vector2Sub(origin, position);
       return bodySurfaces(bodies, offset, () => variationOf(color, random));
     });

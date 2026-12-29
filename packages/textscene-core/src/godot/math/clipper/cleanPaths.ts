@@ -3,14 +3,8 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
-import {
-  isCollinear,
-  isSamePoint,
-  isSpike,
-  segmentIntersection,
-  segmentsCross,
-  type GridPoint,
-} from './gridGeometry.js';
+import { vector2Equals } from '../vector.js';
+import { isCollinear, isSpike, segmentIntersection, segmentsCross, type GridPoint } from './gridGeometry.js';
 import type { OutlinePoint } from './outline.js';
 
 /** The rings as paths with no spike and no self-crossing. A loop cut off a ring follows the last ring. */
@@ -52,8 +46,8 @@ function withoutSpikes(ring: OutlinePoint): OutlinePoint | null {
 function isRedundant({ previous, point, next }: OutlinePoint): boolean {
   return (
     isCollinear(previous.point, point, next.point) &&
-    (isSamePoint(point, previous.point) ||
-      isSamePoint(point, next.point) ||
+    (vector2Equals(point, previous.point) ||
+      vector2Equals(point, next.point) ||
       isSpike(previous.point, point, next.point))
   );
 }
@@ -91,7 +85,7 @@ function cutLoopAt(at: OutlinePoint, ringArea: number): OutlinePoint | null {
   const crossing = segmentIntersection(previous.point, at.point, next.point, beyond.point)!;
 
   previous.linkTo(beyond);
-  if (!isSamePoint(crossing, previous.point) && !isSamePoint(crossing, beyond.point)) {
+  if (!vector2Equals(crossing, previous.point) && !vector2Equals(crossing, beyond.point)) {
     previous.insertAfter(crossing);
   }
 
@@ -111,7 +105,7 @@ function pathOf(start: OutlinePoint): GridPoint[] | null {
   const first = start.next;
   const path = [first.point];
   for (let at = first.next; at !== first; at = at.next) {
-    if (!isSamePoint(at.point, path[path.length - 1]!)) path.push(at.point);
+    if (!vector2Equals(at.point, path[path.length - 1]!)) path.push(at.point);
   }
   return path.length === 3 && isTinyTriangle(first) ? null : path;
 }

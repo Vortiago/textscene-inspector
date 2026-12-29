@@ -3,7 +3,8 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
-import { isSamePoint, type GridPoint } from './gridGeometry.js';
+import { vector2Equals } from '../vector.js';
+import type { GridPoint } from './gridGeometry.js';
 import { Outline, OutlinePoint } from './outline.js';
 import type { SweepEdge } from './sweepEdge.js';
 
@@ -40,7 +41,7 @@ export class OutlineDrawing {
   append(edge: SweepEdge, point: GridPoint): OutlinePoint {
     const outline = edge.outline!;
     const last = this.lastOf(edge);
-    if (isSamePoint(point, last.point)) return last;
+    if (vector2Equals(point, last.point)) return last;
     const added = outline.start!.insertAfter(point);
     if (edge.drawsFront()) outline.start = added;
     return added;

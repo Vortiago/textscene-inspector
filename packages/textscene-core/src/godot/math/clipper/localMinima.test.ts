@@ -25,6 +25,16 @@ describe('localMinima', () => {
     expect(minimaOf(polygon)).toEqual([]);
   });
 
+  it.each([
+    ['a repeated corner', '4,0 8,8 8,8 0,8 0,8'],
+    ['a closing corner', '4,0 8,8 0,8 4,0'],
+  ])('leaves out %s', (_name, polygon) => {
+    const [minimum] = localMinima([path(polygon)]);
+    const { next, previous } = minimum!;
+    expect([previous.point, minimum!.point, next.point]).toEqual(path('8,8 0,8 4,0'));
+    expect(next.next).toBe(previous);
+  });
+
   it('marks the corner where the polygon turns down', () => {
     const [minimum] = localMinima([path('4,0 8,8 0,8')]);
     expect(minimum!.next.point).toEqual({ x: 4, y: 0 });

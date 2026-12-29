@@ -47,7 +47,7 @@ function tileMapRenderingQuadrantSize(properties: Record<string, string>): numbe
     ? [properties.cell_quadrant_size, properties.rendering_quadrant_size]
     : [properties.rendering_quadrant_size, properties.cell_quadrant_size];
   return writes.reduce(
-    (size: number, value) => quadrantSizeOr(value, size),
+    (size: number, value) => quadrantSizeOr(value, size, 'TileMap.rendering_quadrant_size'),
     TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
   );
 }

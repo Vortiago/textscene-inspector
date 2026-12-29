@@ -5,7 +5,7 @@ import measured from './tileCollisionBodies.godot.json';
 
 type Cell = [x: number, y: number, atlasX: number, atlasY: number, alternativeId: number];
 
-const tileSetOf = (tileSet: Record<string, string>) =>
+const tileSetOf = (tileSet: Record<string, string>, atlas: Record<string, string> = {}) =>
   tileSetInScene(
     'SubResource("ts")',
     [
@@ -19,6 +19,7 @@ const tileSetOf = (tileSet: Record<string, string>) =>
             ['0:0', '1:0', '2:0', '3:0', '0:1', '1:1', '2:1', '3:1'].map((at) => [`${at}/0`, '0'])
           ),
           ...measured.atlas,
+          ...atlas,
         },
       },
       {
@@ -56,6 +57,21 @@ describe('tileCollisionQuadrants', () => {
       }))
       .sort((a, b) => a.origin[0]! - b.origin[0]! || a.origin[1]! - b.origin[1]!);
     expect(shapes).toEqual(quadrants);
+  });
+
+  it('names the square of cells that a quadrant covers', () => {
+    const cells = [placedCell([-1, 0, 0, 0, 0]), placedCell([17, 5, 0, 0, 0])];
+    const quadrants = tileCollisionQuadrants(tileSetOf({}), cells, 16);
+    expect(quadrants.map(({ coords }) => coords)).toEqual([
+      { x: -1, y: 0 },
+      { x: 1, y: 0 },
+    ]);
+  });
+
+  it('keeps tiles apart that move along y at different speeds', () => {
+    const model = tileSetOf({}, { '1:0/0/physics_layer_0/linear_velocity': 'Vector2(0, 20)' });
+    const cells = [placedCell([0, 0, 0, 0, 0]), placedCell([1, 0, 1, 0, 0])];
+    expect(tileCollisionQuadrants(model, cells, 16)[0]!.bodies).toHaveLength(2);
   });
 
   it('gives no quadrant for a layer with no cell', () => {

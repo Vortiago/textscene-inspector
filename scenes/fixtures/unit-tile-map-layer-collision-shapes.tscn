@@ -4,9 +4,10 @@
 ; collision_visibility_mode, on layers whose capture has Visible Collision Shapes on.
 ; mergeManyPolygons.test.ts and tileCollisionBodies.test.ts check the union, collisionDebugMeshes.test.ts
 ; the quadrants and TileCollisionShapes.test.tsx the mode.
-; No other golden: no other scene captures a TileSet with a physics layer while the toggle is on.
-; Each other layer draws one merged shape for each group of touching tiles. ForceHide and
-; Hidden draw none.
+; No other golden: tile-map-layer-collision-shapes-tiles has no hole, no slope across tiles, no layer over a
+; debug quadrant border and no visibility mode.
+; Touching tiles draw as one shape, but one-way tiles merge along a row only and Wide splits at cell 16.
+; ForceHide and Hidden draw none.
 
 [ext_resource type="Texture2D" path="res://textures/decal-flat-grey.png" id="Tex"]
 

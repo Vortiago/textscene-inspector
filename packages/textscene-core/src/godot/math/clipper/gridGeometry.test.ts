@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   closestPointOnSegment,
   isCollinear,
-  isSamePoint,
   isSpike,
   roundHalfToEven,
   segmentIntersection,
@@ -14,17 +13,6 @@ import { path } from './path.testkit';
 
 const corners = (text: string) => path(text) as [Corner, Corner, Corner, Corner];
 type Corner = { x: number; y: number };
-
-describe('isSamePoint', () => {
-  it.each([
-    ['1,2 1,2', true],
-    ['1,2 1,3', false],
-    ['1,2 2,2', false],
-  ])('%s: %s', (text, expected) => {
-    const [a, b] = corners(text);
-    expect(isSamePoint(a, b)).toBe(expected);
-  });
-});
 
 describe('roundHalfToEven', () => {
   it.each([
@@ -87,9 +75,10 @@ describe('squaredDistanceFromLine', () => {
 
 describe('segmentIntersection', () => {
   it.each([
-    ['cuts a positive coordinate towards zero', '0,0 5,5 0,5 4,0', { x: 2, y: 2 }],
-    ['cuts a negative coordinate towards zero', '0,0 -5,-5 0,-5 -4,0', { x: -2, y: -2 }],
-    ['stays on the first segment', '0,0 2,0 4,-1 4,1', { x: 2, y: 0 }],
+    ['cuts a positive coordinate towards zero', '0,0 6,6 0,5 6,0', { x: 2, y: 2 }],
+    ['cuts a negative coordinate towards zero', '0,0 -6,-6 0,-5 -6,0', { x: -2, y: -2 }],
+    ['stops at the end of the first segment', '0,0 2,0 4,-1 4,1', { x: 2, y: 0 }],
+    ['stops at the start of the first segment', '0,0 2,0 -4,-1 -4,1', { x: 0, y: 0 }],
     ['is null for parallel segments', '0,0 4,0 0,1 4,1', null],
   ])('%s', (_name, text, expected) => {
     expect(segmentIntersection(...corners(text))).toEqual(expected);
@@ -109,7 +98,8 @@ describe('segmentsCross', () => {
 describe('closestPointOnSegment', () => {
   it.each([
     ['rounds a half to the even step', '5,0 0,0 5,5', { x: 2, y: 2 }],
-    ['stays on the segment', '9,9 0,0 4,0', { x: 4, y: 0 }],
+    ['stops at the end of the segment', '9,9 0,0 4,0', { x: 4, y: 0 }],
+    ['stops at the start of the segment', '-9,9 0,0 4,0', { x: 0, y: 0 }],
     ['is the start of a segment of no length', '9,9 1,2 1,2', { x: 1, y: 2 }],
   ])('%s', (_name, text, expected) => {
     const [point, start, end] = corners(text);

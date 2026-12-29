@@ -3,7 +3,8 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
-import { isSamePoint, type GridPoint } from './gridGeometry.js';
+import { vector2Equals } from '../vector.js';
+import type { GridPoint } from './gridGeometry.js';
 
 /** A corner of an input polygon, in a ring. */
 export interface BoundaryVertex {
@@ -26,9 +27,9 @@ export function localMinima(polygons: readonly (readonly GridPoint[])[]): Bounda
 
 /** The first vertex of the ring, or null for a polygon of fewer than three corners. */
 function ringOf(polygon: readonly GridPoint[]): BoundaryVertex | null {
-  const corners = polygon.filter((point, i) => i === 0 || !isSamePoint(point, polygon[i - 1]!));
+  const corners = polygon.filter((point, i) => i === 0 || !vector2Equals(point, polygon[i - 1]!));
   const cornerCount = corners.length;
-  if (cornerCount > 1 && isSamePoint(corners[0]!, corners[cornerCount - 1]!)) corners.pop();
+  if (cornerCount > 1 && vector2Equals(corners[0]!, corners[cornerCount - 1]!)) corners.pop();
   // The count holds the closing corner, so a closed line is a polygon of no area.
   if (cornerCount < 3) return null;
 

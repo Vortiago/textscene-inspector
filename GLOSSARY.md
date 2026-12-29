@@ -652,7 +652,7 @@ The cells of a tile layer that Godot draws together: a `rendering_quadrant_size`
 _Avoid_: "chunk", "tile batch".
 
 **Physics quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/tileCollisionBodies.ts`):
-A `physics_quadrant_size` square of cells whose tiles share physics bodies (`tile_map_layer.cpp:751`). Each body merges the collision polygons of one physics layer, constant velocity and one-way setting, then splits the union into convex pieces.
+A `physics_quadrant_size` square of cells whose tiles share physics bodies (`tile_map_layer.cpp:751`). Each body merges the collision polygons of one physics layer, constant velocity and one-way setting, then splits the union into convex pieces. One-way polygons merge along a row only.
 _Avoid_: "collision chunk".
 
 **Debug quadrant** (`nodes/2d/tiles/tilemaplayer/collisionShapes/collisionDebugMeshes.ts`):

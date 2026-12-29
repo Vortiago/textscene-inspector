@@ -72,16 +72,10 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
 
   TileMapLayer: {
     linterOnly: [
-      // Physics and navigation bodies built from the tiles, plus the physics
-      // quadrant size. The two visibility modes gate DEBUG_ENABLED overlays
-      // that are additionally suppressed in the editor (tile_map_layer.cpp),
-      // so they draw in neither reference nor ours.
-      'collision_enabled',
+      // Neither the kind of the bodies nor a navigation region changes a still frame.
       'use_kinematic_bodies',
-      'collision_visibility_mode',
       'navigation_enabled',
       'navigation_visibility_mode',
-      'physics_quadrant_size',
     ],
     renderGap: [
       // Flips the same-Y tie-break while y-sorting; neither the parser nor
@@ -89,7 +83,7 @@ export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'x_draw_order_reversed',
     ],
     reason:
-      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The physics and navigation bodies never reach a frame. The draw-order flip does, and is unimplemented.',
+      'tile_map_data, y_sort_origin and rendering_quadrant_size are parsed and validated. The kind of the physics bodies and the navigation regions never reach a frame. The draw-order flip does, and is unimplemented.',
   },
 
   TileMap: {

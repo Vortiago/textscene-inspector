@@ -5,7 +5,7 @@ import { path } from './path.testkit';
 
 function ringOf(text: string): OutlinePoint {
   const [first, ...others] = path(text);
-  const start = new OutlinePoint(first!, new Outline(0, null, null));
+  const start = new OutlinePoint(first!, new Outline(0, null));
   others.reduce((last, corner) => last.insertAfter(corner), start);
   return start;
 }

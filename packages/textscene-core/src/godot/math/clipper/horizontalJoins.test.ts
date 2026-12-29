@@ -20,13 +20,13 @@ function cornerCountsAfterJoin(...outlines: string[]): (number | null)[] {
   for (const text of outlines) joins.touch(outlineOf(drawing, text));
   joins.matchSegments();
   joins.apply(drawing);
-  return drawing.outlines.map(({ start }) => start && cornerCountOf(start));
+  return drawing.outlines.map(({ start }) => start && ringFrom(start).length);
 }
 
-function cornerCountOf(start: OutlinePoint): number {
-  let count = 1;
-  for (let at = start.next; at !== start; at = at.next) count++;
-  return count;
+function ringFrom(start: OutlinePoint): OutlinePoint[] {
+  const ring = [start];
+  for (let at = start.next; at !== start; at = at.next) ring.push(at);
+  return ring;
 }
 
 describe('HorizontalJoins', () => {
@@ -50,7 +50,11 @@ describe('HorizontalJoins', () => {
     joins.touch(start.next.next.next.next.next.next);
     joins.matchSegments();
     joins.apply(drawing);
-    expect(drawing.outlines.map((outline) => outline.holder())).toEqual(drawing.outlines);
     expect(drawing.outlines).toHaveLength(2);
+    for (const outline of drawing.outlines) {
+      const ring = ringFrom(outline.start!);
+      expect(ring.map((corner) => corner.outline)).toEqual(ring.map(() => outline));
+    }
+    expect(drawing.outlines.map(({ start: first }) => ringFrom(first!).length)).toEqual([8, 6]);
   });
 });

@@ -111,18 +111,84 @@ const CASES: Record<string, MergeCase> = {
   'a polygon of no area': { polygons: [path('0,0 32,0 16,0')], outlines: [] },
   'a polygon of two corners': { polygons: [path('0,0 32,0')], outlines: [] },
   'no polygon': { polygons: [], outlines: [] },
-  'a coordinate that is not a number': {
-    polygons: [square(0, 0), path('0,0 NaN,0 32,32')],
-    outlines: [],
+};
+
+/** Paths in steps of the 1/128 px grid. None has a hole. */
+const CASES_ON_GRID = {
+  'two edges that cross outside the scanlines': {
+    polygons: ['19,22 20,4 18,18 4,3 17,8 8,6'],
+    outlines: ['19,22 9,8 18,18 20,4', '17,8 8,6 4,3'],
   },
-  'a coordinate past the largest one of Clipper2': {
-    polygons: [square(0, 0), path('0,0 1e30,0 32,32')],
-    outlines: [],
+  'two steep edges that cross outside the scanlines': {
+    polygons: ['20,5 23,7 21,16', '18,12 13,21 12,2 5,4 16,17 22,1'],
+    outlines: ['15,16 13,21 12,12', '20,5 23,7 21,16 20,6 22,1', '12,12 5,4 12,2'],
+  },
+  'crossings that the scanline finds out of order': {
+    polygons: ['-1024,-3584 -3584,4096 -5120,0', '1536,1024 -2560,-3584 -4096,-4096'],
+    outlines: [
+      '-1607,-1833 -3584,4096 -5120,0 -2302,-2465',
+      '1536,1024 -1607,-1833 -1442,-2327',
+      '-1442,-2327 -1888,-2828 -1024,-3584',
+      '-2560,-3584 -1888,-2828 -2302,-2465 -4096,-4096',
+    ],
+  },
+  'an outline that crosses two edges in a row': {
+    polygons: ['15,14 0,6 3,22 4,8 10,20'],
+    outlines: ['15,14 10,20 4,8 3,22 0,6'],
+  },
+  'an outline of almost no area': {
+    polygons: ['15,4 15,0 23,14', '13,4 0,5 16,17 17,3', '3,13 21,4 9,6 12,14 16,1'],
+    outlines: ['16,17 7,10 3,13 6,9 0,5 13,4 15,1', '23,14 16,6 18,5'],
+  },
+  'a loop that winds against its outline': {
+    polygons: ['17,14 20,2 9,18 12,15 3,12', '2,8 14,13 11,2 1,16 16,8'],
+    outlines: ['6,13 1,16 3,12', '12,13 6,13', '20,2 17,14 9,11 3,12 5,9 2,8 7,8 11,2 13,8 16,8'],
+  },
+  'a hole one step wide': {
+    polygons: ['5,15 2,15 10,21 4,14'],
+    outlines: ['10,21 2,15 4,15'],
+  },
+  'horizontal edges that cut an outline in two': {
+    polygons: ['7,11 22,5 0,4 23,14 22,8', '4,1 2,5 4,13 9,8', '16,18 3,17 17,21', '16,13 5,9 22,9'],
+    outlines: [
+      '16,18 17,21 3,17',
+      '23,14 17,11 22,9 17,9 22,8',
+      '8,9 11,9',
+      '17,11 16,13 7,9 4,13 2,4 4,1 6,4 22,5 12,9',
+    ],
+  },
+  'an edge that crosses another before its start': {
+    polygons: ['11,7 19,6 14,10 11,22 7,18 16,13'],
+    outlines: ['11,22 7,18 12,14', '16,13 12,14 14,10', '14,10 11,7 19,6'],
+  },
+  'a corner that the drop of its neighbour moves off the line': {
+    polygons: ['21,17 19,17 12,23 15,16'],
+    outlines: ['19,17 12,23 15,16'],
+  },
+  'a polygon that names its first corner twice': {
+    polygons: ['19,3 12,6 9,22 19,3'],
+    outlines: ['9,22 12,6 19,3'],
   },
 };
+
+const gridPath = (text: string) => path(text).map(({ x, y }) => ({ x: x / 128, y: y / 128 }));
 
 describe('mergeManyPolygons', () => {
   it.each(Object.entries(CASES))('merges %s as Godot does', (_name, { polygons, outlines, holes = [] }) => {
     expect(mergeManyPolygons(polygons)).toEqual({ outlines, holes });
+  });
+
+  it.each(Object.entries(CASES_ON_GRID))('merges %s as Clipper2 does', (_name, { polygons, outlines }) => {
+    expect(mergeManyPolygons(polygons.map(gridPath))).toEqual({
+      outlines: outlines.map(gridPath),
+      holes: [],
+    });
+  });
+
+  it.each([
+    ['a coordinate past the largest one of Clipper2', '0,0 1e30,0 32,32'],
+    ['a coordinate that is not a number', '0,0 NaN,0 32,32'],
+  ])('merges nothing for %s', (_name, polygon) => {
+    expect(mergeManyPolygons([square(0, 0), path(polygon)])).toEqual({ outlines: [], holes: [] });
   });
 });

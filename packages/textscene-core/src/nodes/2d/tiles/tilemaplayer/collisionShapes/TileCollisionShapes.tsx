@@ -95,6 +95,9 @@ function ShapesItem({ name, drawing: { position, surfaces } }: { name: string; d
   );
 }
 
+// renderer_canvas_cull.h:60
+const EVERY_VISIBILITY_LAYER = 0xffffffff;
+
 /** A canvas item at the server's defaults: it takes neither the layer's material nor its light mask. */
 // tile_map_layer.cpp:167
 function shapesNode(name: string, position: CollisionDrawing['position']): TscnNode {
@@ -102,7 +105,12 @@ function shapesNode(name: string, position: CollisionDrawing['position']): TscnN
   return {
     name,
     type: 'Node2D',
-    properties: { ...properties, position, z_index: CANVAS_ITEM_Z_MAX - 1 },
+    properties: {
+      ...properties,
+      position,
+      z_index: CANVAS_ITEM_Z_MAX - 1,
+      visibility_layer: EVERY_VISIBILITY_LAYER,
+    },
     rawProperties: {},
     children: [],
   };

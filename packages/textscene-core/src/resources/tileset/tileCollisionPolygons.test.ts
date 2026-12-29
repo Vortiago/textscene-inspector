@@ -75,6 +75,7 @@ describe('decodeTileCollisionPolygons', () => {
   it.each([
     ['1', 1],
     ['0', 0],
+    ['3', 3],
     // tile_set.cpp:6372
     ['-1', 2],
     // tile_set.cpp:6780
@@ -94,6 +95,22 @@ describe('decodeTileCollisionPolygons', () => {
     ['an unreadable value', 'PackedVector2Array(0, zero)'],
   ])('gives no points for %s', (_name, points) => {
     expect(decode({ 'physics_layer_0/polygon_0/points': points })).toEqual([{ ...DEFAULTS, points: [] }]);
+  });
+
+  it('holds an empty polygon for an index the file leaves out', () => {
+    const polygons = decode({ 'physics_layer_0/polygon_2/points': TRIANGLE });
+    expect(polygons).toEqual([
+      { ...DEFAULTS, points: [] },
+      { ...DEFAULTS, points: TRIANGLE_POINTS },
+    ]);
+  });
+
+  it('keeps the points before a refused write', () => {
+    const [polygon] = decode({
+      'physics_layer_0/polygon_0/points': TRIANGLE,
+      'physics_layer_00/polygon_0/points': 'PackedVector2Array(0, 0, 4, 4)',
+    });
+    expect(polygon!.points).toEqual(TRIANGLE_POINTS);
   });
 
   it('leaves out a negative layer or polygon', () => {

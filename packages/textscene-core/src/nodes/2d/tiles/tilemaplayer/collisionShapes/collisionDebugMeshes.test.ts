@@ -81,6 +81,11 @@ describe('collisionDebugMeshes', () => {
     ]);
   });
 
+  it('draws the first 128 physics quadrants, the most that one mesh holds', () => {
+    const quadrants = Array.from({ length: 256 }, (_, i) => quadrantAt(Math.floor(i / 16), i % 16, [SQUARE]));
+    expect(only(meshesOf(quadrants, 1)).surfaces).toHaveLength(128);
+  });
+
   it('lightens the edges', () => {
     const { surfaces } = only(meshesOf([quadrantAt(0, 0, [TRIANGLE])]));
     const face = bytes(surfaces[0]!.faces.colors!, 0);

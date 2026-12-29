@@ -3,12 +3,10 @@
  * under the Boost Software License 1.0. See THIRD-PARTY-NOTICES.md.
  */
 
-import type { Vector2 } from '../vector.js';
+import { vector2Equals, type Vector2 } from '../vector.js';
 
 /** A point in whole 1/128 px. */
 export type GridPoint = Readonly<Vector2>;
-
-export const isSamePoint = (a: GridPoint, b: GridPoint): boolean => a.x === b.x && a.y === b.y;
 
 /** C's `nearbyint`. */
 export function roundHalfToEven(value: number): number {
@@ -29,7 +27,7 @@ export function turnSign(a: GridPoint, b: GridPoint, c: GridPoint): number {
   return Math.sign(cross(a, b, c));
 }
 
-// clipper.core.h:800
+// clipper.core.h:799
 export function isCollinear(a: GridPoint, shared: GridPoint, b: GridPoint): boolean {
   return cross(a, shared, b) === 0;
 }
@@ -78,7 +76,7 @@ export function segmentsCross(a: GridPoint, b: GridPoint, c: GridPoint, d: GridP
 
 // clipper.core.h:1028
 export function closestPointOnSegment(point: GridPoint, start: GridPoint, end: GridPoint): GridPoint {
-  if (isSamePoint(start, end)) return start;
+  if (vector2Equals(start, end)) return start;
   const dx = end.x - start.x;
   const dy = end.y - start.y;
   const along = ((point.x - start.x) * dx + (point.y - start.y) * dy) / (dx * dx + dy * dy);
