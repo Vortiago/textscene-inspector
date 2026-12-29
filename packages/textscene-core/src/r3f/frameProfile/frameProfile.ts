@@ -910,9 +910,9 @@ class Profile implements FrameProfile {
     { step, draw }: Segment,
     ns: number,
     frame: number,
-    whole: boolean
+    isWhole: boolean
   ): void => {
-    if (whole) this.addStepTime(step, ns, frame);
+    if (isWhole) this.addStepTime(step, ns, frame);
     if (!draw) return;
     addDrawGpuTime(this.gpuRecordings, draw, ns, frame);
     add(this.gpuFrameDrawNs, draw, ns);

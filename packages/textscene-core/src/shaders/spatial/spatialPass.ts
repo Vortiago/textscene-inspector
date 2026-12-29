@@ -26,7 +26,7 @@ export function spatialPassOf(frame: NodeFrame | null, spatial: TranspiledSpatia
 interface WrittenScene extends SceneWrite {
   readonly work: SceneWork;
   readonly stamp: object;
-  readonly shared: boolean;
+  readonly isShared: boolean;
 }
 
 const recordOf = perObject((_pass: ScenePass) => ({ current: null as WrittenScene | null }));
@@ -35,7 +35,7 @@ const recordOf = perObject((_pass: ScenePass) => ({ current: null as WrittenScen
 interface PassBlock {
   readonly layout: TemplateBlock;
   readonly draws: PassBlocks;
-  packed: boolean;
+  isPacked: boolean;
 }
 
 interface PassLink {
@@ -130,7 +130,7 @@ class PassBlocks {
   /** @notPerFrame the first declaration of a block in a pass slot */
   private add(name: string, block: TemplateBlock, writers: Map<string, BlockMemberWriter>): void {
     const shared = block.sameLayout();
-    this.blocks.set(name, { layout: shared, draws: this, packed: false });
+    this.blocks.set(name, { layout: shared, draws: this, isPacked: false });
     for (const [key, writer] of shared.writers) {
       this.writers.set(key, writer);
       if (writers !== this.writers) writers.set(key, writer);
@@ -141,13 +141,13 @@ class PassBlocks {
 /** @perFrame */
 function pack(this: SceneWork, block: PassBlock): void {
   block.layout.packPass();
-  block.packed = true;
+  block.isPacked = true;
   this.packedBlocks++;
 }
 
 /** @perFrame */
 function packAdded(this: SceneWork, block: PassBlock): void {
-  if (!block.packed) pack.call(this, block);
+  if (!block.isPacked) pack.call(this, block);
 }
 
 // Templates with different layouts or light lists need separate copies of the same named block.
@@ -284,9 +284,9 @@ export function writeScenePass(spatial: TranspiledSpatial, scene: SpatialScene):
     return;
   }
   const record = recordOf(pass);
-  const shared = scene.shareWithinPass === true;
-  if (!shared || !record.current?.shared || record.current.scene !== scene)
-    record.current = { slot: pass.slot, work: pass.work, scene, stamp: {}, shared };
+  const isShared = scene.shareWithinPass === true;
+  if (!isShared || !record.current?.isShared || record.current.scene !== scene)
+    record.current = { slot: pass.slot, work: pass.work, scene, stamp: {}, isShared };
   const blocks = layoutsOf(pass.slot)(spatial.bindings);
   blocks.write(spatial, record.current);
   spatial.drawHooks.useBlocks(blocks);

@@ -107,7 +107,7 @@ class ElementFrame {
   private readonly storage = new ClusterWords();
   private readonly tileMasks = new ClusterWords();
   /** A host can stop a write by throwing from a getter. The next view then needs every row. */
-  private complete = true;
+  private isComplete = true;
   private hasSources = false;
   private layout: FixedLayout = ClusterLayout.LISTS;
   cluster: Cluster;
@@ -149,32 +149,32 @@ class ElementFrame {
     decals.order.clear();
     truncate(decals.boxes, 0);
     truncate(this.boxes, 0);
-    this.complete = false;
+    this.isComplete = false;
   }
 
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
   update(frame: SpatialScene, layout: FixedLayout): void {
-    const { complete } = this;
-    const sameLayout = complete && this.layout === layout;
-    if (sameLayout && this.holds(frame)) return;
-    this.complete = false;
+    const { isComplete } = this;
+    const hasSameLayout = isComplete && this.layout === layout;
+    if (hasSameLayout && this.holds(frame)) return;
+    this.isComplete = false;
     this.hasSources = true;
-    const isSameView = complete && this.holdsView(frame);
+    const isSameView = isComplete && this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? NO_DECALS, frame.camera.matrixWorld);
-    const isLightCoverageChanged = this.writeLights(frame, complete);
+    const isLightCoverageChanged = this.writeLights(frame, isComplete);
     const isClusterHeld =
-      sameLayout &&
+      hasSameLayout &&
       isSameView &&
       !isDecalsChanged &&
       !isLightCoverageChanged &&
       this.key.reflectionProbes === frame.reflectionProbes;
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
-    if (!complete || this.key.lightmapCaptures !== frame.lightmapCaptures)
+    if (!isComplete || this.key.lightmapCaptures !== frame.lightmapCaptures)
       this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
     this.layout = layout;
     this.remember(frame);
     if (!isClusterHeld) this.writeClusterElements(frame);
-    this.complete = true;
+    this.isComplete = true;
   }
 
   /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
@@ -186,12 +186,12 @@ class ElementFrame {
   }
 
   // Energy, colour and shadow changes update rows without changing the tiles that index them.
-  private writeLights({ positionalLights, camera }: SpatialScene, complete: boolean): boolean {
+  private writeLights({ positionalLights, camera }: SpatialScene, isComplete: boolean): boolean {
     const { omni, spot, area } = this.lights;
     const lights = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld, this.lights);
-    if (!complete || omni.length || lights.omni.length) this.rows.write('omni_lights', lights.omni);
-    if (!complete || spot.length || lights.spot.length) this.rows.write('spot_lights', lights.spot);
-    if (!complete || area.length || lights.area.length) this.rows.write('area_lights', lights.area);
+    if (!isComplete || omni.length || lights.omni.length) this.rows.write('omni_lights', lights.omni);
+    if (!isComplete || spot.length || lights.spot.length) this.rows.write('spot_lights', lights.spot);
+    if (!isComplete || area.length || lights.area.length) this.rows.write('area_lights', lights.area);
     return lights.coverageChanged;
   }
 

@@ -54,7 +54,7 @@ function makeRows() {
   return {
     shown: new WeakSet<SceneWrite>(),
     inputs: new ViewInputs(),
-    ready: false,
+    isReady: false,
     omni: new RenderedLights((light) => !light.isSpot && !light.area),
     spot: new RenderedLights((light) => light.isSpot),
   };
@@ -106,14 +106,14 @@ export function bindPositionalLights(
     const rows = views.now();
     const { omni, spot } = rows;
     if (!pass || !rows.shown.has(pass)) {
-      const ready = rows.ready;
+      const isReady = rows.isReady;
       // If a host getter throws, the next write must rebuild both sets of rows.
-      rows.ready = false;
-      if (rows.inputs.changed(lights, scene.camera) || !ready) {
+      rows.isReady = false;
+      if (rows.inputs.changed(lights, scene.camera) || !isReady) {
         omni.show(lights, scene.camera);
         spot.show(lights, scene.camera);
       }
-      rows.ready = true;
+      rows.isReady = true;
       if (pass) rows.shown.add(pass);
     }
     if (omniRows) omni.pairWith(box, layers, lightsBefore);

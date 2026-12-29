@@ -33,7 +33,7 @@ class PassList {
   private readonly viewport = new THREE.Vector4();
   private readonly currentViewport = new THREE.Vector4();
   private readonly size = new THREE.Vector2();
-  rendering = false;
+  isRendering = false;
   private count = 0;
   /** A block reads the pass that its renderer is binding. */
   active: ScenePass | null = null;
@@ -133,19 +133,19 @@ class ScenePasses {
 
   enter(): void {
     this.lists.enter();
-    this.lists.now().rendering = true;
+    this.lists.now().isRendering = true;
   }
 
   leave(): void {
     const list = this.lists.now();
-    list.rendering = false;
+    list.isRendering = false;
     this.lists.leave();
     list.end();
   }
 
   current(): PassList | null {
     const list = this.lists.now();
-    return list.rendering ? list : null;
+    return list.isRendering ? list : null;
   }
 }
 
