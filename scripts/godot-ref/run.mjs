@@ -80,8 +80,7 @@ export const RENDER_QUIET_FRAMES = 150;
 export const RENDER_QUIET_MSEC = 2000;
 
 /**
- * Process frames `_converge` draws before the render wait, so an import lands, the first draw
- * completes and shaped text measures. The tree is paused, so they carry no simulated time.
+ * Process frames before the render wait, including the deferred camera frame spent by `_render_3d`.
  */
 export const CONVERGENCE_FRAMES = 6;
 
