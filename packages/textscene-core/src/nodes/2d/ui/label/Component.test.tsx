@@ -14,6 +14,7 @@ import { ControlCanvasWalker } from '../../../../r3f/controls/native/ControlCanv
 import { controlComponentRegistry } from '../../../../r3f/controls/ControlComponentRegistry';
 import { resolveParagraphBidi } from '../../../../r3f/controls/native/text/bidi';
 import { Label } from './Component';
+import { drawnStyleBox } from '../../../../r3f/controls/native/testing/drawnStyleBox';
 import { painterEnv, painterTint } from '../../../../r3f/controls/native/testing/painterProps';
 import {
   controlNode,
@@ -190,6 +191,18 @@ describe('<Label> (isolated painter contract)', () => {
   it('clip_text scissors this Label to its own rect (4 axis-aligned planes with no ancestor clip)', async () => {
     const renderer = await render({ text: 'A', clipText: true });
     expect(onlyBundledRun(renderer.scene).clippingPlanes).toHaveLength(4);
+  });
+
+  it('clip_text cuts the normal box too, as one clip of the whole item', async () => {
+    const themed = {
+      ...solveNode('L', { text: 'A', clipText: true }),
+      styleBoxes: { normal: drawnStyleBox() },
+    };
+    const renderer = await ReactThreeTestRenderer.create(
+      <Label {...painterEnv()} solveNode={themed} rect={{ x: 0, y: 0, w: 200, h: 200 }} renderOrder={5} />
+    );
+    const box = renderer.scene.findAllByType('Mesh')[0]!.instance as THREE.Mesh;
+    expect((box.material as THREE.Material).clippingPlanes).toHaveLength(4);
   });
 
   it('justification_flags without WORD_BOUND (2) leaves a FILL line ragged — the default flags (label.h:46) would have stretched it', async () => {

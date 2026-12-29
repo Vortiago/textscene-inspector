@@ -14,11 +14,7 @@ import { Camera2DAnchorMode } from '../../godot/scene/camera2d.js';
 interface Camera2DView {
   /** View center in Godot canvas pixels. */
   center: { x: number; y: number };
-  /**
-   * The framed extent in Godot canvas pixels, per axis: `zoom_scale` is
-   * `Vector2(1, 1) / zoom` and the rect is `screen_size * zoom_scale`
-   * (camera_2d.cpp:107, :163). A consumer that divides by one magnification is wrong.
-   */
+  /** The framed extent in Godot canvas pixels: the viewport over the scale of the canvas transform. */
   size: { x: number; y: number };
   /**
    * Magnification on the X axis, for a consumer that holds one, such as the "look

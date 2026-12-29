@@ -49,12 +49,12 @@ back, because the planes stand in the canvas.
 
 A render measures the clip, and so does each walk of the world matrices. Under
 `snap_2d_transforms_to_pixel` a zoom moves the drawn place of an item with no render. The walk
-writes the planes in place, so no material rebuilds. A nested clip first moves the clip around it,
-because three visits a group before its children.
+writes the planes in place, so no material rebuilds. A clip moves after the walk of its children, so
+a nested clip first moves the clip around it, whose world matrix is current by then.
 
 ## Not modelled
 
 Godot intersects the root with the viewport (`p_clip_rect`). That matters only for a clipper
 outside the viewport at a fractional origin. A rotated clipper scissors its AABB in Godot
-(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation. A turned
-view does the same.
+(`Transform2D::xform(Rect2)`), but here it keeps its rotated planes and skips quantisation. Under a
+turned view a clip also keeps its rotated planes.

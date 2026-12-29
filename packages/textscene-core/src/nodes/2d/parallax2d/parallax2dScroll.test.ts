@@ -85,12 +85,17 @@ describe('parallax2DCameraScreenOffset', () => {
     topLeft: { x: 776 - 576 / zoom, y: 324 - 324 / zoom },
     centre: { x: 776, y: 324 },
     size: VIEWPORT,
-    zoom,
+    scale: { x: zoom, y: zoom },
     centered: true,
   });
 
   it('is the view centre minus half the viewport size at zoom 1', () => {
     expect(parallax2DCameraScreenOffset(view(1))).toEqual({ x: 200, y: 0 });
+  });
+
+  it('reads the centre a camera hands it, not the corner of the view', () => {
+    const centre = { x: 776.5, y: 324 };
+    expect(parallax2DCameraScreenOffset({ ...view(0.6), centre })).toEqual({ x: 200.5, y: 0 });
   });
 
   it('does not divide the half viewport by the zoom', () => {

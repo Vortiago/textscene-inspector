@@ -291,7 +291,7 @@ describe('a clip in a viewport that snaps 2D transforms to pixels', () => {
     };
   }
 
-  /** Hands out the planes it stands below, and counts how often React changes them. */
+  /** Hands out the planes it stands below, each time React changes them. */
   function PlanesProbe({ onPlanes }: { onPlanes: (planes: readonly THREE.Plane[]) => void }) {
     const planes = useControlClipPlanes();
     useEffect(() => onPlanes(planes), [planes, onPlanes]);
@@ -312,9 +312,9 @@ describe('a clip in a viewport that snaps 2D transforms to pixels', () => {
         <PlanesProbe onPlanes={onPlanes} />
       </ClippedToRect>
     );
-    zoomTo(1);
+    await ReactThreeTestRenderer.act(async () => zoomTo(1));
     const calls = onPlanes.mock.calls.length;
-    zoomTo(0.6);
+    await ReactThreeTestRenderer.act(async () => zoomTo(0.6));
     expect(targetEdgesOf(onPlanes, 0.6)).toEqual({ left: 1, right: 19, top: 0, bottom: 12 });
     expect(onPlanes).toHaveBeenCalledTimes(calls);
   });

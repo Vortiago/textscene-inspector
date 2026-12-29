@@ -133,9 +133,9 @@ describe('worldClipRectInto', () => {
     expect(worldClipRectInto(blankRect(), rect, rotated)).toBeNull();
   });
 
-  it('still resolves a rotation that is an exact multiple of a quarter turn', () => {
-    const quarter = new THREE.Matrix4().makeRotationZ(Math.PI);
-    const resolved = worldClipRectInto(blankRect(), { x: 0, y: 0, w: 40, h: 20 }, quarter);
+  it('still resolves a half turn', () => {
+    const halfTurn = new THREE.Matrix4().makeRotationZ(Math.PI);
+    const resolved = worldClipRectInto(blankRect(), { x: 0, y: 0, w: 40, h: 20 }, halfTurn);
     expect(resolved).not.toBeNull();
     expect(resolved!.x).toBeCloseTo(-40);
     expect(resolved!.y).toBeCloseTo(-20);

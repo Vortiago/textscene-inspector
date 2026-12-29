@@ -25,7 +25,7 @@ export function currentCameraFraming(
   if (!tag) return null;
   return parallaxViewFraming(
     { left, right, top, bottom, x, y, zoom },
-    tag.zoom.x || 1,
+    tag.zoom,
     tag.anchor_mode !== Camera2DAnchorMode.FIXED_TOP_LEFT
   );
 }
